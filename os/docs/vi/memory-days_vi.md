@@ -683,8 +683,8 @@ nên voice và memory phải đi cùng nhau. Bản tiếng Anh:
 
 ## Thói quen trong ghi chú của một người (`habits`, #9425, bật cùng Days)
 
-Với `habits:true` trong `session_open` (voice gửi khi có Days; chỉ gửi khi mở ghi chú riêng của một người đã biết, không bao giờ cho
-căn phòng), ghi chú riêng của người đó có thêm trường `"habits"`
+Với `habits:true` trong `session_open` (voice gửi khi có Days; chỉ gửi khi mở ghi chú riêng của chủ nhân, không bao giờ cho
+người khác hay căn phòng), ghi chú riêng của chủ nhân có thêm trường `"habits"`
 (`[{id,text}]`, `Days::session_open_habits`): các mẫu lặp lại hằng đêm còn
 hiệu lực của họ, mỗi mẫu được dẫn ít nhất hai lần trên ít nhất hai ngày.
 Tối đa 3 (`HABITS_MOST`), thêm tối đa 300 byte (`HABITS_BYTES`), lấy từ giới
@@ -695,9 +695,14 @@ họ mà có người khác trong đó ("Calls their mum on Sundays") cũng bị
 có một từ viết hoa sau từ đầu tiên cũng bị bỏ, vì được coi là tên người
 (`sensitive::names_someone`): "Calls Linh every Sunday" không bao giờ được
 kể, và một nơi hay một ngày ("Saltmarsh", "Sunday") cũng bị bỏ theo. An
-toàn hơn nhớ được nhiều, vì thói quen được kể ở mọi lần mở. Mọi người đã
-biết đều có thói quen của riêng mình, không chỉ chủ nhân; căn phòng và khách
-thì không bao giờ. Các dòng hồ sơ (kể cả `behaviour`) đã được kể như sở
+toàn hơn nhớ được nhiều, vì thói quen được kể ở mọi lần mở. Chủ nhân trước
+tiên (#9425): voice chỉ gửi `habits:true` khi mở phiên của chủ nhân đèn
+(`person::owner_ids`, `remember::habits_field`), nên người đã biết khác,
+khách và căn phòng không bao giờ có thói quen, và đèn chưa có chủ nhân thì
+không kể thói quen nào. Thói quen có ngày gần nhất cách hôm nay hơn 28 ngày
+(`HABIT_QUIET_DAYS`) không được kể; nó được kể lại khi một đêm thêm cho nó
+một ngày mới (memory.md, "Habits over nights"), và sau 90 ngày không dùng
+(`nightly::FADE_DAYS`) nó vẫn bị xóa. Các dòng hồ sơ (kể cả `behaviour`) đã được kể như sở
 thích nên không lặp lại ở đây.
 Không phải điều: không nằm trong `source_ids`. Quên bất kỳ nguồn nào thì
 mẫu đi theo (`nightly::with_doomed`), và lần mở sau không còn nó. Voice kể
@@ -2659,17 +2664,32 @@ biệt là đơn vị ghi: Tiers ghi cả đêm hoặc không gì, nên một m�
 cả đêm (34 lần; Tiers đạt 0,35). Ở đây từng mục được kiểm tra riêng: mục hỏng
 bị bỏ và đếm theo lý do, mục tốt được ghi.
 
-- `nightly_prepare {person, day, after_id?}`: các bản ghi đủ điều kiện của
+- `nightly_prepare {person, day, after_id?, settle?, knowledge?}`: các bản ghi đủ điều kiện của
   người đó trong ngày địa phương `day` (lượt trao đổi có `heard` không rỗng,
   trừ lượt nói trước một lần quên của người đó trong ngày hoặc trong một
   phút sau nó, và điều đã giữ trong ngày), theo id sau `after_id`, tối đa 128 bản ghi và
   64 KiB; kèm `existing` (mọi dòng hồ sơ hiện tại, rồi 32 fact, episode,
   ahead mới nhất). Chỉ người đã biết (`p-` và 16 chữ số hex); phòng hay phạm
-  vi quy tắc là `bad_person`. Công việc chỉ giữ id, không giữ chữ.
+  vi quy tắc là `bad_person`. Công việc chỉ giữ id, không giữ chữ. Với
+  `knowledge:true` (#9425, voice gửi khi bật `LAMP_MEMORY_NIGHTLY_PATTERNS`,
+  chỉ cho ngày của chủ nhân), `existing` có thêm tối đa 16 mẫu lặp lại còn
+  hiệu lực của người đó (`nightly::KNOWN_PATTERNS`), mỗi mẫu kèm `days` là số ngày và `last` là ngày gần nhất;
+  memory cũ trả `bad_request`.
 - `nightly_apply {person, job, proposal, patterns?, feelings?}`: từng mục
   được kiểm tra riêng; câu trả lời đếm `accepted`, `dropped` theo loại và
   `reasons` theo lý do, không bao giờ kèm chữ. `patterns` và `feelings` mặc
-  định tắt: mục của chúng bị bỏ `off`.
+  định tắt: mục của chúng bị bỏ `off`. Một mẫu dẫn id của một mẫu còn hiệu
+  lực mà bước chuẩn bị đã liệt kê là mẫu đó gặp lại, không bao giờ là hàng
+  mới: nó lớn thêm khi mọi trích dẫn còn lại là bản ghi của chính job này do
+  chính người đó nói hoặc giữ, và chữ của mẫu không nói về sức khỏe, tiền hay
+  người khác; mỗi bản ghi thành nguồn của nó và ngày đó vào `days`. Bị từ
+  chối thì bỏ với `shape` (dẫn hai mẫu), `days`, `unknown_source`,
+  `forgotten`, `lamp_words` hoặc `private_kind` (tắt patterns: `off`); ngày
+  đã có rồi thì `restates`. Mọi bản ghi được dẫn luôn được nối làm nguồn
+  (không giới hạn), nên quên bất kỳ bản ghi nào trong số đó thì mẫu đi theo.
+  Trích dẫn không được kiểm tra có liên quan hay không (không so từ,
+  #10529): một bản ghi không liên quan của chính người đó dẫn cùng mẫu vẫn
+  giữ cho thói quen được kể.
 - `nightly_pending {days_back}` (#9396): chỉ đọc; trả `pending:[{person,day}]`,
   những người đã biết có lượt trao đổi trong hôm nay hoặc `days_back` ngày
   trước (tối đa 3) mà chưa có `nightly_apply` nào cho ngày đó (không có dòng

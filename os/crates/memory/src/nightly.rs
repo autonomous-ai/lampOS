@@ -24,6 +24,7 @@
 use crate::{
     days::{Days, Error, Result, ensure_person, generation, next_id},
     search,
+    sensitive::sensitive_text,
     store::{Day, Person},
     tidy,
 };
@@ -68,6 +69,12 @@ pub const SETTLE_MOST: usize = 32;
 /// [`MAX_INPUT_BYTES`], so the day's records always keep the rest: an item
 /// that would pass it is left out.
 pub const SETTLE_BYTES: usize = MAX_INPUT_BYTES / 4;
+/// Knowledge (#9425, sent `knowledge:true` by the voice with
+/// `LAMP_MEMORY_NIGHTLY_PATTERNS` on, for the owner): a prepare's
+/// `existing` also lists this many of the person's live patterns at most,
+/// most recently used first, so a later night can cite one; and a pattern
+/// seen again grows ([`Apply::grow`]).
+pub const KNOWN_PATTERNS: usize = 16;
 /// The kinds that fade: an episode, a feeling or a pattern is a day's
 /// detail, not a lasting fact, so it ages out unused and gives way at
 /// [`MAX_ITEMS`] (the Reviewer-lead's P2 on #5097). Facts, profile lines
@@ -732,6 +739,105 @@ impl Apply<'_> {
         })
     }
 
+    /// Knowledge (#9425): a pattern proposal that cites a live pattern this
+    /// job listed is that pattern seen again, never a new one. The check is
+    /// structural only, no word matching: exactly one cite is a pattern the
+    /// job's `existing` gave, still live and the person's; every other cite
+    /// is one of the job's records (that day's, still there, not forget
+    /// marked) said or kept as the person ([`Self::own`], else
+    /// `lamp_words`); and the pattern's own text, re-checked now, names no
+    /// health, medicine or money ([`private`], unless every record is a
+    /// kept thing) and no other person ([`sensitive_text`]), else
+    /// `private_kind`. Then each record becomes its source, always (no cap:
+    /// live sources are bounded by the cited records of the person's own
+    /// days, which expire at 30 days), it is used `now`, and the records'
+    /// day joins its `detail.days`; that day already there, the answer is
+    /// `restates`. The cites are not
+    /// checked for relatedness (no word matching, #10529): an unrelated own
+    /// record cited with it still adds its day.
+    /// A forget of any record it gained takes it ([`with_doomed`]). `None`:
+    /// no live pattern cited, an ordinary proposal ([`Self::pattern`]).
+    fn grow(
+        &self,
+        tx: &Transaction<'_>,
+        item: &Value,
+        now: u64,
+    ) -> Result<Option<std::result::Result<u64, Reason>>> {
+        if !self.patterns {
+            return Ok(None);
+        }
+        let Ok(ids) = cites(item.get("cites")) else {
+            return Ok(None);
+        };
+        let live: Vec<u64> = ids
+            .iter()
+            .copied()
+            .filter(|id| {
+                self.existing_ids.contains(id)
+                    && self.sources.get(id).is_some_and(
+                        |source| matches!(&source.item, Some((kind, _)) if kind == "pattern"),
+                    )
+            })
+            .collect();
+        let [pattern] = live[..] else {
+            return Ok((!live.is_empty()).then_some(Err("shape")));
+        };
+        let records: Vec<u64> = ids.into_iter().filter(|id| *id != pattern).collect();
+        let checked = (|| {
+            if records.is_empty() {
+                return Err("days");
+            }
+            self.resolve(&records, true)?;
+            if !self.own(&records) {
+                return Err("lamp_words");
+            }
+            let live = &self.sources[&pattern].text;
+            self.privacy(&[live], &records)?;
+            if sensitive_text(live) {
+                return Err("private_kind");
+            }
+            Ok(())
+        })();
+        if let Err(reason) = checked {
+            return Ok(Some(Err(reason)));
+        }
+        let rid = self.sources[&pattern].rid;
+        let detail: String = tx.query_row(
+            "SELECT detail FROM nightly_items WHERE rid=?1",
+            [rid],
+            |r| r.get(0),
+        )?;
+        tx.execute(
+            "UPDATE entries SET used_unix_ms=max(used_unix_ms,?2) WHERE rid=?1",
+            params![rid, now],
+        )?;
+        let mut detail: Value = serde_json::from_str(&detail).unwrap_or_else(|_| json!({}));
+        let mut days: BTreeSet<String> = detail["days"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|day| day.as_str().map(str::to_owned))
+            .collect();
+        // Every cited record is linked, always, so a forget of any of them
+        // takes the pattern; a replay of the same night adds nothing twice.
+        for record in &records {
+            tx.execute(
+                "INSERT OR IGNORE INTO sources(child,parent) VALUES(?1,?2)",
+                params![rid, self.sources[record].rid],
+            )?;
+        }
+        let day = &self.sources[&records[0]].day;
+        if !days.insert(day.clone()) {
+            return Ok(Some(Err("restates")));
+        }
+        detail["days"] = json!(days);
+        tx.execute(
+            "UPDATE nightly_items SET detail=?2 WHERE rid=?1",
+            params![rid, detail.to_string()],
+        )?;
+        Ok(Some(Ok(pattern)))
+    }
+
     fn ahead(&self, item: &Value) -> std::result::Result<Item, Reason> {
         let what = match item.get("what").and_then(Value::as_str) {
             Some("plan") => "plan",
@@ -893,7 +999,11 @@ fn overlaps_existing(
 
 /// The person's current profile lines and newest facts, episodes and
 /// ahead items, for a prepare.
-fn existing(db: &rusqlite::Connection, person: &Person) -> Result<Vec<Value>> {
+/// With `knowledge` (#9425), then their live patterns, at most
+/// [`KNOWN_PATTERNS`], each with its `days` as a count and its newest day
+/// as `last`: a habit seen every night for a year would otherwise list
+/// some 365 days and crowd the day's records out of [`MAX_INPUT_BYTES`].
+fn existing(db: &rusqlite::Connection, person: &Person, knowledge: bool) -> Result<Vec<Value>> {
     let mut statement = db.prepare(
         "SELECT e.id,n.kind,e.day,e.text,n.detail FROM entries e JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.active=1 AND ((n.kind='profile') OR (n.kind IN ('fact','episode','ahead') AND e.rid IN (SELECT e2.rid FROM entries e2 JOIN nightly_items n2 ON n2.rid=e2.rid WHERE e2.person=?1 AND e2.active=1 AND n2.kind IN ('fact','episode','ahead') ORDER BY e2.at_unix_ms DESC,e2.id DESC LIMIT ?2))) ORDER BY CASE n.kind WHEN 'profile' THEN 0 ELSE 1 END,e.id",
     )?;
@@ -908,9 +1018,34 @@ fn existing(db: &rusqlite::Connection, person: &Person) -> Result<Vec<Value>> {
             ))
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut rows = rows;
+    if knowledge {
+        rows.extend(
+            db.prepare("SELECT e.id,n.kind,e.day,e.text,n.detail FROM entries e JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.active=1 AND n.kind='pattern' ORDER BY e.used_unix_ms DESC,e.id DESC LIMIT ?2")?
+                .query_map(params![person.as_str(), KNOWN_PATTERNS as u64], |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?,
+        );
+    }
     Ok(rows
         .into_iter()
-        .map(|(id, kind, day, text, detail)| told(id, &kind, &day, &text, &detail))
+        .map(|(id, kind, day, text, detail)| {
+            let mut item = told(id, &kind, &day, &text, &detail);
+            if kind == "pattern"
+                && let Some(days) = item["days"].as_array()
+            {
+                let last = days
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .max()
+                    .map(str::to_owned);
+                let count = days.len();
+                item["days"] = json!(count);
+                item["last"] = json!(last);
+            }
+            item
+        })
         .collect())
 }
 
@@ -1033,13 +1168,16 @@ impl Days {
     /// after `after_id` (`nightly_prepare`), or `None` when there is none.
     /// With `settle` (#9682), `similar` gives the person's current facts,
     /// profile lines and kept things that the records' words find
-    /// ([`similar`]), which the apply may update or retire.
+    /// ([`similar`]), which the apply may update or retire. With
+    /// `knowledge` (#9425), `existing` lists the person's live patterns
+    /// too, so the apply may grow one ([`Apply::grow`]).
     pub fn nightly_prepare(
         &mut self,
         person: &Person,
         day: &str,
         after_id: u64,
         settle: bool,
+        knowledge: bool,
     ) -> Result<Option<Value>> {
         known(person)?;
         // The nightly pass writes what reads marked used ([`Days::mark_used`]).
@@ -1071,7 +1209,7 @@ impl Days {
         if state.is_none() && pending >= MAX_PENDING {
             return Err(Error::new("busy", "too many nightly jobs are pending"));
         }
-        let existing = existing(&tx, person)?;
+        let existing = existing(&tx, person, knowledge)?;
         let (lines, changes, adds) = allowance(&tx, person, &day)?;
         let generation = generation(&tx, person)?;
         let rows = tx
@@ -1252,33 +1390,44 @@ impl Days {
                 .map(Vec::as_slice)
                 .unwrap_or_default();
             for (n, item) in items.iter().enumerate() {
-                let checked = if n >= MAX_ITEMS_PER_KIND {
-                    Err("too_many")
-                } else if !item.is_object() {
-                    Err("shape")
+                // Knowledge (#9425): a live pattern seen again grows, and
+                // is never written again as a new one.
+                let grown = if *kind == "pattern" && n < MAX_ITEMS_PER_KIND && item.is_object() {
+                    apply.grow(&tx, item, now)?
                 } else {
-                    match *kind {
-                        "episode" => apply.episode(&tx, item)?,
-                        "fact" => apply.fact(&tx, item)?,
-                        "profile" => apply.profile(&tx, item)?,
-                        "pattern" => apply.pattern(item),
-                        "ahead" => apply.ahead(item),
-                        _ => apply.feeling(item),
-                    }
+                    None
                 };
-                let written = match checked {
-                    Ok(item) if item.retire => retire(&tx, &mut apply, &item)?,
-                    Ok(item) => write(&tx, &mut apply, item, now)?,
-                    Err(reason) => {
-                        // A pattern seen again, on new days, is re-confirmed:
-                        // the live one it restates is used now.
-                        if *kind == "pattern"
-                            && reason == "restates"
-                            && let Some(text) = item.get("text").and_then(Value::as_str)
-                        {
-                            seen_again(&tx, person, text, now)?;
+                let written = if let Some(grown) = grown {
+                    grown
+                } else {
+                    let checked = if n >= MAX_ITEMS_PER_KIND {
+                        Err("too_many")
+                    } else if !item.is_object() {
+                        Err("shape")
+                    } else {
+                        match *kind {
+                            "episode" => apply.episode(&tx, item)?,
+                            "fact" => apply.fact(&tx, item)?,
+                            "profile" => apply.profile(&tx, item)?,
+                            "pattern" => apply.pattern(item),
+                            "ahead" => apply.ahead(item),
+                            _ => apply.feeling(item),
                         }
-                        Err(reason)
+                    };
+                    match checked {
+                        Ok(item) if item.retire => retire(&tx, &mut apply, &item)?,
+                        Ok(item) => write(&tx, &mut apply, item, now)?,
+                        Err(reason) => {
+                            // A pattern seen again, on new days, is re-confirmed:
+                            // the live one it restates is used now.
+                            if *kind == "pattern"
+                                && reason == "restates"
+                                && let Some(text) = item.get("text").and_then(Value::as_str)
+                            {
+                                seen_again(&tx, person, text, now)?;
+                            }
+                            Err(reason)
+                        }
                     }
                 };
                 match written {
@@ -3327,6 +3476,453 @@ mod tests {
             !after.contains("habits") && !after.contains("Runs"),
             "{after}"
         );
+    }
+
+    // #9425, knowledge: a live pattern grows across nights only from a
+    // night that cites it and that day's own records.
+    const JAZZ: &str = "Puts on jazz when home in the evening.";
+    const BOB: &str = "p-fedcba9876543210";
+
+    fn day_of(at: u64) -> String {
+        Day::at(at, &crate::store::LocalTime::Offset(0))
+            .unwrap()
+            .to_string()
+    }
+
+    fn say_as(s: &mut Scratch, person: &str, at: u64, heard: &str) -> u64 {
+        s.1.append(&Person::new(person).unwrap(), at, heard, "Sure.", &[])
+            .unwrap()
+    }
+
+    fn kprepare(s: &mut Scratch, person: &str, at: u64, knowledge: bool) -> Value {
+        s.ask(
+            json!({"op":"nightly_prepare","person":person,"day":day_of(at),"knowledge":knowledge}),
+            at + 10,
+        )
+    }
+
+    fn papply(s: &mut Scratch, person: &str, input: &Value, patterns: Value, at: u64) -> Value {
+        s.ask(
+            json!({"op":"nightly_apply","person":person,"job":input["input"]["job"],
+                "patterns":true,"proposal":{"patterns":patterns}}),
+            at + 20,
+        )
+    }
+
+    /// A pattern's sources and days.
+    fn grown(s: &Scratch, person: &str, id: u64) -> (u64, Vec<String>) {
+        s.1.db
+            .query_row(
+                "SELECT (SELECT count(*) FROM sources WHERE child=e.rid),n.detail FROM entries e JOIN nightly_items n ON n.rid=e.rid WHERE e.person=? AND e.id=?",
+                params![person, id],
+                |r| {
+                    let detail: Value = serde_json::from_str(&r.get::<_, String>(1)?).unwrap();
+                    let days = detail["days"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|day| day.as_str().unwrap().to_owned())
+                        .collect();
+                    Ok((r.get(0)?, days))
+                },
+            )
+            .unwrap()
+    }
+
+    fn listed(input: &Value, id: u64) -> Option<Value> {
+        input["input"]["existing"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["id"] == id && item["kind"] == "pattern")
+            .cloned()
+    }
+
+    /// `person`'s jazz habit: a fact 21 days ago, the pattern 14 days ago
+    /// citing it and that day's record. (fact, record, pattern).
+    fn habit(s: &mut Scratch, person: &str) -> (u64, u64, u64) {
+        let first_at = NOW - 21 * DAY_MS;
+        let first = say_as(s, person, first_at, "I'm home, put on some jazz.");
+        let input = kprepare(s, person, first_at, false);
+        let fact = s.ask(
+            json!({"op":"nightly_apply","person":person,"job":input["input"]["job"],
+                "proposal":{"facts":[{"kind":"habit","claim":"Puts on jazz at home.","cites":[first]}]}}),
+            first_at + 20,
+        )["ids"][0]
+            .as_u64()
+            .unwrap();
+        let second_at = NOW - 14 * DAY_MS;
+        let second = say_as(s, person, second_at, "Home again, jazz please.");
+        let input = kprepare(s, person, second_at, false);
+        let made = papply(
+            s,
+            person,
+            &input,
+            json!([{"text":JAZZ,"cites":[second, fact]}]),
+            second_at,
+        );
+        assert_eq!(made["accepted"]["pattern"], 1, "{made}");
+        (fact, second, made["ids"][0].as_u64().unwrap())
+    }
+
+    #[test]
+    fn a_live_pattern_grows_only_from_a_cited_record_of_the_day() {
+        let mut s = Scratch::new("grow");
+        let (fact, _, pattern) = habit(&mut s, MAI);
+        let start = vec![day_of(NOW - 21 * DAY_MS), day_of(NOW - 14 * DAY_MS)];
+        assert_eq!(grown(&s, MAI, pattern), (2, start.clone()));
+        // Without knowledge the pattern is not listed, and a cite of it is
+        // an unknown source: nothing grows.
+        let third_at = NOW - 7 * DAY_MS;
+        let third = s.say(third_at, "Just got home, jazz on.", "Sure.");
+        let off = kprepare(&mut s, MAI, third_at, false);
+        assert_eq!(listed(&off, pattern), None, "{off}");
+        let got = papply(
+            &mut s,
+            MAI,
+            &off,
+            json!([{"text":JAZZ,"cites":[third, pattern]}]),
+            third_at,
+        );
+        assert_eq!(got["reasons"], json!({"unknown_source":1}), "{got}");
+        assert_eq!(grown(&s, MAI, pattern), (2, start.clone()));
+        // With it: listed with its days and no quotes.
+        let at = NOW - 3 * DAY_MS;
+        let fourth = s.say(at, "Home now, jazz please.", "Sure.");
+        let fifth = s.say(at + 1, "Jazz again tonight.", "Sure.");
+        let on = kprepare(&mut s, MAI, at, true);
+        let told = listed(&on, pattern).expect("listed");
+        assert_eq!(told["days"], 2, "{told}");
+        assert_eq!(told["last"], json!(day_of(NOW - 14 * DAY_MS)), "{told}");
+        assert!(told.get("quotes").is_none(), "{told}");
+        // Only a cite of the pattern plus records of this job grows it: no
+        // record, an item (the fact), another day's record are refused;
+        // the same day twice only re-confirms.
+        let got = papply(
+            &mut s,
+            MAI,
+            &on,
+            json!([
+                {"text":JAZZ,"cites":[pattern]},
+                {"text":JAZZ,"cites":[pattern, fact]},
+                {"text":JAZZ,"cites":[pattern, third]},
+                {"text":"Anything at all.","cites":[fourth, fifth, pattern]},
+                {"text":JAZZ,"cites":[fourth, pattern]}
+            ]),
+            at,
+        );
+        assert_eq!(got["accepted"]["pattern"], 1, "{got}");
+        assert_eq!(got["ids"], json!([pattern]), "{got}");
+        assert_eq!(
+            got["reasons"],
+            json!({"days":1,"unknown_source":2,"restates":1}),
+            "{got}"
+        );
+        let mut days = start.clone();
+        days.push(day_of(at));
+        assert_eq!(grown(&s, MAI, pattern), (4, days.clone()));
+        let patterns: u64 =
+            s.1.db
+                .query_row(
+                    "SELECT count(*) FROM nightly_items WHERE kind='pattern'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+        assert_eq!(patterns, 1, "seen again, never written again");
+        // The job applied again answers the same and adds nothing.
+        let again = papply(
+            &mut s,
+            MAI,
+            &on,
+            json!([{"text":JAZZ,"cites":[fourth, pattern]}]),
+            at,
+        );
+        assert_eq!(again, got);
+        assert_eq!(grown(&s, MAI, pattern), (4, days));
+    }
+
+    #[test]
+    fn a_restart_mid_night_grows_a_pattern_once() {
+        let mut s = Scratch::new("grow-restart");
+        let (_, _, pattern) = habit(&mut s, MAI);
+        let at = NOW - 3 * DAY_MS;
+        let record = s.say(at, "Home now, jazz please.", "Sure.");
+        let before = kprepare(&mut s, MAI, at, true);
+        // The memory restarts before the apply: all state is in sqlite. The
+        // old store lets go of its directory first (a stand-in holds the
+        // place meanwhile).
+        let options = |dir: PathBuf| Options {
+            dir,
+            keep_days: 30,
+            local: crate::store::LocalTime::Offset(0),
+        };
+        let stand_in = s.0.with_extension("stand-in");
+        let _ = fs::remove_dir_all(&stand_in);
+        drop(std::mem::replace(
+            &mut s.1,
+            Days::open(options(stand_in.clone()), at + 15).unwrap(),
+        ));
+        drop(std::mem::replace(
+            &mut s.1,
+            Days::open(options(s.0.clone()), at + 15).unwrap(),
+        ));
+        fs::remove_dir_all(&stand_in).unwrap();
+        let after = kprepare(&mut s, MAI, at, true);
+        assert_eq!(after["input"]["job"], before["input"]["job"]);
+        let proposal = json!([{"text":JAZZ,"cites":[record, pattern]}]);
+        let got = papply(&mut s, MAI, &after, proposal.clone(), at);
+        assert_eq!(got["accepted"]["pattern"], 1, "{got}");
+        assert_eq!(papply(&mut s, MAI, &before, proposal, at), got);
+        let (sources, days) = grown(&s, MAI, pattern);
+        assert_eq!((sources, days.len()), (3, 3));
+    }
+
+    /// Health, medicine, money and another person are re-checked on the
+    /// pattern's own text at every grow, not trusted from its first night.
+    #[test]
+    fn a_private_pattern_never_grows() {
+        let mut s = Scratch::new("grow-private");
+        let (_, _, pattern) = habit(&mut s, MAI);
+        for (back, text) in [
+            (5, "Takes a pill every evening."),
+            (3, "Calls Linh every evening."),
+        ] {
+            s.1.db
+                .execute(
+                    "UPDATE entries SET text=?1 WHERE person=?2 AND id=?3",
+                    params![text, MAI, pattern],
+                )
+                .unwrap();
+            let at = NOW - back * DAY_MS;
+            let record = s.say(at, "Home now.", "Sure.");
+            let input = kprepare(&mut s, MAI, at, true);
+            let got = papply(
+                &mut s,
+                MAI,
+                &input,
+                json!([{"text":JAZZ,"cites":[record, pattern]}]),
+                at,
+            );
+            assert_eq!(got["reasons"], json!({"private_kind":1}), "{text}: {got}");
+            assert_eq!(grown(&s, MAI, pattern).1.len(), 2, "{text}");
+        }
+    }
+
+    /// Person A's night never grows B's pattern, the same words kept apart;
+    /// a guest's line in A's record grows nothing; a forget of A's grown
+    /// record takes A's pattern and leaves B's.
+    #[test]
+    fn a_pattern_grows_only_from_its_own_persons_lines() {
+        let mut s = Scratch::new("grow-scope");
+        let (_, _, mine) = habit(&mut s, MAI);
+        let (_, _, theirs) = habit(&mut s, BOB);
+        let at = NOW - 3 * DAY_MS;
+        let guest = s.say(at, "Put on jazz for me too.", "Sure.");
+        s.1.db
+            .execute(
+                "INSERT INTO speakers(rid,speaker) SELECT rid,'guest' FROM entries WHERE person=? AND id=?",
+                params![MAI, guest],
+            )
+            .unwrap();
+        let record = s.say(at + 1, "Home now, jazz please.", "Sure.");
+        let input = kprepare(&mut s, MAI, at, true);
+        let listed_texts: Vec<&Value> = input["input"]["existing"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|item| item["kind"] == "pattern")
+            .collect();
+        assert_eq!(listed_texts.len(), 1, "{input}");
+        let got = papply(
+            &mut s,
+            MAI,
+            &input,
+            json!([
+                {"text":JAZZ,"cites":[guest, mine]},
+                {"text":JAZZ,"cites":[record, mine]}
+            ]),
+            at,
+        );
+        assert_eq!(got["reasons"], json!({"lamp_words":1}), "{got}");
+        assert_eq!(grown(&s, MAI, mine).0, 3);
+        assert_eq!(grown(&s, BOB, theirs).1.len(), 2);
+        // A forget of the record it gained takes Mai's pattern only.
+        s.ask(json!({"op":"forget","person":MAI,"id":record}), at + 30);
+        assert_ne!(s.active(mine), Some(true));
+        let bob: Option<bool> =
+            s.1.db
+                .query_row(
+                    "SELECT active FROM entries WHERE person=? AND id=?",
+                    params![BOB, theirs],
+                    |r| r.get(0),
+                )
+                .optional()
+                .unwrap();
+        assert_eq!(bob, Some(true));
+    }
+
+    /// A record forgotten between the prepare and the apply adds no day.
+    #[test]
+    fn a_forgotten_record_adds_no_day() {
+        let mut s = Scratch::new("grow-forget");
+        let (_, _, pattern) = habit(&mut s, MAI);
+        let at = NOW - 3 * DAY_MS;
+        let record = s.say(at, "Home now, jazz please.", "Sure.");
+        let input = kprepare(&mut s, MAI, at, true);
+        s.ask(json!({"op":"forget","person":MAI,"id":record}), at + 15);
+        let got = papply(
+            &mut s,
+            MAI,
+            &input,
+            json!([{"text":JAZZ,"cites":[record, pattern]}]),
+            at,
+        );
+        assert_eq!(got["reasons"], json!({"forgotten":1}), "{got}");
+        assert_eq!(s.active(pattern), Some(true));
+        assert_eq!(grown(&s, MAI, pattern).1.len(), 2);
+    }
+
+    /// Not seen for `HABIT_QUIET_DAYS`, a habit is not told; grown on a new
+    /// day it is told again; unused for `FADE_DAYS` it goes.
+    #[test]
+    fn a_quiet_habit_is_not_told_and_comes_back_when_seen_again() {
+        let mut s = Scratch::new("grow-quiet");
+        let (_, _, pattern) = habit(&mut s, MAI);
+        let told = |s: &mut Scratch, at: u64| {
+            let opened = s.ask(
+                json!({"op":"session_open","session":format!("s{at}"),"person":MAI,"habits":true}),
+                at,
+            );
+            opened["snapshot"]["note"].as_str().unwrap().contains(JAZZ)
+        };
+        let quiet = u64::from(crate::days::HABIT_QUIET_DAYS);
+        // Last seen 14 days before NOW.
+        assert!(told(&mut s, NOW));
+        assert!(told(&mut s, NOW + (quiet - 14) * DAY_MS));
+        assert!(!told(&mut s, NOW + (quiet - 13) * DAY_MS));
+        let at = NOW + (quiet - 13) * DAY_MS;
+        let record = s.say(at, "Home now, jazz please.", "Sure.");
+        let input = kprepare(&mut s, MAI, at, true);
+        let got = papply(
+            &mut s,
+            MAI,
+            &input,
+            json!([{"text":JAZZ,"cites":[record, pattern]}]),
+            at,
+        );
+        assert_eq!(got["accepted"]["pattern"], 1, "{got}");
+        assert!(told(&mut s, at + 30));
+        s.1.maintain(at + 30 + (FADE_DAYS + 1) * DAY_MS).unwrap();
+        assert_eq!(s.active(pattern), None, "unused for {FADE_DAYS} days");
+    }
+
+    /// Whether `person`'s note at `at` tells the jazz habit.
+    fn tells(s: &mut Scratch, person: &str, at: u64) -> bool {
+        let opened = s.ask(
+            json!({"op":"session_open","session":format!("{person}{at}"),"person":person,"habits":true}),
+            at,
+        );
+        opened["snapshot"]["note"].as_str().unwrap().contains(JAZZ)
+    }
+
+    /// No cap: every night's cited records are linked past 16 sources, and
+    /// a forget of one record of the latest night takes the habit.
+    #[test]
+    fn a_habit_past_sixteen_sources_keeps_linking_and_a_late_forget_takes_it() {
+        let mut s = Scratch::new("grow-many");
+        let (_, _, pattern) = habit(&mut s, MAI);
+        let mut days = vec![day_of(NOW - 21 * DAY_MS), day_of(NOW - 14 * DAY_MS)];
+        let mut sources = 2;
+        let mut last = 0;
+        for back in [10, 9, 8] {
+            let at = NOW - back * DAY_MS;
+            let mut cites: Vec<u64> = (0..7)
+                .map(|i| s.say(at + i, "Home now, jazz please.", "Sure."))
+                .collect();
+            last = cites[3];
+            cites.push(pattern);
+            let input = kprepare(&mut s, MAI, at, true);
+            let got = papply(
+                &mut s,
+                MAI,
+                &input,
+                json!([{"text":JAZZ,"cites":cites}]),
+                at,
+            );
+            assert_eq!(got["accepted"]["pattern"], 1, "{got}");
+            days.push(day_of(at));
+            sources += 7;
+            assert_eq!(grown(&s, MAI, pattern), (sources, days.clone()), "{back}");
+        }
+        assert!(sources > 16, "{sources}");
+        s.ask(json!({"op":"forget","person":MAI,"id":last}), NOW);
+        assert_ne!(s.active(pattern), Some(true));
+    }
+
+    /// The reason for growing: a pattern's first exchanges expire at 30
+    /// days and their source links with them, so without a grow it falls
+    /// under the note's two-source bar; grown, it keeps two live sources
+    /// and is still told.
+    #[test]
+    fn grown_sources_keep_a_habit_told_after_its_first_exchanges_expire() {
+        let mut s = Scratch::new("grow-expiry");
+        let (_, _, mine) = habit(&mut s, MAI);
+        let (_, _, theirs) = habit(&mut s, BOB);
+        let at = NOW - 10 * DAY_MS;
+        let record = s.say(at, "Home now, jazz please.", "Sure.");
+        let input = kprepare(&mut s, MAI, at, true);
+        let got = papply(
+            &mut s,
+            MAI,
+            &input,
+            json!([{"text":JAZZ,"cites":[record, mine]}]),
+            at,
+        );
+        assert_eq!(got["accepted"]["pattern"], 1, "{got}");
+        assert_eq!(grown(&s, MAI, mine).0, 3);
+        assert_eq!(grown(&s, BOB, theirs).0, 2);
+        // 31 days after the pattern's own exchange: the exchanges of the
+        // first two nights are gone, and their links with them.
+        let later = NOW + 17 * DAY_MS;
+        s.1.maintain(later).unwrap();
+        let exchanges: u64 =
+            s.1.db
+                .query_row(
+                    "SELECT count(*) FROM entries WHERE kind='exchange' AND at_unix_ms<?",
+                    [NOW - 13 * DAY_MS],
+                    |r| r.get(0),
+                )
+                .unwrap();
+        assert_eq!(exchanges, 0);
+        assert_eq!(grown(&s, MAI, mine).0, 2, "the fact and the grown record");
+        assert_eq!(grown(&s, BOB, theirs).0, 1, "under the two-source bar");
+        assert!(tells(&mut s, MAI, later));
+        assert!(!tells(&mut s, BOB, later));
+    }
+
+    /// Patterns off: a prepare without `knowledge`, or with it false, is as
+    /// before, byte for byte, and a cite of a pattern is dropped `off`.
+    #[test]
+    fn with_patterns_off_nothing_is_listed_or_grows() {
+        let mut s = Scratch::new("grow-off");
+        let (_, _, pattern) = habit(&mut s, MAI);
+        let at = NOW - 3 * DAY_MS;
+        let record = s.say(at, "Home now, jazz please.", "Sure.");
+        let plain = s.ask(
+            json!({"op":"nightly_prepare","person":MAI,"day":day_of(at)}),
+            at + 10,
+        );
+        assert_eq!(kprepare(&mut s, MAI, at, false), plain);
+        let on = kprepare(&mut s, MAI, at, true);
+        assert!(listed(&on, pattern).is_some(), "{on}");
+        let got = s.ask(
+            json!({"op":"nightly_apply","person":MAI,"job":on["input"]["job"],
+                "proposal":{"patterns":[{"text":JAZZ,"cites":[record, pattern]}]}}),
+            at + 20,
+        );
+        assert_eq!(got["reasons"], json!({"off":1}), "{got}");
+        assert_eq!(grown(&s, MAI, pattern).1.len(), 2);
     }
 
     #[test]
