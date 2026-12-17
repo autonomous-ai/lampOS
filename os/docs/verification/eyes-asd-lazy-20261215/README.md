@@ -154,28 +154,41 @@ In `asd::tests`:
 ## On the lamp (16 December)
 
 lamp-vision-evals `data/eyes-cpu-20261215/asdlazy/run.sh` on lamp-9e5f: main's
-lamp-eyes at 7feece2914 (SHA-256 d2fcde21…) against this branch's at
-a4a4ec31cc (b5efdd24…), the same arguments and environment, two pairs of
-5-minute blocks with the muted face clip on the right display. The log is
-`data/queue-1216/asdlazy-10784.log`. 8 of 8 bars:
+lamp-eyes at 7feece2914 (SHA-256 d2fcde21…) against this branch's, the same
+arguments and environment, two pairs of 5-minute blocks with the muted face
+clip on the right display. The run files are attached to #10784 as the
+pre-release asset `lampos-rows-10784` (`lampos-rows-10784.zip`; numbers and
+logs only). Below, `queue/` is the run's log and `measure/` the kit's files
+per block: `-base-1.tsv` and so on (lamp-eyes' share of a core every 10 s,
+30 samples a block), `-minutes.txt` (the journal's minute lines),
+`-summary.txt` (each block and each build, then the bars). The logs' heading
+`== lamp-6baf, read only` is the kit's old label: since 16 Dec its lamp.sh
+reaches lamp-9e5f.
 
-- lamp-eyes 3.6 points of a core lower over all blocks (36.5 to 32.9), and in
-  each pair (36.1 to 31.4, 37.5 to 34.2);
-- 6,099 of the branch's 11,838 frames to the crop thread (52%) not decoded for
-  no line; the base decoded every one;
-- 1.27 ms a decode and crop on both builds;
-- 167 seconds read on the branch against 460 (only a line's), none read late,
-  0 let go, 0 undecoded, 0 dropped, 0 NPU fallbacks.
+**How the CPU figures are made.** Each block's figure is the median of its
+30 samples; "over all blocks" is the median of a build's 60 samples, both
+blocks together, not the mean of the two blocks' medians. The kit's bar
+(lower over all blocks and in each pair) was set on these medians before
+the runs. The means of the same samples are lower on the branch in every
+block too.
 
-No second was read late.
+| | Run 1, 17:29 | Run 2, 18:36 |
+|---|---|---|
+| Branch build | a4a4ec31cc (b5efdd24…) | e6617b0493, the review's fixes (f648644b…) |
+| Log | `queue/asdlazy-10784.log` | `queue/asdlazy2-10784.log` |
+| Files | `measure/asdlazy-1216-1729-*` | `measure/asdlazy-1216-1836-*` |
+| Over all blocks, median of 60 (`-summary.txt`, "all its blocks") | 36.5 to 32.9, **−3.6** | 30.1 to 24.7, **−5.4** |
+| By pair, each block's median of 30 (`-summary.txt`, `base-1` … `branch-2`) | 36.1 to 31.4, 37.5 to 34.2 | 30.9 to 24.9, 29.4 to 24.6 |
+| Mean of the two pairs' medians | 36.8 to 32.8, −4.0 | 30.2 to 24.8, −5.4 |
+| Mean of the 60 samples (from the `.tsv` files) | 34.3 to 31.8, −2.5 | 28.4 to 24.2, −4.2 |
+| Frames not decoded for no line (`-summary.txt`, branch) | 6,099 of 11,838 (52%) | 10,843 of 11,854 (91%) |
+| Seconds read, base and branch | 460 and 167 | 460 and 26 |
+| Seconds a line wanted and let go | 0 of 167 | 0 of 26 |
+| Read late, undecoded, dropped, NPU fallbacks | 0, 0, 0, 0 | 0, 0, 0, 0 |
+| A decode and crop | 1.27 ms on both | base 1.23 ms; branch 1.2 to 1.3 ms in each minute that decoded (`-minutes.txt`; the summary's 0.61 ms averages in the 5 minutes with no decode) |
+| The longest catch-up (`-summary.txt`; the branch's `-minutes.txt`) | not in that build | 20 frames in 60.3 ms (branch-1); 21 in 46.5 ms (branch-2) |
+| Verdict (`-summary.txt`) | PASS, 8 of 8 | PASS, 8 of 8 |
 
-Again on e6617b0493 (the review's fixes; SHA-256 f648644b…), the same base
-and setup, `data/queue-1216/asdlazy2-10784.log`. 8 of 8 bars:
-
-- lamp-eyes 5.4 points of a core lower (30.1 to 24.7), and in each pair
-  (30.9 to 24.9, 29.4 to 24.6);
-- 10,843 of the branch's 11,854 frames (91%) not decoded for no line;
-- 26 seconds read on the branch against 460, none read late, 0 let go,
-  0 undecoded, 0 dropped, 0 NPU fallbacks;
-- the longest catch-up 20 frames in 60.3 ms (the branch's first pair; 21
-  frames in 46.5 ms in the second).
+The saving grows as fewer lines are heard: in the quiet evening few lines
+wanted seconds. Both runs restored lamp-eyes and lamp-npu as before
+(`-after.txt` against `-before.txt`).
