@@ -162,7 +162,9 @@ export class CameraTurn {
   source(message: unknown) {
     const { id, source } = (message ?? {}) as { id?: string; source?: string };
     if (id && this.mine.has(id)) return;           // our own turn (or an older one of ours)
-    if (source === 'webcam' && id) {               // another tab took it
+    // Any claim with someone else's id (a webcam, another tab's head camera, whatever the simulator names it) is
+    // theirs; only an announcement with no id (test-card, off) means nobody holds the camera.
+    if (id && source !== 'test-card' && source !== 'off') {
       this.turn = '';
       this.yielded = true;
     } else {                                        // idle: our turn lapsed (or the other tab let go)

@@ -109,3 +109,21 @@ test('another tab keeps the camera it took; this one resumes only once it lets g
   a.stop();
   assert.equal(sim.owner, null);
 });
+
+test('another tab\'s head camera counts as taken too, once the simulator names the source', () => {
+  const sim = new FakeSimulator();
+  let n = 0;
+  const a = new CameraTurn(sim.publisher('a'), () => 'a' + n++);
+  const b = new CameraTurn(sim.publisher('b'), () => 'b' + n++);
+  sim.tabs.set('a', a).set('b', b);
+  // The simulator announcing claims by their own source, as sim_senses will: 'head'.
+  sim.announce = message => {
+    const m = message as { source: string; id: string };
+    for (const turn of sim.tabs.values()) turn.source(m.source === 'webcam' ? { ...m, source: 'head' } : m);
+  };
+  b.frame({});
+  for (let i = 0; i < 4; i++) a.frame({});   // a keeps quiet instead of reclaiming every frame
+  assert.ok(a.away);
+  assert.equal(sim.owner, 'b');
+  assert.deepEqual(sim.delivered, ['b']);
+});
