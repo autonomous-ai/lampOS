@@ -222,10 +222,9 @@ sip of water's `drank_s_ago` hold can't help. Its `[stop.done]` (`how =
 means "they say they already had a drink (water, tea, anything), not a
 question or plan ("not yet", "later"): no water nudge for 30 minutes, the
 others as before". The wellbeing skills' shared `when`, what
-the model sees first, names it too: "When
-asked to snooze, turn off or on again the lamp's wellbeing nudges (water,
-eyes, stand up, a break, a meal, sit back, wind down), or told they just
-had a drink. Not for reminders: cancel_reminder." Called so, A sip of water
+the model sees first, tells a snooze (a break for now or today) from off
+(for good) (#10682: "a break from the posture hints today" was turned off):
+"When asked to snooze a wellbeing nudge (a break for now or today), turn it off (for good) or on again, or told they already did what it suggested. Use cancel_reminder for their own reminders." Called so, A sip of water
 starts nothing itself for 30 minutes, a snooze as `snooze`'s, in memory,
 kept through a short restart beside the holds and forgotten at a reboot.
 A chance that comes during the rest is kept, as in the quiet hours, not
