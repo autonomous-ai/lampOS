@@ -48,9 +48,15 @@ Try a 25-minute focus round in less than a minute.
    `pai.sleep` follows the room clock. Change a colour, a line or a
    gesture and try again: run the program before each try.
 
+   Prefer JavaScript? Switch the card to **JavaScript**. Install the kit with
+   `npm install @autonomous-ai/physical-ai`, save the program as
+   `focus-timer.mjs` beside `node_modules` and run `node focus-timer.mjs`.
+
 5. **Read the result and share it.** At the end a card shows your score,
    for example **2 of 3 ✓**, with one hint for each miss naming the topic
    to publish or call. Press **↺ Try again**, or **🎬 Clip** to save the
-   run as a video you can share.
+   run as a video you can share. Stuck after three tries on a moment whose
+   starter leaves a gap to fill? **💡 Show me the answer** shows a complete
+   program.
 
 Next, [make your own moment](make-a-moment.md).
