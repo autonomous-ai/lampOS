@@ -142,7 +142,7 @@ The scenario rooms' moves are actions too: `squat` (counted down and up every
 `write` (seated at a table), `toast`, `dance`, `luggage` (walks in from 2.4 m
 with a carry-on, then sets down), `cook` (stirring a pot at a counter) and
 `gesture` (talking with hands), `read` (a finger follows the lines of an open book) and `stroll` (walking while a room or the stage moves the person).
-`clap`, `laugh`, `yawn` (a hand to the mouth) and `stretch` (arms overhead) move only the upper body and the face, so a
+`clap`, `laugh`, `yawn` (a hand to the mouth), `stretch` (arms overhead) and `nod` move only the upper body and the face, so a
 seated person stays seated; someone who starts with one of them stands. Cards, a glass, a pen, a spoon and the bag are
 small props made in code. Dance, gesture, toast and the walk-in play clips
 retargeted from the Quaternius Universal Animation Library 1 and 2 (CC0) by

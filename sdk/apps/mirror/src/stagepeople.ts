@@ -23,7 +23,7 @@ const CHAIR_SEAT = 0.45, STOOL_SEAT = 0.78;
 const ROBOT = new T.Vector3(-0.42, 0.3, -0.1);
 const SEATED = new Set(['sit', 'type', 'lean', 'look', 'write', 'cards', 'read']);
 // Poses of the upper body and face: the person keeps sitting or standing as they were.
-const POSTURE = new Set(['clap', 'laugh', 'yawn', 'stretch']);
+const POSTURE = new Set(['clap', 'laugh', 'yawn', 'stretch', 'nod']);
 
 /** The person's action for a stage pose. Unknown poses stand. */
 export function actionOf(person: StagePerson, wasSeated: boolean): Action {
@@ -32,7 +32,7 @@ export function actionOf(person: StagePerson, wasSeated: boolean): Action {
   // Speaking keeps the posture: seated people talk with their hands in place, standing ones gesture.
   if (person.speaking) return SEATED.has(pose) || (wasSeated && (pose === 'look' || POSTURE.has(pose))) ? 'talk' : 'gesture';
   const map: Record<string, Action> = {
-    sit: 'sit', type: 'type', lean: 'lean', stand: 'stand', wave: 'wave', drink: 'toast', look: 'look', nod: 'talk',
+    sit: 'sit', type: 'type', lean: 'lean', stand: 'stand', wave: 'wave', drink: 'toast', look: 'look', nod: 'nod',
     clap: 'clap', laugh: 'laugh', stretch: 'stretch', yawn: 'yawn', pat: 'wave', push: 'wave', knock: 'wave',
     dance: 'dance', squat: 'squat', plank: 'plank', cook: 'cook', write: 'write', cards: 'cards', toast: 'toast',
     luggage: 'luggage', gesture: 'gesture', read: 'read',

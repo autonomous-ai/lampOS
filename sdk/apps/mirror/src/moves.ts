@@ -5,12 +5,12 @@
 import * as T from 'three';
 
 export const sceneMoves = ['squat', 'plank', 'cards', 'toast', 'dance', 'luggage', 'cook', 'write', 'gesture', 'stroll', 'read',
-  'clap', 'laugh', 'yawn', 'stretch'] as const;
+  'clap', 'laugh', 'yawn', 'stretch', 'nod'] as const;
 export type SceneMove = typeof sceneMoves[number];
 /** Moves that sit (the rest stand). */
 export const seatedMoves: readonly SceneMove[] = ['cards', 'write', 'read'];
 /** Moves of the upper body and face only: a person keeps sitting or standing as they were. */
-export const postureMoves: readonly SceneMove[] = ['clap', 'laugh', 'yawn', 'stretch'];
+export const postureMoves: readonly SceneMove[] = ['clap', 'laugh', 'yawn', 'stretch', 'nod'];
 // The retargeted clip each clip-driven move plays (scripts/person-clips.mjs names them).
 const CLIP: Partial<Record<SceneMove, string>> = { dance: 'dance', gesture: 'gesture', toast: 'drink', luggage: 'walk', stroll: 'walk' };
 const FADE = 0.25;
@@ -275,6 +275,15 @@ export class Moves {
         bone('head').rotateX(-.3 * k);
         this.face.jaw = smoothstep(y, .6, 1.6) * (1 - smoothstep(y, 2.8, 3.6));
         this.face.shut = k;
+        break;
+      }
+      case 'nod': {
+        // Yes: two nods, the second smaller, with a little smile; then still, and again after four seconds.
+        const y = this.time % 4;
+        const k = smoothstep(y, 0, .15) * (1 - smoothstep(y, 1.1, 1.4));
+        bone('head').rotateX(.3 * k * Math.max(0, sin(y * 2 * PI * 1.6)) * (y < .62 ? 1 : .6));
+        bone('neck_01').rotateX(.05 * k);
+        this.face.smile = .4 * k;
         break;
       }
       case 'stretch': {

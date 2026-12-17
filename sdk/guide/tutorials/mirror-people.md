@@ -24,7 +24,7 @@ Try any of these moves:
 | `squat`, `plank` | a workout: squats every 2.4 s, a plank on the forearms |
 | `dance`, `toast`, `gesture` | a party: dancing, raising a glass, talking with hands |
 | `cook`, `luggage` | stirring a pot at a counter, walking in with a bag |
-| `clap`, `laugh`, `yawn`, `stretch` | the upper body and face only: a seated person stays in the chair |
+| `clap`, `laugh`, `yawn`, `stretch`, `nod` | the upper body and face only: a seated person stays in the chair |
 | `wave`, `talk`, `look` | turns to the robot |
 
 ## 2. See what the robot sees

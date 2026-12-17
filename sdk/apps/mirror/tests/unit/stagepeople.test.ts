@@ -11,7 +11,7 @@ test('stage poses become person actions; walking faces along the move', () => {
   assert.equal(actionOf({ id: 'a', at, pose: 'stand', move: { from: [0, 0], to: [1, 0], t0: 0, takes: 2 } }, false), 'stroll');
   assert.equal(actionOf({ id: 'a', at, pose: 'somersault' }, false), 'stand');
   // A yawn, a laugh, a clap and a stretch are their own moves of the upper body; a seated one speaking stays seated.
-  for (const pose of ['clap', 'laugh', 'yawn', 'stretch']) assert.equal(actionOf({ id: 'a', at, pose }, true), pose);
+  for (const pose of ['clap', 'laugh', 'yawn', 'stretch', 'nod']) assert.equal(actionOf({ id: 'a', at, pose }, true), pose);
   assert.equal(actionOf({ id: 'a', at, pose: 'laugh', speaking: true }, true), 'talk');
   assert.equal(actionOf({ id: 'a', at, pose: 'laugh', speaking: true }, false), 'gesture');
   assert.ok(Math.abs(headingOf({ id: 'a', at, move: { from: [0, 0], to: [1, 0], t0: 0, takes: 1 } }) - Math.PI / 2) < 1e-9);
