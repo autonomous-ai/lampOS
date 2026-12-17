@@ -26,7 +26,7 @@ them, with a search.
 
 **Lessons** are short programs from the robot's profile (`lessons`): a goal,
 an optional **Watch it** that asks the robot directly, the program in Python
-and JavaScript, an optional room change to press (in the simulator) or do (on
+and JavaScript with a link to setting up the kit, an optional room change to press (in the simulator) or do (on
 a robot), and a check on a topic. The check ticks the lesson off when the
 robot does it, but not from Mirror's own Watch it or a kept message replayed
 as the lesson opens. Done lessons are kept in this browser.

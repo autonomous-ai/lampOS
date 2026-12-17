@@ -57,6 +57,11 @@ export function lessonList(box: HTMLElement, lessons: Lesson[], open: (lesson: L
 }
 
 /** One lesson. Returns a function that stops its listening. */
+const SETUP = {
+  Python: 'https://github.com/autonomous-ai/physical-ai#set-up-your-robot',
+  JavaScript: 'https://github.com/autonomous-ai/physical-ai/blob/main/sdk/js/README.md#set-up',
+};
+
 export function lessonCard(box: HTMLElement, link: Link, lesson: Lesson, simulated: boolean, next?: () => void) {
   const stops: (() => void)[] = [];
   const done = doneLessons().has(lesson.id);
@@ -82,6 +87,12 @@ export function lessonCard(box: HTMLElement, link: Link, lesson: Lesson, simulat
     code.textContent = (language === 'Python' ? lesson.python : lesson.js).join('\n');
     how.textContent = language === 'Python' ? `Save it as ${file}.py and run: python ${file}.py`
       : `Save it as ${lesson.id}.mjs and run: node ${lesson.id}.mjs`;
+    // A first program needs the kit: one link to setting it up, in the language on show.
+    const setup = el('a', `New here? Set up ${language} ↗`, 'learn-setup') as HTMLAnchorElement;
+    setup.href = SETUP[language];
+    setup.target = '_blank';
+    setup.rel = 'noopener';
+    how.append(setup);
     for (const tab of tabs.children) tab.setAttribute('aria-pressed', String(tab.textContent === language));
   };
   for (const name of ['Python', 'JavaScript'] as const) tabs.append(button(name, () => { language = name; paint(); }));

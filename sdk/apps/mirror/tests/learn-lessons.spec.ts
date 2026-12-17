@@ -93,4 +93,8 @@ test('the lesson tabs fit a narrow pane and a prompt gesture counts immediately'
   });
   await box.getByRole('button', { name: /Make it nod/ }).click();
   await expect(box.locator('.learn-check')).toContainText('Lesson done');
+  // A first program needs the kit: the note links to setting it up, in the language on show.
+  await expect(box.getByRole('link', { name: 'New here? Set up Python ↗' })).toHaveAttribute('href', /#set-up-your-robot$/);
+  await box.getByRole('button', { name: 'JavaScript' }).click();
+  await expect(box.getByRole('link', { name: 'New here? Set up JavaScript ↗' })).toHaveAttribute('href', /js\/README\.md#set-up$/);
 });

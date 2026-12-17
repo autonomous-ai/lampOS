@@ -71,3 +71,5 @@ button.learn-pin:hover, button.learn-pin[aria-pressed=true] { background: var(--
 #learn-body .learn-nav button { padding: 5px 6px; white-space: nowrap; }
 #fold-learn > summary .learn-tour-button { margin-left: auto; width: 22px; height: 22px; padding: 0; border-radius: 50%; font: 600 12px var(--sans); color: #fcfaf6; background: #ffffff14; border: 1px solid #ffffff2e; cursor: pointer; }
 #fold-learn > summary .learn-tour-button:hover { background: #ffb54733; }
+#learn-body .learn-setup { display: block; margin-top: 3px; color: var(--accent); text-decoration: none; }
+#learn-body .learn-setup:hover { text-decoration: underline; }
