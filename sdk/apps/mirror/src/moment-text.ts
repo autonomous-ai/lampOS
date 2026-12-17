@@ -76,14 +76,15 @@ const natural = /Premium|Enhanced|Neural|Natural|Online/i;
 /** This computer's voices for a language, most natural first. The default voice is left for the robot. */
 export function rankVoices<T extends Voice>(voices: T[], locale = 'en') {
   const lang = locale.split(/[-_]/)[0].toLowerCase();
-  // This computer's own voices first: a network voice can fail on a venue's Wi-Fi and starts later.
-  const score = (voice: T) => (natural.test(voice.name) ? 4 : 0) + (voice.localService ? 3 : 0)
+  // Quality orders voices within a group; this computer's own voices always come before network ones,
+  // which can fail on a venue's Wi-Fi and start later.
+  const score = (voice: T) => (natural.test(voice.name) ? 4 : 0)
     + (/^(Google|Microsoft)\b/.test(voice.name) ? 1 : 0) - (robotic.test(voice.name) ? 3 : 0);
   const usable = voices.filter(voice => voice.lang.toLowerCase().startsWith(lang) && !novelty.test(voice.name));
   const others = usable.filter(voice => !voice.default);
   return (others.length ? others : usable)
     .map((voice, order) => ({ voice, order, rank: score(voice) }))
-    .sort((a, b) => b.rank - a.rank || a.order - b.order)
+    .sort((a, b) => Number(b.voice.localService) - Number(a.voice.localService) || b.rank - a.rank || a.order - b.order)
     .map(item => item.voice);
 }
 

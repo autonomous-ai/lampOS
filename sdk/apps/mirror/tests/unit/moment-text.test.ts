@@ -97,6 +97,8 @@ test('people get distinct natural voices in their own language, never a novelty 
   // A local voice beats a network one in the same language.
   assert.equal(voiceFor(0, [{ name: 'Google español', lang: 'es-ES', localService: false },
     { name: 'Mónica', lang: 'es-ES', localService: true }], 'es-ES')!.name, 'Mónica');
+  assert.equal(voiceFor(0, [{ name: 'Daniel', lang: 'en-GB', localService: true },
+    { name: 'Microsoft Aria Online (Natural) - English (United States)', lang: 'en-US', localService: false }], 'en-US')!.name, 'Daniel');
   assert.equal(voiceFor(0, [voices[0]])!.name, 'Samantha');
 });
 
