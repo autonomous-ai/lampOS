@@ -86,6 +86,17 @@ def node_project(tmp_path_factory):
     return folder
 
 
+@pytest.mark.parametrize("room, moment, language", [case for case in starters() if case.values[2] == "python"])
+def test_no_code_after_the_connection_block(room, moment, language):
+    """A newcomer's code after `with pai.connect():`, at the left margin, never runs or runs disconnected."""
+    for key in ("starter", "answer"):
+        lines = moment.get(key) or []
+        opened = next((i for i, line in enumerate(lines) if line.startswith("with ") and "pai.connect(" in line), None)
+        if opened is not None:
+            after = [line for line in lines[opened + 1 :] if line.strip() and not line[0].isspace()]
+            assert not after, f"{key}: code after the with pai.connect() block: {after}"
+
+
 @pytest.mark.parametrize("room, moment, language", starters())
 def test_starter_earns_every_goal(robot, node_project, tmp_path, room, moment, language):
     env = dict(os.environ, ROBOT=robot, PYTHONPATH=str(HERE / "src"))
