@@ -16,7 +16,8 @@ export default defineConfig({
     assetsInlineLimit: 0,
     chunkSizeWarningLimit: 1000,
     rollupOptions: {
-      output: { entryFileNames: 'assets/mirror.js', chunkFileNames: 'assets/[name].js', assetFileNames: 'assets/mirror[extname]' },
+      output: { entryFileNames: 'assets/mirror.js', chunkFileNames: 'assets/[name].js', assetFileNames: asset =>
+        asset.names[0]?.startsWith('basis_transcoder.') ? 'assets/[name][extname]' : 'assets/mirror[extname]' },
     },
   },
   server: { host: '127.0.0.1', port: 5280, strictPort: true, fs: { allow: ['../..'] } },
