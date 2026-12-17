@@ -461,6 +461,9 @@ def main():
         return 0
     try:
         attempt(args.case, args.pin, args.nonce)
+    except entry.UntrustedScheduleClock:
+        event("uncovered", case=args.case, reason="schedule-clock-untrusted")
+        return 2
     except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError, struct.error):
         event("uncovered", case=args.case)
         return 2

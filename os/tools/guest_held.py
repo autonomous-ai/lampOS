@@ -192,6 +192,9 @@ def schedule_call(request):
 
 def add_reminder(nonce):
     state = schedule_call(dict(op="status"))
+    if state.get("wall_trusted") is False:
+        raise guest.UntrustedScheduleClock()
+    require(state.get("wall_trusted") is True, "missing Schedule clock evidence")
     guard = dict(store_id=state["store_id"], revision=state["revision"], request_id=nonce)
     result = schedule_call(dict(op="set", guard=guard, text="Synthetic recovery reminder",
                                 when=dict(kind="at", day="tomorrow", time="12:00", zone="UTC")))

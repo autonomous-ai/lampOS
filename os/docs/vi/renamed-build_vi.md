@@ -192,7 +192,11 @@ hay biên nhận riêng. Giữ đĩa, không khởi động lại để thử l�
 
 Bốn lượt `held-reacquired-blocks` và `held-reacquired-inodes` trên hai bản
 chỉ chạy `cut` rồi `recover`. Sau khi chuyển, tạo lời nhắc thử bằng Schedule
-(lúc 12 giờ UTC ngày mai, cần đồng hồ đáng tin cậy). Dừng khi tác vụ giành lại quyền
+(lúc 12 giờ UTC ngày mai, cần đồng hồ đáng tin cậy).
+Nếu Schedule báo đồng hồ không đáng tin cậy, máy khách ghi nhận lượt
+chưa kiểm thử với lý do `schedule-clock-untrusted` trước khi đặt lời nhắc
+hoặc gây đầy đĩa. Thiếu bằng chứng về đồng hồ hoặc sai định dạng cũng
+không đạt. Dừng khi tác vụ giành lại quyền
 ghi tệp tạm, trước khi khôi phục kỹ năng. Xác nhận vùng dự phòng
 48 MiB và 256 inode. Gây ENOSPC riêng cho khối (tối đa 16 GiB trống)
 hoặc inode (tối đa 65.536 inode trống, còn ít nhất 128 MiB). Đọc biên

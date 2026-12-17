@@ -214,9 +214,28 @@ class Cuts(unittest.TestCase):
             held.RESERVE.mkdir()
             self.assertFalse(held.receipt_written(PIN, OLD))
 
+    def test_schedule_requires_trusted_clock_before_mutation(self):
+        for state, error in [({"wall_trusted": False}, c.entry.UntrustedScheduleClock),
+                             ({}, ValueError), ({"wall_trusted": 1}, ValueError)]:
+            with patch.object(held, "schedule_call", return_value=state) as call:
+                with self.assertRaises(error):
+                    held.add_reminder(NONCE)
+                call.assert_called_once_with(dict(op="status"))
+
+    def test_untrusted_clock_reports_only_fixed_reason_and_never_credits_cut(self):
+        case = "21434-held-reacquired-inodes"
+        for module, args in ((c, [case, "--pin", PIN, "--nonce", NONCE]),
+                             (matrix, ["inside", "cut", case, PIN, NONCE])):
+            with patch.object(sys, "argv", ["driver", *args]), patch.object(
+                    c.entry, "synthetic", return_value="lamp-f3a7"), patch.object(
+                    c, "attempt", side_effect=c.entry.UntrustedScheduleClock("private")), patch.object(
+                    c, "event") as event:
+                self.assertEqual(module.main(), 2)
+                event.assert_called_once_with("uncovered", case=case, reason="schedule-clock-untrusted")
+
     def test_schedule_after_switch(self):
         with patch.object(held, "schedule_call", side_effect=[
-                dict(store_id=NONCE, revision=1), dict(store_id=NONCE, revision=2)]) as call:
+                dict(store_id=NONCE, revision=1, wall_trusted=True), dict(store_id=NONCE, revision=2)]) as call:
             held.add_reminder(NONCE)
             item = call.call_args.args[0]
             self.assertEqual(item["guard"]["revision"], 1)

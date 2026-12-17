@@ -285,6 +285,9 @@ def main():
                 print(json.dumps(result, sort_keys=True), flush=True)
                 if not result["ok"]:
                     return 1
+    except guest.UntrustedScheduleClock:
+        cuts.event("uncovered", case=args.case, reason="schedule-clock-untrusted")
+        return 2
     except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError,
             inventory.sqlite3.Error, RecursionError):
         cuts.event("uncovered", case=args.case)

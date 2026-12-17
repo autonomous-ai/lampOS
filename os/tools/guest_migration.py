@@ -20,6 +20,10 @@ MARKER = Path("/run/pai-guest-rollback")
 LEGS = tuple("S" + str(i) for i in range(1, 8))
 
 
+class UntrustedScheduleClock(ValueError):
+    """The reminder fixture cannot run on this guest clock."""
+
+
 def require(condition, reason):
     if not condition:
         raise ValueError(reason)

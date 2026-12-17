@@ -195,7 +195,10 @@ reason and private receipt local. Preserve the disk without a retry boot.
 
 The four `held-reacquired-blocks` and `held-reacquired-inodes` rows across
 both baselines run `cut` then `recover` only. After switching, set a synthetic
-Schedule reminder for noon UTC tomorrow (trusted clock required). Stop
+Schedule reminder for noon UTC tomorrow (trusted clock required).
+If Schedule reports an untrusted clock, the guest emits an uncovered row
+with reason `schedule-clock-untrusted` before setting the reminder or
+injecting pressure. Missing or malformed clock evidence also fails. Stop
 when the job reacquires scratch ownership, before restoring skills. Check 48 MiB and 256 reserve inodes. Require ENOSPC separately for
 blocks (at most 16 GiB free) and inodes (at most 65,536 free inodes and at
 least 128 MiB available). Read the matching held receipt **before** releasing
