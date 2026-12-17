@@ -845,14 +845,12 @@ fn the_made_up_signal_is_the_references() {
 }
 
 /// With the pinned model in `os/.cache/speech/` (models/speech/SOURCE.md):
-/// tract gives ONNX Runtime's probabilities on the made-up signal, window
-/// by window with the state carried, to 1e-4.
+/// the network computed here (`silero`) gives ONNX Runtime's probabilities
+/// on the made-up signal, window by window with the state carried, to 1e-5.
 #[test]
 #[ignore = "needs silero_vad_16k_op15.onnx in os/.cache/speech"]
-fn tract_reads_the_made_up_signal_as_onnx_runtime_does() {
-    let path =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.cache/speech/silero_vad_16k_op15.onnx");
-    let mut vad = Vad::load(&path).unwrap();
+fn the_detector_reads_the_made_up_signal_as_onnx_runtime_does() {
+    let mut vad = Vad::load(&cached_model()).unwrap();
     let samples: Vec<f32> = made_up()
         .iter()
         .map(|sample| f32::from(*sample) / 32_768.0)
@@ -869,14 +867,112 @@ fn tract_reads_the_made_up_signal_as_onnx_runtime_does() {
             .probability(&samples[k * WINDOW..(k + 1) * WINDOW])
             .unwrap();
         assert!(
-            (f64::from(got) - want).abs() < 1e-4,
-            "window {k}: tract {got}, onnx runtime {want}"
+            (f64::from(got) - want).abs() < 1e-5,
+            "window {k}: here {got}, onnx runtime {want}"
         );
     }
     // Started afresh, the first window reads as the first did.
     vad.reset();
     let again = vad.probability(&samples[..WINDOW]).unwrap();
-    assert!((f64::from(again) - expected[0]).abs() < 1e-4);
+    assert!((f64::from(again) - expected[0]).abs() < 1e-5);
+}
+
+/// With the pinned model: the network computed here against tract running
+/// the same file (the eyes' runtime until the CPU goal's change), window by
+/// window with the state carried, on the made-up signal and on it with
+/// made-up noise at four levels, held and skipped windows included: every
+/// probability within 1e-5, and the state's every value within 1e-5 of its
+/// size (the cell's values grow past 100, where a float's step is 1.5e-5).
+#[test]
+#[ignore = "needs silero_vad_16k_op15.onnx in os/.cache/speech"]
+fn the_detector_gives_tracts_numbers_for_the_same_file() {
+    use tract_onnx::prelude::*;
+    let path = cached_model();
+    let bytes = std::fs::read(&path).unwrap();
+    let plan = tract_onnx::onnx()
+        .model_for_read(&mut bytes.as_slice())
+        .unwrap()
+        .with_input_fact(0, f32::fact([1, CONTEXT + WINDOW]).into())
+        .unwrap()
+        .with_input_fact(1, f32::fact([2, 1, 128]).into())
+        .unwrap()
+        .with_input_fact(2, i64::scalar_fact().into())
+        .unwrap()
+        .into_optimized()
+        .unwrap()
+        .into_runnable()
+        .unwrap();
+    let clean: Vec<f32> = made_up()
+        .iter()
+        .map(|sample| f32::from(*sample) / 32_768.0)
+        .collect();
+    let mut noise = 12_345u64;
+    let (mut worst, mut worst_state) = (0.0f32, 0.0f32);
+    let mut windows = 0;
+    for level in [0.0f32, 0.001, 0.03, 0.3] {
+        let samples: Vec<f32> = clean
+            .iter()
+            .map(|sample| {
+                noise = noise
+                    .wrapping_mul(6_364_136_223_846_793_005)
+                    .wrapping_add(1_442_695_040_888_963_407);
+                let unit = (noise >> 40) as f32 / (1u64 << 24) as f32 * 2.0 - 1.0;
+                (sample + level * unit).clamp(-1.0, 1.0)
+            })
+            .collect();
+        let mut vad = Vad::load(&path).unwrap();
+        let mut state = Tensor::zero::<f32>(&[2, 1, 128]).unwrap();
+        let mut context = [0.0f32; CONTEXT];
+        for (k, window) in samples.chunks_exact(WINDOW).enumerate() {
+            // Every seventh window left unread, as the gate leaves one.
+            if k % 7 == 6 {
+                vad.skip(window);
+                context.copy_from_slice(&window[WINDOW - CONTEXT..]);
+                continue;
+            }
+            let got = vad.probability(window).unwrap();
+            let mut input = context.to_vec();
+            input.extend_from_slice(window);
+            let outputs = plan
+                .run(tvec!(
+                    Tensor::from_shape(&[1, CONTEXT + WINDOW], &input)
+                        .unwrap()
+                        .into(),
+                    state.clone().into(),
+                    tensor0(i64::from(RATE)).into()
+                ))
+                .unwrap();
+            let want = *outputs[0]
+                .to_plain_array_view::<f32>()
+                .unwrap()
+                .iter()
+                .next()
+                .unwrap();
+            state = outputs[1].clone().into_tensor();
+            context.copy_from_slice(&window[WINDOW - CONTEXT..]);
+            worst = worst.max((got - want).abs());
+            let tract_state: Vec<f32> = state
+                .to_plain_array_view::<f32>()
+                .unwrap()
+                .iter()
+                .copied()
+                .collect();
+            for (here, there) in vad.state.values.iter().zip(&tract_state) {
+                worst_state = worst_state.max((here - there).abs() / there.abs().max(1.0));
+            }
+            windows += 1;
+        }
+    }
+    assert!(windows > 300, "{windows}");
+    assert!(worst < 1e-5, "largest probability difference {worst}");
+    assert!(
+        worst_state < 1e-5,
+        "largest state difference {worst_state} of its size"
+    );
+}
+
+fn cached_model() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.cache/speech/silero_vad_16k_op15.onnx")
 }
 
 /// SPAN's line is the voice's line too, from its request's first speech

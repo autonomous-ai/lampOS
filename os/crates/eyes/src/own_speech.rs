@@ -12,10 +12,11 @@
 //! `docs/verification/attention-20261208-10/own-speech/`).
 //!
 //! - **What:** Silero VAD v6, its 16 kHz ONNX at opset 15 ([`MODEL_FILE`],
-//!   pinned by [`MODEL_SHA256`]), run with tract on this process's own
-//!   thread: one probability per 512 samples (32 ms), each window with the
-//!   64 samples before it as context and the model's state carried, as the
-//!   silero-vad package runs it ([`Vad`]).
+//!   pinned by [`MODEL_SHA256`]), its network computed in plain Rust from
+//!   the file's own numbers ([`silero`]; tract parses the file, nothing
+//!   more) on this process's own thread: one probability per 512 samples
+//!   (32 ms), each window with the 64 samples before it as context and the
+//!   model's state carried, as the silero-vad package runs it ([`Vad`]).
 //! - **Smoothed** into spans ([`Smoother`]): a span opens after
 //!   [`ONSET_WINDOWS`] windows in a row at or over [`ON_BAR`] (64 ms at
 //!   0.98: only speech Silero is sure of), from 96 ms before the first of
@@ -101,7 +102,6 @@ use std::{
 };
 
 use sha2::{Digest, Sha256};
-use tract_onnx::prelude::*;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
@@ -207,11 +207,11 @@ pub fn on(value: Option<&str>) -> bool {
     value == Some("on")
 }
 
-/// How the detector reads the windows, for its start line: the gate and
-/// the bursts.
+/// How the detector reads the windows, for its start line: the gate, the
+/// bursts, and Silero's network computed here ([`silero`]).
 pub fn reading() -> String {
     format!(
-        "the speech detector leaves a window under {GATE_DBFS} dBFS unread unless one it read reached {GATE_HOLD_BAR} in the last {} ms, and reads the windows {BURST_WINDOWS} back to back, the first up to {} ms later",
+        "the speech detector leaves a window under {GATE_DBFS} dBFS unread unless one it read reached {GATE_HOLD_BAR} in the last {} ms, and reads the windows {BURST_WINDOWS} back to back, the first up to {} ms later; Silero's network is computed here, not under tract",
         u64::from(GATE_HOLD_WINDOWS) * WINDOW_US / 1_000,
         (BURST_WINDOWS as u64 - 1) * WINDOW_US / 1_000
     )
@@ -321,12 +321,17 @@ pub trait Probability {
     fn reset(&mut self);
 }
 
-/// Silero VAD under tract, its state carried from window to window.
+// The network takes a window and the context before it.
+const _: () = assert!(CONTEXT + WINDOW == silero::INPUT);
+
+/// Silero VAD, its state carried from window to window: the network
+/// computed here in plain Rust ([`silero`]) from the pinned file's numbers.
 pub struct Vad {
-    plan: Arc<TypedRunnableModel>,
-    state: Tensor,
+    net: Arc<silero::Net>,
+    state: silero::State,
     context: [f32; CONTEXT],
-    rate: Tensor,
+    input: [f32; CONTEXT + WINDOW],
+    work: silero::Work,
 }
 
 impl Vad {
@@ -349,19 +354,18 @@ impl Vad {
         if digest != MODEL_SHA256 {
             return Err(format!("{} does not match the pinned SHA256", path.display()).into());
         }
-        let plan = tract_onnx::onnx()
-            .model_for_read(&mut bytes.as_slice())?
-            .with_input_fact(0, f32::fact([1, CONTEXT + WINDOW]).into())?
-            .with_input_fact(1, f32::fact([2, 1, 128]).into())?
-            .with_input_fact(2, i64::scalar_fact().into())?
-            .into_optimized()?
-            .into_runnable()?;
-        Ok(Self {
-            plan,
-            state: Tensor::zero::<f32>(&[2, 1, 128])?,
+        Ok(Self::with_net(Arc::new(silero::Net::from_onnx(&bytes)?)))
+    }
+
+    /// A detector on `net`, started afresh.
+    pub fn with_net(net: Arc<silero::Net>) -> Self {
+        Self {
+            net,
+            state: silero::State::default(),
             context: [0.0; CONTEXT],
-            rate: tensor0(i64::from(RATE)),
-        })
+            input: [0.0; CONTEXT + WINDOW],
+            work: silero::Work::default(),
+        }
     }
 }
 
@@ -370,21 +374,9 @@ impl Probability for Vad {
         if window.len() != WINDOW {
             return Err(format!("a window is {WINDOW} samples, not {}", window.len()).into());
         }
-        let mut input = Vec::with_capacity(CONTEXT + WINDOW);
-        input.extend_from_slice(&self.context);
-        input.extend_from_slice(window);
-        let input = Tensor::from_shape(&[1, CONTEXT + WINDOW], &input)?;
-        let outputs = self.plan.run(tvec!(
-            input.into(),
-            self.state.clone().into(),
-            self.rate.clone().into()
-        ))?;
-        let probability = *outputs[0]
-            .to_plain_array_view::<f32>()?
-            .iter()
-            .next()
-            .ok_or("the model gave no probability")?;
-        self.state = outputs[1].clone().into_tensor();
+        self.input[..CONTEXT].copy_from_slice(&self.context);
+        self.input[CONTEXT..].copy_from_slice(window);
+        let probability = self.net.step(&self.input, &mut self.state, &mut self.work);
         self.context.copy_from_slice(&window[WINDOW - CONTEXT..]);
         Ok(probability)
     }
@@ -398,7 +390,7 @@ impl Probability for Vad {
     }
 
     fn reset(&mut self) {
-        self.state = Tensor::zero::<f32>(&[2, 1, 128]).expect("a fixed shape");
+        self.state = silero::State::default();
         self.context = [0.0; CONTEXT];
     }
 }
@@ -1416,6 +1408,8 @@ pub fn start(model: &Path, voice_line: bool) -> Result<Shared> {
         })?;
     Ok(shared)
 }
+
+pub mod silero;
 
 #[cfg(test)]
 mod tests;
