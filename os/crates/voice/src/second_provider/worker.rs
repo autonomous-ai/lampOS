@@ -4021,15 +4021,20 @@ pub fn serve(
     // round (#6414); read once at the worker's start.
     let in_china =
         crate::second_provider::in_china(crate::second_provider::region_from_file().as_deref());
-    // The turn's own first-round bound (no wait sound plays before the round
-    // is asked): a turn's memory searches and a don't-know's end on the
-    // memory's answer or by it from their start, whichever comes first
-    // (#10529, the Lead's ruling (b) of 13:48); one let go there is told as
-    // memory slow, so the model calls `recall`.
+    // A turn's memory searches and a don't-know's end on the memory's answer
+    // or at the turn's one clock from the words, whichever comes first
+    // (#10529, the Lead's ruling (b)): the instant its first round ends too,
+    // set before the searches (`tools::recall_wait`). One let go there is
+    // told as memory slow, so the model calls `recall`. A search with no
+    // such instant (on a chat's early words, a look's turn, or a don't-know
+    // after a tool's round) ends by the first-round bound from its start.
     let first_round = crate::second_provider::begin_limits(in_china).0;
+    let until = move |request: u64, started: Instant| {
+        crate::tools::recall_wait(request).unwrap_or(started + first_round)
+    };
     // What memory holds that may fit a spoken turn's words (#2176 row 5c,
     // `PAI_SECOND_MEMORY_HITS=on`, Days only, on in the product since the
-    // memory owner's call of 4 Nov): searched by `first_round`, and told
+    // memory owner's call of 4 Nov): searched by `until`, and told
     // as notes, never as sources. With each turn's own scope, the
     // face seen speaking it first, else the known face in view with no face
     // seen speaking it, else the room's (`hits_whose_by`): never the sticky
@@ -4089,7 +4094,7 @@ pub fn serve(
                     heard,
                     now_unix_ms,
                     crate::local_time::system(),
-                    started + first_round,
+                    until(request, started),
                 );
                 // What was told, counted, never said (#2510 take 1 c).
                 eprintln!(
@@ -4122,7 +4127,7 @@ pub fn serve(
     // A reply that opens with a don't-know on a line about the person
     // (`PAI_MEMORY_DONT_KNOW_RECALLS`, task C57, Days only): their own kept
     // things that share the line's words, read as memory's hits read them
-    // and by the same bound (`first_round` from the search's start, #10529;
+    // and by the same instant (`until`, the turn's one clock, #10529;
     // with `PAI_MEMORY_HITS_TOLD`, the kept list and their own search, no
     // room's, #9390), only when the request's own scope names a
     // person ([`dont_know_whose`]). Never the room's, and never by the face
@@ -4149,7 +4154,7 @@ pub fn serve(
                     heard,
                     now_unix_ms,
                     crate::local_time::system(),
-                    started + first_round,
+                    until(request, started),
                 );
                 // Counts only, never the words, and not added to the hits'
                 // per-path turn counts (#2510 take 1 c).

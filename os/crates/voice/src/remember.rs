@@ -10790,10 +10790,12 @@ fn linked(mut line: Value, rules: Vec<u64>) -> Value {
 pub const HITS_ENVIRONMENT: &str = "PAI_SECOND_MEMORY_HITS";
 /// A turn's memory searches (the kept list, `about_me`, the journal's and
 /// the told searches) end on the memory's answer or at one deadline,
-/// whichever comes first (#10529, the Lead's ruling (b) of 13:48): the
-/// turn's own first-round bound ([`crate::second_provider::begin_limits`],
-/// 3 s, 5 s in mainland China) from the searches' start, given by the
-/// caller ([`turn_hits_told`], [`dont_know_note`]). No timer of its own: it
+/// whichever comes first (#10529, the Lead's ruling (b)): the instant the
+/// turn's first round ends, on the turn's one clock from the words (8.5 s
+/// with the wait sound, `CUE_AFTER` and the bound after it; else 3 s, 5 s
+/// in mainland China; [`crate::second_provider::begin_limits`]), given by
+/// the caller ([`turn_hits_told`], [`dont_know_note`];
+/// [`crate::tools::recall_wait`]). No timer of its own: it
 /// decides only whether lines come in the turn or through the recall tool:
 /// a search not answered by then is let go and the turn is told
 /// [`HITS_SLOW_NOTE`], which sends the model to `recall`, which waits for
@@ -12148,7 +12150,7 @@ fn recall_entries() -> usize {
 }
 
 /// `line` sent ([`without_current`]); an older memory's `bad_request` to
-/// its `stem`, `not_ids`, `alias`, `meant`, `also`, `follow_ms`, `changes` or `meaning_query` sends it once
+/// its `stem`, `not_ids`, `alias`, `meant`, `turn`, `also`, `follow_ms`, `changes` or `meaning_query` sends it once
 /// more without them, as before the switch ([`send_with_selective`]'s way).
 fn send_with_stem(
     line: &Value,
@@ -12230,8 +12232,8 @@ pub fn turn_hits_note(
 }
 
 /// [`turn_hits_note`] with the ids told ([`ToldIds`]), every search of the
-/// turn ending by `until`, the turn's own first-round bound from its start
-/// ([`hits_deadline`], #10529).
+/// turn ending by `until`, the instant its first round ends on the turn's
+/// one clock ([`hits_deadline`], #10529).
 pub fn turn_hits_told(
     socket: &Path,
     person: Option<&str>,
@@ -12636,8 +12638,8 @@ fn about_me_note(
 /// own scope: [`hits_note_counted`], and with [`HITS_TOLD_ENVIRONMENT`]
 /// what they told too ([`hits_with_journal`]), never the room's (the
 /// don't-know's note tells what it finds as theirs). Counted: the kept
-/// things, then the told lines. Both end by `until`, the turn's own
-/// first-round bound from the search's start, as a turn's hits do
+/// things, then the told lines. Both end by `until`, the instant the turn's
+/// first round ends on its one clock, as a turn's hits do
 /// ([`hits_deadline`], #10529): the held first sentence waits at most that,
 /// and a search let go there is told as memory slow ([`HITS_SLOW_NOTE`]).
 pub fn dont_know_note(
@@ -37936,6 +37938,41 @@ mod tests {
         assert_eq!(asked.len(), 4, "{asked:?}");
         assert_eq!(asked[1]["meant"], true);
         assert!(asked[2].get("meant").is_none(), "{}", asked[2]);
+        let _ = std::fs::remove_file(&socket);
+    }
+
+    /// #10529: an older memory refuses `turn` (`bad_request`); the search is
+    /// sent once more without it (and with no `meaning_within_ms` in its
+    /// place), so their lines are still told.
+    #[test]
+    fn an_older_memory_refusing_turn_still_tells_their_lines() {
+        const NOW: u64 = 1_792_000_000_000;
+        let (socket, served) = memory_within("told-turn-older", 4, |request| {
+            match (request["op"].as_str(), request["person"].is_string()) {
+                (Some("kept"), _) => json!({"ok":true,"entries":[]}),
+                (_, true) if request.get("turn").is_some() => {
+                    json!({"ok":false,"error":"bad_request"})
+                }
+                (_, true) => json!({"ok":true,"entries":[
+                    {"id":1,"kind":"exchange","at_unix_ms":NOW,
+                        "heard":"The wedding is in June","said":"Okay."}
+                ]}),
+                _ => json!({"ok":true,"entries":[]}),
+            }
+        });
+        set_hits_told_for_test(true);
+        set_hits_meaning_for_test(true);
+        let heard = "what did I say about the wedding?";
+        let (_, _, ids) =
+            hits_with_journal_told(&socket, Some("p-1"), heard, NOW, None, &[11], Some(&[30]));
+        set_hits_meaning_for_test(false);
+        set_hits_told_for_test(false);
+        let asked = served.join().unwrap();
+        assert_eq!(ids.journal, [1]);
+        assert_eq!(asked.len(), 4, "{asked:?}");
+        assert_eq!(asked[1]["turn"], true);
+        assert!(asked[2].get("turn").is_none(), "{}", asked[2]);
+        assert!(asked[2].get("meaning_within_ms").is_none(), "{}", asked[2]);
         let _ = std::fs::remove_file(&socket);
     }
 

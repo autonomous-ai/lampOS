@@ -4655,6 +4655,61 @@ async fn a_slow_first_round_makes_one_soft_sound_and_waits_longer() {
     assert_eq!(before_words(&sent(&mut written).await), 0);
 }
 
+/// The turn's memory wait as its memory hook sees it, from the hook's start.
+fn memory_waits(engine: Engine) -> (Engine, Arc<Mutex<Option<Duration>>>) {
+    let seen = Arc::new(Mutex::new(None));
+    let saw = seen.clone();
+    let engine = engine.remembering(Arc::new(move |request, _, _| {
+        let left = crate::tools::recall_wait(request)
+            .map(|until| until.saturating_duration_since(Instant::now()));
+        *saw.lock().unwrap() = left;
+        // Long enough for the paused clock to reach the wait sound's time.
+        std::thread::sleep(Duration::from_millis(50));
+        None
+    }));
+    (engine, seen)
+}
+
+/// #10529 (the Lead's ruling (b)): a spoken turn's memory searches end at
+/// the instant its first round ends, on one clock from the words: with the
+/// wait sound `CUE_AFTER` + `BEGIN_WITHIN_AFTER_CUE`, the sound playing
+/// while the searches still run and not again in the round; without it,
+/// the first-round bound. No duration of their own.
+#[tokio::test(start_paused = true)]
+async fn the_turns_memory_searches_end_with_its_first_round() {
+    let answer = || vec![vec![text("It is noon."), Ok(ChatEvent::Done)]];
+    let (mut cued, seen) = memory_waits(waiting(Some(Duration::from_millis(2_000)), answer()));
+    spoken_turn(&mut cued);
+    let heard = sent(&mut cued).await;
+    let left = seen.lock().unwrap().expect("the turn's wait is set");
+    let bound = CUE_AFTER + BEGIN_WITHIN_AFTER_CUE;
+    assert!(
+        left <= bound && left + Duration::from_millis(500) > bound,
+        "{left:?}"
+    );
+    assert!(
+        before_words(&heard) > 0,
+        "the sound, while memory ran: {heard:?}"
+    );
+    assert!(heard.contains(&"said".to_owned()), "{heard:?}");
+
+    let script = Arc::new(Script {
+        heard: Mutex::new([Ok("What time is it?".to_owned())].into()),
+        chats: Mutex::new(answer().into()),
+        ..Script::default()
+    });
+    let (engine, _, _) = scripted(script);
+    let (mut plain, seen) = memory_waits(engine);
+    spoken_turn(&mut plain);
+    let heard = sent(&mut plain).await;
+    let left = seen.lock().unwrap().expect("the turn's wait is set");
+    assert!(
+        left <= BEGIN_WITHIN && left + Duration::from_millis(500) > BEGIN_WITHIN,
+        "{left:?}"
+    );
+    assert_eq!(before_words(&heard), 0, "{heard:?}");
+}
+
 /// A first round that begins 6 s after the words is still answered (#10046).
 #[tokio::test(start_paused = true)]
 async fn a_slow_first_round_is_answered_within_the_cue_deadline() {

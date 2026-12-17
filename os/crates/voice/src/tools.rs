@@ -140,18 +140,24 @@ pub(crate) fn recall_waits_until(request: u64, until: Option<Instant>) {
     }
 }
 
+/// The instant `request`'s turn waits for its memory until
+/// ([`recall_waits_until`]), if one is set: before its first round, the
+/// turn's one clock from the words (#10529), which its memory searches end
+/// by ([`crate::second_provider`]'s `spoken`).
+pub(crate) fn recall_wait(request: u64) -> Option<Instant> {
+    let waits = RECALL_WAITS.lock().ok()?;
+    waits
+        .iter()
+        .find(|(asked, _)| *asked == request)
+        .map(|(_, until)| *until)
+}
+
 /// How long `call` of `request` waits: [`ASK_DEADLINE`], or for a recall
 /// its turn waits over ([`RECALL_WAITS`]), what is left of the turn's bound
 /// when that is longer.
 pub(crate) fn deadline_for(call: &ToolCall, request: u64) -> Duration {
     let until = (call.name == crate::remember::RECALL)
-        .then(|| {
-            let waits = RECALL_WAITS.lock().ok()?;
-            waits
-                .iter()
-                .find(|(asked, _)| *asked == request)
-                .map(|(_, until)| *until)
-        })
+        .then(|| recall_wait(request))
         .flatten();
     until.map_or(ASK_DEADLINE, |until| {
         until

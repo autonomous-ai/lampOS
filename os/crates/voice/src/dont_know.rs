@@ -17,8 +17,8 @@
 //! #10529; with `PAI_MEMORY_HITS_TOLD`, what
 //! they told too, `crate::remember::dont_know_note`, #9390, holding the
 //! reply's first sentence until both answer: the kept list + their own
-//! search, no room's, by one deadline, the turn's own first-round bound
-//! from the search's start, `crate::second_provider::begin_limits`; one let
+//! search, no room's, by one deadline, the instant the turn's first round
+//! ends on its one clock from the words, `crate::tools::recall_wait`; one let
 //! go there is told as memory slow).
 //! Never the
 //! room's, and never anyone else's: only a request whose own scope names

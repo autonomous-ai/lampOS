@@ -596,8 +596,7 @@ vì `recall` của trí nhớ từ chối chúng. Từ #10529 voice gửi `"turn
 cho `"meaning_within_ms"`: trí nhớ chờ nhúng câu hỏi trọn vẹn và xếp gợi ý của
 lượt như trước (thứ tự gộp, không bao giờ xen kẽ như recall). Lần cắt 400 ms cả
 lần tìm của voice (`PAI_MEMORY_HITS_WITHIN_MS`) cũng bị bỏ: danh sách đã nhớ,
-`about_me` và các lần tìm dùng chung một hạn, hạn vòng đầu của lượt tính từ
-lúc bắt đầu tìm (`second_provider::begin_limits`, 3 s). Hạn này chỉ quyết định các dòng đến trong lượt hay qua
+`about_me` và các lần tìm dùng chung một hạn, thời điểm vòng đầu của lượt hết hạn, theo một đồng hồ chung của lượt tính từ lời nói (8,5 s khi có tiếng chờ, 3 s khi không). Hạn này chỉ quyết định các dòng đến trong lượt hay qua
 công cụ recall: lần tìm chưa trả lời khi hết hạn thì được báo là ký ức tìm chậm
 (`remember::HITS_SLOW_NOTE`), đưa mô hình tới `recall`, và recall chờ trọn câu
 trả lời. Trước #10529 phần tìm theo nghĩa bị cắt ở 250 ms
@@ -979,7 +978,7 @@ quả, trần là 5 trên 340, vì các chỗ sau chỗ thứ 10 chưa từng đ
 phí chưa đo: khoảng 12 mục đọc thêm (20 chỗ thay cho 8) và tới 4 KB câu trả lời. Trên 1208j lần tìm
 hiện nay có p90 341 ms (`REPLAY-ABOUTME-CROWD-1208j.md:112`) dưới giới hạn 400 ms
 của kit (`PAI_MEMORY_HITS_WITHIN_MS=400`, `ON-VS-PROD-1208j.md:4`), giới hạn mà
-#10529 đã thay bằng hạn vòng đầu của lượt (3 s). Giữ bật
+#10529 đã thay bằng đồng hồ chung của lượt (8,5 s khi có tiếng chờ, 3 s khi không). Giữ bật
 khi hàng corpus (tắt so với bật) cho thấy word và strict tăng, không mất dòng nào
 đang được kể, và p90 của lần tìm vẫn trong giới hạn của nó.
 

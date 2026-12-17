@@ -13771,6 +13771,21 @@ async fn spoken(
             note.len()
         );
     }
+    // The turn's one clock from the words (#10529, the Lead's ruling (b)):
+    // its memory searches and its first round end at the same instant, the
+    // first round's own bound (with the wait sound, `CUE_AFTER` and the
+    // bound after it, else `shared.begin.0`). The searches read it as the
+    // turn's memory wait (`tools::recall_wait`), the round as `Times::clock`,
+    // and a wait sound due while they run plays then.
+    let clock = tokio::time::Instant::now();
+    let bound = match shared.cues {
+        Some(_) => CUE_AFTER + shared.begin.1,
+        None => shared.begin.0,
+    };
+    crate::tools::recall_waits_until(request, Some(Instant::now() + bound));
+    if let Ok(mut times) = times.lock() {
+        times.clock = Some(clock);
+    }
     // What memory holds for these words: the prepared chat's, when it was
     // begun on them (so its round still stands), else asked now, off the
     // runtime's thread (Fourth's P3 on #2229).
@@ -13785,10 +13800,31 @@ async fn spoken(
             Some(note) => {
                 let words = text.clone();
                 let lease = scope.clone();
-                tokio::task::spawn_blocking(move || note(request, &words, lease.as_ref()))
-                    .await
-                    .ok()
-                    .flatten()
+                let asked =
+                    tokio::task::spawn_blocking(move || note(request, &words, lease.as_ref()));
+                tokio::pin!(asked);
+                let cue_at = tokio::time::sleep_until(clock + CUE_AFTER);
+                let answered = match &shared.cues {
+                    Some(cues) => tokio::select! {
+                        answered = &mut asked => answered,
+                        () = cue_at => {
+                            cues.render(&shared.services);
+                            if let Some(clip) = cues.next() {
+                                eprintln!(
+                                    "pai-voice second: request {request} made a sound while its memory searches ran"
+                                );
+                                reached(&times, |times| &mut times.cue);
+                                let _ = cue(&shared, request, clip).await;
+                                if shared.every_tool_cued {
+                                    shared.mark_tool_cued(request);
+                                }
+                            }
+                            asked.await
+                        }
+                    },
+                    None => asked.await,
+                };
+                answered.ok().flatten()
             }
             None => None,
         },
@@ -16388,6 +16424,10 @@ enum Asker {
 /// request's line end as this route got it, a written one's start).
 struct Times {
     from: Instant,
+    /// A spoken turn's one clock from the words (#10529), when its memory
+    /// searches ran in it: its first round's bounds run from here, so they
+    /// and the searches end at the same instant. None: from the round's ask.
+    clock: Option<tokio::time::Instant>,
     stt_final_ready_us: Option<u64>,
     wire: Option<stage_clocks::Wire>,
     words: Option<u64>,
@@ -16400,6 +16440,7 @@ impl Times {
     fn new(from: Instant, measure: bool) -> Arc<Mutex<Self>> {
         Arc::new(Mutex::new(Self {
             from,
+            clock: None,
             stt_final_ready_us: None,
             wire: measure.then(stage_clocks::Wire::default),
             words: None,
@@ -21698,8 +21739,14 @@ async fn answer(
         own_words: false,
     };
     let began = Instant::now();
-    // The bounds below are on the runtime's clock, which a test can step.
-    let begun = tokio::time::Instant::now();
+    // The bounds below are on the runtime's clock, which a test can step:
+    // a spoken turn's from its one clock (#10529), where its memory
+    // searches began, else from here.
+    let begun = times
+        .lock()
+        .ok()
+        .and_then(|times| times.clock)
+        .unwrap_or_else(tokio::time::Instant::now);
     if heard && let Some(cues) = &shared.cues {
         cues.render(&shared.services);
     }
@@ -23403,7 +23450,11 @@ async fn answer(
                             }
                             CUE_AFTER + shared.begin.1
                         } else {
-                            match cues.next() {
+                            // Played already while the turn's memory
+                            // searches ran (#10529): the same bound, no
+                            // second sound.
+                            let cued = writing_times.lock().is_ok_and(|times| times.cue.is_some());
+                            match (!cued).then(|| cues.next()).flatten() {
                                 Some(clip) => {
                                     eprintln!(
                                         "pai-voice second: request {request} made a sound while its chat had not begun in {} ms",
