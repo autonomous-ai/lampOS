@@ -114,7 +114,13 @@ pub const MODEL_FILE: &str = "/opt/pai/eyes/models/silero_vad_16k_op15.onnx";
 /// The pinned model's size: the silero-vad 6.3 wheel's
 /// `silero_vad/data/silero_vad_16k_op15.onnx` (MIT), `models/speech/SOURCE.md`.
 pub const MODEL_BYTES: u64 = 1_250_932;
-/// The pinned model's SHA-256.
+/// The pinned model's SHA-256. A new pin must also pass the three tests
+/// ignored in CI with the new file in `os/.cache/speech/` (against ONNX
+/// Runtime, against tract, and the study's gate and bursts), its
+/// `tests/fixtures/own_speech/reference.json` made again by
+/// `make_reference.py`, and `silero::GRAPH`, the graph's nodes, set to the
+/// new file's: `silero` computes the graph it knows, and a file whose
+/// graph is another is refused at load.
 pub const MODEL_SHA256: &str = "59892301a48e373121ff29ef512598b4e5ff7ebba1a461e05d490fb3c21b354b";
 /// The topic the sound is read from.
 pub const TOPIC: &str = "mic2/audio";

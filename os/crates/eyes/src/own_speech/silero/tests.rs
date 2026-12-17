@@ -309,6 +309,13 @@ fn a_basis_that_is_not_the_windowed_dft_is_refused() {
             }
         }
     }
+    // A NaN anywhere in it is refused, in a real row or an imaginary one.
+    for at in [3 * FRAME + 17, (BINS + 7) * FRAME + 100] {
+        let mut found = made_weights();
+        found.get_mut(name).unwrap().1[at] = f32::NAN;
+        let error = Net::from_weights(&found).err().unwrap().to_string();
+        assert!(error.contains("not the Hann-windowed DFT"), "{error}");
+    }
     // Another window (none at all) is refused too.
     let mut found = made_weights();
     let plain: Vec<f32> = (0..2 * BINS * FRAME)
@@ -358,4 +365,25 @@ fn the_sums_of_products_take_every_product() {
             assert!(close(*got, *want), "length {n}, row {r}");
         }
     }
+}
+
+/// The pinned graph's nodes are taken; a file whose graph has another
+/// operation anywhere, or a node more or fewer, is refused, whatever its
+/// weights.
+#[test]
+fn a_graph_other_than_the_pinned_ones_is_refused() {
+    assert!(check_graph(&GRAPH).is_ok());
+    let mut changed = GRAPH;
+    changed[40] = "Sigmoid";
+    let error = check_graph(&changed).err().unwrap().to_string();
+    assert!(
+        error.contains("node 40 is Sigmoid, not the pinned graph's Relu"),
+        "{error}"
+    );
+    let error = check_graph(&GRAPH[..83]).err().unwrap().to_string();
+    assert!(error.contains("83 nodes, not the pinned 84"), "{error}");
+    let mut longer = GRAPH.to_vec();
+    longer.push("Relu");
+    assert!(check_graph(&longer).is_err());
+    assert!(check_graph(&[]).is_err());
 }

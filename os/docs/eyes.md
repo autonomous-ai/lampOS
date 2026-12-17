@@ -4673,31 +4673,52 @@ with the known face's id the eyes keep beside the known file
       program's CPU goal; always). Under tract a window the model read took
       lamp-9e5f's small cores 1.84 ms (eyesprof2, 17 Dec: 5.75% of a core at
       1,875 windows a minute, the eyes' largest cost after the frames, with
-      a face or without) for about 0.68 M multiply-adds. On those cores
-      (Cortex-A55) the cost is the weights' trips from memory: a window
-      reads about 2.7 MB of them a frame at a time, as tract and the 15 Dec
-      port did (that port saved only 11%). `own_speech::silero` computes the
-      pinned file's 84-node graph itself, from its own initializers (the pin
-      by size and SHA-256 as before):
+      a face or without) for about 0.68 M multiply-adds. The 15 Dec port of
+      the same graph, a frame at a time, read about 2.7 MB of weights a
+      window and saved only 11% on those cores (Cortex-A55), so the weights'
+      trips from memory look to be the cost there. `own_speech::silero`
+      computes the pinned file's 84-node graph itself, from its own
+      initializers (the pin by size and SHA-256 as before; a file whose
+      nodes' operations are not the pinned graph's, `silero::GRAPH`, is
+      refused at load, so a new Silero with the same weights' names and a
+      changed graph is never computed as this one):
       - the STFT as a 256-point FFT in f64 under the file's own window (the
         basis's first row): the file's 258 basis rows are the periodic
         Hann window's DFT to the float's rounding (7.7e-8 at most), and a
-        basis further than 1e-6 from it is refused at load;
+        basis further than 1e-6 from it, or with a NaN, is refused at load;
       - each convolution output's taps read once for all the layer's
         frames, and the LSTM cell's two rows a gate as one row of 256, four
         rows sharing one read of their input: about 0.97 MB a window;
       - sums eight lanes at a time, fused multiply-adds on the lamp; a
         window allocates nothing.
       Same weights; a probability differs from tract's by float rounding
-      only: on the four monitor runs lamp-6baf's microphone recorded (106,005 windows read every one with the lamp's own speech held, and again as the eyes read them, through `own_speech_wav`), the largest difference 3.9e-5, no window on the other side of 0.98 or 0.05, the gate reading the same windows and every span the same (lamp-vision-evals `data/silero-fast-20261217/compare-out.txt`). In an arm64 Linux container on the Mac (not a lamp), a window in the eyes' bursts of 4 took 0.21 ms against tract's 0.43; the lamp's figures are its micro-bench and A/B (lamp-vision-evals `data/silero-fast-20261217/`: `bench-kit/run.sh`, `run.sh`). Host tests (`own_speech::silero::tests`,
-      in CI: the network against the graph written out node by node in f64
-      with made-up weights and the real window's basis, window after window
-      with the state carried, to 1e-5; the FFT's magnitudes against the
-      basis's; a basis not the windowed DFT refused; a missing or misshapen
-      weight refused); with the model, which is not in git, against ONNX
-      Runtime and against tract on the same file, both to 1e-5
-      (`own_speech::tests`, ignored in CI). The start line ends "Silero's
-      network is computed here, not under tract".
+      only. On the four monitor runs lamp-6baf's microphone recorded,
+      through `own_speech_wav` (lamp-vision-evals
+      `data/silero-fast-20261217/compare-out.txt`): 106,005 windows with
+      the gate off (94,321 read by the model, 11,684 held as the lamp
+      spoke), and again as the eyes read them; the largest difference
+      3.9e-5, no window on the other side of 0.98 or 0.05, the gate reading
+      the same windows and every span the same.
+      - **Its cost, on the Mac only so far:** through `own_speech_wav` on
+        the Mac's own cores, 22.08 s against tract's 21.66 with the gate
+        off (0.333 against 0.241 ms a window read in one run, 0.161 against
+        0.190 in another), and 18% less as the eyes read them (15.5 s
+        against 18.8); in an arm64 Linux container on the Mac, in the
+        eyes' bursts of 4, 0.21 against 0.43 ms a window. The Mac's large
+        caches hide what the lamp's small cores pay for memory: **the
+        lamp's figures are owed**, its micro-bench and A/B
+        (`data/silero-fast-20261217/`: `bench-kit/run.sh`, `run.sh`), and
+        come here before the merge.
+      Host tests (`own_speech::silero::tests`, in CI: the network against
+      the graph written out node by node in f64 with made-up weights and
+      the real window's basis, window after window with the state carried,
+      to 1e-5; the FFT's magnitudes against the basis's; a basis not the
+      windowed DFT, or with a NaN, refused; a graph not the pinned one's
+      refused; a missing or misshapen weight refused); with the model,
+      which is not in git, against ONNX Runtime and against tract on the
+      same file, both to 1e-5 (`own_speech::tests`, ignored in CI). The
+      start line ends "Silero's network is computed here, not under
+      tract".
     - **What the journal says:** the start line names the gate and the
       bursts. The minute line adds the windows the gate left unread, those
       the model read and their mean time, the bursts of 4, the time of all

@@ -793,15 +793,28 @@ giữa hai bản build, dùng "read by the model at X ms each".
 **Mạng Silero được tính ngay trong mắt, không qua tract** (17/12, mục tiêu CPU
 của chương trình thị giác; luôn bật, không có công tắc). Dưới tract, mỗi cửa sổ
 mô hình đọc tốn 1,84 ms trên các nhân nhỏ của lamp-9e5f (eyesprof2, 17/12:
-5,75% một nhân ở 1.875 cửa sổ mỗi phút, có mặt người hay không). Trên các nhân
-Cortex-A55 đó, chi phí nằm ở việc đọc trọng số từ bộ nhớ chứ không ở phép tính.
-`own_speech::silero` tự tính đồ thị của tệp đã ghim từ chính các trọng số của
-nó (tract chỉ đọc tệp; việc ghim theo kích thước và SHA-256 vẫn như trước):
-STFT là một FFT 256 điểm (f64) dưới cửa sổ của chính tệp, vì 258 hàng cơ sở của
-tệp là DFT của cửa sổ Hann tuần hoàn, sai khác tối đa 7,7e-8 (một cơ sở lệch
-quá 1e-6 bị từ chối khi nạp); mỗi trọng số của các lớp tích chập và ô LSTM chỉ
-được đọc một lần mỗi cửa sổ. Cùng trọng số; xác suất chỉ khác của tract ở mức
-làm tròn số thực: trên bốn lần chạy giám sát mà micrô của lamp-6baf ghi lại (106.005 cửa sổ, đọc mọi cửa sổ với tiếng nói của chính đèn được giữ lại, và đọc lại như mắt đọc), chênh lệch lớn nhất 3,9e-5, không cửa sổ nào sang phía bên kia của 0,98 hay 0,05, cổng đọc đúng những cửa sổ đó và mọi đoạn nói đều như cũ. Trong một container Linux arm64 trên máy Mac (không phải đèn), mỗi cửa sổ trong loạt 4 của mắt tốn 0,21 ms, so với 0,43 ms của tract; số liệu trên đèn là phép đo nhỏ và A/B của nó (lamp-vision-evals `data/silero-fast-20261217/`). Dòng khởi động kết thúc bằng
+5,75% một nhân ở 1.875 cửa sổ mỗi phút, có mặt người hay không). Bản port ngày
+15/12 của cùng đồ thị, tính từng khung một, đọc khoảng 2,7 MB trọng số mỗi cửa
+sổ và chỉ tiết kiệm được 11% trên các nhân Cortex-A55 đó, nên có vẻ chi phí nằm
+ở việc đọc trọng số từ bộ nhớ. `own_speech::silero` tự tính đồ thị của tệp đã
+ghim từ chính các trọng số của nó (tract chỉ đọc tệp; việc ghim theo kích thước
+và SHA-256 vẫn như trước; một tệp có các nút không đúng đồ thị đã ghim,
+`silero::GRAPH`, bị từ chối khi nạp): STFT là một FFT 256 điểm (f64) dưới cửa
+sổ của chính tệp, vì 258 hàng cơ sở của tệp là DFT của cửa sổ Hann tuần hoàn,
+sai khác tối đa 7,7e-8 (một cơ sở lệch quá 1e-6, hay có NaN, bị từ chối khi
+nạp); mỗi trọng số của các lớp tích chập và ô LSTM chỉ được đọc một lần mỗi cửa
+sổ. Cùng trọng số; xác suất chỉ khác của tract ở mức làm tròn số thực: trên bốn
+lần chạy giám sát mà micrô của lamp-6baf ghi lại, có 106.005 cửa sổ khi tắt
+cổng (mô hình đọc 94.321 cửa sổ, 11.684 cửa sổ được giữ lại khi đèn nói), rồi
+đọc lại như mắt đọc; chênh lệch lớn nhất 3,9e-5, không cửa sổ nào sang phía bên
+kia của 0,98 hay 0,05, cổng đọc đúng những cửa sổ đó và mọi đoạn nói đều như
+cũ. Chi phí, hiện mới đo trên máy Mac: trên chính các nhân của Mac, 22,08 s so
+với 21,66 s của tract khi tắt cổng, và ít hơn 18% khi đọc như mắt đọc; trong
+một container Linux arm64 trên Mac, theo loạt 4 của mắt, 0,21 ms so với
+0,43 ms mỗi cửa sổ. Bộ nhớ đệm lớn của Mac che mất phần mà các nhân nhỏ của đèn
+phải trả cho bộ nhớ: **số liệu trên đèn còn nợ** (phép đo nhỏ và A/B trong
+lamp-vision-evals `data/silero-fast-20261217/`) và sẽ được điền vào trước khi
+merge. Dòng khởi động kết thúc bằng
 "Silero's network is computed here, not under tract".
 
 Số liệu offline trên micrô của lamp-6baf (lamp-vision-evals

@@ -3,10 +3,14 @@
 //! tract a window the model read cost lamp-9e5f's small cores 1.84 ms (the
 //! eyes' own minute line, 17 Dec: 5.75% of a core at 1875 windows a minute,
 //! the eyes' largest cost after the frames) for about 0.68 M multiply-adds.
-//! On those cores (Cortex-A55) the cost is the weights' trips from memory,
-//! not the arithmetic: the 15 Dec port of the same graph, a frame at a time,
-//! read each weight once a frame (2.7 MB a window) and saved only 11%. Here
-//! a window reads each weight once, about 0.97 MB, and the STFT reads none:
+//! The 15 Dec port of the same graph, a frame at a time, read each weight
+//! once a frame (2.7 MB a window) and saved only 11% on those cores
+//! (Cortex-A55), so the weights' trips from memory look to be the cost
+//! there, not the arithmetic (the lamp's micro-bench measures it). Here a
+//! window reads each weight once, about 0.97 MB, and the STFT reads none.
+//! The file's graph must be the pinned one's, node for node ([`GRAPH`]):
+//! this computes that graph and no other.
+//!
 //!
 //! - **STFT:** the file's 258 basis rows are the 256-point DFT under a
 //!   periodic Hann window, to the float's rounding (7.7e-8 at most in the
@@ -73,6 +77,97 @@ const _: () = assert!(GATES.is_multiple_of(GATE_ROWS));
 /// How far the file's STFT basis may be from the windowed DFT the FFT
 /// computes, in any value: a float's rounding of values up to 1 is 6e-8.
 pub const BASIS_TOLERANCE: f64 = 1e-6;
+
+/// The pinned file's graph: its 84 nodes' operations, in the file's order
+/// (models/speech/SOURCE.md). [`Net::from_onnx`] refuses a file whose graph
+/// is another, so a new Silero with the same weights' names and shapes but
+/// a changed graph is never computed as this one ([`check_graph`]).
+pub const GRAPH: [&str; 84] = [
+    "Constant",
+    "Constant",
+    "ConstantOfShape",
+    "Concat",
+    "Constant",
+    "Reshape",
+    "Constant",
+    "Constant",
+    "Constant",
+    "Constant",
+    "Slice",
+    "Transpose",
+    "Constant",
+    "Reshape",
+    "Cast",
+    "Pad",
+    "Constant",
+    "Constant",
+    "Unsqueeze",
+    "Conv",
+    "Constant",
+    "Constant",
+    "Constant",
+    "Constant",
+    "Constant",
+    "Slice",
+    "Cast",
+    "Constant",
+    "Constant",
+    "Constant",
+    "Constant",
+    "Slice",
+    "Cast",
+    "Constant",
+    "Pow",
+    "Constant",
+    "Pow",
+    "Add",
+    "Sqrt",
+    "Conv",
+    "Relu",
+    "Conv",
+    "Relu",
+    "Conv",
+    "Relu",
+    "Conv",
+    "Relu",
+    "Gather",
+    "Gather",
+    "Gather",
+    "Gemm",
+    "Gemm",
+    "Add",
+    "Constant",
+    "Split",
+    "Sigmoid",
+    "Sigmoid",
+    "Tanh",
+    "Sigmoid",
+    "Mul",
+    "Mul",
+    "Add",
+    "Tanh",
+    "Mul",
+    "Constant",
+    "Unsqueeze",
+    "Cast",
+    "Constant",
+    "Unsqueeze",
+    "Constant",
+    "Unsqueeze",
+    "Concat",
+    "Relu",
+    "Conv",
+    "Sigmoid",
+    "Constant",
+    "Squeeze",
+    "ReduceMean",
+    "Constant",
+    "Unsqueeze",
+    "Constant",
+    "Mul",
+    "Cast",
+    "Add",
+];
 
 /// The initializers by name, each its shape and values, and the shape the
 /// network takes of each: anything else in the file is refused.
@@ -177,7 +272,8 @@ impl Stft {
                 let angle = 2.0 * std::f64::consts::PI * ((k * n) % FRAME) as f64 / FRAME as f64;
                 let real = f64::from(basis[k * FRAME + n]) - hann * angle.cos();
                 let imaginary = f64::from(basis[(BINS + k) * FRAME + n]) + hann * angle.sin();
-                if real.abs().max(imaginary.abs()) > BASIS_TOLERANCE {
+                // Written so a NaN is refused too.
+                if !(real.abs() <= BASIS_TOLERANCE && imaginary.abs() <= BASIS_TOLERANCE) {
                     return Err(format!(
                         "model.stft.forward_basis_buffer is not the Hann-windowed DFT at bin {k}, sample {n}"
                     )
@@ -254,6 +350,12 @@ impl Net {
         use tract_onnx::prelude::Framework;
         let proto = tract_onnx::onnx().proto_model_for_read(&mut &bytes[..])?;
         let graph = proto.graph.ok_or("the model has no graph")?;
+        let ops: Vec<&str> = graph
+            .node
+            .iter()
+            .map(|node| node.op_type.as_str())
+            .collect();
+        check_graph(&ops)?;
         let mut found = HashMap::new();
         for tensor in &graph.initializer {
             // 1 is ONNX's FLOAT.
@@ -389,6 +491,27 @@ impl Net {
             sum += weight * value.max(0.0);
         }
         sigmoid(sum + self.out_bias)
+    }
+}
+
+/// Whether `ops`, a file's nodes' operations in order, are the pinned
+/// graph's ([`GRAPH`]).
+pub fn check_graph(ops: &[&str]) -> Result<()> {
+    if ops.len() != GRAPH.len() {
+        return Err(format!(
+            "the model's graph has {} nodes, not the pinned {}",
+            ops.len(),
+            GRAPH.len()
+        )
+        .into());
+    }
+    match ops.iter().zip(GRAPH).position(|(op, want)| *op != want) {
+        Some(at) => Err(format!(
+            "the model's node {at} is {}, not the pinned graph's {}",
+            ops[at], GRAPH[at]
+        )
+        .into()),
+        None => Ok(()),
     }
 }
 
