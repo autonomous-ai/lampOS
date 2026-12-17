@@ -258,13 +258,18 @@ impl Store {
             read_data,
             refusals: refusals.is_some().then(Vec::new),
         };
-        walk.visit(
+        // The root's own refusal is recorded as a child's is: a store whose
+        // top level changes as it is read still says what else it refuses.
+        let visited = walk.visit(
             &parent,
             name,
             target.as_ref().map(|(dir, leaf)| (dir, *leaf)),
             0,
             stage,
-        )?;
+        );
+        if let Err(err) = visited {
+            walk.refuse(stage, err)?;
+        }
         if let Some(groups) = walk.hard.take() {
             *stage = "hard link group";
             if let Err(err) = groups.complete() {
@@ -354,10 +359,13 @@ fn source(parent: &File, name: &OsStr, before: &fs::Stat) -> io::Result<File> {
     };
     let file = open(parent, name, flags, Mode::empty())?;
     let held = fs::fstat(&file)?;
+    // A directory's link count follows its entries (on APFS, every entry):
+    // a change to them is the end-of-entry check's, after its walk.
     if before.st_dev != held.st_dev
         || before.st_ino != held.st_ino
         || before.st_mode != held.st_mode
-        || before.st_nlink != held.st_nlink
+        || (FileType::from_raw_mode(held.st_mode) == FileType::RegularFile
+            && before.st_nlink != held.st_nlink)
     {
         return Err(invalid());
     }
@@ -627,6 +635,40 @@ mod tests {
         disk::remove_file(old.join("inner/second-private")).unwrap();
         disk::remove_file(old.join("inner/socket-private")).unwrap();
         assert!(Store::Strict.seal(&old, &key).is_ok());
+    }
+
+    #[test]
+    fn a_store_changing_at_its_top_still_says_its_own_shape() {
+        use std::sync::{
+            Arc,
+            atomic::{AtomicBool, Ordering},
+        };
+        let (_tmp, old, _) = roots();
+        for n in 0..50 {
+            write(old.join(format!("kept-{n}")), b"bytes").unwrap();
+        }
+        symlink("/elsewhere", old.join("link")).unwrap();
+        let stop = Arc::new(AtomicBool::new(false));
+        let writer = {
+            let (old, stop) = (old.clone(), stop.clone());
+            std::thread::spawn(move || {
+                while !stop.load(Ordering::Relaxed) {
+                    write(old.join(".tmp-entry"), b"x").unwrap();
+                    disk::remove_file(old.join(".tmp-entry")).unwrap();
+                }
+            })
+        };
+        let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &[7; 32]);
+        let mut hidden = 0;
+        for _ in 0..300 {
+            let why = Store::Strict.seal(&old, &key).unwrap_err();
+            if !why.contains("(symlink, Other)") {
+                hidden += 1;
+            }
+        }
+        stop.store(true, Ordering::Relaxed);
+        writer.join().unwrap();
+        assert_eq!(hidden, 0, "the link went unsaid in {hidden} of 300 reads");
     }
 
     #[test]
