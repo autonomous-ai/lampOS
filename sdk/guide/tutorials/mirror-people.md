@@ -1,0 +1,61 @@
+# People in Mirror's rooms
+
+## Background
+
+Mirror's simulated rooms can hold people. Your robot sees them: in every
+simulated room, Mirror renders a 320 x 240 picture from the robot's head
+twice a second and publishes it on `camera/jpeg` with `frame_id: "head"`.
+Your program reads it exactly as it would read a real robot's camera.
+
+## Before you start
+
+Run `pai sim` and open Mirror with `pai mirror`. Leave its camera icon (top
+right) on. The Live room uses this computer's webcam instead.
+
+## 1. Bring in a person
+
+Add `?person=squat` to Mirror's address, for example
+`http://127.0.0.1:8765/?person=squat`. A person appears and starts squatting.
+Try any of these moves:
+
+| Move | What you see |
+|---|---|
+| `type`, `write`, `cards` | at the desk: typing, writing, holding a hand of cards |
+| `squat`, `plank` | a workout: squats every 2.4 s, a plank on the forearms |
+| `dance`, `toast`, `gesture` | a party: dancing, raising a glass, talking with hands |
+| `cook`, `luggage` | stirring a pot at a counter, walking in with a bag |
+| `wave`, `talk`, `look` | turns to the robot |
+
+## 2. See what the robot sees
+
+Open the Camera pane. It shows the robot's own view of the room, person
+included. Save one picture from a program:
+
+```python
+import base64
+import pai
+
+with pai.connect(timeout=5):
+    with pai.listen("camera/jpeg", timeout=5) as frames:
+        frame = next(f for f in frames if f.get("frame_id") == "head")
+    open("robot-view.jpg", "wb").write(base64.b64decode(frame["data"]))
+    print("saved robot-view.jpg")
+```
+
+Give that picture to a vision model to count squats, read the cards on the
+table or check whether the onion is done.
+
+## 3. For room builders
+
+In a room built on Mirror's office, add people anywhere:
+
+```ts
+const friend = await office.addPerson({ at: { x: 1, y: -0.73, z: 0.3 }, facing: -0.4, action: 'toast', top: '#7a4b3a' });
+friend.play('dance');               // any move above
+friend.lookAt(robotHeadPosition);   // or null to look ahead again
+```
+
+`at` is a spot on the floor in metres. `facing` is a heading in radians, where 0
+faces +Z. `top` dyes the person's sweater, so a second or third person looks
+different. Every person shares one 1.1 MB download, which loads only when a room
+asks for a person.

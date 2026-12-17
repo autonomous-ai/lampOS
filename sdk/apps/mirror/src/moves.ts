@@ -100,7 +100,8 @@ export class Moves {
     }
     const hand = (side: string) => bone('hand_' + side);
     hand('l').add(this.props.cards);
-    hand('r').add(this.props.glass, this.props.suitcase, this.props.pen, this.props.spoon);
+    hand('l').add(this.props.glass);
+    hand('r').add(this.props.suitcase, this.props.pen, this.props.spoon);
   }
 
   get current() { return this.move; }
@@ -121,6 +122,8 @@ export class Moves {
     if (next !== this.playing) {
       this.playing?.fadeOut(FADE);
       next?.reset().fadeIn(this.playing ? FADE : 0).play();
+      // The toast: the glass goes up to the others and comes back, unhurried.
+      if (next) next.timeScale = move === 'toast' ? .55 : 1;
       this.playing = next;
     }
     for (const [key, prop] of Object.entries(this.props))
@@ -215,16 +218,6 @@ export class Moves {
         bone('head').rotateX(.3);
         break;
       }
-      case 'toast': {
-        // Glass up to the others first, then the drink.
-        const raise = 1 - smoothstep(this.time, 1.6, 2.1);
-        if (raise > 0 && this.playing) this.playing.time = 0;
-        if (raise > .01) {
-          aim(bone('upperarm_r'), bone('lowerarm_r'), forward.clone().addScaledVector(up, .55 * raise).addScaledVector(right, .15).lerp(new T.Vector3().copy(up).negate(), 1 - raise));
-          aim(bone('lowerarm_r'), bone('hand_r'), forward.clone().addScaledVector(up, .9 * raise));
-        }
-        break;
-      }
       case 'luggage': {
         // The bag hangs from the right hand: that arm stays down, a little out, swinging less.
         aim(bone('upperarm_r'), bone('lowerarm_r'), up.clone().negate().addScaledVector(right, .2).addScaledVector(forward, .05 * sin(t * 4.7)));
@@ -259,11 +252,10 @@ export class Moves {
     place(this.props.pen, 'r', 1.2);
     place(this.props.spoon, 'r', 1.0);
     // A glass and a bag stand upright whatever the hand does.
-    for (const [prop, offset, drop] of [[this.props.glass, 1.1, 0], [this.props.suitcase, .9, 0]] as const) {
+    for (const [prop, side, offset] of [[this.props.glass, 'l', 1.1], [this.props.suitcase, 'r', .9]] as const) {
       if (!prop.visible) continue;
-      const hand = bone('hand_r'), tip = bone('middle_01_r');
+      const hand = bone('hand_' + side), tip = bone('middle_01_' + side);
       const world = hand.getWorldPosition(new T.Vector3()).lerp(tip.getWorldPosition(new T.Vector3()), offset);
-      world.y -= drop;
       prop.position.copy(hand.worldToLocal(world));
       prop.quaternion.copy(hand.getWorldQuaternion(q2).invert().multiply(this.model.getWorldQuaternion(q1)));
     }

@@ -167,9 +167,17 @@ const showModelFailed = (why: string) => {
 try {
   lamp = profile.create($<HTMLCanvasElement>('#stage'), showModelFailed);
   if (asked.has('person')) {
-    void lamp.office.placePerson(asked.get('person') || 'type')
-      .catch(error => console.warn('Could not load the person', error));
-    lamp.stage.shot('two');
+    const action = asked.get('person') || 'type';
+    const seated = ['type', 'sit', 'lean', 'look', 'talk', 'wave', 'cards', 'write'].includes(action);
+    const office = lamp.office;
+    // Seated moves at the desk, over the shoulder; standing scene moves on the open floor beside it, whole body in
+    // the wide shot, as a scenario room would place them with addPerson.
+    const placed = seated || ['stand', 'walk'].includes(action) ? office.placePerson(action)
+      : office.addPerson(action === 'plank' ? { at: { x: 1.75, y: -.73, z: .5 }, facing: -Math.PI / 2, action: 'plank' }
+        : { at: { x: 1.05, y: -.73, z: .25 }, facing: -.45, action: action as never })
+        .then(() => { $<HTMLCanvasElement>('#stage').dataset.person = action; });
+    void placed.catch(error => console.warn('Could not load the person', error));
+    lamp.stage.shot(seated ? 'two' : 'wide');
   }
   lamp.office.headBone = profile.head;
   headPat($<HTMLCanvasElement>('#stage'), link, (x, y) => lamp?.office.onHead(x, y, profile.head) ?? false);

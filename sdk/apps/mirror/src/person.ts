@@ -255,7 +255,7 @@ function loadSource(renderer: T.WebGLRenderer) {
 
 export type PersonOptions = {
   /** Where the person stands or sits, on the floor, in metres. */
-  at: T.Vector3;
+  at: T.Vector3Like;
   /** The heading the person faces, in radians about +Y (0 faces +Z). */
   facing?: number;
   /** What the person glances at and turns to for wave, talk and look; by default straight ahead. */
