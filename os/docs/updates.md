@@ -4527,6 +4527,7 @@ allows partially withdrawn files. Setup waits up to eight seconds for
 the same lock to enable Local Agent, even for an existing account. It
 rechecks developer access, prepares the account and writes the drop-in
 before releasing the lock. Control restarts separately after the reply.
+Turning Local Agent off takes the lock before checking whether its file exists, even when there is nothing to remove.
 An existing legacy On flag returns with its original inode. Failed kit recovery retains its debt and attempts closure, but does not
 block fetching and applying a fixing build; closure errors are logged. Its
 lifecycle and reset behavior are in

@@ -1678,7 +1678,7 @@ pub fn close_before_answer(
     // Installation can add the Bridge unit while this request waits. Choose
     // the implementation only under the updater lock, and retain that lock
     // through legacy writes/restarts as well as the kit transition.
-    let control_lock = if matches!(parsed, Ok(Change::Control(_))) {
+    let control_lock = if matches!(parsed, Ok(Change::Control(_) | Change::LocalAgent(false))) {
         match unlocked(ears, records, CLOSE_LOCK_EVERY, CLOSE_LOCK_MOST) {
             Ok(lock) => Some(lock),
             Err(_) => return Some((json!({"refused": CLOSE_INSTALLING}), None)),
@@ -1749,7 +1749,12 @@ pub fn close_before_answer(
                     true,
                 )
             }
-            Ok(Change::LocalAgent(false)) if there(&config.agent_dropin) => (
+            // Finish an absent Off under the lock too. Falling through
+            // would allow another helper to enable between check and reply.
+            Ok(Change::LocalAgent(false)) if !there(&config.agent_dropin) => {
+                return Some(answer(line, config, enabled));
+            }
+            Ok(Change::LocalAgent(false)) => (
                 vec![config.agent_dropin.as_path()],
                 "the local agent",
                 CONTROL_UNIT,

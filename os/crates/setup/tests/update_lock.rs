@@ -476,10 +476,47 @@ fn the_agent_off_is_closed_before_the_reply_and_developer_off_takes_it_too() {
         calls: Vec::new(),
         stop_fails: false,
     };
-    // None there: still selected under the lock, but no service work. On is not this path.
-    assert!(
-        change::close_before_answer(off, &config, true, &records, &mut ears, &mut units).is_none()
+    // Even an absent Off must wait for a return in progress.
+    let update = records.lock().unwrap();
+    let (reply, done) =
+        change::close_before_answer(off, &config, true, &records, &mut ears, &mut units).unwrap();
+    assert_eq!(reply, json!({"refused": change::CLOSE_INSTALLING}));
+    assert!(done.is_none() && units.calls.is_empty());
+    assert!(!config.agent_dropin.exists());
+    drop(update);
+    let (reply, done) =
+        change::close_before_answer(off, &config, true, &records, &mut ears, &mut units).unwrap();
+    assert_eq!(reply, json!({"done": {"on": false}}));
+    assert!(!done.unwrap().restart_control && units.calls.is_empty());
+
+    // An enabling helper wins first. Off must observe its new file and
+    // restart Control under the lock instead of replying with a stale no-op.
+    let enabling = std::cell::RefCell::new(Some(records.lock().unwrap()));
+    let path = config.agent_dropin.clone();
+    let mut waiting = Script {
+        now: 0,
+        at: Box::new(move |_| {
+            if enabling.borrow().is_some() {
+                fs::create_dir_all(path.parent().unwrap()).unwrap();
+                fs::write(&path, pai_msgs::local_agent::DROPIN_TEXT).unwrap();
+                enabling.borrow_mut().take();
+            }
+            Vec::new()
+        }),
+    };
+    let (reply, _) =
+        change::close_before_answer(off, &config, true, &records, &mut waiting, &mut units)
+            .unwrap();
+    assert_eq!(reply, json!({"done": {"on": false, "closed": true}}));
+    assert!(!config.agent_dropin.exists());
+    assert_eq!(
+        units.calls,
+        vec![
+            ("daemon-reload".to_owned(), true),
+            ("restart pai-control.service".to_owned(), true)
+        ]
     );
+    units.calls.clear();
     answer(r#"{"control": true}"#, &config, true);
     answer(r#"{"local_agent": true}"#, &config, true);
     assert!(config.agent_dropin.exists());

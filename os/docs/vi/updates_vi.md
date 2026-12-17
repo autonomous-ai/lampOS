@@ -483,6 +483,7 @@ Khi bật Local Agent, Setup chờ khóa này tối đa tám giây kể cả khi
 khoản đã có. Setup kiểm tra lại quyền nhà phát triển, chuẩn bị tài khoản
 và ghi tệp cấu hình trước khi nhả khóa. Control khởi động lại riêng sau
 khi gửi phản hồi.
+Khi tắt Local Agent, Setup giữ khóa trước khi kiểm tra tệp, kể cả khi không có tệp để xóa.
 
 Trước khi di chuyển kho, tác vụ đổi tên `lampos.conf` đã kiểm tra để
 tmpfiles không đọc khi khởi động. Khi hoàn tác, tác vụ gỡ `pai.conf` trước
