@@ -1399,7 +1399,7 @@ pub enum Route {
     /// too ([`schedule_whose::forget_reminders`], #4527's P2); with the
     /// tasks part's directory, the owner's "forget everything" removes the
     /// index of the sessions the lamp started too
-    /// ([`crate::agent_tasks::forget_sessions_with_everything`], #6274).
+    /// (`forget_personal_records`, #6274).
     Memory(
         PathBuf,
         Option<(PathBuf, crate::known_faces::FaceSwitches)>,
@@ -2450,6 +2450,24 @@ fn name_kept_with_face<'a>(
     .map(|name| crate::language::without_vocative(name, crate::language::at_start()))
 }
 
+/// The setup name can be the only owner record. Keep the IDs for this
+/// marked call before clearing the name. Neither socket delays name removal.
+pub(crate) fn forget_personal_records(
+    told: (Value, bool),
+    lease: &crate::memory_scope::ScopeLease,
+    reminders: Option<&Path>,
+    tasks: Option<&Path>,
+) -> (Value, bool) {
+    let (mut told, owners) = crate::person::forget_name_and_keep_ids(told, lease);
+    if let Some(dir) = reminders {
+        told = schedule_whose::forget_reminders(told, dir, lease);
+    }
+    if let Some(dir) = tasks.filter(|_| !owners.is_empty()) {
+        told = crate::agent_tasks::forget_sessions_if(dir, told, lease.admitted_person(), &owners);
+    }
+    told
+}
+
 fn run_call_with_scope(
     route: &Route,
     call: &ToolCall,
@@ -3029,34 +3047,13 @@ fn run_call_routed(
                 }
                 _ => (told, answered),
             };
-            // And the name typed at setup, on the same mark and rule (#4461),
-            // after the place, which finds the owner by that name.
             let (told, answered) = match lease {
                 Some(lease) if heard && model.name == crate::remember::FORGET_EVERYTHING => {
-                    crate::person::forget_with_everything((told, answered), lease)
-                }
-                _ => (told, answered),
-            };
-            // And the reminders they set, once their memory is emptied
-            // (#4527's P2): never the room's, nor anyone else's.
-            let (told, answered) = match (reminders, lease) {
-                (Some(directory), Some(lease))
-                    if heard && model.name == crate::remember::FORGET_EVERYTHING =>
-                {
-                    schedule_whose::forget_reminders((told, answered), directory, lease)
-                }
-                _ => (told, answered),
-            };
-            // And the index of the sessions the lamp started (#6274), on the
-            // same mark and rule: the owner's alone.
-            let (told, answered) = match (tasks, lease) {
-                (Some(directory), Some(lease))
-                    if heard && model.name == crate::remember::FORGET_EVERYTHING =>
-                {
-                    crate::agent_tasks::forget_sessions_with_everything(
+                    forget_personal_records(
                         (told, answered),
-                        directory,
                         lease,
+                        reminders.as_deref(),
+                        tasks.as_deref(),
                     )
                 }
                 _ => (told, answered),

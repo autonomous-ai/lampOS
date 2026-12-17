@@ -497,13 +497,26 @@ pub fn forget_with_everything(
     told: (serde_json::Value, bool),
     lease: &crate::memory_scope::ScopeLease,
 ) -> (serde_json::Value, bool) {
+    forget_name_and_keep_ids(told, lease).0
+}
+
+/// Keep the same owner IDs for the rest of this request only. Clearing the
+/// setup file can otherwise erase the sole evidence of ownership for Tasks.
+pub(crate) fn forget_name_and_keep_ids(
+    told: (serde_json::Value, bool),
+    lease: &crate::memory_scope::ScopeLease,
+) -> ((serde_json::Value, bool), Vec<String>) {
     if !lease.everything_marked() {
-        return told;
+        return (told, Vec::new());
     }
+    let owners = owner_ids();
     let Some(path) = path_from_environment().filter(|path| path.is_absolute()) else {
-        return told;
+        return (told, owners);
     };
-    forget_if(&path, told, lease.admitted_person(), &owner_ids())
+    (
+        forget_if(&path, told, lease.admitted_person(), &owners),
+        owners,
+    )
 }
 
 /// The memory ids the owner goes by, for their own "forget everything"
@@ -1684,6 +1697,56 @@ mod tests {
         crate::known_faces::owner_for_test(None);
         set_for_test(None);
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn owner_session_cleanup_after_setup_name_forget() {
+        let dir = std::env::temp_dir().join(format!("owner-session-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let file = dir.join("name");
+        fs::write(&file, "Synthetic User\n").unwrap();
+        set_for_test(Some(file.clone()));
+        crate::known_faces::owner_for_test(Some(None));
+        let scope = scoped(Some("Synthetic User"), 999990);
+        let lease = scope.lease();
+        let seen = crate::agent_tasks::tests::tasks_part(
+            &dir,
+            vec![(
+                "voice.sock",
+                serde_json::json!({"ok":true,"forgotten":true}),
+            )],
+        );
+        let forget = |lease, forgotten: bool| {
+            crate::tools::forget_personal_records(
+                (serde_json::json!({"forgotten":forgotten}), true),
+                lease,
+                None,
+                Some(&dir),
+            )
+        };
+        let guest = scoped(Some("Other User"), 999991);
+        let guest_lease = guest.lease();
+        let shown = crate::second_provider::everything_shown_for_test();
+        guest_lease.mark_everything_asked(&shown);
+        forget(&guest_lease, true);
+        forget(&lease, true);
+        lease.mark_everything_asked(&shown);
+        forget(&lease, false);
+        assert!(file.exists());
+        assert!(seen.try_recv().is_err());
+        let (told, answered) = forget(&lease, true);
+        assert!(answered);
+        assert_eq!(told["name"], "forgotten too");
+        assert!(!file.exists());
+        assert!(owner_ids().is_empty());
+        assert_eq!(
+            seen.recv_timeout(std::time::Duration::from_secs(2))
+                .unwrap(),
+            serde_json::json!({"op":"forget_sessions"})
+        );
+        crate::known_faces::owner_for_test(None);
+        set_for_test(None);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     /// Friday's P2 on #4476, through `forget_with_everything` rather than
