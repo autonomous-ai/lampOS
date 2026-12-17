@@ -2045,7 +2045,11 @@ was written or renewed, as each file kept its modified time. The changes
 are the files' own (`keep`, `keep_held`, `keep_found`, `hold_unsure`,
 `renew`, `mark_held`, `keep_tellable`), made at once, so
 no reader sees half of one. A restart of the eyes empties it, as it
-emptied `/run/pai-eyes`. `--known-file`, which units from before still
+emptied `/run/pai-eyes`. A forget the eyes answer (`{"forget":NAME}`,
+`forgot` true or false) lets go who is known before its answer, known
+fresh or held unsure, as the camera closing does: the next ask is answered
+nobody, and each subscriber hears it at that turn, with no camera frame
+needed. `--known-file`, which units from before still
 pass, is taken once and ignored, with a journal line; the product units
 no longer pass it.
 

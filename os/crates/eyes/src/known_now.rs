@@ -573,6 +573,74 @@ mod tests {
         assert_eq!(subscribers.len(), 1);
     }
 
+    /// A forget lets go the one known as the eyes' loop does on its answer
+    /// (`keep(None, None, None)`, main.rs): known fresh and held, or held
+    /// unsure, an ask right after it is answered nobody, and a subscriber
+    /// already there hears nobody at that same turn, with no camera frame
+    /// between (Reviewer 3's HOLD on #10686).
+    #[test]
+    fn a_forget_lets_go_a_fresh_or_unsure_one_for_the_next_ask_and_a_subscriber_at_once() {
+        for unsure in [false, true] {
+            let mut known = KnownNow::default();
+            let mut subscribers = Subscribers::default();
+            known.keep(
+                Some("Generated Person"),
+                Some("p-0000000000000001"),
+                Some("f3"),
+            );
+            if unsure {
+                known.hold_unsure();
+            } else {
+                known.mark_held();
+            }
+            let start = Instant::now();
+            let voice = End::default();
+            let skills = End::default();
+            subscribers
+                .add(voice.clone(), Of::Voice, &known, start)
+                .unwrap();
+            subscribers
+                .add(skills.clone(), Of::Skills, &known, start)
+                .unwrap();
+            let before = voice.answers();
+            assert_eq!(before.len(), 1);
+            assert!(
+                before[0].name.is_some() != before[0].unsure.is_some(),
+                "known before the forget (unsure: {unsure})"
+            );
+            // The forget, and no look after it.
+            known.keep(None, None, None);
+            let asked = known.answer(start);
+            assert_eq!(
+                asked,
+                KnownAnswer {
+                    changed_us: asked.changed_us,
+                    names_rev: asked.names_rev,
+                    ..KnownAnswer::default()
+                },
+                "an ask right after the forget (unsure: {unsure})"
+            );
+            assert_eq!(asked.for_skills().name, None);
+            // The same turn, no heartbeat due: each subscriber hears nobody.
+            subscribers.turn(&known, start);
+            for (end, of) in [(&voice, "voice"), (&skills, "skills")] {
+                let said = end.answers();
+                assert_eq!(said.len(), 2, "{of} hears it at once (unsure: {unsure})");
+                let last = &said[1];
+                assert_eq!(
+                    (
+                        last.name.as_deref(),
+                        last.id.as_deref(),
+                        last.unsure.is_some(),
+                        last.held
+                    ),
+                    (None, None, false, false),
+                    "{of} (unsure: {unsure})"
+                );
+            }
+        }
+    }
+
     /// A renewal is sent (its age is new) but is no change of who is known:
     /// the change's time stays the last change's.
     #[test]

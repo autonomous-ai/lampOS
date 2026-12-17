@@ -2042,6 +2042,11 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 );
                                 who.known = None;
                                 who.held.let_go();
+                                // Who is known goes with them now, fresh or held
+                                // unsure, for the next ask and every subscriber at
+                                // this turn, with no camera frame needed (Reviewer
+                                // 3's HOLD on #10686).
+                                who.known_now.keep(None, None, None);
                                 let mut answer = serde_json::json!({"forgot": forgot, "unsearched": unsearched, "name_id_free": name_id_free});
                                 if let Some(id) = id {
                                     answer["id"] = id.into();
@@ -2052,6 +2057,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 eprintln!("pai-eyes: asked to forget a face; forgotten: {forgot}");
                                 who.known = None;
                                 who.held.let_go();
+                                who.known_now.keep(None, None, None);
                                 let mut answer = serde_json::json!({"forgot": forgot, "name_id_free": name_id_free});
                                 if let Some(id) = id {
                                     answer["id"] = id.into();
@@ -3817,6 +3823,43 @@ mod tests {
             "// With PAI_EYES_NPU, every 10 s"
         ));
     }
+
+    /// A forget lets go who is known in both its answers, before the answer
+    /// and the subscribers' push at that turn, so an ask right after it, or a
+    /// subscriber, hears nobody without another camera frame (Reviewer 3's
+    /// HOLD on #10686). The loop runs on Linux only: its own text is read, as
+    /// above.
+    #[test]
+    fn a_forget_lets_go_who_is_known_before_it_answers() {
+        let own = include_str!("main.rs");
+        let arm = {
+            let start = own
+                .find("Some(Ask::Forget(name)) => {")
+                .expect("the forget arm");
+            // The arm ends at its own closing brace, at its own indentation.
+            let end = start
+                + own[start..]
+                    .find("\n                    }\n")
+                    .expect("the arm's end");
+            &own[start..end]
+        };
+        let let_go = "who.known_now.keep(None, None, None);";
+        for answered in [
+            "Ok(pai_eyes::who::Forgot { forgot, unsearched }) if unsearched > 0 => {",
+            "Ok(pai_eyes::who::Forgot { forgot, .. }) => {",
+        ] {
+            let start = arm.find(answered).expect(answered);
+            let path = &arm[start
+                ..start
+                    + arm[start..]
+                        .find("\n                            }")
+                        .unwrap()];
+            let cleared = path.find(let_go).expect(answered);
+            assert!(cleared < path.find("let mut answer").unwrap(), "{answered}");
+        }
+        assert!(!arm[arm.find("Err(error) => {").unwrap()..].contains(let_go));
+    }
+
     use super::*;
 
     /// One connection to `listener` at `socket`: `line` sent, the eyes'
