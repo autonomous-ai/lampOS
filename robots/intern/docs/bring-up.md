@@ -3,7 +3,8 @@
 [Tiếng Việt](vi/bring-up.md) · [Profile](../robot.toml) · [Safety](../SAFETY.md)
 
 [Intern 2](https://www.autonomous.ai/intern) is a pyramid with a glowing tip,
-dual microphones and a 5 W speaker. This bench plan has not been run on a unit.
+dual microphones and a 5 W speaker. The plan below was first run on a unit on
+17 December 2026: see [First run on a real Intern 2](#first-run-on-a-real-intern-2).
 
 ## First gap — the tip light
 
@@ -124,6 +125,74 @@ With consent, test a silent text exchange, a voice reply and a sound event.
 Verify mute survives a service restart, lost privacy state stops capture
 and `systemctl is-active pai-eyes` reports inactive. On failure run
 `sudo systemctl stop pai.target`.
+
+## First run on a real Intern 2
+
+On Thursday 17 December 2026, an office Intern 2 (Orange Pi 4 Pro, Orange Pi
+1.0.6 Bookworm, first-generation software installed) took signed build 21827
+in place, on its own card, with the first generation kept able to come back.
+`pai say` then spoke from a laptop. The steps, in order:
+
+1. **Record and back up** v1's service states, `/etc/asound.conf` and the
+   Wi-Fi settings. Nothing of v1 is removed or disabled.
+2. **Install** with v1 still running, as in [Stage the installation](#stage-the-installation)
+   (`--setup off --robot robots/intern/robot.toml`). Expect the `ears` and
+   `voice` markers. On a unit with a v1 device key, the product carries it
+   into Voice and Policy itself. Nobody copies keys by hand. The installer
+   also enables `lamp-update.service` (automatic updates), and writes
+   resolvconf, dhcpcd and time-sync settings.
+3. **Privacy publisher.** Intern has no slide. Install a pinless publisher
+   adapted from Reachy's (`pai-controls serve --enable` as `pai`,
+   `PAI_PRIVACY_CONTROLS=no-slide`, conditions on the voice marker and no
+   controls marker). Add a Voice and Ears drop-in that requires it and sets
+   `no-slide`. It is not yet in this folder.
+4. **Audio.** The unit's own `/etc/asound.conf` already names
+   `device_speaker` (ES8389 codec), `device_micro1` (onboard microphone) and
+   `device_micro2` (USB microphone, card id `Device`). v2 uses them unchanged:
+   Voice listens on `device_micro2`, Ears on `device_micro1`.
+5. **Stop v1, never disable it.** Voice refuses to start while `hal`,
+   `os-server`, `led-boot` or `led-shutdown` is active:
+   `sudo systemctl stop hal.service os-server.service`. Both sound cards are
+   then free (`/proc/asound/card*/pcm0*/sub0/status` reads `closed`).
+6. **Set up on the network it is on**, with no hotspot or Wi-Fi change:
+   `pai-setup online` (#11413), with
+   `os/crates/setup/fixtures/serve-own-page.json` as its settings file. A
+   blank key keeps the one install carried over.
+
+   ```sh
+   echo '{"timezone": "Asia/Ho_Chi_Minh"}' |
+     sudo pai-setup online --config os/crates/setup/fixtures/serve-own-page.json --enable
+   ```
+
+7. **Start:** `sudo systemctl start pai.target`. Install enables
+   `pai-setup-done.path` but does not start it. Voice, ears, name, bridge,
+   health, tasks and the publisher should be active, and eyes and body
+   inactive.
+8. **From a laptop:** `pai say "…" ` speaks. A Mac may keep an agent's Python
+   off the local network: tunnel the bridge's port 8765 over SSH and use
+   `127.0.0.1`.
+
+What it showed:
+
+- **Light.** Voice opens `/dev/spidev3.0` and lights the tip during turns,
+  with the 32-pixel frames of [First gap](#first-gap--the-tip-light) still
+  unfixed. It needs a look at the tip.
+- **`pai hello`** fails with "body/mood failed: no such socket". The bridge
+  lists `body/mood` and `body/gaze` with no body part running, so the CLI
+  tries to nod instead of saying the robot cannot.
+- **Name hears itself.** Its one trigger came while the robot was playing
+  its own first greeting (`not_while_speaking=off`).
+- **Room sound opens lines.** Noise opens many short lines with no words.
+  The first `pai say` was dropped as `user_interrupted`, and the second
+  spoke.
+- **Speaker** underruns now and then while idle and primes again.
+- **Buttons** are not read: there is no controls part, and the USB
+  microphone's media keys go unused.
+
+To return the unit to v1: `sudo systemctl stop pai.target`, then
+`sudo systemctl start hal.service os-server.service`.
+Reboot caveat: v1 and `pai.target` are both enabled. At boot both start, and
+Voice refuses beside the HAL.
 
 ## Older variant — Raspberry Pi 5
 
