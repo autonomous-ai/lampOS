@@ -472,6 +472,13 @@ impl ChosenQuiet {
                 " has gone (Schedule drops it two hours past due)"
             }
         );
+        // One left quiet earlier and not yet offered again keeps its own,
+        // sooner, last chance: the consumer offers every one passed over
+        // again together (`ToWorker::QuietOver`).
+        let last_chance_at_us = match self.kept.as_ref().map(|kept| kept.last_chance_at_us) {
+            Some(Some(earlier)) => Some(last_chance_at_us.map_or(earlier, |at| at.min(earlier))),
+            _ => last_chance_at_us,
+        };
         self.kept = Some(Kept {
             chose_at_us: now_us,
             here: None,
@@ -1037,6 +1044,9 @@ pub(crate) struct Reminders {
     link_back_owed: bool,
     /// [`ToWorker::QuietOver`] is to be sent ([`Self::quiet_over`]).
     quiet_over_owed: bool,
+    /// The quiet attempt still being settled when it was owed: it waits for
+    /// that attempt's own `Abandon`, and for no other attempt's.
+    quiet_over_after: Option<PreparedToken>,
 }
 impl Reminders {
     pub fn from_environment() -> io::Result<Option<Self>> {
@@ -1065,6 +1075,7 @@ impl Reminders {
             link_waits: false,
             link_back_owed: false,
             quiet_over_owed: false,
+            quiet_over_after: None,
         }))
     }
 
@@ -1245,8 +1256,19 @@ impl Reminders {
         if self.link_back_owed && self.transport.send(&ToWorker::LinkBack {})? {
             self.link_back_owed = false;
         }
-        if self.quiet_over_owed && self.transport.send(&ToWorker::QuietOver {})? {
+        // Only after the quiet attempt's own `Abandon` went out, so the
+        // consumer has passed it over before it is told to offer it again;
+        // never held for a later attempt, whose own pass-over it would clear.
+        let waits = self.quiet_over_after.as_ref().is_some_and(|token| {
+            !self.sent
+                && self
+                    .active
+                    .as_ref()
+                    .is_some_and(|state| &state.borrow().token == token)
+        });
+        if self.quiet_over_owed && !waits && self.transport.send(&ToWorker::QuietOver {})? {
             self.quiet_over_owed = false;
+            self.quiet_over_after = None;
         }
         Ok(())
     }
@@ -1289,6 +1311,13 @@ impl Reminders {
     /// ([`ChosenQuiet::again`], #10683): the consumer is told, once.
     pub fn quiet_over(&mut self) {
         self.quiet_over_owed = true;
+        self.quiet_over_after = self
+            .active
+            .as_ref()
+            .filter(|_| !self.sent)
+            .map(|state| state.borrow())
+            .filter(|state| state.quiet_taken)
+            .map(|state| state.token.clone());
     }
     /// The soonest ring not yet due (`PAI_OFFLINE_RINGS`, #8632), none
     /// once the consumer failed.
