@@ -21,6 +21,9 @@ BUNDLED = {
     "wake-up-call",
     "find-the-way",
     "tune-up",
+    "group-photo",
+    "share-photo",
+    "everyone-smiles",
 }
 
 
@@ -154,6 +157,22 @@ class Example:
             else:
                 self.once("green", 0.3, "nod", "green", 4, "In tune!")
                 self.once("release", 4, None, "release")
+        elif moment == "group-photo" and "picture" in words:
+            for i, n in enumerate(("Three.", "Two.", "One.")):
+                self.once(("count", i), 0.4 + i, None, "warm", 2, n)
+            self.once("flash", 3.5, None, "white", 5)
+            self.once("snap", 3.7, None, None, 0, None, None, ("photo/take", {"people": 3}))
+            self.once("release", 5, "laugh", "release")
+        elif moment == "share-photo" and "Send it" in words and "Leo" in words:
+            self.once("mia", 0.5, None, None, 0, None, None, ("messages/send", {"to": "Mia", "photo": "booth-0421.jpg"}))
+            self.once("leo", 0.7, None, None, 0, None, None, ("messages/send", {"to": "Leo", "photo": "booth-0421.jpg"}))
+            self.once("sent", 1, "nod", None, 0, "Sent to Mia and Leo!")
+        elif moment == "everyone-smiles" and topic == "photo/faces" and data.get("people"):
+            if data.get("smiling") == data.get("people"):
+                self.once("flash", 0.3, None, "white", 5)
+                self.once("snap", 0.5, "laugh", None, 0, None, None, ("photo/take", {"people": data["people"]}))
+            else:
+                self.once("ask", 0.5, None, None, 0, "Big smiles, everyone! Say cheese!")
         elif moment == "rubber-duck" and words:
             self.sentences += 1
             if self.sentences == 1:

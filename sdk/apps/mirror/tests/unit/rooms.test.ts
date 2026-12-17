@@ -22,7 +22,7 @@ test('every room has a unique simulator place, a gallery picture and its own laz
 });
 
 test('the rooms B moments use the player shape', () => {
-  for (const id of ['hotel-front-desk', 'office-reception', 'music-corner']) {
+  for (const id of ['hotel-front-desk', 'office-reception', 'music-corner', 'photo-booth']) {
     const scene = JSON.parse(readFileSync(here(`../../scenes/${id}.json`), 'utf8'));
     assert.equal(scene.moments.length, 3);
     for (const moment of scene.moments) {

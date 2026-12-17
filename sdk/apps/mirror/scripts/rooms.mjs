@@ -38,6 +38,11 @@ const ROOMS = {
     surfaces: { floor: ['herringbone_parquet.jpg', 512], top: ['dark_wooden_planks.jpg', 512] },
     environment: 'lebombo_1k.hdr',
   },
+  'photo-booth': {
+    props: { Camera_01: 192, standing_picture_frame_02: 128 },
+    surfaces: { floor: ['floor_tiles_06.jpg', 512], top: ['grey_oak_veneer_01.jpg', 512] },
+    environment: 'photo_studio_loft_hall_1k.hdr',
+  },
 };
 
 await Promise.all([MeshoptEncoder.ready, MeshoptSimplifier.ready]);

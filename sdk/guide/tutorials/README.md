@@ -27,6 +27,8 @@ For Physical Skills, use a real lamp or the
 
 [Your robot as a practice coach](practice-coach.md) keeps time with nods, says when you rush and catches a wrong chord.
 
+[Your robot runs the photo booth](photo-booth.md) counts a group in with its ring, flashes, waits for every smile and sends the photo to the right people.
+
 ## Part 2: Physical Skills
 
 1. [Physical Skills on your robot](skills/01-on-your-lamp.md): list them, run one, remove one.
