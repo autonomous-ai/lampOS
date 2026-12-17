@@ -4,7 +4,7 @@
 // holds the 1K diffuse JPEGs and 1K HDR panoramas named as below.
 import { NodeIO, Document, getBounds } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { dedup, mergeDocuments, meshopt, prune, simplify, unpartition, weld } from '@gltf-transform/functions';
+import { dedup, mergeDocuments, meshopt, prune, simplify, simplifyPrimitive, unpartition, weld } from '@gltf-transform/functions';
 import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { FloatType } from 'three';
@@ -85,6 +85,8 @@ const ROOMS = {
       floor: ['rectangular_parquet.jpg', 512], top: ['black_walnut_veneer_01.jpg', 512], wall: ['painted_plaster_wall.jpg', 512],
     },
     environment: 'lythwood_lounge_1k.hdr',
+    // Meshes far finer than the room shows: the coffee table's frame, the pot's soil, a candleholder (30k of 51k triangles).
+    coarse: { 'BezierCircle.002': 0.02, 'low.008': 0.02, 'Circle.022': 0.02 },
   },
 };
 
@@ -110,6 +112,10 @@ for (const [id, spec] of Object.entries(ROOMS)) {
         .setMetallicFactor(metal ? 0.8 : 0).setRoughnessFactor(metal ? 0.35 : 0.62);
     }
     await doc.transform(prune(), weld(), simplify({ simplifier: MeshoptSimplifier, ratio: 0.2, error: 0.006 }));
+    for (const mesh of root.listMeshes()) {
+      const error = spec.coarse?.[mesh.getName()];
+      if (error) for (const prim of mesh.listPrimitives()) simplifyPrimitive(prim, { simplifier: MeshoptSimplifier, ratio: 0.2, error });
+    }
     for (const texture of root.listTextures()) {
       const bytes = await sharp(texture.getImage()).resize({ width: size, height: size, fit: 'inside' }).webp({ quality: 72 }).toBuffer();
       texture.setImage(bytes).setMimeType('image/webp').setURI('');
