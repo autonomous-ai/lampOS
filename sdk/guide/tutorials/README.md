@@ -21,7 +21,7 @@ For Physical Skills, use a real lamp or the
 8. [Mirror](cli/08-mirror.md): watch the robot live in your browser.
 9. [What your robot senses](cli/09-senses.md): pat the head for a nod.
 
-[Your first moment](your-first-moment.md) walks you through a focus timer in Mirror with Python.
+[Your first moment](your-first-moment.md) walks you through a focus timer in Mirror with Python. Then [make a moment](make-a-moment.md) of your own.
 
 ## Part 2: Physical Skills
 
