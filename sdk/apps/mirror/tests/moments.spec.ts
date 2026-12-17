@@ -107,6 +107,11 @@ test('a first-timer reads the card, watches the example, tries a program and see
   await expect(card.locator('.lead')).toHaveText('The example: 2 of 2 ✓ Nice!');
   await expect(card.locator('.actions button').first()).toHaveText('▶ Try my program');
 
+  // The walkthrough asks the learner to copy the program after a perfect example.
+  await card.getByRole('button', { name: 'Starter code' }).click();
+  await expect(card.locator('pre')).toBeVisible();
+  await expect(card.locator('pre')).toHaveText('import pai\npai.listen("work/build")\n');
+
   // Try my program, then a result with one hint per miss, Try again and Clip.
   await card.getByRole('button', { name: 'Try my program' }).click();
   await page.evaluate(g => {
