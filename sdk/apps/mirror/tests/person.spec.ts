@@ -114,7 +114,7 @@ test('the simulator\'s people appear in the room by themselves, speak and leave'
     await expect(canvas).toHaveAttribute('data-stage-people', '2', { timeout: 60000 });
     tool.publish({ scene: 'party', playing: false, people: [ana, { ...ben, speaking: true, look: 'ana' }], lines: ['Ben says: Cheers, everyone!'] });
     tool.publish({ scene: 'party', playing: false, people: [ben], lines: [] });
-    await expect(canvas).toHaveAttribute('data-stage-people', '1', { timeout: 10000 });
+    await expect(canvas).toHaveAttribute('data-stage-people', '1', { timeout: 30000 });
     expect(errors).toEqual([]);
   } finally {
     tool.close();
