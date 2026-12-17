@@ -2,7 +2,8 @@
 //! parent and recovery journal. An interrupted destination is never reused or
 //! removed here. Only a completely verified tree may be published.
 //!
-//! Engine and Hermes links must stay inside one store. Sockets in an
+//! Engine and Hermes links must stay inside one store. An absolute link that
+//! names its own original store reads as its relative spelling. Sockets in an
 //! engine's home are runtime files and are left out. A shared regular
 //! file is valid only when the walk accounts for every alias in that store.
 //! App code permits only the installer’s links to sibling version directories.
@@ -46,18 +47,37 @@ impl Store {
     }
 }
 
+const HERMES: &str = "var/lib/lampos-hermes";
+// The engines' installers and runtimes (the Harness CLI, npm) may spell a
+// link inside their own home absolutely (lamp-dbda's tasks home, #9961).
+const ENGINES: [&str; 7] = [
+    "var/lib/lampos-tasks",
+    "var/lib/lampos-codex",
+    "var/lib/lampos-claude",
+    "var/lib/lampos-openclaw",
+    "var/lib/lampos-openclaw.old",
+    "var/lib/lampos-openclaw.next",
+    "var/lib/lampos-openclaw.interrupted",
+];
+
 pub(crate) fn store(old: &str) -> Store {
     match old {
         "opt/lampOS/apps" => Store::Apps,
-        "var/lib/lampos-hermes" => Store::Hermes,
-        "var/lib/lampos-tasks"
-        | "var/lib/lampos-codex"
-        | "var/lib/lampos-claude"
-        | "var/lib/lampos-openclaw"
-        | "var/lib/lampos-openclaw.old"
-        | "var/lib/lampos-openclaw.next"
-        | "var/lib/lampos-openclaw.interrupted" => Store::Engine,
+        HERMES => Store::Hermes,
+        _ if ENGINES.contains(&old) => Store::Engine,
         _ => Store::Strict,
+    }
+}
+
+impl Store {
+    // The original root an absolute link may name, only while `path` is
+    // that original store. A renamed copy never names its original.
+    fn own_root(self, path: &Path) -> Option<&'static str> {
+        match self {
+            Self::Hermes => [HERMES].into_iter().find(|name| path.ends_with(name)),
+            Self::Engine => ENGINES.into_iter().find(|name| path.ends_with(name)),
+            _ => None,
+        }
     }
 }
 
@@ -193,9 +213,7 @@ impl Store {
         let mut walk = Walk {
             apps: matches!(self, Self::Apps),
             skip_sockets: self.skips_sockets(),
-            links: (!matches!(self, Self::Strict)).then(|| {
-                Links::new(matches!(self, Self::Hermes) && path.ends_with("var/lib/lampos-hermes"))
-            }),
+            links: (!matches!(self, Self::Strict)).then(|| Links::new(self.own_root(path))),
             hard: matches!(self, Self::Engine | Self::Hermes | Self::Withdrawn)
                 .then(|| links::Groups::new(destination, matches!(self, Self::Withdrawn))),
             space: 0,

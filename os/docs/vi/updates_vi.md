@@ -1054,8 +1054,10 @@ mang chúng theo, còn khi di chuyển thì chúng đi theo nguyên vẹn. Mọi
 vẫn từ chối socket.
 
 Khi đã khóa các tiến trình ghi, kế hoạch ghi nhận các liên kết tuyệt đối
-nằm trong thư mục Hermes cũ và trỏ vào đó. Đổi chúng thành liên kết tương
-đối trước khi di chuyển thư mục. Khi chuyển thư mục về, chỉ khôi phục đường
+nằm trong thư mục Hermes cũ và trỏ vào đó, cùng với mỗi thư mục engine cũ
+có liên kết như vậy (trường `engine_links` của nhật ký, chỉ ghi khi có).
+Liên kết tuyệt đối trỏ tới nơi khác vẫn chặn việc di chuyển. Đổi chúng thành
+liên kết tương đối trước khi di chuyển thư mục. Khi chuyển thư mục về, chỉ khôi phục đường
 dẫn gốc cho liên kết còn tồn tại và chưa thay đổi. Khi thử lại, kiểm tra
 liên kết tạm trước khi dùng. Đối chiếu cây thư mục và dữ liệu từng người
 với bản kiểm kê hiện tại lập khi đang khóa. Trước khi cho chương trình cũ
