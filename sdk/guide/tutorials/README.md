@@ -34,6 +34,8 @@ For Physical Skills, use a real lamp or the
 
 [Your robot as a guide](guide.md) answers a shop customer in Spanish, greets visitors, tells the story of a painting and closes the museum gently.
 
+[Poker night and the house party](poker-night-and-house-party.md) has six more moments: host a card game and DJ a party.
+
 ## Part 2: Physical Skills
 
 1. [Physical Skills on your robot](skills/01-on-your-lamp.md): list them, run one, remove one.

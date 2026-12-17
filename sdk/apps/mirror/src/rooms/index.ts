@@ -83,6 +83,14 @@ export const ROOMS: Room[] = ([
   {
     id: 'kitchen-counter', label: 'Kitchen counter', picture: 'rooms/kitchen-counter.jpg', order: 12,
     load: (ctx: RoomContext) => import('./kitchen-counter.ts').then(room => room.build(ctx)),
+    },
+    {
+    id: 'poker-night', label: 'Poker night', picture: 'rooms/poker-night.jpg', order: 20,
+    load: (ctx: RoomContext) => import('./poker-night.ts').then(room => room.build(ctx)),
+  },
+  {
+    id: 'house-party', label: 'House party', picture: 'rooms/house-party.jpg', order: 30,
+    load: (ctx: RoomContext) => import('./house-party.ts').then(room => room.build(ctx)),
   },
   {
     id: 'hotel-front-desk', label: 'Hotel front desk', picture: 'rooms/hotel-front-desk.jpg', order: 40,

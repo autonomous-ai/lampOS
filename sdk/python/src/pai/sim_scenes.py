@@ -169,6 +169,11 @@ class Player:
             light = {"on": True, "colour": "warm", "level": 2 if self.place["light"]["luma"] < 30 else 1}
             self.keep("light/state", light)
             self.keep("light/drawn", light)
+        # A moment's own topics exist from the scene's start, so a program can listen before the first message.
+        for moment in self.file["moments"]:
+            for topic in moment.get("topics", []):
+                if not any(c["topic"] == topic for c in self.bridge.channels.values()):
+                    self.bridge.add_topic(topic, kind="event")
         m = m or {}
         self.duration = m.get("lasts", 0)
         start = m.get("start", {})
@@ -244,6 +249,7 @@ class Player:
             "look": "look up",
             "lean": "lean in",
             "pat": "pat the lamp",
+            "toast": "raise a glass",
         }
         name = p.get("name", who) if p else ""
         # The visitor named "You" is addressed in the second person: "You sit down", "Sam sits down".
@@ -387,7 +393,11 @@ class Player:
                         {"request": request, "text": text, "finished": finished, "locale": p.get("locale", "en-US")},
                     )
         elif kind == "example":
-            sim_examples.respond(self.bridge, *data)
+            # (A timed response may lead with a test of whether it is still wanted when it comes due.)
+            if not (data and callable(data[0])):
+                sim_examples.respond(self.bridge, *data)
+            elif data[0]():
+                sim_examples.respond(self.bridge, *data[1:])
         elif kind == "check":
             for goal in self.goals:
                 goal.result(self.t, self.bridge.kept)

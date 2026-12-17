@@ -32,6 +32,8 @@ PEOPLE = {
     "drink",
     "yawn",
     "laugh",
+    "dance",
+    "toast",
 }
 ROOM = {"sound", "event", "air", "door", "screen", "clock", "shot", "if"}
 
@@ -149,6 +151,9 @@ def validate(file):
         names.add(m["name"])
         check(number(m["lasts"], 0.1) and m["lasts"] <= 3600)
         check(isinstance(m["steps"], list) and isinstance(m.get("goals", []), list))
+        check(isinstance(m.get("topics", []), list) and len(m.get("topics", [])) <= 16)
+        for name in m.get("topics", []):
+            check(topic(name) and not name.startswith("sim/"))
         for k, v in m.get("start", {}).items():
             check(isinstance(v, dict) and (k in people or "/" in k and not k.startswith("sim/")))
             if k in people:

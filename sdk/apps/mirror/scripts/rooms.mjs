@@ -63,6 +63,29 @@ const ROOMS = {
     surfaces: { floor: ['herringbone_parquet.jpg', 512] },
     environment: 'brown_photostudio_02_1k.hdr',
   },
+  'poker-night': {
+    props: {
+      dining_chair_02: 256, hanging_industrial_lamp: 192, wine_bottles_01: 256, wooden_bowl_01: 192,
+      vintage_lighter: 128, modern_wooden_cabinet: 256, wooden_bookshelf_worn: 256, fancy_picture_frame_01: 192,
+      potted_plant_04: 192,
+    },
+    surfaces: {
+      floor: ['old_wood_floor.jpg', 512], top: ['velour_velvet.jpg', 512], rail: ['brown_leather.jpg', 512],
+      wall: ['dark_paneled_wood.jpg', 512],
+    },
+    environment: 'billiard_hall_1k.hdr',
+  },
+  'house-party': {
+    props: {
+      sofa_03: 256, modern_coffee_table_02: 256, side_table_01: 192, boombox: 256, mid_century_lounge_chair: 256,
+      potted_plant_02: 256, standing_picture_frame_02: 192, steel_frame_shelves_01: 192, brass_candleholders: 128,
+      wine_bottles_01: 256, wall_clock: 128,
+    },
+    surfaces: {
+      floor: ['rectangular_parquet.jpg', 512], top: ['black_walnut_veneer_01.jpg', 512], wall: ['painted_plaster_wall.jpg', 512],
+    },
+    environment: 'lythwood_lounge_1k.hdr',
+  },
 };
 
 await Promise.all([MeshoptEncoder.ready, MeshoptSimplifier.ready]);

@@ -1,0 +1,952 @@
+{
+ "scene": 1,
+ "name": "house-party",
+ "title": "House party",
+ "place": {
+  "desk": "sideboard",
+  "room": {
+   "size": [
+    5.5,
+    2.7,
+    4.8
+   ],
+   "wall": "#2c2a3a",
+   "floor": "#6b4a32",
+   "accent": "#d45a9a"
+  },
+  "light": {
+   "exposure": 1,
+   "luma": 45,
+   "key": {
+    "kind": "lamp",
+    "colour": "#ffc98a",
+    "strength": 1.2,
+    "from": [
+     0.4,
+     2.2,
+     0.8
+    ],
+    "to": [
+     -0.42,
+     0,
+     0
+    ]
+   },
+   "box": {
+    "walls": [
+     0.16,
+     0.13,
+     0.11
+    ],
+    "ceiling": [
+     0.1,
+     0.09,
+     0.08
+    ],
+    "floor": [
+     0.08,
+     0.07,
+     0.06
+    ],
+    "panels": [
+     {
+      "at": [
+       0,
+       2.2,
+       0.5
+      ],
+      "size": [
+       3,
+       0.05,
+       0.1
+      ],
+      "light": [
+       6,
+       4.5,
+       3
+      ]
+     }
+    ]
+   }
+  },
+  "props": [
+   {
+    "kind": "sideboard",
+    "at": [
+     -0.42,
+     -0.02,
+     -0.12
+    ]
+   },
+   {
+    "kind": "speaker",
+    "at": [
+     0.25,
+     0,
+     -0.18
+    ]
+   },
+   {
+    "kind": "sofa",
+    "at": [
+     0.4,
+     -0.9,
+     1.6
+    ]
+   },
+   {
+    "kind": "coffee-table",
+    "at": [
+     0.4,
+     -0.9,
+     1.0
+    ]
+   },
+   {
+    "kind": "string-lights",
+    "at": [
+     0,
+     1.2,
+     -0.38
+    ]
+   },
+   {
+    "kind": "plant",
+    "at": [
+     -1.2,
+     -0.9,
+     0.2
+    ]
+   },
+   {
+    "kind": "bottles",
+    "at": [
+     -0.95,
+     0,
+     -0.15
+    ]
+   }
+  ],
+  "spots": {
+   "sofa-left": [
+    0.15,
+    1.35,
+    200
+   ],
+   "sofa-right": [
+    0.65,
+    1.35,
+    205
+   ],
+   "dance": [
+    -0.646,
+    1.18,
+    170
+   ],
+   "dance-2": [
+    0.093,
+    1.31,
+    200
+   ],
+   "near": [
+    -0.42,
+    0.7,
+    180
+   ],
+   "bar": [
+    -1.4,
+    0.9,
+    120
+   ],
+   "door": [
+    2.2,
+    1.6,
+    250
+   ],
+   "away": [
+    4,
+    1.2,
+    270
+   ]
+  },
+  "people": [
+   {
+    "id": "you",
+    "name": "You",
+    "role": "owner",
+    "known": "close",
+    "colour": "#3d5a80",
+    "at": "sofa-left",
+    "pose": "sit"
+   },
+   {
+    "id": "maya",
+    "name": "Maya",
+    "role": "friend",
+    "known": "close",
+    "colour": "#b5523b",
+    "at": "bar",
+    "pose": "stand"
+   },
+   {
+    "id": "leo",
+    "name": "Leo",
+    "role": "friend",
+    "known": "regular",
+    "colour": "#2f6f62",
+    "at": "sofa-right",
+    "pose": "sit"
+   },
+   {
+    "id": "priya",
+    "name": "Priya",
+    "role": "friend",
+    "known": "new",
+    "colour": "#7a5aa6",
+    "at": "near",
+    "pose": "stand"
+   }
+  ],
+  "extras": [],
+  "sound": {
+   "floor_db": -44,
+   "bed": [
+    "room-tone",
+    "chatter",
+    "glasses"
+   ],
+   "classes": {
+    "speech": 0.3,
+    "laughter": 0.2
+   }
+  },
+  "air": {
+   "co2_ppm": 980,
+   "temperature": 24.5,
+   "humidity": 48,
+   "room_m3": 71.3
+  },
+  "rest": [
+   {
+    "at": 10,
+    "do": "drink",
+    "who": "maya"
+   },
+   {
+    "at": 24,
+    "do": "laugh",
+    "who": "leo"
+   },
+   {
+    "at": 40,
+    "do": "stand",
+    "who": "maya"
+   }
+  ]
+ },
+ "moments": [
+  {
+   "name": "dj",
+   "title": "Play something upbeat",
+   "lasts": 40,
+   "level": "expert",
+   "story": "Friends are over and the room is too quiet. Be the DJ: pick the music, then pulse your light to the beat.",
+   "promise": "Asked for upbeat music, put some on, then pulse the light in time until the song ends.",
+   "example": "dj",
+   "topics": [
+    "music/now"
+   ],
+   "starter": [
+    "# Play something upbeat: run this, then press Try my program in Mirror.",
+    "import threading",
+    "import pai",
+    "",
+    "with pai.connect(), pai.listen(\"voice/heard\") as heard, pai.listen(\"music/now\") as songs:",
+    "    print(\"Ready for Play something upbeat\", flush=True)",
+    "    for line in heard:",
+    "        if line[\"finished\"] and \"upbeat\" in line[\"text\"].lower():",
+    "            pai.publish(\"music/play\", {\"mood\": \"upbeat\"}, latest=True)   # the room's speaker plays it",
+    "            break",
+    "    song = next(s for s in songs if s[\"state\"] == \"playing\")   # {\"state\": \"playing\", \"bpm\": 120, ...}",
+    "    beat = 60 / song[\"bpm\"]",
+    "    ended = threading.Event()                              # set when music/now says the song ended",
+    "    threading.Thread(target=lambda: (next(s for s in songs if s[\"state\"] == \"ended\"), ended.set()), daemon=True).start()",
+    "    while not ended.is_set():",
+    "        with pai.light(\"pink\", 5, wait=False):             # on for half a beat (your colour)",
+    "            pai.sleep(beat / 2)",
+    "        pai.sleep(beat / 2)                                # then back to its own light"
+   ],
+   "starter_js": [
+    "// Play something upbeat: run this with node, then press Try my program in Mirror.",
+    "import * as pai from \"@autonomous-ai/physical-ai\";",
+    "",
+    "const robot = await pai.connect();",
+    "const say = text => robot.call(\"voice/say\", { text });",
+    "const now = async () => (await robot.latest(\"sim/clock\")).s;   // room seconds: follows Mirror's 1x, 2x and 4x",
+    "const sleep = async seconds => {",
+    "  const end = (await now()) + seconds;",
+    "  for await (const tick of robot.listen(\"sim/clock\")) if (tick.s >= end) break;",
+    "};",
+    "",
+    "const songs = robot.listen(\"music/now\");",
+    "let ended = false;                                 // set when music/now says the song ended",
+    "robot.subscribe(\"music/now\", song => { if (song.state === \"ended\") ended = true; });",
+    "console.log(\"Ready for Play something upbeat\");",
+    "for await (const line of robot.listen(\"voice/heard\")) {",
+    "  if (line.finished && line.text.toLowerCase().includes(\"upbeat\")) break;",
+    "}",
+    "robot.publish(\"music/play\", { mood: \"upbeat\" }, { latest: true });   // the room's speaker plays it",
+    "let song;",
+    "do song = (await songs.next()).value; while (song.state !== \"playing\");   // {state: \"playing\", bpm: 120, ...}",
+    "const beat = 60 / song.bpm;",
+    "while (!ended) {",
+    "  const pulse = await robot.light(\"pink\", 5);      // on for half a beat (your colour)",
+    "  await sleep(beat / 2);",
+    "  await pulse.release();                           // then back to its own light",
+    "  await sleep(beat / 2);",
+    "}",
+    "robot.close();"
+   ],
+   "start": {},
+   "steps": [
+    {
+     "at": 1,
+     "do": "sound",
+     "kind": "chatter",
+     "db": -38,
+     "takes": 2,
+     "caption": "Friends chat over the quiet."
+    },
+    {
+     "at": 2.5,
+     "do": "say",
+     "who": "priya",
+     "text": "Hey Lamp, play something upbeat!",
+     "takes": 2.0,
+     "to": "lamp"
+    },
+    {
+     "at": 5,
+     "do": "look",
+     "who": "priya",
+     "to": "lamp",
+     "caption": "Priya waits for the music."
+    },
+    {
+     "at": 9,
+     "do": "if",
+     "topic": "music/play",
+     "is": {
+      "mood": "upbeat"
+     },
+     "caption": "The speaker wakes up.",
+     "then": [
+      {
+       "at": 9,
+       "do": "event",
+       "topic": "music/now",
+       "caption": "Sunny Side Up, 120 beats a minute.",
+       "message": {
+        "state": "playing",
+        "title": "Sunny Side Up",
+        "artist": "The Holiday Club",
+        "bpm": 120,
+        "mood": "upbeat"
+       }
+      },
+      {
+       "at": 9,
+       "do": "sound",
+       "kind": "music",
+       "db": -18,
+       "takes": 24
+      },
+      {
+       "at": 10,
+       "do": "dance",
+       "who": "priya",
+       "caption": "Priya starts dancing."
+      },
+      {
+       "at": 11,
+       "do": "walk",
+       "who": "maya",
+       "from": "bar",
+       "to": "dance-2",
+       "takes": 2
+      },
+      {
+       "at": 13,
+       "do": "dance",
+       "who": "maya"
+      },
+      {
+       "at": 15,
+       "do": "say",
+       "who": "leo",
+       "text": "Now that's a song.",
+       "takes": 1.4,
+       "to": "maya"
+      },
+      {
+       "at": 33,
+       "do": "event",
+       "topic": "music/now",
+       "caption": "The song ends.",
+       "message": {
+        "state": "ended",
+        "title": "Sunny Side Up",
+        "artist": "The Holiday Club",
+        "bpm": 120,
+        "mood": "upbeat"
+       }
+      },
+      {
+       "at": 33.5,
+       "do": "clap",
+       "who": "priya"
+      },
+      {
+       "at": 34,
+       "do": "stand",
+       "who": "maya"
+      }
+     ],
+     "else": [
+      {
+       "at": 9,
+       "do": "event",
+       "topic": "music/now",
+       "caption": "Still quiet. Nobody put any music on.",
+       "message": {
+        "state": "stopped"
+       }
+      },
+      {
+       "at": 12,
+       "do": "say",
+       "who": "priya",
+       "text": "Lamp? Anything?",
+       "takes": 1.2,
+       "to": "lamp"
+      }
+     ]
+    }
+   ],
+   "goals": [
+    {
+     "say": "Pick upbeat music",
+     "from": 3,
+     "to": 9,
+     "topic": "music/play",
+     "is": {
+      "mood": "upbeat"
+     },
+     "group": "Pick upbeat music when asked",
+     "hint": "No music came on: when voice/heard asks for something upbeat, pai.publish(\"music/play\", {\"mood\": \"upbeat\"}, latest=True)."
+    },
+    {
+     "say": "Pulse to the beat",
+     "from": 9,
+     "to": 33,
+     "topic": "light/drawn",
+     "count": [
+      12,
+      10000
+     ],
+     "group": "Pulse the light to the beat",
+     "hint": "The light didn't pulse: when music/now says playing, change the level every 60/bpm seconds with pai.light(..., wait=False)."
+    },
+    {
+     "say": "Restore the light",
+     "at": 40,
+     "same": [
+      "light/drawn",
+      "light/state"
+     ],
+     "group": "Go back to its normal light when the song ends",
+     "hint": "The party lights stayed on: give the ring back when music/now says ended."
+    }
+   ]
+  },
+  {
+   "name": "midnight-toast",
+   "title": "Midnight toast",
+   "lasts": 45,
+   "level": "normal",
+   "story": "It's almost midnight. Count everyone in, lead the toast, then send your friends home safe.",
+   "promise": "Count down to midnight, lead the toast with a sparkle, then remind people leaving about water and a ride home.",
+   "example": "midnight-toast",
+   "topics": [
+    "party/clock",
+    "party/leaving"
+   ],
+   "starter": [
+    "# Midnight toast: run this, then press Try my program in Mirror.",
+    "import pai",
+    "",
+    "with pai.connect(), pai.listen(\"party/clock\") as clock, pai.listen(\"party/leaving\") as leaving:",
+    "    print(\"Ready for Midnight toast\", flush=True)",
+    "    soon = next(c for c in clock if c[\"to_midnight_s\"])     # {\"to_midnight_s\": 10, ...}",
+    "    pai.say(f\"{soon['to_midnight_s']} seconds to midnight. Glasses up!\")",
+    "    next(c for c in clock if c[\"midnight\"])                 # {\"midnight\": true}",
+    "    with pai.light(\"yellow\", 5):",
+    "        pai.gesture(\"laugh\", wait=False, priority=\"skill\", source=\"skill:party\")",
+    "        pai.say(\"To good friends and late nights!\")         # your toast",
+    "    guests = next(leaving)",
+    "    pai.say(\"Drink some water, and get a ride home. Text when you're back!\")   # look after them"
+   ],
+   "starter_js": [
+    "// Midnight toast: run this with node, then press Try my program in Mirror.",
+    "import * as pai from \"@autonomous-ai/physical-ai\";",
+    "",
+    "const robot = await pai.connect();",
+    "const say = text => robot.call(\"voice/say\", { text });",
+    "const now = async () => (await robot.latest(\"sim/clock\")).s;   // room seconds: follows Mirror's 1x, 2x and 4x",
+    "const sleep = async seconds => {",
+    "  const end = (await now()) + seconds;",
+    "  for await (const tick of robot.listen(\"sim/clock\")) if (tick.s >= end) break;",
+    "};",
+    "",
+    "const clock = robot.listen(\"party/clock\");",
+    "const leaving = robot.listen(\"party/leaving\");",
+    "console.log(\"Ready for Midnight toast\");",
+    "let tick;",
+    "do tick = (await clock.next()).value; while (!tick.to_midnight_s);   // {to_midnight_s: 10, ...}",
+    "await say(`${tick.to_midnight_s} seconds to midnight. Glasses up!`);",
+    "do tick = (await clock.next()).value; while (!tick.midnight);",
+    "const sparkle = await robot.light(\"yellow\", 5);",
+    "await robot.call(\"body/mood\", { gesture: \"laugh\" });",
+    "await say(\"To good friends and late nights!\");      // your toast",
+    "await sparkle.release();",
+    "await leaving.next();",
+    "await say(\"Drink some water, and get a ride home. Text when you're back!\");   // look after them",
+    "robot.close();"
+   ],
+   "start": {
+    "you": {
+     "at": "near",
+     "pose": "stand"
+    },
+    "leo": {
+     "at": "dance",
+     "pose": "stand"
+    }
+   },
+   "steps": [
+    {
+     "at": 1,
+     "do": "say",
+     "who": "leo",
+     "text": "Is it midnight yet?",
+     "takes": 1.2,
+     "to": "you"
+    },
+    {
+     "at": 3,
+     "do": "event",
+     "topic": "party/clock",
+     "caption": "Ten seconds to midnight.",
+     "message": {
+      "time": "23:59:50",
+      "to_midnight_s": 10,
+      "midnight": false
+     }
+    },
+    {
+     "at": 4,
+     "do": "toast",
+     "who": "maya",
+     "caption": "Glasses go up."
+    },
+    {
+     "at": 4.2,
+     "do": "toast",
+     "who": "priya"
+    },
+    {
+     "at": 4.4,
+     "do": "toast",
+     "who": "you"
+    },
+    {
+     "at": 4.6,
+     "do": "toast",
+     "who": "leo"
+    },
+    {
+     "at": 13,
+     "do": "event",
+     "topic": "party/clock",
+     "caption": "Midnight!",
+     "message": {
+      "time": "00:00:00",
+      "to_midnight_s": 0,
+      "midnight": true
+     }
+    },
+    {
+     "at": 13.5,
+     "do": "clap",
+     "who": "priya"
+    },
+    {
+     "at": 14,
+     "do": "laugh",
+     "who": "leo"
+    },
+    {
+     "at": 15,
+     "do": "drink",
+     "who": "maya"
+    },
+    {
+     "at": 15.2,
+     "do": "drink",
+     "who": "you"
+    },
+    {
+     "at": 24,
+     "do": "say",
+     "who": "maya",
+     "text": "Okay, I should get going. Early train.",
+     "takes": 2.2,
+     "to": "you"
+    },
+    {
+     "at": 27,
+     "do": "say",
+     "who": "leo",
+     "text": "Me too. Where did I leave my coat?",
+     "takes": 2.0,
+     "to": "maya"
+    },
+    {
+     "at": 29.5,
+     "do": "event",
+     "topic": "party/leaving",
+     "caption": "Maya and Leo get their coats.",
+     "message": {
+      "who": [
+       "Maya",
+       "Leo"
+      ],
+      "drinks": 3
+     }
+    },
+    {
+     "at": 30,
+     "do": "walk",
+     "who": "maya",
+     "to": "door",
+     "takes": 4
+    },
+    {
+     "at": 31,
+     "do": "walk",
+     "who": "leo",
+     "to": "door",
+     "takes": 4
+    },
+    {
+     "at": 38,
+     "do": "wave",
+     "who": "maya"
+    },
+    {
+     "at": 40,
+     "do": "leave",
+     "who": "maya"
+    },
+    {
+     "at": 41,
+     "do": "leave",
+     "who": "leo"
+    }
+   ],
+   "goals": [
+    {
+     "say": "Count everyone in",
+     "from": 3,
+     "to": 13,
+     "topic": "voice/said",
+     "count": [
+      1,
+      3
+     ],
+     "group": "Lead the toast at midnight",
+     "hint": "It missed the countdown: when party/clock says to_midnight_s, pai.say how long is left."
+    },
+    {
+     "say": "Raise a toast",
+     "from": 13,
+     "to": 20,
+     "topic": "voice/said",
+     "count": [
+      1,
+      2
+     ],
+     "group": "Lead the toast at midnight",
+     "hint": "No toast at midnight: when party/clock says midnight, pai.say your toast."
+    },
+    {
+     "say": "Sparkle at midnight",
+     "from": 13,
+     "to": 20,
+     "topic": "light/drawn",
+     "count": [
+      1,
+      1000
+     ],
+     "group": "Lead the toast at midnight",
+     "hint": "The ring stayed the same at midnight: hold a bright pai.light while you toast."
+    },
+    {
+     "say": "Water and a ride home",
+     "from": 29.5,
+     "to": 40,
+     "topic": "voice/said",
+     "count": [
+      1,
+      2
+     ],
+     "group": "Send them home safe",
+     "hint": "It didn't look after them: when party/leaving arrives, pai.say something about water and a ride home."
+    },
+    {
+     "say": "Restore the light",
+     "at": 45,
+     "same": [
+      "light/drawn",
+      "light/state"
+     ],
+     "group": "Send them home safe",
+     "hint": "The light stayed changed at the end: end your \"with pai.light(...):\" block after the toast."
+    }
+   ]
+  },
+  {
+   "name": "keep-it-down",
+   "title": "Keep it down",
+   "lasts": 40,
+   "level": "easy",
+   "story": "It's 23:40 and the party is loud. The neighbour texts: their baby is asleep. Turn the music down, tell the room kindly, and calm the light.",
+   "promise": "When the neighbour's text comes in, turn the music down, say why in a friendly way, and dim to a warm light.",
+   "example": "keep-it-down",
+   "topics": [
+    "phone/message",
+    "music/now"
+   ],
+   "starter": [
+    "# Keep it down: run this, then press Try my program in Mirror.",
+    "import pai",
+    "",
+    "with pai.connect(), pai.listen(\"phone/message\") as texts:",
+    "    print(\"Ready for Keep it down\", flush=True)",
+    "    text = next(texts)                               # {\"from\": \"Neighbour, flat 2B\", \"text\": \"...\", ...}",
+    "    pai.publish(\"music/volume\", {\"level\": \"low\"}, latest=True)   # the room's speaker turns down",
+    "    with pai.light(\"warm\", 2):                       # a calm, dim light (your colour)",
+    "        pai.say(\"Turning it down a little. The neighbours' baby is asleep.\")   # your words",
+    "        pai.sleep(25)"
+   ],
+   "starter_js": [
+    "// Keep it down: run this with node, then press Try my program in Mirror.",
+    "import * as pai from \"@autonomous-ai/physical-ai\";",
+    "",
+    "const robot = await pai.connect();",
+    "const say = text => robot.call(\"voice/say\", { text });",
+    "const now = async () => (await robot.latest(\"sim/clock\")).s;   // room seconds: follows Mirror's 1x, 2x and 4x",
+    "const sleep = async seconds => {",
+    "  const end = (await now()) + seconds;",
+    "  for await (const tick of robot.listen(\"sim/clock\")) if (tick.s >= end) break;",
+    "};",
+    "",
+    "const texts = robot.listen(\"phone/message\");",
+    "console.log(\"Ready for Keep it down\");",
+    "await texts.next();                                // {from: \"Neighbour, flat 2B\", text: \"...\", ...}",
+    "robot.publish(\"music/volume\", { level: \"low\" }, { latest: true });   // the room's speaker turns down",
+    "const calm = await robot.light(\"warm\", 2);         // a calm, dim light (your colour)",
+    "await say(\"Turning it down a little. The neighbours' baby is asleep.\");   // your words",
+    "await sleep(25);",
+    "await calm.release();",
+    "robot.close();"
+   ],
+   "start": {
+    "priya": {
+     "at": "dance",
+     "pose": "stand"
+    },
+    "maya": {
+     "at": "dance-2",
+     "pose": "stand"
+    }
+   },
+   "steps": [
+    {
+     "at": 0.5,
+     "do": "event",
+     "topic": "music/now",
+     "caption": "Sunny Side Up, loud.",
+     "message": {
+      "state": "playing",
+      "title": "Sunny Side Up",
+      "artist": "The Holiday Club",
+      "bpm": 120,
+      "mood": "upbeat"
+     }
+    },
+    {
+     "at": 0.5,
+     "do": "sound",
+     "kind": "music",
+     "db": -14,
+     "takes": 11,
+     "caption": "The music is loud and the room is dancing."
+    },
+    {
+     "at": 1,
+     "do": "dance",
+     "who": "priya"
+    },
+    {
+     "at": 1.5,
+     "do": "dance",
+     "who": "maya"
+    },
+    {
+     "at": 4,
+     "do": "say",
+     "who": "leo",
+     "text": "Turn it up!",
+     "takes": 1.0,
+     "to": "maya"
+    },
+    {
+     "at": 6,
+     "do": "event",
+     "topic": "phone/message",
+     "caption": "A text from the neighbour: could you keep it down? Their baby is asleep.",
+     "message": {
+      "from": "Neighbour, flat 2B",
+      "text": "Hi! Could you keep the music down a bit? Our baby is asleep. Thanks!",
+      "time": "23:40"
+     }
+    },
+    {
+     "at": 12,
+     "do": "if",
+     "topic": "music/volume",
+     "is": {
+      "level": "low"
+     },
+     "caption": "The music drops to a murmur.",
+     "then": [
+      {
+       "at": 12,
+       "do": "sound",
+       "kind": "music",
+       "db": -32,
+       "takes": 27
+      },
+      {
+       "at": 12.5,
+       "do": "stand",
+       "who": "priya"
+      },
+      {
+       "at": 13,
+       "do": "stand",
+       "who": "maya"
+      },
+      {
+       "at": 15,
+       "do": "say",
+       "who": "priya",
+       "text": "Oh, of course. Shh, everyone.",
+       "takes": 1.8,
+       "to": "maya"
+      },
+      {
+       "at": 19,
+       "do": "walk",
+       "who": "maya",
+       "to": "bar",
+       "takes": 3
+      },
+      {
+       "at": 24,
+       "do": "say",
+       "who": "you",
+       "text": "Good call. Who wants tea?",
+       "takes": 1.6,
+       "to": "leo"
+      },
+      {
+       "at": 27,
+       "do": "laugh",
+       "who": "leo"
+      }
+     ],
+     "else": [
+      {
+       "at": 12,
+       "do": "sound",
+       "kind": "music",
+       "db": -14,
+       "takes": 27,
+       "caption": "Still loud."
+      },
+      {
+       "at": 16,
+       "do": "say",
+       "who": "you",
+       "text": "Lamp, the neighbours!",
+       "takes": 1.2,
+       "to": "lamp"
+      }
+     ]
+    }
+   ],
+   "goals": [
+    {
+     "say": "Turn the music down",
+     "from": 6,
+     "to": 12,
+     "topic": "music/volume",
+     "is": {
+      "level": "low"
+     },
+     "group": "Turn the music down",
+     "hint": "The music stayed loud: when phone/message arrives, pai.publish(\"music/volume\", {\"level\": \"low\"}, latest=True)."
+    },
+    {
+     "say": "Tell the room kindly",
+     "from": 6,
+     "to": 16,
+     "topic": "voice/said",
+     "count": [
+      1,
+      2
+     ],
+     "group": "Tell the room, kindly",
+     "hint": "It turned the music down without a word: pai.say why, in a friendly way."
+    },
+    {
+     "say": "Dim to a warm light",
+     "from": 6,
+     "to": 20,
+     "topic": "light/drawn",
+     "is": {
+      "colour": "warm",
+      "level": [
+       1,
+       2
+      ]
+     },
+     "group": "Calm the light",
+     "hint": "The light didn't calm down: hold pai.light(\"warm\", 2) after the text."
+    }
+   ]
+  }
+ ]
+}

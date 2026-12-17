@@ -1,0 +1,1126 @@
+{
+ "scene": 1,
+ "name": "poker-night",
+ "title": "Poker night",
+ "place": {
+  "desk": "table",
+  "room": {
+   "size": [
+    5,
+    2.7,
+    4.4
+   ],
+   "wall": "#2f3a2e",
+   "floor": "#5a4030",
+   "accent": "#b8312f"
+  },
+  "light": {
+   "exposure": 1,
+   "luma": 70,
+   "key": {
+    "kind": "lamp",
+    "colour": "#ffd29a",
+    "strength": 1.2,
+    "from": [
+     -0.42,
+     1.25,
+     0.45
+    ],
+    "to": [
+     -0.42,
+     0,
+     0.45
+    ]
+   },
+   "box": {
+    "walls": [
+     0.16,
+     0.13,
+     0.11
+    ],
+    "ceiling": [
+     0.1,
+     0.09,
+     0.08
+    ],
+    "floor": [
+     0.08,
+     0.07,
+     0.06
+    ],
+    "panels": [
+     {
+      "at": [
+       -0.42,
+       1.25,
+       0.45
+      ],
+      "size": [
+       0.4,
+       0.05,
+       0.4
+      ],
+      "light": [
+       9,
+       7,
+       4.5
+      ]
+     }
+    ]
+   }
+  },
+  "props": [
+   {
+    "kind": "table",
+    "at": [
+     -0.42,
+     0,
+     0.45
+    ]
+   },
+   {
+    "kind": "pendant",
+    "at": [
+     -0.42,
+     1.25,
+     0.45
+    ]
+   },
+   {
+    "kind": "chips",
+    "at": [
+     -0.42,
+     0,
+     0.5
+    ]
+   },
+   {
+    "kind": "cards",
+    "at": [
+     -0.3,
+     0,
+     0.35
+    ]
+   },
+   {
+    "kind": "chair",
+    "at": [
+     -1.127,
+     0.607
+    ]
+   },
+   {
+    "kind": "chair",
+    "at": [
+     -0.679,
+     0.866
+    ]
+   },
+   {
+    "kind": "chair",
+    "at": [
+     -0.161,
+     0.866
+    ]
+   },
+   {
+    "kind": "chair",
+    "at": [
+     0.287,
+     0.607
+    ]
+   },
+   {
+    "kind": "shelf",
+    "at": [
+     1.4,
+     0.7,
+     -0.9
+    ]
+   }
+  ],
+  "spots": {
+   "seat-maya": [
+    -1.127,
+    0.607,
+    135
+   ],
+   "seat-leo": [
+    -0.679,
+    0.866,
+    165
+   ],
+   "seat-priya": [
+    -0.161,
+    0.866,
+    195
+   ],
+   "seat-you": [
+    0.287,
+    0.607,
+    225
+   ],
+   "away": [
+    4,
+    1,
+    270
+   ],
+   "door": [
+    2.2,
+    1.4,
+    250
+   ]
+  },
+  "people": [
+   {
+    "id": "you",
+    "name": "You",
+    "role": "owner",
+    "known": "close",
+    "colour": "#3d5a80",
+    "at": "seat-you",
+    "pose": "sit"
+   },
+   {
+    "id": "maya",
+    "name": "Maya",
+    "role": "friend",
+    "known": "close",
+    "colour": "#b5523b",
+    "at": "seat-maya",
+    "pose": "sit"
+   },
+   {
+    "id": "leo",
+    "name": "Leo",
+    "role": "friend",
+    "known": "regular",
+    "colour": "#2f6f62",
+    "at": "seat-leo",
+    "pose": "sit"
+   },
+   {
+    "id": "priya",
+    "name": "Priya",
+    "role": "friend",
+    "known": "new",
+    "colour": "#7a5aa6",
+    "at": "seat-priya",
+    "pose": "sit"
+   }
+  ],
+  "extras": [],
+  "sound": {
+   "floor_db": -48,
+   "bed": [
+    "room-tone",
+    "chatter",
+    "chips"
+   ],
+   "classes": {
+    "speech": 0.2,
+    "laughter": 0.1
+   }
+  },
+  "air": {
+   "co2_ppm": 820,
+   "temperature": 23.5,
+   "humidity": 44,
+   "room_m3": 59.4
+  },
+  "rest": [
+   {
+    "at": 12,
+    "do": "laugh",
+    "who": "maya"
+   },
+   {
+    "at": 30,
+    "do": "lean",
+    "who": "leo"
+   },
+   {
+    "at": 44,
+    "do": "sit",
+    "who": "leo"
+   }
+  ]
+ },
+ "moments": [
+  {
+   "name": "whose-turn",
+   "title": "Whose turn",
+   "lasts": 40,
+   "level": "normal",
+   "story": "Four friends play a hand. Light up whoever's turn it is and keep the pot out loud.",
+   "promise": "Turn to each player in turn with a spotlight, and say the pot after every bet.",
+   "example": "whose-turn",
+   "topics": [
+    "cards/hand",
+    "cards/turn",
+    "cards/bet"
+   ],
+   "starter": [
+    "# Whose turn: run this, then press Try my program in Mirror.",
+    "import threading",
+    "import pai",
+    "",
+    "def spotlight(turn):",
+    "    yaw = max(-20, min(20, turn[\"yaw\"]))           # towards the player; this lamp turns about 22 degrees each way",
+    "    with pai.light(\"white\", 4):                    # a bright spot while you look at them",
+    "        pai.move([[0, 0, 0, 0, 0], [4, 0, yaw, 0, 0], [4, 0, yaw, 0, 0], [0, 0, 0, 0, 0]],",
+    "                 step_ms=700, name=\"spotlight\", priority=\"skill\", source=\"skill:poker\")",
+    "",
+    "with pai.connect(), pai.listen(\"cards/turn\") as turns, pai.listen(\"cards/bet\") as bets:",
+    "    print(\"Ready for Whose turn\", flush=True)",
+    "    threading.Thread(target=lambda: [spotlight(t) for t in turns], daemon=True).start()",
+    "    for bet in bets:",
+    "        pai.say(f\"{bet['player']} {bet['action']}s. The pot is {bet['pot']}.\")   # change the words"
+   ],
+   "starter_js": [
+    "// Whose turn: run this with node, then press Try my program in Mirror.",
+    "import * as pai from \"@autonomous-ai/physical-ai\";",
+    "",
+    "const robot = await pai.connect();",
+    "const say = text => robot.call(\"voice/say\", { text });",
+    "const now = async () => (await robot.latest(\"sim/clock\")).s;   // room seconds: follows Mirror's 1x, 2x and 4x",
+    "const sleep = async seconds => {",
+    "  const end = (await now()) + seconds;",
+    "  for await (const tick of robot.listen(\"sim/clock\")) if (tick.s >= end) break;",
+    "};",
+    "",
+    "console.log(\"Ready for Whose turn\");",
+    "robot.subscribe(\"cards/turn\", async turn => {      // a spotlight on whoever's turn it is",
+    "  const spot = await robot.light(\"white\", 4);",
+    "  await robot.call(\"body/mood\", { gesture: \"nod\" });   // (Python's pai.move can turn to turn.yaw)",
+    "  await sleep(3);",
+    "  await spot.release();",
+    "});",
+    "for await (const bet of robot.listen(\"cards/bet\")) {",
+    "  await say(`${bet.player} ${bet.action}s. The pot is ${bet.pot}.`);   // change the words",
+    "}"
+   ],
+   "start": {
+    "cards/hand": {
+     "state": "shuffling",
+     "pot": 0
+    }
+   },
+   "steps": [
+    {
+     "at": 1,
+     "do": "event",
+     "topic": "cards/hand",
+     "caption": "The cards are dealt. Blinds are in: the pot is 15.",
+     "message": {
+      "state": "dealt",
+      "players": [
+       "Maya",
+       "Leo",
+       "Priya",
+       "You"
+      ],
+      "blinds": [
+       5,
+       10
+      ],
+      "pot": 15
+     }
+    },
+    {
+     "at": 4,
+     "do": "event",
+     "topic": "cards/turn",
+     "caption": "Maya's turn.",
+     "message": {
+      "player": "Maya",
+      "who": "maya",
+      "yaw": -45,
+      "pot": 15,
+      "to_call": 10
+     }
+    },
+    {
+     "at": 6,
+     "do": "say",
+     "who": "maya",
+     "text": "I'll call.",
+     "takes": 1.2,
+     "to": "table"
+    },
+    {
+     "at": 8,
+     "do": "event",
+     "topic": "cards/bet",
+     "caption": "Maya calls 10.",
+     "message": {
+      "player": "Maya",
+      "who": "maya",
+      "action": "call",
+      "amount": 10,
+      "pot": 25
+     }
+    },
+    {
+     "at": 11,
+     "do": "event",
+     "topic": "cards/turn",
+     "caption": "Leo's turn.",
+     "message": {
+      "player": "Leo",
+      "who": "leo",
+      "yaw": -15,
+      "pot": 25,
+      "to_call": 10
+     }
+    },
+    {
+     "at": 13,
+     "do": "say",
+     "who": "leo",
+     "text": "Raise. Twenty.",
+     "takes": 1.4,
+     "to": "table"
+    },
+    {
+     "at": 14.5,
+     "do": "event",
+     "topic": "cards/bet",
+     "caption": "Leo raises to 20.",
+     "message": {
+      "player": "Leo",
+      "who": "leo",
+      "action": "raise",
+      "amount": 20,
+      "pot": 45
+     }
+    },
+    {
+     "at": 18,
+     "do": "event",
+     "topic": "cards/turn",
+     "caption": "Priya's turn.",
+     "message": {
+      "player": "Priya",
+      "who": "priya",
+      "yaw": 15,
+      "pot": 45,
+      "to_call": 20
+     }
+    },
+    {
+     "at": 19.5,
+     "do": "say",
+     "who": "priya",
+     "text": "Too rich for me. Fold.",
+     "takes": 1.8,
+     "to": "table"
+    },
+    {
+     "at": 21,
+     "do": "event",
+     "topic": "cards/bet",
+     "caption": "Priya folds.",
+     "message": {
+      "player": "Priya",
+      "who": "priya",
+      "action": "fold",
+      "amount": 0,
+      "pot": 45
+     }
+    },
+    {
+     "at": 24,
+     "do": "event",
+     "topic": "cards/turn",
+     "caption": "Your turn.",
+     "message": {
+      "player": "You",
+      "who": "you",
+      "yaw": 45,
+      "pot": 45,
+      "to_call": 20
+     }
+    },
+    {
+     "at": 25.5,
+     "do": "say",
+     "who": "you",
+     "text": "Call.",
+     "takes": 0.8,
+     "to": "table"
+    },
+    {
+     "at": 27,
+     "do": "event",
+     "topic": "cards/bet",
+     "caption": "You call 20.",
+     "message": {
+      "player": "You",
+      "who": "you",
+      "action": "call",
+      "amount": 20,
+      "pot": 65
+     }
+    },
+    {
+     "at": 30,
+     "do": "event",
+     "topic": "cards/turn",
+     "caption": "Maya's turn.",
+     "message": {
+      "player": "Maya",
+      "who": "maya",
+      "yaw": -45,
+      "pot": 65,
+      "to_call": 10
+     }
+    },
+    {
+     "at": 31.5,
+     "do": "say",
+     "who": "maya",
+     "text": "Fine. I'm in.",
+     "takes": 1.2,
+     "to": "table"
+    },
+    {
+     "at": 33,
+     "do": "event",
+     "topic": "cards/bet",
+     "caption": "Maya calls 10.",
+     "message": {
+      "player": "Maya",
+      "who": "maya",
+      "action": "call",
+      "amount": 10,
+      "pot": 75
+     }
+    },
+    {
+     "at": 36,
+     "do": "event",
+     "topic": "cards/hand",
+     "caption": "Three cards on the table. The pot is 75.",
+     "message": {
+      "state": "flop",
+      "pot": 75
+     }
+    },
+    {
+     "at": 37,
+     "do": "lean",
+     "who": "leo"
+    }
+   ],
+   "goals": [
+    {
+     "say": "Turn to each player",
+     "from": 4,
+     "to": 34,
+     "topic": "body/gesture",
+     "is": {
+      "state": "began"
+     },
+     "windows": [
+      [
+       4,
+       7.5
+      ],
+      [
+       11,
+       14.5
+      ],
+      [
+       18,
+       21.5
+      ],
+      [
+       24,
+       27.5
+      ],
+      [
+       30,
+       33.5
+      ]
+     ],
+     "minimum": 4,
+     "group": "Spotlight whoever's turn it is",
+     "hint": "It didn't turn to the player: when cards/turn arrives, pai.move towards its yaw (the third number of a frame)."
+    },
+    {
+     "say": "A bright spotlight",
+     "from": 4,
+     "to": 34,
+     "topic": "light/drawn",
+     "is": {
+      "colour": "white",
+      "level": [
+       4,
+       5
+      ]
+     },
+     "group": "Spotlight whoever's turn it is",
+     "hint": "The ring never lit them up: hold pai.light(\"white\", 4) while you turn to the player."
+    },
+    {
+     "say": "Say the pot",
+     "from": 8,
+     "to": 39,
+     "topic": "voice/said",
+     "windows": [
+      [
+       8,
+       11.5
+      ],
+      [
+       14.5,
+       18.5
+      ],
+      [
+       21,
+       24.5
+      ],
+      [
+       27,
+       30.5
+      ],
+      [
+       33,
+       36.5
+      ]
+     ],
+     "minimum": 4,
+     "group": "Keep the pot out loud",
+     "hint": "It didn't keep the pot: when cards/bet arrives, pai.say the new pot from its \"pot\" field."
+    },
+    {
+     "say": "Restore the light",
+     "at": 40,
+     "same": [
+      "light/drawn",
+      "light/state"
+     ],
+     "group": "Go back to its normal light",
+     "hint": "The light stayed changed at the end: use \"with pai.light(...):\" so the spotlight is given back."
+    }
+   ]
+  },
+  {
+   "name": "showdown",
+   "title": "Showdown",
+   "lasts": 40,
+   "level": "easy",
+   "story": "Last hand of the night. Build the suspense as the cards go up, then crown the winner with a light show.",
+   "promise": "One line of suspense while the cards turn, then turn to the winner, name them and put on a light show.",
+   "example": "showdown",
+   "topics": [
+    "cards/hand",
+    "cards/bet",
+    "cards/reveal",
+    "cards/winner"
+   ],
+   "starter": [
+    "# Showdown: run this, then press Try my program in Mirror.",
+    "import pai",
+    "",
+    "with pai.connect(), pai.listen(\"cards/reveal\") as reveals, pai.listen(\"cards/winner\") as winners:",
+    "    print(\"Ready for Showdown\", flush=True)",
+    "    first = next(reveals)                                   # the first hand goes up",
+    "    pai.say(f\"{first['player']} shows {first['hand']}. Who's been quiet tonight?\")   # your suspense",
+    "    winner = next(winners)",
+    "    yaw = max(-20, min(20, winner[\"yaw\"]))                  # towards the winner, within reach",
+    "    pai.move([[0, 0, 0, 0, 0], [4, 0, yaw, 0, 0], [4, 0, yaw, 0, 0], [0, 0, 0, 0, 0]],",
+    "             step_ms=600, name=\"crown\", priority=\"skill\", source=\"skill:poker\")",
+    "    pai.say(f\"{winner['player']} takes it with {winner['hand']}!\")",
+    "    for colour in [\"pink\", \"cyan\", \"yellow\", \"purple\", \"green\"]:              # your light show",
+    "        with pai.light(colour, 5, wait=False):",
+    "            pai.sleep(0.6)"
+   ],
+   "starter_js": [
+    "// Showdown: run this with node, then press Try my program in Mirror.",
+    "import * as pai from \"@autonomous-ai/physical-ai\";",
+    "",
+    "const robot = await pai.connect();",
+    "const say = text => robot.call(\"voice/say\", { text });",
+    "const now = async () => (await robot.latest(\"sim/clock\")).s;   // room seconds: follows Mirror's 1x, 2x and 4x",
+    "const sleep = async seconds => {",
+    "  const end = (await now()) + seconds;",
+    "  for await (const tick of robot.listen(\"sim/clock\")) if (tick.s >= end) break;",
+    "};",
+    "",
+    "const reveals = robot.listen(\"cards/reveal\");",
+    "const winners = robot.listen(\"cards/winner\");",
+    "console.log(\"Ready for Showdown\");",
+    "const first = (await reveals.next()).value;       // the first hand goes up",
+    "await say(`${first.player} shows ${first.hand}. Who's been quiet tonight?`);   // your suspense",
+    "const winner = (await winners.next()).value;",
+    "await robot.call(\"body/mood\", { gesture: \"greeting\" });",
+    "await say(`${winner.player} takes it with ${winner.hand}!`);",
+    "for (const colour of [\"pink\", \"cyan\", \"yellow\", \"purple\", \"green\"]) {   // your light show",
+    "  const flash = await robot.light(colour, 5);",
+    "  await sleep(0.6);",
+    "  await flash.release();",
+    "}",
+    "robot.close();"
+   ],
+   "start": {
+    "cards/hand": {
+     "state": "turn",
+     "pot": 120
+    },
+    "leo": {
+     "pose": "lean"
+    }
+   },
+   "steps": [
+    {
+     "at": 1,
+     "do": "event",
+     "topic": "cards/hand",
+     "caption": "The last card. The pot is 120.",
+     "message": {
+      "state": "river",
+      "pot": 120
+     }
+    },
+    {
+     "at": 3,
+     "do": "say",
+     "who": "maya",
+     "text": "All in.",
+     "takes": 1.0,
+     "to": "table"
+    },
+    {
+     "at": 4.5,
+     "do": "event",
+     "topic": "cards/bet",
+     "caption": "Maya goes all in.",
+     "message": {
+      "player": "Maya",
+      "who": "maya",
+      "action": "all-in",
+      "amount": 60,
+      "pot": 180
+     }
+    },
+    {
+     "at": 6,
+     "do": "sound",
+     "kind": "chips",
+     "db": -30,
+     "takes": 1.2,
+     "caption": "Chips slide into the middle."
+    },
+    {
+     "at": 7,
+     "do": "say",
+     "who": "leo",
+     "text": "Call.",
+     "takes": 0.8,
+     "to": "table"
+    },
+    {
+     "at": 8,
+     "do": "event",
+     "topic": "cards/bet",
+     "caption": "Leo calls. The pot is 240.",
+     "message": {
+      "player": "Leo",
+      "who": "leo",
+      "action": "call",
+      "amount": 60,
+      "pot": 240
+     }
+    },
+    {
+     "at": 9,
+     "do": "event",
+     "topic": "cards/hand",
+     "caption": "Cards up!",
+     "message": {
+      "state": "showdown",
+      "pot": 240,
+      "players": [
+       "Maya",
+       "Leo"
+      ]
+     }
+    },
+    {
+     "at": 9,
+     "do": "lean",
+     "who": "you"
+    },
+    {
+     "at": 9.5,
+     "do": "lean",
+     "who": "priya"
+    },
+    {
+     "at": 10,
+     "do": "event",
+     "topic": "cards/reveal",
+     "caption": "Maya shows two pair, kings and sevens.",
+     "message": {
+      "player": "Maya",
+      "who": "maya",
+      "hand": "two pair, kings and sevens",
+      "yaw": -45
+     }
+    },
+    {
+     "at": 12,
+     "do": "say",
+     "who": "maya",
+     "text": "Beat that.",
+     "takes": 1.0,
+     "to": "table"
+    },
+    {
+     "at": 15,
+     "do": "event",
+     "topic": "cards/reveal",
+     "caption": "Leo turns his cards over, slowly.",
+     "message": {
+      "player": "Leo",
+      "who": "leo",
+      "hand": "a flush in hearts",
+      "yaw": -15
+     }
+    },
+    {
+     "at": 17,
+     "do": "event",
+     "topic": "cards/winner",
+     "caption": "Leo wins with a flush!",
+     "message": {
+      "player": "Leo",
+      "who": "leo",
+      "hand": "a flush",
+      "pot": 240,
+      "yaw": -15
+     }
+    },
+    {
+     "at": 17.5,
+     "do": "laugh",
+     "who": "leo"
+    },
+    {
+     "at": 18,
+     "do": "clap",
+     "who": "priya"
+    },
+    {
+     "at": 18.5,
+     "do": "sit",
+     "who": "you"
+    },
+    {
+     "at": 26,
+     "do": "say",
+     "who": "maya",
+     "text": "Good game. One more next week?",
+     "takes": 2.2,
+     "to": "table"
+    },
+    {
+     "at": 30,
+     "do": "say",
+     "who": "you",
+     "text": "Same table. I'm bringing snacks.",
+     "takes": 2.0,
+     "to": "table"
+    },
+    {
+     "at": 32.5,
+     "do": "laugh",
+     "who": "leo"
+    }
+   ],
+   "goals": [
+    {
+     "say": "One line of suspense",
+     "from": 9,
+     "to": 17,
+     "topic": "voice/said",
+     "count": [
+      1,
+      2
+     ],
+     "group": "Build the suspense",
+     "hint": "It stayed silent as the cards went up: pai.say one line when the first cards/reveal arrives, before cards/winner."
+    },
+    {
+     "say": "Turn to the winner",
+     "from": 17,
+     "to": 22,
+     "topic": "body/gesture",
+     "is": {
+      "state": "began"
+     },
+     "group": "Crown the winner with a light show",
+     "hint": "It didn't move for the winner: when cards/winner arrives, pai.gesture or pai.move towards its yaw."
+    },
+    {
+     "say": "Name the winner",
+     "from": 17,
+     "to": 25,
+     "topic": "voice/said",
+     "count": [
+      1,
+      2
+     ],
+     "group": "Crown the winner with a light show",
+     "hint": "It didn't name the winner: pai.say the \"player\" and \"hand\" from cards/winner."
+    },
+    {
+     "say": "A light show",
+     "from": 17,
+     "to": 26,
+     "topic": "light/drawn",
+     "count": [
+      3,
+      1000
+     ],
+     "group": "Crown the winner with a light show",
+     "hint": "Fewer than three colours: change pai.light a few times in a row after cards/winner."
+    },
+    {
+     "say": "Restore the light",
+     "at": 40,
+     "same": [
+      "light/drawn",
+      "light/state"
+     ],
+     "group": "Go back to its normal light",
+     "hint": "The light stayed changed at the end: give the ring back by ending each \"with pai.light(...):\" block."
+    }
+   ]
+  },
+  {
+   "name": "shot-clock",
+   "title": "Shot clock",
+   "lasts": 40,
+   "level": "expert",
+   "story": "Leo always takes forever. Give him twenty seconds: warn him at ten, count down with your light, and stop the moment he acts.",
+   "promise": "Warn the player out loud with ten seconds left, count down with the ring, and give the light back as soon as they bet.",
+   "example": "shot-clock",
+   "topics": [
+    "cards/hand",
+    "cards/turn",
+    "cards/bet"
+   ],
+   "starter": [
+    "# Shot clock: run this, then press Try my program in Mirror.",
+    "import threading",
+    "import pai",
+    "",
+    "with pai.connect(), pai.listen(\"cards/turn\") as turns, pai.listen(\"cards/bet\") as bets:",
+    "    print(\"Ready for Shot clock\", flush=True)",
+    "    turn = next(turns)                               # {\"player\": \"Leo\", \"clock_s\": 20, ...}",
+    "    acted = threading.Event()",
+    "    threading.Thread(target=lambda: (next(bets), acted.set()), daemon=True).start()",
+    "",
+    "    def wait(seconds):                               # on the room's clock, or until they act",
+    "        end = pai.now() + seconds",
+    "        while pai.now() < end and not acted.is_set():",
+    "            pai.sleep(0.2)",
+    "",
+    "    wait(turn[\"clock_s\"] - 10)",
+    "    if not acted.is_set():",
+    "        pai.say(f\"{turn['player']}, ten seconds.\")  # your warning",
+    "    for left in range(10, 0, -1):                    # the ring counts down",
+    "        if acted.is_set():",
+    "            break",
+    "        colour = \"red\" if left <= 3 else \"orange\"",
+    "        with pai.light(colour, max(1, left // 2), wait=False):",
+    "            wait(1)"
+   ],
+   "starter_js": [
+    "// Shot clock: run this with node, then press Try my program in Mirror.",
+    "import * as pai from \"@autonomous-ai/physical-ai\";",
+    "",
+    "const robot = await pai.connect();",
+    "const say = text => robot.call(\"voice/say\", { text });",
+    "const now = async () => (await robot.latest(\"sim/clock\")).s;   // room seconds: follows Mirror's 1x, 2x and 4x",
+    "const sleep = async seconds => {",
+    "  const end = (await now()) + seconds;",
+    "  for await (const tick of robot.listen(\"sim/clock\")) if (tick.s >= end) break;",
+    "};",
+    "",
+    "const turns = robot.listen(\"cards/turn\");",
+    "let acted = false;",
+    "robot.subscribe(\"cards/bet\", () => { acted = true; });",
+    "console.log(\"Ready for Shot clock\");",
+    "const turn = (await turns.next()).value;          // {player: \"Leo\", clock_s: 20, ...}",
+    "const wait = async seconds => {                    // on the room's clock, or until they act",
+    "  const end = (await now()) + seconds;",
+    "  while (!acted && (await now()) < end) await sleep(0.2);",
+    "};",
+    "await wait(turn.clock_s - 10);",
+    "if (!acted) await say(`${turn.player}, ten seconds.`);   // your warning",
+    "for (let left = 10; left > 0 && !acted; left--) {  // the ring counts down",
+    "  const tick = await robot.light(left <= 3 ? \"red\" : \"orange\", Math.max(1, Math.floor(left / 2)));",
+    "  await wait(1);",
+    "  await tick.release();",
+    "}",
+    "robot.close();"
+   ],
+   "start": {
+    "leo": {
+     "pose": "lean"
+    }
+   },
+   "steps": [
+    {
+     "at": 1,
+     "do": "event",
+     "topic": "cards/hand",
+     "caption": "A new hand. The pot is 40.",
+     "message": {
+      "state": "flop",
+      "pot": 40
+     }
+    },
+    {
+     "at": 3,
+     "do": "event",
+     "topic": "cards/turn",
+     "caption": "Leo's turn. He has 20 seconds.",
+     "message": {
+      "player": "Leo",
+      "who": "leo",
+      "yaw": -15,
+      "pot": 40,
+      "to_call": 20,
+      "clock_s": 20
+     }
+    },
+    {
+     "at": 5,
+     "do": "say",
+     "who": "leo",
+     "text": "Hmm. Let me think about this.",
+     "takes": 2.0,
+     "to": "table"
+    },
+    {
+     "at": 8,
+     "do": "look",
+     "who": "leo",
+     "to": "maya",
+     "caption": "Leo studies Maya's face."
+    },
+    {
+     "at": 10,
+     "do": "say",
+     "who": "maya",
+     "text": "Leo, come on!",
+     "takes": 1.0,
+     "to": "table"
+    },
+    {
+     "at": 11.5,
+     "do": "laugh",
+     "who": "priya"
+    },
+    {
+     "at": 18,
+     "do": "say",
+     "who": "leo",
+     "text": "Okay, okay.",
+     "takes": 1.0,
+     "to": "table"
+    },
+    {
+     "at": 21,
+     "do": "say",
+     "who": "leo",
+     "text": "I call.",
+     "takes": 0.8,
+     "to": "table"
+    },
+    {
+     "at": 22.5,
+     "do": "event",
+     "topic": "cards/bet",
+     "caption": "Leo calls, with seconds to spare.",
+     "message": {
+      "player": "Leo",
+      "who": "leo",
+      "action": "call",
+      "amount": 20,
+      "pot": 60
+     }
+    },
+    {
+     "at": 24,
+     "do": "clap",
+     "who": "priya"
+    },
+    {
+     "at": 27,
+     "do": "say",
+     "who": "you",
+     "text": "Next time we time you for real.",
+     "takes": 2.0,
+     "to": "table"
+    },
+    {
+     "at": 31,
+     "do": "laugh",
+     "who": "maya"
+    }
+   ],
+   "goals": [
+    {
+     "say": "Warn at ten seconds",
+     "from": 12.5,
+     "to": 18,
+     "topic": "voice/said",
+     "count": [
+      1,
+      2
+     ],
+     "group": "Warn him with ten seconds left",
+     "hint": "No warning: cards/turn gives clock_s, so pai.say a warning when clock_s minus 10 seconds have passed."
+    },
+    {
+     "say": "Count down with the light",
+     "from": 13,
+     "to": 23,
+     "topic": "light/drawn",
+     "count": [
+      3,
+      1000
+     ],
+     "group": "Count down with the light",
+     "hint": "The ring didn't count down: change pai.light every second, dimmer and redder as time runs out."
+    },
+    {
+     "say": "Stop when he acts",
+     "at": 26,
+     "same": [
+      "light/drawn",
+      "light/state"
+     ],
+     "group": "Stop the moment he acts",
+     "hint": "The countdown kept going after Leo called: stop when cards/bet arrives and let each \"with pai.light\" block end."
+    },
+    {
+     "say": "Light given back",
+     "at": 40,
+     "same": [
+      "light/drawn",
+      "light/state"
+     ],
+     "group": "Stop the moment he acts",
+     "hint": "The light stayed changed at the end: use \"with pai.light(...):\" so the ring is given back."
+    }
+   ]
+  }
+ ]
+}

@@ -55,6 +55,12 @@ def test_every_moment_checks_actual_responses(room):
         "recipe-steps",
         "onion-check",
         "calorie-coach",
+        "whose-turn",
+        "showdown",
+        "dj",
+        "midnight-toast",
+        "shot-clock",
+        "keep-it-down",
     }
 
 

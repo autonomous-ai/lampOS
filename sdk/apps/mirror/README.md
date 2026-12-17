@@ -148,6 +148,39 @@ after it, and the 1K diffuse JPEGs and 1K HDRs into another folder, then run
 `node scripts/rooms.mjs <models> <textures>`. The gallery pictures in
 `public/rooms/*.jpg` are screenshots of each room.
 
+## Poker night and the house party
+
+Two more rooms in the gallery, each its own lazy pack under `public/rooms/`:
+the room's code, models, surfaces and light load only when someone chooses it.
+In the simulator, choosing one also runs `pai sim scene poker-night` or
+`house-party`, whose moments are in `sdk/scenes/`. The
+[beginner guide](../../guide/tutorials/poker-night-and-house-party.md) plays them.
+
+All art is CC0 from [Poly Haven](https://polyhaven.com/license), or drawn in code
+(the felt table, chips, cards, sideboard, records, string lights, sign and mirror ball).
+
+- Poker night: [chair](https://polyhaven.com/a/dining_chair_02), [pendant](https://polyhaven.com/a/hanging_industrial_lamp),
+  [bottles](https://polyhaven.com/a/wine_bottles_01), [bowl](https://polyhaven.com/a/wooden_bowl_01),
+  [lighter](https://polyhaven.com/a/vintage_lighter), [cabinet](https://polyhaven.com/a/modern_wooden_cabinet),
+  [bookshelf](https://polyhaven.com/a/wooden_bookshelf_worn), [frame](https://polyhaven.com/a/fancy_picture_frame_01),
+  [plant](https://polyhaven.com/a/potted_plant_04); textures [old wood floor](https://polyhaven.com/a/old_wood_floor),
+  [velour](https://polyhaven.com/a/velour_velvet), [leather](https://polyhaven.com/a/brown_leather),
+  [panelling](https://polyhaven.com/a/dark_paneled_wood); light [Billiard Hall](https://polyhaven.com/a/billiard_hall).
+- House party: [sofa](https://polyhaven.com/a/sofa_03), [coffee table](https://polyhaven.com/a/modern_coffee_table_02),
+  [side table](https://polyhaven.com/a/side_table_01), [boombox](https://polyhaven.com/a/boombox),
+  [lounge chair](https://polyhaven.com/a/mid_century_lounge_chair), [plant](https://polyhaven.com/a/potted_plant_02),
+  [frame](https://polyhaven.com/a/standing_picture_frame_02), [shelves](https://polyhaven.com/a/steel_frame_shelves_01),
+  [candelabra](https://polyhaven.com/a/brass_candleholders), [bottles](https://polyhaven.com/a/wine_bottles_01),
+  [clock](https://polyhaven.com/a/wall_clock); textures [parquet](https://polyhaven.com/a/rectangular_parquet),
+  [walnut](https://polyhaven.com/a/black_walnut_veneer_01), [plaster](https://polyhaven.com/a/painted_plaster_wall);
+  light [Lythwood Lounge](https://polyhaven.com/a/lythwood_lounge).
+
+To remake a pack, put the 1K glTF models in one folder (a folder per asset ID) and
+the 1K diffuse JPEGs and 1K HDRIs in another, then run
+`node scripts/rooms.mjs <models> <textures> poker-night house-party`.
+For the gallery picture, build, serve with `.venv/bin/python dev/fake_bridge.py --port 8898`
+and run `node scripts/room-picture.mjs poker-night public/rooms/poker-night.jpg`.
+
 ## A person for moments
 
 Open `/?person=type` for the seated morning preview. Drag left or right to see

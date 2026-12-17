@@ -42,6 +42,12 @@ BUNDLED = {
     "painting-story",
     "visita-en-espanol",
     "closing-time",
+    "whose-turn",
+    "showdown",
+    "dj",
+    "midnight-toast",
+    "shot-clock",
+    "keep-it-down",
 }
 
 CALORIES = {"salmon": 650, "cake": 350}
@@ -58,6 +64,10 @@ def handbook(question, docs):
     return best
 
 
+# A light show: one colour after another, then the ring given back.
+SHOW = ("pink", "cyan", "yellow", "purple", "green")
+
+
 class Example:
     """Small local skills. Only the simulator's observations can trigger them."""
 
@@ -71,6 +81,12 @@ class Example:
         if key not in self.seen:
             self.seen.add(key)
             self.player.schedule(self.player.t + delay, "example", response)
+
+    def unless(self, stop, key, delay, *response):
+        """As once, but skipped if `stop` has been seen by the time it comes due."""
+        if key not in self.seen:
+            self.seen.add(key)
+            self.player.schedule(self.player.t + delay, "example", (lambda: stop not in self.seen, *response))
 
     def hear(self, topic, data):
         moment = self.player.moment
@@ -292,6 +308,52 @@ class Example:
         elif moment == "closing-time" and topic == "museum/closing" and data.get("in_min"):
             self.once("dim", 0.4, None, "warm", 1)
             self.once("say", 0.8, None, None, 0, "We close in five minutes. Thank you for visiting!")
+        elif moment == "whose-turn" and topic == "cards/turn":
+            # Turn to the player under a white spotlight; the next turn takes it over.
+            self.once(("turn", data.get("who")), 0.4, "nod", "white", 4, None, None, None, data.get("yaw", 0))
+        elif moment == "whose-turn" and topic == "cards/bet":
+            verb = {"call": "calls", "raise": "raises", "fold": "folds"}.get(data.get("action"), "bets")
+            line = f"{data.get('player')} {verb}. The pot is {data.get('pot')}."
+            self.once(("bet", data.get("who"), data.get("pot")), 0.5, None, None, 0, line)
+        elif moment == "whose-turn" and topic == "cards/hand" and data.get("state") == "flop":
+            self.once("flop", 0.5, None, "release")
+        elif moment == "showdown" and topic == "cards/reveal" and "tease" not in self.seen:
+            self.once("tease", 0.8, None, "purple", 2, "Cards up. Somebody's been very quiet tonight.")
+        elif moment == "showdown" and topic == "cards/winner":
+            self.once("crown", 0.3, "greeting", None, 0, f"{data.get('player')} takes it with {data.get('hand')}!",
+                      None, None, data.get("yaw", 0))
+            for n, colour in enumerate(SHOW):
+                self.once(("show", n), 0.6 + 0.7 * n, None, colour, 5)
+            self.once("after", 0.6 + 0.7 * len(SHOW), None, "release")
+        elif moment == "shot-clock" and topic == "cards/turn":
+            # Warn with ten seconds left, then count down on the ring until the player acts.
+            warn = max(0, data.get("clock_s", 20) - 10)
+            self.unless("acted", "warn", warn, None, None, 0, f"{data.get('player')}, ten seconds.")
+            for n in range(10):
+                self.unless("acted", ("tick", n), warn + 0.5 + n, None, "red" if n >= 7 else "orange", max(1, 5 - n // 2))
+        elif moment == "shot-clock" and topic == "cards/bet":
+            self.seen.add("acted")
+            self.once("stop", 0.3, "nod", "release")
+        elif moment == "keep-it-down" and topic == "phone/message":
+            self.once("volume", 0.4, None, None, 0, None, None, ("music/volume", {"level": "low"}))
+            self.once("down", 0.6, "nod", "warm", 2, "Turning it down a little. The neighbours' baby is asleep.")
+        elif moment == "dj" and "upbeat" in words.lower():
+            self.once("pick", 0.6, "nod", None, 0, "Coming right up.")
+            self.player.bridge.emit("music/play", {"mood": "upbeat"}, keep=True)
+        elif moment == "dj" and topic == "music/now" and data.get("state") == "playing":
+            beat = 60 / max(60, min(200, data.get("bpm", 120)))
+            for n in range(int(23 / beat)):
+                self.once(("beat", n), 0.2 + n * beat, None, "pink" if n % 4 < 2 else "purple", 5 if n % 2 else 2)
+        elif moment == "dj" and topic == "music/now" and data.get("state") == "ended":
+            self.once("end", 0.3, None, "release")
+        elif moment == "midnight-toast" and topic == "party/clock":
+            if data.get("midnight"):
+                self.once("toast", 0.3, "laugh", "yellow", 5, "To good friends and late nights!")
+                self.once("settle", 7, None, "release")
+            elif data.get("to_midnight_s"):
+                self.once("count", 0.3, None, "warm", 4, f"{data['to_midnight_s']} seconds to midnight. Glasses up!")
+        elif moment == "midnight-toast" and topic == "party/leaving":
+            self.once("home", 0.8, "nod", None, 0, "Drink some water, and get a ride home. Text when you're back!")
         elif moment == "rubber-duck" and words:
             self.sentences += 1
             if self.sentences == 1:
@@ -306,13 +368,17 @@ class Example:
                 self.once("laugh", 1.2, "laugh")
 
 
-def respond(bridge, gesture=None, colour=None, level=0, text=None, mood=None, publish=None):
+def respond(bridge, gesture=None, colour=None, level=0, text=None, mood=None, publish=None, yaw=None):
     if publish:
-        # As a program publishes: on the bus, where the moment's goals observe it.
+        # As a program publishes: on the bus, where the moment's goals observe it (and kept, for a scene's "if").
         topic, message = publish
         if not any(c["topic"] == topic for c in bridge.channels.values()):
             bridge.add_topic(topic, kind="event")
-        bridge.emit(topic, message)
+        bridge.emit(topic, message, keep=True)
+    if yaw is not None and getattr(bridge, "body", None):
+        # Face someone at a yaw in degrees, as the eyes would point the gaze at them.
+        bridge.body._mood({"mood": "listening", "level": 180})
+        bridge.body.looks({"x": max(-1.0, min(1.0, yaw / 45)), "y": 0, "size": 0.2, "turned": 0})
     if mood and getattr(bridge, "body", None):
         bridge.body._mood({"mood": mood, "level": 180})
         if mood == "listening":
