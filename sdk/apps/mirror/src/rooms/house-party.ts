@@ -4,7 +4,7 @@
 // Metres, the sideboard's top at y = 0, the robot at (-0.42, 0, -0.1).
 import * as T from 'three';
 import type { RoomBuild, RoomContext } from './index.ts';
-import { box, copy, fit, footprint, merge, pack, panel, part, place, release, sign, surface } from './kit.ts';
+import { box, copy, fit, footprint, glass as seeThrough, merge, pack, panel, part, place, release, sign, surface } from './kit.ts';
 
 const FLOOR = -0.86;
 const WALL = -0.46;
@@ -47,16 +47,23 @@ function stringLights(parent: T.Object3D, from: T.Vector3, to: T.Vector3, sag: n
   const curve = new T.CatmullRomCurve3(points);
   const wire = part(group, new T.TubeGeometry(curve, 80, 0.0018, 5), surface('#1a1a1a', 0.6), 0, 0, 0);
   wire.castShadow = false;
-  const bulbs: T.MeshBasicMaterial[] = [];
+  // The bulbs are one instanced mesh, each with its own colour for the twinkle: one draw instead of one a bulb.
   const geo = new T.SphereGeometry(0.014, 12, 8);
+  const bulbs = new T.InstancedMesh(geo, new T.MeshBasicMaterial({ color: '#ffffff' }), n - 1);
+  const m = new T.Matrix4(), q = new T.Quaternion(), stretch = new T.Vector3(1, 1.3, 1);
+  const tint = new T.Color('#ffc66e'), colour = new T.Color();
   for (let i = 1; i < n; i++) {
     const at = curve.getPoint(i / n);
-    const glow = new T.MeshBasicMaterial({ color: new T.Color('#ffc66e').multiplyScalar(hdr ? 5 : 1.5) });
-    bulbs.push(glow);
-    const bulb = part(group, geo, glow, at.x, at.y - 0.02, at.z);
-    bulb.scale.y = 1.3;
-    bulb.castShadow = false;
+    bulbs.setMatrixAt(i - 1, m.compose(new T.Vector3(at.x, at.y - 0.02, at.z), q, stretch));
+    bulbs.setColorAt(i - 1, colour.copy(tint).multiplyScalar(hdr ? 5 : 1.5));
   }
+  bulbs.castShadow = bulbs.receiveShadow = false;
+  bulbs.computeBoundingSphere();
+  group.add(bulbs);
+  const twinkle = (t: number) => {
+    for (let i = 0; i < n - 1; i++) bulbs.setColorAt(i, colour.copy(tint).multiplyScalar((hdr ? 5 : 1.5) * (0.85 + 0.15 * Math.sin(1.3 * t + i * 1.7))));
+    bulbs.instanceColor!.needsUpdate = true;
+  };
   // A few real lights along the string so the wall below it is warm.
   const lights: T.PointLight[] = [];
   for (const f of [0.2, 0.5, 0.8]) {
@@ -67,7 +74,7 @@ function stringLights(parent: T.Object3D, from: T.Vector3, to: T.Vector3, sag: n
     lights.push(light);
   }
   parent.add(group);
-  return { bulbs, lights };
+  return { twinkle, lights };
 }
 
 export async function build(ctx: RoomContext): Promise<RoomBuild> {
@@ -224,6 +231,7 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   // Join the still meshes that share a material: far fewer draws per frame (and per shadow pass), for slower GPUs.
   merge(root, [ball]);
 
+  const glassFor = seeThrough(root);
   return {
     root,
     sky: '#120c16',
@@ -245,10 +253,10 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
       });
       glints.instanceMatrix.needsUpdate = true;
       for (const flame of flames) flame.intensity = (ctx.hdr ? 0.35 : 0.2) * (0.85 + 0.15 * Math.sin(13 * t) * Math.sin(7.3 * t));
-      string.bulbs.forEach((bulb, i) => bulb.color.setScalar(1).multiply(new T.Color('#ffc66e'))
-        .multiplyScalar((ctx.hdr ? 5 : 1.5) * (0.85 + 0.15 * Math.sin(1.3 * t + i * 1.7))));
+      string.twinkle(t);
     },
     quality(level) {
+      glassFor(level);
       washes[2].visible = level === 'high';
       glints.visible = level !== 'low';
       for (const light of string.lights) light.visible = level !== 'low';

@@ -4,7 +4,7 @@
 // Metres, the felt at y = 0, the robot at (-0.42, 0, -0.1).
 import * as T from 'three';
 import type { RoomBuild, RoomContext } from './index.ts';
-import { box, copy, footprint, merge, pack, part, place, release, surface } from './kit.ts';
+import { box, copy, footprint, glass as seeThrough, merge, pack, part, place, release, surface } from './kit.ts';
 
 const FLOOR = -0.75;
 const CX = -0.42, CZ = -0.1;          // the table's centre is where the robot stands
@@ -284,6 +284,7 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   // Join the still meshes that share a material: far fewer draws per frame (and per shadow pass), for slower GPUs.
   merge(root, [lamp]);
 
+  const glassFor = seeThrough(root);
   return {
     root,
     sky: '#0d0a08',
@@ -296,6 +297,7 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
       lamp.rotation.x = 0.008 * Math.sin(0.5 * t + 1);
     },
     quality(level) {
+      glassFor(level);
       hall.visible = level !== 'low';
       fill.visible = level !== 'low';
     },

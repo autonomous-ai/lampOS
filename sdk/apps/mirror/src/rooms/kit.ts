@@ -2,6 +2,7 @@
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { Quality } from '../quality.ts';
 import type { RoomContext } from './index.ts';
 
 export const surface = (color: string, roughness = 0.65, metalness = 0) =>
@@ -195,6 +196,31 @@ export function merge(root: T.Object3D, moving: T.Object3D[] = []) {
     }
     root.add(one);
   }
+}
+
+/** Refracting glass (transmission) makes three.js draw the whole room once more, every frame, to see through it.
+    Below high quality the room's glass turns plain see-through instead; at high it refracts again. */
+export function glass(root: T.Object3D) {
+  const found = new Map<T.MeshPhysicalMaterial, { transmission: number; transparent: boolean; opacity: number; depthWrite: boolean }>();
+  root.traverse(child => {
+    if (!(child instanceof T.Mesh)) return;
+    for (const m of [child.material].flat()) {
+      if (m instanceof T.MeshPhysicalMaterial && m.transmission > 0 && !found.has(m)) {
+        found.set(m, { transmission: m.transmission, transparent: m.transparent, opacity: m.opacity, depthWrite: m.depthWrite });
+      }
+    }
+  });
+  return (level: Quality) => {
+    const real = level === 'high';
+    for (const [m, was] of found) {
+      if ((m.transmission > 0) === real) continue;
+      m.transmission = real ? was.transmission : 0;
+      m.transparent = real ? was.transparent : true;
+      m.opacity = real ? was.opacity : was.opacity * (1 - 0.65 * was.transmission);
+      m.depthWrite = real ? was.depthWrite : false;
+      m.needsUpdate = true;
+    }
+  };
 }
 
 /** Free every geometry, material and texture under a room. */
