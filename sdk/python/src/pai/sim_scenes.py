@@ -12,7 +12,10 @@ from .sim_goals import Goal, matches
 from .sim_room import Room, distance, facing
 from .testing import FakeBridge, _think_fast
 
-WORK = ("work/calendar", "work/build", "work/mail", "work/review", "work/agent")
+WORK = ("work/calendar", "work/build", "work/mail", "work/review", "work/agent", "work/docs")
+# Sample world state that moments set and change: kept for late listeners, cleared on every reset.
+# camera/caption says in words what the simulated camera shows, standing in for a vision model.
+WORLD = (*WORK, "kitchen/recipe", "health/today", "camera/caption")
 
 
 class Player:
@@ -27,7 +30,7 @@ class Player:
         self.example = False
         self.injecting = False
         self.manual = set()
-        for topic in ("sim/scene", "sim/stage", "sim/clock", *WORK):
+        for topic in ("sim/scene", "sim/stage", "sim/clock", *WORLD):
             bridge.add_topic(topic, kind="event" if topic == "work/mail" else "latest")
         bridge.add_service("sim/scene", self.scene)
         bridge.add_service("sim/play", self.play)
@@ -158,7 +161,7 @@ class Player:
         self.hands = set()
         self.goals = []
         self.hand()
-        for topic in WORK:
+        for topic in WORLD:
             if topic not in self.manual:
                 self.bridge.kept.pop(topic, None)
         if "light/state" in self.bridge.kept:
@@ -201,7 +204,7 @@ class Player:
             self.bridge.add_topic(topic, kind="event")
         self.injecting = True
         try:
-            self.send(topic, data, topic in WORK and topic != "work/mail")
+            self.send(topic, data, topic in WORLD and topic != "work/mail")
         finally:
             self.injecting = False
 

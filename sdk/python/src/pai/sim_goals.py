@@ -32,7 +32,11 @@ class Goal:
         if topic not in (topics if isinstance(topics, list) else [topics]):
             return
         good = matches(data, g.get("is", {}))
-        if g.get("question") and not str(data.get("text", "")).endswith("?"):
+        text = str(data.get("text", "")) if isinstance(data, dict) else ""
+        if g.get("question") and not text.rstrip().endswith("?"):
+            good = False
+        # Spoken answers pass when they name any one of the expected words, in any case.
+        if "mentions" in g and not any(word.lower() in text.lower() for word in g["mentions"]):
             good = False
         if self.count and t < g.get("hold", 0) and not good:
             self.broken = True

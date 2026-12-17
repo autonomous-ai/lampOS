@@ -123,3 +123,40 @@ npm run person
 npm test
 npm run build
 ```
+
+## The team desk, meeting room and kitchen
+
+**Change room** offers three more places, each a lazy pack that loads only when chosen:
+
+- **Office · Team desk** (`open-office`): a bench desk with a coding agent on the monitor,
+  the team's desks beyond, and daylight from a wall of windows.
+- **Meeting room** (`meeting-room`): an oak table under a linear pendant, six chairs,
+  a wall display with the agenda, a whiteboard and a city window.
+- **Kitchen counter** (`kitchen-counter`): a quartz island with a hob, an onion in the pan,
+  sage cabinets, white tiles and morning sun through a garden window.
+
+Open one directly with `?room=open-office`, `?room=meeting-room` or `?room=kitchen-counter`.
+Their moments are in `sdk/scenes/team-desk.json`, `meeting-work.json` and `kitchen-counter.json`.
+[Rooms at work and in the kitchen](../../guide/tutorials/work-and-kitchen-rooms.md) walks a first-timer through them.
+
+Each pack holds Poly Haven CC0 models: [arm chair](https://polyhaven.com/a/modern_arm_chair_01),
+plants ([02](https://polyhaven.com/a/potted_plant_02), [04](https://polyhaven.com/a/potted_plant_04),
+[01](https://polyhaven.com/a/potted_plant_01), [pachira](https://polyhaven.com/a/pachira_aquatica_01)),
+[notepads](https://polyhaven.com/a/office_notepads), [notebook](https://polyhaven.com/a/binder_notebook),
+[shelves](https://polyhaven.com/a/steel_frame_shelves_03), [wall clock](https://polyhaven.com/a/wall_clock),
+[coffee cart](https://polyhaven.com/a/CoffeeCart_01), [books](https://polyhaven.com/a/book_encyclopedia_set_01),
+[sideboard](https://polyhaven.com/a/modern_wooden_cabinet), [cutting board](https://polyhaven.com/a/wooden_cutting_board),
+[onion](https://polyhaven.com/a/yellow_onion), [kettle](https://polyhaven.com/a/vintage_electric_kettle),
+[spoon](https://polyhaven.com/a/wooden_spoon), [cake](https://polyhaven.com/a/strawberry_chocolate_cake),
+[bottles](https://polyhaven.com/a/wine_bottles_01), [basket](https://polyhaven.com/a/wicker_basket_02),
+[stool](https://polyhaven.com/a/bar_chair_round_01) and [clay pot](https://polyhaven.com/a/planter_pot_clay).
+The desks, monitors, keyboards, mugs, table, island, hob, pan, windows and lights are built in code.
+Surfaces use the CC0 [white oak](https://polyhaven.com/a/white_oak_veneer), [wool carpet](https://polyhaven.com/a/poly_wool_herringbone),
+[plaster](https://polyhaven.com/a/white_plaster_02), [tiles](https://polyhaven.com/a/long_white_tiles) and
+[oak planks](https://polyhaven.com/a/oak_wood_planks) textures. Reflections come from the CC0
+[unfinished office](https://polyhaven.com/a/unfinished_office), [small empty room 3](https://polyhaven.com/a/small_empty_room_3)
+and [Lythwood room](https://polyhaven.com/a/lythwood_room) panoramas, downsampled to 128 × 64.
+
+To rebuild them, download each model's 1K glTF into `<source>/<id>/<id>.gltf`, each texture's 1K maps as
+`<source>/<id>/Diffuse.jpg` and `nor_gl.jpg`, and each panorama as `<source>/<id>_1k.hdr`. Then run
+`npm install --no-save sharp` and `node scripts/rooms-office.mjs <source>`. The outputs in `public/rooms` are committed.

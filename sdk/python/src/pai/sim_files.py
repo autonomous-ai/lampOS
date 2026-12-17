@@ -160,6 +160,7 @@ def validate(file):
                 check(len(g["same"]) == 2 and all(isinstance(x, str) for x in g["same"]))
             check(any(k in g for k in ("topic", "same", "never")))
             check(isinstance(g.get("never", []), list))
+            check(isinstance(g.get("mentions", []), list) and all(isinstance(x, str) for x in g.get("mentions", [])))
 
 
 def load(data, places):

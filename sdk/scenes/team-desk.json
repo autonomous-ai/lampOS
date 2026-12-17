@@ -1,0 +1,94 @@
+{
+  "scene": 1,
+  "name": "team-desk",
+  "in": "open-office",
+  "moments": [
+    {
+      "name": "agent-check-in",
+      "title": "Agent check-in",
+      "lasts": 34,
+      "promise": "Ask what the team's coding agent is doing and hear its summary, then hear when it finishes.",
+      "story": "The team's coding agent is moving sign-in to a new service. You ask your robot how it's going.",
+      "example": "agent-check-in",
+      "start": {
+        "you": {"at": "chair", "pose": "type"},
+        "work/agent": {"state": "working", "agent": "coding agent", "task": "Move sign-in to the new auth service", "summary": "Four of six endpoints are moved. The session tests are running now.", "done": 4, "total": 6}
+      },
+      "steps": [
+        {"at": 0, "do": "type", "who": "you", "caption": "You're deep in a refactor. The coding agent works on sign-in."},
+        {"at": 4, "do": "look", "who": "you", "caption": "You look up from your screen."},
+        {"at": 5, "do": "say", "who": "you", "text": "Hey Lamp, what's the coding agent doing?", "takes": 2.2, "to": "lamp"},
+        {"at": 16, "do": "type", "who": "you", "caption": "You get back to work."},
+        {"at": 17, "do": "clock", "rate": 30, "caption": "Twenty minutes pass."},
+        {"at": 21, "do": "clock", "rate": 1},
+        {"at": 21, "do": "event", "topic": "work/agent", "caption": "The coding agent finished. Pull request 231 is ready.", "message": {"state": "finished", "agent": "coding agent", "task": "Move sign-in to the new auth service", "summary": "All six endpoints are moved and the tests pass. Pull request 231 is ready for review.", "done": 6, "total": 6, "pr": 231}},
+        {"at": 30, "do": "say", "who": "you", "text": "Thanks, I'll review it.", "takes": 1.4, "to": "lamp"}
+      ],
+      "goals": [
+        {"say": "Tell what the agent is doing", "from": 7, "to": 15, "topic": "voice/said", "mentions": ["endpoint", "session", "four of six"], "hint": "When voice/heard asks about the agent, say the summary from pai.latest(\"work/agent\")."},
+        {"say": "Stay quiet while you work", "from": 17, "to": 21, "topic": "voice/said", "never": ["voice/said"], "hint": "Speak only when you're asked or when work/agent changes state."},
+        {"say": "Say when it finishes", "from": 21, "to": 30, "topic": "voice/said", "mentions": ["finished", "done", "ready", "review"], "hint": "When work/agent arrives with state \"finished\", say its summary."}
+      ],
+      "starter": [
+        "import pai",
+        "",
+        "# Run this, then press Try my program in Mirror.",
+        "with pai.connect():",
+        "    for heard in pai.listen(\"voice/heard\"):",
+        "        if not heard.get(\"finished\"):",
+        "            continue",
+        "        if \"agent\" in heard[\"text\"].lower():",
+        "            agent = pai.latest(\"work/agent\")",
+        "            pai.say(\"TODO: tell them what the agent is doing\")",
+        "",
+        "# Then: listen to work/agent too, and speak up when its state is \"finished\"."
+      ]
+    },
+    {
+      "name": "ask-the-handbook",
+      "title": "Ask the handbook",
+      "lasts": 36,
+      "promise": "Answers company questions from the team handbook, and says so when the handbook doesn't cover it.",
+      "story": "You want to work from Lisbon next month. Your robot can read the team handbook.",
+      "example": "ask-the-handbook",
+      "start": {
+        "you": {"at": "chair", "pose": "type"},
+        "work/docs": {"source": "Team handbook", "pages": [
+          {"title": "Working abroad", "text": "You can work from another country for up to 20 working days a year. Tell your manager two weeks ahead."},
+          {"title": "Expenses", "text": "Submit receipts within 30 days. Meals with customers are covered up to 60 euros a person."},
+          {"title": "Holidays", "text": "Everyone gets 25 days of holiday a year, plus public holidays. Book them in the team calendar."}
+        ]}
+      },
+      "steps": [
+        {"at": 0, "do": "type", "who": "you", "caption": "You're planning a month in Lisbon."},
+        {"at": 3, "do": "say", "who": "you", "text": "Hey Lamp, how many days can I work from abroad?", "takes": 2.4, "to": "lamp"},
+        {"at": 15, "do": "say", "who": "you", "text": "And how early should I tell my manager?", "takes": 2.0, "to": "lamp"},
+        {"at": 26, "do": "say", "who": "you", "text": "What's the guest wifi password?", "takes": 1.6, "to": "lamp"},
+        {"at": 34, "do": "type", "who": "you", "caption": "You add the dates to your calendar."}
+      ],
+      "goals": [
+        {"say": "Answer from the handbook", "from": 5, "to": 15, "topic": "voice/said", "mentions": ["20", "twenty"], "hint": "Find the page in pai.latest(\"work/docs\") that matches the question, and say its text."},
+        {"say": "Answer the follow-up", "from": 17, "to": 26, "topic": "voice/said", "mentions": ["two weeks", "2 weeks", "14 days", "fourteen days"], "hint": "Search the pages again for the second question: the answer is on the same page."},
+        {"say": "Say when the handbook doesn't know", "from": 27.5, "to": 35, "topic": "voice/said", "mentions": ["not in", "doesn't say", "does not say", "couldn't find", "could not find", "don't know", "do not know", "not sure", "no page"], "hint": "When no page matches, say that the handbook doesn't cover it instead of guessing."}
+      ],
+      "starter": [
+        "import pai",
+        "",
+        "# Run this, then press Try my program in Mirror.",
+        "def best_page(question, pages):",
+        "    words = set(question.lower().strip(\"?\").split())",
+        "    score = lambda page: len(words & set(page[\"text\"].lower().split()))",
+        "    return max(pages, key=score)",
+        "",
+        "with pai.connect():",
+        "    for heard in pai.listen(\"voice/heard\"):",
+        "        if heard.get(\"finished\"):",
+        "            pages = pai.latest(\"work/docs\")[\"pages\"]",
+        "            page = best_page(heard[\"text\"], pages)",
+        "            pai.say(page[\"text\"])",
+        "",
+        "# TODO: when no page shares enough words, say the handbook doesn't cover it."
+      ]
+    }
+  ]
+}
