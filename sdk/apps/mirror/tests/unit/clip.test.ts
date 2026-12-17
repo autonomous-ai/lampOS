@@ -1,0 +1,49 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { cueAt, MIN_US, runSpan, trim, type Run } from '../../src/clip-pick.ts';
+import { cardAlpha, score } from '../../src/clip-card.ts';
+
+const span = { start: 0, end: 60_000_000 };
+
+test("a moment's run is clipped whole, from its story to its result, inside what was captured", () => {
+  const run: Run = { id: 'b', title: 'Focus timer', start: 14_000_000, end: 50_000_000, met: 3, total: 3 };
+  assert.deepEqual(runSpan(span, run), { start: 13_500_000, end: 51_500_000 });
+  // Capture began with the run and ended with its tail: clamp to the pictures.
+  assert.deepEqual(runSpan({ start: 14_000_000, end: 51_000_000 }, run), { start: 14_000_000, end: 51_000_000 });
+});
+
+test('trim handles stay inside the replay and keep a second selected', () => {
+  let picked = { start: 10_000_000, end: 30_000_000 };
+  picked = trim(span, picked, 'start', -5);
+  assert.equal(picked.start, 0);
+  picked = trim(span, picked, 'start', 29_800_000);
+  assert.equal(picked.start, 30_000_000 - MIN_US);
+  picked = trim(span, picked, 'end', 1);
+  assert.equal(picked.end, picked.start + MIN_US);
+  picked = trim(span, picked, 'end', Infinity);
+  assert.equal(picked.end, span.end);
+});
+
+test('a caption shows its latest words for a few seconds, then clears', () => {
+  const cues = [
+    { t: 1_000_000, text: 'Twenty', who: 'robot' as const },
+    { t: 1_400_000, text: 'Twenty-five minutes', who: 'robot' as const },
+    { t: 9_000_000, text: 'Thanks', who: 'person' as const },
+  ];
+  assert.equal(cueAt(cues, 900_000), undefined);
+  assert.equal(cueAt(cues, 1_200_000)?.text, 'Twenty');
+  assert.equal(cueAt(cues, 5_000_000)?.text, 'Twenty-five minutes');
+  assert.equal(cueAt(cues, 7_000_000), undefined);
+  assert.equal(cueAt(cues, 9_100_000)?.who, 'person');
+});
+
+test('the title card opens the clip, leaves, and returns for the result on longer clips', () => {
+  assert.equal(cardAlpha(0, 20), 0);
+  assert.equal(cardAlpha(1, 20), 1);
+  assert.equal(cardAlpha(6, 20), 0);
+  assert.equal(cardAlpha(19.5, 20), 1);
+  assert.equal(cardAlpha(5.5, 6), 0);
+  assert.equal(score({ name: 'Lumi', met: 3, total: 3 }), '✓ 3/3');
+  assert.equal(score({ name: 'Lumi', met: 2, total: 3 }), '2/3');
+  assert.equal(score({ name: 'Lumi' }), '');
+});

@@ -6,7 +6,7 @@ import { actions, catalog, connections, demo, descriptions, program, reading, si
 import { picking } from './model.ts';
 import { button, el, example, list, tour } from './ui.ts';
 
-export function mountLearn(link: Link, id: string) {
+export function mountLearn(link: Link, id: string, discoverTools = true) {
   const profile = descriptions(id);
   const box = document.getElementById('learn-body')!;
   const pane = box.closest('details')!;
@@ -183,7 +183,7 @@ export function mountLearn(link: Link, id: string) {
     if (tools !== current) {
       tools = current;
       names = [];
-      if (current) void link.call(current.name, {}).then(reply => {
+      if (current && discoverTools) void link.call(current.name, {}).then(reply => {
         if (current !== tools) return;
         names = actions(reply);
         refresh();

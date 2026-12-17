@@ -79,7 +79,7 @@ body:has(#lamp-pane[data-stale="true"]) #joints { opacity: 0.45; }
 :is(#joints, #air-readings) dd { margin: 0; text-align: right; min-width: 6ch; }
 #light-chip { text-transform: none; letter-spacing: 0; }
 #light-chip i { width: 10px; height: 10px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.35); }
-#light-chip[data-stale="true"] { opacity: 0.5; }
+#light-chip[data-stale="true"] { color: var(--muted); }
 
 /* The camera */
 #camera-pane { flex: 0 0 auto; display: flex; flex-direction: column; }
@@ -186,8 +186,30 @@ summary::marker { color: var(--accent); }
 
 /* Floating instrument panes */
 #side, #messages { width: min(260px, 24vw); }
-#panels details { min-width: 0; overflow: clip; color: #fcfaf6; border: 1px solid #ffffff32; background: rgba(18,24,30,.74); backdrop-filter: blur(18px) saturate(115%); border-radius: 13px; }
-#panels summary { font-weight: 650; padding: 9px 12px; position: relative; font-size: 13px; cursor: grab; touch-action: none; user-select: none; }
+#panels details { min-width: 0; overflow: clip; color: #fcfaf6; border: 1px solid #ffffff32; background: rgba(15,21,29,.84); backdrop-filter: blur(18px) saturate(115%); border-radius: 13px; }
+#panels { --muted: #d0d7e2; --faint: #bdc7d6; }
+#panels :is(#side, #messages) > details > summary {
+  display: flex; align-items: center; gap: 10px; padding: 8px 12px; min-height: 36px;
+  font: 650 13px/18px var(--sans); cursor: grab; touch-action: none; user-select: none;
+}
+#panels summary::-webkit-details-marker { display: none; }
+#panels :is(#side, #messages) > details > summary::before {
+  content: ""; flex: none; width: 6px; height: 6px; margin: 0 2px;
+  border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(-45deg);
+}
+#panels :is(#side, #messages) > details[open] > summary::before {
+  transform: translateY(-2px) rotate(45deg); border-color: var(--accent);
+}
+#light-chip, #counts { margin-left: auto; min-width: 0; }
+#light-chip span { overflow: hidden; text-overflow: ellipsis; }
+#light-chip i { flex: none; }
+#panel-menu { max-height: calc(100dvh - 84px); overflow-y: auto; }
+#panel-menu label:hover, #panel-menu label:focus-within { background: #ffffff12; border-radius: 7px; }
+body :is(button, summary, input, select, textarea, a, [tabindex]):focus-visible {
+  outline: 2px solid #ffce80; outline-offset: 2px; box-shadow: 0 0 0 2px #151a21;
+}
+#panels summary:focus-visible { outline-offset: -3px; border-radius: 10px; background: #ffb54718; }
+#pane-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 #panels summary:active { cursor: grabbing; }
 #panels .moving { opacity: .4; }
 .drop-before { box-shadow: inset 0 3px var(--accent); }
@@ -258,16 +280,7 @@ summary::marker { color: var(--accent); }
 }
 #media-note { max-width: 230px; overflow-wrap: anywhere; }
 
-#replay-seconds:not(:empty) { margin-left: .4em; }
-#replay-actions { position: fixed; bottom: 16px; right: 18px; display: flex; gap: 6px; pointer-events: auto; }
-#download, #share { background: #171c23dd; padding: 9px 13px; border: 1px solid #fff4; border-radius: 22px; color: white; }
-#download:enabled { background: var(--accent); color: #281d13; font-weight: 600; }
-#buffer { display: block; max-width: 210px; margin: 5px 0 10px; }
-/* Keep the replay actions reachable in the clean view and clear of scrollable panes. */
-.clean #replay-actions { visibility: visible; }
-@media (min-width: 760px) { #messages { max-height: calc(100% - 52px); } }
-@media (max-width: 759px) { #panels { bottom: 62px; } }
-@media (min-width: 760px) { #learn-tour { bottom: 96px; z-index: 2; } }
+@media (min-width: 760px) { #learn-tour { bottom: 78px; z-index: 2; } }
 #panel-menu label:has(#audio-topic) { flex-direction: column; align-items: stretch; }
 #panel-menu #audio-topic { margin: 0; max-width: 100%; }
 #panel-menu .pane-switch input {
@@ -290,7 +303,6 @@ summary::marker { color: var(--accent); }
 
 /* Keep the capture indicator with the controls even in clean view. */
 #devices .live-badge { align-self: center; margin-left: 5px; }
-body:not(.robot-link):not([data-place=live]) #devices button:not([data-device=speaker]) { display: none; }
 
 @media (min-width: 760px) {
   #gallery { width: min(950px, 94vw, 125vh); }
@@ -298,3 +310,19 @@ body:not(.robot-link):not([data-place=live]) #devices button:not([data-device=sp
   #gallery h2 { grid-column: span 2; }
 }
 #gallery img { aspect-ratio: 16/9; object-fit: cover; }
+
+#gallery .picking { box-shadow: 0 0 0 3px var(--accent); }
+#gallery .picking::after { content: ""; position: absolute; top: 34%; left: calc(50% - 14px); width: 24px; height: 24px; border: 3px solid #fff6; border-top-color: white; border-radius: 50%; animation: spin-room .7s linear infinite; }
+@keyframes spin-room { to { transform: rotate(360deg); } }
+#room-loading { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .32s, visibility .32s; }
+#room-loading.visible { opacity: 1; visibility: visible; transition: opacity .1s; }
+#room-loading img { position: absolute; width: 100%; height: 100%; object-fit: cover; filter: blur(4px) brightness(.8); }
+#room-loading div { position: relative; width: min(310px, 72vw); padding: 19px 22px; border-radius: 18px; background: #10151dd9; color: white; font-size: 14px; }
+#room-loading progress { display: block; width: 100%; height: 7px; margin-top: 12px; accent-color: var(--accent); }
+#room-loading progress[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  #gallery .picking::after { animation: none; }
+  #room-loading, #room-loading.visible { transition: none; }
+}
+#room[hidden], #record[hidden] { display: none; }
+body:not(.robot-link):not([data-place=live]) #devices [data-device]:not([data-device=speaker]) { display: none; }

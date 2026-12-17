@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PORT, foreignTo, hostPort, isLoopback, mirrorOf, servingLamp, switchTo } from '../../src/address.ts';
+import { destination, PORT, foreignTo, hostPort, isLoopback, mirrorOf, servingLamp, switchTo } from '../../src/address.ts';
 
 const at = (host: string, protocol = 'http:') => ({ protocol, host, hostname: host.replace(/:\d+$/, '').replace(/^\[|\]$/g, '') });
 
@@ -50,4 +50,16 @@ test("?lamp= naming another lamp on a lamp's page is said to be refused, and not
   assert.equal(foreignTo(lamp, '192.168.1.20:8765'), null, 'its own');
   assert.equal(foreignTo(lamp, null), null);
   assert.equal(foreignTo(at('localhost:8765'), '192.168.1.21'), null, 'a page on this computer reads any lamp');
+});
+
+test('robot links select the physical studio and retain the bridge origin boundary', () => {
+  const local = at('127.0.0.1:8765');
+  assert.deepEqual(destination(local, new URLSearchParams('robot=my-bot.local&lamp=wrong')), {
+    address:'my-bot.local:8765', robot:true, refused:null,
+  });
+  assert.equal(destination(local, new URLSearchParams('robot=localhost:9988')).robot, true);
+  assert.equal(destination(local, new URLSearchParams('lamp=127.0.0.1:9988')).robot, false);
+  assert.equal(destination(local, new URLSearchParams()).robot, false);
+  assert.ok(destination(at('robot-a.local:8765'), new URLSearchParams('robot=robot-b.local')).refused);
+  assert.ok(destination(local, new URLSearchParams('robot=bad@name')).refused);
 });

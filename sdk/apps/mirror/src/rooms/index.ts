@@ -65,7 +65,7 @@ export type Room = {
   /** Built entirely in code: no .glb pack, only its panorama and surfaces (a prefetcher fetches just those). */
   procedural?: boolean;
   /** The built-in morning office has no loader: the stage builds it. */
-  load?(ctx: RoomContext): Promise<RoomBuild>;
+  load?(): Promise<{ build(ctx: RoomContext): Promise<RoomBuild> }>;
 };
 
 export const HOME = 'home-office-morning';
@@ -74,51 +74,51 @@ export const ROOMS: Room[] = ([
   { id: HOME, label: 'Home office · Morning', picture: 'morning.jpg', order: 0 },
   {
     id: 'open-office', label: 'Office · Team desk', picture: 'rooms/open-office.jpg', order: 10,
-    load: (ctx: RoomContext) => import('./open-office.ts').then(room => room.build(ctx)),
+    load: () => import('./open-office.ts'),
   },
   {
     id: 'meeting-room', label: 'Meeting room', picture: 'rooms/meeting-room.jpg', order: 11,
-    load: (ctx: RoomContext) => import('./meeting-room.ts').then(room => room.build(ctx)),
+    load: () => import('./meeting-room.ts'),
   },
   {
     id: 'kitchen-counter', label: 'Kitchen counter', picture: 'rooms/kitchen-counter.jpg', order: 12,
-    load: (ctx: RoomContext) => import('./kitchen-counter.ts').then(room => room.build(ctx)),
+    load: () => import('./kitchen-counter.ts'),
   },
   {
     id: 'bedside-table', label: 'Bedside table · Night', picture: 'rooms/bedside-table.jpg', order: 13,
-    load: (ctx: RoomContext) => import('./bedside-table.ts').then(room => room.build(ctx)),
+    load: () => import('./bedside-table.ts'),
   },
   {
     id: 'living-room', label: 'Living room · Evening', picture: 'rooms/living-room.jpg', order: 14,
-    load: (ctx: RoomContext) => import('./living-room.ts').then(room => room.build(ctx)),
+    load: () => import('./living-room.ts'),
   },
   {
     id: 'hotel-front-desk', label: 'Hotel front desk', picture: 'rooms/hotel-front-desk.jpg', order: 40,
-    load: (ctx: RoomContext) => import('./hotel-front-desk.ts').then(room => room.build(ctx)),
+    load: () => import('./hotel-front-desk.ts'),
   },
   {
     id: 'office-reception', label: 'Office reception', picture: 'rooms/office-reception.jpg', order: 50,
-    load: (ctx: RoomContext) => import('./office-reception.ts').then(room => room.build(ctx)),
+    load: () => import('./office-reception.ts'),
   },
   {
     id: 'music-corner', label: 'Music corner', picture: 'rooms/music-corner.jpg', order: 60,
-    load: (ctx: RoomContext) => import('./music-corner.ts').then(room => room.build(ctx)),
+    load: () => import('./music-corner.ts'),
   },
   {
     id: 'photo-booth', label: 'Photo booth', picture: 'rooms/photo-booth.jpg', order: 70,
-    load: (ctx: RoomContext) => import('./photo-booth.ts').then(room => room.build(ctx)),
+    load: () => import('./photo-booth.ts'),
   },
   {
     id: 'cat-desk', label: 'Cat on the desk', picture: 'rooms/cat-desk.jpg', order: 80,
-    load: (ctx: RoomContext) => import('./cat-desk.ts').then(room => room.build(ctx)),
+    load: () => import('./cat-desk.ts'),
   },
   {
     id: 'shop-counter', label: 'Shop counter', picture: 'rooms/shop-counter.jpg', order: 90,
-    load: (ctx: RoomContext) => import('./shop-counter.ts').then(room => room.build(ctx)),
+    load: () => import('./shop-counter.ts'),
   },
   {
     id: 'museum-exhibit', label: 'Museum exhibit', picture: 'rooms/museum-exhibit.jpg', order: 91, procedural: true,
-    load: (ctx: RoomContext) => import('./museum-exhibit.ts').then(room => room.build(ctx)),
+    load: () => import('./museum-exhibit.ts'),
   },
 ] as Room[]).sort((a, b) => a.order - b.order);
 

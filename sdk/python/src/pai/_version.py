@@ -9,7 +9,7 @@ when they change without it.
 
 from __future__ import annotations
 
-__version__ = "0.1.113rc5"
+__version__ = "0.1.113rc6"
 
 # The distribution name differs from the Python import.
 DISTRIBUTION = "physical-ai-sdk"
