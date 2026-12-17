@@ -19,15 +19,14 @@ model is trained on or tuned to these rows; the think fast and think slow rows c
 
 1. Write down the lamp's build, the switches that differ from the stable build, the commit of this
    folder and the kit's version.
-2. Take the lamp lock, so nothing else drives the lamp. Switch Connect SDK on
-   (`sudo /opt/pai/setup/current/pai-setup kit on`).
+2. Take the lamp lock, so nothing else drives the lamp. The SDK bridge is on by default
+   after setup. If the owner has disabled it, leave their setting intact and use another test lamp.
 3. Write down the room: who is in front of the lamp, how far, and how loud it is. The senses are
    scripted, but the lamp's own behaviour can still move it or change its light.
 4. Write down the volume.
 5. Record: `python run.py --lamp HOST:8765`
 6. Record again: `python run.py --lamp HOST:8765 --real /tmp/second`
-7. Check the volume is as it was (the light is put back by `run.py`). Switch Connect SDK off again
-   (`sudo /opt/pai/setup/current/pai-setup kit off`) and give the lock back.
+7. Check the volume is as it was (the light is put back by `run.py`) and give the lock back.
 8. Rows that differ between the two real recordings are not steady and are named:
 
        python -c 'import json, pathlib, compare
@@ -124,3 +123,22 @@ The seven that differ in the second row:
 
 The current container runs both `pai-actions` and `pai-expression`
 ([simulator-lamp.md](../../docs/simulator-lamp.md)); the 28 programs were not measured again on it.
+
+## Repeat just the camera and microphone lesson
+
+For #11159 use the renamed test build with the kit installed and `ROBOT`
+set to the booked bridge. Complete steps 1–4 first. Wait for someone at the
+desk, clear the arm's reach and confirm full height with camera and microphone
+enabled. Leave a mute, closed slide or lower height untouched.
+
+From this folder, choose a new directory outside the checkout and run once:
+
+    python capture_py07.py --locked-clear-standing "$HOME/py07-$(date +%Y%m%d-%H%M%S)"
+
+This runs step 5 and step 6 for `py07` in separate temporary directories.
+Each run stands the lamp and returns the light. The helper checks mute,
+privacy, volume and light and compares the two sanitized rows. Check the
+lamp and release the lock even on failure. Only use a steady pair.
+Review `first/py07.json` and `second/py07.json` before copying one into
+`real/` and running step 9. The program can exit successfully without
+microphone samples. A matching pair alone does not prove audio arrived.

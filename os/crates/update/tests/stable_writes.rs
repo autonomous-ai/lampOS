@@ -133,6 +133,10 @@ for path in root.rglob('*.fixture'):
             for key in ('HERMES_SKILLS', 'HERMES_GATEWAY', 'OPENCLAW_SKILLS',
                         'OPENCLAW_GATEWAY', 'OPENCLAW_NPM_CI', 'SKILL_DEFAULT_AGENT'):
                 expected = expected.replace('PAI_' + key, 'LAMP_' + key)
+        if folder.startswith('skills-') and leaf == 'openclaw':
+            # The wrapper checks the gateway unit as an escaped cgroup suffix.
+            expected = expected.replace(r'/lamp-openclaw-gateway\.service$',
+                                        r'/pai-openclaw-gateway\.service$')
         add(folder + '/' + target if folder else target, expected)
 json.dump(files, sys.stdout)
 "#,
@@ -153,6 +157,16 @@ json.dump(files, sys.stdout)
 // original and the reviewed installed bytes independently of the live tree.
 fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
     match name {
+        // #10529 removes the speaker self-test and stall switches and the
+        // adjacent stall comments. Pin both mapped 21233 units and their replacements.
+        "product/pai-voice.service" => Some((
+            "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
+            "c75d304cfe1d11d3caf23a239a8fc137dcd40182db6f298bd0269c79e15f2cbf",
+        )),
+        "lamp-4ace/pai-voice.service" => Some((
+            "8fb512a48975ebf68ff943838fe0cd02b1409e0a488b29f8d89e3d011fb04ebe",
+            "60c205a151074d59d1ad2e190e4220ee9911cf8f7fb164cfebd18fa810b28931",
+        )),
         // #11137 and the FAQ rename change 46 of 84 bundled skill files.
         // #10682 changes only the FAQ when line in that installed bundle.
         // Pin both bundles so another edit, even in a comment, still fails.
@@ -160,10 +174,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
             "5858227ec8df1a60ff29ce166bc35c06aa208ad66aa6164aacf2d6b60d5109f3",
         )),
+        // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
         "sdk-python/lampos/client.py" => Some((
             "f446ebd9ad0dbe0bf970d17ee3c677d444e576eddf3ce378bc8ea9c515e447f7",
-            "9a8e61f962999d4aeae5e4587cf427c15b7720a7c4c9fe7153e9d1a45d19a135",
+            "14987d80bd70a1f52fb029ea2d6e7556f8a23ba2c533b479209a61a714acc481",
         )),
         // Prefer PAI_LOG.
         "sdk-python/lampos/debug.py" => Some((
@@ -179,6 +194,12 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         "sdk-python/lampos/push.py" => Some((
             "fc539b0aabe4d4c15cdbda4cdf1d2296189d25b9b1416e88a9119ef5ca437a2d",
             "0f5fa3e077ad3022fb4fc76e3b2fe14d744ca9dfc1043f8f4d23db323cfd973c",
+        )),
+        // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
+        // `trigger()` named, once).
+        "sdk-python/lampos/testing.py" => Some((
+            "d31cc3e84643974a284de97934d808750bb3f50ac0fd1709f894cddc23b4d04f",
+            "bb4586cb09bf8c363d242f63cfb6d379ba2ad5f56af96a2ef7f593a78e93f364",
         )),
         // Prefer PAI account, store and token settings.
         "sdk-python/lampos/store.py" => Some((
@@ -222,13 +243,46 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
             assert!(text.contains(restore), "{name}: control socket restore missing");
             text.replacen(restore, &format!("{restore}{alias}"), 1)
         }
-        "product/pai-bridge.service" => text.replacen(
-            "InaccessiblePaths=-/etc/pai -/etc/wpa_supplicant -/run/credentials\n",
-            concat!(
-                "# The updater still uses the old roots. The bridge runs from /opt/pai.\n",
-                "InaccessiblePaths=-/etc/lampOS -/opt/lampOS -/var/lib/lampOS -/var/lib/lampos-skills-state\n",
+        // #11176 keeps the setup check and removes the opt-in file condition.
+        "product/pai-bridge.service" => text
+            .replacen(
+                "# Connect SDK is the kit switch; the organiser CLI writes the same setting.\n",
+                "# After setup the kit is on unless the owner disables it in the app or CLI.\n",
+                1,
+            )
+            .replacen(
+                "ConditionPathExists=/etc/systemd/system/pai-control.service.d/developer.conf\n",
+                "",
+                1,
+            )
+            .replacen("runs as lampos", "runs as pai", 2)
+            .replacen(
                 "InaccessiblePaths=-/etc/pai -/etc/wpa_supplicant -/run/credentials\n",
+                concat!(
+                    "# The updater still uses the old roots. The bridge runs from /opt/pai.\n",
+                    "InaccessiblePaths=-/etc/lampOS -/opt/lampOS -/var/lib/lampOS -/var/lib/lampos-skills-state\n",
+                    "InaccessiblePaths=-/etc/pai -/etc/wpa_supplicant -/run/credentials\n",
+                ),
+                1,
             ),
+        // #11176 documents the new default.
+        "product/pai-control.service" => text.replacen(
+            concat!(
+                "# installed and enabled on every lamp, and off unless the owner's developer setting in the app writes\n",
+                "#   [Service]\n",
+                "#   Environment=PAI_CONTROL=on\n",
+                "# as a drop-in and restarts it. Off, the network door closes; product local sockets stay up.\n",
+            ),
+            concat!(
+                "# After setup the LAN listener defaults on. The owner's Connect SDK choice or pai-setup kit off\n",
+                "# closes it via the shared drop-in and restart. Local sockets stay up. Clients here still pair.\n",
+            ),
+            1,
+        ),
+        // #11176 documents the new default.
+        "sdk-python/lampos/errors.py" => text.replacen(
+            "    \"off\": \"Developer access is off on this lamp: the owner turns it on in the app. For `pose`, the lamp's NPU service is off (its LAMP_NPU switch).\",\n",
+            "    \"off\": \"Check whether the owner disabled Connect SDK. For `pose`, check the lamp's NPU service.\",\n",
             1,
         ),
         "product/pai-peek.service" => text.replacen("$$LAMP_PEEK", "$${PAI_PEEK-$$LAMP_PEEK}", 1),

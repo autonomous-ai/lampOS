@@ -88,6 +88,17 @@ Kết quả khớp từng byte chưa chứng minh rằng có thể hạ phiên b
 
 Danh sách sao chép gồm cặp tệp mô tả robot, dấu bật sysstat và khóa công khai Store của nhà máy. Nếu thiếu một trong hai tệp mô tả, quá trình đổi tên dừng lại. Khi không chỉ định robot, lần cài đầu đọc cặp tệp cũ trước khi dùng Lamp mặc định, tạo lại các dấu bộ phận và giữ dấu bật sysstat trước khi dọn nhật ký. Các lần cài sau không dùng lại bản sao lưu. Với một dòng `LAMP_SKILLS_STORE=off`, quá trình đổi tên sao chép nguyên tệp và ghi vào nhật ký hai tệp cấu hình mặc định tắt Store cho Cloud và trình quản lý kỹ năng. Phải có cả hai tệp mới được xác nhận. Khi máy thử khởi động lại, chỉ chấp nhận tệp ghi đè ở đường dẫn chính của Cloud khi cấu hình cũ tắt Store và kiểm tra từng byte của cả hai tệp. Cài đặt mới ghi rõ trong tệp sau đó được ưu tiên. Khai báo mâu thuẫn hoặc không nhận diện được sẽ chặn quá trình đổi tên. Giá trị `PAI_SKILLS_STORE=off` được giữ nguyên. Khi cài trực tiếp lần đầu, cả hai cách ghi tắt Store hoặc khai báo mâu thuẫn đều chặn việc ghi tệp sản phẩm. Trình cài đặt kiểm tra khóa công khai Store của nhà máy khi đang giữ khóa cài đặt, sao chép mà không thay thế khóa khác và bỏ qua bản sao lưu cũ trong các lần cài sau.
 
+Sau khi khởi động, khôi phục có thể làm mất dữ liệu vừa ghi hoặc đưa
+bản ghi đã xóa trở lại. Khi kho thay đổi, quá trình khôi phục ngoại tuyến
+dừng và báo những đường dẫn gốc cố định mới tạo, đã đổi, bị thiếu hoặc
+không xác minh được. Kho của các ứng dụng dùng chung một nhãn. Nhật ký
+không chứa mã ứng dụng, tên bản ghi hay nội dung. Kho mới cũng chặn lần
+thử lại sau khi bị ngắt. Giữ cả hai bản sao và tiếp tục chặn ghi. Cần
+đối chiếu lại và xác minh dữ liệu đã đồng bộ trước khi khôi phục. Chỉ
+khớp số lượng theo từng người chưa đủ để cho phép quay lại.
+
+Phép thử cũ chỉ dành cho công cụ phụ, không tính vào S6.
+
 Trên bản sao máy khách dùng một lần vừa chuyển thành công, trước khi
 các tiến trình ghi chạy, gọi `guest-forward restore-cut`. Sau khi đổi tên
 cả hai tệp quy tắc khởi động, mã thoát phải là 86, hàng rào vẫn bật và
@@ -211,6 +222,42 @@ mã băm của cùng bản phát hành trên hai nguồn. Thiếu quyền, hết
 đổi danh tính hoặc dùng phiên bản quyền cũ đều phải chờ. Trình cập nhật kiểm
 tra lại quyền trước khi chuyển bản.
 
+### Cấp quyền Gate cho một bản dựng cố định
+
+Chỉ chạy thủ công `lampos-gate-grant.yml` trên `main` sau khi thử nghiệm
+đạt yêu cầu. Nhập ID lần chạy ARM64 thành công khi đẩy lên main, số bản
+dựng **lớn hơn 21525**, SHA-256 của toàn bộ `lampos-manifest.json` đã ký,
+thời điểm hết hạn tính bằng giây Unix trong vòng sáu giờ kể từ lúc yêu cầu
+và 1–32 mã băm chữ thường khác nhau, cách nhau bằng dấu phẩy. Mỗi mã là
+SHA-256 của chuỗi ASCII `lampos-rollout/1`, một byte 0 rồi tên máy chính xác
+của đèn. Không nhập tên máy. Trước khi chạy, người phụ trách phát hành đối
+chiếu các mã với danh sách đèn đã được phép thử, kiểm tra bản dựng và hạn
+dùng. Lệnh chạy thủ công cho phép phát hành. Khi kiểm thử ngoại tuyến và
+kiểm tra bản xem trước đạt yêu cầu, tác vụ ký mà không cần duyệt lần nữa.
+
+Tác vụ dùng môi trường bảo vệ `lampos-update-publish` như khi đưa bản dựng
+lên Stable và dùng khóa sẵn có với `LAMPOS_UPDATE_PUBLISH=on`. Tác vụ kiểm
+tra lại bản dựng đã ký
+và tải quyền phiên bản 1 lên cạnh bản kê cố định. Cả hai mã băm trỏ đến
+cùng dãy byte đã ký. Chỉ các đèn trong danh sách nhận 10.000 điểm cơ bản.
+Bản kê giữ 1.000 điểm cơ bản. Không ghi lên Stable hoặc CDN.
+
+Tác vụ từ chối chạy lại hoặc ghi đè quyền đã có. Nếu không xác minh được
+tệp sau khi tải lên, kiểm tra tệp trên bản dựng đó trước khi làm tiếp.
+Hết hạn thì ngừng nhận. Tác vụ không gia hạn quyền, khởi động chuyển đổi
+hay đưa bản dựng lên Stable.
+
+### Chỉ dùng cho máy khách thử nghiệm
+
+Sau khi ký bản kê mới, chạy `.github/scripts/lampos-gate-grant-bench.py`
+trên máy ký biệt lập. Truyền `--build /opt/pai-bench/build --lamp lamp-f3a7`,
+`--key-file` và `--public-file` của bộ khóa thử nghiệm, `--commit` đã kiểm
+tra, `--sequence` lớn hơn 21525 và `--digest` là SHA-256 của bản kê đã ký.
+Giữ khóa riêng ngoài thư mục xuất. Chỉ đưa khóa công khai và bản dựng đã
+ký sang máy khách. Cả hai lệnh dùng `file:///opt/pai-bench/build/`. Quyền
+chỉ có hiệu lực sáu giờ cho tên máy giả lập đó. Công cụ không liên hệ
+GitHub và không thực hiện chuyển đổi.
+
 ### Hai bố cục sản phẩm
 
 Khi cài đặt, trình cập nhật đọc cả `PAI_ZONE` và `LAMP_ZONE` trong `/etc/pai/zone.env`, ưu tiên `PAI_ZONE`. Nếu múi giờ khớp, tệp được giữ nguyên từng byte. Tệp mới hoặc được cập nhật dùng `PAI_ZONE` và `PAI_UTC_OFFSET_MINUTES`.
@@ -302,6 +349,63 @@ LAMPOS_RENAME_GATE_PASS = PASS <rename_gate_pass> <promote_sequence> <commit> <s
 ```
 
 [Stable promotion](../updates.md#selecting-a-published-build-for-the-stable-feed)
+
+### S1–S7 qua trình cập nhật đã cài
+
+Chỉ chạy trên máy ảo ARM64 systemd mới, cách ly và chỉ chứa dữ liệu giả.
+Giữ khóa riêng trên máy ký ngoại tuyến. Trước khi tự nâng cấp, đặt tên máy
+và /etc/hostname thành `lamp-f3a7`, cài khóa công khai thử nghiệm tại
+`/etc/lampOS/update/key.pub` và hoàn tất thiết lập. Xác nhận trình cập nhật
+mới và bộ hẹn giờ khôi phục. Gắn bản thử có `lampos-manifest.json` và
+`lampos-rollout.json` đã ký cho đúng một máy vào `/opt/pai-bench/build/`.
+Không dùng ảnh máy khách hàng, khóa phát hành hay bản 21525.
+
+Đặt hai tệp Python từ `os/tools` trên đĩa chỉ đọc. Trong check.sh, chạy với
+quyền root bên ngoài dịch vụ cập nhật. PIN là SHA-256 của tệp kê khai đã ký,
+được kiểm tra độc lập. Mỗi lượt dùng máy mới. Dừng ngay khi gặp lỗi.
+
+```sh
+set -eu
+printf '%s\n' 'synthetic stores only' > /run/pai-guest-rollback
+python3 /media/seed/guest_migration.py "$LEG" --channel-url file:///opt/pai-bench/build/ --release-sha256 "$PIN"
+```
+
+Công cụ gọi `migration-check` rồi `migrate` với cùng tham số, kiểm tra biên
+nhận của trình cập nhật và chỉ in thông tin bản dựng. Lưu cùng kết quả.
+Phải so sánh độc lập trước và sau khi chuyển.
+
+Với mỗi lỗi, máy chủ phải xác minh điểm ngắt, danh tính bản sao và toàn bộ
+dữ liệu đã phục hồi trước khi khởi động lại chính máy khách đó để thử lại.
+Đặt `guest_retry.py` cạnh `guest_migration.py` trên đĩa mồi. Tạo lại dấu máy
+thử và gắn cùng bản dựng đã ký. Chạy
+`python3 /media/seed/guest_retry.py "$BASELINE" "$PIN" "$CASE_ID"`.
+Dùng 21233 hoặc 21434 và mã gồm chữ thường ASCII, chữ số hoặc dấu gạch nối.
+Tách stdout khỏi stderr. Chỉ nhận một biên nhận JSON khớp với `ok` bằng
+true khi mã thoát bằng 0. Thiếu biên nhận hoàn tác hoặc trạng thái thay đổi
+sẽ chặn lần thử lại. Nếu có nhật ký dữ liệu, phải chờ lần ghi `Reversed`
+cuối cùng khi thông tin bản sao riêng tư đã được xóa. Lần ghi `Reversed`
+đầu tiên xảy ra trước khi dọn dẹp. Lưu bằng chứng của máy chủ cùng biên nhận.
+
+- S1 so sánh sức khỏe cùng thời điểm sau khi khởi động lại, tác nhân và quyền ghi.
+- S2 tạo dữ liệu trước rồi so sánh số lượng, mã băm và liên kết khuôn mặt từng người ở cả hai cây.
+- S3 dùng bản sao sau khi chuyển. Trên máy ký ngoại tuyến chạy
+  `python3 os/tools/guest_s3.py build S1_DIR "$PIN" GUEST_KEY lamp-f3a7 NEW_DIR LAMP_UPDATE`.
+  Gắn NEW_DIR vào `/opt/pai-bench/s3`. Trên bản sao chạy
+  `python3 /media/seed/guest_s3.py guest "$PIN" "$SECOND_PIN"` để cập nhật lần hai
+  theo cách thông thường. SECOND_PIN là mã băm của tệp kê khai mới đã ký.
+- S4 dùng hai bản sao riêng cho đặt lại và quên từng người. Kiểm tra cả hai cây và thử lại.
+- S5 tạo liên kết và ứng dụng trước khi chuyển, so sánh kết quả chạy và tệp giữ lại.
+- S6 chạy ngoại tuyến `python3 /media/seed/guest_migration.py S6-back --release-sha256 "$PIN"`
+  sau khi chuyển. Kiểm tra dữ liệu sau khi khởi động lại. Dùng bản sao riêng
+  cho ngắt tiến trình và ghi mới. Nếu bị từ chối thì chưa đạt.
+- S7 ghi lại quá trình tự nâng cấp và khởi động lại. Chạy **từng** lượt từ cả
+  21233 đã cài hai tác nhân và 21434. Kiểm tra riêng bốn bản cũ hơn.
+  Chính trình cập nhật phải từ chối khi thiếu giấy phép, hết hạn, sai bản
+  hoặc máy ngoài danh sách. Ghi mã thoát và thông báo. Lỗi công cụ thử
+  không đủ làm bằng chứng. Chạy lại sau khi thành công và đối chiếu trạng thái.
+
+Các ví dụ dưới đây chỉ dùng để chẩn đoán bản cũ. Không dùng thay cho
+lệnh sản phẩm khi gặp lỗi hoặc làm bằng chứng cho S1–S7.
 
 ### Buộc quay lui trong máy ảo ARM64 dùng một lần
 

@@ -16,7 +16,9 @@ CLI default. It refuses ambiguous names. Use an IP address to disambiguate. Run
 `pai use --clear` to clear the default. One command can override the choice with
 `pai --robot NAME doctor`. A shell can override it with `export ROBOT=lamp-1a2b.local`.
 Python reads `ROBOT` when `pai.connect()` has no address. A CLI option takes precedence
-over the environment. The saved name is only used by the CLI.
+over the environment. Without an explicit address or `ROBOT`, both the CLI and Python
+try the saved name, then a single local simulator on macOS or Linux.
+For Windows support, use the rc5 checkout.
 
 The remaining examples use the lamp profile in `pai sim`. Keep the simulator running
 and copy its `export ROBOT=…` line before following along.
@@ -33,18 +35,19 @@ pai --version
 It prints:
 
 ```text
-pai 0.1.113rc3 (physical-ai-sdk)
+pai 0.1.113rc4 (physical-ai-sdk)
 ```
 
 ## `hello` · The first thing to run (0.1.53)
 
-Name your robot to request a nod. A robot without `body/mood` reports that it connected without moving. On the desk lamp, enable **Connect SDK** in its app.
+Name your robot to request a nod. A robot without `body/mood` reports that it connected without moving. The bridge starts automatically after setup on the robot’s own network.
 
 ```sh
 pai hello lamp-1a2b
 ```
 
-With no name (and no `ROBOT`), `pai hello` only looks along the network this computer is on (its own
+With no name, `ROBOT` or saved choice, `pai hello` tries the only local simulator.
+Otherwise, without an explicit target, it looks along the network this computer is on (its own
 subnet, a /22 at most) for robot bridges on port 8765. It reports what it finds and moves nothing, even with a saved selection.
 `start.sh` beside this page installs the kit and runs it, one command from nothing.
 
@@ -78,7 +81,7 @@ pai doctor
 It prints:
 
 ```text
-ok    python 3.12.9, websockets 16.1.1, physical-ai-sdk 0.1.113rc3
+ok    python 3.12.9, websockets 16.1.1, physical-ai-sdk 0.1.113rc4
 ok    the robot: 127.0.0.1:64522
 ok    the address is 127.0.0.1
 ok    127.0.0.1:64522 takes connections
@@ -95,7 +98,7 @@ Lists every topic with its type, then every service. `--topics` or `--services` 
 pai ls
 ```
 
-The `physical-ai-sdk` 0.1.113rc3 simulator printed these two entries.
+The `physical-ai-sdk` 0.1.113rc4 simulator printed these two entries.
 That release prints `lamp_msgs/`. The renamed bridge uses `pai_msgs/` for
 the same types.
 
@@ -175,6 +178,7 @@ sent on demo/hello
 Sends one JSON request and prints the answer. For a gesture or move on `body/mood` it prints
 `sent: true`, then waits for the body: `played`, or why it was dropped. `--no-wait` skips that
 wait. `--timeout` (default 30 s) ends your wait, not the request.
+An answer with `ok: false` is printed and `pai call` exits 1.
 
 ```sh
 pai call body/mood '{"gesture":"nod"}'
@@ -342,6 +346,23 @@ pai doctor
 pai pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'
 ```
 
+**Change the room (rc5 checkout, macOS and Linux).** Open `pai mirror` and run these
+in another terminal. Only the local simulator changes. If several are running, use
+`pai sim status` and add the port, for example `pai sim air stuffy --port 51234`.
+
+```sh
+pai sim people 0
+pai sim people 1
+pai sim touch pet
+pai sim hear clap
+pai sim air stuffy
+pai sim air fresh
+```
+
+Read `room/presence`, `air/state` and `ears/level` at any time. Start listening to
+`controls/touch`, `controls/pet` or `ears/sudden` before the pet or clap. These events
+happen once. Mirror keeps the last touch and sudden sound on screen.
+
 It has the robot's topics and services with made-up answers, and `pai deploy` works on it; nothing
 moves or speaks. Its body holds a move to the robot's reach, as a lamp does: one past it is
 dropped, in the body's words (`pai move` says why). So is a gesture the body doesn't have.
@@ -375,16 +396,14 @@ second (none of these three with `--fast`). A lamp answers `body/mood` and
 `body/gaze` with `{"sent": true}` whatever they hold, and its body then drops what it cannot
 read; the simulated lamp refuses such a request and says why (kit 0.1.62).
 
-To keep it running with no terminal of its own (kit 0.1.61, macOS and Linux):
-
-From a clone for now: the released kit has no `pai sim --background` yet.
+To keep it running in the background on macOS or Linux (also Windows in the rc5 checkout):
 
 ```sh
 pai sim --background
 pai sim stop
 ```
 
-The first prints the same `export ROBOT=` line and returns; the lamp stays up after the terminal
+The first prints the address (`$env:ROBOT` in Windows PowerShell) and returns; the lamp stays up after the terminal
 or SSH session ends. One runs in the background at a time: a second `--background` says where it
 is. `pai sim stop` ends it and the programs deployed on it. With none in the background it ends one
 running in a terminal (kit 0.1.69); with several, `pai sim stop --port N` says which.
@@ -646,7 +665,7 @@ computer; `login` and `submit` talk to the Store. None of them needs a robot.
 `LAMPOS_HOME`, with mode 0600. A sign-in from either tool works for both. `LAMP_STORE_TOKEN`
 overrides the kept sign-in. `--staging`, or `--store URL` and `--account URL`, choose another Store
 than production's. The SDK's `lamp app status` follows the review. Checking a `skill.toml` needs
-`jsonschema`: `pip install 'physical-ai-sdk[check]==0.1.113rc3'`.
+`jsonschema`: `pip install 'physical-ai-sdk[check]==0.1.113rc4'`.
 
 These examples assume an existing app folder named `gym-coach`. Substitute your app’s path. See [the app format](../../os/docs/apps.md) for the required files.
 

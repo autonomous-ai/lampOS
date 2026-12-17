@@ -5,7 +5,7 @@
 line names the same one. The pages on a branch can describe a newer kit than that: the table says
 which version first has a thing.
 
-**Your lamp.** The kit names no lowest lamp build: it needs **Connect SDK** in the lamp's app.
+**Your lamp.** On current builds the bridge starts after setup on the robot’s own network.
 `pai doctor` compares your kit with the library on your lamp, and `pai deploy` takes yours along when
 the lamp's is older.
 
@@ -26,7 +26,27 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
 | `say` for think fast and think slow | 0.1.48 |
 | `pai deploy` takes the library along to an older lamp | 0.1.46 |
 
-## 0.1.113rc4 · not released
+## 0.1.113rc5 · not released
+
+Change presence, touch, sound and air on a running `pai sim` and watch the readings in Mirror.
+See [the simulator commands](guide/cli.md#sim--a-simulated-lamp-with-no-lamp).
+
+The topic reference and `pai info` give units and meanings for the robot's senses.
+The catalogs also include `brain/events` and `tasks/engines`.
+
+- The apps guide has a Run your app section: the second install (`lampos`), `app.json`, `pai app check` and a run against `FakeLamp`. When a program entry is missing and the folder contains `app.json` and `src/`, `pai deploy` explains how to try the app with `FakeLamp`.
+- Errors say what is wrong: a timeout of 0, a negative or NaN is a `ValueError` (`RangeError` in JavaScript), `pai sim --port` takes 0 to 65535, a bad address in JavaScript names the address, and a refused connection says to run `pai doctor`.
+- `pai logs`, `start`, `stop` and `rm` take `build_light` or `build-light`. `pai echo` of a topic nothing says yet says it is waiting.
+- `pai call` exits 1 when the service answers `ok: false`. `pai deploy` says when it replaced a program of the same name, and `--name my_beat` is `my-beat`, as a file name is. With `ROBOT` set, a missing `pai.connect()` is named as that.
+- `pai hello` with robots on the network says `pai sim` first: they may be someone else's.
+
+## 0.1.113rc4 · release candidate 4
+
+The bridge starts after setup by default. Discovery, setup and connection diagnostics
+now point to the robot's address and network. The owner can disable access in the app.
+
+With no address, `ROBOT` or saved selection, the CLI, Python and Node use a single local
+`pai sim` on macOS and Linux. Mirror shows the simulator’s words with optional browser speech.
 
 The bridge, simulator and SDKs use `robot/` topics and `pai_msgs/` message types.
 For one release, existing names and the new names reach the same stream or service.

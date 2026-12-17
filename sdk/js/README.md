@@ -14,30 +14,31 @@ If you have the **release file**, put the downloaded tarball in this directory.
 Install it with the following command.
 
 ```sh
-npm install ./autonomous-ai-physical-ai-0.1.113-rc.3.tgz
+npm install ./autonomous-ai-physical-ai-0.1.113-rc.4.tgz
 ```
 
 Once the release candidate is on **npm**, you can install it by name.
 
 ```sh
-npm install @autonomous-ai/physical-ai@0.1.113-rc.3
+npm install @autonomous-ai/physical-ai@0.1.113-rc.4
 ```
 
 For a **local checkout**, replace `/path/to/physical-ai` in
 `npm install /path/to/physical-ai/sdk/js` with the repository path.
 
-**With a robot**, enable its bridge. On the lamp, turn on **Connect SDK** in
-the app. Use the name on its label in place of the example address.
+**With a robot**, put your computer on the same trusted network. The bridge
+starts automatically after setup. Anyone on that network can control the robot.
+Use the name on its label in place of the example address.
 
 ```sh
 export ROBOT=lamp-1a2b.local
 ```
 
 **With the simulator**, follow [Set up](../README.md#1-set-up) to install
-`physical-ai-sdk` for Python. Run `pai sim` in that environment. In a second
-terminal, activate that environment and copy the simulator’s `export ROBOT=…`
-line. Run `pai doctor`. The simulator logs speech and movement in its terminal.
-Use `pai mirror` to see the simulated lamp.
+`physical-ai-sdk` for Python. Run `pai sim --background` and check the connection with
+`pai doctor`. With `pai` on your path, Node uses the only local simulator on macOS or
+Linux if you have no `ROBOT` or saved choice. Run `pai mirror` to see the robot in 3D.
+Mirror shows the words from `pai say` and offers **Read aloud** in supported browsers.
 
 ## Your first program
 
@@ -77,6 +78,10 @@ try {
   console.log(await robot.latest("room/presence"));
   await robot.call("body/mood", { gesture: "nod" });
   robot.publish("demo/tour", { text: "hi" });
+  // The light: colour, level 1 to 5, for how long. await using / release() gives the ring back;
+  // light/drawn is what the ring shows now (light/state is its base setting).
+  const glow = await robot.light("blue", 3, 5);
+  await glow.release();
   for await (const gesture of robot.listen("body/gesture", { seconds: 5 })) {
     console.log(gesture);
   }
@@ -202,7 +207,7 @@ npx tsc --strict --target es2022 --module es2022 --moduleResolution bundler --li
 
 | Call | Result |
 |---|---|
-| `await pai.connect(host?, { port, timeout })` | A `Robot` once the bridge reports what it serves. Node reads `ROBOT` when you omit the host. |
+| `await pai.connect(host?, { port, timeout })` | A `Robot` once the bridge reports what it serves. Node reads `ROBOT`. It then tries your saved robot and a single local simulator. Browsers need a host. |
 | `pai.theRobot()` | The most recently connected robot. Throws `NotConnected` if there is no current connection. |
 | `robot.topics()`, `robot.services()` | Topic names and kinds, and a list of service names. |
 | `await robot.latest(topic, { timeout: 1 })` | The newest retained value, or `null` for an event. |

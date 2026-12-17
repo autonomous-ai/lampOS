@@ -52,6 +52,7 @@ pub use pai_bus::logging::{Log, LogLevel};
 
 /// The independent root-controlled kit choice, shared by runtime readers.
 pub mod kit;
+pub mod lan;
 mod service_call;
 pub use service_call::{ServiceCall, ServiceResult};
 

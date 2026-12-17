@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import socket
+import sys
 import threading
 from contextlib import closing
 
@@ -44,6 +45,7 @@ def test_the_one_lamp_here_is_named_and_not_moved(capsys, monkeypatch, body):
     assert code == 2
     assert f"one robot here, lamp-1a2b.local ({at}), and it was not moved" in err
     assert "pai hello lamp-1a2b.local" in err and "pai sim" in err
+    assert err.index("pai sim") < err.index("pai hello lamp-1a2b.local")  # no robot of your own comes first
     assert "export ROBOT" not in out + err  # start.sh pastes that line: never for an unnamed lamp
     assert nods(bridge) == []
     code, out, _ = run_cli(capsys, "hello", "--json")
@@ -56,7 +58,8 @@ def test_a_lamp_named_nods_once(capsys, monkeypatch, body):
     code, out, _ = run_cli(capsys, "hello", at)
     assert code == 0
     assert out.splitlines()[:2] == [f"found {at}", "it nodded."]
-    assert f"export ROBOT={at}" in out
+    assignment = f"$env:ROBOT = '{at}'" if sys.platform == "win32" else f"export ROBOT={at}"
+    assert assignment in out
     assert len(nods(bridge)) == 1 and nods(bridge)[0]["gesture"] == "nod"
 
 
@@ -76,14 +79,16 @@ def test_several_lamps_and_none_moves(capsys, monkeypatch, body):
     code, _, err = run_cli(capsys, "hello")
     assert code == 2
     assert "2 robots here, so none was moved: lamp-1a2b.local" in err and "pai hello lamp-xxxx" in err
+    assert err.index("pai sim") < err.index("pai hello lamp-xxxx")  # no robot of your own comes first
     assert nods(bridge) == []
 
 
-def test_no_lamp_says_what_to_turn_on(capsys, monkeypatch):
+def test_no_lamp_points_to_the_network_and_simulator(capsys, monkeypatch):
     monkeypatch.setattr(cli, "_lamps_here", lambda: [])
     code, _, err = run_cli(capsys, "hello")
     assert code == 3
-    assert "Connect SDK" in err and "pai hello lamp-xxxx" in err and "pai sim" in err
+    assert "robot's Wi-Fi" in err and "pai hello lamp-xxxx" in err and "pai sim" in err
+    assert "Connect SDK" not in err
 
 
 def test_a_nod_the_body_drops_is_not_said_as_done(capsys, monkeypatch):

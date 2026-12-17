@@ -28,6 +28,11 @@ on:
       - 'os/crates/robot-file/**'
       - '.github/workflows/lampos-dev.yml'
   workflow_dispatch:
+    inputs:
+      windows_only:
+        description: Run just the Windows first program
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -37,7 +42,25 @@ concurrency:
   cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
 
 jobs:
+  windows:
+    name: Windows — install the kit and run the first program
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install from this checkout with Mirror in the wheel
+        run: python -m pip install ./sdk/python pytest
+      - name: Try the front page with no robot selected
+        run: python -m pytest -vs sdk/python/windows_start.py sdk/python/tests/test_sim_background.py
+
   kit:
+    if: ${{ !inputs.windows_only }}
     name: lampOS kit — ${{ matrix.os }}, Python ${{ matrix.python }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -68,11 +91,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      # The front page too: a guide test reads it.
+      # The front page and the lamp's hackathon card too: a guide test and the version test read them.
       - name: Export committed lampOS and the front page, outside the parent checkout
         run: |
           mkdir "$RUNNER_TEMP/kit-source"
-          git archive HEAD README.md os skills sdk models team/builders | tar -x -C "$RUNNER_TEMP/kit-source"
+          git archive HEAD README.md os skills sdk models team/builders robots/lamp/HACKATHON.md | tar -x -C "$RUNNER_TEMP/kit-source"
           echo "KIT_ROOT=$RUNNER_TEMP/kit-source" >> "$GITHUB_ENV"
           echo "CARGO_TARGET_DIR=$RUNNER_TEMP/kit-target" >> "$GITHUB_ENV"
           python -m venv "$RUNNER_TEMP/kit-venv"
@@ -118,33 +141,27 @@ jobs:
           python -m pip install "$KIT_ROOT/sdk/mcp[test]"
           python -m pip check
           python -I -m pytest -q -p no:cacheprovider "$KIT_ROOT/sdk/mcp/tests"
-      - name: Hackathon starter examples, using the installed wheel
+      - name: All examples, using the installed wheel and local fake lamp
         run: |
           cd "$RUNNER_TEMP"
           # Required after #9429 integrates: no conditional skip for missing examples.
           PAI_PYTHON_SOURCE="$KIT_ROOT/sdk/python" python -I -m pytest -q -p no:cacheprovider -o junit_family=xunit1 "$KIT_ROOT/sdk/examples/tests" --junitxml="$RUNNER_TEMP/kit-examples.xml"
-      - name: Showcase programs, using the installed wheel and local fake lamp
-        run: |
-          cd "$RUNNER_TEMP"
-          python -I -m pytest -q -p no:cacheprovider -o junit_family=xunit1 "$KIT_ROOT/sdk/examples/showcase/tests" --junitxml="$RUNNER_TEMP/kit-showcase.xml"
-      - name: Require every example and showcase test module, without skips
+      - name: Require every example test module, without skips
         run: |
           python -I - <<'PY'
           import os
           from pathlib import Path
           import xml.etree.ElementTree as ET
-          for suite in ('examples', 'showcase'):
-              subdir = 'examples/showcase' if suite == 'showcase' else suite
-              folder = Path(os.environ['KIT_ROOT']) / 'sdk' / subdir / 'tests'
-              expected = {path.name for path in folder.glob('test_*.py')}
-              root = ET.parse(Path(os.environ['RUNNER_TEMP']) / f'kit-{suite}.xml').getroot()
-              cases = list(root.iter('testcase'))
-              covered = {Path(case.get('file', '')).name for case in cases}
-              assert expected and cases, f'{suite}: missing suite or no cases'
-              assert expected <= covered, f'{suite}: modules not run: {sorted(expected - covered)}'
-              assert not any(case.find('skipped') is not None for case in cases), f'{suite}: required cases skipped'
-              assert not any(case.find(tag) is not None for case in cases for tag in ('failure', 'error')), f'{suite}: failed cases'
-              print(f'{suite}: {len(cases)} cases across {len(expected)} required modules; no skips')
+          folder = Path(os.environ['KIT_ROOT']) / 'sdk/examples/tests'
+          expected = {path.name for path in folder.glob('test_*.py')}
+          root = ET.parse(Path(os.environ['RUNNER_TEMP']) / 'kit-examples.xml').getroot()
+          cases = list(root.iter('testcase'))
+          covered = {Path(case.get('file', '')).name for case in cases}
+          assert expected and cases, 'missing example suite or no cases'
+          assert expected <= covered, f'modules not run: {sorted(expected - covered)}'
+          assert not any(case.find('skipped') is not None for case in cases), 'required cases skipped'
+          assert not any(case.find(tag) is not None for case in cases for tag in ('failure', 'error')), 'failed cases'
+          print(f'{len(cases)} cases across {len(expected)} required modules, no skips')
           PY
       - name: Keep required-suite results, including failed attempts
         if: always()
@@ -158,7 +175,6 @@ jobs:
           name: kit-required-cases-${{ matrix.os }}-${{ matrix.python }}
           path: |
             ${{ runner.temp }}/kit-examples.xml
-            ${{ runner.temp }}/kit-showcase.xml
           retention-days: 14
       - name: Beginner tutorials, using the installed wheel
         run: |
@@ -210,6 +226,7 @@ jobs:
           PY
 
   kit-js:
+    if: ${{ !inputs.windows_only }}
     name: lampOS kit for JavaScript — ${{ matrix.os }}, Node ${{ matrix.node }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20

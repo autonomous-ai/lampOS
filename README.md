@@ -26,7 +26,9 @@ Welcome to the age of agentic robotics.
 
 ## Set up your robot
 
-Install the CLI:
+On Windows, open PowerShell in the cloned repository and run `python -m pip install ./sdk/python` with Python 3.10 or newer.
+
+On macOS or Linux, install the CLI:
 
 ```sh
 curl -LsSf https://autonomous.ai/pai | sh
@@ -39,7 +41,7 @@ pai sim --background
 pai mirror               # watch it in your browser
 ```
 
-Have a robot on your network? Connect it:
+Use a trusted network. The bridge starts automatically after setup, so anyone on that network can control the robot.
 
 ```sh
 pai robots                     # find it
@@ -61,7 +63,7 @@ pai slow "Plan my evening"     # its agent takes the task
 In Python, install the SDK:
 
 ```sh
-pip install physical-ai-sdk
+pip install physical-ai-sdk==0.1.113rc4
 ```
 
 ```python
@@ -72,11 +74,13 @@ robot.say("Hello, world")
 robot.gesture("nod")
 ```
 
-In JavaScript, install the SDK:
+In JavaScript (Node.js 22+), install the SDK:
 
 ```sh
-npm install @autonomous-ai/physical-ai@0.1.113-rc.3
+npm install @autonomous-ai/physical-ai@0.1.113-rc.4
 ```
+
+Using the simulator? Copy the `ROBOT` assignment printed by `pai hello` into your terminal before running this example as `node first.mjs`.
 
 ```js
 import * as pai from "@autonomous-ai/physical-ai";
@@ -142,6 +146,7 @@ Control your robot from the terminal. No code.
 6. [Think fast](sdk/guide/tutorials/cli/06-think-fast.md): a quick line from your robot's chat model.
 7. [Think slow](sdk/guide/tutorials/cli/07-think-slow.md): a task for your robot's agent, and the available models.
 8. [Mirror](sdk/guide/tutorials/cli/08-mirror.md): watch the simulated lamp in your browser.
+9. [What your robot senses](sdk/guide/tutorials/cli/09-senses.md): pat the head for a nod.
 
 ### Part 2: Physical Skills
 
@@ -167,22 +172,23 @@ The same steps in Python. [JavaScript](sdk/js/README.md) · [other languages](sd
 7. [Camera and microphone](sdk/guide/tutorials/07-camera-and-mic.md): frames and sound, without recording.
 8. [Think fast](sdk/guide/tutorials/08-think-fast.md): a line from your robot's chat model.
 9. [Think slow](sdk/guide/tutorials/09-think-slow.md): a task for your robot's agent, followed to its answer.
+10. [What your robot senses](sdk/guide/tutorials/10-senses.md): speak when the air turns stuffy.
 
 ### Part 4: Build full programs
 
 Complete programs in [examples/](sdk/examples/), simple to advanced.
 
-1. [Hello nod](sdk/examples/showcase/hello-nod/README.md): back at your desk, a small nod and a warm glow.
+1. [Hello nod](sdk/examples/hello-nod/README.md): back at your desk, a small nod and a warm glow.
 2. [A curious look](sdk/examples/new_gesture.py): a gesture of your own.
-3. [Clap twice for light](sdk/examples/showcase/clap-light/README.md): two claps switch the light, in your colour.
-4. [See you](sdk/examples/showcase/see-you/README.md) (think fast): you leave after a long sitting; it turns your way with one warm line.
+3. [Clap twice for light](sdk/examples/clap-light/README.md): two claps switch the light, in your colour.
+4. [See you](sdk/examples/see-you/README.md) (think fast): you leave after a long sitting; it turns your way with one warm line.
 5. [Light that listens](sdk/examples/sound_light.py): the room's loudness gently brightens the light.
 6. [Stretch reminder](sdk/examples/sitting_nudge.py): one nudge after a long sitting.
 7. [Look this way](sdk/examples/turn_to_face.py): it turns toward your face.
 8. [Replay a minute](sdk/examples/record_replay.py): record a minute of topics, play it back.
-9. [A little dance](sdk/examples/showcase/little-dance/README.md): music plays, it sways in time, then listens.
-10. [Plan my evening](sdk/examples/showcase/plan-evening/README.md) (think slow): its agent plans your evening; you watch it think, then hear it.
-11. [Focus buddy](sdk/examples/showcase/focus-buddy/README.md) (runs on the lamp all day): a quiet pomodoro of stretch, break and pride.
+9. [A little dance](sdk/examples/little-dance/README.md): music plays, it sways in time, then listens.
+10. [Plan my evening](sdk/examples/plan-evening/README.md) (think slow): its agent plans your evening; you watch it think, then hear it.
+11. [Focus buddy](sdk/examples/focus-buddy/README.md) (runs on the lamp all day): a quiet pomodoro of stretch, break and pride.
 
 **Looking for an idea?** [20 things to build](sdk/guide/ideas.md), from a no-code Magic 8-ball to two lamps that call each other.
 

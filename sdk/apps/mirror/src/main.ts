@@ -1,4 +1,4 @@
-// Mirror: the lamp's own page, served by lamp-bridge at http://<lamp>:8765/ (~/lamp-tools/lamp-sdk/DESIGN.md). Open it
+// Mirror: the lamp's own page, served by pai-bridge at http://<lamp>:8765/ (~/lamp-tools/lamp-sdk/DESIGN.md). Open it
 // in any browser on the lamp's network, with nothing to install, and the lamp is there live:
 //   the lamp       lamp-school's 3D lamp, posed from body/joint_states, its ring from light/state (lamp.ts)
 //   the camera     the bridge's camera/jpeg channel (foxglove.CompressedImage, a base64 JPEG)
@@ -10,6 +10,7 @@
 // It talks to the bridge at the page's own address, or at ?lamp=host:port (link.ts), and reconnects by itself.
 
 import './style.css';
+import { simulatedRoom } from './senses.ts';
 import { Link, type Channel, type LinkState } from './link.ts';
 import { LiveLamp } from './lamp.ts';
 import { Listening, Player } from './listen.ts';
@@ -40,6 +41,7 @@ const url = /^wss?:\/\//i.test(address) ? address : `${window.location.protocol 
 // ?lamp= naming one is not tried, and says why, with a link to that lamp's own Mirror (address.ts).
 const foreign = foreignTo(window.location, asked.get('lamp'));
 const link = new Link(url, { refused: foreign ?? undefined });
+const showRoom = simulatedRoom(link, $('#sim-room'));
 
 const addressBox = $<HTMLInputElement>('#address');
 addressBox.value = address;
@@ -81,8 +83,34 @@ const showState = (state: LinkState) => {
   server.textContent = state.phase === 'refused' ? (state.why ?? '') : (link.info?.name ?? '');
   server.dataset.level = state.phase === 'refused' ? '2' : '';
 };
+const simSpeech = $('#sim-speech');
+const simWords = $('#sim-speech p');
+const readAloud = $<HTMLButtonElement>('#read-aloud');
+const synth = window.speechSynthesis;
+readAloud.hidden = !synth || !window.SpeechSynthesisUtterance;
+let lastLine = '';
+const speak = () => {
+  if (!lastLine || readAloud.getAttribute('aria-pressed') !== 'true') return;
+  synth.cancel();
+  synth.speak(new SpeechSynthesisUtterance(lastLine));
+};
+readAloud.onclick = () => {
+  const on = readAloud.getAttribute('aria-pressed') !== 'true';
+  readAloud.setAttribute('aria-pressed', String(on));
+  readAloud.textContent = on ? 'Read aloud on' : 'Read aloud';
+  if (on) speak();
+  else synth.cancel();
+};
+
 link.onState = (state) => {
+  simSpeech.hidden = state.phase !== 'open' || link.info?.name !== 'simulated lamp-bridge';
+  if (simSpeech.hidden && lastLine) {
+    lastLine = '';
+    simWords.textContent = 'Waiting for the simulator to speak…';
+    if (readAloud.getAttribute('aria-pressed') === 'true') synth.cancel();
+  }
   showState(state);
+  showRoom(state.phase === 'open' && link.info?.name === 'simulated lamp-bridge');
   if (state.phase === 'open') return;
   // (what the voice was doing is not known while the lamp is not heard, and its queued sound is let go)
   voiceState.textContent = 'voice';
@@ -251,7 +279,7 @@ const showCamera = () => {
   cameraSimulated.hidden = !(stopCamera && simulated);
   cameraSimulated.textContent = window.parent !== window
     ? "Simulated camera. Use your webcam: press Camera in the lamp's page"
-    : "Simulated camera (test card). For your webcam, start the lamp with its page (lamp-sim --page) and press Camera there";
+    : "Simulated camera (test card). For your webcam, start the lamp with its page (pai-sim --page) and press Camera there";
   cameraNote.textContent = !stopCamera ? 'camera/jpeg · closed: not read'
     : !link.channelOf('camera/jpeg') ? `camera/jpeg · not advertised${when}${last}` : `camera/jpeg · ${rateOf('camera/jpeg')}${size}${when}${last}`;
 };
@@ -265,7 +293,7 @@ const listen = $<HTMLButtonElement>('#listen');
 const audioTopic = $<HTMLSelectElement>('#audio-topic');
 const audioNote = $('#audio-note');
 const meter = $('#meter').querySelector('i')!;
-const isSound = (channel: Channel) => channel.schemaName === 'lamp_msgs/Audio' || /(^|\/)(audio|sleep_audio|play)$/.test(channel.topic);
+const isSound = (channel: Channel) => /^(pai|lamp)_msgs\/Audio$/.test(channel.schemaName) || /(^|\/)(audio|sleep_audio|play)$/.test(channel.topic);
 const showListening = () => {
   listen.textContent = listening.phase === 'off' ? 'Listen' : 'Stop';
   listen.setAttribute('aria-pressed', String(listening.phase !== 'off'));
@@ -319,6 +347,14 @@ const caption = (kind: 'heard' | 'said', message: unknown) => {
   if (typeof speech?.text !== 'string') return;
   const request = typeof speech.request === 'number' ? speech.request : undefined;
   const finished = speech.finished !== false;
+  if (kind === 'said' && !simSpeech.hidden) {
+    simWords.textContent = speech.text;
+    simSpeech.scrollTop = 0;
+    if (finished) {
+      lastLine = speech.text;
+      speak();
+    }
+  }
   // (words still coming replace the line they continue: the same request, or the last unfinished line of that kind)
   let line = [...lines].reverse().find((one) => one.kind === kind && !one.finished && one.request === request);
   const stick = captions.scrollHeight - captions.scrollTop - captions.clientHeight < 24;

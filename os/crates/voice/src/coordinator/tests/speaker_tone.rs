@@ -95,15 +95,10 @@ fn a_request_is_answered_at_once_from_the_last_speaking_turn() {
 }
 
 #[test]
-fn without_the_switch_on_there_is_no_check_and_no_bus_is_opened() {
-    for switch in [None, Some("off"), Some("")] {
-        assert!(
-            SpeakerEcho::from_switch(switch, || panic!("the bus was opened for {switch:?}"))
-                .is_none()
-        );
-    }
-    let (bus, root) = bus("switch");
-    let mut check = SpeakerEcho::from_switch(Some("on"), || Ok(bus.clone())).unwrap();
+fn the_speaker_check_opens_on_the_bus_and_skips_an_unavailable_bus() {
+    assert!(SpeakerEcho::open(|| Err(std::io::Error::other("no bus"))).is_none());
+    let (bus, root) = bus("available");
+    let mut check = SpeakerEcho::open(|| Ok(bus.clone())).unwrap();
     speak(&mut check);
     ask(&bus, "on", "on_demand");
     check.answer_requests(monotonic_us());

@@ -28,7 +28,7 @@ function listening(bridge: ChildProcess): Promise<void> {
   return new Promise((ready, failed) => {
     const timer = setTimeout(() => failed(new Error('the fake bridge never said it listens')), 30_000);
     bridge.stdout!.on('data', (data) => {
-      if (String(data).includes('fake lamp-bridge: http')) {
+      if (String(data).includes('fake pai-bridge: http')) {
         clearTimeout(timer);
         ready();
       }

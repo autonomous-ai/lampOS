@@ -15,7 +15,7 @@
 //! pai-control clients [--admin-socket PATH]
 //! ```
 //!
-//! The network listener requires the shared Connect SDK opt-in.
+//! The network listener defaults on after setup and follows the shared Connect SDK setting.
 //! The service keeps its certificate and paired computers in
 //! `--state-dir` (`/var/lib/pai-control`), listens on `--listen`
 //! (`0.0.0.0:7731`) and answers the owner's side on `--admin-socket`

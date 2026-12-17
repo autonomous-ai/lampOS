@@ -92,14 +92,14 @@ def test_doctor_on_a_mac_says_to_allow_local_network(capsys, at, monkeypatch):
     assert "fix: allow your terminal (or IDE) in System Settings > Privacy & Security > Local Network" in out
 
 
-def test_doctor_says_a_closed_port_is_the_bridge_off(capsys):
+def test_doctor_checks_address_and_network_for_a_closed_port(capsys):
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         closed = probe.getsockname()[1]
     code, out, _ = run_cli(capsys, "doctor", "--robot", f"127.0.0.1:{closed}")
     assert code == 3
     assert f"FAIL  127.0.0.1:{closed} refuses connections: nothing listens there" in out
-    assert "fix: check the address and turn on Connect SDK in the robot's app; for pai sim or pai forward, keep it running and copy its export ROBOT line" in out
+    assert "fix: check the address and make sure both devices are on the same network. For pai sim or pai forward, keep it running and copy its export ROBOT line" in out
 
 
 def test_doctor_says_a_server_that_isnt_the_bridge(capsys):
@@ -534,12 +534,13 @@ def test_cant_connect_is_exit_3_and_no_lamp_is_usage(capsys, monkeypatch):
     # Mirror's page all the same, with why Python couldn't reach it (the Mac 3 tester, 3 Dec).
     assert run_cli(capsys, "mirror", "--no-open", "--robot", f"127.0.0.1:{closed}") == (0, f"http://127.0.0.1:{closed}/\n", (
         f"pai: Python here couldn't reach 127.0.0.1:{closed}: it refuses connections: nothing listens there; your "
-        "browser may still open the page\n      fix: check the address and turn on Connect SDK in the robot's app; "
-        "for pai sim or pai forward, keep it running and copy its export ROBOT line\n"
+        "browser may still open the page\n      fix: check the address and make sure both devices are on the same network. "
+        "For pai sim or pai forward, keep it running and copy its export ROBOT line\n"
     ))
     monkeypatch.delenv("ROBOT", raising=False)
     code, _, err = run_cli(capsys, "ls")
-    assert code == 2 and err == "pai: which robot? Use --robot NAME, set ROBOT or run pai use NAME\n"
+    assert code == 2 and err == ("pai: which robot? Use --robot NAME, set ROBOT or run pai use NAME; "
+                                     "with none, start the simulated one: pai sim --background\n")
     # RD-7: a --robot that is no address is usage (2), not "can't connect" (3).
     for wrong in ("host:port:x", "lamp-1a2b:http", "[::1]:x", "lamp 1a2b"):
         code, out, err = run_cli(capsys, "ls", "--robot", wrong)

@@ -8,6 +8,13 @@ This one watches `room/presence`: back at your desk after five minutes away, you
 Use a robot or the [full virtual lamp](../../../../os/crates/sim/README.md#without-a-build-or-docker) for this lesson. `pai sim` can check and store folders but omits the permission summary and cannot run the skills.
 
 **A real robot:** start at your desk. On the simulated lamp’s page, open **Make something happen** to find the presence controls.
+Started with `--no-page` there are no buttons; in another terminal run this, wait 5 minutes, then run it again with `1`:
+
+```bash
+"${XDG_CACHE_HOME:-$HOME/.cache}"/lampos-sim/bin/lamp-sim-*/pai-sim people 0 ~/.lampsim/native
+```
+
+In the older 0.1.106 bundle the program is named `lamp-sim`.
 
 Make a folder named `back-at-desk` with these two files.
 

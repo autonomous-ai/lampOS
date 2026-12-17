@@ -576,3 +576,23 @@ def test_an_apps_folder_is_said_to_be_an_app(tmp_path):
     (tmp_path / "program" / "app.json").write_text("{}")
     with pytest.raises(ValueError, match="'main.py' isn't among the program's files"):
         pai.client.app_files(tmp_path / "program")
+
+
+def test_deploying_an_apps_folder_says_the_simulator_runs_no_apps_and_sends_nothing(capsys, apps, bridge, tmp_path):
+    app = program(tmp_path / "my-app", **{"app.json": "{}", "src__my_app.py": "print('hi')\n"})
+    code, out, err = run_cli(capsys, "--robot", f"127.0.0.1:{bridge.port}", "deploy", str(app))
+    assert code != 0 and out == ""
+    assert err.count("\n") == 1, err
+    assert "runs no apps" in err and "lamp app push" in err and "FakeLamp" in err
+    assert "my-app" not in apps.files
+
+
+def test_a_program_is_named_with_an_underscore_or_a_dash_alike(apps, bridge, conn, tmp_path):
+    # pai deploy build_light.py makes build-light; pai logs build_light finds it all the same.
+    (tmp_path / "build_light.py").write_text("pass\n")
+    assert conn.deploy(tmp_path / "build_light.py")["name"] == "build-light"
+    for typed in ("build_light", "build-light", "Build_Light"):
+        with conn.logs(typed) as lines:
+            assert next(lines)["line"] == "started, pid 4242", typed
+    conn.stop_app("build_light")
+    conn.remove_app("build_light")

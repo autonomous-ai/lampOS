@@ -291,7 +291,7 @@ impl Worker {
     /// bus the environment names; none when the bus is off or can't be used
     /// (said once).
     pub fn start(socket: PathBuf) -> Option<Self> {
-        if std::env::var(crate::bus_out::ENVIRONMENT).ok().as_deref() != Some("on") {
+        if pai_env::var(crate::bus_out::ENVIRONMENT).ok().as_deref() != Some("on") {
             return None;
         }
         let out = pai_bus::Bus::from_environment()

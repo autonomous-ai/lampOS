@@ -12,6 +12,9 @@ PYTHON_SOURCE = Path(os.environ.get("PAI_PYTHON_SOURCE", EXAMPLES.parent / "pyth
 sys.path.insert(0, str(PYTHON_SOURCE / "tests"))
 from fake_bridge import FakeBridge
 
+sys.path.insert(0, str(Path(__file__).parent))
+from program_lamp import fake, pytest_configure, run  # noqa: E402,F401
+
 
 @pytest.fixture
 def load():

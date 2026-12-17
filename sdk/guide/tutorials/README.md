@@ -1,7 +1,13 @@
 # Tutorials
 
-The three tracks in `sdk/guide/tutorials/` work with a robot or the simulator.
-[Set up](../../README.md#1-set-up) first.
+Start with [the simulator](../README.md#use-the-simulator) or
+[connect a real robot](../README.md#connect-a-real-robot).
+Run your first program with the [CLI](../README.md#cli),
+[Python](../README.md#python) or [JavaScript](../README.md#javascript).
+
+The lessons use a desk lamp. Skip any that need parts your robot lacks.
+For Physical Skills, use a real lamp or the
+[full virtual lamp](../../../os/crates/sim/README.md#without-a-build-or-docker).
 
 ## Part 1: CLI
 
@@ -13,6 +19,7 @@ The three tracks in `sdk/guide/tutorials/` work with a robot or the simulator.
 6. [Think fast](cli/06-think-fast.md): a quick line from the robot's chat model.
 7. [Think slow](cli/07-think-slow.md): a task for the robot's agent.
 8. [Mirror](cli/08-mirror.md): watch the robot live in your browser.
+9. [What your robot senses](cli/09-senses.md): pat the head for a nod.
 
 ## Part 2: Physical Skills
 
@@ -36,5 +43,6 @@ Start with the [JavaScript and TypeScript examples](../../js/README.md) or follo
 7. [Camera and microphone](07-camera-and-mic.md): frames and sound, without recording.
 8. [Think fast](08-think-fast.md): a line from the robot's chat model.
 9. [Think slow](09-think-slow.md): a task for the robot's agent, followed to its answer.
+10. [What your robot senses](10-senses.md): speak when the air turns stuffy.
 
-Then [Part 4: Build full programs](../../README.md#part-4-build-full-programs).
+Then try [Part 4: Build full programs](../../README.md#part-4-build-full-programs) or [browse the examples by level](../../examples/README.md).

@@ -341,7 +341,7 @@ fi
 # other caller only gives that caller namespaces of its own, never a way into the lamp's.
 P=$(/usr/bin/systemctl show -p MainPID --value pai-openclaw-gateway.service 2>/dev/null) || P=
 case $P in '' | 0 | *[!0-9]*) P= ;; esac
-if [ -n "$P" ] && { [ "$(stat -c %u "/proc/$P" 2>/dev/null)" != "$PAI_NS_UID" ] || [ "$(readlink "/proc/$P/ns/user")" = "$(readlink /proc/self/ns/user)" ] || ! grep -q '/lamp-openclaw-gateway\.service$' "/proc/$P/cgroup" 2>/dev/null; }; then P=; fi
+if [ -n "$P" ] && { [ "$(stat -c %u "/proc/$P" 2>/dev/null)" != "$PAI_NS_UID" ] || [ "$(readlink "/proc/$P/ns/user")" = "$(readlink /proc/self/ns/user)" ] || ! grep -q '/pai-openclaw-gateway\.service$' "/proc/$P/cgroup" 2>/dev/null; }; then P=; fi
 [ -n "$P" ] || {
   echo "openclaw: its gateway (pai-openclaw-gateway.service) is not running in its own namespaces; nothing runs without it" >&2
   exit 1

@@ -4488,9 +4488,10 @@ The [developer kit product lifecycle](developer-kit-product.md) describes the sh
 The current updater level is 17. A build carrying `pai-bridge.service` requires
 `manifest::DEVELOPER_KIT_UPDATER` (14), so a level-13 updater climbs before
 installing the kit unit and reconciling developer mode. The skill parts check requires
-level 16 (`manifest::SKILL_PARTS_UPDATER`). The renamed product requires level 17. Connect SDK enables the kit on
-customer and developer lamps alike, including choices enabled before this
-update. Failed kit recovery retains its debt and attempts closure, but does not
+level 16 (`manifest::SKILL_PARTS_UPDATER`). The renamed product requires level 17. Connect SDK defaults to
+On after setup. The updater preserves explicit choices. Earlier versions
+represented Off by deleting the file, so those lamps also default to On
+when upgraded. Failed kit recovery retains its debt and attempts closure, but does not
 block fetching and applying a fixing build; closure errors are logged. Its
 lifecycle and reset behavior are in
 [developer-kit-product.md](developer-kit-product.md).
@@ -4520,6 +4521,17 @@ before starting the product. A condition does not stop a running service.
 ## Private verification for the product rename
 
 The migration inventory includes the robot file pair, the sysstat opt-in and the factory Store public key. A missing half of the pair blocks migration. Without an explicit robot, a first install reads the legacy pair before defaulting to Lamp, regenerates part markers and carries the opt-in before sysstat cleanup. Later installs leave the backup alone. For a single legacy `LAMP_SKILLS_STORE=off`, migration copies the file unchanged and journals off defaults for both Cloud and the skills helper. Commit requires both drop-ins. The guest reboot check requires the canonical Cloud override only for legacy off and checks both files byte for byte. A later explicit new setting in the file takes precedence. Conflicting or unrecognized settings stop migration. An explicit `PAI_SKILLS_STORE=off` survives the copy. Direct first installation stops before product writes for either off spelling or conflicting assignments. It checks the factory Store public key under the install lock, carries it without replacing a different key and ignores the old backup on subsequent installs.
+
+After startup a restore can lose later writes or revive deleted records.
+The offline restore refuses to replace changed stores. It reports which
+fixed roots were created, changed, missing or could not be verified.
+Dynamic app stores share one label. No app identifiers, record names or
+contents are logged. Even after an interrupted withdrawal, a new store
+blocks retry. Keep both copies and the writer fence in place. A fresh
+comparison and verified reconciliation are required before recovery.
+Matching person counts alone never authorize rollback.
+
+Historical helper-only drill, excluded from S6.
 
 On a fresh disposable committed clone before writers start, run
 `guest-forward restore-cut`. Require exit 86 after both boot rule renames,
@@ -4628,6 +4640,40 @@ both mirror hashes and one revision. Both feeds use the same assignment.
 A missing or expired grant, a pause, a changed identity or an older revision
 leaves the product waiting. Admission is checked again before switching.
 
+### A single Gate authorization for a pinned build
+
+Run `lampos-gate-grant.yml` manually on `main` only after bench clearance.
+Give the successful ARM64 push run ID, sequence **above 21525**, SHA-256 of
+the signed `lampos-manifest.json` bytes, an absolute Unix expiry in seconds
+within six hours of dispatch, and 1–32 distinct comma-separated lowercase
+hashes. Each hash is SHA-256 of ASCII `lampos-rollout/1`, one zero byte and
+the exact lamp hostname. Never enter hostnames. Before dispatch, the release
+operator checks the hashes against the bench list and verifies the build
+and expiry. Dispatch authorizes publication. After the offline tests and
+preview pass, signing proceeds without a second approval.
+
+The job uses the same protected `lampos-update-publish` environment as
+promotion and its existing key with `LAMPOS_UPDATE_PUBLISH=on`. It rechecks the
+signed build and uploads revision 1 beside the pinned manifest. Both hash
+slots bind the same envelope bytes. Only the listed lamps get 10,000 bps.
+The manifest stays at 1,000 bps. No Stable or CDN write occurs.
+
+Reruns and existing grants are refused. If upload verification fails, inspect
+the pinned asset before any further action. Expiry closes admission. This
+workflow cannot renew a grant, start migration or promote a release.
+
+### Disposable guest only
+
+After signing the fresh bench manifest, run
+`.github/scripts/lampos-gate-grant-bench.py` on the isolated signer.
+Pass `--build /opt/pai-bench/build --lamp lamp-f3a7`, the bench
+`--key-file` and `--public-file`, the reviewed `--commit` and `--sequence`
+above 21525, and `--digest` with the signed envelope SHA-256. Keep the
+private key outside the export. Only the public key and signed build go
+to the guest. Both commands use `file:///opt/pai-bench/build/`. The grant
+is valid for six hours for that synthetic hostname alone. This command
+does not contact GitHub or run the migration.
+
 ### Two product layouts
 
 Install reads both `PAI_ZONE` and `LAMP_ZONE` from `/etc/pai/zone.env`, preferring `PAI_ZONE`. A matching file stays byte-for-byte unchanged. New or refreshed files use `PAI_ZONE` and `PAI_UTC_OFFSET_MINUTES`.
@@ -4677,6 +4723,64 @@ renamed `/opt/pai/<part>/…/pai-*` paths. An updater program stays under
 `/opt/lampOS/update`. A trigger and its owner must use the same layout.
 Startup dependencies recognize the old and new spelling of one owner, and
 reject a graph containing both owners or a cycle across their names.
+
+### S1–S7 through the installed updater
+
+Run only inside a fresh isolated ARM64 systemd VM with synthetic stores. Keep
+the private key on the offline signer. Before the normal updater climb, set
+the guest hostname and /etc/hostname to `lamp-f3a7`, install the disposable
+public key at `/etc/lampOS/update/key.pub` and complete setup. Confirm the
+new updater and recovery timer. Mount the bench build with its signed
+`lampos-manifest.json` and single-guest Gate `lampos-rollout.json` under
+`/opt/pai-bench/build/`. Never use a customer image, release key or 21525.
+
+Put both Python files from `os/tools` on the read-only seed. In check.sh as
+root outside the updater service, use the independently reviewed envelope
+SHA-256 as PIN. Run one leg per fresh guest. Stop on any failure.
+
+```sh
+set -eu
+printf '%s\n' 'synthetic stores only' > /run/pai-guest-rollback
+python3 /media/seed/guest_migration.py "$LEG" --channel-url file:///opt/pai-bench/build/ --release-sha256 "$PIN"
+```
+
+The runner calls `migration-check` then `migrate` on the installed updater
+with identical arguments. It checks the production receipt and prints only
+build metadata. Keep the output with the leg results. A commit alone does
+not pass a leg. Preserve independent before and after checks.
+
+For each fault case, the host must verify the cut, clone identity and full
+restored inventory before rebooting the same guest for retry. Include
+`guest_retry.py` beside `guest_migration.py` on the seed. Recreate the
+synthetic marker and mount the same signed build. Run
+`python3 /media/seed/guest_retry.py "$BASELINE" "$PIN" "$CASE_ID"`.
+Use 21233 or 21434 and a lowercase case ID with letters, digits or hyphens.
+Keep stdout separate from diagnostics on stderr. Accept one matching JSON
+receipt with `ok` true only after a zero exit. A missing reversal or a changed
+state blocks retry. If a data journal exists, require the final
+`Reversed` write with the private copy receipts cleared. The first
+`Reversed` write precedes cleanup. Keep the host evidence alongside the receipt.
+
+- S1 compares matched reboot health, agents and mount permissions.
+- S2 seeds people first and compares per-person digests, counts and face links in both trees.
+- S3 uses a kept clone. On the offline signer run
+  `python3 os/tools/guest_s3.py build S1_DIR "$PIN" GUEST_KEY lamp-f3a7 NEW_DIR LAMP_UPDATE`.
+  Mount NEW_DIR at `/opt/pai-bench/s3`. Run
+  `python3 /media/seed/guest_s3.py guest "$PIN" "$SECOND_PIN"` on the clone
+  for the ordinary second update. Use the new envelope digest as SECOND_PIN.
+- S4 uses independent clones for reset and selective forget. Check both copies and retry.
+- S5 seeds links and apps before switching and compares launches and retained files.
+- S6 runs `python3 /media/seed/guest_migration.py S6-back --release-sha256 "$PIN"`
+  offline on the switched guest. Check restored data after reboot. Use separate
+  clones for interruption and later writes. A refusal leaves recovery open.
+- S7 records the stock climb and restart. Run **every** leg from both 21233
+  with both agents installed and 21434. Keep the four older baseline checks
+  separate. Missing, expired, mismatched and unlisted grants must fail in
+  the updater itself. Capture its exit and diagnostic. A runner error proves
+  nothing. Repeat after success and compare the unchanged installed state.
+
+The examples below are historical diagnostics only. Never substitute them
+for a failed production entry or count them as S1–S7 evidence.
 
 ### Forced rollback in the disposable ARM64 guest
 

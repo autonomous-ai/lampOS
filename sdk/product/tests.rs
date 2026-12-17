@@ -9,6 +9,10 @@ fn lamp() -> (tempfile::TempDir, Paths) {
     fs::write(paths.units.join(BRIDGE), "unit").unwrap();
     (root, paths)
 }
+fn assert_off(p: &Paths) {
+    assert_eq!(fs::read_to_string(&p.flag).unwrap(), OFF);
+    assert!(!p.enabled().unwrap());
+}
 fn assert_unwired(p: &Paths) {
     for unit in READERS {
         let path = p.units.join(format!("{unit}.d/developer-kit.conf"));
@@ -21,11 +25,34 @@ fn assert_unwired(p: &Paths) {
     }
 }
 #[test]
+fn developer_untouched_product_defaults_on_and_off_survives_a_new_reader() {
+    let (root, p) = lamp();
+    assert!(p.installed());
+    assert!(!p.flag.parent().unwrap().exists());
+    assert!(p.enabled().unwrap());
+    let mut units = Units::running();
+    p.change(true, &mut |args| units.run(args)).unwrap();
+    assert_eq!(units.calls, ["active pai-bridge.service"]);
+    assert!(!p.flag.exists());
+
+    p.change(false, &mut |args| units.run(args)).unwrap();
+    assert!(!units.active[BRIDGE]);
+    units.kept("owner disabled the kit");
+    let reopened = Paths::under(root.path());
+    assert_off(&reopened);
+    reopened.change(true, &mut |args| units.run(args)).unwrap();
+    assert!(units.active[BRIDGE]);
+    assert!(p.enabled().unwrap());
+    assert_eq!(fs::read_to_string(&p.flag).unwrap(), ON);
+}
+
+#[test]
 fn developer_on_off_and_repeated_on_have_one_atomic_choice_and_one_tasks_restart() {
     let (_root, p) = lamp();
+    p.write(&p.flag, OFF.as_bytes()).unwrap();
     assert!(!p.needs_reconcile());
     p.reconcile().unwrap();
-    assert!(!p.enabled().unwrap());
+    assert_off(&p);
     assert_unwired(&p);
     assert!(!p.needs_reconcile());
     let mut calls = vec![];
@@ -56,7 +83,7 @@ fn developer_on_off_and_repeated_on_have_one_atomic_choice_and_one_tasks_restart
     fs::write(&agent, "local agent").unwrap();
     p.change(false, &mut |args| {
         if args == ["daemon-reload"] {
-            assert!(!p.flag.exists());
+            assert_off(&p);
             assert_unwired(&p);
         }
         calls.push(args.join(" "));
@@ -86,20 +113,22 @@ fn developer_on_off_and_repeated_on_have_one_atomic_choice_and_one_tasks_restart
 }
 #[test]
 fn developer_upgrade_uses_existing_connect_sdk_choice_and_removes_old_links() {
-    for connect_on in [false, true] {
+    for choice in [None, Some(ON), Some(OFF)] {
         let (_root, p) = lamp();
-        let control = p.units.join("pai-control.service.d/developer.conf");
-        if connect_on {
-            fs::create_dir_all(control.parent().unwrap()).unwrap();
-            fs::write(&control, "[Service]\nEnvironment=PAI_CONTROL=on\n").unwrap();
+        assert_eq!(p.flag, p.units.join("pai-control.service.d/developer.conf"));
+        if let Some(contents) = choice {
+            p.write(&p.flag, contents.as_bytes()).unwrap();
         }
         seed_old_links(&p);
         assert!(p.needs_reconcile());
         p.reconcile().unwrap();
         assert_unwired(&p);
-        assert_eq!(p.flag.exists(), connect_on);
-        assert_eq!(p.enabled().unwrap(), connect_on);
-        assert_eq!(control.exists(), connect_on);
+        assert_eq!(p.enabled().unwrap(), choice != Some(OFF));
+        if let Some(contents) = choice {
+            assert_eq!(fs::read_to_string(&p.flag).unwrap(), contents);
+        } else {
+            assert!(!p.flag.exists());
+        }
         assert!(!p.needs_reconcile());
         p.reconcile().unwrap();
         assert_unwired(&p);
@@ -115,6 +144,7 @@ fn developer_failed_enable_closes_every_reader_and_retry_clears_debt() {
         "restart pai-bridge.service",
     ] {
         let (_root, p) = lamp();
+        p.write(&p.flag, OFF.as_bytes()).unwrap();
         let mut calls = vec![];
         let result = p.change(true, &mut |args| {
             let call = args.join(" ");
@@ -126,7 +156,7 @@ fn developer_failed_enable_closes_every_reader_and_retry_clears_debt() {
             }
         });
         assert!(result.is_err(), "{fault}");
-        assert!(!p.flag.exists(), "{fault}");
+        assert_off(&p);
         assert_unwired(&p);
         assert!(p.pending.exists(), "{fault}");
         assert!(calls.contains(&"stop pai-bridge.service".into()));
@@ -153,7 +183,7 @@ fn developer_foreign_dropin_is_not_replaced_and_never_reports_on() {
         .is_err()
     );
     assert_eq!(fs::read_to_string(&path).unwrap(), foreign);
-    assert!(!p.flag.exists());
+    assert_off(&p);
     assert!(calls.contains(&"stop pai-tasks.service".into()));
     assert!(!calls.contains(&"restart pai-tasks.service".into()));
     assert!(p.change(false, &mut |_| Ok(true)).is_err());
@@ -162,7 +192,7 @@ fn developer_foreign_dropin_is_not_replaced_and_never_reports_on() {
     p.change(false, &mut |_| Ok(true)).unwrap();
 }
 #[test]
-fn developer_unlink_failure_never_restarts_a_reader_with_the_door_open() {
+fn developer_write_failure_never_restarts_a_reader_with_the_door_open() {
     let (_root, p) = lamp();
     fs::create_dir_all(&p.flag).unwrap();
     let mut calls = vec![];
@@ -185,7 +215,14 @@ fn developer_product_unit_uses_validated_connect_sdk_setting_and_no_provider_key
         env!("CARGO_MANIFEST_DIR"),
         "/../../deploy/product/pai-bridge.service"
     ));
-    assert!(bridge.contains(&format!("ConditionPathExists={FLAG}")));
+    assert_eq!(
+        bridge
+            .lines()
+            .filter_map(|line| line.strip_prefix("ConditionPathExists="))
+            .collect::<Vec<_>>(),
+        ["/var/lib/pai-setup/done"]
+    );
+    assert!(bridge.lines().any(|line| line == "WantedBy=pai.target"));
     assert!(bridge.lines().any(|line| line == "User=pai"));
     // The skills manage helper admits Bridge only in this product slice.
     assert_eq!(
@@ -550,7 +587,8 @@ fn the_bridge_and_what_it_runs_are_held_to_limits() {
 #[test]
 fn developer_already_off_failed_stray_bridge_stop_keeps_retry_debt() {
     let (_root, p) = lamp();
-    assert!(!p.flag.exists() && !p.pending.exists());
+    p.write(&p.flag, OFF.as_bytes()).unwrap();
+    assert!(!p.pending.exists());
     let mut calls = vec![];
     let result = p.change(false, &mut |args| {
         calls.push(args.join(" "));
@@ -558,11 +596,11 @@ fn developer_already_off_failed_stray_bridge_stop_keeps_retry_debt() {
     });
     assert!(result.is_err());
     assert_eq!(calls, ["stop pai-bridge.service"]);
-    assert!(!p.flag.exists());
+    assert_off(&p);
     assert!(p.pending.exists());
     p.change(false, &mut |_| Ok(true)).unwrap();
     assert!(!p.pending.exists());
-    assert!(!p.flag.exists());
+    assert_off(&p);
 }
 
 #[test]
@@ -626,6 +664,7 @@ fn developer_process_cut_during_already_off_stop_keeps_debt() {
         panic!("stop callback was not entered");
     }
     let (root, p) = lamp();
+    p.write(&p.flag, OFF.as_bytes()).unwrap();
     let status = std::process::Command::new(std::env::current_exe().unwrap())
         .args([
             "--exact",
@@ -635,6 +674,7 @@ fn developer_process_cut_during_already_off_stop_keeps_debt() {
         .status()
         .unwrap();
     assert_eq!(status.code(), Some(99));
+    assert_off(&p);
     assert!(p.pending.exists());
     p.change(false, &mut |args| Ok(args[0] != "active"))
         .unwrap();
@@ -654,11 +694,11 @@ fn developer_state_query_failure_makes_no_service_or_owner_change() {
 }
 
 #[test]
-fn developer_already_off_cleans_old_dangling_wiring_before_reload() {
+fn developer_default_on_cleans_old_dangling_wiring_before_reload_on_disable() {
     let (_root, p) = lamp();
     // The previous installer left all three links with no owner choice/debt.
     seed_old_links(&p);
-    assert!(!p.enabled().unwrap());
+    assert!(p.enabled().unwrap());
     assert!(!p.pending.exists());
     let mut calls = vec![];
     p.change(false, &mut |args| {
@@ -671,7 +711,7 @@ fn developer_already_off_cleans_old_dangling_wiring_before_reload() {
     })
     .unwrap();
     assert_unwired(&p);
-    assert!(!p.flag.exists());
+    assert_off(&p);
     assert!(!p.pending.exists());
     assert!(calls.contains(&"daemon-reload".into()));
     assert!(calls.contains(&"try-restart pai-eyes.service".into()));
@@ -700,9 +740,8 @@ fn developer_setting_commit_cuts_recover_connect_sdk_and_kit_closed() {
         })
         .unwrap();
         assert_unwired(&p);
-        assert!(!p.flag.exists());
+        assert_off(&p);
         assert!(!p.pending.exists());
-        assert!(!p.flag.exists());
         assert!(calls.contains(&"restart pai-tasks.service".into()));
         assert!(calls.contains(&"try-restart pai-eyes.service".into()));
         assert!(calls.contains(&"restart pai-control.service".into()));
@@ -730,7 +769,7 @@ fn developer_off_preserves_foreign_wiring_and_cleans_every_owned_link() {
         }
         assert!(p.change(false, &mut |_| Ok(false)).is_err());
         assert!(p.pending.exists());
-        assert!(!p.flag.exists());
+        assert_off(&p);
         match kind {
             "file" => assert_eq!(fs::read_to_string(&path).unwrap(), "foreign"),
             "directory" => assert!(path.is_dir()),
@@ -760,7 +799,7 @@ fn seed_old_links(p: &Paths) {
 fn developer_flag_validation_fails_closed_for_owner_mode_type_content_and_folder() {
     let (_root, p) = lamp();
     assert_eq!(Paths::under(Path::new("/")).owner, 0);
-    assert!(!p.enabled().unwrap());
+    assert!(p.enabled().unwrap());
     p.write(&p.flag, ON.as_bytes()).unwrap();
     assert!(p.enabled().unwrap());
     assert_eq!(fs::metadata(&p.flag).unwrap().mode() & 0o7777, 0o644);
@@ -798,7 +837,7 @@ fn developer_non_directory_dropin_parent_is_preserved_without_kit_reconcile_debt
         assert!(!paths.needs_reconcile());
         paths.reconcile().unwrap();
         assert_eq!(fs::read_to_string(foreign).unwrap(), "unrelated local file");
-        assert!(!paths.enabled().unwrap());
+        assert!(paths.enabled().unwrap());
     }
 }
 
@@ -876,8 +915,9 @@ fn developer_update_closure_closes_only_the_kit_and_restarts_control_without_its
     let mut units = Units::running();
     p.close_for_update(false, &mut |args| {
         if args == ["restart", CONTROL] {
-            // Control read both at its start: it starts again only without them.
-            assert!(!p.flag.exists() && !agent.exists());
+            // Control must see an explicit Off and no agent when it starts.
+            assert_off(&p);
+            assert!(!agent.exists());
             assert_eq!(units.calls.last().unwrap(), "daemon-reload");
         }
         units.run(args)
@@ -893,7 +933,8 @@ fn developer_update_closure_closes_only_the_kit_and_restarts_control_without_its
     );
     assert!(!units.active[BRIDGE]);
     units.kept("closure");
-    assert!(!p.flag.exists() && !agent.exists());
+    assert_off(&p);
+    assert!(!agent.exists());
     assert_eq!(fs::read(&p.pending).unwrap(), b"kept recovery record");
 }
 
@@ -907,7 +948,7 @@ fn developer_update_closure_stops_control_only_when_its_door_cannot_be_confirmed
     ] {
         let (_root, p) = lamp();
         if fault == "flag stays" {
-            // A folder there cannot be unlinked as the flag.
+            // A folder there cannot be replaced with an Off flag.
             fs::create_dir_all(&p.flag).unwrap();
         } else {
             p.write(&p.flag, ON.as_bytes()).unwrap();
@@ -933,9 +974,10 @@ fn developer_update_closure_stops_control_only_when_its_door_cannot_be_confirmed
 
 #[test]
 fn developer_update_closure_restarts_control_unless_this_round_restarted_it_closed() {
-    // Both choices are gone already, which proves nothing about Control.
+    // The flag is Off already, which proves nothing about Control.
     for closed in [false, true] {
         let (_root, p) = lamp();
+        p.write(&p.flag, OFF.as_bytes()).unwrap();
         let mut units = Units::running();
         p.close_for_update(closed, &mut |args| units.run(args))
             .unwrap();
@@ -948,7 +990,7 @@ fn developer_update_closure_restarts_control_unless_this_round_restarted_it_clos
     }
 }
 
-/// Builder #4 on #9438: change(false) removes both choices, then Control's
+/// Builder #4 on #9438: change(false) closes both choices, then Control's
 /// restart and its stop fail, so Control runs on with the door it read at
 /// its start. The next round, even one that fails before the rollback,
 /// restarts it closed, and its local sockets stay.
@@ -973,7 +1015,7 @@ fn developer_control_left_holding_its_old_door_is_restarted_closed_by_the_next_r
                 ["restart" | "stop", CONTROL] if jammed.get() => Err("job refused".into()),
                 ["restart", CONTROL] => {
                     up.set(true);
-                    door.set(p.flag.exists() || agent.exists());
+                    door.set(p.enabled().unwrap() || agent.exists());
                     Ok(true)
                 }
                 ["stop", CONTROL] => {
@@ -990,7 +1032,8 @@ fn developer_control_left_holding_its_old_door_is_restarted_closed_by_the_next_r
             closure.is_err(),
             "{next}: the closure says it is incomplete"
         );
-        assert!(!p.flag.exists() && !agent.exists() && p.pending.exists());
+        assert_off(&p);
+        assert!(!agent.exists() && p.pending.exists());
         assert!(up.get() && door.get(), "{next}: the shape to recover from");
         jammed.set(false);
         unreadable.set(next == "fails before the rollback");
@@ -1039,7 +1082,8 @@ fn developer_failed_recovery_round_after_round_leaves_eyes_tasks_and_control_run
             let restarts = units.calls.iter().filter(|call| **call == restart);
             assert_eq!(restarts.count(), 1, "{why}: {:?}", units.calls);
             assert!(!units.active[BRIDGE]);
-            assert!(!p.flag.exists() && p.pending.exists());
+            assert_off(&p);
+            assert!(p.pending.exists());
         }
         if fault == "foreign link" {
             fs::remove_file(&foreign).unwrap();
@@ -1050,7 +1094,8 @@ fn developer_failed_recovery_round_after_round_leaves_eyes_tasks_and_control_run
         units.calls.clear();
         p.recover_for_update(&mut |args| units.run(args)).unwrap();
         units.kept(&format!("{fault}, recovered"));
-        assert!(!units.active[BRIDGE] && !p.flag.exists() && !p.pending.exists());
+        assert_off(&p);
+        assert!(!units.active[BRIDGE] && !p.pending.exists());
     }
 }
 
@@ -1108,7 +1153,7 @@ fn developer_control_still_open_after_refused_restart_and_stop_is_retried() {
                 Err("stop refused; old process still running".into())
             }
             ["restart", CONTROL] => {
-                open = p.flag.exists();
+                open = p.enabled().unwrap();
                 Ok(true)
             }
             ["stop", CONTROL] => {

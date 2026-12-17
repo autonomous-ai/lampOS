@@ -12,7 +12,7 @@ only when the user wants a live run and has identified the target.
 ## Start on a virtual lamp
 
 Use a Python 3.10+ virtual environment. Install the release candidate
-with `python -m pip install physical-ai-sdk==0.1.113rc3`. For a checkout, run
+with `python -m pip install physical-ai-sdk==0.1.113rc4`. For a checkout, run
 `python -m pip install ./sdk/python` from the repository root instead.
 Check `pai --version` in the same environment.
 
@@ -55,7 +55,7 @@ with pai.connect():
 
 Use `ROBOT=host:port` for one session. The CLI's `--robot` overrides it.
 `pai use` changes the CLI's saved choice. Python needs `ROBOT` or an explicit
-host. On a desk lamp, the owner enables Connect SDK in the app. Check
+host. Use the robot's own trusted network after setup. Check
 `pai doctor` and `pai ls` before assuming a lamp feature exists on another robot.
 
 Stop on an operator override, privacy refusal or dropped move. Use a temporary

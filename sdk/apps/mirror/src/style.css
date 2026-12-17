@@ -61,6 +61,14 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 /* The lamp */
 #lamp-pane { background: var(--ground); }
+#sim-speech {
+  position: absolute; z-index: 1; top: 44px; left: 12px; right: 12px;
+  margin: auto; max-width: 30rem; max-height: 35%; overflow: auto;
+  padding: 10px 14px; background: rgba(15, 19, 34, 0.94); border-radius: 12px;
+}
+#sim-speech > div { display: flex; align-items: center; justify-content: space-between; color: var(--said); }
+#sim-speech p { margin: 6px 0 0; font-size: 1.1rem; line-height: 1.4; overflow-wrap: anywhere; }
+#sim-speech button[aria-pressed="true"] { color: var(--said); border-color: currentColor; }
 #stage { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 .overlay { position: absolute; z-index: 1; pointer-events: none; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85); }
 #lamp-pane .pane-title { left: 0; top: 0; }
@@ -151,3 +159,12 @@ pre.json { margin: 0; padding: 8px 12px 10px; font: 12px/1.5 var(--mono); color:
 @media (max-width: 760px) {
   #grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(340px, 55vh) auto auto auto; }
 }
+
+#sim-room:not([hidden]) {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
+  gap: 8px; margin: 10px 10px 0;
+}
+#sim-room div { background: var(--pane); border-radius: 8px; padding: 8px 12px; }
+#sim-room b { display: block; color: var(--said); }
+#sim-room code { display: inline-block; font: 11px var(--mono); color: var(--muted); }
+#sim-room span:last-of-type::after { content: ''; display: block; }

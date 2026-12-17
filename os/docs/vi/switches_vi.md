@@ -383,14 +383,14 @@ Nếu biến mới có giá trị rỗng, thư viện dùng giá trị mặc đ�
 
 ## Connect SDK và kit phát triển (#9438)
 
-Connect SDK có sẵn trong ứng dụng (`control.set`) điều khiển kit. Lựa chọn
-chung duy nhất là `/etc/systemd/system/pai-control.service.d/developer.conf`,
-nội dung chính xác `[Service]\nEnvironment=PAI_CONTROL=on\n`, tệp thường
-thuộc root quyền0644 trong thư mục root0755. Thiếu hoặc sai là tắt.
-`pai_msgs::kit::on()` kiểm tra chung; Bridge dùng `pai-setup kit check` chỉ
-đọc làm ExecCondition. Root có thể dùng `pai-setup kit on|off` để đổi cùng
-lựa chọn. Bỏ qua cờ cũ `/etc/pai/kit/on` và biến môi trường; không thêm UI
-hay yêu cầu người dùng SSH.
+Connect SDK mặc định bật sau khi thiết lập. Máy tính cùng mạng với robot dùng
+cầu nối SDK ở cổng 8765 mà không cần ghép đôi hay xác nhận. Cổng TLS riêng của
+Control vẫn yêu cầu ghép đôi. Ứng dụng (`control.set`) và tài khoản root
+(`pai-setup kit off` hoặc `pai-setup kit on`) điều khiển cả hai cổng.
+Khi không có `/etc/systemd/system/pai-control.service.d/developer.conf`,
+`pai_msgs::kit::on()` trả về bật trừ khi còn dấu `developer.pending`. Tệp đặt `PAI_CONTROL=off` hoặc cấu hình
+không hợp lệ đều đóng quyền truy cập. Bridge dùng lệnh chỉ đọc
+`pai-setup kit check` làm ExecCondition.
 
 Thao tác giữ khóa updater, dừng Bridge trước, đổi thiết lập, tải lại systemd,
 khôi phục Eyes/Tasks đang chạy, khởi động lại Control rồi bật Bridge cuối cùng.

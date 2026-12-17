@@ -16,6 +16,7 @@ Khi viết phần mềm mới, hãy dùng tên mới. `pai` chỉ phần mềm, 
 | --- | --- | --- |
 | Chương trình giọng nói | `lamp-voice` | `pai-voice` |
 | Dịch vụ giọng nói | `lamp-voice.service` | `pai-voice.service` |
+| Dịch vụ cổng OpenClaw | `lamp-openclaw-gateway.service` | `pai-openclaw-gateway.service` |
 | Thư mục chương trình | `/opt/lampOS` | `/opt/pai` |
 | Thư mục cấu hình | `/etc/lampOS` | `/etc/pai` |
 | Thư mục dữ liệu | `/var/lib/lampOS` | `/var/lib/pai` |
@@ -34,3 +35,130 @@ Nếu kết nối trực tiếp với cầu nối WebSocket, hãy gửi trườn
 Trình cập nhật giữ nguyên tên và đường dẫn, kể cả `lamp-update` và `/opt/lampOS/update`. Tập lệnh Python vẫn dùng `import lampos`.
 
 Khi sao chép ngoại tuyến, Codex, Claude và OpenClaw giữ các liên kết tượng trưng tương đối của npm. Trình cập nhật kiểm tra từng chuỗi liên kết trong phạm vi thư mục riêng của từng công cụ, rồi xác minh nội dung, chủ sở hữu và nhãn SELinux (nếu có) của liên kết đã sao chép. Nếu nhãn khác hoặc liên kết có thuộc tính mở rộng khác, quá trình chuyển đổi sẽ dừng. Liên kết tuyệt đối, vòng lặp hoặc đường dẫn đi ra ngoài thư mục đó sẽ chặn việc chuyển đổi. Các kho dữ liệu riêng khác vẫn từ chối liên kết tượng trưng.
+
+### So sánh máy ảo trước khi thử chuyển lại
+
+Dùng bản sao thử nghiệm `lamp-f3a7` đã tắt máy sau khi xác nhận trình cập
+nhật trên bản 21233 hoặc 21434. Trên máy Linux, gắn toàn bộ hệ thống tệp gốc
+của máy ảo ở chế độ chỉ đọc, không gắn thêm bên trong. Chạy từ thư mục gốc
+kho mã với Python 3.10 trở lên và SQLite 3.42 trở lên có FTS5. Lưu biên nhận
+và báo cáo riêng cho mỗi lần ngắt ở nơi kín bên ngoài máy ảo. Ghi nhận trước
+lần thử đầu. Sau khi khôi phục và tắt máy, so sánh trước lần thử thứ hai
+trên chính bản sao đó.
+
+```sh
+python3 os/tools/guest_inventory.py capture "$MOUNT" "$RECEIPT"
+python3 os/tools/guest_inventory.py compare "$MOUNT" "$RECEIPT" --report "$REPORT"
+```
+
+Mã 0 nghĩa là đã ghi nhận hoặc mọi mục đều khớp. Mã 1 báo khác biệt, kể cả
+thư mục thừa, biên nhận mới hoặc nhật ký mới. Mã 2 báo bằng chứng thiếu hoặc
+không hợp lệ. Dừng khi mã khác 0. Công cụ so sánh nội dung tệp, đích liên kết,
+nhóm liên kết cứng, loại mục, số thiết bị, quyền, chủ sở hữu, nhóm và thuộc
+tính mở rộng. Không so sánh thời gian, số inode và khối cấp phát. SQLite
+dùng bản sao tạm của kho bộ nhớ kèm nhật ký hoặc WAL để kiểm tra tính toàn
+vẹn, khóa ngoại và FTS5. Công cụ so sánh lược đồ và từng hàng có phân biệt
+kiểu dữ liệu của mọi bảng, kể cả bảng chỉ mục tìm kiếm. Nếu chỉ khác chỉ mục
+vẫn cần xem xét. Chỉ chia sẻ JSON tổng hợp. Báo cáo riêng có đường dẫn và
+mã băm. Kết quả khớp chưa chứng minh lỗi đã xảy ra hay lần thử lại thành công.
+
+### Ngắt tại từng lần ghi nhật ký trên máy thử
+
+Sau khi cả hai lượt S1 đạt, chỉ dùng máy ảo ARM64 cách ly, có thể bỏ đi,
+với bộ thử đã ký. Không gây lỗi trên đèn. Trong `os/tools`, chạy
+`python3 guest_cuts.py plan` để liệt kê 284 trường hợp. 38 lượt đầu ngắt điện
+tại từng mốc nhật ký của bản 21233 với cả Hermes và OpenClaw. Kiểm tra
+tệp chạy và dịch vụ gateway của cả hai trước khi chuyển, ghi
+`both_agents=true` trong sự kiện boundary. Không yêu cầu bật gateway.
+Mỗi bản gốc có
+12 lần ghi khi chuyển và 26 lần ghi khi quay lại, mỗi lần xét bốn loại lỗi.
+`python3 guest_cuts.py unsupported` liệt kê riêng 36 trường hợp không còn
+thao tác để gây lỗi sau kept hoặc outcome. Chỉ ngắt điện tại hai mốc này.
+Phân biệt Reversed còn dữ liệu và đã dọn. Khi quay lại sau ghi, theo dõi
+CopyBack, Replacing và Pruning. Nếu đi thẳng tới Restoring thì không tính
+ba mốc đó là đã thử.
+
+Mỗi bản gốc còn có `incomplete-old-state-full`. Dừng sau new-state, chạy
+quay lại rồi làm đầy đĩa khi vừa ghi trạng thái cũ. Phải còn biên nhận mở.
+Mọi sự kiện injected, recover và retry ghi `product` gồm trạng thái
+`legacy`, `candidate` và cờ `pending`. Chỉ lampos.target được hoạt động
+sau lỗi và khôi phục, chỉ pai.target trước khi hoàn tác kept và sau thử lại.
+Không chấp nhận cả hai cùng chạy hoặc cùng tắt. Kiểm tra trước khi khởi
+động lại để tránh che lỗi. Chênh lệch byte của riêng tệp SQLite chính
+chỉ dùng chẩn đoán nếu toàn bộ bảng, tính toàn vẹn và siêu dữ liệu đều đạt.
+
+Công cụ theo dõi đổi tên tệp, dừng tiến trình con, đồng bộ
+thư mục nhật ký rồi kiểm tra bản phát hành và bản ghi tiếp theo. Dấu xác
+nhận đồ thị và tài khoản phân biệt ba lần ghi Verified. Nếu mất sự kiện
+hoặc nhiều sự kiện gộp lại thì chưa có bằng chứng.
+
+Trên máy chủ chạy `python3 guest_matrix.py run CASE PIN OUT DRIVER`. Dùng
+`all` thay CASE để dừng khi gặp trường hợp đầu tiên chưa đạt. DRIVER là
+bộ gọi máy ảo cục bộ ngoài Git, nhận `STAGE CASE PIN NONCE SEED`. Để tạo
+đĩa mồi thủ công, chạy `python3 guest_matrix.py seed STAGE CASE PIN NONCE SEED`
+với NONCE mới gồm 32 chữ số thập lục phân viết thường cho mỗi bản sao.
+Gắn SEED chỉ đọc tại `/media/seed`, chạy `check.sh` bằng root mỗi lần khởi động.
+
+1. `cut` dùng bản sao mới đã xác nhận, chạy kiểm tra và chuyển bằng trình
+   cập nhật thật. Ngắt điện máy ảo khi nhận sự kiện `boundary` tương ứng
+   qua cổng nối tiếp. Với lỗi khác, cấp phát tạm trên đĩa gốc tới ENOSPC
+   (tối đa 16 GiB), phủ tệp bộ nhớ hỏng chỉ đọc hoặc gây lỗi trước khi dịch
+   vụ bộ nhớ chạy. Không sửa biên nhận. Phải thấy tác vụ thất bại.
+2. `recover` khởi động lại chính đĩa đó, đợi tự khôi phục rồi tắt máy. Chỉ
+   yêu cầu quay lại thủ công nếu đã hoàn tất chuyển và có biên nhận kept.
+3. `audit` dùng máy quan sát Linux riêng. Gắn đĩa gốc và đĩa đã khôi phục
+   chỉ đọc tại `/mnt/before` và `/mnt/after`, không phát lại nhật ký.
+   Giữ ảnh đĩa đã khôi phục trước khi thử lại.
+4. `retry` dùng chính đĩa vừa kiểm tra và cùng bản đã ký. Trình cập nhật phải
+   chấp nhận và chuyển thành công. Mọi khác biệt đã ghi vẫn cần xem xét.
+
+Mỗi bản gốc có thêm một lượt `cleanup-kept-power` ngay sau 38 mốc ngắt
+điện. Dừng khi đã ghi `migration-kept.json` và vẫn còn thư mục
+`.migration-reserve`. Tạo lời nhắc qua Schedule rồi ngắt điện. Chỉ chạy
+`cut` và `recover` trên cùng đĩa. Lần khởi động mới phải tự dọn thư mục
+trong 180 giây, giữ nguyên biên nhận, bản cài và lời nhắc. Chỉ pai.target
+hoạt động. Không chấp nhận biên nhận đang chạy, bị giữ hay đã hoàn tác.
+Không gọi hoàn tác thủ công trong lượt này.
+
+Lượt `held-republished-idle` trên mỗi bản gốc lặp lại lỗi cơ sở dữ liệu
+không đọc được với Voice đã bật nhưng đang dừng. Kiểm tra trạng thái
+ban đầu và danh sách dịch vụ trong biên nhận trước khi gây lỗi.
+
+Tám trong mười hai trường hợp `held` chỉ chạy bước `cut`. Mỗi bản gốc thử cơ sở dữ
+liệu đang dùng không đọc được, thay đổi nguồn sau khi ghi CopyBack và thiếu
+chỗ sao chép lại (để trống khoảng 6 MiB, dưới mức tối thiểu 8 MiB). Chỉ gây lỗi không đọc được hoặc thiếu chỗ khi mở nhật ký sau khi đã chặn
+ghi, cả hai dịch vụ bộ nhớ đều dừng và giao dịch vẫn ở Committed. Không
+tính trường hợp bị từ chối trước khi chặn ghi. Chèn một người giả vào bảng people trước khi chuyển rồi xóa ở bản mới. Sau lỗi,
+bản cũ vẫn có hàng đó nhưng bị cách ly, bản mới không có. So sánh từng byte
+của hai cây bộ nhớ với thời điểm gây lỗi. Yêu cầu chỉ lampos.target chạy,
+cả hai dịch vụ bộ nhớ dừng, `migration-held.json` và `migration-health`
+(mã 1) cùng báo lamp-memory.service, lý do và `automatic_retry=false`.
+Trường `parts` phải xác nhận cả lamp-voice.service, lamp-expression.service và
+lamp-body.service hoạt động. Vòng đèn chạy trong Voice. Trong 3 giây,
+hai mẫu `light/state` mới từ cùng nguồn ring phải tăng cả số thứ tự và
+`at_us`, với PID của ba dịch vụ không đổi, kể cả khi
+người dùng tắt đèn. Cả hai mẫu phải dùng một trong mười màu thuộc
+`Light::COLOURS` và mức sáng nguyên từ 1 đến 5.
+Chỉ chuyển `boundary`, `held` và xác nhận của máy chủ. Không gửi lý do
+hay biên nhận riêng. Giữ đĩa, không khởi động lại để thử lại.
+
+Bốn lượt `held-copyback-blocks` và `held-copyback-inodes` trên hai bản
+chỉ chạy `cut` rồi `recover`. Sau khi chuyển, tạo lời nhắc thử bằng Schedule
+(lúc 12 giờ UTC ngày mai, cần đồng hồ đáng tin cậy). Chờ sao chép xong
+mục đầu và bắt đầu mục thứ hai, trước mục cuối. Xác nhận vùng dự phòng
+48 MiB và 256 inode. Gây ENOSPC riêng cho khối (tối đa 16 GiB trống)
+hoặc inode (tối đa 65.536 inode trống, còn ít nhất 128 MiB). Đọc biên
+nhận held đúng phiên **trước** khi giải phóng phần chiếm chỗ. Xác nhận
+cả Memory và Schedule bị chặn. Khởi động lại chính đĩa đó, đối chiếu
+mã khởi động khác và mã băm tổng hợp không đổi của hai cây bộ nhớ,
+lời nhắc và biên nhận. Kiểm tra lại dịch vụ và người đã quên. Không
+chạy lại di chuyển. Giữ biên nhận gốc trong máy ảo.
+
+Chỉ chuyển các dòng JSON `PAI-CUT ` đầy đủ ra stdout. Sau khi tắt máy thêm
+một dòng có `event=host`, `case`, `nonce`, `envelope_sha256`, `stage`,
+`offline=true` và `disk` (SHA-256 của mã riêng cố định của bản sao).
+Bước cut thêm hai giá trị logic `fresh`, `power_cut`. Bước audit thêm
+`snapshot`, bước retry thêm `before_boot`, cùng là SHA-256 của ảnh đĩa thô
+sau khôi phục. Kiểm tra mã thoát máy ảo và phiên nối tiếp. Giữ kín stderr.
+Mã 1 báo khác biệt, kể cả khi thử lại thành công. Mã 2 báo thiếu bằng chứng.
+Tạo đĩa mồi hay chạy mô phỏng chưa chứng minh máy ảo đạt.

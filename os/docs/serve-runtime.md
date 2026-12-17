@@ -194,9 +194,9 @@ clock.
 on lamp-4ace (#1459, 18 Oct 11:20); it is only for the quiet-room
 measurement.** At `6-7` (the first builder, 11:06–11:21, `b9b4a5d66`) the
 quiet share fell from 17.65 % to 6.17 %, but in four played talking turns
-the lamp answered none, capture stalled three times (99, 58 and 67 ms,
-`PAI_STALLS=on`), the second route's and the speaker's leases lapsed, and
-the voice exited with status 1 and came back muted by the restart guard.
+the lamp answered none. Capture stalled three times (99, 58 and 67 ms).
+The second route's and the speaker's leases lapsed. The voice exited
+with status 1 and came back muted by the restart guard.
 The fix (`pai-turn-end` off capture's cores) is #1475, and the switch
 stays unset until the same check passes: four turns answered, no lapses,
 capture stalls no worse than with it unset.
@@ -221,10 +221,10 @@ slice (100 ms), longer than the 40 ms the microphone buffers
 (`buffer_blocks: 4`), so it overruns just as the person stops talking.
 Unpinned, the scheduler moves it to a small core. A single big core (`6`
 or `7`) does not help, since the verdict holds both. `pai-name`
-(`CPUAffinity=6 7`) is what loses capture's ~7 % of a big core. So the
-switch is not turned on beside `smart-turn-fast` until talking turns with
-`PAI_STALLS=on` show no held passes and no overruns; a quiet-room
-off/on/off never runs a verdict and cannot show it.
+(`CPUAffinity=6 7`) is what loses capture's ~7 % of a big core. Keep the
+switch off beside `smart-turn-fast` until stall logs from talking turns
+show no held passes and no overruns. A quiet-room off/on/off never runs
+a verdict and cannot show it.
 
 A minute of what the harness itself does, concentrated (138 rounds of a
 log-in, a 16 MiB log read, a Python start and an 8 MiB synced write to the
@@ -291,7 +291,7 @@ not write, and the capture worker overran its read budget and ended the
 voice. That second crash is the likeliest effect of a blocked stderr; it is
 not proven.
 
-## What stalls the voice: `PAI_STALLS=on`
+## What stalls the voice
 
 On lamp-4ace on 2026-10-17 the voice ended at 00:00:06, five seconds after
 the lamp's daily log jobs began, on an "authority snapshot has expired"
@@ -301,8 +301,7 @@ during a turn**, when `controller.rs` caps it at the capture and admission
 leases. So some loop was held past that. Log lines are not it (above), and
 the session trace is written by its own thread.
 
-With `PAI_STALLS=on` in the voice's environment (off unless set), the
-coordinator's loop and the ring, speaker, capture, camera and provider
+The coordinator's loop and the ring, speaker, capture, camera and provider
 workers' loops each time their passes (`crates/voice/src/stalls.rs`), and so
 does the muted wait: its looks as `wait`, and each of its gate's checks as
 `wait-<check>` (#4332), where a `gap` line is the rest of the wait. One
@@ -364,7 +363,7 @@ from the eMMC); involuntary switches with none say the CPU was taken;
 voluntary switches in a `work` line say the loop waited in the kernel, as
 the ring worker's SPI write does while the SD/MMC host re-tunes (#911).
 Workers are started with a cleared environment, so the coordinator passes
-`PAI_STALLS` and `PAI_STALLS_DIR` on to each.
+the optional `PAI_STALLS_DIR` setting to each.
 
 ## The voice's code kept in memory: `PAI_VOICE_LOCK_CODE=on`
 
@@ -449,8 +448,8 @@ pai-voice: capture: thread CPU P % on CPU C over the last 60 s, N passes, B bloc
 - `detector`: the speech detector; `encode`: the frame's encode and send.
 - `rest of pass`: the rest of each pass (control, sockets, authority).
 - `wait`: from one pass's end to the next's start: the sleep's own CPU,
-  and with `PAI_STALLS=on` that diagnostic's own `getrusage` pair and two
-  clock reads a pass, and once a minute this line itself.
+  the stall recorder's `getrusage` pair and two clock reads per pass,
+  and once a minute this line itself.
 
 Two switched paths, both off in the product unit: the stop words' raw
 stream (`--raw-blocks`, #1353) copies each block in `rest of pass` and is
@@ -468,7 +467,7 @@ the worker gets. Its own cost: four clock reads a pass, eight a block and
 two a reference packet, about 3,000 a second, each a system call on Linux,
 and each stage's time carries about one of them (it matters for `read`, a
 few µs a call). On lamp-4ace on 18 October (the first builder, #1454, at
-`7b634c687`, when the line still came with `PAI_STALLS=on`; nobody there,
+`7b634c687`, with stall recording enabled and nobody there,
 `worker capture` held on one core type with `taskset`) that cost was not
 measurable: the worker read 17.1–17.2 % of a core on the small cores and
 6.3 % on the big ones with the line, against 17.0–17.4 % and 6.5–7.2 %

@@ -109,16 +109,14 @@ output only; an embedding caller owns its logging configuration.
 The dedicated `.github/workflows/lampos-dev.yml` runs Python 3.10 on Ubuntu and
 Python 3.12 on Ubuntu/macOS. It exports the kit and workspace outside the parent checkout,
 builds and installs wheels without editable/source-path imports, runs package
-and conformance tests plus the hackathon starter tests in `sdk/examples/tests`
-and exact beginner tutorial programs in `sdk/guide/tutorials/tests`,
-plus the showcase test modules in `sdk/examples/showcase/tests` against their local
-fake lamp. The Python jobs provision Node 22 for the `hello.mjs` examples.
-Example and showcase reports must contain cases from every `test_*.py` module
+and conformance tests plus all Python examples in `sdk/examples/tests`
+and exact beginner tutorial programs in `sdk/guide/tutorials/tests`. The Python jobs provision Node 22 for the `hello.mjs` examples.
+The example report must contain cases from every `test_*.py` module
 and no skipped, failed or errored cases; a missing suite is not a pass.
-Their JUnit reports are retained as `kit-required-cases-*` artifacts for 14 days,
+JUnit reports are retained as `kit-required-cases-*` artifacts for 14 days,
 including reports from failed attempts.
 These fixtures do not use a lamp, physical sound, a camera or a model service.
-The showcase fake uses monotonic deadlines for its 100 ms sensor ticks, accounting
+The fake lamp uses monotonic deadlines for its 100 ms sensor ticks, accounting
 for time spent emitting messages. After an overrun it discards accumulated
 deadline debt; quiet senses still advance the schedule. It cannot guarantee
 cadence through sustained host or send stalls. `test_fake_lamp.py` checks this

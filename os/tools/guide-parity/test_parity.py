@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import json
+import os
+import re
 import struct
 import subprocess
 import sys
+import time
 from contextlib import nullcontext
 from pathlib import Path
 
@@ -14,7 +17,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import pai  # noqa: E402
-from pai.testing import FakeRing, lamp_bridge  # noqa: E402
+from pai.testing import FakeBody, FakeRing, lamp_bridge  # noqa: E402
 
 from compare import compare, normal, shape  # noqa: E402
 from programs import DEV, PROGRAMS  # noqa: E402
@@ -351,12 +354,52 @@ def test_a_cli_page_is_its_lm_lines_without_finding_a_lamp_or_opening_a_browser(
     assert source(next(p for p in PROGRAMS if p.id == "cli08")) == "pai mirror --no-open\n"
 
 
-def test_every_row_has_its_program_and_every_lesson_a_row():
+# These two lessons require a second terminal changing live sensors. Exercise
+# their reflexes here and in sdk/guide/tutorials/tests/test_tutorials.py.
+SENSES_CLI = "guide/tutorials/cli/09-senses.md"
+SENSES_PYTHON = "guide/tutorials/10-senses.md"
+
+
+def test_every_row_has_its_program_and_every_lesson_a_row_or_interactive_test():
     for program in PROGRAMS:
         assert source(program).strip(), program.id
-    lessons = {f"guide/tutorials/{p.name}" for p in (DEV / "guide" / "tutorials").glob("0*.md")}
-    pages = {f"guide/tutorials/cli/{p.name}" for p in (DEV / "guide" / "tutorials" / "cli").glob("0*.md")}
-    assert lessons | pages <= {p.path for p in PROGRAMS}
+    lessons = {f"guide/tutorials/{p.name}" for p in (DEV / "guide" / "tutorials").glob("[0-9][0-9]-*.md")}
+    pages = {f"guide/tutorials/cli/{p.name}" for p in (DEV / "guide" / "tutorials" / "cli").glob("[0-9][0-9]-*.md")}
+    assert lessons | pages <= {p.path for p in PROGRAMS} | {SENSES_CLI, SENSES_PYTHON}
+
+
+def test_terminal_senses_only_a_pet_triggers_the_nod():
+    page = (DEV / SENSES_CLI).read_text()
+    readings, reflex, pet = re.findall(r"^```sh\n(.*?)^```", page, re.M | re.S)
+    assert pet.strip() == "pai sim touch pet"
+    assert pet in (DEV / SENSES_PYTHON).read_text()
+    bridge = lamp_bridge(fast=True)
+    try:
+        FakeBody(bridge)
+        bridge.add_topic("ears/level", kept={"level_db": -58}, kind="latest")
+        bridge.add_topic("controls/touch", kind="event")
+        bridge.add_topic("controls/pet", kind="event")
+        env = dict(os.environ, ROBOT=f"127.0.0.1:{bridge.port}")
+        result = subprocess.run(["bash", "-ec", readings], env=env, text=True,
+                                capture_output=True, check=True, timeout=15)
+        assert "co2_ppm" in result.stdout and "level_db" in result.stdout
+        with subprocess.Popen(["bash", "-ec", reflex], env=env, text=True, stdout=subprocess.PIPE) as proc:
+            try:
+                deadline = time.monotonic() + 10
+                while "controls/pet" not in bridge.subscribed():
+                    assert proc.poll() is None and time.monotonic() < deadline
+                    time.sleep(0.01)
+                bridge.emit("controls/touch", {"source": "head"})
+                assert not bridge.calls
+                bridge.emit("controls/pet", {"contact_id": 4})
+                out, _ = proc.communicate(timeout=15)
+                assert proc.returncode == 0 and "played nod" in out
+                assert bridge.calls == [("body/mood", {"gesture": "nod"})]
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+    finally:
+        bridge.close()
 
 
 def test_a_cli_page_counts_the_lm_commands_in_each_gap_between_actions():
@@ -400,3 +443,60 @@ def test_renamed_command_keeps_only_the_same_arguments(monkeypatch):
     assert run.matches_recording(program, old, run.digest(program))
     monkeypatch.setattr(run, "source", lambda _: "pai doctor --features\n")
     assert not run.matches_recording(program, old, run.digest(program))
+
+
+@pytest.mark.parametrize("case", ["steady", "warning", "lowered", "volume", "words", "changed", "drift"])
+def test_py07_capture_is_a_fresh_checked_pair(monkeypatch, tmp_path, case):
+    import capture_py07 as capture
+
+    calls = []
+    target = tmp_path / "pair"
+
+    def fake(command, **kwargs):
+        assert command[1:5] == [str(run.HERE / "run.py"), "--lamp", "fake:8765", "--real"]
+        assert command[-1] == "py07"
+        folder = Path(command[-2])
+        assert folder != run.REAL and folder not in calls
+        calls.append(folder)
+        row = json.loads((run.REAL / "py07.json").read_text())
+        row["source"] = run.digest(capture.ROW)
+        if case == "words":
+            row["output"] = ["private"]
+        if case == "changed":
+            row["source"] = "stale"
+        if case == "drift" and len(calls) == 2:
+            row["end"]["joints"]["base_yaw"] += 1
+        (folder / "py07.json").write_text(json.dumps(row))
+        return subprocess.CompletedProcess(command, 0, stderr=b"warning" if case == "warning" else b"")
+
+    monkeypatch.setattr(subprocess, "run", fake)
+    monkeypatch.setattr(run, "asked_to_sit", lambda _: case == "lowered")
+    monkeypatch.setattr(capture, "state", lambda _: 40 if calls and case == "volume" else 30)
+    if case == "steady":
+        capture.capture("fake:8765", target)
+        assert len(calls) == 2
+        assert (target / "first/py07.json").read_bytes() == (target / "second/py07.json").read_bytes()
+        with pytest.raises(FileExistsError):
+            capture.capture("fake:8765", target)
+    else:
+        with pytest.raises(ValueError):
+            capture.capture("fake:8765", target)
+        if case != "drift":
+            assert not list(target.iterdir())
+        if case == "lowered":
+            assert not calls
+    assert all(not folder.exists() for folder in calls)
+
+
+@pytest.mark.parametrize("topic", ["speaker/volume", "voice/privacy", "voice/mute"])
+def test_py07_stops_before_motion_for_privacy_or_mute(monkeypatch, tmp_path, topic):
+    import capture_py07 as capture
+
+    class Lamp:
+        def latest(self, name, timeout):
+            return {"muted": name == topic, "volume": 50, "permitted": name != topic}
+
+    monkeypatch.setattr(pai, "connect", lambda *a, **kw: nullcontext(Lamp()))
+    monkeypatch.setattr(subprocess, "run", lambda *a, **kw: pytest.fail("started a capture"))
+    with pytest.raises(ValueError):
+        capture.capture("fake:8765", tmp_path / "blocked")

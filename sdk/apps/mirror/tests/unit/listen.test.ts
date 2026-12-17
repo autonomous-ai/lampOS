@@ -8,7 +8,7 @@ import { LEAD, Listening, MOST_AHEAD, Player, type Playing } from '../../src/lis
 
 const RATE = 16_000, BLOCK = 320;
 
-/** One block of `value` (as a share of full scale), as lamp-bridge sends it. */
+/** One block of `value` (as a share of full scale), as pai-bridge sends it. */
 function block(sequence: number, value = 0.25, rate = RATE): unknown {
   const pcm = new Int16Array(BLOCK).fill(Math.round(value * 32768));
   return { audio: { sample_rate: rate, channels: 1, sample_format: 'S16LE', sequence }, pcm_b64: Buffer.from(pcm.buffer).toString('base64') };

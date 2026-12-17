@@ -1788,7 +1788,7 @@ fn muted_wait_pulsing<
     let sleep_face = RefCell::new(sleep_face);
     let guard_since = std::cell::Cell::new(None::<Instant>);
     let light = RefCell::new(light);
-    // With PAI_STALLS=on, each of the wait's checks of 50 ms or more is a
+    // Each of the wait's checks of 50 ms or more is a
     // line of its own, by name (#4332).
     let calls = RefCell::new(WaitCalls::from_environment());
     let outcome = wait(
@@ -1972,7 +1972,7 @@ fn muted_wait_pulsing<
     outcome
 }
 
-/// The muted wait's own stall recorders (`PAI_STALLS=on`, #4332), one a
+/// The muted wait's own stall recorders (#4332), one a
 /// check, so a slow one is named by its file: `stalls-wait-<check>.log`.
 /// In each, a `work` line is that check; a `gap` line is the rest of the
 /// wait between two of its calls. The wait's looks are `stalls-wait.log`
@@ -4704,7 +4704,7 @@ impl PrologueLeases {
     /// Renews when [`PROLOGUE_RENEW_US`] or more have passed since the last
     /// renewal (always at the first keep), and ends a pass of the
     /// coordinator's stall recorder, so a slow stretch of the prologue is a
-    /// gap line with `PAI_STALLS=on`.
+    /// gap line.
     /// It does not read the workers' events: what they send meanwhile, the
     /// privacy worker's observations included, waits for the loop, which
     /// reads that backlog under the transport's held-up allowance
@@ -6130,7 +6130,7 @@ fn conversation_with_gate_inner(
     #[cfg(test)] host_deadline: Option<Instant>,
     waking: &mut Option<(u64, u64)>,
 ) -> Result<()> {
-    // With PAI_STALLS=on, a pass or a gap between passes of 50 ms or more
+    // A pass or a gap between passes of 50 ms or more
     // is recorded with what the lamp was doing (#1178); from here, so the
     // setup before the loop is measured too (#4332).
     let mut stalls = crate::stalls::Stalls::from_environment("coordinator");
@@ -9630,11 +9630,16 @@ fn conversation_with_gate_inner(
                 capture_gap.dropped += 1;
                 continue;
             }
-            if let Some(gap) = capture_gap.ended(last_capture, frame.read_completed_at_us) {
-                // An utterance the gap cut into is abandoned on the next
-                // pass, as a hand Stop abandons one: the model is never
-                // answered over a hole in what it heard.
-                gap_cut_utterance |= !admission.idle_for_reminder() && !gap_cancelled;
+            if let Some(gap) = capture_gap.before_frame(last_capture, frame.read_completed_at_us) {
+                // A slow read can break continuity before the lease expires.
+                // Defer to the same cancellation as a worker-reported gap.
+                // Even this first fresh frame must not enter the old stream.
+                if !admission.idle_for_reminder() && !gap_cancelled {
+                    gap_cut_utterance = true;
+                    capture_gap.dropped += 1;
+                    continue;
+                }
+                capture_gap = CaptureGap::default();
                 gap_cancelled = false;
                 // Start listening afresh after it, unless an utterance it cut
                 // is still waiting for its end.
@@ -18593,21 +18598,19 @@ impl std::fmt::Display for EndedGap {
 }
 
 impl CaptureGap {
-    /// A frame on time arrived, read at `read_at`. If the one before it was
-    /// read a lease or more earlier, or late frames were dropped since, a
-    /// gap has just ended.
-    fn ended(&mut self, previous: Option<u64>, read_at: u64) -> Option<EndedGap> {
+    /// Freshness limits the age of one frame. Continuity limits the
+    /// distance between two fresh frames (#9998). Keep the gap pending
+    /// until the coordinator can actually retain the new frame.
+    fn before_frame(&self, previous: Option<u64>, read_at: u64) -> Option<EndedGap> {
         let stalled_us = previous.map_or(0, |at| read_at.saturating_sub(at));
-        if stalled_us < INPUT_LEASE_US && self.dropped == 0 && !self.closed && !self.cut {
-            return None;
-        }
-        self.closed = false;
-        self.cut = false;
-        let dropped = std::mem::take(&mut self.dropped);
-        Some(EndedGap {
-            stalled_us,
-            dropped,
-        })
+        (stalled_us > crate::activity::CONTINUITY_US
+            || self.dropped != 0
+            || self.closed
+            || self.cut)
+            .then_some(EndedGap {
+                stalled_us,
+                dropped: self.dropped,
+            })
     }
 }
 

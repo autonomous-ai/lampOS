@@ -406,7 +406,7 @@ test('11. A refused subscribe is not taken for a refused publish, is said in its
   }
 });
 
-test("12. The fake bridge, as lamp-bridge, refuses a page from another origin and takes Mirror's own", async ({ page, baseURL }) => {
+test("12. The fake bridge, as pai-bridge, refuses a page from another origin and takes Mirror's own", async ({ page, baseURL }) => {
   // (the fake bridge the configuration starts: its address, port and all, is the tests' base URL)
   const own = new URL(baseURL!).host;
   await connected(page);

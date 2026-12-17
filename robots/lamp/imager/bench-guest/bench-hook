@@ -1,0 +1,29 @@
+#!/bin/sh
+set -eu
+modprobe isofs
+if [ -f /i2c-stub.ko ]; then
+    # Use an unrelated address. No readings for Air or Controls are supplied.
+    echo failed > /run/bench-i2c
+    loader=$(command -v insmod || :)
+    if [ -z "$loader" ]; then
+        loader=/tmp/insmod
+        ln -s "$(command -v kmod)" "$loader"
+    fi
+    if "$loader" /i2c-stub.ko chip_addr=0x03; then
+        echo loaded > /run/bench-i2c
+    fi
+fi
+mkdir -p /run/systemd/system/multi-user.target.wants
+cat /bench-observe > /run/bench-observe
+cat >/run/systemd/system/bench-observer.service <<'UNIT'
+[Unit]
+Description=Offline Orange Pi bench
+After=local-fs.target
+[Service]
+Type=simple
+ExecStart=/bin/bash /run/bench-observe
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/hvc0
+UNIT
+ln -s ../bench-observer.service /run/systemd/system/multi-user.target.wants/bench-observer.service

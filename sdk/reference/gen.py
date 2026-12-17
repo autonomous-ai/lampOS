@@ -1190,6 +1190,8 @@ SUFFIX_UNITS = [
     ("_s", "s"), ("_c", "°C"), ("_db", "dB"), ("_ppm", "ppm"), ("_hz", "Hz"), ("_mm", "mm"), ("_m", "m"),
 ]
 DOC_UNITS = [
+    (r"\bstrip spans per second\b", "strip spans/s"), (r"\bstrip spans\b", "strip spans"),
+    (r"\bswaps per second\b", "swaps/s"), (r"\bNumber of swaps\b", "swaps"),
     (r"\bfrom 0 to 1\b|\b0 to 1\b|\b0\.0 to 1\.0\b", "0 to 1"), (r"\bfrom -1 to \+?1\b|-1 to \+?1", "-1 to 1"),
     (r"radians a second", "rad/s"), (r"\bradians?\b", "rad"), (r"degrees Celsius|°C", "°C"),
     (r"milliseconds since 1970", "ms since 1970"), (r"seconds since 1970", "s since 1970"),
@@ -1203,6 +1205,9 @@ DOC_UNITS = [
 
 
 def unit_of(name: str, doc: str) -> str:
+    # A level relative to digital full scale is more specific than the _db suffix.
+    if name.endswith("_db") and "dBFS" in first_sentence(doc):
+        return "dBFS"
     for suffix, unit in SUFFIX_UNITS:
         if name.endswith(suffix):
             return unit
@@ -2002,7 +2007,7 @@ SERVICES = {
     },
     "skills/push": {
         "socket": None,
-        "does": "Put a skill folder on the lamp, as a skill pushed from the developer kit. Checked as `skills/check` checks it, packed, and installed by the lamp's skills manage helper into the developer folder (`/var/lib/pai/skills-dev`), only while the kit is on (the app's Connect SDK on); a running pai-skills loads it within 2 s. It replaces only the kit's own earlier push of that name, never a core, Store or made-here skill nor a paired computer's push, and it stays when the kit goes off.",
+        "does": "Put a skill folder on the lamp, as a skill pushed from the developer kit. Checked as `skills/check` checks it, packed, and installed by the lamp's skills manage helper into the developer folder (`/var/lib/pai/skills-dev`), while SDK access is available (the default after setup). A running pai-skills loads it within 2 s. It replaces only the kit's own earlier push of that name, never a core, Store or made-here skill nor a paired computer's push, and it stays when the kit goes off.",
         "request": [
             ("name", "string", "The skill's name, its folder's: 1 to 64 of `a-z`, `0-9` and `-`."),
             ("files", "object", "The same paths, required files and decoded/packed size bounds as `skills/check`."),
@@ -2015,7 +2020,7 @@ SERVICES = {
     },
     "skills/list": {
         "socket": None,
-        "does": "The skills the developer kit pushed to this lamp, each as the running pai-skills loads it with every other skill: one whose function another took first is not on, and says why. Requires the kit on; the manage-helper exchange allows 60 s.",
+        "does": "The skills the developer kit pushed to this lamp, each as the running pai-skills loads it with every other skill: one whose function another took first is not on, and says why. SDK access is on by default after setup. The manage-helper exchange allows 60 s.",
         "request": [],
         "response": "`{\"ok\":true,\"skills\":[{name, version, tool, sha256, on, loads, pushed_at, pushed_at_unix_ms}…]}`: `version` and `tool` may be null; `loads` is a loading error or null. `on` requires a loaded, enabled skill that has not been turned off, so `on:false` need not mean a load error. `pushed_at` is UTC and `pushed_at_unix_ms` milliseconds since 1970; or `{\"ok\":false,\"error\":…}`.",
         "example": ({}, {"ok": True, "skills": [{"name": "pep-talk", "version": "1.0.0", "tool": "pep_talk", "sha256": "…", "on": True, "loads": None,
@@ -2023,7 +2028,7 @@ SERVICES = {
     },
     "skills/remove": {
         "socket": None,
-        "does": "Take a skill the developer kit pushed off the lamp. Never another's: a core, Store or made-here skill, or a paired computer's push, is refused. Requires the kit on; the manage-helper exchange allows 60 s.",
+        "does": "Take a skill the developer kit pushed off the lamp. Never another's: a core, Store or made-here skill, or a paired computer's push, is refused. SDK access is on by default after setup. The manage-helper exchange allows 60 s.",
         "request": [("name", "string", "The kit-pushed skill's name: 1 to 64 of `a-z`, `0-9` and `-`.")],
         "response": "`{\"ok\":true,\"said\":\"removed NAME: a running pai-skills lets it go within 2 s\"}`, or `{\"ok\":false,\"error\":…}`.",
         "example": ({"name": "pep-talk"}, {"ok": True, "said": "removed pep-talk: a running pai-skills lets it go within 2 s"}),

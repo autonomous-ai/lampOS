@@ -9513,11 +9513,12 @@ fn a_servo_port_not_there_never_fails_a_unit_that_hides_it() {
 }
 
 #[test]
-fn developer_kit_install_stays_off_and_reinstall_removes_old_shared_links() {
+fn developer_kit_install_defaults_on_and_reinstall_preserves_the_owner_choice() {
     let mut lamp = Lamp::new(188, &[]);
     lamp.install().unwrap();
     let paths = pai_update::developer::Paths::under(&lamp.root);
     assert!(!paths.flag.exists());
+    assert!(paths.enabled().unwrap());
     for unit in pai_update::developer::READERS {
         let path = paths.units.join(format!("{unit}.d/developer-kit.conf"));
         assert!(fs::symlink_metadata(&path).is_err());
@@ -9531,6 +9532,15 @@ fn developer_kit_install_stays_off_and_reinstall_removes_old_shared_links() {
         );
     }
     assert!(!paths.flag.exists());
+    assert!(paths.enabled().unwrap());
+
+    paths.change(false, &mut |_| Ok(true)).unwrap();
+    lamp.install().unwrap();
+    assert_eq!(
+        fs::read_to_string(&paths.flag).unwrap(),
+        pai_update::developer::OFF
+    );
+    assert!(!paths.enabled().unwrap());
 }
 
 /// pai-control's state folder keeps the owner's yes to a skill's task

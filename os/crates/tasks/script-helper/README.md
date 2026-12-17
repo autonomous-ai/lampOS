@@ -31,7 +31,7 @@ It needs `git` and `venv`, which a fresh Ubuntu or Debian lacks
 ```sh
 git clone --depth 1 --filter=blob:none --sparse -b main https://github.com/autonomous-ai/physical-ai
 cd physical-ai && git sparse-checkout set os/crates/tasks/script-helper os/docs
-python3.12 -m venv ~/lampos-venv && . ~/lampos-venv/bin/activate   # any Python 3.10+
+python3.12 -m venv ~/lampos-venv && . ~/lampos-venv/bin/activate   # any Python 3.10+; Ubuntu needs python3.12-venv for this, or: uv venv --seed --python 3.12 ~/lampos-venv
 pip install './os/crates/tasks/script-helper[check]'    # [check] for `lamp skill check`; or -e; '[check,find]' to find lamps by mDNS
 ```
 
@@ -819,7 +819,7 @@ line below for its code (`lampos.errors.WHAT_TO_DO`):
 | `asleep` | The lamp is asleep. Wait for `lamp.changed` with `asleep` false. |
 | `rate` | Too many of one kind too fast: wait `retry_ms` and send it again. With the rates off (the default), only refused actions and phrase changes are bounded. |
 | `bad_request` | The request doesn't fit the protocol; `why` names the field. Check it against the schema (control.schema.json). |
-| `off` | Developer access is off on this lamp: the owner turns it on in the app. For `pose`, the lamp's NPU service is off (its LAMP_NPU switch). |
+| `off` | Check whether the owner disabled Connect SDK. For `pose`, check the lamp's NPU service. |
 | `preparing` | The lamp is fetching its pose model from the Store on first use: wait `retry_ms` (about 2 s) and ask again. |
 | `unavailable` | No pose model could be fetched or checked, or this lamp has no NPU: with `retry_ms` the lamp tries again then; without it, pose won't work on this lamp. |
 

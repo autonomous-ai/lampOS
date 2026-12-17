@@ -21,7 +21,7 @@ Everything below works there, except what this table marks. The full list, with 
 | step | on a customer lamp (stable 11450) |
 |---|---|
 | The fake lamp, the SDKs, `pai-mcp`, `lamp skill check` | on your computer; the SDKs aren't on PyPI or npm yet, so install from a checkout |
-| pai-control on the lamp | on every lamp, off until the owner turns developer access on in the app |
+| pai-control on the lamp | on by default after setup, pairing required for this protocol |
 | Pairing through the app | works; pass the lamp's address with `--host` (no lamp announces itself by mDNS yet) |
 | Events, states, `light`, `say`, `sound`, `volume`, `express`, `gesture`, `move` | works. A motion asked while another plays replaces it (10824 and older refused it `busy` with `retry_ms`). A head tap or pet is a `touch` event. `wait=True` on `gesture`, `move` and `express` returns when the lamp takes the motion; the next build ends it at the body's `done` |
 | `look` at `ahead`, an angle or a `hand`, under a body lease | works; on a resting lamp a look ends `finished` or `clamped` with where the head stopped (on 10824 it could end `cut_short`) |
@@ -228,11 +228,14 @@ For JavaScript use the [developer kit](../../sdk/js/README.md) with the bridge. 
 
 ## 3. Your lamp (2 minutes)
 
-**Turn the door on.** `pai-control` serves the protocol on
-`wss://<lamp>.local:7731/v1` ([control.md](control.md), "Running the
-door"). It is on every lamp, and nothing listens until the owner turns
-developer access on in the app, which starts it within moments. Turning it
-off closes every computer's connection.
+**Choose the protocol.** The [public SDK](../../sdk/README.md) uses the bridge
+on port 8765. After setup, run `pai robots` and `pai doctor` from the lamp's
+network. No pairing or approval is required. Use a trusted network because
+any computer on it can deploy programs.
+
+The steps below use the separate paired protocol served by `pai-control`
+at `wss://<lamp>.local:7731/v1` ([control.md](control.md)). Both listeners
+start by default. The app's **Connect SDK** switch closes or reopens both.
 
 **Pair once.** In the app, the owner adds a developer computer and ticks
 the grants. The lamp says the first 8 characters of its pin aloud, and the

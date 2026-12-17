@@ -29,10 +29,10 @@ with pai.connect("lamp-xxxx.local"):                    # your lamp's name or ad
 - **[People and the room](#people-and-the-room)**: [`humans/bodies/tracked`](#topic-humans-bodies-tracked), [`humans/doing`](#topic-humans-doing), [`humans/doing_more`](#topic-humans-doing_more), [`humans/doing_seen`](#topic-humans-doing_seen), [`humans/faces/tracked`](#topic-humans-faces-tracked), [`humans/familiar`](#topic-humans-familiar), [`humans/hands/tracked`](#topic-humans-hands-tracked), [`humans/hands/wanted`](#topic-humans-hands-wanted), [`humans/posture`](#topic-humans-posture), [`humans/seems`](#topic-humans-seems), [`room/activity`](#topic-room-activity), [`room/presence`](#topic-room-presence), [`room/state`](#topic-room-state), [`room/stood_up`](#topic-room-stood_up)
 - **[Voice](#voice)**: [`selftest/speaker`](#topic-selftest-speaker), [`selftest/speaker/request`](#topic-selftest-speaker-request), [`speaker/audio`](#topic-speaker-audio), [`speaker/state`](#topic-speaker-state), [`speaker/volume`](#topic-speaker-volume), [`speaker1/play`](#topic-speaker1-play), [`voice/activity`](#topic-voice-activity), [`voice/arrival`](#topic-voice-arrival), [`voice/camera_permit`](#topic-voice-camera_permit), [`voice/decision`](#topic-voice-decision), [`voice/exchange`](#topic-voice-exchange), [`voice/heard`](#topic-voice-heard), [`voice/line`](#topic-voice-line), [`voice/link`](#topic-voice-link), [`voice/mute`](#topic-voice-mute), [`voice/permission`](#topic-voice-permission), [`voice/playout`](#topic-voice-playout), [`voice/privacy`](#topic-voice-privacy), [`voice/progress`](#topic-voice-progress), [`voice/remarked`](#topic-voice-remarked), [`voice/said`](#topic-voice-said), [`voice/sound`](#topic-voice-sound), [`voice/state`](#topic-voice-state), [`voice/timing`](#topic-voice-timing), [`voice/tone`](#topic-voice-tone), [`voice/turn`](#topic-voice-turn), [`voice/turn_accounting`](#topic-voice-turn_accounting), [`voice/turn_record`](#topic-voice-turn_record), [`voice/turn_time`](#topic-voice-turn_time)
 - **[Light](#light)**: [`light/command`](#topic-light-command), [`light/drawn`](#topic-light-drawn), [`light/mark`](#topic-light-mark), [`light/mark_drawn`](#topic-light-mark_drawn), [`light/outranked`](#topic-light-outranked), [`light/reached`](#topic-light-reached), [`light/request`](#topic-light-request), [`light/state`](#topic-light-state), [`light/test`](#topic-light-test), [`output/caps`](#topic-output-caps), [`ring/unplug_state`](#topic-ring-unplug_state)
-- **[Brain](#brain)**: [`actions/coverage`](#topic-actions-coverage), [`actions/done`](#topic-actions-done), [`addon/ask`](#topic-addon-ask), [`addon/decision`](#topic-addon-decision), [`addon/proposal`](#topic-addon-proposal), [`apps/call`](#topic-apps-call), [`apps/called`](#topic-apps-called), [`apps/context`](#topic-apps-context), [`apps/help`](#topic-apps-help), [`apps/installed`](#topic-apps-installed), [`apps/remember`](#topic-apps-remember), [`apps/remembered`](#topic-apps-remembered), [`apps/said`](#topic-apps-said), [`apps/took`](#topic-apps-took), [`apps/tools`](#topic-apps-tools), [`apps/trigger`](#topic-apps-trigger), [`apps/triggers`](#topic-apps-triggers), [`attachments/arrived`](#topic-attachments-arrived), [`chat/in`](#topic-chat-in), [`chat/out`](#topic-chat-out), [`devices/answer`](#topic-devices-answer), [`devices/ask`](#topic-devices-ask), [`devices/event`](#topic-devices-event), [`goals/set`](#topic-goals-set), [`goals/state`](#topic-goals-state), [`memory/forget_calls`](#topic-memory-forget_calls), [`memory/forgot`](#topic-memory-forgot), [`memory/rules`](#topic-memory-rules), [`messages/out`](#topic-messages-out), [`onboarding/pending`](#topic-onboarding-pending), [`policy/decisions`](#topic-policy-decisions), [`reports/request`](#topic-reports-request), [`reports/state`](#topic-reports-state), [`schedule/due`](#topic-schedule-due), [`skills/ask`](#topic-skills-ask), [`skills/events`](#topic-skills-events), [`skills/holds`](#topic-skills-holds), [`skills/tasks`](#topic-skills-tasks), [`skills/tools`](#topic-skills-tools), [`tasks/status`](#topic-tasks-status), [`tasks/step`](#topic-tasks-step), [`think/slow/events`](#topic-think-slow-events), [`world/state`](#topic-world-state)
+- **[Brain](#brain)**: [`actions/coverage`](#topic-actions-coverage), [`actions/done`](#topic-actions-done), [`addon/ask`](#topic-addon-ask), [`addon/decision`](#topic-addon-decision), [`addon/proposal`](#topic-addon-proposal), [`apps/call`](#topic-apps-call), [`apps/called`](#topic-apps-called), [`apps/context`](#topic-apps-context), [`apps/help`](#topic-apps-help), [`apps/installed`](#topic-apps-installed), [`apps/remember`](#topic-apps-remember), [`apps/remembered`](#topic-apps-remembered), [`apps/said`](#topic-apps-said), [`apps/took`](#topic-apps-took), [`apps/tools`](#topic-apps-tools), [`apps/trigger`](#topic-apps-trigger), [`apps/triggers`](#topic-apps-triggers), [`attachments/arrived`](#topic-attachments-arrived), [`chat/in`](#topic-chat-in), [`chat/out`](#topic-chat-out), [`devices/answer`](#topic-devices-answer), [`devices/ask`](#topic-devices-ask), [`devices/event`](#topic-devices-event), [`goals/set`](#topic-goals-set), [`goals/state`](#topic-goals-state), [`memory/forget_calls`](#topic-memory-forget_calls), [`memory/forgot`](#topic-memory-forgot), [`memory/rules`](#topic-memory-rules), [`messages/out`](#topic-messages-out), [`onboarding/pending`](#topic-onboarding-pending), [`policy/decisions`](#topic-policy-decisions), [`reports/request`](#topic-reports-request), [`reports/state`](#topic-reports-state), [`schedule/due`](#topic-schedule-due), [`skills/ask`](#topic-skills-ask), [`skills/events`](#topic-skills-events), [`skills/holds`](#topic-skills-holds), [`skills/tasks`](#topic-skills-tasks), [`skills/tools`](#topic-skills-tools), [`tasks/engines`](#topic-tasks-engines), [`tasks/status`](#topic-tasks-status), [`tasks/step`](#topic-tasks-step), [`think/slow/events`](#topic-think-slow-events), [`world/state`](#topic-world-state)
 - **[Privacy](#privacy)**: [`privacy/observation`](#topic-privacy-observation), [`privacy/state`](#topic-privacy-state), [`privacy/switch`](#topic-privacy-switch)
 - **[System](#system)**: [`account/state`](#topic-account-state), [`board/heat`](#topic-board-heat), [`board/state`](#topic-board-state), [`diagnostics`](#topic-diagnostics), [`logs`](#topic-logs), [`robot/did`](#topic-robot-did), [`robot/health`](#topic-robot-health), [`robot/online`](#topic-robot-online), [`robot/pause`](#topic-robot-pause), [`robot/selftest`](#topic-robot-selftest), [`robot/shutdown_request`](#topic-robot-shutdown_request), [`update/check`](#topic-update-check), [`update/engine_install`](#topic-update-engine_install), [`update/status`](#topic-update-status)
-- **[Other](#other)**: [`peek/monitor`](#topic-peek-monitor)
+- **[Other](#other)**: [`brain/events`](#topic-brain-events), [`peek/monitor`](#topic-peek-monitor)
 
 ## Body
 
@@ -752,14 +752,14 @@ Fields of `AirState` (`crates/msgs/src/air.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
-| `pm1_0` | number (may be absent) | µg/m³ | Particles under 1, 2.5, 4 and 10 micrometres, in micrograms a cubic metre. |
-| `pm2_5` | number (may be absent) | — | — |
-| `pm4_0` | number (may be absent) | — | — |
-| `pm10` | number (may be absent) | — | — |
-| `humidity` | number (may be absent) | °C | Relative humidity in percent, and temperature in degrees Celsius, at the sensor: inside the lamp's base, warmed by the lamp itself, so not the room's. |
-| `temperature` | number (may be absent) | — | — |
-| `co2_ppm` | integer (may be absent) | ppm | Carbon dioxide in parts per million. |
-| `feel` | one of `fresh`, `fine`, `stuffy`, `very_stuffy`, `unknown` | — | How the air would feel, from the carbon dioxide. |
+| `pm1_0` | number (may be absent) | µg/m³ | Mass concentration of airborne particles under 1 µm in diameter, in µg/m³. |
+| `pm2_5` | number (may be absent) | µg/m³ | Mass concentration of airborne particles under 2.5 µm in diameter, in µg/m³. |
+| `pm4_0` | number (may be absent) | µg/m³ | Mass concentration of airborne particles under 4 µm in diameter, in µg/m³. |
+| `pm10` | number (may be absent) | µg/m³ | Mass concentration of airborne particles under 10 µm in diameter, in µg/m³. |
+| `humidity` | number (may be absent) | % | Relative humidity in percent at the sensor inside the base. |
+| `temperature` | number (may be absent) | °C | Air temperature in degrees Celsius inside the base, where heat from the robot can raise the reading above room temperature. |
+| `co2_ppm` | integer (may be absent) | ppm | Carbon dioxide concentration in parts per million. |
+| `feel` | one of `fresh`, `fine`, `stuffy`, `very_stuffy`, `unknown` | — | How stuffy the air feels based on carbon dioxide alone, or `unknown` before the first reading. |
 
 Example, as a lamp sent it (redacted):
 
@@ -932,18 +932,18 @@ Fields of `HeadPet` (`crates/msgs/src/controls.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
-| `stamp` | object, see [`ClockStamp`](#type-clockstamp) | — | — |
-| `session_id` | string | — | — |
-| `reader_session_id` | string | — | — |
-| `enabled` | boolean | — | — |
-| `contact_id` | integer | — | The head contact, as `controls/touch` names it. |
-| `began_us` | integer | µs | — |
-| `petted_us` | integer | µs | When the pet was told apart: its `HEAD_PET_SWAPS`th swap. |
-| `observed_us` | integer | µs | The acquisition this message says. |
-| `swaps` | integer | — | The swaps counted in the contact so far. |
-| `swaps_per_second` | number | — | Swaps a second over the contact so far: how lively the pet is, for a light or a purr to follow. |
-| `resting` | boolean | — | The hand is still between swaps: none for a while, or let go. |
-| `ended` | boolean | — | The contact ended: the last message of this pet. |
+| `stamp` | object, see [`ClockStamp`](#type-clockstamp) | — | Clock ID, publication time and sequence number for this event. |
+| `session_id` | string | — | ID of the controls session that recognized the gesture. |
+| `reader_session_id` | string | — | ID of the hardware reader session that supplied the samples. |
+| `enabled` | boolean | — | Whether touch controls were enabled for this event. |
+| `contact_id` | integer | — | ID of the same head contact on `controls/touch`. |
+| `began_us` | integer | µs | Time the hand first touched the head on the event clock. |
+| `petted_us` | integer | µs | Time of the swap that first qualified as a pet (three swaps within 1.2 s). |
+| `observed_us` | integer | µs | Time of the sample behind this update on the same clock. |
+| `swaps` | integer | swaps | Number of swaps between head pads since contact began. |
+| `swaps_per_second` | number | swaps/s | Average rate of head-pad swaps per second since contact began, capped at 25. |
+| `resting` | boolean | — | Whether the hand has paused between swaps or lifted off. |
+| `ended` | boolean | — | True on the final update when the hand lifts off. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -1084,26 +1084,26 @@ Fields of `TouchEvent` (`crates/msgs/src/controls.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
-| `stamp` | object, see [`ClockStamp`](#type-clockstamp) | — | — |
-| `session_id` | string | — | — |
-| `reader_session_id` | string | — | — |
-| `enabled` | boolean | — | — |
-| `source` | one of `primary`, `reset`, `head`, `strip` | — | — |
-| `name` | string | — | — |
-| `contact_id` | integer | — | — |
-| `gesture` | one of `touch`, `tap`, `stroke`, `hold`, `slide` | — | — |
-| `when_speaking` | string, see [`TouchIntent`](#type-touchintent) | — | These are alternatives, selected once using the owner's current state. |
-| `when_quiet` | string, see [`TouchIntent`](#type-touchintent) | — | — |
-| `when_asleep` | string, see [`TouchIntent`](#type-touchintent) (may be absent) | — | The owner binds lifecycle state at contact begin, not again after Wake. |
-| `began_us` | integer | µs | — |
-| `observed_us` | integer | µs | — |
-| `released_us` | integer (may be absent) | µs | — |
-| `active_mask` | integer | — | Head bits follow configured pad-name order; strip bits are electrodes. |
-| `active_names` | list of string | — | — |
-| `position` | number (may be absent) | mm | Position on the full configured strip span, 0..1; sparse working sets retain missing physical slots. |
-| `toward_pad` | integer (may be absent) | — | Physical electrode at the destination end, never a guessed left/right. |
-| `distance` | number | — | Cumulative normalized travel, and normalized units per second. |
-| `speed` | number | — | — |
+| `stamp` | object, see [`ClockStamp`](#type-clockstamp) | — | Clock ID, publication time and sequence number for this event. |
+| `session_id` | string | — | ID of the controls session that recognized the gesture. |
+| `reader_session_id` | string | — | ID of the hardware reader session that supplied the samples. |
+| `enabled` | boolean | — | Whether touch controls were enabled for this event. |
+| `source` | one of `primary`, `reset`, `head`, `strip` | — | Physical input that detected the contact. |
+| `name` | string | — | Configured button name, or `head` or `strip` for a touch surface. |
+| `contact_id` | integer | — | ID shared by events from one continuous contact in this session. |
+| `gesture` | one of `touch`, `tap`, `stroke`, `hold`, `slide` | — | Gesture recognized during the contact. |
+| `when_speaking` | string, see [`TouchIntent`](#type-touchintent) | — | Action requested if the robot is speaking when it handles the gesture. |
+| `when_quiet` | string, see [`TouchIntent`](#type-touchintent) | — | Action requested if the robot is awake and quiet when it handles the gesture. |
+| `when_asleep` | string, see [`TouchIntent`](#type-touchintent) (may be absent) | — | Action requested if the robot was asleep when contact began, absent for gestures with no sleep action. |
+| `began_us` | integer | µs | Time contact began on the event clock. |
+| `observed_us` | integer | µs | Time of the sample that triggered this event on the same clock. |
+| `released_us` | integer (may be absent) | µs | Time contact ended on the same clock, absent until release. |
+| `active_mask` | integer | — | Bit mask of active pads in configured head-pad order or by strip electrode number. |
+| `active_names` | list of string | — | Names of the active head pads, empty for other inputs. |
+| `position` | number (may be absent) | 0 to 1 | Contact position from 0 to 1 along the full strip, including gaps for disabled electrodes. |
+| `toward_pad` | integer (may be absent) | — | Number of the physical electrode at the end the finger is moving toward. |
+| `distance` | number | strip spans | Total travel in strip spans since contact began, including changes of direction. |
+| `speed` | number | strip spans/s | Recent travel speed in strip spans per second. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -1286,9 +1286,9 @@ Fields of `RoomSound` (`crates/msgs/src/ears.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
-| `level_db` | number | dB | — |
-| `floor_db` | number (may be absent) | dB | The room's quiet: the tenth percentile of the last 30 s heard while the lamp was not speaking. |
-| `own_voice` | boolean | — | The lamp was speaking, or had stopped less than half a second ago: its own voice is in the level. |
+| `level_db` | number | dBFS | Room microphone level over the last 100 ms in dBFS, relative to digital full scale. |
+| `floor_db` | number (may be absent) | dBFS | Background level in dBFS, the tenth percentile of the last 30 s without the robot's voice. |
+| `own_voice` | boolean | — | Whether the robot was speaking or had just stopped during this measurement. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -1312,11 +1312,11 @@ Fields of `SuddenSound` (`crates/msgs/src/ears.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
-| `peak_db` | number | dB | Its loudest 20 ms, in dBFS. |
-| `floor_db` | number | dB | The room's quiet it rose out of, in dBFS. |
-| `loud_ms` | integer | ms | How long it stayed 10 dB or more over the quiet, in the 300 ms it was watched. |
-| `short` | boolean | — | Loud for less than 200 ms: a knock, a clap, something dropped. |
-| `ago_ms` | integer | ms | How long before this was sent it began, in milliseconds. |
+| `peak_db` | number | dBFS | Level of the loudest 20 ms of the sound in dBFS. |
+| `floor_db` | number | dBFS | Background level in dBFS when the sound began. |
+| `loud_ms` | integer | ms | Total time above the loudness threshold, by default at least 10 dB over background during a 300 ms window. |
+| `short` | boolean | — | Whether the loud time fell below the short-sound threshold (200 ms by default). |
+| `ago_ms` | integer | ms | Elapsed time from the start of the sound to this report. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -1394,7 +1394,7 @@ Fields of `EyesNear` (`crates/msgs/src/eyes_near.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
-| `size` | number | — | — |
+| `size` | number | 0 to 1 | Height of the near face divided by image height, from 0 to 1. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -2015,9 +2015,9 @@ Fields of `RoomPresence` (`crates/msgs/src/presence.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
-| `someone` | boolean | — | A face was seen, or a voice heard, within `RoomPresence::SOMEONE_WITHIN_S`. |
-| `nobody_s` | integer | s | How long nobody has been at the lamp, in whole seconds: since the last face seen or voice heard, or, with neither since the eyes began looking, since they began. |
-| `by` | one of `face`, `voice` (may be absent) | — | While someone is there, what last showed it: a face or a voice (#1677, the first builder's lamp check), so a run can tell a passer-by from someone at the desk. |
+| `someone` | boolean | — | Whether the robot saw a face or heard a voice within the last 20 s. |
+| `nobody_s` | integer | s | Zero while someone is present, otherwise whole seconds since the last face or voice, or since observation began if there was neither. |
+| `by` | one of `face`, `voice` (may be absent) | — | Most recent sign of someone present, a face or a voice. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -3554,6 +3554,7 @@ Deciding, remembering and working: the policy, the world, tasks, skills, apps, t
 | [`skills/holds`](#topic-skills-holds) | `pai_msgs/SkillHolds` | latest | as it happens | not seen on the lamp read | `pai-skills`' long held triggers and the nudges' limits kept across a short restart (#10709): its own record `{"version", "boot", "written_us", "holds", "limits"}`, or `"unknown": true` with no hol… |
 | [`skills/tasks`](#topic-skills-tasks) | `pai_msgs/SkillTask` | event | as it happens | none in 4 s | A skill's `do.task` run and its answer at its gate (#7873): the skill's name and a `SkillTaskStage`. |
 | [`skills/tools`](#topic-skills-tools) | `pai_msgs/SkillTools` | latest | as it happens | not seen on the lamp read | Where `pai-skills` keeps the skills' tool catalog (#10709): `file`, the absolute path of its `tools.json`, never the file. |
+| [`tasks/engines`](#topic-tasks-engines) | `pai_msgs/TaskEngines` | latest | as it happens | not seen on the lamp read | The lamp's own engines' health and readiness and the engine choice (#10724 step 1, tasks.md): `default`, the lamp's default agent as last read (absent until one is read), and for each engine with a… |
 | [`tasks/status`](#topic-tasks-status) | `pai_msgs/TaskStatus` | latest | as it happens | 1 in 4 s | How each piece of work handed over is going (tasks.md): the store, the run of the tasks part that counted the changes (counts begin again at each run), and for each task its engine, `AgentState`, s… |
 | [`tasks/step`](#topic-tasks-step) | `pai_msgs/TaskStep` | event | as it happens | none in 4 s | One step an agent took on a task handed over (#7267): the task's number (as `tasks/status` and `voice/decision` give it), its engine, the step's number from 1, or 0 for the task's prompt (#9211), w… |
 | [`think/slow/events`](#topic-think-slow-events) | `json` | event | as a job goes | none in 4 s | Events of a job handed to the lamp's agent with `think/slow`, made by the bridge (`sdk/bridge/src/slow.rs`). |
@@ -4832,6 +4833,40 @@ Example values (made up from the type, not from a lamp):
 }
 ```
 
+<a id="topic-tasks-engines"></a>
+
+### `tasks/engines`
+
+**Type** `pai_msgs/TaskEngines` v1 · **Kind** latest · **Rate** as it happens · **Seen** not seen on the lamp read
+
+The lamp's own engines' health and readiness and the engine choice (#10724 step 1, tasks.md): `default`, the lamp's default agent as last read (absent until one is read), and for each engine with a direct session in `pai-tasks` (at most 8, `TASK_ENGINES_MOST`, each once) its `engine`, `ready`, and when not ready `why` (`EngineNotReady`: `not_ready`, `refused`, `lost`, `timed_out`, `busy`, `resetting`, `other`) and `since_unix_ms`. Published by `pai-tasks serve --progress` at start and on each change. Names from fixed lists and numbers only. No skill may read it (`pai-skills` `NEVER_READ`). `tasks_topics()` lists it
+
+- **Published by:** `pai-tasks serve --progress` (#10724 step 1): the lamp's default agent (the engine choice) and each direct engine's `ready`, `why` (a fixed list) and `since_unix_ms`, at start and on each change, looked at every 250 ms without reading a file (tasks.md)
+- **Listened to by:** No reader in lampOS yet (later steps of #10724); `pai-bus latest tasks/engines`. Names and numbers only, never the gateway's words. No skill may read it (`pai-skills` `NEVER_READ`)
+
+Fields of `TaskEngines` (`crates/msgs/src/tasks.rs`):
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `default` | string (may be absent) | — | The engine the lamp's work runs on (the owner's choice in the app, else the build's), as pai-tasks last read one; absent until one is read. |
+| `engines` | list of object, see [`EngineReadiness`](#type-enginereadiness) | — | Each engine with a session in pai-tasks, in pai-tasks' order. |
+
+Example values (made up from the type, not from a lamp):
+
+```json
+{
+  "default": "example",
+  "engines": [
+    {
+      "engine": "example",
+      "ready": true,
+      "why": "not_ready",
+      "since_unix_ms": 1
+    }
+  ]
+}
+```
+
 <a id="topic-tasks-status"></a>
 
 ### `tasks/status`
@@ -5095,10 +5130,10 @@ Fields of `BoardHeat` (`crates/msgs/src/heat.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
-| `level` | one of `ok`, `warm`, `hot` | — | — |
-| `zone` | string | — | The processor zone it was read from, the hotter of them, by its name in `board/state` (`cpub_thermal_zone`). |
-| `c` | number | °C | The zone's temperature, in degrees Celsius. |
-| `trip_c` | number | °C | Where the zone's board slows itself down: its second passive trip point, or 90 °C where it names none. |
+| `level` | one of `ok`, `warm`, `hot` | — | How much background work should slow down as the board heats up, from `ok` through `warm` to `hot`. |
+| `zone` | string | — | Name of the hotter processor zone in `board/state`. |
+| `c` | number | °C | Current temperature of that zone in degrees Celsius. |
+| `trip_c` | number | °C | Temperature at which the board slows down, using the second passive trip point or 90 °C if unavailable. |
 
 Example, as a lamp sent it (redacted):
 
@@ -5554,7 +5589,47 @@ Topics no group above takes.
 
 | Topic | Type | Kind | Rate | Seen | What it is |
 |---|---|---|---|---|---|
+| [`brain/events`](#topic-brain-events) | `pai_msgs/BrainEvent` | event | as it happens | not seen on the lamp read | A task handed to a brain changed (#10724 step 2, tasks.md): `store_id`, `task`, `engine`, the store's `revision` at its change, its `hand_over` (`HandOver`: `prepared`, `queued`, `attempting`, `acc`… |
 | [`peek/monitor`](#topic-peek-monitor) | `pai_msgs/PeekMonitor` | latest | at least every 5 s; each good for 15 s | not seen on the lamp read | Whether pai-peek runs in monitor mode (`on`), said by pai-peek every 5 s while it runs (on once its words socket listens; off at start in any other mode and when it stops), read by the voice and pa… |
+
+<a id="topic-brain-events"></a>
+
+### `brain/events`
+
+**Type** `pai_msgs/BrainEvent` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
+
+A task handed to a brain changed (#10724 step 2, tasks.md): `store_id`, `task`, `engine`, the store's `revision` at its change, its `hand_over` (`HandOver`: `prepared`, `queued`, `attempting`, `accepted`, `pending`, `not_sent`, `uncertain`, `cancelled`, `invalidated`) and its newest `result` kept (`TaskResult`: `observation`, the agent's `AgentState`, `answer_bytes`; absent when none). Published by `pai-tasks serve --progress` for every task at start and once each change; the voice reads its task news at once on each, its words on the tasks part's socket. Ids and numbers only. No skill may read it (`pai-skills` `NEVER_READ`). `tasks_topics()` lists it
+
+- **Published by:** `pai-tasks serve --progress` (#10724 step 2): each task whose store revision moved (hand-over state, a result kept), every task at start (tasks.md)
+- **Listened to by:** The voice's task news, read at once on each and in place of its 10 s read while the topic is live (tasks.md, "Telling"); ids and numbers only, the words stay on the tasks part's socket. No skill may read it (`pai-skills` `NEVER_READ`): a skill whose run hands work to a brain would be woken by its own hand-over
+
+Fields of `BrainEvent` (`crates/msgs/src/tasks.rs`):
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `store_id` | string | — | The tasks part's store, as `tasks/status` names it. |
+| `task` | integer | — | The task's number in it. |
+| `engine` | string | — | Who has the work, as `tasks/status` names it. |
+| `revision` | integer | — | The store's revision at the task's last change: a later one is newer. |
+| `hand_over` | string, see [`HandOver`](#type-handover) | — | — |
+| `result` | object, see [`TaskResult`](#type-taskresult) (may be absent) | — | The newest result kept; absent when none is. |
+
+Example values (made up from the type, not from a lamp):
+
+```json
+{
+  "store_id": "example",
+  "task": 1,
+  "engine": "example",
+  "revision": 1,
+  "hand_over": "prepared",
+  "result": {
+    "observation": 1,
+    "state": "working",
+    "answer_bytes": 1
+  }
+}
+```
 
 <a id="topic-peek-monitor"></a>
 
@@ -5852,6 +5927,19 @@ One agent (engine) of the lamp's Harness, for the app (#6240): `state` one of `E
 | `reason` | string (may be absent) | — | — |
 | `at_unix_ms` | integer (may be absent) | ms since 1970 | — |
 
+<a id="type-enginereadiness"></a>
+
+### `EngineReadiness`
+
+One engine of the lamp's own, as pai-tasks last looked at it.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `engine` | string | — | As `tasks/status` names engines: `openclaw`, `hermes`, `codex` or `claude`. |
+| `ready` | boolean | — | Its session is up and takes turns now. |
+| `why` | one of `not_ready`, `refused`, `lost`, `timed_out`, `busy`, `resetting`, `other` (may be absent) | — | Why not, when not ready and looked at; absent when ready. |
+| `since_unix_ms` | integer (may be absent) | ms since 1970 | Since when not ready, in milliseconds since 1970 UTC; absent when ready or not looked at yet. |
+
 <a id="type-exchangecall"></a>
 
 ### `ExchangeCall`
@@ -5980,6 +6068,24 @@ A stretch of the lamp's local day, from `from_min` up to `to_min`, both minutes 
 |---|---|---|---|
 | `from_min` | integer | — | — |
 | `to_min` | integer | — | — |
+
+<a id="type-handover"></a>
+
+### `HandOver`
+
+Where a task's hand-over stands (pai-tasks' dispatch states).
+
+| Value | Meaning |
+|---|---|
+| `prepared` | — |
+| `queued` | — |
+| `attempting` | — |
+| `accepted` | — |
+| `pending` | — |
+| `not_sent` | — |
+| `uncertain` | — |
+| `cancelled` | — |
+| `invalidated` | — |
 
 <a id="type-harnessinstall"></a>
 
@@ -6217,6 +6323,18 @@ One task handed over, as its agent was last read.
 | `signs` | list of one of `tests_pass`, `build_works`, `fixed`, `found`, `done`, `pull_request` | — | Signs in the line at its latest change that were not in the line before it. |
 | `signs_seen` | list of one of `tests_pass`, `build_works`, `fixed`, `found`, `done`, `pull_request` | — | Every sign seen in the line since the tasks part began to read it. |
 
+<a id="type-taskresult"></a>
+
+### `TaskResult`
+
+A task's newest result kept (an observation), without its words.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `observation` | integer | — | The observation's number, as `get_observation` takes it. |
+| `state` | string, see [`AgentState`](#type-agentstate) | — | The agent's state in it: `idle` is finished with an answer. |
+| `answer_bytes` | integer | bytes | The answer's size in bytes; never its words. |
+
 <a id="type-tasksettled"></a>
 
 ### `TaskSettled`
@@ -6257,26 +6375,26 @@ How a turn's end reads as software, apart from the v1 `outcome`: no value here s
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
-| `stamp` | object, see [`ClockStamp`](#type-clockstamp) | — | — |
-| `session_id` | string | — | — |
-| `reader_session_id` | string | — | — |
-| `enabled` | boolean | — | — |
-| `source` | one of `primary`, `reset`, `head`, `strip` | — | — |
-| `name` | string | — | — |
-| `contact_id` | integer | — | — |
-| `gesture` | one of `touch`, `tap`, `stroke`, `hold`, `slide` | — | — |
-| `when_speaking` | string, see [`TouchIntent`](#type-touchintent) | — | These are alternatives, selected once using the owner's current state. |
-| `when_quiet` | string, see [`TouchIntent`](#type-touchintent) | — | — |
-| `when_asleep` | string, see [`TouchIntent`](#type-touchintent) (may be absent) | — | The owner binds lifecycle state at contact begin, not again after Wake. |
-| `began_us` | integer | µs | — |
-| `observed_us` | integer | µs | — |
-| `released_us` | integer (may be absent) | µs | — |
-| `active_mask` | integer | — | Head bits follow configured pad-name order; strip bits are electrodes. |
-| `active_names` | list of string | — | — |
-| `position` | number (may be absent) | mm | Position on the full configured strip span, 0..1; sparse working sets retain missing physical slots. |
-| `toward_pad` | integer (may be absent) | — | Physical electrode at the destination end, never a guessed left/right. |
-| `distance` | number | — | Cumulative normalized travel, and normalized units per second. |
-| `speed` | number | — | — |
+| `stamp` | object, see [`ClockStamp`](#type-clockstamp) | — | Clock ID, publication time and sequence number for this event. |
+| `session_id` | string | — | ID of the controls session that recognized the gesture. |
+| `reader_session_id` | string | — | ID of the hardware reader session that supplied the samples. |
+| `enabled` | boolean | — | Whether touch controls were enabled for this event. |
+| `source` | one of `primary`, `reset`, `head`, `strip` | — | Physical input that detected the contact. |
+| `name` | string | — | Configured button name, or `head` or `strip` for a touch surface. |
+| `contact_id` | integer | — | ID shared by events from one continuous contact in this session. |
+| `gesture` | one of `touch`, `tap`, `stroke`, `hold`, `slide` | — | Gesture recognized during the contact. |
+| `when_speaking` | string, see [`TouchIntent`](#type-touchintent) | — | Action requested if the robot is speaking when it handles the gesture. |
+| `when_quiet` | string, see [`TouchIntent`](#type-touchintent) | — | Action requested if the robot is awake and quiet when it handles the gesture. |
+| `when_asleep` | string, see [`TouchIntent`](#type-touchintent) (may be absent) | — | Action requested if the robot was asleep when contact began, absent for gestures with no sleep action. |
+| `began_us` | integer | µs | Time contact began on the event clock. |
+| `observed_us` | integer | µs | Time of the sample that triggered this event on the same clock. |
+| `released_us` | integer (may be absent) | µs | Time contact ended on the same clock, absent until release. |
+| `active_mask` | integer | — | Bit mask of active pads in configured head-pad order or by strip electrode number. |
+| `active_names` | list of string | — | Names of the active head pads, empty for other inputs. |
+| `position` | number (may be absent) | 0 to 1 | Contact position from 0 to 1 along the full strip, including gaps for disabled electrodes. |
+| `toward_pad` | integer (may be absent) | — | Number of the physical electrode at the end the finger is moving toward. |
+| `distance` | number | strip spans | Total travel in strip spans since contact began, including changes of direction. |
+| `speed` | number | strip spans/s | Recent travel speed in strip spans per second. |
 
 <a id="type-touchintent"></a>
 
