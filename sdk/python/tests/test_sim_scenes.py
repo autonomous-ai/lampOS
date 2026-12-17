@@ -1,138 +1,238 @@
-"""Exercise the same scene services as Mirror and the CLI, on loopback and with a controlled clock."""
+"""Scene files, playback and the same local services used by the CLI and Mirror."""
 
-from contextlib import closing
 import json
-import math
-import shutil
+import threading
+import time
+from contextlib import closing
+from copy import deepcopy
 
 import pytest
 
 import pai
-from pai import cli, sim_background, sim_scenes, sim_senses, testing
+from pai import cli, sim_background, sim_files, sim_scenes, sim_senses, testing
 
 
 @pytest.fixture
-def room(monkeypatch):
-    monkeypatch.setattr(sim_scenes.Player, "run", lambda self: None)
-    with closing(testing.lamp_bridge(fast=True)) as bridge:
-        testing.seed_catalog(bridge)
-        player = sim_senses.room(bridge)
-        player.clock = lambda: 100
-        yield bridge, player
+def room():
+    with closing(testing.lamp_bridge(fast=True)) as b:
+        testing.FakeBody(b)
+        testing.FakeRing(b)
+        testing.seed_catalog(b)
+        b.add_topic("room/stood_up", kind="event")
+        yield b, sim_scenes.Player(b, lambda req: sim_senses._pet(b, 1), lambda: 0)
 
 
-def test_every_file_plays_to_the_end_and_can_be_restarted(room):
-    bridge, player = room
-    listing = player.listing({})
-    assert {item["name"] for item in listing["scenes"]} >= {"home-morning", "home-night", "open-office", "meeting-room"}
-    assert {item["name"] for item in listing["moments"]} >= {
-        "focus-timer", "meeting-sidekick", "desk-greeter", "build-light", "do-not-disturb", "rubber-duck"}
-    for item in listing["moments"]:
-        for speed in (1, 4):
-            state = player.select({"name": item["name"], "speed": speed}, play=True)
-            assert state["playing"] and state["scene"] == item["scene"] and state["elapsed_s"] == 0
-            end = player.advance(100 + item["duration_s"] / speed)
-            assert not end["playing"] and end["elapsed_s"] == item["duration_s"]
-            assert bridge.kept["sim/scene"] == end and player.index == len(player.events)
-            assert not any(person["speaking"] for person in end["people"])
+def test_every_moment_checks_actual_responses(room):
+    b, p = room
+    assert b.kept["air/state"] == sim_senses.AIR
+    assert b.kept["ears/level"] == sim_senses.QUIET
+    assert b.kept["room/presence"] == {"someone": True, "nobody_s": 0, "by": "face"}
+    assert len(p.scene({})["scenes"]) >= 4
+    played = set()
+    for place in p.places:
+        p.scene({"scene": place})
+        for m in p.play({})["moments"]:
+            played.add(m["name"])
+            for speed, example in ((1, False), (4, True)):
+                start = p.play({"moment": m["name"], "speed": speed, "example": example})
+                assert start["playing"] and start["elapsed_s"] == 0
+                state = p.advance(m["lasts"] / speed)
+                assert not state["playing"] and state["elapsed_s"] == m["lasts"]
+                assert not any(person["speaking"] for person in state["people"])
+                assert state == b.kept["sim/stage"]
+                assert all(g["status"] == "met" for g in state["goals"]) == example, (place, state["goals"])
+    assert played >= {
+        "focus-timer",
+        "build-light",
+        "rubber-duck",
+        "meeting-sidekick",
+        "desk-greeter",
+        "do-not-disturb",
+    }
 
 
-def test_a_guest_is_seen_heard_and_leaves(room):
-    bridge, player = room
-    state = player.select({"name": "desk-greeter", "speed": 2}, play=True)
-    assert state["people"] == [] and not bridge.kept["room/presence"]["someone"]
-    with pai.connect(f"127.0.0.1:{bridge.port}") as lamp, lamp.listen("voice/heard", timeout=3) as words, \
-            lamp.listen("controls/pet", timeout=3) as touches, lamp.listen("room/stood_up", timeout=3) as stands, \
-            lamp.listen("ears/sudden", timeout=3) as knocks:
-        bridge.wait_for(lambda: {"ears/sudden", "voice/heard", "controls/pet", "room/stood_up"} <= set(bridge.subscribed()))
-        walker, = player.advance(102)["people"]
-        assert walker["pose"] == "walking" and walker["x"] == pytest.approx(0.39)
-        assert bridge.kept["ears/classes"]["scores"]["footsteps"] == 1
-        player.advance(102.5)
-        assert next(knocks)["short"] and bridge.kept["ears/classes"]["scores"]["door"] == 1
-        assert bridge.kept["room/presence"]["someone"]
-        player.advance(105)
-        face, = bridge.kept["humans/faces/tracked"]["faces"]
-        assert face["speaking"]["state"] == "yes" and 0 <= face["xmin"] < face["xmax"] <= 1
-        assert next(words)["text"] == "Good morning!"
-        assert bridge.kept["ears/level"]["level_db"] == -26
-        player.advance(110)
-        assert next(touches)["ended"]
-        seated, = bridge.kept["humans/faces/tracked"]["faces"]
-        assert seated["id"] == face["id"] and seated["ymin"] > face["ymin"]
-        assert seated["speaking"]["state"] == "no"
-        assert bridge.kept["room/activity"]["sitting_s"] == 6
-        player.advance(119)
-        assert next(stands) == {"side": "left", "sitting_s": 11}
-        assert bridge.kept["humans/faces/tracked"]["faces"] == []
-        assert not bridge.kept["room/presence"]["someone"]
+def test_pause_and_clock(room):
+    b, p = room
+    now = [0]
+    p.clock = lambda: now[0]
+    p.play({"moment": "focus-timer"})
+    now[0] = 13
+    stage = p.play({"pause": True})
+    assert stage["paused"] and b.kept["sim/clock"]["rate"] == 0
+    now[0] = 25
+    assert p.advance() == stage
+    p.play({"pause": False})
+    assert b.kept["sim/clock"]["rate"] == 180
+    now[0] += 8
+    p.advance()
+    assert b.kept["room/activity"]["sitting_s"] == 1449
+    assert b.kept["room/activity"]["baseline"]
+    assert b.kept["sim/clock"]["rate"] == 1
+    assert p.play({"stop": True})["moment"] is None
 
 
-def test_switch_clears_speech_air_and_push_and_cancels_pending_work(room):
-    bridge, player = room
-    player.select({"name": "meeting-sidekick"}, play=True)
-    player.advance(131)
-    assert bridge.kept["air/state"]["feel"] == "stuffy"
-    player.apply({"action": "push", "person": "alex"})
-    assert bridge.kept["body/hand"]["pushed"]
-    state = player.select({"name": "home-night"})
-    assert not state["playing"] and not bridge.kept["body/hand"]["pushed"]
-    assert bridge.kept["air/state"] == sim_senses.AIR
-    assert bridge.kept["eyes/light"]["luma"] < 30
-    assert player.advance(200) == state
-    with pai.connect(f"127.0.0.1:{bridge.port}") as lamp, lamp.listen("sim/world", timeout=3) as events:
-        bridge.wait_for(lambda: "sim/world" in bridge.subscribed())
-        player.select({"name": "do-not-disturb"}, play=True)
-        player.advance(105)
-        assert next(events)["kind"] == "calendar" and bridge.kept["room/state"]["state"] == "busy"
-        player.select({"name": "build-light"}, play=True)
-        player.advance(200)
-        assert bridge.kept["room/state"]["state"] == "quiet"
-        assert [next(events)["text"] for _ in range(4)] == ["running", "failed", "running", "passed"]
+def test_visitor_speech_presence_and_pose(room):
+    b, p = room
+    events = []
+    b.on_emit.append(lambda k, v: events.append((k, v)))
+    p.scene({"scene": "open-office"})
+    p.play({"moment": "do-not-disturb"})
+    assert b.kept["room/activity"]["for_s"] == 840
+    assert p.advance(10)["people"][1]["move"]["takes"] == 3
+    p.advance(13.2)
+    assert b.kept["world/state"]["people_in_view"] == 2
+    assert b.kept["room/state"]["another_voice"]
+    assert not [v for k, v in events if k == "attention/addressed"][-1]["addressed"]
+    p.advance(14)
+    words = [v for k, v in events if k == "voice/heard"]
+    assert words[0]["finished"] is False
+    assert words[-1]["finished"] and words[-1]["text"] == "Hey, got a minute?"
+    p.advance(20)
+    assert [v for k, v in events if k == "attention/addressed"][-1]["addressed"]
+    p.advance(28)
+    assert b.kept["room/activity"]["for_s"] == 868
+    p.play({"moment": "desk-greeter"})
+    assert not b.kept["room/presence"]["someone"]
+    p.advance(8)
+    (guest,) = b.kept["humans/faces/tracked"]["faces"]
+    assert guest["looking"]
+    p.advance(30)
+    (owner,) = b.kept["humans/faces/tracked"]["faces"]
+    assert guest["id"] != owner["id"]
 
 
-def test_bad_input_keeps_the_current_moment(room, tmp_path):
-    bridge, player = room
-    state = player.select({"name": "focus-timer"}, play=True)
-    for request in ({"name": "../file"}, {"name": None}, *({"name": "focus-timer", "speed": n}
-                                                          for n in (0, 101, True, math.nan, math.inf))):
+def test_manual_inputs_and_push(room):
+    b, p = room
+    p.manual_action("push")
+    assert b.body.held and b.kept["body/hand"]["pushed"]
+    p.advance(1)
+    assert not b.body.held
+    p.published("ears/level", {"level_db": -10})
+    p.advance(66)
+    assert b.kept["ears/level"] == {"level_db": -10}
+    p.play({"moment": "focus-timer"})
+    assert b.kept["ears/level"]["floor_db"] == -60
+
+
+@pytest.mark.parametrize("speed", [float("nan"), float("inf"), 0, 101, False, "1"])
+def test_bad_speed_is_atomic(room, speed):
+    b, p = room
+    old = b.kept["sim/stage"]
+    with pytest.raises(ValueError):
+        p.play({"moment": "focus-timer", "speed": speed})
+    assert b.kept["sim/stage"] == old
+
+
+def test_custom_data_only_and_bounds(room):
+    b, p = room
+    original = deepcopy(p.file)
+    for change in [
+        {"props": [{"kind": "box"}] * 201},
+        {"people": [{}] * 13},
+        {"rest": [{"at": 1, "do": "execute"}]},
+        {"props": [{"kind": "http://example.org"}]},
+        {"rest": [{"at": -1, "do": "sit", "who": "you"}]},
+    ]:
         with pytest.raises(ValueError):
-            player.select(request, play=True)
-        assert bridge.kept["sim/scene"] == state
-    shutil.copy(sim_scenes.FILES / "home-morning.json", tmp_path)
-    path = tmp_path / "bad.json"
-    for events in ([{"at": 0, "action": "run", "person": "alex"}],
-                   [{"at": 100, "action": "pat", "person": "alex"}],
-                   [{"at": 1, "action": "leave", "person": "absent"}]):
-        path.write_text(json.dumps(dict(scene="home-morning", title="Invalid", duration_s=30, events=events)))
-        with pytest.raises(ValueError, match="bad"):
-            sim_scenes.catalog(tmp_path)
+            p.scene(dict(original, place=dict(original["place"], **change)))
+    assert b.kept["sim/scene"] == original
+    p.scene(dict(original, name="personal"))
+    with pytest.raises(ValueError):
+        p.play({"moment": "focus-timer", "example": True})
+    assert p.play({"moment": "focus-timer"})["playing"]
 
 
-def test_cli_and_mirror_share_the_same_live_simulator(monkeypatch, capsys, tmp_path):
+def test_fast_has_no_room_thread():
+    with closing(testing.lamp_bridge(fast=True)) as b:
+        testing.seed_catalog(b)
+        assert sim_senses.room(b) is None
+        assert "sim/clock" not in b.kept
+
+
+def test_live_cli_and_timer(monkeypatch, capsys, tmp_path):
     monkeypatch.setenv("ROBOT", "not-a-simulator.invalid")
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
-    with closing(testing.lamp_bridge(fast=True)) as bridge:
-        testing.seed_catalog(bridge)
-        sim_senses.room(bridge)
-        address = f"127.0.0.1:{bridge.port}"
+    with closing(testing.lamp_bridge(fast=False)) as b:
+        testing.FakeBody(b)
+        testing.FakeRing(b)
+        testing.seed_catalog(b)
+        sim_senses.room(b)
+        address = f"127.0.0.1:{b.port}"
         with sim_background.foreground(address), pai.connect(address) as mirror:
             assert cli.main(["sim", "scene", "--json"]) == 0
-            assert json.loads(capsys.readouterr().out) == mirror.call("sim/scenes", {})
-            assert cli.main(["sim", "scene", "home-night"]) == 0
-            assert "Switching to home-night... done" in capsys.readouterr().out
-            assert mirror.latest("sim/scene")["scene"] == "home-night"
-            assert cli.main(["sim", "play", "build-light", "--speed", "100", "--json"]) == 0
-            assert json.loads(capsys.readouterr().out)["playing"]
-            bridge.wait_for(lambda: not bridge.kept["sim/scene"]["playing"], timeout=5)
-            assert mirror.latest("sim/scene")["elapsed_s"] == 35
-            assert mirror.call("sim/scene", {"name": "meeting-room"})["moment"] is None
-            assert len(mirror.latest("humans/faces/tracked")["faces"]) == 2
+            assert json.loads(capsys.readouterr().out) == mirror.call("sim/scene", {})
+            assert cli.main(["sim", "scene", "home-office-night"]) == 0
+            assert mirror.latest("sim/scene")["name"] == "home-office-night"
+            assert cli.main(["sim", "play", "build-light", "--speed", "100", "--check", "--example"]) == 0
+            assert "goal met:" in capsys.readouterr().out
+            assert cli.main(["sim", "play", "build-light", "--speed", "100", "--check"]) != 0
+            assert "goal missed:" in capsys.readouterr().out
             assert cli.main(["sim", "play", "build-light", "--speed", "nan"]) == 2
-            assert cli.main(["sim", "scene", "home-night", "--robot", address]) == 2
+            assert cli.main(["sim", "scene", "open-office", "--robot", address]) == 2
             assert cli.main(["sim", "play", "unknown"]) != 0
-            assert mirror.latest("sim/scene")["scene"] == "meeting-room"
-            assert "Try:\n  pai sim play" in capsys.readouterr().err
+            assert "Try:" in capsys.readouterr().err
+            f = tmp_path / "personal.json"
+            f.write_text(json.dumps(dict(sim_files.catalog()["home-office-morning"], name="personal")))
+            assert cli.main(["sim", "scene", str(f)]) == 0
+            assert mirror.latest("sim/scene")["name"] == "personal"
+            mirror.call("sim/play", {"moment": "focus-timer", "speed": 10})
+            mirror.call("sim/play", {"pause": True})
+            start = pai.now()
+            assert start < 10000
+            done = threading.Event()
+            thread = threading.Thread(target=lambda: (pai.sleep(1500), done.set()), daemon=True)
+            thread.start()
+            time.sleep(0.25)
+            assert pai.now() == start and not done.is_set()
+            mirror.call("sim/play", {"pause": False})
+            assert done.wait(5) and pai.now() >= start + 1500
+            assert cli.main(["sim", "play", "stop"]) == 0
             assert cli.main(["sim", "people", "0"]) == 0
-            assert mirror.latest("sim/scene")["people"] == []
             assert mirror.latest("humans/faces/tracked")["faces"] == []
+
+
+def test_meeting_branch_and_world_events(room):
+    bridge, player = room
+    events = []
+    bridge.on_emit.append(lambda k, v: events.append((k, v)))
+    player.scene({"scene": "meeting-room"})
+    player.play({"moment": "meeting-sidekick"})
+    player.advance(12)
+    assert bridge.kept["world/state"]["people_in_view"] == 3
+    player.advance(32)
+    assert bridge.kept["world/state"]["people_in_view"] == 4
+    assert player.doors["door"] == "open"
+    player.advance(41)
+    assert bridge.kept["work/calendar"]["event"] == "ended"
+    assert any(k == "voice/heard" and v["text"] == "Oh, sorry!" for k, v in events)
+    player.play({"moment": "meeting-sidekick", "example": True})
+    player.advance(41)
+    assert player.doors["door"] == "closed"
+    assert bridge.kept["air/state"]["feel"] == "stuffy"
+    player.scene({"scene": "open-office"})
+    player.play({"moment": "desk-greeter"})
+    player.advance(36)
+    assert "work/mail" not in bridge.kept and any(k == "work/mail" for k, v in events)
+
+
+def test_scene_events_cannot_award_a_goal(room):
+    _b, p = room
+    moment = {
+        "name": "visit",
+        "title": "Visitor",
+        "lasts": 2,
+        "steps": [{"at": 1, "do": "event", "topic": "voice/said", "message": {"text": "hello"}}],
+        "goals": [{"say": "Greet", "topic": "voice/said"}],
+    }
+    p.scene({"scene": 1, "in": "open-office", "moments": [moment]})
+    p.play({"moment": "visit"})
+    assert p.advance(2)["goals"][0]["status"] == "missed"
+
+
+def test_wall_time_without_a_bridge(monkeypatch):
+    monkeypatch.setattr(pai, "_default", None)
+    start = time.time()
+    pai.sleep(0.01)
+    assert start + 0.009 <= pai.now() <= time.time()
+    with pytest.raises(ValueError):
+        pai.sleep(-1)

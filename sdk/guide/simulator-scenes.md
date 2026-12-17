@@ -1,100 +1,119 @@
 # Play a moment on your virtual lamp
 
-A **scene** is a place. A **moment** is a short sequence of things that happen there.
-This feature is in the simulator checkout. Start one local simulator and open Mirror.
+Choose a place, then play a short scene there. For a first run, try the desk greeter.
+Sam stops by during a design review and leaves a message for you.
 
 ```sh
 pai sim --background
 pai mirror
+pai sim scene open-office
+pai sim play desk-greeter --speed 2 --example --check
 ```
 
-## Choose a place
+At double speed the visit takes 18 seconds. The terminal prints room actions and
+the goals the lamp met or missed. With `--check`, a missed goal gives a nonzero
+exit code. Leave off `--example` to test your own connected program.
+
+Run `pai sim scene` to see all places and `pai sim play` to see the moments
+in the current place. From a second terminal, `pai sim play stop` returns the
+room to rest. Changing the scene also ends playback. If you have several
+simulators open, add `--port` with the port from `pai sim status`.
+
+| Place | Moment | What happens |
+| --- | --- | --- |
+| `home-office-morning` | `focus-timer` | Ask for a focus round, work, take a break and return. |
+| `open-office` | `do-not-disturb` | A colleague passes by, then Mai stops to talk. |
+| `open-office` | `desk-greeter` | Sam leaves a message at your empty desk. |
+| `meeting-room` | `meeting-sidekick` | A call starts. Kim checks the ring before opening the door. |
+| `home-office-night` | `build-light` | A build fails, runs again and passes. |
+| `home-office-night` | `rubber-duck` | You explain a bug out loud and pause for a question. |
+
+## Try one input
 
 ```sh
-pai sim scene
-pai sim scene home-night
+pai sim people 1
+pai sim hear "Hey Lamp, are you there?"
+pai sim hear knock
+pai sim touch push
+pai sim air stuffy
 ```
 
-The first command lists the places. The second changes the light, background sound
-and people. Switch places at any time to stop a running moment. The simulator keeps
-running, so connected programs stay connected.
+Publishing a sense yourself takes over that topic until the next scene or Play.
+Use the regular simulator for scenes. The `--fast` test bridge skips the room clock
+and player. For faster playback, choose a speed from 0.1 to 100 with `--speed`.
 
-## Meet a visitor
+## Follow room time
 
-```sh
-pai sim play
-pai sim play desk-greeter --speed 4
+After `pai.connect()`, `pai.now()` returns seconds on the simulator's clock and
+`pai.sleep(seconds)` follows its pauses and speed changes. With a real lamp or
+without a connection they use the computer's clock. Use differences between
+readings to measure time.
+
+```python
+import pai
+
+with pai.connect():
+    start = pai.now()
+    pai.sleep(25 * 60)
+    print(round(pai.now() - start), "seconds passed")
 ```
 
-The visitor walks up, knocks, speaks, sits down, pats the lamp and leaves.
-At four times normal speed this takes ten seconds. Omit `--speed` for real time.
-Starting another moment replaces the current one and loads its place.
+In the morning focus round, the room advances 24 minutes in eight seconds
+and skips another 55 seconds just before the break. The lamp's own gestures
+still take their usual time.
 
-| Moment | What your program can observe |
-| --- | --- |
-| `desk-greeter` | A face approaches, speaks and leaves |
-| `meeting-sidekick` | Two voices take turns, someone claps and the air gets stuffy |
-| `focus-timer` | Someone asks for quiet, works and stands up |
-| `do-not-disturb` | A call overlaps an email and a review request |
-| `build-light` | A build fails, runs again and passes |
-| `rubber-duck` | A developer thinks aloud while an agent waits and finishes |
+## Add your own moment
 
-Scenes supply inputs. Your program decides how the lamp reacts. No calendar, microphone,
-camera or build account is needed. For example, run this in a second terminal **before**
-playing `build-light` to see each build update as it happens.
-
-```sh
-pai echo sim/world --count 4
-```
-
-Use `pai echo sim/scene --once` for the current place, people and playback position.
-For sensor readings try `pai echo humans/faces/tracked`, `pai echo room/presence` or
-`pai echo voice/heard`. Press Ctrl-C to stop watching.
-
-Scene controls always use a registered local simulator. If several run, use
-`pai sim status` and add `--port N` to the scene or play command. Other commands
-such as `pai echo` and `pai mirror` use your normal robot selection. On macOS or Linux
-you can select the background simulator in each terminal with `eval "$(pai sim --background)"`.
-
-## Add a moment
-
-In a checkout, add `sdk/python/src/pai/scenes/knock-at-the-door.json`. The filename
-without `.json` is the command name. Use lowercase words separated by hyphens.
+Save this as `my-desk.json`. It adds a moment to an existing place.
 
 ```json
 {
-  "title": "Knock at the door",
-  "scene": "open-office",
-  "duration_s": 30,
-  "events": [
-    {"at": 2, "action": "arrive", "person": "jo", "x": 0.15},
-    {"at": 3, "action": "walk", "person": "jo", "x": 0.5, "seconds": 4},
-    {"at": 8, "action": "knock", "person": "jo"},
-    {"at": 12, "action": "talk", "person": "jo", "text": "Is this a good time?"},
-    {"at": 15, "action": "pause", "person": "jo"},
-    {"at": 27, "action": "leave", "person": "jo"}
-  ]
+  "scene": 1,
+  "in": "open-office",
+  "moments": [{
+    "name": "knock-at-the-desk",
+    "title": "A visitor knocks",
+    "lasts": 12,
+    "steps": [
+      {"at": 1, "who": "mai", "do": "walk", "to": "across", "takes": 3, "shot": "visit"},
+      {"at": 5, "who": "mai", "do": "knock"},
+      {"at": 7, "who": "mai", "do": "say", "to": "lamp", "text": "Hello!", "takes": 1},
+      {"at": 9, "who": "mai", "do": "walk", "to": "away", "takes": 3}
+    ],
+    "goals": [
+      {"say": "Greet Mai", "from": 5, "to": 12, "topic": "voice/said"}
+    ]
+  }]
 }
 ```
 
-Restart the simulator from the checkout and run `pai sim play knock-at-the-door`.
-Files are loaded at startup and included when you build the wheel.
+```sh
+pai sim scene ./my-desk.json
+pai sim play knock-at-the-desk --check
+```
 
-- Set `duration_s` from 30 to 120 seconds. Put events in time order. Times refer to
-  the start of the moment regardless of playback speed (0.1 to 100).
-- Pick a person already in the place or add one with `arrive`. Positions run from
-  0 on the left to 1 on the right. `walk` takes a destination `x` and a duration in `seconds`.
-- People can `sit`, `stand`, `talk`, `pause`, `clap`, `knock`, `pat`, `push`, `release` and `leave`.
-  A line of speech emits a finished utterance. The face keeps speaking until `pause` or departure.
-- Set `action` to `air` with `value` of `fresh` or `stuffy`. For work events use `action` of
-  `world`, a `kind` of `calendar`, `build`, `email`, `review` or `agent`, and a `text` field.
-- To add a place, copy [home-morning.json](../python/src/pai/scenes/home-morning.json).
-  Set `light` from 0 to 1, `level_db` from −100 to 0 and a list of `people` with unique
-  IDs, positions and an optional `pose` of `sitting` or `standing`.
+The greeting goal needs a response from your program. A custom file only
+supplies data. Only bundled moments can run the kit's examples.
+
+To make a new place, copy [the morning office](../scenes/home-office-morning.json)
+and change its name and title. Spots specify x and z in metres and a facing
+angle in degrees. Steps use seconds from the start of playback, in time order.
+Keep each file within 64 KB, with up to 200 props and 12 people.
+
+The kit reads [the scene folder](../scenes/) and packages the files with the wheel.
+See [the meeting](../scenes/meeting-sidekick.json) for a branch based on
+`light/drawn` and [the build](../scenes/build-light.json) for work events.
+The simulator keeps the latest calendar, build, review and agent updates.
+Each `work/mail` message is a one-time event.
 
 ## Connect a client
 
-Only the simulator offers these services. Call `sim/scenes` with `{}` for the menu,
-`sim/scene` with `{"name":"meeting-room"}` to switch, or `sim/play` with
-`{"name":"desk-greeter","speed":4}` to start playback. The latter two return the
-same state a new subscriber gets from `sim/scene`. Events on `sim/world` are live only.
+Call `sim/scene` or `sim/play` with `{}` for the corresponding list. Send
+`{"scene":"open-office"}` or a whole scene file to `sim/scene`. Send
+`{"moment":"desk-greeter","speed":2,"example":true}` to `sim/play`.
+Use `{"pause":true}`, `{"pause":false}` or `{"stop":true}` on the same service.
+
+The kept `sim/scene` topic contains the resolved file. Watch `sim/stage` for
+people, moves, doors, screens, elapsed time, captions, shots and goal results.
+The kept `sim/clock` topic gives elapsed room seconds in `s`, the current
+`rate` and a display `time`. These controls are local to the simulator.

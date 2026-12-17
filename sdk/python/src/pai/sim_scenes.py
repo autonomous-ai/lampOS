@@ -1,282 +1,461 @@
-"""Places and timed sensor inputs for the local simulator. No device or application commands."""
+"""Local scene and playback services, driven by one tick and two clocks."""
 
 from __future__ import annotations
 
-import json
-import re
+import heapq
+import itertools
 import time
-from pathlib import Path
-from typing import Any, Callable
+from copy import deepcopy
 
-from .testing import FakeBridge
+from . import sim_examples, sim_files
+from .sim_goals import Goal, matches
+from .sim_room import Room, distance, facing
+from .testing import FakeBridge, _think_fast
 
-FILES = Path(__file__).with_name("scenes")
-ACTIONS = {"arrive", "walk", "sit", "stand", "leave", "talk", "pause", "clap", "knock", "pat", "push", "release"}
-WORLD = {"calendar", "build", "email", "review", "agent"}
-
-
-def number(value: Any, low: float, high: float) -> bool:
-    return type(value) in (int, float) and low <= value <= high
-
-
-def catalog(folder: Path = FILES) -> tuple[dict, dict]:
-    """Validate all scripts before advertising controls. Clients select an ID, never a file."""
-    places: dict[str, dict] = {}
-    moments: dict[str, dict] = {}
-    for path in sorted(folder.glob("*.json")):
-        item = json.loads(path.read_text(encoding="utf-8"))
-        name = path.stem
-        if (not re.fullmatch("[a-z0-9]+(-[a-z0-9]+)*", name) or not isinstance(item, dict)
-                or not isinstance(item.get("title"), str) or not item["title"].strip()):
-            raise ValueError(f"{name}: expected a short name and title")
-        item["name"] = name
-        if "scene" in item:
-            if not isinstance(item["scene"], str) or not isinstance(item.get("events"), list):
-                raise ValueError(f"{name}: expected a scene name and an event list")
-            moments[name] = item
-        else:
-            if not isinstance(item.get("people"), list) or "events" in item:
-                raise ValueError(f"{name}: expected a place with a list of people")
-            if not number(item.get("level_db"), -100, 0) or not number(item.get("light"), 0, 1):
-                raise ValueError(f"{name}: invalid sound or light level")
-            places[name] = item
-    for item in [*places.values(), *moments.values()]:
-        name = item["name"]
-        duration = item.get("duration_s", 0)
-        if name in moments and (item["scene"] not in places or not number(duration, 30, 120)):
-            raise ValueError(f"{name}: expected a known scene and 30 to 120 seconds")
-        prior = 0
-        people = set()
-        initial = places[item.get("scene", name)].get("people", [])
-        for person in initial:
-            if (not isinstance(person, dict) or not isinstance(person.get("id"), str) or not person["id"]
-                    or person["id"] in people or not number(person.get("x"), 0, 1)
-                    or person.get("pose", "sitting") not in ("sitting", "standing")):
-                raise ValueError(f"{name}: invalid person or position")
-            people.add(person["id"])
-        for event in item.get("events", []):
-            if not isinstance(event, dict) or not isinstance(event.get("action"), str):
-                raise ValueError(f"{name}: expected an event with an action")
-            at, action = event.get("at"), event["action"]
-            if not number(at, prior, duration):
-                raise ValueError(f"{name}: events must be in time order within the moment")
-            prior = at
-            if action == "world" and isinstance(event.get("kind"), str) and event["kind"] in WORLD and isinstance(event.get("text"), str):
-                continue
-            if action == "air" and event.get("value") in ("fresh", "stuffy"):
-                continue
-            who = event.get("person")
-            if action not in ACTIONS or not isinstance(who, str) or not who:
-                raise ValueError(f"{name}: invalid action or person at {at}")
-            if action == "arrive":
-                if who in people or not number(event.get("x"), 0, 1):
-                    raise ValueError(f"{name}: invalid arrival at {at}")
-                people.add(who)
-            elif who not in people:
-                raise ValueError(f"{name}: {who} is absent at {at}")
-            if action == "leave":
-                people.remove(who)
-            if action == "walk" and (not number(event.get("x"), 0, 1)
-                                     or not number(event.get("seconds"), 0.1, duration - at)):
-                raise ValueError(f"{name}: invalid walk at {at}")
-            if action == "talk" and (not isinstance(event.get("text"), str) or not event["text"].strip()):
-                raise ValueError(f"{name}: missing words at {at}")
-    return places, moments
+WORK = ("work/calendar", "work/build", "work/mail", "work/review", "work/agent")
 
 
 class Player:
-    """One playback clock per bridge. The bridge lock also serializes switches and emissions."""
-
-    def __init__(self, bridge: FakeBridge, change: Callable, clock: Callable[[], float] = time.monotonic):
+    def __init__(self, bridge: FakeBridge, change, clock=time.monotonic):
         self.bridge = bridge
         self.change = change
         self.clock = clock
-        self.places, self.moments = catalog()
-        self.track = self.request = 0
-        self.people: dict[str, dict] = {}
-        self.events: list[dict] = []
-        self.pushers: set[str] = set()
-        self.walks: dict[str, tuple[float, float, float, float]] = {}
-        bridge.add_topic("sim/scene", kind="latest")
-        bridge.add_topic("sim/world", kind="event")
-        self.select({"name": "home-morning"})
-        bridge.add_service("sim/scenes", self.listing)
-        bridge.add_service("sim/scene", self.select)
-        bridge.add_service("sim/play", lambda request: self.select(request, play=True))
+        self.places = sim_files.catalog()
+        self.seq = itertools.count()
+        self.track = self.request = self.seconds = self.run_id = self.own_until = 0
+        self.goals = []
+        self.example = False
+        self.injecting = False
+        self.manual = set()
+        for topic in ("sim/scene", "sim/stage", "sim/clock", *WORK):
+            bridge.add_topic(topic, kind="event" if topic == "work/mail" else "latest")
+        bridge.add_service("sim/scene", self.scene)
+        bridge.add_service("sim/play", self.play)
+        bridge.on_publish.append(self.published)
+        bridge.on_emit.append(self.observe)
+        for service in bridge.services.values():
+            if service["name"] == "think/fast":
+                service["handler"] = self.think
+        self.scene({"scene": "home-office-morning"})
 
-    def listing(self, request: dict) -> dict:
-        def summary(item: dict) -> dict:
-            return {key: item[key] for key in ("name", "title", "scene", "duration_s") if key in item}
+    def think(self, req):
+        reply = _think_fast(req)
+        if self.moment == "rubber-duck" and self.trusted and "text" in reply:
+            return {"text": sim_examples.QUESTION}
+        return reply
 
-        return {"scenes": [summary(p) for p in self.places.values()],
-                "moments": [summary(m) for m in self.moments.values()]}
+    def published(self, topic, data):
+        if topic in ("body/hand", "voice/heard", "controls/touch", "controls/pet") or topic.split("/")[0] in (
+            "air",
+            "eyes",
+            "ears",
+            "room",
+            "humans",
+            "world",
+            "attention",
+            "name",
+            "work",
+        ):
+            with self.bridge.lock:
+                self.manual.add(topic)
+                self.bridge.kept[topic] = data
 
-    def select(self, request: dict, *, play: bool = False) -> dict:
-        name = request.get("name")
-        options = self.moments if play else self.places
-        if not isinstance(name, str) or name not in options:
-            raise ValueError(f"Unknown {'moment' if play else 'scene'}. Choose from {', '.join(options)}")
-        speed = request.get("speed", 1)
-        if not number(speed, 0.1, 100):
-            raise ValueError("Playback speed must be between 0.1 and 100")
-        item = options[name]
+    def observe(self, topic, data):
+        if self.injecting or not isinstance(data, dict):
+            return
+        if topic == "voice/said":
+            self.own_until = self.clock() + 0.85 + 0.05 * len(str(data.get("text", "")))
+        if self.goals and self.playing and not self.paused:
+            for goal in self.goals:
+                goal.observe(self.t, topic, data)
+
+    def send(self, topic, data, keep=False):
+        if topic not in self.manual:
+            self.bridge.emit(topic, data, keep=keep)
+            if self.example and self.playing and isinstance(data, dict):
+                self.example.hear(topic, data)
+
+    def keep(self, topic, data):
+        self.send(topic, data, True)
+
+    def scene(self, req):
         with self.bridge.lock:
-            self.place = self.places[item["scene"]] if play else item
-            self.moment = name if play else None
-            self.duration = item["duration_s"] if play else 0
-            self.speed = speed
-            self.start = self.clock()
-            self.elapsed = self.index = 0
-            self.events = item.get("events", [])
-            self.people.clear()
-            self.walks.clear()
-            self.pushers.clear()
-            self.left = 0
-            for person in self.place["people"]:
-                self.arrive(person["id"], person["x"])
-                self.people[person["id"]]["pose"] = person.get("pose", "sitting")
-            self.change({"sense": "air", "value": "fresh"})
-            self.keep("eyes/light", {"luma": self.place["light"] * 255})
-            self.keep("body/hand", {"pushed": False, "since_us": 0})
-            return self.advance(self.start)
+            if not req:
+                return {
+                    "scene": self.file["name"],
+                    "scenes": [{"name": x["name"], "title": x["title"]} for x in self.places.values()],
+                }
+            name = req.get("scene", req.get("name"))
+            if isinstance(name, str) and name in self.places:
+                file = self.places[name]
+            elif name == 1:
+                file = sim_files.load(req, self.places)
+            else:
+                raise ValueError("Unknown scene. Choose from pai sim scene.")
+            self.file = file
+            self.trusted = file is self.places.get(file["name"])
+            self.place = file["place"]
+            self.keep("sim/scene", file)
+            return self.reset()
 
-    def set_people(self, present: bool) -> None:
-        """A manual occupancy change replaces the cast, so retire its pending actions too."""
+    def play(self, req):
         with self.bridge.lock:
-            self.moment = None
-            self.events = []
-            self.duration = self.index = self.elapsed = self.left = 0
-            self.speed = 1
-            self.people.clear()
-            self.walks.clear()
-            self.pushers.clear()
-            self.keep("body/hand", {"pushed": False, "since_us": 0})
-            if present:
-                self.arrive("guest", 0.5)
-            self.advance()
+            if not req:
+                return {
+                    "moment": self.moment,
+                    "moments": [
+                        {k: m[k] for k in ("name", "title", "promise", "lasts", "example") if k in m}
+                        for m in self.file["moments"]
+                    ],
+                }
+            if req.get("stop") is True:
+                return self.reset()
+            if "pause" in req:
+                if type(req["pause"]) is not bool or not self.playing:
+                    raise ValueError("Play a moment first.")
+                self.advance()
+                self.paused = req["pause"] and self.playing
+                return self.stage()
+            m = next((x for x in self.file["moments"] if x["name"] == req.get("moment", req.get("name"))), None)
+            if m is None:
+                raise ValueError("Unknown moment here. Choose from pai sim play.")
+            speed = req.get("speed", 1)
+            if not sim_files.number(speed, 0.1) or not speed <= 100:
+                raise ValueError("Choose a speed from 0.1 to 100.")
+            example = req.get("example", False)
+            if (
+                type(example) is not bool
+                or example
+                and (not self.trusted or m["name"] not in sim_examples.BUNDLED)
+            ):
+                raise ValueError("Only bundled moments have examples.")
+            return self.reset(m, speed, example)
 
-    def arrive(self, who: str, x: float) -> None:
-        self.track += 1
-        self.people[who] = {"id": who, "track": f"sim-{self.track}", "x": x, "pose": "standing",
-                            "speaking": False, "since": self.elapsed}
+    def reset(self, m=None, speed=1, example=False):
+        if self.example:
+            sim_examples.respond(self.bridge, colour="release")
+        self.run_id += 1
+        self.manual.clear()
+        self.moment = m["name"] if m else None
+        self.playing = bool(m)
+        self.paused = False
+        self.example = sim_examples.Example(self) if example else None
+        self.speed = speed
+        self.last = self.clock()
+        self.t = self.step = 0
+        self.rate = 1
+        self.shot = "hero"
+        self.caption = ""
+        self.lines = []
+        self.queue = []
+        self.doors = {}
+        self.screens = {}
+        self.people = {}
+        self.hands = set()
+        self.goals = []
+        self.hand()
+        for topic in WORK:
+            self.bridge.kept.pop(topic, None)
+        if "light/state" in self.bridge.kept:
+            light = {"on": True, "colour": "warm", "level": 2 if self.place["light"]["luma"] < 30 else 1}
+            self.keep("light/state", light)
+            self.keep("light/drawn", light)
+        m = m or {}
+        self.duration = m.get("lasts", 0)
+        start = m.get("start", {})
+        for original in self.place["people"]:
+            who = original["id"]
+            p = dict(original, **start.get(who, {}))
+            spot = p["at"]
+            p.update(at=self.place["spots"][spot], away=spot == "away", speaking=False)
+            p.setdefault("pose", "stand")
+            self.people[who] = p
+        self.room = Room(self, start)
+        for key, value in start.items():
+            if "/" in key:
+                self.inject(key, value)
+        for s in m.get("steps", self.place.get("rest", [])):
+            self.schedule(s["at"], "step", s)
+        self.goals = [Goal(g, self.duration) for g in m.get("goals", [])]
+        for g in m.get("goals", []):
+            self.schedule(max(g.get("at", g.get("to", self.duration)), g.get("hold", 0)), "check", None)
+        return self.advance(self.last, True)
 
-    def keep(self, topic: str, payload: dict) -> None:
-        self.bridge.emit(topic, payload, keep=True)
+    def schedule(self, t, kind, data):
+        heapq.heappush(self.queue, (t, next(self.seq), kind, data))
 
-    def advance(self, now: float | None = None) -> dict:
+    def hand(self):
+        if getattr(self.bridge, "body", None):
+            self.bridge.body.held = bool(self.hands)
+        self.keep(
+            "body/hand", {"pushed": bool(self.hands), "since_us": time.monotonic_ns() // 1000 if self.hands else 0}
+        )
+
+    def inject(self, topic, data):
+        if not any(c["topic"] == topic for c in self.bridge.channels.values()):
+            self.bridge.add_topic(topic, kind="event")
+        self.injecting = True
+        try:
+            self.send(topic, data, topic in WORK and topic != "work/mail")
+        finally:
+            self.injecting = False
+
+    def set_people(self, present):
+        manual = {k: self.bridge.kept.get(k) for k in self.manual}
+        self.reset()
+        self.manual.update(manual)
+        self.bridge.kept.update(manual)
+        self.queue.clear()
+        for i, p in enumerate(self.people.values()):
+            p["away"] = not present or i != 0
+        self.room.absent = self.seconds - 21
+        self.room.readings(True)
+        self.stage()
+
+    def manual_action(self, action, text=""):
+        if self.moment and not self.playing:
+            self.reset()
+        p = next(iter(self.people.values()), None)
+        if p is None:
+            raise ValueError("This room has no people.")
+        if action == "say" and p["away"]:
+            p.update(away=False, at=self.place["spots"].get("chair", [0.5, 0.82, 194]))
+        self.apply({"who": p["id"], "do": action, "text": text, "to": "lamp"})
+        self.room.readings(True)
+        self.stage()
+
+    def apply(self, s):
+        op = s.get("do", "shot")
+        if "shot" in s:
+            self.shot = s["shot"]
+        who = s.get("who")
+        p = self.people.get(who)
+        takes = s.get("takes", 1)
+        self.step += 1
+        verbs = {
+            "sit": "sits down",
+            "stand": "stands up",
+            "look": "looks up",
+            "type": "types",
+            "lean": "leans in",
+            "leave": "leaves",
+            "stretch": "stretches",
+            "push": "pushes",
+            "pat": "pats the lamp",
+            "wave": "waves",
+            "drink": "drinks",
+            "nod": "nods",
+            "clap": "claps",
+            "knock": "knocks",
+            "laugh": "laughs",
+            "yawn": "yawns",
+        }
+        line = (p.get("name", who) + " " if p else "") + verbs.get(op, op)
+        if op == "if":
+            branch = "then" if matches(self.bridge.kept.get(s["topic"]), s["is"]) else "else"
+            for item in s[branch]:
+                self.schedule(item["at"], "step", item)
+        elif op == "clock":
+            self.rate = s["rate"]
+            self.elapse(s.get("advance", 0))
+            line = f"Clock x{self.rate}"
+        elif op == "event":
+            self.inject(s["topic"], s["message"])
+            line = s["topic"] + " " + str(s["message"].get("event", s["message"].get("state", "")))
+        elif op == "air":
+            self.room.co2 = s["co2_ppm"]
+        elif op == "sound":
+            self.room.sound(s["kind"], s.get("db", -30), takes)
+        elif op == "door":
+            self.doors[s.get("name", "door")] = s.get("value", "open")
+            self.room.sound("door", -22)
+        elif op == "screen":
+            self.screens[s.get("name", "screen")] = s.get("value", "on")
+        elif op == "walk":
+            spots = self.place["spots"]
+            a = spots[s["from"]] if "from" in s else p["at"]
+            p.update(
+                away=False, pose="walk", at=a, move={"from": a, "to": spots[s["to"]], "t0": self.t, "takes": takes}
+            )
+            p.pop("look", None)
+            self.schedule(self.t + takes, "arrive", (who, p["move"], s["to"]))
+            line += "s to " + {"across": "the desk", "chair": "the chair", "away": "the exit"}.get(
+                s["to"], s["to"]
+            )
+        elif op == "leave":
+            p.update(away=True, speaking=False)
+            self.hands.discard(who)
+            self.hand()
+            p.pop("move", None)
+        elif op == "say":
+            p.update(speaking=True, look=s.get("to", "lamp"))
+            self.request += 1
+            request = self.request
+            p["request"] = request
+            line += "s: " + s["text"]
+            if distance(p) <= 3:
+                name = s["text"].lower().startswith(("hey lamp", "lamp"))
+                if name:
+                    self.send("name/heard", {"score": 0.93, "ago_ms": 0})
+                close = distance(p) <= 1.5
+                self.send(
+                    "attention/addressed",
+                    {
+                        "addressed": close and facing(p),
+                        "near": close,
+                        "facing_close": close and facing(p),
+                        "request": request,
+                        "name_score": 0.93 if name else 0,
+                    },
+                )
+                words = s["text"].split()
+                for n in range(1, min(len(words), int(takes / 0.6) + 1)):
+                    if n * 0.6 < takes:
+                        self.schedule(
+                            self.t + n * 0.6,
+                            "heard",
+                            (who, request, " ".join(words[: max(1, int(len(words) * n * 0.6 / takes))]), False),
+                        )
+            self.schedule(self.t + takes, "heard", (who, request, s["text"], True))
+        elif op == "push":
+            self.hands.add(who)
+            self.hand()
+            self.schedule(self.t + takes, "release", who)
+        elif op == "pat":
+            self.change({"sense": "touch", "value": "pet"})
+        elif op in ("clap", "knock", "laugh"):
+            self.room.sound(
+                "laughter" if op == "laugh" else op,
+                {"clap": -12, "knock": -20, "laugh": -25}[op],
+                takes,
+                distance(p),
+            )
+        elif op == "look":
+            p["look"] = s.get("to", "lamp")
+        elif op != "shot":
+            p["pose"] = op
+            if op == "type":
+                p["look"] = "screen"
+        self.caption = s.get("caption", line)
+        if self.playing:
+            self.lines.append(self.caption)
+        if not self.moment and "every" in s:
+            self.schedule(self.t + s["every"], "step", s)
+
+    def elapse(self, dt):
+        self.seconds += dt
+        self.room.evolve(dt)
+
+    def position(self, t):
+        self.elapse((t - self.t) * self.rate)
+        self.t = t
+        for p in self.people.values():
+            move = p.get("move")
+            if move:
+                f = min(1, (t - move["t0"]) / move["takes"])
+                p["at"] = [a + (b - a) * f for a, b in zip(move["from"], move["to"])]
+
+    def dispatch(self, kind, data):
+        if kind == "step":
+            self.apply(data)
+        elif kind == "arrive":
+            who, move, spot = data
+            p = self.people[who]
+            if p.get("move") is move:
+                p.pop("move")
+                p.update(at=move["to"], away=spot == "away")
+                if p["pose"] == "walk":
+                    p["pose"] = "stand"
+        elif kind == "release":
+            self.hands.discard(data)
+            self.hand()
+        elif kind == "heard":
+            who, request, text, finished = data
+            p = self.people[who]
+            if request == p.get("request"):
+                if finished:
+                    p["speaking"] = False
+                if distance(p) <= 3 and not p["away"]:
+                    self.send(
+                        "voice/heard", {"request": request, "text": text, "finished": finished, "locale": "en-US"}
+                    )
+        elif kind == "example":
+            sim_examples.respond(self.bridge, *data)
+        elif kind == "check":
+            for goal in self.goals:
+                goal.result(self.t, self.bridge.kept)
+
+    def advance(self, now=None, force=False):
         with self.bridge.lock:
             now = self.clock() if now is None else now
-            elapsed = min(self.duration, max(0.0, (now - self.start) * self.speed))
-            while self.index < len(self.events) and self.events[self.index]["at"] <= elapsed:
-                event = self.events[self.index]
-                self.index += 1
-                self.position(event["at"])
-                self.apply(event)
-                self.readings()
-            self.position(elapsed)
-            if elapsed >= self.duration and self.moment:
+            dt = max(0, now - self.last)
+            self.last = now
+            if self.paused:
+                return self.stage()
+            if self.moment and not self.playing:
+                self.elapse(dt)
+                self.room.readings()
+                return self.stage()
+            target = self.t + dt * self.speed
+            if self.playing:
+                target = min(self.duration, target)
+            while self.queue and self.queue[0][0] <= target:
+                t, _, kind, data = heapq.heappop(self.queue)
+                self.position(t)
+                self.dispatch(kind, data)
+                self.room.readings(True)
+            self.position(target)
+            if self.playing and self.t >= self.duration:
+                self.playing = False
+                if self.example:
+                    sim_examples.respond(self.bridge, colour="release")
+                    self.example = None
+                self.rate = 1
+                self.hands.clear()
+                self.hand()
+                for p in self.people.values():
+                    p["speaking"] = False
+            if not self.moment and self.t >= 60:
+                self.t -= 60
+                self.queue = [(t - 60, n, k, d) for t, n, k, d in self.queue if k != "step"]
+                heapq.heapify(self.queue)
                 for person in self.people.values():
-                    person["speaking"] = False
-                if self.pushers:
-                    self.pushers.clear()
-                    self.keep("body/hand", {"pushed": False, "since_us": 0})
-            self.readings()
-            state = {"scene": self.place["name"], "moment": self.moment, "playing": elapsed < self.duration,
-                     "elapsed_s": round(elapsed, 3), "speed": self.speed,
-                     "people": [dict(person) for person in self.people.values()]}
-            self.keep("sim/scene", state)
-            return state
+                    if "move" in person:
+                        person["move"]["t0"] -= 60
+                self.room.sounds = [(t - 60, k, db) for t, k, db in self.room.sounds]
+                for s in self.place.get("rest", []):
+                    self.schedule(s["at"], "step", s)
+            self.room.readings(force)
+            return self.stage()
 
-    def position(self, elapsed: float) -> None:
-        """Interpolate in script time, including steps skipped during accelerated playback."""
-        self.elapsed = elapsed
-        for who, (start, seconds, origin, target) in list(self.walks.items()):
-            fraction = min(1.0, (elapsed - start) / seconds)
-            person = self.people[who]
-            person["x"] = origin + fraction * (target - origin)
-            if fraction == 1:
-                person.update(pose="standing", since=start + seconds)
-                del self.walks[who]
+    def stage(self):
+        minutes = int(self.seconds / 60) + 540
+        rate = 0 if self.paused else self.speed * self.rate if self.playing else 1
+        self.keep(
+            "sim/clock",
+            {"s": round(self.seconds, 4), "rate": rate, "time": f"{minutes // 60 % 24:02}:{minutes % 60:02}"},
+        )
+        state = {
+            "scene": self.file["name"],
+            "moment": self.moment,
+            "playing": self.playing,
+            "paused": self.paused,
+            "speed": self.speed,
+            "elapsed_s": round(self.t, 4),
+            "duration_s": self.duration,
+            "step": self.step,
+            "run": self.run_id,
+            "lines": list(self.lines),
+            "people": deepcopy([p for p in self.people.values() if not p["away"]]),
+            "doors": dict(self.doors),
+            "screens": dict(self.screens),
+            "shot": self.shot,
+            "caption": self.caption,
+            "goals": [g.result(self.t, self.bridge.kept) for g in self.goals],
+        }
+        self.keep("sim/stage", state)
+        return state
 
-    def run(self) -> None:
+    def run(self):
         while not self.bridge._closed.wait(0.1):
-            with self.bridge.lock:
-                if self.elapsed < self.duration:
-                    self.advance()
-
-    def apply(self, event: dict) -> None:
-        action = event["action"]
-        if action == "world":
-            self.bridge.emit("sim/world", {"kind": event["kind"], "text": event["text"], "at": event["at"]})
-            return
-        if action == "air":
-            self.change({"sense": "air", "value": event["value"]})
-            return
-        who = event["person"]
-        if action == "arrive":
-            self.arrive(who, event["x"])
-            return
-        person = self.people[who]
-        if action in ("leave", "sit", "stand", "walk"):
-            self.walks.pop(who, None)
-        if action == "walk":
-            self.walks[who] = (self.elapsed, event["seconds"], person["x"], event["x"])
-            person.update(pose="walking", since=self.elapsed)
-        elif action == "leave":
-            del self.people[who]
-            if not self.people:
-                self.left = self.elapsed
-        elif action in ("sit", "stand"):
-            if action == "stand" and person["pose"] == "sitting":
-                self.bridge.emit("room/stood_up", {"side": "left" if person["x"] < 0.5 else "right",
-                                                   "sitting_s": int(self.elapsed - person["since"])})
-            person.update(pose="sitting" if action == "sit" else "standing", since=self.elapsed)
-        elif action == "talk":
-            person["speaking"] = True
-            self.request += 1
-            self.bridge.emit("voice/heard", {"text": event["text"], "finished": True,
-                                              "locale": event.get("locale", "en-US"), "request": self.request})
-        elif action == "pause":
-            person["speaking"] = False
-        elif action in ("clap", "knock"):
-            self.change({"sense": "hear", "value": "clap"})
-        elif action == "pat":
-            self.change({"sense": "touch", "value": "pet"})
-        if action in ("push", "release", "leave"):
-            if action == "push":
-                self.pushers.add(who)
-            else:
-                self.pushers.discard(who)
-            self.keep("body/hand", {"pushed": bool(self.pushers),
-                                    "since_us": time.monotonic_ns() // 1000 if self.pushers else 0})
-
-    def readings(self) -> None:
-        faces = []
-        for person in self.people.values():
-            x = max(0.09, min(person["x"], 0.91))
-            y = 0.56 if person["pose"] == "sitting" else 0.33
-            talking = person["speaking"]
-            faces.append({"id": person["track"], "xmin": x - 0.08, "xmax": x + 0.08,
-                          "ymin": y - 0.11, "ymax": y + 0.11, "confidence": 1.0, "facing": True, "looking": True,
-                          "speaking": {"state": "yes" if talking else "no", "score": 0.1 if talking else 0.0,
-                                       "from": "corners"}})
-        self.keep("humans/faces/tracked", {"faces": faces})
-        self.keep("room/presence", {"someone": True, "nobody_s": 0, "by": "face"} if faces else
-                  {"someone": False, "nobody_s": 21 + int(self.elapsed - self.left)})
-        speakers = sum(person["speaking"] for person in self.people.values())
-        seated = [p["since"] for p in self.people.values() if p["pose"] == "sitting"]
-        since = min((p["since"] for p in self.people.values()), default=self.left)
-        self.keep("room/activity", {"state": "at_desk" if faces else "away", "for_s": int(self.elapsed - since),
-                                    "sitting_s": int(self.elapsed - min(seated)) if seated else 0,
-                                    "baseline": bool(seated), "yawns": 0})
-        self.keep("room/state", {"state": "busy" if speakers else "quiet", "another_voice": speakers > 1})
-        level = self.place["level_db"]
-        self.keep("ears/level", {"level_db": max(level, -26) if speakers else level,
-                                 "floor_db": level - 2, "own_voice": False})
-        now = time.monotonic_ns() // 1000
-        recent = self.events[self.index - 1] if self.index else None
-        action = recent["action"] if recent and self.elapsed - recent["at"] < 0.5 else ""
-        self.keep("ears/classes", {"status": "scored", "model_id": "sim", "own_voice": "clear",
-                  "window": {"start_us": now - 100_000, "end_us": now, "completed_us": now, "capture_epoch": 1},
-                  "scores": {"speech": float(bool(speakers)), "door": float(action == "knock"),
-                             "footsteps": float(bool(self.walks) or action in ("arrive", "leave")), "music": 0.0, "laughter": 0.0}})
+            self.advance()

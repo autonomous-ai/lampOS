@@ -273,6 +273,8 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
     sim.add_argument("what", nargs="?", choices=["status", "stop", "scene", "play", "people", "touch", "hear", "air"],
                      help="check or stop the simulator, choose a scene, play a moment or change a sense")
     sim.add_argument("value", nargs="?", help="scene or moment name, or a value for the simulated sense")
+    sim.add_argument("--example", action="store_true", help="run the bundled example for a moment")
+    sim.add_argument("--check", action="store_true", help="wait for the moment and require every goal")
     sim.add_argument("--speed", type=float, help="play a moment at this multiple of real time (0.1 to 100)")
     sim.add_argument("--port", type=_port, default=None,
                      help=f"its port (default: {client.DEFAULT_PORT}, or a free one if that is taken; 0: a free one)")
@@ -1129,6 +1131,8 @@ def _sim(args: argparse.Namespace) -> int:
     a robot's time unless --fast. Mirror shows its words and can read them aloud. It prints the line that
     points pai and programs at it (the Mac 3 teams' run: a game and a focus buddy built against
     it before any robot; the owner, 3 Dec: "pai fake sounds weird")."""
+    if (args.check or args.example) and (args.what != "play" or not args.value or args.value=="stop"):
+        raise _Usage("use --example and --check with pai sim play NAME")
     if args.speed is not None and (args.what != "play" or not args.value or not 0.1 <= args.speed <= 100):
         raise _Usage("use pai sim play NAME --speed with a number from 0.1 to 100")
     if args.what not in (None, "status", "stop"):
@@ -1200,13 +1204,27 @@ def _change_room(args: argparse.Namespace) -> int:
 
     scenes = args.what in ("scene", "play")
     if scenes:
-        service = f"sim/{args.what}" if args.value else "sim/scenes"
-        request = {"name": args.value} if args.value else {}
+        service = f"sim/{args.what}"
+        request = {}
+        if args.what == "scene" and args.value:
+            if args.value.endswith(".json"):
+                from .sim_files import read
+
+                try:
+                    request = read(Path(args.value))
+                    if not isinstance(request, dict) or request.get("scene") != 1:
+                        raise ValueError("Expected a scene file.")
+                except (OSError, ValueError, RecursionError) as error:
+                    return _fail(FAILED, str(error), args.json)
+            else:
+                request = {"scene": args.value}
+        elif args.value:
+            request = {"stop": True} if args.value == "stop" else {"moment": args.value, "example": args.example}
         if args.speed is not None:
             request["speed"] = args.speed
     else:
         values = sim_senses.CHANGES[args.what]
-        if args.value not in values:
+        if args.value not in values and not (args.what == "hear" and args.value):
             raise _Usage(f"try pai sim {args.what} {' or '.join(values)}")
         service = "sim/sense"
         request = {"sense": args.what, "value": args.value}
@@ -1219,7 +1237,9 @@ def _change_room(args: argparse.Namespace) -> int:
         return _fail(FAILED, str(error), args.json)
     if not addresses:
         if scenes and not args.json:
-            return terminal.problem(FAILED, "Finding your virtual lamp", "No matching simulator is running.", "pai sim --background")
+            return terminal.problem(
+                FAILED, "Finding your virtual lamp", "No matching simulator is running.", "pai sim --background"
+            )
         return _fail(FAILED, "no matching pai sim running; start one with pai sim --background", args.json)
     if len(addresses) != 1:
         raise _Usage("several simulators are running; choose one with --port from pai sim status")
@@ -1229,14 +1249,42 @@ def _change_room(args: argparse.Namespace) -> int:
         raise _Usage("invalid local simulator address")
     with client.connect(address) as here:
         if here.server_info.get("name") != client.SIMULATED_BRIDGE or service not in here.services():
-            raise _Usage("this bridge does not support the requested simulator control; restart pai sim with the updated kit")
+            raise _Usage(
+                "this bridge does not support the requested simulator control; restart pai sim with the updated kit"
+            )
         try:
             result = here.call(service, request)
         except ServiceError as error:
             if not scenes or args.json:
                 raise
-            return terminal.problem(FAILED, "Changing your virtual room", str(error).partition(". Choose from")[0],
-                                    f"pai sim {args.what}")
+            return terminal.problem(
+                FAILED,
+                "Changing your virtual room",
+                str(error).partition(". Choose from")[0],
+                f"pai sim {args.what}",
+            )
+        if args.what == "play" and args.value and args.value != "stop" and (args.check or not args.json):
+            run = result["run"]
+            seen = 0
+            while True:
+                if not result or result["run"] != run:
+                    return _fail(FAILED, "Playback stopped.", args.json)
+                if not args.json:
+                    for line in result["lines"][seen:]:
+                        print("room:", line, flush=True)
+                    seen = len(result["lines"])
+                if not result["playing"]:
+                    break
+                time.sleep(0.1)
+                result = here.latest("sim/stage")
+            if args.json:
+                _print_json(result)
+            else:
+                for goal in result["goals"]:
+                    print(f"goal {goal['status']}: {goal['say']}")
+            if args.check and any(g["status"] != "met" for g in result["goals"]):
+                return FAILED
+            return OK
     if args.json:
         _print_json(result)
     elif not scenes:
@@ -1246,9 +1294,15 @@ def _change_room(args: argparse.Namespace) -> int:
         print(f"Available {key}:\n")
         for item in result[key]:
             command = terminal.bold(f"pai sim {args.what} {item['name']}", sys.stdout)
-            print(f"  {command}  {item['title']}")
+            marker = (
+                " (current)" if item["name"] == result.get("scene" if args.what == "scene" else "moment") else ""
+            )
+            print(f"  {command}  {item['title']}{marker}")
     else:
-        action = "Switching to" if args.what == "scene" else "Starting"
+        if args.what == "play":
+            print("Stopping playback... done")
+            return OK
+        action = "Switching to"
         print(f"{action} {terminal.bold(args.value, sys.stdout)}... done")
         terminal.step("Watch it in your browser", _sim_mirror(address), sys.stdout)
     return OK

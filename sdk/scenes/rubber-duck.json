@@ -1,0 +1,158 @@
+{
+  "scene": 1,
+  "name": "rubber-duck",
+  "in": "home-office-night",
+  "moments": [
+    {
+      "name": "rubber-duck",
+      "title": "Rubber duck",
+      "lasts": 42,
+      "promise": "Explain your bug out loud. Lamp listens and asks the one question you missed.",
+      "example": "rubber-duck",
+      "start": {},
+      "steps": [
+        {
+          "at": 2,
+          "do": "say",
+          "who": "you",
+          "text": "Hey Lamp, be my rubber duck.",
+          "takes": 1.8,
+          "to": "lamp"
+        },
+        {
+          "at": 6.5,
+          "do": "say",
+          "who": "you",
+          "text": "So the login works on my machine, but in CI the redirect goes to the wrong host.",
+          "takes": 5,
+          "to": "lamp"
+        },
+        {
+          "at": 13,
+          "do": "say",
+          "who": "you",
+          "text": "I print the base URL and it is right. Then the test client follows it and lands on localhost.",
+          "takes": 6,
+          "to": "lamp"
+        },
+        {
+          "at": 20.5,
+          "do": "say",
+          "who": "you",
+          "text": "I think it is the config, but I am not sure which one it reads.",
+          "takes": 4,
+          "to": "lamp"
+        },
+        {
+          "at": 24.5,
+          "do": "look",
+          "who": "you",
+          "to": "lamp"
+        },
+        {
+          "at": 33,
+          "do": "say",
+          "who": "you",
+          "text": "Oh. The staging one. That's it.",
+          "takes": 1.8,
+          "to": "lamp"
+        },
+        {
+          "at": 35,
+          "do": "laugh",
+          "who": "you"
+        },
+        {
+          "at": 35.9,
+          "do": "type",
+          "who": "you"
+        },
+        {
+          "at": 37,
+          "do": "event",
+          "topic": "work/agent",
+          "message": {
+            "state": "finished",
+            "agent": "coding agent",
+            "task": "Trace the redirect",
+            "summary": "The test client used staging."
+          }
+        }
+      ],
+      "goals": [
+        {
+          "say": "nod",
+          "from": 11.5,
+          "to": 26,
+          "topic": "body/gesture",
+          "is": {
+            "state": "began",
+            "name": "nod"
+          },
+          "windows": [
+            [
+              11.5,
+              13
+            ],
+            [
+              19,
+              20.5
+            ],
+            [
+              24.5,
+              26
+            ]
+          ],
+          "minimum": 2
+        },
+        {
+          "say": "Stay quiet",
+          "from": 6.5,
+          "to": 11.5,
+          "topic": "voice/said",
+          "never": [
+            "voice/said"
+          ]
+        },
+        {
+          "say": "Stay quiet",
+          "from": 13,
+          "to": 19,
+          "topic": "voice/said",
+          "never": [
+            "voice/said"
+          ]
+        },
+        {
+          "say": "Stay quiet",
+          "from": 20.5,
+          "to": 24.5,
+          "topic": "voice/said",
+          "never": [
+            "voice/said"
+          ]
+        },
+        {
+          "say": "Ask one question",
+          "from": 24.5,
+          "to": 33,
+          "topic": "voice/said",
+          "count": [
+            1,
+            1
+          ],
+          "question": true
+        },
+        {
+          "say": "Stay quiet",
+          "from": 33,
+          "to": 42,
+          "topic": "voice/said",
+          "never": [
+            "voice/said"
+          ]
+        }
+      ]
+    }
+  ]
+}

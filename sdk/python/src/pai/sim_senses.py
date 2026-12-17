@@ -102,7 +102,8 @@ def ears_and_light(bridge: FakeBridge) -> None:
             if kept is not None:
                 bridge.emit("light/state", kept)
 
-    threading.Thread(target=hear, name="simulated ears", daemon=True).start()
+    if "sim/stage" not in bridge.kept:
+        threading.Thread(target=hear, name="simulated ears", daemon=True).start()
     threading.Thread(target=light, name="simulated light's word", daemon=True).start()
 
 
@@ -119,62 +120,52 @@ def camera(bridge: FakeBridge) -> None:
 AIR = {"pm1_0": 3.6, "pm2_5": 5.2, "pm4_0": 5.8, "pm10": 6.4, "humidity": 46.0,
        "temperature": 24.5, "co2_ppm": 612, "feel": "fresh"}
 STUFFY = dict(AIR, humidity=54.0, temperature=26.0, co2_ppm=1520, feel="stuffy")
-CHANGES = {"people": ("0", "1"), "touch": ("pet",), "hear": ("clap",), "air": ("fresh", "stuffy")}
+CHANGES = {"people": ("0", "1"), "touch": ("pet","push"), "hear": ("clap","knock"), "air": ("fresh", "stuffy")}
 
 
-def room(bridge: FakeBridge) -> Player:
+def room(bridge: FakeBridge) -> Player | None:
     """Install after seed_catalog. Only pai sim offers these changes, never a robot bridge."""
     bridge.emit("air/state", AIR, keep=True)
     bridge.emit("ears/level", QUIET, keep=True)
     contact = 0
 
-    def readings() -> None:
-        # As on the lamp, repeat presence every second and air every five seconds.
-        ticks = 0
-        while not bridge._closed.wait(1):
-            ticks += 1
-            with bridge.lock:
-                presence = bridge.kept.get("room/presence")
-                if presence is not None:
-                    if presence is empty:
-                        empty["nobody_s"] = 21 + int(time.monotonic() - left)
-                    bridge.emit("room/presence", presence)
-                if ticks % 5 == 0:
-                    bridge.emit("air/state", bridge.kept["air/state"])
-
-    empty = {}
-    left = 0.0
+    player = None
 
     def change(request: dict) -> dict:
-        nonlocal contact, left, empty
+        nonlocal contact
         kind, value = request.get("sense"), request.get("value")
-        if value not in CHANGES.get(kind, ()):
+        if not (kind == "hear" and isinstance(value,str) and value.strip()) and value not in CHANGES.get(kind, ()):
             raise ValueError("unknown simulator sense or value")
         with bridge.lock:
             if kind == "people":
-                # Skip the lamp's 20-second grace period so a lesson can show a departure now.
-                left = time.monotonic()
-                player.set_people(value == "1")
-                if value == "0":
-                    empty = bridge.kept["room/presence"]
+                if player:
+                    player.set_people(value == "1")
+                else:
+                    bridge.emit("room/presence", {"someone": True, "nobody_s": 0, "by": "face"} if value == "1"
+                                else {"someone": False, "nobody_s": 21}, keep=True)
             elif kind == "air":
+                if player:
+                    player.manual.add("air/state")
                 bridge.emit("air/state", STUFFY if value == "stuffy" else AIR, keep=True)
-            elif kind == "hear":
+            elif kind == "hear" and value == "clap":
                 previous = bridge.kept["ears/level"]
                 bridge.emit("ears/level", dict(QUIET, level_db=-18.0))
                 bridge.emit("ears/sudden", {"peak_db": -18.0, "floor_db": -60.0, "loud_ms": 80,
                                             "short": True, "ago_ms": 300})
                 bridge.emit("ears/level", previous)
-            else:
+            elif kind == "touch" and value == "pet":
                 contact += 1
                 _pet(bridge, contact)
+            elif player:
+                player.manual_action("push" if kind=="touch" else "knock" if value=="knock" else "say", value)
+            else:
+                raise ValueError("Start a simulator without --fast for this action.")
         return {"sense": kind, "value": value}
 
     bridge.add_service("sim/sense", change)
-    player = Player(bridge, change)
-    threading.Thread(target=player.run, name="simulated scenes", daemon=True).start()
     if not bridge.fast:
-        threading.Thread(target=readings, name="simulated room", daemon=True).start()
+        player = Player(bridge, change)
+        threading.Thread(target=player.run, name="simulated scenes", daemon=True).start()
     return player
 
 
