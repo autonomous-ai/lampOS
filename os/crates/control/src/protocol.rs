@@ -93,7 +93,7 @@ pub enum Part {
 /// folded to its first, [`SERVICE_CODES_FOLDED`]): their grants are
 /// `<code>-read` and `<code>-write` (#6432). One list, which pai-tasks'
 /// grant check follows; a test holds it to pai-services' catalog.
-pub const SERVICE_CODES: [&str; 14] = [
+pub const SERVICE_CODES: [&str; 15] = [
     "gmail",
     "google_calendar",
     "google_drive",
@@ -103,6 +103,7 @@ pub const SERVICE_CODES: [&str; 14] = [
     "asana",
     "ahrefs",
     "facebook",
+    "grokbot",
     "slack",
     "mondaydotcom",
     "hubspot",
