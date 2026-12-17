@@ -10,6 +10,7 @@
 // It talks to the bridge at the page's own address, or at ?lamp=host:port (link.ts), and reconnects by itself.
 
 import './style.css';
+import { mountMoments } from './moments.ts';
 import { mountPanels } from './panels.ts';
 import { simulatedRoom } from './senses.ts';
 import { Link, type Channel, type LinkState } from './link.ts';
@@ -535,7 +536,7 @@ function setPanels(open: boolean) {
   $('#menu').focus({ preventScroll: true });
 }
 mountDevices(key => {
-  if (key === 'speaker' && !devices.speaker && readAloud.getAttribute('aria-pressed') === 'true') synth.cancel();
+  if (key === 'speaker' && !devices.speaker) synth?.cancel();
   syncPanels();
 });
 mountPanels(syncPanels);
@@ -719,7 +720,9 @@ callService.addEventListener('change', () => {
   if (!edited) callBody.value = example(chosenService);
   syncServices();
 });
+const syncMoments = mountMoments(link);
 function syncServices() {
+  syncMoments();
   const names = [...new Set([...link.services.values()].map((service) => service.name))].sort();
   if (!chosenService && names.length) {
     chosenService = names[0];
