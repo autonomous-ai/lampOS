@@ -67,6 +67,10 @@ export class HeadCamera {
     this.element = renderer.domElement;
     renderer.domElement.dataset.headCamera = !this.running ? 'off' : this.camera.parent ? 'on' : 'waiting';
     if (!this.running || this.busy || !this.camera.parent || now - this.last < HEAD_FRAME.everyMs || this.quiet?.()) return;
+    // Never a picture of a room on its way out: none while another room loads (the office marks the canvas).
+    const canvas = renderer.domElement;
+    if (canvas.dataset.loading) return;
+    const place = canvas.dataset.place;
     this.last = now;
     this.busy = true;
     const { width, height } = HEAD_FRAME;
@@ -96,18 +100,19 @@ export class HeadCamera {
       for (const node of hidden) node.visible = true;
     }
     void renderer.readRenderTargetPixelsAsync(this.ldr, 0, 0, width, height, this.pixels)
-      .then(() => this.encode())
+      .then(() => this.encode(() => !canvas.dataset.loading && canvas.dataset.place === place))
       .catch(error => console.warn('Head camera frame failed', error))
       .finally(() => { this.busy = false; });
   }
 
-  private async encode() {
-    if (!this.running) return;
+  /** `still` says whether the room the picture was drawn in is still the one shown; if not, it is dropped. */
+  private async encode(still: () => boolean = () => true) {
+    if (!this.running || !still()) return;
     const { width, height, quality } = HEAD_FRAME;
     this.canvas ??= new OffscreenCanvas(width, height);
     this.canvas.getContext('2d')!.putImageData(new ImageData(flipRows(this.pixels, width, height), width, height), 0, 0);
     const blob = await this.canvas.convertToBlob({ type: 'image/jpeg', quality });
-    if (!this.running) return;
+    if (!this.running || !still()) return;
     this.send(cameraMessage(base64(new Uint8Array(await blob.arrayBuffer()))));
     this.frames += 1;
     if (this.element) this.element.dataset.headFrames = String(this.frames);
