@@ -112,6 +112,17 @@ pub(super) fn inspect(
     Ok(variants)
 }
 
+/// Whether a gateway must have its live entry points. Only an enabled one:
+/// older images leave a disabled `lamp-hermes-gateway.service` behind with
+/// none (20540 and 20876 stepped to 21233, #9961). It is carried as is and
+/// never started, as stock 21233 carries its disabled OpenClaw unit.
+pub(super) fn needs_entry_points(variant: Variant, enabled: &[String]) -> bool {
+    variant != Variant::Start
+        && enabled
+            .iter()
+            .any(|link| link.strip_prefix("multi-user.target.wants/") == Some(variant.unit().0))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
