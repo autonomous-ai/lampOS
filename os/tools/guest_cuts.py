@@ -17,7 +17,7 @@ import guest_migration as entry
 from guest_migration import require
 
 BASELINES = (21233, 21434)
-FAULTS = ("power", "full", "damaged", "start")
+FAULTS = ("power", "full", "inodes", "damaged", "start")
 ACTIVE = "migration-active.json"
 DATA = "rename-data.json"
 STATE = "state.json"
@@ -49,7 +49,7 @@ def cases(unsupported=False):
         for fault in FAULTS:
             for route, (_, steps) in ROUTES.items():
                 for step in steps:
-                    if route == "incomplete" and fault != "full":
+                    if route == "incomplete" and fault not in ("full", "inodes"):
                         continue
                     terminal = step in ("kept", "outcome") and fault != "power"
                     if terminal != unsupported:
@@ -346,6 +346,15 @@ def product():
     return sample
 
 
+def pressure(fault, fs):
+    # Record the stock volume headroom immediately after the ENOSPC probe,
+    # before continuing the stopped updater. Reserved blocks are not inodes.
+    require((fault == "full" and fs.f_bavail == 0 and fs.f_ffree > 0)
+            or (fault == "inodes" and fs.f_ffree == 0 and fs.f_bavail > 0),
+            "ambiguous disk exhaustion")
+    return dict(enospc=fault, blocks=fs.f_bavail, inodes=fs.f_ffree)
+
+
 def customer_agents(root):
     for name in ("hermes", "openclaw"):
         wrapper = root / "usr/local/bin" / name
@@ -408,6 +417,9 @@ def attempt(case, pin, nonce):
             time.sleep(90)
             raise ValueError("power cut not observed")
         with inject(fault, route, step, target["sequence"]) as verify:
+            if fault in ("full", "inodes"):
+                fields["pressure"] = pressure(fault, os.statvfs(entry.RECORDS))
+                require(not changes(fd), "job advanced before exhaustion")
             proc.send_signal(signal.SIGCONT)
             status = proc.wait(timeout=1800)
             verify()

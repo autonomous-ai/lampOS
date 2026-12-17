@@ -65,16 +65,26 @@ mã băm. Kết quả khớp chưa chứng minh lỗi đã xảy ra hay lần th
 
 Sau khi cả hai lượt S1 đạt, chỉ dùng máy ảo ARM64 cách ly, có thể bỏ đi,
 với bộ thử đã ký. Không gây lỗi trên đèn. Trong `os/tools`, chạy
-`python3 guest_cuts.py plan` để liệt kê 268 trường hợp. 36 lượt đầu ngắt điện
+`python3 guest_cuts.py plan` để liệt kê 330 trường hợp. 36 lượt đầu ngắt điện
 tại từng mốc nhật ký của bản 21233 với cả Hermes và OpenClaw. Kiểm tra
 tệp chạy, thư mục kho thật của cả hai và tệp dịch vụ gateway OpenClaw.
 Bản 21233 có thể thiếu gateway Hermes. Nếu có, tệp dịch vụ này cũng phải
 là tệp thường. Giá trị `both_agents=true` trong sự kiện boundary chỉ xác
 nhận dữ liệu thử đã có. Kiểm tra riêng trạng thái sẵn sàng của gateway.
 Mỗi bản gốc có
-12 lần ghi khi chuyển và 24 lần ghi khi quay lại, mỗi lần xét bốn loại lỗi.
-`python3 guest_cuts.py unsupported` liệt kê riêng 36 trường hợp không còn
+12 lần ghi khi chuyển và 24 lần ghi khi quay lại, mỗi lần xét năm loại lỗi.
+`python3 guest_cuts.py unsupported` liệt kê riêng 48 trường hợp không còn
 thao tác để gây lỗi sau kept hoặc outcome. Chỉ ngắt điện tại hai mốc này.
+Với danh sách 63 cặp gồm cả nhật ký của ảnh cài đặt, ở mỗi
+bản gốc, thử cả `full` và `inodes` tại 30 mốc còn thao tác tiếp theo và
+mốc hoàn tác dở dang. Trước khi tiếp tục, phải thấy ENOSPC và ghi số
+khối cùng inode còn trống để chứng minh chỉ một loại đã hết. Cả 124 lượt
+đều phải khôi phục, đối chiếu ngoại tuyến và thử lại trên chính đĩa đó.
+Lần đọc trạng thái đích cuối phải ghi rõ pending=false.
+Bốn lượt cách ly khi hết dung lượng được tính riêng. Dùng đĩa bỏ đi còn
+tối đa 16 GiB khi thử hết khối hoặc tối đa 65.536 inode trống và ít nhất
+128 MiB khi thử hết inode.
+
 Phân biệt Reversed còn dữ liệu và đã dọn. Switch ghi nhận quyền sở hữu tệp tạm.
 Sau Committed là Switch bỏ quyền, trạng thái mới và kept. Khi hoàn tác, phân biệt
 việc công bố lại và lấy lại quyền trước khi khôi phục kỹ năng và ghi Restoring.

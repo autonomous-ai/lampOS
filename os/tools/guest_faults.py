@@ -124,6 +124,8 @@ def inject(fault, route, step, sequence):
     require(entry.synthetic() == "lamp-f3a7", "wrong VM")
     if fault == "full":
         return full()
+    if fault == "inodes":
+        return inodes()
     if fault == "damaged":
         return damaged(step, sequence)
     require(fault == "start", "unknown fault")
