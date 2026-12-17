@@ -28,6 +28,8 @@ KEY_NAMES = ("PAI_RELAY_KEY", "LAMPOS_VOICE_RELAY_KEY")  # the one that wins fir
 URL_NAMES = ("PAI_RELAY_URL", "LAMPOS_VOICE_RELAY_URL")
 # What no program deployed on the simulated robot gets from the environment.
 SECRET_NAMES = frozenset((*KEY_NAMES, *URL_NAMES, "LAMP_RELAY_KEY", "LAMP_RELAY_URL"))
+VOICE, SPEECH_MODEL, SPEECH_RATE = "21m00Tcm4TlvDq8ikWAM", "eleven_v4_turbo", 24000  # the lamp's (second.json's defaults)
+MOST_SPEECH_BYTES = 8 * 1024 * 1024  # under three minutes of sound
 MOST_FILE_BYTES = 16 * 1024
 MOST_ANSWER_BYTES = 1024 * 1024
 FAST_SECONDS, SLOW_SECONDS, CHECK_SECONDS = 25.0, 120.0, 5.0
@@ -132,6 +134,7 @@ class Relay:
         under = base + "/v1" if base.endswith("/ai") else base
         self.chat_url = under + "/deepseek/chat/completions"
         self.check_url = under + "/elevenlabs/models"  # no text is sent, so nothing is billed
+        self.speech_url = under + f"/elevenlabs/text-to-speech/{VOICE}/stream?output_format=pcm_{SPEECH_RATE}"
         self.where = where
         self._key = key
         self._open = urllib.request.build_opener(_NoRedirects).open
@@ -187,6 +190,21 @@ class Relay:
         if not isinstance(text, str) or not text.strip():
             raise RuntimeError("the relay answered no text")
         return text.strip()
+
+    def speech(self, text: str) -> bytes:
+        """``text`` spoken, as 16-bit mono samples at SPEECH_RATE. RuntimeError says why not."""
+        body = json.dumps({"text": text, "model_id": SPEECH_MODEL, "voice_settings": {"speed": 1.0}}).encode()
+        try:
+            with self._open(self._request(self.speech_url, body), timeout=FAST_SECONDS) as answer:
+                sound = answer.read(MOST_SPEECH_BYTES + 1)
+        except urllib.error.HTTPError as error:
+            error.close()
+            raise RuntimeError(f"the relay answered {error.code}") from None
+        except (OSError, http.client.HTTPException):
+            raise RuntimeError("the relay could not be reached") from None
+        if not sound or len(sound) > MOST_SPEECH_BYTES:
+            raise RuntimeError("the relay sent no usable sound")
+        return sound
 
     def think_fast(self, request: Any) -> dict[str, Any]:
         """think/fast's handler: the request checked as the stand-in checks it, then asked."""
