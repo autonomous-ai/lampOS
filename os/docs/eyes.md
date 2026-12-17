@@ -3689,16 +3689,21 @@ on (#10814) one of its runs, 100 to 200 ms, may be ahead of it)
   not said again, so a lamp waiting for the model says so once
   (`Breaker::standing_in`). A new word is said, and so is the close.
 - **The look's part:** when a read is due (at most every 2 s), the look cuts
-  the near face as the print does (`who::align` or `who::align_full`, under
-  1 ms) and hands it over with the read's mesh points or crop; the ask and
+  the near face as the print does (`who::align` or `who::align_full`; its
+  time is not measured) and hands it over with the read's mesh points or
+  crop; the ask and
   its wait are the `eyes-seems` thread's, never the look's.
 - **Nothing is kept:** no face, score or mood outlives the read; the journal
   says only how many reads there were, how many the model said ("Blendshape
   V2 and the expression model (N the model's)"), and how long they took.
 
 **Offline**, on the face exactly as the eyes cut it at desk size (its eyes
-about 24 px apart in the 320x240 picture; lamp-vision-evals
-`data/mood-activity-20261215`), against Blendshape V2's judge alone:
+about 24 px apart in the 320x240 picture; the score files are in the
+pre-release `lampos-rows-10790`, whose pull request's body names which file
+each number comes from), against Blendshape V2's judge alone. The counts are
+of the faces the eyes found at that size: 1,091 of RAF-DB's 1,185 happy
+faces, 395 of 478 sad and 327 of 396 stressed (the NPU check below counts
+all 3,068):
 
 | read | happy | sad | stressed | none | named reads wrong |
 |---|---|---|---|---|---|
@@ -3710,9 +3715,9 @@ about 24 px apart in the 320x240 picture; lamp-vision-evals
 The yawn: 131 of 277 yawning faces tired; 0 of 582 RAF-DB and 0 of 351
 AffectNet neutral faces; 2 of 1,057 reads over 92 minutes of recorded desk
 sessions. The int16 model on ACUITY's simulator gave the float model's top
-class on 3,060 of 3,068 faces. On lamp-6baf (`vpm_run`, 200 runs, 15 Dec)
-it takes 8.58 ms at p50 and 10.82 ms at p95: at one read every 2 s, about
-0.4% of the NPU. Not yet run live on a lamp.
+class on 3,060 of 3,068 faces. Its time on a lamp is not given here: the
+timing run on lamp-6baf of 15 Dec kept no output, and the kit's lamp check
+measures it. Not yet run live on a lamp.
 
 Tests (`expression.rs`): the largest group named at its line and calm none;
 the four unhappy ones together stressed; a yawn tired whatever the model

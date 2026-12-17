@@ -368,7 +368,7 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
     let expression = match name {
         "product/pai-eyes.service" => Some(
             "# `,expression`: the seems read asks the expression model for the near face's mood, Blendshape V2 alone without its\n\
-             # answer (#1671; the owner's decision, 15 Dec, relayed by scholes on #10529, approves its AffectNet training).\n",
+             # answer (#1671; the owner approved AffectNet-trained mood models on 15 Dec, as relayed on #10529: https://github.com/autonomous-ai/physical-ai/issues/10529#issuecomment-7726443908).\n",
         ),
         "product/pai-npu.service" => Some(
             "# `,expression`: the expression read's model, from the Store's expression/ folder (#1671); until the Store has it, the\n\

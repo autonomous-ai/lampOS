@@ -183,8 +183,10 @@ pub const PRINT_OUTPUTS: usize = 1;
 /// HSEmotion's EfficientNet-B0 (`enet_b0_8_best_vgaf`, eight AffectNet
 /// expressions), int16 inside, 224 square; its top class matched the float
 /// model's on 3,060 of 3,068 RAF-DB faces (lamp-vision-evals
-/// `models/npu-expression`). AffectNet-trained models are approved for the
-/// product (the owner's decision, 15 Dec, relayed by scholes on #10529).
+/// `models/npu-expression`, its report in the pre-release
+/// `lampos-rows-10790`). The product owner approved AffectNet-trained
+/// mood models for the product on 15 Dec, as relayed on #10529
+/// (<https://github.com/autonomous-ai/physical-ai/issues/10529#issuecomment-7726443908>).
 pub const EXPRESSION_OP: &str = "expression";
 pub const EXPRESSION_MODEL_FILE: &str = "hsemotion_enet_b0_224_int16.nb";
 pub const EXPRESSION_MODEL_BYTES: u64 = 7_387_344;

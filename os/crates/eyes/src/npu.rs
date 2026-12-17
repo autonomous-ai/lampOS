@@ -1109,7 +1109,7 @@ pub fn expression_scores_of(tensors: &[Value], bytes: &[u8]) -> Result<Vec<f32>,
 /// the look, so longer than a look's [`WAIT`], and time to wait behind one
 /// Light-ASD encoder run (`asd_visual`: 354 ms at p50 and 397 ms at most,
 /// npu.md) and, once the activity read is on (#10814), one of its runs (100
-/// to 200 ms), before its own 9 ms.
+/// to 200 ms), before its own run.
 pub const EXPRESSION_WAIT: Duration = Duration::from_millis(900);
 /// How long the expression read's breaker stays open: pai-npu answers
 /// `unavailable` until the Store has the model, which comes once, so a

@@ -76,6 +76,14 @@ to the historical units before comparing them. While the Store lacks the
 30 minutes. The eyes use the face mesh alone. Returning to 21233 restores
 its units without `,gaze`.
 
+The same two units then add `,expression` after `,gaze`, each with its own
+comment after the gaze's (#10790). The test applies just those edits too.
+While the Store lacks the `expression/` model, pai-npu answers the op
+`unavailable` and retries the fetch after 30 seconds, doubling the delay up
+to 30 minutes; the eyes ask again every 5 minutes, and their seems read is
+Blendshape V2's alone. Returning to 21233 restores its units without
+`,expression`.
+
 For a future intentional change, review the exact difference and
 its effect on updates and recovery. Keep the historical fixtures unchanged.
 A passing comparison alone does not prove a downgrade on a lamp.
