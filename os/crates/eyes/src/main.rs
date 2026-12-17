@@ -1166,15 +1166,17 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     /// One read's outcome, how long it took, and when its face was seen.
     type SeemsRead = (Result<pai_msgs::HumanSeems, String>, Duration, u64);
     /// The look's mesh points or crop, the eye line, the time of the look,
-    /// with PAI_EYES_NPU's `,expression` the face's box cut for the
-    /// expression model (`expression::box_bytes`, #1671), and the face read
-    /// (its box and marks, for the friend's judgement over seconds).
+    /// with PAI_EYES_NPU's `,expression` the face's box as the look cut it
+    /// (`expression::Cut`, enlarged for the expression model on the seems
+    /// thread, #1671), and the face read and its passing id (for the friend's
+    /// judgement over seconds).
     type SeemsOffer = (
         pai_eyes::blendshapes::Input,
         (f32, f32),
         u64,
-        Option<Vec<u8>>,
+        Option<pai_eyes::expression::Cut>,
         pai_eyes::faces::Face,
+        Option<u32>,
     );
     enum Reader {
         FerPlus(pai_eyes::seems::Reader),
@@ -1198,6 +1200,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         told_at: Instant,
     }
     let mut readers = Vec::new();
+    // The sitting's reads (`friend.rs`): judged on the seems thread, and
+    // dropped by the look when the lamp has no yes to face reads or the
+    // camera closes, as well as when the sitting ends. Never written.
+    let friend = pai_eyes::friend::Shared::new();
     if let Some(model) = &arguments.seems {
         readers.push(Reader::FerPlus(pai_eyes::seems::Reader::load(model)?));
     }
@@ -1221,12 +1227,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 pai_eyes::npu::SOCKET
             );
         }
-        // The sitting's reads, on the seems thread only: dropped with the
-        // sitting (no read for 15 s, or another face), never written.
-        let mut friend = pai_eyes::friend::Friend::new();
+        let friend = friend.clone();
         let (latest, done) = pai_eyes::latest::worker(
             "eyes-seems",
-            move |(input, eye_line, at_us, face_bytes, face): SeemsOffer| -> SeemsRead {
+            move |(input, eye_line, at_us, face_cut, face, id): SeemsOffer| -> SeemsRead {
                 let began = Instant::now();
                 let landmarks = match input {
                     pai_eyes::blendshapes::Input::Landmarks(landmarks) => Ok(landmarks),
@@ -1240,13 +1244,13 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     reader.scores(&points).map_err(|error| error.to_string())
                 });
                 // The expression model's eight scores, when it answers.
-                let scores = match (expression_breaker.as_mut(), face_bytes) {
-                    (Some(breaker), Some(face_bytes)) if movements.is_ok() => {
+                let scores = match (expression_breaker.as_mut(), face_cut) {
+                    (Some(breaker), Some(face_cut)) if movements.is_ok() => {
                         let now = Instant::now();
                         if breaker.allows(now) {
                             let answer = pai_eyes::npu::ask_expression(
                                 std::path::Path::new(pai_eyes::npu::SOCKET),
-                                &face_bytes,
+                                &face_cut.bytes(),
                                 pai_eyes::npu::EXPRESSION_WAIT,
                             );
                             if let Some(said) =
@@ -1274,6 +1278,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 shares.as_ref(),
                                 &movements,
                                 &face,
+                                id,
                             ) {
                                 read.mood =
                                     Some(friend.see(glance).unwrap_or(pai_msgs::SeemsMood::None));
@@ -2358,6 +2363,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             }
             asd_faces.clear();
             asd_fresh = false;
+            // Nor does the friend: the sitting ends with the camera.
+            friend.clear();
             // After the stop has returned, never before (#1802).
             if let Some(closed) = receipt.due(port.is_none()) {
                 eprintln!(
@@ -2702,6 +2709,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             }
             asd_faces.clear();
             asd_fresh = false;
+            // Nor does the friend: the sitting ends with the camera.
+            friend.clear();
             tell(Seen { face: None });
             if let Some(image) = camera_image.as_mut() {
                 image.closed();
@@ -2763,6 +2772,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             }
             asd_faces.clear();
             asd_fresh = false;
+            // Nor does the friend: the sitting ends with the camera.
+            friend.clear();
             if let Some(image) = camera_image.as_mut() {
                 image.closed();
             }
@@ -3455,7 +3466,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         // How the near face seems, at most every 2 s and
                         // only with the lamp's kept yes, for everyone it sees
                         // (privacy-switch.md):
-                        // a kind and a confidence on the bus, nothing kept.
+                        // a kind and a confidence on the bus, no face or
+                        // picture kept (the friend's numbers for the sitting,
+                        // in memory, until it ends, the yes goes or the
+                        // camera closes).
                         // One reader a look, so two readers' times never
                         // add up in one look's delay (the reviewer on
                         // #2132): the other's turn comes on the next.
@@ -3484,6 +3498,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                     pai_eyes::seems::Due::NoYes => {
                                         // Asked again in 2 s, not every look.
                                         seems.read_at = Some(Instant::now());
+                                        // No yes: the sitting's reads go too.
+                                        friend.clear();
                                         if face_yes_told != Some(false) {
                                             eprintln!(
                                                 "pai-eyes: no yes to face reads in {}: no face is read",
@@ -3604,14 +3620,21 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 .position(|(at, _)| *at == index)
                                 .map(|at| meshed.swap_remove(at));
                             // The face's box for the expression model (#1671),
-                            // from the full look when the print uses it, only
-                            // when it is asked.
-                            let face_bytes = expression_npu
-                                .then(|| match full_frame.as_ref().filter(|_| full_crop) {
-                                    Some(full) => pai_eyes::expression::box_bytes_full(full, face),
-                                    None => pai_eyes::expression::box_bytes(&picture, face),
+                            // from the full look when the print uses it (the
+                            // picture's for a face too near), only when it is
+                            // asked: the look copies the square, the seems
+                            // thread enlarges it.
+                            let face_cut = expression_npu
+                                .then(|| {
+                                    full_frame
+                                        .as_ref()
+                                        .filter(|_| full_crop)
+                                        .and_then(|full| pai_eyes::expression::cut_full(full, face))
+                                        .or_else(|| pai_eyes::expression::cut(&picture, face))
                                 })
                                 .flatten();
+                            // Its passing id: another id ends the sitting.
+                            let id = bus_out.as_ref().and_then(|bus| bus.id_at(index));
                             match pai_eyes::blendshapes::input(points, index, || {
                                 if full_mouth {
                                     pixels.mesh_crop(picture.filled, face, true)
@@ -3626,8 +3649,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                         input,
                                         eye_line,
                                         pai_ipc::monotonic_us(),
-                                        face_bytes,
+                                        face_cut,
                                         *face,
+                                        id,
                                     ));
                                 }
                                 None => {

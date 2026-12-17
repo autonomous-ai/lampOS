@@ -1117,7 +1117,7 @@ pub const EXPRESSION_WAIT: Duration = Duration::from_millis(900);
 pub const EXPRESSION_COOL_OFF: Duration = Duration::from_secs(300);
 
 /// Asks the socket at `socket` for one face's eight expression scores
-/// (`face`: [`crate::expression::box_bytes`]), within `wait`.
+/// (`face`: [`crate::expression::Cut::bytes`]), within `wait`.
 pub fn ask_expression(socket: &Path, face: &[u8], wait: Duration) -> Result<Vec<f32>, Failure> {
     if face.len() != crate::expression::BYTES {
         return Err(Failure::Failed(format!("a face of {} bytes", face.len())));
