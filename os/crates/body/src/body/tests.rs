@@ -5825,6 +5825,94 @@ fn a_head_dipped_before_its_rest_has_lasted_is_led_back_up() {
     );
 }
 
+/// The largest change of the pitch's goal from one step to the next.
+fn largest_goal_step(seen: &[(Duration, u16, u16)], from: Duration) -> u16 {
+    seen.windows(2)
+        .filter(|pair| pair[0].0 >= from)
+        .map(|pair| pair[1].1.abs_diff(pair[0].1))
+        .max()
+        .unwrap_or(0)
+}
+
+/// The lift's lead comes on and goes off over several steps: switched in
+/// one, its 40 counts were a jump of the goal each way, and a head that
+/// reads low and high by turns shivered 1.4 to 3.4 degrees at 2 to 3 Hz
+/// (lamp-75c9, 17 Dec).
+#[test]
+fn the_lead_back_up_from_a_glance_comes_on_and_off_without_a_jump() {
+    let (report, seen) = rest_glance(|lamp, _| lamp.heavy = Some((PITCH, 0.0, 26.0, 25)));
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert!(
+        seen.iter()
+            .any(|step| lead_of(step) > GLANCE_LIFT_LEAD / 2.0),
+        "the head was never led"
+    );
+    let largest = largest_goal_step(&seen, GLANCE_FROM);
+    assert!(largest <= 10, "the goal jumped {largest} counts in a step");
+}
+
+/// Asked up for a moment only, as Expression is in the step or two between
+/// one gesture's end and the next one's start, the head is not flicked up
+/// by the whole lead and back.
+#[test]
+fn a_head_asked_up_for_two_steps_is_not_flicked_by_the_lead() {
+    let ms = Duration::from_millis;
+    let blip = (ms(10_000), ms(10_040));
+    let (report, seen) = rest_glances(|_, _| {}, vec![(blip.0, blip.1, -40.0)]);
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let before = seen.iter().rfind(|step| step.0 < blip.0).unwrap().1;
+    let highest = seen
+        .iter()
+        .filter(|step| step.0 >= blip.0 && step.0 < blip.1 + ms(1_000))
+        .map(|step| step.1)
+        .min()
+        .unwrap();
+    let up = before.saturating_sub(highest);
+    assert!(
+        up <= 15,
+        "asked up for two steps, the goal went {up} counts up"
+    );
+}
+
+/// How many times the goal turns round by at least `by` counts, up then down or down then up: a lead switched on and off
+/// by a head that lags across its line draws a zigzag; one that is led back up once draws none.
+fn goal_zigzags(goals: &[u16], by: i32) -> usize {
+    let (mut turns, mut extreme, mut going) = (0, i32::from(goals[0]), 0i32);
+    for goal in goals.iter().map(|goal| i32::from(*goal)) {
+        match going {
+            0 if (goal - extreme).abs() >= by => {
+                (going, extreme) = ((goal - extreme).signum(), goal)
+            }
+            1 if goal > extreme => extreme = goal,
+            -1 if goal < extreme => extreme = goal,
+            1 if extreme - goal >= by => (turns, going, extreme) = (turns + 1, -1, goal),
+            -1 if goal - extreme >= by => (turns, going, extreme) = (turns + 1, 1, goal),
+            _ => {}
+        }
+    }
+    turns
+}
+
+/// A head that stops 26 short lifting reads more than 6 below its way, is led, lifts past it, is no longer led, sags
+/// back, and reads low again, every 6 to 13 steps (lamp-75c9, 17 Dec: the head shivered 1.4 to 3.4 degrees at 2 to 3 Hz).
+/// Led back up once, the goal turns round at most once on the way (on main, 7 times).
+#[test]
+fn a_head_lagging_across_the_line_is_not_led_on_and_off_on_its_way_back() {
+    let (report, seen) = rest_glance(|lamp, _| lamp.heavy = Some((PITCH, 0.0, 26.0, 25)));
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let goals: Vec<u16> = seen
+        .iter()
+        .filter(|step| step.0 >= GLANCE_UNTIL && step.0 < GLANCE_UNTIL + Duration::from_secs(3))
+        .map(|step| step.1)
+        .collect();
+    assert!(goals.len() > 100, "{} steps", goals.len());
+    let turns = goal_zigzags(&goals, 12);
+    assert!(
+        turns <= 1,
+        "the goal turned round {turns} times on the way back"
+    );
+}
+
 /// A move that sways the base 250 counts either way (the lamp's own yaw
 /// reach, 22 degrees) and back in 2 s, 500 counts a second at most.
 static SWAY_250: Clip = Clip {

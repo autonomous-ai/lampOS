@@ -2398,8 +2398,9 @@ A glance does not begin until 2.5 s after the last talk, call or arrival (2026-1
 - **Led from below.** A head lifting from rest has its goal 40 counts
   ahead (`GLANCE_LIFT_LEAD`), never past its bounds: from below,
   lamp-52e6's head did not start for a goal 30 ahead. So is a head coming
-  back up after a glance dipped it, for as long as it reads more than 6
-  counts below its way back: unled, lamp-52e6's stopped 26 short of where
+  back up after a glance dipped it, once it has read more than 6 counts
+  below its way for 12 steps in a row (240 ms, `GLANCE_LEAD_DEBOUNCE`) and
+  until it is within 3 (`GLANCE_LEAD_KEEP`): unled, lamp-52e6's stopped 26 short of where
   it rested and rested there, and the factory's `head_move` failed (#2818).
   Led without coming a count closer for 1 s (`GLANCE_LEAD_STILL_STEPS`),
   it is led no more until it is back: a glance is judged as a gesture, so
@@ -2408,7 +2409,16 @@ A glance does not begin until 2.5 s after the last talk, call or arrival (2026-1
   lamp-52e6's rested 15 to 19 low. The journal says when a lead starts and
   ends, and why (`glance lead starts` / `ends: arrived` / `ends: no
   progress for 1 s` / `ends: the glance is over`), with the head, its way
-  and its goal.
+  and its goal. The 40 counts come on over 250 ms and go off over 250 ms
+  (`GLANCE_LEAD_RAMP`): switched in one step, two steps asked up between
+  gestures flicked the head. So a lift from below starts about 0.4 s after
+  the head reads low (12 steps and the ramp; a head Expression asks up, 0.2
+  s), where it started at once. What a gesture lays over the head is not
+  counted as its lag. With one line and no ramp a head that lagged across it
+  was led on and off every 6 to 13 steps and shivered: in the host test the
+  goal turns round 7 times on the way back on main, 3 with only the ramp,
+  once now; the debounce is what does it (6 steps: 3 turns; 12 and 25: 1),
+  the 3 or 6 the lead is kept to makes no difference there.
 - **Judged as a gesture.** While it glances and for half a second after,
   a head that lags or strains is let go as in a gesture, and the run goes
   on. The load, warmth and wire checks stay.
