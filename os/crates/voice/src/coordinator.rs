@@ -1300,7 +1300,7 @@ impl Reply {
             }
         );
         if let Some(not_heard) = &self.news_not_heard {
-            not_heard.not_heard(news, begun);
+            not_heard.not_heard(news, !begun);
         }
         heard
     }
@@ -18886,12 +18886,16 @@ fn record_cancelled_reply(
         );
         // A privacy mute, a privacy gap or the service stopping is no
         // talk-over: its question is not asked again at the next pause
-        // (Jarvis's P3 on #5579), nor a task's news none of which played
-        // offered once more (#11410).
+        // (Jarvis's P3 on #5579). A task's news none of which played is
+        // offered once more only for the causes `cut_offers_again` lets
+        // through (#11410): never after the person's stop, a mute or sleep.
         if let Some(not_heard) = current.news_not_heard.take()
             && !matches!(reason, "privacy_muted" | "privacy_gap" | "service_stopped")
         {
-            not_heard.not_heard(std::mem::take(&mut current.news), begun);
+            not_heard.not_heard(
+                std::mem::take(&mut current.news),
+                !begun && crate::task_news::cut_offers_again(reason),
+            );
         }
     }
     finish_duplex_yield(trace, cancelled_at_us, reason, None, None)?;

@@ -6511,18 +6511,25 @@ Trong `tasks_now`, `told` của một việc đã xong nghĩa là tin của nó 
 quy tắc riêng để hỏi lại khi bị ngắt (#5198).
 
 Ngoại lệ (#11410): tin của một việc mà lượt bị cắt hoặc kết thúc khi
-**chưa lời nào** tới loa (`begun` false; trên Kai một tiếng ồn bị coi là
-người dùng ngắt đã cắt 15/17 lượt tin, 0/24 lời phát, số của Lead ngày 17/12
-trên #11410) được đưa lại một lần (`Wake::Unplayed`): reader coi nó là chưa kể và đưa ra ở lần đọc kế, để kể ở
-quãng lặng kế như mọi tin. Chỉ một lần: lại bị cắt trước khi lời nào phát thì
-bỏ (journal: "none of the news (…) played a second time: let go"). Không áp
-dụng cho tin đã phát một phần (retell đã gỡ ở #9075 vẫn gỡ), tin tiến độ, tin
-đăng nhập, hay lượt bị cắt vì tắt mic riêng tư, khoảng riêng tư hoặc dịch vụ
-dừng; lượt người dùng bấm dừng (nút, đầu đèn, nói "stop") hay tắt mic bằng phần
-mềm khi chưa lời nào phát thì vẫn đưa lại một lần. Nếu trong lúc đó tin đã phát
-ở lượt khác (người dùng hỏi `check_agent_task` và câu trả lời đã bắt đầu phát
-hoặc được nghe trọn), tin không được kể lại (`Wake::Heard`).
-Không có công tắc. Test: `only_a_sign_in_question_or_unplayed_news_is_offered_again`,
+**chưa lời nào** tới loa (`begun` false; trên Kai ngày 17/12 có 2/17 tin
+không bao giờ được nói (#11410); một trong hai, request 524, phát 0/24 lời)
+được đưa lại một lần (`Wake::Unplayed`): reader coi nó là chưa kể và đưa ra ở
+lần đọc kế, để kể ở quãng lặng kế như mọi tin. Lượt bị hủy chỉ đưa lại với ba
+nguyên nhân (`task_news::cut_offers_again`): đèn tự cắt vì có người nói chen
+(`user_interrupted`, thường là tiếng ồn bị coi là người dùng), provider ngắt
+(`provider_interrupted`) và khoảng hụt thu âm (`capture_gap`). Mọi nguyên nhân
+khác đều bỏ tin: người dùng dừng (nút, đầu đèn, "stop" nghe được khi đèn đang
+nói (`spoken_stop`), đẩy thân đèn), tắt
+mic (riêng tư hay phần mềm), ngủ, loa bị thu hồi hoặc hết hạn, khoảng riêng
+tư, dịch vụ dừng, và các nguyên nhân còn lại. Một câu "stop" nói khi chưa lời
+nào phát được nhận như lời nói chen, nên là `user_interrupted` và tin vẫn được
+đưa lại một lần như mọi lời nói chen. Chỉ một lần: lại bị cắt trước khi
+lời nào phát thì bỏ (journal: "none of the news (…) played a second time: let
+go"). Không áp dụng cho tin đã phát một phần (retell đã gỡ ở #9075 vẫn gỡ),
+tin tiến độ hay tin đăng nhập. Nếu trong lúc đó tin đã phát ở lượt khác (người
+dùng hỏi `check_agent_task` và câu trả lời đã bắt đầu phát hoặc được nghe
+trọn), tin không được kể lại (`Wake::Heard`). Không có công tắc. Test:
+`only_a_sign_in_question_or_unplayed_news_is_offered_again`,
 `news_heard_while_offered_once_more_is_not_told_again`,
 `a_task_waiting_for_the_person_is_said_once_and_once_more_if_none_played`
 (`task_news`), `news_a_turn_did_not_get_heard_is_told_not_heard`,

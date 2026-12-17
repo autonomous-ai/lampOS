@@ -476,21 +476,37 @@ fn still_current(status: Option<&TaskStatus>, of: &ProgressOf) -> bool {
 pub struct NotHeard(pub(crate) Sender<Wake>);
 
 impl NotHeard {
-    /// A sign-in's question is asked again ([`Wake::Cut`]). A task's news
-    /// none of which played (`begun` false: no word of the turn reached the
-    /// speaker) is offered once more ([`Wake::Unplayed`], #11410): kept as
-    /// told when it was taken, news whose turn a noise cut before any audio
-    /// was lost. News partly played is not (the retired retell, #9075).
-    /// Never waits.
-    pub fn not_heard(&self, keys: Vec<String>, begun: bool) {
+    /// A sign-in's question is asked again ([`Wake::Cut`]). With `again`, a
+    /// task's news is offered once more ([`Wake::Unplayed`], #11410): the
+    /// coordinator's say when none of it played (no word of the turn reached
+    /// the speaker) and the turn ended or was cut for a cause
+    /// [`cut_offers_again`] lets through. Kept as told when it was taken,
+    /// news whose turn a noise cut before any audio was lost. News partly
+    /// played is not (the retired retell, #9075). Never waits.
+    pub fn not_heard(&self, keys: Vec<String>, again: bool) {
         for key in keys {
             if crate::sign_in::asked_of(&key).is_some() {
                 let _ = self.0.send(Wake::Cut(key));
-            } else if !begun && offered_once_more(&key) {
+            } else if again && offered_once_more(&key) {
                 let _ = self.0.send(Wake::Unplayed(key));
             }
         }
     }
+}
+
+/// Whether a turn cancelled for `reason` before any of its words played
+/// offers a task's news it was telling once more ([`Wake::Unplayed`],
+/// #11410): only the lamp's own cut for someone speaking over it (often a
+/// noise heard as the person), the provider's interruption, or a gap in
+/// capture. Never the person's stop (hand, head, spoken), a mute, sleep, a
+/// privacy close, a revoked or lapsed speaker, the service stopping, or any
+/// other cause: those were no noise, and the news told again right after
+/// them would be a lamp that did not listen.
+pub(crate) fn cut_offers_again(reason: &str) -> bool {
+    matches!(
+        reason,
+        "user_interrupted" | "provider_interrupted" | crate::receipt_history::CAPTURE_GAP
+    )
 }
 
 /// Whether the news `key` is offered once more when none of it played
@@ -6740,7 +6756,7 @@ mod tests {
             wakes.try_iter().collect::<Vec<_>>(),
             ["s:1:1", "s:1:1", "s:4:hand-over", "s:1:1"].map(|key| Wake::Heard(key.into()))
         );
-        news.not_heard_by().not_heard(vec!["s:1:1".into()], true);
+        news.not_heard_by().not_heard(vec!["s:1:1".into()], false);
         assert!(wakes.try_recv().is_err());
         offer.send(one).unwrap();
         assert!(news.waiting().is_none());
@@ -6771,19 +6787,21 @@ mod tests {
     }
 
     /// #5198, #11410: a sign-in's question not heard whole is asked again,
-    /// played or not; a task's news only when none of it played (`begun`
-    /// false), never progress, a sign-in's other news or a key of no task.
+    /// played or not; a task's news only with `again` (none of it played,
+    /// for a cause [`cut_offers_again`] lets through), never progress, a
+    /// sign-in's other news or a key of no task.
     #[test]
     fn only_a_sign_in_question_or_unplayed_news_is_offered_again() {
         let (mut news, offer, wakes) = waiting_news();
         news.told_already.lock().unwrap().insert("s:1:1".into());
-        // Begun: some of it played, so it is not offered again.
-        news.not_heard_by().not_heard(vec!["s:1:1".into()], true);
+        // Not `again` (some of it played, or the cause lets none through):
+        // not offered again.
+        news.not_heard_by().not_heard(vec!["s:1:1".into()], false);
         assert!(wakes.try_recv().is_err());
         offer.send(plain_news("s:1:1")).unwrap();
         assert!(news.waiting().is_none());
 
-        for begun in [true, false] {
+        for again in [false, true] {
             news.not_heard_by().not_heard(
                 vec![
                     "s:3:progress-1-2".into(),
@@ -6791,18 +6809,19 @@ mod tests {
                     "sign-in-1-done".into(),
                     "nonsense".into(),
                 ],
-                begun,
+                again,
             );
             assert_eq!(
                 wakes.try_recv().unwrap(),
                 Wake::Cut("sign-in-1-asking".into())
             );
-            assert!(wakes.try_recv().is_err(), "{begun}");
+            assert!(wakes.try_recv().is_err(), "{again}");
         }
 
-        // None of it played: offered once more, a hand-over's too.
+        // None of it played, for a cause that lets it through: offered once
+        // more, a hand-over's too.
         news.not_heard_by()
-            .not_heard(vec!["s:1:1".into(), "s:4:joined".into()], false);
+            .not_heard(vec!["s:1:1".into(), "s:4:joined".into()], true);
         assert_eq!(
             wakes.try_iter().collect::<Vec<_>>(),
             [

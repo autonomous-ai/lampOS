@@ -1235,7 +1235,10 @@ started once its answer is told:
     to play; one that played none of its words (no audio, or only a failure
     notice) sends nothing, and the harness stays open. The news is still
     kept as told when its turn begins, so it is never told twice, save
-    once: news none of whose words played is offered once more (#11410,
+    once: news none of whose words played is offered once more after a
+    turn that ended so, or was cut for someone speaking over it, the
+    provider's interruption or a capture gap; never after a Stop or a mute
+    (#11410,
     [below](#the-lamp-as-chief-of-staff-watching-and-telling-2026-10-15)).
     - **Heard whole doesn't decide the close (#6530):** on a lamp on 12 Nov
       task 18 went idle at 21:21:26 and its news played 21:21:32 to 35 with
@@ -8130,18 +8133,26 @@ used only to say it.
 - **News none of which played is offered once more (#11410).** A task's
   news (done, failed, stopped, waiting for the person, or a hand-over)
   whose turn was cut or ended before any of its words reached the speaker
-  (`begun` false; on Kai a noise heard as the person cut 15 of 17 news
-  turns at 0 of 24 words, the Lead's 17 Dec count on #11410) goes back to
-  the reader (`Wake::Unplayed`), which reads it as not told and offers it at its next read, to be told
-  at the next pause as any news is. Once: cut again before any word
-  played, it is let go (journal: "none of the news (…) played a second
-  time: let go"). Not for news partly played (the retell retired in #9075
-  stays retired), progress, a sign-in's news, or a turn cut by a privacy
-  mute, a privacy gap or the service stopping; a turn the person stopped
-  (the button, the head, "stop") or a software mute before any word played
-  still offers it once more. Played meanwhile on another turn (the person
-  asked, `check_agent_task`, and the answer began or was heard whole), it
-  is not told again (`Wake::Heard`). No switch.
+  (`begun` false; 2 of 17 news on Kai on 17 Dec were never said (#11410);
+  one of them, request 524, played 0 of its 24 words) goes back to the
+  reader (`Wake::Unplayed`), which reads it as not told and offers it at
+  its next read, to be told at the next pause as any news is. A cancelled
+  turn does so only for three causes (`task_news::cut_offers_again`): the
+  lamp's cut for someone speaking over it (`user_interrupted`, often a
+  noise heard as the person), the provider's interruption
+  (`provider_interrupted`) and a gap in capture (`capture_gap`). Every
+  other cause lets it go: the person's stop (the button, the head, a
+  "stop" heard over the lamp's voice (`spoken_stop`), a push on the body),
+  a mute (privacy or software), sleep, a revoked or
+  lapsed speaker, a privacy gap, the service stopping, and the rest. A
+  "stop" said before any word played commits as a cut-in, so it is
+  `user_interrupted` and offers it once more like any cut-in. Once:
+  cut again before any word played, it is let go (journal: "none of the
+  news (…) played a second time: let go"). Not for news partly played (the
+  retell retired in #9075 stays retired), progress or a sign-in's news.
+  Played meanwhile on another turn (the person asked, `check_agent_task`,
+  and the answer began or was heard whole), it is not told again
+  (`Wake::Heard`). No switch.
   Test: `only_a_sign_in_question_or_unplayed_news_is_offered_again`,
   `news_heard_while_offered_once_more_is_not_told_again`,
   `a_task_waiting_for_the_person_is_said_once_and_once_more_if_none_played`

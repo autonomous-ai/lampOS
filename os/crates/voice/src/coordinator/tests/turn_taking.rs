@@ -2006,7 +2006,7 @@ fn news_a_turn_did_not_get_heard_is_told_not_heard() {
             reply.news_not_heard = Some(NotHeard(cut));
             reply.sounded = sounded;
         }
-        cancel_reply(&mut h.owner, &mut h.reply, &mut h.trace, "barge_in").unwrap();
+        cancel_reply(&mut h.owner, &mut h.reply, &mut h.trace, "user_interrupted").unwrap();
         assert_eq!(cuts.try_iter().collect::<Vec<_>>(), expected, "{sounded}");
         // Ended, but not heard whole.
         let mut h = Harness::new(TurnTaking::Duplex);
@@ -2023,16 +2023,36 @@ fn news_a_turn_did_not_get_heard_is_told_not_heard() {
 
 /// Jarvis's P3 on #5579: a turn cancelled by a privacy mute, a privacy gap
 /// or the service stopping was not talked over, so a sign-in's question in
-/// it is not asked again at the next pause, nor a task's news none of which
-/// played offered once more (#11410). A barge-in still is.
+/// it is not asked again at the next pause. A barge-in still is. A task's
+/// news none of which played is offered once more only after the lamp's cut
+/// for someone speaking, the provider's interruption or a capture gap
+/// (#11410, `task_news::cut_offers_again`): never after the person's stop,
+/// a mute, sleep, a revoked or lapsed speaker, or a privacy close.
 #[test]
 fn a_sign_in_question_cut_by_privacy_or_a_stop_is_not_talked_over() {
+    use crate::receipt_history::{
+        BODY_PUSHED, CAPTURE_GAP, HAND_STOP, HEAD_SLEEP, HEAD_STOP, SOFTWARE_MUTED, SPOKEN_STOP,
+    };
     use crate::task_news::{NotHeard, Wake};
-    for (reason, cut) in [
-        ("privacy_muted", false),
-        ("privacy_gap", false),
-        ("service_stopped", false),
-        ("barge_in", true),
+    let question = || Wake::Cut("sign-in-7-asking".into());
+    let news = || Wake::Unplayed("s1:2:3".into());
+    for (reason, cut, again) in [
+        ("privacy_muted", false, false),
+        ("privacy_gap", false, false),
+        ("service_stopped", false, false),
+        (SOFTWARE_MUTED, true, false),
+        (HEAD_SLEEP, true, false),
+        (HAND_STOP, true, false),
+        (HEAD_STOP, true, false),
+        (SPOKEN_STOP, true, false),
+        (BODY_PUSHED, true, false),
+        ("requested_audio_revoked", true, false),
+        ("speaker_lapsed", true, false),
+        ("reminder_authority_lost", true, false),
+        ("user_interrupted", true, true),
+        ("provider_interrupted", true, true),
+        (CAPTURE_GAP, true, true),
+        ("barge_in", true, false),
     ] {
         let mut h = Harness::new(TurnTaking::Duplex);
         let (tx, cuts) = std::sync::mpsc::channel::<Wake>();
@@ -2042,7 +2062,11 @@ fn a_sign_in_question_cut_by_privacy_or_a_stop_is_not_talked_over() {
             reply.news_not_heard = Some(NotHeard(tx));
         }
         cancel_reply(&mut h.owner, &mut h.reply, &mut h.trace, reason).unwrap();
-        assert_eq!(cuts.try_iter().count() == 2, cut, "{reason}");
+        let expected: Vec<Wake> = [cut.then(question), again.then(news)]
+            .into_iter()
+            .flatten()
+            .collect();
+        assert_eq!(cuts.try_iter().collect::<Vec<_>>(), expected, "{reason}");
     }
 }
 
