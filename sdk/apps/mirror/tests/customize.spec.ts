@@ -1,0 +1,53 @@
+import { expect, test } from '@playwright/test';
+
+test('the moving lamp opens Customize, the room and orbit drags do not', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', e => { if (e.type() === 'error') errors.push(e.text()); });
+  await page.goto('/');
+  const field = page.getByLabel('Display name', { exact: true });
+  await expect(field).toBeAttached({ timeout: 45000 });
+  await page.mouse.click(740, 200);
+  await expect(field).toBeHidden();
+  // The stationary base in the 1280 x 860 hero shot, even when the fake bridge moves the head.
+  await page.locator('#stage').evaluate(canvas => {
+    canvas.addEventListener('mirror:lamp-pick', event => event.preventDefault(), { once: true });
+  });
+  await page.mouse.click(586, 534);
+  await expect(field).toBeHidden();
+  await page.mouse.click(586, 534);
+  await expect(field).toBeFocused();
+  await field.fill('<b>Lotus</b>');
+  const badge = page.locator('#lamp-name');
+  await expect(badge).toHaveText('<b>Lotus</b>');
+  await expect(badge.locator('b')).toHaveCount(0);
+  const finish = (name: string) => page.getByRole('button', { name, exact: true });
+  await finish('Terrazzo').click();
+  await expect(finish('Terrazzo')).toHaveAttribute('aria-pressed', 'true');
+  await page.reload();
+  await expect(badge).toHaveText('<b>Lotus</b>', { timeout: 45000 });
+  await badge.click();
+  await expect(field).toHaveValue('<b>Lotus</b>');
+  await expect(finish('Terrazzo')).toHaveAttribute('aria-pressed', 'true');
+  await finish('Original').click();
+  await expect(finish('Original')).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await expect(field).toBeHidden();
+  await page.mouse.move(586, 534);
+  await page.mouse.down();
+  await page.mouse.move(610, 534);
+  await page.mouse.move(586, 534);
+  await page.mouse.up();
+  await expect(field).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('the panel remains usable when browser storage is blocked', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked'); } }));
+  await page.goto('/');
+  await expect(page.locator('#display-name')).toBeAttached({ timeout: 45000 });
+  await page.locator('#lamp-name').click();
+  await expect(page.getByText(/Storage unavailable/)).toBeVisible();
+  await page.locator('#display-name').fill('Mango');
+  await expect(page.locator('#lamp-name')).toHaveText('Mango');
+});

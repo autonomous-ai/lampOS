@@ -12,6 +12,7 @@
 import './style.css';
 import { simulatedRoom } from './senses.ts';
 import { Link, type Channel, type LinkState } from './link.ts';
+import { profile } from './profile.ts';
 import { LiveLamp } from './lamp.ts';
 import { Listening, Player } from './listen.ts';
 import { isTestPicture } from './card.ts';
@@ -145,9 +146,12 @@ const showModelFailed = (why: string) => {
   lampNote.dataset.error = 'true';
 };
 try {
-  lamp = new LiveLamp($<HTMLCanvasElement>('#stage'), showModelFailed);
+  lamp = new LiveLamp($<HTMLCanvasElement>('#stage'), showModelFailed, () => {
+    setPanels(true);
+    $<HTMLDetailsElement>('#fold-customize').open = true;
+  });
   lampNote.textContent = 'bringing in the model';
-  modelReady = lamp.load(new URL('lamp.glb', document.baseURI).href).then(() => true, (error: unknown) => {
+  modelReady = lamp.load(new URL(profile.model, document.baseURI).href).then(() => true, (error: unknown) => {
     showModelFailed(`The lamp could not be loaded: ${error instanceof Error ? error.message : String(error)}`);
     return false;
   });

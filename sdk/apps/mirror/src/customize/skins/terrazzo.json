@@ -1,0 +1,5 @@
+{
+  "id": "terrazzo", "name": "Terrazzo", "pattern": "chips",
+  "colors": ["#ffeace", "#e4664f", "#266970", "#18324a", "#eaaa41", "#f9f9eb"],
+  "metalness": 0, "roughness": 0.54, "seed": 29
+}

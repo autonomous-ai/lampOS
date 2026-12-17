@@ -1,0 +1,12 @@
+#lamp-name { max-width: min(24vw, 16em); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
+#customize-body { padding: 12px; font-size: 12px; }
+#customize-body label, .finish-label { font-weight: 600; }
+#display-name { display: block; width: 100%; padding: 7px 9px; background: #0003; border: 1px solid #ffffff38; border-radius: 8px; margin-top: 5px; font-size: 14px; }
+#customize-body small { display: block; font-size: 11px; line-height: 1.4; opacity: .8; margin-top: 6px; }
+.finish-label { margin: 15px 0 8px; display: flex; justify-content: space-between; }
+.finish-label span { font-weight: 400; }
+.finishes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+.finishes button { background: transparent; color: inherit; padding: 3px 3px 5px; border: 1px solid transparent; border-radius: 9px; cursor: pointer; font-size: 11px; line-height: 1.3; overflow-wrap: anywhere; }
+.finishes button:hover { background: #ffffff18; }
+.finishes button[aria-pressed=true] { border-color: var(--accent, #ffca75); background: #ffbd5015; }
+.finish-swatch { display: block; width: 100%; height: 40px; object-fit: cover; border-radius: 6px; background: linear-gradient(125deg, #fff, #c5c6c8); margin-bottom: 4px; }

@@ -8,6 +8,9 @@ Drag to orbit the lamp in its morning office. Scroll or pinch to zoom. The
 live camera and readings float above the room. Press **T** to hide or show
 both columns. Closing a pane releases its subscriptions. Listening requires a click.
 
+Click the robot or its name to personalize the 3D model in **Customize**.
+[Make and share a skin](SKINS.md) with one JSON file.
+
 To work on the page, run `npm ci` and `npm run dev` in this directory.
 Run `npm run build` to type-check the app and regenerate the files in `dist/`
 that the bridge embeds. The 3D scene shares code with [Lamp School](../lamp-school/README.md).

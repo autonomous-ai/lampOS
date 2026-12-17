@@ -1,0 +1,5 @@
+{
+  "id": "arcade", "name": "Arcade", "pattern": "pixel",
+  "colors": ["#141b46", "#00c5dc", "#ff6090", "#ffda51", "#fdf2c0"],
+  "metalness": 0.08, "roughness": 0.36, "seed": 7
+}

@@ -23,10 +23,10 @@ const project: MeshStandardMaterial['onBeforeCompile'] = shader => {
 };
 
 /** Keep the material instances. The stage animates the shade's emissive field. */
-export function painter(lamp: Group) {
+export function painter(model: Group, materials: readonly string[]) {
   const shells = new Set<MeshStandardMaterial>();
-  lamp.traverse(part => {
-    if (part instanceof Mesh && part.material instanceof MeshStandardMaterial && part.material.name === 'Level 1')
+  model.traverse(part => {
+    if (part instanceof Mesh && part.material instanceof MeshStandardMaterial && materials.includes(part.material.name))
       shells.add(part.material);
   });
   const originals = [...shells].map(mat => ({
@@ -42,7 +42,7 @@ export function painter(lamp: Group) {
       tile.colorSpace = SRGBColorSpace;
       tile.wrapS = tile.wrapT = RepeatWrapping;
     }
-    for (const { mat, ...original } of originals) {
+    for (const { mat, color, ...original } of originals) {
       if (finish && tile) {
         mat.color.set(0xffffff);
         mat.map = tile;
@@ -51,7 +51,7 @@ export function painter(lamp: Group) {
         mat.onBeforeCompile = project;
       } else {
         Object.assign(mat, original);
-        mat.color = original.color.clone();
+        mat.color.copy(color);
       }
       mat.needsUpdate = true;
     }

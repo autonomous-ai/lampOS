@@ -10,7 +10,7 @@
 <body>
   <!-- Mirror: the lamp's own page, served by pai-bridge at http://<lamp>:8765/ (src/main.ts says what each part shows). -->
   <header id="bar">
-    <h1>Mirror <span class="dot-sep">·</span> <input id="address" spellcheck="false" autocomplete="off" aria-label="The lamp's address (host:port)" title="The lamp's address: type another host:port and press Enter"></h1>
+    <h1><button type="button" id="lamp-name">Lamp</button> <span class="dot-sep">·</span> <input id="address" spellcheck="false" autocomplete="off" aria-label="The lamp's address (host:port)" title="The lamp's address: type another host:port and press Enter"></h1>
     <span id="link-state" class="pill" data-phase="connecting"><i></i><b>connecting</b></span>
     <a id="lamp-mirror" class="pill" hidden></a>
     <span id="server" class="muted"></span>
@@ -30,6 +30,7 @@
 
   <aside id="panels" aria-label="Developer tools">
     <section id="side" aria-label="Lamp and sensors">
+      <details id="fold-customize"><summary>Customize</summary><div id="customize-body"></div></details>
         <details id="fold-camera" open><summary>Camera</summary>
           <div id="camera-pane" class="pane">
             <div class="pane-title"><span id="camera-note" class="muted">camera/jpeg</span><span class="grow"></span><button id="camera-toggle" type="button" aria-pressed="true" title="The camera is read only while this pane is open">Close</button></div>
