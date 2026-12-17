@@ -38,7 +38,9 @@ An app reaches the same topics a program uses, raw ones included (`camera/jpeg`,
 - **Raw camera and microphone topics count as the `camera` and `microphone` grants do today.** The Store page names each read grant to the person in plain words ("reads your camera", "hears your room", "moves the arm"). The private switch ends them at once, as it ends `camera.stream` and `microphone.stream` today (`os/crates/tasks/script-helper/README.md`).
 - The rest of point 1 is unchanged: `lampos`'s app-only ops (`phrases.set`, `app.took`, `app.answer`, `app.settings.get`, `app.panel.set`) become `pai.app.*`. `pai.think_fast` and `pai.think_slow` have no op on the app socket yet. `lampos.testing.FakeLamp` becomes `pai.testing.FakeLamp`, serving the same protocol, topics included.
 
-**Option for the owner: the op menu only.** Apps get the ops and events pai-control has today, and no topics. `pai.listen` and `pai.publish` fail in app mode with one plain error. It is smaller and needs no pai-control change, but an app can't read raw topics.
+**Two options for the owner**, instead of the design:
+- **(A) The op menu only.** Apps get the ops and events pai-control has today, and no topics. `pai.listen` and `pai.publish` fail in app mode with one plain error. It is smaller and needs no pai-control change, but an app can't read raw topics.
+- **(B) Apps may also publish to command topics** (`body/*`, `light/*`, `expression/*`), granted like any topic, through today's safety gate. Today a message published on these topics (as a program's is, through the bridge) passes only what the part that reads it checks: the body's arm-goal check (`Bus::goal_refused`) and the ring's own caps. It skips what the ops add: pai-control's `move` check, `skill` priority, and the refusal while the person is using the lamp. So B's gate is looser than the design's, unless pai-control applies those to each published message.
 
 **2. `pai app push` replaces `lamp app push`.** The same `app.push` op on the paired control door. It needs the owner's `skills` grant, and the package is unsigned, as today (`os/docs/apps.md`, `app.push`). `pai app check`, `pack` and `submit` are in `pai` already. `lamp app push` keeps working.
 
@@ -64,6 +66,6 @@ From Monday 21 Dec (the PM, #11258).
 
 ## For the reviewers
 
-- **Owner:** apps read and publish the same topics as programs, by per-topic grants, with command topics never granted. Is that the line, or the op menu only (the option above)?
+- **Owner:** which line for apps? The design (topics by per-topic grants, command topics never granted for publishing), (A) the op menu only, or (B) command topics granted for publishing too, through today's gate.
 - **Security:** the `topics` grant is a second filter on the same socket. Please check the read list, the command-topic refusal, and that no granted topic reaches the bridge or the LAN.
 - **Store:** the plain words the page shows for each topic grant.
