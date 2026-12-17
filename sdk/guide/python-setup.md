@@ -65,4 +65,28 @@ python3.12 -m venv --clear .venv && . .venv/bin/activate
 pip install physical-ai-sdk==0.1.113rc7
 ```
 
+On Windows, `. .venv/bin/activate` doesn't work; the folder is `.venv\Scripts`. Not yet tested on a real Windows computer.
+
+Windows PowerShell:
+
+```powershell
+py -3.12 -m venv --clear .venv
+.venv\Scripts\Activate.ps1
+pip install physical-ai-sdk==0.1.113rc7
+```
+
+If PowerShell says running scripts is disabled, allow it for this window only, then activate again:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+```
+
+Windows Command Prompt (cmd.exe):
+
+```bat
+py -3.12 -m venv --clear .venv
+.venv\Scripts\activate.bat
+pip install physical-ai-sdk==0.1.113rc7
+```
+
 </details>
