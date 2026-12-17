@@ -565,13 +565,42 @@ The new pins schema has `chip`, `buttons`, `head_pads`, `every_ms`, optional
 `reset`, optional `base`, optional `legacy_head` (false unless set; see
 above), and the optional head and strip timings (`head_qualify_ms`,
 `head_tap_min_ms`, `head_gap_ms`, `strip_qualify_ms`, `strip_release_ms`,
-`strip_stroke_ms`, `strip_sleep_ms`), `head_rest` and `privacy`
-(`crates/controls/src/touch_pins.rs`). The file is the factory's: it says
-which chip, lines, polarity and pull each input has, and Controls takes it as
-written (#9865), so a new board or a moved line is a factory change, not a
-release. The buttons and pads share the one `chip`, any device under `/dev`;
-`privacy` names its own. At most one primary button; the reset, if any, is in
-its own field, on any line and of any polarity. Head pads are on any lines
+`strip_stroke_ms`, `strip_sleep_ms`), `head_rest`, `privacy` and
+`button_chip` (`crates/controls/src/touch_pins.rs`). The file is the
+factory's: it says which chip, lines, polarity and pull each input has, and
+Controls takes it as written (#9865), so a new board or a moved line is a
+factory change, not a release. The buttons and pads share the one `chip`, any
+device under `/dev`, but for the buttons of `button_chip`; `privacy` names its
+own. At most one primary button; the reset, if any, is in its own field, on
+any line and of any polarity.
+
+`button_chip` holds buttons wired to another chip: `chip`, at most one
+primary button in `buttons`, and an optional `reset`. HAT v2's buttons are on
+`/dev/gpiochip1` beside its slide, while its head pads are on
+`/dev/gpiochip0`: BT_2, the primary button, on line 12, and BT_3, the reset,
+on line 5, both pulled up and LOW when pressed:
+
+```json
+"button_chip": {
+  "chip": "/dev/gpiochip1",
+  "buttons": [{"name": "primary", "line": 12, "active_low": true, "pull": "up"}],
+  "reset": {"name": "reset", "line": 5, "active_low": true, "pull": "up"}
+}
+```
+
+With it, `buttons` is empty and `reset` absent, so each button is named in one
+place; its chip is not the file's `chip`, and it names at least one button.
+Controls takes one GPIO request a chip, all or none, and its start line says
+`the buttons on /dev/gpiochip1: primary line 12, reset line 5`. A line names
+one hand input, whichever chip it is on. The button it names is the pins
+file's, as the head pads are: the Controls configuration may name it or name
+no button. A build before `button_chip` reads past it, as it reads past any
+field a newer build writes (below), and runs as it did on that board: no
+primary button and no reset. The section's name is about neither the reset
+nor privacy, so such a build doesn't refuse the file and close the
+microphones. A program that still holds BT_3 (the HAT v2 kit's
+`lamp-hatv2-reset`) makes Controls' request fail, as any second reader of a
+line does. Head pads are on any lines
 (`discover-head` samples 37/96/97/98 on chip 0 for the v1 factory step, which
 writes them). Names/lines are unique, and the privacy line is never also a
 hand input on the same chip. The

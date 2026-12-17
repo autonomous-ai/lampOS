@@ -61,6 +61,7 @@ fn pads() -> Vec<Pin> {
 
 fn wiring() -> TouchPinsConfig {
     TouchPinsConfig {
+        button_chip: None,
         privacy: None,
         chip: "/dev/gpiochip0".into(),
         buttons: vec![],
