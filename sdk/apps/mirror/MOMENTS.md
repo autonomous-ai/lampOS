@@ -97,6 +97,7 @@ installed in its `sdk/scenes`.
   through Web Audio and hands it to replay as what the robot's microphones hear, so a clip
   has it. It uses the audio only when the reply echoes the voice it asked for, so an older
   simulator never gives people the robot's voice; otherwise browser speech speaks the line.
+- `mirror:moments` on `window` (no detail) opens the player and its chooser, when this room has moments.
 - `mirror:say` on `window`, while a person's line is spoken: `{ who, text, seconds }` when the
   voice starts (`seconds` is an estimate) and `{ who, text: null }` when it ends, so the person's
   mouth can follow the voice.

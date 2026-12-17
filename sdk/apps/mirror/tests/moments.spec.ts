@@ -313,6 +313,10 @@ test('M opens and folds the player, and P pauses and resumes a run', async ({ pa
   await expect(player.locator('.card h2')).toHaveText('Moments in this room');
   await page.keyboard.press('m');
   await expect(player.getByRole('button', { name: /Moments/ })).toBeVisible();
+  // Learn opens it with a window event.
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('mirror:moments')));
+  await expect(player.locator('.card h2')).toHaveText('Moments in this room');
+  await page.keyboard.press('m');
   await page.keyboard.press('m');
   await player.getByLabel('Moment', { exact: true }).selectOption('build-light');
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());

@@ -147,6 +147,8 @@ export function mountMoments(link: Link) {
   fold.onclick = () => { expand(false); pill.focus(); };
   pill.title = 'Moments (M)';
   fold.title = 'Fold moments (M)';
+  // Other modules (Learn's lessons) open the player with a window event instead of reaching into its markup.
+  window.addEventListener('mirror:moments', () => { if (!root.hidden) pill.click(); });
   // M opens or folds the player, P pauses or resumes a run: like F, R and T, never while typing.
   document.addEventListener('keydown', event => {
     if (root.hidden || document.querySelector('dialog[open]') || event.defaultPrevented || event.isComposing || event.repeat) return;
