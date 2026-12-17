@@ -4834,6 +4834,13 @@ the job restores the legacy runtime directories after restoring accounts
 and removes the two matching links before restarting legacy services.
 A failed runtime check keeps the fence in place.
 
+A reboot can leave the new product first to declare a shared bus topic.
+For unchanged topic paths on either product bus root, the declaration file
+uses the legacy spelling of mapped message types. This allows the stock
+publisher to restart in the same boot on return. For example, the file for
+`speaker/state` says `lamp_msgs/SpeakerState`. The new reader still reports
+`pai_msgs/SpeakerState`. Message headers and payloads are unchanged.
+
 During reversal, once writers and triggers are stopped, the job clears
 systemd failures for installed candidate units by their exact names before
 removing their files. It verifies each reset unit is inactive with no main

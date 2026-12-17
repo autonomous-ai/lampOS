@@ -458,6 +458,13 @@ khôi phục tài khoản rồi tạo lại các thư mục chạy cũ và gỡ 
 khớp trước khi khởi động lại dịch vụ cũ. Nếu kiểm tra thất bại, rào chắn
 ghi vẫn còn hiệu lực.
 
+Sau khi khởi động lại, sản phẩm mới có thể khai báo chủ đề dùng chung trước.
+Với chủ đề giữ nguyên đường dẫn trên hai thư mục bus của sản phẩm, tệp khai báo
+ghi tên cũ của kiểu thông điệp đã có ánh xạ. Nhờ vậy khi hoàn tác, tiến trình
+phát cũ có thể chạy lại ngay trong cùng phiên khởi động. Ví dụ, tệp của
+`speaker/state` ghi `lamp_msgs/SpeakerState`, còn trình đọc mới vẫn trả về
+`pai_msgs/SpeakerState`. Tiêu đề và nội dung thông điệp không đổi.
+
 Khi hoàn tác, sau khi dừng các tiến trình ghi và nguồn kích hoạt, tác vụ
 xóa trạng thái lỗi systemd theo đúng tên từng unit mới đã cài trước khi
 gỡ tệp. Tác vụ kiểm tra lại từng unit vừa đặt lại đã ngừng hoạt động và
