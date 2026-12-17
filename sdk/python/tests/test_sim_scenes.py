@@ -379,6 +379,20 @@ def test_goal_words_must_be_strings(room):
         p.scene({"scene": 1, "in": "meeting-room", "moments": [moment]})
 
 
+@pytest.mark.parametrize(
+    "place,moment,times",
+    [("open-office", "review-nudge", (4, 16)), ("kitchen-counter", "calorie-coach", (3, 19))],
+)
+def test_desk_moments_frame_both_the_robot_and_the_person(room, place, moment, times):
+    _, player = room
+    player.scene({"scene": place})
+    player.play({"moment": moment, "speed": 1})
+    for at in times:
+        assert player.advance(at)["shot"] == "two"
+    player.play({"stop": True})
+    assert player.advance(0)["shot"] == "hero"
+
+
 def test_kitchen_camera_caption_changes_what_the_robot_should_say(room):
     b, p = room
     p.scene({"scene": "kitchen-counter"})

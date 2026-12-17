@@ -419,6 +419,7 @@
       "steps": [
         {
           "at": 0,
+          "shot": "two",
           "do": "type",
           "who": "you",
           "caption": "You're deep in the code."

@@ -73,25 +73,26 @@ function agentScreen() {
       ctx.fillRect(34 + 14 * 15.1, 92 + 11 * 38 - 22, 14, 28);
     }
     if (notice) {
-      // A notification in the corner, the way a chat app shows a review request.
+      // The camera crops the right side of the monitor when the panes are hidden.
+      // Keep the notification on the left and bound long requests to the card.
       ctx.fillStyle = 'rgba(0,0,0,0.35)';
       ctx.beginPath();
-      ctx.roundRect(536, 60, 460, 94, 14);
+      ctx.roundRect(40, 60, 460, 94, 14);
       ctx.fill();
       ctx.fillStyle = '#2a2f38';
       ctx.beginPath();
-      ctx.roundRect(530, 54, 460, 94, 14);
+      ctx.roundRect(34, 54, 460, 94, 14);
       ctx.fill();
       ctx.fillStyle = '#ffb547';
       ctx.beginPath();
-      ctx.arc(562, 86, 12, 0, Math.PI * 2);
+      ctx.arc(66, 86, 12, 0, Math.PI * 2);
       ctx.fill();
       ctx.font = `600 22px ${FONT}`;
       ctx.fillStyle = '#f4efe6';
-      ctx.fillText(notice[0], 588, 93);
+      ctx.fillText(notice[0], 92, 93, 382);
       ctx.font = `400 20px ${FONT}`;
       ctx.fillStyle = '#c4bbad';
-      ctx.fillText(notice[1], 562, 128);
+      ctx.fillText(notice[1], 66, 128, 408);
     }
     texture.needsUpdate = true;
   };

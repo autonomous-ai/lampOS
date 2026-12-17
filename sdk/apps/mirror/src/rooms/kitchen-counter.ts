@@ -180,9 +180,11 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   const raw = onion.color.clone(), cooked = new T.Color('#d39a45');
   let brown = 0, brownTarget = 0;
   footprint(pan, 0.27, 0.27, true, 0.3);
-  place(props, root, 'wooden_cutting_board', 0.02, 0, 0.12, 1, 0.15);
-  place(props, root, 'yellow_onion', -0.06, 0.04, 0.08, 1.05, 0.3);
-  knife(root, 0.09, 0.2, -0.3);
+  const prep = new T.Group();
+  root.add(prep);
+  place(props, prep, 'wooden_cutting_board', 0.02, 0, 0.12, 1, 0.15);
+  place(props, prep, 'yellow_onion', -0.06, 0.04, 0.08, 1.05, 0.3);
+  knife(prep, 0.09, 0.2, -0.3);
   place(props, root, 'wooden_spoon', 1.02, 0, 0.14, 1, 1.75);
   const onions = props.getObjectByName('yellow_onion_prop');
   if (onions) for (const [dx, dz, turn] of [[-0.05, 0.02, 1], [0.04, -0.03, 2.2], [0.01, 0.05, 4]]) {
@@ -192,10 +194,10 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
     root.add(extra);
   }
   mug(root, -0.72, -0.32, '#e9c46a');
-  // Calorie coach's plates appear when the camera sees them (camera/caption), in front of the first stool.
+  // Clear the board for dinner. A plate directly in front of the stool is hidden behind the diner.
   const dinnerPlate = dinner(), dessert = slice();
   for (const plate of [dinnerPlate, dessert]) {
-    plate.position.set(0.3, 0, 0.24);
+    plate.position.set(-0.09, 0, 0.18);
     plate.visible = false;
     root.add(plate);
   }
@@ -328,6 +330,7 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
           dinnerPlate.visible = dessert.visible = false;
           // Another moment has no recipe: the tablet sleeps.
           if (stage?.moment && stage.moment !== 'recipe-steps') drawRecipe();
+          prep.visible = true;
         }
         return;
       }
@@ -339,6 +342,7 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
       if (text.includes('onion')) brownTarget = text.includes('golden') ? 1 : 0;
       if (text.includes('salmon')) [dinnerPlate.visible, dessert.visible] = [true, false];
       if (text.includes('cake')) [dinnerPlate.visible, dessert.visible] = [false, true];
+      prep.visible = !dinnerPlate.visible && !dessert.visible;
     },
     update(_t, dt) {
       if (Math.abs(brownTarget - brown) < 0.001) return;
