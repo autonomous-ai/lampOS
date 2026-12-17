@@ -1,0 +1,3 @@
+{"topic":"voice/heard","declaration":{"type":"pai_msgs/Speech","version":1,"kind":"event"}}
+{"header":{"topic":"voice/heard","kind":"event","enc":"json","type":"pai_msgs/Speech","source":"lamp_bus_cli","boot":"ed76aef2a3cc8b3f","seq":1,"at_us":20000000,"at_unix_ms":1792126055547},"payload_b64":"eyJmaW5pc2hlZCI6dHJ1ZSwidGV4dCI6ImRpZCB5b3Ugc2VlIHRoZSBuZXdzIGFib3V0IHRoZSBsYXVuY2ggdG9kYXkifQ=="}
+{"header":{"topic":"voice/heard","kind":"event","enc":"json","type":"pai_msgs/Speech","source":"lamp_bus_cli","boot":"afca4255a94b634b","seq":1,"at_us":40000000,"at_unix_ms":1792126075547},"payload_b64":"eyJmaW5pc2hlZCI6dHJ1ZSwidGV4dCI6InBlb3BsZSBvbiBYIGtlZXAgdGFsa2luZyBhYm91dCBpdCJ9"}
