@@ -68,3 +68,51 @@ test('on a simulator the robot sees the room through its head camera, until the 
   await page.waitForTimeout(1500);
   expect(Number(await canvas.getAttribute('data-head-frames'))).toBe(frames);
 });
+
+// A local tool publishing on the bridge, as pai sim does: sim/stage with the scene's people.
+async function stagePublisher(port: number) {
+  const socket = new WebSocket(`ws://127.0.0.1:${port}/`, ['foxglove.websocket.v1']);
+  await new Promise<void>((resolve, reject) => { socket.onopen = () => resolve(); socket.onerror = () => reject(Error('no bridge')); });
+  socket.send(JSON.stringify({ op: 'advertise', channels: [{ id: 7, topic: 'sim/stage', encoding: 'json', schemaName: 'json' }] }));
+  return {
+    publish(stage: object) {
+      const body = new TextEncoder().encode(JSON.stringify(stage));
+      const frame = new Uint8Array(5 + body.length);
+      frame[0] = 0x01;
+      new DataView(frame.buffer).setUint32(1, 7, true);
+      frame.set(body, 5);
+      socket.send(frame);
+    },
+    close() { socket.close(); },
+  };
+}
+
+test('the simulator\'s people appear in the room by themselves, speak and leave', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.routeWebSocket('**/*', socket => {
+    const server = socket.connectToServer();
+    server.onMessage(data => {
+      if (typeof data === 'string' && JSON.parse(data).op === 'serverInfo') {
+        socket.send(JSON.stringify({ ...JSON.parse(data), name: 'simulated lamp-bridge' }));
+        return;
+      }
+      socket.send(data);
+    });
+  });
+  const tool = await stagePublisher(Number(process.env.MIRROR_TEST_PORT) || 8797);
+  const ana = { id: 'ana', name: 'Ana', at: [0.9, 1.1, 200], pose: 'stand', colour: '#b5653f' };
+  const ben = { id: 'ben', name: 'Ben', at: [1.5, 0.9, 230], pose: 'drink', colour: '#46607a' };
+  try {
+    tool.publish({ scene: 'party', playing: false, people: [ana, ben], lines: [] });
+    await page.goto('/');
+    const canvas = page.locator('#stage');
+    await expect(canvas).toHaveAttribute('data-stage-people', '2', { timeout: 60000 });
+    tool.publish({ scene: 'party', playing: false, people: [ana, { ...ben, speaking: true, look: 'ana' }], lines: ['Ben says: Cheers, everyone!'] });
+    tool.publish({ scene: 'party', playing: false, people: [ben], lines: [] });
+    await expect(canvas).toHaveAttribute('data-stage-people', '1', { timeout: 10000 });
+    expect(errors).toEqual([]);
+  } finally {
+    tool.close();
+  }
+});

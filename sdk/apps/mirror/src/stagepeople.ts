@@ -111,11 +111,16 @@ export class StagePeople {
         if (!this.people.has(data.id)) { person.dispose(); return; }
         one.person = person;
         this.apply(one, true);
+        this.changed?.(this.shown);
       }, error => console.warn('Could not bring in', data.name ?? data.id, error)).finally(() => { one.loading = undefined; });
     }
     for (const [id, one] of this.people) if (!seen.has(id)) { one.person?.dispose(); this.people.delete(id); }
     this.listen();
+    this.changed?.(this.shown);
   }
+
+  /** Told the number of people drawn whenever it may have changed (the page shows it on the canvas for tests). */
+  changed?: (shown: number) => void;
 
   // A group listens: whoever isn't speaking and has nowhere of their own to look turns to the nearest speaker within
   // 3.5 m (eyes first, then the head, as person.lookAt does), and back to their own business when the speaking stops.
@@ -190,6 +195,9 @@ export class StagePeople {
       one.said = text ? (lineOf(this.lines, one.data.name ?? one.data.id) || text) : '';
     }
   }
+
+  /** How many scene people are drawn now (loaded and in the room). */
+  get shown() { let n = 0; for (const one of this.people.values()) if (one.person) n++; return n; }
 
   clear() { this.show([]); }
 }
