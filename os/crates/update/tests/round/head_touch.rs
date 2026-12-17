@@ -1566,6 +1566,24 @@ const KIT_PINS: &str = "etc/lampOS/controls/controls-pins-hatv2.json";
 const STAND_IN: &str = "etc/systemd/system/lamp-hatv2-reset.service";
 const KIT_UNIT: &str = include_str!("../fixtures/lamp-hatv2-reset.service");
 
+/// `build` with a pai-controls from #11342 on, whose executable names
+/// `button_chip`: the Controls the stand-in is moved aside for (#9865).
+fn reading_button_chip(lamp: &mut Lamp, mut build: Manifest) -> Manifest {
+    let text = format!("pai-controls {}, which reads button_chip", build.sequence);
+    let file = build
+        .files
+        .iter_mut()
+        .find(|file| file.name == "pai-controls")
+        .unwrap();
+    file.sha256 = sha(&text);
+    file.size = text.len() as u64;
+    lamp.channel.files.insert(
+        format!("{}pai-controls", build.files_url),
+        text.into_bytes(),
+    );
+    needing(lamp, build, manifest::SETTINGS_UPDATER)
+}
+
 /// #9865, a lamp the kit set up its dev way (case A): its drop-in copies the
 /// kit's pins over Controls' before each start, so a round that restarts
 /// Controls gives those HAT v2's buttons (their slide is the kit's
@@ -1584,7 +1602,8 @@ fn a_kit_dev_lamps_pins_copy_gains_the_buttons_and_the_stand_in_moves_aside() {
     let kit = format!("{}\n", serde_json::to_string_pretty(&kit).unwrap());
     for crashes in [false, true] {
         let mut lamp = old_product(true);
-        let mut build = publish_readers(&mut lamp, true, true, true);
+        let build = publish_readers(&mut lamp, true, true, true);
+        let mut build = reading_button_chip(&mut lamp, build);
         if crashes {
             let failed = "pai-expression 2 crash";
             let file = build
@@ -1669,41 +1688,29 @@ fn v2_own_pins() -> String {
     format!("{}\n", serde_json::to_string_pretty(&pins).unwrap())
 }
 
-/// Build 2 of the product with the settings on and build 1's pai-controls:
-/// its Controls is restarted only as the reader of the pins it writes.
-fn publish_pins_only(lamp: &mut Lamp) {
+/// Build 2 of the product with the settings on and a pai-controls that
+/// reads `button_chip` ([`reading_button_chip`]); its unit as build 1's.
+fn publish_pins_and_controls(lamp: &mut Lamp) {
     let mut build = product_build(lamp, 2);
-    let same = "pai-controls 1";
-    let file = build
-        .files
-        .iter_mut()
-        .find(|file| file.name == "pai-controls")
-        .unwrap();
-    file.sha256 = sha(same);
-    file.size = same.len() as u64;
-    lamp.channel.files.insert(
-        format!("{}pai-controls", build.files_url),
-        same.as_bytes().to_vec(),
-    );
     build.settings = install::product_settings();
-    needing(lamp, build, manifest::SETTINGS_UPDATER);
+    reading_button_chip(lamp, build);
 }
 
 /// A v2 lamp (case B) with its own pins, no button_chip, and the kit's
-/// stand-in, settings on, offered [`publish_pins_only`].
+/// stand-in, settings on, offered [`publish_pins_and_controls`].
 fn v2_own_product() -> Lamp {
     let mut lamp = old_product(true);
     fs::write(lamp.root.join(PINS.trim_start_matches('/')), v2_own_pins()).unwrap();
     fs::write(lamp.root.join(STAND_IN), KIT_UNIT).unwrap();
-    publish_pins_only(&mut lamp);
+    publish_pins_and_controls(&mut lamp);
     lamp
 }
 
 /// #9865, the Reviewer-lead's P2-1 on #11361: the production path. A v2
 /// lamp's own pins have no button_chip on the lamp; the round's merge gives
 /// it them, and the stand-in is moved on that planned text (the file still
-/// has none when it is decided), stopped before pai-controls restarts as
-/// the reader of the pins written. Its unit and binary are the same.
+/// has none when it is decided), stopped before pai-controls, which reads
+/// button_chip, restarts. Its unit is the same.
 #[test]
 fn a_v2_lamps_own_pins_gain_button_chip_and_the_stand_in_moves_before_controls_restarts() {
     let mut lamp = v2_own_product();

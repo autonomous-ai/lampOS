@@ -397,6 +397,12 @@ pub struct Journal {
     /// journal written before.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aside: Vec<SetAside>,
+    /// The switch writes the HAT v2 kit's reset stand-in back from `aside/`,
+    /// its build's Controls not reading `button_chip` (#9865): stopped and
+    /// taken away again with the rest put back. Absent from a journal
+    /// written before.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stand_in_back: bool,
     /// Why the build was being put back, when a put-back for a fault of the
     /// build (a part not well, a failed watch) could not put every file back
     /// and left the journal (#6266). Its recovery refuses the build for this
@@ -1024,6 +1030,7 @@ mod tests {
             settings: false,
             exit_notes: vec!["/etc/systemd/system/lamp-tasks.service.d/exit-note.conf".into()],
             aside: Vec::new(),
+            stand_in_back: false,
             refusing: None,
             startup: None,
         };
@@ -1187,6 +1194,7 @@ mod tests {
             }],
             exit_notes: Vec::new(),
             aside: Vec::new(),
+            stand_in_back: false,
             refusing: None,
             startup: None,
         };

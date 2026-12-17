@@ -4,8 +4,10 @@
 //! which the factory kit never wrote: an update gives it to a HAT v2 lamp's
 //! own pins ([`give`]), and the round moves the kit's stand-in for the
 //! reset, `lamp-hatv2-reset`, aside once the Controls it starts reads BT_3
-//! itself ([`reads_bt3`]): the stand-in holds BT_3's line, so Controls'
-//! request would fail beside it.
+//! itself: its executable reads `button_chip` ([`reads_button_chip`]) and
+//! its pins name BT_3 ([`reads_bt3`]). The stand-in holds BT_3's line, so
+//! Controls' request would fail beside it. A later round to a Controls that
+//! cannot read `button_chip` writes the stand-in back and starts it again.
 //!
 //! A lamp is HAT v2 when its pins name v2's slide section exactly (lampOS's
 //! own v2 way, since #9964), or when the kit's dev drop-in is on it
@@ -122,6 +124,25 @@ pub fn reads_bt3(text: &str) -> bool {
     section["chip"] == "/dev/gpiochip1" && section["reset"]["line"] == 5
 }
 
+/// The field Controls' pins reader knows since #11342, named in its
+/// executable's own bytes: serde's derive keeps each field's name there
+/// (its duplicate-field error and the field list), and no Controls before
+/// #11342 has the word anywhere, its sources nor what they link.
+const BUTTON_CHIP_FIELD: &[u8] = b"button_chip";
+
+/// Whether the Controls executable at `path` reads `button_chip`, so BT_3
+/// as its reset when its pins name it (#11342): the field's name is in its
+/// bytes ([`BUTTON_CHIP_FIELD`]). A build before #11342 (stable 21233 among
+/// them) reads past the section, and BT_3 stays unread unless the kit's
+/// stand-in holds it. An executable that cannot be read reads it not.
+pub fn reads_button_chip(path: &Path) -> bool {
+    fs::read(path).is_ok_and(|bytes| {
+        bytes
+            .windows(BUTTON_CHIP_FIELD.len())
+            .any(|window| window == BUTTON_CHIP_FIELD)
+    })
+}
+
 /// Whether `text` is the kit's stand-in unit: its own command, word for
 /// word. Any other unit at its path is a person's, and is left.
 pub fn is_stand_in(text: &str) -> bool {
@@ -226,5 +247,19 @@ mod tests {
             &kit.replace("lamp-hatv2-reset.py", "other.py")
         ));
         assert!(!is_stand_in(&format!("{kit}ExecStart=/bin/true\n")));
+    }
+
+    /// #11361's later-round P2: a Controls whose executable names the field
+    /// reads BT_3; one without it (any before #11342), or none, reads it not.
+    #[test]
+    fn a_controls_reads_button_chip_only_when_its_executable_names_the_field() {
+        let folder = tempfile::tempdir().unwrap();
+        let newer = folder.path().join("pai-controls");
+        let older = folder.path().join("lamp-controls");
+        fs::write(&newer, b"\x7fELF..duplicate field `button_chip`..").unwrap();
+        fs::write(&older, b"\x7fELF..duplicate field `buttons`..button_chi").unwrap();
+        assert!(reads_button_chip(&newer));
+        assert!(!reads_button_chip(&older));
+        assert!(!reads_button_chip(&folder.path().join("missing")));
     }
 }
