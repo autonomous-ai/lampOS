@@ -55,7 +55,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicU64, Ordering},
     },
     time::{Duration, Instant},
 };
@@ -67,18 +67,19 @@ pub const SOCKET: &str = "/run/pai-npu/faces.sock";
 /// The longest one ask may take, from connecting to the last byte of the
 /// answer: an NPU run is about 2 ms on lamp-6baf, the CPU's about 57 ms.
 pub const WAIT: Duration = Duration::from_millis(150);
-/// The longest a look's `faces` or `mesh` ask waits out pai-npu's pace, with
-/// `on`: one refused as `rate` (its heat budget: one look each 250 ms when
-/// the board is warm, which a look's jitter meets a few ms early) waits
-/// `retry_ms` and [`PACE_MARGIN`] when that is at most this (a `retry_ms` of
-/// 39 ms or less), then asks once more, with at least [`PACE_LEAST_ASK`] of
-/// [`WAIT`] left for it; else, or refused again, it is made on the CPU, as
-/// before. On lamp-6baf, warm, 15 Dec (before #10826's pacing), 222 of 973
-/// looks with a face went to the CPU that way, its YuNet 73 to 90 ms at p50
-/// and its mesh 112 to 121 ms. pai-npu paces from when it took the last ask,
-/// so a look that waited moves the look grid by its wait
-/// ([`Paced::take_last`]): on the old grid the next look would come that
-/// much early and wait longer each time.
+/// The longest a look's `faces` ask waits out pai-npu's pace, with `on`: one
+/// refused as `rate` (its heat budget: one look each 250 ms when the board is
+/// warm, which a look's jitter meets a few ms early) waits `retry_ms` and
+/// [`PACE_MARGIN`] when that is at most this (a `retry_ms` of 39 ms or less),
+/// then asks once more, with at least [`PACE_LEAST_ASK`] of [`WAIT`] left for
+/// it; else, or refused again, it is made on the CPU, as before. On
+/// lamp-6baf, warm, 15 Dec (before #10826's pacing), 222 of 973 looks went to
+/// the CPU, 221 of them for `rate`, its YuNet 66.8 to 90.2 ms at p50 in each
+/// 10 s line (and 0 to 4 meshes a minute at 112 to 154 ms: the look's mesh is
+/// not waited for, see [`look_askers`]). pai-npu paces from when it took the
+/// last ask, so a look that waited moves the look grid by the time from its
+/// refused ask to its answered one ([`after_look`]): on the old grid the next
+/// look would come that much early and wait longer each time.
 pub const PACE_WAIT_MOST: Duration = Duration::from_millis(40);
 /// pai-npu says `retry_ms` in whole ms, rounded down: the wait is one more.
 pub const PACE_MARGIN: Duration = Duration::from_millis(1);
@@ -91,7 +92,7 @@ pub const PACE_LEAST_ASK: Duration = Duration::from_millis(25);
 /// for its journal line: shared by its asker and the look's thread, never
 /// a lock. The waits are as slept, measured; an ask counts as answered only
 /// once its answer has been read whole and found sane.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct Paced {
     answered: AtomicU64,
     to_cpu: AtomicU64,
@@ -100,24 +101,6 @@ pub struct Paced {
     /// The time from the refused ask's start to the answered one's, of the
     /// asks answered since the look loop took it last ([`Paced::take_last`]).
     last_us: AtomicU64,
-    /// The mesh's: wait out a refusal only when this op's ask before it was
-    /// the NPU's ([`Paced::after_answers`]).
-    after_answers: bool,
-    previous_answered: AtomicBool,
-}
-
-impl Default for Paced {
-    fn default() -> Self {
-        Self {
-            answered: AtomicU64::new(0),
-            to_cpu: AtomicU64::new(0),
-            waited_us: AtomicU64::new(0),
-            most_us: AtomicU64::new(0),
-            last_us: AtomicU64::new(0),
-            after_answers: false,
-            previous_answered: AtomicBool::new(true),
-        }
-    }
 }
 
 /// What a paced ask waited ([`exchange_paced`]): as slept, the journal's,
@@ -134,28 +117,9 @@ fn micros(duration: Duration) -> u64 {
 }
 
 impl Paced {
-    /// For the look's mesh: a refusal is waited out only when the mesh's ask
-    /// before it was answered by the NPU. The look grid moves by the faces'
-    /// waits alone, so at pai-npu's hot pace (one mesh each 500 ms, on the
-    /// looks' 250 ms) a mesh waited out after one made on the CPU would come
-    /// a little later each time, its waits growing up to the CPU's; after an
-    /// answered one, a refusal comes from another asker of the mesh (the
-    /// Blendshape V2 read's) between the looks.
-    pub fn after_answers() -> Self {
-        Self {
-            after_answers: true,
-            ..Self::default()
-        }
-    }
-
-    fn may_wait(&self) -> bool {
-        !self.after_answers || self.previous_answered.load(Ordering::Relaxed)
-    }
-
     /// One paced ask's end, once its answer is read: the NPU's or not, and
     /// what it waited for the pace, if it did.
     fn ended(&self, answered: bool, waited: Option<Waited>) {
-        self.previous_answered.store(answered, Ordering::Relaxed);
         let Some(waited) = waited else { return };
         let us = micros(waited.slept);
         if answered {
@@ -171,7 +135,7 @@ impl Paced {
 
     /// How far the look grid moves for the asks answered after a wait since
     /// the last take: from each refused ask's start to its answered one's
-    /// (`pace::look_moved`). Only the faces' is taken.
+    /// ([`after_look`], `pace::look_moved`).
     pub fn take_last(&self) -> Duration {
         Duration::from_micros(self.last_us.swap(0, Ordering::Relaxed))
     }
@@ -656,34 +620,41 @@ pub fn faces_asker(
 }
 
 /// A look's `faces` and `mesh` askers on `socket` in `mode`, each ask's wait
-/// `wait`, and the counts of their waits for pai-npu's pace, for the
-/// [`Npu`]: only `on` waits the pace out ([`PACE_WAIT_MOST`]); `shadow`
-/// asks once, the CPU's kept, as before.
+/// `wait`, and the counts of the `faces` asks' waits for pai-npu's pace, for
+/// the [`Npu`]: only `on` waits the pace out ([`PACE_WAIT_MOST`]); `shadow`
+/// asks once, the CPU's kept, as before. The mesh is never waited for: the
+/// look is pai-npu's only `mesh` asker (the Blendshape V2 read meshes its
+/// crops on the CPU), and its own pace (one each 50 ms at ok, 125 warm)
+/// never meets the looks' 250 ms; hot (500 ms), a mesh waited for would move
+/// no grid and come later each time. A mesh `rate` is the CPU's, as before.
 pub fn look_askers(
     mode: Mode,
     socket: &Path,
     next_look: Option<NextLook>,
     wait: Duration,
-) -> (Asker, MeshAsker, Arc<Paced>, Arc<Paced>) {
-    let pace = mode == Mode::On;
-    let (paced, mesh_paced) = (Arc::<Paced>::default(), Arc::new(Paced::after_answers()));
+) -> (Asker, MeshAsker, Arc<Paced>) {
+    let paced = Arc::<Paced>::default();
     let faces = faces_asker(
         socket.to_path_buf(),
         next_look,
-        pace.then(|| paced.clone()),
+        (mode == Mode::On).then(|| paced.clone()),
         wait,
     );
     let mesh: MeshAsker = Box::new({
-        let (socket, mesh_paced) = (socket.to_path_buf(), mesh_paced.clone());
-        move |crop| {
-            if pace {
-                ask_mesh_paced(&socket, crop, wait, &mesh_paced)
-            } else {
-                ask_mesh(&socket, crop, wait)
-            }
-        }
+        let socket = socket.to_path_buf();
+        move |crop| ask_mesh(&socket, crop, wait)
     });
-    (faces, mesh, paced, mesh_paced)
+    (faces, mesh, paced)
+}
+
+/// The look grid after a look (`main.rs`, at the end of each): moved by the
+/// time its `faces` ask waited for pai-npu's pace, from the refused ask's
+/// start to the answered one's ([`Paced::take_last`], `pace::look_moved`);
+/// as it was without the NPU or a wait.
+pub fn after_look(npu: Option<&Npu>, looked_at: Instant) -> Instant {
+    npu.map_or(looked_at, |npu| {
+        crate::pace::look_moved(looked_at, npu.paced.take_last())
+    })
 }
 
 /// One tensor's numbers from its raw little-endian bytes, through its
@@ -868,25 +839,26 @@ fn exchange_gated(
 /// waited.
 type PacedExchange = Result<(Value, Vec<u8>, Instant, Option<Waited>), (Failure, Option<Waited>)>;
 
-/// [`exchange`] for a look's `faces` or `mesh` ([`PACE_WAIT_MOST`]): a
-/// refusal as `rate` whose `retry_ms` and [`PACE_MARGIN`] come to at most
-/// [`PACE_WAIT_MOST`], with [`PACE_LEAST_ASK`] of `wait` left after it, and
-/// `paced` letting it ([`Paced::after_answers`]), is waited out and asked
-/// once more, its line made again by `line`. Anything else is the failure,
-/// the CPU's as before. The answer, its bytes, when the ask that was
-/// answered began, and what it waited; a failure with what it waited. The
-/// caller counts it in `paced` ([`Paced::ended`]) once the answer is read.
+/// [`exchange`] for a look's `faces` ([`PACE_WAIT_MOST`]): a refusal as
+/// `rate` whose `retry_ms` and [`PACE_MARGIN`] come to at most
+/// [`PACE_WAIT_MOST`], with [`PACE_LEAST_ASK`] of `wait` left after it, is
+/// waited out and asked once more, its line made again by `line`; if the
+/// sleep itself ran so long that less than [`PACE_LEAST_ASK`] is left, the
+/// refusal stands (the CPU's), never an ask likely to time out and count
+/// toward the breaker. Anything else is the failure, the CPU's as before.
+/// The answer, its bytes, when the ask that was answered began, and what it
+/// waited; a failure with what it waited. The caller counts it
+/// ([`Paced::ended`]) once the answer is read.
 fn exchange_paced(
     socket: &Path,
     line: &dyn Fn() -> Value,
     bytes: &[u8],
     wait: Duration,
-    paced: &Paced,
 ) -> PacedExchange {
     let began = Instant::now();
     match exchange_retry(socket, &line(), bytes, wait, &|| true) {
         Err((Failure::Refused(code), Some(retry))) if code == "rate" => {
-            let Some(pause) = pace_wait(retry, began.elapsed(), wait, paced.may_wait()) else {
+            let Some(pause) = pace_wait(retry, began.elapsed(), wait) else {
                 return Err((Failure::Refused(code), None));
             };
             let slept = Instant::now();
@@ -898,6 +870,9 @@ fn exchange_paced(
                 moved: asked.duration_since(began),
             };
             let left = wait.saturating_sub(began.elapsed());
+            if left < PACE_LEAST_ASK {
+                return Err((Failure::Refused(code), Some(waited)));
+            }
             exchange_retry(socket, &line(), bytes, left, &|| true)
                 .map(|(answer, bytes)| (answer, bytes, asked, Some(waited)))
                 .map_err(|(failure, _)| (failure, Some(waited)))
@@ -910,12 +885,11 @@ fn exchange_paced(
 
 /// The wait before a look's ask refused as `rate` with `retry` is made
 /// again ([`exchange_paced`]): `retry` and [`PACE_MARGIN`], when that is at
-/// most [`PACE_WAIT_MOST`], leaves [`PACE_LEAST_ASK`] of the ask's `wait`
-/// after the `spent` part, and `may` ([`Paced::after_answers`]); else none,
-/// the CPU's.
-pub fn pace_wait(retry: Duration, spent: Duration, wait: Duration, may: bool) -> Option<Duration> {
+/// most [`PACE_WAIT_MOST`] and leaves [`PACE_LEAST_ASK`] of the ask's `wait`
+/// after the `spent` part; else none, the CPU's.
+pub fn pace_wait(retry: Duration, spent: Duration, wait: Duration) -> Option<Duration> {
     let pause = retry + PACE_MARGIN;
-    (may && pause <= PACE_WAIT_MOST && spent + pause + PACE_LEAST_ASK <= wait).then_some(pause)
+    (pause <= PACE_WAIT_MOST && spent + pause + PACE_LEAST_ASK <= wait).then_some(pause)
 }
 
 /// A paced ask's whole end: `read` turns its answer into the op's, and
@@ -1121,7 +1095,7 @@ pub fn ask_said_paced(
     match paced {
         Some(paced) => paced_ask(
             paced,
-            exchange_paced(socket, &line, &frame, wait, paced),
+            exchange_paced(socket, &line, &frame, wait),
             faces_answer,
         ),
         None => {
@@ -1211,25 +1185,6 @@ pub fn landmarks_of(tensors: &[Value], bytes: &[u8]) -> Result<Vec<f32>, String>
 /// Asks the socket at `socket` for one crop's landmarks, within `wait`.
 pub fn ask_mesh(socket: &Path, crop: &[f32], wait: Duration) -> Result<MeshAnswer, Failure> {
     ask_mesh_as(socket, &mesh_ask_line(), crop, wait)
-}
-
-/// [`ask_mesh`], a `rate` refusal waited out within `wait` with `paced`
-/// ([`PACE_WAIT_MOST`]): the look's mouth. The answer's `took` is the
-/// answered ask's own, not the wait before it.
-pub fn ask_mesh_paced(
-    socket: &Path,
-    crop: &[f32],
-    wait: Duration,
-    paced: &Paced,
-) -> Result<MeshAnswer, Failure> {
-    if crop.len() != 3 * MESH_SIDE * MESH_SIDE {
-        return Err(Failure::Failed(format!("a crop of {} numbers", crop.len())));
-    }
-    paced_ask(
-        paced,
-        exchange_paced(socket, &mesh_ask_line, &crop_bytes(crop), wait, paced),
-        mesh_answer,
-    )
 }
 
 /// The ask's line for the gaze's mesh crop (`gaze_mesh`, pai-npu's
@@ -1657,11 +1612,9 @@ pub struct Npu {
     /// With `,asd`: the next look's due, said with each `faces` ask and
     /// kept by the look loop ([`NextLook`]).
     pub next_look: Option<NextLook>,
-    /// The `faces` and `mesh` asks that waited out pai-npu's pace
-    /// ([`PACE_WAIT_MOST`]), shared with their askers, said in each one's
-    /// journal line.
+    /// The `faces` asks that waited out pai-npu's pace ([`PACE_WAIT_MOST`]),
+    /// shared with its asker, said in its journal line.
     pub paced: Arc<Paced>,
-    pub mesh_paced: Arc<Paced>,
 }
 
 /// What the eyes say once at start of [`MESH_SMALL_SKIP_ENVIRONMENT`], if
@@ -1718,15 +1671,13 @@ impl Npu {
             );
         }
         // Only `on` waits out pai-npu's pace: `shadow` keeps the CPU's.
-        let (faces, mesh, paced, mesh_paced) =
-            look_askers(switch.mode, &socket, next_look.clone(), WAIT);
+        let (faces, mesh, paced) = look_askers(switch.mode, &socket, next_look.clone(), WAIT);
         let mut npu = Self::new(switch.mode, faces, Instant::now());
         npu.next_look = next_look;
         npu.paced = paced;
-        npu.mesh_paced = mesh_paced;
         if switch.mode == Mode::On {
             eprintln!(
-                "pai-eyes: {ENVIRONMENT}: a look's faces or mesh pai-npu refuses for its pace (`rate`) with a wait of {} ms or less is asked again after the wait before the CPU's; a waited faces ask moves the next look as much later",
+                "pai-eyes: {ENVIRONMENT}: a look's faces pai-npu refuses for its pace (`rate`) with a wait of {} ms or less is asked again after the wait before the CPU's, and the next look comes as much later",
                 PACE_WAIT_MOST.as_millis()
             );
         }
@@ -1782,7 +1733,6 @@ impl Npu {
             skips_small: false,
             next_look: None,
             paced: Arc::default(),
-            mesh_paced: Arc::new(Paced::after_answers()),
         }
     }
 
@@ -1938,9 +1888,8 @@ impl Npu {
             && agreement.npu_faces == 0
             && agreement.fallbacks == 0
             && agreement.failures.is_empty();
-        let paced = self.mesh_paced.said();
         (!quiet).then(|| {
-            let line = agreement.line(self.mode) + paced.as_deref().unwrap_or("");
+            let line = agreement.line(self.mode);
             if self.skips_small {
                 format!(
                     "{line}; {} faces under MESH_LEAST_EYES_PX not meshed ({MESH_SMALL_SKIP_ENVIRONMENT})",
