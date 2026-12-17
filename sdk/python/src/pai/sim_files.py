@@ -117,6 +117,7 @@ def validate(file):
                 check(s["to"] in spots and s.get("from", "away") in spots)
             if op == "say":
                 check(isinstance(s["text"], str) and s["text"].strip() and len(s["text"]) <= 2048)
+                check(isinstance(s.get("locale", "en-US"), str))
             if op == "clock":
                 check(number(s["rate"], 0.01) and s["rate"] <= 300 and number(s.get("advance", 0)))
             if op == "sound":
@@ -160,6 +161,8 @@ def validate(file):
                 check(len(g["same"]) == 2 and all(isinstance(x, str) for x in g["same"]))
             check(any(k in g for k in ("topic", "same", "never")))
             check(isinstance(g.get("never", []), list))
+            check(isinstance(g.get("mentions", []), list) and all(isinstance(x, str) for x in g.get("mentions", [])))
+            check(isinstance(g.get("words", []), list) and all(isinstance(w, str) and w for w in g.get("words", [])))
 
 
 def load(data, places):

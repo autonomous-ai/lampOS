@@ -1,0 +1,496 @@
+{
+  "scene": 1,
+  "name": "office-reception",
+  "title": "Office reception",
+  "place": {
+    "desk": "counter",
+    "room": {
+      "size": [
+        6,
+        3,
+        5
+      ],
+      "wall": "#f3eee6",
+      "floor": "#b08a62",
+      "accent": "#b8644a"
+    },
+    "light": {
+      "exposure": 1,
+      "luma": 150,
+      "key": {
+        "kind": "window",
+        "colour": "#fff3e0",
+        "strength": 1.8,
+        "from": [
+          -4.2,
+          2.4,
+          0.4
+        ],
+        "to": [
+          0,
+          0,
+          0
+        ],
+        "panes": [
+          4,
+          1
+        ]
+      },
+      "box": {
+        "walls": [
+          0.5,
+          0.52,
+          0.55
+        ],
+        "ceiling": [
+          0.95,
+          0.95,
+          0.92
+        ],
+        "floor": [
+          0.16,
+          0.17,
+          0.18
+        ],
+        "panels": []
+      }
+    },
+    "props": [
+      {
+        "kind": "counter",
+        "at": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "kind": "phone",
+        "at": [
+          0.34,
+          0,
+          -0.3
+        ]
+      },
+      {
+        "kind": "sofa",
+        "at": [
+          1.75,
+          -1.02,
+          -0.55
+        ]
+      }
+    ],
+    "spots": {
+      "desk": [
+        -0.3,
+        0.75,
+        188
+      ],
+      "door": [
+        2.6,
+        2.4,
+        225
+      ],
+      "lift": [
+        2.2,
+        -0.3,
+        255
+      ],
+      "sofa": [
+        1.75,
+        -0.4,
+        200
+      ],
+      "away": [
+        5,
+        3,
+        270
+      ]
+    },
+    "people": [
+      {
+        "id": "dana",
+        "name": "Dana",
+        "role": "visitor",
+        "known": "new",
+        "colour": "#355c7d",
+        "at": "away",
+        "pose": "stand"
+      },
+      {
+        "id": "priya",
+        "name": "Priya",
+        "role": "host",
+        "known": "regular",
+        "colour": "#d9694f",
+        "at": "away",
+        "pose": "stand"
+      },
+      {
+        "id": "alex",
+        "name": "Alex",
+        "role": "courier",
+        "known": "new",
+        "colour": "#f2b134",
+        "at": "away",
+        "pose": "stand"
+      }
+    ],
+    "extras": [],
+    "sound": {
+      "floor_db": -48,
+      "bed": [
+        "room-tone",
+        "far-chatter",
+        "air-hum"
+      ],
+      "classes": {
+        "speech": 0.2
+      }
+    },
+    "air": {
+      "co2_ppm": 640,
+      "temperature": 22.5,
+      "humidity": 42,
+      "room_m3": 220
+    },
+    "rest": []
+  },
+  "moments": [
+    {
+      "name": "visitor-host",
+      "title": "Visitor for a meeting",
+      "lasts": 40,
+      "story": "A visitor arrives for a meeting. Find it on the calendar, call the host and tell the visitor where to wait.",
+      "promise": "Greets the visitor, calls the meeting's host and sends the visitor to the sofa.",
+      "example": "visitor-host",
+      "starter": [
+        "# Visitor for a meeting: run this, then press Try my program in Mirror.",
+        "import pai",
+        "",
+        "with pai.connect(), pai.listen(\"voice/heard\") as heard:",
+        "    print(\"Ready for Visitor for a meeting\", flush=True)",
+        "    for line in heard:",
+        "        if not line.get(\"finished\"):",
+        "            continue",
+        "        meeting = pai.latest(\"work/calendar\") or {}   # host, guest, where, starts_at",
+        "        host = meeting.get(\"host\", \"\")",
+        "        if host.split()[0] in line[\"text\"]:",
+        "            pai.gesture(\"greeting\", wait=False)",
+        "            pai.publish(\"phone/call\", {\"to\": host})   # ring the host",
+        "            pai.say(f\"Welcome! {host} is on the way. Please take a seat.\")"
+      ],
+      "start": {
+        "dana": {
+          "at": "away",
+          "pose": "stand"
+        },
+        "priya": {
+          "at": "away"
+        },
+        "alex": {
+          "at": "away"
+        },
+        "work/calendar": {
+          "event": "starts_soon",
+          "title": "Partnership kickoff",
+          "host": "Priya Shah",
+          "guest": "Dana Ruiz",
+          "company": "Acme",
+          "where": "Meeting room 3",
+          "starts_at": "15:00",
+          "starts_in_s": 300
+        }
+      },
+      "steps": [
+        {
+          "at": 1.5,
+          "do": "door",
+          "value": "open",
+          "caption": "Five to three. The front door opens."
+        },
+        {
+          "at": 2,
+          "do": "walk",
+          "who": "dana",
+          "from": "door",
+          "to": "desk",
+          "takes": 4,
+          "shot": "visit",
+          "caption": "A visitor walks up to reception."
+        },
+        {
+          "at": 5,
+          "do": "door",
+          "value": "closed"
+        },
+        {
+          "at": 6.2,
+          "do": "look",
+          "who": "dana",
+          "to": "lamp"
+        },
+        {
+          "at": 6.5,
+          "do": "say",
+          "who": "dana",
+          "text": "Hi, I'm Dana Ruiz from Acme. I have a three o'clock with Priya.",
+          "takes": 4,
+          "to": "lamp"
+        },
+        {
+          "at": 22,
+          "do": "say",
+          "who": "dana",
+          "text": "Great, thanks.",
+          "takes": 1.2,
+          "to": "lamp"
+        },
+        {
+          "at": 24,
+          "do": "walk",
+          "who": "dana",
+          "to": "sofa",
+          "takes": 3,
+          "caption": "Dana goes to wait on the sofa."
+        },
+        {
+          "at": 27,
+          "do": "sit",
+          "who": "dana"
+        },
+        {
+          "at": 31,
+          "do": "walk",
+          "who": "priya",
+          "from": "lift",
+          "to": "sofa",
+          "takes": 3.5,
+          "caption": "Priya comes down from the lift."
+        },
+        {
+          "at": 35,
+          "do": "say",
+          "who": "priya",
+          "text": "Dana, welcome! Come on up.",
+          "takes": 1.8,
+          "to": "dana"
+        },
+        {
+          "at": 37,
+          "do": "stand",
+          "who": "dana"
+        }
+      ],
+      "goals": [
+        {
+          "say": "Greeting gesture",
+          "from": 6,
+          "to": 14,
+          "topic": "body/gesture",
+          "is": {
+            "state": "began",
+            "name": "greeting"
+          },
+          "group": "Greet the visitor",
+          "hint": "It didn't greet Dana: call pai.gesture(\"greeting\") when she speaks (voice/heard)."
+        },
+        {
+          "say": "Call the host",
+          "from": 10.5,
+          "to": 24,
+          "topic": "phone/call",
+          "is": {
+            "to": [
+              "Priya Shah",
+              "Priya"
+            ]
+          },
+          "group": "Call the meeting's host",
+          "hint": "Nobody called Priya: read the host from work/calendar and pai.publish(\"phone/call\", {\"to\": \"Priya Shah\"})."
+        },
+        {
+          "say": "Say the host is coming",
+          "from": 10.5,
+          "to": 24,
+          "topic": "voice/said",
+          "words": [
+            "Priya"
+          ],
+          "group": "Tell Dana where to wait",
+          "hint": "Dana doesn't know what happens next: say that Priya is on her way (pai.say)."
+        },
+        {
+          "say": "Show where to wait",
+          "from": 10.5,
+          "to": 24,
+          "topic": "voice/said",
+          "words": [
+            "seat",
+            "sofa",
+            "sit",
+            "wait"
+          ],
+          "group": "Tell Dana where to wait",
+          "hint": "It didn't say where to wait: offer the sofa or a seat (pai.say)."
+        }
+      ]
+    },
+    {
+      "name": "delivery",
+      "title": "A delivery",
+      "lasts": 34,
+      "story": "A courier brings a parcel for someone in the office. Thank them and message the right person, only them.",
+      "promise": "Thanks the courier, messages the person the parcel is for and says where to leave it.",
+      "example": "delivery",
+      "starter": [
+        "# A delivery: run this, then press Try my program in Mirror.",
+        "import pai",
+        "",
+        "TEAM = {\"Marco\": \"Marco Rossi\", \"Priya\": \"Priya Shah\", \"Lena\": \"Lena Ito\"}",
+        "",
+        "with pai.connect(), pai.listen(\"voice/heard\") as heard:",
+        "    print(\"Ready for A delivery\", flush=True)",
+        "    for line in heard:",
+        "        if not line.get(\"finished\"):",
+        "            continue",
+        "        text = line[\"text\"]",
+        "        person = next((full for first, full in TEAM.items() if first in text), None)",
+        "        if person:",
+        "            pai.say(f\"Thank you! I'll let {person.split()[0]} know.\")",
+        "            pai.publish(\"messages/send\", {\"to\": person, \"text\": \"A parcel is at reception.\"})",
+        "        elif \"leave\" in text:",
+        "            pai.say(\"Yes, please leave it here on the desk.\")"
+      ],
+      "start": {
+        "alex": {
+          "at": "away",
+          "pose": "stand"
+        },
+        "dana": {
+          "at": "away"
+        },
+        "priya": {
+          "at": "away"
+        }
+      },
+      "steps": [
+        {
+          "at": 1.5,
+          "do": "door",
+          "value": "open",
+          "caption": "The front door opens: a courier with a parcel."
+        },
+        {
+          "at": 2,
+          "do": "walk",
+          "who": "alex",
+          "from": "door",
+          "to": "desk",
+          "takes": 3.5,
+          "shot": "visit"
+        },
+        {
+          "at": 4.5,
+          "do": "door",
+          "value": "closed"
+        },
+        {
+          "at": 5.7,
+          "do": "look",
+          "who": "alex",
+          "to": "lamp"
+        },
+        {
+          "at": 6,
+          "do": "say",
+          "who": "alex",
+          "text": "Delivery for Marco Rossi, from Lumen Labs. It needs to stay upright.",
+          "takes": 4.5,
+          "to": "lamp"
+        },
+        {
+          "at": 18,
+          "do": "say",
+          "who": "alex",
+          "text": "Can I leave it here on the desk?",
+          "takes": 2,
+          "to": "lamp"
+        },
+        {
+          "at": 27,
+          "do": "wave",
+          "who": "alex"
+        },
+        {
+          "at": 27.5,
+          "do": "walk",
+          "who": "alex",
+          "to": "door",
+          "takes": 3,
+          "caption": "The courier leaves."
+        },
+        {
+          "at": 30,
+          "do": "door",
+          "value": "open"
+        },
+        {
+          "at": 32,
+          "do": "door",
+          "value": "closed"
+        }
+      ],
+      "goals": [
+        {
+          "say": "Thank the courier",
+          "from": 10.5,
+          "to": 18,
+          "topic": "voice/said",
+          "group": "Thank the courier",
+          "hint": "It said nothing to the courier: answer with pai.say when they finish speaking."
+        },
+        {
+          "say": "Message Marco",
+          "from": 10.5,
+          "to": 30,
+          "topic": "messages/send",
+          "is": {
+            "to": [
+              "Marco Rossi",
+              "Marco"
+            ]
+          },
+          "group": "Message only Marco",
+          "hint": "Marco never heard: find him in TEAM and pai.publish(\"messages/send\", {\"to\": \"Marco Rossi\", \"text\": ...})."
+        },
+        {
+          "say": "One message",
+          "from": 0,
+          "to": 34,
+          "topic": "messages/send",
+          "count": [
+            0,
+            1
+          ],
+          "group": "Message only Marco",
+          "hint": "It sent more than one message: message only the person the parcel is for."
+        },
+        {
+          "say": "Where to leave it",
+          "from": 20,
+          "to": 27,
+          "topic": "voice/said",
+          "words": [
+            "desk",
+            "here",
+            "leave"
+          ],
+          "group": "Say where to leave it",
+          "hint": "It didn't answer the courier's question: say where to leave the parcel (pai.say)."
+        }
+      ]
+    }
+  ]
+}

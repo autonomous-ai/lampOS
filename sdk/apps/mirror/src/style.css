@@ -288,3 +288,10 @@ summary::marker { color: var(--accent); }
 /* Keep the capture indicator with the controls even in clean view. */
 #devices .live-badge { align-self: center; margin-left: 5px; }
 body:not(.robot-link):not([data-place=live]) #devices button:not([data-device=speaker]) { display: none; }
+
+@media (min-width: 760px) {
+  #gallery { width: min(950px, 94vw, 125vh); }
+  #gallery form { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #gallery h2 { grid-column: span 2; }
+}
+#gallery img { aspect-ratio: 16/9; object-fit: cover; }

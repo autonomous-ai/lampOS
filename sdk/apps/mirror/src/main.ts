@@ -11,6 +11,8 @@
 
 import './style.css';
 import { mountMoments } from './moments.ts';
+import { mountGallery } from './rooms/gallery.ts';
+import { HOME, roomOf } from './rooms/index.ts';
 import { makeReplay } from './replay.ts';
 import { customize } from './customize/index.ts';
 import { mountPanels, openPanel } from './panels.ts';
@@ -110,20 +112,20 @@ const speak = () => {
 const note = $('#media-note');
 let mediaServices = '';
 let live = false;
+let place = HOME;
 const liveRoom = $<HTMLButtonElement>('#live-room');
-const homeRoom = $<HTMLButtonElement>('#home-room');
-document.body.dataset.place = 'home-office-morning';
-function chooseRoom(next: boolean) {
-  if (next === live || (next && liveRoom.hidden)) return;
-  live = next;
-  const id = live ? 'live' : 'home-office-morning';
+document.body.dataset.place = HOME;
+/** Go to a room by its place id: one from src/rooms/index.ts, or 'live'. */
+function chooseRoom(id: string) {
+  const room = roomOf(id);
+  if (id === place || (id === 'live' ? liveRoom.hidden : !room)) return;
+  place = id;
+  live = id === 'live';
   document.body.dataset.place = id;
-  const label = live ? 'This computer' : 'Home office · Morning';
+  const label = room?.label ?? 'This computer';
   $('#room span').textContent = label;
   $('#devices .live-badge').hidden = !live;
   $('#room').setAttribute('aria-label', 'Change room · ' + (live ? 'LIVE · ' : '') + label);
-  liveRoom.setAttribute('aria-current', String(live));
-  homeRoom.setAttribute('aria-current', String(!live));
   note.hidden = true;
   // Release the previous camera owner before the other source starts.
   if (!live) selectInputs('simulated');
@@ -140,9 +142,8 @@ function chooseRoom(next: boolean) {
   updateLearn('mic');
   syncPanels();
 }
-liveRoom.onclick = () => { gallery.close(); chooseRoom(true); };
-homeRoom.onclick = () => chooseRoom(false);
-window.addEventListener('pagehide', () => chooseRoom(false));
+liveRoom.onclick = () => { gallery.close(); chooseRoom('live'); };
+window.addEventListener('pagehide', () => { if (live) chooseRoom(HOME); });
 function hostSpeaker() {
   if (mediaServices.includes('sim/host_speaker')) {
     void link.call('sim/host_speaker', {on: devices.speaker}).catch(() => {});
@@ -157,7 +158,7 @@ function syncRelay() {
   mediaServices = names;
   liveRoom.hidden = !names.split(',').includes('sim/sense');
   hostSpeaker();
-  if (live && liveRoom.hidden) chooseRoom(false);
+  if (live && liveRoom.hidden) chooseRoom(HOME);
   connectMedia();
 }
 function connectMedia() {
@@ -879,3 +880,5 @@ window.mirror = {
   Player,
   ring: () => lamp?.ringNow() ?? [],
 };
+// Last: a room asked for in the address is chosen at once, which needs everything above.
+mountGallery(link, chooseRoom, gallery);
