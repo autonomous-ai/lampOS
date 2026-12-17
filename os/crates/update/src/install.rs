@@ -394,6 +394,13 @@ pub const NOT_PRODUCT_SKILLS: &[(&str, &str)] = &[
         "an installable skill, not yet tried on a lamp (#3504): V1's meal reminder, which its \
          owner chooses; a played check on a lamp comes first",
     ),
+    // Ask Grok (#11312): from the Skills Store, as it needs the person's
+    // own xAI key linked as the `grokbot` service.
+    (
+        "ask-grok",
+        "an installable Store skill (#11312): it needs the person's own xAI key, linked in the \
+         app as Ask Grok",
+    ),
     // Installable reads of a linked service (V1's Store skills ported,
     // #5385, 6 Nov): each owner chooses them from the Skills Store, and a
     // read needs that owner's own linked account.
