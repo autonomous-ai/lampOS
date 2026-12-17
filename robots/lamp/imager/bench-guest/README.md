@@ -10,7 +10,7 @@ used Ubuntu generic 5.15.0-208 with the **Orange Pi userspace**.
 
 ```sh
 umask 077
-gh release download lamp-v2-image-20876 -R autonomous-ai/physical-ai -p lamp-os-v2.img.xz
+gh release download lamp-v2-image-20876 -R autonomous-ai/physical-ai --pattern lamp-os-v2.img.xz
 python3 "$B/extract.py" lamp-os-v2.img.xz base.raw
 "$B/prepare-initrd.sh" initrd bench-initrd
 mkdir seed
