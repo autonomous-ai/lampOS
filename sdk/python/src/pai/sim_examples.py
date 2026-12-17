@@ -18,6 +18,9 @@ BUNDLED = {
     "delivery",
     "keep-time",
     "wrong-chord",
+    "wake-up-call",
+    "find-the-way",
+    "tune-up",
 }
 
 
@@ -133,6 +136,24 @@ class Example:
         elif moment == "wrong-chord" and topic == "music/chord" and data.get("chord") != data.get("expected"):
             self.once("name", 0.6, None, None, 0, "Bar 3 should be C major. Listen.")
             self.once("play", 1.4, "nod", None, 0, None, None, ("music/play", {"bar": data.get("bar"), "chord": data.get("expected")}))
+        elif moment == "wake-up-call" and words:
+            if "wake-up" in words:
+                self.once("book", 0.5, None, None, 0, None, None, ("hotel/wake_up", {"room": "815", "at": "05:45"}))
+                self.once("confirm", 0.9, "nod", None, 0, "Done. A wake-up call for room 815 at 5:45.")
+            if "breakfast" in words:
+                self.once("breakfast", 0.5, None, None, 0, "Breakfast is from 6:30 to 10:00 on the second floor.")
+        elif moment == "find-the-way" and words:
+            if "design" in words:
+                self.once("way", 0.5, "greeting", "warm", 3, "Welcome! Design is on the 2nd floor. Take the lift on your left.")
+            if "Thank" in words:
+                self.once("release", 0.5, None, "release")
+        elif moment == "tune-up" and topic == "music/pitch" and isinstance(data.get("cents"), (int, float)):
+            if abs(data["cents"]) > 5:
+                self.once("red", 0.3, None, "red", 3)
+                self.once("say", 0.6, None, None, 0, "A bit flat. Tighten the A string.")
+            else:
+                self.once("green", 0.3, "nod", "green", 4, "In tune!")
+                self.once("release", 4, None, "release")
         elif moment == "rubber-duck" and words:
             self.sentences += 1
             if self.sentences == 1:

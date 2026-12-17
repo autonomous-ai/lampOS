@@ -495,6 +495,135 @@
           "hint": "It didn't answer the courier's question: say where to leave the parcel (pai.say)."
         }
       ]
+    },
+    {
+      "name": "find-the-way",
+      "title": "Find the way",
+      "lasts": 26,
+      "story": "Someone new is lost in the lobby. Greet them and send them to the right floor.",
+      "promise": "Greets a lost visitor, reads the directory and sends them to the right floor and the lift.",
+      "example": "find-the-way",
+      "starter": [
+        "# Find the way: run this, then press Try my program in Mirror.",
+        "import pai",
+        "",
+        "DIRECTORY = {\"design\": \"the 2nd floor\", \"engineering\": \"the 3rd floor\", \"café\": \"the ground floor, on the right\"}",
+        "",
+        "with pai.connect(), pai.listen(\"voice/heard\") as heard:",
+        "    print(\"Ready for Find the way\", flush=True)",
+        "    for line in heard:",
+        "        if not line.get(\"finished\"):",
+        "            continue",
+        "        text = line[\"text\"].lower()",
+        "        team = next((t for t in DIRECTORY if t in text), None)",
+        "        if team:",
+        "            pai.gesture(\"greeting\", wait=False)",
+        "            pai.say(f\"Hi! {team.title()} is on {DIRECTORY[team]}. Take the lift on your left.\")"
+      ],
+      "start": {
+        "alex": {
+          "at": "away",
+          "pose": "stand"
+        },
+        "dana": {
+          "at": "away"
+        },
+        "priya": {
+          "at": "away"
+        }
+      },
+      "steps": [
+        {
+          "at": 1.5,
+          "do": "door",
+          "value": "open",
+          "caption": "Someone new comes in, looking around."
+        },
+        {
+          "at": 2,
+          "do": "walk",
+          "who": "alex",
+          "from": "door",
+          "to": "desk",
+          "takes": 3.5,
+          "shot": "visit"
+        },
+        {
+          "at": 4.5,
+          "do": "door",
+          "value": "closed",
+          "caption": "The door closes."
+        },
+        {
+          "at": 5.8,
+          "do": "look",
+          "who": "alex",
+          "to": "lamp"
+        },
+        {
+          "at": 6,
+          "do": "say",
+          "who": "alex",
+          "text": "Hi, sorry, it's my first day. Where do I find the design team?",
+          "takes": 4,
+          "to": "lamp"
+        },
+        {
+          "at": 19,
+          "do": "say",
+          "who": "alex",
+          "text": "Thank you!",
+          "takes": 1,
+          "to": "lamp"
+        },
+        {
+          "at": 20.5,
+          "do": "walk",
+          "who": "alex",
+          "to": "lift",
+          "takes": 3,
+          "caption": "Off to the lift."
+        }
+      ],
+      "goals": [
+        {
+          "say": "Greeting gesture",
+          "from": 6,
+          "to": 16,
+          "topic": "body/gesture",
+          "is": {
+            "state": "began",
+            "name": "greeting"
+          },
+          "group": "Greet them",
+          "hint": "It didn't greet: call pai.gesture(\"greeting\") when they speak (voice/heard)."
+        },
+        {
+          "say": "Right floor",
+          "from": 10,
+          "to": 19,
+          "topic": "voice/said",
+          "words": [
+            "2nd floor",
+            "second floor"
+          ],
+          "group": "Send them to the right floor",
+          "hint": "It didn't give the floor: look up design in DIRECTORY (the 2nd floor) and say it."
+        },
+        {
+          "say": "The lift",
+          "from": 10,
+          "to": 19,
+          "topic": "voice/said",
+          "words": [
+            "lift",
+            "elevator",
+            "stairs"
+          ],
+          "group": "Say how to get there",
+          "hint": "It didn't say how to get up: mention the lift on the left."
+        }
+      ]
     }
   ]
 }

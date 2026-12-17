@@ -452,6 +452,139 @@
           "hint": "It gave no directions: say which way to turn and how far, from the RAMEN list."
         }
       ]
+    },
+    {
+      "name": "wake-up-call",
+      "title": "Wake-up call",
+      "lasts": 30,
+      "story": "A guest has an early train. Book the wake-up call, confirm the time and tell her when breakfast starts.",
+      "promise": "Books a wake-up call for the right room and time, confirms it and answers about breakfast.",
+      "example": "wake-up-call",
+      "starter": [
+        "# Wake-up call: run this, then press Try my program in Mirror.",
+        "import pai",
+        "",
+        "BREAKFAST = \"from 6:30 to 10:00 on the second floor\"",
+        "",
+        "with pai.connect(), pai.listen(\"voice/heard\") as heard:",
+        "    print(\"Ready for Wake-up call\", flush=True)",
+        "    for line in heard:",
+        "        if not line.get(\"finished\"):",
+        "            continue",
+        "        text = line[\"text\"]",
+        "        if \"wake\" in text:   # she says the room and the time",
+        "            pai.publish(\"hotel/wake_up\", {\"room\": \"815\", \"at\": \"05:45\"})",
+        "            pai.say(\"Done. A wake-up call for room 815 at 5:45.\")",
+        "        elif \"breakfast\" in text:",
+        "            pai.say(f\"Breakfast is {BREAKFAST}.\")"
+      ],
+      "start": {
+        "maya": {
+          "at": "away",
+          "pose": "stand"
+        },
+        "kenji": {
+          "at": "away"
+        }
+      },
+      "steps": [
+        {
+          "at": 1.5,
+          "do": "walk",
+          "who": "maya",
+          "from": "lift",
+          "to": "desk",
+          "takes": 3.5,
+          "shot": "visit",
+          "caption": "A guest comes down from the lift in her slippers."
+        },
+        {
+          "at": 5.2,
+          "do": "look",
+          "who": "maya",
+          "to": "lamp"
+        },
+        {
+          "at": 5.5,
+          "do": "say",
+          "who": "maya",
+          "text": "Hi, I'm in room 815. Could I have a wake-up call at quarter to six?",
+          "takes": 4,
+          "to": "lamp"
+        },
+        {
+          "at": 15,
+          "do": "say",
+          "who": "maya",
+          "text": "And what time does breakfast start?",
+          "takes": 2.2,
+          "to": "lamp"
+        },
+        {
+          "at": 24,
+          "do": "say",
+          "who": "maya",
+          "text": "Lovely. Good night!",
+          "takes": 1.5,
+          "to": "lamp"
+        },
+        {
+          "at": 25.5,
+          "do": "wave",
+          "who": "maya"
+        },
+        {
+          "at": 26,
+          "do": "walk",
+          "who": "maya",
+          "to": "lift",
+          "takes": 3,
+          "caption": "She heads back to the lift."
+        }
+      ],
+      "goals": [
+        {
+          "say": "Book the call",
+          "from": 9.5,
+          "to": 15,
+          "topic": "hotel/wake_up",
+          "is": {
+            "room": "815",
+            "at": [
+              "05:45",
+              "5:45"
+            ]
+          },
+          "group": "Book the wake-up call",
+          "hint": "Nothing was booked: pai.publish(\"hotel/wake_up\", {\"room\": \"815\", \"at\": \"05:45\"})."
+        },
+        {
+          "say": "Confirm the time",
+          "from": 9.5,
+          "to": 15,
+          "topic": "voice/said",
+          "words": [
+            "5:45",
+            "quarter to six",
+            "five forty-five"
+          ],
+          "group": "Confirm the time",
+          "hint": "She doesn't know it worked: say the time back, 5:45, with pai.say."
+        },
+        {
+          "say": "Breakfast hours",
+          "from": 17.2,
+          "to": 24,
+          "topic": "voice/said",
+          "words": [
+            "6:30",
+            "half past six",
+            "six thirty"
+          ],
+          "group": "Tell her about breakfast",
+          "hint": "It didn't answer: breakfast starts at 6:30 (BREAKFAST in the starter)."
+        }
+      ]
     }
   ]
 }

@@ -3,7 +3,7 @@
 A receptionist talks to strangers all day: in their language, with the right
 answer, and it gets things to the right person. Teach your robot that in two
 simulated rooms, the **Hotel front desk** and the **Office reception**. Each
-has two moments, and each moment has an example, starter code and three goals.
+has three moments, and each moment has an example, starter code and up to three goals.
 
 1. **Open the room.** Start the simulator with `pai sim --background` and open
    `pai mirror`. Click the room name at the top and pick **Hotel front desk**.
@@ -25,15 +25,17 @@ has two moments, and each moment has an example, starter code and three goals.
    "say the password, moonlight24". Change the booking table, the greeting or
    the language, run it again and press **Try again**.
 
-5. **Do the other three.** Each starts the same way:
+5. **Do the other five.** Each starts the same way:
 
    | Room | Moment | What the robot learns |
    |---|---|---|
    | Hotel front desk | Ramen nearby | Wait for the whole question, pick the shop that's still open, give directions |
+   | Hotel front desk | Wake-up call | Publish `hotel/wake_up` with the room and time, confirm it, answer about breakfast |
    | Office reception | Visitor for a meeting | Read the host from `work/calendar`, publish `phone/call` to them, tell the visitor where to wait |
    | Office reception | A delivery | Find the right person and publish exactly one `messages/send` to them |
+   | Office reception | Find the way | Greet someone lost, look the team up in the directory, send them to the 2nd floor |
 
-   `phone/call` and `messages/send` are topics your program publishes. On a
+   `phone/call`, `messages/send` and `hotel/wake_up` are topics your program publishes. On a
    real robot, connect them to your calendar, phone or chat app. In the
    simulator, the goals check what was published and to whom.
 

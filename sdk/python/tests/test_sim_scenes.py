@@ -330,11 +330,12 @@ def test_front_desk_goals_check_words_language_and_one_message(room):
     assert goals["Message Marco"] == "met" and goals["One message"] == "missed"
 
 
-def test_words_must_be_strings(room):
+def test_words_must_be_strings_and_topics_valid_names(room):
     _b, p = room
-    moment = {"name": "w", "title": "W", "lasts": 2, "steps": [], "goals": [{"say": "G", "topic": "voice/said", "words": [3]}]}
-    with pytest.raises(ValueError):
-        p.scene({"scene": 1, "in": "office-reception", "moments": [moment]})
+    for goal in ({"say": "G", "topic": "voice/said", "words": [3]}, {"say": "G", "topic": "hotel/wake-up"}):
+        moment = {"name": "w", "title": "W", "lasts": 2, "steps": [], "goals": [goal]}
+        with pytest.raises(ValueError):
+            p.scene({"scene": 1, "in": "office-reception", "moments": [moment]})
 
 
 def test_a_place_sets_its_own_time_of_day(room):

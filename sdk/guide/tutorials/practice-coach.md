@@ -22,7 +22,11 @@ one thing you got wrong. Teach your robot both in the **Music corner**.
    where the sheet says C major. Your robot names the bar and the right chord, then
    publishes `music/play` with that bar so it can be played back.
 
-5. **Make it yours.** Change the tempo, nod with a light pulse as well
+5. **Tune up.** Choose **Tune up**. `music/pitch` reports the A string in
+   cents from true: negative is flat. Light red while it's off, say which way
+   to turn the peg, and light green once it's within 5 cents.
+
+6. **Make it yours.** Change the tempo, nod with a light pulse as well
    (`pai.light("warm", 4, 0.2)`), or say the chord names in another language.
    On a real robot, `music/tempo` and `music/chord` come from a program that
    listens to the microphone, and `music/play` goes to whatever plays sound.

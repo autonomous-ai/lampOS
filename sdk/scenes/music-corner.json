@@ -460,6 +460,155 @@
           "hint": "It didn't play the bar: pai.publish(\"music/play\", {\"bar\": 3, \"chord\": \"C\"})."
         }
       ]
+    },
+    {
+      "name": "tune-up",
+      "title": "Tune up",
+      "lasts": 28,
+      "story": "Your guitar's A string is flat. Show red while it's off, say which way to turn, and go green when it's right.",
+      "promise": "Lights red while the string is out of tune, says to tighten it, and turns green when it's in tune.",
+      "example": "tune-up",
+      "starter": [
+        "# Tune up: run this, then press Try my program in Mirror.",
+        "import pai",
+        "",
+        "with pai.connect(), pai.listen(\"music/pitch\") as pitch:   # {string, cents}",
+        "    print(\"Ready for Tune up\", flush=True)",
+        "    told = False",
+        "    for note in pitch:",
+        "        cents = note.get(\"cents\")",
+        "        if cents is None:",
+        "            continue",
+        "        if abs(cents) <= 5:",
+        "            pai.light(\"green\", 4, 3, wait=False)",
+        "            pai.say(\"In tune!\")",
+        "            break",
+        "        pai.light(\"red\", 3, 2, wait=False)",
+        "        if not told:",
+        "            pai.say(\"A bit flat. Tighten the A string.\" if cents < 0 else \"A bit sharp. Loosen it.\")",
+        "            told = True"
+      ],
+      "start": {
+        "you": {
+          "at": "chair",
+          "pose": "sit"
+        },
+        "music/pitch": {
+          "string": "A",
+          "cents": null
+        }
+      },
+      "steps": [
+        {
+          "at": 1.5,
+          "do": "say",
+          "who": "you",
+          "text": "Hey Lamp, help me tune. Here's the A string.",
+          "takes": 2.6,
+          "to": "lamp"
+        },
+        {
+          "at": 5,
+          "do": "sound",
+          "kind": "music",
+          "db": -26,
+          "takes": 14,
+          "caption": "You pluck the A string."
+        },
+        {
+          "at": 5,
+          "do": "event",
+          "topic": "music/pitch",
+          "message": {
+            "string": "A",
+            "hz": 105.2,
+            "cents": -78
+          },
+          "caption": "The A string is flat: 78 cents low."
+        },
+        {
+          "at": 9,
+          "do": "event",
+          "topic": "music/pitch",
+          "message": {
+            "string": "A",
+            "hz": 107.8,
+            "cents": -36
+          },
+          "caption": "Closer: 36 cents low."
+        },
+        {
+          "at": 13,
+          "do": "event",
+          "topic": "music/pitch",
+          "message": {
+            "string": "A",
+            "hz": 109.4,
+            "cents": -11
+          },
+          "caption": "Almost: 11 cents low."
+        },
+        {
+          "at": 17,
+          "do": "event",
+          "topic": "music/pitch",
+          "message": {
+            "string": "A",
+            "hz": 110.0,
+            "cents": 1
+          },
+          "caption": "In tune: 110 Hz."
+        },
+        {
+          "at": 22,
+          "do": "say",
+          "who": "you",
+          "text": "Perfect, thanks.",
+          "takes": 1.2,
+          "to": "lamp"
+        }
+      ],
+      "goals": [
+        {
+          "say": "Red while off",
+          "from": 5,
+          "to": 13,
+          "topic": "light/drawn",
+          "is": {
+            "colour": [
+              "red",
+              "orange"
+            ]
+          },
+          "group": "Show red while it's off",
+          "hint": "It never turned red: when music/pitch is more than 5 cents off, call pai.light(\"red\", 3)."
+        },
+        {
+          "say": "Say which way",
+          "from": 5,
+          "to": 17,
+          "topic": "voice/said",
+          "words": [
+            "tighten",
+            "flat",
+            "up",
+            "higher"
+          ],
+          "group": "Say which way to turn",
+          "hint": "It didn't say: negative cents is flat, so tell them to tighten the string."
+        },
+        {
+          "say": "Green when right",
+          "from": 17,
+          "to": 22,
+          "topic": "light/drawn",
+          "is": {
+            "colour": "green"
+          },
+          "group": "Go green when it's in tune",
+          "hint": "It never turned green: when cents is within 5, call pai.light(\"green\", 4)."
+        }
+      ]
     }
   ]
 }

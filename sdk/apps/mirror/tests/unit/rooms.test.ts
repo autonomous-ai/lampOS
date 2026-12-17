@@ -24,7 +24,7 @@ test('every room has a unique simulator place, a gallery picture and its own laz
 test('the rooms B moments use the player shape', () => {
   for (const id of ['hotel-front-desk', 'office-reception', 'music-corner']) {
     const scene = JSON.parse(readFileSync(here(`../../scenes/${id}.json`), 'utf8'));
-    assert.equal(scene.moments.length, 2);
+    assert.equal(scene.moments.length, 3);
     for (const moment of scene.moments) {
       assert.ok(moment.story && moment.example && moment.starter.length > 5, moment.name);
       const groups = new Set(moment.goals.map((goal: { group: string }) => goal.group));
