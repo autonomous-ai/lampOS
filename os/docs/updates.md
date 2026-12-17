@@ -5198,7 +5198,8 @@ failed VM check keeps that requirement. A return gives back the lamp as
 it was: it waits for Body only when the saved baseline shows Body live,
 and otherwise queues Body without waiting. A lamp whose Body was already
 down before the switch, such as one with an unplugged controller, then
-finishes its return with Voice running and keeps taking updates. A
+finishes its return with Voice running. The hold itself still stops
+further updates until it is cleared. A
 missing baseline keeps the three-worker requirement. Before recording a hold, the same required
 processes must span two fresh `light/state` reports from the same ring
 publisher with increasing sequence and timestamp. It checks every
