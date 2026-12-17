@@ -1,6 +1,6 @@
 //! The hand pose net: a thumbs-up and an index finger held up, read from a
 //! hand's 21 landmarks (the NPU's, [`super::Hand`]) on the CPU. The finger
-//! rules ([`super::fingers`]) said these two 1.75 and 10.5 times an hour on
+//! rules ([`super::fingers`]) said these two 1.75 and 9.6 times an hour on
 //! the desk's nobody-gesturing video, over the 1 an hour bar; this net said
 //! neither on the half of it it never learnt from (`docs/eyes.md`,
 //! "Gestures"). A raised hand's open palm stays the rules'.
@@ -32,11 +32,19 @@ pub const LEAST_SURE: f32 = 0.95;
 /// The net's 63 inputs: the 21 points from the wrist (x, y and depth), in
 /// palm lengths (the wrist to the middle finger's root, across the
 /// picture), the picture's up kept (a thumb up and a thumb down differ).
-/// `None` for a hand with no palm length.
+/// `None` for a hand with no palm length or with a point that is not a
+/// number: the ReLU (`f32::max`) would turn a number that is not one into
+/// 0, and the net would read the rest as if the point were at the wrist.
 pub fn features(points: &[(f32, f32, f32); 21]) -> Option<[f32; 63]> {
     let wrist = points[0];
     let palm = (points[9].0 - wrist.0).hypot(points[9].1 - wrist.1);
     if !palm.is_finite() || palm < 1e-6 {
+        return None;
+    }
+    if points
+        .iter()
+        .any(|point| !(point.0.is_finite() && point.1.is_finite() && point.2.is_finite()))
+    {
         return None;
     }
     let mut out = [0.0; 63];

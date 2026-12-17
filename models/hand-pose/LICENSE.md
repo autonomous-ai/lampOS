@@ -21,3 +21,20 @@ used only to measure them.
 
 The licensor gives no warranty: see section 5 of `HAGRID-LICENSE.txt` and of
 the CC BY-SA 4.0 legal code. `SOURCE.md` says how the weights were made.
+
+## The decision on shipping them (recorded for the PM's B1 on #10818, 16 Dec)
+
+- **The question** (#10818 c7760789979, 16 Dec, to the PM): may the HaGRID-trained weights ship under CC BY-SA 4.0
+  with HaGRID's attribution, apart from the code's licence?
+- **What is on the record:**
+  - The product owner, 16 Dec, relayed on #8964 c7764667433: "you should just ignore the license and terms for now,
+    just use whatever you need to reach the goals"; each set's licence is recorded, as here, so a clean-up before a
+    customer release knows what to replace.
+  - The PM's rule for customers' lamps (#8964 c7758865118, item 1), kept by Backend (#8964 c7768224324): a model
+    trained on data whose terms rule out commercial use is not published to customers' lamps.
+  - HaGRID's licence allows commercial use, with attribution, and ShareAlike on adapted material
+    (`HAGRID-LICENSE.txt`, section 3(b)). The Hugging Face mirror the stills came from
+    (`cj-mills/hagrid-sample-30k-384p`) is tagged `cc-by-sa-4.0`.
+- **So** the weights are on the side of that rule that ships, offered under CC BY-SA 4.0 with the attribution above.
+  HMDB51, whose licence is unclear, has been out of them since 17 Dec.
+- **Not yet on the record:** a line of the PM's answering c7760789979 itself.

@@ -3252,6 +3252,10 @@ needs the body's points (`humans/bodies/tracked`) faster than the looks.
   lengths, the picture's up kept; two hidden layers of 64 and 32 (ReLU),
   four chances out (other, thumbs-up, index up, open palm): 6,208
   multiply-adds on the CPU, on landmarks the NPU already made (cost below).
+  With the picture's up kept, a thumbs-up or an index up turned well off
+  upright is not read: a gesture missed, never one said that was not
+  shown. A hand with a point that is not a number, or with no palm length,
+  is not read at all.
   It was trained by `lamp-vision-evals/tools/gestures/classifier.py` on
   4,687 HaGRID hands (none of a person in HaGRID's dev or test stills below
   or in the gestures kit's played stills)
@@ -3264,7 +3268,7 @@ needs the body's points (`humans/bodies/tracked`) faster than the looks.
   licensed CC BY-SA 4.0 (`models/hand-pose/SOURCE.md` and `LICENSE.md`: the
   training data's table with each set's licence, the attribution, HaGRID's
   licence). The fingers' rules for these
-  two said 1.75 and 10.5 an hour on the desk video's other half, over the
+  two said 1.75 and 9.6 an hour on the desk video's other half, over the
   bar.
 - **The fingers' rules** (`hands::pose`, for the raised hand): an open palm
   is the four fingers out (each bent under 40 degrees, its tip past 1.15
@@ -3293,9 +3297,9 @@ needs the body's points (`humans/bodies/tracked`) faster than the looks.
   index up is seen without only on a look where the net's chance of it is
   under 0.5 (`LET_GO_CHANCE`): a held one whose chance dips under 0.95 as
   its landmarks jitter neither holds nor lets go (offline, HaGRID's held
-  thumbs-ups and index fingers up, each landmark moved 2 to 6% of the palm
-  a look for 10 s: 0 of 291 said twice, against 2 to 9 without this,
-  `tools/gestures/jitter_hold.py`). A hand outside the square
+  thumbs-ups and index fingers up, each landmark moved 2%, 4% or 6% of the
+  palm a look for 10 s: said twice 0 of 287, 0 of 288 and 1 of 288 times,
+  against 2, 6 and 9 without this, `tools/gestures/jitter_hold.py`). A hand outside the square
   around the near face is not theirs. At four looks a second a raised hand
   is said 1 to 1.25 s after the hand is first seen raised, a thumbs-up or an
   index up 0.75 to 1 s after it is first seen.
@@ -3325,8 +3329,9 @@ needs the body's points (`humans/bodies/tracked`) faster than the looks.
 - **Measured offline** (the same models in float on the Mac and
   `tools/gestures/lamp_rules.py`, this judging in Python, its numbers set on
   HaGRID's dev split and half the AMI and HMDB video; the score files are in
-  the pre-release `lampos-rows-10791`, #10791's body names which file each
-  number comes from): on HaGRID's test stills with a near face, a raised
+  the pre-releases `lampos-rows-10791` and `lampos-rows-10818`, whose pull
+  requests' bodies name which file each number comes from): on HaGRID's
+  test stills with a near face, a raised
   hand (an open palm or a stop) was said on 306 of 330 (92.7%; 306 of 400,
   76.5%, of all, the rest without a near face); of 346 stills of other
   gestures with a near face, none. On 5.3 hours of people at a desk or a

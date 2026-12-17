@@ -334,6 +334,36 @@ fn the_fingers_say_an_open_palm_upright_and_the_net_the_rest() {
     }
 }
 
+/// A hand the net cannot read is no thumbs-up and no index up: one with no
+/// palm length (the wrist on the middle finger's root, or either not a
+/// number), or with any point not a number, has no features, so no
+/// chances (0 to `gestures`) and no sign; and chances that are not numbers
+/// are no sign either.
+#[test]
+fn a_hand_with_no_palm_length_or_a_point_not_a_number_is_no_sign() {
+    let mut flat = made_hand("in", [true; 4], 0.0);
+    flat.points[9] = flat.points[0];
+    assert!(pose_net::features(&flat.points).is_none());
+    assert_eq!(pose_net::pose(&flat), None);
+    let mut lost = made_hand("in", [true; 4], 0.0);
+    lost.points[9].0 = f32::NAN;
+    assert!(pose_net::features(&lost.points).is_none());
+    for k in [4, 8, 20] {
+        let mut odd = made_hand("up", [false; 4], 0.0);
+        odd.points[k].1 = f32::NAN;
+        assert!(pose_net::features(&odd.points).is_none(), "point {k}");
+        assert_eq!(pose_net::read(&odd), None, "point {k}");
+        let (pose, signs) = read(&odd);
+        assert!(
+            !matches!(pose, Some(Pose::ThumbsUp | Pose::IndexUp)),
+            "{pose:?}"
+        );
+        assert_eq!(signs, [0.0; 2]);
+    }
+    assert_eq!(pose_net::sign(&[f32::NAN; 4]), None);
+    assert_eq!(pose_net::sign(&[0.0, f32::NAN, 0.0, 0.0]), None);
+}
+
 /// HaGRID test-split hands (the lamp's palm and landmark path, numbers
 /// only), each with the chances `classifier.py`'s float64 net gives it
 /// (`export_rust.py` wrote both): the net here gives the same, and says a

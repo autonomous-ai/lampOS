@@ -56,9 +56,9 @@ pub const STILL_PALMS: f32 = 0.5;
 /// it this many looks.
 pub const RE_ARM_LOOKS: u32 = 3;
 /// A thumbs-up or an index up said is said again only after the hand was
-/// seen without it this many looks (1 s at four looks a second): with
-/// three, a held thumbs-up whose landmarks jittered 4% of the palm a look
-/// was said twice in 1 of 148 holds of 10 s, offline.
+/// seen without it this many looks (1 s at four looks a second), each a
+/// look under [`LET_GO_CHANCE`] (`docs/eyes.md`, "Gestures", for what a
+/// held hand's jitter does to it).
 pub const HAND_SIGN_RE_ARM_LOOKS: u32 = 4;
 /// A thumbs-up or an index up said is seen without only on a look where
 /// the pose net's chance of it is under this, well under its bar

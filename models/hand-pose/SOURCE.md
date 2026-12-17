@@ -20,7 +20,7 @@ is in the net or in this repository.
 
 | Set | Licence | Used as | Hands |
 |---|---|---|---|
-| HaGRID, its 30k sample at 384p (`cj-mills/hagrid-sample-30k-384p` on Hugging Face, the 18 gestures of HaGRID v1). 600 stills a class were drawn; dropped from them: every still of a person with any still in the offline test or dev rows or in the gestures kit's played stills, and any still also in those rows (`hagrid-train-ids-drop-v3.txt`, 5,980). Each hand is labelled by the box it falls in (`like` thumbs-up, `one` index up, `palm`, `stop` and `four` open palm, the rest other) | HaGRID's own: its licensor's reworking of CC BY-SA 4.0, commercial use allowed (`HAGRID-LICENSE.txt`) | all four classes | 4,687, from 4,820 stills: 197 thumbs-up, 201 index up, 660 open palm, 3,629 other |
+| HaGRID, its 30k sample at 384p (`cj-mills/hagrid-sample-30k-384p` on Hugging Face, tagged `cc-by-sa-4.0` there, the 18 gestures of HaGRID v1). 600 stills a class were drawn; dropped from them: every still of a person with any still in the offline test or dev rows or in the gestures kit's played stills, and any still also in those rows (`hagrid-train-ids-drop-v3.txt`, 5,980). Each hand is labelled by the box it falls in (`like` thumbs-up, `one` index up, `palm`, `stop` and `four` open palm, the rest other) | HaGRID's own: its licensor's reworking of CC BY-SA 4.0, commercial use allowed (`HAGRID-LICENSE.txt`) | all four classes | 4,687, from 4,820 stills: 197 thumbs-up, 201 index up, 660 open palm, 3,629 other |
 | AMI Meeting Corpus close-ups, ES2004a (people at a meeting table, nobody gesturing at a lamp) | CC BY 4.0 | other | 5,647 |
 | HMDB51 clips of people who talk, eat, drink, chew, smile, laugh or smoke | unclear: its clips are cut from movies and YouTube, so the team uses it to evaluate only | not trained on (since 17 Dec; the net of 16 Dec learnt from 2,133 of its hands) | 0 |
 | Half of this lamp's own recordings of people at its desk | ours (people at the lamp's desk, recorded for its development) | other | 6,187 |
@@ -29,7 +29,9 @@ The other half of the desk video and HaGRID's test stills are held out. The net'
 measured on them: thumbs-up 146 of 167 (87.4%) and index up 141 of 157 (89.8%) of HaGRID's test stills with a near
 face, and none of either in 2.3 hours of the desk video's held-out half (AMI's IS1009a 55 minutes, half of HMDB51's
 clips 29, half of the lamp's recordings 53: HMDB51 only measured on). The same net trained with HMDB51's 2,133 hands
-(`clf-v3.npz`, 16 Dec) gave 148 (88.6%) and 141 (89.8%) on the same sets, at the same bar and chin zone.
+(`clf-v3.npz`, 16 Dec) gave 148 (88.6%) and 141 (89.8%) on the same sets, at the same bar and chin zone. The score files
+(`score-net-nohmdb-0.95.txt`, `score-net-16dec-with-hmdb-0.95.txt`) are attached to the pre-release
+`lampos-rows-10818`.
 
 ## Licence of the weights
 
