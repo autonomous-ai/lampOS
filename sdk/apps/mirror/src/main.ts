@@ -11,6 +11,7 @@
 
 import './style.css';
 import { simulatedRoom } from './senses.ts';
+import { browserSenses } from './browser.ts';
 import { Link, type Channel, type LinkState } from './link.ts';
 import { LiveLamp } from './lamp.ts';
 import { Listening, Player } from './listen.ts';
@@ -102,7 +103,11 @@ readAloud.onclick = () => {
   else synth.cancel();
 };
 
+const browser = browserSenses(link, $('#lamp-pane'), (picture) => lamp?.wall(picture), () => {
+  if (readAloud.getAttribute('aria-pressed') === 'true') readAloud.click(); // one voice: the Speaker's
+});
 link.onState = (state) => {
+  browser.show(state.phase === 'open' && link.info?.name === 'simulated lamp-bridge');
   simSpeech.hidden = state.phase !== 'open' || link.info?.name !== 'simulated lamp-bridge';
   if (simSpeech.hidden && lastLine) {
     lastLine = '';
@@ -279,6 +284,7 @@ const showCamera = () => {
   cameraSimulated.hidden = !(stopCamera && simulated);
   cameraSimulated.textContent = window.parent !== window
     ? "Simulated camera. Use your webcam: press Camera in the lamp's page"
+    : link.info?.name === 'simulated lamp-bridge' ? 'Simulated camera (test card). For your webcam, press Camera under the lamp'
     : "Simulated camera (test card). For your webcam, start the lamp with its page (pai-sim --page) and press Camera there";
   cameraNote.textContent = !stopCamera ? 'camera/jpeg · closed: not read'
     : !link.channelOf('camera/jpeg') ? `camera/jpeg · not advertised${when}${last}` : `camera/jpeg · ${rateOf('camera/jpeg')}${size}${when}${last}`;
@@ -633,7 +639,7 @@ function syncServices() {
   callService.value = missing ? '' : chosenService;
   counts.textContent = `${new Set([...link.channels.values()].map((channel) => channel.topic)).size} topics · ${link.services.size} services`;
 }
-link.onServices = syncServices;
+link.onServices = () => { syncServices(); browser.services(); };
 $<HTMLFormElement>('#call').addEventListener('submit', (event) => {
   event.preventDefault();
   const name = callService.value;

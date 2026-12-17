@@ -74,8 +74,9 @@ def say_aloud(relay: Relay, text: str, note: Callable[[str], None]) -> None:
         note("nothing here can speak, so the words are only on Mirror")
 
 
-def speak(bridge: FakeBridge, relay: Relay, out: TextIO) -> None:
-    """Speaks each ``voice/said`` on ``bridge`` from now on, off to the side."""
+def speak(bridge: FakeBridge, relay: Relay, out: TextIO, elsewhere: Callable[[], bool] = lambda: False) -> None:
+    """Speaks each ``voice/said`` on ``bridge`` from now on, off to the side. While ``elsewhere``
+    (Mirror's Speaker is on) the line is the browser's to play."""
 
     def note(line: str) -> None:
         with contextlib.suppress(OSError, ValueError):
@@ -96,7 +97,7 @@ def speak(bridge: FakeBridge, relay: Relay, out: TextIO) -> None:
     def emitted(topic: str, payload: Any, *args: Any, **kwargs: Any) -> Any:
         if topic == "voice/said" and isinstance(payload, dict):
             text = payload.get("text")
-            if isinstance(text, str) and text.strip():
+            if isinstance(text, str) and text.strip() and not elsewhere():
                 with contextlib.suppress(queue.Full):
                     waiting.put_nowait(text)
         return emit(topic, payload, *args, **kwargs)

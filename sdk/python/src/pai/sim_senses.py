@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import threading
 import time
+from typing import Callable
 
 from .testing import FakeBridge
 
@@ -104,9 +105,13 @@ def ears_and_light(bridge: FakeBridge) -> None:
     threading.Thread(target=light, name="simulated light's word", daemon=True).start()
 
 
-def camera(bridge: FakeBridge) -> None:
+def camera(bridge: FakeBridge, taken: Callable[[], bool] = lambda: False) -> None:
+    """The test picture, except while ``taken``: someone's own frames are coming."""
+
     def send() -> None:
         while not bridge._closed.wait(EVERY):
+            if taken():
+                continue
             now = time.time()
             stamp = {"sec": int(now), "nsec": int(now % 1 * 1e9)}
             bridge.emit("camera/jpeg", {"timestamp": stamp, "frame_id": "camera", "data": CARD, "format": "jpeg"})

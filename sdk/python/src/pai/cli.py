@@ -1134,7 +1134,7 @@ def _sim(args: argparse.Namespace) -> int:
         raise _Usage("only people, touch, hear and air take a value")
     if args.what or args.background:
         return _sim_background(args)
-    from . import sim_background, sim_relay, sim_senses, sim_services, sim_shows, testing  # websockets' server: only here
+    from . import sim_background, sim_browser, sim_relay, sim_senses, sim_services, sim_shows, testing  # websockets' server: only here
 
     # It may run for days: nothing kept. A fixed port, so ROBOT stays true from one start to the next.
     port = client.DEFAULT_PORT if args.port is None else args.port
@@ -1169,8 +1169,9 @@ def _sim(args: argparse.Namespace) -> int:
     testing.seed_catalog(bridge)  # last: every other topic of the reference, with its example
     sim_services.SimServices(bridge)  # last: every other service in the reference
     sim_senses.room(bridge)
+    browser = sim_browser.install(bridge, relay)
     if not args.fast:
-        sim_senses.camera(bridge)
+        sim_senses.camera(bridge, browser.has_picture)
         sim_senses.ears_and_light(bridge)
     # seed_catalog already declares ears/sudden. A second channel would send two claps.
     bridge.add_topic("room/stood_up", "pai_msgs/StoodUp", kind="event")  # See you's first leave, too
@@ -1199,7 +1200,7 @@ def _sim(args: argparse.Namespace) -> int:
             if relay is not None:
                 from . import sim_voice
 
-                sim_voice.speak(bridge, relay, sys.stderr)
+                sim_voice.speak(bridge, relay, sys.stderr, browser.has_speaker)
                 if sys.stdin is not None and sys.stdin.isatty() and not os.environ.get("LAMP_SIM_BACKGROUND"):
                     threading.Thread(target=sim_voice.talk, name="simulated robot's ears", daemon=True,
                                      args=(bridge, relay, iter(sys.stdin.readline, ""), sys.stderr,
