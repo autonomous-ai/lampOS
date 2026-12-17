@@ -9,7 +9,8 @@
 //! - [`gate`]: the "no frames" gate, a pure function of what the bus says
 //!   and the opt-in. No frame is even asked for unless it is open.
 //! - [`opt_in`]: the owner's opt-in, off unless a kept yes says otherwise,
-//!   read every 2 s and never written, and off again after a forget.
+//!   taken from `consent/state` and asked at every step, never written, and
+//!   off again after a forget.
 //! - [`opt_in_topic`]: the opt-in said on `seen/opt_in`, once a second and
 //!   at once when it changes; the eyes count visits only while it says yes.
 //! - [`frames`]: the camera's end as this part takes it, by these rules:

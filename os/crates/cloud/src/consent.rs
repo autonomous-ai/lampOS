@@ -17,7 +17,8 @@
 //! the helper.
 //!
 //! Room sounds is said, and taken, only where it does something: a lamp
-//! whose privacy route is `no-slide` (pai-ears reads its yes only there).
+//! whose privacy route is `no-slide` (pai-ears follows its yes, on
+//! `consent/state`, only there).
 //! `pai-cloud` knows that from its own `PAI_PRIVACY_CONTROLS`, set beside
 //! Controls', Voice's and Ears' on such a lamp; anything but `no-slide`
 //! exactly (the product's slide lamps leave it unset) is a slide lamp.

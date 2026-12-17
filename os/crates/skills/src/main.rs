@@ -868,10 +868,16 @@ fn publish(out: &mut Publisher, mut event: SkillEvent) {
     }
 }
 
-/// The face-expressions yes's file (`pai_msgs::consent`), read for where a
-/// face looks before a skill sees it (#7442), by `consent::allowed`'s rule
-/// with `PAI_NOTICING_BY_DEFAULT`'s default (#7767).
-const FACE_EXPRESSIONS_YES: &str = "/var/lib/pai/consent/face-expressions.json";
+/// The lamp's yeses on `consent/state`, from the voice's service alone
+/// (`pai_msgs::ConsentFollow`, a thread of its own), followed from this
+/// program's start: the face-expressions yes decides where a face looks
+/// before a skill sees it (#7442), and the desk-noticing yes whether the
+/// four seen reactions hear `humans/doing_more`. The consent folder is never
+/// read here; none heard, run out or a no is no.
+static CONSENT: std::sync::OnceLock<pai_msgs::ConsentFollow> = std::sync::OnceLock::new();
+
+/// pai-skills' subscriber's name on `consent/state`.
+const CONSENT_SUBSCRIBER: &str = "skills_consent";
 
 /// The light shown now, if the ring's owner has said within 3 s (as the
 /// actions part counts it).
@@ -1443,6 +1449,15 @@ fn serve(
             Err(error) => eprintln!("pai-skills: the told answers waiting not read: {error}"),
         }
     }
+    CONSENT.get_or_init(|| {
+        pai_msgs::ConsentFollow::start(&bus, CONSENT_SUBSCRIBER).unwrap_or_else(|error| {
+            eprintln!(
+                "pai-skills: {} can't be heard ({error}): no skill sees where a face looks",
+                pai_msgs::ConsentState::TOPIC
+            );
+            pai_msgs::ConsentFollow::default()
+        })
+    });
     let runner = Runner {
         sockets: sockets.clone(),
         finished,
@@ -1614,6 +1629,24 @@ fn serve(
         );
         answer_asks(&mut asking, &mut engine, &mut runs, &mut out, &runner);
         ask_again(&mut asking, &engine, &runner, &mut out);
+        // The owner's desk-noticing yes covers the four seen reactions
+        // (the owner's call, 23 Nov on #7668): taken from `consent/state` as
+        // pai-seen takes it, at every turn of this loop (one atomic read),
+        // so a no ends their hearing within a second; none heard, run out
+        // or a no is off.
+        let desk = CONSENT
+            .get()
+            .is_some_and(|follow| follow.allowed(pai_msgs::consent::SEEN_ACTIVITY));
+        if let Some(ends) = engine.set_desk_noticing(desk) {
+            eprintln!(
+                "pai-skills: the desk-noticing yes is {}: the four seen reactions {} humans/doing_more",
+                if desk { "on" } else { "off" },
+                if desk { "hear" } else { "no longer hear" }
+            );
+            for run in ends {
+                handle(run, &mut runs, &mut out, &runner);
+            }
+        }
         if looked.is_none_or(|at| clock::now().saturating_duration_since(at) >= RELOAD_EVERY) {
             looked = Some(clock::now());
             // The app's off and on (#2815), written by the manage helper.
@@ -1623,19 +1656,6 @@ fn serve(
             // The owner's seen_more yeses (#6543), written by the same helper.
             if let Some(ends) = engine.reread_seen_more() {
                 eprintln!("pai-skills: the seen_more yeses read again: the app changed them");
-                for run in ends {
-                    handle(run, &mut runs, &mut out, &runner);
-                }
-            }
-            // The owner's desk-noticing yes covers the four seen reactions
-            // (the owner's call, 23 Nov on #7668): read as pai-seen reads it.
-            let desk = pai_skills::desk_noticing_yes(Path::new(pai_skills::DESK_NOTICING_YES));
-            if let Some(ends) = engine.set_desk_noticing(desk) {
-                eprintln!(
-                    "pai-skills: the desk-noticing yes is {}: the four seen reactions {} humans/doing_more",
-                    if desk { "on" } else { "off" },
-                    if desk { "hear" } else { "no longer hear" }
-                );
                 for run in ends {
                     handle(run, &mut runs, &mut out, &runner);
                 }
@@ -2081,12 +2101,11 @@ fn observe(
     }
     // Where a face looks only with the face-expressions yes (#7442): a skill
     // can send what it reads off the lamp.
-    let payload = pai_msgs::Faces::for_skills(
-        &message.header.topic,
-        &message.payload,
-        Path::new(FACE_EXPRESSIONS_YES),
-        pai_msgs::consent::noticing_by_default(),
-    );
+    let payload = pai_msgs::Faces::for_skills(&message.header.topic, &message.payload, || {
+        CONSENT
+            .get()
+            .is_some_and(|follow| follow.allowed(pai_msgs::consent::FACE_EXPRESSIONS))
+    });
     let made = engine.observe(
         &message.header.topic,
         now_us,

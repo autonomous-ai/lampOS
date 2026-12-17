@@ -346,12 +346,15 @@ impl Step {
 
 /// The room sounds step (#1722 item 1): asked only on a lamp with no
 /// privacy slide (`PAI_PRIVACY_CONTROLS=no-slide`), where music and
-/// laughter are off until a yes. A yes (`done`) is kept as [`ROOM_SOUNDS_PATH`]
-/// for pai-ears; no (`skipped`) or silence (`failed`) keeps only the step's
-/// outcome, so it is asked once and stays off.
+/// laughter are off until a yes. A yes (`done`) is kept as [`ROOM_SOUNDS_PATH`],
+/// which the voice says to pai-ears on `consent/state`
+/// ([`crate::consent_out`]); no (`skipped`) or silence (`failed`) keeps only
+/// the step's outcome, so it is asked once and stays off.
 pub const ROOM_SOUNDS: &str = "room_sounds";
-/// Outside the voice's 0700 folder, so that pai-ears (`pai`) can read
-/// it: `deploy/product/pai.conf` makes the folder 0750 root:lampos.
+/// In the consent folder, the voice's and root's helper's own store
+/// (`deploy/product/pai.conf` makes it 0750 root:pai, for pai-cloud's
+/// answer to the app's `consent.get`): every reader of a yes takes it on
+/// `consent/state` instead.
 pub const ROOM_SOUNDS_PATH: &str = "/var/lib/pai/consent/room-sounds.json";
 /// The group, by name in `/etc/group`, that may read [`ROOM_SOUNDS_PATH`].
 pub const ROOM_SOUNDS_GROUP: &str = "pai";
@@ -359,7 +362,8 @@ pub const ROOM_SOUNDS_GROUP: &str = "pai";
 pub const NO_SLIDE: &str = "no-slide";
 /// Retained for saved progress, consent storage and redo. New walks skip this step.
 pub const FACE_EXPRESSIONS: &str = "face_expressions";
-/// The file pai-eyes reads (`pai_eyes::seems::FACE_EXPRESSIONS_FILE`).
+/// The face expressions yes's file, beside [`ROOM_SOUNDS_PATH`]: said to
+/// pai-eyes and pai-skills on `consent/state`.
 pub const FACE_EXPRESSIONS_PATH: &str = "/var/lib/pai/consent/face-expressions.json";
 /// [`FACE_EXPRESSIONS_PATH`] for a voice whose room sounds yes is at
 /// `room_sounds`: its sibling, so a test's folder keeps both.

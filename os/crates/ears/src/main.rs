@@ -24,8 +24,8 @@ PAI_BUS_AUDIO=on exports raw mic1/audio (16 kHz mono S16LE), only with
 PAI_PRIVACY_CONTROLS=on or no-slide. Missing privacy enablement refuses startup.
 Speech, music and laughter are scored on ears/classes with the
 pinned YAMNet at PAI_EARS_CLASSES_MODEL (yamnet.onnx, yamnet.data beside it),
-only with PAI_PRIVACY_CONTROLS=on (a lamp with a slide); without it, and with
-no-slide, no classifier runs.
+with PAI_PRIVACY_CONTROLS=on (a lamp with a slide), or with no-slide while the
+person's room sounds yes holds on consent/state; else no classifier runs.
 Ears remains the only microphone reader; an explicit bus recorder may retain PCM.
 
 pai-ears check FILE... runs the same listening over files of sound (16 kHz, one channel,

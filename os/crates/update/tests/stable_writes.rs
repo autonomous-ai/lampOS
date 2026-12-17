@@ -423,6 +423,83 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
             1,
         );
     }
+    // The consent topic deliberately moves pai-seen's and pai-eyes' yes onto
+    // `consent/state`: pai-seen's unit drops `--opt-in-folder` and both units'
+    // comments say where the yes comes from. Keep the original fixtures and allow
+    // only these exact changes.
+    if name == "product/pai-seen.service" {
+        expected = expected
+            .replacen(
+                "# The owner's yes, /var/lib/pai/consent/seen-activity.json, only read here, as a member of lampos\n\
+                 # (the folder is root:lampos 0750, the file 0640 root:lampos, written by the voice and the app's root\n\
+                 # path; any forget removes it). pai-seen never writes the consent folder: under ProtectSystem=strict\n\
+                 # it can't. Its \"said once\" record goes in its own state folder below.\n",
+                "# The owner's yes comes on consent/state, from the voice's service alone (pai_msgs::ConsentState, seen.md):\n\
+                 # pai-seen neither reads nor writes /var/lib/pai/consent, the voice's and root's helper's own store\n\
+                 # (under ProtectSystem=strict it can't write it). Its \"said once\" record goes in its own state folder below.\n",
+                1,
+            )
+            .replacen(
+                " --opt-in-folder /var/lib/pai/consent --state-folder",
+                " --state-folder",
+                1,
+            );
+    }
+    if name == "product/pai-eyes.service" {
+        expected = expected.replacen(
+            "# lamp's kept yes, for everyone it sees, in /var/lib/pai/consent/face-expressions.json (privacy-switch.md). The mesh\n",
+            "# lamp's yes, for everyone it sees, on consent/state, taken from the voice's service alone (privacy-switch.md). The mesh\n",
+            1,
+        );
+    }
+    // Root's helper no longer restarts pai-ears after the app's room sounds
+    // yes: its unit's two comments say so, exactly.
+    if name == "product/pai-setup-change@.service" {
+        expected = once(
+            name,
+            &expected,
+            &[
+                (
+                    "# holding the same lock. The owner's two yeses from the app (#5500): written or removed, and after a\n\
+                     # new room sounds yes pai-ears restarted once no update is at work. The app's restart and shutdown too (#2193, #3697):\n",
+                    "# holding the same lock. The owner's two yeses from the app (#5500): written or removed; nothing restarts, the parts\n\
+                     # follow them on consent/state, said by pai-voice (#11414). The app's restart and shutdown too (#2193, #3697):\n",
+                ),
+                (
+                    "# and after a new room sounds yes pai-ears' try-restart under the same lock; the privacy light's look\n",
+                    "# which pai-voice says on consent/state (#11414); the privacy light's look\n",
+                ),
+            ],
+        );
+    }
+    // And each reader of a yes is kept out of the consent folder, which it
+    // no longer reads: one line after a hide the unit had.
+    let hidden = "# The consent folder is the voice's and root's helper's own: this part takes its yes on consent/state (#11414).\n\
+                  InaccessiblePaths=-/var/lib/pai/consent\n";
+    let after = [
+        ("pai-eyes.service", "InaccessiblePaths=-/run/pai-apps\n"),
+        (
+            "pai-ears.service",
+            "InaccessiblePaths=-/run/pai-eyes-image\n",
+        ),
+        (
+            "pai-seen.service",
+            "InaccessiblePaths=-/run/pai-eyes -%S/pai-eyes -/run/pai-eyes-kept -/run/pai-photos -/var/lib/pai-control\n",
+        ),
+        (
+            "pai-skills.service",
+            "InaccessiblePaths=-/run/pai-eyes-image\n",
+        ),
+    ];
+    // The product's units only: a lamp's own folder (lamp-4ace, lamp-52e6)
+    // keeps its units as they were.
+    if let Some((_, line)) = after
+        .iter()
+        .find(|(unit, _)| name.strip_prefix("product/") == Some(*unit))
+    {
+        assert_eq!(expected.matches(line).count(), 1, "{name}: {line}");
+        expected = expected.replacen(line, &format!("{line}{hidden}"), 1);
+    }
     let expected = expected.into_bytes();
     (actual != expected).then(|| {
         let offset = actual

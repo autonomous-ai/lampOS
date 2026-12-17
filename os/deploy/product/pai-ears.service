@@ -37,6 +37,8 @@ Environment=PAI_NOTICING_BY_DEFAULT=on
 ExecStartPre=-/usr/bin/amixer -c device_cmedia sset Mic capture 4
 # camera/image's folder: only the units that read the camera see it (#10152).
 InaccessiblePaths=-/run/pai-eyes-image
+# The consent folder is the voice's and root's helper's own: this part takes its yes on consent/state (#11414).
+InaccessiblePaths=-/var/lib/pai/consent
 ExecStart=/opt/pai/ears/current/pai-ears --device plug:device_micro1 --rise-db 30 --bus-root /run/pai-bus
 Restart=on-failure
 RestartSec=5s

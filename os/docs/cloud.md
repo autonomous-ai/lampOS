@@ -3343,7 +3343,7 @@ since the first builder's yes on 9 Nov, its lamp check still owed. Both yeses st
   drop-in beside Controls', Voice's and Ears'. Unset (every product lamp,
   which has the slide) is a slide lamp: no `room_sounds` in either reply,
   and a set of it refused. Seen activity (#6543, `seen_activity`) the same
-  way: pai-seen reads its yes every 2 s, so
+  way: pai-seen follows its yes on `consent/state`, so
   nothing restarts ([onboarding.md](onboarding.md), "Seen activity").
 - **Reading** (`consent.get`): the files in `/var/lib/pai/consent`, which
   `pai` may read (0750 `root:pai`, files 0640), with the readers' rule:
@@ -3419,11 +3419,11 @@ since the first builder's yes on 9 Nov, its lamp check still owed. Both yeses st
   reset never matches after it; the state file stays. The
   reset also unlinks the app, and the connection's clean start means
   nothing queued for the lamp while it was away is delivered later.
-- **Effect.** pai-eyes reads its yes every 2 s, so face reads start or
-  stop within that, with no restart. pai-ears reads the room sounds yes
-  only at its start: after a new yes the helper restarts it
-  (`try-restart pai-ears.service`) once no update holds lamp-update's
-  lock; an off is followed within 2 s without one.
+- **Effect.** The voice says each change on `consent/state` at once
+  (its watch on the folder sees the helper's write), and every reader
+  follows it there with no restart: a no within a second, a yes within
+  two (pai-ears' first room sounds yes loads its model then;
+  privacy-switch.md, "The yeses come on `consent/state`").
 - **On by default** (#7767, slice 6, `switches.md`). With
   `PAI_NOTICING_BY_DEFAULT=on` in `pai-cloud`'s own unit
   (`consent::Place::by_default`) and the old nos kept
@@ -3531,8 +3531,9 @@ file, no yes.
 - **The reset** removes the mark with the yes (`reset-plan-product.json`),
   so a reset lamp takes the app's next yes whatever came before.
 - **Off is the voice's stop.** `allow: false` removes the file, as
-  `stop_looking_at_my_desk` does, whoever gave the yes. pai-seen reads it
-  every 2 s: its gate closes, nothing more is sent, and the sitting it held
+  `stop_looking_at_my_desk` does, whoever gave the yes. The voice says the
+  no on `consent/state` at once and pai-seen follows it within a second: its
+  gate closes, nothing more is sent, and the sitting it held
   (posture's window, the held sitting) is forgotten, as for a stop by voice.
   With `PAI_NOTICING_BY_DEFAULT=on` (#7767, switches.md), where a missing
   file is on, the off keeps a no instead,

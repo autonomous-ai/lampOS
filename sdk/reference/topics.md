@@ -32,7 +32,7 @@ with pai.connect("lamp-xxxx.local"):                    # your lamp's name or ad
 - **[Brain](#brain)**: [`actions/coverage`](#topic-actions-coverage), [`actions/done`](#topic-actions-done), [`addon/ask`](#topic-addon-ask), [`addon/decision`](#topic-addon-decision), [`addon/proposal`](#topic-addon-proposal), [`apps/call`](#topic-apps-call), [`apps/called`](#topic-apps-called), [`apps/context`](#topic-apps-context), [`apps/help`](#topic-apps-help), [`apps/installed`](#topic-apps-installed), [`apps/remember`](#topic-apps-remember), [`apps/remembered`](#topic-apps-remembered), [`apps/said`](#topic-apps-said), [`apps/took`](#topic-apps-took), [`apps/tools`](#topic-apps-tools), [`apps/trigger`](#topic-apps-trigger), [`apps/triggers`](#topic-apps-triggers), [`attachments/arrived`](#topic-attachments-arrived), [`chat/in`](#topic-chat-in), [`chat/out`](#topic-chat-out), [`devices/answer`](#topic-devices-answer), [`devices/ask`](#topic-devices-ask), [`devices/event`](#topic-devices-event), [`goals/set`](#topic-goals-set), [`goals/state`](#topic-goals-state), [`memory/forget_calls`](#topic-memory-forget_calls), [`memory/forgot`](#topic-memory-forgot), [`memory/rules`](#topic-memory-rules), [`messages/out`](#topic-messages-out), [`onboarding/pending`](#topic-onboarding-pending), [`policy/decisions`](#topic-policy-decisions), [`reports/request`](#topic-reports-request), [`reports/state`](#topic-reports-state), [`schedule/due`](#topic-schedule-due), [`skills/ask`](#topic-skills-ask), [`skills/events`](#topic-skills-events), [`skills/holds`](#topic-skills-holds), [`skills/tasks`](#topic-skills-tasks), [`skills/tools`](#topic-skills-tools), [`tasks/engines`](#topic-tasks-engines), [`tasks/status`](#topic-tasks-status), [`tasks/step`](#topic-tasks-step), [`think/slow/events`](#topic-think-slow-events), [`world/state`](#topic-world-state)
 - **[Privacy](#privacy)**: [`privacy/observation`](#topic-privacy-observation), [`privacy/state`](#topic-privacy-state), [`privacy/switch`](#topic-privacy-switch)
 - **[System](#system)**: [`account/state`](#topic-account-state), [`board/heat`](#topic-board-heat), [`board/state`](#topic-board-state), [`diagnostics`](#topic-diagnostics), [`logs`](#topic-logs), [`robot/did`](#topic-robot-did), [`robot/health`](#topic-robot-health), [`robot/online`](#topic-robot-online), [`robot/pause`](#topic-robot-pause), [`robot/selftest`](#topic-robot-selftest), [`robot/shutdown_request`](#topic-robot-shutdown_request), [`update/check`](#topic-update-check), [`update/engine_install`](#topic-update-engine_install), [`update/status`](#topic-update-status)
-- **[Other](#other)**: [`brain/events`](#topic-brain-events), [`peek/monitor`](#topic-peek-monitor), [`seen/opt_in`](#topic-seen-opt_in)
+- **[Other](#other)**: [`brain/events`](#topic-brain-events), [`consent/state`](#topic-consent-state), [`peek/monitor`](#topic-peek-monitor), [`seen/opt_in`](#topic-seen-opt_in)
 
 ## Body
 
@@ -5590,6 +5590,7 @@ Topics no group above takes.
 | Topic | Type | Kind | Rate | Seen | What it is |
 |---|---|---|---|---|---|
 | [`brain/events`](#topic-brain-events) | `pai_msgs/BrainEvent` | event | as it happens | not seen on the lamp read | A task handed to a brain changed (#10724 step 2, tasks.md): `store_id`, `task`, `engine`, the store's `revision` at its change, its `hand_over` (`HandOver`: `prepared`, `queued`, `attempting`, `acc`… |
+| [`consent/state`](#topic-consent-state) | `pai_msgs/ConsentState` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | The lamp's yeses, as their one always-running writer reads the consent folder: `face_expressions`, `room_sounds` and `seen_activity`, each a `Consent` with `allowed` (exactly `pai_msgs::consent::al`… |
 | [`peek/monitor`](#topic-peek-monitor) | `pai_msgs/PeekMonitor` | latest | at least every 5 s; each good for 15 s | not seen on the lamp read | Whether pai-peek runs in monitor mode (`on`), said by pai-peek every 5 s while it runs (on once its words socket listens; off at start in any other mode and when it stops), read by the voice and pa… |
 | [`seen/opt_in`](#topic-seen-opt_in) | `pai_msgs/SeenOptIn` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | Whether the owner's opt-in to seen activity stands as `pai-seen` holds it (#6543, seen.md): `on`, yes or no, with no name, time or word; no fresh value is no. |
 
@@ -5628,6 +5629,48 @@ Example values (made up from the type, not from a lamp):
     "observation": 1,
     "state": "working",
     "answer_bytes": 1
+  }
+}
+```
+
+<a id="topic-consent-state"></a>
+
+### `consent/state`
+
+**Type** `pai_msgs/ConsentState` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** not seen on the lamp read
+
+The lamp's yeses, as their one always-running writer reads the consent folder: `face_expressions`, `room_sounds` and `seen_activity`, each a `Consent` with `allowed` (exactly `pai_msgs::consent::allowed`'s answer, the voice's `PAI_NOTICING_BY_DEFAULT` with it), and, left out when false or unknown, `no` (a kept `"no"`), `by` (who kept it: `app`, `voice`, or `default` for a missing file read as on; at most 32 bytes), `at_unix_s` and `gone` (no file at all). `Consent::kept` gives a reader the `Kept` its file gave, the default's yes only for no file. Said at once on a change (three times, 10 ms apart) and every second. A reader takes it only from `pai-voice.service` run as root, never from the kept file, and fails closed: no message, one past its lifespan (from its monotonic stamp, never past 3 s), or one that does not read as a checked `ConsentState` is no to every yes
+
+- **Published by:** Voice, with `PAI_BUS=on` (`consent_out.rs`), its own writes and root's helper's seen by a watch on the folder; the voice (`pai-voice serve`, `consent_out.rs`), at each change to the consent folder and once a second (onboarding.md, "The yeses on the bus")
+- **Listened to by:** pai-eyes (the seems read), pai-ears (room sounds' classes, no-slide lamps), pai-seen (the opt-in) and pai-skills (where a face looks, the desk cover), from the voice's service alone
+
+Fields of `ConsentState` (`crates/msgs/src/consent_state.rs`):
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `face_expressions` | object, see [`Consent`](#type-consent) | — | The face expressions yes (`consent::FACE_EXPRESSIONS`): the eyes' seems read, and where a face looks for pai-skills. |
+| `room_sounds` | object, see [`Consent`](#type-consent) | — | The room sounds yes (`consent::ROOM_SOUNDS`): pai-ears' sound classes on a lamp with no slide. |
+| `seen_activity` | object, see [`Consent`](#type-consent) | — | The owner's yes to seen activity (`consent::SEEN_ACTIVITY`): pai-seen and the eyes' activity read. |
+
+Example values (made up from the type, not from a lamp):
+
+```json
+{
+  "face_expressions": {
+    "allowed": true,
+    "by": "app",
+    "at_unix_s": 1765880000
+  },
+  "room_sounds": {
+    "allowed": false,
+    "no": true,
+    "by": "voice",
+    "at_unix_s": 1765880000
+  },
+  "seen_activity": {
+    "allowed": true,
+    "by": "default",
+    "gone": true
   }
 }
 ```
@@ -5854,6 +5897,20 @@ Microseconds on this machine's CLOCK_MONOTONIC, never a publisher's private proc
 | `clock_id` | string | — | — |
 | `at_us` | integer | µs | — |
 | `sequence` | integer | — | — |
+
+<a id="type-consent"></a>
+
+### `Consent`
+
+One consent as `consent::allowed` reads its file, and what a reader needs beside it: who kept it, when, and whether there is a file at all.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `allowed` | boolean | — | Allowed now: a kept `"yes"`; a missing file with `PAI_NOTICING_BY_DEFAULT` on once the old nos are kept (#7767). |
+| `no` | boolean (may be absent) | — | A person's kept no (`KEY` exactly `"no"`), as against no file or one that can't be read. |
+| `by` | string (may be absent) | — | Who kept the yes or the no (`app`, `voice`), or `default` for a missing file read as on; at most `Consent::MOST_BY_BYTES`. |
+| `at_unix_s` | integer (may be absent) | s since 1970 | When it was kept, in Unix seconds, if its file says. |
+| `gone` | boolean (may be absent) | — | No file at all, as against a file that holds no yes. |
 
 <a id="type-controlfault"></a>
 

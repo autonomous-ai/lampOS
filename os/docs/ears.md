@@ -36,7 +36,7 @@ The voice keeps mic2 to itself; the two parts never share a device.
 | `ears/level` | `RoomSound` | latest, every 100 ms | The last 100 ms in dBFS; the room's quiet (the tenth percentile of the last 30 s heard while the lamp was not speaking; none for the first two seconds); whether the lamp's own voice is in it |
 | `ears/sudden` | `SuddenSound` | event | Its loudest 20 ms, the quiet it rose out of, how long it stayed 10 dB over the quiet in the 300 ms it was watched, whether that was under 200 ms ("short": a knock, a clap) or not (a voice, a chair, music), and how long ago it began |
 | `diagnostics` | `Diagnostic` | every second | `ears`: ok, or an error with why the microphone does not open; the quiet now, how many sudden sounds, overruns. With `PAI_PRIVACY_CONTROLS=on` (the product's), always ok, "microphone observed open" or "closed", with `privacy_controls`, `capture_open_observed`, `capture_observed_us`, `capture_clock_id` and `capture_failures` (`privacy_runtime.rs`) |
-| `ears/classes` | `SoundClasses` | latest, every 500 ms | Only with `PAI_PRIVACY_CONTROLS=on`, or `no-slide` with the person's stored yes ([privacy-switch.md](privacy-switch.md)): speech, music, laughter, door and footsteps scores (#2562) of the last patch, or why there are none (below, and [sound-events.md](sound-events.md)) ; `own_voice` `present` for a window the lamp spoke into, else `unknown` ([sound-events.md](sound-events.md)) |
+| `ears/classes` | `SoundClasses` | latest, every 500 ms | Only with `PAI_PRIVACY_CONTROLS=on`, or `no-slide` while the person's yes holds on `consent/state` ([privacy-switch.md](privacy-switch.md)): speech, music, laughter, door and footsteps scores (#2562) of the last patch, or why there are none (below, and [sound-events.md](sound-events.md)) ; `own_voice` `present` for a window the lamp spoke into, else `unknown` ([sound-events.md](sound-events.md)) |
 
 **When a sound is sudden.** A 20 ms block at least 30 dB over the quiet
 (`--rise-db`, 10 to 60) and at least -40 dBFS, after 200 ms that averaged under 10 dB over the quiet.
@@ -73,7 +73,7 @@ recordings (16 kHz, one channel, 16 bits) and prints each sudden sound.
 publishes the host's microphone) instead of an ALSA device. It is a `Capture` for the same privacy owner, so the lease,
 `ears/level`, `ears/sudden` and `ears/classes` are the lamp's own code; it works only on the privacy route
 (`PAI_PRIVACY_CONTROLS=on` or `no-slide`) and refuses otherwise. It waits for nothing, holds at most one second of sound
-and drops the oldest, and writes nothing. This device works on macOS too (the room microphone's own path needs the lamp's Linux). With it, `PAI_EARS_ROOM_SOUNDS_FILE` (an absolute path) names where the yes to room sounds is kept, instead of `/var/lib/pai/consent/room-sounds.json`; it is read only with this device. It is refused with `PAI_BUS_AUDIO=on` (that would publish raw sound back onto `mic1/audio`, the topic it reads: a loop), as pai-voice refuses its `bus:mic1`. In no product unit. See `simulator-lamp.md` (`PAI_SOUNDS=on`).
+and drops the oldest, and writes nothing. This device works on macOS too (the room microphone's own path needs the lamp's Linux). With it, `PAI_EARS_ROOM_SOUNDS_FILE` (an absolute path) names the developer's own yes to room sounds, read in place of `consent/state` (no voice on a developer's computer is a service the kernel can name); it is read only with this device, and a lamp's microphone always takes the topic. It is refused with `PAI_BUS_AUDIO=on` (that would publish raw sound back onto `mic1/audio`, the topic it reads: a loop), as pai-voice refuses its `bus:mic1`. In no product unit. See `simulator-lamp.md` (`PAI_SOUNDS=on`).
 
 ## Optional microphone privacy boundary (#755)
 
@@ -278,9 +278,12 @@ pai-ears scores speech, music, laughter, a door
 and footsteps (#2562) with a pinned YAMNet and publishes them on
 `ears/classes`. It runs only with
 `PAI_PRIVACY_CONTROLS=on`, a lamp with a slide, or with `no-slide`
-([privacy-switch.md](privacy-switch.md#a-lamp-with-no-slide-no-slide)) and
-the person's stored yes (`/var/lib/pai/consent/room-sounds.json`,
-`classes::start`); otherwise one journal line says no classifier runs. `PAI_EARS_CLASSES_MODEL` is the absolute path to
+([privacy-switch.md](privacy-switch.md#a-lamp-with-no-slide-no-slide)) while
+the person's yes to room sounds holds on `consent/state` (`classes::Start::OnYes`:
+from `pai-voice.service` run as root alone, subscriber `ears_consent`,
+asked every 100 ms; none heard, run out or a no holds no sound and loads
+no model, and a later yes starts it with no restart); otherwise one journal
+line says no classifier runs. The consent folder is never read. `PAI_EARS_CLASSES_MODEL` is the absolute path to
 `yamnet.onnx`, with `yamnet.data` beside it; both must match their pinned
 SHA256 or the topic says `invalid_model`. The product's `pai-ears.service`
 sets it (`/opt/pai/ears/models/yamnet.onnx`), and `models.json` places

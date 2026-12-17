@@ -83,6 +83,8 @@ export declare const topics: {
   readonly chat_in: Topic<"chat/in", ChatIn>;
   /** A piece of the lamp's answer: the `run_id` it answers (none only for task news), the `session_id`, the `ChatPart` (`delta`, `final`, `error`, `task_news`) and its text */
   readonly chat_out: Topic<"chat/out", ChatOut>;
+  /** The lamp's yeses, as their one always-running writer reads the consent folder: `face_expressions`, `room_sounds` and `seen_activity`, each a `Consent` with `allowed` (exactly `pai_msgs::consent::al`… */
+  readonly consent_state: Topic<"consent/state", ConsentState>;
   /** Original release time, duration, source and gesture, with an explicit Stop, SoftwareMute or Pet intent and shadow/enabled status */
   readonly controls_gesture: Topic<"controls/gesture", ControlGesture>;
   /** A pet on the head (#3997) */
@@ -539,6 +541,12 @@ export type Claim = { source: string; priority: Priority; clock_id: string; unti
 
 /** Microseconds on this machine's CLOCK_MONOTONIC, never a publisher's private process clock or Unix time. */
 export type ClockStamp = { clock_id: string; at_us: number; sequence: number };
+
+/** One consent as `consent::allowed` reads its file, and what a reader needs beside it: who kept it, when, and whether there is a file at all. */
+export type Consent = { allowed: boolean; no?: boolean; by?: string | null; at_unix_s?: number | null; gone?: boolean };
+
+/** Every consent the lamp keeps, as its one writer reads the consent folder now (`consent/state`). */
+export type ConsentState = { face_expressions: Consent; room_sounds: Consent; seen_activity: Consent };
 
 export type ControlFault = "missing" | "stale" | "future" | "out_of_order" | "wrong_clock" | "reader_changed" | "overflow" | "invalid" | "clock_reset";
 

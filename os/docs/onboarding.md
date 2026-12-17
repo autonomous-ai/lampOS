@@ -629,9 +629,10 @@ holds the answer and its time, never words or sound.
 The record, for pai-ears (`onboarding/storage.rs`, `room_sounds`):
 
 - Path: `/var/lib/pai/consent/room-sounds.json` (`ROOM_SOUNDS_PATH`),
-  outside the voice's 0700 folder, which pai-ears (`pai`) cannot
-  enter. `deploy/product/pai.conf` makes `/var/lib/pai/consent`
-  0750 root:pai.
+  outside the voice's 0700 folder. `deploy/product/pai.conf` makes
+  `/var/lib/pai/consent` 0750 root:pai, for pai-cloud's answer to the
+  app; pai-ears never reads it, and takes the yes on `consent/state`
+  (below, "The yeses on the bus").
 - Written whole by the onboarding storage worker (temporary file, mode set
   after it is made since the voice's `UMask=0077`, group set, synced,
   renamed, folder synced): 0640 root:pai, the group's id read from
@@ -746,11 +747,9 @@ no slide (`pai-cloud`'s own `PAI_PRIVACY_CONTROLS=no-slide`). The walk asks only
   as the voice's, over the app's.
 - **Always removed** by a forget of everything, and by the factory reset's
   plan, whoever gave it.
-- **Followed live**: pai-eyes reads its yes every 2 s, so nothing
-  restarts. pai-ears starts its classifier only at its start, so a new
-  room sounds yes restarts pai-ears (`try-restart`, once no update holds
-  lamp-update's lock, as pai-control's restart); an off is followed
-  within 2 s, as a forget is.
+- **Followed live**: on `consent/state` (below, "The yeses on the bus"),
+  so nothing restarts: a no reaches each reader within a second, a yes
+  within two, as a forget does.
 - **The ask still runs**: an app yes doesn't end the walk's step. With the
   ask on, the walk still asks once; a yes keeps the voice's record, a no
   takes the app's back.
@@ -791,7 +790,7 @@ picture is taken or sent and nothing from the cloud is in them.
 | Forget | a forget of everything | any forget (`forget` and `forget_everything`, `remember.rs`), whoever asked, before the memory is asked; a journal line names the file only when one was there |
 | App | `consent.set`, only on a no-slide lamp | the same; and the owner's desk noticing switch, `desk_noticing.set` (`{"allow": bool, "request_id": N}`), on every lamp with `PAI_CLOUD=on`: the same file through the same helper, `"by":"app"`, a yes kept only with `request_id` above the mark the voice's stop and a forget raise, off removing it as the voice's stop does, read back as `{"desk_noticing": {"on", "by", "posture"}}` (cloud.md, "Desk noticing from the app") |
 | Reset | the reset plan wipes it | the same |
-| Read by | pai-ears, at its start | pai-seen, every 2 s; it never writes the folder |
+| Read by | the voice alone, said to pai-ears on `consent/state` (below) | the voice alone, said to pai-seen, the eyes and pai-skills on `consent/state`; none of them reads or writes the folder |
 
 ## Face expressions (#2872)
 
@@ -802,6 +801,74 @@ lamp-wide choice in `/var/lib/pai/consent/face-expressions.json`.
 Existing consent records, revocation and reset handling remain in effect.
 See [privacy-switch.md](privacy-switch.md) for the consent defaults
 when there is no record.
+
+## The yeses on the bus (`consent/state`)
+
+The consent folder (`/var/lib/pai/consent`: the three yes files, the
+revisions' `app-revs.json`, the desk-noticing mark and the old nos' done
+mark) is the store of its two writers: pai-voice (a spoken yes or no,
+setup's walk, a forget, the start's migration) and root's one-shot helper
+(`pai-setup change`, the app's `consent.set` and `desk_noticing.set`).
+Every part that acts on a yes takes it from the bus instead, by the owner's
+rule that data between programs goes over topics:
+
+- **Said by the voice** (`crates/voice/src/consent_out.rs`), the one
+  writer that always runs, from `pai-voice serve` with `PAI_BUS=on`:
+  `consent/state` (`pai_msgs::ConsentState`, [msgs.md](msgs.md)), each
+  yes as `pai_msgs::consent::allowed` reads its file with the voice's own
+  `PAI_NOTICING_BY_DEFAULT`, with a kept no, who kept it, when, and
+  whether there is a file at all. At once on a change, again twice 10 ms
+  later (so one lost on a full queue is not waited out), and every second;
+  each message is declared good for 3 s and stamped on the boot's
+  monotonic clock.
+- **The helper's changes are seen by a watch**, not an ask: the helper
+  holds the folder as the voice does (`pai_msgs::consent::hold`) and
+  writes beside it, and the voice keeps an inotify watch on the folder
+  (create, write, rename, remove, mode), which wakes it at once; the
+  folder is read again before each second's message too, so a missed
+  event costs at most a second. Off Linux, or while the folder is not
+  there, it is read every 100 ms. A read is three files of at most 4 KiB.
+- **Three yeses, four uses.** The topic carries the three files' yeses:
+  `face_expressions`, `room_sounds` and `seen_activity`. The app's desk
+  noticing (`desk_noticing.set`) is `seen_activity`'s file, so pai-skills'
+  desk cover follows `seen_activity`; where a face looks, for pai-skills'
+  faces, follows `face_expressions`.
+- **Taken by the readers** (the eyes' seems read, pai-ears' classes,
+  pai-seen's opt-in and pai-skills' faces and desk noticing) from
+  `pai-voice.service` run as root alone, as the kernel names each
+  datagram's sender (`ConsentState::WRITERS`), never from the topic's kept
+  file, through `pai_msgs::ConsentFollow`: a thread of its own holds the
+  newest good message, and a look, the classes worker or a loop reads one
+  atomic word. No message yet, one that has run out, or one that can't be
+  read is no to every yes, so a no reaches a reader within a second, a yes
+  within two (the first room sounds yes loads pai-ears' model), and a
+  stopped voice is no everywhere within 3 s of its last message. A message
+  from anyone else is refused and counted (a `pai` part such as
+  pai-skills, root in another unit). A follower that can't subscribe as
+  its part starts, or whose subscription can't be read any more, takes
+  every yes for no at once and subscribes again after 1 s, then twice as
+  long each time, at most 30 s, until a message is taken.
+- **A voice restart closes every gate for a moment.** The voice's unit
+  restarts after 4 s (`RestartSec`), longer than a message's 3 s, so while
+  it is down every reader reads no: pai-seen closes its gate and lets go of
+  its posture and doings, the four seen reactions' runs end, pai-ears' classes
+  say `privacy` and drop their window, and no face is read. Each opens again
+  within a second of the new voice's first message. Failing closed is the
+  point: a yes nobody is saying is no yes.
+- **The virtual lamp** (`tools/virtual-lamp`, `LAMPOS_CONTAINER=1`, which
+  no product unit sets) has no systemd to name the voice's service, and
+  runs the voice and the parts as one user: there a follower takes the
+  topic from a sender run as its own user instead
+  (`ConsentFollow::container_uid`), and says so once at start.
+- **Kept out of the folder**: the four readers' product units hide it
+  (`InaccessiblePaths=-/var/lib/pai/consent`), so "never read" holds by
+  the unit, not only by the code. The product units only: a lamp's own
+  unit folder (`deploy/lamp-4ace`, `deploy/lamp-52e6`) and the templates in
+  `deploy/units` pin older builds whose readers still read the folder.
+- **Still read from the folder** only by its writers, and by pai-cloud to
+  answer the app (`consent.get` with each key's revision for the
+  compare-and-set, `desk_noticing.get`, and the skills list's desk
+  cover), which is why it stays 0750 root:pai.
 
 ## Movement during onboarding
 

@@ -43,15 +43,14 @@ SetCredential=account:\n
 SetCredential=key:\n
 LoadCredential=account:/etc/pai/setup/backend.json
 LoadCredential=key:/etc/pai/voice/credential
-# The owner's yes, /var/lib/pai/consent/seen-activity.json, only read here, as a member of lampos
-# (the folder is root:lampos 0750, the file 0640 root:lampos, written by the voice and the app's root
-# path; any forget removes it). pai-seen never writes the consent folder: under ProtectSystem=strict
-# it can't. Its "said once" record goes in its own state folder below.
+# The owner's yes comes on consent/state, from the voice's service alone (pai_msgs::ConsentState, seen.md):
+# pai-seen neither reads nor writes /var/lib/pai/consent, the voice's and root's helper's own store
+# (under ProtectSystem=strict it can't write it). Its "said once" record goes in its own state folder below.
 # The said-once record, said-back.json, goes in --state-folder, passed as this unit's StateDirectory=.
 # camera/image's folder is seen here: pai-seen reads the camera from it (#10152), the one unit
 # besides the eyes that does. Whether the opt-in stands is said on seen/opt_in (docs/seen.md), which the eyes
 # take from this unit alone; it replaced the eyes' visits file this unit kept, so it has no runtime folder.
-ExecStart=/opt/pai/seen/current/pai-seen serve --bus-root /run/pai-bus --say-socket /run/pai-say/say.sock --opt-in-folder /var/lib/pai/consent --state-folder /var/lib/pai-seen --camera-image /run/pai-eyes-image --account %d/account --key %d/key
+ExecStart=/opt/pai/seen/current/pai-seen serve --bus-root /run/pai-bus --say-socket /run/pai-say/say.sock --state-folder /var/lib/pai-seen --camera-image /run/pai-eyes-image --account %d/account --key %d/key
 Restart=on-failure
 RestartSec=5s
 StandardInput=null
@@ -73,6 +72,8 @@ ReadWritePaths=/run/pai-bus
 # nothing_but_the_reset_names_the_print). /run/pai-eyes is made at boot by pai.conf and the eyes keep it
 # across a stop (#10243): this part starts before the eyes, and "-" would skip a folder not there yet.
 InaccessiblePaths=-/run/pai-eyes -%S/pai-eyes -/run/pai-eyes-kept -/run/pai-photos -/var/lib/pai-control
+# The consent folder is the voice's and root's helper's own: this part takes its yes on consent/state (#11414).
+InaccessiblePaths=-/var/lib/pai/consent
 ProtectHome=yes
 PrivateTmp=yes
 # No device: /dev/urandom, for the boots, is among the few PrivateDevices= keeps.
