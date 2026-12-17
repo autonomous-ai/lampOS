@@ -28,6 +28,7 @@ function agentScreen() {
   ];
   const texture = canvasTexture(1024, 576, () => {});
   let done = false;
+  let notice: [string, string] | null = null;
   const finished: [string, string][] = [
     ['#8ab4f8', '● coding agent · Move sign-in to the new auth service'],
     ['#9aa3ad', ''],
@@ -71,6 +72,27 @@ function agentScreen() {
       ctx.fillStyle = '#cfd6dd';
       ctx.fillRect(34 + 14 * 15.1, 92 + 11 * 38 - 22, 14, 28);
     }
+    if (notice) {
+      // A notification in the corner, the way a chat app shows a review request.
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.beginPath();
+      ctx.roundRect(536, 60, 460, 94, 14);
+      ctx.fill();
+      ctx.fillStyle = '#2a2f38';
+      ctx.beginPath();
+      ctx.roundRect(530, 54, 460, 94, 14);
+      ctx.fill();
+      ctx.fillStyle = '#ffb547';
+      ctx.beginPath();
+      ctx.arc(562, 86, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = `600 22px ${FONT}`;
+      ctx.fillStyle = '#f4efe6';
+      ctx.fillText(notice[0], 588, 93);
+      ctx.font = `400 20px ${FONT}`;
+      ctx.fillStyle = '#c4bbad';
+      ctx.fillText(notice[1], 562, 128);
+    }
     texture.needsUpdate = true;
   };
   draw();
@@ -78,6 +100,7 @@ function agentScreen() {
     texture,
     blink(on: boolean) { if (on !== cursor) { cursor = on; draw(); } },
     finish(now: boolean) { if (now !== done) { done = now; draw(); } },
+    notify(next: [string, string] | null) { notice = next; draw(); },
   };
 }
 
@@ -255,6 +278,7 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   root.add(bounce);
 
   let blinkAt = 0;
+  let lastRun: unknown;
   return {
     root,
     sky: '#cfdbe6',
@@ -263,9 +287,19 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
     // Daylight from the window wall, behind the robot and to its left.
     sun: { color: '#e9f0ff', intensity: 9, position: [-1.9, 2.6, -4.6], target: [-0.2, 0, 0.1], angle: 0.42, penumbra: 0.85 },
     // The agent's terminal follows the moment's work/agent: progress while working, all done when finished.
-    topics: ['work/agent'],
-    onTopic(_topic, message) {
-      terminal.finish((message as { state?: string })?.state === 'finished');
+    // A review request shows as a notification on it (work/review). A new simulator run (sim/stage) clears both.
+    topics: ['work/agent', 'work/review', 'sim/stage'],
+    onTopic(topic, message) {
+      const m = message as { state?: string; by?: string; title?: string; number?: number; run?: unknown };
+      if (topic === 'work/agent') terminal.finish(m?.state === 'finished');
+      if (topic === 'work/review' && m?.state === 'requested') {
+        terminal.notify([`${m.by ?? 'Someone'} requested a review`, `#${m.number ?? ''} ${m.title ?? ''}`.trim()]);
+      }
+      if (topic === 'sim/stage' && m?.run !== lastRun) {
+        lastRun = m?.run;
+        terminal.finish(false);
+        terminal.notify(null);
+      }
     },
     update(t) {
       if (t - blinkAt < 0.53) return;
