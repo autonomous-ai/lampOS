@@ -1,0 +1,151 @@
+{
+  "scene": 1,
+  "name": "desk-greeter",
+  "in": "open-office",
+  "moments": [
+    {
+      "name": "desk-greeter",
+      "title": "Desk greeter",
+      "lasts": 36,
+      "promise": "Says hi to whoever stops by and tells them where you went.",
+      "example": "desk-greeter",
+      "start": {
+        "you": {
+          "at": "away",
+          "pose": "stand"
+        },
+        "room/presence": {
+          "someone": false,
+          "nobody_s": 1260
+        },
+        "work/calendar": {
+          "event": "started",
+          "title": "Design review",
+          "where": "Room 4",
+          "ends_at": "15:30"
+        }
+      },
+      "steps": [
+        {
+          "at": 4,
+          "do": "walk",
+          "who": "sam",
+          "to": "across",
+          "takes": 3,
+          "shot": "visit"
+        },
+        {
+          "at": 7.5,
+          "do": "look",
+          "who": "sam",
+          "to": "lamp"
+        },
+        {
+          "at": 14,
+          "do": "say",
+          "who": "sam",
+          "text": "Thanks. Tell them Sam stopped by.",
+          "takes": 2.2,
+          "to": "lamp"
+        },
+        {
+          "at": 20,
+          "do": "wave",
+          "who": "sam"
+        },
+        {
+          "at": 20.5,
+          "do": "walk",
+          "who": "sam",
+          "to": "away",
+          "takes": 2.5
+        },
+        {
+          "at": 23.5,
+          "do": "clock",
+          "rate": 20
+        },
+        {
+          "at": 26.5,
+          "do": "clock",
+          "rate": 1
+        },
+        {
+          "at": 27,
+          "do": "walk",
+          "who": "you",
+          "to": "chair",
+          "takes": 2,
+          "shot": "hero"
+        },
+        {
+          "at": 29,
+          "do": "sit",
+          "who": "you"
+        },
+        {
+          "at": 29,
+          "do": "event",
+          "topic": "work/calendar",
+          "message": {
+            "event": "ended"
+          }
+        },
+        {
+          "at": 34,
+          "do": "event",
+          "topic": "work/mail",
+          "message": {
+            "from": "Priya",
+            "subject": "Contract signed",
+            "waited_for": true,
+            "unread": 4
+          }
+        }
+      ],
+      "goals": [
+        {
+          "say": "Stay quiet",
+          "from": 0,
+          "to": 6,
+          "topic": "voice/said",
+          "never": [
+            "voice/said"
+          ]
+        },
+        {
+          "say": "greeting",
+          "from": 6,
+          "to": 10,
+          "topic": "body/gesture",
+          "is": {
+            "state": "began",
+            "name": "greeting"
+          }
+        },
+        {
+          "say": "Greet Sam",
+          "from": 6,
+          "to": 10,
+          "topic": "voice/said"
+        },
+        {
+          "say": "Tell the owner",
+          "from": 29,
+          "to": 36,
+          "topic": "voice/said"
+        },
+        {
+          "say": "Three lines at most",
+          "from": 0,
+          "to": 36,
+          "topic": "voice/said",
+          "count": [
+            0,
+            3
+          ]
+        }
+      ]
+    }
+  ]
+}

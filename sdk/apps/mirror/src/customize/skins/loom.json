@@ -1,0 +1,5 @@
+{
+  "id": "loom", "name": "Loom", "pattern": "weave",
+  "colors": ["#4c1539", "#dc5a69", "#ffbe67", "#fbe4b4"],
+  "metalness": 0, "roughness": 0.83, "seed": 17
+}

@@ -1,0 +1,158 @@
+// Small helpers shared by room packs. Distances are metres, the work surface's top at y = 0.
+import * as T from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import type { RoomContext } from './index.ts';
+
+export const surface = (color: string, roughness = 0.65, metalness = 0) =>
+  new T.MeshPhysicalMaterial({ color, roughness, metalness });
+
+export function part(parent: T.Object3D, geo: T.BufferGeometry, mat: T.Material, x: number, y: number, z: number) {
+  const mesh = new T.Mesh(geo, mat);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+export function box(parent: T.Object3D, mat: T.Material, w: number, h: number, d: number,
+                    x: number, y: number, z: number, bevel = 0) {
+  return part(parent, bevel ? new RoundedBoxGeometry(w, h, d, 2, bevel) : new T.BoxGeometry(w, h, d), mat, x, y, z);
+}
+
+/** A soft contact shadow under a prop, for devices without the occlusion pass. */
+export function footprint(parent: T.Object3D, width: number, depth: number, round = false, opacity = 0.46) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  ctx.filter = 'blur(7px)';
+  ctx.fillStyle = 'black';
+  ctx.beginPath();
+  ctx.roundRect(21, 21, 86, 86, round ? 43 : 7);
+  ctx.fill();
+  const shade = new T.MeshBasicMaterial({
+    map: new T.CanvasTexture(canvas), transparent: true, opacity, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  });
+  const shadow = part(parent, new T.PlaneGeometry(width * 1.5, depth * 1.5), shade, 0, 0.0006, 0);
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.castShadow = shadow.receiveShadow = false;
+  return shadow;
+}
+
+/** Text drawn on a tiny local canvas: signs, price tags, a board of opening hours. */
+export function sign(lines: { text: string; size: number; color?: string; weight?: number; font?: string }[],
+                     opts: { width: number; height: number; background?: string; padding?: number; align?: CanvasTextAlign; radius?: number }) {
+  const scale = 512 / Math.max(opts.width, opts.height);
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(opts.width * scale);
+  canvas.height = Math.round(opts.height * scale);
+  const ctx = canvas.getContext('2d')!;
+  if (opts.background) {
+    ctx.fillStyle = opts.background;
+    ctx.beginPath();
+    ctx.roundRect(0, 0, canvas.width, canvas.height, (opts.radius ?? 0) * scale);
+    ctx.fill();
+  }
+  const pad = (opts.padding ?? 0.1 * opts.height) * scale;
+  ctx.textAlign = opts.align ?? 'left';
+  ctx.textBaseline = 'top';
+  const x = ctx.textAlign === 'center' ? canvas.width / 2 : ctx.textAlign === 'right' ? canvas.width - pad : pad;
+  let y = pad;
+  for (const line of lines) {
+    const px = line.size * scale;
+    ctx.font = `${line.weight ?? 500} ${px}px ${line.font ?? 'Inter, "Helvetica Neue", Arial, sans-serif'}`;
+    ctx.fillStyle = line.color ?? '#222';
+    ctx.fillText(line.text, x, y);
+    y += px * 1.3;
+  }
+  const texture = new T.CanvasTexture(canvas);
+  texture.colorSpace = T.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
+/** A flat panel showing a texture, facing +z. */
+export function panel(parent: T.Object3D, map: T.Texture, w: number, h: number, x: number, y: number, z: number,
+                      opts: { glow?: number; roughness?: number; transparent?: boolean } = {}) {
+  const mat = new T.MeshPhysicalMaterial({
+    map, roughness: opts.roughness ?? 0.8, transparent: opts.transparent ?? false,
+    emissive: opts.glow ? 0xffffff : 0x000000, emissiveMap: opts.glow ? map : null, emissiveIntensity: opts.glow ?? 0,
+  });
+  const mesh = part(parent, new T.PlaneGeometry(w, h), mat, x, y, z);
+  mesh.castShadow = false;
+  return mesh;
+}
+
+/** A ceiling pendant: a shade you can see and a warm light that really lights what is under it. */
+export function pendant(parent: T.Object3D, x: number, y: number, z: number,
+                        opts: { color?: string; shade?: string; power?: number; drop?: number; radius?: number } = {}) {
+  const group = new T.Group();
+  group.position.set(x, y, z);
+  const drop = opts.drop ?? 0.6;
+  const radius = opts.radius ?? 0.13;
+  const cord = part(group, new T.CylinderGeometry(0.003, 0.003, drop, 6), surface('#1d1d1d', 0.5), 0, drop / 2, 0);
+  cord.castShadow = false;
+  const shade = part(group, new T.CylinderGeometry(0.03, radius, radius * 0.9, 32, 1, true),
+    new T.MeshPhysicalMaterial({ color: opts.shade ?? '#2b2f33', roughness: 0.4, metalness: 0.6, side: T.DoubleSide }), 0, 0, 0);
+  shade.castShadow = false;
+  const bulb = part(group, new T.SphereGeometry(0.028, 16, 12),
+    new T.MeshBasicMaterial({ color: new T.Color(opts.color ?? '#ffd9a3').multiplyScalar(4) }), 0, -radius * 0.25, 0);
+  bulb.castShadow = false;
+  const light = new T.PointLight(opts.color ?? '#ffd9a3', opts.power ?? 2.2, 4, 2);
+  light.position.y = -radius * 0.3;
+  group.add(light);
+  parent.add(group);
+  return { group, light };
+}
+
+/** Load a room's glTF pack. Every mesh casts and receives shadows. */
+export async function pack(ctx: RoomContext, url: string) {
+  const { scene } = await ctx.loader.loadAsync(url);
+  scene.traverse(child => {
+    if (child instanceof T.Mesh) child.castShadow = child.receiveShadow = true;
+  });
+  return scene;
+}
+
+/** The prop named `<name>_prop` in a pack made by scripts/rooms.mjs, placed in metres and turned about y. */
+export function place(pack: T.Object3D, parent: T.Object3D, name: string, x: number, y: number, z: number, scale = 1, turn = 0) {
+  const prop = pack.getObjectByName(name + '_prop');
+  if (!prop) return undefined;
+  prop.position.set(x, y, z);
+  prop.scale.setScalar(scale);
+  prop.rotation.y = turn;
+  parent.add(prop);
+  return prop;
+}
+
+/** A copy of a pack's prop, placed like place() while the original stays in the pack for more copies. */
+export function copy(pack: T.Object3D, parent: T.Object3D, name: string, x: number, y: number, z: number, scale = 1, turn = 0) {
+  const prop = pack.getObjectByName(name + '_prop')?.clone();
+  if (!prop) return undefined;
+  prop.position.set(x, y, z);
+  prop.scale.setScalar(scale);
+  prop.rotation.y = turn;
+  parent.add(prop);
+  return prop;
+}
+
+/** Scale a prop so its largest horizontal side is `size` metres. */
+export function fit(prop: T.Object3D | undefined, size: number) {
+  if (!prop) return;
+  prop.scale.setScalar(1);
+  const box = new T.Box3().setFromObject(prop).getSize(new T.Vector3());
+  prop.scale.setScalar(size / Math.max(box.x, box.z, 1e-6));
+}
+
+/** Free every geometry, material and texture under a room. */
+export function release(root: T.Object3D) {
+  root.traverse(child => {
+    if ((child as T.SpotLight).shadow) (child as T.SpotLight).shadow.dispose();
+    if (!(child instanceof T.Mesh || child instanceof T.Points)) return;
+    child.geometry.dispose();
+    for (const material of [child.material].flat() as T.Material[]) {
+      for (const value of Object.values(material)) if (value instanceof T.Texture) value.dispose();
+      material.dispose();
+    }
+  });
+}

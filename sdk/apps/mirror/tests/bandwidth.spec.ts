@@ -6,6 +6,11 @@
 import { expect, test, type Page, type WebSocket as Socket } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
 
+// Isolate pane traffic from the rolling encoder. Its independent media
+// subscriptions get their own on/off and persistence checks in replay.spec.
+test.beforeEach(async ({page}) => {
+  await page.addInitScript(() => Object.defineProperty(window,'VideoEncoder',{value:undefined}));
+});
 async function connected(page: Page, path: string) {
   await page.goto(path);
   await page.locator('#fold-topics:not([open]) summary').click();
@@ -110,6 +115,10 @@ test('16. Only what the page shows is read: a row is read while open, the camera
     await expect.poll(() => wire.reading().join(', ')).toBe(
       'body/joint_states, body/limits, camera/jpeg, ears/level, light/drawn, light/state, voice/heard, voice/said, voice/state');
     await page.click('#fold-sound summary');
+    await expect.poll(() => wire.reading()).not.toContain('voice/heard');
+    expect(wire.reading()).toContain('voice/said');
+    await page.click('#fold-say summary');
+    await expect.poll(() => wire.reading()).not.toContain('voice/said');
     await expect.poll(() => wire.reading()).not.toContain('ears/level');
     // (a closed row of a topic nothing else reads says how to read it; one read anyway shows what came)
     await expect(page.locator('.topic[data-topic="ears/level"] .preview')).toHaveText('open to read');

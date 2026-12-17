@@ -11,8 +11,10 @@ import { FrameBudget, type Quality } from './quality.ts';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import type { StageView } from '../../lamp-school/src/lamp/stage.ts';
+import { studio } from './studio.ts';
+import type { StageView, Mount } from '../../lamp-school/src/lamp/stage.ts';
 import morning from './places/morning.json' with { type: 'json' };
+import { HOME, roomOf, type RoomBuild } from './rooms/index.ts';
 
 const surface = (color: string, roughness = 0.65, metalness = 0) =>
   new T.MeshPhysicalMaterial({ color, roughness, metalness });
@@ -168,16 +170,31 @@ class Occlusion extends GTAOPass {
 }
 
 export class Office implements StageView {
-  readonly framing = { height: 0.308, width: 0.365, offset: 0.26, centerY: 0.155 };
+  private readonly morningFrame = { height: 0.308, width: 0.365, offset: 0.26, centerY: 0.155 };
+  private readonly liveFrame = { height: .285, width: .245, offset: 0, centerY: .166, front: true };
+  get framing() { return this.asked === 'live' ? this.liveFrame : this.morningFrame; }
   readonly hdr: boolean;
   private furnished!: (ok: boolean) => void;
   private roomReady = new Promise<boolean>(resolve => { this.furnished = resolve; });
+  /** The built-in morning office: hidden in Live and while a room pack is shown. */
+  private scenery = new T.Group();
+  private studio?: ReturnType<typeof studio>;
+  private mount!: Mount;
+  /** The room pack shown, the id asked for last (a slow pack must not land after a newer choice) and the one drawn. */
+  private build?: RoomBuild;
+  private builtAt = 0;
+  private asked = '';
+  private shown = '';
+  private environments = new Map<string, Promise<T.DataTexture>>();
+  /** The room now drawn, once it is ready. */
+  get room() { return this.shown; }
+  private live = false;
+  private windows = panes();
   private loadingPerson?: ReturnType<typeof morningPerson>;
   private person?: Awaited<ReturnType<typeof morningPerson>>;
   private personTime = 0;
-
   private people: { update(seconds: number): void }[] = [];
-  /** Everyone added with addPerson: their own group, so they stay in whichever room is shown. */
+  /** Everyone added with addPerson: their own group, so they stay in whichever room is shown (hidden only in Live). */
   private crowd = new T.Group();
   /** The room's scene, for things placed in it from outside (stagepeople.ts pulls chairs to seated people). */
   get roomScene(): T.Scene | undefined { return this.scene; }
@@ -188,16 +205,16 @@ export class Office implements StageView {
     const { addPerson } = await import('./person.ts');
     const person = await addPerson(this.crowd, this.renderer, options);
     this.people.push(person);
-    (await import('./person.ts')).peopleQuality(this.level);
     const dispose = person.dispose;
     person.dispose = () => { dispose(); this.people = this.people.filter(one => one !== person); };
+    (await import('./person.ts')).peopleQuality(this.level);
     return person;
   }
 
   async placePerson(action = 'type') {
     if (!await this.roomReady || this.disposed) throw Error('Morning room unavailable');
     const { morningPerson } = await import('./person.ts');
-    this.loadingPerson ??= morningPerson(this.scene, this.renderer, action, () => this.disposed);
+    this.loadingPerson ??= morningPerson(this.scenery, this.renderer, action, () => this.disposed);
     try {
       this.person = await this.loadingPerson;
       (await import('./person.ts')).peopleQuality(this.level);
@@ -229,7 +246,9 @@ export class Office implements StageView {
   private motes = dust();
   private plume = steam();
   private drift = true;
+  afterDraw?: (canvas: HTMLCanvasElement) => void;
   private lightStarted = performance.now();
+  private lastFrame = performance.now();
   private head?: T.Object3D;
   headBone = "";
   private eye = new T.Vector3();
@@ -259,7 +278,7 @@ export class Office implements StageView {
 
   get pixelRatio() { return this.level === 'high' ? 2 : this.level === 'medium' ? 1.25 : 1; }
 
-  furnish(scene: T.Scene, renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, wood: T.Texture) {
+  furnish(scene: T.Scene, renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, wood: T.Texture, mount: Mount) {
     this.scene = scene;
     this.pickCamera = camera;
     this.renderer = renderer;
@@ -268,14 +287,16 @@ export class Office implements StageView {
     renderer.domElement.addEventListener('wheel', stopDrift, {once:true, passive:true});
     this.sky.map!.wrapS = T.MirroredRepeatWrapping;
     this.desk = new T.MeshPhysicalMaterial({ map: wood, roughness: 0.55 });
-    const fallback = box(scene, this.desk, 1.56, 0.034, 0.76, 0, -0.017, 0, 0.006);
+    scene.add(this.scenery);
+    this.mount = mount;
+    const fallback = box(this.scenery, this.desk, 1.56, 0.034, 0.76, 0, -0.017, 0, 0.006);
     // Let the core page draw its first frame before loading the art pack.
     requestAnimationFrame(() => requestAnimationFrame(() => {
       if (this.disposed) return;
       this.loader.load('room.glb', ({scene: room}) => {
         if (this.disposed) return;
         arrange(room, this.display);
-        scene.add(room, this.plume);
+        this.scenery.add(room, this.plume);
         this.furnished(true);
         fallback.visible = false;
         renderer.domElement.dataset.room = 'ready';
@@ -287,30 +308,28 @@ export class Office implements StageView {
       new HDRLoader().load('daylight.hdr', map => {
         if (this.disposed) { map.dispose(); return; }
         map.mapping = T.EquirectangularReflectionMapping;
-        this.lighting = scene.environment = map;
-        scene.environmentIntensity = this.hdr ? 0.58 : 0.86;
-        scene.environmentRotation.y = 2.9;
+        this.lighting = map;
+        if (!this.build) this.daylight();
         scene.remove(fill);
         renderer.domElement.dataset.environment = 'daylight';
       }, undefined, () => { renderer.domElement.dataset.environment = 'fallback'; });
     }));
-    box(scene, this.floor, 12, 0.04, 10, 0, -0.75, 0);
+    box(this.scenery, this.floor, 12, 0.04, 10, 0, -0.75, 0);
     const trim = surface('#ede8de');
-    box(scene, this.wall, 14, 6, 0.04, 0, 1, -0.41).castShadow = false;
+    box(this.scenery, this.wall, 14, 6, 0.04, 0, 1, -0.41).castShadow = false;
     const x = -1.21, w = 1.32;
-    part(scene, new T.PlaneGeometry(w, 1.45), this.sky, x, 0.89, -0.38).castShadow = false;
-    for (const dx of [-w/2, 0, w/2]) box(scene, trim, 0.038, 1.48, 0.055, x+dx, 0.89, -0.36);
-    for (const y of [0.16,0.65,1.14,1.61]) box(scene, trim, w+0.05, 0.036, 0.07, x, y, -0.36);
-    box(scene, trim, w+0.1, 0.034, 0.135, x, 0.14, -0.32, 0.005);
+    part(this.scenery, new T.PlaneGeometry(w, 1.45), this.sky, x, 0.89, -0.38).castShadow = false;
+    for (const dx of [-w/2, 0, w/2]) box(this.scenery, trim, 0.038, 1.48, 0.055, x+dx, 0.89, -0.36);
+    for (const y of [0.16,0.65,1.14,1.61]) box(this.scenery, trim, w+0.05, 0.036, 0.07, x, y, -0.36);
+    box(this.scenery, trim, w+0.1, 0.034, 0.135, x, 0.14, -0.32, 0.005);
     scene.fog = null;
     // Remain usable if an older bridge lacks the panorama.
     const fill = new T.HemisphereLight(0xfff8ed, 0xc4a083, 1.35);
     scene.add(fill);
-    this.key.map = panes();
     Object.assign(this.key.shadow.camera, { near: 2, far: 10 });
     Object.assign(this.key.shadow, { bias: -0.0004, normalBias: 0.02, radius: 3 });
     scene.add(this.key, this.key.target, this.crowd);
-    scene.add(this.motes);
+    this.scenery.add(this.motes);
     if (this.hdr) {
       this.air = new Morning(camera);
       this.bloom = new UnrealBloomPass(new T.Vector2(1, 1), 0.04, 0.6, 1.5);
@@ -320,7 +339,7 @@ export class Office implements StageView {
       ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 4, radiusExponent: 1, rings: 2, samples: 16 });
     }
     this.quality(this.level);
-    this.select(morning.id);
+    this.select(HOME);
   }
 
   private quality(level: Quality) {
@@ -337,10 +356,86 @@ export class Office implements StageView {
       this.bloom.enabled = level === 'high';
       this.renderer.setEffects(level === 'low' ? [] : [this.ao, this.air, this.bloom]);
     }
+    this.build?.quality?.(level);
   }
 
+  private daylight() {
+    if (!this.lighting) return;
+    this.scene.environment = this.lighting;
+    this.scene.environmentIntensity = this.hdr ? 0.58 : 0.86;
+    this.scene.environmentRotation.y = 2.9;
+  }
+
+  private environment(url: string) {
+    let map = this.environments.get(url);
+    if (!map) {
+      map = new HDRLoader().loadAsync(url).then(texture => {
+        texture.mapping = T.EquirectangularReflectionMapping;
+        return texture;
+      });
+      this.environments.set(url, map);
+    }
+    return map;
+  }
+
+  private leave() {
+    if (!this.build) return;
+    this.build.root.removeFromParent();
+    this.build.dispose();
+    this.build = undefined;
+  }
+
+  /** Show a room by its place id: the morning office, Live, or a lazy pack from src/rooms. Unknown ids are ignored,
+      and a pack that fails to load leaves the room before it. */
   select(id: string) {
-    if (id !== morning.id) return;
+    const room = roomOf(id);
+    if ((!room && id !== 'live') || id === this.asked || !this.scene) return;
+    this.asked = id;
+    if (room?.load) {
+      const canvas = this.renderer.domElement;
+      canvas.dataset.loading = id;
+      room.load({ scene: this.scene, renderer: this.renderer, camera: this.pickCamera, loader: this.loader, hdr: this.hdr, quality: this.level })
+        .then(async build => {
+          const env = build.environment && await this.environment(build.environment.url).catch(() => undefined);
+          if (this.disposed || this.asked !== id) { build.dispose(); return; }
+          this.leave();
+          this.live = false;
+          this.scenery.visible = false;
+          if (this.studio) this.studio.group.visible = false;
+          this.scene.fog = null;
+          if (this.air) this.air.enabled = false;
+          if (this.bloom) this.bloom.strength = .04;
+          this.build = build;
+          this.builtAt = performance.now();
+          this.scene.add(build.root);
+          this.furnishRoom(build, env);
+          build.quality?.(this.level);
+          this.shown = canvas.dataset.place = id;
+        }, error => {
+          console.warn(`Could not load the room ${id}`, error);
+          if (this.asked === id) this.asked = this.shown;
+        })
+        .finally(() => { if (canvas.dataset.loading === id) delete canvas.dataset.loading; });
+      return;
+    }
+    this.leave();
+    this.shown = id;
+    this.daylight();
+    this.key.visible = true;
+    this.live = id === 'live';
+    this.scenery.visible = !this.live;
+    this.crowd.visible = !this.live; // people stay in every room but Live
+    if (this.live && !this.studio) {
+      const { base, forward, width, foot } = this.mount;
+      this.studio = studio(base, forward, width, foot);
+      this.scene.add(this.studio.group);
+    }
+    if (this.studio) this.studio.group.visible = this.live;
+    this.scene.fog = this.live && this.studio ? this.studio.fog : null;
+    if (this.air) this.air.enabled = !this.live;
+    if (this.bloom) this.bloom.strength = this.live ? .18 : .04;
+    this.key.map = this.live ? null : this.windows;
+    this.renderer.domElement.dataset.place = id;
     this.scene.background = new T.Color(morning.sky);
     this.renderer.toneMapping = this.hdr ? T.AgXToneMapping : T.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = morning.exposure;
@@ -353,27 +448,66 @@ export class Office implements StageView {
     this.key.target.position.set(-0.85, 0, 0);
     this.key.angle = 0.14;
     this.key.penumbra = 0.20;
+    if (this.live) {
+      this.scene.background = new T.Color('#c4d0d8');
+      this.key.color.set('#fff5e8');
+      this.key.position.set(1.1, 2.9, 2.3);
+      this.key.target.position.copy(this.mount.base);
+      this.key.angle = .42;
+      this.key.penumbra = .9;
+    }
     this.display.emissiveIntensity = this.hdr ? 2.2 : 0.96;
+  }
+
+  private furnishRoom(build: RoomBuild, env?: T.DataTexture) {
+    this.scene.background = new T.Color(build.sky ?? '#20242a');
+    this.renderer.toneMapping = this.hdr ? T.AgXToneMapping : T.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = build.exposure ?? 1;
+    if (env) {
+      this.scene.environment = env;
+      this.scene.environmentIntensity = (build.environment?.intensity ?? 0.6) * (this.hdr ? 1 : 1.4);
+      this.scene.environmentRotation.y = build.environment?.rotation ?? 0;
+    } else this.daylight();
+    const sun = build.sun;
+    this.key.visible = !!sun;
+    if (!sun) return;
+    this.key.color.set(sun.color);
+    this.key.intensity = sun.intensity * (this.hdr ? 1 : 0.31);
+    this.key.position.set(...sun.position);
+    this.key.target.position.set(...sun.target);
+    this.key.angle = sun.angle;
+    this.key.penumbra = sun.penumbra ?? 0.3;
+    this.key.map = sun.panes ? this.windows : null;
   }
 
   render(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.PerspectiveCamera) {
     const start = performance.now();
-    this.person?.update((start - this.personTime) / 1000);
-    for (const one of this.people) one.update((start - this.personTime) / 1000);
+    if (!this.live) {
+      if (!this.build) this.person?.update((start - this.personTime) / 1000);
+      for (const one of this.people) one.update((start - this.personTime) / 1000);
+    }
     this.personTime = start;
     if (this.headBone) this.head ??= scene.getObjectByName(this.headBone);
     const t = this.motion.matches ? 0 : (start - this.lightStarted) / 1000;
-    const phase = t % 56;
-    const cloud = T.MathUtils.smoothstep(phase, 30, 36) - T.MathUtils.smoothstep(phase, 43, 49);
-    const sun = 1 - 0.30 * cloud;
-    this.key.intensity = (this.hdr ? morning.sunlight : 5) * sun;
-    this.air?.focus(camera, this.level === 'high', this.head, sun);
+    if (this.build) {
+      this.build.update?.(this.motion.matches ? 0 : (start - this.builtAt) / 1000, Math.min(0.1, (start - this.lastFrame) / 1000));
+      // The shafts of sun belong to the morning office's window.
+      this.air?.focus(camera, this.level === 'high', this.head, 0);
+    } else {
+      const phase = t % 56;
+      const cloud = T.MathUtils.smoothstep(phase, 30, 36) - T.MathUtils.smoothstep(phase, 43, 49);
+      const sun = 1 - 0.30 * cloud;
+      this.key.intensity = this.live ? 2.1 : (this.hdr ? morning.sunlight : 5) * sun;
+      this.air?.focus(camera, this.level === 'high', this.head, this.live ? 0 : sun);
+    }
+    this.lastFrame = start;
     this.plume.material.uniforms.seconds.value = t;
     this.motes.material.uniforms.seconds.value = t;
     this.sky.map!.offset.x = .11 * Math.sin(.026*t);
     this.eye.copy(camera.position);
-    if (this.drift && t) camera.translateX(.014 * Math.sin(.19*t));
+    if (!this.live && this.drift && t) camera.translateX(.014 * Math.sin(.19*t));
     renderer.render(scene, camera);
+    this.afterDraw?.(renderer.domElement);
     camera.position.copy(this.eye);
     camera.updateMatrixWorld();
     if (this.headCamera) {
@@ -386,8 +520,9 @@ export class Office implements StageView {
   }
 
   dispose() {
+    this.leave();
     this.key.shadow.dispose();
-    this.key.map?.dispose();
+    this.windows.dispose();
     this.furnished(false);
     this.disposed = true;
     this.headCamera?.dispose();

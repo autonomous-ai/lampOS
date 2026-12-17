@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { browserSenses } from '../../src/browser.ts';
-import { bindRelay, mountDevices } from '../../src/devices.ts';
+import { bindRelay, mountDevices, selectInputs } from '../../src/devices.ts';
 import type { Link } from '../../src/link.ts';
 
 test('header mute drops live, pending and encoding mic audio. Only Send calls sim/listen', async () => {
@@ -49,6 +49,7 @@ test('header mute drops live, pending and encoding mic audio. Only Send calls si
   const speak = () => tap.onmessage!({data: new Float32Array(128)});
   try {
     for (const [key,value] of Object.entries(globals)) Object.defineProperty(globalThis,key,{configurable:true,value});
+    selectInputs('live');
     mountDevices(() => {});
     bindRelay(browserSenses(link as unknown as Link, send as unknown as HTMLButtonElement, () => {}));
     await tick();
@@ -85,6 +86,7 @@ test('header mute drops live, pending and encoding mic audio. Only Send calls si
     await send.onclick();
     assert.deepEqual(calls, ['sim/listen']);
     bindRelay();
+    selectInputs('simulated');
     assert.equal(stopped, 4);
   } finally {
     for (const key of Object.keys(globals)) {

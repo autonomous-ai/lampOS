@@ -1,0 +1,112 @@
+{
+  "scene": 1,
+  "name": "do-not-disturb",
+  "in": "open-office",
+  "moments": [
+    {
+      "name": "do-not-disturb",
+      "title": "Do not disturb",
+      "promise": "Deep in work? Lamp turns to a visitor and asks them to come back later.",
+      "example": "do-not-disturb",
+      "lasts": 30,
+      "start": {
+        "you": {
+          "pose": "type",
+          "activity": {
+            "state": "head_down",
+            "for_s": 840,
+            "sitting_s": 2700
+          }
+        },
+        "work/calendar": {
+          "event": "started",
+          "title": "Focus block",
+          "ends_in_s": 1500
+        }
+      },
+      "steps": [
+        {
+          "at": 4.0,
+          "who": "walker",
+          "do": "walk",
+          "from": "aisle-left",
+          "to": "aisle-right",
+          "takes": 4
+        },
+        {
+          "at": 9.0,
+          "who": "mai",
+          "do": "walk",
+          "to": "across",
+          "takes": 3,
+          "shot": "visit"
+        },
+        {
+          "at": 12.5,
+          "who": "mai",
+          "do": "say",
+          "to": "you",
+          "text": "Hey, got a minute?",
+          "takes": 1.5
+        },
+        {
+          "at": 19.5,
+          "who": "mai",
+          "do": "say",
+          "to": "lamp",
+          "text": "Oh, sure. Later.",
+          "takes": 1.2
+        },
+        {
+          "at": 20.8,
+          "who": "mai",
+          "do": "walk",
+          "to": "away",
+          "takes": 3
+        },
+        {
+          "at": 26.0,
+          "shot": "hero"
+        }
+      ],
+      "goals": [
+        {
+          "say": "It leaves the passer-by alone",
+          "from": 0,
+          "to": 11,
+          "never": [
+            "body/gesture",
+            "voice/said"
+          ]
+        },
+        {
+          "say": "It turns to the visitor",
+          "from": 12.5,
+          "to": 18,
+          "topic": "body/gesture",
+          "is": {
+            "state": "began"
+          }
+        },
+        {
+          "say": "It asks once, kindly",
+          "from": 13,
+          "to": 19.5,
+          "topic": "voice/said",
+          "count": [
+            1,
+            1
+          ]
+        },
+        {
+          "say": "It gives the light back",
+          "at": 28,
+          "same": [
+            "light/drawn",
+            "light/state"
+          ]
+        }
+      ]
+    }
+  ]
+}

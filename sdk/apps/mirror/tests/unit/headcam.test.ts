@@ -31,7 +31,7 @@ test('the camera looks out along the mount\'s +Y', () => {
 test('Mirror never runs the head camera in the Live room or toward a real robot', () => {
   const main = readFileSync('src/main.ts', 'utf8');
   const want = main.slice(main.indexOf('function syncHeadCamera'), main.indexOf("link.subscribe('sim/camera/source'"));
-  for (const gate of ["!simSpeech.hidden", "devices.camera", "dataset.place !== 'live'", "link.state.phase === 'open'"])
+  for (const gate of ["!simSpeech.hidden", "dataset.place !== 'live'", "link.state.phase === 'open'"])
     assert.ok(want.includes(gate), gate);
 });
 

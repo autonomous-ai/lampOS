@@ -22,6 +22,9 @@ For Physical Skills, use a real lamp or the
    Then [people in Mirror's rooms](mirror-people.md): bring in a person and see them through the robot's camera.
 9. [What your robot senses](cli/09-senses.md): pat the head for a nod.
 
+[Your first moment](your-first-moment.md) walks you through a focus timer in Mirror with Python. Then [make a moment](make-a-moment.md) of your own.
+[Rooms at work and in the kitchen](work-and-kitchen-rooms.md) adds a team desk, a meeting room and a kitchen with seven moments.
+
 ## Part 2: Physical Skills
 
 1. [Physical Skills on your robot](skills/01-on-your-lamp.md): list them, run one, remove one.

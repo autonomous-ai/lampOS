@@ -6,28 +6,64 @@ to inspect a robot's pose, sensors and messages.
 
 Press **F** for full screen and Escape to leave. Drag to orbit the lamp in its morning office. Scroll or pinch to zoom. The
 live camera and readings float above the room. Press **T** to hide or show
-the panels. Camera, mic and speaker controls stay visible. Drag a pane by its title to either side, or focus
+the panels. The speaker icon stays visible in every room. Live keeps its red badge and input controls visible too. Drag a pane by its title to either side, or focus
 its title and use Alt with an arrow key. Click the title to fold it. Use the menu to show or hide each pane. The browser remembers the layout.
 
 Hover over the robot's name to see its address, or edit it under **Switch robot** in the menu.
 **Change room** opens a gallery. In the simulator, click the robot's head to pat it.
 
-The three top-right icons control camera, mic and speaker in Mirror.
+The speaker icon mutes the robot and the people in the room. Live adds camera and microphone icons.
 They start enabled and remember your choices in this browser. They leave
 robot-wide privacy settings alone. To monitor a robot audio topic, select
 it in the menu. Muting the speaker stops playback.
 
-When a local simulator serves Mirror, the browser asks permission to use
-your devices. Webcam frames appear on the simulator's shared camera topic.
-Other programs and tabs connected to that simulator can see them. Hiding
-panes does not mute devices. Use the icons to stop capture. With a voice
-relay, **Send recent speech** in the menu submits up to the last minute
-of buffered mic audio. Muting discards unsent speech.
+Simulated rooms use simulated inputs. To use this computer, open the
+room gallery on the local simulator and choose **LIVE**. Only then does
+the browser ask for the enabled camera and microphone. A red **LIVE**
+badge stays in the top bar. Webcam frames go to `camera/jpeg`, where
+programs connected to that simulator can see them. Hiding the panes
+keeps capture running. Use the icons to stop capture, or switch rooms
+to release both devices and clear the replay. Reloading starts in the
+simulated room.
+
+The microphone drives the local meter and replay even without a key.
+With a voice relay, **Send recent speech** in the menu submits up to
+the last minute of buffered mic audio. Muting or leaving Live discards
+unsent speech.
+
+**Learn** starts open on the left. Its markers appear only in Parts.
+**Customize** starts folded beneath it. Click the robot or its name to open it.
+The right side shows Camera and Sound with Robot, Topics and Publish and Call folded.
+Choose **Reset layout** from the menu to restore this arrangement.
+[Make and share a skin](SKINS.md) with one JSON file.
 
 To work on the page, run `npm ci` and `npm run dev` in this directory.
 Run `npm run build` to type-check the app and regenerate the files in `dist/`
 that the bridge embeds. The 3D scene shares code with [Lamp School](../lamp-school/README.md).
 
+
+## Instant replay
+
+Use localhost or HTTPS in a browser that supports WebCodecs H.264. Mirror
+keeps up to 30 seconds of the current room in memory, starting on a keyframe.
+Video targets 720p at 30 fps. When drawing or encoding falls behind, Mirror
+steps down to 24, 20, 15 or 10 fps and recovers when the room runs smoothly.
+The previous picture stays on screen during a stall so time stays in sync
+with the audio. At 16 MB of encoded data, older keyframe groups expire early.
+Download makes a 16:9 MP4 on this computer. Share downloads the same file
+and opens an X draft. Attach the file yourself. Mirror never uploads it.
+Download shows how many seconds are ready. The menu explains when replay is unavailable.
+
+Changing a device setting clears the current replay. Changing tabs, leaving
+the page or losing the robot connection also clears it. Hiding a pane keeps
+replay running. Use the top-right icons to exclude a device from your clip.
+
+The picture comes from camera/jpeg. Mirror mixes the first declared microphone and speaker
+playback streams (for example, mic1/audio and speaker1/play). On a simulator, the browser relay supplies the local
+microphone and voice through the replay audio tap. Without the relay, the
+simulator supplies its test picture and no live sound. If AAC encoding is
+unavailable, the replay is silent. The room and controls still work when
+the browser has no video encoder.
 
 ## The morning room
 
@@ -68,8 +104,8 @@ turn lapses (the simulator takes it back after 3 s without a frame, for
 example after a slow load or a busy tab), the next frame claims it again. If
 another tab takes the camera, this tab stops drawing head frames until that
 tab lets go or the person switches this tab's camera on again (`CameraTurn`
-in `src/headcam.ts`). Mirror releases the turn when the camera icon is off, the tab is hidden, the bridge
-is not the kit simulator, or the Live room is entered
+in `src/headcam.ts`). Mirror releases the turn when the tab is hidden, the bridge is not the kit
+simulator, or the Live room is entered (the camera icon is this computer's webcam, in Live)
 (`document.body.dataset.place === "live"` with a `mirror:place` window event).
 The Live room uses the computer's webcam, with `frame_id: "webcam"`. A real
 robot always sends its own camera. The code lives in `src/headcam.ts` and loads
@@ -175,3 +211,40 @@ npm run person
 npm test
 npm run build
 ```
+
+## The team desk, meeting room and kitchen
+
+**Change room** offers three more places, each a lazy pack that loads only when chosen:
+
+- **Office · Team desk** (`open-office`): a bench desk with a coding agent on the monitor,
+  the team's desks beyond, and daylight from a wall of windows.
+- **Meeting room** (`meeting-room`): an oak table under a linear pendant, six chairs,
+  a wall display with the agenda, a whiteboard and a city window.
+- **Kitchen counter** (`kitchen-counter`): a quartz island with a hob, an onion in the pan,
+  sage cabinets, white tiles and morning sun through a garden window.
+
+Open one directly with `?room=open-office`, `?room=meeting-room` or `?room=kitchen-counter`.
+Their moments are in `sdk/scenes/team-desk.json`, `meeting-work.json` and `kitchen-counter.json`.
+[Rooms at work and in the kitchen](../../guide/tutorials/work-and-kitchen-rooms.md) walks a first-timer through them.
+
+Each pack holds Poly Haven CC0 models: [arm chair](https://polyhaven.com/a/modern_arm_chair_01),
+plants ([02](https://polyhaven.com/a/potted_plant_02), [04](https://polyhaven.com/a/potted_plant_04),
+[01](https://polyhaven.com/a/potted_plant_01), [pachira](https://polyhaven.com/a/pachira_aquatica_01)),
+[notepads](https://polyhaven.com/a/office_notepads), [notebook](https://polyhaven.com/a/binder_notebook),
+[shelves](https://polyhaven.com/a/steel_frame_shelves_03), [wall clock](https://polyhaven.com/a/wall_clock),
+[coffee cart](https://polyhaven.com/a/CoffeeCart_01), [books](https://polyhaven.com/a/book_encyclopedia_set_01),
+[sideboard](https://polyhaven.com/a/modern_wooden_cabinet), [cutting board](https://polyhaven.com/a/wooden_cutting_board),
+[onion](https://polyhaven.com/a/yellow_onion), [kettle](https://polyhaven.com/a/vintage_electric_kettle),
+[spoon](https://polyhaven.com/a/wooden_spoon), [cake](https://polyhaven.com/a/strawberry_chocolate_cake),
+[bottles](https://polyhaven.com/a/wine_bottles_01), [basket](https://polyhaven.com/a/wicker_basket_02),
+[stool](https://polyhaven.com/a/bar_chair_round_01) and [clay pot](https://polyhaven.com/a/planter_pot_clay).
+The desks, monitors, keyboards, mugs, table, island, hob, pan, windows and lights are built in code.
+Surfaces use the CC0 [white oak](https://polyhaven.com/a/white_oak_veneer), [wool carpet](https://polyhaven.com/a/poly_wool_herringbone),
+[plaster](https://polyhaven.com/a/white_plaster_02), [tiles](https://polyhaven.com/a/long_white_tiles) and
+[oak planks](https://polyhaven.com/a/oak_wood_planks) textures. Reflections come from the CC0
+[unfinished office](https://polyhaven.com/a/unfinished_office), [small empty room 3](https://polyhaven.com/a/small_empty_room_3)
+and [Lythwood room](https://polyhaven.com/a/lythwood_room) panoramas, downsampled to 128 × 64.
+
+To rebuild them, download each model's 1K glTF into `<source>/<id>/<id>.gltf`, each texture's 1K maps as
+`<source>/<id>/Diffuse.jpg` and `nor_gl.jpg`, and each panorama as `<source>/<id>_1k.hdr`. Then run
+`npm install --no-save sharp` and `node scripts/rooms-office.mjs <source>`. The outputs in `public/rooms` are committed.

@@ -13,10 +13,11 @@
     "fake:setup": "python3.12 -m venv .venv && .venv/bin/pip install -q -r dev/requirements.txt",
     "fake": ".venv/bin/python dev/fake_bridge.py",
     "test:e2e": "playwright test",
-    "lint": "tsc --noEmit && node --check scripts/person.mjs && node --check scripts/person-clips.mjs && node --check scripts/person-motion.mjs",
+    "lint": "tsc --noEmit --noImplicitReturns --allowUnreachableCode false --allowUnusedLabels false && node --check scripts/person.mjs && node --check scripts/person-clips.mjs && node --check scripts/person-motion.mjs",
     "person": "node scripts/person.mjs"
   },
   "dependencies": {
+    "mp4-muxer": "5.2.2",
     "three": "0.187.0"
   },
   "devDependencies": {

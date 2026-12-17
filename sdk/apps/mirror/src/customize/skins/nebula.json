@@ -1,0 +1,5 @@
+{
+  "id": "nebula", "name": "Nebula", "pattern": "stars",
+  "colors": ["#110d39", "#4934ae", "#a343a4", "#397eba", "#fffbca"],
+  "metalness": 0.22, "roughness": 0.28, "seed": 9
+}

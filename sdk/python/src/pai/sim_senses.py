@@ -1,5 +1,5 @@
 """What ``pai sim`` says by itself, as often as a lamp does, so a program that reads it has
-something to read. None of it is sensed: camera/jpeg is a still test picture twice a second,
+something to read. Without a webcam, camera/jpeg is a still test picture twice a second,
 ears/level a quiet room ten times a second, and light/state the kept light once a second."""
 
 from __future__ import annotations
@@ -7,7 +7,8 @@ from __future__ import annotations
 import threading
 import time
 
-from .testing import FakeBridge
+from .testing import Client, FakeBridge
+from .sim_scenes import Player
 
 EVERY = 0.5
 # A 320 by 240 JPEG: colour bars and the words "simulated lamp, no camera here: a test picture", with a JPEG comment
@@ -91,7 +92,8 @@ def ears_and_light(bridge: FakeBridge) -> None:
 
     def hear() -> None:
         while not bridge._closed.wait(HEARS_EVERY) and not played.is_set():
-            bridge.emit("ears/level", dict(QUIET), keep=True)
+            with bridge.lock:
+                bridge.emit("ears/level", bridge.kept.get("ears/level", QUIET), keep=True)
 
     def light() -> None:
         while not bridge._closed.wait(LIGHT_EVERY):
@@ -100,16 +102,77 @@ def ears_and_light(bridge: FakeBridge) -> None:
             if kept is not None:
                 bridge.emit("light/state", kept)
 
-    threading.Thread(target=hear, name="simulated ears", daemon=True).start()
+    if "sim/stage" not in bridge.kept:
+        threading.Thread(target=hear, name="simulated ears", daemon=True).start()
     threading.Thread(target=light, name="simulated light's word", daemon=True).start()
 
 
-def camera(bridge: FakeBridge) -> None:
+class Camera:
+    """One webcam at a time. All switches and deliveries hold the bridge lock.
+
+    The public label lets Mirror identify its own turn. Only the socket owns
+    that turn. Programs (no browser Origin) can read it, other pages cannot.
+    """
+
+    def __init__(self, bridge: FakeBridge, card: bool):
+        self.bridge = bridge
+        self.owner: Client | None = None
+        self.idle = {"source": "test-card" if card else "off", "id": ""}
+        self.deadline = 0.0
+        bridge.kept.pop("camera/jpeg", None)
+        bridge.add_topic("sim/camera/source", kind="latest", kept=self.idle)
+
+    def visible(self, client: Client) -> bool:
+        return self.owner is None or self.owner is client or "Origin" not in client.ws.request.headers
+
+    def release(self, client: Client) -> None:
+        if client is self.owner:
+            self.owner = None
+            self.bridge.emit("sim/camera/source", self.idle, keep=True)
+
+    def receive(self, client: Client, topic: str, payload: object) -> bool:
+        if topic == "sim/camera/source":
+            return True  # only this simulator announces the source
+        if topic == "sim/camera":
+            if isinstance(payload, dict) and "Origin" in client.ws.request.headers:
+                label = payload.get("id")
+                if payload.get("on") is False:
+                    self.release(client)
+                elif payload.get("on") is True and isinstance(label, str) and 0 < len(label) <= 64:
+                    self.owner = client
+                    self.deadline = time.monotonic() + 3
+                    self.bridge.emit("sim/camera/source", {"source": "webcam", "id": label}, keep=True)
+            return True
+        if topic != "camera/jpeg":
+            return False
+        # With no test card in --fast, SDK tests supply their own events.
+        # Deliver under the ownership lock, without retaining the frame.
+        if self.owner is None and self.idle["source"] == "off" and "Origin" not in client.ws.request.headers:
+            self.bridge.emit(topic, payload)
+        elif client is self.owner and isinstance(payload, dict) and payload.get("data"):
+            self.deadline = time.monotonic() + 3
+            self.bridge.emit(topic, payload)
+        return True  # never retain or record webcam frames, even on a latest channel
+
+    def tick(self) -> None:
+        with self.bridge.lock:
+            if self.owner is not None:
+                if time.monotonic() < self.deadline:
+                    return
+                self.release(self.owner)
+            if self.idle["source"] == "test-card":
+                now = time.time()
+                stamp = {"sec": int(now), "nsec": int(now % 1 * 1e9)}
+                self.bridge.emit("camera/jpeg", {"timestamp": stamp, "frame_id": "camera", "data": CARD, "format": "jpeg"})
+
+
+def camera(bridge: FakeBridge, *, card: bool = True) -> None:
+    with bridge.lock:
+        source = bridge.camera = Camera(bridge, card)
+
     def send() -> None:
         while not bridge._closed.wait(EVERY):
-            now = time.time()
-            stamp = {"sec": int(now), "nsec": int(now % 1 * 1e9)}
-            bridge.emit("camera/jpeg", {"timestamp": stamp, "frame_id": "camera", "data": CARD, "format": "jpeg"})
+            source.tick()
 
     threading.Thread(target=send, name="simulated camera", daemon=True).start()
 
@@ -117,60 +180,53 @@ def camera(bridge: FakeBridge) -> None:
 AIR = {"pm1_0": 3.6, "pm2_5": 5.2, "pm4_0": 5.8, "pm10": 6.4, "humidity": 46.0,
        "temperature": 24.5, "co2_ppm": 612, "feel": "fresh"}
 STUFFY = dict(AIR, humidity=54.0, temperature=26.0, co2_ppm=1520, feel="stuffy")
-CHANGES = {"people": ("0", "1"), "touch": ("pet",), "hear": ("clap",), "air": ("fresh", "stuffy")}
+CHANGES = {"people": ("0", "1"), "touch": ("pet","push"), "hear": ("clap","knock"), "air": ("fresh", "stuffy")}
 
 
-def room(bridge: FakeBridge) -> None:
+def room(bridge: FakeBridge) -> Player | None:
     """Install after seed_catalog. Only pai sim offers these changes, never a robot bridge."""
     bridge.emit("air/state", AIR, keep=True)
     bridge.emit("ears/level", QUIET, keep=True)
     contact = 0
 
-    def readings() -> None:
-        # As on the lamp, repeat presence every second and air every five seconds.
-        ticks = 0
-        while not bridge._closed.wait(1):
-            ticks += 1
-            with bridge.lock:
-                presence = bridge.kept.get("room/presence")
-                if presence is not None:
-                    if presence is empty:
-                        empty["nobody_s"] = 21 + int(time.monotonic() - left)
-                    bridge.emit("room/presence", presence)
-                if ticks % 5 == 0:
-                    bridge.emit("air/state", bridge.kept["air/state"])
-
-    empty = {}
-    left = 0.0
+    player = None
 
     def change(request: dict) -> dict:
-        nonlocal contact, left, empty
+        nonlocal contact
         kind, value = request.get("sense"), request.get("value")
-        if value not in CHANGES.get(kind, ()):
+        if not (kind == "hear" and isinstance(value,str) and value.strip()) and value not in CHANGES.get(kind, ()):
             raise ValueError("unknown simulator sense or value")
         with bridge.lock:
             if kind == "people":
-                # Skip the lamp's 20-second grace period so a lesson can show a departure now.
-                left = time.monotonic()
-                empty = {"someone": False, "nobody_s": 21}
-                here = {"someone": True, "nobody_s": 0, "by": "face"}
-                bridge.emit("room/presence", here if value == "1" else empty, keep=True)
+                if player:
+                    player.set_people(value == "1")
+                else:
+                    bridge.emit("room/presence", {"someone": True, "nobody_s": 0, "by": "face"} if value == "1"
+                                else {"someone": False, "nobody_s": 21}, keep=True)
             elif kind == "air":
+                if player:
+                    player.manual.add("air/state")
                 bridge.emit("air/state", STUFFY if value == "stuffy" else AIR, keep=True)
-            elif kind == "hear":
+            elif kind == "hear" and value == "clap":
                 previous = bridge.kept["ears/level"]
                 bridge.emit("ears/level", dict(QUIET, level_db=-18.0))
                 bridge.emit("ears/sudden", {"peak_db": -18.0, "floor_db": -60.0, "loud_ms": 80,
                                             "short": True, "ago_ms": 300})
                 bridge.emit("ears/level", previous)
-            else:
+            elif kind == "touch" and value == "pet":
                 contact += 1
                 _pet(bridge, contact)
+            elif player:
+                player.manual_action("push" if kind=="touch" else "knock" if value=="knock" else "say", value)
+            else:
+                raise ValueError("Start a simulator without --fast for this action.")
         return {"sense": kind, "value": value}
 
     bridge.add_service("sim/sense", change)
     if not bridge.fast:
-        threading.Thread(target=readings, name="simulated room", daemon=True).start()
+        player = Player(bridge, change)
+        threading.Thread(target=player.run, name="simulated scenes", daemon=True).start()
+    return player
 
 
 def _pet(bridge: FakeBridge, contact: int) -> None:

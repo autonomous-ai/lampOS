@@ -94,7 +94,7 @@ test('Mirror shows the lamp live: pose, camera, topics, a service call, publish,
 
   // Captions and the voice's state
   await expect(page.locator('#captions li.heard').first()).toBeVisible({ timeout: 15_000 });
-  await expect(page.locator('#captions li.said').first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('#said-lines li.said').first()).toBeVisible({ timeout: 15_000 });
   await expect(page.locator('#voice-state')).toContainText('voice:');
 
   // Listen: the microphone's blocks are played
@@ -188,7 +188,10 @@ test('only the simulator offers to read its latest words aloud', async ({ page }
   await expect.poll(() => page.evaluate(() => window.mirror?.link.info?.name), { timeout: 30_000 }).toBe('simulated lamp-bridge');
   const words = page.locator('#sim-speech p');
   await expect(words).toBeVisible();
-  await expect(page.locator('#sim-speech code')).toHaveCount(0, { timeout: 20000 });
+  await expect(page.locator('#sim-speech code')).toContainText('pai say');
+  await expect(page.locator('#captions .heard').first()).toHaveText(/^Heard: .+/, {timeout:20000});
+  await expect(page.locator('#said-lines .said').first()).toHaveText(/^Said: .+/, {timeout:20000});
+  await expect(page.locator('#sound-pane')).not.toContainText('voice/');
   await expect(page.locator('#read-aloud')).toHaveCount(0);
   await expect(page.locator('body')).toHaveAttribute('data-spoken', /.+/, { timeout: 20000 });
   await expect(words).toHaveText(/.+/);
@@ -213,11 +216,11 @@ test('the morning room fills the window between floating tools on one connection
   const stage = page.locator('#stage');
   await expect(stage).toHaveAttribute('data-environment', 'daylight', { timeout: 30000 });
   await expect(page.locator('#moment, #places, #chips, #goals')).toHaveCount(0);
-  // Sample the wall during the stage's draw frame, before WebGL clears the buffer.
+  // Sample the wall left of the framed print during the stage's draw frame, before WebGL clears the buffer.
   const wall = () => stage.evaluate((canvas: HTMLCanvasElement) => new Promise<number>(resolve => {
     requestAnimationFrame(() => {
       const sample = document.createElement('canvas').getContext('2d')!;
-      sample.drawImage(canvas, canvas.width * 0.74, canvas.height * 0.25, 8, 8, 0, 0, 1, 1);
+      sample.drawImage(canvas, canvas.width * 0.55, canvas.height * 0.20, 8, 8, 0, 0, 1, 1);
       const [r, g, b] = sample.getImageData(0, 0, 1, 1).data;
       resolve((r + g + b) / 3);
     });
@@ -250,26 +253,26 @@ test('the morning room fills the window between floating tools on one connection
 
 test('panes remember a drag, a fold and a close, with a way back from the menu', async ({ page }) => {
   await page.goto('/');
-  const lamp = page.locator('#fold-lamp summary');
-  const sound = page.locator('#fold-sound > summary');
-  const from = (await lamp.boundingBox())!;
-  const to = (await sound.boundingBox())!;
+  await expect(page.locator('#link-state')).toHaveAttribute('data-phase', 'open');
+  // The first rows stay still as camera frames and live captions arrive.
+  const from = (await page.locator('#fold-camera summary').boundingBox())!;
+  const to = (await page.locator('#fold-learn summary').boundingBox())!;
   await page.mouse.move(from.x+25,from.y+16);
   await page.mouse.down();
   await page.mouse.move(to.x+30,to.y+4,{steps:5});
   await page.mouse.up();
-  await expect(page.locator('#side #fold-lamp + #fold-sound')).toHaveCount(1);
+  await expect(page.locator('#side #fold-camera + #fold-learn')).toHaveCount(1);
   await page.click('#fold-topics summary');
   await expect(page.locator('#panels .dismiss')).toHaveCount(0);
   await page.click('#menu');
-  await expect(page.locator('#panel-menu .pane-switch')).toHaveCount(7);
-  await page.getByRole('checkbox',{name:'Camera',exact:true}).uncheck();
+  await expect(page.locator('#panel-menu .pane-switch')).toHaveCount(10);
+  await page.getByRole('checkbox',{name:'See',exact:true}).uncheck();
   await page.reload();
-  await expect(page.locator('#side #fold-lamp + #fold-sound')).toHaveCount(1);
+  await expect(page.locator('#side #fold-camera + #fold-learn')).toHaveCount(1);
   await expect(page.locator('#fold-camera')).toBeHidden();
   await expect(page.locator('#topics')).toBeVisible();
   await page.click('#menu');
-  await page.getByRole('checkbox',{name:'Camera',exact:true}).check();
+  await page.getByRole('checkbox',{name:'See',exact:true}).check();
   await expect(page.locator('#camera')).toBeVisible({timeout:20000});
 });
 
@@ -299,22 +302,18 @@ test('device controls live only in the header and persist in the clean view', as
   await expect(page.locator('#panels [data-device], #listen, #read-aloud, #fold-sim')).toHaveCount(0);
   await page.keyboard.press('t');
   await expect(page.locator('#panels')).toBeHidden();
-  for (const key of ['camera','mic','speaker']) {
-    const icon = page.locator('#devices [data-device='+key+']');
-    await expect(icon).toHaveAttribute('aria-pressed','true');
-    await icon.click();
-    await expect(icon).toHaveAttribute('aria-pressed','false');
-  }
+  const icon = page.locator('#devices [data-device=speaker]');
+  await expect(page.locator('#devices button:visible')).toHaveCount(1);
+  await expect(icon).toHaveAttribute('aria-pressed','true');
+  await icon.click();
+  await expect(icon).toHaveAttribute('aria-pressed','false');
   await page.keyboard.press('t');
-  await expect(page.locator('#camera-frame')).toBeHidden();
+  await expect(page.locator('#camera-frame')).toBeVisible();
   await expect(page.locator('#audio-topic')).toBeDisabled();
   await page.reload();
-  for (const key of ['camera','mic','speaker']) {
-    const icon = page.locator('#devices [data-device='+key+']');
-    await expect(icon).toHaveAttribute('aria-pressed','false');
-    await icon.click();
-    await expect(icon).toHaveAttribute('aria-pressed','true');
-  }
+  await expect(icon).toHaveAttribute('aria-pressed','false');
+  await icon.click();
+  await expect(icon).toHaveAttribute('aria-pressed','true');
   await expect(page.locator('#camera-frame')).toBeVisible();
   await expect(page.locator('#audio-topic')).toBeEnabled();
 });
@@ -325,12 +324,49 @@ test('Change room opens a gallery and Escape dismisses only the gallery', async 
     await page.setViewportSize({width,height:820});
     await page.getByRole('button',{name:/Change room/}).click();
     await expect(page.locator('#gallery .soon')).toBeInViewport();
-    await expect(page.locator('#gallery .place img')).toHaveJSProperty('complete',true);
+    await expect(page.locator('#gallery #home-room img')).toHaveJSProperty('complete',true);
     await page.keyboard.press('Escape');
     await expect(page.locator('#gallery')).toBeHidden();
     await expect(page.locator('#panels')).toBeVisible();
     await page.click('#room');
-    await page.click('#gallery .place');
+    await page.click('#gallery #home-room');
     await expect(page.locator('#gallery')).toBeHidden();
   }
+});
+
+test('old hidden placeholders become defaults once and Reset layout restores both columns', async ({page}) => {
+  await page.addInitScript(() => localStorage.setItem('mirror.layout.1',JSON.stringify([
+    {id:'camera',side:0,closed:false,folded:true},
+    {id:'lamp',side:1,closed:false,folded:false},
+    {id:'customize',side:1,closed:true,folded:true},
+    {id:'learn',side:1,closed:true,folded:true},
+  ])));
+  await page.goto('/');
+  await expect(page.locator('#side > #fold-camera:not([open])')).toBeVisible();
+  await expect(page.locator('#side > #fold-learn[open] + #fold-customize:not([open])')).toBeVisible();
+  await page.click('#menu');
+  await page.getByRole('checkbox',{name:'Learn',exact:true}).uncheck();
+  await page.reload();
+  await expect(page.locator('#fold-learn')).toBeHidden();
+  await page.click('#menu');
+  await page.getByRole('button',{name:'Reset layout'}).click();
+  await expect(page.locator('#messages > #fold-camera[open] + #fold-sound[open] + #fold-say[open] + #fold-lamp:not([open]) + #fold-touch:not([open]) + #fold-feel:not([open]) + #fold-topics:not([open]) + #fold-publish:not([open])')).toBeVisible();
+  await expect(page.locator('#side > #fold-learn[open] + #fold-customize:not([open])')).toBeVisible();
+});
+
+test('the previous default layout migrates once and later choices stick', async ({page}) => {
+  await page.addInitScript(() => {
+    const old = ['learn','camera','sound','lamp','customize','topics','publish'];
+    localStorage.setItem('mirror.layout.2', JSON.stringify(old.map((id, i) =>
+      ({id, side: Number(i >= 3), closed: false, folded: i >= 5}))));
+  });
+  await page.goto('/');
+  await expect(page.locator('#side > details')).toHaveCount(2);
+  await expect(page.locator('#messages > details')).toHaveCount(8);
+  await expect(page.locator('#side > #fold-learn[open] + #fold-customize:not([open])')).toBeVisible();
+  await expect(page.locator('#messages > #fold-camera[open] + #fold-sound[open] + #fold-say[open] + #fold-lamp:not([open])')).toBeVisible();
+  await page.click('#fold-customize summary');
+  await expect(page.locator('#display-name')).toBeVisible();
+  await page.reload();
+  await expect(page.locator('#display-name')).toBeVisible();
 });

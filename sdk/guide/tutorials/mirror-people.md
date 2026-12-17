@@ -9,8 +9,8 @@ Your program reads it exactly as it would read a real robot's camera.
 
 ## Before you start
 
-Run `pai sim` and open Mirror with `pai mirror`. Leave its camera icon (top
-right) on. The Live room uses this computer's webcam instead.
+Run `pai sim` and open Mirror with `pai mirror`. Any simulated room works; the
+Live room uses this computer's webcam instead.
 
 ## 1. Bring in a person
 

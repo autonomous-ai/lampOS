@@ -54,7 +54,7 @@ pub fn admitted(root: &Path) -> bool {
             .is_ok()
 }
 
-/// Used by the fenced migration and subsequent admitted refreshes. The old
+/// Used by admitted refreshes after the installed switch. The old
 /// SDK stays at its original location even when this step is interrupted.
 pub(crate) fn stage_product(root: &Path) -> Result<(), String> {
     let parent = on(root, "/usr/local/lib/pai");
@@ -72,7 +72,12 @@ pub(crate) fn stage_product(root: &Path) -> Result<(), String> {
         }
         let meta = fs::symlink_metadata(&dir).map_err(|_| "missing SDK parent")?;
         if !meta.is_dir()
-            || meta.mode() & 0o022 != 0
+            // Only /usr and /usr/local on this path can qualify. Keep the
+            // library directory and SDK parent strictly owner-writable.
+            || (meta.mode() & 0o022 != 0
+                && !crate::migration::stock_parent::allowed(
+                    root, dir.strip_prefix(root).map_err(|_| "unsafe SDK parent")?, &meta,
+                ))
             || meta.uid() != fs::metadata(root).map_err(|_| "missing SDK root")?.uid()
         {
             return Err("unsafe SDK parent".into());

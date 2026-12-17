@@ -1,0 +1,180 @@
+{
+  "scene": 1,
+  "name": "kitchen-counter",
+  "title": "Kitchen counter",
+  "place": {
+    "desk": "counter",
+    "room": {"size": [4.2, 2.6, 3.8], "wall": "#efe9df", "floor": "#9a8f82", "accent": "#5e7a62"},
+    "light": {
+      "exposure": 1,
+      "luma": 140,
+      "key": {"kind": "window", "colour": "#fff1dc", "strength": 2, "from": [-1.4, 2, -1], "to": [0, 0, 0], "panes": [2, 2]},
+      "box": {
+        "walls": [0.55, 0.53, 0.5],
+        "ceiling": [0.95, 0.94, 0.92],
+        "floor": [0.2, 0.19, 0.18],
+        "panels": [{"at": [-1.6, 1.2, -1.6], "size": [1.2, 1.2, 0.1], "light": [9, 9, 9.5]}]
+      }
+    },
+    "props": [
+      {"kind": "counter", "at": [0, -0.9, 0]},
+      {"kind": "hob", "at": [0.55, 0, -0.1]},
+      {"kind": "pan", "at": [0.55, 0, -0.1]},
+      {"kind": "cutting-board", "at": [0.05, 0, 0.12]},
+      {"kind": "window", "at": [-1.4, 0.6, -0.6]},
+      {"kind": "stool", "at": [0.3, -0.9, 0.75], "count": 2}
+    ],
+    "spots": {
+      "stove": [0.75, 0.6, 200],
+      "stool": [0.25, 0.72, 190],
+      "fridge": [-1.7, 0.9, 120],
+      "door": [2.2, 1.2, 250],
+      "away": [4, 1.2, 270]
+    },
+    "people": [
+      {"id": "you", "name": "You", "role": "owner", "known": "close", "colour": "#3d5a80", "at": "stove", "pose": "stand"}
+    ],
+    "extras": [],
+    "sound": {"floor_db": -52, "bed": ["fridge-hum", "room-tone"]},
+    "air": {"co2_ppm": 560, "temperature": 23, "humidity": 52, "room_m3": 32},
+    "rest": [
+      {"at": 20, "do": "look", "who": "you", "to": "lamp"},
+      {"at": 24, "do": "lean", "who": "you"}
+    ]
+  },
+  "moments": [
+    {
+      "name": "recipe-steps",
+      "title": "Recipe steps",
+      "lasts": 36,
+      "promise": "Reads a recipe one step at a time, starts the timers and calls you when one ends.",
+      "story": "Tomato pasta for two. Your hands are busy, so your robot reads the recipe and keeps the time.",
+      "example": "recipe-steps",
+      "start": {
+        "you": {"at": "stove", "pose": "stand"},
+        "kitchen/recipe": {"title": "Tomato pasta for two", "steps": [
+          {"text": "Chop one onion and two cloves of garlic."},
+          {"text": "Fry the onion in olive oil until soft, about five minutes.", "timer_s": 300},
+          {"text": "Add the garlic and the tomatoes, then simmer for ten minutes.", "timer_s": 600},
+          {"text": "Cook the pasta and stir it into the sauce."}
+        ]}
+      },
+      "steps": [
+        {"at": 0, "do": "look", "who": "you", "to": "lamp", "caption": "Dinner for two. The recipe is on your robot."},
+        {"at": 2, "do": "say", "who": "you", "text": "Hey Lamp, let's cook. What's first?", "takes": 2.2, "to": "lamp"},
+        {"at": 6, "do": "lean", "who": "you", "caption": "You chop the onion."},
+        {"at": 11, "do": "say", "who": "you", "text": "Done. What's next?", "takes": 1.4, "to": "lamp"},
+        {"at": 13.5, "do": "sound", "kind": "sizzle", "db": -36, "takes": 16, "caption": "The onion hits the pan."},
+        {"at": 18, "do": "clock", "rate": 60, "caption": "The onion fries. Five minutes pass."},
+        {"at": 23.5, "do": "clock", "rate": 1},
+        {"at": 31, "do": "say", "who": "you", "text": "Thanks. Garlic next.", "takes": 1.4, "to": "lamp"}
+      ],
+      "goals": [
+        {"say": "Read the first step", "from": 4.2, "to": 11, "topic": "voice/said", "mentions": ["chop", "onion"], "hint": "When voice/heard asks what's first, say steps[0][\"text\"] from pai.latest(\"kitchen/recipe\")."},
+        {"say": "Read the next step when asked", "from": 12.4, "to": 18, "topic": "voice/said", "mentions": ["fry", "five minutes", "5 minutes"], "hint": "Keep your place in the steps. On \"next\", say the following step."},
+        {"say": "Call out when the timer ends", "from": 21, "to": 30, "topic": "voice/said", "mentions": ["timer", "time's up", "time is up", "minutes are up", "soft", "done", "ready"], "hint": "A step with timer_s starts a timer: pai.sleep(step[\"timer_s\"]) runs on room time, then say so."}
+      ],
+      "starter": [
+        "import pai",
+        "",
+        "# Run this, then press Try my program in Mirror.",
+        "with pai.connect():",
+        "    steps = pai.latest(\"kitchen/recipe\")[\"steps\"]",
+        "    at = 0",
+        "    for heard in pai.listen(\"voice/heard\"):",
+        "        if not heard.get(\"finished\"):",
+        "            continue",
+        "        pai.say(steps[at][\"text\"])",
+        "        # TODO: if this step has timer_s, wait on room time and call out when it ends.",
+        "        at = min(at + 1, len(steps) - 1)"
+      ]
+    },
+    {
+      "name": "onion-check",
+      "title": "Is the onion done?",
+      "lasts": 30,
+      "promise": "Looks at the pan when you ask and tells you honestly whether the onion is done.",
+      "story": "The onion is frying and you're washing up. You ask your robot to take a look.",
+      "example": "onion-check",
+      "start": {
+        "you": {"at": "stove", "pose": "stand"},
+        "camera/caption": {"text": "A pan of chopped onion, still white and firm.", "by": "simulator"}
+      },
+      "steps": [
+        {"at": 0, "do": "sound", "kind": "sizzle", "db": -36, "takes": 30, "caption": "The onion sizzles in the pan."},
+        {"at": 1, "do": "lean", "who": "you", "caption": "You wash the cutting board."},
+        {"at": 3, "do": "say", "who": "you", "text": "Hey Lamp, is the onion done?", "takes": 1.8, "to": "lamp"},
+        {"at": 12, "do": "clock", "rate": 60, "caption": "Three minutes later."},
+        {"at": 15, "do": "clock", "rate": 1},
+        {"at": 15, "do": "event", "topic": "camera/caption", "caption": "The onion turns soft and golden.", "message": {"text": "A pan of soft onion, golden brown at the edges.", "by": "simulator"}},
+        {"at": 17, "do": "say", "who": "you", "text": "How about now?", "takes": 1.2, "to": "lamp"},
+        {"at": 27, "do": "lean", "who": "you", "caption": "You take the pan off the heat."}
+      ],
+      "goals": [
+        {"say": "Look, and say it's not done yet", "from": 4.8, "to": 12, "topic": "voice/said", "mentions": ["not yet", "not done", "few more", "still white", "still raw", "still firm", "a bit longer"], "hint": "Look at what the camera sees (camera/caption in the simulator) and answer from it."},
+        {"say": "Say when it's done", "from": 18.2, "to": 26, "topic": "voice/said", "mentions": ["yes", "done", "golden", "ready"], "hint": "Look again when asked: the picture has changed since the first question."},
+        {"say": "Glow green when it's done", "from": 18.2, "to": 26, "topic": "light/drawn", "is": {"colour": "green"}, "hint": "Call pai.light(\"green\", 3) as you say it's done."}
+      ],
+      "starter": [
+        "import pai",
+        "",
+        "# Run this, then press Try my program in Mirror.",
+        "# On a real robot, send pai.latest(\"camera/jpeg\") to your vision model.",
+        "# The simulator also says what its camera sees on camera/caption.",
+        "with pai.connect():",
+        "    for heard in pai.listen(\"voice/heard\"):",
+        "        if heard.get(\"finished\"):",
+        "            seen = pai.latest(\"camera/caption\")[\"text\"]",
+        "            print(\"I see:\", seen)",
+        "            pai.say(\"TODO: is it done? Answer from what you see.\")"
+      ]
+    },
+    {
+      "name": "calorie-coach",
+      "title": "Calorie coach",
+      "lasts": 34,
+      "promise": "Looks at your plate, estimates the calories and says how it fits today's goal, in one short, kind line.",
+      "story": "You're working toward a target weight. You sit down with dinner and your robot keeps the day's total.",
+      "example": "calorie-coach",
+      "start": {
+        "you": {"at": "fridge", "pose": "stand"},
+        "health/today": {"goal_kcal": 1900, "eaten_kcal": 850, "weight_kg": 78, "target_kg": 72},
+        "camera/caption": {"text": "An empty counter.", "by": "simulator"}
+      },
+      "steps": [
+        {"at": 0, "do": "walk", "who": "you", "to": "stool", "takes": 3, "caption": "You bring dinner to the counter."},
+        {"at": 3, "do": "sit", "who": "you"},
+        {"at": 3, "do": "event", "topic": "camera/caption", "caption": "Salmon, rice and broccoli.", "message": {"text": "A plate with a salmon fillet, a cup of rice and broccoli.", "by": "simulator"}},
+        {"at": 4, "do": "say", "who": "you", "text": "Hey Lamp, how does this fit today?", "takes": 2.0, "to": "lamp"},
+        {"at": 14, "do": "lean", "who": "you", "caption": "You eat."},
+        {"at": 16, "do": "clock", "rate": 60, "caption": "Dinner, then dessert."},
+        {"at": 19, "do": "clock", "rate": 1},
+        {"at": 19, "do": "event", "topic": "camera/caption", "caption": "A slice of chocolate cake.", "message": {"text": "A small slice of chocolate cake on a plate.", "by": "simulator"}},
+        {"at": 20, "do": "say", "who": "you", "text": "And this cake?", "takes": 1.2, "to": "lamp"},
+        {"at": 30, "do": "laugh", "who": "you", "caption": "You share the cake."}
+      ],
+      "goals": [
+        {"say": "Estimate the plate's calories", "from": 6, "to": 14, "topic": "voice/said", "mentions": ["550", "600", "650", "700", "750", "six hundred", "seven hundred"], "hint": "Look at the plate (camera/caption in the simulator) and say a number of calories."},
+        {"say": "Say what's left today", "from": 6, "to": 14, "topic": "voice/said", "mentions": ["left", "remaining", "to go", "over"], "hint": "Subtract from health/today: goal_kcal - eaten_kcal - the plate. Say it in the same short line."},
+        {"say": "Keep the running total", "from": 21.2, "to": 30, "topic": "voice/said", "mentions": ["goal", "left", "over", "total", "today"], "hint": "Add each plate to your own total, so the cake counts on top of dinner."}
+      ],
+      "starter": [
+        "import pai",
+        "",
+        "# Run this, then press Try my program in Mirror.",
+        "# On a real robot, ask your vision model to estimate calories from pai.latest(\"camera/jpeg\").",
+        "CALORIES = {\"salmon\": 650, \"cake\": 350}",
+        "",
+        "with pai.connect():",
+        "    today = pai.latest(\"health/today\")",
+        "    eaten = today[\"eaten_kcal\"]",
+        "    for heard in pai.listen(\"voice/heard\"):",
+        "        if heard.get(\"finished\"):",
+        "            seen = pai.latest(\"camera/caption\")[\"text\"].lower()",
+        "            plate = next((kcal for food, kcal in CALORIES.items() if food in seen), 0)",
+        "            pai.say(f\"About {plate} calories.\")",
+        "            # TODO: add it to eaten and say what's left of today[\"goal_kcal\"], kindly."
+      ]
+    }
+  ]
+}

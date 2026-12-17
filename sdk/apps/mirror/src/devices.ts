@@ -5,7 +5,22 @@ function wanted(key: Device) {
   try { return localStorage.getItem('mirror.' + key) !== 'closed'; }
   catch { return true; }
 }
-export const devices = { camera: wanted('camera'), mic: wanted('mic'), speaker: wanted('speaker') };
+const preferences = { camera: wanted('camera'), mic: wanted('mic'), speaker: wanted('speaker') };
+// Simulated senses do not inherit the last webcam and microphone mutes.
+let inputs: 'simulated' | 'live' | 'robot' = 'simulated';
+export const devices = {
+  get camera() { return inputs === 'simulated' || preferences.camera; },
+  get mic() { return inputs === 'simulated' || preferences.mic; },
+  get speaker() { return preferences.speaker; },
+};
+
+export function selectInputs(source: typeof inputs) {
+  if (source === inputs) return;
+  inputs = source;
+  apply('mic');
+  apply('camera');
+}
+
 type Relay = {
   setCamera(enabled: boolean): void;
   setSpeaker(enabled: boolean): void;
@@ -16,9 +31,9 @@ let relay: Relay | undefined;
 function apply(key: Device) {
   if (!relay) return;
   if (key === 'mic') {
-    if (devices.mic) relay.startMic();
+    if (inputs === 'live' && devices.mic) relay.startMic();
     else relay.discardMic();
-  } else if (key === 'camera') relay.setCamera(devices.camera);
+  } else if (key === 'camera') relay.setCamera(inputs === 'live' && devices.camera);
   else relay.setSpeaker(devices.speaker);
 }
 
@@ -28,7 +43,7 @@ export function bindRelay(next?: Relay) {
   relay?.setCamera(false);
   relay?.setSpeaker(false);
   relay = next;
-  for (const key of ['camera', 'mic', 'speaker'] as const) apply(key);
+  for (const key of ['mic', 'camera', 'speaker'] as const) apply(key);
 }
 
 export function mountDevices(changed: (device: Device) => void) {
@@ -36,12 +51,12 @@ export function mountDevices(changed: (device: Device) => void) {
     const key = button.dataset.device as Device;
     const label = button.getAttribute('aria-label');
     const draw = () => {
-      button.setAttribute('aria-pressed', String(devices[key]));
-      button.title = label + (devices[key] ? ' enabled' : ' muted') + ' in Mirror';
+      button.setAttribute('aria-pressed', String(preferences[key]));
+      button.title = label + (preferences[key] ? ' enabled' : ' muted') + ' in Mirror';
     };
     button.onclick = () => {
-      devices[key] = !devices[key];
-      try { localStorage.setItem('mirror.' + key, devices[key] ? 'open' : 'closed'); } catch { /* session only */ }
+      preferences[key] = !preferences[key];
+      try { localStorage.setItem('mirror.' + key, preferences[key] ? 'open' : 'closed'); } catch { /* session only */ }
       apply(key);
       draw();
       changed(key);

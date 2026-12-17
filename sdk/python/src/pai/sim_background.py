@@ -101,6 +101,8 @@ def _start(options: Sequence[str]) -> tuple[dict, bool]:
         if said is None:
             raise SimFailed("a background pai sim is starting: try again in a moment")
         return said, False
+    from . import sim_voice  # websockets' server: only here
+
     log = folder() / "sim.log"
     try:
         (folder() / "sim.json").unlink(missing_ok=True)
@@ -115,7 +117,8 @@ def _start(options: Sequence[str]) -> tuple[dict, bool]:
             child = subprocess.Popen(
                 [sys.executable, "-m", "pai", "--json", "sim", *options],
                 stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
-                env={**os.environ, "PYTHONUNBUFFERED": "1", "LAMP_SIM_BACKGROUND": "1"},
+                env={**sim_voice.child_environ(os.environ, sim_voice.at_a_terminal()),
+                     "PYTHONUNBUFFERED": "1", "LAMP_SIM_BACKGROUND": "1"},
                 **detached,
             )
         until = time.monotonic() + START_SECONDS

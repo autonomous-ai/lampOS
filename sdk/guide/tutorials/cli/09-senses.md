@@ -8,8 +8,8 @@ Start listening before it happens.
 ## Before you start
 
 Simulator controls need kit 0.1.113rc5 or later.
-[Start the simulator](../../../../README.md#set-up-your-robot). Run its printed
-`export ROBOT=…` line in both terminals. On hardware, skip missing parts (`pai ls --topics`).
+[Start the simulator](../../../../README.md#set-up-your-robot). With one simulator and no saved selection, both terminals find it automatically.
+To override a saved robot on macOS or Linux, run `eval "$(pai sim --background)"` in both terminals. On hardware, skip missing parts (`pai ls --topics`).
 
 ## Read the room
 

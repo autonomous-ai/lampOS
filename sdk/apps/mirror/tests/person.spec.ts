@@ -36,7 +36,7 @@ test('a party of different people loads lazily and runs without errors', async (
   expect(errors).toEqual([]);
 });
 
-test('on a simulator the robot sees the room through its head camera, until the camera is turned off', async ({ page }) => {
+test('on a simulator the robot sees the room through its head camera, and stops in the Live room', async ({ page }) => {
   const sent: string[] = [];
   // The dev bridge, greeted as the kit simulator; note what the page advertises to publish.
   await page.routeWebSocket('**/*', socket => {
@@ -62,7 +62,11 @@ test('on a simulator the robot sees the room through its head camera, until the 
   await expect.poll(async () => Number(await canvas.getAttribute('data-head-frames')), { timeout: 30000 }).toBeGreaterThan(2);
   expect(sent).toContain('sim/camera');
   expect(sent).toContain('camera/jpeg');
-  await page.locator('#devices [data-device="camera"]').click();
+  // Live: this computer's webcam takes over, and the head camera gives its turn back.
+  await page.evaluate(() => {
+    document.body.dataset.place = 'live';
+    window.dispatchEvent(new CustomEvent('mirror:place', { detail: { id: 'live' } }));
+  });
   await expect(canvas).toHaveAttribute('data-head-camera', 'off');
   const frames = Number(await canvas.getAttribute('data-head-frames'));
   await page.waitForTimeout(1500);

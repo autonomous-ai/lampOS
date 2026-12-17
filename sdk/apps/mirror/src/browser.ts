@@ -1,5 +1,6 @@
 /** Simulator browser relay from #11328 ecbe132b9a. Only the top bar controls
  * capture. Sending the buffered speech is a separate, deliberate action. */
+import { cameraGate } from './capture.ts';
 import { replayAudio } from './replay-audio.ts';
 import type { Link } from './link.ts';
 
@@ -34,7 +35,9 @@ const TAP = URL.createObjectURL(new Blob([`
     process(inputs) { const one = inputs[0][0]; if (one) this.port.postMessage(one.slice()); return true; }
   });`], { type: 'text/javascript' }));
 
-export function browserSenses(link: Link, send: HTMLButtonElement, say: (words: string) => void) {
+export function browserSenses(link: Link, send: HTMLButtonElement, say: (words: string) => void,
+  source?: { start(stop: () => void): void; release(): void },
+  level?: (rms: number) => void, cameraStatus?: (text: string) => void) {
   const has = (name: string) => [...link.services.values()].some(service => service.name === name);
   const why = (error: unknown) => error instanceof Error ? error.message : String(error);
   // (each device has a turn number: a permission answered after its button was let go opens nothing)
@@ -44,12 +47,14 @@ export function browserSenses(link: Link, send: HTMLButtonElement, say: (words: 
   let endCamera = () => {};
   const cameraOff = () => {
     turn.camera += 1;
+    source?.release();
     endCamera();
     endCamera = () => {};
   };
   const cameraOn = async () => {
     const mine = (turn.camera += 1);
     let stream: MediaStream | null = null;
+    cameraStatus?.('Waiting for camera…');
     try {
       stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false });
       const granted = stream;
@@ -66,6 +71,7 @@ export function browserSenses(link: Link, send: HTMLButtonElement, say: (words: 
       canvas.height = Math.round((FRAME_WIDE * video.videoHeight) / video.videoWidth) || 240;
       const context = canvas.getContext('2d')!;
       let encoding = false;
+      source?.start(cameraOff);
       const timer = window.setInterval(() => {
         context.drawImage(video, 0, 0, canvas.width, canvas.height);
         if (encoding || link.state.phase !== 'open') return;
@@ -88,9 +94,14 @@ export function browserSenses(link: Link, send: HTMLButtonElement, say: (words: 
       stream?.getTracks().forEach((track) => track.stop());
       if (mine !== turn.camera) return;
       cameraOff();
+      cameraStatus?.(error instanceof DOMException && error.name === 'NotAllowedError'
+        ? 'Camera blocked. Allow it in browser settings, then toggle the camera to retry.'
+        : 'Camera unavailable. Check the connection and toggle the camera to retry.');
       say(`No camera: ${why(error)}`);
     }
   };
+
+  const camera = cameraGate(cameraOn, cameraOff);
 
   // ---- speaker
   let speaker: { context: AudioContext; renew: number; stopLines: () => void; unsubscribe: () => void } | null = null;
@@ -142,9 +153,16 @@ export function browserSenses(link: Link, send: HTMLButtonElement, say: (words: 
     };
     const unsubscribe = link.subscribe('voice/said', (message) => {
       const said = message as { text?: unknown; finished?: unknown };
-      if (typeof said?.text === 'string' && said.text.trim() && said.finished !== false) line(said.text);
+      if (context.state === 'running' && typeof said?.text === 'string' && said.text.trim() && said.finished !== false) line(said.text);
     });
-    const lend = () => { if (link.state.phase === 'open') link.call('sim/speaker', { on: true }).catch(() => {}); };
+    // Autoplay may suspend this tab until a user gesture. Leave speech to
+    // the simulator host until Web Audio can actually play the line.
+    const lend = () => {
+      if (mine === turn.speaker && link.state.phase === 'open' && has('sim/speaker')) {
+        void link.call('sim/speaker', { on: context.state === 'running' }).catch(() => {});
+      }
+    };
+    context.onstatechange = lend;
     lend();
     speaker = { context, renew: window.setInterval(lend, 2000), stopLines, unsubscribe };
   };
@@ -155,6 +173,7 @@ export function browserSenses(link: Link, send: HTMLButtonElement, say: (words: 
   const micDrop = () => {
     turn.mic += 1;
     take = undefined;
+    level?.(0);
     releaseMic?.();
     releaseMic = undefined;
     send.disabled = true;
@@ -185,7 +204,7 @@ export function browserSenses(link: Link, send: HTMLButtonElement, say: (words: 
       if (context && context.state !== 'closed') void context.close();
     };
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      stream = await camera.microphone(() => navigator.mediaDevices.getUserMedia({ audio: true, video: false }));
       if (mine !== turn.mic) { letGo(); return; }
       releaseMic = letGo;
       context = new AudioContext();
@@ -200,6 +219,12 @@ export function browserSenses(link: Link, send: HTMLButtonElement, say: (words: 
       tap.port.onmessage = (event: MessageEvent<Float32Array>) => {
         if (mine !== turn.mic) return;
         replayAudio('mic', event.data, rate);
+        if (level) {
+          let power = 0;
+          for (const value of event.data) power += value * value;
+          level(Math.sqrt(power / event.data.length));
+        }
+        if (!has('sim/listen')) return;
         parts.push(event.data);
         length += event.data.length;
         if (length > MIC_MOST_S * rate) {
@@ -221,8 +246,7 @@ export function browserSenses(link: Link, send: HTMLButtonElement, say: (words: 
         length = 0;
         return { parts: captured, rate };
       };
-      send.hidden = false;
-      send.disabled = false;
+      send.hidden = send.disabled = !has('sim/listen');
     } catch (error) {
       if (mine !== turn.mic) return;
       micDrop();
@@ -232,8 +256,8 @@ export function browserSenses(link: Link, send: HTMLButtonElement, say: (words: 
 
   return {
     discardMic: micDrop,
-    startMic() { if (has('sim/listen')) void micOn(); },
-    setCamera(on: boolean) { if (on) void cameraOn(); else cameraOff(); },
+    startMic() { void micOn(); },
+    setCamera: camera.enable,
     setSpeaker(on: boolean) {
       if (!on) speakerOff();
       else if (has('sim/speech')) speakerOn();

@@ -51,8 +51,9 @@ pai.run(main)  # Ctrl-C stops it quietly
 ## Send the simulated events
 
 With `pai sim`, wait for `Waiting for empty, then occupied` in the program terminal.
-Leave the program and simulator running. In a third terminal, activate the same
-environment, set the same `ROBOT` and run both commands within 60 seconds.
+Leave the program and simulator running. In a second terminal, set the same `ROBOT`
+and run both commands within 60 seconds. This stands in for the simulator's missing sensor;
+never publish `room/presence` on a real robot.
 
 ```sh
 pai pub room/presence '{"someone":false,"nobody_s":90}'

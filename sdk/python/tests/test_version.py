@@ -18,7 +18,7 @@ from pai import _version
 
 HERE = Path(__file__).resolve().parents[1]
 # This build: its version, and the digest of its files.
-BUILD = ("0.1.113rc5", "8b39484bd500847f")
+BUILD = ("0.1.113rc5", "ebb2d26af8c931a8")
 
 
 def build_files() -> list[Path]:
@@ -26,7 +26,7 @@ def build_files() -> list[Path]:
     its pyproject.toml and setup.py, the websockets the robot's bridge builds in beside it, and
     Mirror's pages, which the wheel carries for pai sim."""
     found = [HERE / "pyproject.toml", HERE / "setup.py", HERE / "README.md"]
-    for folder in (HERE / "src" / "pai", HERE / "vendor", HERE.parent / "apps" / "mirror" / "dist"):
+    for folder in (HERE / "src" / "pai", HERE / "vendor", HERE.parent / "scenes", HERE.parent / "apps" / "mirror" / "dist"):
         found += [
             path
             for path in folder.rglob("*")

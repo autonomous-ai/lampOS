@@ -12,6 +12,55 @@ const currentName = (name) => installedNames.get(name) ?? name;
 
 export const DEFAULT_PORT = 8765;
 
+// A deploy takes the Python library along, as the Python kit's does (pai/client.py, _library_for):
+// when the robot's bridge carries an older physical-ai-sdk, or one of a former name, which gives its
+// programs lamp and no pai (build 21233's says lampos-kit 0.1.110). Its files, pai and the
+// websockets it runs on, are in pai_library.json, written as the package is packed
+// (scripts/pai-library.mjs); without that file, or outside Node, a program goes alone.
+const DISTRIBUTION = "physical-ai-sdk";
+const FORMER_DISTRIBUTIONS = ["lampos-kit", "lampos", "physical-ai"];
+const MOST_APP_BYTES = 5 * 1024 * 1024;
+let ownLibrary;
+
+async function readOwnLibrary() {
+  if (!globalThis.process?.versions?.node) return null;
+  const { readFile } = await import("node:fs/promises");
+  try {
+    return JSON.parse(await readFile(new URL("./pai_library.json", import.meta.url), "utf8"));
+  } catch (error) {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+// Whether version (as 0.1.23 or 0.1.113rc4) is older than than; false when either isn't one (client.py _older).
+function older(version, than) {
+  const parts = (text) => {
+    const match = typeof text === "string" && /^(\d+)\.(\d+)\.(\d+)(?:rc(\d+))?$/.exec(text);
+    return match && [+match[1], +match[2], +match[3], match[4] === undefined ? 1 : 0, +(match[4] ?? 0)];
+  };
+  const mine = parts(than), theirs = parts(version);
+  if (!mine || !theirs) return false;
+  for (let i = 0; i < mine.length; i++) if (theirs[i] !== mine[i]) return theirs[i] < mine[i];
+  return false;
+}
+
+// An apps/deploy request with this library's files added when the robot's is older or of a former
+// name: not for a program with its own pai or websockets folder, nor past 5 MiB in all.
+export async function withLibrary(request, metadata = {}) {
+  const files = request.files;
+  if (files === null || typeof files !== "object" || Array.isArray(files)) return request;
+  const named = metadata.library, theirs = metadata.library_version;
+  const former = FORMER_DISTRIBUTIONS.includes(named);
+  ownLibrary ??= readOwnLibrary();
+  const own = await ownLibrary;
+  if (!own || !(former || (named === DISTRIBUTION && older(theirs, own.version)))) return request;
+  if (Object.keys(files).some((path) => ["pai", "websockets"].includes(path.split("/")[0]))) return request;
+  const bytes = (all) => Object.values(all).reduce((sum, data) => sum + (typeof data === "string" ? Buffer.byteLength(data, "base64") : 0), 0);
+  if (bytes(files) + bytes(own.files) > MOST_APP_BYTES) return request;
+  return { ...request, files: { ...files, ...own.files } };
+}
+
 // What a topic a robot's bridge advertises may be named (client.py _ANY_TOPIC).
 const ANY_TOPIC = /^[a-z0-9_-]+(\/[a-z0-9_-]+)*$/;
 // A bus topic's name, which a program may publish (crates/bus/src/name.rs, client.py topic_problem).
@@ -294,6 +343,13 @@ export class Robot {
     if (request === null || typeof request !== "object" || Array.isArray(request)) {
       return Promise.reject(new TypeError(`a service request is an object, such as {text: "Hello"}, not ${typeName(request)}`));
     }
+    if (currentName(service) === "apps/deploy") {
+      return withLibrary(request, this.serverInfo?.metadata ?? {}).then((sent) => this._call(service, sent, timeout));
+    }
+    return this._call(service, request, timeout);
+  }
+
+  _call(service, request, timeout) {
     let payload;
     try {
       payload = encode(request, "the request");
