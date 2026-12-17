@@ -403,6 +403,18 @@ second (none of these three with `--fast`). A lamp answers `body/mood` and
 `body/gaze` with `{"sent": true}` whatever they hold, and its body then drops what it cannot
 read; the simulated lamp refuses such a request and says why (kit 0.1.62).
 
+Think fast and slow give stand-in answers. For real ones (kit 0.1.113rc5), put
+`PAI_RELAY_KEY=...` in a `.env` in the folder you start `pai sim` from, or in `~/.lampos/.env`,
+or export it. What the simulated robot says is then spoken on your computer, through the relay
+(`PAI_SIM_SPEAKER=silent` turns that off), and you can talk to it in its terminal: type a question,
+or press Enter, speak and press Enter again (the microphone needs `pip install sounddevice`). `pai sim` says whether the relay accepts the key and never prints it. `--fast`
+never uses it, and a program you `pai deploy` to the simulated robot is not given it.
+
+`pai mirror` has three buttons under the simulated lamp. **Camera** puts your webcam on
+`camera/jpeg`, where your programs read it and the Camera pane shows it; it needs no key.
+**Mic** (press, speak, press again) and **Speaker** talk to the robot from the browser, through
+the relay, so they need the key.
+
 To keep it running in the background on macOS or Linux (also Windows in the rc5 checkout):
 
 ```sh

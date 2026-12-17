@@ -1134,7 +1134,7 @@ def _sim(args: argparse.Namespace) -> int:
         raise _Usage("only people, touch, hear and air take a value")
     if args.what or args.background:
         return _sim_background(args)
-    from . import sim_background, sim_senses, sim_services, sim_shows, testing  # websockets' server: only here
+    from . import sim_background, sim_browser, sim_relay, sim_senses, sim_services, sim_shows, testing  # websockets' server: only here
 
     # It may run for days: nothing kept. A fixed port, so ROBOT stays true from one start to the next.
     port = client.DEFAULT_PORT if args.port is None else args.port
@@ -1154,14 +1154,24 @@ def _sim(args: argparse.Namespace) -> int:
     else:
         testing.FakeBody(bridge)
     testing.FakeRing(bridge)
-    testing.FakeAgent(bridge)
+    # --fast is for tests and CI: it never spends a key's allowance.
+    relay, relay_notes = (None, []) if args.fast else sim_relay.find()
+    if args.fast:
+        pass
+    elif relay is None:
+        relay_notes.append(sim_relay.NO_KEY)
+    else:
+        bridge.remove_service("think/fast")
+        bridge.add_service("think/fast", relay.think_fast)
+    testing.FakeAgent(bridge, ask=relay.think_slow if relay else None)
     bridge.metadata["robot_kind"] = "lamp"
     testing.SimApps(bridge)  # pai deploy runs a program here, as on a robot
     testing.seed_catalog(bridge)  # last: every other topic of the reference, with its example
     sim_services.SimServices(bridge)  # last: every other service in the reference
     sim_senses.room(bridge)
+    browser = sim_browser.install(bridge, relay)
     if not args.fast:
-        sim_senses.camera(bridge)
+        sim_senses.camera(bridge, browser.has_picture)
         sim_senses.ears_and_light(bridge)
     # seed_catalog already declares ears/sudden. A second channel would send two claps.
     bridge.add_topic("room/stood_up", "pai_msgs/StoodUp", kind="event")  # See you's first leave, too
@@ -1181,7 +1191,20 @@ def _sim(args: argparse.Namespace) -> int:
                 _print_json(ready)
             else:
                 _sim_ready(at, background=False, drop=args.drop)
+            for note in relay_notes:
+                print(note, file=sys.stderr, flush=True)
+            if relay is not None:  # off to the side: a slow relay holds nothing up
+                threading.Thread(target=lambda: print(relay.check(), file=sys.stderr, flush=True),
+                                 name="relay key check", daemon=True).start()
             sim_shows.show(bridge, sys.stderr)  # after the lines above: they stay first
+            if relay is not None:
+                from . import sim_voice
+
+                sim_voice.speak(bridge, relay, sys.stderr, browser.has_speaker)
+                if sys.stdin is not None and sys.stdin.isatty() and not os.environ.get("LAMP_SIM_BACKGROUND"):
+                    threading.Thread(target=sim_voice.talk, name="simulated robot's ears", daemon=True,
+                                     args=(bridge, relay, iter(sys.stdin.readline, ""), sys.stderr,
+                                           sim_voice.microphone())).start()
             # Wake the main thread regularly for Ctrl-C and Windows stop requests.
             while stop is None or not stop.exists():
                 time.sleep(0.25)
@@ -1253,6 +1276,14 @@ def _sim_background(args: argparse.Namespace) -> int:
         if args.mirror:
             options += ["--mirror", str(Path(args.mirror).resolve())]
         said, started = sim_background.start(options)
+        if started and not args.fast:  # its own lines go to its log
+            from . import sim_relay
+
+            found = sim_relay.find()
+            for note in found.notes:
+                print(note, file=sys.stderr)
+            if found.relay:  # without a key, a background start says nothing more; its log does
+                print(f"pai: relay key set (from {found.relay.where}): think fast and slow ask the relay", file=sys.stderr)
     except sim_background.SimFailed as error:
         if not args.json:
             if args.what:
