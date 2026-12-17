@@ -1436,8 +1436,13 @@ class FakeAgent:
         other_store_first: bool = False,
         uncertain: bool = False,
         fast: bool | None = None,
+        ask: Callable[[str], str] | None = None,
     ) -> None:
         self.bridge = bridge
+        # A model to ask in place of ``answer`` (pai sim on a relay key): the task's text in, the
+        # answer out, a RuntimeError the task's failure.
+        self.ask = ask
+        self._asked = itertools.count(42)
         # Fast: at once, its steps tasks/step's (call, reply). Else as the robot's agent: queued,
         # starting, a progress line about every second (kind progress, about), then its end.
         self.fast = bridge.fast if fast is None else fast
@@ -1461,6 +1466,11 @@ class FakeAgent:
         if not isinstance(request.get("say", False), bool):
             raise RuntimeError("say is true or false")
         self.says.append(request.get("say", False))
+        if self.ask is not None:
+            task_id = str(next(self._asked))
+            threading.Thread(target=self._work_asked, args=(task_id, str(request["task"]), request.get("say", False)),
+                             daemon=True).start()
+            return {"task_id": task_id, "store": STORE}
         if EVENTS not in self.bridge.subscribed() and self.bridge.record:
             self.bridge.violations.append(f"think/slow called before subscribing to {EVENTS}")
         threading.Thread(target=self._work, daemon=True).start()
@@ -1491,6 +1501,23 @@ class FakeAgent:
             emit(self._event(self.end, error=self.error))
         else:
             emit(self._event(self.end))
+
+    def _work_asked(self, task_id: str, task: str, say: bool) -> None:
+        def emit(state: str, **more: Any) -> None:
+            self.bridge.emit(EVENTS, self._event(state, task_id=task_id, **more))
+
+        time.sleep(0.01)  # the bridge says queued once it has answered
+        emit("queued")
+        emit("starting")
+        assert self.ask is not None
+        try:
+            answer = self.ask(task)
+        except RuntimeError as error:
+            emit("failed", error=str(error))
+            return
+        emit("finished", answer=answer, untrusted=True)
+        if say:  # the words on Mirror and in pai sim's lines
+            self.bridge.emit("voice/said", {"text": answer, "finished": True})
 
     def _event(self, state: str, *, store: str = STORE, task_id: str = "42", **more: Any) -> dict[str, Any]:
         return {"task_id": task_id, "store": store, "state": state, "completion": "unverified", **more}
@@ -1756,7 +1783,10 @@ class SimApps:
         """Run it, under the lock: its own process group, ROBOT the simulated robot's."""
         library = str(self._library())
         folder = self.root / app["name"]
-        env = {key: value for key, value in os.environ.items() if not key.startswith("PYTHON")}
+        from .sim_relay import SECRET_NAMES  # a program is not given pai sim's relay key
+
+        env = {key: value for key, value in os.environ.items()
+               if not key.startswith("PYTHON") and key not in SECRET_NAMES}
         env.update(ROBOT=f"127.0.0.1:{self.bridge.port}", PAI_APP=app["name"], LAMP_APP=app["name"])
         try:
             process = subprocess.Popen(
