@@ -3420,9 +3420,8 @@ same hand's points from look to look, with no model of its own.
   multiply-adds a hand, which would take a few µs on one of the A733's
   little cores: under 0.01% of a core at two hands a look and four looks a
   second (from the count; `examples/pose_net_cost.rs` times it). The
-  wave adds no ask and about 0.1 µs a look of judging with two hands (the
-  judging alone, built apart, on the Mac: 0.12 to 0.17 µs a look against
-  0.065), and each hand's lean and open, a few dozen arithmetic steps. While the hands are on,
+  wave adds no ask: each hand's lean and open and the wave's judging are a
+  few dozen arithmetic steps a look (from the code; not timed apart). While the hands are on,
   each look decodes its frame at its full size (`Picture::from_jpeg_full`),
   as the gaze already does: the product's eyes have the gaze on
   (`PAI_EYES_NPU=on,mesh,print,asd,gaze`), so the hands add nothing there,
