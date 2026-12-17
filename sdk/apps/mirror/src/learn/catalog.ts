@@ -9,10 +9,11 @@ export type Part = {
 };
 type Example = { label: string; request: Record<string, string> };
 type Fields = Record<string, string | Record<string, string>>;
-type Profile = {
+export type Profile = {
   fields: Record<string, Fields>;
   parts: Part[]; calls: Record<string, Example>; readers: Record<string, string>;
   topics: Record<string, string>; watch: Record<string, string>;
+  map?: { senses: Record<string, string>; thinks: Record<string, string>; does: Record<string, string> };
 };
 export function descriptions(id: string): Profile {
   return Object.hasOwn(profiles, id) ? (profiles as unknown as Record<string, Profile>)[id]

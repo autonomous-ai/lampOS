@@ -14,11 +14,30 @@ export function button(text: string, click: () => void) {
   return node;
 }
 
+/** The three plain words for how programs talk, each with its technical name in small print. */
+export const WORDS: [keyof Ports, string, string, string][] = [
+  ['topics', 'Listen', 'topic', 'News anyone can hear, like someone arriving.'],
+  ['services', 'Ask', 'service', 'A quick question with one answer.'],
+  ['actions', 'Do', 'action', 'A job that takes time, like saying a sentence.'],
+];
+
+export function word(kind: keyof Ports) {
+  const [, plain, technical] = WORDS.find(([key]) => key === kind)!;
+  const tag = el('span', plain, 'learn-word');
+  tag.dataset.kind = kind;
+  tag.append(el('small', technical));
+  return tag;
+}
+
 export function list(ports: Ports) {
   const box = el('div');
-  for (const [kind, names] of Object.entries(ports)) {
-    box.append(el('h4', kind), el('div', names.join(' · ') || 'None advertised'));
+  for (const [kind] of WORDS) {
+    if (!ports[kind].length) continue;
+    const head = el('h4');
+    head.append(word(kind));
+    box.append(head, el('div', ports[kind].join(' · '), 'learn-names'));
   }
+  if (!box.childElementCount) box.append(el('p', 'Nothing to Listen to, Ask or Do yet.'));
   return box;
 }
 
@@ -84,11 +103,11 @@ export function example(box: HTMLElement, link: Link, demos: Demo[], blocked?: s
 }
 
 // {name} becomes the robot's own name.
-const steps = [
+const steps: [string, string, string?][] = [
   ['This is your robot', 'This is {name}, live. It moves and lights up as the real one does. Drag to look around.'],
   ['It senses', 'It sees, hears and feels. Click a part of it to see what that part senses.'],
   ['It runs programs', 'Small programs each do one job, like seeing or moving. How it works shows them at work.'],
-  ['Topics and services', 'A topic is a stream of messages anyone can read. A service is a question with an answer.'],
+  ['Listen, Ask, Do', 'Programs talk three ways: Listen to news, Ask a quick question, or Do a job that takes time.', 'topic · service · action'],
   ['Now try it', 'Press Try on any part to make it act, then copy the same line into your own program.'],
 ];
 
@@ -105,7 +124,7 @@ export function tour(start: () => void, name: () => string) {
   function step(i: number) {
     at = i;
     box.hidden = false;
-    const [title, text] = steps[i];
+    const [title, text, small] = steps[i];
     const arrow = (label: string, glyph: string, to: number) => {
       const node = button(glyph, () => step(to));
       node.className = 'tour-arrow';
@@ -127,7 +146,9 @@ export function tour(start: () => void, name: () => string) {
       i === steps.length-1 ? button('Start exploring', () => { close(); start(); }) : arrow('Next', '›', i+1));
     const head = el('div', '', 'tour-head');
     head.append(el('h4', title), skip);
-    box.replaceChildren(head, el('p', text.replace('{name}', name())), row);
+    const line = el('p', text.replace('{name}', name()));
+    if (small) line.append(el('small', small, 'tour-small'));
+    box.replaceChildren(head, line, row);
   }
   box.addEventListener('keydown', event => {
     if (event.key === 'Escape') close();

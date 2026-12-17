@@ -39,3 +39,18 @@ test('readings distinguish false, zero, absent and malformed measurements', () =
   assert.equal(reading(fields['air/state'], { co2_ppm: null, feel: {} }), '');
   assert.equal(reading(fields['ears/level'], undefined), '');
 });
+
+test('the live map rows come from the profile, or from its parts for any other robot', async () => {
+  const { rows } = await import('../../src/learn/map.ts');
+  const profile = descriptions('lamp');
+  const ports = { topics: ['ears/level', 'room/presence', 'light/state', 'body/joint_states', 'tasks/status'], services: [], actions: [] };
+  const { programs } = catalog(ports, profile);
+  assert.deepEqual(rows(programs, profile), {
+    senses: { ears: 'Hears' }, thinks: { room: 'Who is here', tasks: 'Tasks' }, does: { light: 'Lights up', body: 'Moves' },
+  });
+  const plain = { ...profile, map: undefined };
+  const found = rows(programs, plain);
+  assert.deepEqual(found.senses, { ears: 'Microphones' });
+  assert.deepEqual(found.does, { light: 'Light ring', body: 'body' });
+  assert.deepEqual(Object.keys(found.thinks).sort(), ['room', 'tasks']);
+});
