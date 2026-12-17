@@ -100,3 +100,10 @@ def test_silent_asks_the_relay_for_nothing(monkeypatch):
         assert relay.asked == [] and "speaker silent" in out.getvalue()
     finally:
         bridge.close()
+
+
+def test_without_a_key_say_uses_the_computer_once(monkeypatch):
+    calls = []
+    monkeypatch.setattr(sim_voice, "_run", lambda commands, words: calls.append((commands, words)) or True)
+    sim_voice.say_aloud(None, "Hello, world", pytest.fail)
+    assert calls == [(sim_voice.own_voices(), "Hello, world")]

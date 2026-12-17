@@ -153,3 +153,14 @@ def test_a_page_publishes_a_frame_and_a_program_reads_it(bridge):
             bridge.wait_for(lambda: "camera/jpeg" in bridge.subscribed())
             page.publish("camera/jpeg", {"frame_id": "webcam", "data": "abc", "format": "jpeg"})
             assert next(iter(frames))["frame_id"] == "webcam"
+
+
+def test_speaker_mute_survives_returning_the_lease_to_the_host():
+    now = [10.0]
+    browser = sim_browser.Browser(clock=lambda: now[0])
+    browser._speaker({"on": True})
+    browser._host_speaker({"on": False})
+    browser._speaker({"on": False})
+    assert browser.has_speaker()
+    now[0] += 7
+    assert not browser.has_speaker()

@@ -147,7 +147,14 @@ export function browserSenses(link: Link, send: HTMLButtonElement, say: (words: 
       const said = message as { text?: unknown; finished?: unknown };
       if (typeof said?.text === 'string' && said.text.trim() && said.finished !== false) line(said.text);
     });
-    const lend = () => { if (link.state.phase === 'open') link.call('sim/speaker', { on: true }).catch(() => {}); };
+    // Autoplay may suspend this tab until a user gesture. Leave speech to
+    // the simulator host until Web Audio can actually play the line.
+    const lend = () => {
+      if (mine === turn.speaker && link.state.phase === 'open' && has('sim/speaker')) {
+        void link.call('sim/speaker', { on: context.state === 'running' }).catch(() => {});
+      }
+    };
+    context.onstatechange = lend;
     lend();
     speaker = { context, renew: window.setInterval(lend, 2000), stopLines, unsubscribe };
   };

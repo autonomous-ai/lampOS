@@ -25,6 +25,7 @@ class Browser:
         self._clock = clock
         self._frame_until = 0.0
         self._speaker_until = 0.0
+        self._muted_until = 0.0
         self._hearing = threading.Lock()
 
     def has_picture(self) -> bool:
@@ -32,11 +33,11 @@ class Browser:
 
     def _host_speaker(self, request: dict[str, Any]) -> dict[str, Any]:
         # A muted browser renews this short lease. A closed tab cannot leave the host muted.
-        self._speaker_until = 0.0 if request.get("on") else self._clock() + SPEAKER_HOLDS
+        self._muted_until = 0.0 if request.get("on") else self._clock() + SPEAKER_HOLDS
         return {"on": bool(request.get("on"))}
 
     def has_speaker(self) -> bool:
-        return self._clock() < self._speaker_until
+        return self._clock() < max(self._speaker_until, self._muted_until)
 
     def _published(self, topic: str, payload: Any) -> None:
         if topic == "camera/jpeg":
@@ -89,9 +90,8 @@ def _speech(relay: Relay, request: Any) -> dict[str, Any]:
 def install(bridge: FakeBridge, relay: Relay | None) -> Browser:
     browser = Browser()
     bridge.on_publish.append(browser._published)
-    if relay is None:
-        bridge.add_service("sim/host_speaker", browser._host_speaker)
-    else:
+    bridge.add_service("sim/host_speaker", browser._host_speaker)
+    if relay is not None:
         bridge.add_service("sim/listen", lambda request: _listen(bridge, relay, browser, request))
         bridge.add_service("sim/speech", lambda request: _speech(relay, request))
         bridge.add_service("sim/speaker", browser._speaker)
