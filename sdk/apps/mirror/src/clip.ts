@@ -54,12 +54,12 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
     format = next;
     screen.dataset.format = next;
     [overlayCanvas.width, overlayCanvas.height] = SIZES[next];
-    for (const choice of panel.querySelectorAll<HTMLButtonElement>('[data-format]')) {
+    for (const choice of panel.querySelectorAll<HTMLButtonElement>('button[data-format]')) {
       choice.setAttribute('aria-pressed', String(choice.dataset.format === next));
     }
   }
   shape('wide');
-  for (const choice of panel.querySelectorAll<HTMLButtonElement>('[data-format]')) {
+  for (const choice of panel.querySelectorAll<HTMLButtonElement>('button[data-format]')) {
     choice.onclick = () => {
       shape(choice.dataset.format as Format);
       note.textContent = '';
@@ -200,7 +200,7 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
     a.click();
     window.setTimeout(() => { if (downloadURL === url) { URL.revokeObjectURL(url); downloadURL = ''; } }, 60_000);
   }
-  async function ready() {
+  async function ready(): Promise<File | undefined> {
     waiting = !job?.blob || job.key !== jobKey();
     saveButton.disabled = shareButton.disabled = true;
     if (waiting) note.textContent = 'Preparing your clip…';
@@ -209,6 +209,7 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
       return new File([blob], filename(), { type: 'video/mp4' });
     } catch (error) {
       if ((error as Error)?.name !== 'AbortError') note.textContent = 'Could not make the clip. Try again.';
+      return undefined;
     } finally {
       saveButton.disabled = shareButton.disabled = false;
     }
