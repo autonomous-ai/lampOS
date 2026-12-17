@@ -32,7 +32,7 @@ jobs:
             os/crates/update
           persist-credentials: false
       - run: python3 -IB .github/scripts/stable-install-test.py
-      - name: Verify stable and update the PR file list
+      - name: Verify both manifests and update the PR file list
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -IB .github/scripts/stable-install.py

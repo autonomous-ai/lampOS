@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Offline tests of lampos-review-gate.py: no network, its API calls faked."""
 import importlib.util
+import json
 import pathlib
+import re
+import sys
 import unittest
 
 SPEC = importlib.util.spec_from_file_location(
@@ -488,6 +491,37 @@ class MergeGroup(unittest.TestCase):
     def test_a_trains_body_lists_its_members(self):
         body = "PRs in order, each at its READ-OK'd head (own commits only): #10156 `5dd344547e` #10039 `840ccc3288`"
         self.assertEqual(G.MEMBER.findall(body), [("10156", "5dd344547e"), ("10039", "840ccc3288")])
+
+
+class CommentTrigger(unittest.TestCase):
+    def test_parser_verdicts_schedule_create_edit_and_delete(self):
+        path = pathlib.Path(__file__).parents[1] / "workflows/lampos-review-gate.yml"
+        if not path.exists():
+            self.skipTest("scripts-only checkout")
+        workflow = path.read_text().split("\n  start:")[0]
+        self.assertIn("types: [created, edited, deleted]", workflow)
+
+        def prefixes(field):
+            pattern = rf"startsWith\(github\.event\.{re.escape(field)}, (fromJSON\()?'([^']+)'\)?\)"
+            return tuple(json.loads(value) if encoded else value
+                         for encoded, value in re.findall(pattern, workflow))
+
+        current, previous = prefixes("comment.body"), prefixes("changes.body.from")
+
+        def schedules(body, old=""):
+            return body.startswith(current) or old.startswith(previous)
+
+        whitespace = [chr(i) for i in range(sys.maxunicode + 1) if chr(i).isspace()]
+        for lead in ["", "  ", "\n \n"] + whitespace:
+            for token in ("HOLD " + HEAD, "Pipeline:  READ-OK " + HEAD, "***  HOLD",
+                          "PM-LIFT c777777", "** PM-HOLD-STANDS c777777 **"):
+                body = lead + token + "\n" + PM
+                with self.subTest(body=body):
+                    self.assertTrue(G.verdicts(pr(), [note(1, body)]))
+                    self.assertTrue(schedules(body))  # Create or delete
+                    self.assertTrue(schedules(body, "discussion"))
+                    self.assertTrue(schedules("discussion", body))
+        self.assertFalse(schedules("READ ASK " + HEAD, "discussion\nHOLD " + HEAD))
 
 
 if __name__ == "__main__":

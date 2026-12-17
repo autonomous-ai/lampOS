@@ -108,24 +108,37 @@ def hashes(ids):
     return result
 
 
-def report(m, before, after, digests):
+def column(m, before, after, digests):
     signed = dict(signed_files(m, before))
     for path, expected in signed.items():
         if path not in before or digests[before[path]] != expected:
-            raise ValueError("Stable source does not match signed manifest: " + path)
-    changes = [[], []]
+            raise ValueError("Build " + str(m["sequence"]) + " source does not match signed manifest: " + path)
+    changes = {}
     for path in sorted(before.keys() | after.keys()):
         if before.get(path) == after.get(path):
             continue
         action = "added" if path not in before else "removed" if path not in after else "modified"
+        changes[path] = action
+    return signed, changes
+
+
+def report(stable, main, base, after):
+    columns = [column(m, before, after, digests) for m, before, digests in (stable, main)]
+    pr = {p for p in base.keys() | after.keys() if base.get(p) != after.get(p)}
+    paths = pr.union(*(changes for _, changes in columns))
+    lines = [f"PR vs base parent · **{len(pr)}** deploy sources changed. Comments count as bytes.",
+             "Both columns compare the PR merge tree to signed releases. An asterisk marks a source outside that signed inventory.",
+             "Review installer or packaging logic separately.", ""]
+    headers = []
+    for label, baseline, (signed, changes) in zip(("Stable", "Main"), (stable, main), columns):
+        headers.append(f"{label} **{baseline[0]['sequence']}** · {len(signed.keys() & changes.keys())}/{len(signed)} signed files changed")
+    lines += ["| Source | " + " | ".join(headers) + " | PR |", "|---|---|---|---|"]
+    for path in sorted(paths, key=lambda p: (p not in pr, p not in columns[1][1], p)):
         # Do not allow a contributor's filename to inject Markdown, mentions or HTML.
         safe = re.sub(r"[^a-zA-Z0-9_./@+-]", lambda c: f"%{ord(c[0]):02X}", path)
-        changes[path not in signed].append(f"- {action} `os/{safe}`")
-    lines = [f"Stable **{m['sequence']}** · {len(signed)} signed files checked. Comments count as bytes.",
-             "Compares source bytes on the PR merge tree. Review installer or packaging logic separately."]
-    for title, rows in zip(("Signed units and settings (including reset plan)",
-                            "Other deploy sources and additions (installation not inferred)"), changes):
-        lines += ["", f"**{title} · {len(rows)}**", *rows]
+        cells = [changes.get(path, "—") + ("\\*" if path in changes and path not in signed else "")
+                 for signed, changes in columns]
+        lines.append(f"| `os/{safe}` | {cells[0]} | {cells[1]} | {'changed' if path in pr else '—'} |")
     return "\n".join(lines)
 
 
@@ -147,32 +160,41 @@ def targets(repo, event):
             yield number
 
 
+def baseline(m):
+    before = inventory(m["commit"])
+    # Prefetch only signed blobs from this release in a single request.
+    empty = run("git", "mktree", data=b"").decode().strip()
+    root = source_root(m["commit"])
+    paths = [p for p, _ in signed_files(m, before)]
+    for path in paths:
+        if path not in before:
+            raise ValueError("Missing signed source: " + path)
+    run("git", "diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--numstat",
+        empty, f"{m['commit']}:{root}", "--", *paths)
+    return m, before, hashes(before[p] for p in paths)
+
+
 def compare(repo, pr, sha):
     api = f"repos/{repo}/issues/{pr}/comments"
-    envelope = run("gh", "release", "download", "lampos-stable", "-R", repo,
-                   "-p", "lampos-manifest.json", "-O", "-")
-    m = verified(json.loads(envelope), TRUST_FILE.read_bytes())
+    manifests = []
+    for tag in ("lampos-stable", "lampos-lamp-voice"):
+        envelope = run("gh", "release", "download", tag, "-R", repo,
+                       "-p", "lampos-manifest.json", "-O", "-")
+        manifests.append(verified(json.loads(envelope), TRUST_FILE.read_bytes()))
     # Fetch only data into a bare repository. Never run a PR action, file or hook.
     with tempfile.TemporaryDirectory() as tmp:
         run("git", "init", "-q", "--bare", tmp)
         os.chdir(tmp)
         run("git", "remote", "add", "origin", f"https://github.com/{repo}.git")
-        run("git", "fetch", "-q", "--filter=blob:none", "--no-tags", "--depth=1", "origin",
-            f"refs/pull/{pr}/merge:refs/check/merge", m["commit"])
+        run("git", "fetch", "-q", "--filter=blob:none", "--no-tags", "--depth=2", "origin",
+            f"refs/pull/{pr}/merge:refs/check/merge", *dict.fromkeys(m["commit"] for m in manifests))
         parents = run("git", "cat-file", "commit", "refs/check/merge").splitlines()
         if parents[2] != b"parent " + sha.encode():
             raise ValueError("PR head changed during comparison")
-        before, after = inventory(m["commit"]), inventory("refs/check/merge")
-        # Let Git prefetch only the trusted baseline blobs in a single request.
-        empty = run("git", "mktree", data=b"").decode().strip()
-        root = source_root(m["commit"])
-        paths = [p for p, _ in signed_files(m, before)]
-        for path in paths:
-            if path not in before:
-                raise ValueError("Missing signed source: " + path)
-        run("git", "diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--numstat",
-            empty, f"{m['commit']}:{root}", "--", *paths)
-        result = report(m, before, after, hashes(before[p] for p in paths))
+        base = inventory("refs/check/merge^1")
+        after = inventory("refs/check/merge")
+        stable, main = [baseline(m) for m in manifests]
+        result = report(stable, main, base, after)
         os.chdir("/")
     marker = "<!-- stable-install-report -->"
     body = f"{marker}\n### Installed file comparison · `{sha[:12]}`\n\n{result}"

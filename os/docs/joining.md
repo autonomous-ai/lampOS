@@ -1049,7 +1049,11 @@ readers apart by their marker, or else by the one role a verdict signs in its
 first two lines, in a signature's place only (a line of its own, or after
 `(`, `, ` or `. `, ending the line or before `,`, `)`, `.` or `;`); a HOLD
 whose writer it can't tell apart is lifted only by the PM. A verdict is a
-comment's first line only.
+comment's first nonblank line only. On an open pull request, start at
+column one with `READ-OK`, `HOLD`, `PM-LIFT` or `PM-HOLD-STANDS`. The gate
+also checks comments starting with whitespace, `*` or `Pipeline:` so it
+can recognize formatted verdicts. Editing away or deleting a verdict
+triggers a recheck. `READ ASK` starts deferred tests separately.
 
 **A silent reader's HOLD is handed, never lifted for it** (the lead, 1 Dec,
 #7570 c7297436629):
