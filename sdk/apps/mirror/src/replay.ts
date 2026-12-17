@@ -60,14 +60,14 @@ export function makeReplay(link: Link, devices: Devices, picture: HTMLImageEleme
     if (recording !== undefined) {
       const s = Math.floor((now()-recording)/1e6);
       button.textContent = '■ Stop ' + Math.floor(s/60) + ':' + String(s%60).padStart(2,'0');
-      button.title = 'Stop recording (it stops by itself at 1:00)';
+      button.title = 'Stop recording (R). It stops by itself at 1:00.';
       button.setAttribute('aria-pressed','true');
       return;
     }
     button.textContent = '● Record';
     button.removeAttribute('aria-pressed');
     button.title = failed || (!ready ? 'Recording needs WebCodecs and H.264 on localhost or HTTPS'
-      : available ? 'Record a clip of the room, up to a minute' : 'Recording starts once the robot is connected');
+      : available ? 'Record a clip of the room, up to a minute (R)' : 'Recording starts once the robot is connected');
   }
   const capturing = () => recording !== undefined || (current !== undefined && current.end === undefined) || !!tail;
 

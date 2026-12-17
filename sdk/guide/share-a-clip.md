@@ -13,10 +13,11 @@ the simulator. Use Chrome, Edge or Safari on `localhost` or HTTPS.
 ## Record
 
 1. Press **● Record** at the top right, beside the camera, microphone and
-   speaker icons. It turns into a red **■ Stop 0:00** that counts up.
+   speaker icons, or press **R**. It turns into a red **■ Stop 0:00** that
+   counts up.
 2. Make your robot do its trick. Press **T** to hide the panes and **F** for
    full screen if you want a clean picture. The recording keeps going.
-3. Press **■ Stop**. Recording stops by itself after one minute.
+3. Press **■ Stop** or **R** again. Recording stops by itself after one minute.
 
 The clip panel opens and plays your clip in a loop. A title card shows your
 robot's name and skin. What the robot hears and says appears as captions,

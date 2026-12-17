@@ -668,6 +668,7 @@ document.addEventListener('keydown', event => {
   if (event.ctrlKey || event.metaKey || event.altKey || event.repeat ||
       (event.target as Element)?.closest?.('input,select,textarea,[contenteditable]')) return;
   if (event.key.toLowerCase() === 'f') fullscreen.click();
+  if (event.key.toLowerCase() === 'r') $<HTMLButtonElement>('#record').click();
   if (event.key.toLowerCase() === 't') {
     document.body.classList.toggle('clean', !panels.hidden);
     setPanels(panels.hidden);
