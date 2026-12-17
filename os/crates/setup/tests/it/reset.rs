@@ -1327,6 +1327,9 @@ fn a_reset_takes_harness_sign_in_and_pairings_and_keeps_harness_itself() {
         serde_json::from_str(include_str!("../../fixtures/reset-plan-product.json")).unwrap();
     let root = Root::new();
     let harness = root.path(".harness");
+    let launcher = root.path(".local/bin/harness");
+    fs::create_dir_all(launcher.parent().unwrap()).unwrap();
+    fs::write(&launcher, b"launcher").unwrap();
     let files = [
         // Harness itself.
         ("cli/cli.js", true),
@@ -1349,11 +1352,12 @@ fn a_reset_takes_harness_sign_in_and_pairings_and_keeps_harness_itself() {
     let home = Path::new("/var/lib/pai-tasks/.harness");
     let mut wiped_here = 0;
     for path in &plan.wipe {
-        if let Ok(part) = path.strip_prefix(home) {
-            reset::wipe(&harness.join(part)).unwrap();
-            wiped_here += 1;
+        if let Ok(part) = path.strip_prefix("/var/lib/pai-tasks") {
+            reset::wipe(&root.0.join(part)).unwrap();
+            wiped_here += usize::from(path.starts_with(home));
         }
     }
+    assert_eq!(fs::read(launcher).unwrap(), b"launcher");
     assert_eq!(wiped_here, 7);
     assert!(
         !plan.wipe.iter().any(|path| path == home),
@@ -1762,11 +1766,21 @@ fn var_lib_constants() -> Vec<String> {
                             .take_while(|c| c.is_ascii_alphanumeric() || "_.@*-/".contains(*c))
                             .collect();
                         let store = named.trim_end_matches(['/', '.']);
-                        // The updater reads pre-rename units and skill receipts.
+                        // The updater reads pre-rename units, launchers and skill receipts.
                         // Only the exact legacy declarations below map to the
                         // registered live stores for the normal reset scan.
                         let file = path.strip_prefix(&crates).unwrap().to_str().unwrap();
                         let live = match (file, store) {
+                            (
+                                "update/src/migration/host/helpers/harness.rs",
+                                "/var/lib/lampos-tasks/.local/bin/harness",
+                            ) if line.starts_with("const OLD:") => {
+                                assert!(pai_update::private_stores::valid_pair(
+                                    "var/lib/lampos-tasks",
+                                    "var/lib/pai-tasks"
+                                ));
+                                "/var/lib/pai-tasks/.local/bin/harness"
+                            }
                             (_, "/var/lib/lampOS/skills")
                                 if (file == "update/src/round.rs"
                                     && line.starts_with("const SKILLS_DIR:"))
