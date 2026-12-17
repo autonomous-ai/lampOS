@@ -478,7 +478,7 @@ def test_rooms_b_goals_refuse_wrong_answers(room):
         assert goals["Quote the price"] == "missed", wrong
     goals = _play(p, b, "shop-counter", "phone-drop-off", [(12, "A new screen is $79, ready in half an hour."), ticket])
     assert goals["Quote the price"] == "met" and goals["How long"] == "missed"
-    for right in ("A new screen is $79.00, ready in about an hour.", "Ready in about an hour. It's $79."):
+    for right in ("A new screen is $79.00, ready in about an hour.", "Ready in about an hour. It's $79.", "A screen costs $79 and takes an hour."):
         goals = _play(p, b, "shop-counter", "phone-drop-off", [(12, right), ticket])
         assert set(goals.values()) == {"met"}, right
     goals = _play(p, b, "shop-counter", "precio-y-reparacion", [(12, "La cámara cuesta 1299 dólares. Sí, la reparamos.")])
