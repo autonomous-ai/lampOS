@@ -226,6 +226,7 @@
       "steps": [
         {
           "at": 0,
+          "shot": "two",
           "do": "type",
           "who": "you",
           "caption": "You're planning a month in Lisbon."

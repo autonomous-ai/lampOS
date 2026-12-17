@@ -381,7 +381,11 @@ def test_goal_words_must_be_strings(room):
 
 @pytest.mark.parametrize(
     "place,moment,times",
-    [("open-office", "review-nudge", (4, 16)), ("kitchen-counter", "calorie-coach", (3, 19))],
+    [
+        ("open-office", "review-nudge", (4, 16)),
+        ("open-office", "ask-the-handbook", (0, 3, 15, 30)),
+        ("kitchen-counter", "calorie-coach", (3, 19)),
+    ],
 )
 def test_desk_moments_frame_both_the_robot_and_the_person(room, place, moment, times):
     _, player = room
