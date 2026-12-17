@@ -67,7 +67,8 @@ pub const DONT_KNOW_RECALL_WITHIN: std::time::Duration = std::time::Duration::fr
 
 /// That recall's bound set (BOUNDS-AUDIT 8 Dec, item 6): a whole number of
 /// milliseconds, 20 through 1,000, or `hits` for the turn's memory searches'
-/// bound (the turn's first-round bound, #10529). Unset, not a number or
+/// bound (round 1's end on the turn's clock, `crate::tools::recall_wait`,
+/// #10529). Unset, not a number or
 /// out of that range, [`DONT_KNOW_RECALL_WITHIN`], as before. Meaning searches ran past
 /// 300 ms in 6 of 44 on the 1208f corpus rows (memory-builder
 /// `score-v2/BOUNDS-AUDIT-1208.md:27`).

@@ -1528,7 +1528,7 @@ không tính; "who am I crewing for on Saturday?" có từ riêng nên vẫn tì
 thường. Và ghi chú được kể cùng với lần tìm của lượt đó, đứng trước ghi chú
 của lần tìm, không bao giờ thay cho nó; một điều đã giữ có ở cả hai thì chỉ kể
 một lần, của lần tìm. Nó hỏi `about_me` rồi mới tìm, cả hai trong một hạn chung,
-hạn vòng đầu của lượt (`second_provider::begin_limits`, #10529), trước khi hỏi mô hình. Trên các lượt ON của corpus 1208f, ghi chú
+`CUE_AFTER` theo đồng hồ của lượt tính từ lời nói (`tools::recall_wait`, #10529), trước khi hỏi mô hình. Trên các lượt ON của corpus 1208f, ghi chú
 này bật ở mọi câu "Hey Lamp, are you there?" (10 đến 39 lượt mỗi lần chạy;
 memory-builder `score-v2/BOUNDS-AUDIT-1208.md:25`). Tắt thì như
 `PAI_MEMORY_ABOUT_ME_TOLD` trước đây, từng byte. ROW của đêm 1211 (bật so với

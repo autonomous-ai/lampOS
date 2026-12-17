@@ -1672,7 +1672,7 @@ Với `PAI_MEMORY_DONT_KNOW_RECALL_TOOL=on` (tắt nếu không đặt, #9390): 
 cách tìm nhanh theo từ không thấy gì, đèn chạy một lần chính `recall` mà công
 cụ `recall` dùng, cho cùng người đó, theo cùng quy tắc, trong giới hạn riêng
 300 ms (`DONT_KNOW_RECALL_WITHIN`; `PAI_MEMORY_DONT_KNOW_WITHIN_MS` đặt lại được, 20 đến
-1.000 ms hoặc `hits` để theo hạn của cách tìm nhanh, hạn vòng đầu của lượt từ #10529; không còn gì đọc giá trị này: `dont_know::recall_within` không có nơi gọi và đã bỏ cùng #10529; tách khỏi hạn của cách tìm nhanh, chỉ dùng
+1.000 ms hoặc `hits` để theo hạn của cách tìm nhanh, hết vòng đầu theo đồng hồ của lượt (`tools::recall_wait`) từ #10529; không còn gì đọc giá trị này: `dont_know::recall_within` không có nơi gọi và đã bỏ cùng #10529; tách khỏi hạn của cách tìm nhanh, chỉ dùng
 khi cách tìm nhanh không thấy gì). Chỉ những điều của chính người đó được báo, không bao giờ của căn
 phòng; có thì mô hình được hỏi lại một lần với chúng, không có (hoặc hết giờ)
 thì lời giữ lại được nói như cũ. Kiểm tra trên đèn: bộ kit corpus của trí nhớ.
@@ -2959,7 +2959,7 @@ trong unit pai-memory (đèn chưa có model thì nói ra và tìm theo chữ).
   `"turn":true` thay cho `"meaning_within_ms"` (trước đó
   `PAI_MEMORY_HITS_MEANING_MS`, 250 ms): phần tìm theo nghĩa được chờ trọn
   vẹn, thứ hạng giữ như trước, không bao giờ xen kẽ như recall; các lần tìm
-  của lượt kết thúc ở hạn vòng đầu của lượt; lần tìm của căn
+  của lượt kết thúc ở `CUE_AFTER` theo đồng hồ của lượt; lần tìm của căn
   phòng thì không, và từ #9972 lần `recall` của một câu hỏi tổng quát
   (`PAI_MEMORY_OVERALL_SPAN`) cũng không, vì `recall` của trí nhớ từ chối
   chúng. Khi

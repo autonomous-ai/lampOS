@@ -141,15 +141,18 @@ pub(crate) fn recall_waits_until(request: u64, until: Option<Instant>) {
 }
 
 /// The instant `request`'s turn waits for its memory until
-/// ([`recall_waits_until`]), if one is set: before its first round, the
-/// turn's one clock from the words (#10529), which its memory searches end
-/// by ([`crate::second_provider`]'s `spoken`).
+/// ([`recall_waits_until`]), if one is set and not yet passed: on the
+/// turn's one clock from the words (#10529), its searches' end and then
+/// round 1's ([`crate::second_provider`]'s `spoken`). Passed, none: a later
+/// round's search keeps the first-round bound from its own start.
 pub(crate) fn recall_wait(request: u64) -> Option<Instant> {
     let waits = RECALL_WAITS.lock().ok()?;
+    let now = Instant::now();
     waits
         .iter()
         .find(|(asked, _)| *asked == request)
         .map(|(_, until)| *until)
+        .filter(|until| *until > now)
 }
 
 /// How long `call` of `request` waits: [`ASK_DEADLINE`], or for a recall
@@ -3856,6 +3859,25 @@ fn fault(tool: &Tool, described: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #10529 (RL's P3 on #11323): a turn's memory wait is read only
+    /// while it lasts; once passed, none, so a later round's search keeps
+    /// the first-round bound from its own start.
+    #[test]
+    fn a_passed_memory_wait_is_none() {
+        const LATER: u64 = 10_532;
+        const PASSED: u64 = 10_533;
+        let until = Instant::now() + Duration::from_secs(60);
+        recall_waits_until(LATER, Some(until));
+        assert_eq!(recall_wait(LATER), Some(until));
+        let gone = Instant::now()
+            .checked_sub(Duration::from_millis(1))
+            .unwrap();
+        recall_waits_until(PASSED, Some(gone));
+        assert_eq!(recall_wait(PASSED), None);
+        recall_waits_until(LATER, None);
+        assert_eq!(recall_wait(LATER), None);
+    }
 
     /// #10709: the skills' tools file is where pai-skills says on
     /// `skills/tools`, in the skills folder; another folder's is never

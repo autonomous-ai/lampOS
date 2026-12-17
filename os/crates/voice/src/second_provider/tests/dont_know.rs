@@ -354,3 +354,55 @@ fn a_dont_know_the_hits_miss_is_asked_again_with_what_recall_finds() {
     );
     assert_eq!(*recalls.lock().unwrap(), 2);
 }
+
+/// #10529 (RL's P2 on #11323): a don't-know in round 1 holds its first
+/// sentence at most to round 1's own end on the turn's clock from the
+/// words, not to the searches' end at `CUE_AFTER`: the net's hook sees the
+/// turn's memory wait well past `CUE_AFTER` and within round 1's bound
+/// (here no wait sound: `BEGIN_WITHIN`).
+#[test]
+fn a_round_one_dont_know_searches_within_round_ones_clock() {
+    // A request id of its own: the turn's memory wait is kept by request,
+    // process-wide, and other tests' turns are request 1.
+    const REQUEST: u64 = 10_531;
+    let reply = |words: &str| vec![text(words), Ok(ChatEvent::Done)];
+    let script = Arc::new(Script {
+        heard: Mutex::new([Ok(ASKED.to_owned())].into()),
+        chats: Mutex::new(
+            [
+                reply("I don't know your favourite snack yet."),
+                reply("Your favourite snack is pretzels."),
+            ]
+            .into(),
+        ),
+        ..Script::default()
+    });
+    let (engine, _, _) = scripted(script);
+    let seen: Arc<Mutex<Option<Duration>>> = Arc::default();
+    let saw = seen.clone();
+    let mut engine = engine
+        .announcing(false)
+        .recalling_before_a_dont_know(Arc::new(move |request, _, _| {
+            *saw.lock().unwrap() = Some(
+                crate::tools::recall_wait(request).map_or(Duration::ZERO, |until| {
+                    until.saturating_duration_since(Instant::now())
+                }),
+            );
+            Some(KEPT.to_owned())
+        }));
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(async {
+            engine.submit(start(REQUEST));
+            engine.submit(audio(REQUEST, 1));
+            engine.submit(end(REQUEST));
+            turn(&mut engine).await
+        });
+    let left = seen.lock().unwrap().expect("the don't-know net searched");
+    assert!(
+        left > CUE_AFTER + Duration::from_millis(500) && left <= BEGIN_WITHIN,
+        "{left:?}"
+    );
+}
