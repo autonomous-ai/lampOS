@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { resolve } from 'node:path';
+import { savedLamp } from './saved-lamp.ts';
 import { createInterface } from 'node:readline';
 
 test('Try changes only the connected simulator using pai sim requests', async ({ page }, info) => {
@@ -12,6 +13,7 @@ test('Try changes only the connected simulator using pai sim requests', async ({
     } });
   });
   const home = info.outputPath('home');
+  savedLamp(home);
   const sim = spawn('.venv/bin/python', ['-m','pai','sim','--json','--port','0','--mirror','dist'], {
     env: { ...process.env, PYTHONPATH: resolve('../../python/src'), XDG_CONFIG_HOME: home, XDG_STATE_HOME: home },
     stdio: ['ignore', 'pipe', 'inherit'],

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { once } from 'node:events';
 import { createInterface } from 'node:readline';
+import { savedLamp } from './saved-lamp.ts';
 
 const sdk = resolve(process.env.MIRROR_SIM_SRC || '../../python/src');
 const python = '.venv/bin/python';
@@ -20,6 +21,7 @@ async function stop(child?: ChildProcess) {
 test('a Python program earns all three Build light goals in Mirror', async ({ page }) => {
   test.skip(!existsSync(join(sdk, 'pai/sim_scenes.py')), 'Requires the scene simulator from #11335');
   const home = mkdtempSync(join(tmpdir(), 'mirror-moments-'));
+  savedLamp(home);
   const env = { ...process.env, XDG_CONFIG_HOME: home, XDG_STATE_HOME: home, PYTHONPATH: sdk };
   const sim = spawn(python, ['-m', 'pai', 'sim', '--json', '--port', '0', '--mirror', 'dist'],
     { env, stdio: ['ignore', 'pipe', 'inherit'] });
