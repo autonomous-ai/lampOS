@@ -569,7 +569,7 @@ pub fn migrate(
     manager: &mut dyn Systemd,
 ) -> Result<(), String> {
     let records = Records::new(config.on(&config.records));
-    let _lock = records.lock().map_err(|_| "update lock unavailable")?;
+    let _lock = super::forward_lock(&records, &crate::world::Statvfs)?;
     if !super::absent(&record(&records, HELD))
         || !super::absent(&record(&records, ACTIVE))
         || !super::absent(&record(&records, KEPT))

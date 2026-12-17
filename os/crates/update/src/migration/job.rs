@@ -19,7 +19,7 @@ use crate::{
     records::{Records, State},
     rollout,
     round::Config,
-    world::Systemd,
+    world::{Disk, Statvfs, Systemd},
 };
 use std::{fs, io, path::Path};
 pub(super) use switch::{ACTIVE, HELD};
@@ -102,6 +102,24 @@ fn release(config: &Config, pin: &str, channel: &mut dyn Channel) -> Result<Vec<
     Ok(bytes)
 }
 
+// Check before Records::lock, which can create the lock and previous/.
+// Never apply the forward admission floor to an interrupted recovery.
+fn check_space(records: &Records, disk: &dyn Disk) -> Result<(), String> {
+    if disk
+        .free(records.folder())
+        .map_err(|_| "cannot check migration free space")?
+        < 3_000_000_000
+    {
+        return Err("migration requires at least 3 GB free".into());
+    }
+    Ok(())
+}
+
+fn forward_lock(records: &Records, disk: &dyn Disk) -> Result<crate::records::Lock, String> {
+    check_space(records, disk)?;
+    records.lock().map_err(|_| "update lock unavailable".into())
+}
+
 /// Check only. No product is staged and no grant or approval is cached.
 pub fn check(
     config: &Config,
@@ -110,7 +128,7 @@ pub fn check(
     manager: &mut dyn Systemd,
 ) -> Result<u64, String> {
     let records = Records::new(config.on(&config.records));
-    let _lock = records.lock().map_err(|_| "update lock unavailable")?;
+    let _lock = forward_lock(&records, &Statvfs)?;
     let (_, build, _) = review(config, pin, channel, manager, &records)?;
     Ok(build.sequence)
 }
