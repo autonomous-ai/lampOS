@@ -828,9 +828,19 @@ one line, `{"ok": true, "own_keys": {...}}` or `{"ok": false, "error":
 "..."}`, and never prints a key. Give a key on standard input, never as
 an argument:
 
+`--config` names setup's settings, which `online` reads only for their
+paths: the marker, the keys, the name and the zone files. An install with
+`--setup off`, the usual one beside other software, writes no
+`/etc/pai/setup/serve.json`. Pass the trusted checkout's
+`os/crates/setup/fixtures/serve-own-page.json` instead. `online` never
+reads its `listen`, `page` or `free_port`, so no hotspot or page starts.
+Do not run `install --setup on` or `pai-setup serve` to get the file:
+both would bring up the hotspot.
+
 ```sh
 echo '{"timezone": "Asia/Ho_Chi_Minh"}' |
-  sudo /opt/pai/setup/current/pai-setup online --config /etc/pai/setup/serve.json --enable
+  sudo /opt/pai/setup/current/pai-setup online \
+    --config os/crates/setup/fixtures/serve-own-page.json --enable
 ```
 
 Host tests (`crates/setup/tests/it/serve.rs`, `an_online_*`): a blank key
