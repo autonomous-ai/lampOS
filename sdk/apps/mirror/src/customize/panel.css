@@ -46,3 +46,6 @@
   .maker-colours input { height: 36px; }
   .maker input[type=range] { height: 28px; }
 }
+/* Arrow keys skip disabled swatches, so explain Match when the ring row has keyboard focus. */
+#customize-body #match-help { display: none; }
+#customize-body .rings[aria-describedby]:has(:focus-visible) + #match-help { display: block; }

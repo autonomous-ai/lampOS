@@ -45,7 +45,8 @@ export function customize(canvas: HTMLCanvasElement, openPanel: () => void,
       </form>
     </div>
     <div class="ring-part"><div class="finish-label">Ring <span class="picked" id="picked-ring"></span></div>
-    <div class="colours rings" role="group" aria-label="Ring colour"></div></div>
+    <div class="colours rings" role="group" aria-label="Ring colour"></div>
+    <small id="match-help">Match: pick a colour or a pattern first</small></div>
     <small role="status">Saved here for the 3D robot only.</small>`;
   const input = panel.querySelector('input')!;
   const status = panel.querySelector<HTMLElement>('[role=status]')!;
@@ -87,6 +88,8 @@ export function customize(canvas: HTMLCanvasElement, openPanel: () => void,
 
   let paint: ReturnType<typeof painter> | undefined;
   panel.querySelector<HTMLElement>('.ring-part')!.hidden = !ringColours;
+  const ringRow = panel.querySelector<HTMLElement>('.rings')!;
+  const matchHelp = panel.querySelector<HTMLElement>('#match-help')!;
   const pickedRing = panel.querySelector<HTMLElement>('#picked-ring')!;
   const pickedColour = panel.querySelector<HTMLElement>('#picked-colour')!;
   const pickedFinish = panel.querySelector<HTMLElement>('#picked-finish')!;
@@ -124,7 +127,9 @@ export function customize(canvas: HTMLCanvasElement, openPanel: () => void,
     const matched = colour ? [colour.hex] : skin?.colors.slice(1);
     const matchButton = pressed.get('ring:match')!;
     matchButton.disabled = !matched;
-    matchButton.title = matched ? 'Match: the ring follows the robot\'s colours' : 'Match: pick a colour or a pattern first';
+    matchButton.title = matched ? 'Match: the ring follows the robot\'s colours' : matchHelp.textContent!;
+    if (matched) ringRow.removeAttribute('aria-describedby');
+    else ringRow.setAttribute('aria-describedby', matchHelp.id);
     if (String(matched) !== matchFor) {
       matchFor = String(matched);
       matchButton.querySelector('canvas')!.replaceWith(Object.assign(drawRing(matched, 64), { className: 'paint-chip' }));
@@ -195,7 +200,7 @@ export function customize(canvas: HTMLCanvasElement, openPanel: () => void,
   for (const r of rings) {
     const swatch = drawRing(r.stops, 64);
     swatch.className = 'paint-chip';
-    add(panel.querySelector('.rings')!, 'ring:' + r.id, r.name, swatch, () => { choice.ring = r.id; }, false);
+    add(ringRow, 'ring:' + r.id, r.name, swatch, () => { choice.ring = r.id; }, false);
   }
   const grid = panel.querySelector('.finishes')!;
   // Pattern thumbnails are drawn in idle time, one at a time, so they never hold up Mirror's first frames

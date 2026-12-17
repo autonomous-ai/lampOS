@@ -192,3 +192,26 @@ test('make a skin, share it by link to a fresh browser, and open a photo as a sk
   expect(errors).toEqual([]);
   await context.close();
 });
+
+test('the ring row explains disabled Match to keyboard users', async ({ page }) => {
+  await page.goto('/?quality=low');
+  await page.click('#lamp-name');
+  const row = page.getByRole('group', { name: 'Ring colour' });
+  const match = row.getByRole('button', { name: 'Match', exact: true });
+  const hint = page.getByText('Match: pick a colour or a pattern first', { exact: true });
+  await expect(match).toBeDisabled();
+  await row.getByRole('button', { name: 'Live', exact: true }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(row.getByRole('button', { name: 'Sunset' })).toBeFocused();
+  await expect(row).toHaveAccessibleDescription('Match: pick a colour or a pattern first');
+  await expect(hint).toBeVisible();
+  await page.keyboard.press('Shift+Tab');
+  await expect(hint).toBeHidden();
+  await page.getByRole('group', { name: 'Robot colour' }).getByRole('button').first().click();
+  await expect(match).toBeEnabled();
+  await row.getByRole('button', { name: 'Live', exact: true }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(match).toBeFocused();
+  await expect(row).toHaveAccessibleDescription('');
+  await expect(hint).toBeHidden();
+});
