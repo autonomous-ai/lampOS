@@ -87,11 +87,18 @@ mod lamp_did;
 pub use lamp_did::*;
 
 /// The topics whose messages never leave the lamp: a person's body sounds
-/// (#7685), what the lamp did and why (#7757), and how the near face seems
-/// (`humans/seems`, #1671: a mood is read on the lamp and never sent out).
+/// (#7685), what the lamp did and why (#7757), how the near face seems
+/// (`humans/seems`, #1671: a mood is read on the lamp and never sent out),
+/// and what the person at the desk is doing as the lamp's eyes read it
+/// (`humans/doing_now`, #10529).
 /// A part that carries the bus off the lamp, the developer kit's bridge to
 /// laptops, never lists or forwards one, whether or not it is switched on.
-pub const STAYS_ON_THE_LAMP: &[&str] = &[BodySound::TOPIC, LampDid::TOPIC, HumanSeems::TOPIC];
+pub const STAYS_ON_THE_LAMP: &[&str] = &[
+    BodySound::TOPIC,
+    LampDid::TOPIC,
+    HumanSeems::TOPIC,
+    HumanDoingNow::TOPIC,
+];
 
 /// The fields that never leave the lamp though their topic does: what Mood
 /// felt (`mood/state`'s `felt`), which a face read starts (glad at a smile,
@@ -199,6 +206,8 @@ mod seems;
 pub use seems::*;
 mod doing;
 pub use doing::*;
+mod doing_now;
+pub use doing_now::*;
 mod devices;
 pub use devices::*;
 
@@ -3164,6 +3173,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(activity_topics())
         .chain(seems_topics())
         .chain(doing_topics())
+        .chain(doing_now_topics())
         .chain(devices_topics())
         .chain(attachments_topics())
         .chain(speaker_state_topics())
@@ -3215,16 +3225,19 @@ mod tests {
     }
 
     #[test]
-    fn what_stays_on_the_lamp_is_the_body_sounds_what_the_lamp_did_and_how_a_face_seems() {
+    fn what_stays_on_the_lamp_is_the_body_sounds_what_the_lamp_did_and_the_face_and_activity_reads()
+    {
         assert_eq!(
             super::STAYS_ON_THE_LAMP,
             [
                 super::BodySound::TOPIC,
                 super::LampDid::TOPIC,
-                super::HumanSeems::TOPIC
+                super::HumanSeems::TOPIC,
+                super::HumanDoingNow::TOPIC
             ]
         );
         assert_eq!(super::HumanSeems::TOPIC, "humans/seems");
+        assert_eq!(super::HumanDoingNow::TOPIC, "humans/doing_now");
     }
 
     /// What Mood felt never leaves the lamp, though the rest of its state

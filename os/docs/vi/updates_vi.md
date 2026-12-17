@@ -127,6 +127,14 @@ tăng gấp đôi thời gian chờ đến tối đa 30 phút; mắt hỏi lại
 việc đọc nét mặt chỉ dùng Blendshape V2. Khi quay về 21233, đèn khôi phục
 hai tệp của bản đó, không có `,expression`.
 
+Sau đó, hai tệp này thêm `,activity` vào sau `,expression`, mỗi tệp có dòng
+chú thích riêng đặt sau chú thích của `,expression` (#10814). Phép thử cũng
+chỉ áp dụng đúng những thay đổi này. Khi Store chưa có mô hình `activity/`,
+pai-npu trả lời yêu cầu này là `unavailable` và thử tải lại sau 30 giây rồi
+tăng gấp đôi thời gian chờ đến tối đa 30 phút; mắt hỏi lại mỗi 5 phút và
+trong lúc đó không đọc hoạt động. Khi quay về 21233, đèn khôi phục hai tệp
+của bản đó, không có `,activity`.
+
 Tệp unit của pai-npu không còn `--socket`, và chú thích của pai-control
 nêu `npu/app` của bus thay cho `npu.sock` (#10152: `npu.sock` chuyển sang
 bus). Phép thử chỉ áp dụng đúng những thay đổi này (`stable_writes.rs`,

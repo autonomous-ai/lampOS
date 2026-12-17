@@ -11,11 +11,12 @@
 //! same socket: in the product while `PAI_EYES_NPU` in its own environment
 //! is `shadow` or `on` (`,mesh` for the mesh, `,print` for the print,
 //! `,asd` for Light-ASD's two encoders, #9157, `,gaze` for the gaze model, `,expression` for the
-//! expression read, #1671), the models fetched from the
+//! expression read, #1671, `,activity` for the activity read, #10529), the
+//! models fetched from the
 //! Store as `pose`'s is; for development with `--faces-model` (and
 //! `--faces-mesh-model`, `--faces-print-model`, `--faces-asd-visual-model`
-//! with `--faces-asd-audio-model`, `--faces-gaze-model`, `--faces-expression-model`, `--faces-palm-model` with
-//! `--faces-hand-model`), files copied by hand. Without `--faces-socket`, or with it alone and the switch
+//! with `--faces-asd-audio-model`, `--faces-gaze-model`, `--faces-expression-model`,
+//! `--faces-activity-model`, `--faces-palm-model` with `--faces-hand-model`), files copied by hand. Without `--faces-socket`, or with it alone and the switch
 //! off, nothing of it runs.
 //!
 //! `pai-npu print-check`: aligned faces kept as files through `print`'s own
@@ -45,9 +46,9 @@ const USAGE: &str = "usage: pai-npu serve [--state DIR] [--bus-root DIR] [--boar
      \x20                     [--apps DIR] [--library PATH] [--device PATH] [--idle-s N]\n\
      \x20                     [--faces-socket PATH [--faces-model PATH [--faces-mesh-model PATH] [--faces-print-model PATH]\n\
      \x20                       [--faces-asd-visual-model PATH --faces-asd-audio-model PATH] [--faces-gaze-model PATH] [--faces-expression-model PATH]\n\
-     \x20                       [--faces-palm-model PATH --faces-hand-model PATH]]]\n\
+     \x20                       [--faces-activity-model PATH] [--faces-palm-model PATH --faces-hand-model PATH]]]\n\
      \x20      pai-npu print-check --model PATH --crops DIR --out DIR [--library PATH] [--device PATH]\n\
-     \x20      pai-npu pack --key-file PRIVATE --model FILE --id ID --head HEAD --licence SPDX [--board TARGET] [--op pose|faces|mesh|print|gaze|expression|palm|hand|asd_visual|asd_audio] --out DIR\n\
+     \x20      pai-npu pack --key-file PRIVATE --model FILE --id ID --head HEAD --licence SPDX [--board TARGET] [--op pose|faces|mesh|print|gaze|expression|activity|palm|hand|asd_visual|asd_audio] --out DIR\n\
      \x20      pai-npu pose [--bus-root DIR] JPEG\n\
      \x20      pai-npu status [--bus-root DIR]";
 
@@ -131,6 +132,7 @@ fn serve_command(args: &[String]) -> Result<(), String> {
             "faces-palm-model",
             "faces-hand-model",
             "faces-expression-model",
+            "faces-activity-model",
         ],
     )?;
     if !words.is_empty() {
@@ -188,6 +190,10 @@ fn serve_command(args: &[String]) -> Result<(), String> {
     let faces_settings = faces::Settings::with_expression_path(
         faces_settings,
         flags.get("faces-expression-model").map(String::as_str),
+    )?;
+    let faces_settings = faces::Settings::with_activity_path(
+        faces_settings,
+        flags.get("faces-activity-model").map(String::as_str),
     )?;
     let source = match (flags.get("models-url"), flags.get("models-host")) {
         (Some(url), Some(host)) => Some(Source::new(url, host)?),
@@ -354,7 +360,7 @@ fn start_faces(
         faces::Origin::Store => "from the Store".to_owned(),
     };
     eprintln!(
-        "[pai-npu] faces on {} for {} only (model {}{}{}{}{}{})",
+        "[pai-npu] faces on {} for {} only (model {}{}{}{}{}{}{})",
         socket.display(),
         faces::EYES_UNIT,
         said(&settings.model),
@@ -388,6 +394,13 @@ fn start_faces(
             .map_or(String::new(), |expression| format!(
                 ", expression {}",
                 said(expression)
+            )),
+        settings
+            .activity_model
+            .as_ref()
+            .map_or(String::new(), |activity| format!(
+                ", activity {}",
+                said(activity)
             ))
     );
     let may = faces::eyes_only(Some(rustix::process::geteuid().as_raw()));

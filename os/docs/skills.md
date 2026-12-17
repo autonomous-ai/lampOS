@@ -67,7 +67,7 @@ face-expressions yes, by the same rule as `pitch` and `looking`: a kept yes,
 or no file on a lamp where noticing is on by default, as the product's is;
 a smile or someone low starts it, so without the yes `pai-skills` takes
 `felt` out and the skill gets the rest, `MoodState::for_skills`, #1671).
-A skill never reads `humans/seems` (`NEVER_READ`).
+A skill never reads `humans/seems` or `humans/doing_now` (`NEVER_READ`).
 
 Declared for #6543 (cloud perception), with no publisher yet:
 `humans/doing` (seconds since a drink, eating or a stretch was seen this
@@ -3404,7 +3404,7 @@ core = []       # a core skill's alone (kind = "core"): its core-only grants
   what it lacks: `pai-skills: not loaded: /var/lib/pai/skills/x: not
   permitted: a [[while]] reads voice/state, and voice/state is not in
   [permissions] topics`. A topic in `NEVER_READ` is no skill's to read,
-  whatever it lists (#7267). There are fifteen: `tasks/step`, an agent's
+  whatever it lists (#7267). There are sixteen: `tasks/step`, an agent's
   steps ([tasks.md](tasks.md), "An agent's steps"); `voice/decision`, the
   tools a turn called for what was said; `robot/did`, what the lamp did and
   why (#7757); `voice/exchange`, a turn's exchange with the model, its
@@ -3416,8 +3416,10 @@ core = []       # a core skill's alone (kind = "core"): its core-only grants
   triggered by them would be triggered by its own runs; the receipts of what
   a skill's runs make, `brain/calls` (its start and its tool calls),
   `cloud/model_calls`, `brain/cut` and `tasks/approvals`; `brain/config`,
-  the brain's setup by its files; and `humans/seems`, how the near face seems,
-  read on the lamp for Mood (#1671). Since #9211 none of them
+  the brain's setup by its files; `humans/seems`, how the near face seems,
+  read on the lamp for Mood (#1671); and `humans/doing_now`, what the person at
+  the desk is doing as the lamp's eyes read it, which stays on the lamp
+  (#10529). Since #9211 none of them
   carries words on the bus: a step's and an exchange's words go only to
   pai-peek's own socket in monitor mode ([peek.md](peek.md)). The
   steps, decisions and exchanges are shown only on the owner's dev
