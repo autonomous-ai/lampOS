@@ -28,6 +28,8 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
 
 ## 0.1.113rc6 · not released
 
+- A program deployed to a lamp which has not migrated yet connects with a plain `pai.connect()`, in Python and JavaScript: such a lamp gives the program its address as `LAMP`, which is read when `ROBOT` is unset.
+
 Mirror adds Record and Stop, a clip after a Moment, shell colours and finishes,
 and a studio view for a physical robot. Room changes show progress. Use Alt
 with the arrow keys to move a pane and T to hide or restore the controls.

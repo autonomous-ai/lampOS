@@ -84,3 +84,36 @@ def test_each_function_of_the_module_says_what_it_does():
             assert function.__doc__, name
     for name in ("gesture", "flush", "features"):
         assert getattr(pai, name).__doc__ == getattr(pai.Lamp, name).__doc__
+
+
+@pytest.mark.parametrize("robot_variable", [None, ""])
+def test_a_program_deployed_to_a_lamp_that_has_not_migrated_connects(bridge, monkeypatch, robot_variable):
+    """Such a lamp's bridge (build 21233) gives a program LAMP and LAMP_APP, and no ROBOT."""
+    for name in ("ROBOT", "PAI_APP"):
+        monkeypatch.delenv(name, raising=False)
+    if robot_variable is not None:
+        monkeypatch.setenv("ROBOT", robot_variable)
+    monkeypatch.setenv("LAMP", f"127.0.0.1:{bridge.port}")
+    monkeypatch.setenv("LAMP_APP", "hello")
+    monkeypatch.setattr("pai.robots.default", lambda: pytest.fail("LAMP names the lamp: nothing else is looked at"))
+    lamp = pai.connect()
+    assert pai.call("voice/say", {"text": "Hello"}) == {"outcome": "spoken"}
+    assert bridge.calls == [("voice/say", {"text": "Hello"})]
+    lamp.close()
+
+
+def test_robot_comes_before_lamp(bridge, monkeypatch):
+    monkeypatch.setenv("ROBOT", f"127.0.0.1:{bridge.port}")
+    monkeypatch.setenv("LAMP", "127.0.0.1:1")
+    lamp = pai.connect()
+    assert pai.call("voice/say", {"text": "Hello"}) == {"outcome": "spoken"}
+    lamp.close()
+
+
+def test_lamp_alone_on_a_computer_is_not_an_address(bridge, monkeypatch):
+    for name in ("ROBOT", "LAMP_APP"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("LAMP", f"127.0.0.1:{bridge.port}")
+    monkeypatch.setattr("pai.robots.default", lambda: ("", None))
+    with pytest.raises(pai.NotConnected, match="which robot"):
+        pai.connect()
