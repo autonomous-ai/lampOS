@@ -3957,8 +3957,10 @@ With `,expression` in `PAI_EYES_NPU` beside `--seems-blendshapes`, each
 seems read (at most every 2 s, the near face, only with the face-expressions
 yes, as above) also asks pai-npu's `expression` op (npu.md) on the
 `eyes-seems` thread, behind its own breaker (`npu::Breaker`, "expression")
-and within `npu::EXPRESSION_WAIT` (900 ms, off the look: room for one
-Light-ASD encoder run ahead of it, 354 ms at p50 and 397 ms at most, npu.md)
+and within `npu::EXPRESSION_WAIT` (900 ms, off the look: one Light-ASD
+encoder run, 354 ms at p50 and 397 ms at most, and once the activity read is
+on (#10814) one of its runs, B16's 435 ms at p50 and 447 ms at p95 on
+lamp-9e5f, may be ahead of it)
 (`crate::expression`):
 
 - **The face:** the detector's box around the near face, square on its
@@ -4195,10 +4197,10 @@ nothing on the lamp reads it yet.
   and reads the cut square as well (`tools/activity/face_crop.py` cuts as
   the eyes do; heads trained on the cut square read no better, below).
 - **The ask:** pai-npu's `activity` op (npu.md), Meta's Perception
-  Encoder Core S16 image tower (Apache-2.0 weights), within `npu::ACTIVITY_WAIT` (900 ms: off the look, and time to
+  Encoder Core B16 image tower at 256 (Apache-2.0 weights), within `npu::ACTIVITY_WAIT` (900 ms: off the look, and time to
   wait behind a Light-ASD visual run, about 0.35 to 0.4 s, and the
   expression read), behind its own
-  breaker (`npu::Breaker`, "activity"). The answer is the picture's 384
+  breaker (`npu::Breaker`, "activity"). The answer is the picture's 768
   numbers.
 - **The read (`doing_now::Window`):** each embedding made of length one; the
   last 4 kept (`KEPT`: 20 s at one each 5 s), their mean made of length one
@@ -4254,63 +4256,71 @@ at 0.35. Three measures:
   (people reading, at a computer, writing, on the phone, drinking), 55
   HMDB51 eating clips and 150 HAR stills (eating, sleeping), in float:
 
-  | class | cut as the eyes cut it | the middle square (#10814 before) |
-  |---|---|---|
-  | working | 145/186 | 140/186 |
-  | reading | 84/114 | 82/114 |
-  | eating | 138/169 | 138/169 |
-  | on_a_call | 80/114 | 82/114 |
-  | resting | 119/129 | 119/129 |
-  | the five | **566/712 (79.5%)** | 561/712 (78.8%) |
-  | named reads wrong | 145/784 (18%) | 150/784 (19%) |
+  | class | this head (B16), cut | B16, the middle square, int16 | S16's head (until B16), int16 | the first head |
+  |---|---|---|---|---|
+  | working | 163/186 | 164/186 | 142/186 | 142/186 |
+  | reading | 105/114 | 106/114 | 82/114 | 69/114 |
+  | eating | 148/169 | 147/169 | 138/169 | 121/169 |
+  | on_a_call | 104/114 | 102/114 | 82/114 | 76/114 |
+  | resting | 124/129 | 123/129 | 120/129 | 98/129 |
+  | the five | **644/712 (90.4%)** | 642/712 (90.2%) | 564/712 (79.2%) | 506/712 (71.1%) |
+  | named reads wrong | 66/792 (8%) | 67/791 (8%) | 146/784 (19%) | 253/773 (33%) |
 
-  The NPU's int16 embedding read the middle square's items as float did
-  (564 against 561; npu.md). Charades' home videos (a small person in a dim
-  room, often turned away) are the hard part: 121/199, against 252/308 of
-  Stanford 40, 52/55 of HMDB51 and 141/150 of HAR. At 0.5, 77.8% and 16%
-  named wrong; with no line, 79.8% and 19%. Near the desk (the 401 items
-  whose face is 40 px tall or more): 338/401 both ways, every frame the
-  middle square as before.
+  The cut column is float; B16's int16 reads equal float's on 785 of 795
+  items (the middle square, float 641). By source, cut: Charades' home
+  videos (a small person in a dim room, often turned away) 159/199,
+  Stanford 40 287/308, HMDB51 53/55, HAR 145/150. At 0.5, 640 and 58 named
+  wrong; with no line, 644 and 67. Near the desk (the 401 items whose face
+  is 40 px tall or more): 371/401 both ways, every frame the middle square
+  as before.
 - **The lamp kit's 30 clips as lamp-9e5f sees them** (lamp-vision-evals
   `tools/activity/kit_replay.py`: each clip's 32 frames on a 16:9 display
   0.8 of the camera's width, as the kit's page shows them, the look made
   as the eyes make it, read only with a face in it; 0.8 is the scale at
-  which faces show in 26 of the 30 clips, as in the lamp's 27): 19/30
-  clips right, 268/400 reads (the middle square: 13/30, 185/400; on lamp-9e5f it
-  read 11/30, 68/174, eating 0/6 and most clips `resting`). At 0.65 of
-  the width, 15/30 against 9/30; the clips' own frames, not on a display,
-  17/30 both ways.
+  which faces show in 26 of the 30 clips, as in the lamp's 27 in #10814's
+  run): 21/30 clips right, 303/400 reads (the middle square: 18/30,
+  275/400; S16's head 19/30 cut and 13/30 the middle square, and on
+  lamp-9e5f it read the middle square 11/30). At 0.65 of the width, 16/30
+  against 14/30; the clips' own frames, not on a display, 23/30 against
+  22/30.
 - **Leave one subject out on MSR DailyActivity3D's near framing** (the
   upper body framed as near as the lamp sees it, faces too near for the cut
   in all but 52 of 2,560 frames; 10 subjects, each read by a head that
   never saw them; one room and camera, so optimistic for a new home):
-  working 71%, reading 90%, eating 94%, drinking 86%, on_a_call 91%,
-  resting 71%, none 86%; the six 80% with 21% of named reads wrong. The
-  first head read 73, 86, 93, 92, 83, 74 and 93%, the six 81% with 13%
-  wrong: it was trained on MSR and 270 Charades segments only, and read the
-  new items above 8 points worse.
+  working 80%, reading 95%, eating 100%, drinking 98%, on_a_call 98%,
+  resting 79%, none 86%; the six 88% with 17% of named reads wrong. S16's
+  head read the six 80% with 21% wrong; the first head 81% with 13%: it was
+  trained on MSR and 270 Charades segments only, and read the new items
+  above 8 points worse than S16's.
+
+**The encoder:** Perception Encoder Core B16 at 256 since #10529's 90% step
+(npu.md): on the same items, with heads made the same way, S16 at 256 read
+562/712, B16 at 224 629, B16 at 256 640 and L14 at 336 662 (float, no
+prompts; lamp-vision-evals `tools/activity/embed_gpu.py`, `probe_npy.py`);
+L14's 316 M parameters are too large for the NPU. Fine-tuning S16's last 4
+blocks on the same data gained about 2 points on the dev fold, so the
+larger tower, not training, was the step.
 
 **The head** (`doing_now/head.rs`, from lamp-vision-evals
-`tools/activity/train_head2.py`'s JSON): a logistic regression (C=32,
+`tools/activity/probe_npy.py`'s JSON, as `train_head2.py` made S16's): a logistic regression (C=32,
 balanced) on 3,764 clips and stills (MSR's near framing, each clip weighing
 8, its eight other activities `none`; 1,106 Charades segments; 845 Stanford
 40 and 1,440 HAR stills, 540 of nine other activities `none`; 53 HMDB51
 clips), none of the test items above nor the lamp kit's 30 videos, each
 frame's middle square. The class
-prompts (Perception Encoder Core S16's text tower, `prompts-v2.json` there)
-are folded in at a quarter weight: their zero-shot logits are linear in the
+prompts (B16's own text tower, `prompts-v2.json` there) are folded in at
+half weight (S16's at a quarter): their zero-shot logits are linear in the
 embedding once the image side's projection length is taken as its mean, so
-the lamp still runs one `W x + b`. Chosen on the wide set's dev fold (696
-items, then trained on too): the prompts took the five from 75.4% to 78.2%
-there, other prompt wordings moved it by under 2 points, and MSR's weight
-of 8 kept its leave-one-out six at 80% (76.6% on the dev fold). The cut
-square's width was chosen with heads trained on each width (lamp-vision-evals
-`tools/activity/train_face.py`): at 3.5, 5 and 7 face heights the dev fold
-read 75.6%, 78.3% and 77.7% (the middle square 77.0%), and 7 kept MSR's
-resting where 5 lost it (142 against 120 of 200). Those heads read no
-better than this one on the cut squares: at 7, 573/712 with every frame
-cut, but near the desk 219 against 221 of 251 (faces 60 px or more),
-and the kit's clips 17 against 19 of 30. A vote over the last 2 or 3
+the lamp still runs one `W x + b`, 7 x 768. Chosen on the wide set's dev
+fold (696 items, then trained on too): for B16 the prompts took the five
+from 87.6% to 89.5% there (89.2% at a quarter); for S16 other prompt
+wordings moved it by under 2 points, and MSR's weight of 8 kept its
+leave-one-out six at 80%. The cut square's width was chosen with S16 heads
+trained on each width (lamp-vision-evals `tools/activity/train_face.py`): at
+3.5, 5 and 7 face heights the dev fold read 75.6%, 78.3% and 77.7% (the
+middle square 77.0%), and 7 kept MSR's resting where 5 lost it (142
+against 120 of 200). A B16 head trained on every frame cut read 632/712:
+this one stays. A vote over the last 2 or 3
 reads was measured and left out: 776 against 770 of 1,180 reads right
 (Charades and HMDB51 clips of 8 frames), for one read's delay (5.25 s) at
 every change.
@@ -4329,21 +4339,24 @@ nobody spoke to the lamp); a call wrongly said in 2 of 99 quiet stretches
 and 3 of 77 with others talking (lamp-vision-evals
 `data/mood-activity-20261215/activity/call-cue-results.txt`; that rule
 read the voice's answers, where the lamp's reads `voice/state`, above).
-On lamp-9e5f (16 Dec; lamp-vision-evals `data/activity-npu-20261216/kit`)
-the model's run takes 132 ms at p50 and 145 ms at p95 (npu.md,
-"`activity`"), 2.5% of the NPU at one run each 5.25 s, and the read cost
-the eyes 0.84 points of a core (21.34% with it, 20.50% without). That run
-read the middle square and named 11 of the 30 played clips right (above).
-With the cut square the kit named 15 of 30 (17 Dec) and 13 of 30 (18 Dec,
-the full-frame A/B's cut half; the full-frame cut also 13): CHECK both
-times against its bar (PASS 17 or more, its replay's 19 less the 2 the
-middle square lost on the lamp against its replay; 11 or fewer, no better
-than the middle square, fails). The cut is unproven with a person at the
-desk: in the live runs of 18 Dec the faces were 38 to 48 px high, above the
-34.2 px under which a square is cut, so those reads were the middle
-square's; the one live run with faces in the cut's range (13.6 to 15.4 px,
-the head aimed past the person; B16's build, which carries the same cut)
-read 22 of 144 right.
+On lamp-9e5f (16 Dec; lamp-vision-evals `data/activity-npu-20261216/kit`,
+`timing`) the model's run takes 435 ms at p50 and 447 ms at p95 (npu.md,
+"`activity`"): 8.3% of the NPU at one run each 5.25 s, 4.4% at one each
+10 s. A run that long spans nearly two of the 250 ms between looks, so a
+look that comes while it runs is answered `busy` and made on the CPU, as
+behind Light-ASD: up to about one look in 12 at one read each 5.25 s. The
+lamp check (`data/activity-b16-20261216/kit`) counts the looks made on
+the NPU and on the CPU with it. On the same lamp S16 named 11 of the 30
+played clips right with the middle square, and 15 (17 Dec) and 13 (18 Dec)
+with the cut square: CHECK against S16's bar of 17. B16 with the cut square
+named **15 of 30 (18 Dec, 13:31): FAIL** against its bar (PASS 19 or more,
+its replay's 21 less the 2 S16's middle square lost on the lamp against
+its replay; 16 or fewer, no better than B16's middle square, fails). The
+cut is unproven with a person at the desk: in the live runs of 18 Dec the
+faces were 38 to 48 px high, above the 34.2 px under which a square is
+cut, so those reads were the middle square's; the one live run with faces
+in the cut's range (13.6 to 15.4 px, the head aimed past the person) read
+22 of 144 right.
 
 Tests (`doing_now.rs`): the square around the face cut (whole pixels,
 halves up, kept inside the picture) and scaled byte for byte as Pillow 13
@@ -4361,7 +4374,7 @@ the seen-activity yes as every reader reads it, and no picture offered
 without it (`due_by`: a kept no, another key's yes, or no file with the
 default off); the square's edge at 34.3 px (240 wide: the middle square); the call cue's 10 of 20 s,
 the voice speaking and two faces. `npu/tests.rs`: `,activity` in the switch,
-its answer's 384 numbers, its breaker's words. `bus_out.rs`: said only when
+its answer's 768 numbers, its breaker's words. `bus_out.rs`: said only when
 switched on, a kind and a confidence, good for 15 s.
 
 ### Whether anyone is at the lamp (`PAI_PRESENCE=on`, #1677)

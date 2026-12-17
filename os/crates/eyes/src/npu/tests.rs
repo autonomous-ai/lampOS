@@ -2838,21 +2838,21 @@ fn the_activity_breaker_says_no_read_while_open() {
     );
 }
 
-/// The activity answer's one tensor, `[1, 384]`, read back through its
-/// quantisation (fl 13, the model's) as its 384 numbers; any other shape is
+/// The activity answer's one tensor, `[1, 768]`, read back through its
+/// quantisation (fl 12, the model's) as its 768 numbers; any other shape is
 /// refused (#10529).
 #[test]
 fn the_activity_answer_is_its_embedding() {
-    let described = json!({"dims": [1, 384], "format": "i16", "quant": {"dfp": 13}});
-    let bytes: Vec<u8> = (0..384i32)
-        .flat_map(|v| ((v - 192) as i16 * 64).to_le_bytes())
+    let described = json!({"dims": [1, 768], "format": "i16", "quant": {"dfp": 12}});
+    let bytes: Vec<u8> = (0..768i32)
+        .flat_map(|v| ((v - 192) as i16 * 32).to_le_bytes())
         .collect();
     let embedding = activity_embedding_of(std::slice::from_ref(&described), &bytes).unwrap();
-    assert_eq!(embedding.len(), 384);
+    assert_eq!(embedding.len(), 768);
     assert_eq!(embedding[0], -1.5);
     assert_eq!(embedding[192], 0.0);
     assert_eq!(embedding[288], 0.75);
-    let other = json!({"dims": [1, 256], "format": "i16", "quant": {"dfp": 13}});
+    let other = json!({"dims": [1, 256], "format": "i16", "quant": {"dfp": 12}});
     assert!(activity_embedding_of(&[other], &bytes[..512]).is_err());
     assert!(activity_embedding_of(&[described.clone(), described], &bytes).is_err());
     assert_eq!(

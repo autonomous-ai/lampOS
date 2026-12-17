@@ -238,7 +238,7 @@ impl Mode {
 /// encoders (`,asd`, #9157; the speaking read asks them only with
 /// `PAI_EYES_SPEAKING_ASD`, [`crate::asd`]), whether the seems read
 /// asks the expression model (`,expression`, #1671), and whether the
-/// activity read asks Perception Encoder Core S16 (`,activity`, #10529).
+/// activity read asks Perception Encoder Core B16 (`,activity`, #10529).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Switch {
     pub mode: Mode,
@@ -1398,8 +1398,9 @@ pub fn expression_scores_of(tensors: &[Value], bytes: &[u8]) -> Result<Vec<f32>,
 /// How long the seems thread waits for pai-npu's expression answer: off
 /// the look, so longer than a look's [`WAIT`], and time to wait behind one
 /// Light-ASD encoder run (`asd_visual`: 354 ms at p50 and 397 ms at most,
-/// npu.md) before its own run, with room to spare. Other reads that may
-/// one day hold the NPU first are not timed here.
+/// npu.md) and, once the activity read is on (#10814), one of its runs
+/// (B16's 435 ms at p50, 447 ms at p95 on lamp-9e5f), before its own run:
+/// about 850 ms at the worst.
 pub const EXPRESSION_WAIT: Duration = Duration::from_millis(900);
 /// How long the expression read's breaker stays open: pai-npu answers
 /// `unavailable` until the Store has the model, which comes once, so a
@@ -1424,8 +1425,8 @@ pub fn activity_ask_line() -> Value {
     json!({"op": "activity", "width": crate::doing_now::SIDE, "height": crate::doing_now::SIDE, "layout": "rgb_interleaved", "bytes": crate::doing_now::BYTES})
 }
 
-/// The embedding tensor an answer describes: `[1, 384]`, its numbers read
-/// back through its quantisation (Perception Encoder Core S16's int16).
+/// The embedding tensor an answer describes: `[1, 768]`, its numbers read
+/// back through its quantisation (Perception Encoder Core B16's int16).
 pub fn activity_embedding_of(tensors: &[Value], bytes: &[u8]) -> Result<Vec<f32>, String> {
     let [described] = tensors else {
         return Err(format!("{} tensors, not 1", tensors.len()));
@@ -1447,7 +1448,7 @@ pub fn activity_embedding_of(tensors: &[Value], bytes: &[u8]) -> Result<Vec<f32>
 }
 
 /// How long the activity thread waits for pai-npu's answer: off the look,
-/// so longer than a look's [`WAIT`]. A run takes 132 ms at p50 and 145 ms at
+/// so longer than a look's [`WAIT`]. A run takes 435 ms at p50 and 447 ms at
 /// p95 on lamp-9e5f (`vpm_run`, 200 runs, 16 Dec), and it may wait on the
 /// NPU behind a Light-ASD visual run (354 ms at p50, 397 ms at most on
 /// lamp-6baf) and the expression read: 900 ms leaves room for all three,
