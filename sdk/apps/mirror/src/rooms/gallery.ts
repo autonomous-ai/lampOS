@@ -1,3 +1,4 @@
+import {warm} from './transition.ts';
 // The room gallery: one big picture per room in src/rooms/index.ts, between the morning office and Live. In the
 // simulator a choice goes through the sim/scene service too, so the simulated senses and `pai sim scene <id>`
 // change with it, and a room chosen from the terminal is followed here. Without a simulator a choice only changes
@@ -26,7 +27,19 @@ export function mountGallery(link: Link, chooseRoom: (id: string) => void, galle
   }
   for (const button of form.querySelectorAll<HTMLButtonElement>('.place')) {
     const id = button.dataset.room;
-    if (id && id !== 'live') button.onclick = () => { wanted = undefined; choose(id); };
+    if (!id || id === 'live') continue;
+    button.onpointerenter = button.onfocus = () => warm(id);
+    button.onclick = event => {
+      wanted = undefined;
+      choose(id); // Stop Live capture synchronously, even before the spinner paints.
+      if (!roomOf(id)?.load) return;
+      event.preventDefault();
+      button.classList.add('picking');
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        button.classList.remove('picking');
+        if (gallery.open) gallery.close();
+      }));
+    };
   }
 
   const simulated = () => [...link.services.values()].some(service => service.name === 'sim/scene');
@@ -72,6 +85,14 @@ export function mountGallery(link: Link, chooseRoom: (id: string) => void, galle
     // already be obsolete if the user chose another room or re-entered Live.
     if (name !== sending && name !== simScene && roomOf(name)) chooseRoom(name);
     simScene = name;
+  });
+
+  // Office emits only for the current load. Restore the simulator too, in
+  // order behind any selection still in flight. Never reopen Live on failure.
+  window.addEventListener('mirror:room-error', event => {
+    const previous = (event as CustomEvent<string>).detail;
+    wanted = undefined;
+    choose(previous === 'live' ? HOME : previous);
   });
 
   window.addEventListener('mirror:place', event => {

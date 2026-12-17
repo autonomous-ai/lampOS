@@ -4,6 +4,7 @@ import { painter } from './paint.ts';
 import { pickRobot } from './pick.ts';
 import { maxName, nameOf, preferences } from './preferences.ts';
 import { catalog, drawTile } from './tiles.ts';
+import { colours, drawChip, finishes } from './finishes.ts';
 import './panel.css';
 
 export function customize(canvas: HTMLCanvasElement, openPanel: () => void, matchRing?: (color?: string) => void) {
@@ -14,17 +15,20 @@ export function customize(canvas: HTMLCanvasElement, openPanel: () => void, matc
     <label for="display-name">Display name</label>
     <input id="display-name" maxlength="${maxName}" autocomplete="off" dir="auto" aria-describedby="name-help">
     <small id="name-help">Your wake word stays the same.</small>
-    <div class="finish-label">Skin <button type="button">Original</button></div>
-    <div class="finishes" role="group" aria-label="Robot skin"></div>
-    <label class="match-ring"><input type="checkbox"> Match ring to skin</label>
+    <div class="finish-label">Colour <span class="picked" id="picked-colour"></span><button type="button">Original</button></div>
+    <div class="colours" role="group" aria-label="Robot colour"></div>
+    <div class="finish-label">Finish <span class="picked" id="picked-finish"></span></div>
+    <div class="coats" role="group" aria-label="Robot finish"></div>
+    <button type="button" class="finish-label more" aria-expanded="false" aria-controls="patterns">Pattern <span class="picked" id="picked-pattern"></span></button>
+    <div class="finishes" id="patterns" role="group" aria-label="Robot pattern" hidden></div>
+    <label class="match-ring"><input type="checkbox"> Match ring to colour</label>
     <small role="status">Saved here for the 3D robot only.</small>`;
   const input = panel.querySelector('input')!;
   const status = panel.querySelector<HTMLElement>('[role=status]')!;
-  const tiles = panel.querySelector('.finishes')!;
   let raw = null;
   const unavailable = () => { status.textContent = 'Storage unavailable. Changes last until you reload.'; };
   try { raw = localStorage.getItem(key); } catch { unavailable(); }
-  const choice = preferences(raw, catalog.map(s => s.id), profile.name);
+  const choice = preferences(raw, catalog.map(s => s.id), profile.name, colours.map(c => c.id), finishes.map(f => f.id));
   const save = () => {
     try { localStorage.setItem(key, JSON.stringify(choice)); } catch { unavailable(); }
   };
@@ -51,42 +55,84 @@ export function customize(canvas: HTMLCanvasElement, openPanel: () => void, matc
   const match = panel.querySelector<HTMLInputElement>('[type=checkbox]')!;
   match.parentElement!.hidden = !matchRing;
   match.checked = choice.match;
-  function updateRing() {
-    const skin = catalog.find(s => s.id === choice.skin);
-    match.disabled = !skin;
-    matchRing?.(choice.match ? skin?.colors[1] : undefined);
-  }
   match.onchange = () => {
     choice.match = match.checked;
-    updateRing();
+    apply();
     save();
   };
-  const buttons = new Map<string, HTMLButtonElement>();
-  function select(id: string) {
-    const skin = catalog.find(s => s.id === id);
-    choice.skin = id;
-    for (const [item, button] of buttons) button.setAttribute('aria-pressed', String(item === id));
-    updateRing();
-    paint?.(skin && { ...skin, canvas: drawTile(skin) });
+  const pickedColour = panel.querySelector<HTMLElement>('#picked-colour')!;
+  const pickedFinish = panel.querySelector<HTMLElement>('#picked-finish')!;
+  const pickedPattern = panel.querySelector<HTMLElement>('#picked-pattern')!;
+  // Patterns fold away to keep the pane short; they show when one is chosen or asked for.
+  const more = panel.querySelector<HTMLButtonElement>('.more')!;
+  const patterns = panel.querySelector<HTMLElement>('#patterns')!;
+  const showPatterns = (open: boolean) => { patterns.hidden = !open; more.setAttribute('aria-expanded', String(open)); };
+  more.onclick = () => showPatterns(patterns.hidden);
+  showPatterns(choice.skin !== 'original');
+  const pressed = new Map<string, HTMLButtonElement>();
+  const coatChips = new Map<string, HTMLCanvasElement>();
+  const press = (button: HTMLButtonElement, on: boolean) => button.setAttribute('aria-pressed', String(on));
+  // The finish chips show the chosen colour, or the pattern's ground, or the factory shell.
+  let chipsFor = '';
+  function apply() {
+    const skin = catalog.find(s => s.id === choice.skin);
+    const colour = colours.find(c => c.id === choice.color);
+    const finish = finishes.find(f => f.id === choice.finish);
+    press(pressed.get('original')!, !skin && !colour && !finish);
+    for (const [id, button] of pressed) if (id !== 'original') press(button, id === skin?.id || id === 'colour:' + colour?.id || id === 'finish:' + finish?.id);
+    pickedColour.textContent = colour?.name ?? '';
+    pickedPattern.textContent = skin?.name ?? '';
+    pickedFinish.textContent = finish?.name ?? '';
+    const ground = colour?.hex ?? skin?.colors[0] ?? '#e9e5dd';
+    if (ground !== chipsFor) {
+      chipsFor = ground;
+      for (const f of finishes) coatChips.get(f.id)!.replaceWith(chip(drawChip(ground, f, 64), f.id));
+    }
+    const ring = colour?.hex ?? skin?.colors[1];
+    match.disabled = !ring;
+    matchRing?.(choice.match ? ring : undefined);
+    if (!skin && !colour && !finish) paint?.();
+    else paint?.({ canvas: skin && drawTile(skin), color: colour?.hex, finish: finish ?? skin ?? finishes[1] });
   }
-  const reset = panel.querySelector('button')!;
-  reset.onclick = () => { select('original'); save(); };
-  buttons.set('original', reset);
-  for (const skin of catalog) {
-    const id = skin.id;
+  function chip(canvas: HTMLCanvasElement, id: string) {
+    canvas.className = 'paint-chip';
+    coatChips.set(id, canvas);
+    return canvas;
+  }
+  function add(group: Element, key: string, label: string, swatch: HTMLCanvasElement, pick: () => void, named = true) {
     const button = document.createElement('button');
     button.type = 'button';
+    button.title = label;
+    if (named) button.append(swatch, label);
+    else { button.append(swatch); button.setAttribute('aria-label', label); }
+    button.onclick = () => { pick(); apply(); save(); };
+    group.append(button);
+    pressed.set(key, button);
+  }
+  const reset = panel.querySelector<HTMLButtonElement>('.finish-label button')!;
+  reset.onclick = () => { choice.skin = 'original'; choice.color = choice.finish = null; apply(); save(); };
+  pressed.set('original', reset);
+  for (const colour of colours) {
+    const swatch = drawChip(colour.hex, finishes[1], 64);
+    swatch.className = 'paint-chip';
+    add(panel.querySelector('.colours')!, 'colour:' + colour.id, colour.name, swatch, () => {
+      choice.color = colour.id;
+      choice.skin = 'original';
+      choice.finish ??= 'satin';
+    }, false);
+  }
+  for (const f of finishes) {
+    add(panel.querySelector('.coats')!, 'finish:' + f.id, f.name, chip(document.createElement('canvas'), f.id), () => { choice.finish = f.id; });
+  }
+  for (const skin of catalog) {
     const swatch = drawTile(skin, 96);
     swatch.className = 'finish-swatch';
-    button.append(swatch, skin.name);
-    button.onclick = () => { select(id); save(); };
-    tiles.append(button);
-    buttons.set(id, button);
+    add(panel.querySelector('.finishes')!, skin.id, skin.name, swatch, () => { choice.skin = skin.id; choice.color = null; });
   }
-  select(choice.skin);
+  apply();
   return (model: Group, camera: Camera) => {
     paint = painter(model, profile.skinSlots.shell);
-    select(choice.skin);
+    apply();
     // Leave the swatches visible instead of raising the keyboard on touchscreens.
     pickRobot(canvas, model, camera, pointer => open(pointer.pointerType === 'mouse'));
     canvas.dispatchEvent(new CustomEvent('mirror:model', { detail: { model, camera } }));

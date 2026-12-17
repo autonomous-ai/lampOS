@@ -33,9 +33,11 @@ export type Mount = { base: THREE.Vector3; forward: number; width: number; foot:
 export interface StageView {
   select(place: string): void;
   pixelRatio: number;
+  /** Draw every refresh, even at rest (a recording is following each picture). */
+  busy?: boolean;
   hdr: boolean;
   furnish(scene: THREE.Scene, renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, wood: THREE.Texture, mount: Mount): void;
-  render(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera): void;
+  render(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, idleSkips?: number): void;
   dispose(): void;
   framing: { height: number; width: number; offset: number; centerY: number; front?: boolean };
 }
@@ -88,6 +90,7 @@ export class LampStage {
   private watch: ResizeObserver | null = null;
   private raf = 0;
   private last = 0;
+  private idleSkips = 0;
   private clock = 0;                                  // s the stage has drawn for
   private gone = false;
   private broken = false;                             // the lamp could not be loaded: there is nothing to play a move
@@ -493,6 +496,7 @@ export class LampStage {
   private shown = () => {
     cancelAnimationFrame(this.raf);
     this.raf = 0;
+    this.idleSkips = 0;
     if (document.hidden || this.gone) return;
     this.last = performance.now();
     this.raf = requestAnimationFrame(this.tick);
@@ -504,7 +508,10 @@ export class LampStage {
     if (this.events.view) {
       if (this.renderer.getPixelRatio() !== Math.min(window.devicePixelRatio || 1, this.events.view.pixelRatio)) this.size();
       const atRest = !this.held || this.pose.every((angle, i) => Math.abs(angle - this.goal[i]) < 0.01);
-      if (atRest && !this.playing && !this.transition && now - this.last < 32) return;
+      if (atRest && !this.playing && !this.transition && !this.events.view.busy && now - this.last < 32) {
+        this.idleSkips++;
+        return;
+      }
     }
     // (the time that has really passed, so that a move lasts what it lasts on a computer that draws slowly too: at five
     // pictures a second a nod is still three seconds, drawn in fewer poses. A quarter of a second at most, for a page that
@@ -520,8 +527,9 @@ export class LampStage {
   private draw() {
     this.controls.update();
     this.shine();
-    if (this.events.view) this.events.view.render(this.renderer, this.scene, this.camera);
+    if (this.events.view) this.events.view.render(this.renderer, this.scene, this.camera, this.idleSkips);
     else this.renderer.render(this.scene, this.camera);
+    this.idleSkips = 0;
   }
 
   // ------------------------------------------------------------------ the room and the lamp in it

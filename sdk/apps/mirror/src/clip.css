@@ -1,0 +1,50 @@
+/* ● Record sits with the device icons and stays with them in the clean view. The clip panel and the run offer. */
+#devices #record { width: auto; min-width: 92px; padding: 0 12px; border-radius: 16px; font-weight: 600; white-space: nowrap;
+  font-variant-numeric: tabular-nums; color: #faf9f6; margin-right: 2px; }
+#devices #record::first-letter { color: #ff6b5e; }
+#devices #record[aria-pressed=true] { background: #e5483b; color: white; }
+#devices #record[aria-pressed=true]::first-letter { color: white; }
+#devices #record:disabled { opacity: .5; }
+
+#clip-panel { width: min(900px, 94vw); max-height: 94vh; padding: 0; border-radius: 24px; border: 1px solid #ffffff35; background: #171d24f2; color: white; overflow: auto; }
+#clip-panel::backdrop { background: #0b0d1266; backdrop-filter: blur(9px); }
+.clip-body { display: grid; gap: 14px; padding: 18px 22px 20px; }
+#clip-panel header { display: flex; align-items: baseline; gap: 12px; }
+#clip-panel h2 { margin: 0; font-size: 18px; }
+.clip-pick { color: #e5d9c6; flex: 1; }
+.clip-screen { position: relative; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: #05070b; }
+.clip-screen video, .clip-screen canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.clip-trim { display: flex; align-items: center; gap: 14px; }
+.clip-track { position: relative; flex: 1; height: 44px; border-radius: 10px; background: #ffffff0d; touch-action: none; }
+.clip-selection { position: absolute; top: 0; bottom: 0; border: 2px solid #f4cc92; border-radius: 9px; background: #f4cc9222; pointer-events: none; }
+.clip-head { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: white; border-radius: 1px; pointer-events: none; }
+.clip-handle { position: absolute; top: -4px; bottom: -4px; width: 16px; margin-left: -8px; padding: 0; border: 0; border-radius: 6px; background: #f4cc92; cursor: ew-resize; }
+.clip-handle::after { content: ''; position: absolute; left: 7px; top: 14px; bottom: 14px; width: 2px; background: #412813; border-radius: 1px; }
+.clip-handle:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+.clip-length { min-width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; color: #e5d9c6; }
+#clip-panel footer { display: flex; align-items: center; gap: 10px; }
+.clip-note { flex: 1; margin: 0; text-align: right; min-height: 1.45em; color: #d9deea; }
+.clip-note a { color: #f4cc92; }
+.clip-discard { min-height: 40px; padding: 0 14px; border: 0; background: none; color: #d9deea; cursor: pointer; }
+.clip-discard:hover { color: white; text-decoration: underline; }
+.clip-save, .clip-share { min-height: 40px; padding: 0 18px; border-radius: 20px; border: 1px solid #ffffff38; background: #ffffff10; font-weight: 600; cursor: pointer; }
+.clip-share { background: #f4cc92; border-color: #f4cc92; color: #412813; }
+.clip-save:disabled, .clip-share:disabled { opacity: .6; cursor: progress; }
+
+#clip-toast { position: fixed; z-index: 3; right: 18px; bottom: 18px; display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 16px;
+  border-radius: 24px; border: 1px solid #f4cc9288; background: rgba(20,24,29,.9); color: #faf9f6; backdrop-filter: blur(16px);
+  box-shadow: 0 6px 24px #0006; animation: clip-toast .35s ease-out; }
+#clip-toast[hidden] { display: none; }
+#clip-toast button { border: 0; border-radius: 18px; padding: 7px 13px; background: #ffffff12; cursor: pointer; }
+#clip-toast .clip-toast-open { background: #f4cc92; color: #412813; font-weight: 600; }
+@keyframes clip-toast { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { #clip-toast { animation: none; } }
+
+/* Shape: 16:9 or a vertical 9:16 for phones. */
+.clip-format { display: flex; gap: 2px; padding: 3px; border-radius: 16px; background: #ffffff10; }
+.clip-format button { border: 0; border-radius: 13px; padding: 4px 11px; background: none; color: #d9deea; font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; }
+.clip-format [aria-pressed=true] { background: #f4cc92; color: #412813; }
+.clip-screen[data-format=tall] { aspect-ratio: 9 / 16; height: min(62vh, 640px); justify-self: center; }
+/* The vertical preview is painted from the video on the canvas. Keep the video
+   composited (not hidden) so its frame callbacks keep coming. */
+.clip-screen[data-format=tall] video { opacity: 0; }

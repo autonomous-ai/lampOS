@@ -36,9 +36,11 @@ test('the moving robot opens Customize, the room and orbit drags do not', async 
   await expect(badge).toHaveText('<b>Lotus</b>');
   await expect(badge.locator('b')).toHaveCount(0);
   const finish = (name: string) => page.getByRole('button', { name, exact: true });
+  await expect(finish('Terrazzo')).toBeHidden();
+  await page.getByRole('button', { name: /^Pattern/ }).click();
   await finish('Terrazzo').click();
   await expect(finish('Terrazzo')).toHaveAttribute('aria-pressed', 'true');
-  const match = page.getByLabel('Match ring to skin');
+  const match = page.getByLabel('Match ring to colour');
   await match.check();
   const title = page.locator('#fold-customize summary');
   await title.click();
@@ -56,8 +58,23 @@ test('the moving robot opens Customize, the room and orbit drags do not', async 
   await badge.click();
   await expect(field).toHaveValue('<b>Lotus</b>');
   await expect(finish('Terrazzo')).toHaveAttribute('aria-pressed', 'true');
+  // A colour replaces the pattern and comes in satin; a finish keeps the colour; the ring follows the colour.
+  await finish('Midnight blue').click();
+  await expect(finish('Terrazzo')).toHaveAttribute('aria-pressed', 'false');
+  await expect(finish('Satin')).toHaveAttribute('aria-pressed', 'true');
+  await finish('Chrome').click();
+  await expect(finish('Midnight blue')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#picked-finish')).toHaveText('Chrome');
+  const [r2, g2, b2] = await page.evaluate(() => window.mirror!.ring());
+  expect(r2/b2).toBeCloseTo(0x1d/0x4f, 1);
+  expect(g2/b2).toBeCloseTo(0x2b/0x4f, 1);
+  await page.reload();
+  await page.evaluate(() => window.mirror!.ready);
+  await expect(finish('Chrome')).toHaveAttribute('aria-pressed', 'true');
+  await expect(finish('Midnight blue')).toHaveAttribute('aria-pressed', 'true');
   await finish('Original').click();
   await expect(finish('Original')).toHaveAttribute('aria-pressed', 'true');
+  await expect(finish('Chrome')).toHaveAttribute('aria-pressed', 'false');
   await page.keyboard.press('Escape');
   await expect(field).toBeHidden();
   await page.mouse.move(586, 534);

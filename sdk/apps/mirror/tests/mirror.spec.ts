@@ -303,7 +303,8 @@ test('device controls live only in the header and persist in the clean view', as
   await page.keyboard.press('t');
   await expect(page.locator('#panels')).toBeHidden();
   const icon = page.locator('#devices [data-device=speaker]');
-  await expect(page.locator('#devices button:visible')).toHaveCount(1);
+  await expect(page.locator('#record')).toBeVisible();
+  await expect(page.locator('#devices button[data-device]:visible')).toHaveCount(1);
   await expect(icon).toHaveAttribute('aria-pressed','true');
   await icon.click();
   await expect(icon).toHaveAttribute('aria-pressed','false');
@@ -323,11 +324,17 @@ test('Change room opens a gallery and Escape dismisses only the gallery', async 
   for (const width of [1440,375]) {
     await page.setViewportSize({width,height:820});
     await page.getByRole('button',{name:/Change room/}).click();
+    // On a phone the room cards fill several screens. Check both ends by keyboard.
+    await expect(page.locator('#gallery #home-room')).toBeInViewport();
+    await page.keyboard.press('End');
     await expect(page.locator('#gallery .soon')).toBeInViewport();
+    await page.keyboard.press('Home');
+    await expect(page.locator('#gallery #home-room')).toBeInViewport();
     await expect(page.locator('#gallery #home-room img')).toHaveJSProperty('complete',true);
     await page.keyboard.press('Escape');
     await expect(page.locator('#gallery')).toBeHidden();
     await expect(page.locator('#panels')).toBeVisible();
+    await expect(page.locator('#room')).toBeFocused();
     await page.click('#room');
     await page.click('#gallery #home-room');
     await expect(page.locator('#gallery')).toBeHidden();
@@ -369,4 +376,38 @@ test('the previous default layout migrates once and later choices stick', async 
   await expect(page.locator('#display-name')).toBeVisible();
   await page.reload();
   await expect(page.locator('#display-name')).toBeVisible();
+});
+
+test('keyboard pane moves skip hidden neighbours and keep focus through clean view', async ({page}) => {
+  await page.goto('/');
+  await page.click('#menu');
+  await page.getByRole('checkbox', {name:'Hear', exact:true}).uncheck();
+  await page.keyboard.press('Escape');
+  const heading = page.locator('#fold-camera summary');
+  await heading.focus();
+  await page.keyboard.press('Alt+ArrowDown');
+  await expect(page.locator('#fold-say + #fold-camera')).toHaveCount(1);
+  await expect(page.getByRole('status').filter({hasText:'See, right column, 2 of 7'})).toBeAttached();
+  await page.keyboard.press('Alt+ArrowLeft');
+  await expect(page.locator('#pane-status')).toHaveText('See, left column, 3 of 3');
+  await page.keyboard.press('Alt+ArrowUp');
+  await page.keyboard.press('Alt+ArrowLeft');
+  await expect(page.locator('#pane-status')).toHaveText('See, left column, 2 of 3');
+  await expect(heading).toBeFocused();
+  await page.keyboard.press('t');
+  await expect(page.locator('[data-device=speaker]')).toBeFocused();
+  await page.keyboard.press('t');
+  await expect(heading).toBeFocused();
+  await page.reload();
+  await expect(page.locator('#side #fold-camera + #fold-customize')).toHaveCount(1);
+  await page.click('#menu');
+  await page.getByRole('checkbox', {name:'Hear', exact:true}).press('Space');
+  await expect(page.locator('#fold-sound summary')).toBeFocused();
+});
+
+test('Escape inside the tour dismisses only the tour', async ({page}) => {
+  await page.goto('/');
+  await page.locator('#learn-tour .tour-skip').press('Escape');
+  await expect(page.locator('#learn-tour')).toBeHidden();
+  await expect(page.locator('#panels')).toBeVisible();
 });

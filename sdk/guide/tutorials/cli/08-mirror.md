@@ -34,6 +34,8 @@ publish a new value and check that it changes on the page to verify the live con
 Don't turn the robot by hand to test the body view.
 On a Mac, the browser needs Local Network permission too.
 
+To show someone what your robot did, [record and share a clip](../../share-a-clip.md).
+
 All flags: [the command reference](../../cli.md). Message fields: [topics and services](../../../reference/README.md).
 
 See [Find your way around Mirror](../mirror-rooms.md) for the room gallery, Live inputs and pane controls.

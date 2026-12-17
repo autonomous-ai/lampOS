@@ -98,7 +98,7 @@ test('20. A page on this computer reads any lamp with ?lamp=, and one that turns
     await page.click('#switch-robot summary');
     await page.fill('#address', `127.0.0.1:${b}`);
     await page.press('#address', 'Enter');
-    await page.waitForURL(`**/?lamp=127.0.0.1%3A${b}`);
+    await page.waitForURL(`**/?robot=127.0.0.1%3A${b}`);
     await connected(page);
     await expect(page.locator('#address')).toHaveValue(`127.0.0.1:${b}`);
 
@@ -106,7 +106,7 @@ test('20. A page on this computer reads any lamp with ?lamp=, and one that turns
     await page.click('#switch-robot summary');
     await page.fill('#address', `127.0.0.1:${c}`);
     await page.press('#address', 'Enter');
-    await page.waitForURL(`**/?lamp=127.0.0.1%3A${c}`);
+    await page.waitForURL(`**/?robot=127.0.0.1%3A${c}`);
     const pill = page.locator('#link-state');
     await expect(pill).toHaveAttribute('data-phase', 'refused', { timeout: 15_000 });
     await expect(pill).toContainText('refused');
@@ -145,4 +145,21 @@ test("21. A lamp whose page never answers the look holds up no retry: back, Mirr
   } finally {
     bridge.kill('SIGTERM');
   }
+});
+
+test('a robot URL uses the studio and stays subscription-only on arrival', async ({page, baseURL}) => {
+  const sent: string[] = [];
+  page.on('websocket', socket => socket.on('framesent', ({payload}) => {
+    sent.push(typeof payload === 'string' ? JSON.parse(payload).op : 'binary');
+  }));
+  await page.goto('/?robot=' + new URL(baseURL!).host + '&room=kitchen-counter');
+  await connected(page);
+  await expect(page.locator('#stage')).toHaveAttribute('data-place','live');
+  await expect(page.locator('body')).toHaveAttribute('data-place','robot');
+  await expect(page.locator('#room, #moments, #record, .live-badge').filter({visible:true})).toHaveCount(0);
+  await expect(page.locator('#camera')).toHaveAttribute('data-frames', /[1-9]/, {timeout:30000});
+  await expect(page.locator('#lamp-pane')).toHaveAttribute('data-stale','false');
+  await expect(page.locator('#meter i')).toHaveAttribute('style', /scaleX\(0\.[0-9]*[1-9]/);
+  expect(sent).toContain('subscribe');
+  expect(sent.filter(op => !['subscribe','unsubscribe'].includes(op))).toEqual([]);
 });

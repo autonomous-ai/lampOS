@@ -1,78 +1,214 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
-test('rolling replay downloads an MP4 locally and device choices persist', async ({page}) => {
+const aacSupported = (page: Page) => page.evaluate(async () => typeof AudioEncoder !== 'undefined' &&
+  !!(await AudioEncoder.isConfigSupported({codec:'mp4a.40.2',sampleRate:48000,numberOfChannels:1,bitrate:96000})).supported);
+
+// Count encoders that encode pictures of the room, so a test can tell nothing
+// records unasked. The one-time warm-up encodes a single blank picture at time 0.
+async function countEncoders(page: Page) {
+  await page.addInitScript(() => {
+    if (!window.VideoEncoder) return;
+    const seen = new WeakSet<VideoEncoder>();
+    const encode = VideoEncoder.prototype.encode;
+    VideoEncoder.prototype.encode = function (frame: VideoFrame, options?: VideoEncoderEncodeOptions) {
+      if (frame.timestamp > 0 && !seen.has(this) && document.getElementById('clip-panel')?.hasAttribute('open') !== true) {
+        seen.add(this);
+        document.body.dataset.encoders = String(Number(document.body.dataset.encoders || 0) + 1);
+      }
+      return encode.call(this, frame, options);
+    };
+  });
+}
+
+// The room's first draws can stall while shaders compile. Record after it is up.
+async function roomDrawn(page: Page) {
+  await expect(page.locator('#record')).toBeEnabled({timeout:45000});
+  await expect(page.locator('#stage')).toHaveAttribute('data-environment', 'daylight', {timeout:30000});
+  await page.evaluate(() => window.mirror!.ready);
+  await page.waitForTimeout(1500);
+}
+
+async function durationOf(page: Page, url: string) {
+  return page.evaluate(async source => {
+    const video = document.createElement('video');
+    video.src = source;
+    await new Promise((resolve, reject) => { video.onloadedmetadata = resolve; video.onerror = reject; });
+    return video.duration;
+  }, url);
+}
+
+// Keep the clip's blob URL so the test can measure what was saved.
+async function keepClipURL(page: Page) {
+  await page.addInitScript(() => {
+    const create = URL.createObjectURL.bind(URL);
+    URL.createObjectURL = blob => {
+      const url = create(blob);
+      if (blob instanceof File) document.body.dataset.clip = url;
+      return url;
+    };
+  });
+}
+
+test('Record captures nothing until pressed, then Stop opens a playing clip to save or discard', async ({page}) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
+  await countEncoders(page);
+  await keepClipURL(page);
   await page.goto('/?quality=low');
-  const download = page.locator('#download');
-  const mic = page.locator('#devices [data-device=mic]');
-  const picture = page.locator('#devices [data-device=camera]');
-  const voice = page.locator('#devices [data-device=speaker]');
-  for (const device of [mic,picture,voice]) await expect(device).toHaveAttribute('aria-pressed','true');
-  await expect(download).toBeEnabled({timeout:45000});
-  await page.waitForTimeout(3200);
-  const result = page.waitForEvent('download');
-  await download.click();
-  const file = await result;
-  expect(file.suggestedFilename()).toBe('physicalai-replay.mp4');
+  const record = page.locator('#record');
+  await expect(record).toBeEnabled({timeout:45000});
+  await expect(record).toHaveText('● Record');
+  await roomDrawn(page);
+  expect(await page.locator('body').getAttribute('data-encoders')).toBeNull();
+  await expect(page.locator('#buffer, #clip, #download, #share')).toHaveCount(0);
+
+  await record.click();
+  await expect(record).toHaveText(/■ Stop 0:0\d/);
+  await expect(record).toHaveAttribute('aria-pressed','true');
+  await page.waitForTimeout(4200);
+  await record.click();
+  await expect(record).toHaveText('● Record');
+  const panel = page.locator('#clip-panel');
+  await expect(panel, await record.getAttribute('title') ?? '').toBeVisible();
+  await expect(panel.locator('.clip-length')).toHaveText(/0:0[45]/);
+  await expect.poll(() => panel.locator('video').evaluate((v: HTMLVideoElement) => !v.paused && v.readyState >= 2), {timeout:10000}).toBe(true);
+
+  const saved = page.waitForEvent('download');
+  await panel.getByRole('button', {name:'Save'}).click();
+  const file = await saved;
+  expect(file.suggestedFilename()).toBe('lamp-clip.mp4');
   const data = await readFile(await file.path());
   expect(data.toString('ascii',4,8)).toBe('ftyp');
   expect(data.includes(Buffer.from('avc1'))).toBe(true);
-  if (await page.evaluate(async () => typeof AudioEncoder !== 'undefined' &&
-    (await AudioEncoder.isConfigSupported({codec:'mp4a.40.2',sampleRate:48000,numberOfChannels:1,bitrate:96000})).supported)) {
-    expect(data.includes(Buffer.from('mp4a'))).toBe(true);
-  }
-  await page.keyboard.press('t');
-  await expect(page.locator('#panels')).toBeHidden();
-  await picture.click();
-  await mic.click();
-  await voice.click();
-  await page.keyboard.press('t');
-  await expect(page.locator('#camera-toggle')).toHaveAttribute('aria-pressed','false');
-  await expect(page.locator('#camera-frame')).toBeHidden();
-  await expect(voice).toHaveAttribute('aria-pressed','false');
-  await page.reload();
-  for (const device of [mic,picture,voice]) await expect(device).toHaveAttribute('aria-pressed','false');
-  await mic.click();
-  await expect(mic).toHaveAttribute('aria-pressed','true');
+  if (await aacSupported(page)) expect(data.includes(Buffer.from('mp4a'))).toBe(true);
+  const seconds = await durationOf(page, (await page.locator('body').getAttribute('data-clip'))!);
+  expect(seconds).toBeGreaterThan(3.6);
+  expect(seconds).toBeLessThan(5);
+  await expect(panel.locator('.clip-note')).toHaveText('Saved lamp-clip.mp4 to your Downloads.');
+
+  // Trim the start by a second with the keyboard; the next save is a second shorter.
+  await panel.getByRole('slider', {name:'Clip start'}).focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  const trimmed = page.waitForEvent('download');
+  await panel.getByRole('button', {name:'Save'}).click();
+  await trimmed;
+  const shorter = await durationOf(page, (await page.locator('body').getAttribute('data-clip'))!);
+  expect(Math.abs(seconds - 1 - shorter)).toBeLessThan(.2);
+
+  await expect(panel.getByRole('button', {name:'Done'})).toBeVisible();
+  // 9:16 saves a vertical 720×1280 clip of the same selection.
+  await panel.getByRole('button', {name:'9:16'}).click();
+  await expect(panel.getByRole('button', {name:'9:16'})).toHaveAttribute('aria-pressed','true');
+  // Only the two buttons carry the pressed state, not the preview that shares data-format.
+  await expect(panel.locator('[aria-pressed]')).toHaveCount(2);
+  const tall = page.waitForEvent('download');
+  await panel.getByRole('button', {name:'Save'}).click();
+  expect((await tall).suggestedFilename()).toBe('lamp-clip-vertical.mp4');
+  const size = await page.evaluate(async source => {
+    const video = document.createElement('video');
+    video.src = source;
+    await new Promise(resolve => { video.onloadedmetadata = resolve; });
+    return [video.videoWidth, video.videoHeight, video.duration];
+  }, (await page.locator('body').getAttribute('data-clip'))!);
+  expect(size.slice(0,2)).toEqual([720,1280]);
+  expect(Math.abs(size[2] - shorter)).toBeLessThan(.2);
+
+  await panel.getByRole('button', {name:'Done'}).click();
+  await expect(panel).toBeHidden();
+  await expect(record).toBeFocused();
   expect(errors).toEqual([]);
 });
 
-test('Share starts a local MP4 download before opening the tagged draft', async ({page}) => {
+test('Share… hands the file to the share sheet, or saves it and opens a tagged X post', async ({page}) => {
   await page.addInitScript(() => {
-    const events: string[] = [];
-    const click = HTMLAnchorElement.prototype.click;
-    HTMLAnchorElement.prototype.click = function () {
-      events.push(this.download);
-      click.call(this);
+    const shared: string[] = [];
+    navigator.canShare = data => !!data?.files?.length && document.body.dataset.sheet === 'yes';
+    navigator.share = async data => {
+      shared.push(...(data?.files ?? []).map(f => f.name + ' ' + f.type), data?.text ?? '');
+      document.body.dataset.shared = JSON.stringify(shared);
     };
-    window.open = url => {
-      events.push(String(url));
-      document.body.dataset.shareEvents = JSON.stringify(events);
-      return null;
-    };
+    window.open = url => { document.body.dataset.opened = String(url); return null; };
   });
   await page.goto('/?quality=low');
-  const share = page.locator('#share');
-  await expect(share).toBeEnabled({timeout:45000});
-  await page.keyboard.press('t');
-  const result = page.waitForEvent('download');
-  await share.click();
-  const file = await result;
-  const [filename, url] = JSON.parse((await page.locator('body').getAttribute('data-share-events'))!);
-  expect(filename).toBe(file.suggestedFilename());
-  const draft = new URL(url);
+  const record = page.locator('#record');
+  await expect(record).toBeEnabled({timeout:45000});
+  await roomDrawn(page);
+  await page.evaluate(() => { document.body.dataset.sheet = 'yes'; });
+  // R starts and stops a recording, like T and F for the panes and full screen.
+  await page.keyboard.press('r');
+  await expect(record).toHaveText(/■ Stop/);
+  await page.waitForTimeout(2500);
+  await page.keyboard.press('r');
+  const panel = page.locator('#clip-panel');
+  await panel.getByRole('button', {name:'Share…'}).click();
+  await expect(page.locator('body')).toHaveAttribute('data-shared', /lamp-clip\.mp4 video\/mp4/, {timeout:30000});
+  expect(await page.locator('body').getAttribute('data-shared')).toContain('#LampHackathon');
+
+  // A browser that cannot share files saves the video and opens a ready post.
+  await page.evaluate(() => { document.body.dataset.sheet = 'no'; });
+  const saved = page.waitForEvent('download');
+  await panel.getByRole('button', {name:'Share…'}).click();
+  expect((await saved).suggestedFilename()).toBe('lamp-clip.mp4');
+  const draft = new URL((await page.locator('body').getAttribute('data-opened'))!);
   expect(draft.origin + draft.pathname).toBe('https://x.com/intent/post');
   expect(draft.searchParams.get('text')).toContain('#LampHackathon');
-  expect((await readFile(await file.path())).toString('ascii',4,8)).toBe('ftyp');
+  await expect(panel.locator('.clip-note')).toContainText('Attach the video you just saved');
+  await expect(panel.getByRole('link', {name:'Open the post on X'})).toHaveAttribute('href', draft.href);
+});
+
+test("a moment's run is captured while it plays and offered at its end", async ({page}) => {
+  await countEncoders(page);
+  await keepClipURL(page);
+  await page.goto('/?quality=low');
+  await roomDrawn(page);
+  // Play a short run on the simulator's stage, as pai sim play would.
+  await page.evaluate(async () => {
+    const link = window.mirror!.link;
+    link.publish('sim/scene', {name:'home-office-morning', moments:[{name:'focus-timer', title:'Focus timer'}]});
+    const stage = (elapsed: number, playing: boolean, met: number) => link.publish('sim/stage', {
+      scene:'home-office-morning', moment:'focus-timer', run:3, step:1, playing, paused:false, speed:1,
+      elapsed_s:elapsed, duration_s:4, caption:'', people:[],
+      goals:[0,1,2].map(i => ({say:'Goal '+i, status: i < met ? 'met' : 'pending'})),
+    });
+    for (let i = 0; i <= 4; i++) { stage(i, true, Math.min(2, i)); await new Promise(r => setTimeout(r, 1000)); }
+    stage(4, false, 3);
+  });
+  expect(await page.locator('body').getAttribute('data-encoders')).toBe('1');
+  const toast = page.locator('#clip-toast');
+  await expect(toast).toBeVisible({timeout:10000});
+  await expect(toast).toContainText('Nice, 3 of 3.');
+  // The moment player can tell a clip of this run is ready.
+  await expect(page.locator('body')).toHaveAttribute('data-run-clip', 'ready');
+  await toast.getByRole('button', {name:'🎬 Clip this run?'}).click();
+  const panel = page.locator('#clip-panel');
+  await expect(panel).toBeVisible();
+  await expect(panel.locator('.clip-pick')).toHaveText('Focus timer · ✓ 3/3');
+  const saved = page.waitForEvent('download');
+  await panel.getByRole('button', {name:'Save'}).click();
+  expect((await saved).suggestedFilename()).toBe('lamp-focus-timer.mp4');
+  const seconds = await durationOf(page, (await page.locator('body').getAttribute('data-clip'))!);
+  expect(seconds).toBeGreaterThan(4.5);
+  expect(seconds).toBeLessThan(7.5);
+  await panel.getByRole('button', {name:'Done'}).click();
+  await expect(toast).toBeHidden();
+  // The player's own 🎬 Clip on its result card reopens the same run.
+  expect(await page.evaluate(() => !window.dispatchEvent(new CustomEvent('mirror:clip',
+    {cancelable:true, detail:{moment:'focus-timer', title:'Focus timer', score:'3/3', since:0, until:performance.now()}})))).toBe(true);
+  await expect(panel).toBeVisible();
+  await expect(panel.locator('.clip-pick')).toHaveText('Focus timer · ✓ 3/3');
+  await panel.getByRole('button', {name:'Discard'}).click();
+  await expect(panel).toBeHidden();
+  expect(await page.evaluate(() => !window.dispatchEvent(new CustomEvent('mirror:clip',
+    {cancelable:true, detail:{until:performance.now()}})))).toBe(false);
 });
 
 test('a late first keyframe preserves a cue 750 ms into the saved MP4', async ({page}) => {
   await page.route('**/codec-check', route => route.fulfill({contentType:'text/html',body:'<!doctype html>'}));
   await page.goto('/codec-check');
-  test.skip(!await page.evaluate(async () => typeof AudioEncoder !== 'undefined' &&
-    (await AudioEncoder.isConfigSupported({codec:'mp4a.40.2',sampleRate:48000,numberOfChannels:1,bitrate:96000})).supported));
+  test.skip(!await aacSupported(page));
+  await keepClipURL(page);
   await page.addInitScript(() => {
     let start = Infinity;
     window.VideoEncoder = class extends VideoEncoder {
@@ -101,18 +237,16 @@ test('a late first keyframe preserves a cue 750 ms into the saved MP4', async ({
         try { super.encode(cue); } finally { cue.close(); }
       }
     };
-    const create = URL.createObjectURL.bind(URL);
-    URL.createObjectURL = blob => {
-      const url = create(blob);
-      if (blob instanceof Blob && blob.type === 'video/mp4') document.body.dataset.clip = url;
-      return url;
-    };
   });
   await page.goto('/?quality=low');
+  const record = page.locator('#record');
+  await expect(record).toBeEnabled({timeout:45000});
+  await record.click();
   await expect(page.locator('body')).toHaveAttribute('data-cue-ready','yes',{timeout:60000});
-  await expect(page.locator('#replay-seconds')).toHaveText(/\d+ s/);
+  await page.waitForTimeout(800);
+  await record.click();
   const download = page.waitForEvent('download');
-  await page.click('#download');
+  await page.locator('#clip-panel').getByRole('button', {name:'Save'}).click();
   await download;
   const timing = await page.evaluate(async () => {
     const url = document.body.dataset.clip!;
@@ -127,7 +261,7 @@ test('a late first keyframe preserves a cue 750 ms into the saved MP4', async ({
     const onset = audio.getChannelData(0).findIndex(x => Math.abs(x)>.1) / audio.sampleRate;
     return {onset, audio:audio.duration, movie:video.duration};
   });
-  console.log('Delayed replay',timing);
+  console.log('Delayed keyframe clip',timing);
   expect(Math.abs(timing.onset-.75)).toBeLessThan(.08);
   expect(timing.movie-timing.audio).toBeLessThan(.15);
 });
