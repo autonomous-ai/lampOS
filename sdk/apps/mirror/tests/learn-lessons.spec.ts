@@ -73,3 +73,24 @@ test('every lesson ticks itself off when its own program runs on the simulator',
     sim.kill('SIGINT');
   }
 });
+
+test('the lesson tabs fit a narrow pane and a prompt gesture counts immediately', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 700 });
+  await page.addInitScript(() => localStorage.setItem('mirror.tour.1', 'seen'));
+  await page.goto('/?quality=low');
+  const box = page.locator('#learn-body');
+  await box.getByRole('button', { name: 'Lessons' }).click();
+  expect(await box.evaluate(node => node.scrollWidth - node.clientWidth)).toBe(0);
+  // Supply an event as soon as the lesson starts listening, independent of process startup time.
+  await page.evaluate(() => {
+    const link = window.mirror!.link;
+    const subscribe = link.subscribe.bind(link);
+    link.subscribe = (topic, hear) => {
+      const stop = subscribe(topic, hear);
+      if (topic === 'body/gesture') queueMicrotask(() => hear({ state: 'began', name: 'nod' }, 0, 0n));
+      return stop;
+    };
+  });
+  await box.getByRole('button', { name: /Make it nod/ }).click();
+  await expect(box.locator('.learn-check')).toContainText('Lesson done');
+});

@@ -15,7 +15,7 @@ export type Lesson = {
   /** What the learner does to test it: a simulator change, or words for a real robot. */
   trigger?: { label: string; service: string; request: object; real: string };
   check: {
-    topic: string; is?: Match; done: string; waiting: string;
+    topic: string; kept?: boolean; is?: Match; done: string; waiting: string;
     /** Counts only within `within` seconds after a message on this topic (the clap before the reaction). */
     after?: string; within?: number;
     /** A joint that has to turn this far, in radians, from where it was when the lesson opened. */
@@ -115,7 +115,8 @@ export function lessonCard(box: HTMLElement, link: Link, lesson: Lesson, simulat
   let afterAt = -Infinity;
   if (check.after) stops.push(link.subscribe(check.after, () => { afterAt = performance.now(); }));
   let start: number | undefined;
-  const opened = performance.now();
+  // Joining an existing reader does not replay the retained value.
+  let skipInitial = check.kept && !link.reading(check.topic);
   stops.push(link.subscribe(check.topic, message => {
     const now = performance.now();
     if (check.turns && start === undefined) {
@@ -124,8 +125,8 @@ export function lessonCard(box: HTMLElement, link: Link, lesson: Lesson, simulat
       if (typeof angle === 'number') start = angle;
       return;
     }
-    // A kept topic replays its last message as the lesson opens: that is not the learner's program.
-    if (now < quietUntil || now - opened < 800) return;
+    if (skipInitial) { skipInitial = false; return; }
+    if (now < quietUntil) return;
     if (check.after && now - afterAt > (check.within ?? 5) * 1000) return;
     if (check.turns) {
       const data = message as { name?: string[]; position?: number[] };
