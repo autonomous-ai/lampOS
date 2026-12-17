@@ -106,9 +106,15 @@ Only a scrubbed Reversed record can omit the inventory. If Restoring
 declares missing parent directories, the next write must pin every parent
 before Withdrawing. A separate parent write is unexpected otherwise.
 
-Each baseline also has an `incomplete-old-state-full` row. Stop after
-switch-owned, start undo and fill the disk immediately after the old state
-is published. Require an open job. Every injected, recover and retry event
+For both `incomplete-old-state-full` and `incomplete-old-state-inodes`,
+stop after switch-owned and start undo. At old-state, reserve both terminal
+receipt names with empty directories before exhausting blocks or inodes.
+This prevents a successful reserve replay from turning the row into an
+ordinary abort. Require a retired data journal, the specific publication
+failure in the open job, no isolation or automatic retry, and only the
+legacy target active while pressure is still applied. Remove and sync
+the temporary blockers before reporting `outcome_blocked` to the host.
+The next boot must close the job on the same disk. Every injected, recover and retry event
 records `product` with `legacy` and `candidate` states and a `pending` flag.
 Require only lampos.target active after failure and recovery, only pai.target
 before undoing kept and after retry. Both active or both dark fail. Sample

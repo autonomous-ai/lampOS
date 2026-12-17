@@ -422,7 +422,18 @@ def attempt(case, pin, nonce):
             proc.send_signal(signal.SIGCONT)
             status = proc.wait(timeout=1800)
             verify()
-            event("injected", status=status, product=product(), **fields)
+            if route != "incomplete":
+                event("injected", status=status, product=product(), **fields)
+                return
+            active = entry.read(entry.RECORDS / ACTIVE)
+            require(entry.sha(active["release"].encode()) == pin and active["old"]["installed"] == prior
+                    and active["phase"] == "Switch", "foreign pending job")
+            require(classify(DATA, entry.read(entry.RECORDS / DATA), *identity, True) == "retired",
+                    "reversal unfinished")
+            fields["outcome_blocked"] = True
+            sample = product()
+        # Drop transient blockers before telling the host it can power off.
+        event("injected", status=status, product=sample, **fields)
 
 
 def main():

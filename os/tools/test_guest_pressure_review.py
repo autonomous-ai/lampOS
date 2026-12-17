@@ -39,6 +39,8 @@ def driver(args, **kwargs):
     if stage == "cut":
         rows.insert(0, dict(event="boundary", sequence=SEQ))
         row.update(event="held" if route == "held" else "injected", status=1, sequence=SEQ)
+        if route == "incomplete":
+            row.update(outcome_blocked=True)
         if route != "held":
             row.update(pressure=dict(enospc=fault, blocks=0 if fault == "full" else 8,
                                      inodes=32 if fault == "full" else 0))
@@ -79,6 +81,7 @@ class Review(unittest.TestCase):
                 case = folder("forward-graph-full")
                 first = cuts.entry.read(full / "cut.json")[-1]
                 for parent, stage, index, key, value in [
+                    (folder("incomplete-old-state-full"), "cut", 1, "outcome_blocked", False),
                     (case, "cut", -1, "disk", first["disk"]),
                     (case, "cut", -1, "nonce", first["nonce"]),
                     (case, "cut", 1, "pressure", dict(enospc="full", blocks=0, inodes=0)),

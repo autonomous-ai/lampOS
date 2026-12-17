@@ -82,6 +82,7 @@ def check(folder, baseline, pin, sequence, route, fault, disks, nonces):
             matrix.check_product(row["product"], "legacy")
             if route == "incomplete":
                 require(row["product"]["pending"] is True, "missed incomplete undo")
+                require(row.get("outcome_blocked") is True, "missing outcome fault")
         elif stage == "recover":
             matrix.check_product(row["product"], "legacy")
             require(row["ok"] is True and row["product"]["pending"] is False, "unfinished recovery")

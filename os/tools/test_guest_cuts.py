@@ -291,6 +291,38 @@ class Cuts(unittest.TestCase):
             self.assertFalse(result["ok"])
             self.assertTrue(result["product"]["pending"])
 
+    def test_incomplete_pressure_blocks_only_terminal_publication(self):
+        from contextlib import nullcontext
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            active = root / c.ACTIVE
+            held = root / "migration-held.json"
+            undone = root / c.UNDONE
+            with patch.object(c.entry, "RECORDS", root), patch.object(faults, "Path", return_value=root), \
+                    patch.object(c.entry, "synthetic", return_value="lamp-f3a7"):
+                for fault, injector in [("full", "full"), ("inodes", "inodes")]:
+                    with patch.object(faults, injector, return_value=nullcontext(lambda: None)):
+                        with faults.inject(fault, "incomplete", "old-state", 21657) as verify:
+                            active.write_text("{}")
+                            for destination in [undone, held]:
+                                self.assertTrue(destination.is_dir())
+                                with self.assertRaises(OSError):
+                                    active.replace(destination)
+                            with self.assertRaisesRegex(ValueError, "missed outcome"):
+                                verify()
+                            active.write_text(json.dumps(dict(failure="cannot persist migration outcome",
+                                                              automatic_retry=False, isolating=False)))
+                            verify()
+                        self.assertFalse(held.exists() or undone.exists())
+                        active.replace(undone)
+                        undone.unlink()
+                held.write_text("prior")
+                with self.assertRaises(FileExistsError):
+                    with faults.inject("full", "incomplete", "old-state", 21657):
+                        self.fail("existing decision overwritten")
+                self.assertEqual(held.read_text(), "prior")
+                self.assertFalse(undone.exists())
+
     def test_incomplete_undo_requires_pending_legacy_before_reboot(self):
         case = "21233-incomplete-old-state-full"
 
@@ -307,7 +339,8 @@ class Cuts(unittest.TestCase):
             return subprocess.CompletedProcess(args, 0, data.encode())
 
         for legacy, pending, reason in [("active", False, "incomplete undo"),
-                                        ("inactive", True, "one active")]:
+                                        ("inactive", True, "one active"),
+                                        ("active", True, "missing outcome fault")]:
             sample = dict(legacy=legacy, candidate="inactive", pending=pending)
             with tempfile.TemporaryDirectory() as tmp, patch.object(matrix.subprocess, "run", run):
                 path = Path(tmp) / "case"
@@ -641,6 +674,8 @@ class Cuts(unittest.TestCase):
                 evidence = dict(enospc=fault, blocks=0 if fault == "full" else 120,
                                 inodes=0 if fault == "inodes" else 32)
                 rows[0].update(event="injected", status=1, pressure=evidence)
+                if route == "incomplete":
+                    rows[0]["outcome_blocked"] = True
                 rows.insert(0, dict(event="boundary", sequence=21651))
             data = "".join("PAI-CUT " + json.dumps(dict(item, **matrix.key(case, pin, nonce)))
                            + "\n" for item in [*rows, host])

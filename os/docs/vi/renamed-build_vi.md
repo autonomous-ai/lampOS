@@ -109,9 +109,14 @@ công khai ở bên nào, kể cả liên kết mất đích. Chỉ Reversed
 thư mục cha, lần ghi kế tiếp phải chốt định danh từng thư mục trước
 Withdrawing. Nếu không thiếu thì không chấp nhận lần ghi thêm này.
 
-Mỗi bản gốc còn có `incomplete-old-state-full`. Dừng sau switch-owned, chạy
-quay lại rồi làm đầy đĩa khi vừa ghi trạng thái cũ. Phải còn biên nhận mở.
-Mọi sự kiện injected, recover và retry ghi `product` gồm trạng thái
+Với cả `incomplete-old-state-full` và `incomplete-old-state-inodes`, dừng
+sau switch-owned rồi bắt đầu hoàn tác. Tại old-state, tạo hai thư mục rỗng
+trùng tên hai biên nhận kết thúc trước khi dùng hết khối hoặc inode. Như vậy
+việc giải phóng dự trữ không biến ca này thành hoàn tác thông thường.
+Nhật ký dữ liệu phải được thu hồi, tác vụ vẫn mở với đúng lỗi ghi biên nhận,
+không cách ly hay tự thử lại, và chỉ đích cũ hoạt động khi đĩa còn đầy.
+Gỡ hai thư mục tạm và đồng bộ trước khi báo `outcome_blocked` cho máy chủ.
+Lần khởi động sau phải đóng tác vụ trên cùng đĩa. Mọi sự kiện injected, recover và retry ghi `product` gồm trạng thái
 `legacy`, `candidate` và cờ `pending`. Chỉ lampos.target được hoạt động
 sau lỗi và khôi phục, chỉ pai.target trước khi hoàn tác kept và sau thử lại.
 Không chấp nhận cả hai cùng chạy hoặc cùng tắt. Kiểm tra trước khi khởi

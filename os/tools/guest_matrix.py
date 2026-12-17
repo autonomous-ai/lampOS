@@ -197,6 +197,7 @@ def run_row(case, pin, folder, driver, seen):
                 check_product(sample, "legacy")
                 if route == "incomplete":
                     require(sample["pending"] is True, "incomplete undo not exercised")
+                    require(rows[-1].get("outcome_blocked") is True, "missing outcome fault")
         require(host["disk"] == disk, "guest replaced")
         if stage != "cut":
             require(rows[0]["baseline"] == baseline, "different baseline")

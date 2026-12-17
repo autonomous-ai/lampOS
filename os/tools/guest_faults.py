@@ -120,8 +120,51 @@ def failed_start(reverse):
         command("systemctl", "daemon-reload")
 
 
+@contextlib.contextmanager
+def block_outcome(name):
+    # Exclusive empty directories make the terminal file rename fail.
+    # Never replace an earlier receipt or clean up another writer's path.
+    path = entry.RECORDS / name
+    path.mkdir(mode=0o700)
+    identity = path.lstat()
+    try:
+        yield
+    finally:
+        require(os.path.samestat(identity, path.lstat()), "outcome blocker changed")
+        path.rmdir()
+        fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
+
+@contextlib.contextmanager
+def incomplete(pressure):
+    # After old-state the normal reversal can reclaim its reserve and
+    # succeed. Block only the two terminal renames, leaving ACTIVE writable
+    # so the job can record exactly which publication failed.
+    import guest_cuts as cuts
+    root = entry.RECORDS
+    require(root.resolve(strict=True) == root and root.stat().st_dev == Path("/").stat().st_dev,
+            "unexpected volume")
+    with block_outcome(cuts.UNDONE), block_outcome("migration-held.json"), pressure() as verify:
+        def confirmed():
+            verify()
+            active = root / cuts.ACTIVE
+            require(stat.S_ISREG(active.lstat().st_mode), "missing active receipt")
+            job = entry.read(active)
+            require(job.get("failure") == "cannot persist migration outcome"
+                    and job.get("automatic_retry") is False and job.get("isolating") is False,
+                    "missed outcome failure")
+        yield confirmed
+
+
 def inject(fault, route, step, sequence):
     require(entry.synthetic() == "lamp-f3a7", "wrong VM")
+    if route == "incomplete":
+        require(step == "old-state" and fault in ("full", "inodes"), "unexpected incomplete row")
+        return incomplete(full if fault == "full" else inodes)
     if fault == "full":
         return full()
     if fault == "inodes":
