@@ -240,7 +240,7 @@ class FourChecks(unittest.TestCase):
 
     def test_voice_start_sessions_pass_when_every_boot_writes_one(self):
         def session(after, sid, files=2):
-            root = g.SESSIONS + sid
+            root = g.SESSIONS[0] + sid
             after["entries"][root] = entry(None, DIR)
             after["entries"][root + "/metadata"] = entry(None, DIR)
             for i in range(files):
@@ -267,19 +267,19 @@ class FourChecks(unittest.TestCase):
     def test_session_shapes_outside_metadata_or_reused_ids_block(self):
         def ordinary(after):
             ordinary_boot(after)
-            after["entries"][g.SESSIONS + "ord"] = entry(None, DIR)
+            after["entries"][g.SESSIONS[0] + "ord"] = entry(None, DIR)
         base = parent()
-        base["entries"][g.SESSIONS + "old"] = entry(None, DIR)
+        base["entries"][g.SESSIONS[0] + "old"] = entry(None, DIR)
         for extra in ("ord2/audio.wav", "ord2/metadata/deep/x", "old/metadata"):
             def cut(after, extra=extra):
                 ordinary(after)
                 kept_cut(after)
-                after["entries"][g.SESSIONS + "ord2"] = entry(None, DIR)
-                after["entries"][g.SESSIONS + "ord2/metadata"] = entry(None, DIR)
-                after["entries"][g.SESSIONS + extra] = entry("x")
+                after["entries"][g.SESSIONS[0] + "ord2"] = entry(None, DIR)
+                after["entries"][g.SESSIONS[0] + "ord2/metadata"] = entry(None, DIR)
+                after["entries"][g.SESSIONS[0] + extra] = entry("x")
             result, named = self.run_check(cut, ordinary_edit=ordinary, base=base)
             self.assertEqual(named["additions"],
-                             [["people_or_settings", "block", g.SESSIONS + extra]], extra)
+                             [["people_or_settings", "block", g.SESSIONS[0] + extra]], extra)
 
     def test_empty_new_state_folders_pass_and_ones_with_files_block(self):
         def cut(after, with_file=False):

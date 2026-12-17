@@ -74,7 +74,7 @@ TASKS = ("var/lib/lampos-tasks/", "var/lib/pai-tasks/")
 TASKS_PASS = (".harness/runtime", ".harness/cli/data")
 # lamp-voice serve writes one folder per start, sessions/${INVOCATION_ID},
 # holding `metadata` and its logs (deploy/product/lamp-voice.service).
-SESSIONS = "var/lib/lampOS/voice/sessions/"
+SESSIONS = ("var/lib/lampOS/voice/sessions/", "var/lib/pai/voice/sessions/")
 # The image's own event journal: timer, shutdown and fault hooks (private_stores.rs).
 JOURNALS = ("var/lib/lamp-journal", "var/lib/pai-journal")
 NEW_STATE = ("var/lib/pai-", "var/lib/pai/")
@@ -269,29 +269,36 @@ def classify(name, seq):
 
 
 def session_shape(name):
-    """The session id of a per-start Voice folder, its metadata folder or one
-    of its metadata files; None for any other shape."""
-    if not name.startswith(SESSIONS):
-        return None
-    parts = name[len(SESSIONS):].split("/")
-    if parts[0] and (len(parts) == 1 or (parts[1] == "metadata" and len(parts) <= 3)):
-        return parts[0], len(parts)
+    """The folder of a per-start Voice session (either layout) and the depth
+    of `name` in it: the folder, its metadata folder or one metadata file;
+    None for any other shape."""
+    for root in SESSIONS:
+        if name.startswith(root):
+            parts = name[len(root):].split("/")
+            if parts[0] and (len(parts) == 1 or (parts[1] == "metadata" and len(parts) <= 3)):
+                return root + parts[0], len(parts)
     return None
 
 
-def boot_written(name, parent, ordinary, after):
+def sessions_every_boot(parent, ordinary):
+    """Whether the ordinary boot of `parent` wrote a Voice session of its own."""
+    return any(session_shape(n) and session_shape(n)[1] == 1
+               for n in ordinary["entries"].keys() - parent["entries"].keys())
+
+
+def boot_written(name, parent, ordinary, after, every_boot=None):
     """A class for additions every boot makes, judged against the ordinary
-    boot of the same parent, or None."""
+    boot of the same parent (or `every_boot`, already judged), or None."""
     entries = after["entries"]
     shape = session_shape(name)
     if shape:
-        sid, depth = shape
+        folder, depth = shape
         mode = entries[name]["mode"]
-        fresh = SESSIONS + sid not in parent["entries"]
+        fresh = folder not in parent["entries"]
         kind_ok = stat.S_ISREG(mode) if depth == 3 else stat.S_ISDIR(mode)
-        ordinary_too = any(session_shape(n) and session_shape(n)[1] == 1
-                           for n in ordinary["entries"].keys() - parent["entries"].keys())
-        if fresh and kind_ok and ordinary_too:
+        if every_boot is None:
+            every_boot = sessions_every_boot(parent, ordinary)
+        if fresh and kind_ok and every_boot:
             return "voice_start_session"
     entry = entries[name]
     if name.startswith(NEW_STATE) and stat.S_ISDIR(entry["mode"]):
@@ -310,14 +317,14 @@ def boot_written(name, parent, ordinary, after):
     return None
 
 
-def check_additions(parent, ordinary, after, seq):
+def check_additions(parent, ordinary, after, seq, every_boot=None):
     added = sorted(after["entries"].keys() - ordinary["entries"].keys())
     out, verdicts, private = Counter(), Counter(), []
     sessions = set()
     for name in added:
         label, verdict = classify(name, seq)
         if verdict != "pass":
-            boot = boot_written(name, parent, ordinary, after)
+            boot = boot_written(name, parent, ordinary, after, every_boot)
             if boot:
                 label, verdict = boot, "pass"
                 if boot == "voice_start_session":
