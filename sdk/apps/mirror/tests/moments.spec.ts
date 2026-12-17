@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 type Fake = {
   stage: (next: object) => void;
   said: (text: string) => void;
+  send: (topic: string, data: unknown) => void;
   release: (result?: object) => void;
   calls: unknown[];
   clips: unknown[];
@@ -34,7 +35,7 @@ async function fake(page: Page) {
     const clips: unknown[] = [];
     const subscribe = link.subscribe.bind(link);
     link.subscribe = (topic, read) => {
-      if (!topic.startsWith('sim/') && topic !== 'voice/said') return subscribe(topic, read);
+      if (!topic.startsWith('sim/') && !['voice/said', 'light/drawn', 'body/gesture'].includes(topic)) return subscribe(topic, read);
       messages.set(topic, data => read(data, 1, 1n));
       return () => messages.delete(topic);
     };
@@ -66,6 +67,7 @@ async function fake(page: Page) {
     window.fake = {
       stage: send, calls, clips, claim: true, listening: { 'work/build': 1 },
       said: (text: string) => messages.get('voice/said')!({ text, finished: true }),
+      send: (topic: string, data: unknown) => messages.get(topic)!(data),
       release: result => release(result),
       subscriptions: () => messages.size,
       remove: () => { link.services.delete(-1); link.onServices(); },
@@ -162,12 +164,21 @@ test('a first-timer reads the card, watches the example, tries a program and see
     window.fake.release({ run: 2 });
   }, pending);
   await expect(player.locator('.caption')).toHaveText('Your tests fail, then pass. Teach your robot to react.');
+  // What the robot does during the run is kept for the result card.
+  await page.evaluate(() => {
+    window.fake.stage({ elapsed_s: 11 });
+    window.fake.send('body/gesture', { state: 'began', name: 'shy' });
+    window.fake.send('light/drawn', { on: true, colour: 'warm', level: 1 });
+  });
   await page.evaluate(() => window.fake.stage({ elapsed_s: 45, playing: false, goals: [
     { say: 'Show red', status: 'missed' }, { say: 'React', status: 'met' }, { say: 'Restore the light', status: 'met' }] }));
   await expect(card.locator('.lead')).toHaveText('1 of 2 ✓');
   await expect(card.locator('.goals li').first()).toHaveText(
     '○ Turn red when the build breaksPublish light/request with red when work/build says failed.');
   await expect(card.locator('.goals small')).toHaveCount(1);
+  await expect(card.locator('.did summary')).toHaveText('What your robot did (2)');
+  await card.locator('.did summary').click();
+  await expect(card.locator('.did li')).toHaveText(['0:11 gesture shy', '0:11 light warm · 1']);
   // Clip waits for replay to finish capturing this run (the example's offer is still up), and its
   // arrival leaves an open code box alone.
   await expect(card.getByRole('button', { name: '🎬 Clip' })).toHaveCount(0);

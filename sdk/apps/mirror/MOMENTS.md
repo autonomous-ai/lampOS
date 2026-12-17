@@ -27,6 +27,9 @@ moment that just ran:
   with the room's own speed-ups.
 - **After:** a result card such as "2 of 3 ✓", one hint for each miss
   naming the topic to publish or call, then **Try again** and **🎬 Clip**.
+  **What your robot did** lists, in moment time, the robot's light changes
+  (`light/drawn`), gestures (`body/gesture`) and spoken lines (`voice/said`) during the run,
+  to set beside the goals.
 
 Before a program run, Mirror asks `sim/play` (with an empty request) how many
 subscriptions each topic has, and subtracts its own. If nothing else listens, the card

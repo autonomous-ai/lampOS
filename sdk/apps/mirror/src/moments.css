@@ -47,6 +47,10 @@ body:has(#learn-tour:not([hidden])) #moments { display: none; }
 #moments .card[data-phase=after] .goals { list-style: none; padding: 0; }
 #moments .goals [data-status=met] { color: #a7f0c0; }
 #moments .goals small { display: block; margin: 1px 0 5px 18px; color: #ffd9a0; line-height: 1.4; }
+#moments .did { margin: 8px 0 0; font-size: 12px; color: #d8d0c4; }
+#moments .did summary { cursor: pointer; color: #c4bbad; }
+#moments .did ol { margin: 6px 0 0; padding: 0; list-style: none; max-height: 9.5em; overflow-y: auto; line-height: 1.55; }
+#moments .did time { display: inline-block; min-width: 2.8em; color: #c4bbad; font-variant-numeric: tabular-nums; }
 #moments .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 #moments .actions button {
   border: 1px solid rgba(255, 255, 255, .22); background: rgba(255, 255, 255, .06);

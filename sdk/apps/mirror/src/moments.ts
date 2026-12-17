@@ -53,6 +53,7 @@ export function mountMoments(link: Link) {
         <p class="story"></p>
         <p class="lead"></p>
         <ul class="goals"></ul>
+        <details class="did" hidden><summary></summary><ol></ol></details>
         <div class="actions"></div>
         <p class="note"></p>
         <div class="starter" hidden>
@@ -112,6 +113,13 @@ export function mountMoments(link: Link) {
   const modes = new Map<number, Mode>();
   let lastMode: Mode = 'program';
   const runs = new Map<number, { since: number; until?: number }>();
+  // What the robot did during this run, in moment time, for the result card.
+  let did: { t: number; text: string }[] = [];
+  let lastLight = '';
+  function record(text: string) {
+    if (!mine() || !stage?.playing || did.length >= 40) return;
+    did.push({ t: stage.elapsed_s, text });
+  }
   const uncaptured = new Set<number>();
   let stop: (() => void) | undefined;
   let speaking: SpeechSynthesisUtterance | undefined;
@@ -237,7 +245,7 @@ export function mountMoments(link: Link) {
     // Replay says when its capture of the run is finished (after the recorder's tail): only then offer Clip.
     const ended = mine() ? runs.get(stage!.run)?.until : undefined;
     const ready = document.body.dataset.runClip === 'ready' && ended !== undefined && readyAt >= ended && !missing;
-    const key = JSON.stringify([chosen, now, list, mode, missing, ready, waiting, scene?.name]);
+    const key = JSON.stringify([chosen, now, list, mode, missing, ready, waiting, scene?.name, did.length]);
     card.hidden = (!m && !scene?.moments.length) || now === 'playing';
     if (key === lastCard) return;
     lastCard = key;
@@ -251,6 +259,19 @@ export function mountMoments(link: Link) {
     title.replaceChildren(m.title, ...m.level && levels[m.level] ? [' ', badge(m.level)] : []);
     card.querySelector('.story')!.textContent = m.story || m.promise || '';
     const lead = card.querySelector('.lead')!;
+    // After a run: what the robot actually did, to set beside the goals and hints.
+    const log = card.querySelector<HTMLDetailsElement>('.did')!;
+    log.hidden = now !== 'after' || !did.length;
+    if (!log.hidden) {
+      log.querySelector('summary')!.textContent = `What your robot did (${did.length})`;
+      log.querySelector('ol')!.replaceChildren(...did.map(({ t, text }) => {
+        const li = document.createElement('li');
+        const at = document.createElement('time');
+        at.textContent = time(t);
+        li.append(at, ' ', text);
+        return li;
+      }));
+    }
     const goals = card.querySelector('.goals')!;
     const actions = card.querySelector('.actions')!;
     const note = card.querySelector('.note')!;
@@ -438,6 +459,7 @@ export function mountMoments(link: Link) {
     const name = document.getElementById('lamp-name')?.textContent?.trim() || 'Robot';
     // The simulator speaks about 0.85 s plus 0.05 s a character.
     dialogue.push({ text: `${name}: ${text.trim()}`, kind: 'said', until: performance.now() + 850 + 50 * text.length + LINGER_MS });
+    record(`said “${text.trim()}”`);
     render();
   }
 
@@ -458,6 +480,7 @@ export function mountMoments(link: Link) {
       }
       story = moment()?.story ?? '';
       dialogue = [];
+      did = [];
       requests.clear();
       if (next.playing) runs.set(next.run, { since: performance.now() });
     }
@@ -604,6 +627,16 @@ export function mountMoments(link: Link) {
       const text = (message as { text?: unknown })?.text;
       if (typeof text === 'string') said(text);
     });
-    stop = () => { sceneOff(); stageOff(); clockOff(); saidOff(); };
+    const lightOff = link.subscribe('light/drawn', message => {
+      const { on, colour, level } = (message ?? {}) as { on?: boolean; colour?: string; level?: number };
+      const now = on === false ? 'light off' : `light ${colour ?? '?'} · ${level ?? '?'}`;
+      if (now !== lastLight) record(now);
+      lastLight = now;
+    });
+    const gestureOff = link.subscribe('body/gesture', message => {
+      const { state, name } = (message ?? {}) as { state?: string; name?: string };
+      if (state === 'began' && name && name !== 'idle') record(`gesture ${name}`);
+    });
+    stop = () => { sceneOff(); stageOff(); clockOff(); saidOff(); lightOff(); gestureOff(); };
   };
 }
