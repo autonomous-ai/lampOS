@@ -26,6 +26,12 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
 | `say` for think fast and think slow | 0.1.48 |
 | `pai deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.113rc8 · not released
+
+`pai sim` says each line once, in Mirror when a page can play it or on your computer otherwise, and muting the speaker in Mirror mutes both. Mirror's first run asks the lamp's name and skin, and `pai sim` keeps them.
+
+The front page installs the release candidate from PyPI on Windows and says to pick up `PATH` after the installer. The Python setup page shows the Windows PowerShell and Command Prompt lines for the virtual environment, and lesson 7 says what `pai sim` shows for the camera and microphone.
+
 ## 0.1.113rc7 · release candidate 7
 
 Mirror clips say when they have no sound before you share them, carry their title card on the first picture (the thumbnail apps show), drop an earlier run's clip offer when a new run or room begins, and show progress only while you wait on Save or Share.
