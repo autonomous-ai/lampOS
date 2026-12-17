@@ -95,6 +95,25 @@ Khi cần đổi nội dung, hãy rà soát phần khác
 biệt cùng tác động đến cập nhật và khôi phục, giữ nguyên các mẫu lịch sử.
 Kết quả khớp từng byte chưa chứng minh rằng có thể hạ phiên bản trên đèn.
 
+## Giao dịch cài sản phẩm 21233 đã ký
+
+Trình cài trung gian xác minh bản kê 21233 cố định trên GitHub bằng khóa
+của đèn và kiểm tra tệp lamp-update gồm 9.602.800 byte. Khi khôi phục
+ngoại tuyến, bên gọi cung cấp lại cả hai tệp. Trình cài kiểm tra trình
+cập nhật mới hơn đã xác nhận trước và sau giao dịch. Trình cài cũ chạy
+một lượt với chức năng tự cập nhật đã tắt và chức năng ghi cấu hình đã
+bật. Bản kê lấy từ thư mục tạm tại chỗ. Các tệp sản phẩm lấy từ địa chỉ
+trong bản kê đã ký.
+
+Trước khi cài mới, trình cập nhật lưu biên nhận sản phẩm cũ vào
+`legacy-21233-before.json`, thay và kiểm tra trình ghi cấu hình khi đang
+giữ khóa, rồi nhả khóa cho giao dịch cũ. Nếu nhật ký 21233 còn tồn tại,
+tác vụ khôi phục không thay trình ghi. Nếu bị ngắt sau khi ghi biên nhận
+mới, tác vụ khôi phục các trường của sản phẩm cũ trước để biên nhận khớp
+với các tệp sau khi hoàn tác. Nhật ký khác, hoàn tác chưa xong hoặc kết quả
+tạm giữ đều chặn việc đổi tên. Bên gọi phải kiểm tra riêng tình trạng hoạt
+động và quyền thực hiện hiện tại.
+
 ## Kiểm tra dữ liệu riêng tư khi đổi tên
 
 Danh sách sao chép gồm cặp tệp mô tả robot, dấu bật sysstat và khóa công khai Store của nhà máy. Nếu thiếu một trong hai tệp mô tả, quá trình đổi tên dừng lại. Khi không chỉ định robot, lần cài đầu đọc cặp tệp cũ trước khi dùng Lamp mặc định, tạo lại các dấu bộ phận và giữ dấu bật sysstat trước khi dọn nhật ký. Các lần cài sau không dùng lại bản sao lưu. Với một dòng `LAMP_SKILLS_STORE=off`, quá trình đổi tên sao chép nguyên tệp và ghi vào nhật ký hai tệp cấu hình mặc định tắt Store cho Cloud và trình quản lý kỹ năng. Phải có cả hai tệp mới được xác nhận. Khi máy thử khởi động lại, chỉ chấp nhận tệp ghi đè ở đường dẫn chính của Cloud khi cấu hình cũ tắt Store và kiểm tra từng byte của cả hai tệp. Cài đặt mới ghi rõ trong tệp sau đó được ưu tiên. Khai báo mâu thuẫn hoặc không nhận diện được sẽ chặn quá trình đổi tên. Giá trị `PAI_SKILLS_STORE=off` được giữ nguyên. Khi cài trực tiếp lần đầu, cả hai cách ghi tắt Store hoặc khai báo mâu thuẫn đều chặn việc ghi tệp sản phẩm. Trình cài đặt kiểm tra khóa công khai Store của nhà máy khi đang giữ khóa cài đặt, sao chép mà không thay thế khóa khác và bỏ qua bản sao lưu cũ trong các lần cài sau.
