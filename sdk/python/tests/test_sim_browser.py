@@ -52,9 +52,13 @@ def pcm(sound=b"\0\0" * 160):
     return {"pcm": base64.b64encode(sound).decode()}
 
 
-def test_without_a_relay_there_is_no_mic_or_speaker(bridge):
-    sim_browser.install(bridge, None)
-    assert not [s for s in bridge.services.values() if s["name"].startswith("sim/")]
+def test_without_a_relay_only_host_playback_can_be_muted(bridge):
+    browser = sim_browser.install(bridge, None)
+    assert [s["name"] for s in bridge.services.values() if s["name"].startswith("sim/")] == ["sim/host_speaker"]
+    service(bridge, "sim/host_speaker")({"on": False})
+    assert browser.has_speaker()
+    service(bridge, "sim/host_speaker")({"on": True})
+    assert not browser.has_speaker()
 
 
 def test_a_recording_is_heard_and_answered(bridge):
@@ -127,17 +131,18 @@ def test_the_terminal_stays_quiet_while_the_browser_speaks(bridge, monkeypatch):
 def test_a_webcam_frame_reaches_programs_and_holds_the_test_picture(bridge, monkeypatch):
     monkeypatch.setattr(sim_senses, "EVERY", 0.02)
     bridge.add_topic("camera/jpeg", "foxglove.CompressedImage")
-    browser = sim_browser.install(bridge, None)
-    seen = emitted(bridge)
-    for hear in bridge.on_publish:
-        hear("camera/jpeg", {"data": "abc"})
-    assert browser.has_picture()
-    sim_senses.camera(bridge, browser.has_picture)
+    from types import SimpleNamespace
+
+    sim_senses.camera(bridge)
+    owner = SimpleNamespace(ws=SimpleNamespace(request=SimpleNamespace(headers={"Origin": "http://localhost"})))
+    with bridge.lock:
+        bridge.camera.receive(owner, "sim/camera", {"on": True, "id": "preview"})
+        seen = emitted(bridge)
+        bridge.camera.receive(owner, "camera/jpeg", {"data": "abc"})
     time.sleep(0.3)
-    assert seen == []
-    browser._frame_until = 0.0
-    bridge.wait_for(lambda: seen)
-    assert seen[0][1]["data"] == sim_senses.CARD
+    assert seen == [("camera/jpeg", {"data": "abc"})]
+    bridge.camera.release(owner)
+    bridge.wait_for(lambda: any(msg.get("data") == sim_senses.CARD for _, msg in seen))
 
 
 def test_a_page_publishes_a_frame_and_a_program_reads_it(bridge):

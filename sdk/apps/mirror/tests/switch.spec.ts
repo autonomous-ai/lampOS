@@ -50,7 +50,8 @@ test("18. Served by a lamp, another lamp's address opens that lamp's own Mirror"
     await page.waitForURL(`http://lamp-b.localhost:${b}/`);
     await expect(page.locator('#address')).toHaveValue(`lamp-b.localhost:${b}`);
     await connected(page);
-    await expect(page).toHaveTitle(`Mirror · lamp-b.localhost:${b}`);
+    await expect(page).toHaveTitle('Mirror · Lamp');
+    await expect(page.locator('#link-state')).toHaveAttribute('title', `lamp-b.localhost:${b}`);
   } finally {
     for (const bridge of bridges) bridge.kill('SIGTERM');
   }

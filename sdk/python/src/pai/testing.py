@@ -47,7 +47,10 @@ import logging
 import unicodedata
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from .sim_senses import Camera
 
 from websockets.datastructures import Headers
 from websockets.exceptions import ConnectionClosed
@@ -189,6 +192,7 @@ class FakeBridge:
         self.channels: dict[int, dict[str, Any]] = {}
         self.kept: dict[str, Any] = {}  # topic -> its kept value, sent first on subscribe
         self.services: dict[int, dict[str, Any]] = {}
+        self.camera: Camera | None = None
         self.clients: list[Client] = []
         # What the clients did, for a test to read: kept only while ``record`` (pai sim runs
         # without, as it may run for days: Builder #4's P2 on #9506, every payload kept for ever).
@@ -196,6 +200,7 @@ class FakeBridge:
         self.fast = fast  # quick, for unit tests; else a robot's time, which its parts follow
         self.ops: list[dict[str, Any]] = []  # every JSON message the clients sent, in order
         self.published: list[tuple[str, Any]] = []  # (topic, payload) the clients published
+        self.on_emit: list[Any] = []
         self.on_publish: list[Any] = []  # each called with (topic, payload) as a client publishes, as a part of the robot hears it
         self.on_close: list[Callable[[], None]] = []  # each called as the bridge closes, before its clients go
         self.calls: list[tuple[str, Any]] = []  # (service, request) the clients called
@@ -269,8 +274,12 @@ class FakeBridge:
             topic = _compat.current(topic)
             if keep:
                 self.kept[topic] = payload
+            for observe in self.on_emit:
+                observe(topic, payload)
             ids = {i for i, channel in self.channels.items() if channel["topic"] == topic}
             for client in self.clients:
+                if topic == "camera/jpeg" and self.camera and not self.camera.visible(client):
+                    continue
                 for sub, channel in client.subscriptions.items():
                     if channel in ids:
                         client.send(struct.pack("<BIQ", 0x01, sub, time.time_ns()) + data)
@@ -417,6 +426,8 @@ class FakeBridge:
         finally:
             with self.lock:
                 self.clients.remove(client)
+                if self.camera:
+                    self.camera.release(client)
                 self._unpublishing({each["topic"] for each in client.channels.values()})
 
     def _violation(self, client: Client, text: str, said: str | None = None) -> None:
@@ -456,6 +467,8 @@ class FakeBridge:
                     if advertised is None:
                         self._violation(client, f"unadvertise of unknown client channel {channel}")
                     else:
+                        if self.camera and advertised["topic"] in ("camera/jpeg", "sim/camera"):
+                            self.camera.release(client)
                         self._unpublishing({advertised["topic"]})
             else:
                 self._violation(client, f"unexpected op {op!r}")
@@ -558,6 +571,8 @@ class FakeBridge:
             topic = advertised["topic"]
             kind = client.kinds.get(channel, "event")  # latest: a topic it keeps the newest of (#9491)
             with self.lock:
+                if self.camera and self.camera.receive(client, topic, payload):
+                    return
                 if self.record:
                     self.published.append((topic, payload))
                 # The bridge puts it on the bus; its next rescan finds a new topic (here at once).
@@ -735,7 +750,7 @@ SAY_ONE_OF = "exactly one of note, text, from, sound, clip, recording and cue"
 SAY_WORDS = "note or text is 1 to 900 bytes, with no control characters"
 
 
-def _say(bridge: FakeBridge, request: dict[str, Any]) -> dict[str, Any]:
+def _say(bridge: FakeBridge, request: dict[str, Any], *, wait: bool = True) -> dict[str, Any]:
     """voice/say as the voice answers it. A request without exactly one of its fields, or with
     empty, long or control-character text, is refused in the voice's words. Otherwise it is said
     in a robot's time, or at once on a fast bridge."""
@@ -750,7 +765,7 @@ def _say(bridge: FakeBridge, request: dict[str, Any]) -> dict[str, Any]:
         return {"outcome": "refused", "why": SAY_WORDS}
     if given[0] == "text":
         bridge.emit("voice/said", {"text": words, "finished": True})
-    if not bridge.fast and isinstance(words, str):
+    if wait and not bridge.fast and isinstance(words, str):
         time.sleep(SAY_SECONDS + SAY_SECONDS_A_CHARACTER * len(words))
     return {"outcome": "spoken"}
 
@@ -987,6 +1002,8 @@ class FakeBody:
         """body/joint_states now: names, positions, velocities, efforts and what each joint was
         last asked, following what the body plays."""
         position, moving = self._posture(now)
+        if getattr(self, "held", False):
+            position[0] += 0.07
         was, self._was = self._was, position
         velocity = [0.0] * 5 if was is None else [(p - w) / JOINT_STATES_EVERY for p, w in zip(position, was)]
         effort = [0.12] * 5 if moving else list(RESTING_EFFORT)
@@ -1124,6 +1141,16 @@ class FakeBody:
             self.bridge.emit("body/gesture", {"name": name, "state": "over"})
         time.sleep(self.after)
         self.bridge.emit("body/gesture", {"name": "idle", "state": "began"})  # the body's own
+        self._begin(name, request)
+
+    def begin_example(self, name: str) -> None:
+        """Start on the scene tick. Motion still finishes on the body's own clock."""
+        self._begin(name, {"gesture": name}, background=True)
+
+    def _begin(self, name: str, request: dict[str, Any], background: bool = False) -> None:
+        if getattr(self, "held", False):
+            self.bridge.emit("body/gesture", {"name": name, "state": "dropped", "why": "dropped: held by a hand"})
+            return
         if self.drop:  # why, then reason last, as the body orders its fields
             said = {**({"why": self.why} if self.why else {}), **({"reason": self.reason} if self.reason else {})}
             said = said if self.fields is None else self.fields
@@ -1131,7 +1158,14 @@ class FakeBody:
             self.told.set()
             return
         self.bridge.emit("body/gesture", {"name": name, "state": "began"})
-        time.sleep(self.after + self._takes(name, request))
+        duration = self.after + self._takes(name, request)
+        if background:
+            threading.Thread(target=self._finish, args=(name, duration), daemon=True).start()
+        else:
+            self._finish(name, duration)
+
+    def _finish(self, name: str, duration: float) -> None:
+        time.sleep(duration)
         self._motion = None  # standing again
         self.bridge.emit("body/gesture", {"name": name, "state": "over"})
         self.told.set()

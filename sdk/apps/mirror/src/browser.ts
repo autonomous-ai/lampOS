@@ -34,7 +34,8 @@ const TAP = URL.createObjectURL(new Blob([`
     process(inputs) { const one = inputs[0][0]; if (one) this.port.postMessage(one.slice()); return true; }
   });`], { type: 'text/javascript' }));
 
-export function browserSenses(link: Link, send: HTMLButtonElement, say: (words: string) => void) {
+export function browserSenses(link: Link, send: HTMLButtonElement, say: (words: string) => void,
+  source?: { start(stop: () => void): void; release(): void }) {
   const has = (name: string) => [...link.services.values()].some(service => service.name === name);
   const why = (error: unknown) => error instanceof Error ? error.message : String(error);
   // (each device has a turn number: a permission answered after its button was let go opens nothing)
@@ -44,6 +45,7 @@ export function browserSenses(link: Link, send: HTMLButtonElement, say: (words: 
   let endCamera = () => {};
   const cameraOff = () => {
     turn.camera += 1;
+    source?.release();
     endCamera();
     endCamera = () => {};
   };
@@ -66,6 +68,7 @@ export function browserSenses(link: Link, send: HTMLButtonElement, say: (words: 
       canvas.height = Math.round((FRAME_WIDE * video.videoHeight) / video.videoWidth) || 240;
       const context = canvas.getContext('2d')!;
       let encoding = false;
+      source?.start(cameraOff);
       const timer = window.setInterval(() => {
         context.drawImage(video, 0, 0, canvas.width, canvas.height);
         if (encoding || link.state.phase !== 'open') return;

@@ -26,7 +26,7 @@ def build_files() -> list[Path]:
     its pyproject.toml and setup.py, the websockets the robot's bridge builds in beside it, and
     Mirror's pages, which the wheel carries for pai sim."""
     found = [HERE / "pyproject.toml", HERE / "setup.py", HERE / "README.md"]
-    for folder in (HERE / "src" / "pai", HERE / "vendor", HERE.parent / "apps" / "mirror" / "dist"):
+    for folder in (HERE / "src" / "pai", HERE / "vendor", HERE.parent / "scenes", HERE.parent / "apps" / "mirror" / "dist"):
         found += [
             path
             for path in folder.rglob("*")

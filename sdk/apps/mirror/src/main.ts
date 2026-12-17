@@ -16,6 +16,7 @@ import { customize } from './customize/index.ts';
 import { mountPanels, openPanel } from './panels.ts';
 import { headPat } from './senses.ts';
 import { Link, type Channel, type LinkState } from './link.ts';
+import { cameraSource } from './cameraSource.ts';
 import { browserSenses } from './browser.ts';
 import { bindRelay, devices, mountDevices } from './devices.ts';
 import { profile } from './profile.ts';
@@ -100,7 +101,7 @@ const synth = window.speechSynthesis;
 let lastLine = '';
 const speak = () => {
   if (!devices.speaker || !lastLine || !synth || !window.SpeechSynthesisUtterance) return;
-  if (mediaServices.includes('sim/speech')) return;
+  if (mediaServices.includes('sim/speech') || mediaServices.includes('sim/host_speaker')) return;
   synth.cancel();
   synth.speak(new SpeechSynthesisUtterance(lastLine));
 };
@@ -109,12 +110,19 @@ const speak = () => {
 // simulator served by this same loopback endpoint can advertise the relay.
 const note = $('#media-note');
 let mediaServices = '';
+function hostSpeaker() {
+  if (mediaServices.includes('sim/host_speaker')) {
+    void link.call('sim/host_speaker', {on: devices.speaker}).catch(() => {});
+  }
+}
+window.setInterval(() => { if (!devices.speaker) hostSpeaker(); }, 2000);
 function syncRelay() {
   const local = isLoopback(location.hostname) && address === location.host && window.top === window;
   const names = local && !simSpeech.hidden ? [...link.services.values()].map(s => s.name)
-    .filter(name => ['sim/sense', 'sim/listen', 'sim/speech', 'sim/speaker'].includes(name)).sort().join(',') : '';
+    .filter(name => ['sim/sense', 'sim/host_speaker', 'sim/listen', 'sim/speech', 'sim/speaker'].includes(name)).sort().join(',') : '';
   if (names === mediaServices) return;
   mediaServices = names;
+  hostSpeaker();
   bindRelay();
   note.hidden = true;
   if (names) {
@@ -122,11 +130,12 @@ function syncRelay() {
     bindRelay(browserSenses(link, $<HTMLButtonElement>('#send-speech'), message => {
       note.textContent = message;
       note.hidden = !message;
-    }));
+    }, source));
   }
 }
 
 link.onState = (state) => {
+  if (state.phase !== 'open') source.disconnected();
   simSpeech.hidden = state.phase !== 'open' || link.info?.name !== 'simulated lamp-bridge';
   syncRelay();
   if (lamp) lamp.stage.simulated = !simSpeech.hidden;
@@ -258,6 +267,15 @@ let captured: unknown = null;
 let newestPicture = '';
 /** Whether the newest picture is the simulated lamp's test card: it carries the JPEG comment "simulated camera" right after its header. */
 let simulated = false;
+const source = cameraSource(link, label => {
+  newestPicture = '';
+  camera.removeAttribute('src');
+  cameraEmpty.textContent = label || 'No picture yet';
+  cameraEmpty.hidden = false;
+  simulated = false;
+  arrived = frames = 0;
+  captured = null;
+});
 const takePicture = (message: unknown) => {
   const image = message as { data?: unknown; format?: unknown; timestamp?: unknown };
   if (typeof image?.data !== 'string' || !image.data) return;
@@ -290,6 +308,7 @@ const setCamera = (open: boolean) => {
   showCamera();
 };
 camera.addEventListener('load', () => {
+  if (!camera.hasAttribute('src')) return;
   cameraEmpty.hidden = true;
   camera.dataset.frames = String(frames);
 });
@@ -567,6 +586,7 @@ if (lamp) lamp.office.afterDraw = replay.frame;
 mountDevices(key => {
   replay.restart();
   updateLearn(key);
+  if (key === 'speaker') hostSpeaker();
   if (key === 'speaker' && !devices.speaker) synth?.cancel();
   if (key === 'mic' && !devices.mic) note.hidden = true;
   syncPanels();

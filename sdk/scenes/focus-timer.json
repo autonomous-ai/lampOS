@@ -1,0 +1,157 @@
+{
+  "scene": 1,
+  "name": "focus-timer",
+  "in": "home-office-morning",
+  "moments": [
+    {
+      "name": "focus-timer",
+      "title": "Focus timer",
+      "lasts": 46,
+      "promise": "Twenty-five minutes of steady light, then a stretch on the break.",
+      "example": "focus-timer",
+      "start": {
+        "you": {
+          "at": "away",
+          "pose": "stand"
+        },
+        "room/presence": {
+          "someone": false,
+          "nobody_s": 600
+        }
+      },
+      "steps": [
+        {
+          "at": 0,
+          "do": "walk",
+          "who": "you",
+          "to": "chair",
+          "takes": 4
+        },
+        {
+          "at": 4,
+          "do": "sit",
+          "who": "you"
+        },
+        {
+          "at": 5,
+          "do": "say",
+          "who": "you",
+          "text": "Hey Lamp, start a focus round.",
+          "takes": 2,
+          "to": "lamp"
+        },
+        {
+          "at": 11,
+          "do": "type",
+          "who": "you"
+        },
+        {
+          "at": 13,
+          "do": "clock",
+          "rate": 180
+        },
+        {
+          "at": 13,
+          "do": "lean",
+          "who": "you"
+        },
+        {
+          "at": 21,
+          "do": "clock",
+          "rate": 1
+        },
+        {
+          "at": 21.25,
+          "do": "clock",
+          "rate": 1,
+          "advance": 55
+        },
+        {
+          "at": 25,
+          "do": "look",
+          "who": "you",
+          "to": "lamp"
+        },
+        {
+          "at": 25.5,
+          "do": "stand",
+          "who": "you"
+        },
+        {
+          "at": 26,
+          "do": "stretch",
+          "who": "you"
+        },
+        {
+          "at": 29,
+          "do": "walk",
+          "who": "you",
+          "to": "away",
+          "takes": 1.5
+        },
+        {
+          "at": 33,
+          "do": "clock",
+          "rate": 60
+        },
+        {
+          "at": 38,
+          "do": "clock",
+          "rate": 1
+        },
+        {
+          "at": 38,
+          "do": "walk",
+          "who": "you",
+          "to": "chair",
+          "takes": 2
+        },
+        {
+          "at": 40,
+          "do": "sit",
+          "who": "you"
+        }
+      ],
+      "goals": [
+        {
+          "say": "Show white",
+          "from": 5,
+          "to": 11,
+          "topic": "light/drawn",
+          "is": {
+            "colour": "white",
+            "level": 3
+          },
+          "hold": 21
+        },
+        {
+          "say": "Stay quiet",
+          "from": 11,
+          "to": 21,
+          "topic": "voice/said",
+          "never": [
+            "voice/said"
+          ]
+        },
+        {
+          "say": "Signal a break",
+          "from": 21,
+          "to": 29,
+          "topic": [
+            "body/gesture",
+            "voice/said"
+          ]
+        },
+        {
+          "say": "Move",
+          "from": 38,
+          "to": 46,
+          "topic": "body/gesture",
+          "is": {
+            "state": "began"
+          }
+        }
+      ]
+    }
+  ]
+}

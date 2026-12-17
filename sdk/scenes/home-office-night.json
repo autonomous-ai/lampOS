@@ -1,0 +1,50 @@
+{
+  "scene": 1,
+  "name": "home-office-night",
+  "title": "Home office, late night",
+  "like": "home-office-morning",
+  "place": {
+    "light": {
+      "exposure": 1.4,
+      "luma": 22,
+      "key": {
+        "kind": "moon",
+        "strength": 0.25,
+        "colour": "#a2b7ef",
+        "from": [
+          -1,
+          2,
+          1
+        ],
+        "to": [
+          0,
+          0,
+          0
+        ],
+        "panes": [
+          3,
+          2
+        ]
+      }
+    },
+    "sound": {
+      "floor_db": -62,
+      "bed": [
+        "night-hum",
+        "keys"
+      ]
+    },
+    "rest": [
+      {
+        "at": 30,
+        "do": "yawn",
+        "who": "you"
+      },
+      {
+        "at": 33,
+        "do": "sit",
+        "who": "you"
+      }
+    ]
+  }
+}

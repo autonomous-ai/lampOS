@@ -51,7 +51,11 @@ def _run(commands: list[list[str]], words: str | None = None) -> bool:
     return False
 
 
-def say_aloud(relay: Relay, text: str, note: Callable[[str], None]) -> None:
+def say_aloud(relay: Relay | None, text: str, note: Callable[[str], None]) -> None:
+    if relay is None:
+        if not _run(own_voices(), text):
+            note("this computer could not play its own voice")
+        return
     try:
         sound = relay.speech(text)
     except RuntimeError as error:
@@ -74,7 +78,7 @@ def say_aloud(relay: Relay, text: str, note: Callable[[str], None]) -> None:
         note("nothing here can speak, so the words are only on Mirror")
 
 
-def speak(bridge: FakeBridge, relay: Relay, out: TextIO, elsewhere: Callable[[], bool] = lambda: False) -> None:
+def speak(bridge: FakeBridge, relay: Relay | None, out: TextIO, elsewhere: Callable[[], bool] = lambda: False) -> None:
     """Speaks each ``voice/said`` on ``bridge`` from now on, off to the side. While ``elsewhere``
     (Mirror's Speaker is on) the line is the browser's to play."""
 
