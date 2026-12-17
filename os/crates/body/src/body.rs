@@ -1097,6 +1097,19 @@ pub const REST_GLANCE_REACH: [f32; 3] = [50.0, 25.0, 0.0];
 /// did not start for a goal 30 counts ahead, and lifted for one 40 to 80
 /// ahead and stopped about 30 short of it (see [`WAKE_LIFT_LEAD`]).
 const GLANCE_LIFT_LEAD: f32 = 40.0;
+/// How long the lead takes to come on whole, or to go off. Switched in one
+/// step its 40 counts were a jump of the head's goal each way: a flick
+/// between two gestures, and a shiver where the head read low and high by
+/// turns (lamp-75c9, 17 Dec).
+const GLANCE_LEAD_RAMP: Duration = Duration::from_millis(250);
+/// A head already led is led until it is within this many counts of its
+/// way; one not led starts to be at more than `ARRIVED_COUNTS`. A head that
+/// lags across a single line was led on and off every 6 to 13 steps.
+const GLANCE_LEAD_KEEP: f32 = 3.0;
+/// Steps in a row a head has to read more than `ARRIVED_COUNTS` below its
+/// way before a lead starts (a quarter of a second): a head that lags a
+/// moving way for a few steps is not a head that stops short.
+const GLANCE_LEAD_DEBOUNCE: u8 = 12;
 /// A head led back up from a glance that comes no count closer to its way
 /// for this many steps (1 s at `TICK`) is led no more until it is back
 /// there: a hand or a stall. Not shorter: lamp-52e6's head creeps back up
@@ -7418,6 +7431,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // closer, and the closest to its way it has been read since it fell
     // below it.
     let mut led_below = 0u8;
+    // How much of the lift's lead is on now, in counts.
+    let mut lift_lead = 0.0f32;
+    // Whether the lead was on the step before, and for how many steps in a
+    // row the head has read below its way.
+    let mut lead_held = false;
+    let mut lagging_steps = 0u8;
     let mut closest = u16::MAX;
     // Whether the head's goal was led on the last step, for the journal.
     let mut leading = false;
@@ -8171,6 +8190,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // where it was: it has to come along.
                 resting_steps = 0;
                 glance_from = None;
+                lift_lead = 0.0;
                 asleep = [false; 3];
             }
         }
@@ -9167,8 +9187,25 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             let last_at = report
                 .last
                 .map(|last| last[COMMANDED[0].index()].position)
-                .filter(|at| index == 0 && f32::from(*at) > commanded[0] + ARRIVED_COUNTS);
-            let below = last_at.is_some();
+                .filter(|at| {
+                    // What a gesture lays over the head is where the head is
+                    // asked to be, not how far it lags; a lead that
+                    // is on is kept until the head is nearly back.
+                    let line = if lead_held {
+                        GLANCE_LEAD_KEEP
+                    } else {
+                        ARRIVED_COUNTS
+                    };
+                    index == 0 && f32::from(*at) > commanded[0] + over + line
+                });
+            if index == 0 {
+                lagging_steps = if last_at.is_some() {
+                    lagging_steps.saturating_add(1)
+                } else {
+                    0
+                };
+            }
+            let below = last_at.is_some() && (lead_held || lagging_steps >= GLANCE_LEAD_DEBOUNCE);
             // A glance is judged with a gesture's bounds, so nothing else
             // ends a lead into a hand or a stall: led without coming a count
             // closer for `GLANCE_LEAD_STILL_STEPS`, the head is no longer led
@@ -9183,8 +9220,14 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
             }
             let leads = lead && led_below <= GLANCE_LEAD_STILL_STEPS;
-            let led = if leads {
-                (commanded[index] - GLANCE_LIFT_LEAD).max(low[index].min(commanded[index]))
+            if index == 0 {
+                lead_held = leads;
+                let most = GLANCE_LIFT_LEAD * TICK.as_secs_f32() / GLANCE_LEAD_RAMP.as_secs_f32();
+                let target = if leads { GLANCE_LIFT_LEAD } else { 0.0 };
+                lift_lead += (target - lift_lead).clamp(-most, most);
+            }
+            let led = if index == 0 && lift_lead > 0.0 {
+                (commanded[index] - lift_lead).max(low[index].min(commanded[index]))
             } else {
                 commanded[index]
             };
@@ -9665,6 +9708,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 if sent {
                     relaxed = true;
                     glance_from = None;
+                    lift_lead = 0.0;
                     commanded = positions.map(f32::from);
                     velocity = [0.0; 3];
                 }
