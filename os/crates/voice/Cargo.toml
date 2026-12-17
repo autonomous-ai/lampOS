@@ -97,6 +97,8 @@ sim-paths = []
 workspace = true
 
 [dev-dependencies]
+pai-update = { path = "../update" }
+tempfile = "3"
 # Only host tests name the authenticated caller of a private say goal.
 pai-bus = { path = "../bus", features = ["test-seam"] }
 # Exercise the actual app erase writer in setup privacy regressions.

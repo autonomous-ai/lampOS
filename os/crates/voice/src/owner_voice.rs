@@ -1487,3 +1487,6 @@ mod tests {
         assert_eq!(naming, callers, "the files that name `owner_voice`");
     }
 }
+
+#[cfg(test)]
+mod move_people;
