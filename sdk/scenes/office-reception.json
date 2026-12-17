@@ -222,7 +222,7 @@
           "from": "door",
           "to": "desk",
           "takes": 4,
-          "shot": "visit",
+          "shot": "two",
           "caption": "A visitor walks up to reception."
         },
         {
@@ -417,7 +417,7 @@
           "from": "door",
           "to": "desk",
           "takes": 3.5,
-          "shot": "visit"
+          "shot": "two"
         },
         {
           "at": 4.5,
@@ -595,7 +595,7 @@
           "from": "door",
           "to": "desk",
           "takes": 3.5,
-          "shot": "visit"
+          "shot": "two"
         },
         {
           "at": 4.5,

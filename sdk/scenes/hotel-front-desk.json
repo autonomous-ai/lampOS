@@ -200,7 +200,7 @@
           "from": "door",
           "to": "desk",
           "takes": 4,
-          "shot": "visit",
+          "shot": "two",
           "caption": "A guest with a suitcase walks up to the desk."
         },
         {
@@ -382,7 +382,7 @@
           "from": "lift",
           "to": "desk",
           "takes": 3.5,
-          "shot": "visit",
+          "shot": "two",
           "caption": "Late evening. A guest comes down from the lift, hungry."
         },
         {
@@ -544,7 +544,7 @@
           "from": "lift",
           "to": "desk",
           "takes": 3.5,
-          "shot": "visit",
+          "shot": "two",
           "caption": "A guest comes down from the lift in her slippers."
         },
         {
