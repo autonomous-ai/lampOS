@@ -153,7 +153,7 @@ async function finish(doc, look, large) {
     const material = root.listMaterials().find(m => m.getBaseColorTexture() === texture);
     const name = material.getName();
     const size = String(name === 'body' || name === look.top || name === look.bottom ? large
-      : name === look.hair.style ? large * 3 / 4 : name === look.shoes ? large / 2 : /^(tongue|teeth)/.test(name) ? 128 : 256);
+      : name === look.hair.style ? large * 3 / 4 : name === look.shoes || /^eyebrow/.test(name) ? large / 2 : /^(tongue|teeth)/.test(name) ? 128 : 256);
     execFileSync('.model/node_modules/.bin/basisu-' + process.platform + '-' + process.arch,
       ['-ktx2', '-mipmap', '-q', '200', '-resample', size, size, '-file', path, '-output_file', '.model/map.ktx2']);
     texture.setImage(readFileSync('.model/map.ktx2')).setMimeType('image/ktx2');

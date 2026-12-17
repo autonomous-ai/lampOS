@@ -186,6 +186,7 @@ export class Office implements StageView {
     const { addPerson } = await import('./person.ts');
     const person = await addPerson(this.scene, this.renderer, options);
     this.people.push(person);
+    (await import('./person.ts')).peopleQuality(this.level);
     const dispose = person.dispose;
     person.dispose = () => { dispose(); this.people = this.people.filter(one => one !== person); };
     return person;
@@ -196,7 +197,9 @@ export class Office implements StageView {
     const { morningPerson } = await import('./person.ts');
     this.loadingPerson ??= morningPerson(this.scene, this.renderer, action, () => this.disposed);
     try {
-      return this.person = await this.loadingPerson;
+      this.person = await this.loadingPerson;
+      (await import('./person.ts')).peopleQuality(this.level);
+      return this.person;
     } catch (error) {
       this.loadingPerson = undefined;
       throw error;
@@ -320,6 +323,7 @@ export class Office implements StageView {
 
   private quality(level: Quality) {
     this.level = level;
+    if (this.person || this.people.length) void import('./person.ts').then(({ peopleQuality }) => peopleQuality(level));
     this.renderer.domElement.dataset.quality = level;
     this.renderer.shadowMap.enabled = level !== 'low';
     this.key.castShadow = level !== 'low';

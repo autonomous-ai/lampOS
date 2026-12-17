@@ -36,6 +36,13 @@ export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3, anima
     if (node instanceof T.Mesh) {
       node.frustumCulled = false;
       node.castShadow = node.receiveShadow = true;
+      const material = node.material as T.MeshPhysicalMaterial;
+      if (material.isMeshPhysicalMaterial) {
+        material.userData.sheen ??= material.sheen;
+        material.userData.clearcoat ??= material.clearcoat;
+        worn.add({ material, sheen: material.userData.sheen, clearcoat: material.userData.clearcoat, mesh: node });
+        if (lowQuality) { material.sheen = material.clearcoat = 0; node.castShadow = false; }
+      }
       if (node.morphTargetDictionary) faces.push(node);
     }
   });
@@ -269,6 +276,19 @@ export function tint(wanted: T.ColorRepresentation, base: T.ColorRepresentation 
   return new T.Color(want.r / Math.max(from.r, 1e-3), want.g / Math.max(from.g, 1e-3), want.b / Math.max(from.b, 1e-3));
 }
 
+// Every person's materials and meshes, so the room's quality level can lighten them all at once.
+const worn = new Set<{ material: T.MeshPhysicalMaterial; sheen: number; clearcoat: number; mesh: T.Mesh }>();
+let lowQuality = false;
+/** Low quality (an Intel Mac under load): people drop sheen, clearcoat and their sun shadows; medium and high restore them. */
+export function peopleQuality(level: 'low' | 'medium' | 'high') {
+  lowQuality = level === 'low';
+  for (const one of worn) {
+    one.material.sheen = lowQuality ? 0 : one.sheen;
+    one.material.clearcoat = lowQuality ? 0 : one.clearcoat;
+    one.mesh.castShadow = !lowQuality;
+  }
+}
+
 export function dress(model: T.Object3D) {
   const base = model.userData.topBase as string | undefined;
   model.traverse(node => {
@@ -280,7 +300,9 @@ export function dress(model: T.Object3D) {
       alphaTest: old.alphaTest, transparent: false, roughness: .7, metalness: 0,
     });
     const card = old.alphaTest > 0;
-    if (card) Object.assign(material, { alphaToCoverage: true, alphaTest: .35 });
+    // Hair cards smooth by multisampling; brows and lashes are too fine for that and keep a plain cutout.
+    if (card && /eyebrow|eyelash/.test(name)) Object.assign(material, { alphaToCoverage: false, alphaTest: .3 });
+    else if (card) Object.assign(material, { alphaToCoverage: true, alphaTest: .35 });
     if (name === 'body') Object.assign(material, { roughness: .55, sheen: .25, sheenRoughness: .45, sheenColor: new T.Color('#ffc8b4') });
     else if (name === 'eyes') Object.assign(material, { roughness: .3, clearcoat: 1, clearcoatRoughness: .04 });
     else if (/sweater|shirt|top|tunic/.test(name)) Object.assign(material, { roughness: .92, sheen: .7, sheenRoughness: .75, sheenColor: new T.Color('#d9d2c5'),
