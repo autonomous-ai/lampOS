@@ -211,6 +211,6 @@ fi
 echo "RECORD HATV2_FAN=$fan"
 grep -q 'lamp-hatv2-reset' <(grep -E 'gpio-357 ' /sys/kernel/debug/gpio) || fail "BT_3 (chip 1 line 5) is not lamp-hatv2-reset's"
 echo "RECORD HATV2_RESET=BT_3 held 5 s and let go (lamp-hatv2-reset; a lamp not set up resets nothing)"
-echo "RECORD HATV2_RING_OFF=installed (the ring goes dark as the lamp powers off)"
+echo "RECORD HATV2_RING_OFF=installed (the ring goes dark as the lamp powers off; some LEDs can light again without a pull-down on the data line)"
 echo "RECORD HATV2_VOLUME=$(amixer -c allwinnerhdmi cget name='Speaker Playback Volume' | sed -n 's/.*: values=\([0-9]*\).*/\1/p')"
 echo "RECORD HATV2_SETUP=PASS (lampOS $(jq -r .installed.sequence /var/lib/lampos-update/state.json 2>/dev/null))"

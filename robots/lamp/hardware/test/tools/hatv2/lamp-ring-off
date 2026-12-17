@@ -3,19 +3,51 @@
 # hatv2-setup.sh; systemd runs it last, with every service stopped, as `lamp-ring-off poweroff`.
 # HAT v2 keeps 12V_OUT on while the lamp is plugged in (ENA_PWR is wired to 3V3), so the WS2812 LEDs hold the
 # last colour they were sent after the board is off (the hardware lead, 17 Dec: lamp-14d0 and others).
-# One black frame as lampOS's crates/ring writes it (6.4 MHz, 32 LEDs, a 0 bit is 0xC0), 64 LEDs to be safe, sent
-# three times. A reboot is left alone: the waking face takes the ring again.
+# 1. A black frame as lampOS's crates/ring writes it (6.4 MHz, 32 LEDs, a 0 bit is 0xC0), 64 LEDs to be safe, 20 times.
+# 2. The data pin (PE2, gpiochip0 line 130) taken from the SPI controller and held low, so the line does not twitch as
+#    the board loses power: with step 1 alone, sent 3 times, 8 LEDs stayed lit on lamp-3595.
+# NOT the whole fix: on lamp-3595 (17 Dec) the ring went all dark, then 8 to 10 LEDs lit again a while after the power
+# was gone. Nothing drives the data line then: the board needs a pull-down on it (pin 19 to GND).
+# A reboot is left alone: the waking face takes the ring again.
 import fcntl, os, struct, sys, time
+
+SPI = "2543000.spi"
+DRIVER = "/sys/bus/platform/drivers/sunxi-spi-ng"
+
+
+def black():
+    fd = os.open("/dev/spidev3.0", os.O_WRONLY)
+    fcntl.ioctl(fd, 0x40016B01, struct.pack("B", 0))            # SPI_IOC_WR_MODE: mode 0
+    fcntl.ioctl(fd, 0x40016B02, struct.pack("B", 0))            # SPI_IOC_WR_LSB_FIRST: no
+    fcntl.ioctl(fd, 0x40016B03, struct.pack("B", 8))            # SPI_IOC_WR_BITS_PER_WORD
+    fcntl.ioctl(fd, 0x40046B04, struct.pack("I", 6_400_000))    # SPI_IOC_WR_MAX_SPEED_HZ
+    frame = bytes(10) + b"\xC0" * (64 * 24) + bytes(250)
+    for _ in range(20):
+        if os.write(fd, frame) != len(frame):
+            print("lamp-ring-off: short write", file=sys.stderr)
+        time.sleep(0.005)
+    os.close(fd)
+
+
+def hold_low():
+    with open(DRIVER + "/unbind", "w") as f:
+        f.write(SPI)
+    req = bytearray(592)                                        # struct gpio_v2_line_request
+    struct.pack_into("<I", req, 0, 130)                         # PE2
+    req[256:269] = b"lamp-ring-off"
+    struct.pack_into("<Q", req, 288, 1 << 3)                    # OUTPUT, no value given: low
+    struct.pack_into("<I", req, 560, 1)
+    chip = os.open("/dev/gpiochip0", os.O_RDWR)
+    fcntl.ioctl(chip, (3 << 30) | (592 << 16) | (0xB4 << 8) | 0x07, req)
+    return struct.unpack_from("<i", req, 588)[0]
+
 
 if sys.argv[1:2] not in (["poweroff"], ["halt"]):
     sys.exit(0)
-fd = os.open(os.environ.get("RING_DEVICE", "/dev/spidev3.0"), os.O_WRONLY)
-fcntl.ioctl(fd, 0x40016B01, struct.pack("B", 0))            # SPI_IOC_WR_MODE: mode 0
-fcntl.ioctl(fd, 0x40016B02, struct.pack("B", 0))            # SPI_IOC_WR_LSB_FIRST: no
-fcntl.ioctl(fd, 0x40016B03, struct.pack("B", 8))            # SPI_IOC_WR_BITS_PER_WORD
-fcntl.ioctl(fd, 0x40046B04, struct.pack("I", 6_400_000))    # SPI_IOC_WR_MAX_SPEED_HZ
-frame = bytes(10) + b"\xC0" * (64 * 24) + bytes(250)
-for _ in range(3):
-    if os.write(fd, frame) != len(frame):
-        sys.exit("lamp-ring-off: short write")
-    time.sleep(0.02)
+try:
+    black()
+finally:
+    line = hold_low()
+    if os.fork() == 0:                                          # keeps the line after this ends, until the power goes
+        os.setsid()
+        time.sleep(30)
