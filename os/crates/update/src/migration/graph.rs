@@ -90,6 +90,7 @@ enum Action<'a> {
 /// the outer journal again on recovery. The index never supplies a path.
 pub struct Graph<'a> {
     fence: Fence,
+    pub(super) original_links: Option<Vec<String>>,
     pub(super) sdk: Option<sdk::Plan>,
     late: Option<late::Late>,
     work: PathBuf,
@@ -190,6 +191,7 @@ impl<'a> Graph<'a> {
         Ok(Self {
             fence,
             work,
+            original_links: None,
             sdk: None,
             late: None,
             actions,
@@ -287,6 +289,9 @@ impl<'a> Graph<'a> {
     /// All old unit texts must match the prior build or known local units
     /// approved by the caller. Reject unrelated files and overrides.
     fn stage(&self, approved: &BTreeMap<String, String>) -> Result<(), String> {
+        if let Some(links) = &self.original_links {
+            super::host::recheck(&self.fence.root, approved, links)?;
+        }
         let dir = self.fence.armed()?;
         let pending = self.work.with_extension("pending");
         create(&pending, 0o700)?;
@@ -520,7 +525,20 @@ impl<'a> Graph<'a> {
         reserve: u64,
         manager: &mut dyn Systemd,
     ) -> Result<(), String> {
-        self.prepare_with(approved, reserve, manager, None)
+        self.preflight(approved)?;
+        self.prepare_with(approved, reserve, manager, None, || Ok(()))
+    }
+
+    pub(super) fn preflight(&self, approved: &BTreeMap<String, String>) -> Result<(), String> {
+        if let Some(links) = &self.original_links {
+            super::host::recheck(&self.fence.root, approved, links)?;
+        }
+        self.recheck_dropins()?;
+        if let Some(sdk) = self.sdk {
+            sdk.verify(&self.fence.root)?;
+        }
+        self.archive_reversed()?;
+        Ok(())
     }
 
     pub(super) fn prepare_with(
@@ -529,17 +547,14 @@ impl<'a> Graph<'a> {
         reserve: u64,
         manager: &mut dyn Systemd,
         boundary: Option<&mut super::boundary::Boundary<'_>>,
+        before_publish: impl FnOnce() -> Result<(), String>,
     ) -> Result<(), String> {
-        self.recheck_dropins()?;
-        if let Some(sdk) = self.sdk {
-            sdk.verify(&self.fence.root)?;
-        }
-        self.archive_reversed()?;
         self.fence.prepare_with(reserve, manager, boundary)?;
         if let Some(plan) = self.late {
             plan.verify(&self.fence.root)?;
         }
         self.stage(approved)?;
+        before_publish()?;
         self.stage_sdk()?;
         if self.needs_accounts() {
             self.fence.switch_accounts()?;

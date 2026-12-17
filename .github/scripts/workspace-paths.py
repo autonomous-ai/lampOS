@@ -111,6 +111,7 @@ def rewrite(path, line):
 # Files a lamp installs byte for byte. Their comments still name the workspace
 # by its old folder; they change only together with a real change to the unit.
 AS_SHIPPED = (
+    ":!os/crates/update/tests/fixtures/17946/product/lamp-setup-change.socket.fixture",
     ":!os/crates/update/tests/fixtures/21233/",
     ":!os/deploy/lamp-4ace/*.service", ":!os/deploy/lamp-52e6/*.service",
     *(f":!os/deploy/product/*.{kind}" for kind in ("service", "socket", "timer", "path", "slice", "target", "conf")),

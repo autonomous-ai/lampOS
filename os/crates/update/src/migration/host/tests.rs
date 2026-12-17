@@ -329,11 +329,108 @@ fn stock_round_trip_under_private_mask() {
 }
 
 fn stock_round_trip(on: bool) {
+    image_round_trip(on, false);
+}
+
+#[test]
+fn only_vacant_factory_slots_can_be_added() {
+    let (tmp, state, _) = stock();
+    let root = tmp.path().canonicalize().unwrap();
+    let dir = root.join("etc/systemd/system");
+    let path = dir.join("lamp-region.path");
+    let wants = dir.join("multi-user.target.wants/lamp-region.path");
+    let full = capture(&root, &state).unwrap();
+    let units = full.originals(&root).unwrap();
+    let mut prior = serde_json::to_value(&full).unwrap();
+    assert!(prior.get("add_region_watch").is_none());
+    assert_eq!(
+        prior["inventory"]["lamp-region.path"],
+        manifest::sha256_hex(units["lamp-region.path"].as_bytes())
+    );
+    prior["inventory"] = manifest::sha256_hex(&serde_json::to_vec(&units).unwrap()).into();
+    let prior: Baseline = serde_json::from_value(prior).unwrap();
+    assert_eq!(prior.originals(&root).unwrap(), units);
+    fs::remove_file(&path).unwrap();
+    assert!(full.originals(&root).is_err());
+    let partial = capture(&root, &state).unwrap();
+    assert!(partial.add_region_watch);
+    symlink("../lamp-region.path", &wants).unwrap();
+    assert!(capture(&root, &state).is_err());
+    fs::remove_file(wants).unwrap();
+    symlink("missing", &path).unwrap();
+    assert!(capture(&root, &state).is_err());
+    fs::remove_file(&path).unwrap();
+    fs::copy(format!("{OLD}/product/lamp-region.path.fixture"), &path).unwrap();
+    assert!(partial.originals(&root).is_err());
+    fs::remove_file(dir.join("lampos.slice")).unwrap();
+    assert!(!capture(&root, &state).unwrap().add_region_watch);
+    fs::remove_file(dir.join("lamp-voice.service")).unwrap();
+    assert!(capture(&root, &state).is_err());
+}
+
+#[test]
+fn sealed_unit_changes_refuse_before_stopping_the_product() {
+    use crate::migration::fence::tests::Manager;
+    let (tmp, state, build) = stock();
+    let root = tmp.path().canonicalize().unwrap();
+    let dir = root.join("etc/systemd/system");
+    let baseline = capture(&root, &state).unwrap();
+    let units = baseline.originals(&root).unwrap();
+    let graph = baseline.graph(&root, build.sequence).unwrap();
+    let mut manager = Manager::default();
+    let link = dir.join("multi-user.target.wants/lamp-region.path");
+    symlink("../lamp-region.path", &link).unwrap();
+    assert!(
+        graph
+            .preflight(&units)
+            .unwrap_err()
+            .contains("activation changed")
+    );
+    fs::remove_file(link).unwrap();
+    let wrong = dir.join("multi-user.target.wants/lamp-voice.service");
+    symlink("../lamp-voice.service", &wrong).unwrap();
+    assert!(baseline.clone().refresh_unpublished(&root).is_err());
+    fs::remove_file(wrong).unwrap();
+    let file = dir.join("lamp-body-port.service");
+    let changed = format!("{}# different\n", units["lamp-body-port.service"]);
+    fs::write(&file, &changed).unwrap();
+    assert!(graph.prepare(&units, 0, &mut manager).is_err());
+    assert_eq!(fs::read_to_string(&file).unwrap(), changed);
+    assert!(!dir.join("pai.slice").exists());
+    assert!(!dir.join("lamp-body-port.service.d").exists());
+    assert!(capture(&root, &state).is_ok());
+}
+
+#[test]
+fn older_factory_image_gets_the_new_watch_only_while_switched() {
+    image_round_trip(true, true);
+}
+
+fn image_round_trip(on: bool, older: bool) {
     use crate::migration::fence::tests::Manager;
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
     let (tmp, mut state, build) = stock();
     let root = tmp.path().canonicalize().unwrap();
     let etc = root.join("etc");
+    let dir = etc.join("systemd/system");
+    let watch = dir.join("lamp-region.path");
+    let slice = dir.join("lampos.slice");
+    let link = dir.join("multi-user.target.wants/pai-region.path");
+    if older {
+        for unit in ["lamp-body-port.service", "lamp-setup-change.socket"] {
+            fs::copy(
+                format!("tests/fixtures/17946/product/{unit}.fixture"),
+                dir.join(unit),
+            )
+            .unwrap();
+        }
+        fs::remove_file(&watch).unwrap();
+        fs::remove_file(&slice).unwrap();
+        // 9980 ended immediately before the MemoryMin comment.
+        let voice = dir.join("lampos-voice.slice");
+        let bytes = fs::read_to_string(&voice).unwrap();
+        fs::write(voice, bytes.split_once("# The voice's memory").unwrap().0).unwrap();
+    }
     let control = etc.join("systemd/system/pai-control.service.d");
     assert!(!control.exists());
     if !on {
@@ -344,6 +441,9 @@ fn stock_round_trip(on: bool) {
     assert!(!shared.exists());
     let mut manager = Manager::default();
     let baseline = capture(&root, &state).unwrap();
+    let baseline: Baseline =
+        serde_json::from_slice(&serde_json::to_vec(&baseline).unwrap()).unwrap();
+    assert_eq!(baseline.independent().contains("lamp-region.path"), !older);
     let mut parents = Parents::capture(&root).unwrap();
     let graph = baseline.graph(&root, build.sequence).unwrap();
     let kept = etc.join("systemd/system/lamp-voice.service.d");
@@ -370,6 +470,18 @@ fn stock_round_trip(on: bool) {
     assert_eq!(mode(&control.join("developer.conf")), 0o644);
     assert_eq!(crate::developer::Paths::under(&root).enabled().unwrap(), on);
     graph.finish(true, &mut manager).unwrap();
+    assert!(dir.join("pai.slice").is_file());
+    assert!(dir.join("pai-region.path").is_file());
+    assert_eq!(fs::read_link(&watch).unwrap(), Path::new("pai-region.path"));
+    assert_eq!(slice.is_file(), !older);
+    assert_eq!(link.is_symlink(), older);
+    if older {
+        assert_eq!(
+            fs::read_link(&link).unwrap(),
+            Path::new("../pai-region.path")
+        );
+    }
+    let graph = baseline.graph(&root, build.sequence).unwrap();
     assert!(root.join("var/lib/pai-setup/done").is_file());
     graph
         .restore_verified(&mut manager, || baseline.restore(&root, &build))
@@ -381,6 +493,16 @@ fn stock_round_trip(on: bool) {
     assert!(kept.is_dir());
     parents.undo(&root).unwrap();
     baseline.verify_restored(&root).unwrap();
+    assert_eq!(baseline.originals(&root).unwrap(), units);
+    for file in [link, dir.join("pai.slice"), dir.join("pai-region.path")] {
+        assert_eq!(
+            fs::symlink_metadata(file).unwrap_err().kind(),
+            std::io::ErrorKind::NotFound
+        );
+    }
+    for file in [watch, slice] {
+        assert_eq!(fs::symlink_metadata(file).is_ok(), !older);
+    }
     assert!(!root.join("var/lib/pai-setup").exists());
     assert!(!etc.join("pai").exists());
     assert!(!shared.exists());

@@ -4649,12 +4649,16 @@ withdrawn private copies and clears the verification key and personal proofs.
 The previous setup program can then reset its original stores on its own.
 A cleanup failure keeps the services stopped for recovery.
 
-The static unit inventory checks the 61 original product files against
-the shipped hashes in `migration/original-units.txt`. It accepts the two
-recorded revisions of Eyes, Schedule and Peek. A missing or edited unit
-blocks that profile. The manifest must match the running updater and all
-product unit attachments. Targets and slices come from that same binary.
-The original updater units and their two real slices stay in place.
+The updater maps 61 static unit names in `migration/original-units.txt`.
+Factory images can carry different versions of the same unit. The job
+reads only regular, root-owned files of 1 to 65,536 bytes that neither
+group nor others can write. It records names and SHA-256 digests in the
+receipt, checks them again after waiting for quiet and before staging,
+and preserves the original files for return. Only packaged replacements
+enter the new table. Generated gateways keep their separate byte checks.
+The manifest must match the running updater and all product attachments.
+Targets and slices come from that same binary. The original updater and
+its slice hierarchy stay in place.
 
 The unit switch stages the reviewed files, old-name aliases and previously
 enabled links under a private directory on the systemd volume. It publishes
@@ -4955,6 +4959,24 @@ alias. The live check accepts it only for `pai-voice.service` at
 `/etc/systemd/system/lamp-voice.service.d/lamp-fault-keep.conf` with the
 exact bytes shipped on 21233 and 21434. A changed file or symlink fails
 verification. The switch leaves this image file in place.
+
+If a regular file changes before the first service stop, cancellation
+restores any parked boot rules and leaves the edit in place. A separate
+receipt marks the interval when services can stop and stores can move
+but the graph cannot publish a unit yet. On cancellation the job returns
+the stores, checks ownership, permissions, names and activation again,
+then resumes the old services. A changed activation link must fit the
+packaged activation plan. The link survives cancellation while the saved
+service intent determines what restarts. Once publication is authorized the original
+digests remain mandatory through return.
+
+Some factory images lack `lampos.slice`, `lamp-region.path` or both.
+The switch installs the complete new table, including `pai.slice`. If
+the old watch was absent, the job enables and starts `pai-region.path`
+and checks that it is active. An existing disabled watch stays disabled.
+A dangling activation link or a mask still blocks the switch. Return
+removes the additions and verifies the original files and links against
+the inventory recorded on that lamp.
 
 Just before fencing, the job saves the names of live units, proven clean
 completions and healthy parts from the real legacy `lamp/health` report.

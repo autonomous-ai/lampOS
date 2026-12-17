@@ -23,7 +23,11 @@ use std::{collections::BTreeMap, fs, path::Path};
 pub struct Baseline {
     pub enabled: Vec<String>,
     pub rules: Vec<u8>,
-    inventory: String,
+    inventory: Inventory,
+    // Replay must reconstruct the graph even after aliases replace the files.
+    // Earlier receipts required a complete factory image.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(super) add_region_watch: bool,
     variants: Vec<generated::Variant>,
     settings: settings::Settings,
     helpers: helpers::Helpers,
@@ -63,23 +67,72 @@ fn sysstat(root: &Path) -> Result<[bool; 2], String> {
 
 type Units = BTreeMap<String, String>;
 fn inspect(root: &Path) -> Result<(Units, Vec<String>, Vec<generated::Variant>), String> {
+    if !fs::symlink_metadata(root.join("var/lib/lampos-setup/done")).is_ok_and(|m| m.is_file()) {
+        return Err("expected a set-up legacy product".into());
+    }
+    unit_inventory(root)
+}
+
+// At graph staging the setup marker has already moved. Recheck the files
+// and links independently of the location of the private stores.
+fn unit_inventory(root: &Path) -> Result<(Units, Vec<String>, Vec<generated::Variant>), String> {
     let mut units = catalog::originals(root)?;
     let mut enabled = catalog::enabled(root)?;
+    for link in &enabled {
+        if let Some((_, name)) = link.split_once('/')
+            && !units.contains_key(name)
+        {
+            return Err(format!("activation link without installed unit {name}"));
+        }
+    }
     let variants = generated::inspect(root, &mut units, &mut enabled)?;
     if !enabled
         .iter()
         .any(|p| p == "multi-user.target.wants/lampos.target")
-        || !fs::symlink_metadata(root.join("var/lib/lampos-setup/done")).is_ok_and(|m| m.is_file())
     {
         return Err("expected an enabled, set-up legacy product".into());
     }
     Ok((units, enabled, variants))
 }
 
-fn digest(units: &Units) -> Result<String, String> {
-    Ok(manifest::sha256_hex(
-        &serde_json::to_vec(units).map_err(|_| "cannot encode original units")?,
-    ))
+pub(super) fn recheck(root: &Path, approved: &Units, links: &[String]) -> Result<(), String> {
+    let (units, enabled, _) = unit_inventory(root)?;
+    if units != *approved {
+        return Err("installed unit changed".into());
+    }
+    if enabled != links {
+        return Err("installed activation changed".into());
+    }
+    Ok(())
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+enum Inventory {
+    Files(Units),
+    // Older receipts used one digest over the whole serialized table.
+    Legacy(String),
+}
+
+fn hashes(units: &Units) -> Units {
+    units
+        .iter()
+        .map(|(name, text)| (name.clone(), manifest::sha256_hex(text.as_bytes())))
+        .collect()
+}
+
+impl Inventory {
+    fn matches(&self, units: &Units) -> Result<bool, String> {
+        Ok(match self {
+            Self::Files(saved) => *saved == hashes(units),
+            Self::Legacy(saved) => {
+                *saved
+                    == manifest::sha256_hex(
+                        &serde_json::to_vec(units).map_err(|_| "cannot encode original units")?,
+                    )
+            }
+        })
+    }
 }
 
 /// Before staging anything. Persist this with the verified release and previous state.
@@ -104,7 +157,8 @@ pub fn capture(root: &Path, state: &State) -> Result<Baseline, String> {
         enabled,
         variants,
         rules,
-        inventory: digest(&approved)?,
+        inventory: Inventory::Files(hashes(&approved)),
+        add_region_watch: !approved.contains_key("lamp-region.path"),
         settings,
         helpers,
         sdk: Some(sdk::Plan::capture(root)?),
@@ -145,6 +199,7 @@ impl Baseline {
                 include_str!("../original-units.txt")
                     .lines()
                     .filter_map(|line| line.split_ascii_whitespace().next())
+                    .filter(|name| !self.add_region_watch || *name != "lamp-region.path")
                     .filter(|name| {
                         !name.contains('@')
                             && !name.ends_with(".slice")
@@ -162,6 +217,28 @@ impl Baseline {
             .collect()
     }
 
+    // Only for cancelling a fenced job before it could publish a unit.
+    // No original was retired. Revalidate live files with the same names,
+    // and generated profiles. Changed links must still fit the packaged plan.
+    pub(super) fn refresh_unpublished(&mut self, root: &Path) -> Result<(), String> {
+        let (units, enabled, variants) = inspect(root)?;
+        let Inventory::Files(saved) = &self.inventory else {
+            return Err("missing pre-publication inventory".into());
+        };
+        if !saved.keys().eq(units.keys()) || self.variants != variants {
+            return Err("installed unit layout changed".into());
+        }
+        if self.enabled != enabled {
+            let generated = variants.iter().map(|v| v.unit()).collect::<Vec<_>>();
+            catalog::validate_activation(&enabled, &generated)?;
+            // This only updates the verification snapshot. Job::running still
+            // determines which services to restart on cancellation.
+            self.enabled = enabled;
+        }
+        self.inventory = Inventory::Files(hashes(&units));
+        Ok(())
+    }
+
     pub fn originals(&self, root: &Path) -> Result<Units, String> {
         let (units, enabled, variants) = inspect(root)?;
         if let Some(present) = self.sysstat
@@ -169,7 +246,10 @@ impl Baseline {
         {
             return Err("legacy sysstat conditions changed".into());
         }
-        if self.inventory != digest(&units)? || self.enabled != enabled || self.variants != variants
+        if self.add_region_watch == units.contains_key("lamp-region.path")
+            || !self.inventory.matches(&units)?
+            || self.enabled != enabled
+            || self.variants != variants
         {
             return Err("installed unit inventory changed".into());
         }
@@ -179,6 +259,10 @@ impl Baseline {
     pub fn graph(&self, root: &Path, sequence: u64) -> Result<Graph<'static>, String> {
         let generated = self.variants.iter().map(|v| v.unit()).collect::<Vec<_>>();
         let mut graph = catalog::graph(root, sequence, &self.enabled, &generated)?;
+        if self.add_region_watch {
+            graph = graph.adding_unit("lamp-region.path")?;
+        }
+        graph.original_links = Some(self.enabled.clone());
         graph.sdk = self.sdk;
         if let Some(present) = self.sysstat {
             graph.track_sysstat(present);
@@ -242,6 +326,10 @@ impl Baseline {
 
     pub fn verify_restored(&self, root: &Path) -> Result<(), String> {
         self.originals(root)?;
+        self.verify_settings(root)
+    }
+
+    pub(super) fn verify_settings(&self, root: &Path) -> Result<(), String> {
         if let Some(plan) = self.late {
             plan.verify(root)?;
         }

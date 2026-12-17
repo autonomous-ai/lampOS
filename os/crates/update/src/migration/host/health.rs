@@ -697,7 +697,9 @@ pub fn verify(
                 .then_some(())
                 .ok_or("dormant member changed state");
             }
-            check(name, text, row, before.required(name), kit_on)
+            let required =
+                before.required(name) || (baseline.add_region_watch && name == "pai-region.path");
+            check(name, text, row, required, kit_on)
         }) {
             issues.push(format!("{name}: {reason}"));
         }

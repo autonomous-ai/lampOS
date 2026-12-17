@@ -1,22 +1,20 @@
-//! Installed static units covered by the updater binary itself. Require
-//! its exact signed hash even for targets and slices outside the ordinary
-//! channel's service attachments. Never approve arbitrary local unit text.
+//! The reviewed name pairs select packaged replacements. Historical static
+//! files are inputs to the rollback journal only, never replacement payloads.
 use super::graph::Graph;
-use crate::{install, manifest, own, regular_file, rollout};
+use crate::{install, manifest, own, rollout};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
+    io::Read,
+    os::unix::fs::MetadataExt,
     path::Path,
 };
 
-// SHA-256s of os/deploy/product at ce53b5ad06^, plus the product folder of the
-// workspace as it was at 0fc31b4f00 where different. Keep the complete,
-// unnormalized bytes.
-const PINS: &str = include_str!("original-units.txt");
+const PAIRS: &str = include_str!("original-units.txt");
 const BAD: &str = "unverified product unit inventory";
 type Triple = (&'static str, &'static str, &'static str);
 
-fn rows() -> Result<Vec<(Triple, Vec<&'static str>)>, String> {
+fn rows() -> Result<Vec<Triple>, String> {
     let mut units: BTreeMap<_, _> = install::PRODUCT
         .iter()
         .copied()
@@ -24,21 +22,15 @@ fn rows() -> Result<Vec<(Triple, Vec<&'static str>)>, String> {
         .collect();
     let mut old = BTreeSet::new();
     let mut result = Vec::new();
-    for line in PINS.lines() {
+    for line in PAIRS.lines() {
         let mut fields = line.split_ascii_whitespace();
         let from = fields.next().ok_or(BAD)?;
         let to = fields.next().ok_or(BAD)?;
         let text = units.remove(to).ok_or(BAD)?;
-        let hashes: Vec<_> = fields.collect();
-        if !old.insert(from)
-            || hashes.is_empty()
-            || hashes
-                .iter()
-                .any(|h| h.len() != 64 || !manifest::is_lower_hex(h))
-        {
+        if !old.insert(from) || fields.next().is_some() {
             return Err(BAD.into());
         }
-        result.push(((from, to, text), hashes));
+        result.push((from, to, text));
     }
     if !units.is_empty() {
         return Err(BAD.into());
@@ -49,7 +41,7 @@ fn rows() -> Result<Vec<(Triple, Vec<&'static str>)>, String> {
 fn carried() -> Result<BTreeMap<&'static str, &'static str>, String> {
     let texts: BTreeMap<_, _> = rows()?
         .into_iter()
-        .map(|((_, name, text), _)| (name, text))
+        .map(|(_, name, text)| (name, text))
         .collect();
     Ok(texts
         .iter()
@@ -111,18 +103,46 @@ pub fn verify_release(build: &manifest::Manifest, running: &[u8]) -> Result<(), 
     Ok(())
 }
 
-/// A clean, complete product profile only. A partial image or local unit
-/// edits need their own reviewed inputs. Recheck the map at graph staging.
-pub fn originals(root: &Path) -> Result<BTreeMap<String, String>, String> {
-    let dir = root.join("etc/systemd/system");
-    let mut approved = BTreeMap::new();
-    for ((from, _, _), hashes) in rows()? {
-        let data = regular_file::read(&dir.join(from), manifest::MOST_UNIT_BYTES)
-            .map_err(|_| format!("missing or unsafe installed unit {from}"))?;
-        if !hashes.contains(&manifest::sha256_hex(&data).as_str()) {
-            return Err(format!("unrecognized installed unit {from}"));
+// Check metadata and read through the very same descriptor. Production
+// uses / as the root. A disposable fixture uses its own root's owner.
+fn original(dir: &std::os::fd::OwnedFd, name: &str, owner: u32) -> Result<Option<String>, String> {
+    use rustix::fs::{Mode, OFlags, openat};
+    let invalid = || format!("missing or unsafe installed unit {name}");
+    let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
+    let file = match openat(dir, name, flags, Mode::empty()) {
+        Ok(fd) => fs::File::from(fd),
+        Err(rustix::io::Errno::NOENT) if matches!(name, "lampos.slice" | "lamp-region.path") => {
+            return Ok(None);
         }
-        approved.insert(from.into(), String::from_utf8(data).map_err(|_| BAD)?);
+        Err(_) => return Err(invalid()),
+    };
+    let meta = file.metadata().map_err(|_| invalid())?;
+    if !meta.is_file()
+        || meta.uid() != owner
+        || meta.mode() & 0o022 != 0
+        || meta.len() == 0
+        || meta.len() > manifest::MOST_UNIT_BYTES
+    {
+        return Err(invalid());
+    }
+    let mut text = String::new();
+    file.take(manifest::MOST_UNIT_BYTES + 1)
+        .read_to_string(&mut text)
+        .map_err(|_| invalid())?;
+    if text.len() as u64 != meta.len() {
+        return Err(invalid());
+    }
+    Ok(Some(text))
+}
+
+pub fn originals(root: &Path) -> Result<BTreeMap<String, String>, String> {
+    let owner = fs::symlink_metadata(root).map_err(|_| BAD)?.uid();
+    let dir = pai_bus::files::dir(&root.join("etc/systemd/system")).map_err(|_| BAD)?;
+    let mut approved = BTreeMap::new();
+    for (from, _, _) in rows()? {
+        if let Some(text) = original(&dir, from, owner)? {
+            approved.insert(from.into(), text);
+        }
     }
     Ok(approved)
 }
@@ -131,7 +151,7 @@ pub fn originals(root: &Path) -> Result<BTreeMap<String, String>, String> {
 /// packaged `[Install]` sections. Pass the recorded selection back on replay.
 pub fn enabled(root: &Path) -> Result<Vec<String>, String> {
     let dir = root.join("etc/systemd/system");
-    let names: BTreeSet<_> = rows()?.into_iter().map(|((old, _, _), _)| old).collect();
+    let names: BTreeSet<_> = rows()?.into_iter().map(|(old, _, _)| old).collect();
     let mut result = Vec::new();
     for entry in fs::read_dir(&dir).map_err(|_| BAD)? {
         let entry = entry.map_err(|_| BAD)?;
@@ -149,6 +169,9 @@ pub fn enabled(root: &Path) -> Result<Vec<String>, String> {
             let child = child.map_err(|_| BAD)?;
             let name = child.file_name().into_string().map_err(|_| BAD)?;
             if !names.contains(name.as_str()) {
+                if folder.starts_with("lampos.target.") {
+                    return Err(format!("unknown product activation {name}"));
+                }
                 continue;
             }
             let dest = fs::read_link(child.path()).map_err(|_| BAD)?;
@@ -164,6 +187,17 @@ pub fn enabled(root: &Path) -> Result<Vec<String>, String> {
     Ok(result)
 }
 
+pub(super) fn validate_activation(
+    previous: &[String],
+    generated: &[(&str, &str, &str)],
+) -> Result<(), String> {
+    let mut units: Vec<(&str, &str, &str)> = rows()?;
+    units.extend_from_slice(generated);
+    let links: Vec<_> = previous.iter().map(String::as_str).collect();
+    crate::unit::activation::plan(&units, &links)?;
+    Ok(())
+}
+
 /// Generated companion units remain the caller's reviewed inputs.
 pub fn graph<'a>(
     root: &Path,
@@ -171,7 +205,7 @@ pub fn graph<'a>(
     previous: &[String],
     generated: &[(&'a str, &'a str, &'a str)],
 ) -> Result<Graph<'a>, String> {
-    let mut units: Vec<_> = rows()?.into_iter().map(|(t, _)| t).collect();
+    let mut units: Vec<_> = rows()?;
     units.extend_from_slice(generated);
     let links: Vec<_> = previous.iter().map(String::as_str).collect();
     Graph::new(root, sequence, &units, &links)
@@ -214,21 +248,41 @@ mod tests {
     }
 
     #[test]
-    fn a_local_edit_is_never_approved_by_reading_it_back() {
+    fn unsafe_originals_are_refused_without_replacing_them() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().canonicalize().unwrap();
         let dir = root.join("etc/systemd/system");
         fs::create_dir_all(&dir).unwrap();
         let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/21233/product");
-        for ((from, _, _), _) in rows().unwrap() {
+        for (from, _, _) in rows().unwrap() {
             fs::copy(shipped.join(format!("{from}.fixture")), dir.join(from)).unwrap();
         }
         assert_eq!(originals(&root).unwrap().len(), 61);
+        use std::os::unix::fs::{PermissionsExt, symlink};
         let name = "lamp-voice.service";
-        fs::write(dir.join(name), "local").unwrap();
+        let path = dir.join(name);
+        let descriptor = pai_bus::files::dir(&dir).unwrap();
+        let meta = fs::metadata(&path).unwrap();
+        let bytes = fs::read(&path).unwrap();
+        assert!(original(&descriptor, name, meta.uid() ^ 1).is_err());
+        for mode in [0o664, 0o646] {
+            fs::set_permissions(&path, fs::Permissions::from_mode(mode)).unwrap();
+            assert!(originals(&root).is_err());
+            assert_eq!(fs::read(&path).unwrap(), bytes);
+            assert_eq!(fs::metadata(&path).unwrap().mode() & 0o777, mode);
+        }
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+        for size in [0, manifest::MOST_UNIT_BYTES + 1] {
+            fs::File::create(&path).unwrap().set_len(size).unwrap();
+            assert!(originals(&root).is_err());
+            assert_eq!(fs::metadata(&path).unwrap().len(), size);
+        }
+        fs::remove_file(&path).unwrap();
+        symlink("lamp-body.service", &path).unwrap();
+        assert!(originals(&root).is_err());
         assert_eq!(
-            originals(&root).unwrap_err(),
-            format!("unrecognized installed unit {name}")
+            fs::read_link(&path).unwrap(),
+            Path::new("lamp-body.service")
         );
     }
 
@@ -242,6 +296,19 @@ mod tests {
         let links = enabled(&root).unwrap();
         assert_eq!(links, ["lampos.target.wants/lamp-voice.service"]);
         graph(&root, 1, &links, &[]).unwrap();
+        let unknown = dir.join("lamp-unlisted.service");
+        symlink("../lamp-unlisted.service", &unknown).unwrap();
+        assert!(enabled(&root).is_err());
+        fs::remove_file(unknown).unwrap();
+        assert!(
+            graph(
+                &root,
+                1,
+                &["unknown.target.wants/lamp-voice.service".into()],
+                &[]
+            )
+            .is_err()
+        );
         symlink("../unrelated", dir.join("lamp-eyes.service")).unwrap();
         assert!(enabled(&root).is_err());
     }
