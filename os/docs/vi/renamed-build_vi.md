@@ -75,7 +75,7 @@ Mỗi bản gốc có
 12 lần ghi khi chuyển và 24 lần ghi khi quay lại, mỗi lần xét năm loại lỗi.
 `python3 guest_cuts.py unsupported` liệt kê riêng 48 trường hợp không còn
 thao tác để gây lỗi sau kept hoặc outcome. Chỉ ngắt điện tại hai mốc này.
-Với danh sách 63 cặp gồm cả nhật ký của ảnh cài đặt, ở mỗi
+Với danh sách 62 cặp, nhật ký của ảnh cài đặt giữ nguyên vị trí. Ở mỗi
 bản gốc, thử cả `full` và `inodes` tại 30 mốc còn thao tác tiếp theo và
 mốc hoàn tác dở dang. Trước khi tiếp tục, phải thấy ENOSPC và ghi số
 khối cùng inode còn trống để chứng minh chỉ một loại đã hết. Cả 124 lượt

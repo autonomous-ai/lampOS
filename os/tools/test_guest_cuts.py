@@ -575,8 +575,8 @@ class Cuts(unittest.TestCase):
     def test_disk_matrix_covers_every_nonterminal_publication_twice(self):
         from types import SimpleNamespace
         rows = dict(c.cases())
-        self.assertEqual(len(c.catalog()), 63)
-        self.assertIn("var/lib/lamp-journal", c.catalog())
+        self.assertEqual(len(c.catalog()), 62)
+        self.assertNotIn("var/lib/lamp-journal", c.catalog())
         for base in c.BASELINES:
             for fault, blocks, free in [("full", 0, 42), ("inodes", 128, 0)]:
                 cases = [case for case, (b, route, _, kind) in rows.items()
