@@ -50,7 +50,7 @@ fn stock_scripts_follow_all_six_shipped_profiles() {
                     &folder
                 };
                 let bytes = fs::read(format!("{base}/{name}.fixture")).unwrap();
-                let new = script(name, &manifest::sha256_hex(&bytes)).unwrap();
+                let new = script(name, &manifest::sha256_hex(&bytes), None).unwrap();
                 match name {
                     "agent-ns" => assert_eq!(new, wrapper::ns_text(shown)),
                     "hermes" => assert_eq!(new, hermes_install::wrapper_for(shown)),
@@ -70,7 +70,7 @@ fn stock_scripts_follow_all_six_shipped_profiles() {
                             .unwrap()
                             .replace("example", name);
                         assert_eq!(
-                            script(name, &manifest::sha256_hex(generic.as_bytes())).unwrap(),
+                            script(name, &manifest::sha256_hex(generic.as_bytes()), None).unwrap(),
                             wrapper::text_for(name, shown).unwrap()
                         );
                         assert_eq!(new, tap_install::named(name).unwrap().wrapper_text);
@@ -223,7 +223,9 @@ fn every_wrapper_cut_restores_twice_then_retries() {
         let live = put(root, dest, &old);
         let inode = fs::metadata(&live).unwrap().ino();
         let saved = Helpers::capture(root).unwrap();
-        let new = script(name, &saved.installed[name]).unwrap().into_bytes();
+        let new = script(name, &saved.installed[name], None)
+            .unwrap()
+            .into_bytes();
         let slot = Slot::new(root, name, dest, false).unwrap();
         let stage = slot.stage();
         let temp = scratch(&stage);
@@ -315,7 +317,7 @@ fn unknown_scratch_is_never_consumed_or_overwritten() {
             2 => fs::hard_link(&foreign, &temp).unwrap(),
             3 => records::write_whole(&temp, b"#!/bin/sh", 0o777).unwrap(),
             _ => {
-                let new = script("openclaw", &saved.installed["openclaw"]).unwrap();
+                let new = script("openclaw", &saved.installed["openclaw"], None).unwrap();
                 records::write_whole(&stage, new.as_bytes(), 0o755).unwrap();
                 records::write_whole(&temp, b"#!/bin/sh", 0o755).unwrap();
             }
@@ -356,17 +358,17 @@ const FACTORY: [(&str, &str); 4] = [
 #[test]
 fn older_factory_scripts_are_recognized_and_anything_else_refused() {
     for (name, digest) in FACTORY {
-        assert!(script(name, digest).is_ok(), "{name} {digest}");
+        assert!(script(name, digest, None).is_ok(), "{name} {digest}");
         let other = if name == "agent-ns" {
             "openclaw-ns"
         } else {
             "agent-ns"
         };
-        assert!(script(other, digest).is_err(), "{other} {digest}");
+        assert!(script(other, digest, None).is_err(), "{other} {digest}");
     }
     let changed = format!("0{}", &FACTORY[0].1[1..]);
     assert_eq!(
-        script("agent-ns", &changed).unwrap_err(),
+        script("agent-ns", &changed, None).unwrap_err(),
         "unrecognized agent script agent-ns"
     );
 }
@@ -390,11 +392,147 @@ fn recognized_list_is_one_line_per_digest_with_a_real_profile() {
             "{line}"
         );
         let bits = profile.strip_prefix("generic").unwrap_or(profile);
+        let from_wrapper = name == "openclaw-ns" && matches!(profile, "01w" | "11w");
         assert!(
-            profile == "fixed" || matches!(bits, "000" | "010" | "011" | "100" | "110" | "111"),
+            from_wrapper
+                || profile == "fixed"
+                || matches!(bits, "000" | "010" | "011" | "100" | "110" | "111"),
             "{line}"
         );
         assert!(seen.insert((name, digest)), "{line}");
-        assert!(script(name, digest).is_ok(), "{line}");
+        let wrapper = from_wrapper.then_some(OPENCLAW_OFF);
+        assert!(script(name, digest, wrapper).is_ok(), "{line}");
     }
+}
+
+// The lamp's own OpenClaw wrapper, as the 12-16 Nov builds wrote it (one
+// path off) and as later builds wrote it with one path on.
+const OPENCLAW_OFF: &str = "666d31c1f1ef45b8da20c153cac266def6d10f202dfeba54062f7d5d7c28b7be";
+const OPENCLAW_ON: &str = "8a81fcaac5db327cbdc07dfd06b79ee3c4b183e984d9149a725e597067c5d226";
+// The OpenClaw namespaces of the 12-16 Nov builds, with skills on or off,
+// whose text is the same with one path on and off.
+const UNSURE: [(&str, bool); 8] = [
+    (
+        "42a55e3033cacb07ff3c52b68cd8c1c72147ec862dcb575a8b9f574e132c94bd",
+        true,
+    ),
+    (
+        "7c6774053f5bc3ae8076c3895d5f7d0b83ba240eee0844a5dd7919044214594f",
+        true,
+    ),
+    (
+        "8853d41e355bb9d0fd5050d858d44d64961fc4b66c6fa755bce849a2bf432337",
+        false,
+    ),
+    (
+        "8e3b47746c03a9f65d957bd26f019c3cb7e9d6594c55576f9becbf5661bfce5c",
+        false,
+    ),
+    (
+        "90c202892f18550c68704536346021613403eb8e119d5b46babaad7bec0f9928",
+        false,
+    ),
+    (
+        "ce642ea9159f99973a34877db8d7f3927bc5f27991cf5a90bb8d52b42cae966d",
+        false,
+    ),
+    (
+        "e3352270a48f999f408a089e3b33d67f49d7367cbe8496d80c6c153aed7d17fc",
+        true,
+    ),
+    (
+        "ebf9640ceeadffa4a44f45b0482d7bd247d190590270370037be150b2b9d4123",
+        true,
+    ),
+];
+
+#[test]
+fn openclaw_namespace_takes_one_path_from_the_lamps_own_wrapper() {
+    let listed = include_str!("scripts.txt")
+        .lines()
+        .filter(|line| line.ends_with('w'))
+        .count();
+    assert_eq!(listed, UNSURE.len());
+    for (digest, skills) in UNSURE {
+        let shown = |one_path| Shown {
+            skills,
+            tasks: true,
+            one_path,
+        };
+        let off = script("openclaw-ns", digest, Some(OPENCLAW_OFF)).unwrap();
+        let on = script("openclaw-ns", digest, Some(OPENCLAW_ON)).unwrap();
+        assert_eq!(off, openclaw_install::ns_text(shown(false)), "{digest}");
+        assert_eq!(on, openclaw_install::ns_text(shown(true)), "{digest}");
+        // Why the wrapper is needed: today's text differs between the two.
+        assert_ne!(off, on, "{digest}");
+        // The wrapper the migration writes beside it agrees.
+        assert_eq!(
+            script("openclaw", OPENCLAW_OFF, None).unwrap(),
+            openclaw_install::wrapper_text_for(Shown {
+                skills: false,
+                tasks: false,
+                one_path: false
+            })
+        );
+        // No wrapper, or one the list does not know: refused.
+        for wrapper in [None, Some(&"0".repeat(64)[..]), Some(digest)] {
+            assert_eq!(
+                script("openclaw-ns", digest, wrapper).unwrap_err(),
+                "openclaw-ns without its OpenClaw wrapper"
+            );
+        }
+    }
+    // Every other line ignores the wrapper.
+    let sure = "88802648fb23a1726ec88601144289c796316d6567dbc9ec05211959fdcdefad";
+    assert_eq!(
+        script("openclaw-ns", sure, None),
+        script("openclaw-ns", sure, Some(OPENCLAW_OFF))
+    );
+}
+
+// Generated at 616f50c1ce (13 Nov): its OpenClaw install wrote this
+// namespace (tasks on) beside its own wrapper, with one path off.
+const NOV_WRAPPER: &[u8] =
+    include_bytes!("../../../../tests/fixtures/agent-scripts-616f50c1ce/openclaw.fixture");
+const NOV_NS: &[u8] =
+    include_bytes!("../../../../tests/fixtures/agent-scripts-616f50c1ce/openclaw-ns.fixture");
+
+#[test]
+fn a_13_nov_openclaw_switches_with_its_wrappers_one_path_and_returns() {
+    assert_eq!(manifest::sha256_hex(NOV_WRAPPER), OPENCLAW_OFF);
+    assert_eq!(manifest::sha256_hex(NOV_NS), UNSURE[3].0);
+    let (tmp, build) = fixture();
+    let root = tmp.path();
+    let old_ns = put(root, "/usr/local/lib/lampos/openclaw-ns", NOV_NS);
+    assert_eq!(
+        Helpers::capture(root).err().unwrap(),
+        "openclaw-ns entry point: openclaw-ns without its OpenClaw wrapper"
+    );
+    let wrapper = put(root, openclaw_install::WRAPPER, NOV_WRAPPER);
+    let saved = Helpers::capture(root).unwrap();
+    saved.install(root, &build).unwrap();
+    let off = Shown {
+        skills: false,
+        tasks: true,
+        one_path: false,
+    };
+    let new_ns = path(root, openclaw_install::NS, false).unwrap();
+    assert_eq!(
+        fs::read_to_string(&new_ns).unwrap(),
+        openclaw_install::ns_text(off)
+    );
+    assert_eq!(
+        fs::read_to_string(&wrapper).unwrap(),
+        openclaw_install::wrapper_text_for(Shown {
+            skills: false,
+            tasks: false,
+            one_path: false
+        })
+    );
+    for _ in 0..2 {
+        saved.restore(root, &build).unwrap();
+    }
+    assert_eq!(fs::read(&wrapper).unwrap(), NOV_WRAPPER);
+    assert_eq!(fs::read(&old_ns).unwrap(), NOV_NS);
+    assert!(!new_ns.exists());
 }

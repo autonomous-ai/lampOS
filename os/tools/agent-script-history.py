@@ -27,6 +27,8 @@ from pathlib import Path
 GENERATORS = ["agent_ns/wrapper.rs", "agent_ns.rs", "hermes_install.rs", "hermes_gateway.rs",
               "openclaw_install.rs", "tap_install.rs", "claude_install.rs", "codex_install.rs"]
 ORDER = ["000", "010", "011", "100", "110", "111"]
+# Its wrapper's text always tells one path on from off (helpers.rs script()).
+ONE_PATH_FROM_WRAPPER = {"openclaw-ns"}
 
 
 def commits(repo):
@@ -174,7 +176,8 @@ def valid(profile):
 def fold(existing, records, current_commit):
     """(lines, problems). Existing lines keep their profile. A new digest seen
     under several profiles takes the first in ORDER, but only when the current
-    generator writes one text for all of them."""
+    generator writes one text for all of them. An OpenClaw namespace that
+    differs only in the one-path digit gets `w` there instead."""
     seen, current, problems = collections.defaultdict(set), None, []
     for rec in records:
         if not rec["ok"]:
@@ -198,6 +201,12 @@ def fold(existing, records, current_commit):
         if key in existing:
             continue
         written = {current.get((key[0], p)) for p in profiles}
+        stems = {p[:-1] for p in profiles}
+        if len(written) > 1 and key[0] in ONE_PATH_FROM_WRAPPER and len(stems) == 1:
+            # The text does not say whether the one run path was on: the
+            # migration takes that digit from the lamp's own wrapper.
+            out[key] = stems.pop() + "w"
+            continue
         if len(written) > 1:
             problems.append(f"AMBIGUOUS {key[0]} {key[1]} {' '.join(sorted(profiles))}")
             continue

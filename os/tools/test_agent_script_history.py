@@ -39,6 +39,21 @@ class Fold(unittest.TestCase):
         self.assertNotIn(f"hermes {A} 011", lines)
         self.assertEqual(problems, [f"AMBIGUOUS hermes {A} 011 111"])
 
+    def test_openclaw_namespace_unsure_of_one_path_takes_it_from_its_wrapper(self):
+        old = rec("old", [["openclaw-ns", A, "010"], ["openclaw-ns", A, "011"],
+                          ["openclaw-ns", C, "010"], ["openclaw-ns", C, "111"]])
+        D, E = "d" * 64, "e" * 64
+        differ = rec("cur", [["openclaw-ns", B, "010"], ["openclaw-ns", D, "011"],
+                             ["openclaw-ns", E, "111"]])
+        lines, problems = fold({}, [old, differ], "cur")
+        self.assertIn(f"openclaw-ns {A} 01w", lines)
+        # Tasks differ too, so the wrapper cannot settle it: still refused.
+        self.assertEqual(problems, [f"AMBIGUOUS openclaw-ns {C} 010 111"])
+        # Any other script stays ambiguous.
+        hermes = rec("old", [["hermes", A, "010"], ["hermes", A, "011"]])
+        cur = rec("cur", [["hermes", B, "010"], ["hermes", C, "011"]])
+        self.assertEqual(fold({}, [hermes, cur], "cur")[1], [f"AMBIGUOUS hermes {A} 010 011"])
+
     def test_failed_commits_and_lost_lines_are_reported(self):
         _, problems = fold({("codex", C): "fixed"}, [rec("x", [], ok=False), rec("cur", [])], "cur")
         self.assertEqual(problems, ["FAILED x", f"NOT-REGENERATED codex {C}"])

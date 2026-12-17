@@ -40,24 +40,39 @@ const FILES: &[(&str, &str)] = &[
     ("claude", claude_install::WRAPPER),
 ];
 
-// Hashes from the shipped 21233 fixtures, unchanged in 21434, plus the
-// earlier tap wrappers still recognised by that build. The three digits
-// select skills, tasks and one-path respectively. Equal bytes collapse
-// to the first matching profile. Do not infer ownership from a marker.
-fn script(name: &str, old: &str) -> Result<String, String> {
-    let profile = include_str!("helpers/scripts.txt")
+// Every text the generators produced, from os/tools/agent-script-history.py.
+// The three digits select skills, tasks and one-path respectively. Equal
+// bytes collapse to the first matching profile. Do not infer ownership
+// from a marker.
+fn profile(name: &str, old: &str) -> Option<&'static str> {
+    include_str!("helpers/scripts.txt")
         .lines()
         .find_map(|line| {
             let (key, rest) = line.split_once(' ')?;
             let (hash, profile) = rest.split_once(' ')?;
             (key == name && old == hash).then_some(profile)
         })
-        .ok_or_else(|| format!("unrecognized agent script {name}"))?;
-    let flags = profile.strip_prefix("generic").unwrap_or(profile);
+}
+
+// `openclaw` is the digest of the lamp's own OpenClaw wrapper. An OpenClaw
+// namespace from the 12-16 Nov builds reads the same with one path on and
+// off, so its one-path digit is `w`: the wrapper's, whose text tells them
+// apart. Without a recognized wrapper it stops migration.
+fn script(name: &str, old: &str, openclaw: Option<&str>) -> Result<String, String> {
+    let listed = profile(name, old).ok_or_else(|| format!("unrecognized agent script {name}"))?;
+    let flags = listed.strip_prefix("generic").unwrap_or(listed);
+    let one_path = if name == "openclaw-ns" && flags.ends_with('w') {
+        openclaw
+            .and_then(|digest| profile("openclaw", digest))
+            .ok_or("openclaw-ns without its OpenClaw wrapper")?
+            .ends_with('1')
+    } else {
+        flags.ends_with('1')
+    };
     let shown = Shown {
         skills: flags.starts_with('1'),
         tasks: flags.as_bytes().get(1) == Some(&b'1'),
-        one_path: flags.ends_with('1'),
+        one_path,
     };
     Ok(match name {
         "harness-hook" => agent_ns::HOOK_SHIM_TEXT.into(),
@@ -68,7 +83,7 @@ fn script(name: &str, old: &str) -> Result<String, String> {
         "openclaw-ns" => openclaw_install::ns_text(shown),
         "hermes" => hermes_install::wrapper_for(shown),
         "openclaw" => openclaw_install::wrapper_text_for(shown),
-        "codex" | "claude" if profile.starts_with("generic") => wrapper::text_for(name, shown)?,
+        "codex" | "claude" if listed.starts_with("generic") => wrapper::text_for(name, shown)?,
         "codex" | "claude" => tap_install::named(name).ok_or(BAD)?.wrapper_text.into(),
         other => tap_install::ns_text(
             tap_install::named(other.strip_suffix("-ns").ok_or(BAD)?).ok_or(BAD)?,
@@ -233,7 +248,7 @@ impl<'a> Slot<'a> {
         self.live
             .with_file_name(format!(".{}.pai-stage", self.name))
     }
-    fn original(&self) -> Result<Option<String>, String> {
+    fn original(&self, openclaw: Option<&str>) -> Result<Option<String>, String> {
         let (source, empty) = if self.shared {
             (&self.live, &self.prior)
         } else {
@@ -250,11 +265,16 @@ impl<'a> Slot<'a> {
         if let Some(pin) = &old
             && self.name != LAUNCHER
         {
-            script(self.name, pin)?;
+            script(self.name, pin, openclaw)?;
         }
         Ok(old)
     }
-    fn candidate(&self, build: &Manifest, old: &str) -> Result<(String, Option<Vec<u8>>), String> {
+    fn candidate(
+        &self,
+        build: &Manifest,
+        old: &str,
+        openclaw: Option<&str>,
+    ) -> Result<(String, Option<Vec<u8>>), String> {
         if self.name == LAUNCHER {
             let file = build
                 .files
@@ -269,11 +289,17 @@ impl<'a> Slot<'a> {
             }
             return Ok((file.sha256.clone(), None));
         }
-        let bytes = script(self.name, old)?.into_bytes();
+        let bytes = script(self.name, old, openclaw)?.into_bytes();
         Ok((manifest::sha256_hex(&bytes), Some(bytes)))
     }
-    fn switch(&self, build: &Manifest, old: &str, forward: bool) -> Result<(), String> {
-        let (pin, bytes) = self.candidate(build, old)?;
+    fn switch(
+        &self,
+        build: &Manifest,
+        old: &str,
+        openclaw: Option<&str>,
+        forward: bool,
+    ) -> Result<(), String> {
+        let (pin, bytes) = self.candidate(build, old, openclaw)?;
         let prior = self.hash(&self.prior)?;
         let live = self.hash(&self.live)?;
         let initial = self.shared && prior.is_none() && live.as_deref() == Some(old);
@@ -355,8 +381,16 @@ impl Helpers {
 
     pub(super) fn inspect(root: &Path, errors: &mut Vec<String>) -> Result<Self, String> {
         let mut installed = BTreeMap::new();
+        // Read first, so the OpenClaw namespace can be checked against it.
+        // A failure here is reported by the loop below.
+        let openclaw = Slot::new(root, "openclaw", openclaw_install::WRAPPER, false)
+            .and_then(|slot| slot.original(None))
+            .ok()
+            .flatten();
         for &(name, dest) in FILES {
-            match Slot::new(root, name, dest, false).and_then(|slot| slot.original()) {
+            match Slot::new(root, name, dest, false)
+                .and_then(|slot| slot.original(openclaw.as_deref()))
+            {
                 Ok(Some(old)) => {
                     installed.insert(name.to_owned(), old);
                 }
@@ -368,7 +402,7 @@ impl Helpers {
         // one-path Hermes share agent-ns. The others each have their own.
         for name in ["hermes", "openclaw", "codex", "claude"] {
             if let Some(digest) = installed.get(name) {
-                let command = script(name, digest)?;
+                let command = script(name, digest, openclaw.as_deref())?;
                 let namespace = if command.contains(wrapper::NS) {
                     "agent-ns".to_owned()
                 } else {
@@ -404,10 +438,13 @@ impl Helpers {
                 _ => false,
             }
     }
+    fn openclaw(&self) -> Option<&str> {
+        self.installed.get("openclaw").map(String::as_str)
+    }
     pub fn install(&self, root: &Path, build: &Manifest) -> Result<(), String> {
         for &(name, dest) in FILES {
             if let Some(old) = self.installed.get(name) {
-                Slot::new(root, name, dest, true)?.switch(build, old, true)?;
+                Slot::new(root, name, dest, true)?.switch(build, old, self.openclaw(), true)?;
             }
         }
         harness::switch(root, self.harness, true)
@@ -416,7 +453,7 @@ impl Helpers {
         harness::switch(root, self.harness, false)?;
         for &(name, dest) in FILES.iter().rev() {
             if let Some(old) = self.installed.get(name) {
-                Slot::new(root, name, dest, false)?.switch(build, old, false)?;
+                Slot::new(root, name, dest, false)?.switch(build, old, self.openclaw(), false)?;
             }
         }
         self.verify_restored(root)
