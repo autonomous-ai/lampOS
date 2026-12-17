@@ -489,7 +489,15 @@ nào. Từ #10529 các lần tìm của lượt dùng chung một hạn, tổng 
 `PAI_MEMORY_HITS_MEANING_MS`), nên thời gian kéo cộng vào thời gian chờ của
 lượt, trong hạn đó. Lần tìm chưa trả lời khi hết hạn thì bị bỏ: lượt đó không kể dòng nào của người đó, chỉ những
 điều đã nhớ, và mô hình được báo rằng ký ức tìm chậm, nên điều không được kể
-chưa chắc là không có, hãy gọi recall (`remember::HITS_SLOW_NOTE`, #11006).
+chưa chắc là không có, hãy gọi recall (`remember::HITS_SLOW_NOTE`, #11006);
+chỉ danh sách đã nhớ bị bỏ thì cũng báo như vậy. Hai lần chờ, tách riêng: các
+lần tìm của lượt giữ vòng tối đa 1,5 s trước khi hỏi mô hình; với câu trả lời
+mở đầu bằng một lời không biết về chính người đó, các lần tìm của lưới
+không-biết lại giữ câu đầu tối đa 1,5 s nữa, một hạn riêng (memory.md, "The
+deadline"). Tiếng đầu tiên của câu trả lời như vậy có thể vào khoảng 1,5 s +
+câu đầu của mô hình + 1,5 s. Các từ đầu của một cuộc chat chuẩn bị sẵn
+(`PAI_SECOND_PREPARED`, tắt trong unit sản phẩm) hỏi lại mỗi lần có từ đầu mới,
+mỗi lần một hạn riêng, nằm ngoài con số đó.
 Bench chi phí (`days::tests::correction_pull_cost`, bản debug, 5.000
 dòng) đo +66 ms p90 mỗi lần tìm, hơn cả giới hạn 60 ms khi đó; p90 trên đèn từ dòng
 nhật ký mới quyết định. Hôm nay chưa unit sản phẩm nào bật hai công tắc đó:
@@ -1650,7 +1658,7 @@ hỏi (không bao giờ với một câu được mang vào cuộc trò chuyện
 `PAI_CONVERSATION_CARRIES`, vì một vị khách ngoài khung hình trông cũng như
 vậy; một số cụm như «I can't tell you», «nothing about» chỉ tính khi có từ phù
 hợp theo sau), những điều đã giữ của người đó
-được tìm ngay (trong một hạn chung, tổng cộng `tools::ASK_DEADLINE`, #10529); có tìm thấy thì lời không biết không được nói và
+được tìm ngay (trong một hạn riêng, tổng cộng `tools::ASK_DEADLINE`, #10529: lần giữ thứ hai, tối đa 1,5 s, sau hạn 1,5 s của lượt; tiếng đầu tiên có thể vào khoảng 1,5 s + câu đầu + 1,5 s); có tìm thấy thì lời không biết không được nói và
 mô hình được hỏi lại một lần với chúng. Chỉ người của chính yêu cầu, không bao
 giờ của căn phòng hay của người khác. Chi tiết: [memory.md](../memory.md),
 "A don't-know recalls first".

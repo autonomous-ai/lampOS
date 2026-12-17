@@ -1186,12 +1186,13 @@ mod tests {
         }
     }
 
-    /// #10529: a turn's fused hits (`turn`) are ranked as they were with
-    /// their old meaning bound (`meaning_within`): fusion's order, never the
-    /// recall's interleave, so the lines only meaning found stay out of the
-    /// top ten, as `fused_interleave_puts_meaning_only_lines_in_the_top_five`
-    /// has them without the interleave; the same search as a recall
-    /// interleaves.
+    /// #10529: a turn's fused hits (`"turn":true` in the request, parsed
+    /// into `Wider::turn` by `days_protocol`) are ranked as they were with
+    /// their old meaning bound (`meaning_within_ms`): fusion's order, never
+    /// the recall's interleave, so the lines only meaning found stay out of
+    /// the top ten, as `fused_interleave_puts_meaning_only_lines_in_the_top_five`
+    /// has them without the interleave; the same request without `turn` (a
+    /// recall's) interleaves them.
     #[test]
     fn a_turns_hits_keep_their_order_with_the_interleave_on() {
         const SOAP: &str = "the dish soap is under the sink";
@@ -1202,41 +1203,25 @@ mod tests {
         store.enable_recall_fused();
         store.enable_rank_match_first();
         store.enable_fused_interleave();
-        store.remember(&olivia(), NOW, SOAP).unwrap();
+        let soap = store.remember(&olivia(), NOW, SOAP).unwrap();
         for n in 0..12 {
             let line = format!("dish rack number {n} by the window needs a screw");
             store.remember(&olivia(), NOW, &line).unwrap();
         }
-        store.remember(&olivia(), NOW, MEAL).unwrap();
-        store.remember(&olivia(), NOW, CLASS).unwrap();
+        let meal = store.remember(&olivia(), NOW, MEAL).unwrap();
+        let class = store.remember(&olivia(), NOW, CLASS).unwrap();
         ready(&mut store);
-        let ask = crate::store::Ask {
-            query: Some("dish soap"),
-            day: None,
-            limit: 10,
-            max_bytes: 2400,
+        let asked = |turn: &str| {
+            format!(
+                r#"{{"op":"search","person":"p-b2471d941bf88836","query":"dish soap","limit":10,"max_bytes":4096,"fused":true{turn}}}"#
+            )
         };
-        let found = |store: &mut Days, turn: bool| -> Vec<String> {
-            let wider = crate::days::Wider {
-                fused: true,
-                turn,
-                ..Default::default()
-            };
-            store
-                .search_wider(&olivia(), &ask, false, wider)
-                .unwrap()
-                .into_iter()
-                .map(|record| record.text)
-                .collect()
-        };
-        let turn = found(&mut store, true);
-        assert_eq!(turn[0], SOAP, "{turn:?}");
-        assert!(
-            !turn.iter().any(|text| text == MEAL || text == CLASS),
-            "{turn:?}"
-        );
-        let recall = found(&mut store, false);
-        assert_eq!([&recall[1], &recall[3]], [MEAL, CLASS], "{recall:?}");
+        let (turn, _) = answered(&mut store, &asked(r#","turn":true"#));
+        assert_eq!(turn.len(), 10, "{turn:?}");
+        assert_eq!(turn[0], soap, "{turn:?}");
+        assert!(!turn.contains(&meal) && !turn.contains(&class), "{turn:?}");
+        let (recall, _) = answered(&mut store, &asked(""));
+        assert_eq!([recall[1], recall[3]], [meal, class], "{recall:?}");
         drop(store);
         fs::remove_dir_all(dir).unwrap();
     }

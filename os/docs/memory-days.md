@@ -205,7 +205,15 @@ voice gives the turn's searches one deadline, `tools::ASK_DEADLINE` in all
 inside it. A search not answered by then is let go: the turn tells none of the person's lines,
 only the kept things, and the model is told memory was slow to search, so
 a thing not told is not known to be missing, and to call recall
-(`remember::HITS_SLOW_NOTE`, #11006). The cost
+(`remember::HITS_SLOW_NOTE`, #11006); the kept list let go alone says so
+too. Two waits, named apart: the turn's searches hold the round at most
+1.5 s before the model is asked; on a reply that opens with a don't-know
+about the person, the don't-know net's searches then hold its first
+sentence up to another 1.5 s, a deadline of its own (memory.md, "The
+deadline"). First audio on such a reply can be about 1.5 s + the model's
+first sentence + 1.5 s. A prepared chat's early words
+(`PAI_SECOND_PREPARED`, off in the product unit) ask again per new early
+words, each with its own deadline, outside that figure. The cost
 bench (`days::tests::correction_pull_cost`, debug build, 5,000 lines) gave
 +66 ms p90 per search, more than the 60 ms bound of then; the lamp p90 of the
 journal line decides. Neither switch is in a product unit today: a turn's
