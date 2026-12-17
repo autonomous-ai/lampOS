@@ -15,11 +15,13 @@ sign-up for outside developers yet (these tools cannot make one).
 
 **No app runs in the simulator.** `pai sim` runs programs (`import pai`), never apps, and `pai deploy` of an app's folder with no `main.py` is refused with that said. To try an app with no robot, use the `FakeLamp` file below; to run it, use a lamp.
 
-**Program or app?** A Python program uses `import pai`. Try [`pai deploy`](cli.md#deploy--put-a-program-on-the-lamp)
-on your robot or on `pai sim`. The full virtual lamp bundle runs Physical Skills but does
-not host deployed programs.
-A Store app runs in a separate environment. It uses [`lampos`](../../os/crates/tasks/script-helper/README.md#install) and needs the app socket.
-An app cannot import `pai` on the robot, even if `pai app check` passes.
+**Program or app? Two libraries, for now.** A **program** uses `physical-ai-sdk` (`import pai`, from PyPI).
+It runs from your computer against a real lamp, `pai sim` or the full virtual lamp, and
+[`pai deploy`](cli.md#deploy--put-a-program-on-the-lamp) puts it on a real lamp or `pai sim`
+(the full virtual lamp hosts no deployed programs). A program cannot go to the Store.
+A **Store app** uses [`lampos`](../../os/crates/tasks/script-helper/README.md#install), installed from GitHub, not PyPI (step 1 below).
+It runs on a real lamp and against `FakeLamp`, never on `pai sim` or the virtual lamp, and it cannot import `pai` on the robot,
+even if `pai app check` passes. To publish to the Store today, write an app with `lampos`.
 An app that uses the internet (a web API) asks for it with `"net": true` in its `app.json`.
 
 ## Run your app
