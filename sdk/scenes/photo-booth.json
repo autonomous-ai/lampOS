@@ -427,10 +427,11 @@
             "to": [
               "Mia",
               "mia"
-            ]
+            ],
+            "photo": "booth-0421.jpg"
           },
           "group": "Send it to Mia and Leo",
-          "hint": "Mia didn't get it: pai.publish(\"messages/send\", {\"to\": \"Mia\", \"photo\": ...})."
+          "hint": "Mia didn't get the photo: pai.publish(\"messages/send\", {\"to\": \"Mia\", \"photo\": \"booth-0421.jpg\"})."
         },
         {
           "say": "Send to Leo",
@@ -441,10 +442,11 @@
             "to": [
               "Leo",
               "leo"
-            ]
+            ],
+            "photo": "booth-0421.jpg"
           },
           "group": "Send it to Mia and Leo",
-          "hint": "Leo didn't get it: send one message to each name asked for."
+          "hint": "Leo didn't get the photo: pai.publish(\"messages/send\", {\"to\": \"Leo\", \"photo\": \"booth-0421.jpg\"})."
         },
         {
           "say": "Only those two",
@@ -635,6 +637,8 @@
           "topic": "voice/said",
           "words": [
             "smile",
+            "smiles",
+            "smiling",
             "cheese"
           ],
           "group": "Ask for a smile",

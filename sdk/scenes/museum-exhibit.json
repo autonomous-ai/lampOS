@@ -252,8 +252,7 @@
           "to": 27,
           "topic": "voice/said",
           "words": [
-            "red sail",
-            "sail"
+            "red sail"
           ],
           "group": "Point out the red sail",
           "hint": "Give her something to look for: the one red sail."
@@ -511,9 +510,9 @@
           "topic": "voice/said",
           "words": [
             "close",
+            "closes",
             "closing",
-            "six",
-            "18"
+            "closed"
           ],
           "group": "Tell them it's closing",
           "hint": "It didn't tell them: when museum/closing arrives, say we close in five minutes."

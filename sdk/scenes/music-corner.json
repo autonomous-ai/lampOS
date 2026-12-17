@@ -266,7 +266,26 @@
             99
           ],
           "group": "Nod on every bar",
-          "hint": "It didn't keep the beat: after music/playing says started, call pai.gesture(\"nod\") every 2.7 s (one bar at 90)."
+          "hint": "It didn't keep the beat: nod once on each bar, every 2.7 s at 90 (pai.sleep(4 * 60 / 90)).",
+          "windows": [
+            [
+              6.0,
+              8.67
+            ],
+            [
+              8.67,
+              11.33
+            ],
+            [
+              11.33,
+              14.0
+            ],
+            [
+              14.0,
+              16.67
+            ]
+          ],
+          "minimum": 3
         },
         {
           "say": "Quiet while steady",
@@ -286,8 +305,9 @@
           "topic": "voice/said",
           "words": [
             "rush",
-            "slow",
-            "fast",
+            "rushing",
+            "slow down",
+            "too fast",
             "ahead",
             "tempo",
             "ninety",
@@ -476,12 +496,10 @@
           "topic": "voice/said",
           "words": [
             "C major",
-            "bar 3",
-            "bar three",
-            "third bar"
+            "C chord"
           ],
           "group": "Name the wrong chord",
-          "hint": "It didn't name it: say which bar was wrong and the chord it should be (bar 3, C major)."
+          "hint": "It didn't correct the chord: bar 3 should be C major, so say C major."
         },
         {
           "say": "Play the bar",
@@ -489,10 +507,11 @@
           "to": 24,
           "topic": "music/play",
           "is": {
-            "bar": 3
+            "bar": 3,
+            "chord": "C"
           },
           "group": "Play that bar back",
-          "hint": "It didn't play the bar: pai.publish(\"music/play\", {\"bar\": 3, \"chord\": \"C\"})."
+          "hint": "It didn't play the right chord: pai.publish(\"music/play\", {\"bar\": 3, \"chord\": \"C\"})."
         }
       ],
       "starter_js": [
@@ -644,8 +663,8 @@
           "words": [
             "tighten",
             "flat",
-            "up",
-            "higher"
+            "higher",
+            "tune it up"
           ],
           "group": "Say which way to turn",
           "hint": "It didn't say: negative cents is flat, so tell them to tighten the string."

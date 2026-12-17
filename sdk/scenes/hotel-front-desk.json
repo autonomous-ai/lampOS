@@ -474,7 +474,9 @@
             "right",
             "straight",
             "minute",
-            "block"
+            "minutes",
+            "block",
+            "blocks"
           ],
           "group": "Tell her the way",
           "hint": "It gave no directions: say which way to turn and how far, from the RAMEN list."

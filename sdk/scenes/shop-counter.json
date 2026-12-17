@@ -540,12 +540,11 @@
           "topic": "voice/said",
           "words": [
             "hour",
-            "minutes",
-            "today",
-            "tomorrow"
+            "an hour",
+            "60 minutes"
           ],
           "group": "Say how long it takes",
-          "hint": "He asked how long: say about an hour (REPAIRS in the starter)."
+          "hint": "Say the screen is ready in about an hour (REPAIRS in the starter)."
         },
         {
           "say": "Open a ticket",
@@ -553,10 +552,12 @@
           "to": 20,
           "topic": "shop/ticket",
           "is": {
-            "repair": "screen"
+            "item": "phone",
+            "repair": "screen",
+            "price": 79
           },
           "group": "Open a repair ticket",
-          "hint": "No ticket: pai.publish(\"shop/ticket\", {\"item\": \"phone\", \"repair\": \"screen\", \"price\": 79})."
+          "hint": "No right ticket: pai.publish(\"shop/ticket\", {\"item\": \"phone\", \"repair\": \"screen\", \"price\": 79})."
         }
       ],
       "starter_js": [
