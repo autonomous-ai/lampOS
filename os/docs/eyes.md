@@ -3313,11 +3313,21 @@ same hand's points from look to look, with no model of its own.
   2.5 s (`WAVE_WITHIN_US`), the hand open on three quarters of its looks
   since the swing began (`WAVE_OPEN_SHARE`) and up by the face on all of
   them: its centre less than 0.75 face widths below the face's middle,
-  about the chin or higher (`WAVE_DOWN`). Hands talking at the chest, a
-  swipe one way, a fist or a hand turning a cup are not one. Said once,
-  again only after the hand has not turned for 1.5 s (`WAVE_REST_US`) or is
-  gone; a wave said counts as the hand's raised hand, so a waving palm
-  beside the head is not said as raised too. At four looks a second it is
+  about the chin or higher (`WAVE_DOWN`), and less than 1.5 above it
+  (`WAVE_UP`; Jester's waves reached 1.28). It is beside the face or the
+  head, not over it, on more than half of them: a look whose hand is under
+  0.3 face widths across from the face's middle is over the eyes, the mouth
+  or the hair (`WAVE_OVER_FACE`, `WAVE_OVER_SHARE`). Hands talking at the
+  chest, a swipe one way, a fist or a hand turning a cup, a hand in the
+  hair or at the mouth are not one. Said once, again only after the hand
+  has not turned for 1.5 s (`WAVE_REST_US`) or is gone, and never within
+  2.2 s of the last turn of a hand whose wave was said (`WAVE_COOL_US`, the
+  rest and the 0.7 s a hand takes to be lost): the same waving, its hand
+  lost and found again, is one wave. A wave said counts as the hand's
+  raised hand, and a raised hand waits while its hand's lean swung within
+  the last second (began a way or turned): a waving palm beside the head is
+  not said as raised too, even a slow wave's whose second turn comes after
+  the raised hand's 1 s hold. At four looks a second it is
   said 0.75 s after the swing's first look at the soonest; no model and no
   ask of its own, only the points the look already has (a few comparisons
   a hand). Only the lean is read, not the hand's place: a swing of the
@@ -3371,22 +3381,29 @@ same hand's points from look to look, with no model of its own.
   few hours bound little: with none seen, the true rate is under 1.3 an hour
   (95%); the lamp's own runs and longer desk recordings are the real check.
   The wave (`lamp-vision-evals/tools/wave`: `wave_rule.py` takes the same
-  steps, and said the same waves at the same looks as this code on 1,705
-  clips): on the 20BN Jester set's held-out "Shaking Hand" clips (people at
-  a webcam, 12 frames a second, 176 by 100), 528 clips each looked at four
-  times a second from three phases, it was said on 326 of 1,584 (20.6%;
-  22.2% of those with a near face), p50 1.75 s after the clip began; on
-  11,190 of Jester's other 26 gestures (swipes, a hand turned or rolled,
-  drumming fingers, other things), 75 (0.7%); on HMDB51's 104 wave clips
-  (the gestures kit's), 14 of 312 (4.5%); on the 5.3 hours of the desk
-  video, 3 (0.56 an hour). On 17 people waving "hi" and "bye" at a 640 by
-  480 webcam, seated (arXiv 2408.08035's continuous videos, its labelled
+  steps, and said the same 132 waves at the same looks as this code on
+  4,258 clips): on the 20BN Jester set's held-out "Shaking Hand" clips
+  (people at a webcam, 12 frames a second, 176 by 100), 528 clips each
+  looked at four times a second from three phases, it was said on 317 of
+  1,584 (20.0%; 21.6% of those with a near face), p50 1.75 s after the clip
+  began; on 11,190 of Jester's other 26 gestures (swipes, a hand turned or
+  rolled, drumming fingers, other things), 63 (0.6%); on HMDB51's 104 wave
+  clips (the gestures kit's), 14 of 312 (4.5%); on HMDB51's 103 clips of
+  people brushing their hair and 162 of hands reached out to shake (24
+  minutes), none. On 17 people waving "hi" and "bye" at a 640 by 480
+  webcam, seated (arXiv 2408.08035's continuous videos, its labelled
   segments placed in them by numbers; a hand found in 92% of the waving
-  frames), 132 of 585 (22.6%), and 2 of 2,235 of its other gestures (swipes,
+  frames), 127 of 585 (21.7%), and 2 of 2,235 of its other gestures (swipes,
   an open or closed hand, thumbs) said as a wave: a rule over the lean
   catches about a quarter of real waves, and loosened it says far more where
-  nobody waves (`tools/wave`, `hibye/diag.txt`). Its numbers were set on Jester's dev clips (from
-  Jester's train list) and the desk video. These clips are small and short,
+  nobody waves (`tools/wave`, `hibye/diag.txt`). Its numbers were set on
+  Jester's dev clips (from Jester's train list; Jester's licence allows
+  research use only, and only these few constants come from it, no weights)
+  and the desk video. So the desk video is its tuning set, not held out: on
+  its 5.3 hours no wave is said (3 before the limit over the face, 0.56 an
+  hour), which bounds little (with none seen, under 0.56 an hour at 95% on
+  those same hours); the held-out desk rate is the lamp's own runs' false
+  waves an hour at its desk. These clips are small and short,
   and a hand is found in under half of a waving hand's frames: the look rate
   matters (Jester's waves at two and three looks a second: 3.0%, 14.6%;
   looks up to 80 ms late at four: 17.6%), and the lamp check says what a
