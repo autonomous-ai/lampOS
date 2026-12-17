@@ -88,11 +88,11 @@ pub type MeshAsk = Box<dyn FnMut(&[u8], Duration) -> Result<MeshAnswer, Failure>
 /// given.
 pub type ModelAsk = Box<dyn FnMut(&[u8], Duration) -> Result<GazeAnswer, Failure> + Send>;
 
-/// How long an ask of `offer` may wait: the time left before its
+/// How long an ask of `offer` may wait, `now`: the time left before its
 /// [`DEADLINE`], at most [`npu::WAIT`]; none under [`LEAST_ASK`].
-fn left(offer: &Offer) -> Option<Duration> {
+fn left(offer: &Offer, now: Instant) -> Option<Duration> {
     DEADLINE
-        .checked_sub(offer.given.elapsed())
+        .checked_sub(now.saturating_duration_since(offer.given))
         .filter(|left| *left >= LEAST_ASK)
         .map(|left| left.min(npu::WAIT))
 }
@@ -188,6 +188,10 @@ pub struct Gazer {
     next_patch: Option<Instant>,
     /// [`PROBE_EVERY`]; the tests' shorter.
     pub probe_every: Duration,
+    /// The clock an offer's time is read by, against [`LATE`] and
+    /// [`DEADLINE`]: `Instant::now`, or a test's own, so a deadline is
+    /// checked in time the test sets, whatever the machine's load.
+    now: fn() -> Instant,
 }
 
 impl Gazer {
@@ -202,6 +206,7 @@ impl Gazer {
             model_answers: false,
             next_patch: None,
             probe_every: PROBE_EVERY,
+            now: Instant::now,
         }
     }
 
@@ -222,7 +227,7 @@ impl Gazer {
     }
 
     fn read_counted(&mut self, offer: &Offer, counts: &mut Counts) -> Option<gaze::Read> {
-        if offer.given.elapsed() > LATE {
+        if (self.now)().saturating_duration_since(offer.given) > LATE {
             counts.late += 1;
             return None;
         }
@@ -231,7 +236,7 @@ impl Gazer {
             return None;
         }
         let crop = npu::crop_bytes(&mesh::crop_full(&offer.frame, &offer.face)?);
-        let Some(wait) = left(offer) else {
+        let Some(wait) = left(offer, (self.now)()) else {
             counts.late += 1;
             return None;
         };
@@ -254,7 +259,7 @@ impl Gazer {
         let features = gaze::features(&landmarks)?;
         let angles = match self.model.as_mut() {
             None => None,
-            Some(model) => match left(offer) {
+            Some(model) => match left(offer, (self.now)()) {
                 // Too little time left before the next look: the mesh alone.
                 None => {
                     counts.patches_late += 1;
@@ -277,7 +282,7 @@ impl Gazer {
                             None => None,
                             // The time left taken again once the patch is cut,
                             // so the ask still ends by the DEADLINE.
-                            Some(patch) => match left(offer) {
+                            Some(patch) => match left(offer, (self.now)()) {
                                 None => {
                                     counts.patches_late += 1;
                                     None
@@ -733,53 +738,95 @@ mod tests {
         );
     }
 
+    thread_local! {
+        /// The tests' clock ([`Gazer::now`]), on the thread that reads it.
+        static NOW: std::cell::Cell<Option<Instant>> = const { std::cell::Cell::new(None) };
+    }
+
+    /// The tests' clock: still but for a millisecond each time the gazer
+    /// reads it, and what a test's ask moves it, so a deadline is checked
+    /// in that time alone, never the machine's (the crop's and the patch's
+    /// cut take none of it however loaded the machine is). Its last read is
+    /// [`clock_now`]: an ask's wait taken at the gazer's last read before it
+    /// ends by the deadline exactly.
+    fn test_clock() -> Instant {
+        NOW.with(|now| {
+            let at = now.get().expect("the test's clock is set") + Duration::from_millis(1);
+            now.set(Some(at));
+            at
+        })
+    }
+
+    fn clock_now() -> Instant {
+        NOW.with(|now| now.get().expect("the test's clock is set"))
+    }
+
+    fn clock_set(at: Instant) {
+        NOW.with(|now| now.set(Some(at)));
+    }
+
+    fn clock_moves(by: Duration) {
+        clock_set(clock_now() + by);
+    }
+
     /// Every ask ends by the deadline after its look: each waits at most
-    /// the time left, and the model is not asked with too little left (the
-    /// mesh's gaze then); pai-npu's `rate` on the mesh is counted.
+    /// the time left when it is asked (the model's taken again once its
+    /// patch is cut), and the model is not asked with too little left (the
+    /// mesh's gaze then); pai-npu's `rate` on the mesh is counted. Timed by
+    /// the tests' clock, so it holds on a loaded machine (#10797's follow-up:
+    /// by the wall clock the patch's cut on a busy box left the model no time).
     #[test]
     fn each_ask_waits_only_the_time_left_before_the_next_look() {
+        let given = Instant::now();
         let waits = Arc::new(Mutex::new(Vec::new()));
-        let (kept, mesh_points) = (waits.clone(), points());
-        let slow = Duration::from_millis(60);
-        let model_asked = Arc::new(AtomicUsize::new(0));
-        let asked = model_asked.clone();
-        let given = Instant::now() - Duration::from_millis(50);
+        let (mesh_waits, model_waits, mesh_points) = (waits.clone(), waits.clone(), points());
         let mut gazer = Gazer::new(
             Box::new(move |_, wait| {
-                kept.lock().unwrap().push(wait);
-                std::thread::sleep(slow);
+                // Its wait ends at the deadline exactly, and the ask takes 60 ms.
+                assert_eq!(clock_now() + wait, given + DEADLINE);
+                mesh_waits.lock().unwrap().push(wait);
+                clock_moves(Duration::from_millis(60));
                 Ok(MeshAnswer {
                     landmarks: mesh_points.clone(),
-                    took: slow,
+                    took: Duration::from_millis(60),
                 })
             }),
             Some(Box::new(move |_: &[u8], wait| {
-                asked.fetch_add(1, Ordering::SeqCst);
-                // Its wait is the time left after the patch was cut, so the
-                // ask still ends by the DEADLINE.
-                let ends = given.elapsed() + wait;
-                assert!(ends <= DEADLINE + Duration::from_millis(5), "{ends:?}");
+                // Taken once the patch was cut, the gazer's last read before
+                // this ask: it ends at the deadline exactly. One taken before
+                // the cut would end a read later than the deadline.
+                assert_eq!(clock_now() + wait, given + DEADLINE);
+                model_waits.lock().unwrap().push(wait);
                 Ok(GazeAnswer {
                     angles: [0.0, 0.0],
                     took: Duration::ZERO,
                 })
             })),
         );
-        // Offered 50 ms ago: the mesh may wait the 150 ms left; 60 ms on,
-        // about 90 left, the model is asked.
-        let read = gazer.read(&offer(given));
-        assert!(read.is_some());
-        let first = waits.lock().unwrap()[0];
-        assert!(first <= DEADLINE - Duration::from_millis(50), "{first:?}");
-        assert!(first > Duration::from_millis(100), "{first:?}");
-        assert_eq!(model_asked.load(Ordering::SeqCst), 1);
-        // Offered 100 ms ago, with a 95-ms mesh: 5 ms or less left, the
+        gazer.now = test_clock;
+        // Offered 50 ms ago: the mesh may wait the 150 ms left, less the
+        // reads; 60 ms on, about 90 left, the model is asked.
+        clock_set(given + Duration::from_millis(50));
+        assert!(gazer.read(&offer(given)).is_some());
+        let waits = waits.lock().unwrap().clone();
+        assert_eq!(waits.len(), 2, "the mesh and the model each asked once");
+        assert!(
+            waits[0] <= DEADLINE - Duration::from_millis(50),
+            "{waits:?}"
+        );
+        assert!(waits[0] > Duration::from_millis(140), "{waits:?}");
+        assert!(
+            waits[1] <= waits[0] - Duration::from_millis(60),
+            "{waits:?}"
+        );
+        assert!(waits[1] > Duration::from_millis(80), "{waits:?}");
+        // Offered 100 ms ago, with a 95-ms mesh: under 10 ms left, the
         // model not asked, the mesh's gaze alone, counted.
         let mut slower = Gazer::new(
             Box::new({
                 let points = points();
                 move |_, _| {
-                    std::thread::sleep(Duration::from_millis(95));
+                    clock_moves(Duration::from_millis(95));
                     Ok(MeshAnswer {
                         landmarks: points.clone(),
                         took: Duration::ZERO,
@@ -790,15 +837,17 @@ mod tests {
                 panic!("asked with too little time left")
             })),
         );
-        assert!(
-            slower
-                .read(&offer(Instant::now() - Duration::from_millis(100)))
-                .is_some()
-        );
+        slower.now = test_clock;
+        let given = Instant::now();
+        clock_set(given + Duration::from_millis(100));
+        assert!(slower.read(&offer(given)).is_some());
         assert_eq!(slower.counts.lock().unwrap().patches_late, 1);
         // pai-npu's `rate` on the gaze's mesh, counted as such.
         let mut rated = Gazer::new(Box::new(|_, _| Err(Failure::Refused("rate".into()))), None);
-        assert_eq!(rated.read(&offer(Instant::now())), None);
+        rated.now = test_clock;
+        let given = Instant::now();
+        clock_set(given);
+        assert_eq!(rated.read(&offer(given)), None);
         let counts = rated.counts.lock().unwrap();
         assert_eq!((counts.crops_unanswered, counts.crops_rate), (1, 1));
         assert!(counts.line().contains("1 not answered (1 over its budget)"));
