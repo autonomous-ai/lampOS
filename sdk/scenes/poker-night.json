@@ -4,6 +4,7 @@
  "title": "Poker night",
  "place": {
   "desk": "table",
+  "time": "21:40",
   "room": {
    "size": [
     5,

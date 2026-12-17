@@ -4,6 +4,7 @@
  "title": "House party",
  "place": {
   "desk": "sideboard",
+  "time": "23:59",
   "room": {
    "size": [
     5.5,
