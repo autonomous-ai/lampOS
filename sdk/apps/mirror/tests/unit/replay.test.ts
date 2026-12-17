@@ -77,9 +77,47 @@ test('pace backs off before compositing, recovers and never catches up in bursts
   const pace = new ReplayClock();
   pace.next(0,0);
   for (let i=1;i<=3;i++) assert.equal(pace.next(i*34000,2),undefined);
-  assert.equal(pace.interval,50000);
+  assert.equal(pace.interval,1e6/24);
   for (let i=7;i<300;i++) pace.next(i*1e6/60,0);
   assert.equal(pace.interval,1e6/30);
   assert.equal(pace.next(8e6,0)?.timestamp,8e6);
   assert.equal(pace.next(8e6+1000,0),undefined);
+});
+
+test('pending AAC survives delayed video, trims to the first keyframe and clears on mute', () => {
+  const ring = new ReplayBuffer<Frame,Frame>();
+  for (let i=0;i<200;i++) ring.pushAudio(sample(i*20000));
+  ring.pushVideo(sample(100000,'delta'));
+  ring.pushVideo(sample(305000));
+  assert.equal(ring.audio[0].timestamp,320000);
+  assert.equal(ring.audio.at(-1)!.timestamp,3980000);
+  assert.equal(ring.bytes,185000);
+  ring.clear();
+  ring.pushAudio(sample(0));
+  assert.equal(ring.bytes,1000);
+});
+
+test('pending audio respects both caps and old video cannot rewind them', () => {
+  const ring = new ReplayBuffer<Frame,Frame>();
+  ring.pushAudio(sample(0,'key',9000000));
+  ring.pushAudio(sample(1,'key',9000000));
+  assert.equal(ring.bytes,9000000);
+  ring.pushAudio(sample(WINDOW_US+2));
+  ring.pushVideo(sample(1));
+  assert.equal(ring.bytes,1000);
+  assert.equal(ring.video.length,0);
+  assert.equal(ring.audio[0].timestamp,WINDOW_US+2);
+});
+
+test('slower room draws keep a steady cadence instead of skipping every other picture', () => {
+  for (const [drawHz,fps] of [[12,10],[18,15],[24,24],[25,24],[30,30]]) {
+    const pace = new ReplayClock();
+    const stamps: number[] = [];
+    for (let i=0;i<drawHz*12;i++) {
+      const frame = pace.next(i*1e6/drawHz,0);
+      if (frame && i>=drawHz*2) stamps.push(frame.timestamp);
+    }
+    assert.equal(stamps.length,fps*10);
+    for (let i=1;i<stamps.length;i++) assert.ok(Math.abs(stamps[i]-stamps[i-1]-1e6/fps)<1);
+  }
 });

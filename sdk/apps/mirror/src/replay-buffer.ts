@@ -6,17 +6,22 @@ export class ReplayBuffer<V extends Sample, A extends Sample> {
   video: V[] = [];
   audio: A[] = [];
   bytes = 0;
+  private latest = 0;
 
   expire(now: number) {
-    const cutoff = now - WINDOW_US;
+    // Audio and video callbacks can arrive seconds apart. A late callback
+    // must never move the retention window backwards.
+    this.latest = Math.max(this.latest,now);
+    const cutoff = this.latest - WINDOW_US;
     // Remove matching audio before checking the budget again. Otherwise
     // one oversized audio packet can evict all the newer video groups.
     while (true) {
       while (this.video.length && (this.video[0].timestamp < cutoff || this.video[0].type !== 'key')) {
         this.bytes -= this.video.shift()!.byteLength;
       }
-      const start = this.video[0]?.timestamp ?? Infinity;
-      while (this.audio.length && this.audio[0].timestamp < start) {
+      // Keep pending AAC until we know which keyframe will open the movie.
+      const start = this.video[0]?.timestamp ?? cutoff;
+      while (this.audio.length && (this.audio[0].timestamp < start || (!this.video.length && this.bytes > 16_000_000))) {
         this.bytes -= this.audio.shift()!.byteLength;
       }
       if (this.bytes <= 16_000_000 || !this.video.length) break;
@@ -31,14 +36,13 @@ export class ReplayBuffer<V extends Sample, A extends Sample> {
   }
 
   pushAudio(block: A) {
-    if (!this.video.length || block.timestamp < this.video[0].timestamp) return;
     this.audio.push(block);
     this.bytes += block.byteLength;
     this.expire(block.timestamp + (block.duration ?? 0));
   }
 
   clear() {
-    this.video.length = this.audio.length = this.bytes = 0;
+    this.video.length = this.audio.length = this.bytes = this.latest = 0;
   }
 }
 

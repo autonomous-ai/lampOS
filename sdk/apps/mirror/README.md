@@ -39,19 +39,16 @@ that the bridge embeds. The 3D scene shares code with [Lamp School](../lamp-scho
 Use localhost or HTTPS in a browser that supports WebCodecs H.264. Mirror
 keeps up to 30 seconds of the current room in memory, starting on a keyframe.
 Video targets 720p at 30 fps. When drawing or encoding falls behind, Mirror
-steps down to 20, 15 or 10 fps and recovers when the room runs smoothly.
+steps down to 24, 20, 15 or 10 fps and recovers when the room runs smoothly.
 The previous picture stays on screen during a stall so time stays in sync
 with the audio. At 16 MB of encoded data, older keyframe groups expire early.
 Download makes a 16:9 MP4 on this computer. Share downloads the same file
 and opens an X draft. Attach the file yourself. Mirror never uploads it.
-The menu shows how many seconds are available or why replay is unavailable.
+Download shows how many seconds are ready. The menu explains when replay is unavailable.
 
-The camera, microphone and speaker buttons in the header and panes share
-this browser's settings. All start on. They remain accessible when T hides
-the panels. Turning any input off clears the current buffer. Changing tabs,
-leaving the page or losing the robot connection also clears it. The robot's
-physical privacy settings still apply. The simulator relay manages device permissions. With replay active, hiding a pane
-does not switch off a device. Use its button to stop including it.
+Changing a device setting clears the current replay. Changing tabs, leaving
+the page or losing the robot connection also clears it. Hiding a pane keeps
+replay running. Use the top-right icons to exclude a device from your clip.
 
 The picture comes from camera/jpeg. Mirror mixes the first declared microphone and speaker
 playback streams (for example, mic1/audio and speaker1/play). On a simulator, the browser relay supplies the local
