@@ -258,3 +258,48 @@ def test_manual_events_do_not_replay_to_late_listeners(change_people):
                     with late.listen(topic, seconds=0.25) as events:
                         assert list(events) == [], topic
                     assert topic not in bridge.kept
+
+
+def test_custom_extension_hides_examples_until_bundled_room_reselected(room):
+    bridge, _ = room
+    visit = {"name": "visit", "title": "Visit", "lasts": 2, "steps": [], "example": "desk-greeter"}
+    with pai.connect(f"127.0.0.1:{bridge.port}") as lamp:
+        lamp.call("sim/scene", {"scene": 1, "in": "open-office", "moments": [visit]})
+        for listing in (lamp.latest("sim/scene"), lamp.call("sim/play", {})):
+            assert {m["name"] for m in listing["moments"]} == {"visit", "desk-greeter", "do-not-disturb"}
+            assert all("example" not in m for m in listing["moments"])
+        with pytest.raises(pai.ServiceError, match="Only bundled"):
+            lamp.call("sim/play", {"moment": "desk-greeter", "example": True})
+        assert lamp.call("sim/play", {"moment": "visit"})["playing"]
+        lamp.call("sim/scene", {"scene": "open-office"})
+        for listing in (lamp.latest("sim/scene"), lamp.call("sim/play", {})):
+            assert {m["example"] for m in listing["moments"]} == {"desk-greeter", "do-not-disturb"}
+        assert lamp.call("sim/play", {"moment": "desk-greeter", "example": True})["playing"]
+
+
+def test_late_rubber_duck_laugh_does_not_disturb_next_moment(room, monkeypatch):
+    bridge, player = room
+    # Body completions run on wall time. Deliver the last one inside the next moment's quiet window.
+    pending = threading.Event()
+    finish = bridge.body._finish
+
+    def defer_laugh(name, duration):
+        if name == "laugh":
+            pending.set()
+        else:
+            finish(name, duration)
+
+    monkeypatch.setattr(bridge.body, "_finish", defer_laugh)
+    player.scene({"scene": "home-office-night"})
+    player.play({"moment": "rubber-duck", "speed": 4, "example": True})
+    assert not player.advance(10.5)["playing"]
+    assert pending.wait(2)
+    player.scene({"scene": "open-office"})
+    player.play({"moment": "do-not-disturb", "speed": 4, "example": True})
+    player.advance(1)
+    finish("laugh", 0)
+    assert all(g["status"] == "met" for g in player.advance(7.5)["goals"])
+
+    player.play({"moment": "do-not-disturb", "speed": 4})
+    bridge.emit("body/gesture", {"name": "nod", "state": "began"})
+    assert player.advance(3)["goals"][0]["status"] == "missed"

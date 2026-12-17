@@ -90,6 +90,9 @@ class Player:
                 file = self.places[name]
             elif name == 1:
                 file = sim_files.load(req, self.places)
+                # A custom room cannot run examples, including ones inherited through "in".
+                for moment in file["moments"]:
+                    moment.pop("example", None)
             else:
                 raise ValueError("Unknown scene. Choose from pai sim scene.")
             self.file = file

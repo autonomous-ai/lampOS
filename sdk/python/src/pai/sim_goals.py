@@ -21,14 +21,15 @@ class Goal:
         g = self.spec
         if self.status != "pending" or t < self.start or "same" in g:
             return
+        # A gesture finishing on the body clock may belong to an earlier moment.
+        if topic == "body/gesture" and (not matches(data, {"state": "began"}) or data.get("name") == "idle"):
+            return
         if "never" in g:
             if t < self.end and topic in g["never"]:
                 self.broken = True
             return
         topics = g["topic"]
         if topic not in (topics if isinstance(topics, list) else [topics]):
-            return
-        if topic == "body/gesture" and (not matches(data, {"state": "began"}) or data.get("name") == "idle"):
             return
         good = matches(data, g.get("is", {}))
         if g.get("question") and not str(data.get("text", "")).endswith("?"):
