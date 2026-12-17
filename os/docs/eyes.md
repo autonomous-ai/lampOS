@@ -1238,20 +1238,27 @@ second row and column. In office light the camera holds it near 120.
 
     The seconds seen were the same for each. Without the plain try, the
     name lapsed for 152 to 272 s.
-- **What the dark detector adds** (the same evals, the lifted look's faces
-  YuNet's and the dark detector's from 0.8):
+- **What the dark detector adds** (lamp-vision-evals
+  `data/dim-detector-20261216`: a Python copy of this path, the look decoded
+  as `look_decode` decodes it, the looks in order with the print tries; the
+  lifted look's faces YuNet's and the dark detector's from 0.8):
   - DARK FACE's 990 held-out night photos framed as at the desk: 659 found
     with YuNet's lift, 706 with both. Over all 4,000 (3,010 of them from
-    photos it was trained on): 2,644 and 2,794.
-  - The desk recordings: as with the area means alone, at every light and
-    noise above.
+    photos it was trained on): 2,644 and 2,794. The crops are the picture's
+    size, so the decode leaves them as they are.
+  - The desk recordings, darkened to a mean luma of 25, 15, 10 and 6,
+    seconds seen of 150: in the camera's own noise as measured, 150, 149,
+    149 and 147 with or without it; with 3.5 times that noise added
+    independently to each pixel, 150, 147, 145 and 113 with YuNet's lift,
+    150, 148, 146 and 127 with both.
   - Pictures with nobody (462 COCO, darkened and lifted): a face in 4,
     against 2 with YuNet's lift.
-  - The empty stretches (1,617 looks, 16 minutes, darkened to each light):
-    the same as with YuNet's lift but for 1 look at luma 6. At 0.7 it was
-    21 looks there, all at one spot of one room, with 788 of DARK FACE's
-    990; hence 0.8.
-  - MPIIFaceGaze: all 3,651, no false face.
+  - The empty stretches (1,617 looks, 16 minutes, darkened to each light in
+    each noise): the same looks with a face as with YuNet's lift, at every
+    light. From 0.75 it was 2 looks at luma 6, from 0.7 20, all at one spot
+    of one room, with 757 and 788 of DARK FACE's 990; hence 0.8.
+  - MPIIFaceGaze (measured before the look's decode changed): all 3,651, no
+    false face.
 
 ## Required face setup trial (#8971)
 

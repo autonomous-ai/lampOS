@@ -394,9 +394,10 @@ pub const DARK_RAN: &str = "dark";
 /// on 462 darkened and lifted pictures with nobody in them (COCO), YuNet's
 /// lift finds a face in 2, the dark detector at 0.6 in 8 and at 0.8 in 2.
 /// In three empty stretches of desk recordings (1,617 looks) darkened to a
-/// mean luma of 6, a lifted look with it beside YuNet finds a face in 21
-/// looks at 0.7, 9 at 0.75 and 1 at 0.8, all at one spot of one room;
-/// YuNet's lift in none (lamp-vision-evals `data/dim-detector-20261216`).
+/// mean luma of 6, each look decoded as `look_decode` decodes it, a lifted
+/// look with it beside YuNet finds a face in 20 looks at 0.7, 2 at 0.75 and
+/// none at 0.8, all at one spot of one room; YuNet's lift in none
+/// (lamp-vision-evals `data/dim-detector-20261216`).
 pub const DARK_LEAST_SCORE: f32 = 0.8;
 
 /// The `faces` ask's field saying when the eyes' next look is due, in ms
