@@ -9,6 +9,17 @@ Kênh phát hành đã ký vẫn là `lamp-voice`. Trình cập nhật giữ tê
 `/etc/lampOS/update/key.pub` và `/usr/local/lib/lampos/lamp-update-back`.
 Không tự đổi tên thư mục cha. Trình cập nhật cần dữ liệu gốc để khôi phục.
 
+Khi có `pai.target`, trình cập nhật đọc trực tiếp `pai-voice.service`,
+`PAI_ONBOARDING` và `PAI_ONBOARDING_FILE`. Đường dẫn mặc định là
+`/var/lib/pai/voice/onboarding/progress.json`. Trước khi chuyển, trình cập
+nhật đọc `lamp-voice.service`, `LAMP_ONBOARDING` và `LAMP_ONBOARDING_FILE`,
+mặc định ở `/var/lib/lampOS/voice/onboarding/progress.json`. Chỉ đọc tiến độ
+của phiên bản đang cài. Khi đã thiết lập xong và bật hướng dẫn, nếu chưa có
+tệp tiến độ thì hoãn cài tác nhân nhưng vẫn cho phép lần cập nhật đầu còn
+chờ. Khi đã ghi ít nhất một bước, ngoại lệ này hết hiệu lực. Nếu hướng dẫn
+chưa xong, trình cập nhật tạm dừng trước khi tải hoặc khi chờ yên lặng,
+tối đa tám lượt. Khi hoàn tất hướng dẫn, có thể lên lịch cài tác nhân lại.
+
 Khi cài mới, địa chỉ phát hành thuộc `autonomous-ai/lampOS` hoặc
 `autonomous-ai/physical-ai` đều dùng cùng bản sao trên `cdn.autonomous.ai`.
 Tên thẻ và tệp phải hợp lệ. Đèn thử `/lampos/models/<tag>/<file>` trước,

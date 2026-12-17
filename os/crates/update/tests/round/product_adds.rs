@@ -1272,3 +1272,10 @@ fn developer_kit_recovery_failing_round_after_round_never_strands_eyes_tasks_or_
         assert_ne!(lamp.systemd.units["pai-control.service"].pid, control);
     }
 }
+
+/// A changed signed product, for exercising the walk checks around the fetch.
+pub(super) fn walk_candidate() -> Lamp {
+    let mut lamp = product_lamp();
+    publish_with_eyes(&mut lamp, manifest::ADDS_UPDATER, "eyes 2", "mood 1");
+    lamp
+}
