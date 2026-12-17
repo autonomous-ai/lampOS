@@ -62,8 +62,11 @@ impl RoomPresence {
     /// `someone_now`'s window: a face or voice within this long is someone
     /// at the lamp now. Past it, nobody is seen now, though `someone` may
     /// still hold: on the lamp's desk sessions a seated person's face was
-    /// missing for longer than this in 1 of 3,526 seconds, and someone who
-    /// left read nobody about 17 s sooner than by `someone`.
+    /// missing for longer than this in 1 of the 3,526 seconds someone was
+    /// there, and at each of the 6 times someone left it read nobody 15 s
+    /// sooner than `someone` did (#10725's pre-release asset
+    /// `lampos-rows-10725`: `offline/presence-baseline.txt`, "face sure 0.70
+    /// or 0.10 tall, 5 s"; `offline/presence-sources.txt`, part A).
     pub const NOW_WITHIN_S: u32 = 5;
 
     /// The newest replaces the one before, once a second, each good for

@@ -5,7 +5,8 @@
 //! only. A face counts only when the detector is sure of it or it is near
 //! ([`face_counts`]): a far face it is unsure of is most often no face at
 //! all (the empty desk's six evenings, 5 Dec: 23 faces with nobody there,
-//! each read as someone for 20 s). The eyes own it because they own the
+//! each read as someone for 20 s; #10725's asset `lampos-rows-10725`,
+//! `offline/presence-sources.txt`, part C). The eyes own it because they own the
 //! larger part of the evidence,
 //! the faces; the voice's lines come to them on `voice/heard`, as they do
 //! for the mouth (`mesh::Heard`). Pure arithmetic on the times it is given:
@@ -28,12 +29,15 @@ pub const BLIND_AFTER_US: u64 = 5_000_000;
 /// small: the voice's own bar for a face at the desk
 /// (`known_faces::AT_DESK_CONFIDENCE`). On the empty desk's six evenings
 /// (5 Dec) the faces found with nobody there scored 0.60 to 0.85, 20 of 23
-/// under 0.70 (`lamp-vision-evals` `data/presence-20261215`).
+/// under 0.70 (`lamp-vision-evals` `data/presence-20261215`; #10725's asset
+/// `lampos-rows-10725`, `offline/presence-sources.txt`, part C).
 pub const SURE_SCORE: f32 = 0.70;
 
 /// A face at least this tall, as a share of the picture, counts as someone
-/// however unsure: someone near the lamp (`who::NEAR_ENOUGH`). A guest at
-/// the desk turned sideways scores about 0.65 and is far taller.
+/// however unsure: someone near the lamp (`who::NEAR_ENOUGH`). On the lamp's
+/// desk sessions the tallest face of someone there scored under 0.70 in 56
+/// of 12,685 looks, and was this tall or more in 55 of them (#10725's asset
+/// `lampos-rows-10725`, `offline/presence-sources.txt`, part B).
 pub const NEAR_TALL: f32 = crate::who::NEAR_ENOUGH;
 
 /// Whether a face of `confidence`, `tall` a share of the picture's height

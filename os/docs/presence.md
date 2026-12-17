@@ -52,11 +52,15 @@ counts when the detector is at least 0.70 sure of it
 (`away::SURE_SCORE`, the voice's own bar for a face at the desk) or it is
 at least 0.10 of the picture tall by its own height, before the picture's
 edge cuts it (`away::NEAR_TALL`, `who::NEAR_ENOUGH`):
-a sure face counts however far, a near one however unsure (a guest at the
-desk turned sideways, about 0.65). A far face the detector is unsure of
-does not: on the empty desk's six evenings of 5 Dec, 20 of the 23 faces
-found with nobody there scored under 0.70, and each had been read as
-someone for 20 s. `room/state` says how
+a sure face counts however far, a near one however unsure (on the lamp's
+desk sessions the tallest face of someone there scored under 0.70 in 56 of
+12,685 looks, and was 0.10 tall or more in 55 of them). A far face the
+detector is unsure of does not: on the empty desk's six evenings of 5 Dec,
+20 of the 23 faces found with nobody there scored under 0.70 (0.60 to 0.85
+in all; a face here is a run of looks with one, a new one after 1.5 s with
+none), and each had been read as someone for 20 s. Both are in #10725's
+pre-release asset `lampos-rows-10725`, `offline/presence-sources.txt`
+(parts B and C). `room/state` says how
 the room sounds and `attention/addressed` one request at a time, so neither
 carries this.
 
@@ -124,7 +128,8 @@ yet, so none acts sooner than before:
 | Made skills ("when I come back to my desk") | `someone`, `nobody_s` | What the skill says, with its own `for` and `cooldown` | 20 s, plus the skill's |
 | pai-seen's gate (`gate.rs`) | `someone`, with a face in view | Asks for no frame; the sitting kept 120 s (`keep.rs`) | a face in view is needed anyway |
 | pai-world (`world/state`) | `someone`, `nobody_s` | Clears who was talking to whom after a while | 20 s, plus its own |
-| Guard mode (not in the product) | `someone` | Its own record | 20 s |
+| Guard mode and other watches (`pai-skills`, `watch.rs`; not in the product) | `someone` | Its own record | 20 s |
+| pai-peek (`view.rs`, `page.rs`) | `someone`, `nobody_s` | Shows "nobody for N s" on the developer's page; acts on nothing | none, a display |
 
 The voice is no reader: its answered turns are evidence
 (`PAI_PRESENCE_VOICE=addressed`, above), and it reads `eyes/near` for
@@ -153,7 +158,10 @@ said apart, and each posture's n/N. Offline, with the eyes' own code on
 recorded looks (`crates/eyes/examples/presence_signals.rs` gives a
 recording's readings second by second through `away.rs` and
 `activity.rs`; `lamp-vision-evals` `data/presence-20261215` holds the sets,
-the truth and the scorer), on 15 Dec:
+the truth and the scorer), on 15 Dec. The scorer's counts are in #10725's
+pre-release asset `lampos-rows-10725`: `offline/presence-baseline.txt` (each
+set's section: "as shipped: any face, 20 s", "face sure 0.70 or 0.10 tall,
+20 s" and "… 5 s") and `offline/grid.txt`:
 
 | Set | `someone` before (any face, 20 s) | `someone` now (a face that counts, 20 s) | `someone_now` (a face that counts, 5 s) |
 |---|---|---|---|
@@ -161,7 +169,10 @@ the truth and the scorer), on 15 Dec:
 | The empty desk, six evenings | 28,420 of 28,808 (98.65%) | 28,578 (99.20%) | 28,743 (99.77%) |
 | AMI's meeting close-ups (24 seats) | 29,673 of 30,800 (96.34%) | 29,673 (96.34%) | 29,515 (95.83%) |
 
-Before, the misses were the 20 s after someone left (about 17 s each time)
+Before, the misses were the seconds after someone left, held 20 s (the
+desk sessions' 6 departures read nobody 17.8 to 24.2 s after leaving,
+median 21.8 s; the 3 s after each change are not scored; `someone_now`
+read nobody 15 s sooner each time; `offline/presence-sources.txt`, part A)
 and far faces with nobody there, each held 20 s; a seated person at the
 lamp's desk was never missed. `someone_now` misses a face gone longer than
 5 s: on AMI, people at a meeting turned to a colleague or out of their
@@ -363,7 +374,8 @@ On a lamp with the switches above, the office empty, nothing played:
   false-present seconds of `someone` and 100 of the 116 of `someone_now`;
   the faces alone, replayed on the same looks, gave 82.4% and 95.7%
   (`lamp-vision-evals` `data/presence-20261215/runs/presence-branch-1215-1746`,
-  `evidence-replay.txt`). Not changed yet: a voice's direction, or only a
+  `evidence-replay.txt`, also in #10725's asset `lampos-rows-10725` as
+  `runs/presence-branch-1215-1746/evidence-replay.txt`). Not changed yet: a voice's direction, or only a
   near voice, would make it the desk's.
 - `light/reached` is said 350 ms into a fade, before the light is there; no
   reader waits for it on this skill.
