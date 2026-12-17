@@ -151,3 +151,12 @@ test('a picture gives three to five colours, its average first', async () => {
   assert.equal(paletteOf(new Uint8ClampedArray([9, 9, 9, 255])).length, 3);
   assert.equal(paletteOf(new Uint8ClampedArray(0)).length, 3);
 });
+
+test('a photo skin gets a readable name, or My photo for a camera\'s file name', async () => {
+  const { photoName } = await import('../../src/customize/maker.ts');
+  assert.equal(photoName('party.jpg'), 'Party');
+  assert.equal(photoName('sunset_at-the.beach.jpg'), 'Sunset at the beach');
+  for (const camera of ['IMG_2034.HEIC', 'DSC01234.JPG', 'PXL_20261217_101112.jpg', 'Screenshot 2026-12-17 at 10.11.12.png', '.jpg'])
+    assert.equal(photoName(camera), 'My photo', camera);
+  assert.equal(photoName('Grandma\'s garden in the spring of 1987.png').length <= 24, true);
+});

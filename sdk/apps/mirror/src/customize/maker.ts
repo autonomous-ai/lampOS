@@ -70,7 +70,7 @@ export async function photoSkin(file: File, taken: readonly string[]): Promise<S
     small.getContext('2d')!.drawImage(canvas, 0, 0, 24, 24);
     const colors = paletteOf(small.getContext('2d')!.getImageData(0, 0, 24, 24).data);
     bitmap.close();
-    const name = file.name.replace(/\.[^.]*$/, '').slice(0, 24).trim() || 'My photo';
+    const name = photoName(file.name);
     return { id: idFor(name, taken), name, pattern: 'photo', colors, roughness: 0.45, metalness: 0, seed: 1, image };
   }
   bitmap.close();
@@ -83,4 +83,12 @@ export function download(skin: Skin) {
   const a = Object.assign(document.createElement('a'), { href: url, download: `${skin.id}.json` });
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** A photo skin's name from its file's: "sunset_at-the.beach.jpg" is "Sunset at the beach"; a camera's own name
+    ("IMG_2034.HEIC", "DSC01234", "PXL_20261217_101112") is "My photo". */
+export function photoName(file: string) {
+  const words = file.replace(/\.[^.]*$/, '').replace(/[_.-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!words || /^(img|dscn?|dcim|pxl|photo|image|screenshot|whatsapp image) ?\d/i.test(words)) return 'My photo';
+  return (words[0].toUpperCase() + words.slice(1)).slice(0, 24).trim();
 }
