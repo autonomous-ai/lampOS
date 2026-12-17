@@ -92,7 +92,7 @@ test('a head click pats the kit simulator and only Live uses local inputs', asyn
     await page.click('#live-room');
     await expect(page.locator('#devices .live-badge')).toBeVisible();
     await expect(page.locator('#stage')).toHaveAttribute('data-place', 'live');
-    await expect(body).toHaveAttribute('data-asked', 'camera mic ');
+    await expect(body).toHaveAttribute('data-asked', 'mic camera ');
     await expect(page.locator('#camera')).toHaveAttribute('src', /^data:image/, {timeout:15000});
     await expect(page.locator('#camera-simulated')).toBeHidden();
     await page.keyboard.press('t');
@@ -115,7 +115,7 @@ test('a head click pats the kit simulator and only Live uses local inputs', asyn
     await expect(page.locator('#camera-simulated')).toBeVisible({timeout:10000});
     await page.click('#room');
     await page.click('#live-room');
-    await expect(body).toHaveAttribute('data-asked', 'camera mic camera mic ');
+    await expect(body).toHaveAttribute('data-asked', 'mic camera mic camera ');
     await page.keyboard.press('t');
     await page.reload();
     await expect(body).toHaveAttribute('data-place', 'home-office-morning');

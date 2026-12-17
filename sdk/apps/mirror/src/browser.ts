@@ -1,5 +1,6 @@
 /** Simulator browser relay from #11328 ecbe132b9a. Only the top bar controls
  * capture. Sending the buffered speech is a separate, deliberate action. */
+import { cameraGate } from './capture.ts';
 import { replayAudio } from './replay-audio.ts';
 import type { Link } from './link.ts';
 
@@ -99,6 +100,8 @@ export function browserSenses(link: Link, send: HTMLButtonElement, say: (words: 
       say(`No camera: ${why(error)}`);
     }
   };
+
+  const camera = cameraGate(cameraOn, cameraOff);
 
   // ---- speaker
   let speaker: { context: AudioContext; renew: number; stopLines: () => void; unsubscribe: () => void } | null = null;
@@ -201,7 +204,7 @@ export function browserSenses(link: Link, send: HTMLButtonElement, say: (words: 
       if (context && context.state !== 'closed') void context.close();
     };
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      stream = await camera.microphone(() => navigator.mediaDevices.getUserMedia({ audio: true, video: false }));
       if (mine !== turn.mic) { letGo(); return; }
       releaseMic = letGo;
       context = new AudioContext();
@@ -254,7 +257,7 @@ export function browserSenses(link: Link, send: HTMLButtonElement, say: (words: 
   return {
     discardMic: micDrop,
     startMic() { void micOn(); },
-    setCamera(on: boolean) { if (on) void cameraOn(); else cameraOff(); },
+    setCamera: camera.enable,
     setSpeaker(on: boolean) {
       if (!on) speakerOff();
       else if (has('sim/speech')) speakerOn();
