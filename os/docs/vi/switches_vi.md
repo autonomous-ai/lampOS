@@ -348,6 +348,23 @@ mỗi công tắc được xoá cùng mã, kiểm thử và dòng của nó (#91
   pai-control) cũng bị bỏ cùng nó (control.md, "The camera"; quy tắc
   topic, #10152; #10547).
 
+## Các công tắc đã bỏ ngày 16/12/2026
+
+- `pai-eyes --visits` (bật trong sản phẩm từ #10573, qua tệp của
+  `pai-seen visits`, `/run/pai-seen/eyes-visits.env`, mà unit của mắt nạp
+  bất kể lựa chọn đồng ý là gì): mắt đếm số lần ghé thăm, và nói trên
+  `humans/familiar`, khi lựa chọn đồng ý của chủ đèn cho hoạt động được
+  thấy còn hiệu lực, như `pai-seen` nói trên `seen/opt_in`
+  (`pai_msgs::SeenOptIn`, chỉ nhận từ `pai-seen.service` chạy bằng `pai`),
+  và dừng ngay khi có lời không: quy tắc topic, #10152 (eyes.md, "How
+  familiar a remembered person is"; seen.md, "The opt-in on the bus").
+  `--visits`, mà các unit cũ còn truyền (`--visits environment` trong unit
+  trước unit này, `PAI_EYES_VISITS` của tệp, hoặc tên cũ trong một bản phát
+  hành), được nhận một lần rồi bỏ qua, kèm một dòng nhật ký lúc khởi động.
+  Tệp đó, `pai-seen visits`, dòng `EnvironmentFile=` và
+  `--visits environment` trong unit của mắt, và thư mục chạy của `pai-seen`
+  cũng bị bỏ cùng nó.
+
 ## Các công tắc đã bỏ ngày 15/12/2026
 
 - `pai-eyes --sight-from-look` (đặt `on` cùng `--full-look` trong unit sản

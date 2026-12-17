@@ -97,6 +97,14 @@ có mô hình `gaze/`, pai-npu thử lại sau 30 giây rồi tăng gấp đôi 
 chờ đến tối đa 30 phút. Mắt chỉ dùng lưới mặt. Khi quay về 21233, đèn
 khôi phục hai tệp của bản đó, không có `,gaze`.
 
+Hai tệp `pai-eyes.service` và `pai-seen.service` của sản phẩm bỏ tệp ghé
+thăm (visits) của mắt, có chủ ý: số lần ghé thăm của mắt theo `seen/opt_in`
+(seen.md, "The opt-in on the bus"). pai-eyes mất chú thích của tệp,
+`Environment=PAI_EYES_VISITS=`, dòng `EnvironmentFile=` và
+`$PAI_EYES_VISITS`; pai-seen mất `ExecStartPre=` và thư mục chạy của nó,
+cùng các chú thích. Phép thử chỉ áp dụng đúng những thay đổi này lên các
+unit lịch sử, mỗi thay đổi tìm thấy đúng một lần.
+
 Khi cần đổi nội dung, hãy rà soát phần khác
 biệt cùng tác động đến cập nhật và khôi phục, giữ nguyên các mẫu lịch sử.
 Kết quả khớp từng byte chưa chứng minh rằng có thể hạ phiên bản trên đèn.
