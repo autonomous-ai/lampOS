@@ -3657,13 +3657,11 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     eprintln!("pai-eyes: {line}");
                 }
             }
-            // A look that waited out pai-npu's pace (`npu::PACE_WAIT_MOST`)
-            // moves the look grid by its wait, after the gaze's offer took
-            // the look's own start: pai-npu paces from when it took the ask,
-            // so on the old grid the next look would come that much early and
-            // wait longer each time.
+            // A look whose faces ask waited out pai-npu's pace moves the look
+            // grid (`pace::look_moved`), after the gaze's offer took the
+            // look's own start.
             if let Some(npu) = npu.as_ref() {
-                looked_at += npu.paced.take_last();
+                looked_at = pai_eyes::pace::look_moved(looked_at, npu.paced.take_last());
             }
         }
         turns += 1;

@@ -577,16 +577,17 @@ fn a_private_lamp_gives_no_npu_faces_and_the_look_is_the_cpus() {
 fn tempfile_dir() -> PathBuf {
     // A count beside the time: tests in parallel can read the same clock
     // (macOS gives microseconds), and two stand-ins at one socket answer
-    // each other's asks.
+    // each other's asks. Short, as a socket's path is at most 103 bytes on
+    // macOS and its TMPDIR is long already.
     static MADE: AtomicUsize = AtomicUsize::new(0);
     let dir = std::env::temp_dir().join(format!(
-        "lamp-eyes-npu-{}-{}-{}",
+        "en{}-{}-{}",
         std::process::id(),
         MADE.fetch_add(1, Ordering::SeqCst),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
-            .as_nanos()
+            .subsec_micros()
     ));
     std::fs::create_dir_all(&dir).unwrap();
     dir
@@ -2136,11 +2137,23 @@ fn fake_paced(
 /// answered. When each ask reached it.
 fn fake_pace_rule(
     socket: &Path,
-    mut rule: impl FnMut(&str, Instant) -> Option<u64> + Send + 'static,
+    rule: impl FnMut(&str, Instant) -> Option<u64> + Send + 'static,
 ) -> Arc<Mutex<Vec<(String, Instant)>>> {
+    fake_pace_rule_said(socket, rule).0
+}
+
+/// The asks a stand-in took, when, and the times of those it refused.
+type Seen = (Arc<Mutex<Vec<(String, Instant)>>>, Arc<Mutex<Vec<Instant>>>);
+
+/// [`fake_pace_rule`], with the times of the asks it refused beside.
+fn fake_pace_rule_said(
+    socket: &Path,
+    mut rule: impl FnMut(&str, Instant) -> Option<u64> + Send + 'static,
+) -> Seen {
     let listener = UnixListener::bind(socket).unwrap();
     let asked = Arc::new(Mutex::new(Vec::new()));
-    let seen = asked.clone();
+    let refused = Arc::new(Mutex::new(Vec::new()));
+    let (seen, said) = (asked.clone(), refused.clone());
     std::thread::spawn(move || {
         for stream in listener.incoming() {
             let Ok(stream) = stream else { continue };
@@ -2161,6 +2174,7 @@ fn fake_pace_rule(
             let mut writer = &stream;
             match rule(&op, now) {
                 Some(retry_ms) => {
+                    said.lock().unwrap().push(now);
                     let _ = writeln!(
                         writer,
                         "{}",
@@ -2174,12 +2188,29 @@ fn fake_pace_rule(
             }
         }
     });
-    asked
+    (asked, refused)
 }
 
-/// pai-npu's own rule for an op (`faces.rs`, its budget): refused while an
-/// ask comes sooner than `each` after the last one it took, with what is
-/// left in whole ms, rounded down, at least 1.
+/// Each refused ask's gap to the ask after it, from the stand-in's own
+/// times: its wait, when it was waited out; else a grid step.
+fn waits_seen(
+    asked: &Mutex<Vec<(String, Instant)>>,
+    refused: &Mutex<Vec<Instant>>,
+) -> Vec<Duration> {
+    let times: Vec<Instant> = asked.lock().unwrap().iter().map(|(_, at)| *at).collect();
+    let refused = refused.lock().unwrap();
+    times
+        .windows(2)
+        .filter(|pair| refused.contains(&pair[0]))
+        .map(|pair| pair[1].duration_since(pair[0]))
+        .collect()
+}
+
+/// A copy of pai-npu's rule for an op's pace, for one ask a window: refused
+/// `rate` while an ask comes sooner than `each` after the last one it took
+/// (`crates/npu/src/faces.rs`, `Faces::run`'s budget: `now < oldest + each`),
+/// with what is left as `retry_ms` in whole ms, rounded down, at least 1
+/// (`crates/npu/src/service.rs`, `Refused::new`: `as_millis().max(1)`).
 fn pai_npus_rule(each: Duration) -> impl FnMut(&str, Instant) -> Option<u64> + Send + 'static {
     let mut took: BTreeMap<String, Instant> = BTreeMap::new();
     move |op, now| match took.get(op) {
@@ -2309,9 +2340,17 @@ fn a_look_refused_for_the_npus_pace_waits_it_out_and_stays_on_the_npu() {
         (13.0..13.0 + NO_WAIT.as_millis() as f64).contains(&longest),
         "{line}"
     );
-    // The NPU's own time is the answered ask's, not the wait before it.
+    // The NPU's own time is the answered ask's, not the wait before it:
+    // the look's detection holds the 13 ms more.
+    let p50 = |label: &str| -> f64 {
+        line.split(label)
+            .nth(1)
+            .and_then(|rest| rest.split(' ').next())
+            .and_then(|ms| ms.parse().ok())
+            .unwrap()
+    };
     assert!(
-        !line.contains("NPU p50 13") && !line.contains("NPU p50 14"),
+        p50("a look's detection p50 ") - p50("NPU p50 ") >= 12.0,
         "{line}"
     );
     let mesh = npu.mesh_report(later).unwrap();
@@ -2427,12 +2466,15 @@ fn shadow_never_waits_out_the_pace() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// pai-npu's own time rule over 24 looks on the look loop's grid, each
-/// begun a little late by a look's jitter, as the loop does it: the grid is
-/// moved by each look's wait (`Paced::take_last`), so no wait grows past
-/// the jitter and no look goes to the CPU. On the old grid the waits ratchet
-/// up, one look after another (#11357's review). The grid is 60 ms here, not
-/// 250, to keep the test short; the rule is the same.
+/// pai-npu's own time rule (the copy above) over 24 looks on the look
+/// loop's grid, each begun a little late by a look's jitter, the grid moved
+/// after each look as the loop moves it (`pace::look_moved` with
+/// `Paced::take_last`). The waits are read from the stand-in's own times:
+/// from each refused ask to the one it took. With the grid moved, no wait
+/// grows past the jitter and no look goes to the CPU; on the grid as it was,
+/// the waits climb look after look, up to the CPU (#11357's review). The
+/// grid is 60 ms here, not 250, to keep the test short; the rule is the
+/// same.
 #[test]
 fn on_the_look_grid_the_waits_stay_within_the_jitter_and_never_ratchet() {
     const GRID: Duration = Duration::from_millis(60);
@@ -2440,44 +2482,230 @@ fn on_the_look_grid_the_waits_stay_within_the_jitter_and_never_ratchet() {
     let run = |name: &str, move_grid: bool| {
         let dir = tempfile_dir();
         let socket = dir.join(name);
-        let _asked = fake_pace_rule(&socket, pai_npus_rule(GRID));
+        let (asked, refused) = fake_pace_rule_said(&socket, pai_npus_rule(GRID));
         let mut npu = npu_paced(&socket, TEST_WAIT);
-        let mut due = Instant::now();
-        let mut waits = Vec::new();
+        let mut looked_at = Instant::now();
         let mut cpu = 0;
-        for look in 0..24 {
-            std::thread::sleep(due.saturating_duration_since(Instant::now()));
+        for look in 0..32 {
+            // As the loop begins a look: at its due time, counted from it
+            // when begun within a turn of it, else from now (`pace::look_start`).
+            std::thread::sleep((looked_at + GRID).saturating_duration_since(Instant::now()));
+            looked_at = crate::pace::look_start(looked_at, GRID, Instant::now());
             std::thread::sleep(Duration::from_millis(JITTER_MS[look % JITTER_MS.len()]));
             let faces = npu
                 .find(&picture(), |_| Ok::<_, ()>(vec![cpu_face()]))
                 .unwrap();
             cpu += usize::from(faces == vec![cpu_face()]);
-            let waited = npu.paced.take_last();
-            waits.push(waited);
-            due += GRID + if move_grid { waited } else { Duration::ZERO };
+            let moved = npu.paced.take_last();
+            if move_grid {
+                looked_at = crate::pace::look_moved(looked_at, moved);
+            }
         }
+        // From the stand-in's times: each refused ask's gap to the one after
+        // it, its wait when waited out (under half a grid step).
+        let waits: Vec<Duration> = waits_seen(&asked, &refused)
+            .into_iter()
+            .filter(|gap| *gap < GRID / 2)
+            .collect();
         let _ = std::fs::remove_dir_all(&dir);
         (waits, cpu)
     };
     let (waits, cpu) = run("moved.sock", true);
-    assert_eq!(cpu, 0, "no look on the CPU: {waits:?}");
-    let most = waits.iter().max().copied().unwrap();
-    // The jitter's widest swing is 6 ms, and the margin's 1 ms; a slow test
-    // machine's sleeps add a few more.
+    let (old, old_cpu) = run("old.sock", false);
+    let mean = |w: &[Duration]| w.iter().sum::<Duration>() / w.len().max(1) as u32;
+    let early = |w: &[Duration]| mean(&w[..w.len().min(8)]);
+    let late = |w: &[Duration]| mean(&w[w.len().saturating_sub(8)..]);
+    // With the grid moved, the waits stay at the jitter's size (6 ms and
+    // the margin, and what a loaded test machine's sleeps add), with no
+    // climb from the first looks to the last, and hardly a look goes to the
+    // CPU. On the grid as it was, they climb look after look (about a ms and
+    // a round trip each), up to the bound and the CPU.
+    assert!(cpu <= 2, "moved: {cpu} on the CPU, waits {waits:?}");
     assert!(
-        most <= Duration::from_millis(7) + Duration::from_millis(15),
+        late(&waits) <= early(&waits) + Duration::from_millis(8),
+        "moved: the waits climb {waits:?}"
+    );
+    // On the ratchet the waits average about 20 ms, wrapping at the bound.
+    assert!(
+        mean(&waits) <= Duration::from_millis(12),
+        "moved: the waits average {:?}: {waits:?}",
+        mean(&waits)
+    );
+    assert!(
+        old_cpu > 0 || late(&old) >= early(&old) + Duration::from_millis(8),
+        "as it was: the waits do not climb {old:?}"
+    );
+}
+
+/// The look loop against pai-npu's pace in made-up time, so no machine's
+/// load moves it: 400 looks 250 ms apart, begun as the loop begins them
+/// (`pace::look_start`), each reaching pai-npu its decode (15 ms) and a
+/// jitter (0 to 6 ms) later, a refused one asked again after `pace_wait` and
+/// one round trip (1 ms), the grid moved by `pace::look_moved` as `main.rs`
+/// moves it, against the copy of pai-npu's rule (250 ms, `retry_ms` in
+/// whole ms rounded down). Moved, no look goes to the CPU and no wait passes
+/// the jitter's swing; as it was, the waits climb to the bound and looks go
+/// to the CPU (#11357's reviews).
+#[test]
+fn in_made_up_time_the_moved_grid_never_ratchets_and_the_old_one_does() {
+    const EVERY: Duration = Duration::from_millis(250);
+    const ROUND_TRIP: Duration = Duration::from_millis(1);
+    const JITTER_MS: [u64; 8] = [6, 0, 4, 1, 5, 0, 3, 6];
+    let run = |move_grid: bool| {
+        let start = Instant::now();
+        let mut looked_at = start;
+        let mut took: Option<Instant> = None;
+        let (mut cpu, mut waits) = (0, Vec::new());
+        let rule = |at: Instant, took: Option<Instant>| -> Option<Duration> {
+            let last = took?;
+            (at < last + EVERY)
+                .then(|| Duration::from_millis(((last + EVERY - at).as_millis() as u64).max(1)))
+        };
+        for look in 0..400 {
+            looked_at = crate::pace::look_start(looked_at, EVERY, looked_at + EVERY);
+            let at = looked_at + Duration::from_millis(15 + JITTER_MS[look % JITTER_MS.len()]);
+            let Some(retry) = rule(at, took) else {
+                took = Some(at);
+                continue;
+            };
+            let Some(pause) = pace_wait(retry, ROUND_TRIP, WAIT, true) else {
+                cpu += 1;
+                continue;
+            };
+            let again = at + ROUND_TRIP + pause;
+            if rule(again, took).is_some() {
+                cpu += 1;
+                continue;
+            }
+            took = Some(again);
+            waits.push(pause);
+            if move_grid {
+                looked_at = crate::pace::look_moved(looked_at, again.duration_since(at));
+            }
+        }
+        (cpu, waits)
+    };
+    let (cpu, waits) = run(true);
+    assert_eq!(cpu, 0, "{waits:?}");
+    // The widest swing of the jitter (6 ms) and the margin (1 ms).
+    assert!(
+        waits.iter().all(|w| *w <= Duration::from_millis(7)),
         "{waits:?}"
     );
-    // On the old grid, the same looks' waits grow look after look (about a
-    // ms each), up to the bound, where a look goes to the CPU.
-    let (old, old_cpu) = run("old.sock", false);
-    let old_most = old.iter().max().copied().unwrap();
+    let (old_cpu, old) = run(false);
+    assert!(old_cpu > 0, "as it was, no look on the CPU: {old:?}");
     assert!(
-        old_cpu > 0 || old_most >= Duration::from_millis(20),
+        old.iter().any(|w| *w >= Duration::from_millis(30)),
         "{old:?}"
     );
+}
+
+/// The mesh at pai-npu's hot pace (one each 500 ms) on the looks' 250 ms:
+/// its refusals are waited out only after a mesh the NPU answered, so a
+/// mesh made on the CPU is never followed by a wait, and the waits never
+/// climb (the review's sim4: 2, 3, 6 ... 39 ms, then the CPU, over again).
+/// The grid is 60 ms and the pace 120 here, to keep the test short.
+#[test]
+fn the_mesh_waits_only_after_an_answered_mesh_so_it_never_ratchets_when_hot() {
+    const GRID: Duration = Duration::from_millis(60);
+    let dir = tempfile_dir();
+    let socket = dir.join("hot.sock");
+    let (asked, refused) = fake_pace_rule_said(&socket, pai_npus_rule(2 * GRID));
+    let mut npu = npu_paced(&socket, TEST_WAIT);
+    let mut looked_at = Instant::now();
+    let mut meshed = Vec::new();
+    let mut waited = Vec::new();
+    for look in 0..16 {
+        std::thread::sleep((looked_at + GRID).saturating_duration_since(Instant::now()));
+        looked_at = crate::pace::look_start(looked_at, GRID, Instant::now());
+        std::thread::sleep(Duration::from_millis([3, 0, 2, 1][look % 4]));
+        let marks = npu
+            .mesh_landmarks(20.0, crop(), |_| Ok::<_, ()>(landmarks(2.0, 0.0)))
+            .unwrap();
+        meshed.push(marks != landmarks(2.0, 0.0));
+        let (answered, to_cpu, _, _) = npu.mesh_paced.take();
+        waited.push(answered + to_cpu > 0);
+    }
+    // A refusal not waited out is followed by the next look's ask, a grid
+    // step later; a waited one, by its own second ask.
+    let waits: Vec<Duration> = waits_seen(&asked, &refused)
+        .into_iter()
+        .filter(|gap| *gap < GRID / 2)
+        .collect();
+    let _ = std::fs::remove_dir_all(&dir);
+    // A wait only ever follows a mesh the NPU answered, at most 40 ms, and
+    // never two looks in a row: the hot pace refuses the look after a
+    // waited one by more than the bound, and that one goes to the CPU.
     assert!(
-        old_cpu > 0 || old_most > most + Duration::from_millis(8),
-        "{old:?} {waits:?}"
+        waits
+            .iter()
+            .all(|w| *w <= PACE_WAIT_MOST + Duration::from_millis(15)),
+        "{waits:?}"
     );
+    assert!(
+        !waited.windows(2).any(|pair| pair[0] && pair[1]),
+        "waited {waited:?}, meshes {meshed:?}, waits {waits:?}"
+    );
+    // Some meshes the NPU's: the pace lets about one in two or three through.
+    assert!(meshed.iter().filter(|m| **m).count() >= 4, "{meshed:?}");
+}
+
+/// An answer that is read but not sane is no answer: a wait before it is
+/// counted as on the CPU, the grid does not move, and the next mesh's
+/// refusal is not waited out.
+#[test]
+fn a_waited_ask_whose_answer_is_not_sane_counts_as_on_the_cpu() {
+    let dir = tempfile_dir();
+    let socket = dir.join("nan.sock");
+    let listener = UnixListener::bind(&socket).unwrap();
+    let asks = Arc::new(AtomicUsize::new(0));
+    let counted = asks.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(stream) = stream else { continue };
+            let n = counted.fetch_add(1, Ordering::SeqCst);
+            let op = {
+                let mut reader = BufReader::new(&stream);
+                let mut line = String::new();
+                if reader.read_line(&mut line).is_err() {
+                    continue;
+                }
+                let line: Value = serde_json::from_str(line.trim_end()).unwrap_or(Value::Null);
+                let mut body = vec![0u8; line["bytes"].as_u64().unwrap_or(0) as usize];
+                let _ = reader.read_exact(&mut body);
+                line["op"].as_str().unwrap_or("").to_owned()
+            };
+            let mut writer = &stream;
+            if n.is_multiple_of(2) {
+                let _ = writeln!(
+                    writer,
+                    "{}",
+                    json!({"ok": false, "code": "rate", "why": "stand-in", "retry_ms": 5})
+                );
+            } else {
+                let (line, bytes) = answer_for(&op, true);
+                let _ = writeln!(writer, "{line}").and_then(|()| writer.write_all(&bytes));
+            }
+        }
+    });
+    let mut npu = npu_paced(&socket, TEST_WAIT);
+    let (whose, _) = look_paced(&mut npu);
+    assert_eq!(whose, [false, false], "answers not sane: the CPU's");
+    assert_eq!(
+        asks.load(Ordering::SeqCst),
+        4,
+        "each waited once and asked again"
+    );
+    assert_eq!(npu.paced.take_last(), Duration::ZERO);
+    let (answered, to_cpu, _, _) = npu.paced.take();
+    assert_eq!((answered, to_cpu), (0, 1));
+    let (answered, to_cpu, _, _) = npu.mesh_paced.take();
+    assert_eq!((answered, to_cpu), (0, 1));
+    // The next mesh's refusal: not waited out, as the last was not the NPU's.
+    let marks = npu
+        .mesh_landmarks(20.0, crop(), |_| Ok::<_, ()>(landmarks(2.0, 0.0)))
+        .unwrap();
+    assert_eq!(marks, landmarks(2.0, 0.0));
+    assert_eq!(asks.load(Ordering::SeqCst), 5, "asked once, not waited out");
+    let _ = std::fs::remove_dir_all(&dir);
 }

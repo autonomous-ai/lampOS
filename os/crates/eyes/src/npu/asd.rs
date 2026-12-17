@@ -150,13 +150,17 @@ mod tests {
 
     /// A fresh private folder for one test's socket.
     fn folder() -> PathBuf {
+        // A count beside the time: tests in parallel can read the same
+        // clock (macOS gives microseconds) and bind one socket.
+        static MADE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let dir = std::env::temp_dir().join(format!(
-            "lamp-eyes-asd-{}-{}",
+            "ea{}-{}-{}",
             std::process::id(),
+            MADE.fetch_add(1, std::sync::atomic::Ordering::SeqCst),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap()
-                .as_nanos()
+                .subsec_micros()
         ));
         std::fs::create_dir_all(&dir).unwrap();
         dir

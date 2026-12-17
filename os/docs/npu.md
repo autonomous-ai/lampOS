@@ -128,9 +128,10 @@ ways (`faces::Settings`):
   100 ms at `ok`, 250 ms at `warm` and 1 s at `hot` (`rate`, with
   `retry_ms`). The eyes look at most four times a second with a face. With
   `on`, a look's `faces` or `mesh` refused with a wait of 40 ms or less
-  (`retry_ms` 39 or less) waits it out and asks again, and the eyes' next look
-  comes that much later (`docs/eyes.md`, "Waiting out the pace"), instead of
-  the CPU's detector or mesh.
+  (`retry_ms` 39 or less) waits it out and asks again before the CPU's
+  detector or mesh; a waited `faces` ask moves the eyes' next look as much
+  later, and a `mesh` waits only after one the NPU answered (`docs/eyes.md`,
+  "Waiting out the pace").
 - **Never while the lamp is private,** read from the bus as `pose` reads it,
   at the ask and again after the run; a run that ends private is answered
   `private` and its outputs dropped.
@@ -597,7 +598,7 @@ doesn't work", for the eyes' side, their breaker and its journal lines). The tab
 | pai-npu stopped or `PAI_NPU` off | no socket: systemd removes `/run/pai-npu` as it stops | CPU at once; the breaker opens after 3 failures | nothing a look |
 | pai-npu hung | nothing; its watchdog ends a run or load past its deadline (2 s, `RUN_DEADLINE`), and systemd restarts it (`Restart=on-failure`) | CPU after 150 ms; the breaker opens after 3 | 150 ms on 3 asks, then one each 30 s |
 | a model missing or not the pinned one, or no `/dev/vipcore` | refuses `unavailable` at once, with `retry_ms`; tries the load again each 30 s | CPU; the breaker opens after 3 | nothing a look |
-| the heat budget, a run under way, private | refuses `rate`, `busy` or `private` at once | CPU for that look; no breaker; with `on`, a look's `faces` or `mesh` refused `rate` with a wait of 40 ms or less waits it out and asks once more (`docs/eyes.md`, "Waiting out the pace") | nothing, or that wait |
+| the heat budget, a run under way, private | refuses `rate`, `busy` or `private` at once | CPU for that look; no breaker; with `on`, a look's `faces` or `mesh` refused `rate` with a wait of 40 ms or less waits it out and asks once more before the CPU's (`docs/eyes.md`, "Waiting out the pace") | nothing, or that wait |
 | Light-ASD's visual encoder holding the NPU (about 0.3 s) | `busy` at once, `retry_ms` 50 | CPU for that look, no breaker | no queue |
 | a value off an aligned face (not a number, more than 0.5 past 0 or 255) | refuses `bad_request` before any budget | CPU for that check | nothing |
 | an op it does not serve (no `--faces-mesh-model`, `--faces-print-model`, `--faces-gaze-model` or `--faces-asd-visual-model`, or its token not in the switch; for `palm` and `hand`, faces by path without `--faces-palm-model` and `--faces-hand-model`) | refuses `bad_request` ("not served here") | CPU; the breaker opens after 3; for Light-ASD, the speaking read without it (#9796's rule); for `gaze`, the mesh's gaze alone; for `palm` and `hand`, no hands that look (no CPU path) | nothing |
