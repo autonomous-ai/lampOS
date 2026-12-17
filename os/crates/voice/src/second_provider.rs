@@ -21196,8 +21196,8 @@ enum DontKnow {
 /// `piece` of a reply on the line `words` of `request` (`None`: no line
 /// about the person) added to `hold` while a don't-know's opening is held
 /// (`crate::dont_know`). Once one is known, the person's own kept things are
-/// searched for the line's words at once, within the memory hits' bound
-/// (`crate::remember::HITS_WITHIN`), off the runtime's thread: with some
+/// searched for the line's words at once, waited for until the memory
+/// answers (#10529), off the runtime's thread: with some
 /// found, [`DontKnow::Recalled`]; with none, what was held goes on. `whole`
 /// at the round's end; `may_recall` false beside a call, which is answered
 /// as it is.

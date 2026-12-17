@@ -2949,12 +2949,8 @@ fn second_route_worker_environment(
         crate::remember::HITS_TOLD_ENVIRONMENT,
         // And a noticed thing told only in its ranked place (10 Dec).
         crate::remember::NOTICED_IN_RANK_ENVIRONMENT,
-        // The bound of the turn's memory searches, a number of ms the
-        // worker reads (Jade, 7 Dec: a 180-day store's searches past 60 ms).
-        crate::remember::HITS_WITHIN_MS_ENVIRONMENT,
-        // And their own search fused, its meaning bounded (#9771).
+        // And their own search fused (#9771).
         crate::remember::HITS_MEANING_ENVIRONMENT,
-        crate::remember::HITS_MEANING_MS_ENVIRONMENT,
         // An unplaced asker is the sole enrolled owner (Leo, 9 Nov).
         // The told search by the words that name something (#9390 focus).
         crate::remember::LOOKUP_FOCUS_ENVIRONMENT,
@@ -3396,9 +3392,7 @@ mod tests {
             crate::remember::HITS_JOURNAL_ENVIRONMENT,
             crate::remember::HITS_TOLD_ENVIRONMENT,
             crate::remember::NOTICED_IN_RANK_ENVIRONMENT,
-            crate::remember::HITS_WITHIN_MS_ENVIRONMENT,
             crate::remember::HITS_MEANING_ENVIRONMENT,
-            crate::remember::HITS_MEANING_MS_ENVIRONMENT,
             crate::remember::LOOKUP_FOCUS_ENVIRONMENT,
             crate::remember::EXCHANGE_WAIT_ENVIRONMENT,
             crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT,
@@ -4332,10 +4326,6 @@ mod tests {
                     "6-7"
                 } else if name == crate::remember::NOTE_BYTES_ENVIRONMENT {
                     "4096"
-                } else if name == crate::remember::HITS_WITHIN_MS_ENVIRONMENT {
-                    "150"
-                } else if name == crate::remember::HITS_MEANING_MS_ENVIRONMENT {
-                    "250"
                 } else if name == crate::dont_know::WITHIN_MS_ENVIRONMENT {
                     "400"
                 } else if name == crate::remember::NOTE_ABOUT_MOST_ENVIRONMENT {
@@ -4612,10 +4602,8 @@ mod tests {
                     "PAI_MEMORY_GUEST_MARKED=on",
                     "PAI_MEMORY_HITS_JOURNAL=on",
                     "PAI_MEMORY_HITS_MEANING=on",
-                    "PAI_MEMORY_HITS_MEANING_MS=250",
                     "PAI_MEMORY_HITS_PLACES_20=on",
                     "PAI_MEMORY_HITS_TOLD=on",
-                    "PAI_MEMORY_HITS_WITHIN_MS=150",
                     "PAI_MEMORY_JOURNAL_RESUMES=on",
                     "PAI_MEMORY_KEEP_ASKED=on",
                     "PAI_MEMORY_KEEP_HEARD=on",

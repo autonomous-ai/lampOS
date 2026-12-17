@@ -13,11 +13,12 @@
 //! it ([`opens_dont_know`]: "Your goldfish — I don't remember that." is one).
 //! One that does is searched for at once: the kept
 //! things of the line's own person that share its words, as memory's hits
-//! read them (`crate::remember::hits_note_counted`, within
-//! `crate::remember::hits_within`; with `PAI_MEMORY_HITS_TOLD`, what
+//! read them (`crate::remember::hits_note_counted`, waited for until the
+//! memory answers, #10529; with `PAI_MEMORY_HITS_TOLD`, what
 //! they told too, `crate::remember::dont_know_note`, #9390, holding the
-//! reply's first sentence up to 2 x `hits_within` (120 ms at the default
-//! 60): the kept list + their own search, each its own bound, no room's).
+//! reply's first sentence until both answer: the kept list + their own
+//! search, a memory not answering let go at `crate::tools::ASK_DEADLINE`
+//! each, no room's).
 //! Never the
 //! room's, and never anyone else's: only a request whose own scope names
 //! a person (its lease, or the face and the session agreeing without one)
@@ -57,15 +58,15 @@ pub fn switch(value: Option<&str>) -> bool {
 }
 
 /// How long that recall may take, its own bound, apart from the hits'
-/// `crate::remember::HITS_WITHIN` (on lamps the hits alone take 15 to 60
-/// ms). Spent only on a held don't-know the hits found nothing for; out of
-/// time, the held words go on as they came.
+/// (on lamps the hits alone took 15 to 60 ms). Spent only on a held
+/// don't-know the hits found nothing for; out of time, the held words go on
+/// as they came.
 pub const DONT_KNOW_RECALL_WITHIN: std::time::Duration = std::time::Duration::from_millis(300);
 
 /// That recall's bound set (BOUNDS-AUDIT 8 Dec, item 6): a whole number of
 /// milliseconds, 20 through 1,000, or `hits` for the turn's memory searches'
-/// own (`crate::remember::hits_within`). Unset, not a number or out of that
-/// range, [`DONT_KNOW_RECALL_WITHIN`], as before. Meaning searches ran past
+/// own cap (`crate::tools::ASK_DEADLINE`, #10529). Unset, not a number or
+/// out of that range, [`DONT_KNOW_RECALL_WITHIN`], as before. Meaning searches ran past
 /// 300 ms in 6 of 44 on the 1208f corpus rows (memory-builder
 /// `score-v2/BOUNDS-AUDIT-1208.md:27`).
 pub const WITHIN_MS_ENVIRONMENT: &str = "PAI_MEMORY_DONT_KNOW_WITHIN_MS";
@@ -73,10 +74,9 @@ pub const WITHIN_MS_ENVIRONMENT: &str = "PAI_MEMORY_DONT_KNOW_WITHIN_MS";
 /// The don't-know recall's bound: [`WITHIN_MS_ENVIRONMENT`], else
 /// [`DONT_KNOW_RECALL_WITHIN`].
 pub fn recall_within() -> std::time::Duration {
-    recall_within_from(
-        pai_env::var(WITHIN_MS_ENVIRONMENT).ok().as_deref(),
-        crate::remember::hits_within,
-    )
+    recall_within_from(pai_env::var(WITHIN_MS_ENVIRONMENT).ok().as_deref(), || {
+        crate::tools::ASK_DEADLINE
+    })
 }
 
 /// [`WITHIN_MS_ENVIRONMENT`]'s `value` as a bound, `hits` read from `hits`.

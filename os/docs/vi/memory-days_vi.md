@@ -458,9 +458,11 @@ nhưng không bao giờ vào 5 dòng được kể (C-MISSES-1209 R2, 9 Dec). M�
 theo nghĩa thấy thì không chứa từ nào của câu hỏi, nên nếu chỉ xếp theo số từ
 khớp nó luôn đứng sau mọi dòng chung một từ, và mười dòng như vậy lấp đầy câu
 trả lời (BOUNDS-AUDIT-1208 mục 3). Chỉ một `search` có `"fused":true` (recall có
-từ của voice, #9771; gợi ý của một lượt chỉ khi có `PAI_MEMORY_HITS_MEANING`, có
-giới hạn) mới được gộp, và công tắc này không bao giờ xếp lại gợi ý có giới hạn
-của một lượt (việc xếp lại đọc lại từng dòng, ngoài giới hạn đó). Danh sách gộp
+từ của voice, #9771; gợi ý của một lượt chỉ khi có `PAI_MEMORY_HITS_MEANING`)
+mới được gộp. Từ #10529 voice không gửi `meaning_within_ms` nữa, nên gợi ý của
+một lượt được xếp lại như một recall; một lần tìm còn gửi `meaning_within_ms`
+thì không bao giờ được xếp lại (việc xếp lại đọc lại từng dòng, ngoài giới hạn
+đó). Danh sách gộp
 không có dòng nào chỉ tìm theo nghĩa mới thấy (tìm theo nghĩa tắt, lỗi, không
 thấy gì trên 0, hoặc chỉ thấy dòng mà tìm theo từ cũng thấy) thì giữ thứ tự
 gộp, kể cả khi chỉ gộp theo một cái tên. Tắt công tắc thì thứ tự giống hệt
@@ -479,20 +481,18 @@ phần xen kẽ): các dòng sau một thay đổi được kéo vào bị đẩ
 xuống đúng bằng số dòng kéo vào, và phần đuôi bị cắt về giới hạn
 (`semantic::tests::a_correction_pull_after_the_interleave_moves_the_meaning_places_down`).
 Không bao giờ áp dụng cho phạm vi của phòng, và không bao giờ kéo một dòng
-trong `not_ids` (cuộc trò chuyện đang diễn ra). Lần đọc có giới hạn vì nó chạy
-trong lần tìm có giới hạn của mỗi lượt: tối đa 200 lượt về sau
+trong `not_ids` (cuộc trò chuyện đang diễn ra). Lần đọc có giới hạn: tối đa 200 lượt về sau
 (`days::PULL_SCAN_MOST`), nhật ký ghi số dòng đã đọc và số ms, không ghi chữ
-nào. Thời gian kéo tính vào giới hạn của lượt cho lần tìm đó,
-`remember::hits_within()` (60 ms trừ khi có `PAI_MEMORY_HITS_WITHIN_MS`): với
-`PAI_MEMORY_HITS_JOURNAL` là phần danh sách đã nhớ để lại, với
-`PAI_MEMORY_HITS_TOLD` là giới hạn riêng tính từ lúc nó bắt đầu (#9633); lần
-tìm trả lời quá giới hạn đó bị bỏ cả, lượt đó không kể dòng nào của người đó, chỉ những điều
-đã nhớ, và mô hình được báo rằng ký ức tìm chậm, nên điều không được kể chưa chắc
-là không có, hãy gọi recall (`remember::HITS_SLOW_NOTE`, #11006); trước đây mô
-hình không được báo gì và có thể hiểu lần bị cắt là "không tìm thấy". Lần cắt
-riêng của phần tìm theo nghĩa (`PAI_MEMORY_HITS_MEANING_MS`, 250 ms) vẫn trả
-các kết quả theo từ, nên không phải câu trả lời rỗng, và giữ nguyên. Bench chi phí (`days::tests::correction_pull_cost`, bản debug, 5.000
-dòng) đo +66 ms p90 mỗi lần tìm, hơn cả giới hạn 60 ms; p90 trên đèn từ dòng
+nào. Từ #10529 voice chờ lần tìm gợi ý của lượt đến khi ký ức trả lời (trước
+đó nó bị cắt ở `remember::hits_within()`, 60 ms trừ khi có
+`PAI_MEMORY_HITS_WITHIN_MS`, và phần tìm theo nghĩa bị cắt ở 250 ms,
+`PAI_MEMORY_HITS_MEANING_MS`), nên thời gian kéo cộng vào thời gian chờ của
+lượt và không còn cắt các dòng của người đó. Ký ức hoàn toàn không trả lời thì
+bị bỏ ở `tools::ASK_DEADLINE`: lượt đó không kể dòng nào của người đó, chỉ những
+điều đã nhớ, và mô hình được báo rằng ký ức tìm chậm, nên điều không được kể
+chưa chắc là không có, hãy gọi recall (`remember::HITS_SLOW_NOTE`, #11006).
+Bench chi phí (`days::tests::correction_pull_cost`, bản debug, 5.000
+dòng) đo +66 ms p90 mỗi lần tìm, hơn cả giới hạn 60 ms khi đó; p90 trên đèn từ dòng
 nhật ký mới quyết định. Hôm nay chưa unit sản phẩm nào bật hai công tắc đó:
 hits của lượt chỉ hỏi danh sách đã nhớ, và lần kéo chạy trong `recall`
 (`tools::ASK_DEADLINE`, 1.500 ms). Tắt thì mọi câu trả lời như trước.
@@ -1651,7 +1651,7 @@ hỏi (không bao giờ với một câu được mang vào cuộc trò chuyện
 `PAI_CONVERSATION_CARRIES`, vì một vị khách ngoài khung hình trông cũng như
 vậy; một số cụm như «I can't tell you», «nothing about» chỉ tính khi có từ phù
 hợp theo sau), những điều đã giữ của người đó
-được tìm ngay (tối đa bằng giới hạn tìm nhanh: 400 ms trong sản phẩm, 60 ms khi không đặt); có tìm thấy thì lời không biết không được nói và
+được tìm ngay (chờ đến khi ký ức trả lời, #10529); có tìm thấy thì lời không biết không được nói và
 mô hình được hỏi lại một lần với chúng. Chỉ người của chính yêu cầu, không bao
 giờ của căn phòng hay của người khác. Chi tiết: [memory.md](../memory.md),
 "A don't-know recalls first".
@@ -1660,7 +1660,7 @@ Với `PAI_MEMORY_DONT_KNOW_RECALL_TOOL=on` (tắt nếu không đặt, #9390): 
 cách tìm nhanh theo từ không thấy gì, đèn chạy một lần chính `recall` mà công
 cụ `recall` dùng, cho cùng người đó, theo cùng quy tắc, trong giới hạn riêng
 300 ms (`DONT_KNOW_RECALL_WITHIN`; `PAI_MEMORY_DONT_KNOW_WITHIN_MS` đặt lại được, 20 đến
-1.000 ms hoặc `hits` để theo giới hạn của cách tìm nhanh; tách khỏi giới hạn của cách tìm nhanh, 400 ms trong sản phẩm, 60 ms khi không đặt, chỉ dùng
+1.000 ms hoặc `hits` để theo mức chặn của cách tìm nhanh, `tools::ASK_DEADLINE` từ #10529; tách khỏi cách tìm nhanh, vốn được chờ đến khi ký ức trả lời, chỉ dùng
 khi cách tìm nhanh không thấy gì). Chỉ những điều của chính người đó được báo, không bao giờ của căn
 phòng; có thì mô hình được hỏi lại một lần với chúng, không có (hoặc hết giờ)
 thì lời giữ lại được nói như cũ. Kiểm tra trên đèn: bộ kit corpus của trí nhớ.
@@ -2938,18 +2938,20 @@ trong unit pai-memory (đèn chưa có model thì nói ra và tìm theo chữ).
   recall. Lần `unknown_op` đầu tiên (một trí nhớ cũ hơn) được nói một lần và
   `semantic` không được hỏi nữa. Gợi ý mỗi lượt (`PAI_SECOND_MEMORY_HITS`)
   không bao giờ hỏi nó: một câu hỏi mất p90 ~179 ms trên một đèn (7/12), quá
-  `HITS_WITHIN` 60 ms của chúng (mặc định trong mã; sản phẩm đặt 400 ms, và gợi ý
-  vẫn không bao giờ hỏi nó). Khi tắt, mọi yêu cầu như trước.
-- **Gợi ý một lượt, có giới hạn (`PAI_MEMORY_HITS_MEANING`, #9771; unit
+  giới hạn 60 ms của chúng khi đó (#10529 đã bỏ giới hạn này; gợi ý vẫn không
+  bao giờ hỏi nó). Khi tắt, mọi yêu cầu như trước.
+- **Gợi ý một lượt (`PAI_MEMORY_HITS_MEANING`, #9771; unit
   pai-voice của sản phẩm có đặt, #9388).**
   Khi có trong môi trường của giọng nói, lần `search` của chính một người đã
-  biết trong gợi ý một lượt gửi thêm `"fused":true` và `"meaning_within_ms":N`
-  (`PAI_MEMORY_HITS_MEANING_MS`, 20 đến 1.000, ngoài ra 250); lần tìm của căn
+  biết trong gợi ý một lượt gửi thêm `"fused":true`; từ #10529 không gửi
+  `"meaning_within_ms"` nữa (trước đó `PAI_MEMORY_HITS_MEANING_MS`, 250 ms),
+  nên phần tìm theo nghĩa được chờ trọn vẹn như một recall; lần tìm của căn
   phòng thì không, và từ #9972 lần `recall` của một câu hỏi tổng quát
   (`PAI_MEMORY_OVERALL_SPAN`) cũng không, vì `recall` của trí nhớ từ chối
   chúng. Khi
   recall fused cũng chạy ở đây, lần tìm xếp theo từ, theo nghĩa
-  và theo tên cùng nhau, nhưng chỉ chờ nhúng câu hỏi tối đa N ms
+  và theo tên cùng nhau. Một lần tìm còn gửi `"meaning_within_ms":N` (trí nhớ
+  vẫn nhận; voice không gửi nữa) chỉ chờ nhúng câu hỏi tối đa N ms
   (`Semantic::find_within`; backend local nhúng trên một luồng riêng). Quá
   hạn thì chỉ trả kết quả theo từ, như khi không có `fused`, và journal ghi
   `pai-memory: hits meaning cut at N ms, keywords told`. Lần nhúng bị cắt vẫn

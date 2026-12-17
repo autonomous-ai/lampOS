@@ -194,22 +194,21 @@ count, and the tail is cut back to the limit
 (`semantic::tests::a_correction_pull_after_the_interleave_moves_the_meaning_places_down`). Never
 the room's scope, and never a line of `not_ids` (the conversation going on:
 a change said moments ago is not told back as a memory). The read is
-bounded, since it runs inside the turn's bounded hits search: at most 200
+bounded: at most 200
 of the person's later exchanges, the oldest after the first found line
 first (`days::PULL_SCAN_MOST`); each pull journals `correction pull read N
-of at most 200 later lines in M ms`, counts and time only. Its cost counts
-against the turn's bound on that search, `remember::hits_within()` (60 ms
-unless `PAI_MEMORY_HITS_WITHIN_MS`): with `PAI_MEMORY_HITS_JOURNAL` what
-the kept list left of it, with `PAI_MEMORY_HITS_TOLD` its own from its
-start (#9633); a search answered after it is let go whole, so
-the turn tells none of the person's lines, only the kept things, and the
-model is told memory was slow to search, so a thing not told is not known
-to be missing, and to call recall (`remember::HITS_SLOW_NOTE`, #11006);
-before, it was told nothing and could take the cut for "nothing found". The
-meaning leg's own cut (`PAI_MEMORY_HITS_MEANING_MS`, 250 ms) still answers
-the keyword hits, so it is no empty answer and stays as it was. The cost
+of at most 200 later lines in M ms`, counts and time only. Since #10529 the
+voice waits for the turn's hits search until the memory answers (until
+then it was cut at `remember::hits_within()`, 60 ms unless
+`PAI_MEMORY_HITS_WITHIN_MS`, and the meaning leg at 250 ms,
+`PAI_MEMORY_HITS_MEANING_MS`), so the pull's cost adds to the turn's wait
+and no longer cuts the person's lines. A memory not answering at all is let
+go at `tools::ASK_DEADLINE`: the turn tells none of the person's lines,
+only the kept things, and the model is told memory was slow to search, so
+a thing not told is not known to be missing, and to call recall
+(`remember::HITS_SLOW_NOTE`, #11006). The cost
 bench (`days::tests::correction_pull_cost`, debug build, 5,000 lines) gave
-+66 ms p90 per search, more than that whole bound; the lamp p90 of the
++66 ms p90 per search, more than the 60 ms bound of then; the lamp p90 of the
 journal line decides. Neither switch is in a product unit today: a turn's
 hits ask only the kept list, and the pull runs on the `recall` tool's asks
 (`tools::ASK_DEADLINE`, 1,500 ms). Off, every
@@ -2050,9 +2049,10 @@ went behind every line sharing one, and ten of those filled the answer
 places, brought such lines into the top 10 but never into the 5 told
 (C-MISSES-1209 R2, 9 Dec). Only a `search` that asks
 `"fused":true` is fused: the voice's recall with words (#9771), and a turn's
-hits only with `PAI_MEMORY_HITS_MEANING` (bounded, `meaning_within_ms`),
-which this switch never re-ranks (the re-rank reads each fused line again,
-outside that bound). A fused list with no line only meaning found (meaning
+hits only with `PAI_MEMORY_HITS_MEANING`, re-ranked as a recall's since
+#10529 (the voice sends no `meaning_within_ms`). A search that sends
+`meaning_within_ms` is never re-ranked (the re-rank reads each fused line
+again, outside that bound). A fused list with no line only meaning found (meaning
 search off, failing, finding none above 0, or only lines the keyword search
 found too) keeps fusion's order, a fusion on a name alone included
 (`a_names_only_fusion_keeps_its_order_with_the_interleave_on`). The switch
@@ -2188,19 +2188,21 @@ words).
   the recall's 6 entries and 2,400 bytes. A first `unknown_op` (an older
   memory) is said once and `semantic` is not asked again. A turn's hits
   (`PAI_SECOND_MEMORY_HITS`) never ask it: a query took p90 ~179 ms on a
-  lamp (7 Dec), over their 60 ms `HITS_WITHIN` (the code default; the product
-  sets 400 ms, and the hits still never ask it). Off, every request as
+  lamp (7 Dec), over their 60 ms bound then (removed by #10529; the hits
+  still never ask it). Off, every request as
   before.
-- **A turn's hits, bounded (`PAI_MEMORY_HITS_MEANING`, #9771; on in the
+- **A turn's hits (`PAI_MEMORY_HITS_MEANING`, #9771; on in the
   product's pai-voice unit, #9388).** With
   it in the voice's environment, a known person's own `search` of a turn's
-  hits also sends `"fused":true` and `"meaning_within_ms":N`
-  (`PAI_MEMORY_HITS_MEANING_MS`, 20 to 1,000, else 250); the room's search
+  hits also sends `"fused":true`; since #10529 no `"meaning_within_ms"`
+  (until then `PAI_MEMORY_HITS_MEANING_MS`, 250 ms), so its meaning search
+  is waited on whole, as a recall's; the room's search
   never does, nor, since #9972, an overall ask's `recall`
   (`PAI_MEMORY_OVERALL_SPAN`), which a memory's `recall` refuses with them. With
   recall fused here too, the search ranks keyword, meaning
-  and names together (memory.md, "Recall fused"), but waits on the
-  question's embedding at most N ms (`Semantic::find_within`; the local
+  and names together (memory.md, "Recall fused"). A search that still sends
+  `"meaning_within_ms":N` (the memory accepts it; the voice no longer
+  sends it) waits on the question's embedding at most N ms (`Semantic::find_within`; the local
   backend embeds it on its own thread). Later, the keyword hits alone, as
   without `fused`, and the journal says `pai-memory: hits meaning cut at N
   ms, keywords told`. A cut embedding runs on to its end holding the model;

@@ -2756,7 +2756,7 @@ pub fn switch_strength(on: bool) -> bool {
 /// a known person's own kept things only (never the room's or a guest's),
 /// and tells what it finds after every word result, within the recall's
 /// caps and deadline ([`semantic_ids`]). Never a turn's hits: a query took
-/// p90 ~179 ms on a lamp (7 Dec), over [`HITS_WITHIN`]. Off, the requests
+/// p90 ~179 ms on a lamp (7 Dec), over the turn's 60 ms bound then. Off, the requests
 /// are as before. pai-memory reads the same name for its side.
 pub const SEMANTIC_ENVIRONMENT: &str = "PAI_MEMORY_SEMANTIC";
 static SEMANTIC: OnceLock<bool> = OnceLock::new();
@@ -10788,63 +10788,20 @@ fn linked(mut line: Value, rules: Vec<u64>) -> Value {
 /// The switch for what memory holds being told on each spoken turn of the
 /// second route (#2176 row 5c): `on`, and nothing else; Days only.
 pub const HITS_ENVIRONMENT: &str = "PAI_SECOND_MEMORY_HITS";
-/// How long a turn's memory search may take. Its words are final and its
-/// chat waits on it, so a slower answer is let go, never waited for. FTS
-/// recall took 11–12 ms on the Mac (Friday on #2176).
-/// The default of [`hits_within`]; [`HITS_WITHIN_MS_ENVIRONMENT`] sets it.
-pub const HITS_WITHIN: Duration = Duration::from_millis(60);
-/// A turn's memory searches' bound in milliseconds, 20 through 1,000;
-/// unset, not a number or out of that range, [`HITS_WITHIN`]. A 180-day
-/// store's own-scope search ran past 60 ms on a lamp (Jade, 7 Dec: 28 of
-/// 135 lookups cut, no hits told).
-pub const HITS_WITHIN_MS_ENVIRONMENT: &str = "PAI_MEMORY_HITS_WITHIN_MS";
-static HITS_WITHIN_SET: OnceLock<Duration> = OnceLock::new();
-#[cfg(test)]
-thread_local! {
-    /// [`HITS_WITHIN_MS_ENVIRONMENT`]'s value for one test's own thread.
-    static HITS_WITHIN_FOR_TEST: std::cell::Cell<Option<Duration>> =
-        const { std::cell::Cell::new(None) };
-}
-
-/// The bound of every memory search a turn asks (the kept list, the
-/// journal's and the told searches): [`HITS_WITHIN_MS_ENVIRONMENT`], read
-/// once, else [`HITS_WITHIN`].
-pub fn hits_within() -> Duration {
-    #[cfg(test)]
-    if let Some(within) = HITS_WITHIN_FOR_TEST.with(std::cell::Cell::get) {
-        return within;
-    }
-    *HITS_WITHIN_SET
-        .get_or_init(|| hits_within_from(pai_env::var(HITS_WITHIN_MS_ENVIRONMENT).ok().as_deref()))
-}
-
-/// [`HITS_WITHIN_MS_ENVIRONMENT`]'s value as a bound.
-fn hits_within_from(value: Option<&str>) -> Duration {
-    value
-        .and_then(|value| value.parse::<u64>().ok())
-        .filter(|ms| (20..=1000).contains(ms))
-        .map_or(HITS_WITHIN, Duration::from_millis)
-}
+/// A turn's memory searches (the kept list, the journal's and the told
+/// searches) are waited for until the memory answers (#10529: no
+/// wall-clock cut of what the model is told). Only a memory that does not
+/// answer at all is let go, at the same cap as any memory call the model
+/// makes ([`crate::tools::ASK_DEADLINE`]); its turn is then told
+/// [`HITS_SLOW_NOTE`], so the model calls `recall` to look.
 /// Only the exact value `on` (#9771): a turn's own search (the journal's
 /// or told lines', [`hits_with_journal`]) asks the memory's fused ranking
-/// (`"fused":true`, as a recall's is), its
-/// meaning search waited on at most [`hits_meaning_within`]
-/// (`meaning_within_ms`); later, the memory answers the keyword hits alone.
+/// (`"fused":true`, as a recall's is), its meaning search waited on whole,
+/// as a recall's is (#10529: no `meaning_within_ms` cut).
 /// The memory fuses only with its `PAI_MEMORY_SEMANTIC` on. Off, the search as before, byte for byte.
 /// Read once.
 pub const HITS_MEANING_ENVIRONMENT: &str = "PAI_MEMORY_HITS_MEANING";
 static HITS_MEANING_SWITCH: OnceLock<bool> = OnceLock::new();
-/// [`HITS_MEANING_ENVIRONMENT`]'s bound in milliseconds, 20 through 1,000;
-/// unset, not a number or out of that range, [`HITS_MEANING_WITHIN`]. It
-/// sits inside [`hits_within`]'s, so set that one above it.
-pub const HITS_MEANING_MS_ENVIRONMENT: &str = "PAI_MEMORY_HITS_MEANING_MS";
-/// The default of [`hits_meaning_within`]: with the turn's hits fused (arts
-/// 1208g/h), 62 of 726 lookups in 17 runs ran past the kit's 400 ms bound,
-/// whole hits search p50 ~240 and p90 ~390 ms (memory-builder
-/// score-v2/C-MISSES-1209.md:158). 250 ms sits near that p50, so a late
-/// meaning leg is cut and the keyword hits answer.
-pub const HITS_MEANING_WITHIN: Duration = Duration::from_millis(250);
-static HITS_MEANING_WITHIN_SET: OnceLock<Duration> = OnceLock::new();
 
 #[cfg(test)]
 thread_local! {
@@ -10868,40 +10825,16 @@ pub(crate) fn set_hits_meaning_for_test(on: bool) {
     HITS_MEANING_FOR_TEST.with(|cell| cell.set(on));
 }
 
-/// The most a turn's search waits on its meaning search in the memory:
-/// [`HITS_MEANING_MS_ENVIRONMENT`], read once, else [`HITS_MEANING_WITHIN`].
-pub fn hits_meaning_within() -> Duration {
-    *HITS_MEANING_WITHIN_SET.get_or_init(|| {
-        hits_meaning_within_from(pai_env::var(HITS_MEANING_MS_ENVIRONMENT).ok().as_deref())
-    })
-}
-
-/// [`HITS_MEANING_MS_ENVIRONMENT`]'s value as a bound.
-fn hits_meaning_within_from(value: Option<&str>) -> Duration {
-    value
-        .and_then(|value| value.parse::<u64>().ok())
-        .filter(|ms| (20..=1000).contains(ms))
-        .map_or(HITS_MEANING_WITHIN, Duration::from_millis)
-}
-
 /// With [`hits_meaning_on`], a turn's own search `line` asks the fused
-/// ranking within [`hits_meaning_within`], and with told meaning
+/// ranking, and with told meaning
 /// its lines only meaning found marked (`"meant":true`); off, `line` as it
 /// is.
 fn hits_meaning_fields(mut line: Value) -> Value {
     if hits_meaning_on() {
         line["fused"] = json!(true);
-        line["meaning_within_ms"] = json!(hits_meaning_within().as_millis() as u64);
         line["meant"] = json!(true);
     }
     line
-}
-
-/// [`hits_within`] as [`HITS_WITHIN_MS_ENVIRONMENT`] set to `value`, for the
-/// calling test's thread alone; `None`, as unset.
-#[cfg(test)]
-pub(crate) fn set_hits_within_for_test(value: Option<&str>) {
-    HITS_WITHIN_FOR_TEST.with(|cell| cell.set(value.map(|value| hits_within_from(Some(value)))));
 }
 
 /// The most lines only meaning found told on a turn (told meaning).
@@ -11128,8 +11061,8 @@ fn hits_switch(value: Option<&str>) -> bool {
 }
 
 /// What memory holds that may fit `heard`, for one spoken turn: the kept
-/// things of `person`'s scope (the room's for `None`), asked within
-/// [`HITS_WITHIN`] or let go, and matched here by the words they share with
+/// things of `person`'s scope (the room's for `None`), waited for until the
+/// memory answers (#10529; not at all, [`crate::tools::ASK_DEADLINE`]), and matched here by the words they share with
 /// what was heard ([`hits_told`]). Not the memory's full-text search: on
 /// lamp-4ace on 20 Oct its twelve best for "what is my name" were all
 /// exchanges, none kept, and the room's took 44 ms where its kept list took
@@ -11281,10 +11214,15 @@ fn kept_hits(
         return None;
     }
 
-    // Never asks by meaning (#9388, `semantic_ids`): a query took p90 ~179
-    // ms on a lamp (7 Dec), over HITS_WITHIN.
+    // Never asks by meaning (#9388, `semantic_ids`): the kept list is
+    // matched here by words. Waited for until the memory answers (#10529).
     let request = for_person(json!({"op":"kept","max_bytes":HITS_KEPT_BYTES}), person);
-    let answer = bounded_exchange_up_to(socket, &request, hits_within(), HITS_ANSWER_BYTES)?;
+    let answer = bounded_exchange_up_to(
+        socket,
+        &request,
+        crate::tools::ASK_DEADLINE,
+        HITS_ANSWER_BYTES,
+    )?;
     let ids = DAYS
         .get()
         .and_then(Option::as_ref)
@@ -12498,16 +12436,21 @@ fn about_me_and_searched(
     (note, journal, ids)
 }
 
-/// The memory's `about_me` answer for `person` within [`hits_within`], or
-/// none.
+/// The memory's `about_me` answer for `person` once it answers, or none
+/// ([`crate::tools::ASK_DEADLINE`]: a memory not answering at all).
 fn about_me_asked(socket: &Path, person: &str) -> Option<Value> {
     let request = for_person(json!({"op":"about_me"}), Some(person));
-    bounded_exchange_up_to(socket, &request, hits_within(), HITS_ANSWER_BYTES)
-        .filter(|answer| answer["ok"] == json!(true))
+    bounded_exchange_up_to(
+        socket,
+        &request,
+        crate::tools::ASK_DEADLINE,
+        HITS_ANSWER_BYTES,
+    )
+    .filter(|answer| answer["ok"] == json!(true))
 }
 
 /// The about-me note ([`ABOUT_ME_TOLD_ENVIRONMENT`]): `person`'s own
-/// summary and lines from one `about_me` request within [`hits_within`],
+/// summary and lines from one `about_me` request ([`about_me_asked`]),
 /// under [`ABOUT_ME_NOTE`] and closed with [`HITS_OWN_NOTE`], at most
 /// [`ABOUT_ME_BYTES`]: the summary cut to fit, then each line, cut to
 /// [`HIT_CHARS`], while it fits. Nothing found, nothing told.
@@ -12668,17 +12611,17 @@ fn thread_ids(socket: &Path, person: Option<&str>) -> Vec<u64> {
 }
 
 /// [`turn_hits_note`] with the switch on: the kept list and the journal's
-/// search asked one after the other, in the same scope, both within
-/// [`HITS_WITHIN`] of the same start, so the turn waits no longer than it
-/// did: the kept list first, the search in what is left. A journal read
-/// later than that is let go and the kept things are told alone. The kept
-/// things first, as [`hits_note_counted`] tells them, then
+/// search asked one after the other, in the same scope, each waited for
+/// until the memory answers (#10529): the kept list first, then the
+/// search. A search the memory never answers ([`crate::tools::ASK_DEADLINE`])
+/// is let go and the kept things are told alone, with [`HITS_SLOW_NOTE`].
+/// The kept things first, as [`hits_note_counted`] tells them, then
 /// [`HITS_JOURNAL_NOTE`] and the lines ([`journal_told`]), then whose they
 /// are. The journal lines' count apart, never added to the kept things'.
 /// With [`HITS_TOLD_ENVIRONMENT`] (#9390, F1): the search is over the whole
 /// keep window under [`HITS_TOLD_NOTE`]; with `room` (someone known's turn,
 /// the room's conversation going on in it), the room's search follows
-/// theirs in what is left of the bound and of [`HITS_JOURNAL`], as
+/// theirs in what is left of [`HITS_JOURNAL`], as
 /// `recall` reads both ([`recall_both`]), none of the room's lines about a
 /// person the day they forgot everything (#2849), after their own note and
 /// closed with [`HITS_ROOM_NOT_ASKER_NOTE`], never told as theirs. With
@@ -12767,36 +12710,21 @@ fn hits_with_journal_told(
     // the Lead's fix on #9623): a verbatim line said in the room is never
     // told to a voice nobody placed, whatever it asks. Its kept things stay
     // as [`kept_hits`] tells them (the room's to a room or other ask).
-    // The kept list first, the search after it in what is left of
-    // [`HITS_WITHIN`]: the memory answers one client at a time, so a search
-    // asked beside it could hold the kept list past its bound (the
-    // Reviewer-lead's P2 on #9393).
-    let started = Instant::now();
+    // The kept list first, the search after it: the memory answers one
+    // client at a time, so a search asked beside it could hold the kept
+    // list (the Reviewer-lead's P2 on #9393).
     let kept = kept_hits(socket, person, heard, now_unix_ms, zone);
-    let left = || {
-        hits_within()
-            .checked_sub(started.elapsed())
-            .filter(|left| !left.is_zero())
-    };
-    // With the told switch (#9390 nudge), each of the two told searches
-    // (theirs, then the room's) is let go after [`hits_within`] from its own
-    // start, not in what the kept list left of it: on 5 Dec's corpus the
-    // kept list alone took up to 33 ms (p95 19) and 56 of Finn's 221 turns
-    // hit the shared 60 ms. Worst case a turn waits 3 x [`hits_within`]
-    // (180 ms at the default). The memory answers one client at a time
-    // (#9393's P2), so an own search cut at its bound can still hold it and
-    // the room's then queues and is cut too: `journal_cut=2` may be one
-    // slow search.
-    let bound = || {
-        if told_on { Some(hits_within()) } else { left() }
-    };
     // A search (stemmed, the conversation going on left out:
-    // [`send_with_stem`]) and whether it was cut: no answer once its bound
-    // had passed. An older memory's second ask shares the same bound.
+    // [`send_with_stem`]) and whether it was cut: waited for until the
+    // memory answers (#10529), no wall-clock cut of what is told; only a
+    // memory not answering at all is let go, at the cap of any memory call
+    // ([`crate::tools::ASK_DEADLINE`]), from the search's own start. An
+    // older memory's second ask shares the same cap. The memory answers one
+    // client at a time (#9393's P2), so an own search let go can still hold
+    // it and the room's then queues and is let go too: `journal_cut=2` may
+    // be one memory not answering.
     let timed = |line: &Value, current: &Current| {
-        let Some(within) = bound() else {
-            return (None, true);
-        };
+        let within = crate::tools::ASK_DEADLINE;
         let asked = Instant::now();
         let answer = send_with_stem(line, current, |line| {
             let rest = within
@@ -12808,7 +12736,7 @@ fn hits_with_journal_told(
         (answer, cut)
     };
     let mut cut = 0;
-    // Their own search cut at its bound: told as memory slow (#11006).
+    // Their own search let go unanswered: told as memory slow (#11006).
     let mut own_cut = false;
     let places_20 = hits_places_20_on() && overall.is_none();
     let journal = if person.is_none() {
@@ -16411,7 +16339,7 @@ impl DaysClient {
         }
         // #9681: only a recall's search asks the memory to rank by keyword,
         // meaning and names together; a turn's hits only with
-        // `PAI_MEMORY_HITS_MEANING`, bounded ([`hits_meaning_fields`]).
+        // `PAI_MEMORY_HITS_MEANING` ([`hits_meaning_fields`]).
         if call.name == RECALL && request["op"] == "search" && recall_fused_on() {
             request["fused"] = json!(true);
         }
@@ -26700,51 +26628,17 @@ mod tests {
         }
         let recall = json!({"op":"recall","query":null,"day":"2026-10-12"});
         assert_eq!(
-            lookup_line(&recall, None, HITS_WITHIN, "s1").unwrap(),
+            lookup_line(&recall, None, Duration::from_millis(60), "s1").unwrap(),
             "memory lookup op=recall scope=room terms=0 [] limit=- ids=none (no answer) ms=60"
         );
         assert_eq!(
-            lookup_line(&json!({"op":"kept"}), Some(&answer), HITS_WITHIN, "s1"),
+            lookup_line(
+                &json!({"op":"kept"}),
+                Some(&answer),
+                Duration::from_millis(60),
+                "s1"
+            ),
             None
-        );
-    }
-
-    /// The turn's memory searches' bound (`PAI_MEMORY_HITS_WITHIN_MS`):
-    /// 20 through 1,000 ms, anything else today's 60 ms.
-    #[test]
-    fn the_hits_bound_is_the_switch_or_60_ms() {
-        assert_eq!(hits_within_from(None), HITS_WITHIN);
-        assert_eq!(HITS_WITHIN, Duration::from_millis(60));
-        assert_eq!(hits_within_from(Some("150")), Duration::from_millis(150));
-        assert_eq!(hits_within_from(Some("20")), Duration::from_millis(20));
-        assert_eq!(hits_within_from(Some("1000")), Duration::from_millis(1000));
-        for unfit in ["abc", "0", "19", "1001", "5000", "", "-5", "150ms"] {
-            assert_eq!(hits_within_from(Some(unfit)), HITS_WITHIN, "{unfit:?}");
-        }
-    }
-
-    /// Every bound of a turn's memory search goes through [`hits_within`]:
-    /// no product line names the 60 ms default but its own and the parse's.
-    #[test]
-    fn the_hits_searches_are_bound_by_the_switch() {
-        let name = concat!("HITS_", "WITHIN");
-        let source = include_str!("remember.rs");
-        let product = &source[..source.find("#[cfg(test)]\nmod tests").unwrap()];
-        let code: Vec<&str> = product
-            .lines()
-            .map(str::trim)
-            .filter(|line| !line.starts_with("//"))
-            .filter(|line| {
-                line.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
-                    .any(|word| word == name)
-            })
-            .collect();
-        assert_eq!(
-            code,
-            [
-                "pub const HITS_WITHIN: Duration = Duration::from_millis(60);",
-                ".map_or(HITS_WITHIN, Duration::from_millis)",
-            ]
         );
     }
 
@@ -35598,9 +35492,10 @@ mod tests {
         let _ = std::fs::remove_file(&socket);
     }
 
-    /// A memory slower than [`HITS_WITHIN`] is let go: the turn isn't held.
+    /// A memory that never answers is let go at the memory call cap
+    /// ([`crate::tools::ASK_DEADLINE`]): the turn isn't held for ever.
     #[test]
-    fn a_slow_memory_is_let_go_within_the_bound() {
+    fn a_memory_not_answering_is_let_go_at_the_call_cap() {
         let socket = std::env::temp_dir().join(format!(
             "lamp-remember-hits-slow-{}.sock",
             std::process::id()
@@ -35609,13 +35504,13 @@ mod tests {
         let listener = UnixListener::bind(&socket).unwrap();
         let held = std::thread::spawn(move || {
             let (stream, _) = listener.accept().unwrap();
-            std::thread::sleep(Duration::from_millis(400));
+            std::thread::sleep(crate::tools::ASK_DEADLINE + Duration::from_millis(400));
             drop(stream);
         });
         let started = Instant::now();
         assert_eq!(hits_note(&socket, None, "the wedding", 1, None), None);
         assert!(
-            started.elapsed() < Duration::from_millis(250),
+            started.elapsed() < crate::tools::ASK_DEADLINE + Duration::from_millis(250),
             "{:?}",
             started.elapsed()
         );
@@ -36221,11 +36116,12 @@ mod tests {
         let _ = std::fs::remove_file(&socket);
     }
 
-    /// #9390: a journal read later than [`HITS_WITHIN`] is let go: the kept
-    /// things are told without its lines, with [`HITS_SLOW_NOTE`] (#11006),
-    /// and the turn waits no longer.
+    /// #10529: a journal read answering after 300 ms (past the 60 ms the
+    /// turn's search was cut at before, and the product's 400 ms with the
+    /// kept list's time) is waited for, and its line is told beside the kept
+    /// things, never cut by a wall-clock wait nor told as slow.
     #[test]
-    fn a_late_journal_read_is_let_go_and_the_kept_things_told_alone() {
+    fn a_late_journal_read_is_waited_for_and_its_line_told() {
         const NOW: u64 = 1_792_000_000_000;
         let socket = std::env::temp_dir().join(format!(
             "lamp-remember-hits-journal-late-{}.sock",
@@ -36263,29 +36159,23 @@ mod tests {
                 answer.join().unwrap();
             }
         });
-        let started = Instant::now();
         let (note, journal) =
             hits_with_journal(&socket, Some("p-1"), "the garden", NOW, None, &[], None);
-        let took = started.elapsed();
-        assert!(took < Duration::from_millis(250), "{took:?}");
-        assert_eq!(
-            note.unwrap().0,
-            format!(
-                "{HITS_NOTE}\n- The garden gate sticks. (said today, Wednesday 14 October)\n{HITS_OWN_NOTE}\n{HITS_SLOW_NOTE}"
-            )
-        );
-        assert_eq!(journal, HitsCount::default());
+        let note = note.unwrap().0;
+        assert!(note.contains("The garden gate sticks."), "{note}");
+        assert!(note.contains("The garden needs water."), "{note}");
+        assert!(!note.contains(HITS_SLOW_NOTE), "{note}");
+        assert_eq!(journal.told, 1, "{journal:?}");
         served.join().unwrap();
         let _ = std::fs::remove_file(&socket);
     }
 
     /// The Reviewer-lead's P2 on #9393: the memory answers one client at a
     /// time (`memory/src/server.rs`: accept, then serve, in one loop), so a
-    /// search asked beside the kept list can hold the kept list past
-    /// [`HITS_WITHIN`]. Against such a server, taking the search first
-    /// whenever both wait, the kept things are still told, the slow search
-    /// is let go and told as slow ([`HITS_SLOW_NOTE`], #11006), and the turn
-    /// waits no longer than the bound.
+    /// search asked beside the kept list could hold the kept list. Against
+    /// such a server, taking the search first whenever both wait, the kept
+    /// things are still told, and the slow search is waited for and its line
+    /// told too (#10529), well inside the memory call cap.
     #[test]
     fn the_kept_things_are_told_by_a_memory_answering_one_at_a_time() {
         const NOW: u64 = 1_792_000_000_000;
@@ -36345,14 +36235,12 @@ mod tests {
         let (note, journal) =
             hits_with_journal(&socket, Some("p-1"), "the garden", NOW, None, &[], None);
         let took = started.elapsed();
-        assert!(took < Duration::from_millis(250), "{took:?}");
-        assert_eq!(
-            note.map(|(note, _)| note),
-            Some(format!(
-                "{HITS_NOTE}\n- The garden gate sticks. (said today, Wednesday 14 October)\n{HITS_OWN_NOTE}\n{HITS_SLOW_NOTE}"
-            ))
-        );
-        assert_eq!(journal, HitsCount::default());
+        assert!(took < crate::tools::ASK_DEADLINE, "{took:?}");
+        let note = note.unwrap().0;
+        assert!(note.contains("The garden gate sticks."), "{note}");
+        assert!(note.contains("The garden needs water."), "{note}");
+        assert!(!note.contains(HITS_SLOW_NOTE), "{note}");
+        assert_eq!(journal.told, 1, "{journal:?}");
         served.join().unwrap();
         let _ = std::fs::remove_file(&socket);
     }
@@ -37038,7 +36926,7 @@ mod tests {
     }
 
     /// #9771's `PAI_MEMORY_HITS_MEANING`: the person's own search asks the
-    /// memory's fused ranking with its meaning bound and the lines only
+    /// memory's fused ranking, its meaning never cut (#10529), and the lines only
     /// meaning found marked; the room's after it is never fused nor marked.
     #[test]
     fn hits_meaning_asks_fused_and_marked_for_their_own_search_only() {
@@ -37060,7 +36948,7 @@ mod tests {
             asked[1],
             json!({"op":"search","query":heard,"limit":RECALL_STEM_ENTRIES,
                 "max_bytes":HITS_JOURNAL_BYTES,"person":"p-1",
-                "fused":true,"meaning_within_ms":250,"meant":true,"meaning_query":heard,
+                "fused":true,"meant":true,"meaning_query":heard,
                 "stem":true,"not_ids":[11],"follow_ms":FOLLOW_WITHIN_MS,"changes":true})
         );
         assert_eq!(
@@ -37918,24 +37806,6 @@ mod tests {
         assert_eq!(asked[1]["meant"], true);
         assert!(asked[2].get("meant").is_none(), "{}", asked[2]);
         let _ = std::fs::remove_file(&socket);
-    }
-
-    /// `PAI_MEMORY_HITS_MEANING_MS`: 20 through 1,000 ms, anything else
-    /// 250 ms.
-    #[test]
-    fn the_hits_meaning_bound_is_the_switch_or_250_ms() {
-        assert_eq!(hits_meaning_within_from(None), Duration::from_millis(250));
-        assert_eq!(
-            hits_meaning_within_from(Some("150")),
-            Duration::from_millis(150)
-        );
-        for unfit in ["abc", "19", "1001", "", "250ms"] {
-            assert_eq!(
-                hits_meaning_within_from(Some(unfit)),
-                HITS_MEANING_WITHIN,
-                "{unfit:?}"
-            );
-        }
     }
 
     /// #9390 F1, privacy: in the room's scope (nobody placed), an ask about
@@ -42528,7 +42398,7 @@ mod tests {
 
     /// #2510 take 1: `hits_note`'s time on this machine, 200 calls on a
     /// 200-entry kept list, half Vietnamese. Run by hand with `--ignored
-    /// --nocapture`; its p95 must stay inside `HITS_WITHIN`.
+    /// --nocapture`; its p95 must stay inside 60 ms.
     #[test]
     #[ignore = "a measurement, run by hand"]
     fn hits_note_latency_on_a_200_entry_kept_list() {
@@ -42568,7 +42438,7 @@ mod tests {
             at(95),
             took[CALLS - 1]
         );
-        assert!(at(95) < hits_within(), "{:?}", at(95));
+        assert!(at(95) < Duration::from_millis(60), "{:?}", at(95));
     }
 
     /// A fake memory for `history_send`'s tests on a socket of its own,
@@ -44381,8 +44251,9 @@ mod tests {
         // Asked directly: nothing but a known person's own is sent.
         for person in [None, Some("guest-1"), Some("p-1")] {
             let started = Instant::now();
-            assert!(semantic_ids(&socket, person, "dessert", 3, HITS_WITHIN, None).is_empty());
-            assert!(started.elapsed() < HITS_WITHIN, "nothing connected");
+            let within = Duration::from_millis(60);
+            assert!(semantic_ids(&socket, person, "dessert", 3, within, None).is_empty());
+            assert!(started.elapsed() < within, "nothing connected");
         }
         set_semantic_for_test(false);
         drop(client);
@@ -45578,49 +45449,19 @@ mod tests {
         (socket, served)
     }
 
-    /// RL's P2 on #9633: a told search's bound is [`hits_within`], so
-    /// `PAI_MEMORY_HITS_WITHIN_MS` moves it: a search answering in 100 ms
-    /// is told at 150 and let go, counted, at the default 60.
+    /// #9390 nudge: with `PAI_MEMORY_HITS_TOLD`, a turn's own search is
+    /// waited for from its own start, whatever the kept list took; a search
+    /// the memory never answers is let go at the memory call cap (#10529,
+    /// [`crate::tools::ASK_DEADLINE`]) and counted in the journal line
+    /// (`journal_cut`), a count only. Off, the line as before.
     #[test]
-    fn the_hits_within_switch_sets_a_told_searchs_bound() {
+    fn a_told_search_is_waited_for_and_an_unanswered_one_is_counted() {
         const NOW: u64 = 1_792_000_000_000;
         let kept = json!({"ok":true,"entries":[]});
         let found = json!({"ok":true,"entries":[{"id":20,"kind":"exchange",
             "at_unix_ms":NOW - 86_400_000,"heard":"My bike is in the garage.","said":"Noted."}]});
         let heard = "where is my bike?";
-        set_hits_told_for_test(true);
-        for (within, counts) in [
-            (
-                Some("150"),
-                " journal_told=1 journal_bytes_told=25 journal_cut=0",
-            ),
-            (None, " journal_told=0 journal_bytes_told=0 journal_cut=1"),
-        ] {
-            set_hits_within_for_test(within);
-            let (socket, served) = slow_memory(
-                "told-within-switch",
-                vec![(0, Some(kept.clone())), (100, Some(found.clone()))],
-            );
-            let (_, journal) = hits_with_journal(&socket, Some("p-1"), heard, NOW, None, &[], None);
-            assert_eq!(hits_journal_counts(Some(journal)), counts, "{within:?}");
-            served.join().unwrap();
-        }
-        set_hits_within_for_test(None);
-        set_hits_told_for_test(false);
-    }
-
-    /// #9390 nudge: with `PAI_MEMORY_HITS_TOLD`, a turn's own search has a
-    /// bound of its own ([`hits_within`] from its start), not what the kept
-    /// list left of [`HITS_WITHIN`]; a search let go is counted in the
-    /// journal line (`journal_cut`), a count only. Off, the line as before.
-    #[test]
-    fn a_told_search_has_its_own_bound_and_a_cut_one_is_counted() {
-        const NOW: u64 = 1_792_000_000_000;
-        let kept = json!({"ok":true,"entries":[]});
-        let found = json!({"ok":true,"entries":[{"id":20,"kind":"exchange",
-            "at_unix_ms":NOW - 86_400_000,"heard":"My bike is in the garage.","said":"Noted."}]});
-        let heard = "where is my bike?";
-        // A kept list taking most of `HITS_WITHIN` leaves the search its own.
+        // A slow kept list leaves the search its own wait.
         let (socket, served) = slow_memory(
             "told-own-bound",
             vec![(45, Some(kept.clone())), (20, Some(found))],
@@ -45633,9 +45474,10 @@ mod tests {
         );
         assert!(!note.unwrap().0.contains(HITS_SLOW_NOTE));
         served.join().unwrap();
-        // A search slower than its bound is let go, and counted; the model
-        // is told memory was slow, never nothing at all (#11006).
-        let (socket, served) = slow_memory("told-cut", vec![(0, Some(kept)), (200, None)]);
+        // A search the memory never answers is let go, and counted; the
+        // model is told memory was slow, never nothing at all (#11006).
+        let never = crate::tools::ASK_DEADLINE.as_millis() as u64 + 300;
+        let (socket, served) = slow_memory("told-cut", vec![(0, Some(kept)), (never, None)]);
         let started = Instant::now();
         let (note, journal) = hits_with_journal(&socket, Some("p-1"), heard, NOW, None, &[], None);
         let took = started.elapsed();
@@ -45644,7 +45486,10 @@ mod tests {
             " journal_told=0 journal_bytes_told=0 journal_cut=1"
         );
         assert_eq!(note.map(|(note, _)| note).as_deref(), Some(HITS_SLOW_NOTE));
-        assert!(took < Duration::from_millis(180), "{took:?}");
+        assert!(
+            took < crate::tools::ASK_DEADLINE + Duration::from_millis(250),
+            "{took:?}"
+        );
         // A fast failure (nobody listening) is no cut.
         let gone =
             std::env::temp_dir().join(format!("lamp-remember-none-{}.sock", std::process::id()));
