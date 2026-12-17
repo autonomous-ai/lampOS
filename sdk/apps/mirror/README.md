@@ -37,7 +37,9 @@ plays. R starts and stops it too. Record stops by itself at 60 seconds. A moment
 its first playing `sim/stage` update until 1.5 s after its last, then
 offered as "🎬 Clip this run?". With the moment player on screen, its result
 card's own 🎬 button offers the clip instead, by a cancelable `mirror:clip`
-window event. The simulator's colour-bar test card is left out of clips.
+window event. While it holds a run's clip, the recorder sets `data-run-clip="ready"`
+on `<body>` and fires `mirror:clip-ready` on window, so the card can show that
+button. The simulator's colour-bar test card is left out of clips.
 
 Use localhost or HTTPS in a browser that supports WebCodecs H.264. Clips are
 720p. They record at 60 fps when the room runs at high quality at 60 Hz, as on

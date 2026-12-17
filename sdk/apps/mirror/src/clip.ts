@@ -354,6 +354,8 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
     hideToast();
     clearTimeout(keepTimer);
     offered = undefined;
+    delete document.body.dataset.runClip;
+    window.dispatchEvent(new CustomEvent('mirror:clip-ready', { detail: { ready: false } }));
   }
   // When the moment player's result card shows its own 🎬 Clip, that is the one place to clip.
   const player = () => [...document.querySelectorAll<HTMLElement>('#moments button')]
@@ -391,6 +393,9 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
     pending = true;
     clearTimeout(keepTimer);
     keepTimer = window.setTimeout(dropOffer, 5 * 60_000);
+    // Tell the moment player a clip of this run is ready, so its result card can offer it.
+    document.body.dataset.runClip = 'ready';
+    window.dispatchEvent(new CustomEvent('mirror:clip-ready', { detail: { ready: true, title: chosen.title } }));
     showToast();
   }
   return { show, offer };

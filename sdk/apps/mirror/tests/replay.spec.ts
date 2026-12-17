@@ -179,6 +179,8 @@ test("a moment's run is captured while it plays and offered at its end", async (
   const toast = page.locator('#clip-toast');
   await expect(toast).toBeVisible({timeout:10000});
   await expect(toast).toContainText('Nice, 3 of 3.');
+  // The moment player can tell a clip of this run is ready.
+  await expect(page.locator('body')).toHaveAttribute('data-run-clip', 'ready');
   await toast.getByRole('button', {name:'🎬 Clip this run?'}).click();
   const panel = page.locator('#clip-panel');
   await expect(panel).toBeVisible();
