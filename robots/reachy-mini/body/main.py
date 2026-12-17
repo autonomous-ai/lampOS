@@ -13,7 +13,7 @@ from contextlib import contextmanager, suppress
 from pathlib import Path
 
 
-from motion import MAX_DPS, MOVES, Attention, peak_head_dps
+from motion import MAX_DPS, MOVES, Attention, nod_poses, peak_head_dps
 
 LOG = logging.getLogger(__name__)
 TOPICS = {
@@ -132,25 +132,36 @@ async def motor_call(function, *args, **kwargs):
 
 async def play(mini, library, ask, attention):
     move = await asyncio.to_thread(recording, library, ask["name"])
-    if move is None or attention.asleep(time.monotonic()):
+    # Only a missing library gets the built-in nod. Never substitute for a
+    # recording rejected by the speed or trajectory checks.
+    offline_nod = library is None and ask["name"] == "nod"
+    if (move is None and not offline_nod) or attention.asleep(time.monotonic()):
         await report(ask, "dropped")
         return
     try:
-        # A single writer owns both approach and playback. Even a 180°
-        # starting change fits the speed limit in the 0.8 s approach.
-        head, antennas, yaw = move.evaluate(0.0)
+        if offline_nod:
+            down, start = nod_poses(await asyncio.to_thread(mini.get_current_head_pose))
+            head, antennas, yaw = down, None, None
+        else:
+            head, antennas, yaw = move.evaluate(0.0)
         await report(ask, "began")
         # The mood tap can deliver sleep while the bus publishes "began".
         if attention.asleep(time.monotonic()):
             await report(ask, "dropped")
             return
         await motor_call(
-            mini.goto_target, head=head, antennas=antennas, body_yaw=yaw, duration=0.8
+            mini.goto_target, head=head, antennas=antennas, body_yaw=yaw,
+            duration=0.35 if offline_nod else 0.8,
         )
         if attention.asleep(time.monotonic()):
             await report(ask, "dropped")
             return
-        await mini.async_play_move(move, sound=False)
+        if offline_nod:
+            await motor_call(
+                mini.goto_target, head=start, antennas=None, body_yaw=None, duration=0.35
+            )
+        else:
+            await mini.async_play_move(move, sound=False)
     except (Exception, asyncio.CancelledError):
         await report(ask, "dropped")
         raise
