@@ -346,7 +346,7 @@ export function mountMoments(link: Link) {
     const active = mine() ? stage! : undefined;
     const running = active?.playing && !active.paused;
     play.textContent = running ? 'Ⅱ' : '▶';
-    play.ariaLabel = play.title = running ? 'Pause' : active?.paused ? 'Resume' : chosen ? 'Try my program' : 'Play';
+    play.ariaLabel = play.title = running ? 'Pause' : 'Resume';
     restart.disabled = !active;
     const duration = active?.duration_s ?? moment()?.lasts ?? 0;
     const elapsed = active?.elapsed_s ?? 0;

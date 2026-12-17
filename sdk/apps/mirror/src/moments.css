@@ -91,6 +91,8 @@ body:has(#learn-tour:not([hidden])) #moments { display: none; }
 #moments .player:not([data-phase=playing]) .room-time { display: none; }
 /* Nothing chosen yet: no empty timeline. */
 #moments .player:not([data-chosen]) :is(.timeline, [aria-label=Restart]) { visibility: hidden; }
+/* Before and after a run the card holds the actions; the bar's play and restart are for a run in progress. */
+#moments .player:not([data-phase=playing]) .bar :is(.play, [aria-label=Restart]) { display: none; }
 @container (max-width: 485px) {
   #moments .timeline { order: 1; flex-basis: 100%; }
   #moments .bar select:first-of-type { flex: 1; min-width: 0; }

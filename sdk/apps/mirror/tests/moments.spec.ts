@@ -90,6 +90,9 @@ test('a first-timer reads the card, watches the example, tries a program and see
   await expect(card.locator('.story')).toHaveText('Your tests fail, then pass. Teach your robot to react.');
   await expect(card.locator('.goals li')).toHaveText(['Turn red when the build breaks', 'Restore the light']);
   await expect(card.locator('.actions button')).toHaveText(['▶ Watch the example', '▶ Try my program', '</> Starter code']);
+  // One place for each action: the bar has no play or restart button before a run.
+  await expect(player.locator('.bar .play')).toBeHidden();
+  await expect(player.getByRole('button', { name: 'Restart' })).toBeHidden();
   await card.getByRole('button', { name: 'Starter code' }).click();
   await expect(card.locator('pre')).toHaveText('import pai\npai.listen("work/build")\n');
   await card.getByRole('radio', { name: 'JavaScript' }).click();
