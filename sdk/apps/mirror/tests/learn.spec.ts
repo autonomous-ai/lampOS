@@ -132,6 +132,19 @@ test('tour, internal markers, model picking, examples and live program map', asy
     return history;
   });
   for (let i = 1; i < lines.length; i++) expect(lines[i]).not.toBe(lines[i - 1]);
+  // Every row stays readable: steady topics arriving together each second do not keep fading it in again.
+  const fades = await map.evaluate(async node => {
+    const old = Element.prototype.animate;
+    let count = 0;
+    Element.prototype.animate = function (frames, options) {
+      if (this instanceof HTMLElement && this.classList.contains('learn-news') && node.contains(this)) count++;
+      return old.call(this, frames, options);
+    };
+    await new Promise(resolve => setTimeout(resolve, 3000));
+    Element.prototype.animate = old;
+    return count;
+  });
+  expect(fades).toBeLessThanOrEqual(5);
   await expect(box.locator('.learn-key .learn-word')).toHaveText(['Listentopic', 'Askservice', 'Doaction']);
   expect(await page.evaluate(() => window.mirror!.link.reading('ears/level'))).toBe(true);
   expect(await audio()).toBe(before);

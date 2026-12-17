@@ -31,6 +31,11 @@ export function rows(programs: Map<string, Ports>, profile: Profile): Rows {
   return found;
 }
 
+// How long a row's news line stays before another topic may replace it, and how long a topic must
+// be quiet for its next message to count as an event that shows at once.
+const HOLD = 4000;
+const QUIET = 5000;
+
 export function liveMap(box: HTMLElement, link: Link, programs: Map<string, Ports>, profile: Profile, open: (name: string) => void) {
   const stops: (() => void)[] = [];
   const chips = new Map<string, HTMLElement>();
@@ -72,6 +77,7 @@ export function liveMap(box: HTMLElement, link: Link, programs: Map<string, Port
 
   // Glow a program when its news arrives; news that changes slowly also shows in words under its row.
   const last = new Map<string, number>();
+  const shown = new Map<HTMLElement, { topic: string; at: number }>();
   const started = performance.now();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   for (const name of chips.keys()) {
@@ -91,11 +97,19 @@ export function liveMap(box: HTMLElement, link: Link, programs: Map<string, Port
         // The same news again changes nothing: a line that fades in on every repeat only blinks.
         const said = `${topic} ${text}`;
         if (latest.dataset.said === said) return;
+        // Several steady topics of a row arrive together each second; a row keeps its line for HOLD
+        // so it can be read. A topic that was quiet for a while (a clap, someone arriving) shows at once.
+        const current = shown.get(latest);
+        const event = before === undefined || now - before > QUIET;
+        if (current && current.topic !== topic && now - current.at < HOLD && !event) return;
         latest.dataset.said = said;
         const tail = el('small', '');
         tail.append(word('topics'), ' ' + topic);
         latest.replaceChildren(el('span', `${chip.firstChild!.textContent}: `, 'learn-who'), text, tail);
         latest.hidden = false;
+        // A new value of the topic already shown changes in place; a new topic fades in.
+        if (current?.topic === topic) return;
+        shown.set(latest, { topic, at: now });
         if (!reduced) latest.animate([{ opacity: 0, transform: 'translateY(-3px)' }, {}], 300);
       }));
     }
