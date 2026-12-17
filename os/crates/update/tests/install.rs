@@ -1970,7 +1970,6 @@ fn the_product_writes_a_weekly_chapter() {
 #[test]
 fn the_product_runs_the_measured_memory_profile() {
     for (want, line) in [
-        ("pai-voice.service", "PAI_MEMORY_HITS_JOURNAL=on"),
         ("pai-voice.service", "PAI_MEMORY_HITS_TOLD=on"),
         ("pai-voice.service", "PAI_MEMORY_NOTE_NIGHTLY_SUMMARY=on"),
         ("pai-voice.service", "PAI_MEMORY_NOTE_ABOUT_MOST=640"),
@@ -2001,6 +2000,27 @@ fn the_product_runs_the_measured_memory_profile() {
                 .any(|have| !have.starts_with('#') && have.contains("PAI_MEMORY_NIGHTLY_SETTLE")),
             "{unit} sets PAI_MEMORY_NIGHTLY_SETTLE (#9772's P2s first)"
         );
+    }
+}
+
+/// #10529 group 4: the turn's 7-day journal lines, the told search's word
+/// focus and the day-lines rule are gone from the voice, so no product unit
+/// names their switches.
+#[test]
+fn no_product_unit_names_the_removed_memory_word_rules() {
+    for switch in [
+        "PAI_MEMORY_HITS_JOURNAL=",
+        "PAI_MEMORY_LOOKUP_FOCUS=",
+        "PAI_MEMORY_DAY_LINES_NO_WORD=",
+    ] {
+        for (unit, text) in install::PRODUCT {
+            assert!(
+                !text
+                    .lines()
+                    .any(|have| !have.starts_with('#') && have.contains(switch)),
+                "{unit} names {switch}"
+            );
+        }
     }
 }
 
