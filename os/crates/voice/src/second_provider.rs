@@ -18471,7 +18471,7 @@ fn withheld(
     }
 }
 
-/// [`withheld`] for `request`, and with `PAI_SIMPLE_CALL` `not_for_me`
+/// [`withheld`] for `request`, and with `LAMP_SIMPLE_CALL` `not_for_me`
 /// too unless `request` is told `DECLINE_NOTE` (a line let out only by the
 /// 20 s window, #10684): the note and the offer come from one verdict,
 /// keyed by the request, so no other turn (an early-words chat before its

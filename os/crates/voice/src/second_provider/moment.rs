@@ -1,5 +1,5 @@
 //! A moment's silence is the model's own choice (#10683). A skill's own
-//! note marked `moment` by pai-skills' trigger run is framed as a moment
+//! note marked `moment` by lamp-skills' trigger run is framed as a moment
 //! here ([`crate::say::moment_turn`]), and only that turn is offered
 //! [`crate::say::STAY_QUIET`]. The model's
 //! call of it, never the words of its answer, ends the turn: the round's
@@ -38,7 +38,7 @@ pub(super) async fn stayed_quiet(
     words_out: bool,
 ) -> Result<(), Stop> {
     eprintln!(
-        "pai-voice second: request {request} chat round {round}: the model called {}: the moment ends here{}",
+        "lamp-voice second: request {request} chat round {round}: the model called {}: the moment ends here{}",
         crate::say::STAY_QUIET,
         if words_out {
             ", after words that went out"

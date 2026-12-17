@@ -1901,7 +1901,7 @@ fn simple_call_uses_the_installed_robots_full_name_without_a_detector_score() {
     }
 }
 
-/// The start's wiring (#10684): with `PAI_SIMPLE_CALL` the spoken turns'
+/// The start's wiring (#10684): with `LAMP_SIMPLE_CALL` the spoken turns'
 /// functions declare `not_for_me` (texts' never do), and the engine's call
 /// note is the rule's, which `a_declined_window_line_says_nothing_and_renews_nothing`
 /// (`second_provider::tests::window_decline`) runs end to end.

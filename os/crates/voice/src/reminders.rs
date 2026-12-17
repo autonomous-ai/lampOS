@@ -465,7 +465,7 @@ impl ChosenQuiet {
             })
             .filter(|at| *at > now_us);
         eprintln!(
-            "pai-voice: the model chose to stay quiet on the reminder due: it is passed over until the talk pauses, someone comes or goes, or its last chance{}",
+            "lamp-voice: the model chose to stay quiet on the reminder due: it is passed over until the talk pauses, someone comes or goes, or its last chance{}",
             if last_chance_at_us.is_some() {
                 ""
             } else {
@@ -517,7 +517,7 @@ impl ChosenQuiet {
             return false;
         };
         eprintln!(
-            "pai-voice: the reminder the model stayed quiet on is offered to it again: {why}"
+            "lamp-voice: the reminder the model stayed quiet on is offered to it again: {why}"
         );
         self.kept = None;
         true

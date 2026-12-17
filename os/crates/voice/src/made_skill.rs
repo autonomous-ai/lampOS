@@ -22561,15 +22561,15 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
     fn judged_line_carries_the_judge_time() {
         assert_eq!(
             judged_line(Judged::Yes, 412, false),
-            "pai-voice: a made skill judged in 412 ms: judge=yes: kept"
+            "lamp-voice: a made skill judged in 412 ms: judge=yes: kept"
         );
         assert_eq!(
             judged_line(Judged::Timeout, 6100, false),
-            "pai-voice: a made skill judged in 6100 ms: judge=timeout: kept"
+            "lamp-voice: a made skill judged in 6100 ms: judge=timeout: kept"
         );
         assert_eq!(
             judged_line(Judged::Failed, 37, false),
-            "pai-voice: a made skill judged in 37 ms: judge=error: kept"
+            "lamp-voice: a made skill judged in 37 ms: judge=error: kept"
         );
     }
 

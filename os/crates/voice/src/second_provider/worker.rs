@@ -3139,7 +3139,7 @@ pub fn serve(
         None => spoken_declare,
     };
     let spoken_declare = without_desk_offer_in_walk(spoken_declare);
-    // `PAI_SIMPLE_CALL`: `not_for_me` declared, and withheld by the engine
+    // `LAMP_SIMPLE_CALL`: `not_for_me` declared, and withheld by the engine
     // from every turn but a line let out only by the window (#10684).
     let spoken_declare = if crate::second_provider::simple_call_on() {
         with_decline_declared(spoken_declare)
@@ -6603,7 +6603,7 @@ fn without_desk_offer_in_walk(
     Arc::new(move || no_desk_offer_in_walk(declare(), crate::onboarding::under_way_now()))
 }
 
-/// `declare` with `not_for_me` (`PAI_SIMPLE_CALL`, where `tools.decline`
+/// `declare` with `not_for_me` (`LAMP_SIMPLE_CALL`, where `tools.decline`
 /// is off): the engine withholds it per request, so only a line told
 /// [`DECLINE_NOTE`] is offered it (`second_provider::withheld`, #10684).
 fn with_decline_declared(
@@ -7089,7 +7089,7 @@ pub(crate) struct Heeding {
     /// within 20 s of the lamp's words ([`SIMPLE_GOING_ON`]) when the lamp's
     /// last words asked nothing ([`Self::unasked_follow_up`]).
     unasked: Option<u64>,
-    /// With `PAI_SIMPLE_CALL`, the request last let out only by the 20 s
+    /// With `LAMP_SIMPLE_CALL`, the request last let out only by the 20 s
     /// window ([`SIMPLE_GOING_ON`], not within a call's carry): told
     /// [`DECLINE_NOTE`] and offered `not_for_me` (#10684).
     window_only: Option<u64>,
@@ -11934,7 +11934,7 @@ impl Heeding {
 
     /// The note for `request` judged: [`BY_NAME_NOTE`] if its words or the
     /// lamp's name called the lamp, else [`DECLINE_NOTE`]. With
-    /// `PAI_SIMPLE_CALL`, [`SIMPLE_NOTE`], but [`DECLINE_NOTE`] for a line
+    /// `LAMP_SIMPLE_CALL`, [`SIMPLE_NOTE`], but [`DECLINE_NOTE`] for a line
     /// let out only by the 20 s window ([`Self::window_only`]): the model
     /// decides whether it was said to the lamp (the user's ruling on
     /// #10684, 17 Dec: a phone call beside the lamp after a reminder had

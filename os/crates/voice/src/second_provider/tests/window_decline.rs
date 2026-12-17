@@ -1,4 +1,4 @@
-//! #10684 (the user's ruling, 17 Dec): with `PAI_SIMPLE_CALL`, a line let
+//! #10684 (the user's ruling, 17 Dec): with `LAMP_SIMPLE_CALL`, a line let
 //! out only by the 20 s window is told `DECLINE_NOTE` and offered
 //! `not_for_me`, keyed by its request; every other turn keeps `SIMPLE_NOTE`
 //! and is offered no decline. On lamp-4ace (15 Dec, scenes R06/R13) a phone
@@ -63,7 +63,7 @@ async fn only_the_window_line_is_offered_the_decline() {
     assert!(!asked[1].contains(&Message::system(SIMPLE_NOTE)));
 }
 
-/// Without `PAI_SIMPLE_CALL` nothing changes: no request's chat has the
+/// Without `LAMP_SIMPLE_CALL` nothing changes: no request's chat has the
 /// decline withheld, as `tools.decline` offers it everywhere.
 #[tokio::test]
 async fn without_the_simple_call_nothing_is_withheld() {

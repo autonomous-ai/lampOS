@@ -15,7 +15,7 @@
 //!   someone was heard ([`SOMEONE_TALKING`]) or the face at the lamp left
 //!   its view ([`TURNED_AWAY`]). It is answered `unsaid` with why
 //!   ([`Outcome::Unsaid`]). An ask without it waits as before.
-//! - **A moment the model decides** (#10683): a `note` pai-skills asks
+//! - **A moment the model decides** (#10683): a `note` lamp-skills asks
 //!   of a skill's own trigger run carries `"moment": true` (with a note
 //!   only). The second route alone frames it as a moment ([`moment_turn`])
 //!   and offers the model [`STAY_QUIET`] on that turn. Its call, never its
@@ -868,7 +868,7 @@ pub struct Request {
     pub may_end_unsaid: bool,
     /// A skill's note it asked of itself, its trigger holding (`moment`,
     /// #10683): a moment the model may leave unsaid ([`Ticket::moment`]).
-    /// Only pai-skills' own trigger runs mark it; never a person's ask.
+    /// Only lamp-skills' own trigger runs mark it; never a person's ask.
     pub moment: bool,
     /// An exact line that answers the conversation that ran its skill now
     /// by the owner's voice (lamp-skills' failed task line under
@@ -2600,7 +2600,7 @@ impl Says {
     }
 
     /// For a test of the voice's loop: every say waiting here marked
-    /// `moment`, as pai-skills' own trigger run asks it (#10683).
+    /// `moment`, as lamp-skills' own trigger run asks it (#10683).
     #[cfg(test)]
     pub(crate) fn marked_for_test(mut self) -> Self {
         for waiting in &mut self.waiting {
@@ -7912,7 +7912,7 @@ mod tests {
     }
 
     /// #10683 (Reviewer-lead's P2-1 on #10981): a moment is a positive
-    /// mark from pai-skills' own trigger run, never the absence of an ask.
+    /// mark from lamp-skills' own trigger run, never the absence of an ask.
     /// A marked note's ticket is a moment and its turn the plain note (the
     /// second route frames it); an unmarked note (`app-make`'s line, a
     /// `voice-make` line through the socket) is no moment; the mark goes
