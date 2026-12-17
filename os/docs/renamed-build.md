@@ -63,21 +63,30 @@ inventory alone does not prove the fault occurred or that the retry completed.
 
 After both S1 passes, use only disposable, isolated ARM64 VMs with the signed
 bench media above. Never run these faults on a lamp. In `os/tools` run
-`python3 guest_cuts.py plan` for 268 cases. Run the 36 power cuts on 21233
+`python3 guest_cuts.py plan` for 330 cases. Run the 36 power cuts on 21233
 first, one per journal boundary. Require executable Hermes and OpenClaw
 wrappers, both real store directories and the OpenClaw gateway unit.
 Stock 21233 can omit the Hermes gateway. If present, it must also be a
 regular file. The boundary event must include `both_agents=true`. This
 proves fixture presence only. Gateway readiness is checked separately.
 Each baseline has 12 forward
-and 24 undo publications crossed with four faults. Across both baselines
-`python3 guest_cuts.py unsupported` lists 36 excluded cells with no remaining
+and 24 undo publications crossed with five faults. Across both baselines
+`python3 guest_cuts.py unsupported` lists 48 excluded cells with no remaining
 operation after kept or outcome. Only power cuts apply there. Distinguish
 populated and retired Reversed writes. Switch first records scratch ownership. Committed precedes
 Switch without ownership, new state and kept. On undo distinguish
 republication from reacquisition before skill restoration and Restoring.
 A missing write earns no credit. Rust fault tests exercise rename, parent
 sync and Hermes link cuts separately from these guest journal rows.
+
+For the 63-pair catalog including the image journal, on each
+baseline run both `full` and `inodes` at all 30 nonterminal boundaries and
+the incomplete-undo row. The guest must observe ENOSPC with the other
+resource still available before resuming the updater. Record both counts.
+Require recovery, offline comparison and retry on the audited disk for
+each of these 124 cases. Keep the four held recovery cases separate.
+Use a disposable root with at most 16 GiB free for block exhaustion or
+at most 65,536 free inodes and at least 128 MiB free for inode exhaustion.
 
 The observer inventories both names of every fixed pair and scans both
 DynamicUser prefixes. Every present pair must occur exactly once with the

@@ -111,13 +111,13 @@ class Cuts(unittest.TestCase):
     def test_cross_product_and_distinct_recovery_orders(self):
         rows = dict(c.cases())
         excluded = dict(c.cases(unsupported=True))
-        self.assertEqual((len(rows), len(excluded)), (268, 36))
+        self.assertEqual((len(rows), len(excluded)), (330, 48))
         self.assertFalse(rows.keys() & excluded.keys())
         for base in c.BASELINES:
             self.assertIn(f"{base}-incomplete-old-state-full", rows)
             for route, (_, steps) in c.ROUTES.items():
                 for step in steps:
-                    for fault in (("full",) if route == "incomplete" else c.FAULTS):
+                    for fault in (("full", "inodes") if route == "incomplete" else c.FAULTS):
                         target = excluded if step in ("kept", "outcome") and fault != "power" else rows
                         self.assertIn(f"{base}-{route}-{step}-{fault}", target)
         self.assertEqual(c.RESTORE[-3:], ("reversed", "retired", "outcome"))
@@ -299,7 +299,8 @@ class Cuts(unittest.TestCase):
             self.assertEqual(stage, "cut")
             fields = matrix.key(name, pin, nonce)
             records = [dict(event="boundary", sequence=21609),
-                       dict(event="injected", sequence=21609, status=1, product=sample),
+                       dict(event="injected", sequence=21609, status=1, product=sample,
+                            pressure=dict(enospc="full", blocks=0, inodes=12)),
                        dict(event="host", stage=stage, disk=DISK, offline=True,
                             fresh=True, power_cut=False)]
             data = "".join("PAI-CUT " + json.dumps(dict(item, **fields)) + "\n" for item in records)
@@ -560,7 +561,7 @@ class Cuts(unittest.TestCase):
                 c.stop_at(proc, 1, ["verified"], (PIN, OLD, NEW), False)
 
     def test_no_fault_without_guest_and_no_unobserved_start(self):
-        for fault in ("full", "start", "damaged"):
+        for fault in ("full", "inodes", "start", "damaged"):
             with patch.object(c.entry, "synthetic", return_value="other"):
                 with self.assertRaises(ValueError):
                     faults.inject(fault, "forward", "graph", 21609)
@@ -570,6 +571,28 @@ class Cuts(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     verify()
             self.assertEqual(list(Path(root).iterdir()), [])
+
+    def test_disk_matrix_covers_every_nonterminal_publication_twice(self):
+        from types import SimpleNamespace
+        rows = dict(c.cases())
+        self.assertEqual(len(c.catalog()), 63)
+        self.assertIn("var/lib/lamp-journal", c.catalog())
+        for base in c.BASELINES:
+            for fault, blocks, free in [("full", 0, 42), ("inodes", 128, 0)]:
+                cases = [case for case, (b, route, _, kind) in rows.items()
+                         if b == base and route != "held" and kind == fault]
+                self.assertEqual(len(cases), 31)
+                for case in cases:
+                    self.assertEqual(matrix.stages(case), matrix.STAGES)
+                    evidence = c.pressure(fault, SimpleNamespace(f_bavail=blocks, f_ffree=free))
+                    matrix.check_pressure(dict(pressure=evidence), fault)
+                    for bad in [None, dict(evidence, enospc="other"), dict(evidence, blocks=True),
+                                dict(evidence, blocks=0, inodes=0), dict(evidence, blocks=1, inodes=1)]:
+                        with self.assertRaises(ValueError):
+                            matrix.check_pressure(dict(pressure=bad), fault)
+                for b, i in [(1, 1), (0, 0), (free, blocks)]:
+                    with self.assertRaises(ValueError):
+                        c.pressure(fault, SimpleNamespace(f_bavail=b, f_ffree=i))
 
     def test_enospc_must_be_observed(self):
         with tempfile.TemporaryDirectory() as root, patch.object(c.entry, "RECORDS", Path(root).resolve()), \
@@ -593,6 +616,37 @@ class Cuts(unittest.TestCase):
                 self.assertTrue((path / "guest_retry.py").is_file())
             with self.assertRaises(ValueError):
                 matrix.seed(Path(tmp) / "bad", "cut", CASE, PIN, "$(false)")
+
+    def test_disk_rows_check_recovery_audit_and_retry_on_one_clone(self):
+        seen = set()
+
+        def run(args, **kwargs):
+            _, stage, case, pin, nonce, _ = args
+            baseline, route, _, fault = dict(c.cases())[case]
+            disk = c.entry.sha(case.encode())
+            host = dict(event="host", stage=stage, disk=disk, offline=True, fresh=True,
+                        power_cut=False, snapshot=PIN, before_boot=PIN)
+            product = dict(legacy="inactive" if stage == "retry" else "active",
+                           candidate="active" if stage == "retry" else "inactive",
+                           pending=stage == "cut" and route == "incomplete")
+            rows = [dict(event=stage, baseline=baseline, sequence=21651, product=product,
+                         entries=29, tables=34, ok=True, integrity=True)]
+            if stage == "cut":
+                evidence = dict(enospc=fault, blocks=0 if fault == "full" else 120,
+                                inodes=0 if fault == "inodes" else 32)
+                rows[0].update(event="injected", status=1, pressure=evidence)
+                rows.insert(0, dict(event="boundary", sequence=21651))
+            data = "".join("PAI-CUT " + json.dumps(dict(item, **matrix.key(case, pin, nonce)))
+                           + "\n" for item in [*rows, host])
+            return subprocess.CompletedProcess(args, 0, data.encode())
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(matrix.subprocess, "run", run), \
+                patch.object(matrix, "seed"):
+            for name, (_, route, _, fault) in c.cases():
+                if route != "held" and fault in ("full", "inodes"):
+                    result = matrix.run_row(name, PIN, Path(tmp) / name, "driver", seen)
+                    self.assertTrue(result["ok"] and result["retry"])
+            self.assertEqual(len(seen), 124)
 
     def test_replay_wrong_disk_or_missing_power_proof_refused(self):
         fields = matrix.key(CASE, PIN, NONCE)

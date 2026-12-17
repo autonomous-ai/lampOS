@@ -136,6 +136,16 @@ def events(log, expected, names):
     return rows
 
 
+def check_pressure(row, fault):
+    evidence = row.get("pressure")
+    require(isinstance(evidence, dict) and evidence.get("enospc") == fault
+            and type(evidence.get("blocks")) is int and type(evidence.get("inodes")) is int,
+            "missing disk evidence")
+    blocks, inodes = evidence["blocks"], evidence["inodes"]
+    require((fault == "full" and blocks == 0 and inodes > 0)
+            or (fault == "inodes" and blocks > 0 and inodes == 0), "wrong disk pressure")
+
+
 def run_row(case, pin, folder, driver, seen):
     baseline, route, step, fault = dict(cuts.cases())[case]
     nonce = secrets.token_hex(16)
@@ -178,6 +188,8 @@ def run_row(case, pin, folder, driver, seen):
             if fault != "power":
                 require(type(rows[-1]["status"]) is int and rows[-1]["status"] > 0,
                         "no job failure observed")
+                if route != "held" and fault in ("full", "inodes"):
+                    check_pressure(rows[-1], fault)
                 if route == "held" and fault in cuts.EXHAUSTION:
                     require(rows[-1]["enospc"] == fault and rows[-1]["receipt_under_pressure"] is True,
                             "missing exhaustion proof")
