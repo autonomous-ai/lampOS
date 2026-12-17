@@ -24,7 +24,7 @@ function sample(clip: Clip, track: string, phase: number) {
 
 // The rig faces local +Z with arms along ±X. Pose the arms in the torso's
 // parent frame so that leaning doesn't also rotate the hands off the keys.
-export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3, animations: T.AnimationClip[] = []) {
+export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3, animations: T.AnimationClip[] = [], phase = 0) {
   const motion: Motion = model.userData.motion;
   const bones = new Map<string,T.Object3D>();
   const faces: T.Mesh[] = [];
@@ -40,7 +40,7 @@ export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3, anima
     }
   });
   const bone = (name: string) => bones.get(name)!;
-  const moves = new Moves(model, animations, bone);
+  const moves = new Moves(model, animations, bone, phase);
   const isMove = (a: Action): a is SceneMove => (sceneMoves as readonly string[]).includes(a);
   // A walk-in with luggage: from 2.4 m to the right, at the walk clip's own pace (no sliding feet).
   const arrive = 2.4, pace = (model.userData.clips?.walk?.speed as number | undefined) ?? 1;
@@ -63,11 +63,12 @@ export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3, anima
   const goal = seat.clone();
   let goalYaw = yaw, chairOn = true;
   const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let action: Action = 'type', elapsed = 0, clock = 0;
+  // `phase` (seconds) offsets this person's breathing, typing bursts, blinks and loops, so a group never moves in unison.
+  let action: Action = 'type', elapsed = 0, clock = phase;
   let target: T.Vector3 | null = null;
   let standing = false, up = 0, lean = 0, typing = 1, wave = 0, talk = 0, turn = 0, nod = 0;
 
-  let gazeAge = 0, nextBlink = 3.8, blinkIndex = 0, nextGlance = 24;
+  let gazeAge = 0, nextBlink = phase + 3.8, blinkIndex = 0, nextGlance = phase + 24;
   // A line being spoken (say): its mouth track and when it started; talk with no words babbles.
   let speech: { track: Track; start: number } | null = null, chatter: Track | null = null;
   let mouth = { weights: {} as Record<string, number>, open: 0, onset: 0 };
@@ -330,6 +331,8 @@ export type PersonOptions = {
   top?: T.ColorRepresentation;
   /** Who they look like: 'owner' (the default), 'ana', 'ben', 'kim', 'elder' or 'young'. */
   look?: Look;
+  /** Seconds into their own rhythm (breathing, blinks, loops); random by default so a group never moves in unison. */
+  phase?: number;
 };
 
 /** A person anywhere in any room: `play(action)`, `lookAt(point)`, and call `update(seconds)` each frame (or let
@@ -351,7 +354,7 @@ export async function addPerson(scene: T.Scene, renderer: T.WebGLRenderer, optio
   spot.rotation.y = options.facing ?? 0;
   const ahead = new T.Vector3(Math.sin(spot.rotation.y), 1.2, Math.cos(spot.rotation.y)).add(options.at);
   scene.add(model);
-  const person = place(model, spot, options.robot ?? ahead, animations);
+  const person = place(model, spot, options.robot ?? ahead, animations, options.phase ?? Math.random() * 20);
   // Wave, talk and look keep the posture they find: someone added with one of them stands for it.
   const first = options.action ?? 'stand';
   if (['wave', 'talk', 'look'].includes(first)) person.play('stand');

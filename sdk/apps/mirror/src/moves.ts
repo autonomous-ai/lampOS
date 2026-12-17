@@ -101,7 +101,10 @@ export class Moves {
   private bone: (name: string) => T.Object3D;
   private model: T.Object3D;
 
-  constructor(model: T.Object3D, animations: T.AnimationClip[], bone: (name: string) => T.Object3D) {
+  private phase: number;
+
+  constructor(model: T.Object3D, animations: T.AnimationClip[], bone: (name: string) => T.Object3D, phase = 0) {
+    this.phase = phase;
     this.model = model;
     this.bone = bone;
     this.mixer = new T.AnimationMixer(model);
@@ -135,6 +138,8 @@ export class Moves {
     if (next !== this.playing) {
       this.playing?.fadeOut(FADE);
       next?.reset().fadeIn(this.playing ? FADE : 0).play();
+      // Loops start somewhere of their own (a dance floor never moves in step); a toast starts at its beginning.
+      if (next && move !== 'toast' && move !== 'luggage') next.time = this.phase % next.getClip().duration;
       // The toast: the glass goes up to the others and comes back, unhurried.
       if (next) next.timeScale = move === 'toast' ? .55 : 1;
       this.playing = next;

@@ -62,7 +62,7 @@ export function headingOf(person: StagePerson) {
   return T.MathUtils.degToRad(person.at[2] ?? 0);
 }
 
-type One = { person?: Person; loading?: Promise<void>; action?: Action; seated: boolean; seat?: number; data: StagePerson; said?: string };
+type One = { person?: Person; loading?: Promise<void>; action?: Action; seated: boolean; seat?: number; data: StagePerson; said?: string; watching?: string };
 
 /** What `name` is saying, from the stage's captions ("Ana says: …"), newest first. */
 export function lineOf(lines: string[], name: string) {
@@ -114,6 +114,26 @@ export class StagePeople {
       }, error => console.warn('Could not bring in', data.name ?? data.id, error)).finally(() => { one.loading = undefined; });
     }
     for (const [id, one] of this.people) if (!seen.has(id)) { one.person?.dispose(); this.people.delete(id); }
+    this.listen();
+  }
+
+  // A group listens: whoever isn't speaking and has nowhere of their own to look turns to the nearest speaker within
+  // 3.5 m (eyes first, then the head, as person.lookAt does), and back to their own business when the speaking stops.
+  private listen() {
+    const speakers = [...this.people.values()].filter(one => one.data.speaking && one.person);
+    for (const one of this.people.values()) {
+      const { person, data } = one;
+      if (!person || data.speaking || data.move || (data.look && data.look !== '')) continue;
+      let nearest: One | undefined, best = 3.5;
+      for (const s of speakers) {
+        const d = Math.hypot(s.data.at[0] - data.at[0], s.data.at[1] - data.at[1]);
+        if (d < best) { best = d; nearest = s; }
+      }
+      const id = nearest?.data.id;
+      if (id === one.watching) continue;
+      one.watching = id;
+      person.lookAt(nearest?.person?.model.getObjectByName('head')?.getWorldPosition(new T.Vector3()) ?? null);
+    }
   }
 
   private apply(one: One, first = false) {

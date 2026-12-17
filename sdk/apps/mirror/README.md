@@ -121,6 +121,13 @@ talk with their hands, standing ones gesture) and looks at the person their
 sent when the utterance starts, with `text: null` when it ends.
 Add `&say=Hello` to a standing preview to watch it.
 
+Groups behave like people. Each person keeps their own rhythm (`phase`,
+random by default), so breathing, blinks and dance loops never move in
+unison. Anyone with nowhere of their own to look turns to the nearest speaker within
+3.5 m, and back again when the speaking stops. Open `/?people=party` for five
+people taking turns, listening, dancing and raising a glass, run through
+the same stage code a scene uses.
+
 There are six looks: `owner` (the art direction's person at the desk, `person.glb`), `ana`, `ben`, `kim`,
 `elder` (about 70, grey hair and glasses) and `young` (about 19), each in
 `public/people/<look>.glb` (0.7 to 0.9 MB). Each look loads only when someone wears it.

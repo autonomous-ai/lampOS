@@ -55,3 +55,32 @@ test('people come, move, sit on the nearest chair and leave with the stage', asy
   assert.deepEqual([stool.position.x, stool.position.z], [0.25, 0.72]);
   assert.ok(Math.abs(heights.at(-1)! - (-0.9 + 0.33)) < 1e-9, 'lifted onto the stool');
 });
+
+test('a group turns to whoever speaks nearby, and back when they stop', async () => {
+  const looks: Record<string, (string | null)[]> = {};
+  const host = {
+    async addPerson(options: { at: { x: number; z: number } }) {
+      const model = new Object3D();
+      const head = new Object3D();
+      head.name = 'head';
+      model.add(head);
+      model.position.set(options.at.x, 0, options.at.z);
+      model.updateMatrixWorld(true);
+      const key = `${options.at.x}`;
+      looks[key] = [];
+      return { model, play() {}, setSpot() {}, say() {}, dispose() {},
+        lookAt: (v: { x: number } | null) => looks[key].push(v ? `x${v.x}` : null) };
+    },
+  };
+  const stage = new StagePeople(host as never, () => new Scene());
+  const ana: StagePerson = { id: 'ana', name: 'Ana', at: [0, 0, 0], pose: 'stand' };
+  const ben: StagePerson = { id: 'ben', name: 'Ben', at: [1, 0, 0], pose: 'stand' };
+  const far: StagePerson = { id: 'far', name: 'Far', at: [9, 0, 0], pose: 'stand' };
+  stage.show([ana, ben, far], 'party');
+  await new Promise(done => setTimeout(done, 0));
+  stage.show([ana, { ...ben, speaking: true }, far], 'party', ['Ben says: Cheers, everyone!']);
+  assert.equal(looks['0'].at(-1), 'x1', 'Ana turns to Ben');
+  assert.equal(looks['9'].length, 0, 'someone far away keeps to themselves');
+  stage.show([ana, ben, far], 'party');
+  assert.equal(looks['0'].at(-1), null, 'and back when he stops');
+});

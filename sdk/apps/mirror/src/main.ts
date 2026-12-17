@@ -177,6 +177,35 @@ try {
       .catch(error => console.warn('Could not load the people', error));
     lamp.stage.shot('wide');
   }
+  if (asked.get('people') === 'party') {
+    // A party in front of the desk, run through the same stage code as a scene: turns at talking, everyone else
+    // listening, someone dancing, someone with a glass.
+    const office = lamp.office;
+    void import('./stagepeople.ts').then(({ StagePeople }) => {
+      const stage = new StagePeople(office, () => office.roomScene);
+      const centre = [.3, .95];
+      const spot = (x: number, z: number): [number, number, number] =>
+        [x, z, Math.atan2(centre[0] - x, centre[1] - z) * 180 / Math.PI];
+      const crowd = [
+        { id: 'you', name: 'You', at: spot(-.75, 1.2), pose: 'stand', colour: '#46503f' },
+        { id: 'ana', name: 'Ana', at: spot(-.45, .5), pose: 'stand', colour: '#b5653f' },
+        { id: 'ben', name: 'Ben', at: spot(.25, .3), pose: 'drink', colour: '#46607a' },
+        { id: 'kim', name: 'Kim', at: spot(1.05, .5), pose: 'dance', colour: '#c9b48a' },
+        { id: 'elder', name: 'Lee', at: spot(1.3, 1.15), pose: 'stand', colour: '#7b6a58' },
+      ];
+      const turns = [['ana', 'elder', 'Ana says: Did you see the lamp dance to that song?'], ['elder', 'ana', 'Lee says: I did! It kept the beat better than me.'],
+        ['you', 'ben', 'You says: Next round, it picks the music.']] as const;
+      let turn = 0;
+      const tick = () => {
+        const [who, to, line] = turns[turn++ % turns.length];
+        stage.show(crowd.map(p => p.id === who ? { ...p, speaking: true, look: to } : p), 'party', [line]);
+      };
+      tick();
+      window.setInterval(tick, 4200);
+      $<HTMLCanvasElement>('#stage').dataset.person = 'party';
+    }).catch(error => console.warn('Could not load the party', error));
+    lamp.stage.shot('wide');
+  }
   if (asked.has('person')) {
     const action = asked.get('person') || 'type';
     const seated = ['type', 'sit', 'lean', 'look', 'talk', 'wave', 'cards', 'write', 'read'].includes(action);
