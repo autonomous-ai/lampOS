@@ -8,7 +8,7 @@ Your desk lamp, but it **sees, hears, talks and moves**. Teach it a new trick. T
 Online · free · worldwide · the most-loved build **wins a real Lamp** 🏆 · 👉 **[Grab your spot](https://www.autonomous.ai/lamp-hackathon)**
 
 > [!TIP]
-> **No lamp? No problem 🧪** [Install the CLI](#1-set-up), then start a virtual one: `pai sim --background`, and `pai mirror` to watch it. For the full virtual lamp that hears and talks, follow [this link](https://www.autonomous.ai/api-keys/lamp-hackathon) to issue an API key, put it in a `.env` and [run your virtual lamp](os/crates/sim/README.md#without-a-build-or-docker) (Apple silicon Mac or x86-64 Linux):
+> **No lamp? No problem 🧪** [Install the CLI](#1-set-up), then start a virtual one: `pai sim --background`, and `pai mirror` to watch it. The tutorials need no key. For the full virtual lamp that hears and talks, follow [this link](https://www.autonomous.ai/api-keys/lamp-hackathon) to issue an API key, put it in a `.env` and [run your virtual lamp](os/crates/sim/README.md#without-a-build-or-docker) (Apple silicon Mac or x86-64 Linux):
 >
 > ```sh
 > PAI_RELAY_KEY=paste-your-key-here
@@ -60,7 +60,7 @@ pai hello lamp-1a2b
 pai mirror
 ```
 
-**No robot?** Start a virtual lamp and watch it in your browser.
+**No robot?** Start a virtual lamp and watch it in your browser. If it prints an `export ROBOT=` line, run that in each terminal you use.
 
 ```sh
 pai sim --background
@@ -77,11 +77,14 @@ pai fast "Say good morning"    # its quick mind answers
 pai slow "Plan my evening"     # its agent takes the task
 ```
 
-In Python, install the SDK:
+In Python (3.10+), make a project environment and install the SDK ([other ways](sdk/guide/python-setup.md)):
 
 ```sh
-pip install physical-ai-sdk==0.1.113rc4
+uv venv --seed --python 3.12 .venv && . .venv/bin/activate
+uv pip install physical-ai-sdk==0.1.113rc4
 ```
+
+Save this as `hello.py`, run `python hello.py` and watch Mirror for the nod:
 
 ```python
 import pai
@@ -189,7 +192,7 @@ The same steps in Python. [JavaScript](sdk/js/README.md) · [other languages](sd
 7. [Camera and microphone](sdk/guide/tutorials/07-camera-and-mic.md): frames and sound, without recording.
 8. [Think fast](sdk/guide/tutorials/08-think-fast.md): a line from your robot's chat model.
 9. [Think slow](sdk/guide/tutorials/09-think-slow.md): a task for your robot's agent, followed to its answer.
-10. [What your robot senses](sdk/guide/tutorials/10-senses.md): speak when the air turns stuffy.
+10. [What your robot senses](sdk/guide/tutorials/10-senses.md) (needs kit rc5, not published yet): speak when the air turns stuffy.
 
 ### Part 4: Build full programs
 

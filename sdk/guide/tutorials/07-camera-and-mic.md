@@ -7,8 +7,10 @@ Read one of each.
 
 ## Before you start
 
-Finish [Topics](02-topics.md). Use a robot with a camera and microphone or the [full virtual lamp](../../../os/crates/sim/README.md#without-a-build-or-docker).
-Enable both inputs on its browser page. The Python kit’s `pai sim` sends a still image but no microphone samples.
+Finish [Topics](02-topics.md). On `pai sim`, success is a positive JPEG byte count, then
+`No microphone samples. Check your input or use the full virtual lamp.`: it sends a still image and no sound.
+For sound, use a robot with a microphone or the [full virtual lamp](../../../os/crates/sim/README.md#without-a-build-or-docker),
+and enable both inputs on its browser page.
 
 ## Read one frame and one block
 
@@ -54,7 +56,7 @@ with pai.connect(timeout=5):
 
 With `pai sim`, expect a positive JPEG byte count followed by
 `No microphone samples. Check your input or use the full virtual lamp.`
-That is a successful run. The simulator supplies a sample image and no audio.
+That is a successful run: the simulator sends an image and no audio.
 
 With live audio, expect a positive PCM byte count. The full virtual lamp sends `mic1/audio`
 when microphone input is enabled. The program tries it if `mic2/audio` is silent.

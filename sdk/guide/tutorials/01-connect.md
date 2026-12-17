@@ -12,7 +12,8 @@ Keep that terminal open. Run `pai doctor` to confirm which robot will answer.
 
 ## Your first program
 
-Save as `01-connect.py`; run `python 01-connect.py`.
+In the [Python environment](../../../README.md#write-your-first-program) (`. .venv/bin/activate` in each new terminal),
+save as `01-connect.py`; run `python 01-connect.py`.
 
 ```python
 import pai
