@@ -230,6 +230,10 @@ class FourChecks(unittest.TestCase):
             "var/lib/lampos-tasks/harnesses/pai-tasks/x": "pass",
             "var/lib/lampos-tasks/harnesses/other/x": "block",
             "var/lib/lampOS/voice/sessions/abc": "block",
+            "var/lib/lampos-tasks/targets.json": "pass",
+            "var/lib/lampos-tasks/targets.json.from-machines": "pass",
+            "var/lib/lampos-tasks/notes/targets.json": "block",
+            "var/lib/systemd/timers/stamp-pai-x.timer": "review",
         }
         for name, verdict in cases.items():
             self.assertEqual(g.classify(name, "21915")[1], verdict, name)
@@ -293,6 +297,38 @@ class FourChecks(unittest.TestCase):
                          ["var/lib/pai-bridge", "var/lib/pai-bridge/apps",
                           "var/lib/pai-bridge/apps/a.json"])
         self.assertEqual(result["additions"]["counts"]["empty_new_state_folder"], 1)
+
+    def test_empty_legacy_store_folder_passes_only_with_nothing_inside(self):
+        def cut(after, inside=None):
+            kept_cut(after)
+            after["entries"]["var/lib/lampos-bridge"] = entry(None, DIR)
+            if inside:
+                after["entries"]["var/lib/lampos-bridge/" + inside[0]] = inside[1]
+        result, _ = self.run_check(cut)
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["additions"]["counts"]["empty_store_folder"], 1)
+        for inside in (("apps", entry(None, DIR)), ("a.json", entry("a"))):
+            result, named = self.run_check(lambda after, i=inside: cut(after, i))
+            self.assertIn(["people_or_settings", "block", "var/lib/lampos-bridge"],
+                          named["additions"], inside)
+        # A store folder the parent already had is not one the return made.
+        base = parent()
+        base["entries"]["var/lib/lampos-bridge"] = entry(None, DIR)
+        g_entry = g.boot_written("var/lib/lampos-bridge", base, base, base)
+        self.assertIsNone(g_entry)
+
+    def test_new_build_timer_stamp_passes_only_when_empty(self):
+        name = "var/lib/systemd/timers/stamp-pai-sysstat.timer"
+        for content, ok in ((hashlib.sha256(b"").hexdigest(), True), ("f" * 64, False)):
+            def cut(after, content=content):
+                kept_cut(after)
+                after["entries"][name] = entry(content)
+            result, named = self.run_check(cut)
+            self.assertEqual(result["ok"], ok, content)
+            if not ok:
+                self.assertEqual(named["additions"], [["new_build_timer_stamp", "review", name]])
+        legacy = "var/lib/systemd/timers/stamp-lamp-x.timer"
+        self.assertEqual(g.classify(legacy, "21915"), ("unclassified", "review"))
 
     def test_additions_are_against_the_ordinary_boot(self):
         def cut(after):

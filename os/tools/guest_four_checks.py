@@ -18,7 +18,11 @@ SHA-256 of the signed build's updater executable. It prints counts only:
    the new build's own program and Tasks folders pass. So do what every boot
    writes, judged against the ordinary boot: Voice's per-start session folder
    (its `metadata` folder and files only, a new id, and only when the ordinary
-   boot wrote one too), and new-layout state folders holding no file. People's
+   boot wrote one too), new-layout state folders holding no file, a legacy
+   store folder the return made back with nothing inside, a zero-byte timer
+   stamp of a new product timer, and the Tasks root's `targets.json` with its
+   `.from-machines` mark, which both builds write from the person's Harness
+   machines (`serve --targets-from-machines`). People's
    data and settings (every private store of the rename, old and new names)
    and the old layout's units and binaries block. Anything else needs review
    and is not cleared.
@@ -74,6 +78,13 @@ SESSIONS = "var/lib/lampOS/voice/sessions/"
 # The image's own event journal: timer, shutdown and fault hooks (private_stores.rs).
 JOURNALS = ("var/lib/lamp-journal", "var/lib/pai-journal")
 NEW_STATE = ("var/lib/pai-", "var/lib/pai/")
+LEGACY_STATE = ("var/lib/lampos-", "var/lib/lampOS/")
+# `serve --targets-from-machines` in both builds' Tasks unit writes these two
+# at the Tasks root: targets from the person's Harness machines and the mark
+# naming its own digest, so a hand-written file is never touched (runtime.rs).
+TARGETS = ("targets.json", "targets.json.from-machines")
+TIMER_STAMPS = "var/lib/systemd/timers/stamp-pai-"
+EMPTY = hashlib.sha256(b"").hexdigest()
 
 
 def require(ok):
@@ -225,6 +236,8 @@ def classify(name, seq):
             if under(rel, ".harness"):
                 # Harness's own client folder: its id, records and target lists.
                 return "harness_client_state", "pass"
+            if rel in TARGETS:
+                return "tasks_targets_from_machines", "pass"
             if rel == "harnesses" or under(rel, "harnesses/pai-tasks"):
                 return "new_build_tasks_workspace", "pass"
             return "tasks_other", "block"
@@ -232,6 +245,8 @@ def classify(name, seq):
         return "people_or_settings", "block"
     if any(under(name, root) for root in SETTINGS_ROOTS):
         return "settings_other", "block"
+    if name.startswith(TIMER_STAMPS) and name.endswith(".timer"):
+        return "new_build_timer_stamp", "review"  # passes only empty, see boot_written
     if under(name, "var/lib/lampos-update") or under(name, "var/lib/pai-update"):
         return "update_state", "pass"
     if under(name, "opt/pai") or under(name, "usr/local/lib/pai"):
@@ -278,11 +293,20 @@ def boot_written(name, parent, ordinary, after):
                            for n in ordinary["entries"].keys() - parent["entries"].keys())
         if fresh and kind_ok and ordinary_too:
             return "voice_start_session"
-    if name.startswith(NEW_STATE) and stat.S_ISDIR(entries[name]["mode"]):
+    entry = entries[name]
+    if name.startswith(NEW_STATE) and stat.S_ISDIR(entry["mode"]):
         inside = name + "/"
         if not any(n.startswith(inside) and not stat.S_ISDIR(e["mode"])
                    for n, e in entries.items()):
             return "empty_new_state_folder"
+    if name.startswith(LEGACY_STATE) and stat.S_ISDIR(entry["mode"]):
+        # A store folder the return made back, with nothing in it at all.
+        inside = name + "/"
+        if name not in parent["entries"] and not any(n.startswith(inside) for n in entries):
+            return "empty_store_folder"
+    if (name.startswith(TIMER_STAMPS) and name.endswith(".timer")
+            and stat.S_ISREG(entry["mode"]) and entry["content"] == EMPTY):
+        return "new_build_timer_stamp"
     return None
 
 
