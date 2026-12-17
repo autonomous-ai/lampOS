@@ -150,6 +150,11 @@ const showModelFailed = (why: string) => {
 };
 try {
   lamp = profile.create($<HTMLCanvasElement>('#stage'), showModelFailed);
+  if (asked.has('person')) {
+    void lamp.office.placePerson(asked.get('person') || 'type')
+      .catch(error => console.warn('Could not load the person', error));
+    lamp.stage.shot('two');
+  }
   lampNote.textContent = 'bringing in the model';
   modelReady = lamp.load(new URL(profile.model, document.baseURI).href).then(() => true, (error: unknown) => {
     showModelFailed(`The robot could not be loaded: ${error instanceof Error ? error.message : String(error)}`);

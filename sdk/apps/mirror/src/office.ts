@@ -1,5 +1,6 @@
 // The live pose, orbit controls and ring spotlight belong to LampStage. This view
 // supplies the room and the final image. All distances are in metres, desk at y=0.
+import type { morningPerson } from './person.ts';
 import * as T from 'three';
 import { Morning, dust, steam } from './morning.ts';
 import { MeshoptDecoder } from 'meshoptimizer/decoder';
@@ -168,6 +169,24 @@ class Occlusion extends GTAOPass {
 export class Office implements StageView {
   readonly framing = { height: 0.308, width: 0.365, offset: 0.26, centerY: 0.155 };
   readonly hdr: boolean;
+  private furnished!: (ok: boolean) => void;
+  private roomReady = new Promise<boolean>(resolve => { this.furnished = resolve; });
+  private loadingPerson?: ReturnType<typeof morningPerson>;
+  private person?: Awaited<ReturnType<typeof morningPerson>>;
+  private personTime = 0;
+
+  async placePerson(action = 'type') {
+    if (!await this.roomReady || this.disposed) throw Error('Morning room unavailable');
+    const { morningPerson } = await import('./person.ts');
+    this.loadingPerson ??= morningPerson(this.scene, this.renderer, action, () => this.disposed);
+    try {
+      return this.person = await this.loadingPerson;
+    } catch (error) {
+      this.loadingPerson = undefined;
+      throw error;
+    }
+  }
+
   private scene!: T.Scene;
   private renderer!: T.WebGLRenderer;
   private ao?: Occlusion;
@@ -216,9 +235,11 @@ export class Office implements StageView {
       if (this.disposed) return;
       arrange(room, this.display);
       scene.add(room, this.plume);
+      this.furnished(true);
       fallback.visible = false;
       renderer.domElement.dataset.room = 'ready';
     }, undefined, error => {
+      this.furnished(false);
       renderer.domElement.dataset.room = 'fallback';
       console.warn('Could not load the desk', error);
     });
@@ -292,6 +313,8 @@ export class Office implements StageView {
 
   render(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.PerspectiveCamera) {
     const start = performance.now();
+    this.person?.update((start - this.personTime) / 1000);
+    this.personTime = start;
     this.air?.focus(camera, this.level === 'high');
     const t = this.motion.matches ? 0 : start / 1000;
     this.plume.material.uniforms.seconds.value = t;
@@ -310,6 +333,7 @@ export class Office implements StageView {
   dispose() {
     this.key.shadow.dispose();
     this.key.map?.dispose();
+    this.furnished(false);
     this.disposed = true;
     this.lighting?.dispose();
     this.ao?.gtaoMaterial.dispose();
