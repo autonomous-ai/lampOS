@@ -95,7 +95,7 @@ def test_every_install_line_and_the_start_script_name_one_kit():
     pages = {
         "README.md": 1,
         "AGENTS.md": 1,
-        "guide/python-setup.md": 5,
+        "guide/python-setup.md": 7,
         "guide/cli.md": 1,
         "agent-skill/physical-ai/SKILL.md": 1,
     }
