@@ -168,23 +168,37 @@ in place, on its own card, with the first generation kept able to come back.
    `pai-setup-done.path` but does not start it. Voice, ears, name, bridge,
    health, tasks and the publisher should be active, and eyes and body
    inactive.
-8. **From a laptop:** `pai say "…" ` speaks. A Mac may keep an agent's Python
-   off the local network: tunnel the bridge's port 8765 over SSH and use
-   `127.0.0.1`.
+8. **From a laptop**, naming the same robot in both:
+
+   ```sh
+   pai hello <intern>
+   pai say --robot <intern> "Hello, I am Intern, now on the new OS."
+   ```
+
+   Without the name, `pai` may pick a simulator or another saved robot. A Mac
+   may keep an agent's Python off the local network: forward the bridge's
+   port over SSH (`ssh -N -L 8765:127.0.0.1:8765 <user>@<intern>`) and use
+   `127.0.0.1:8765` as `<intern>` in both commands.
 
 What it showed:
 
 - **Light.** Voice opens `/dev/spidev3.0` and lights the tip during turns,
   with the 32-pixel frames of [First gap](#first-gap--the-tip-light) still
   unfixed. It needs a look at the tip.
-- **`pai hello`** fails with "body/mood failed: no such socket". The bridge
-  lists `body/mood` and `body/gaze` with no body part running, so the CLI
-  tries to nod instead of saying the robot cannot.
-- **Name hears itself.** Its one trigger came while the robot was playing
-  its own first greeting (`not_while_speaking=off`).
-- **Room sound opens lines.** Noise opens many short lines with no words.
-  The first `pai say` was dropped as `user_interrupted`, and the second
-  spoke.
+- **`pai say`.** The first try returned `outcome: dropped`, `why:
+  user_interrupted`: room sound counted as someone talking over it. The retry
+  a few seconds later, with the same target, returned `outcome: spoken`.
+- **`pai hello <intern>`** fails with "body/mood failed: no such socket".
+  The bridge lists `body/mood` and `body/gaze` with no body part running, so
+  the CLI tries to nod instead of saying the robot cannot (fix: #11450).
+- **Name hears itself.** Each start of `pai-voice` plays the first greeting
+  again, and the name fired on it both times (`not_while_speaking=off`).
+- **Room sound opens lines.** Noise opens many short lines with no words
+  (a median of 140 ms of speech each).
+- **The microphone path is sound.** One of the robot's own English notices,
+  played on its speaker and recorded through `device_micro2` at 16 kHz mono
+  (the speech-to-text format), came back whole from
+  `pai-voice stt-check`. A spoken exchange with a person is still to come.
 - **Speaker** underruns now and then while idle and primes again.
 - **Buttons** are not read: there is no controls part, and the USB
   microphone's media keys go unused.

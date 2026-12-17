@@ -167,23 +167,38 @@ trên thẻ nhớ của nó, và vẫn giữ được khả năng quay về th�
    `pai-setup-done.path` nhưng không khởi động nó. Voice, ears, name, bridge,
    health, tasks và dịch vụ quyền riêng tư phải đang chạy; eyes và body thì
    không.
-8. **Từ máy tính:** `pai say "…"` nói. Máy Mac có thể chặn Python của agent
-   truy cập mạng nội bộ: chuyển tiếp cổng 8765 của bridge qua SSH và dùng
-   `127.0.0.1`.
+8. **Từ máy tính**, ghi cùng một robot trong cả hai lệnh:
+
+   ```sh
+   pai hello <intern>
+   pai say --robot <intern> "Hello, I am Intern, now on the new OS."
+   ```
+
+   Nếu không ghi tên, `pai` có thể chọn trình mô phỏng hoặc một robot khác đã
+   lưu. Máy Mac có thể chặn Python của agent truy cập mạng nội bộ: chuyển tiếp
+   cổng của bridge qua SSH (`ssh -N -L 8765:127.0.0.1:8765 <user>@<intern>`) và
+   dùng `127.0.0.1:8765` làm `<intern>` trong cả hai lệnh.
 
 Kết quả quan sát:
 
 - **Đèn.** Voice mở `/dev/spidev3.0` và thắp chóp trong lúc trò chuyện, vẫn với
   khung 32 điểm ảnh nêu ở [Phần còn thiếu đầu tiên](#phần-còn-thiếu-đầu-tiên--đèn-ở-chóp).
   Cần nhìn trực tiếp vào chóp để xác nhận.
-- **`pai hello`** báo lỗi "body/mood failed: no such socket". Bridge liệt kê
-  `body/mood` và `body/gaze` dù không có phần thân, nên CLI cố gật đầu thay vì
-  báo robot không gật được.
-- **Name tự nghe chính nó.** Lần kích hoạt duy nhất xảy ra khi robot đang phát
-  lời chào đầu tiên của chính nó (`not_while_speaking=off`).
+- **`pai say`.** Lần đầu trả về `outcome: dropped`, `why: user_interrupted`:
+  tiếng ồn trong phòng bị coi là có người nói chen. Lần thử lại vài giây sau,
+  cùng robot, trả về `outcome: spoken`.
+- **`pai hello <intern>`** báo lỗi "body/mood failed: no such socket". Bridge
+  liệt kê `body/mood` và `body/gaze` dù không có phần thân, nên CLI cố gật đầu
+  thay vì báo robot không gật được (bản sửa: #11450).
+- **Name tự nghe chính nó.** Mỗi lần `pai-voice` khởi động lại đều phát lại lời
+  chào đầu tiên, và name kích hoạt theo lời chào đó cả hai lần
+  (`not_while_speaking=off`).
 - **Tiếng ồn mở lượt nghe.** Tiếng ồn trong phòng mở nhiều lượt nghe ngắn
-  không có lời. Lần `pai say` đầu bị bỏ với lý do `user_interrupted`, lần thứ
-  hai nói được.
+  không có lời (trung vị 140 ms tiếng nói mỗi lượt).
+- **Đường micrô hoạt động tốt.** Một thông báo tiếng Anh của chính robot, phát
+  qua loa và thu qua `device_micro2` ở 16 kHz mono (định dạng chuyển giọng nói
+  thành văn bản cần), được `pai-voice stt-check` trả lại đầy đủ. Vẫn cần thử
+  trò chuyện với người thật.
 - **Loa** thỉnh thoảng bị thiếu dữ liệu khi rảnh và tự nạp lại.
 - **Nút bấm** chưa được đọc: không có phần controls, và các phím media của
   micrô USB chưa được dùng.

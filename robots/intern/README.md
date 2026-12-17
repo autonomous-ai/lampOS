@@ -28,13 +28,19 @@ Since Thursday 17 December 2026 an office Intern 2 on Orange Pi 4 Pro runs
 signed build 21827 beside its first-generation software. From a laptop on the
 same network:
 
-- `pai say "…"` speaks through its speaker.
+- `pai say --robot <intern> "…"` speaks through its speaker. The first try was
+  dropped as `user_interrupted`, because room sound counted as someone
+  talking; the retry spoke.
 - Voice listens on the USB microphone. Ears reports room level from the
   onboard one. Both use the robot's existing ALSA names unchanged.
 - Voice drives the tip light over SPI during turns. The log shows it; the
   pixel count (16 on Intern, 32 in the encoder) is still open.
-- `pai hello` connects but fails: the bridge lists body services on a robot
-  with no body, so it tries to nod.
+- `pai hello <intern>` connects but fails with "body/mood failed: no such
+  socket": the bridge lists body services on a robot with no body, so the CLI
+  tries to nod (fix: #11450).
+
+Name the robot in both commands, with the same address: without it, `pai` may
+pick a simulator or another saved robot.
 
 Still to confirm: a full spoken exchange with a person in the room, the
 buttons (no controls part yet), and text channels and tasks. The steps that
