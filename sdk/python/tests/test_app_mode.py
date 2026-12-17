@@ -78,3 +78,21 @@ def test_what_an_app_cannot_do_says_so(control):
         pai.call("voice/say", {"text": "x"})
     with pytest.raises(app_mode.AppModeError, match="think fast"):
         pai.think_fast("hi")
+
+
+def test_a_published_message_carries_the_app_outside_its_payload(control):
+    from websockets.sync.client import unix_connect
+    import json
+
+    control.read = [*control.read, "demo/*"]  # a second app connection that may read what this one publishes
+    with unix_connect(control.path) as reader:
+        json.loads(reader.recv())  # welcome
+        reader.send(json.dumps({"id": 0, "op": "hello", "client": "c_0", "sig": "A" * 86 + "=="}))
+        json.loads(reader.recv())
+        reader.send(json.dumps({"id": 1, "op": "topic.subscribe", "topics": ["demo/team"]}))
+        json.loads(reader.recv())
+        pai.connect()
+        pai.publish("demo/team", {"ready": True, "by": "someone else"})
+        event = json.loads(reader.recv(timeout=5))
+    assert event == {"ev": "topic.message", "topic": "demo/team", "msg": {"ready": True, "by": "someone else"},
+                     "by": {"app": control.manifest["name"]}}

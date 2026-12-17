@@ -141,21 +141,23 @@ class FakeControl:
         """The first app connection subscribed to ``topic``."""
 
     def on_publish(self, topic: str, msg: Any, latest: bool) -> None:
-        """An app published ``msg``: on the bus, so a reader of it hears it, the app's own too."""
-        self.emit(topic, msg)
+        """An app published ``msg``: on the bus, so a reader of it hears it, the app's own too. pai-control
+        stamps the verified app on it, outside the app's payload (``by``), as the consumers will check it."""
+        self.emit(topic, msg, by={"app": self.manifest.get("name")})
 
     def on_op(self, op: str, request: dict[str, Any]) -> None:
         """A granted ``say``, ``light`` or ``gesture``, to carry out."""
 
     # The bus, from the lamp's side
 
-    def emit(self, topic: str, msg: Any) -> None:
-        """A message on the bus: sent to each app connection subscribed to ``topic``."""
+    def emit(self, topic: str, msg: Any, by: dict[str, Any] | None = None) -> None:
+        """A message on the bus: sent to each app connection subscribed to ``topic``, with its sender
+        (``by``) when an app sent it."""
         with self._lock:
             readers = [ws for ws, topics in self._subscribed.items() if topic in topics]
         for ws in readers:
             try:
-                ws.send(json.dumps({"ev": "topic.message", "topic": topic, "msg": msg}))
+                ws.send(json.dumps({"ev": "topic.message", "topic": topic, "msg": msg, **({"by": by} if by else {})}))
             except Exception:
                 pass
 
