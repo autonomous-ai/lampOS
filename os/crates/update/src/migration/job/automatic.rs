@@ -55,14 +55,14 @@ fn intent(records: &Records) -> Result<Option<Build>, String> {
     }
 }
 
-fn blocked(records: &Records) -> bool {
-    [
-        "migration-kept.json",
-        "migration-reversed.json",
-        "self.json",
-    ]
-    .iter()
-    .any(|name| !super::absent(&records.folder().join(name)))
+// A kept switch, a pending updater, or a reversal after the fence stops
+// automatic migration for good. A reversal before the fence waits, then
+// tries again (`switch::retry_allowed`).
+fn blocked(records: &Records, now: std::time::SystemTime) -> bool {
+    let present = |name: &str| !super::absent(&records.folder().join(name));
+    present("migration-kept.json")
+        || present("self.json")
+        || present("migration-reversed.json") && !switch::retry_allowed(records, now)
 }
 
 // Do not let an automatic step-up bypass the owner’s update setting. A
@@ -105,7 +105,7 @@ fn advance_once(
     let records = Records::new(config.on(&config.records));
     let lock = records.lock().map_err(|_| "updater busy")?;
     super::admission::settled(&config.root)?;
-    if blocked(&records) {
+    if blocked(&records, std::time::SystemTime::now()) {
         return Err("pending updater or previous migration".into());
     }
     let prior = intent(&records)?;
@@ -243,6 +243,46 @@ pub fn continue_stable(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
+
+    /// One failed try before the fence (here, no quiet moment within the
+    /// wait) must not stop the lamp's migration for good: it waits, then
+    /// tries again. A reversal after the fence, a kept switch or a pending
+    /// updater still blocks.
+    #[test]
+    fn a_reversal_before_the_fence_waits_then_retries() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().canonicalize().unwrap();
+        let records = Records::new(dir.clone());
+        let now = std::time::SystemTime::now();
+        // Each record below is written after `now`: one second covers that.
+        let later = now + switch::RETRY_AFTER + std::time::Duration::from_secs(1);
+        assert!(!blocked(&records, now));
+        let reversed = dir.join("migration-reversed.json");
+        for (phase, retries) in [
+            ("Programs", true),
+            ("Parking", true),
+            ("Stopping", false),
+            ("Graph", false),
+            ("Settings", false),
+            ("Switch", false),
+        ] {
+            fs::write(&reversed, format!(r#"{{"phase":"{phase}","release":"r"}}"#)).unwrap();
+            assert!(blocked(&records, now), "{phase}");
+            assert_eq!(blocked(&records, later), !retries, "{phase}");
+        }
+        fs::write(&reversed, b"older").unwrap();
+        assert!(blocked(&records, later));
+        fs::write(&reversed, r#"{"phase":"Programs"}"#).unwrap();
+        for name in ["migration-kept.json", "self.json"] {
+            fs::write(dir.join(name), b"{}").unwrap();
+            assert!(blocked(&records, later), "{name}");
+            fs::remove_file(dir.join(name)).unwrap();
+        }
+        assert!(!blocked(&records, later));
+        // A clock behind the record's time waits.
+        assert!(blocked(&records, now - std::time::Duration::from_secs(60)));
+    }
     #[test]
     fn product_not_updater_determines_the_intermediate() {
         for sequence in [9980, 16293, 17946, 19938, 20508, 20876, 21232] {

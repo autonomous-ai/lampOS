@@ -4647,6 +4647,15 @@ requires the exact confirmed sequence and a live grant naming the lamp.
 A clean gate baseline without step-up intent still needs the manual
 gate procedure. The manual commands never accept a stable grant.
 
+A kept switch (`migration-kept.json`), a pending updater (`self.json`) or
+a reversal after the fence (`migration-reversed.json` from Stopping, Graph,
+Settings or Switch) stops automatic migration for good. A reversal before
+the fence (Programs or Parking) moved nothing: no unit was stopped and no
+store renamed. Its cause is usually brief: no quiet moment within the
+wait, a grant fetch, or an agent switched on while programs were staged.
+Automatic migration tries again 6 hours after that record's time
+(`switch::retry_allowed`). A clock behind the record's time waits.
+
 Each applying check records the verified revision for its audience before
 acting on the rollout decision. A pause therefore survives a restart or
 a change of mirror. Only a higher revision can resume that release.
@@ -5206,10 +5215,14 @@ Only after isolation is durable can the global barrier open. Recovery
 checks the legacy target is active, the candidate is inactive and held
 programs are stopped. In this exceptional path, the job also starts legacy
 voice, expression and body even if previously idle. On a physical lamp,
-Body must be running after the switch. Only a VM confirmed by
-`systemd-detect-virt --vm` with no `/dev/ttyACM0` and a saved baseline
-showing live Health and no live Body can pass the switch without Body. A
-failed VM check keeps that requirement. A return gives back the lamp as
+Body must be in the switch's activation plan. The switch waits for Body to
+run only when the saved baseline shows Body live, or shows no live Health.
+A lamp whose Body was already down, such as one with an unplugged
+controller, has Body queued without waiting. The switch cannot raise a Body
+the old product could not, and waiting for it would only reverse the
+switch. Only a VM confirmed by `systemd-detect-virt --vm` with no
+`/dev/ttyACM0` and a saved baseline showing live Health and no live Body
+may leave Body out of the plan. A failed VM check keeps it in. A return gives back the lamp as
 it was: it waits for Body only when the saved baseline shows Body live,
 and otherwise queues Body without waiting. A lamp whose Body was already
 down before the switch, such as one with an unplugged controller, then

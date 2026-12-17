@@ -35,15 +35,22 @@ fn body_required(before: Option<&Before>, motorless_vm: impl FnOnce() -> bool) -
     })
 }
 
-// Only the candidate proof requires a previously degraded physical Body
-// to come up. Preserve the actual baseline in the receipt for reversal.
+// A physical lamp's Body must be in the activation plan. The proof waits
+// for it only when the baseline cannot show it was down: without a live
+// Health, the receipt is incomplete. A complete baseline with Body down
+// (an unplugged controller, a dead board, a held Body) queues it, as the
+// return does: the switch cannot raise a Body the old product could not,
+// and a forced wait only reversed the switch. Preserve the actual
+// baseline in the receipt for reversal.
 pub(super) fn candidate(before: &Before, running: &BTreeSet<String>) -> Result<Before, String> {
     let mut proof = before.clone();
     if require_body(Some(before)) {
         if !running.contains(BODY_UNIT) {
             return Err("required Body missing from activation plan".into());
         }
-        proof.live.insert(BODY_UNIT.into());
+        if !before.live.contains("lamp-health.service") {
+            proof.live.insert(BODY_UNIT.into());
+        }
     }
     Ok(proof)
 }
@@ -180,7 +187,8 @@ mod tests {
         assert!(return_requires_body(None));
         assert!(!return_requires_body(Some(&before)));
         before.live.insert("lamp-health.service".into());
-        // The forward proof still requires Body on a physical lamp.
+        // A physical lamp's Body stays in the plan, but neither direction
+        // waits for one a complete baseline saw down.
         assert!(body_required(Some(&before), || false));
         assert!(!return_requires_body(Some(&before)));
         before.live.insert(BODY_UNIT.into());
@@ -200,6 +208,28 @@ mod tests {
                 .contains(BODY_UNIT)
         );
         assert!(!before.live.contains(BODY_UNIT));
+    }
+
+    /// A physical lamp whose Body was down before the switch (Health live,
+    /// Body not): the proof queues Body instead of waiting for it, and
+    /// still needs it in the plan. Once Body was live it is required.
+    #[test]
+    fn a_complete_baseline_with_body_down_queues_body_forward() {
+        let mut before = Before::default();
+        before.live.insert("lamp-health.service".into());
+        let mut running = BTreeSet::from([BODY_UNIT.to_owned()]);
+        let proof = candidate(&before, &running).unwrap();
+        assert!(require_body(Some(&before)));
+        assert!(!proof.live.contains(BODY_UNIT));
+        before.live.insert(BODY_UNIT.into());
+        assert!(
+            candidate(&before, &running)
+                .unwrap()
+                .live
+                .contains(BODY_UNIT)
+        );
+        running.clear();
+        assert!(candidate(&before, &running).is_err());
     }
 
     #[test]
