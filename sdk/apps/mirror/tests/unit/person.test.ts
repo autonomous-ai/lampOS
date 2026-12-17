@@ -7,7 +7,7 @@ import { place, type Action } from '../../src/person.ts';
 // Test the actual exported skeleton without a graphics context or texture decoder.
 test('morning person reaches the keyboard, sits, stands and gestures', () => {
   const glb = readFileSync('public/person.glb');
-  assert.ok(glb.length < 5_000_000);
+  assert.ok(glb.length < 1_200_000);
   const json = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)));
   assert.ok(json.extensionsRequired.includes('KHR_texture_basisu'));
   assert.ok(json.extensionsRequired.includes('EXT_meshopt_compression'));
@@ -20,6 +20,10 @@ test('morning person reaches the keyboard, sits, stands and gestures', () => {
   });
   nodes.forEach((n,i) => n.children?.forEach(c => bones[i].add(bones[c])));
   const model = new Group().add(bones[0]);
+  model.userData.motion = json.scenes[0].extras.motion;
+  const triangles = json.meshes.flatMap((m: { primitives: { indices:number }[] }) => m.primitives)
+    .reduce((sum:number, p:{indices:number}) => sum + json.accessors[p.indices].count/3, 0);
+  assert.ok(triangles <= 30000);
   const chair = new Group();
   chair.position.set(.19,-.73,.69);
   chair.rotation.y = Math.PI+.41;
@@ -56,6 +60,27 @@ test('morning person reaches the keyboard, sits, stands and gestures', () => {
   assert.ok(at('pelvis').x < .25);
   play('sit');
   assert.ok(at('head').y < .55);
+
+  // The scenario moves. Clip-driven ones need the clips (checked in the GLB below); the aimed ones run here.
+  play('squat', 72); // the bottom of the first squat, 1.2 s in
+  const floor = chair.position.y;
+  assert.ok(at('pelvis').y - floor < .62, 'hips go low in a squat');
+  for (const side of ['l','r']) assert.ok(Math.abs(at('foot_'+side).y - floor - .085) < .06, 'feet stay on the floor');
+  assert.ok(at('hand_l').y - floor > .7, 'arms come forward');
+  play('plank', 60);
+  assert.ok(Math.abs(at('head').y - at('pelvis').y) < .35, 'a plank is straight and low');
+  assert.ok(at('head').y - floor < .6);
+  play('cards', 60);
+  assert.ok(at('hand_l').y > -.05 && at('hand_l').y < .35, 'cards are held over the table');
+  play('write', 60);
+  assert.ok(at('hand_r').y > -.05 && at('hand_r').y < .2, 'the writing hand is at the desk');
+  play('read', 60);
+  assert.ok(at('hand_r').y > -.05 && at('hand_r').y < .2, 'the reading finger is on the page');
+  assert.ok(at('head').y < .5, 'the head is down over the book');
+  for (const move of ['toast','dance','luggage','cook','gesture','stroll'] as const) play(move, 30);
+  const names = json.animations.map((a: { name: string }) => a.name);
+  for (const clip of ['dance','gesture','drink','walk']) assert.ok(names.includes(clip), clip);
+  assert.ok(json.scenes[0].extras.clips.walk.speed > .5);
 });
 
 test('the offline decoder ships with its license', () => {
@@ -63,4 +88,36 @@ test('the offline decoder ships with its license', () => {
   assert.match(license, /Apache License\s+Version 2\.0/);
   assert.match(license, /END OF TERMS AND CONDITIONS/);
   assert.match(license, /Binomial LLC/);
+});
+
+test('every look types, stands, squats and sits on its own legs', () => {
+  for (const look of ['ana', 'ben', 'kim', 'elder', 'young']) {
+    const glb = readFileSync(`public/people/${look}.glb`);
+    assert.ok(glb.length < 1_100_000, look + ' is small');
+    const json = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)));
+    const nodes: { name: string; translation?: number[]; children?: number[] }[] = json.nodes;
+    const bones = nodes.map(n => {
+      const bone = new Bone();
+      bone.name = n.name;
+      if (n.translation) bone.position.fromArray(n.translation);
+      return bone;
+    });
+    nodes.forEach((n, i) => n.children?.forEach(c => bones[i].add(bones[c])));
+    const model = new Group().add(bones[0]);
+    model.userData = json.scenes[0].extras;
+    assert.equal(model.userData.look, look);
+    const chair = new Group();
+    chair.position.set(.19, -.73, .69);
+    chair.rotation.y = Math.PI + .41;
+    const person = place(model, chair, new Vector3(-.42, .24, -.1));
+    const at = (name: string) => model.getObjectByName(name)!.getWorldPosition(new Vector3());
+    for (const [action, frames] of [['type', 100], ['stand', 100], ['squat', 72], ['sit', 100]] as const) {
+      person.play(action);
+      for (let i = 0; i < frames; i++) person.update(1 / 60);
+      assert.ok(bones.every(b => b.quaternion.toArray().every(Number.isFinite)), `${look} ${action} is finite`);
+      for (const side of ['l', 'r']) assert.ok(at('foot_' + side).y - chair.position.y < .2, `${look} ${action}: feet down`);
+      if (action === 'type') assert.ok(Math.abs(at('index_03_r').y) < .12, `${look} reaches the keys`);
+      if (action === 'stand') assert.ok(at('head').y - chair.position.y > 1.3, `${look} stands up`);
+    }
+  }
 });

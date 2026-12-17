@@ -187,6 +187,8 @@ link.onState = (state) => {
   showState(state);
   replay.restart();
   syncPanels();
+  syncHeadCamera();
+  if (state.phase !== 'open') stagePeople?.clear();
   if (state.phase === 'open') return;
   // (what the voice was doing is not known while the lamp is not heard, and its queued sound is let go)
   voiceState.textContent = 'voice';
@@ -221,9 +223,62 @@ try {
   const canvas = $<HTMLCanvasElement>('#stage');
   const attach = customize(canvas, () => openPanel('customize'), color => lamp && profile.matchRing(lamp, color));
   lamp = profile.create(canvas, showModelFailed, attach);
+  if (asked.get('people') === 'lineup') {
+    // Every look side by side in front of the desk, each doing something different.
+    const office = lamp.office;
+    const lineup = [['owner', 'wave'], ['ana', 'gesture'], ['ben', 'toast'], ['kim', 'dance'], ['elder', 'stand'], ['young', 'talk']] as const;
+    void Promise.all(lineup.map(([look, action], i) => office.addPerson({
+      at: { x: [-1.45, -.9, -.32, .62, 1.12, 1.62][i], y: -.73, z: [.25, .48, .6, .6, .4, .2][i] }, facing: -.15 + .1 * (i - 2.5), look, action,
+    }))).then(() => { $<HTMLCanvasElement>('#stage').dataset.person = 'lineup'; })
+      .catch(error => console.warn('Could not load the people', error));
+    lamp.stage.shot('wide');
+  }
+  if (asked.get('people') === 'party') {
+    // A party in front of the desk, run through the same stage code as a scene: turns at talking, everyone else
+    // listening, someone dancing, someone with a glass.
+    const office = lamp.office;
+    void import('./stagepeople.ts').then(({ StagePeople }) => {
+      const stage = new StagePeople(office, () => office.roomScene);
+      const centre = [.3, .95];
+      const spot = (x: number, z: number): [number, number, number] =>
+        [x, z, Math.atan2(centre[0] - x, centre[1] - z) * 180 / Math.PI];
+      const crowd = [
+        { id: 'you', name: 'You', at: spot(-.75, 1.2), pose: 'stand', colour: '#46503f' },
+        { id: 'ana', name: 'Ana', at: spot(-.45, .5), pose: 'stand', colour: '#b5653f' },
+        { id: 'ben', name: 'Ben', at: spot(.25, .3), pose: 'drink', colour: '#46607a' },
+        { id: 'kim', name: 'Kim', at: spot(1.05, .5), pose: 'dance', colour: '#c9b48a' },
+        { id: 'elder', name: 'Lee', at: spot(1.3, 1.15), pose: 'stand', colour: '#7b6a58' },
+      ];
+      const turns = [['ana', 'elder', 'Ana says: Did you see the lamp dance to that song?'], ['elder', 'ana', 'Lee says: I did! It kept the beat better than me.'],
+        ['you', 'ben', 'You says: Next round, it picks the music.']] as const;
+      let turn = 0;
+      const tick = () => {
+        const [who, to, line] = turns[turn++ % turns.length];
+        stage.show(crowd.map(p => p.id === who ? { ...p, speaking: true, look: to } : p), 'party', [line]);
+      };
+      tick();
+      window.setInterval(tick, 4200);
+      $<HTMLCanvasElement>('#stage').dataset.person = 'party';
+    }).catch(error => console.warn('Could not load the party', error));
+    lamp.stage.shot('wide');
+  }
   if (asked.has('person')) {
-    void lamp.office.placePerson(asked.get('person') || 'type').catch(error => console.warn('Could not load the person', error));
-    lamp.stage.shot('two');
+    const action = asked.get('person') || 'type';
+    const seated = ['type', 'sit', 'lean', 'look', 'talk', 'wave', 'cards', 'write', 'read'].includes(action);
+    const office = lamp.office;
+    // Seated moves at the desk, over the shoulder; standing scene moves on the open floor beside it, whole body in
+    // the wide shot, as a scenario room would place them with addPerson.
+    const placed = seated || ['stand', 'walk'].includes(action) ? office.placePerson(action)
+      : office.addPerson(action === 'plank' ? { at: { x: 1.75, y: -.73, z: .5 }, facing: -Math.PI / 2, action: 'plank' }
+        : { at: { x: 1.05, y: -.73, z: .25 }, facing: -.45, action: action as never })
+        .then(person => {
+          $<HTMLCanvasElement>('#stage').dataset.person = action;
+          // ?say=… has the preview person speak that line every few seconds, to see the mouth follow the words.
+          const line = asked.get('say');
+          if (line) { person.say(line); window.setInterval(() => person.say(line), Math.max(3000, line.length * 90)); }
+        });
+    void placed.catch(error => console.warn('Could not load the person', error));
+    lamp.stage.shot(seated ? 'two' : 'wide');
   }
   lamp.office.headBone = profile.head;
   headPat($<HTMLCanvasElement>('#stage'), link, (x, y) => lamp?.office.onHead(x, y, profile.head) ?? false);
@@ -236,6 +291,83 @@ try {
   showModelFailed(error instanceof Error ? error.message : String(error));
   modelReady = Promise.resolve(false);
 }
+// ------------------------------------------------------------------ the robot's camera in a simulated room
+// The simulator's robot sees the 3D room: a 320x240 picture from its head, twice a second, on camera/jpeg
+// (headcam.ts). Never toward a real robot, never in the Live room (whose camera is this computer's webcam),
+// and never while the camera icon is off. The claim is the simulator's sim/camera turn, as the webcam's.
+let headTurn = '';
+let headLoading: Promise<void> | null = null;
+/** Publishes only where the simulator takes messages; a refusal is the bridge's to say, never a page error. */
+const headSend = (topic: string, message: unknown) => {
+  if (link.state.phase !== 'open' || !link.info?.capabilities.includes('clientPublish')) return false;
+  try { link.publish(topic, message); return true; } catch { return false; }
+};
+function syncHeadCamera() {
+  const office = lamp?.office;
+  const want = !!office && link.state.phase === 'open' && !simSpeech.hidden && devices.camera
+    && document.body.dataset.place !== 'live' && document.visibilityState === 'visible';
+  if (!want) {
+    if (headTurn) headSend('sim/camera', { on: false });
+    headTurn = '';
+    office?.headCamera?.stop();
+    return;
+  }
+  if (office.headCamera?.active && headTurn) return;
+  if (!office.headCamera) {
+    headLoading ??= import('./headcam.ts').then(({ HeadCamera }) => {
+      office.headCamera ??= new HeadCamera(frame => {
+        if (headTurn) headSend('camera/jpeg', frame);
+      });
+    }).finally(() => { headLoading = null; syncHeadCamera(); });
+    return;
+  }
+  const turn = crypto.randomUUID?.() ?? Math.random().toString(36).slice(2) + Date.now().toString(36);
+  if (!headSend('sim/camera', { on: true, id: turn, source: 'head' })) return;
+  headTurn = turn;
+  office.headCamera.start();
+}
+// Another tab took the simulator's camera: let it have it until this tab's camera is switched on again.
+link.subscribe('sim/camera/source', message => {
+  const { id, source } = (message ?? {}) as { id?: string; source?: string };
+  if (headTurn && source === 'webcam' && id && id !== headTurn) {
+    headTurn = '';
+    lamp?.office.headCamera?.stop();
+  }
+});
+window.addEventListener('mirror:place', syncHeadCamera);
+
+// ------------------------------------------------------------------ the simulator's people
+// Everyone in the simulated scene (sim/stage), drawn in the open room by stagepeople.ts; loaded on the first stage
+// that has someone in it. The ?person= preview places its own person instead.
+let stagePeople: import('./stagepeople.ts').StagePeople | undefined;
+let stageLoading: Promise<unknown> | undefined;
+// A voice speaking a scene person's line (moments, speechSynthesis) tells their mouth how long it takes:
+// window.dispatchEvent(new CustomEvent('mirror:say', { detail: { who, text, seconds } })), text null at its end.
+window.addEventListener('mirror:say', event => {
+  const { who, text, seconds } = (event as CustomEvent).detail ?? {};
+  if (typeof who === 'string') stagePeople?.say(who, typeof text === 'string' ? text : null, typeof seconds === 'number' ? seconds : undefined);
+});
+let stageFloor: number | undefined;
+link.subscribe('sim/scene', message => {
+  const floor = (message as { place?: { floor?: unknown } })?.place?.floor;
+  stageFloor = typeof floor === 'number' && Number.isFinite(floor) ? floor : undefined;
+  if (stagePeople) stagePeople.floor = stageFloor ?? -0.73;
+});
+link.subscribe('sim/stage', message => {
+  const { people, scene, lines } = (message ?? {}) as { people?: unknown; scene?: unknown; lines?: string[] };
+  const place = typeof scene === 'string' ? scene : '';
+  const office = lamp?.office;
+  if (!office || simSpeech.hidden || asked.has('person') || asked.has('people') || !Array.isArray(people)) return;
+  if (stagePeople) { stagePeople.show(people, place, lines); return; }
+  if (!people.length) return;
+  stageLoading ??= import('./stagepeople.ts').then(({ StagePeople }) => {
+    stagePeople = new StagePeople(office, () => office.roomScene);
+    if (stageFloor !== undefined) stagePeople.floor = stageFloor;
+    stagePeople.show(people, place, lines);
+  });
+});
+document.addEventListener('visibilitychange', syncHeadCamera);
+
 const NAMES = ['pitch', 'roll', 'yaw', 'shoulder', 'elbow'];
 const jointCells = NAMES.map((name) => {
   const term = make('dt', '', name), value = make('dd', '', '–');
@@ -625,6 +757,7 @@ mountDevices(key => {
   replay.restart();
   updateLearn(key);
   if (key === 'speaker') hostSpeaker();
+  if (key === 'camera') syncHeadCamera();
   if (key === 'speaker' && !devices.speaker) synth?.cancel();
   if (key === 'mic' && !devices.mic) note.hidden = true;
   syncPanels();
