@@ -2236,7 +2236,21 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
        is prepared.
     3. **The computer named with an agent on it** (`where` `"computer"`,
        `who` an agent in that computer's `agents` that is not one of the
-       staff): there with that `engine`, as 2a; one of the staff, as before.
+       staff, or whose staff target is known offline, #11387): there with
+       that `engine`, as 2a; one of the staff, as before. Each pick of a
+       target for an agent (the staff, `computer_with`, `default_computer`
+       and this rule) prefers one not known offline (`reachable`); with
+       none, each falls back as before. So a hand-over to a named agent
+       skips an old Mac left on the account while a target or computer
+       not known offline has that agent. The voice journals each rule 3 move:
+       `request N: claude to 'laptop', a computer that has it (rule 3)`.
+       A check or a named session for that agent (`check_agent_task` with
+       `who`, `session_target`) looks only at its staff target as last
+       read, as for any rule 2a/3 hand-over: work on a computer it moved
+       away from, or one that went offline after the work started, is not
+       found by the agent's name (a check naming nobody still lists it). A
+       hand-over naming a session stays with the agent's staff target, as
+       before, offline or not.
     The tasks part's `targets` answer carries, per computer, `agents` (the
     engines its engines look says installed and not known signed out, Hermes
     and OpenClaw among them; one whose install is unknown is not listed),
@@ -2253,6 +2267,9 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     with a capital ("Pi"); the table only names, it gates nothing. Tests:
     `agent_tasks::tests::a_named_agent_runs_on_the_lamp_only_as_its_default_else_on_a_computer_that_has_it`,
     `agent_tasks::tests::a_named_agent_goes_to_the_most_recent_online_computer_that_has_it`,
+    `agent_tasks::tests::the_staff_take_an_online_target_before_an_offline_one`,
+    `agent_tasks::tests::a_named_agent_whose_own_target_is_offline_goes_to_an_online_computer_with_it`,
+    `agent_tasks::tests::a_rule_3_hand_over_whose_target_is_gone_is_sent_again_as_that_agent`,
     `agent_tasks::tests::no_engine_is_declared_and_who_takes_every_agent_name_with_the_lamp`,
     `runtime::tests::status_says_harness_signed_in_once_read`,
     `agent_tasks::tests::the_lamp_engines_are_read_from_the_targets_answer`,
@@ -7598,8 +7615,13 @@ reply in a thread, after reading the channel, in 37 s.
   of its answer is "in the Devin session in Harness", not on their
   computer. A lamp should have one Devin target or the other. With both, the
   voice keeps the first in the tasks part's order as the one "Devin" names
-  (`staff_from` keeps one member a name), and the other gets no work by
-  name.
+  (`staff_from` keeps one member a name), unless it is known offline and
+  the other is not (#11387), and the other gets no work by name except
+  through rule 3. "Devin" is the `devin` engine to rule 3, so with no
+  reachable `devin` target
+  among the staff (the staff's Devin is Devin Cloud, or its `devin` target
+  is known offline) it may go to a computer not known offline that has
+  Devin in its `agents`.
 - **Tests:**
   - `tests/harness.rs` `devin_cloud_is_asked_for_with_no_folder_or_mode_and_its_cloud_receipt_binds` (its real receipt; the folder and target rules) and `a_devin_cloud_answer_is_read_as_idle_and_it_is_never_asked_to_close` (`show`, `wait` beside a computer agent, `close`, and ids not Harness's form);
   - `engine::tests::a_store_with_a_devin_cloud_task_is_written_as_schema_three`;
@@ -7840,12 +7862,16 @@ office iMac's speaker about 60 cm away.
   "I can't reach Claude Code at the moment", and the journal had only
   `(target, 18 ms in)`. Now a `target` refusal has the voice read
   `{"op":"targets"}` once. With the switch below it also keeps that as the
-  staff, so the next hand-over and session name who is there now. Then:
+  staff, and the computers (status, agents, sign-out) with them (#11387),
+  so the next hand-over and session name who is there now. Then:
   - **The journal, always:** `pai-voice provider: request N: no target
     'office-claude' in the tasks part; it has 'office' (claude)`, with
     aliases and engines only.
   - **Exactly one target of the engine asked for** (the named member's, or
-    Claude Code's with nobody named): the work is prepared there, and the
+    Claude Code's with nobody named; for an agent taken to a computer by
+    rule 2a or 3, or the remote default, that agent, sent again as
+    `engine`, #11387; such an agent's only target being the lamp's own is
+    said not set up, never taken): the work is prepared there, and the
     journal says `using 'office', the only claude target`. It's the only
     place it could go, and the read-back and the person's yes still come
     first. A named member is never swapped for another engine.
@@ -10333,7 +10359,9 @@ before it binds a task, is not seen: a receipt that does not leaves the task
   part; it has 'office' (claude)`. So a setup or update that changes
   `targets.json` shows before anyone asks (#1390).
 - The staff are the first target of each engine, in alias order (one per
-  engine: a second machine with the same engine is not offered yet). With
+  engine: a second machine with the same engine is not offered yet); a
+  first one known offline (`status` `offline`) gives way to the first that
+  is not, and with every one offline the first stays (#11387). With
   two or more, `start_agent_task` takes `who`, an enum of their names, and
   `check_agent_task` takes the same to ask about one of them. The model is
   told the names from the targets, not from a list in the prompt:
