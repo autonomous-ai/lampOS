@@ -107,6 +107,18 @@ fn compare(name: &str, actual: &[u8]) {
             )
             .into_bytes();
     }
+    // #11306 deliberately added welcome-back's moment sentence (#10683) to
+    // its SKILL.md. Allow only this exact change.
+    if name == "lamp-product-skills" {
+        expected = String::from_utf8(expected)
+            .unwrap()
+            .replacen(
+                r#"in one short line: nothing else. With\n  `who = true`"#,
+                r#"in one short line: nothing else. The note is a moment the model\n  decides (#10683, second route): if a hello does not fit now, it calls\n  `stay_quiet` and the lamp says nothing (`say: unsaid (the brain chose to stay\n  quiet)`). With\n  `who = true`"#,
+                1,
+            )
+            .into_bytes();
+    }
     if actual != expected {
         let offset = actual
             .iter()
