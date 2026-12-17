@@ -4671,6 +4671,23 @@ confirmed inactive or failed Voice with no process or pending restart can
 proceed. A timeout leaves the old product running. Recovery and return do
 not wait for quiet.
 
+On 21233 and 21434, Voice can run with its microphones off and publish
+only a waiting diagnostic. For this switch alone, the updater also accepts
+45 continuous seconds of the same released microphone-off report with
+`link=closed` from the root process that systemd identifies as the main
+process of `lamp-voice.service`. Reports must come from one publisher on
+the old bus, in sequence and at most two seconds apart. The recognized
+reasons are the privacy switch, mute, sleep, restart guard, an unreadable
+switch, the initial switch read and a missing audio device. The device wait
+lasts at most ten seconds and cannot borrow time from another reason.
+A changed Voice report, speech or a Voice state resets this evidence.
+After reload the same publisher must confirm again within two seconds.
+If Voice has failed or become inactive since admission on this evidence,
+the job cancels before stopping any unit. A Voice that was already dormant
+at admission can remain dormant.
+The updater rechecks for speech and state before stopping Voice. Missing
+reports, silence and an unmuted flag alone never establish quiet.
+
 After the wait the job checks the grant and health again. It places a
 persistent condition on both names of each supplied product unit and reloads
 systemd. It checks Voice again before any stop. If a turn began meanwhile,

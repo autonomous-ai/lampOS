@@ -158,15 +158,21 @@ impl Job {
         drop(files);
         // Wait before the last authorization and health sample. An hour of
         // conversation must not turn an expired grant into permission.
-        let mut ears = BusEars::named(
-            &config.on(crate::UPDATE_BUS_ROOT),
-            "migration",
-            &mut |line| {
-                eprintln!("lamp-update: {line}");
-            },
-        );
+        let bus = config.on(crate::UPDATE_BUS_ROOT);
+        let mut subscribed = true;
+        let mut ears = BusEars::named(&bus, "migration", &mut |line| {
+            subscribed = false;
+            eprintln!("lamp-update: {line}");
+        });
         let clock = Monotonic::default();
-        let mut boundary = Boundary::wait(&mut ears, &clock, manager, config.quiet_wait)?;
+        // No diagnostic shortcut if a turn or speech subscription failed.
+        let mut boundary = Boundary::wait(
+            &mut ears,
+            &clock,
+            manager,
+            config.quiet_wait,
+            subscribed.then_some(bus.as_path()),
+        )?;
         approved(config, channel, records, self.release.as_bytes())?;
         super::runtime::admit(root, manager)?;
         let (intent, before) = host::health::capture(&self.baseline, &approved_units)?;
@@ -186,6 +192,7 @@ impl Job {
             manager,
             Some(&mut boundary),
         )?;
+        drop(boundary);
         drop(ears);
         self.save(records, Phase::Settings)?;
         let mut next = self.old.clone();

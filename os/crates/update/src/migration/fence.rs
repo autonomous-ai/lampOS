@@ -533,6 +533,8 @@ pub(super) mod tests {
                     pid: if self.started.contains(unit) { 42 } else { 0 },
                     sub: if self.started.contains(unit) {
                         "running"
+                    } else if self.failed.contains(unit) {
+                        "failed"
                     } else {
                         "dead"
                     }
@@ -587,6 +589,25 @@ pub(super) mod tests {
         ]);
         (tmp, Fence::new(&root, 17, &pairs).unwrap())
     }
+    pub(in crate::migration) fn assert_no_stop_after_voice_loss(
+        manager: &mut Manager,
+        boundary: &mut Boundary<'_>,
+        failed: bool,
+    ) {
+        let (_tmp, fence) = templates();
+        manager.started.clear();
+        if failed {
+            manager.failed.insert(VOICE.into());
+        }
+        let result = fence.prepare_with(0, manager, Some(boundary));
+        assert!(manager.stops.is_empty(), "{:?}", manager.stops);
+        assert_eq!(
+            result.unwrap_err(),
+            "legacy Voice disappeared after microphone wait"
+        );
+        fence.cancel_before_copy(manager).unwrap();
+    }
+
     fn templates() -> (tempfile::TempDir, Fence) {
         let (tmp, job) = fixture();
         let mut pairs = job.aliases;
