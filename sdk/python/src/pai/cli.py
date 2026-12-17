@@ -1306,6 +1306,7 @@ def _change_room(args: argparse.Namespace) -> int:
             else:
                 for goal in result["goals"]:
                     print(f"goal {goal['status']}: {goal['say']}")
+                _print_checklist(here.latest("sim/scene"), result)
             if args.check and any(g["status"] != "met" for g in result["goals"]):
                 return FAILED
             return OK
@@ -2186,6 +2187,32 @@ def _json_arg(text: str, what: str) -> Any:
     except ValueError:
         raise _Usage(f"{what} must be JSON: use finite numbers or null instead of NaN or Infinity") from None
     return value
+
+
+def _checklist(scene: Any, result: dict) -> list[tuple[str, str, str]]:
+    """The goals as Mirror's card shows them: goals sharing a group are one line, met when all are,
+    missed as soon as one is, with the first missed goal's hint."""
+    moment = next((m for m in (scene or {}).get("moments", []) if m.get("name") == result.get("moment")), None)
+    items: dict[str, list[str]] = {}
+    for rule, goal in zip((moment or {}).get("goals", []), result["goals"]):
+        item = items.setdefault(rule.get("group") or rule.get("say") or goal["say"], ["met", ""])
+        if goal["status"] == "missed" and item[0] != "missed":
+            item[:] = ["missed", rule.get("hint", "")]
+        elif goal["status"] == "pending" and item[0] == "met":
+            item[0] = "pending"
+    return [(say, status, hint) for say, (status, hint) in items.items()]
+
+
+def _print_checklist(scene: Any, result: dict) -> None:
+    lines = _checklist(scene, result)
+    if not lines:
+        return
+    met = sum(status == "met" for _, status, _ in lines)
+    print(f"Result: {met} of {len(lines)}, as Mirror shows it")
+    for say, status, hint in lines:
+        print(f"  {status}: {say}")
+        if status != "met" and hint:
+            print(f"    hint: {hint}")
 
 
 def _print_json(value: Any) -> None:

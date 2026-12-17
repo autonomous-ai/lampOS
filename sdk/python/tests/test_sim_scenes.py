@@ -172,7 +172,8 @@ def test_live_cli_and_timer(monkeypatch, capsys, tmp_path):
             assert cli.main(["sim", "scene", "home-office-night"]) == 0
             assert mirror.latest("sim/scene")["name"] == "home-office-night"
             assert cli.main(["sim", "play", "build-light", "--speed", "100", "--check", "--example"]) == 0
-            assert "goal met:" in capsys.readouterr().out
+            out = capsys.readouterr().out
+            assert "goal met:" in out and "as Mirror shows it" in out
             assert cli.main(["sim", "play", "build-light", "--speed", "100", "--check"]) != 0
             assert "goal missed:" in capsys.readouterr().out
             assert cli.main(["sim", "play", "build-light", "--speed", "nan"]) == 2
@@ -431,3 +432,14 @@ def test_stage_says_whether_the_run_is_the_example_until_the_next_run(room):
     assert p.play({"moment": "build-light", "example": True})["example"] is True
     assert p.advance(46)["example"] is True and not p.stage()["playing"]
     assert p.play({"moment": "build-light"})["example"] is False
+
+
+def test_cli_groups_goals_as_mirror_shows_them():
+    scene = sim_files.catalog()["home-office-morning"]
+    moment = next(m for m in scene["moments"] if m["name"] == "build-light")
+    statuses = ["met", "missed", "met", "met", "met", "met", "met"]
+    result = {"moment": "build-light", "goals": [{"say": g["say"], "status": s} for g, s in zip(moment["goals"], statuses)]}
+    lines = cli._checklist(scene, result)
+    assert [(say, status) for say, status, _ in lines] == [
+        ("Turn red when the build breaks", "missed"), ("Celebrate when it passes", "met"), ("Go back to its normal light", "met")]
+    assert "shy" in lines[0][2]
