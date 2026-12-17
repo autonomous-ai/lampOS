@@ -4,7 +4,7 @@
 // Metres, the desk's top at y = 0.
 import * as T from 'three';
 import type { RoomBuild, RoomContext } from './index.ts';
-import { box, fit, footprint, pack, panel, part, place, release, sign, surface } from './kit.ts';
+import { box, fit, footprint, merge, pack, panel, part, place, release, sign, surface } from './kit.ts';
 
 const FLOOR = -0.73;
 const BACK = -0.52;
@@ -201,6 +201,7 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   bounce.position.set(0.2, 0.6, 0.6);
   root.add(bounce);
 
+  merge(root, [earth]);
   return {
     root,
     sky: '#f2ead6',
