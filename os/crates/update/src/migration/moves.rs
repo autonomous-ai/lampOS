@@ -874,13 +874,13 @@ mod tests {
     #[test]
     fn an_engine_stores_own_absolute_link_and_socket_survive_the_round_trip() {
         use std::os::unix::{fs::symlink, net::UnixListener};
-        const SPELLED: &str = "/var/lib/lampos-tasks/h/lamp/.local/share/harness/cli";
+        let spelled = "/var/lib/lampos-tasks/h/lamp/.local/share/harness/cli";
         let (_tmp, root) = image();
         let base = root.join(BASE);
         let home = base.join("lampos-tasks/h/lamp");
         fs::create_dir_all(home.join(".local/share/harness/cli")).unwrap();
         fs::create_dir_all(home.join(".harness")).unwrap();
-        symlink(SPELLED, home.join(".harness/cli")).unwrap();
+        symlink(spelled, home.join(".harness/cli")).unwrap();
         let _socket = UnixListener::bind(base.join("lampos-tasks/d.sock")).unwrap();
         prepare(&root, 17, 0).unwrap();
         let moved = base.join("pai-tasks/h/lamp/.harness/cli");
@@ -895,7 +895,7 @@ mod tests {
         withdraw(&root, 17, Some(|| Ok(()))).unwrap();
         assert_eq!(
             fs::read_link(home.join(".harness/cli")).unwrap(),
-            Path::new(SPELLED)
+            Path::new(spelled)
         );
     }
 
