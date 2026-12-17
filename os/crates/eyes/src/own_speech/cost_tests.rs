@@ -214,6 +214,11 @@ fn the_start_line_says_the_gate_and_bursts_of_4() {
         said.contains("4 back to back, the first up to 96 ms later"),
         "{said}"
     );
+    // The build a lamp check runs says it computes the network itself.
+    assert!(
+        said.ends_with("Silero's network is computed here, not under tract"),
+        "{said}"
+    );
 }
 
 #[test]
