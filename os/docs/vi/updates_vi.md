@@ -469,6 +469,14 @@ tuyệt đối, liên kết lồng nhau hoặc trỏ đến ứng dụng khác l
 
 Tác vụ chỉ công bố `pai.conf` sau Committed để lần khởi động lại ở
 Switch không thay đổi danh mục đã niêm phong.
+Connect SDK mặc định bật sau khi cài mới. Bản 21233 và 21434 xóa tệp
+thiết lập khi người dùng tắt quyền truy cập. Khi chuyển từ hai bản này,
+nếu không có tệp cũ, kể cả khi chưa từng bật, tác vụ ghi rõ trạng thái
+tắt và ghi quyền sở hữu tệp mới vào biên nhận. Tác vụ kiểm tra lựa chọn
+trước khi kích hoạt và khi kiểm tra sức khỏe. Khi hoàn tác, tác vụ chỉ
+gỡ tệp khớp với biên nhận và dừng nếu lựa chọn đã thay đổi. Tệp bật có
+sẵn được khôi phục với inode ban đầu.
+
 Trước khi di chuyển kho, tác vụ đổi tên `lampos.conf` đã kiểm tra để
 tmpfiles không đọc khi khởi động. Khi hoàn tác, tác vụ gỡ `pai.conf` trước
 khi di chuyển kho về. Biên nhận trạng thái cũ được ghi trước Reversed.

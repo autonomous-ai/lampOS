@@ -17,8 +17,12 @@ cả hai cổng. Tài khoản root có thể dùng `pai-setup kit off` và `pai-
 để đổi cùng lựa chọn. Trình mô phỏng mặc định bật bộ công cụ.
 
 Lựa chọn duy nhất nằm ở `/etc/systemd/system/pai-control.service.d/developer.conf`.
-Nếu đường dẫn đáng tin cậy và chưa có tệp, mặc định là bật, kể cả khi
-nâng cấp từ bản cũ vốn xóa tệp khi tắt. Khi có `developer.pending` nhưng
+Khi cài mới, nếu đường dẫn đáng tin cậy và chưa có tệp thì mặc định bật.
+Khi chuyển từ bản 21233 hoặc 21434, thiếu tệp cũ có nghĩa là tắt vì hai
+bản này xóa tệp khi người dùng tắt quyền truy cập. Tác vụ ghi nhận việc
+thiếu tệp và ghi rõ trạng thái tắt trước khi Bridge có thể chạy. Nếu đã
+bật thì vẫn giữ bật. Khi hoàn tác, tác vụ chỉ gỡ thiết lập trùng khớp
+và khôi phục tệp cũ hoặc trạng thái không có tệp. Khi có `developer.pending` nhưng
 thiếu tệp lựa chọn, cổng vẫn đóng trong quá trình phục hồi.
 Khi tắt, nội dung tệp là `[Service]\nEnvironment=PAI_CONTROL=off\n`.
 Nội dung cũ `[Service]\nEnvironment=PAI_CONTROL=on\n` vẫn hợp lệ.

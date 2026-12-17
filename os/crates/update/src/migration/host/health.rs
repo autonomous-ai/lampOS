@@ -600,6 +600,7 @@ pub fn verify(
     updater: u32,
 ) -> Result<(), String> {
     lamp()?;
+    baseline.settings.verify_kit(Path::new("/"))?;
     let list = query(&[
         "list-units",
         "--no-legend",

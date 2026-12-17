@@ -16,8 +16,12 @@ network listeners. Root's `pai-setup kit off` and `pai-setup kit on` change
 the same choice. The one-line simulator starts with the kit on.
 
 The sole stored choice is `/etc/systemd/system/pai-control.service.d/developer.conf`.
-When the trusted settings path has no file, the default is On. This also
-applies when upgrading from a version that stored Off by deleting the file.
+A fresh installation defaults to On when the trusted settings path has no file.
+During migration from 21233 or 21434, the old missing flag means Off.
+Those versions stored Off by deleting the file. Migration records that
+absence and writes an explicit Off before the Bridge can start. It also
+preserves an existing On. Undo withdraws the matching migrated choice and
+restores the original file or its absence.
 If `developer.pending` exists but the choice is missing, access stays closed
 during recovery. An explicit Off is `[Service]\nEnvironment=PAI_CONTROL=off\n`.
 The original `[Service]\nEnvironment=PAI_CONTROL=on\n` remains valid.

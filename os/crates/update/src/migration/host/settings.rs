@@ -28,6 +28,10 @@ pub(super) struct Settings {
     // Older receipts have no proof these parents were absent. Keep them.
     #[serde(default)]
     missing: BTreeSet<String>,
+    // Only a new capture authorizes creating or withdrawing an explicit
+    // Off. Older receipts never owned a flag for an absent legacy file.
+    #[serde(default)]
+    kit_off: bool,
 }
 
 fn bytes(root: &Path, name: &str) -> Result<Option<Vec<u8>>, String> {
@@ -149,6 +153,7 @@ impl Settings {
         }
         let mut this = Self {
             missing: BTreeSet::new(),
+            kit_off: !retired.contains_key(&format!("{CONTROL}developer.conf")),
             retired,
             parts: parts(root, "lampOS")?,
         };
@@ -189,6 +194,9 @@ impl Settings {
                 files.insert(new.into(), text.into());
             }
         }
+        if self.kit_off {
+            files.insert(pai_msgs::kit::FLAG.into(), pai_msgs::kit::OFF.into());
+        }
         for name in install::EXIT_NOTE_UNITS
             .iter()
             .filter(|n| n.starts_with("pai-"))
@@ -212,9 +220,19 @@ impl Settings {
     }
 
     fn validate(&self, root: &Path, rules: &[u8]) -> Result<(), String> {
-        for (old, new, _) in controls() {
-            if !self.retired.contains_key(&old) && bytes(root, new)?.is_some() {
-                return Err("unrequested control setting".into());
+        for (old, new, text) in controls() {
+            let expected = if new == pai_msgs::kit::FLAG && self.kit_off {
+                if self.retired.contains_key(&old) {
+                    return Err(BAD.into());
+                }
+                Some(pai_msgs::kit::OFF)
+            } else {
+                self.retired.contains_key(&old).then_some(text)
+            };
+            if let Some(actual) = bytes(root, new)?
+                && Some(actual.as_slice()) != expected.map(str::as_bytes)
+            {
+                return Err("unexpected control setting".into());
             }
         }
         if bytes(root, &format!("{CONTROL}developer.pending"))?.is_some()
@@ -279,6 +297,27 @@ impl Settings {
         }
         Ok(())
     }
+    pub(super) fn verify_kit(&self, root: &Path) -> Result<(), String> {
+        let on = self
+            .retired
+            .contains_key(&format!("{CONTROL}developer.conf"));
+        let expected = if on {
+            pai_msgs::kit::ON
+        } else {
+            pai_msgs::kit::OFF
+        };
+        if on == self.kit_off
+            || bytes(root, pai_msgs::kit::FLAG)?.as_deref() != Some(expected.as_bytes())
+            || crate::developer::Paths::under(root)
+                .enabled()
+                .map_err(|_| BAD)?
+                != on
+        {
+            return Err("developer access differs from the captured choice".into());
+        }
+        Ok(())
+    }
+
     pub(super) fn install(
         &self,
         root: &Path,
@@ -287,6 +326,13 @@ impl Settings {
         rules: &[u8],
     ) -> Result<(), String> {
         self.validate(root, rules)?;
+        if !self.kit_off
+            && !self
+                .retired
+                .contains_key(&format!("{CONTROL}developer.conf"))
+        {
+            return Err("missing developer access receipt".into());
+        }
         if parts(root, "pai")? != self.parts
             || build.reset_plan.as_deref() != Some(&install::reset_plan_setting())
         {
@@ -312,6 +358,7 @@ impl Settings {
                 put(root, &name, text.as_bytes())?;
             }
         }
+        self.verify_kit(root)?;
         for setting in expected.iter().chain(build.reset_plan.as_deref()) {
             if !matches!(
                 setting.path.as_str(),
@@ -417,6 +464,92 @@ mod tests {
         fs,
         os::unix::fs::{MetadataExt, symlink},
     };
+
+    #[test]
+    fn legacy_kit_off_survives_interrupted_install_reboot_return_and_retry() {
+        let (tmp, mut state, build) = super::super::tests::fixture();
+        let root = tmp.path();
+        let original = path(root, &format!("{CONTROL}developer.conf"), false).unwrap();
+        // Both shipped setup writers remove their On drop-in and sync its
+        // parent for Off. An untouched installation can lack the parent too.
+        fs::remove_file(&original).unwrap();
+        records::sync_parent(&original).unwrap();
+        let kit = crate::developer::Paths::under(root);
+        assert!(kit.enabled().unwrap());
+        let stage = kit.flag.with_extension("conf.pai-stage");
+        for empty_parent in [true, false] {
+            if !empty_parent {
+                fs::remove_dir(original.parent().unwrap()).unwrap();
+            }
+            let captured = super::super::capture(root, &state).unwrap();
+            let receipt = serde_json::to_vec(&captured).unwrap();
+            let reopen = || serde_json::from_slice::<super::super::Baseline>(&receipt).unwrap();
+            assert!(captured.settings.kit_off);
+            path(root, pai_msgs::kit::FLAG, true).unwrap();
+            // Before and after the atomic stage rename, including ENOSPC.
+            records::write_whole(&scratch(&stage), &pai_msgs::kit::OFF.as_bytes()[..6], 0o644)
+                .unwrap();
+            reopen().restore(root, &build).unwrap();
+            assert!(!scratch(&stage).exists());
+            path(root, pai_msgs::kit::FLAG, true).unwrap();
+            records::write_whole(&stage, pai_msgs::kit::OFF.as_bytes(), 0o644).unwrap();
+            reopen().install(root, &build, &mut state).unwrap();
+            let inode = fs::metadata(&kit.flag).unwrap().ino();
+            reopen().install(root, &build, &mut state).unwrap();
+            assert_eq!(fs::metadata(&kit.flag).unwrap().ino(), inode);
+            reopen().settings.verify_kit(root).unwrap();
+            assert!(!crate::developer::Paths::under(root).enabled().unwrap());
+            assert!(!original.exists());
+            assert!(!stage.exists());
+
+            // A receipt from before Off was recorded cannot claim this file.
+            let mut older: serde_json::Value = serde_json::from_slice(&receipt).unwrap();
+            older["settings"].as_object_mut().unwrap().remove("kit_off");
+            let older: super::super::Baseline = serde_json::from_value(older).unwrap();
+            assert!(older.restore(root, &build).is_err());
+            assert_eq!(fs::metadata(&kit.flag).unwrap().ino(), inode);
+            fs::write(&kit.flag, pai_msgs::kit::ON).unwrap();
+            assert!(reopen().settings.verify_kit(root).is_err());
+            assert!(reopen().restore(root, &build).is_err());
+            assert_eq!(fs::read(&kit.flag).unwrap(), pai_msgs::kit::ON.as_bytes());
+            fs::write(&kit.flag, pai_msgs::kit::OFF).unwrap();
+            for _ in 0..2 {
+                reopen().restore(root, &build).unwrap();
+                reopen().verify_restored(root).unwrap();
+                assert!(!original.exists() && !kit.flag.exists());
+            }
+            assert!(older.install(root, &build, &mut state).is_err());
+            let retry = super::super::capture(root, &state).unwrap();
+            retry.install(root, &build, &mut state).unwrap();
+            assert!(!kit.enabled().unwrap());
+            retry.restore(root, &build).unwrap();
+            retry.verify_restored(root).unwrap();
+        }
+    }
+
+    #[test]
+    fn legacy_kit_on_is_not_an_off_receipt_and_foreign_off_is_not_owned() {
+        let (tmp, mut state, build) = super::super::tests::fixture();
+        let root = tmp.path();
+        let original = path(root, &format!("{CONTROL}developer.conf"), false).unwrap();
+        let inode = fs::metadata(&original).unwrap().ino();
+        let kit = crate::developer::Paths::under(root);
+        let mut captured = super::super::capture(root, &state).unwrap();
+        captured.settings.kit_off = true;
+        assert!(captured.install(root, &build, &mut state).is_err());
+        captured.settings.kit_off = false;
+        captured.install(root, &build, &mut state).unwrap();
+        assert!(kit.enabled().unwrap());
+        fs::remove_file(&kit.flag).unwrap();
+        assert!(captured.settings.verify_kit(root).is_err());
+        captured.restore(root, &build).unwrap();
+        assert_eq!(fs::metadata(&original).unwrap().ino(), inode);
+        fs::remove_file(original).unwrap();
+        path(root, pai_msgs::kit::FLAG, true).unwrap();
+        records::write_whole(&kit.flag, pai_msgs::kit::OFF.as_bytes(), 0o644).unwrap();
+        assert!(super::super::capture(root, &state).is_err());
+        assert!(!kit.enabled().unwrap());
+    }
 
     #[test]
     fn settings_recover_each_publication_boundary_and_retry() {

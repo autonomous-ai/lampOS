@@ -4514,9 +4514,13 @@ The current updater level is 17. A build carrying `pai-bridge.service` requires
 `manifest::DEVELOPER_KIT_UPDATER` (14), so a level-13 updater climbs before
 installing the kit unit and reconciling developer mode. The skill parts check requires
 level 16 (`manifest::SKILL_PARTS_UPDATER`). The renamed product requires level 17. Connect SDK defaults to
-On after setup. The updater preserves explicit choices. Earlier versions
-represented Off by deleting the file, so those lamps also default to On
-when upgraded. Failed kit recovery retains its debt and attempts closure, but does not
+On after a fresh setup. The migration from 21233 or 21434 treats a missing
+legacy developer flag as Off, because both releases deleted the file when
+the owner disabled access. This also covers a lamp that never enabled it.
+The migration receipt records ownership of the new explicit Off flag.
+The job checks the installed choice before activation and during Health.
+On return it removes only the matching flag. A changed choice stops undo.
+An existing legacy On flag returns with its original inode. Failed kit recovery retains its debt and attempts closure, but does not
 block fetching and applying a fixing build; closure errors are logged. Its
 lifecycle and reset behavior are in
 [developer-kit-product.md](developer-kit-product.md).
