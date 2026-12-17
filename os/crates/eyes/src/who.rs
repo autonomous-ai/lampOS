@@ -1710,8 +1710,8 @@ pub enum Ask {
     Known,
     /// `{"known_subscribe":true}` ([`pai_msgs::known::KNOWN_SUBSCRIBE`]):
     /// the who socket's kept subscription, gone with that socket (#10152);
-    /// the eyes answer it `not_understood`, and the simulator's stand-in
-    /// still keeps it on its socket.
+    /// the eyes answer it `not_understood` (the simulator's,
+    /// `not_in_the_simulator`).
     KnownSubscribe,
     /// `{"known_wait":REV}`: the subscription's form on the bus's `eyes/known`
     /// (#10152; [`pai_msgs::known::KNOWN_WAIT`],

@@ -90,7 +90,7 @@ MOOD_BIN=${TRIALS_MOOD_BIN:-/opt/pai/mood/current/pai-mood}
 #            "keepfile PATH TEXT" (TEXT written to PATH every second until
 #            the end, as a file another part keeps fresh), "keepwho SOCKET
 #            NAME" (PARKED, #10152: with the eyes paused, a stand-in on their
-#            who socket sending {"known_subscribe":true} NAME, just seen,
+#            old who socket sending {"known_subscribe":true} NAME, just seen,
 #            each second until the end; socat on the lamp. Since #10152 the
 #            voice waits for who is known on the bus's eyes/known, not on
 #            that socket, so this stand-in no longer reaches it, and the

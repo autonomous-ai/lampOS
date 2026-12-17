@@ -3943,7 +3943,9 @@ mod tests {
             Some((PathBuf::from(who[1]), PathBuf::from(who[3])))
         );
         // The who socket is gone (#10152): an older unit's --who-socket is
-        // taken once and ignored, any path; twice is refused.
+        // taken once and ignored, any path, with or without --recogniser and
+        // --people (before, one without the other two was an error); twice
+        // is refused.
         let socket = ["--who-socket", "/x/who.sock"];
         assert_eq!(
             parse(args(&[&FULL[..], &who[..], &socket[..]].concat()))
