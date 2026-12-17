@@ -365,6 +365,7 @@ link.subscribe('sim/stage', message => {
   if (!people.length) return;
   stageLoading ??= import('./stagepeople.ts').then(({ StagePeople }) => {
     stagePeople = new StagePeople(office, () => office.roomScene);
+    stagePeople.changed = shown => { $<HTMLCanvasElement>('#stage').dataset.stagePeople = String(shown); };
     if (stageFloor !== undefined) stagePeople.floor = stageFloor;
     stagePeople.show(people, place, lines);
   });
