@@ -163,7 +163,17 @@ pub fn who_service(given: Option<&str>) -> io::Result<&'static str> {
 pub fn serve_photos(server: &mut Server, asks: &SyncSender<PhotoAsk>) {
     use crate::photo_parts::{Parts, Step};
     let mut parts = Parts::default();
-    while let Ok(call) = server.recv(Duration::from_secs(1)) {
+    loop {
+        let call = match server.recv(Duration::from_secs(1)) {
+            Ok(call) => call,
+            Err(error) => {
+                // Said once: no photo is taken until the eyes start again.
+                eprintln!(
+                    "pai-eyes: eyes/photo: the bus gave an error ({error}); no app photo is taken until the eyes start again"
+                );
+                return;
+            }
+        };
         let now = Instant::now();
         let Some(call) = call else {
             parts.expire(now);

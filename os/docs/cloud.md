@@ -497,7 +497,9 @@ remember faces; the voice's asking at the lamp is its own switch
   each where the last ended and answered `{"have":BYTES}`, all within 2 s;
   then `{"remember":NAME}` within 2 s more (`photos::DEADLINE`), both kept
   short because they are waited for on the runtime that keeps the
-  broker's connection alive. The eyes take it from `pai-cloud.service` as
+  broker's connection alive: at most 2 s, 2 s and a cancel's 200 ms, where
+  the folder's way was 2 s. The parts' time is not measured (no lamp run,
+  no bench with parts); the 2 s is a bound. The eyes take it from `pai-cloud.service` as
   `pai` alone, hold it in memory only, one photo at a time, and free it
   once the remember is answered; a part they refuse is their answer, and
   eyes not answering leave the photo cancelled (`{"cancel":true}`), which

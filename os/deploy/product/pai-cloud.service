@@ -109,7 +109,7 @@ Environment=PAI_TASKS_SIGN_IN_APP=on
 # The app told when an update starts and when it ends (#6284, update.started, update.ended; system.info's
 # update_events_supported), what is owed kept in the state folder below until the broker's ack. On after a run on
 # lamp-e82d (11 Nov: update.started 1.9 s after setup, update.ended at the round's end, both acked).
-# The app's faces.add_photo (#1968, cloud.md "A face from the app's photo"; on with the eyes' --photo-dir and the
+# The app's faces.add_photo (#1968, cloud.md "A face from the app's photo"; on with PAI_PHOTO_FACES and the
 # voice's asking, #5750): a JPEG of at most 8 MiB from the lamp's own account handed to the eyes in parts on the
 # bus's eyes/photo (#10152), held in their memory only; nothing of a photo leaves the lamp.
 Environment=PAI_PHOTO_FACES=on

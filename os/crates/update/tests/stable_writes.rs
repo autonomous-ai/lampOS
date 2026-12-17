@@ -443,9 +443,11 @@ const EDITED: &[(&str, &str, &str)] = &[
     ),
     (
         "product/pai-cloud.service",
-        "# voice's asking, #5750): a JPEG of at most 8 MiB from the lamp's own account written as a new 0600 file in the\n\
+        "# The app's faces.add_photo (#1968, cloud.md \"A face from the app's photo\"; on with the eyes' --photo-dir and the\n\
+         # voice's asking, #5750): a JPEG of at most 8 MiB from the lamp's own account written as a new 0600 file in the\n\
          # photo folder, the eyes asked, and the file removed after, answered or not; nothing of a photo leaves the lamp.\n",
-        "# voice's asking, #5750): a JPEG of at most 8 MiB from the lamp's own account handed to the eyes in parts on the\n\
+        "# The app's faces.add_photo (#1968, cloud.md \"A face from the app's photo\"; on with PAI_PHOTO_FACES and the\n\
+         # voice's asking, #5750): a JPEG of at most 8 MiB from the lamp's own account handed to the eyes in parts on the\n\
          # bus's eyes/photo (#10152), held in their memory only; nothing of a photo leaves the lamp.\n",
     ),
     (
@@ -469,6 +471,11 @@ const EDITED: &[(&str, &str, &str)] = &[
         "product/pai-bridge.service",
         " -/run/pai-records -/run/pai-photos\n",
         " -/run/pai-records\n",
+    ),
+    (
+        "product/pai-bridge.service",
+        "# the voice's, waking's and the records'; the photos, attachments, the eyes' kept sitting, the camera\n",
+        "# the voice's, waking's and the records'; attachments, the eyes' kept sitting, the camera\n",
     ),
     (
         "product/pai-npu.service",

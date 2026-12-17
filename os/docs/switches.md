@@ -865,7 +865,7 @@ What a person would notice with each switch on, one plain line per switch counte
 | `PAI_EYES_ASD_LOOK_WAITS` | Nothing you'd notice: while the lamp checks whose lips match the sound, its face checks wait a moment. |
 | `PAI_EYES_CAMERA_READ_RT` | Nothing you'd notice: the lamp's eyes no longer go blank for a few seconds when it is busy talking. |
 | `--visits` | The lamp keeps a rough sense of how often remembered people visit, never when, and tells them it does. |
-| `--photo-dir` | Someone can add a face from a photo; the lamp keeps it unconfirmed until that person says yes at the lamp. |
+| `--photo-dir` | Nothing now: taken and ignored. A face added from a photo comes from the app over the bus, and the lamp keeps it unconfirmed until that person says yes at the lamp. |
 | `PAI_PHOTO_FACES` | When a person added from a photo is at the lamp, it asks them once whether it may remember them. |
 | `PAI_MEMORY_FORGET_SOCKET` | Removing a person in the app also erases the lamp's memories of them, without the app ever reading them. |
 | `PAI_MEMORY_DOUBT_UNDOES` | When the lamp asks whether it heard a word right, it keeps the word only after you say yes. |

@@ -35,8 +35,13 @@ pub const MOST_NAME_CHARS: usize = 40;
 /// unconfirmed, and the person is asked at the lamp as for any other.
 pub const DEADLINE: Duration = Duration::from_secs(2);
 /// The most the photo's parts take, all of them, before its remember: each
-/// part is a datagram each way on the bus, a few ms on a lamp for the
-/// largest photo's 228.
+/// part (at most 36 KiB) is a datagram each way on the bus, and the largest
+/// photo is 228 of them. Not measured with parts: the one figure is a small
+/// who ask's round trip on a Mac, p50 236 µs (n = 300,
+/// `who-bus-round-trip-20261216.txt` in `lampos-rows-11252`), so this is a
+/// bound, not an expectation. On the runtime that keeps the broker's
+/// connection alive the most an add waits is this, then [`DEADLINE`], then a
+/// cancel's 200 ms.
 pub const PARTS_WITHIN: Duration = Duration::from_secs(2);
 /// A cancel of a photo left half sent is waited for this long at most.
 const CANCEL_WITHIN: Duration = Duration::from_millis(200);
