@@ -57,7 +57,8 @@ test('fallback hints name the topic and its window', () => {
 
 // Every moment of a room in the gallery opens the same card, so each one carries the card's data.
 const gallery = ['home-office-morning', 'open-office', 'meeting-room', 'kitchen-counter', 'hotel-front-desk', 'office-reception',
-  'music-corner', 'poker-night', 'house-party', 'home-gym', 'study-desk'];
+  'music-corner', 'poker-night', 'house-party', 'home-gym', 'study-desk', 'bedside-table', 'living-room',
+  'photo-booth', 'cat-desk', 'shop-counter', 'museum-exhibit'];
 test('every gallery room\'s moment fits the card: a story, at most three goals with hints, and starter code', () => {
   const folder = new URL('../../../../scenes/', import.meta.url);
   for (const name of readdirSync(folder).filter(file => file.endsWith('.json'))) {
