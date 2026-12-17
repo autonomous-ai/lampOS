@@ -107,6 +107,7 @@ fn wiring() -> TouchPinsConfig {
         pull: Pull::Up,
     };
     TouchPinsConfig {
+        button_chip: None,
         privacy: None,
         chip: "/dev/gpiochip0".into(),
         buttons: vec![pin("primary", 99)],

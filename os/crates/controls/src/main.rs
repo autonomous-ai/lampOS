@@ -677,14 +677,15 @@ fn touch_reader(
     let Some((pins, config)) = wiring.gpio_config() else {
         return Ok(Box::new(pai_controls::touch_pins::NoGpio));
     };
-    let lines = match pai_controls::pins::GpioLines::open(&pins) {
-        Ok(lines) => lines,
-        Err(error) => {
-            return Ok(Box::new(pai_controls::touch_pins::FailedGpio::new(
-                error.to_string(),
-            )));
-        }
-    };
+    let lines =
+        match pai_controls::pins::GpioLines::open_on(&pins, |pin| wiring.chip_of(pin).to_owned()) {
+            Ok(lines) => lines,
+            Err(error) => {
+                return Ok(Box::new(pai_controls::touch_pins::FailedGpio::new(
+                    error.to_string(),
+                )));
+            }
+        };
     Ok(Box::new(pai_controls::pins::LinePins::new(
         lines,
         pins,
@@ -741,7 +742,7 @@ fn touch_from_reader(
         .ok_or("--touch-from needs --touch and head pads in --pins")?;
     // The primary button is the first of `buttons`; the reset is after it.
     let mut from_file = pins.head_pads.clone();
-    from_file.extend(wiring.buttons.first().cloned());
+    from_file.extend(wiring.hand_buttons().first().cloned());
     let mut others = pins.clone();
     others.head_pads.clear();
     others
@@ -750,7 +751,7 @@ fn touch_from_reader(
     let others = if others.buttons.is_empty() {
         None
     } else {
-        match open_lines(&others) {
+        match open_lines(&others, wiring) {
             Ok(lines) => Some(lines),
             Err(error) => {
                 return Ok(Box::new(pai_controls::touch_pins::FailedGpio::new(
@@ -780,13 +781,18 @@ fn touch_from_reader(
 #[cfg(target_os = "linux")]
 fn open_lines(
     pins: &pai_controls::pins::PinsConfig,
+    wiring: &pai_controls::touch_pins::TouchPinsConfig,
 ) -> io::Result<Box<dyn pai_controls::pins::Lines>> {
-    Ok(Box::new(pai_controls::pins::GpioLines::open(pins)?))
+    Ok(Box::new(pai_controls::pins::GpioLines::open_on(
+        pins,
+        |pin| wiring.chip_of(pin).to_owned(),
+    )?))
 }
 
 #[cfg(not(target_os = "linux"))]
 fn open_lines(
     _: &pai_controls::pins::PinsConfig,
+    _: &pai_controls::touch_pins::TouchPinsConfig,
 ) -> io::Result<Box<dyn pai_controls::pins::Lines>> {
     Err(io::Error::other("touch hardware requires Linux"))
 }
@@ -908,6 +914,9 @@ fn run_touch(args: Args, config: Config, clock: &str) -> Result<(), Box<dyn std:
     if let Some(lines) = head_lines {
         eprintln!("pai-controls: head pads: {}", lines.said());
         service.head_probed(lines);
+    }
+    if let Some(said) = wiring.button_chip_said() {
+        eprintln!("pai-controls: {said}");
     }
     check_privacy_from(args.privacy_from.as_deref(), &privacy)?;
     say_privacy(&privacy);
