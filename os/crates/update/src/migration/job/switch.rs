@@ -313,23 +313,22 @@ impl Job {
             }
             let mut running = self.running.clone();
             let mut units = self.baseline.independent();
+            let mut required = self.before.as_ref().map(|b| b.live.clone());
             // Exceptional recovery must bring the physical lamp back even
             // when a required service was dormant at initial capture.
             for name in essentials::UNITS {
                 units.insert(name.into());
                 running.insert(name.into());
+                // Otherwise replay queues dormant workers without waiting
+                // and the first fresh ring frame can race Voice startup.
+                if let Some(live) = &mut required {
+                    live.insert(name.into());
+                }
             }
             for name in &self.held_units {
                 running.remove(name);
             }
-            let result = starts::replay(
-                root,
-                &units,
-                &running,
-                self.before.as_ref().map(|b| &b.live),
-                false,
-                manager,
-            );
+            let result = starts::replay(root, &units, &running, required.as_ref(), false, manager);
             if self.isolating {
                 result?;
                 let stopped: Vec<_> = self
@@ -846,7 +845,7 @@ mod tests {
             automatic_retry: true,
             isolating: false,
             isolated: None,
-            before: None,
+            before: bad_link.then(host::health::Before::default),
             running: ["lamp-memory.service".to_owned()].into_iter().collect(),
             parents: host::Parents::capture(&root).unwrap(),
             old: state.clone(),
@@ -888,6 +887,8 @@ mod tests {
         assert!(!new.join("kept").exists());
         if bad_link {
             assert!(why.contains("cannot seal private store (symlink,"), "{why}");
+            assert!(job.before.as_ref().unwrap().live.is_empty());
+            assert!(super::super::absent(&record(&records, ACTIVE)));
             assert_eq!(manager.fault, 0);
             assert_eq!(job.held_units.len(), 20, "{:?}", job.held_units);
             let drop =
