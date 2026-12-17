@@ -143,6 +143,21 @@ tạm giữ đều chặn việc đổi tên. Bên gọi phải kiểm tra riên
 
 Danh sách sao chép gồm cặp tệp mô tả robot, dấu bật sysstat và khóa công khai Store của nhà máy. Nếu thiếu một trong hai tệp mô tả, quá trình đổi tên dừng lại. Khi không chỉ định robot, lần cài đầu đọc cặp tệp cũ trước khi dùng Lamp mặc định, tạo lại các dấu bộ phận và giữ dấu bật sysstat trước khi dọn nhật ký. Các lần cài sau không dùng lại bản sao lưu. Với một dòng `LAMP_SKILLS_STORE=off`, quá trình đổi tên sao chép nguyên tệp và ghi vào nhật ký hai tệp cấu hình mặc định tắt Store cho Cloud và trình quản lý kỹ năng. Phải có cả hai tệp mới được xác nhận. Khi máy thử khởi động lại, chỉ chấp nhận tệp ghi đè ở đường dẫn chính của Cloud khi cấu hình cũ tắt Store và kiểm tra từng byte của cả hai tệp. Cài đặt mới ghi rõ trong tệp sau đó được ưu tiên. Khai báo mâu thuẫn hoặc không nhận diện được sẽ chặn quá trình đổi tên. Giá trị `PAI_SKILLS_STORE=off` được giữ nguyên. Khi cài trực tiếp lần đầu, cả hai cách ghi tắt Store hoặc khai báo mâu thuẫn đều chặn việc ghi tệp sản phẩm. Trình cài đặt kiểm tra khóa công khai Store của nhà máy khi đang giữ khóa cài đặt, sao chép mà không thay thế khóa khác và bỏ qua bản sao lưu cũ trong các lần cài sau.
 
+Các tệp lệnh tác tử của lamp cũ trong `/usr/local/lib/lampos` và
+`/usr/local/bin` giữ nguyên nội dung từ bản dựng đã cài tác tử: một vòng
+cập nhật thường không ghi lại chúng. Quá trình đổi tên chỉ nhận một tệp
+khi mã băm chính xác của nó có trong `migration/host/helpers/scripts.txt`,
+nơi cũng ghi các cờ (skills, tasks, đường chạy chung) để tạo lại tệp. Danh
+sách này gồm mọi nội dung các hàm sinh đã tạo ở mọi commit đi tới được từ
+main và các bản dựng `lampos-lamp-voice-*` đã phát hành.
+`os/tools/agent-script-history.py` dựng danh sách bằng cách chạy các hàm
+sinh của từng commit với mọi tổ hợp cờ; không có dòng nào chọn bằng tay.
+Tệp không khớp dòng nào vẫn dừng quá trình đổi tên ("unrecognized agent
+script"). `skill-start` không nằm trong danh sách: nó được thay bằng
+`pai-tasks` đã ký của bản dựng, bản gốc được giữ để quay lại. Ba unit sinh
+ra cho gateway và skill-start được mọi vòng 21233 ghi lại, nên mã băm 21233
+là đủ.
+
 Sau khi khởi động, khôi phục có thể làm mất dữ liệu vừa ghi hoặc đưa
 bản ghi đã xóa trở lại. Khi kho thay đổi, quá trình khôi phục ngoại tuyến
 dừng và báo những đường dẫn gốc cố định mới tạo, đã đổi, bị thiếu hoặc
