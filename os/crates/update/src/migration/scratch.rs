@@ -5,7 +5,17 @@
 //!   leaves `lamp.env` with a second name, `lamp.env.new` (a hard link);
 //! - a skill make's folder left in the tasks store, whose home links into
 //!   the Hermes store (a link outside the store).
-use std::{fs, os::unix::fs::MetadataExt, path::Path};
+//!
+//! It runs as root inside folders that other accounts own, so every step
+//! is taken by handle: each folder is opened without following a link, and
+//! each entry is checked and removed under its own folder's handle. A step
+//! swapped for a link fails to open and leaves everything in place.
+use rustix::{
+    fd::OwnedFd,
+    fs::{self as at, AtFlags, FileType, Mode, OFlags},
+    io::Errno,
+};
+use std::{ffi::OsStr, os::unix::ffi::OsStrExt, path::Path};
 
 /// The forward direction's paths, then the return's.
 const FORWARD: (&str, &str, &str) = (
@@ -18,33 +28,62 @@ const RETURN: (&str, &str, &str) = (
     "var/lib/pai-tasks",
     "harnesses/pai-tasks/lamp",
 );
+/// Deeper than any make folder's tree; a deeper one is left for the seal.
+const MOST_DEPTH: usize = 64;
 
 pub(super) fn settle(root: &Path, returning: bool) -> Result<(), String> {
     let (body, store, work) = if returning { RETURN } else { FORWARD };
-    first_stand(&root.join(body))?;
-    make_folders(&root.join(store), work)
+    first_stand(root, body).map_err(|_| "cannot finish the first stand's lamp.env")?;
+    make_folders(root, store, work).map_err(|_| "cannot remove a skill make's folder".into())
+}
+
+/// The folder at `path` under `root`, opened step by step without following
+/// a link. `None` when a step is missing, not a folder, or a link.
+fn walk(root: &Path, path: &str) -> std::io::Result<Option<OwnedFd>> {
+    let mut dir = at::open(
+        root,
+        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+        Mode::empty(),
+    )?;
+    for part in path.split('/') {
+        dir = match open_dir(&dir, part) {
+            Ok(next) => next,
+            Err(Errno::NOENT | Errno::NOTDIR | Errno::LOOP) => return Ok(None),
+            Err(e) => return Err(e.into()),
+        };
+    }
+    Ok(Some(dir))
+}
+
+fn open_dir<P: rustix::path::Arg>(dir: &OwnedFd, name: P) -> rustix::io::Result<OwnedFd> {
+    at::openat(
+        dir,
+        name,
+        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        Mode::empty(),
+    )
 }
 
 /// The first stand writes `lamp.env.new`, links it to `lamp.env`, then
 /// removes `lamp.env.new`. A power cut between the two leaves one file with
 /// two names, and the first stand never runs again once `lamp.env` exists.
 /// Remove `lamp.env.new` only when it is that same file with no third name.
-fn first_stand(body: &Path) -> Result<(), String> {
-    let env = body.join("lamp.env");
-    let new = body.join("lamp.env.new");
-    if !fs::symlink_metadata(body).is_ok_and(|m| m.is_dir()) {
-        return Ok(());
-    }
-    let (Ok(kept), Ok(left)) = (fs::symlink_metadata(&env), fs::symlink_metadata(&new)) else {
+fn first_stand(root: &Path, body: &str) -> std::io::Result<()> {
+    let Some(dir) = walk(root, body)? else {
         return Ok(());
     };
-    if kept.is_file()
-        && left.is_file()
-        && (kept.dev(), kept.ino()) == (left.dev(), left.ino())
-        && kept.nlink() == 2
+    let stat = |name| at::statat(&dir, name, AtFlags::SYMLINK_NOFOLLOW);
+    let (Ok(kept), Ok(left)) = (stat("lamp.env"), stat("lamp.env.new")) else {
+        return Ok(());
+    };
+    let file = |st: &at::Stat| FileType::from_raw_mode(st.st_mode) == FileType::RegularFile;
+    if file(&kept)
+        && file(&left)
+        && (kept.st_dev, kept.st_ino) == (left.st_dev, left.st_ino)
+        && kept.st_nlink == 2
     {
-        fs::remove_file(&new).map_err(|_| "cannot finish the first stand's lamp.env")?;
-        sync(body)?;
+        at::unlinkat(&dir, "lamp.env.new", AtFlags::empty())?;
+        at::fsync(&dir)?;
     }
     Ok(())
 }
@@ -53,45 +92,67 @@ fn first_stand(body: &Path) -> Result<(), String> {
 /// but only when it starts again, and the fence may have stopped it in the
 /// middle of a make. Remove them the same way: only real folders named
 /// `make-*` in the make work folder, never a link, and only when every
-/// folder from the store down is a real folder.
-fn make_folders(store: &Path, work: &str) -> Result<(), String> {
-    let mut at = store.to_path_buf();
-    if !fs::symlink_metadata(&at).is_ok_and(|m| m.is_dir()) {
+/// folder from the root down is a real folder.
+fn make_folders(root: &Path, store: &str, work: &str) -> std::io::Result<()> {
+    let Some(dir) = walk(root, &format!("{store}/{work}"))? else {
         return Ok(());
-    }
-    for part in Path::new(work).components() {
-        at.push(part);
-        if !fs::symlink_metadata(&at).is_ok_and(|m| m.is_dir()) {
-            return Ok(());
-        }
-    }
-    let entries = fs::read_dir(&at).map_err(|_| "cannot read the skill make folder")?;
+    };
     let mut removed = false;
-    for entry in entries {
-        let entry = entry.map_err(|_| "cannot read the skill make folder")?;
-        if entry.file_name().to_string_lossy().starts_with("make-")
-            && entry.file_type().is_ok_and(|kind| kind.is_dir())
-        {
-            fs::remove_dir_all(entry.path()).map_err(|_| "cannot remove a skill make's folder")?;
+    for name in names(&dir)? {
+        if name.as_bytes().starts_with(b"make-") && is_dir(&dir, &name)? {
+            remove_tree(&dir, &name, 0)?;
             removed = true;
         }
     }
     if removed {
-        sync(&at)?;
+        at::fsync(&dir)?;
     }
     Ok(())
 }
 
-fn sync(folder: &Path) -> Result<(), String> {
-    fs::File::open(folder)
-        .and_then(|f| f.sync_all())
-        .map_err(|_| "cannot sync a settled folder".into())
+fn names(dir: &OwnedFd) -> std::io::Result<Vec<std::ffi::OsString>> {
+    let mut names = vec![];
+    for entry in at::Dir::read_from(dir)? {
+        let entry = entry?;
+        let name = OsStr::from_bytes(entry.file_name().to_bytes());
+        if name != "." && name != ".." {
+            names.push(name.to_owned());
+        }
+    }
+    Ok(names)
+}
+
+fn is_dir(dir: &OwnedFd, name: &OsStr) -> std::io::Result<bool> {
+    let st = at::statat(dir, name, AtFlags::SYMLINK_NOFOLLOW)?;
+    Ok(FileType::from_raw_mode(st.st_mode) == FileType::Directory)
+}
+
+/// Remove the folder `name` in `parent` and everything in it, each entry
+/// under its own folder's handle. A link is removed, never followed.
+fn remove_tree(parent: &OwnedFd, name: &OsStr, depth: usize) -> std::io::Result<()> {
+    if depth > MOST_DEPTH {
+        return Err(Errno::LOOP.into());
+    }
+    let dir = open_dir(parent, name)?;
+    for child in names(&dir)? {
+        if is_dir(&dir, &child)? {
+            remove_tree(&dir, &child, depth + 1)?;
+        } else {
+            at::unlinkat(&dir, child.as_os_str(), AtFlags::empty())?;
+        }
+    }
+    drop(dir);
+    at::unlinkat(parent, name, AtFlags::REMOVEDIR)?;
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::symlink;
+    use std::{
+        fs,
+        os::unix::fs::{MetadataExt, symlink},
+    };
 
     fn tree() -> (tempfile::TempDir, std::path::PathBuf) {
         let tmp = tempfile::tempdir().unwrap();
@@ -150,6 +211,8 @@ mod tests {
             let outside = root.join("outside");
             fs::create_dir_all(outside.join("make-x")).unwrap();
             symlink(&outside, folder.join("make-link")).unwrap();
+            // A link inside the make folder is removed, never followed.
+            symlink(&outside, folder.join("make-r1/out")).unwrap();
             fs::create_dir_all(folder.join("other")).unwrap();
             settle(&root, !returning).unwrap();
             assert!(folder.join("make-r1").exists());
