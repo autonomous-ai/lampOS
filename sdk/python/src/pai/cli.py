@@ -270,9 +270,9 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
     forward.add_argument("to", nargs="?", default=None, metavar="robot", help="your robot's name or address (default: --robot, ROBOT, saved selection, then a single local simulator)")
     forward.add_argument("--port", type=_port, default=0, help="its port here (default: a free one)")
     sim = command("sim", _sim, "run a virtual lamp on this computer until Ctrl-C")
-    sim.add_argument("what", nargs="?", choices=["status", "stop", "scene", "play", "people", "touch", "hear", "air"],
+    sim.add_argument("what", nargs="?", choices=["status", "stop", "scene", "play", "people", "touch", "hear", "air", "app"],
                      help="check or stop the simulator, choose a scene, play a moment or change a sense")
-    sim.add_argument("value", nargs="?", help="scene or moment name, or a value for the simulated sense")
+    sim.add_argument("value", nargs="?", help="scene or moment name, a value for the simulated sense, or an app folder (app)")
     sim.add_argument("--example", action="store_true", help="run the bundled example for a moment")
     sim.add_argument("--check", action="store_true", help="wait for the moment and require every goal")
     sim.add_argument("--speed", type=float, help="play a moment at this multiple of real time (0.1 to 100)")
@@ -1123,6 +1123,24 @@ _SIM_PAGE = """<!doctype html><meta charset="utf-8"><title>Simulated lamp</title
 """
 
 
+def _sim_app(args: argparse.Namespace) -> int:
+    """pai sim app FOLDER: a Store app's folder, run against the running pai sim with its app.json's
+    grants and topics (DRAFT, sdk/docs/one-library.md)."""
+    from pathlib import Path
+
+    from . import sim_app
+
+    if not args.value:
+        raise _Usage("pai sim app FOLDER: the app's folder, with its app.json")
+    folder = Path(args.value).resolve()
+    try:
+        sim_app.manifest_of(folder)
+    except (ValueError, json.JSONDecodeError) as error:
+        raise _Usage(str(error)) from None
+    with _connect(args) as lamp:
+        return sim_app.run(folder, lamp)
+
+
 def _sim(args: argparse.Namespace) -> int:
     """The simulated robot, pai.testing's, on this computer until Ctrl-C: the bridge with a robot's
     topics and services, the body (gestures and moves, said on body/gesture; body/limits; the
@@ -1135,6 +1153,8 @@ def _sim(args: argparse.Namespace) -> int:
         raise _Usage("use --example and --check with pai sim play NAME")
     if args.speed is not None and (args.what != "play" or not args.value or not 0.1 <= args.speed <= 100):
         raise _Usage("use pai sim play NAME --speed with a number from 0.1 to 100")
+    if args.what == "app":
+        return _sim_app(args)
     if args.what not in (None, "status", "stop"):
         return _change_room(args)
     if args.value is not None:

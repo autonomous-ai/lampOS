@@ -101,9 +101,12 @@ class FakeControl:
             topics = list(request.get("topics") or ())
             refused = [topic for topic in topics if not matches(topic, self.read)]
             if refused or not topics:
-                return _no_grant(f"topics.read does not grant {', '.join(refused) or 'an empty list'}")
+                return _no_grant(f"{', '.join(refused) or 'an empty list'} not granted: app.json's topics.read does not list it")
             with self._lock:
+                new = [topic for topic in topics if not any(topic in each for each in self._subscribed.values())]
                 self._subscribed[ws].update(topics)
+            for topic in new:
+                self.on_subscribe(topic)
             return {"ok": True, "topics": topics}
         if op == "topic.unsubscribe":
             with self._lock:
@@ -112,9 +115,9 @@ class FakeControl:
         if op == "topic.publish":
             topic = request.get("topic")
             if not isinstance(topic, str) or not matches(topic, self.publishing):
-                return _no_grant(f"topics.publish does not grant {topic}")
+                return _no_grant(f"{topic} not granted: app.json's topics.publish does not list it")
             self.published.append((topic, request.get("msg")))
-            self.emit(topic, request.get("msg"))  # on the bus: a reader of it hears it, the app's own too
+            self.on_publish(topic, request.get("msg"), bool(request.get("latest")))
             return {"ok": True}
         if op in OPS_GRANTS:
             if OPS_GRANTS[op] not in self.grants:
@@ -125,8 +128,24 @@ class FakeControl:
                 self.lights.append({key: request.get(key) for key in ("colour", "level", "for_ms")})
             else:
                 self.gestures.append(request.get("name"))
+            try:
+                self.on_op(op, request)
+            except Exception as error:  # the lamp behind it refused: said as the lamp says it
+                return {"ok": False, "error": {"code": "refused", "why": str(error)}}
             return {"ok": True}
         return {"ok": False, "error": {"code": "unknown_op", "why": f"no op {op} on the fake"}}
+
+    # What the lamp behind it does: nothing here but record (pai sim app's SimControl does it for real)
+
+    def on_subscribe(self, topic: str) -> None:
+        """The first app connection subscribed to ``topic``."""
+
+    def on_publish(self, topic: str, msg: Any, latest: bool) -> None:
+        """An app published ``msg``: on the bus, so a reader of it hears it, the app's own too."""
+        self.emit(topic, msg)
+
+    def on_op(self, op: str, request: dict[str, Any]) -> None:
+        """A granted ``say``, ``light`` or ``gesture``, to carry out."""
 
     # The bus, from the lamp's side
 
