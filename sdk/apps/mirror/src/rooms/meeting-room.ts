@@ -241,8 +241,8 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   drawSensor();
   // A small air monitor on the table, its screen turned toward the room.
   const monitor = new T.Group();
-  monitor.position.set(0.02, 0, -0.66);
-  monitor.rotation.y = -0.25;
+  monitor.position.set(-0.10, 0, -0.40);
+  monitor.rotation.y = 0.35;
   box(monitor, surface('#ecebe7', 0.45), 0.15, 0.1, 0.045, 0, 0.05, 0, 0.012);
   const readout = part(monitor, new T.PlaneGeometry(0.13, 0.081), new T.MeshBasicMaterial({ map: sensor, color: new T.Color(ctx.hdr ? 1.5 : 1, ctx.hdr ? 1.5 : 1, ctx.hdr ? 1.5 : 1) }), 0, 0.052, 0.0232);
   readout.castShadow = false;
