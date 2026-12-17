@@ -391,6 +391,37 @@ impl<'a> Graph<'a> {
         self.fence.pin_graph(manifest::sha256_hex(&bytes))
     }
 
+    pub(super) fn installed_files(&self) -> impl Iterator<Item = String> + '_ {
+        self.actions
+            .iter()
+            .filter(|(_, action)| matches!(action, Action::File(_)))
+            .map(|(name, _)| format!("{}{name}", install::UNITS))
+    }
+
+    // Before parking, known settings still own their old drop-ins. The
+    // stage writer may only replace a slot this graph explicitly retires.
+    pub(super) fn conflicts(&self) -> Vec<String> {
+        let mut errors = Vec::new();
+        for (name, action) in &self.actions {
+            if matches!(action, Action::Save)
+                || self
+                    .actions
+                    .iter()
+                    .any(|(path, step)| path == name && matches!(step, Action::Save))
+            {
+                continue;
+            }
+            let path = self.fence.root.join("etc/systemd/system").join(name);
+            if !fs::symlink_metadata(path).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+            {
+                errors.push(format!(
+                    "occupied migration destination /etc/systemd/system/{name}"
+                ));
+            }
+        }
+        errors
+    }
+
     fn archive_reversed(&self) -> Result<(), String> {
         for path in [&self.work, &self.work.with_extension("pending")] {
             match fs::symlink_metadata(path) {
@@ -633,12 +664,14 @@ impl<'a> Graph<'a> {
         &self,
         manager: &mut dyn Systemd,
         prepared: Option<&[String]>,
+        withdraw_profile: impl FnOnce() -> Result<(), String>,
         isolate: impl FnOnce(&[String]) -> Result<(), String>,
     ) -> Result<(), String> {
         let root = &self.fence.root;
         let seq = self.fence.sequence;
         let pin = transaction::held_graph(root, seq)?;
         self.fence.rearm(manager)?;
+        withdraw_profile()?;
         // Once previously verified writers have resumed, their new writes
         // must not be mistaken for a change to the isolated inventory.
         let stores = match prepared {

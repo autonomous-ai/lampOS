@@ -63,6 +63,12 @@ pub(in crate::migration) fn check_sources(
     root: &Path,
     systemd_ok: impl Fn(&str) -> bool,
 ) -> Result<(), String> {
+    sources(root, |database| {
+        root == Path::new("/") && systemd_ok(database)
+    })
+}
+
+fn sources(root: &Path, systemd_ok: impl Fn(&str) -> bool) -> Result<(), String> {
     let raw = regular_file::read(&root.join("etc/nsswitch.conf"), 65536).map_err(|_| BAD)?;
     let text = std::str::from_utf8(&raw).map_err(|_| BAD)?;
     for database in ["passwd", "group"] {
@@ -80,7 +86,7 @@ pub(in crate::migration) fn check_sources(
         }
         match sources.as_slice() {
             ["files"] => {}
-            ["files", "systemd"] if root == Path::new("/") && systemd_ok(database) => {}
+            ["files", "systemd"] if systemd_ok(database) => {}
             _ => return Err("unverified external account source".into()),
         }
     }
@@ -94,12 +100,7 @@ impl Locked {
         initial: bool,
     ) -> Result<Self, String> {
         check_sources(root, crate::world::query::absent_accounts)?;
-        let dir = root.join("etc");
-        let owner = fs::metadata(root).map_err(|_| BAD)?.uid();
-        let m = fs::symlink_metadata(&dir).map_err(|_| BAD)?;
-        if !m.is_dir() || m.uid() != owner || m.mode() & 0o022 != 0 {
-            return Err(BAD.into());
-        }
+        let (dir, owner) = Self::directory(root)?;
         // POSIX record lock on the same inode as lckpwdf. Never block a round.
         let path = dir.join(".pwd.lock");
         let flags = OFlags::RDWR | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
@@ -117,6 +118,45 @@ impl Locked {
         trusted(&lock, owner).map_err(|_| BAD)?;
         unix::fcntl_lock(&lock, FlockOperation::NonBlockingLockExclusive)
             .map_err(|_| "local account databases busy")?;
+        let (old, new, live, seal) = Self::read_accounts(&dir, owner, key, initial)?;
+        Ok(Self {
+            dir,
+            _lock: lock,
+            old,
+            new,
+            live,
+            seal,
+        })
+    }
+
+    // Dry runs have no right to create .pwd.lock. Validate the same files
+    // and mapping without constructing a capability to replace accounts.
+    pub(in crate::migration) fn inspect(root: &Path) -> Result<(), String> {
+        // A snapshot can verify the source list but cannot query the
+        // lamp's dynamic identities. The live gate always checks both.
+        sources(root, |db| {
+            root != Path::new("/") || crate::world::query::absent_accounts(db)
+        })?;
+        let (dir, owner) = Self::directory(root)?;
+        Self::read_accounts(&dir, owner, &[0; 32], true).map(drop)
+    }
+
+    fn directory(root: &Path) -> Result<(PathBuf, u32), String> {
+        let dir = root.join("etc");
+        let owner = fs::metadata(root).map_err(|_| BAD)?.uid();
+        let m = fs::symlink_metadata(&dir).map_err(|_| BAD)?;
+        if !m.is_dir() || m.uid() != owner || m.mode() & 0o022 != 0 {
+            return Err(BAD.into());
+        }
+        Ok((dir, owner))
+    }
+
+    fn read_accounts(
+        dir: &Path,
+        owner: u32,
+        key: &[u8; 32],
+        initial: bool,
+    ) -> Result<(Accounts, Accounts, Accounts, String), String> {
         let mut tag = hmac::Context::with_key(&hmac::Key::new(hmac::HMAC_SHA256, key));
         tag.update(b"local identity snapshot v1");
         let mut read = |i: usize| -> Result<_, String> {
@@ -171,14 +211,7 @@ impl Locked {
                 return Err(BAD.into());
             }
         }
-        Ok(Self {
-            dir,
-            _lock: lock,
-            old,
-            new,
-            live,
-            seal: crate::manifest::hex(tag.sign().as_ref()),
-        })
+        Ok((old, new, live, crate::manifest::hex(tag.sign().as_ref())))
     }
 
     pub(in crate::migration) fn apply(

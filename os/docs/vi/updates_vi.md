@@ -413,9 +413,27 @@ Các lệnh chuyển đổi của trình cập nhật đã xác nhận dùng cú
 
 ```text
 lamp-update migration-check|migrate --channel-url URL --release-sha256 HEX
+lamp-update migrate --check [--root DIR]
 lamp-update migrate-back --release-sha256 HEX
 lamp-update migration-health
 ```
+
+Trước khi xin giấy phép, dùng quyền root chạy trình cập nhật ứng viên từ
+đường dẫn tạm với `migrate --check`. Lệnh kiểm tra bố cục, tệp dịch vụ và
+chương trình phụ, liên kết kích hoạt, cấu hình, tài khoản, kho dữ liệu,
+đường dẫn khi chạy, cơ chế khôi phục, các điểm gắn của trình cập nhật và
+sức khỏe sản phẩm. Lệnh ghi `will install` cho các tệp đích còn thiếu mà bản dựng cung cấp,
+gồm chương trình, mô hình, dịch vụ, SDK, cấu hình, dấu bộ phận và cặp hồ
+sơ khi cả hai tệp gốc đều vắng. Chỉ các tệp mà quá trình chuyển cần đọc
+hoặc khôi phục mới phải có sẵn. Cặp tệp thiếu một hoặc đích bị chiếm vẫn
+chặn quá trình chuyển. Lệnh liệt kê cùng lúc các lý do từ chối độc lập và trả
+mã lỗi nếu có mục không đạt. Lệnh không cài tệp, giữ khóa ghi, dừng dịch vụ,
+xin giấy phép hay sửa hồ sơ. Dùng `migrate --check --root DIR` cho ảnh
+thử nghiệm gốc đã gắn. Cách này chỉ đọc hệ thống tệp, bỏ qua systemd đang
+chạy, danh tính động, điểm gắn của tiến trình và bus. Dữ liệu cá nhân ở lại
+trên đèn. Có thể phải kiểm tra lại kho đang thay đổi. Khi chuyển thật,
+trình cập nhật vẫn xác thực bản phát hành và giấy phép đã ký, đợi lúc
+yên tĩnh rồi kiểm tra lại các kho sau khi chặn các tiến trình ghi.
 
 Trên máy kiểm thử, chạy trình cập nhật đã xác nhận bằng lệnh
 `/opt/lampOS/update/current/lamp-update migration-check --channel-url URL --release-sha256 HEX`.
@@ -525,6 +543,15 @@ khoản đã có. Setup kiểm tra lại quyền nhà phát triển, chuẩn b�
 và ghi tệp cấu hình trước khi nhả khóa. Control khởi động lại riêng sau
 khi gửi phản hồi.
 Khi tắt Local Agent, Setup giữ khóa trước khi kiểm tra tệp, kể cả khi không có tệp để xóa.
+
+Nếu thiếu cả `/etc/lampOS/robot.toml` và `/etc/lampOS/ROBOT.md`, tác vụ
+lấy danh sách bộ phận từ hồ sơ đèn đi kèm trình cập nhật đã ký. Sau
+Committed, tác vụ cài cả hai tệp vào `/etc/pai` với đường dẫn mới đến
+danh mục biểu cảm và cấu hình chân điều khiển. Khi hoàn tác, tác vụ kiểm
+tra rồi gỡ cặp tệp vừa cài trước khi kiểm kê dữ liệu chuyển về. Hai đường
+dẫn cũ vẫn trống. Nếu máy đã có đủ hai tệp, tác vụ chuyển chúng cùng các
+kho riêng. Nếu thiếu một tệp, có liên kết tượng trưng hoặc hồ sơ không
+hợp lệ, tác vụ từ chối trước khi chuyển.
 
 Trước khi di chuyển kho, tác vụ đổi tên `lampos.conf` đã kiểm tra để
 tmpfiles không đọc khi khởi động. Khi hoàn tác, tác vụ gỡ `pai.conf` trước
@@ -658,9 +685,14 @@ sẽ chặn khởi động.
 Chỉ gỡ rào chắn chung sau khi lưu bền vững biện pháp cách ly. Tác vụ xác
 nhận target cũ chạy, target mới dừng và chương trình bị chặn không chạy.
 Trong trường hợp đặc biệt này, tác vụ khởi động cả giọng nói, biểu cảm và
-thân máy cũ dù trước đó đang dừng. Trước khi ghi biên nhận tạm giữ, tác vụ
-kiểm tra các tiến trình đang chạy và hai bản tin `light/state` còn hạn từ
-cùng nguồn vòng đèn với số thứ tự và thời điểm tăng dần. Tác vụ kiểm tra
+thân máy cũ dù trước đó đang dừng. Trên đèn thật, Body phải chạy sau khi
+chuyển đổi và trong lúc cách ly. Chỉ khi `systemd-detect-virt --vm` xác
+nhận máy ảo, không có `/dev/ttyACM0` và trạng thái đã lưu cho thấy Health
+đang chạy còn Body không chạy, tác vụ mới xếp hàng khởi động Body mà
+không chờ. Nếu thiếu trạng thái đã lưu hoặc không xác nhận được máy ảo,
+vẫn cần đủ ba tiến trình. Trước khi ghi biên nhận tạm giữ, các tiến trình
+bắt buộc phải giữ nguyên PID qua hai bản tin `light/state` còn hạn từ cùng
+nguồn vòng đèn với số thứ tự và thời điểm tăng dần. Tác vụ kiểm tra
 mỗi 250 ms trong tối đa 20 giây. Đèn tắt vẫn hợp lệ. Phép kiểm tra không
 gửi lệnh cho vòng đèn. Nếu dọn dẹp chưa xong, sản phẩm cũ đã xác minh
 cũng có thể tiếp tục chạy.

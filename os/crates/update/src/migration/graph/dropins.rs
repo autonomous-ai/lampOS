@@ -34,6 +34,13 @@ impl Graph<'_> {
     /// Record the return value in the outer journal. Do not rediscover
     /// presence from the live tree after the first rename.
     pub fn check_dropins(&self) -> Result<bool, String> {
+        self.scan_dropins(|_| false)
+    }
+
+    pub(in crate::migration) fn scan_dropins(
+        &self,
+        parked: impl Fn(&str) -> bool,
+    ) -> Result<bool, String> {
         let mut store = false;
         for tree in ["etc/systemd/system", "run/systemd/system"] {
             let dir = self.fence.root.join(tree);
@@ -68,6 +75,9 @@ impl Graph<'_> {
                     }
                     let path = format!("{base}.d/{name}");
                     if tree == "etc/systemd/system" {
+                        if parked(&path) {
+                            continue;
+                        }
                         if path == OLD && stock(&file.path()) {
                             store = true;
                             continue;

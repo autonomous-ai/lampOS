@@ -14,7 +14,7 @@ const PAIRS: &str = include_str!("original-units.txt");
 const BAD: &str = "unverified product unit inventory";
 type Triple = (&'static str, &'static str, &'static str);
 
-fn rows() -> Result<Vec<Triple>, String> {
+pub(super) fn rows() -> Result<Vec<Triple>, String> {
     let mut units: BTreeMap<_, _> = install::PRODUCT
         .iter()
         .copied()
@@ -136,12 +136,28 @@ fn original(dir: &std::os::fd::OwnedFd, name: &str, owner: u32) -> Result<Option
 }
 
 pub fn originals(root: &Path) -> Result<BTreeMap<String, String>, String> {
+    let mut errors = Vec::new();
+    let units = inspect_originals(root, &mut errors)?;
+    match errors.into_iter().next() {
+        Some(why) => Err(why),
+        None => Ok(units),
+    }
+}
+
+pub(super) fn inspect_originals(
+    root: &Path,
+    errors: &mut Vec<String>,
+) -> Result<BTreeMap<String, String>, String> {
     let owner = fs::symlink_metadata(root).map_err(|_| BAD)?.uid();
     let dir = pai_bus::files::dir(&root.join("etc/systemd/system")).map_err(|_| BAD)?;
     let mut approved = BTreeMap::new();
     for (from, _, _) in rows()? {
-        if let Some(text) = original(&dir, from, owner)? {
-            approved.insert(from.into(), text);
+        match original(&dir, from, owner) {
+            Ok(Some(text)) => {
+                approved.insert(from.into(), text);
+            }
+            Ok(None) => (),
+            Err(why) => errors.push(why),
         }
     }
     Ok(approved)

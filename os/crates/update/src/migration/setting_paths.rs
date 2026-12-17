@@ -38,7 +38,7 @@ struct Voice<'a> {
 
 // Use TOML source spans. Names, descriptions, comments and other values
 // can contain the same strings without being file references.
-fn profile(input: &str, forward: bool) -> io::Result<String> {
+pub(super) fn profile(input: &str, forward: bool) -> io::Result<String> {
     #[derive(Deserialize)]
     struct Profile {
         expression: Option<Expression>,
@@ -122,14 +122,21 @@ pub(super) fn check(root: &Path, records: &Path, forward: bool) -> Result<(), St
     {
         return Err(BAD.into());
     }
-    walk(root, None, forward).map_err(|_| BAD.into())
+    walk(root, None, forward, "etc/pai").map_err(|_| BAD.into())
 }
 
 pub(super) fn apply(root: &Path, records: &Path, forward: bool) -> Result<(), String> {
-    walk(root, Some(records), forward).map_err(|_| BAD.into())
+    walk(root, Some(records), forward, "etc/pai").map_err(|_| BAD.into())
 }
 
-fn walk(root: &Path, records: Option<&Path>, forward: bool) -> io::Result<()> {
+pub(super) fn check_originals(root: &Path, records: &Path) -> Result<(), String> {
+    if !super::job::absent(&records.join(TEMP)) {
+        return Err(BAD.into());
+    }
+    walk(root, None, true, "etc/lampOS").map_err(|_| BAD.into())
+}
+
+fn walk(root: &Path, records: Option<&Path>, forward: bool, folder: &str) -> io::Result<()> {
     // The updater lock and Switch own this single private scratch name.
     // A cut can leave a short write, or either complete settings file.
     let scratch = records.map(File::open).transpose()?;
@@ -144,7 +151,7 @@ fn walk(root: &Path, records: Option<&Path>, forward: bool) -> io::Result<()> {
         let robot = filename == "robot.toml";
         let limit = if robot { 64 * 1024 } else { MAX };
         let forbidden = if robot { 0o7022 } else { 0o7077 };
-        let path = root.join("etc/pai").join(filename);
+        let path = root.join(folder).join(filename);
         let (parent, name) = match copy::location(&path) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
             result => result?,

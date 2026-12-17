@@ -7,7 +7,7 @@ use crate::{
     migration::{boundary::Boundary, host, setting_paths, transaction},
     records::{self, Build, Records, State},
     regular_file, rollout,
-    round::Config,
+    round::{BODY_UNIT, Config},
     world::{BusEars, Monotonic, Systemd},
 };
 use serde::{Deserialize, Serialize};
@@ -190,6 +190,7 @@ impl Job {
         if self.running != intent {
             return Err("activation changed while staging".into());
         }
+        let proof = essentials::candidate(&before, &intent)?;
         self.before = Some(before);
         super::reserve::prepare(root, records.folder())?;
         self.parents.create(root)?;
@@ -244,7 +245,6 @@ impl Job {
                 .map_err(|_| "cannot save product state".to_owned())
         })?;
         let updater = super::mounts::verify(true)?;
-        let before = self.before.as_ref().ok_or("missing health baseline")?;
         // A new watch has no old activation state to replay on return.
         if self.baseline.add_region_watch {
             manager.start_unit("pai-region.path")?;
@@ -253,12 +253,12 @@ impl Job {
             root,
             &self.baseline.independent(),
             &self.running,
-            Some(&before.live),
+            Some(&proof.live),
             true,
             manager,
         )?;
         health(
-            || host::health::verify(&self.baseline, &self.running, before, cut, updater),
+            || host::health::verify(&self.baseline, &self.running, &proof, cut, updater),
             Duration::from_secs(120),
         )?;
         finish(records, KEPT)
@@ -304,22 +304,28 @@ impl Job {
             self.save(records, self.phase)?;
             let graph = self.baseline.graph(root, build.sequence)?;
             let prepared = self.isolated.clone();
-            graph.hold_legacy(manager, prepared.as_deref(), |stores| {
-                self.baseline.restore(root, build)?;
-                self.baseline.verify_restored(root)?;
-                super::runtime::apply(root, false, &self.baseline.rules)?;
-                let units = self
-                    .baseline
-                    .originals(root)?
-                    .into_keys()
-                    .collect::<Vec<_>>();
-                self.held_units = super::held::install(root, stores, &units)?;
-                self.isolated = Some(stores.to_vec());
-                records
-                    .save_state(&self.old)
-                    .map_err(|_| "cannot restore legacy state")?;
-                self.save(records, self.phase)
-            })?;
+            let baseline = self.baseline.clone();
+            graph.hold_legacy(
+                manager,
+                prepared.as_deref(),
+                || baseline.withdraw_profile(root),
+                |stores| {
+                    self.baseline.restore(root, build)?;
+                    self.baseline.verify_restored(root)?;
+                    super::runtime::apply(root, false, &self.baseline.rules)?;
+                    let units = self
+                        .baseline
+                        .originals(root)?
+                        .into_keys()
+                        .collect::<Vec<_>>();
+                    self.held_units = super::held::install(root, stores, &units)?;
+                    self.isolated = Some(stores.to_vec());
+                    records
+                        .save_state(&self.old)
+                        .map_err(|_| "cannot restore legacy state")?;
+                    self.save(records, self.phase)
+                },
+            )?;
         }
         let result = self.resume_legacy(root, build, records, manager);
         self.automatic_retry = result.is_err();
@@ -342,6 +348,7 @@ impl Job {
         {
             return Err("legacy state not restored".into());
         }
+        let require_body = essentials::require_body(self.before.as_ref());
         if !self.phase.before_fence() {
             if !self.isolating {
                 let graph = self.baseline.graph(root, build.sequence)?;
@@ -363,11 +370,11 @@ impl Job {
             for name in essentials::UNITS {
                 units.insert(name.into());
                 running.insert(name.into());
-                // Otherwise replay queues dormant workers without waiting
-                // and the first fresh ring frame can race Voice startup.
-                if let Some(live) = &mut required {
-                    live.insert(name.into());
-                }
+            }
+            // Always request all three. Only wait for the workers whose
+            // PIDs must span the two fresh ring frames.
+            if let Some(live) = &mut required {
+                live.extend(essentials::required(require_body).map(String::from));
             }
             for name in &self.held_units {
                 running.remove(name);
@@ -398,10 +405,14 @@ impl Job {
         }
         if self.phase.before_fence() {
             for name in essentials::UNITS {
-                manager.start_unit(name)?;
+                if !require_body && name == BODY_UNIT {
+                    manager.start_added(name)?;
+                } else {
+                    manager.start_unit(name)?;
+                }
             }
         }
-        essentials::verify(root, manager)?;
+        essentials::verify(root, manager, require_body)?;
         starts::legacy_only(manager)
     }
 
@@ -473,6 +484,7 @@ impl Job {
                     self.skill_scratch_owned = true;
                     self.save(records, Phase::Switch)?;
                 }
+                baseline.withdraw_profile(root)?;
                 setting_paths::apply(root, records.folder(), false)?;
                 baseline.withdraw_boot(root)?;
                 baseline.launcher(root, false)?;
@@ -568,6 +580,7 @@ pub fn migrate(
     super::mounts::verify(false)?;
     let baseline = host::capture(&config.root, &old)?;
     let (running, before) = host::health::capture(&baseline, &baseline.originals(&config.root)?)?;
+    essentials::candidate(&before, &running)?;
     let mut job = Job {
         parents: host::Parents::capture(&config.root)?,
         running,
@@ -744,6 +757,7 @@ mod tests {
             records::write_whole(&harness, prior, 0o644).unwrap();
             let baseline = host::capture(root, &state).unwrap();
             baseline.install(root, &build, &mut state).unwrap();
+            baseline.publish_boot(root).unwrap();
             let records = Records::new(root.join("var/lib/lampos-update"));
             let _lock = records.lock().unwrap();
             let kept = record(&records, KEPT);
@@ -1067,7 +1081,7 @@ mod tests {
     fn held_memory(bad_link: bool) {
         use crate::migration::fence::tests::Manager;
         use std::os::unix::fs::symlink;
-        let (tmp, mut state, build) = host::tests::stock();
+        let (tmp, mut state, build) = host::tests::profiled_stock();
         let root = tmp.path().canonicalize().unwrap();
         fs::create_dir_all(root.join("run/systemd/system")).unwrap();
         let wants = root.join("etc/systemd/system/lampos.target.wants");
