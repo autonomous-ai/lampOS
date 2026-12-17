@@ -25,6 +25,8 @@
 #     variant yet). Before it, the dev way: lamp-dev-privacy and a lamp-controls drop-in with
 #     --privacy-from, which replaces lamp-controls' ExecStart, so lampOS's updater refuses every
 #     round on that lamp; hatv2-lampos.sh moves such a lamp over.
+#   - the ring dark at power-off (lamp-ring-off, systemd's last step): v2 keeps the ring's power on while the lamp
+#     is plugged in, so it held its last colour on a lamp that was off (the lead, 17 Dec)
 #   - the reset button, BT_3 (PL5): held 5 s and let go on a set-up lamp, a factory reset, as v1's
 #     under lampOS (lamp-hatv2-reset)
 # The reset and lampOS updates keep all of it: reset-plan.json lists none of these files, and an
@@ -95,6 +97,7 @@ install -m 644 "$HERE/controls-hatv2.json" "$HERE/controls-pins-hatv2.json" $C/ 
 # The reset button's holder, whichever way (a lamp first set up on lampOS's own way had none: f76a, 51e3).
 install -m 755 -D "$HERE/lamp-hatv2-reset.py" /usr/local/libexec/lamp-hatv2-reset.py || fail "lamp-hatv2-reset.py"
 install -m 644 "$HERE/lamp-hatv2-reset.service" $SD/lamp-hatv2-reset.service || fail "lamp-hatv2-reset.service"
+install -m 755 -D "$HERE/lamp-ring-off" /usr/lib/systemd/system-shutdown/lamp-ring-off || fail "lamp-ring-off"
 if [ $WAY = lampos ]; then
   # lampOS's own way: the files written once (updates and the reset keep them), no drop-in.
   rm -f "$DEV_DROPIN"
@@ -208,5 +211,6 @@ fi
 echo "RECORD HATV2_FAN=$fan"
 grep -q 'lamp-hatv2-reset' <(grep -E 'gpio-357 ' /sys/kernel/debug/gpio) || fail "BT_3 (chip 1 line 5) is not lamp-hatv2-reset's"
 echo "RECORD HATV2_RESET=BT_3 held 5 s and let go (lamp-hatv2-reset; a lamp not set up resets nothing)"
+echo "RECORD HATV2_RING_OFF=installed (the ring goes dark as the lamp powers off)"
 echo "RECORD HATV2_VOLUME=$(amixer -c allwinnerhdmi cget name='Speaker Playback Volume' | sed -n 's/.*: values=\([0-9]*\).*/\1/p')"
 echo "RECORD HATV2_SETUP=PASS (lampOS $(jq -r .installed.sequence /var/lib/lampos-update/state.json 2>/dev/null))"
