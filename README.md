@@ -12,7 +12,6 @@ Online · free · worldwide · the most-loved build **wins a real Lamp** 🏆 ·
 >
 > ```sh
 > PAI_RELAY_KEY=paste-your-key-here
-> LAMP_RELAY_KEY=paste-your-key-here   # same key, for older simulator bundles
 > ```
 
 ---
