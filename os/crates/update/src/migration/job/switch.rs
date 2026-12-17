@@ -261,6 +261,7 @@ impl Job {
             true,
             manager,
         )?;
+        starts::harness_manager(root, manager)?;
         health(
             || host::health::verify(&self.baseline, &self.running, &proof, cut, updater),
             Duration::from_secs(120),
@@ -384,6 +385,14 @@ impl Job {
                 running.remove(name);
             }
             let result = starts::replay(root, &units, &running, required.as_ref(), false, manager);
+            // A held store stays closed to Harness's agents too.
+            let result = result.and_then(|()| {
+                if self.isolating {
+                    Ok(())
+                } else {
+                    starts::harness_manager(root, manager)
+                }
+            });
             if self.isolating {
                 result?;
                 let stopped: Vec<_> = self
@@ -468,6 +477,7 @@ impl Job {
             false,
             manager,
         )?;
+        starts::harness_manager(root, manager)?;
         // The legacy Controls cannot read BT_3: the kit's stand-in, put
         // back with the settings, takes the reset again.
         if self.baseline.stand_in_aside() {
