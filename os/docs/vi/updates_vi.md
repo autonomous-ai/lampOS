@@ -116,6 +116,12 @@ GitHub cố định phải khớp số thứ tự đã xác nhận và có quy�
 ghi rõ đèn. Đèn thử nghiệm ở bản gốc không có ý định cập nhật trung gian
 vẫn cần quy trình thủ công. Lệnh thủ công không nhận quyền kênh ổn định.
 
+Mỗi lần kiểm tra khi áp dụng bản cập nhật, trình cập nhật ghi số phiên
+bản quyền đã xác minh đúng đối tượng trước khi quyết định tiếp tục.
+Lệnh tạm dừng vẫn có hiệu lực khi khởi động lại hoặc đổi máy chủ tải.
+Chỉ quyền có số phiên bản cao hơn mới cho phép tiếp tục bản phát hành đó.
+Kiểm tra thủ công và quyền sai đối tượng không thay đổi biên nhận.
+
 Trình cài trung gian xác minh bản kê 21233 cố định trên GitHub bằng khóa
 của đèn và kiểm tra tệp lamp-update gồm 9.602.800 byte. Khi khôi phục
 ngoại tuyến, bên gọi cung cấp lại cả hai tệp. Trình cài kiểm tra trình

@@ -131,7 +131,14 @@ pub fn check(
 ) -> Result<u64, String> {
     let records = Records::new(config.on(&config.records));
     let _lock = forward_lock(&records, &Statvfs)?;
-    let (_, build, _) = review(config, pin, channel, manager, &records, Route::Gate)?;
+    let (_, build, _) = review(
+        config,
+        pin,
+        channel,
+        manager,
+        &records,
+        rollout::Purpose::GateCheck,
+    )?;
     Ok(build.sequence)
 }
 
@@ -142,12 +149,6 @@ enum Route {
 }
 
 impl Route {
-    fn check(self) -> rollout::Purpose {
-        match self {
-            Self::Gate => rollout::Purpose::GateCheck,
-            Self::Stable => rollout::Purpose::StableCheck,
-        }
-    }
     fn switch(self) -> rollout::Purpose {
         match self {
             Self::Gate => rollout::Purpose::GateSwitch,
@@ -162,7 +163,7 @@ fn review(
     channel: &mut dyn Channel,
     manager: &mut dyn Systemd,
     records: &Records,
-    route: Route,
+    purpose: rollout::Purpose,
 ) -> Result<(State, manifest::Manifest, Vec<u8>), String> {
     let state = ready(&config.root, records)?;
     own::recovery_ready(&config.root, manager)?;
@@ -171,7 +172,7 @@ fn review(
         manifest::open(&bytes, &config.key).map_err(|_| "invalid release signature or manifest")?;
     confirmed_bridge(records, &state, build.sequence)?;
     verify_running(config, &build)?;
-    rollout::authorize_for(config, records.folder(), channel, &bytes, route.check())?;
+    rollout::authorize_for(config, records.folder(), channel, &bytes, purpose)?;
     runtime::admit(&config.root, manager)?;
     Ok((state, build, bytes))
 }
