@@ -9,6 +9,7 @@ import { createInterface } from 'node:readline';
 test('the kit simulator shows the four changes and leaves real bridges alone', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('#link-state')).toHaveAttribute('data-phase', 'open');
+  await page.click('#inspect');
   await expect(page.locator('#sim-room')).toBeHidden();
 
   const home = mkdtempSync(join(tmpdir(), 'mirror-room-'));
@@ -23,6 +24,7 @@ test('the kit simulator shows the four changes and leaves real bridges alone', a
     const { robot } = JSON.parse(first.value);
     const change = (...args: string[]) => execFileSync(python, ['-m', 'pai', 'sim', ...args], { env });
     await page.goto(`http://${robot}/`);
+    await page.click('#inspect');
     const room = page.locator('#sim-room');
     await expect(room).toContainText('612 ppm');
     change('people', '0');

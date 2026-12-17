@@ -10,6 +10,7 @@
 // It talks to the bridge at the page's own address, or at ?lamp=host:port (link.ts), and reconnects by itself.
 
 import './style.css';
+import { places } from './office.ts';
 import { simulatedRoom } from './senses.ts';
 import { Link, type Channel, type LinkState } from './link.ts';
 import { LiveLamp } from './lamp.ts';
@@ -41,6 +42,8 @@ const url = /^wss?:\/\//i.test(address) ? address : `${window.location.protocol 
 // ?lamp= naming one is not tried, and says why, with a link to that lamp's own Mirror (address.ts).
 const foreign = foreignTo(window.location, asked.get('lamp'));
 const link = new Link(url, { refused: foreign ?? undefined });
+const drawer = $('#drawer');
+const inspect = $('#inspect');
 const showRoom = simulatedRoom(link, $('#sim-room'));
 
 const addressBox = $<HTMLInputElement>('#address');
@@ -110,7 +113,7 @@ link.onState = (state) => {
     if (readAloud.getAttribute('aria-pressed') === 'true') synth.cancel();
   }
   showState(state);
-  showRoom(state.phase === 'open' && link.info?.name === 'simulated lamp-bridge');
+  showRoom(!drawer.hidden && state.phase === 'open' && link.info?.name === 'simulated lamp-bridge');
   if (state.phase === 'open') return;
   // (what the voice was doing is not known while the lamp is not heard, and its queued sound is let go)
   voiceState.textContent = 'voice';
@@ -152,6 +155,22 @@ try {
   showModelFailed(error instanceof Error ? error.message : String(error));
   modelReady = Promise.resolve(false);
 }
+const picker = $('#places');
+const sceneButtons = places.map((place, i) => {
+  const button = make('button', '', place.label);
+  button.type = 'button';
+  button.title = place.place;
+  button.dataset.place = place.id;
+  button.setAttribute('aria-pressed', String(i === 0));
+  button.addEventListener('click', () => {
+    lamp?.office.select(place);
+    for (const item of sceneButtons) item.setAttribute('aria-pressed', String(item === button));
+  });
+  picker.append(button);
+  return button;
+});
+picker.hidden = !lamp;
+
 const NAMES = ['pitch', 'roll', 'yaw', 'shoulder', 'elbow'];
 const jointCells = NAMES.map((name) => {
   const term = make('dt', '', name), value = make('dd', '', '–');
@@ -245,8 +264,8 @@ const cameraToggle = $<HTMLButtonElement>('#camera-toggle');
 const cameraFrame = $('#camera-frame');
 let stopCamera: (() => void) | null = null;
 const remembered = (key: string) => { try { return window.localStorage.getItem(key); } catch { return null; } };
+let wantsCamera = remembered('mirror.camera') !== 'closed';
 const setCamera = (open: boolean) => {
-  try { window.localStorage.setItem('mirror.camera', open ? 'open' : 'closed'); } catch { /* (not kept: open next time) */ }
   cameraToggle.setAttribute('aria-pressed', String(open));
   cameraToggle.textContent = open ? 'Close' : 'Open';
   cameraFrame.hidden = !open;
@@ -258,7 +277,11 @@ const setCamera = (open: boolean) => {
   }
   showCamera();
 };
-cameraToggle.addEventListener('click', () => setCamera(!stopCamera));
+cameraToggle.addEventListener('click', () => {
+  wantsCamera = !wantsCamera;
+  try { window.localStorage.setItem('mirror.camera', wantsCamera ? 'open' : 'closed'); } catch { /* session only */ }
+  setCamera(wantsCamera);
+});
 camera.addEventListener('load', () => {
   cameraEmpty.hidden = true;
   camera.dataset.frames = String(frames);
@@ -284,7 +307,7 @@ const showCamera = () => {
     : !link.channelOf('camera/jpeg') ? `camera/jpeg · not advertised${when}${last}` : `camera/jpeg · ${rateOf('camera/jpeg')}${size}${when}${last}`;
 };
 window.setInterval(showCamera, 250);
-setCamera(remembered('mirror.camera') !== 'closed');
+setCamera(false);
 
 // ------------------------------------------------------------------ sound and captions
 
@@ -478,6 +501,32 @@ function watch(row: Row, on: boolean) {
   }
 }
 
+// The drawer controls the lifetime of its subscriptions. Remember expanded rows
+// and the camera choice, but never restart audio without a new Listen click.
+const closeDrawer = $('#close-drawer');
+function fitDrawer() {
+  const width = drawer.hidden ? 0 : drawer.offsetWidth;
+  const inset = width && window.innerWidth - width >= 360 ? width : 0;
+  lamp?.stage.setRoom({ left: 0, right: inset, top: 0, bottom: 0 });
+  document.body.style.setProperty('--inset', inset + 'px');
+}
+function setDrawer(open: boolean) {
+  drawer.hidden = !open;
+  inspect.setAttribute('aria-expanded', String(open));
+  setCamera(open && wantsCamera);
+  if (!open) listening.stop();
+  showRoom(open && !simSpeech.hidden);
+  for (const row of rows.values()) if (row.open) watch(row, open);
+  fitDrawer();
+  (open ? closeDrawer : inspect).focus({ preventScroll: true });
+}
+inspect.onclick = () => setDrawer(drawer.hidden);
+closeDrawer.onclick = () => setDrawer(false);
+window.addEventListener('resize', fitDrawer);
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !drawer.hidden) setDrawer(false);
+});
+
 function draw(row: Row) {
   const read = link.reading(row.topic);
   // (a subscription the bridge refused is said, with when it is asked for again, until it is taken)
@@ -553,7 +602,9 @@ function syncTopics() {
 link.onChannels = syncTopics;
 filter.addEventListener('input', applyFilter);
 // (a shown topic is drawn at most 5 times a second, the newest that came: the rest come and go unseen)
-window.setInterval(() => { for (const row of rows.values()) if (!row.element.hidden) draw(row); }, DRAW_EVERY_MS);
+window.setInterval(() => {
+  if (!drawer.hidden) for (const row of rows.values()) if (!row.element.hidden) draw(row);
+}, DRAW_EVERY_MS);
 
 // ------------------------------------------------------------------ publish
 

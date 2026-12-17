@@ -39,6 +39,7 @@ test('Mirror shows the lamp live: pose, camera, topics, a service call, publish,
   expect(first.equals(second), 'the two pictures of the lamp are the same').toBe(false);
   const moved = Math.max(...before.map((degrees, i) => Math.abs(degrees - after[i])));
   expect(moved, `the drawn lamp moved ${moved.toFixed(1)} degrees at most`).toBeGreaterThan(2);
+  await page.click('#inspect');
   await expect(page.locator('#joints dd').first()).toHaveText(/^-?\d+\.\d°$/);
   await expect(page.locator('#light-chip')).toContainText('·');
 
@@ -129,6 +130,7 @@ test('Mirror reads a held pose and light exactly, says when the bridge is gone, 
       return Math.max(...drawn.map((degrees, i) => Math.abs(degrees - [12, -5, -30, -12, 10][i])));
     }, { timeout: 5000 }).toBeLessThan(0.2);
     await page.locator('#lamp-pane').screenshot({ path: join(SHOTS, 'lamp-held-12,-5,-30,-12,10-red.png') });
+    await page.click('#inspect');
     await expect(page.locator('.topic[data-topic="ears/level"]')).toHaveCount(1);
     await page.locator('.topic[data-topic="ears/level"] .topic-head').click();     // (open: read, and read again after)
     await expect(page.locator('.topic[data-topic="ears/level"] .preview')).toContainText('level_db');
@@ -179,4 +181,40 @@ test('only the simulator offers to read its latest words aloud', async ({ page }
   await page.getByRole('button', { name: 'Read aloud' }).click();
   await expect(page.locator('body')).toHaveAttribute('data-spoken', /.+/, { timeout: 20000 });
   await expect(words).toHaveText(/.+/);
+});
+
+test('the live scene fills the window and switching places keeps the connection', async ({ page }) => {
+  const errors = watchErrors(page);
+  let connections = 0;
+  page.on('websocket', () => connections++);
+  await page.goto('/');
+  await expect(page.locator('#link-state')).toHaveAttribute('data-phase', 'open');
+  expect(await page.evaluate(() => window.mirror!.ready)).toBe(true);
+  const stage = page.locator('#stage');
+  await expect(page.getByRole('button', { name: 'Morning' })).toHaveAttribute('aria-pressed', 'true');
+  // Sample the wall during the stage's draw frame, before WebGL clears the buffer.
+  const wall = () => stage.evaluate((canvas: HTMLCanvasElement) => new Promise<number>(resolve => {
+    requestAnimationFrame(() => {
+      const sample = document.createElement('canvas').getContext('2d')!;
+      sample.drawImage(canvas, canvas.width * 0.74, canvas.height * 0.25, 8, 8, 0, 0, 1, 1);
+      const [r, g, b] = sample.getImageData(0, 0, 1, 1).data;
+      resolve((r + g + b) / 3);
+    });
+  }));
+  for (const size of [{ width: 1280, height: 860 }, { width: 375, height: 740 }]) {
+    await page.setViewportSize(size);
+    expect(await stage.boundingBox()).toEqual({ x: 0, y: 0, ...size });
+    const daylight = await wall();
+    expect(daylight).toBeGreaterThan(90);
+    await page.getByRole('button', { name: 'Late night' }).click();
+    await expect.poll(wall, { timeout: 30_000 }).toBeLessThan(daylight * 0.75);
+    await expect(page.getByRole('button', { name: 'Late night' })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: 'Morning' }).click();
+    await page.click('#inspect');
+    await expect(page.locator('#drawer')).toBeVisible();
+    expect(await page.locator('#drawer').evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+    await page.click('#close-drawer');
+  }
+  expect(connections).toBe(1);
+  expect(errors).toEqual([]);
 });

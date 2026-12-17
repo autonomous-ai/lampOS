@@ -15,6 +15,7 @@
 //   body/limits         lamp_msgs/BodyLimits: each joint's `stand` in counts, on a lamp that stands
 //   light/state         lamp_msgs/Light: `on`, `colour` (one of ten names) and `level` (1 to 5)
 
+import { Office } from './office.ts';
 import { LampStage } from '../../lamp-school/src/lamp/stage.ts';
 import { HOME, JOINTS, STAND, fromCounts, type Joint, type Pose } from '../../lamp-school/src/lamp/body.ts';
 import { LEDS } from '../../lamp-school/src/lamp/led.ts';
@@ -67,6 +68,7 @@ type Inside = { step: (dt: number) => void; goal: Pose; pose: Pose; ring: Float3
 
 export class LiveLamp {
   readonly stage: LampStage;
+  readonly office = new Office();
   /** Whether the joints said where they are within the last second (a body that stopped is not read as the lamp). */
   joined = false;
   private inside: Inside;
@@ -76,7 +78,7 @@ export class LiveLamp {
   private heard = 0;
 
   constructor(canvas: HTMLCanvasElement, onError: (message: string) => void) {
-    this.stage = new LampStage(canvas, { onError });
+    this.stage = new LampStage(canvas, { onError, view: this.office });
     const inside = this.stage as unknown as Partial<Inside>;
     if (typeof inside.step !== 'function' || !Array.isArray(inside.goal) || !Array.isArray(inside.pose) || !(inside.ring instanceof Float32Array)) {
       throw new Error("lamp-school's stage has changed: Mirror poses it through its step, goal, pose and ring");

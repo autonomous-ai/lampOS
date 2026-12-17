@@ -10,7 +10,7 @@ embeds its built page from `sdk/apps/mirror/dist/`. On 2 Dec it was seen working
 ## What it shows
 
 - **Header:** "Mirror · host:port", connected, connecting or "disconnected, retrying in N s" (it reconnects by
-  itself, 0.5 s doubling to 5 s), the bridge's name, and how many topics and services there are. The default
+  itself, 0.5 s doubling to 5 s). The default
   address is the page's own host and port. A lamp's bridge takes a page's WebSocket only from its own page (opened at
   its own address or name and port) and from pages on this computer (loopback; its origin check, #9502), so the
   address is editable two ways (`src/address.ts`): on a page served by a lamp, another lamp's address and Enter
@@ -27,6 +27,10 @@ embeds its built page from `sdk/apps/mirror/dist/`. On 2 Dec it was seen working
   The look holds up no retry: the connection is tried again as ever while it waits, its fetch is aborted after
   3 s (`PROBE_WITHIN_MS`), and a look that ends after a newer try began counts for nothing (Tests' HOLD on #9514
   at 7c32160db2: a page whose fetch never answered was never tried again).
+- **The scene and Inspector.** The stage fills the window. Morning and Late night relight the same office locally.
+  Inspector opens the joint readings, camera, microphone, captions, senses, topics, publish and call. Its header
+  counts topics and services. Closing it stops Listen and releases camera, sense and expanded row subscriptions.
+  Opening it restores the camera choice and expanded rows. Listen always takes a new click.
 - **The lamp:** lamp-school's 3D lamp (`sdk/apps/lamp-school/src/lamp/stage.ts`, `body.ts`, `led.ts`, imported by
   path, nothing copied), posed from `body/joint_states`, with the five joints in degrees. Its ring shows the light
   the lamp shows (`src/fresh.ts` ShownLight): `light/drawn` (what the ring drew, a program's `light/request` glow
@@ -167,7 +171,7 @@ imported from `../lamp-school/src/lamp/` (`src/lamp.ts`, `scripts/model.mjs`), a
   is tried again and again, each look at its page aborted, never said to have refused, and connected once it is
   back (on 7c32160db2 it was tried once). `tests/bandwidth.spec.ts`: what one tab reads at a lamp's rates (above:
   under 20,000 B/s, and under 6,000 B/s with the camera closed or but the camera; it read 20,574 B/s before), the
-  topics read at load (the eight above), a row read while open and unsubscribed when closed, the camera's likewise,
+  topics read with Inspector open (the eight above), a row read while open and unsubscribed when closed, the camera's likewise,
   a topic another part reads staying read when its row closes, and voice/privacy at 92/s drawn 5 to 11 times in 2 s
   with the newest shown. `tests/review.spec.ts` holds the Reviewer's six findings on #9432 and the
   team's light finding (TEAM-9): a burst of

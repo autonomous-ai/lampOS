@@ -19,7 +19,14 @@ import { Sounds } from './sound.ts';
 
 /** What the page's panels cover of the canvas, in px from each edge: the lamp is framed in the middle of the rest. */
 export type Room = { left: number; right: number; top: number; bottom: number };
-export type StageEvents = { onPlaying?: (id: string | null) => void; onError?: (message: string) => void };
+/** Optional surroundings for the same live model, orbit controls and head light. */
+export interface StageView {
+  furnish(scene: THREE.Scene, renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, wood: THREE.Texture): void;
+  render(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera): void;
+  dispose(): void;
+  framing: { height: number; width: number; offset: number; centerY: number };
+}
+export type StageEvents = { view?: StageView; onPlaying?: (id: string | null) => void; onError?: (message: string) => void };
 
 // Which bone each joint turns, and about which axis of the bone's own a rising angle turns it: the lamp's own model's
 // (docs/lamp.model.json: each joint's bone, axis and sign), a pose counted from standing. Two things are not the model's:
@@ -130,7 +137,9 @@ export class LampStage {
     this.controls.minAzimuthAngle = VIEW.round - 1.05;  // (round to the lamp's back on one side, to face it on the other; never
     this.controls.maxAzimuthAngle = VIEW.round + 0.8;   // from the desk's end, where there is no room behind it to see)
     this.still = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    this.furnish();
+    if (events.view) events.view.furnish(this.scene, this.renderer, this.camera, grain());
+    else this.furnish();
+    this.contact();
     this.size();
     this.reframe();
     if (typeof ResizeObserver !== 'undefined') {
@@ -221,6 +230,7 @@ export class LampStage {
       }
     });
     this.spot?.shadow.map?.dispose();
+    this.events.view?.dispose();
     this.renderer.dispose();
   }
 
@@ -354,7 +364,8 @@ export class LampStage {
     if (wide === this.wide && high === this.high) return;
     this.wide = wide;
     this.high = high;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const limit = this.events.view ? Math.min(2, 1920 / Math.max(wide, high)) : 2;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, limit));
     this.renderer.setSize(wide, high, false);
     this.camera.aspect = wide / high;
     this.camera.updateProjectionMatrix();
@@ -367,15 +378,17 @@ export class LampStage {
     const free = { wide: Math.max(160, this.wide - this.room.left - this.room.right), high: Math.max(160, this.high - this.room.top - this.room.bottom) };
     const tan = Math.tan((FOV * RAD) / 2);
     const up = Math.atan((tan * free.high) / this.high), across = Math.atan((tan * free.wide) / this.high);
-    const fit = Math.max(TALL / Math.sin(up), BROAD / Math.sin(across));
+    const framing = this.events.view?.framing;
+    const fit = Math.max((framing?.height ?? TALL) / Math.sin(up), (framing?.width ?? BROAD) / Math.sin(across));
     // (a narrow page looks at the lamp itself; a wide one at the lamp and the desk its light falls on)
     const room = Math.min(1, Math.max(0, (free.wide / free.high - 0.7) / 0.9));
-    const lookX = LAMP_AT.x + 0.03 + 0.2 * room;
+    const lookX = LAMP_AT.x + 0.03 + (framing?.offset ?? 0.2) * room;
     const shiftX = (this.room.right - this.room.left) / 2, shiftY = (this.room.bottom - this.room.top) / 2;
     const first = atOnce || !this.framed;
     const was = this.fit;
     this.fit = first ? fit : toward(this.fit, fit, dt, 0.16);
     this.shift.set(first ? shiftX : toward(this.shift.x, shiftX, dt, 0.16), first ? shiftY : toward(this.shift.y, shiftY, dt, 0.16));
+    if (framing) this.look.y = framing.centerY;
     this.look.x = first ? lookX : toward(this.look.x, lookX, dt, 0.16);
     this.controls.target.copy(this.look);
     this.controls.minDistance = this.fit * 0.5;
@@ -417,7 +430,8 @@ export class LampStage {
   private draw() {
     this.controls.update();
     this.shine();
-    this.renderer.render(this.scene, this.camera);
+    if (this.events.view) this.events.view.render(this.renderer, this.scene, this.camera);
+    else this.renderer.render(this.scene, this.camera);
   }
 
   // ------------------------------------------------------------------ the room and the lamp in it
@@ -485,7 +499,9 @@ export class LampStage {
     const front = new THREE.DirectionalLight('#d9dcee', 0.24);
     front.position.set(0.9, 0.8, 2);
     this.scene.add(front);
+  }
 
+  private contact() {
     // Under the lamp's base, the dark a thing standing on a desk has under it (the head's light never reaches there)
     const under = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.3), new THREE.MeshBasicMaterial({ map: bloom(), color: '#000000', transparent: true, opacity: 0.62, depthWrite: false,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
@@ -602,7 +618,7 @@ export class LampStage {
     face.add(spot, aim);
     spot.target = aim;
     spot.castShadow = true;
-    spot.shadow.mapSize.set(2048, 2048);
+    spot.shadow.mapSize.setScalar(this.events.view ? 1024 : 2048);
     spot.shadow.camera.near = 0.03;
     spot.shadow.camera.far = 4.5;
     spot.shadow.bias = -0.0006;
@@ -633,7 +649,11 @@ function flat(points: number[]): { middle: THREE.Vector3; out: THREE.Vector3; fr
   const count = points.length / 3;
   if (count < 12) return null;
   const middle = new THREE.Vector3();
-  for (let i = 0; i < points.length; i += 3) middle.x += points[i], middle.y += points[i + 1], middle.z += points[i + 2];
+  for (let i = 0; i < points.length; i += 3) {
+    middle.x += points[i];
+    middle.y += points[i + 1];
+    middle.z += points[i + 2];
+  }
   middle.divideScalar(count);
   // How the points are spread: they lie widest along two ways, which are in the part's plane, and it faces across both
   const spread = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];

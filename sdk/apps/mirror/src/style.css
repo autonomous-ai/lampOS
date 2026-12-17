@@ -19,13 +19,22 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--ground); color: var(--text); font: 13px/1.45 var(--sans); }
-body { min-height: 100vh; display: flex; flex-direction: column; }
+body { overflow: hidden; --inset: 0px; }
 button, input, select, textarea { font: inherit; color: inherit; }
 .muted { color: var(--muted); }
 .grow { flex: 1; }
 
 /* The header: Mirror · the lamp's address, whether it is connected */
-#bar { display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-bottom: 1px solid var(--line); background: #0b0f1c; min-height: 46px; }
+#bar { position: fixed; z-index: 2; top: 18px; left: 20px; right: calc(20px + var(--inset)); display: flex; align-items: center; gap: 10px; pointer-events: none; }
+#bar > :not(.grow) { pointer-events: auto; }
+#bar h1, #inspect, #places, #lamp-note, #server:not(:empty), #link-state {
+  background: rgba(20,24,29,.84); color: #faf9f6; border: 1px solid #ffffff29;
+  box-shadow: 0 3px 14px #17130c1c; backdrop-filter: blur(16px); border-radius: 24px;
+}
+#bar h1, #inspect, #link-state { min-height: 42px; padding: 0 15px; }
+#inspect { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+#inspect[aria-expanded=true], #server:not([data-level="2"]):not([data-level="1"]) { display: none; }
+#bar #server[data-level="2"] { padding: 8px 14px; color: #ffc8c0; }
 #bar h1 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: 0.01em; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 .dot-sep { color: var(--faint); font-weight: 400; }
 #address { background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 2px 6px; font: 500 14px var(--mono); color: var(--text); max-width: 340px; }
@@ -44,15 +53,24 @@ button, input, select, textarea { font: inherit; color: inherit; }
 #server, #counts { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #server { max-width: 34vw; }
 #server[data-level="2"] { white-space: normal; max-width: 46vw; }
-#server[data-level="1"] { color: var(--warn); }
+#bar #server[data-level="1"] { padding: 8px 14px; color: var(--warn); }
 #server[data-level="2"] { color: var(--bad); }
 
-/* The page: the lamp and the camera with sound above; topics with publish and call below */
-#grid {
-  flex: 1; display: grid; gap: 10px; padding: 10px;
-  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-  grid-template-rows: minmax(380px, 60vh) minmax(320px, auto);
-}
+#drawer { position: fixed; inset: 0 0 0 auto; width: min(432px, 100%); z-index: 3;
+  background: #0d111bee; backdrop-filter: blur(24px); overflow: auto; box-shadow: -8px 0 40px #070b1230; }
+.drawer-title { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px;
+  position: sticky; top: 0; z-index: 2; background: #121723; }
+.drawer-title strong { font-size: 16px; }
+#close-drawer { font-size: 22px; line-height: 32px; padding: 0 10px; }
+#grid { display: grid; grid-template-columns: minmax(0, 1fr); padding: 12px; gap: 12px; }
+#grid .pane-column { min-height: auto; }
+#drawer #topics-pane { height: 56vh; }
+#drawer #filter { width: 38%; }
+#drawer .topic-head { grid-template-columns: minmax(110px, 42%) 64px minmax(0, 1fr); }
+#drawer #sound-pane { height: 240px; }
+#drawer #call { flex: auto; }
+#drawer #sim-room { margin: 0; grid-template-columns: repeat(2, minmax(0,1fr)); }
+#drawer #sim-room[hidden] { display: none; }
 .pane { position: relative; background: var(--pane); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; min-width: 0; }
 .pane-column { display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; }
 .pane-title { display: flex; align-items: center; gap: 8px; padding: 7px 10px; font-weight: 600; font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text); }
@@ -60,9 +78,22 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .chip { display: inline-flex; align-items: center; gap: 6px; padding: 1px 8px; border-radius: 999px; background: var(--pane-2); border: 1px solid var(--line); font-size: 12px; white-space: nowrap; }
 
 /* The lamp */
-#lamp-pane { background: var(--ground); }
+#lamp-pane { position: fixed; inset: 0; background: var(--ground); }
+#places { display: flex; gap: 4px; position: absolute; bottom: 24px; left: calc((100% - var(--inset)) / 2);
+  transform: translateX(-50%); padding: 5px; }
+#places[hidden] { display: none; }
+#places button { border: 0; background: transparent; border-radius: 24px; padding: 10px 17px; white-space: nowrap;
+  display: flex; gap: 9px; align-items: center; font-weight: 600; }
+#places button::before { content: ''; width: 14px; height: 14px; border-radius: 50%; background: #ffc675; box-shadow: 0 0 9px #ffc67566; }
+#places button[data-place=home-night]::before { background: transparent; box-shadow: inset -5px -2px #889fe1; }
+#places button:hover, #inspect:hover { background: #414651; }
+#places button[aria-pressed=true] { background: #fff9ec; color: #262727; }
+#lamp-note { position: absolute; top: 68px; left: 22px; padding: 4px 11px; font-size: 12px; pointer-events: none; }
+#lamp-note[data-stale=false]:not([data-error=true]) { visibility: hidden; }
+#lamp-note[data-error=true] { max-width: 80%; }
+
 #sim-speech {
-  position: absolute; z-index: 1; top: 44px; left: 12px; right: 12px;
+  position: absolute; z-index: 1; bottom: 88px; left: 12px; right: calc(12px + var(--inset));
   margin: auto; max-width: 30rem; max-height: 35%; overflow: auto;
   padding: 10px 14px; background: rgba(15, 19, 34, 0.94); border-radius: 12px;
 }
@@ -70,15 +101,13 @@ button, input, select, textarea { font: inherit; color: inherit; }
 #sim-speech p { margin: 6px 0 0; font-size: 1.1rem; line-height: 1.4; overflow-wrap: anywhere; }
 #sim-speech button[aria-pressed="true"] { color: var(--said); border-color: currentColor; }
 #stage { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
-.overlay { position: absolute; z-index: 1; pointer-events: none; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85); }
-#lamp-pane .pane-title { left: 0; top: 0; }
 #lamp-note[data-stale="true"] { color: var(--warn); }
 #lamp-note[data-error="true"] { color: var(--bad); }
-#lamp-pane[data-stale="true"] #joints, #lamp-pane[data-stale="true"] #light-chip { opacity: 0.45; }
-#joints { left: 10px; bottom: 8px; margin: 0; display: grid; grid-template-columns: auto auto; column-gap: 10px; font: 12px/1.5 var(--mono); }
+body:has(#lamp-pane[data-stale="true"]) #joints { opacity: 0.45; }
+#joints { margin: 0 12px 10px; display: grid; grid-template-columns: auto auto; column-gap: 10px; font: 12px/1.5 var(--mono); }
 #joints dt { color: var(--muted); }
 #joints dd { margin: 0; text-align: right; min-width: 6ch; }
-#light-chip { right: 10px; top: 8px; background: rgba(15, 19, 34, 0.8); }
+#light-chip { text-transform: none; letter-spacing: 0; }
 #light-chip i { width: 10px; height: 10px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.35); }
 #light-chip[data-stale="true"] { opacity: 0.5; }
 
@@ -149,17 +178,18 @@ pre.json { margin: 0; padding: 8px 12px 10px; font: 12px/1.5 var(--mono); color:
 #call-reply:empty { display: none; }
 #call-reply.bad { color: #fecaca; }
 
-/* Narrower laptops: the right column takes a little less, and the header gives way */
-@media (max-width: 1100px) {
-  #grid { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
-  #server:not([data-level="2"]) { display: none; }       /* (a refusal's why stays said) */
-  #camera-frame { max-height: 28vh; }
-  .topic-head { grid-template-columns: minmax(130px, 40%) 64px minmax(0, 1fr); }
+@media (max-width: 830px) {
+  #bar { top: 10px; left: 10px; right: 10px; gap: 5px; flex-wrap: wrap; }
+  #bar h1, #inspect, #link-state { padding: 0 10px; min-height: 38px; }
+  #bar h1 { font-size: 14px; }
+  #address { max-width: 30vw; font-size: 11px; text-overflow: ellipsis; }
+  #link-state[data-phase=open] b { position: absolute; clip-path: inset(50%); }
+  #inspect { font-size: 12px; }
+  #inspect svg { display: none; }
+  #places { bottom: 14px; }
+  #drawer { width: min(390px, 100%); }
+  #bar #server[data-level="2"] { order: 5; max-width: 100%; overflow-wrap: anywhere; }
 }
-@media (max-width: 760px) {
-  #grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(340px, 55vh) auto auto auto; }
-}
-
 #sim-room:not([hidden]) {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
   gap: 8px; margin: 10px 10px 0;

@@ -15,29 +15,41 @@
     <a id="lamp-mirror" class="pill" hidden></a>
     <span id="server" class="muted"></span>
     <span class="grow"></span>
-    <span id="counts" class="muted"></span>
+    <button id="inspect" type="button" aria-controls="drawer" aria-expanded="false">
+      <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M12 3v14"/></svg>
+      Inspector
+    </button>
   </header>
 
-  <section id="sim-room" aria-label="Simulator senses" hidden>
-    <div><b>Presence</b> <span data-sense="people"></span><code>pai sim people 0</code> <code>pai sim people 1</code></div>
-    <div><b>Touch</b> <span data-sense="touch"></span><code>pai sim touch pet</code></div>
-    <div><b>Sound</b> <span data-sense="level"></span> · <span data-sense="sound"></span><code>pai sim hear clap</code></div>
-    <div><b>Air</b> <span data-sense="air"></span><code>pai sim air stuffy</code> <code>pai sim air fresh</code></div>
-  </section>
-  <main id="grid">
-    <section id="lamp-pane" class="pane">
+  <main>
+    <section id="lamp-pane">
       <canvas id="stage" aria-label="The lamp, drawn as it is now"></canvas>
-      <div class="pane-title overlay">Lamp <span id="lamp-note" class="muted"></span></div>
+      <span id="lamp-note"></span>
       <div id="sim-speech" hidden>
         <div><strong>Simulator voice</strong>
           <button id="read-aloud" type="button" aria-pressed="false" hidden>Read aloud</button>
         </div>
         <p role="status" aria-live="polite">Try <code>pai say "Hello, world"</code> in your terminal.</p>
       </div>
-      <dl id="joints" class="overlay"></dl>
-      <div id="light-chip" class="overlay chip"><i></i><span>light not heard yet</span></div>
+      <nav id="places" aria-label="Scene"></nav>
     </section>
 
+  </main>
+  <aside id="drawer" aria-label="Inspector" hidden>
+    <div class="drawer-title"><strong>Inspector</strong><span id="counts" class="muted"></span>
+      <button id="close-drawer" aria-label="Close inspector">×</button>
+    </div>
+    <div id="grid">
+    <section class="pane">
+      <div class="pane-title">Lamp <span class="grow"></span><div id="light-chip" class="chip"><i></i><span>light not heard yet</span></div></div>
+      <dl id="joints"></dl>
+    </section>
+  <section id="sim-room" aria-label="Simulator senses" hidden>
+    <div><b>Presence</b> <span data-sense="people"></span><code>pai sim people 0</code> <code>pai sim people 1</code></div>
+    <div><b>Touch</b> <span data-sense="touch"></span><code>pai sim touch pet</code></div>
+    <div><b>Sound</b> <span data-sense="level"></span> · <span data-sense="sound"></span><code>pai sim hear clap</code></div>
+    <div><b>Air</b> <span data-sense="air"></span><code>pai sim air stuffy</code> <code>pai sim air fresh</code></div>
+  </section>
     <section id="side" class="pane-column">
       <div id="camera-pane" class="pane">
         <div class="pane-title">Camera <span id="camera-note" class="muted">camera/jpeg</span><span class="grow"></span><button id="camera-toggle" type="button" aria-pressed="true" title="The camera is read only while this pane is open">Close</button></div>
@@ -83,7 +95,8 @@
         <pre id="call-reply" class="json" aria-live="polite"></pre>
       </form>
     </section>
-  </main>
+    </div>
+  </aside>
   <script type="module" src="./src/main.ts"></script>
 </body>
 </html>

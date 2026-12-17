@@ -1,0 +1,5 @@
+{
+  "id": "home-morning", "label": "Morning", "place": "Home office",
+  "sky": "#d4e8f2", "wall": "#c9c8be", "sun": "#ffebce", "sunlight": 1.75,
+  "ambient": 0.43, "environment": 0.32, "screen": "#ededed"
+}
