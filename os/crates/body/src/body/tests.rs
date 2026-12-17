@@ -25548,6 +25548,26 @@ fn a_long_dance_lays_its_second_dance_over_the_first_once() {
     }
 }
 
+/// A hot lamp's clock: a step walks four ticks of a look, so a look takes
+/// seconds, far more than the 75 steps between a dance's point and its end.
+/// The look is made while the second dance waits for the point (17 Dec, on
+/// the lamp: `the old one ended first (looked 76 steps)`).
+#[test]
+fn a_long_dance_blends_on_a_slow_clock() {
+    let name = "dance_hype";
+    let clip = crate::clips::named(name).unwrap();
+    crate::blend::set_test_look_ticks(4);
+    let (report, fates, _) = long_dance(clip, 0, Duration::from_secs(60), |_| Asked::default());
+    crate::blend::set_test_look_ticks(usize::MAX);
+    assert_eq!(
+        (report.blends.taken, report.blends.fell_back),
+        (1, 0),
+        "{:?} {fates:?}",
+        report.blends
+    );
+    assert_eq!(report.gestures, 2, "{fates:?}");
+}
+
 /// When the second cannot be laid over the first (here the hype dance with
 /// its point 2.5 s out, where the sum is too fast), the first eases out and
 /// the second plays after it: it still dances twice.

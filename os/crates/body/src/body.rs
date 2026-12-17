@@ -5522,6 +5522,20 @@ struct Plan {
     ready: Option<(crate::blend::Settling, crate::blend::Table)>,
 }
 
+/// The look for a long dance's second dance, made while it waits for the
+/// first's point: at the point there are only 50 to 75 steps left, fewer than
+/// a look takes on a hot lamp.
+struct Ahead {
+    look: Option<crate::blend::Planning>,
+    looked: crate::blend::Looked,
+    clip: &'static Clip,
+    /// The look is done: its fade's length and the table it walked.
+    done: Option<(f32, crate::blend::Table)>,
+    /// Steps it took. A look this quick is made again at the point, from the
+    /// pose and the frame the lamp has there.
+    steps: u32,
+}
+
 /// The most the arm's lead may add in the look-ahead: only a move is led, and
 /// only the way "up" goes on this lamp (`lead::direction`).
 fn lead_most_for(clip: &Clip, standing: Option<&Standing>) -> [f32; 2] {
@@ -7277,6 +7291,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         (&'static Clip, Duration),
     )> = None;
     let mut planning: Option<Plan> = None;
+    let mut ahead: Option<Ahead> = None;
     let mut carry: Option<(crate::blend::Carry, Duration, crate::blend::Looked)> = None;
     // The blend's clip worked out at each tick once, and a re-look under way
     // (a few ticks a step, so that no step pays for the whole clip).
@@ -8414,6 +8429,69 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             ));
             asked_now.gesture = None;
         }
+        match repeat {
+            None if !repeat_now => ahead = None,
+            None => {}
+            Some((asked, ..)) => {
+                let upright_now = !blind && !yielding && paused.is_none() && planning.is_none();
+                if ahead.is_none()
+                    && upright_now
+                    && let Some((old, _)) = playing
+                {
+                    let clip = if stretch.is_some() && from_outside(asked) {
+                        crate::energy::livelier(asked, energy)
+                    } else {
+                        asked
+                    };
+                    let look = crate::blend::Planning::ahead(
+                        &crate::blend::Playback { clip: old, stretch },
+                        &crate::blend::Playback { clip, stretch },
+                    );
+                    ahead = Some(Ahead {
+                        look,
+                        looked: crate::blend::Looked {
+                            base: crate::blend::base_pose(
+                                [written[0], written[1], written[2]],
+                                arm_written,
+                                gesture_now,
+                                arm_led,
+                            ),
+                            low: gesture_low,
+                            high: gesture_high,
+                            mapped: limits
+                                .reach_map
+                                .is_some_and(|_| standing.is_some() && stand >= 1.0),
+                            at: now,
+                        },
+                        clip,
+                        done: None,
+                        steps: 0,
+                    });
+                } else if upright_now
+                    && let Some(early) = ahead.as_mut()
+                    && let Some(look) = early.look.as_mut()
+                {
+                    let frame = crate::blend::Frame {
+                        base: early.looked.base,
+                        low: early.looked.low,
+                        high: early.looked.high,
+                        map: limits
+                            .reach_map
+                            .filter(|_| standing.is_some() && stand >= 1.0),
+                        lead_most: lead_most_for(early.clip, standing.as_ref()),
+                    };
+                    match look.walk(&frame, crate::blend::SLICE_TICKS) {
+                        Some(Ok((fade, table))) => {
+                            early.done = Some((fade.len, table));
+                            early.steps = look.steps();
+                            early.look = None;
+                        }
+                        Some(Err(_)) => early.look = None,
+                        None => {}
+                    }
+                }
+            }
+        }
         if let Some(clip) = asked_now.gesture {
             // Why it is dropped, if it is, and who holds the body then: a
             // skill or the conversation that named itself, or nobody.
@@ -8659,12 +8737,32 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             arm_led,
                         );
                         let speed = gesture_moved.map(|moved| moved / TICK.as_secs_f32());
+                        // A long dance's second may have been looked at
+                        // while it waited: done, it is only settled from the
+                        // pose now; under way, the look goes on. A look that
+                        // found nothing, or is of another play, is made anew.
+                        let play = crate::blend::Playback { clip, stretch };
+                        let mut ready = None;
+                        let mut look = None;
+                        if let Some(early) = ahead.take().filter(|_| repeat_now) {
+                            match (early.done, early.look) {
+                                (Some((len, table)), _)
+                                    if early.steps > crate::blend::QUICK_LOOK_STEPS
+                                        && table == play.table() =>
+                                {
+                                    ready = Some((
+                                        crate::blend::Settling::new(gesture_now, speed, len),
+                                        table,
+                                    ));
+                                }
+                                (None, Some(under)) if under.is_of(&play) => look = Some(under),
+                                _ => {}
+                            }
+                        }
                         planning = Some(Plan {
-                            look: crate::blend::Planning::new(
-                                gesture_now,
-                                speed,
-                                &crate::blend::Playback { clip, stretch },
-                            ),
+                            look: look.unwrap_or_else(|| {
+                                crate::blend::Planning::new(gesture_now, speed, &play)
+                            }),
                             looked: crate::blend::Looked {
                                 base,
                                 low: gesture_low,
@@ -8679,7 +8777,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             old_since,
                             replace,
                             source: asked_source,
-                            ready: None,
+                            ready,
                         });
                     }
                     let earlier = pending;

@@ -294,8 +294,16 @@ fn slice_time() -> Duration {
     cap
 }
 
+/// A test's own clock: the most ticks of a look one step walks, as on a lamp
+/// too hot to walk more in [`SLICE_TIME`].
+#[cfg(test)]
+pub(crate) fn set_test_look_ticks(most: usize) {
+    TEST_LOOK_TICKS.with(|set| set.set(most));
+}
+
 #[cfg(test)]
 thread_local! {
+    static TEST_LOOK_TICKS: std::cell::Cell<usize> = const { std::cell::Cell::new(usize::MAX) };
     static TEST_SLICE_TIME: std::cell::Cell<Duration> = const { std::cell::Cell::new(SLICE_TIME) };
 }
 
@@ -498,6 +506,14 @@ pub fn fade_for(
 /// The most steps a look-ahead may take before the old ease plays instead.
 pub const MOST_PLAN_STEPS: u32 = 150;
 
+/// The same for a look begun ahead of its hand-over, while a long dance's
+/// second dance waits for its point: it has most of the first dance.
+const MOST_AHEAD_STEPS: u32 = 600;
+
+/// A look done in this many steps fits between a dance's point and its end
+/// (50 steps at the least) with the settling after it, so it is made there.
+pub const QUICK_LOOK_STEPS: u32 = 30;
+
 /// [`fade_for`] done a few ticks a step, so that no step of the body pays
 /// for the whole look: the old gesture keeps playing meanwhile.
 #[derive(Clone, Debug)]
@@ -512,9 +528,44 @@ pub struct Planning {
     failed: usize,
     why: Why,
     steps: u32,
+    most: u32,
 }
 
 impl Planning {
+    /// A look for `play` laid over `old` at `old`'s repeat point, begun before
+    /// the lamp is there: from the pose and speed `old` will have at that
+    /// point. What it finds is judged again from the real pose ([`Settling`]).
+    pub fn ahead(old: &Playback, play: &Playback) -> Option<Self> {
+        #[allow(unused_mut)]
+        let mut tail = REPEAT_TAILS
+            .iter()
+            .find(|(name, _)| *name == old.clip.name)?
+            .1;
+        #[cfg(test)]
+        {
+            tail = TEST_TAIL.with(std::cell::Cell::get).unwrap_or(tail);
+        }
+        let real = old.clip.duration_within_us(old.stretch);
+        let written =
+            (old.clip.frames.len().saturating_sub(1) as u64 * u64::from(old.clip.step_ms) * 1_000)
+                .max(1);
+        let tail = u64::from(tail) * 1_000 * real / written;
+        let tick = (real.saturating_sub(tail) as f32 / 1e6 / TICK) as usize;
+        let table = old.table();
+        let at = *table.0.get(tick)?;
+        let before = *table.0.get(tick.checked_sub(1)?)?;
+        let speed = std::array::from_fn(|joint| (at[joint] - before[joint]) / TICK);
+        Some(Planning {
+            most: MOST_AHEAD_STEPS,
+            ..Planning::new(at, speed, play)
+        })
+    }
+
+    /// Whether this look, still under way, is of `play`.
+    pub fn is_of(&self, play: &Playback) -> bool {
+        self.table == play.table()
+    }
+
     /// Begins a look for a blend from `from` at `speed`, the usual fade first.
     pub fn new(from: [f32; 5], speed: [f32; 5], play: &Playback) -> Self {
         let table = play.table();
@@ -527,6 +578,7 @@ impl Planning {
             failed: 0,
             why: Why::Reach,
             steps: 0,
+            most: MOST_PLAN_STEPS,
         }
     }
 
@@ -542,8 +594,12 @@ impl Planning {
         frame: &Frame,
         mut budget: usize,
     ) -> Option<Result<(Carry, Table), Why>> {
+        #[cfg(test)]
+        {
+            budget = budget.min(TEST_LOOK_TICKS.with(std::cell::Cell::get));
+        }
         self.steps += 1;
-        if self.steps > MOST_PLAN_STEPS {
+        if self.steps > self.most {
             return Some(Err(Why::Late));
         }
         let started = std::time::Instant::now();

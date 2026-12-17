@@ -2733,7 +2733,10 @@ name on one of the five dances even without `--arbitration on`. An ask for the
 dance that is playing, from the same skill at the same priority, is held until
 that dance's point (`blend::REPEAT_TAILS`, 1.0 to 1.5 s before its end) and then
 laid over the first as above; if the sum does not fit, the first eases out and
-the second plays after it. The held one is dropped if the first is ended by
+the second plays after it. The look for that sum is begun while the second is
+held: on a hot lamp a look takes longer than the dance has left at its point.
+One that was quick (`blend::QUICK_LOOK_STEPS`) is made again at the point, from
+the pose the lamp has there. The held one is dropped if the first is ended by
 anything else or the body takes another gesture. An ask the body drops (the
 voice's nod during its reply) leaves it waiting.
 
