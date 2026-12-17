@@ -43,6 +43,12 @@ const ROOMS = {
     surfaces: { floor: ['floor_tiles_06.jpg', 512], top: ['grey_oak_veneer_01.jpg', 512] },
     environment: 'photo_studio_loft_hall_1k.hdr',
   },
+  'cat-desk': {
+    props: { classic_laptop: 256, potted_plant_04: 192, wicker_basket_01: 192, book_encyclopedia_set_01: 192 },
+    keep: { book_encyclopedia_set_01: /book0[1-3]$/ },
+    surfaces: { floor: ['herringbone_parquet.jpg', 512], top: ['grey_oak_veneer_01.jpg', 512] },
+    environment: 'lebombo_1k.hdr',
+  },
 };
 
 await Promise.all([MeshoptEncoder.ready, MeshoptSimplifier.ready]);

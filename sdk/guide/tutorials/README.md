@@ -29,6 +29,8 @@ For Physical Skills, use a real lamp or the
 
 [Your robot runs the photo booth](photo-booth.md) counts a group in with its ring, flashes, waits for every smile and sends the photo to the right people.
 
+[Your robot as a pet sitter](pet-sitter.md) plays light-spot chase with a cat, sends her owner a photo and keeps her off the keyboard.
+
 ## Part 2: Physical Skills
 
 1. [Physical Skills on your robot](skills/01-on-your-lamp.md): list them, run one, remove one.

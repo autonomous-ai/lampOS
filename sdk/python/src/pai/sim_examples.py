@@ -24,6 +24,9 @@ BUNDLED = {
     "group-photo",
     "share-photo",
     "everyone-smiles",
+    "light-chase",
+    "cat-photo",
+    "off-the-keyboard",
 }
 
 
@@ -173,6 +176,20 @@ class Example:
                 self.once("snap", 0.5, "laugh", None, 0, None, None, ("photo/take", {"people": data["people"]}))
             else:
                 self.once("ask", 0.5, None, None, 0, "Big smiles, everyone! Say cheese!")
+        elif moment == "light-chase" and topic == "pet/cat":
+            if data.get("state") == "bored":
+                self.once("spot", 0.5, None, "red", 5)
+                for i in range(3):
+                    self.once(("sweep", i), 1 + i * 3, "headshake")
+            if data.get("state") == "tired":
+                self.once("rest", 0.3, None, "release")
+        elif moment == "cat-photo" and topic == "pet/cat" and data.get("state") == "asleep":
+            self.once("photo", 0.6, None, None, 0, None, None, ("photo/take", {"of": "Biscuit"}))
+            self.once("send", 1, None, None, 0, None, None, ("messages/send", {"to": "Jo", "text": "Biscuit is napping in her basket.", "photo": "biscuit.jpg"}))
+        elif moment == "off-the-keyboard" and topic == "pet/cat" and data.get("where") == "keyboard":
+            self.once("notice", 0.4, "headshake")
+            self.once("lock", 0.6, None, None, 0, None, None, ("laptop/lock", {"why": "cat"}))
+            self.once("ask", 1, None, None, 0, "Biscuit, off you get.")
         elif moment == "rubber-duck" and words:
             self.sentences += 1
             if self.sentences == 1:
