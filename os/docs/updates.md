@@ -5535,6 +5535,22 @@ The scan leaves them out of the seal and the size, a copy leaves them
 behind, and a move carries them unchanged. Any other store still refuses a
 socket.
 
+Under the writer lock, just before the stores are sealed in either
+direction, the move finishes two leftovers that their own writers would
+remove (`migration/scratch.rs`):
+- A skill make's folder, `make-*`, in the tasks store's make work folder
+  (`harnesses/lamp-tasks/lamp`, or `harnesses/pai-tasks/lamp` on return).
+  Its home links into the Hermes store, which the seal refuses. lamp-tasks
+  sweeps these folders only when it starts again, and the fence may stop it
+  in the middle of a make. Only real folders go, never a link, and only when
+  every folder from the store down is a real folder.
+- `body/lamp.env.new` when it is `lamp.env`'s second name. The first stand
+  links `lamp.env.new` to `lamp.env` and then removes it, so a power cut
+  between the two leaves a hard link that the seal refuses, and the first
+  stand never runs again. Any other `lamp.env.new`, or a third name, stays.
+
+`migrate --check` does not write, so it still lists either leftover.
+
 Under the writer lock, the move plan records absolute links confined to the
 old Hermes folder, and to each old engine folder that has such links (the
 journal's `engine_links`, written only when one does). An absolute link to

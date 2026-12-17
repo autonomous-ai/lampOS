@@ -1125,6 +1125,23 @@ khi dừng. Lần quét bỏ chúng khỏi niêm phong và kích thước; bản
 mang chúng theo, còn khi di chuyển thì chúng đi theo nguyên vẹn. Mọi kho khác
 vẫn từ chối socket.
 
+Khi đã khóa các tiến trình ghi, ngay trước khi niêm phong các kho ở cả hai
+chiều, quá trình di chuyển dọn hai thứ còn sót mà chính tiến trình ghi ra
+chúng lẽ ra sẽ xóa (`migration/scratch.rs`):
+- Thư mục `make-*` của một lần tạo skill, trong thư mục làm việc của kho
+  tasks (`harnesses/lamp-tasks/lamp`, hoặc `harnesses/pai-tasks/lamp` khi
+  quay lại). Thư mục nhà của nó có liên kết vào kho Hermes, nên niêm phong
+  từ chối. lamp-tasks chỉ dọn các thư mục này khi khởi động lại, mà rào chắn
+  có thể dừng nó giữa chừng. Chỉ xóa thư mục thật, không bao giờ xóa liên
+  kết, và chỉ khi mọi thư mục từ kho trở xuống đều là thư mục thật.
+- `body/lamp.env.new` khi nó là tên thứ hai của `lamp.env`. Lần đứng đầu
+  tiên liên kết `lamp.env.new` vào `lamp.env` rồi xóa nó, nên mất điện giữa
+  hai bước để lại một liên kết cứng mà niêm phong từ chối, và lần đứng đầu
+  tiên không bao giờ chạy lại. Mọi `lamp.env.new` khác, hoặc khi có tên thứ
+  ba, đều được giữ nguyên.
+
+`migrate --check` không ghi gì, nên vẫn liệt kê hai thứ còn sót này.
+
 Khi đã khóa các tiến trình ghi, kế hoạch ghi nhận các liên kết tuyệt đối
 nằm trong thư mục Hermes cũ và trỏ vào đó, cùng với mỗi thư mục engine cũ
 có liên kết như vậy (trường `engine_links` của nhật ký, chỉ ghi khi có).

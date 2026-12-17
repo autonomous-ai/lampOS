@@ -583,6 +583,7 @@ pub(super) fn start(
         prior: None,
         legacy_parents: Default::default(),
     };
+    scratch::settle(root, false)?;
     pin(root, &mut j, false)?;
     j.save(root)?;
     cut("planned")?;
@@ -608,6 +609,7 @@ pub(super) fn authorize(
             if id(&scratch(root, j.sequence))?.is_some() {
                 return Err(BAD.into());
             }
+            scratch::settle(root, true)?;
             pin(root, &mut j, true)?;
             j.save(root)?;
         }
