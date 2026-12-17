@@ -79,7 +79,7 @@ fn copy_model(
             dir = destination(&dir, component, false)?;
         }
     }
-    checked(&dir, file, Some(out), Some(0o644))
+    checked_legacy(&dir, file, out, 0o644)
 }
 
 impl<'a> Tree<'a> {
@@ -344,6 +344,55 @@ mod tests {
         .unwrap();
         fs::set_permissions(&name, Permissions::from_mode(0o644)).unwrap();
         reject();
+    }
+
+    #[test]
+    fn models_a_round_hard_linked_are_copied_with_one_link() {
+        // 21233's round links an unchanged model from the build before and
+        // keeps it in the model store by its bytes, also by a link.
+        for voice in VOICE {
+            let (_tmp, root, files, build) = stock(voice);
+            let old = root.join("opt/lampOS");
+            let before = old.join("voice/before");
+            let store = old.join("models-store");
+            fs::create_dir_all(&before).unwrap();
+            fs::create_dir_all(&store).unwrap();
+            for model in &build.models {
+                let rel = model.path.strip_prefix(manifest::MODELS_ROOT).unwrap();
+                let file = old.join(rel);
+                fs::hard_link(&file, store.join(&model.sha256)).unwrap();
+                if let Some(name) = rel.strip_prefix("voice/current/") {
+                    fs::hard_link(&file, before.join(name)).unwrap();
+                }
+                assert!(file.metadata().unwrap().nlink() >= 2);
+            }
+            stage(&root, &build, &files).unwrap();
+            verify(&root, &build).unwrap();
+            for model in &build.models {
+                let rel = model.path.strip_prefix(manifest::MODELS_ROOT).unwrap();
+                let copy = root.join("opt/pai").join(rel).metadata().unwrap();
+                assert_eq!(copy.nlink(), 1);
+                assert_eq!(copy.mode() & 0o7777, 0o644);
+                assert!(old.join(rel).metadata().unwrap().nlink() >= 2);
+            }
+            restore(&root, &build).unwrap();
+        }
+    }
+
+    #[test]
+    fn linked_models_still_refuse_another_mode_or_changed_bytes() {
+        let (_tmp, root, files, build) = stock(VOICE[0]);
+        let old = root.join("opt/lampOS");
+        let name = old.join("name/models/melspectrogram.onnx");
+        fs::hard_link(&name, old.join("kept")).unwrap();
+        fs::set_permissions(&name, Permissions::from_mode(0o664)).unwrap();
+        assert!(stage(&root, &build, &files).is_err());
+        assert_eq!(root.join("opt/pai").read_dir().unwrap().count(), 0);
+        fs::set_permissions(&name, Permissions::from_mode(0o644)).unwrap();
+        let len = name.metadata().unwrap().len() as usize;
+        fs::write(old.join("kept"), vec![0; len]).unwrap();
+        assert!(stage(&root, &build, &files).is_err());
+        assert_eq!(root.join("opt/pai").read_dir().unwrap().count(), 0);
     }
 
     #[test]

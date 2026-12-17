@@ -515,6 +515,10 @@ là `current` của Voice trỏ đến phiên bản đã duyệt trên 21233 ho�
 Tác vụ mở trực tiếp thư mục đó. Ba tệp nằm cạnh chương trình Voice mới
 trong thư mục mang tên mã băm. 19 tệp còn lại giữ đường dẫn tương ứng
 dưới `/opt/pai`. Quyền của các tệp là 0644.
+Tệp nguồn phải thuộc trình cập nhật với quyền 0644 nhưng có thể có
+nhiều liên kết: vòng cập nhật của 21233 liên kết cứng mô hình không đổi
+từ bản dựng trước và cũng giữ nó trong kho mô hình bằng một liên kết.
+Mỗi bản sao có đúng một liên kết.
 
 Mỗi phần được đưa vào sử dụng cùng các mô hình của nó và dùng chung một
 danh mục inode. Tác vụ kiểm tra các tệp trước khi đặt vào vị trí chính thức

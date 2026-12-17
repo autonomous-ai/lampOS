@@ -174,18 +174,34 @@ fn checked(
     out: Option<&mut File>,
     required_mode: Option<u32>,
 ) -> io::Result<()> {
-    let name = file.name.as_str();
+    checked_file(&regular(dir, &file.name)?, file, out, required_mode)
+}
+
+// A legacy model, copied into the new layout. 21233's round hard-links an
+// unchanged model from the build before or from the model store, so it may
+// have more than one link. Its owner and mode are checked, and its bytes are
+// hashed against the signed digest while they are copied, with writers
+// fenced. The copy keeps the one-link proof.
+fn checked_legacy(dir: &File, file: &manifest::File, out: &mut File, mode: u32) -> io::Result<()> {
+    let input = regular(dir, &file.name)?;
+    let meta = input.metadata()?;
+    if meta.uid() != rustix::process::geteuid().as_raw() || meta.mode() & 0o7777 != mode {
+        return Err(invalid("unexpected program metadata"));
+    }
+    checked_file(&input, file, Some(out), None)
+}
+
+fn regular(dir: &File, name: &str) -> io::Result<File> {
     let stat = at::statat(dir, name, AtFlags::SYMLINK_NOFOLLOW)?;
     if FileType::from_raw_mode(stat.st_mode) != FileType::RegularFile {
         return Err(invalid("expected a regular program"));
     }
-    let input = File::from(at::openat(
+    Ok(File::from(at::openat(
         dir,
         name,
         OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
         Mode::empty(),
-    )?);
-    checked_file(&input, file, out, required_mode)
+    )?))
 }
 
 pub(in crate::migration) fn checked_file(

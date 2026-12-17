@@ -4984,6 +4984,10 @@ is Voice's `current`, pointing to a reviewed version on 21233 or 21434.
 It opens that directory directly. Three files go beside the candidate
 Voice executable in its digest directory. The other 19 keep their paths
 under the corresponding part in `/opt/pai`. The files use mode 0644.
+A source must be the updater's own file at mode 0644, but it may have
+more than one link: 21233's round hard-links an unchanged model from the
+build before and keeps it in the model store by a link too. Each copy
+has exactly one link.
 
 Each part and its models share one publication and one inode inventory.
 The job checks the staged files before publication and verifies the
