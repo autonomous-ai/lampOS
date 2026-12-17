@@ -2189,6 +2189,40 @@ def _json_arg(text: str, what: str) -> Any:
     return value
 
 
+def _js(value: Any) -> str:
+    """A value as Mirror's page writes it, so both say the same words."""
+    if isinstance(value, bool):
+        return str(value).lower()
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    if isinstance(value, list):
+        return ",".join(_js(v) for v in value)
+    return str(value)
+
+
+def _describe_goal(rule: dict, duration: float) -> str:
+    """Mirror's fallback hint for a goal without its own (moment-text.ts describeGoal): its topic and window."""
+    when = f"between {_js(rule.get('from', 0))} s and {_js(rule.get('to', rule.get('at', duration)))} s"
+    if "same" in rule:
+        return f"At the end, {' and '.join(rule['same'])} should match."
+    if "never" in rule:
+        return f"Nothing on {' or '.join(rule['never'])} {when}."
+    topic = rule.get("topic")
+    topics = " or ".join(topic) if isinstance(topic, list) else _js(topic)
+    fields = ", ".join(f"{key} {_js(value)}" for key, value in (rule.get("is") or {}).items())
+    text = f"Expected {topics}{' with ' + fields if fields else ''} {when}"
+    if rule.get("hold"):
+        text += f", held until {_js(rule['hold'])} s"
+    if rule.get("question"):
+        text += ", ending with a question mark"
+    if "count" in rule:
+        low, high = rule["count"]
+        text += f", exactly {_js(low)} time{'' if low == 1 else 's'}" if low == high else f", {_js(low)} to {_js(high)} times"
+    if "windows" in rule:
+        text += f", in at least {_js(rule.get('minimum', 1))} of {len(rule['windows'])} moments"
+    return text + "."
+
+
 def _checklist(scene: Any, result: dict) -> list[tuple[str, str, str]]:
     """The goals as Mirror's card shows them: goals sharing a group are one line, met when all are,
     missed as soon as one is, with the first missed goal's hint."""
@@ -2197,7 +2231,7 @@ def _checklist(scene: Any, result: dict) -> list[tuple[str, str, str]]:
     for rule, goal in zip((moment or {}).get("goals", []), result["goals"]):
         item = items.setdefault(rule.get("group") or rule.get("say") or goal["say"], ["met", ""])
         if goal["status"] == "missed" and item[0] != "missed":
-            item[:] = ["missed", rule.get("hint", "")]
+            item[:] = ["missed", rule.get("hint") or _describe_goal(rule, (moment or {}).get("lasts", 0))]
         elif goal["status"] == "pending" and item[0] == "met":
             item[0] = "pending"
     return [(say, status, hint) for say, (status, hint) in items.items()]

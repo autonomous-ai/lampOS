@@ -443,3 +443,16 @@ def test_cli_groups_goals_as_mirror_shows_them():
     assert [(say, status) for say, status, _ in lines] == [
         ("Turn red when the build breaks", "missed"), ("Celebrate when it passes", "met"), ("Go back to its normal light", "met")]
     assert "shy" in lines[0][2]
+
+
+def test_cli_fallback_hint_says_what_mirror_says():
+    # The same cases as Mirror's unit test for describeGoal (tests/unit/moment-text.test.ts).
+    assert cli._describe_goal({"say": "x", "from": 5, "to": 11, "hold": 21, "topic": "light/drawn",
+                               "is": {"colour": "white", "level": 3}}, 46) == (
+        "Expected light/drawn with colour white, level 3 between 5 s and 11 s, held until 21 s.")
+    assert cli._describe_goal({"say": "x", "from": 33, "never": ["voice/said"]}, 42) == "Nothing on voice/said between 33 s and 42 s."
+    assert cli._describe_goal({"say": "x", "same": ["light/drawn", "light/state"]}, 45) == (
+        "At the end, light/drawn and light/state should match.")
+    assert cli._describe_goal({"say": "x", "from": 6, "to": 11, "topic": "light/drawn",
+                               "is": {"colour": ["orange", "yellow", "warm"]}}, 48) == (
+        "Expected light/drawn with colour orange,yellow,warm between 6 s and 11 s.")
