@@ -352,11 +352,24 @@ CREATE TABLE IF NOT EXISTS history_unsent (
 -- (`heard`) with its `state`, never the news line (`said`). A forget of a
 -- hand-off (`forget_in`) takes the news line and what was made from it;
 -- nothing else. Its rows go with the news entry.
+-- #10738: which agent did the task and how it can be asked again:
+-- `engine`, the task engine's name for it ('claude', 'codex', 'hermes',
+-- ...); for a hand-off to a computer through Harness, `agent_id`, its
+-- Harness agent, and `machine`, the computer it ran on (a follow-up goes
+-- into that session with `harness resume`); `engine_session`, the engine's
+-- own resume id (a Codex thread id, a Claude Code session_id, a Hermes or
+-- OpenClaw session key), empty until the task part keeps one. '' when not
+-- known. A recall or search tells them beside the news line (`agent_tasks`),
+-- never the night.
 -- Older builds pass this table over; `user_version` stays 1.
 CREATE TABLE IF NOT EXISTS agent_asks (
     rid INTEGER NOT NULL REFERENCES entries(rid) ON DELETE CASCADE,
     handoff INTEGER NOT NULL,
     asked TEXT NOT NULL,
     state TEXT NOT NULL DEFAULT '',
+    engine TEXT NOT NULL DEFAULT '',
+    machine TEXT NOT NULL DEFAULT '',
+    agent_id TEXT NOT NULL DEFAULT '',
+    engine_session TEXT NOT NULL DEFAULT '',
     PRIMARY KEY(rid,handoff,asked)
 );

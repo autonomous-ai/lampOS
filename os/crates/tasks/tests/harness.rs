@@ -2082,6 +2082,66 @@ fn with_resume_closed_a_stopped_session_found_by_name_is_reopened() {
     assert_eq!(verbs, ["machines", "ps", "--help", "resume", "reply"]);
 }
 
+/// #10738: a deeper follow-up about a past task names the Harness agent id
+/// the memory kept for it: only the row of that id fits, never one by name
+/// or work, and, closed, it is reopened with `harness resume` of that id and
+/// typed into. An id no row has is no such session, and no stopped
+/// session's last ask is read for it.
+#[test]
+fn a_kept_agent_id_finds_its_own_session_and_reopens_it() {
+    const NEWER: &str = "44444444-4444-4444-8444-444444444444";
+    let mut rig = Rig::new();
+    rig.config.reply_named = true;
+    rig.config.resume_closed = true;
+    rig.plan(json!({
+        "machines":{"default":true},
+        "ps":step(json!({"you":null,"machine":"lamp","harnesses":[
+            stopped_row(NEWER, "lamp-0a1b2c3d", "2026-12-16T05:00:00.000Z"),
+            stopped_row(AGENT, "lamp-4e5f6a7b", "2026-12-14T05:00:00.000Z")
+        ],"next":[]})),
+        "--help":{"stdout":"Commands:\n  resume   Reopen a closed harness\n"},
+        "resume":step(json!({"ok":true,"name":"lamp-4e5f6a7b","id":AGENT,"state":"idle","resumed":true,"effect":"x","next":[]})),
+        "reply":step(json!({"ok":true,"name":"x","id":AGENT,"message":"m1","state":"queued"})),
+        "show":shown_stopped(NEWER, "Sum up my inbox"),
+    }));
+    let mut request = launch();
+    request.session = Some(AGENT.into());
+    let outcome = rig.cli().launch(&request);
+    assert!(
+        matches!(&outcome, LaunchOutcome::Joined { agent_id, .. } if agent_id == AGENT),
+        "{outcome:?}"
+    );
+    let calls = rig.calls();
+    let verbs: Vec<&str> = calls
+        .iter()
+        .map(|call| call["args"][0].as_str().unwrap())
+        .collect();
+    assert_eq!(verbs, ["machines", "ps", "--help", "resume", "reply"]);
+    let resumed = calls
+        .iter()
+        .find(|call| call["args"][0] == "resume")
+        .unwrap();
+    assert!(
+        resumed["args"].as_array().unwrap().contains(&json!(AGENT)),
+        "{resumed}"
+    );
+    // An id the computer lists no row of: no such session, nothing read.
+    let mut rig = Rig::new();
+    rig.config.reply_named = true;
+    rig.config.resume_closed = true;
+    rig.plan(json!({
+        "machines":{"default":true},
+        "ps":step(json!({"you":null,"machine":"lamp","harnesses":[
+            stopped_row(NEWER, "lamp-0a1b2c3d", "2026-12-16T05:00:00.000Z")
+        ],"next":[]})),
+        "show":shown_stopped(NEWER, "Sum up my inbox"),
+    }));
+    let mut request = launch();
+    request.session = Some(AGENT.into());
+    assert_eq!(rig.cli().launch(&request), not_sent("session_not_found"));
+    assert!(!rig.calls().iter().any(|call| call["args"][0] == "show"));
+}
+
 /// #5978, lamp-c0a4 on 10 Nov: a named hand-over to the lamp does not list
 /// a computer the last `harness machines` look said is offline (each such
 /// list only came back DISCONNECTED after about 2.2 s). Nowhere fitting is
