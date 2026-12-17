@@ -1224,19 +1224,21 @@ of an arm that did lift is as before: nothing let go, no count.
 Lamp body v2 stands lower than lamp-4ace: from this lamp's own rest, the
 shoulder 431 counts up, the elbow 1 and the head's pitch 994 under home, with
 its own roll and yaw. The hardware lead posed it on lamp-f76a on 14 Dec 2026.
-`pai-body-measure --low-stand` writes it with `--rest-lets-go on` into this
-lamp's `lamp.env`, and the factory does it with `steps.sh --low-stand`, which
-keeps these numbers once it saw the arm reach them. Nothing else tells a v2
-lamp from any other: the product unit and the body are the same, so it takes
-every update. The pitch servo must store limits of its own with the stand
+`pai-body-measure --low-stand` writes it into this lamp's `lamp.env` with
+`--body v2`, what this lamp's body is, and the factory does it with
+`steps.sh --low-stand`, which keeps these numbers once it saw the arm reach
+them. That record is the one thing that tells a v2 lamp from any other: the
+product unit and the body are the same, so it takes every update. A lamp
+with no such record is v1 and behaves as before. `--body` is a fact about the
+hardware, written once with its calibration, not a setting to turn on or off. The pitch servo must store limits of its own with the stand
 inside them, less 20 counts (the V1 calibration writes them), or the measure
 refuses it, as the body would. A body from before this option says it does
-not read `--rest-lets-go` and stays still.
+not read `--body` and stays still.
 
-### Let go at rest (`--rest-lets-go on`, lamp body v2)
+### Let go at rest (lamp body v2)
 
-Off unless `on`, and only with a `--stand`; no product unit passes it, a v2
-lamp's `lamp.env` does. A lamp folded for two
+A v2 body (`--body v2`, only with a `--stand`) lets go at rest; no product
+unit passes it, a v2 lamp's `lamp.env` does. A lamp folded for two
 seconds (`REST_LET_GO_STEPS`) with nothing asked of it has torque off on all
 five servos, so that they cool (the hardware lead, 15 Dec 2026: "rest mode
 always release servo to reduce heat"). From a second on Expression's breath
@@ -3238,7 +3240,7 @@ four rows, "Without it" is what `off` leaves.
 | `--servo-speed N` | goal speed written to the three servos | 150 | 1,000 |
 | `--servo-acceleration N` | acceleration written to them; each joint runs at the lower of this and its servo's own EEPROM cap (register 85, #7946), or of this and 50 when the cap can't be read, said once a start | 50 | 150 |
 | `--stand P,R,Y,S,E` with `--folded-arm S,E` | the pose it stands in and the arm's folded one, in counts | never stands | shoulder and elbow each at most 1,400 from folded; a pitch under 1,670 must be inside the head pitch servo's own limits less 20 |
-| `--rest-lets-go on` with `--stand` | folded for two seconds with nothing asked of it, all five servos are let go so that they cool, and taken up again when something is asked ("Let go at rest") | it holds its fold, torque on | `on` or `off` |
+| `--body v2` with `--stand` | the lamp's body is v2: folded for two seconds with nothing asked of it, all five servos are let go so that they cool, and taken up again when something is asked ("Let go at rest") | v1: it holds its fold, torque on | `v1` or `v2` |
 | `--stand-share N` | how much of the way up it goes, percent | 100 | 1 to 100 |
 | `--stand-seconds N` | fastest the whole way is travelled | 5 | 2 to 20 |
 | `--awake-seconds N` | how long it stays up after the last mood that was not rest | 90 | 5 to 3,600 |
