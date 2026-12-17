@@ -12361,164 +12361,309 @@ mod tests {
         assert_eq!(run(&a).0, holds());
     }
 
-    /// The feelings skill's run as a trigger held it (#1671): its move goes
-    /// to the body as `unnamed`, its light is asked as `skill:unnamed`, and
-    /// `skills/events` is told only `HIDDEN_DONE`, its whole line, the real
-    /// breath with it, kept for the journal and `robot/did`. The same skill's
-    /// run no trigger held (its owner's by voice, a tool's), and a skill that
-    /// reads nothing that stays, are said as ever. `hidden_skills` is what the
-    /// program keeps as of each load.
-    #[test]
-    fn a_feelings_run_hides_what_it_did_and_a_voice_run_does_not() {
-        let skills_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
-        let feelings = pai_skills::load(&skills_dir.join("feelings")).unwrap();
-        let welcome = pai_skills::load(&skills_dir.join("welcome-back")).unwrap();
-        let hidden = hidden_skills(&[feelings.clone(), welcome]);
-        assert_eq!(hidden, HashSet::from(["feelings".to_owned()]));
-        let root = tempfile::Builder::new()
-            .prefix("hidden-run-")
-            .tempdir_in("/tmp")
-            .unwrap();
-        let bus = Bus::new(root.path().join("bus")).unwrap();
-        let mut out = bus
-            .publisher_declared(SkillEvent::TOPIC, &SkillEvent::declaration(), "skills")
-            .unwrap();
-        let mut events = bus.subscribe(SkillEvent::TOPIC, "events").unwrap();
-        let mut ring = bus.subscribe(LightRequest::TOPIC, "ring").unwrap();
-        let mut shown = bus
-            .publisher_declared(Light::TOPICS[1], &Light::declaration(), "actions")
-            .unwrap();
-        let glows = Glows {
-            bus: bus.clone(),
-            out: Arc::new(Mutex::new(
-                bus.publisher_declared(LightRequest::TOPIC, &LightRequest::declaration(), "skills")
+    /// A runner on a bus of its own, as the program builds one for the
+    /// skills `loaded` (and [`hidden_skills`] of them, kept as of their
+    /// load): a light shown, the ring's requests and `skills/events` read
+    /// back, and the body's mood socket bound here, so each move a run sends
+    /// is read as pai-body takes it, and says it on `body/gesture`.
+    struct HidingRig {
+        runner: Runner,
+        out: Publisher,
+        events: Subscriber,
+        ring: Subscriber,
+        body: UnixDatagram,
+        done: mpsc::Receiver<SkillEvent>,
+        _shown: Publisher,
+        _root: tempfile::TempDir,
+    }
+
+    /// What one run told each part.
+    struct Told {
+        /// Its whole line, as the journal and `robot/did` have it.
+        whole: String,
+        /// What `skills/events` was told when it was done.
+        said: String,
+        /// The sources of its light, as asked of the ring.
+        sources: HashSet<String>,
+        /// The moves the body was sent, by the name sent.
+        moves: Vec<String>,
+    }
+
+    impl HidingRig {
+        fn new(loaded: &[pai_skills::Skill]) -> Self {
+            let root = tempfile::Builder::new()
+                .prefix("hidden-run-")
+                .tempdir_in("/tmp")
+                .unwrap();
+            let bus = Bus::new(root.path().join("bus")).unwrap();
+            let out = bus
+                .publisher_declared(SkillEvent::TOPIC, &SkillEvent::declaration(), "skills")
+                .unwrap();
+            let events = bus.subscribe(SkillEvent::TOPIC, "events").unwrap();
+            let ring = bus.subscribe(LightRequest::TOPIC, "ring").unwrap();
+            let mut shown = bus
+                .publisher_declared(Light::TOPICS[1], &Light::declaration(), "actions")
+                .unwrap();
+            shown
+                .publish_json(1, &json!({"on": true, "colour": "white", "level": 3}))
+                .unwrap();
+            // `nowhere`'s mood socket: where the body takes moves.
+            let body = UnixDatagram::bind(root.path().join("mood.sock")).unwrap();
+            body.set_nonblocking(true).unwrap();
+            let glows = Glows {
+                bus: bus.clone(),
+                out: Arc::new(Mutex::new(
+                    bus.publisher_declared(
+                        LightRequest::TOPIC,
+                        &LightRequest::declaration(),
+                        "skills",
+                    )
                     .unwrap(),
-            )),
-            clock_id: "boot-test".into(),
-            every: Duration::from_secs(5),
-            pulses: Arc::default(),
-        };
-        let (_woken, waker) = wake_pipe().unwrap();
-        let (finished, done) = waking(&Arc::new(waker));
-        let runner = Runner {
-            sockets: nowhere(root.path(), feelings.permissions.clone()),
-            finished,
-            bus: bus.clone(),
-            glows: Some(glows),
-            body_requests: false,
-            ends: RefCell::default(),
-            unplug: RefCell::default(),
-            made: RefCell::default(),
-            lively: RefCell::default(),
-            hidden: RefCell::new(hidden),
-            hiding: RefCell::default(),
-            energy: Cell::new(1),
-            tasks: RefCell::new(Tasks {
-                of: HashMap::new(),
-                state: None,
-                socket: None,
-                say: root.path().join("say.sock"),
-            }),
-            local_time: None,
-            trust_clock: false,
-            clock_waiting: Cell::new(false),
-            rest_client: None,
-            runs: RefCell::default(),
-            permissions: RefCell::new(HashMap::from([(
-                "feelings".to_owned(),
-                feelings.permissions.clone(),
-            )])),
-            looks: RefCell::default(),
-            watching: RefCell::new(Watching {
-                watches: Watches::default(),
-                marks: HashMap::new(),
-                texts: None,
-                known_file: None,
-                signs: None,
-                retaken: HashMap::new(),
-            }),
-            proposals: None,
-        };
-        // A run its trigger held hides what it did; one no trigger held, or
-        // another skill's, does not.
-        let mut run = pai_skills::Run::made("feelings", Vec::new(), Vec::new());
-        assert!(!runner.hides_moves(&run), "a run no trigger held");
-        run.from = Some((1, None));
-        assert!(runner.hides_moves(&run), "a run its trigger held");
-        let mut other = pai_skills::Run::made("welcome-back", Vec::new(), Vec::new());
-        other.from = Some((0, None));
-        assert!(
-            !runner.hides_moves(&other),
-            "a skill that reads nothing that stays"
-        );
-        let next_done = || loop {
-            let event = done.recv_timeout(Duration::from_secs(30)).unwrap();
-            if event.stage == SkillStage::Done {
-                break event;
+                )),
+                clock_id: "boot-test".into(),
+                every: Duration::from_secs(5),
+                pulses: Arc::default(),
+            };
+            let (_woken, waker) = wake_pipe().unwrap();
+            let (finished, done) = waking(&Arc::new(waker));
+            let runner = Runner {
+                sockets: nowhere(root.path(), Permissions::default()),
+                finished,
+                bus: bus.clone(),
+                glows: Some(glows),
+                body_requests: false,
+                ends: RefCell::default(),
+                unplug: RefCell::default(),
+                made: RefCell::default(),
+                lively: RefCell::default(),
+                hidden: RefCell::new(hidden_skills(loaded)),
+                hiding: RefCell::default(),
+                energy: Cell::new(1),
+                tasks: RefCell::new(Tasks {
+                    of: HashMap::new(),
+                    state: None,
+                    socket: None,
+                    say: root.path().join("say.sock"),
+                }),
+                local_time: None,
+                trust_clock: false,
+                clock_waiting: Cell::new(false),
+                rest_client: None,
+                runs: RefCell::default(),
+                permissions: RefCell::new(
+                    loaded
+                        .iter()
+                        .map(|skill| (skill.name.clone(), skill.permissions.clone()))
+                        .collect(),
+                ),
+                looks: RefCell::default(),
+                watching: RefCell::new(Watching {
+                    watches: Watches::default(),
+                    marks: HashMap::new(),
+                    texts: None,
+                    known_file: None,
+                    signs: None,
+                    retaken: HashMap::new(),
+                }),
+                proposals: None,
+            };
+            Self {
+                runner,
+                out,
+                events,
+                ring,
+                body,
+                done,
+                _shown: shown,
+                _root: root,
             }
-        };
-        let mut said_done = |out: &mut Publisher, event: SkillEvent| {
-            publish_finished(out, event, &runner.hiding);
-            loop {
-                let message = events.recv(Duration::from_secs(2)).unwrap().unwrap();
+        }
+
+        /// Starts `calls` as one run of `skill`, `held` by its trigger or
+        /// not (its owner's by voice, a tool's), hidden as the program
+        /// decides ([`Runner::hides_moves`]), and says what it told each part
+        /// once it is done.
+        fn run(&mut self, skill: &str, calls: Vec<Call>, held: bool) -> Told {
+            let mut run = pai_skills::Run::made(skill, Vec::new(), Vec::new());
+            run.from = held.then_some((0, None));
+            let hides = self.runner.hides_moves(&run);
+            let _ = start(
+                skill.into(),
+                calls,
+                (None, false),
+                hides,
+                &mut HashSet::new(),
+                &mut self.out,
+                &self.runner,
+            );
+            let whole = loop {
+                let event = self.done.recv_timeout(Duration::from_secs(60)).unwrap();
+                if event.stage == SkillStage::Done {
+                    break event;
+                }
+            };
+            let why = whole.why.clone();
+            publish_finished(&mut self.out, whole, &self.runner.hiding);
+            assert!(self.runner.hiding.borrow().is_empty());
+            let said = loop {
+                let message = self.events.recv(Duration::from_secs(2)).unwrap().unwrap();
                 let event: SkillEvent = message.parse().unwrap();
                 if event.stage == SkillStage::Done {
                     break event.why;
                 }
+            };
+            let mut sources = HashSet::new();
+            while let Ok(Some(message)) = self.ring.recv(Duration::ZERO) {
+                let request: LightRequest = message.parse().unwrap();
+                sources.insert(request.claim.source);
             }
-        };
-        // Lively as its recorded case makes it: the perk and a quicker breath
-        // from the light shown.
-        let lively = pai_skills::replayed_calls(
-            &skills_dir.join("feelings"),
-            "lively-perks-and-breathes-quicker",
-        )
-        .unwrap();
-        shown
-            .publish_json(1, &json!({"on": true, "colour": "white", "level": 3}))
-            .unwrap();
-        let _ = start(
-            "feelings".into(),
-            lively.clone(),
-            (None, false),
-            true,
-            &mut HashSet::new(),
-            &mut out,
-            &runner,
-        );
-        let whole = next_done();
-        assert!(whole.why.contains("move unnamed"), "{}", whole.why);
-        assert!(
-            whole.why.contains("breathing every 4000 ms"),
-            "{}",
-            whole.why
-        );
-        assert!(!whole.why.contains("perk"), "{}", whole.why);
-        assert_eq!(said_done(&mut out, whole), pai_skills::HIDDEN_DONE);
-        assert!(runner.hiding.borrow().is_empty());
-        let mut sources = HashSet::new();
-        while let Ok(Some(message)) = ring.recv(Duration::ZERO) {
-            let request: LightRequest = message.parse().unwrap();
-            sources.insert(request.claim.source);
+            let mut moves = Vec::new();
+            let mut datagram = [0u8; 65_536];
+            while let Ok(length) = self.body.recv(&mut datagram) {
+                let ask: serde_json::Value = serde_json::from_slice(&datagram[..length]).unwrap();
+                if let Some(name) = ask["move"]["name"].as_str() {
+                    moves.push(name.to_owned());
+                }
+            }
+            Told {
+                whole: why,
+                said,
+                sources,
+                moves,
+            }
         }
-        assert_eq!(sources, HashSet::from(["skill:unnamed".to_owned()]));
-        // The perk again, as its owner asked by voice: named as ever.
-        let perk: Vec<Call> = lively
+    }
+
+    fn skills_dir() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills")
+    }
+
+    /// The feelings skill's recorded `case`, as replayed.
+    fn feelings_case(case: &str) -> Vec<Call> {
+        pai_skills::replayed_calls(&skills_dir().join("feelings"), case).unwrap()
+    }
+
+    /// The feelings skill's runs as a trigger held them (#1671), each of its
+    /// three recorded cases: the move goes to the body as `unnamed`, so
+    /// `body/gesture` says that, the light is asked as `skill:unnamed`, and
+    /// `skills/events` is told only `HIDDEN_DONE`. The whole line, the real
+    /// breath with it, stays for the journal and `robot/did`, and names no
+    /// clip. `hidden_skills` is what the program keeps as of each load.
+    #[test]
+    fn each_feelings_run_a_trigger_held_hides_its_move_and_light() {
+        let feelings = pai_skills::load(&skills_dir().join("feelings")).unwrap();
+        let welcome = pai_skills::load(&skills_dir().join("welcome-back")).unwrap();
+        assert_eq!(
+            hidden_skills(&[feelings, welcome]),
+            HashSet::from(["feelings".to_owned()])
+        );
+        let cases = [
+            ("glad-lifts-and-breathes-warm", "glad-lift", Some(6000)),
+            ("lively-perks-and-breathes-quicker", "perk", Some(4000)),
+            ("low-droops-and-dims", "low-droop", None),
+        ];
+        // Each on its own bus and thread: the runs last 12, 8 and 20 s.
+        std::thread::scope(|scope| {
+            for (case, clip, breath) in cases {
+                scope.spawn(move || {
+                    let feelings = pai_skills::load(&skills_dir().join("feelings")).unwrap();
+                    let mut rig = HidingRig::new(&[feelings]);
+                    let calls = feelings_case(case);
+                    assert!(
+                        calls
+                            .iter()
+                            .any(|call| matches!(call, Call::Move(made) if made.name == clip)),
+                        "{case}"
+                    );
+                    let told = rig.run("feelings", calls, true);
+                    let whole = &told.whole;
+                    assert!(
+                        whole.contains("move unnamed: told the body"),
+                        "{case}: {whole}"
+                    );
+                    assert!(!whole.contains(clip), "{case}: {whole}");
+                    if let Some(ms) = breath {
+                        let breathing = format!("breathing every {ms} ms");
+                        assert!(whole.contains(&breathing), "{case}: {whole}");
+                    }
+                    assert_eq!(told.said, pai_skills::HIDDEN_DONE, "{case}");
+                    assert_eq!(told.moves, ["unnamed"], "{case}");
+                    assert_eq!(
+                        told.sources,
+                        HashSet::from(["skill:unnamed".to_owned()]),
+                        "{case}"
+                    );
+                });
+            }
+        });
+    }
+
+    /// The same skill's move, as its owner asked for it by voice (no
+    /// trigger held the run), is named as ever on every part.
+    #[test]
+    fn a_feelings_move_asked_by_voice_is_named_as_ever() {
+        let feelings = pai_skills::load(&skills_dir().join("feelings")).unwrap();
+        let mut rig = HidingRig::new(&[feelings]);
+        let perk: Vec<Call> = feelings_case("lively-perks-and-breathes-quicker")
             .into_iter()
             .filter(|call| matches!(call, Call::Move(_)))
             .collect();
-        let _ = start(
-            "feelings".into(),
-            perk,
-            (None, false),
-            false,
-            &mut HashSet::new(),
-            &mut out,
-            &runner,
+        let told = rig.run("feelings", perk, false);
+        assert!(
+            told.whole.contains("move perk: told the body"),
+            "{}",
+            told.whole
         );
-        let whole = next_done();
-        assert!(whole.why.contains("move perk"), "{}", whole.why);
-        let why = whole.why.clone();
-        assert_eq!(said_done(&mut out, whole), why);
+        assert_eq!(told.said, told.whole);
+        assert_eq!(told.moves, ["perk"]);
+    }
+
+    /// A hidden run whose move is refused (a feelings skill without `body`)
+    /// names no clip either: the refusal is said of `body.move`, nothing
+    /// reaches the body, and `skills/events` is told only `HIDDEN_DONE`;
+    /// its allowed light is still asked as `skill:unnamed`.
+    #[test]
+    fn a_hidden_run_whose_move_is_refused_names_no_clip() {
+        let mut feelings = pai_skills::load(&skills_dir().join("feelings")).unwrap();
+        feelings.permissions.body = false;
+        let mut rig = HidingRig::new(&[feelings]);
+        let told = rig.run(
+            "feelings",
+            feelings_case("lively-perks-and-breathes-quicker"),
+            true,
+        );
+        assert!(told.whole.contains("body.move: refused"), "{}", told.whole);
+        assert!(!told.whole.contains("perk"), "{}", told.whole);
+        assert!(!told.whole.contains("told the body"), "{}", told.whole);
+        assert_eq!(told.said, pai_skills::HIDDEN_DONE);
+        assert!(told.moves.is_empty(), "{:?}", told.moves);
+        assert_eq!(told.sources, HashSet::from(["skill:unnamed".to_owned()]));
+    }
+
+    /// A trigger-held run of a skill that reads nothing that stays on the
+    /// lamp (head pat's wiggle, on `controls/pet`), loaded beside feelings,
+    /// is said as ever: its move named on every part and its whole line on
+    /// `skills/events`.
+    #[test]
+    fn a_trigger_held_run_of_a_skill_that_reads_nothing_that_stays_is_said_as_ever() {
+        let feelings = pai_skills::load(&skills_dir().join("feelings")).unwrap();
+        let wiggle_dir = skills_dir().join("head-pat-wiggle");
+        let wiggle = pai_skills::load(&wiggle_dir).unwrap();
+        let mut rig = HidingRig::new(&[feelings, wiggle]);
+        let first: Vec<Call> = pai_skills::replayed_calls(&wiggle_dir, "every-pet-gets-a-wiggle")
+            .unwrap()
+            .into_iter()
+            .filter(|call| matches!(call, Call::Move(_)))
+            .take(1)
+            .collect();
+        assert_eq!(first.len(), 1);
+        let told = rig.run("head-pat-wiggle", first, true);
+        assert!(
+            told.whole.contains("move pat-wiggle: told the body"),
+            "{}",
+            told.whole
+        );
+        assert_eq!(told.said, told.whole);
+        assert_eq!(told.moves, ["pat-wiggle"]);
     }
 }

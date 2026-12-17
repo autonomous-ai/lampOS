@@ -678,7 +678,7 @@ Fields of `MoodState` (`crates/msgs/src/mood.rs`):
 | `familiarity` | one of `unknown` | — | — |
 | `familiar` | one of `new`, `regular`, `close` (may be absent) | — | How familiar the remembered person at the lamp is, while the eyes say they are there (#1670, `humans/familiar`): a level only, no name. |
 | `breath` | object, see [`MoodBreath`](#type-moodbreath) (may be absent) | — | The lamp's one breath (#1670). |
-| `felt` | object, see [`Felt`](#type-felt) (may be absent) | — | What the lamp felt, while it holds (#3691). |
+| `felt` | object, see [`Felt`](#type-felt) (may be absent) | — | What the lamp felt, while it holds (#3691), kept on the lamp: the bridge takes it out of every state it sends (#1671). |
 
 Example values (made up from the type, not from a lamp):
 
