@@ -3856,7 +3856,9 @@ after a take-over, but now for every turn:
   the time then, exactly and with the words a person says it in, "It is
   7:49 in the evening, Monday 19 October 2026. Said aloud: seven
   forty-nine in the evening.", and to answer the time, the date and "how long
-  until" from it. A Live session is told the time it opened and to call
+  until" from it; for their own timers or reminders, to call
+  `list_reminders` first and count from when each is due (#10681: "how long
+  until the timer goes off?" made no call on 9 of 10 runs of kit-10682 1e7e60846cc8 on build 21434, ~/lamp-rows/skill-builder/kit-10682). A Live session is told the time it opened and to call
   `the_time` first, which on this route cost a round: on lamp-4ace on
   19 Oct "what time is it?" called it, and that round's first event came
   2100 ms later. So `the_time` is here only for another
