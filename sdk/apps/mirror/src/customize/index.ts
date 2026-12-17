@@ -135,7 +135,32 @@ export function customize(canvas: HTMLCanvasElement, openPanel: () => void,
     ringColours?.(stops, ring.spin);
     if (!skin && !colour && !finish) paint?.();
     else paint?.({ canvas: skin && drawTile(skin), color: colour?.hex, finish: finish ?? skin ?? finishes[1] });
+    rove();
   }
+  // Each row of swatches is one Tab stop, on its chosen swatch; arrow keys, Home and End move within it.
+  const rows = () => [...panel.querySelectorAll<HTMLElement>('.colours, .finishes')];
+  const swatchesOf = (row: Element) => [...row.querySelectorAll<HTMLButtonElement>(':scope > button')].filter(b => !b.disabled);
+  function rove() {
+    for (const row of rows()) {
+      const all = swatchesOf(row);
+      const on = all.find(b => b.getAttribute('aria-pressed') === 'true') ?? all[0];
+      for (const b of all) b.tabIndex = b === on ? 0 : -1;
+    }
+  }
+  panel.addEventListener('keydown', event => {
+    const button = (event.target as Element).closest('button');
+    const row = button?.parentElement;
+    if (!button || !row || !rows().includes(row)) return;
+    const all = swatchesOf(row);
+    const at = all.indexOf(button as HTMLButtonElement);
+    const across = all.filter(b => b.offsetTop === all[0].offsetTop).length || 1;   // (swatches in one line)
+    const to = { ArrowRight: at + 1, ArrowLeft: at - 1, ArrowDown: at + across, ArrowUp: at - across, Home: 0, End: all.length - 1 }[event.key];
+    if (to === undefined) return;
+    event.preventDefault();
+    const next = all[Math.max(0, Math.min(all.length - 1, to))];
+    for (const b of all) b.tabIndex = b === next ? 0 : -1;
+    next.focus();
+  });
   function chip(canvas: HTMLCanvasElement, id: string) {
     canvas.className = 'paint-chip';
     coatChips.set(id, canvas);

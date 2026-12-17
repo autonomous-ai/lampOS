@@ -116,6 +116,30 @@ test('on a phone, tapping the name opens Customize without raising the keyboard'
   await phone.close();
 });
 
+test('each row of swatches is one Tab stop, and arrow keys move and pick within it', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#display-name')).toBeAttached({ timeout: 45000 });
+  await page.locator('#lamp-name').click();
+  const colours = page.getByRole('group', { name: 'Robot colour' });
+  const finishes = page.getByRole('group', { name: 'Robot finish' });
+  await expect(colours.locator('button[tabindex="0"]')).toHaveCount(1);
+  await colours.getByRole('button').first().focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  const third = colours.getByRole('button').nth(2);
+  await expect(third).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(third).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('End');
+  await expect(colours.getByRole('button').last()).toBeFocused();
+  // Tab leaves the row for the next row's chosen swatch, not the next colour.
+  await page.keyboard.press('Tab');
+  await expect(finishes.locator('button[aria-pressed="true"]')).toBeFocused();
+  // Coming back, the row keeps the swatch last reached.
+  await page.keyboard.press('Shift+Tab');
+  await expect(colours.getByRole('button').last()).toBeFocused();
+});
+
 test('make a skin, share it by link to a fresh browser, and open a photo as a skin', async ({ browser, baseURL }) => {
   test.setTimeout(480_000);   // (two pages draw the room in software here)
   const context = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] });

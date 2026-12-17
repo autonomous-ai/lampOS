@@ -33,6 +33,8 @@ watch the light play on the shell:
 
 The chosen colour and finish are named above each row. Drag the scene to
 see the robot from all sides. **Original** puts the factory look back.
+With a keyboard, Tab moves from row to row, the arrow keys move
+along a row, and Enter picks.
 
 ## 3. Colour the ring
 
