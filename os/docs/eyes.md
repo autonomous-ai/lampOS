@@ -3253,9 +3253,8 @@ needs the body's points (`humans/bodies/tracked`) faster than the looks.
   four chances out (other, thumbs-up, index up, open palm): 6,208
   multiply-adds on the CPU, on landmarks the NPU already made (cost below).
   With the picture's up kept, a thumbs-up or an index up turned well off
-  upright is not read: a gesture missed, never one said that was not
-  shown. A hand with a point that is not a number, or with no palm length,
-  is not read at all.
+  upright is not read: the gesture is missed. A hand with a point that is
+  not a number, or with no palm length, is not read at all.
   It was trained by `lamp-vision-evals/tools/gestures/classifier.py` on
   4,687 HaGRID hands (none of a person in HaGRID's dev or test stills below
   or in the gestures kit's played stills)
