@@ -5,6 +5,7 @@ type Fake = {
   release: (result?: object) => void;
   calls: unknown[];
   clips: unknown[];
+  claim: boolean;
   subscriptions: () => number;
   remove: () => void;
 };
@@ -42,7 +43,7 @@ async function fake(page: Page) {
     };
     window.addEventListener('mirror:clip', event => {
       clips.push((event as CustomEvent).detail);
-      event.preventDefault();
+      if (window.fake.claim) event.preventDefault();
     });
     link.services.set(-1, { id: -1, type: 'json', name: 'sim/play' });
     link.onServices();
@@ -57,7 +58,7 @@ async function fake(page: Page) {
     const send = (next: object) => messages.get('sim/stage')!(Object.assign(stage, next) && { ...stage });
     send({});
     window.fake = {
-      stage: send, calls, clips,
+      stage: send, calls, clips, claim: true,
       release: result => release(result),
       subscriptions: () => messages.size,
       remove: () => { link.services.delete(-1); link.onServices(); },
@@ -125,10 +126,13 @@ test('a first-timer reads the card, watches the example, tries a program and see
   await expect(card.locator('.goals li').first()).toHaveText(
     '○ Turn red when the build breaksPublish light/request with red when work/build says failed.');
   await expect(card.locator('.goals small')).toHaveCount(1);
-  await page.evaluate(() => { document.body.insertAdjacentHTML('beforeend', '<button id="clip">Clip</button>'); });
-  await page.evaluate(() => window.fake.stage({}));
   await card.getByRole('button', { name: '🎬 Clip' }).click();
   expect(await page.evaluate(() => window.fake.clips)).toMatchObject([{ moment: 'build-light', title: 'Build light', score: '1/2' }]);
+  // With no captured run to claim it, the card says so instead of keeping a dead button.
+  await page.evaluate(() => { window.fake.claim = false; });
+  await card.getByRole('button', { name: '🎬 Clip' }).click();
+  await expect(card.locator(':scope > .note')).toHaveText('This run was not captured, so there is no clip of it.');
+  await expect(card.getByRole('button', { name: '🎬 Clip' })).toHaveCount(0);
   await card.getByRole('button', { name: 'Try again' }).click();
   await page.evaluate(() => window.fake.release({ run: 3 }));
 

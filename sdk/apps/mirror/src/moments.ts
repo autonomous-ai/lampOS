@@ -93,6 +93,7 @@ export function mountMoments(link: Link) {
   const modes = new Map<number, Mode>();
   let lastMode: Mode = 'program';
   const runs = new Map<number, { since: number; until?: number }>();
+  const uncaptured = new Set<number>();
   let stop: (() => void) | undefined;
   let speaking: SpeechSynthesisUtterance | undefined;
 
@@ -142,10 +143,13 @@ export function mountMoments(link: Link) {
     const detail = { moment: chosen, title: m?.title ?? chosen, score: `${met}/${total}`,
       since: run?.since, until: run?.until ?? performance.now() };
     const event = new CustomEvent('mirror:clip', { cancelable: true, detail });
-    // The replay module claims the event to open its clip panel on this run.
-    if (window.dispatchEvent(event)) clipButton()?.click();
+    // The replay module claims the event when it captured this run, and opens its clip panel.
+    if (window.dispatchEvent(event) && stage) {
+      uncaptured.add(stage.run);
+      lastCard = '';
+      render();
+    }
   }
-  const clipButton = () => document.querySelector<HTMLButtonElement>('#clip:enabled, #download:enabled');
 
   function renderCard() {
     const m = moment();
@@ -153,8 +157,8 @@ export function mountMoments(link: Link) {
     const list = items();
     const { met, total, all } = score(list);
     const mode = mine() ? modes.get(stage!.run) ?? 'program' : lastMode;
-    const canClip = !!clipButton() || !!document.querySelector('#clip, #download');
-    const key = JSON.stringify([chosen, now, list, mode, canClip, scene?.name]);
+    const missing = mine() && uncaptured.has(stage!.run);
+    const key = JSON.stringify([chosen, now, list, mode, missing, scene?.name]);
     card.hidden = !m || now === 'playing';
     if (key === lastCard) return;
     lastCard = key;
@@ -184,10 +188,11 @@ export function mountMoments(link: Link) {
         ? [button('▶ Try my program', () => start('program'), 'primary'), button('↺ Watch again', () => start('example'))]
         : [button('↺ Try again', () => start('program'), 'primary'),
           ...example && !all ? [button('▶ Watch the example', () => start('example'))] : []];
-      if (canClip) buttons.push(button('🎬 Clip', clip));
+      if (!missing) buttons.push(button('🎬 Clip', clip));
       if (m.starter && (mode === 'example' || !all)) buttons.push(button('</> Starter code', () => void copyStarter()));
       actions.replaceChildren(...buttons);
-      note.textContent = mode === 'example' ? 'Now run your own program and try it.' : '';
+      note.textContent = missing ? 'This run was not captured, so there is no clip of it.'
+        : mode === 'example' ? 'Now run your own program and try it.' : '';
     } else {
       lead.textContent = list.length ? 'Your robot should:' : '';
       goals.replaceChildren(...list.map(item => {

@@ -47,8 +47,9 @@ live results from `sim/stage`:
 
 **🎬 Clip** dispatches a cancelable `mirror:clip` event on `window` with
 `{ moment, title, score, since, until }` (`performance.now()` times of the
-run). The replay module claims it to open its clip panel on that run. If
-nothing claims it, Mirror presses the page's `#clip` or `#download` button.
+run). The replay module claims it when it captured that run and opens its
+clip panel with the score. If nothing claims it, the card says the run was
+not captured and drops the button.
 
 ## Try your own program
 
