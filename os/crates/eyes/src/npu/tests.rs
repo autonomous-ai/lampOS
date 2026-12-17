@@ -2206,28 +2206,28 @@ fn a_lifted_look_asks_the_dark_detector_only_when_yunets_lift_finds_nothing() {
     };
     // The dark detector's: these faces (x, height, score), or this refusal
     // and wait; `ran` false for a pai-npu from before it.
-    let dark =
-        |answers: Vec<Result<Vec<(f32, f32, f32)>, Option<u64>>>, ran: bool| -> LiftedAsker {
-            let asks = asks.clone();
-            let mut answers = answers.into_iter();
-            Box::new(move |_| {
-                asks.lock().unwrap().push("dark");
-                match answers.next().expect("an answer") {
-                    Ok(faces) => Ok(Answer {
-                        faces: faces
-                            .into_iter()
-                            .map(|(x, height, score)| face(x, 50.0, height, score))
-                            .collect(),
-                        took: Duration::from_millis(7),
-                        dark: ran,
-                    }),
-                    Err(wait) => Err((
-                        Failure::Refused("unavailable".to_owned()),
-                        wait.map(Duration::from_millis),
-                    )),
-                }
-            })
-        };
+    type DarkSaid = Result<Vec<(f32, f32, f32)>, Option<u64>>;
+    let dark = |answers: Vec<DarkSaid>, ran: bool| -> LiftedAsker {
+        let asks = asks.clone();
+        let mut answers = answers.into_iter();
+        Box::new(move |_| {
+            asks.lock().unwrap().push("dark");
+            match answers.next().expect("an answer") {
+                Ok(faces) => Ok(Answer {
+                    faces: faces
+                        .into_iter()
+                        .map(|(x, height, score)| face(x, 50.0, height, score))
+                        .collect(),
+                    took: Duration::from_millis(7),
+                    dark: ran,
+                }),
+                Err(wait) => Err((
+                    Failure::Refused("unavailable".to_owned()),
+                    wait.map(Duration::from_millis),
+                )),
+            }
+        })
+    };
     let cpu = vec![face(100.0, 50.0, 40.0, 0.9)];
     let xs = |found: Result<Vec<Face>, ()>| -> Vec<f32> {
         found.unwrap().iter().map(|face| face.x).collect()
@@ -2302,16 +2302,18 @@ fn a_lifted_look_asks_the_dark_detector_only_when_yunets_lift_finds_nothing() {
         line.contains("the dark ask held back: pai-npu's wait 1"),
         "{line}"
     );
-    // YuNet's ask failing: the CPU's faces, and no dark ask, while it
-    // fails and while its breaker is open.
+    // YuNet's ask failing: the CPU's YuNet runs; its face is the look's,
+    // and with none the dark ask is held back, while YuNet's ask fails and
+    // while its breaker is open.
     let mut hung = Npu::new(Mode::On, yunet(0.0, true), start)
         .with_lifted(dark(Vec::new(), true))
         .cool_off(Duration::from_secs(60));
+    assert_eq!(
+        xs(hung.find_lifted(&picture(), |_| Ok(cpu.clone()))),
+        [100.0]
+    );
     for _ in 0..BREAK_AFTER + 2 {
-        assert_eq!(
-            xs(hung.find_lifted(&picture(), |_| Ok(cpu.clone()))),
-            [100.0]
-        );
+        assert!(xs(hung.find_lifted(&picture(), |_| Ok(Vec::new()))).is_empty());
     }
     assert!(!taken(&asks).contains(&"dark"));
     assert_eq!(
