@@ -54,6 +54,23 @@ pub fn serving(mut wiring: TouchPinsConfig, mut config: Config) -> (TouchPinsCon
     (wiring, config, set_aside)
 }
 
+/// Buttons wired to a chip other than the pins file's `chip` (#9865):
+/// HAT v2's BT_2, the primary button, and BT_3, the reset, are on
+/// `/dev/gpiochip1` beside its slide, while its head pads are on
+/// `/dev/gpiochip0`. A build before this section reads past it, as it reads
+/// past any field a newer build writes, so it runs as it did: with no
+/// primary and no reset on that board. Its name says nothing of the reset,
+/// so such a build doesn't refuse the file and close the microphones.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ButtonChip {
+    pub chip: String,
+    /// At most the primary button, as `buttons` above.
+    #[serde(default)]
+    pub buttons: Vec<Pin>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reset: Option<Pin>,
+}
+
 /// The product's pins file. A field a newer build writes is read past and
 /// named once ([`crate::forward`]), except one about privacy; the `privacy`
 /// section itself stays strict.
@@ -105,9 +122,64 @@ pub struct TouchPinsConfig {
     pub legacy_head: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub privacy: Option<crate::privacy::Pins>,
+    /// The buttons on another chip ([`ButtonChip`]): then `buttons` is empty
+    /// and `reset` absent, so each button is named in one place.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub button_chip: Option<ButtonChip>,
 }
 
 impl TouchPinsConfig {
+    /// The primary button, if any, wherever the file names it: in
+    /// `buttons`, or in `button_chip`'s.
+    pub fn hand_buttons(&self) -> &[Pin] {
+        match &self.button_chip {
+            Some(other) if self.buttons.is_empty() => &other.buttons,
+            _ => &self.buttons,
+        }
+    }
+
+    /// The reset button, if any, wherever the file names it.
+    pub fn reset_button(&self) -> Option<&Pin> {
+        self.reset.as_ref().or_else(|| {
+            self.button_chip
+                .as_ref()
+                .and_then(|other| other.reset.as_ref())
+        })
+    }
+
+    /// The chip `pin`, one of this file's hand inputs, is on: `button_chip`'s
+    /// for its buttons, the file's `chip` for every other.
+    pub fn chip_of(&self, pin: &Pin) -> &str {
+        match &self.button_chip {
+            Some(other)
+                if other
+                    .buttons
+                    .iter()
+                    .chain(other.reset.iter())
+                    .any(|on| on == pin) =>
+            {
+                &other.chip
+            }
+            _ => &self.chip,
+        }
+    }
+
+    /// The journal's line at start for buttons on another chip, if any.
+    pub fn button_chip_said(&self) -> Option<String> {
+        let other = self.button_chip.as_ref()?;
+        let named: Vec<String> = other
+            .buttons
+            .iter()
+            .chain(other.reset.iter())
+            .map(|pin| format!("{} line {}", pin.name, pin.line))
+            .collect();
+        Some(format!(
+            "the buttons on {}: {}",
+            other.chip,
+            named.join(", ")
+        ))
+    }
+
     /// The pins file at `path`, the fields this build does not read named
     /// once in the journal.
     pub fn load(path: &Path) -> io::Result<Self> {
@@ -141,7 +213,22 @@ impl TouchPinsConfig {
         if !(2..=50).contains(&self.every_ms) {
             return Err("GPIO acquisition interval must be 2..50 ms".into());
         }
-        if self.buttons.len() > 1 {
+        if let Some(other) = &self.button_chip {
+            check_chip(&other.chip)?;
+            if other.chip == self.chip {
+                return Err("button_chip names a chip other than the file's chip".into());
+            }
+            if !self.buttons.is_empty() || self.reset.is_some() {
+                return Err(
+                    "the buttons are all on the file's chip or all in button_chip, never both"
+                        .into(),
+                );
+            }
+            if other.buttons.is_empty() && other.reset.is_none() {
+                return Err("button_chip names no button".into());
+            }
+        }
+        if self.hand_buttons().len() > 1 {
             return Err(
                 "only the optional primary button may be in buttons; the reset has its own field"
                     .into(),
@@ -152,21 +239,21 @@ impl TouchPinsConfig {
         }
         let mut names = BTreeSet::new();
         let mut lines = BTreeSet::new();
+        // A line names one input, whichever chip it is on: the reader finds
+        // each input's level by its line.
         for pin in self
-            .buttons
+            .hand_buttons()
             .iter()
             .chain(&self.head_pads)
-            .chain(self.reset.iter())
+            .chain(self.reset_button())
         {
             crate::input::check_name(&pin.name).map_err(|e| e.to_string())?;
             if !names.insert(&pin.name) || !lines.insert(pin.line) {
                 return Err("touch input names and GPIO lines must be unique".into());
             }
-            if self
-                .privacy
-                .as_ref()
-                .is_some_and(|privacy| privacy.chip == self.chip && privacy.line == pin.line)
-            {
+            if self.privacy.as_ref().is_some_and(|privacy| {
+                privacy.chip == self.chip_of(pin) && privacy.line == pin.line
+            }) {
                 return Err("the privacy line cannot also be a hand input".into());
             }
         }
@@ -175,11 +262,16 @@ impl TouchPinsConfig {
         // reverse, still start, as long as each pad both name is named
         // alike and in the same place. Controls refusing to start would
         // close the microphones on the privacy route.
-        if self
-            .buttons
+        // `button_chip`'s button is the pins file's, as the head pads are: a
+        // lamp's own settings naming no button still start beside it, so a
+        // build before it, which reads past it, reads the same settings.
+        let buttons_named = self
+            .hand_buttons()
             .iter()
             .map(|pin| &pin.name)
-            .ne(config.buttons.iter())
+            .eq(config.buttons.iter())
+            || (self.button_chip.is_some() && config.buttons.is_empty());
+        if !buttons_named
             || self
                 .head_pads
                 .iter()
@@ -220,8 +312,8 @@ impl TouchPinsConfig {
         }
         let touch = TouchConfig {
             enabled: config.enabled,
-            primary: self.buttons.first().map(|pin| pin.name.clone()),
-            reset: self.reset.as_ref().map(|pin| pin.name.clone()),
+            primary: self.hand_buttons().first().map(|pin| pin.name.clone()),
+            reset: self.reset_button().map(|pin| pin.name.clone()),
             head_pads: self.head_pads.iter().map(|pin| pin.name.clone()).collect(),
             strip_pads: self.base.as_ref().map(|base| base.pads.clone()),
             head_qualify_ms: self.head_qualify_ms,
@@ -246,12 +338,17 @@ impl TouchPinsConfig {
     /// Reuse the tested GPIO acquisition adapter, without inserting cached
     /// strip readings into its complete GPIO observations. Reset gets a
     /// separate semantic role after acquisition, never a legacy button role.
+    /// Its lines are on the file's `chip`, but for `button_chip`'s
+    /// ([`Self::chip_of`], which the reader opens them by).
     pub fn gpio_config(&self) -> Option<(PinsConfig, Config)> {
-        if self.buttons.is_empty() && self.head_pads.is_empty() && self.reset.is_none() {
+        if self.hand_buttons().is_empty()
+            && self.head_pads.is_empty()
+            && self.reset_button().is_none()
+        {
             return None;
         }
-        let mut buttons = self.buttons.clone();
-        buttons.extend(self.reset.clone());
+        let mut buttons = self.hand_buttons().to_vec();
+        buttons.extend(self.reset_button().cloned());
         let controls = Config {
             enabled: false,
             buttons: buttons.iter().map(|pin| pin.name.clone()).collect(),
@@ -288,7 +385,7 @@ impl TouchPinsConfig {
             })
             .transpose()
         };
-        let expected = self.buttons.len() + usize::from(self.reset.is_some());
+        let expected = self.hand_buttons().len() + usize::from(self.reset_button().is_some());
         if observation.buttons.len() != expected || observation.base_mask.is_some() {
             return Err(InputError::new(
                 pai_msgs::ControlFault::Invalid,
@@ -296,8 +393,8 @@ impl TouchPinsConfig {
             ));
         }
         Ok(GpioSample {
-            primary: value(&self.buttons.first())?,
-            reset: value(&self.reset.as_ref())?,
+            primary: value(&self.hand_buttons().first())?,
+            reset: value(&self.reset_button())?,
             stamp: observation.stamp,
             session_id: observation.session_id,
             head_pads: observation.head_pads,
@@ -307,10 +404,11 @@ impl TouchPinsConfig {
     /// A privacy-only profile uses the Controls state owner, without inventing
     /// a touch source or publishing an empty TouchState.
     pub fn privacy_only(&self, config: &Config) -> Result<bool, String> {
-        if !self.buttons.is_empty()
+        if !self.hand_buttons().is_empty()
             || !self.head_pads.is_empty()
-            || self.reset.is_some()
+            || self.reset_button().is_some()
             || self.base.is_some()
+            || self.button_chip.is_some()
         {
             return Ok(false);
         }

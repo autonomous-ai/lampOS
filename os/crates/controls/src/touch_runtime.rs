@@ -278,7 +278,7 @@ impl<G: PinReader, S: StripReader> Service<G, S> {
         // Preserve the installed Voice receiver's primary-button behavior in
         // touch mode, and with `legacy_head` the head's Pet. Base and reset
         // are never sent to this legacy engine.
-        let button = wiring.buttons.first().map(|pin| pin.name.clone());
+        let button = wiring.hand_buttons().first().map(|pin| pin.name.clone());
         // With no head pads, `legacy_head` gives the old engine nothing to
         // read: alone, its refused reads would take the touch path's GPIO
         // down (the reviewer on #1176). Ignored, never refused: a pins file

@@ -45,6 +45,7 @@ fn base() -> mpr121::Config {
 
 fn wiring() -> TouchPinsConfig {
     TouchPinsConfig {
+        button_chip: None,
         privacy: None,
         chip: "/dev/gpiochip0".into(),
         buttons: vec![pin("primary", 99)],
@@ -766,6 +767,7 @@ fn file_size_bound_accepts_exact_limit_and_refuses_over_limit_or_corrupt_input()
 #[test]
 fn empty_configuration_does_not_claim_a_functional_touch_source() {
     let wiring = TouchPinsConfig {
+        button_chip: None,
         privacy: None,
         chip: "/dev/gpiochip0".into(),
         buttons: vec![],
@@ -893,5 +895,197 @@ fn head_rest_names_each_pad_in_order_with_its_polarity_and_how_it_reads() {
             .unwrap()
             .head_pulse_pads
             .is_empty()
+    );
+}
+
+/// HAT v2's pins with its buttons (#9865): the head pad on gpiochip0, and
+/// on gpiochip1 beside the slide, BT_2 the primary button on line 12 and
+/// BT_3 the reset on line 5, both pulled up and LOW when pressed.
+fn v2_with_buttons() -> serde_json::Value {
+    json!({
+        "chip": "/dev/gpiochip0",
+        "buttons": [],
+        "head_pads": [{"name": "head-4", "line": 98, "active_low": true, "pull": "up"}],
+        "every_ms": 5,
+        "privacy": {"chip": "/dev/gpiochip1", "line": 9, "active_low": false, "pull": "up"},
+        "button_chip": {
+            "chip": "/dev/gpiochip1",
+            "buttons": [{"name": "primary", "line": 12, "active_low": true, "pull": "up"}],
+            "reset": {"name": "reset", "line": 5, "active_low": true, "pull": "up"}
+        }
+    })
+}
+
+fn v2_config(buttons: &[&str]) -> Config {
+    Config {
+        enabled: false,
+        buttons: buttons.iter().map(|name| (*name).to_owned()).collect(),
+        head_pads: vec!["head-4".into()],
+        base_selected_mask: None,
+    }
+}
+
+#[test]
+fn hat_v2s_buttons_on_chip_one_are_its_primary_and_its_reset() {
+    let v2: TouchPinsConfig = serde_json::from_value(v2_with_buttons()).unwrap();
+    // The lamp's own settings name the button, or none as the kit wrote
+    // them: a build before `button_chip` reads those beside the same file.
+    for named in [&["primary"][..], &[]] {
+        let touch = v2.check(&v2_config(named)).unwrap();
+        assert_eq!(touch.primary.as_deref(), Some("primary"), "{named:?}");
+        assert_eq!(touch.reset.as_deref(), Some("reset"), "{named:?}");
+        assert_eq!(touch.head_pads, ["head-4"]);
+    }
+    assert_eq!(
+        v2.check(&v2_config(&["other"])).unwrap_err(),
+        "touch pins must name configured primary/head inputs in the same order"
+    );
+    // The reader opens the buttons on chip 1 and the pad on chip 0.
+    let (pins, controls) = v2.gpio_config().unwrap();
+    let on: Vec<(&str, u32, &str)> = pins
+        .buttons
+        .iter()
+        .chain(&pins.head_pads)
+        .map(|pin| (pin.name.as_str(), pin.line, v2.chip_of(pin)))
+        .collect();
+    assert_eq!(
+        on,
+        [
+            ("primary", 12, "/dev/gpiochip1"),
+            ("reset", 5, "/dev/gpiochip1"),
+            ("head-4", 98, "/dev/gpiochip0"),
+        ]
+    );
+    assert_eq!(controls.buttons, ["primary", "reset"]);
+    assert_eq!(
+        v2.button_chip_said().as_deref(),
+        Some("the buttons on /dev/gpiochip1: primary line 12, reset line 5")
+    );
+    assert!(!v2.privacy_only(&v2_config(&[])).unwrap());
+    // Each line read where it is: BT_2 held LOW is the primary pressed, BT_3
+    // left high the reset let go, the pad left high untouched.
+    struct Board;
+    impl pai_controls::pins::Lines for Board {
+        fn high(&mut self, line: u32) -> std::io::Result<bool> {
+            match line {
+                12 => Ok(false),
+                5 | 98 => Ok(true),
+                _ => Err(std::io::Error::other(format!("line {line} is not read"))),
+            }
+        }
+    }
+    let mut reader = pai_controls::pins::LinePins::new(
+        Board,
+        pins,
+        &controls,
+        "test-clock",
+        "test-reader".into(),
+    )
+    .unwrap();
+    let sample = v2
+        .gpio_sample(reader.read(1_000).unwrap().unwrap())
+        .unwrap();
+    assert_eq!(sample.primary, Some(true));
+    assert_eq!(sample.reset, Some(false));
+    assert!(!sample.head_pads[0].active);
+}
+
+#[test]
+fn button_chip_beside_buttons_on_the_files_chip_or_unsound_is_refused() {
+    let refused = |edit: &dyn Fn(&mut serde_json::Value)| {
+        let mut value = v2_with_buttons();
+        edit(&mut value);
+        serde_json::from_value::<TouchPinsConfig>(value)
+            .unwrap()
+            .check(&v2_config(&["primary"]))
+            .unwrap_err()
+    };
+    let button = |name: &str, line: u32| json!({"name": name, "line": line, "active_low": true, "pull": "up"});
+    for (edit, why) in [
+        (
+            Box::new(|value: &mut serde_json::Value| {
+                value["button_chip"]["chip"] = json!("/dev/gpiochip0")
+            }) as Box<dyn Fn(&mut serde_json::Value)>,
+            "button_chip names a chip other than the file's chip",
+        ),
+        (
+            Box::new(|value: &mut serde_json::Value| {
+                value["button_chip"]["chip"] = json!("gpiochip1")
+            }),
+            "a chip is a device under /dev",
+        ),
+        (
+            Box::new(move |value: &mut serde_json::Value| value["reset"] = button("pinhole", 100)),
+            "the buttons are all on the file's chip or all in button_chip, never both",
+        ),
+        (
+            Box::new(move |value: &mut serde_json::Value| {
+                value["buttons"] = json!([button("primary", 99)])
+            }),
+            "the buttons are all on the file's chip or all in button_chip, never both",
+        ),
+        (
+            Box::new(|value: &mut serde_json::Value| {
+                value["button_chip"] = json!({"chip": "/dev/gpiochip1"})
+            }),
+            "button_chip names no button",
+        ),
+        (
+            Box::new(move |value: &mut serde_json::Value| {
+                value["button_chip"]["buttons"] =
+                    json!([button("primary", 12), button("second", 13)])
+            }),
+            "only the optional primary button may be in buttons; the reset has its own field",
+        ),
+        // The slide's line on the slide's chip.
+        (
+            Box::new(|value: &mut serde_json::Value| {
+                value["button_chip"]["reset"]["line"] = json!(9)
+            }),
+            "the privacy line cannot also be a hand input",
+        ),
+        // A line names one input, whichever chip it is on.
+        (
+            Box::new(|value: &mut serde_json::Value| {
+                value["button_chip"]["reset"]["line"] = json!(98)
+            }),
+            "touch input names and GPIO lines must be unique",
+        ),
+    ] {
+        assert_eq!(refused(&*edit), why);
+    }
+}
+
+/// A build before `button_chip` reads past it, as any field a newer build
+/// writes (#1680): its name is about neither the reset nor privacy, so the
+/// file isn't refused and Controls still keeps the slide, and that build
+/// reads no button on v2, as it never did. lampOS 21233's reader has these
+/// rules (`forward.rs` differs only in its tests' paths); shown here with
+/// that build's fields.
+#[test]
+fn a_build_before_button_chip_reads_past_it_and_is_not_refused() {
+    #[derive(Debug, serde::Deserialize, serde::Serialize)]
+    struct Before {
+        chip: String,
+        buttons: Vec<Pin>,
+        head_pads: Vec<Pin>,
+        every_ms: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reset: Option<Pin>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        privacy: Option<pai_controls::privacy::Pins>,
+    }
+    let root = Root::new();
+    let path = root.0.join("controls-pins.json");
+    let bytes = serde_json::to_vec(&v2_with_buttons()).unwrap();
+    let (read, line) = pai_controls::forward::read::<Before>(&path, &bytes).unwrap();
+    assert!(read.buttons.is_empty() && read.reset.is_none());
+    assert!(read.privacy.is_some());
+    assert_eq!(
+        line.unwrap(),
+        format!(
+            "{}: fields this build does not read, ignored: button_chip",
+            path.display()
+        )
     );
 }
