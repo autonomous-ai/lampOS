@@ -45,10 +45,14 @@ def add(command: Callable[[str, Run, str], argparse.ArgumentParser], common: arg
     check.add_argument("--timeout", type=_seconds, default=60.0, help=within)
     push = verb("push", _push, "put a skill folder on the robot, where it runs on its own, and stays when the kit goes off")
     push.add_argument("folder", help=folder)
+    push.add_argument("lamp", nargs="?", help="a paired robot's id: push over its control door instead of the kit")
     push.add_argument("--timeout", type=_seconds, default=60.0, help=within)
     from .cli import _robot_argument
 
     _robot_argument(verb("ls", _ls, "the skills pushed from the kit on this robot, and whether each is on"))
+    from .door.cli import add_skill_verbs
+
+    add_skill_verbs(verb)
     rm = verb("rm", _rm, "take a skill pushed from the kit off the robot")
     rm.add_argument("name", help="the skill's name, as pai skill ls shows it")
 
@@ -56,7 +60,7 @@ def add(command: Callable[[str, Run, str], argparse.ArgumentParser], common: arg
 def _which(args: argparse.Namespace) -> int:
     from .cli import _Usage
 
-    raise _Usage("pai skill check FOLDER, pai skill push FOLDER, pai skill ls, or pai skill rm NAME")
+    raise _Usage("pai skill check FOLDER, push FOLDER, ls, rm NAME, or on a paired robot list and remove NAME")
 
 
 def _read(folder: str) -> tuple[str, dict[str, str]]:
@@ -113,7 +117,10 @@ def _loading_hint(lamp: Any, files: dict[str, str], deadline: float) -> str:
 
 def _push(args: argparse.Namespace) -> int:
     from . import cli
+    from .door import cli as door_cli
 
+    if door_cli.paired_here(args):
+        return door_cli.skill_push(args)
     name, files = _read(args.folder)
     with cli._connect(args) as lamp:
         deadline = time.monotonic() + min(args.timeout, 5.0)

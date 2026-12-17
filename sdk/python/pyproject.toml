@@ -20,8 +20,10 @@ dependencies = ["websockets>=15,<17", "tomli>=2; python_version < '3.11'"]
 # pai app check holds a skill.toml to the skill format's schema with it, as the SDK's lampos[check];
 # without it the check says so and refuses (a push to the Store needs the whole check).
 check = ["jsonschema>=4.20"]
+# pai pair and the paired control door: its Ed25519 key, and finding a robot by mDNS without --host.
+pair = ["cryptography>=42", "zeroconf>=0.130"]
 # mcp: pai mcp writes out its own stdio side; a test holds it to the MCP package's client.
-test = ["pytest>=8", "jsonschema>=4.20", "mcp>=1.22,<2"]
+test = ["pytest>=8", "jsonschema>=4.20", "mcp>=1.22,<2", "cryptography>=42"]
 
 [project.scripts]
 pai = "pai.cli:main"
@@ -34,6 +36,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 pai = ["py.typed", "catalog.json"]
+"pai.door" = ["control.schema.json"]
 "pai.store" = ["skill-format.schema.json"]
 
 [tool.pytest.ini_options]

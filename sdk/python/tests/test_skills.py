@@ -487,6 +487,8 @@ def test_lm_skill_takes_lamp_and_json_before_or_after_its_verb(capsys, kit, at, 
 
 def test_lm_skill_usage_is_exit_2_before_anything_connects(capsys, monkeypatch, tmp_path):
     monkeypatch.delenv("ROBOT", raising=False)  # no robot: each is said before connecting
+    monkeypatch.delenv("PAI_HOME", raising=False)
+    monkeypatch.setenv("LAMPOS_HOME", str(tmp_path / "unpaired"))  # nor a pairing of whoever runs this
     (tmp_path / "notes.txt").write_text("hi")
     no_guide = tmp_path / "no-guide"
     no_guide.mkdir()

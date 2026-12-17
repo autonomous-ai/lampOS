@@ -1,0 +1,4733 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/autonomous-ai/lampOS/blob/lamp-voice/lampOS/docs/control.schema.json",
+  "title": "lampOS control protocol, v1",
+  "description": "Every frame on wss://<lamp>.local:7731/v1, one JSON object per text frame: a request from the client, a reply or an event from the lamp. docs/control.md says what each means; this file is what the SDKs generate from. Not served yet: lamp-control is a design (#3504).",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/request"
+    },
+    {
+      "$ref": "#/$defs/reply"
+    },
+    {
+      "$ref": "#/$defs/event"
+    }
+  ],
+  "$defs": {
+    "id": {
+      "description": "The client's number for a request, echoed as `re` in its reply.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "time": {
+      "description": "A time in UTC, RFC 3339 with `Z` (`2026-10-27T08:40:01Z`), as lamp-control writes it; a client turns it into local time itself.",
+      "type": "string",
+      "format": "date-time"
+    },
+    "grant": {
+      "description": "What a paired client may do. body: gestures, moves, look, joints; light; speak: say and sound; look: presence events; hear: registered phrases; sound: sound classes; skills: its own skills put on the lamp, which run on their own after it goes; air: the air sensor's readings (get air, air.changed); device: the lamp's own processor, memory, disk and temperatures (get device); camera: the camera's pictures (camera.snapshot, camera.stream) and a person's pose in a picture of the computer's own (pose), never while the lamp is private; microphone: the microphone's sound (microphone.stream), never while the lamp is private; speaker: sound played through the lamp's speaker, any sound and not only the lamp's own voice (speaker.stream), never while the lamp is private; notes: its own small key/value notes kept on the lamp (notes.set, notes.get, notes.delete, notes.list), gone with its revoke; speech: every line the lamp says out loud (lamp.said), which can be personal, never what a person says to it; volume: the speaker's volume alone (volume, get volume, volume.changed), never a sound, which speak gives too; agent: tasks started on the lamp's own agent (agent.task, task.progress, task.done), given only by the owner in the app, which is the owner's consent, and never by default.",
+      "enum": [
+        "body",
+        "light",
+        "speak",
+        "look",
+        "hear",
+        "sound",
+        "skills",
+        "air",
+        "device",
+        "camera",
+        "microphone",
+        "speaker",
+        "notes",
+        "speech",
+        "volume",
+        "agent"
+      ]
+    },
+    "part": {
+      "description": "What a lease holds: voice is say and sound.",
+      "enum": [
+        "body",
+        "light",
+        "voice"
+      ]
+    },
+    "event_name": {
+      "enum": [
+        "person.arrived",
+        "person.left",
+        "person.stood_up",
+        "person.facing",
+        "hand",
+        "phrase.heard",
+        "name.heard",
+        "sound.heard",
+        "touch",
+        "button",
+        "time",
+        "lamp.changed",
+        "body.state",
+        "air.changed",
+        "volume.changed",
+        "lamp.said",
+        "task.progress",
+        "task.done"
+      ]
+    },
+    "state_name": {
+      "enum": [
+        "presence",
+        "light",
+        "mood",
+        "lamp",
+        "air",
+        "device",
+        "volume",
+        "body"
+      ]
+    },
+    "colour": {
+      "description": "lamp_msgs::Light::COLOURS.",
+      "enum": [
+        "yellow",
+        "red",
+        "green",
+        "blue",
+        "cyan",
+        "purple",
+        "orange",
+        "pink",
+        "white",
+        "warm"
+      ]
+    },
+    "pattern": {
+      "description": "lamp_msgs::PatternKind: a breath, a candle's wander, one soft pulse around. Never a blink or a flash.",
+      "enum": [
+        "breathe",
+        "candle",
+        "pulse"
+      ]
+    },
+    "gesture": {
+      "description": "A body clip (crates/body/src/clips/data.rs) by name. The door checks only the name's shape, as lamp-control's plain_name (a lowercase letter, then lowercase letters, digits, _ or -, at most 64), and the body answers a name it doesn't have. `examples` are the clips offered to programs (skills and add-ons name these); `idle`, the lamp's own life, and `scanning`, a room sweep, are taken too.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+      "examples": [
+        "nod",
+        "headshake",
+        "greeting",
+        "laugh",
+        "shy",
+        "stretching",
+        "acknowledge",
+        "curious",
+        "happy",
+        "caring",
+        "surprised",
+        "confused",
+        "sleepy",
+        "excited",
+        "dance_chill",
+        "dance_groove",
+        "dance_hype",
+        "dance_waltz",
+        "dance_jazz"
+      ]
+    },
+    "joint": {
+      "description": "A joint's target in degrees from its pose.",
+      "type": "number",
+      "minimum": -180,
+      "maximum": 180
+    },
+    "frame": {
+      "description": "One step of a move: head pitch, head roll, base yaw, shoulder, elbow, in counts from the pose (4,096 a turn), as moves/*.json. At most 1,300 either way here (the ceiling any lamp could take); the body holds each joint to its own reach.",
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": -1300,
+        "maximum": 1300
+      },
+      "minItems": 5,
+      "maxItems": 5
+    },
+    "request": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/pair"
+        },
+        {
+          "$ref": "#/$defs/hello"
+        },
+        {
+          "$ref": "#/$defs/subscribe"
+        },
+        {
+          "$ref": "#/$defs/unsubscribe"
+        },
+        {
+          "$ref": "#/$defs/get"
+        },
+        {
+          "$ref": "#/$defs/lease.take"
+        },
+        {
+          "$ref": "#/$defs/lease.renew"
+        },
+        {
+          "$ref": "#/$defs/lease.release"
+        },
+        {
+          "$ref": "#/$defs/express"
+        },
+        {
+          "$ref": "#/$defs/gesture.op"
+        },
+        {
+          "$ref": "#/$defs/look"
+        },
+        {
+          "$ref": "#/$defs/move"
+        },
+        {
+          "$ref": "#/$defs/play"
+        },
+        {
+          "$ref": "#/$defs/joints"
+        },
+        {
+          "$ref": "#/$defs/light"
+        },
+        {
+          "$ref": "#/$defs/say"
+        },
+        {
+          "$ref": "#/$defs/sound"
+        },
+        {
+          "$ref": "#/$defs/sound.upload"
+        },
+        {
+          "$ref": "#/$defs/sound.list"
+        },
+        {
+          "$ref": "#/$defs/sound.remove"
+        },
+        {
+          "$ref": "#/$defs/notes.set"
+        },
+        {
+          "$ref": "#/$defs/notes.get"
+        },
+        {
+          "$ref": "#/$defs/notes.delete"
+        },
+        {
+          "$ref": "#/$defs/notes.list"
+        },
+        {
+          "$ref": "#/$defs/volume"
+        },
+        {
+          "$ref": "#/$defs/stop"
+        },
+        {
+          "$ref": "#/$defs/camera.snapshot"
+        },
+        {
+          "$ref": "#/$defs/camera.stream"
+        },
+        {
+          "$ref": "#/$defs/pose"
+        },
+        {
+          "$ref": "#/$defs/skill.push"
+        },
+        {
+          "$ref": "#/$defs/skill.list"
+        },
+        {
+          "$ref": "#/$defs/skill.remove"
+        },
+        {
+          "$ref": "#/$defs/app.push"
+        },
+        {
+          "$ref": "#/$defs/app.list"
+        },
+        {
+          "$ref": "#/$defs/app.remove"
+        },
+        {
+          "$ref": "#/$defs/turn.start"
+        },
+        {
+          "$ref": "#/$defs/turn.end"
+        },
+        {
+          "$ref": "#/$defs/listen.set"
+        },
+        {
+          "$ref": "#/$defs/microphone.stream"
+        },
+        {
+          "$ref": "#/$defs/service.read"
+        },
+        {
+          "$ref": "#/$defs/service.write"
+        },
+        {
+          "$ref": "#/$defs/speaker.stream"
+        },
+        {
+          "$ref": "#/$defs/agent.task"
+        }
+      ]
+    },
+    "pair": {
+      "description": "Once per computer, with the one-time code the owner's app shows (or the lamp says after a 3 s hold of its button).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "pair"
+        },
+        "name": {
+          "description": "The computer's name, shown in the app.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+        },
+        "key": {
+          "description": "The client's Ed25519 public key, base64 (32 bytes).",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]{43}=$"
+        },
+        "proof": {
+          "description": "HMAC-SHA256 keyed with the code's 8 ASCII digits, over \"lampos/v1/pair\" and a zero byte, the pin's 32 bytes (the certificate's full SHA-256, from the owner's app), the 32 key bytes, then the welcome's 32 nonce bytes; base64.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]{43}=$"
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "name",
+        "key",
+        "proof"
+      ],
+      "additionalProperties": false
+    },
+    "hello": {
+      "description": "First on every connection of a paired client.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "hello"
+        },
+        "client": {
+          "type": "string",
+          "pattern": "^c_[0-9a-f]{1,32}$"
+        },
+        "sig": {
+          "description": "The client key's Ed25519 signature over \"lampos/v1/hello\" and a zero byte, then the welcome's 32 nonce bytes; base64 (64 bytes).",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]{86}==$"
+        },
+        "token": {
+          "description": "On the control socket only (/run/lampos-control/control.sock): the one-run token a skill's run holds, 43 characters of base64url; the client is then c_0 and the sig 64 zero bytes. A secret: never logged.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{43}$"
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "client",
+        "sig"
+      ],
+      "additionalProperties": false
+    },
+    "subscribe": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "subscribe"
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/event_name"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "phrases": {
+          "description": "For phrase.heard: matched on the lamp; the client is told only which matched, never what was said.",
+          "type": "array",
+          "items": {
+            "description": "8 letters at least, so no short word or pair.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+          },
+          "maxItems": 16,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "events"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "description": "phrase.heard needs the phrases to listen for.",
+          "if": {
+            "properties": {
+              "events": {
+                "contains": {
+                  "const": "phrase.heard"
+                }
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "phrases"
+            ],
+            "properties": {
+              "phrases": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "description": "Phrases go only with phrase.heard.",
+          "if": {
+            "required": [
+              "phrases"
+            ]
+          },
+          "then": {
+            "properties": {
+              "events": {
+                "contains": {
+                  "const": "phrase.heard"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "unsubscribe": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "unsubscribe"
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/event_name"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "events"
+      ],
+      "additionalProperties": false
+    },
+    "get": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "get"
+        },
+        "state": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/state_name"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "state"
+      ],
+      "additionalProperties": false
+    },
+    "lease.take": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "lease.take"
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/part"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "for_ms": {
+          "description": "At most 10 min a take or renewal; renewed in time, a lease is held as long as its holder renews.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 600000
+        },
+        "why": {
+          "description": "Journaled and shown in the app.",
+          "type": "string",
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "parts",
+        "for_ms"
+      ],
+      "additionalProperties": false
+    },
+    "lease.renew": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "lease.renew"
+        },
+        "lease": {
+          "$ref": "#/$defs/lease_id"
+        },
+        "for_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 600000
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "lease",
+        "for_ms"
+      ],
+      "additionalProperties": false
+    },
+    "lease.release": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "lease.release"
+        },
+        "lease": {
+          "$ref": "#/$defs/lease_id"
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "lease"
+      ],
+      "additionalProperties": false
+    },
+    "lease_id": {
+      "type": "string",
+      "pattern": "^l_[0-9]{1,20}$"
+    },
+    "express": {
+      "description": "A feeling in body and light, as the lamp shows its own (the feelings skill, #3691): its move and its light. Its names are that skill's, glad, lively and low today; any other is bad_request. strength from 0.5 up plays the skill's whole move, below it a three-quarter, half or quarter step of it, never bigger.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "express"
+        },
+        "feeling": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+        },
+        "strength": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.5
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "feeling"
+      ],
+      "additionalProperties": false
+    },
+    "gesture.op": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "gesture"
+        },
+        "name": {
+          "$ref": "#/$defs/gesture"
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "look": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "look"
+        },
+        "at": {
+          "oneOf": [
+            {
+              "description": "At the face it sees (needs look); at the hand it sees, followed by the body until stop, another look or the lease ends (needs look); the person who called its name; or straight ahead.",
+              "enum": [
+                "face",
+                "hand",
+                "name",
+                "ahead"
+              ]
+            },
+            {
+              "description": "Degrees from straight ahead: yaw right positive, pitch up positive; any finite number, the body clamps it to its gaze reach (the done says `clamped`).",
+              "type": "object",
+              "properties": {
+                "yaw": {
+                  "type": "number"
+                },
+                "pitch": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "yaw",
+                "pitch"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "at"
+      ],
+      "additionalProperties": false,
+      "description": "Needs a body lease held by this client."
+    },
+    "move": {
+      "description": "A move of the client's own, needs a body lease held by this client. Its first and last frames are all 0; the body's move check (moves.rs) judges the rest: 1.5 to 10 s, each joint's farthest and fastest. The last frame is all 0 too, which the crate checks; the schema can say only the first.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "move"
+        },
+        "step_ms": {
+          "description": "The body's own: 40 to 1000, and the move lasts 1.5 to 10 s ((frames - 1) x step_ms), each joint within the body's reach and speed (lamp_body::moves::check); a move the body would drop is refused at the door.",
+          "type": "integer",
+          "minimum": 40,
+          "maximum": 1000
+        },
+        "frames": {
+          "description": "At least 2; at most what the body's move check allows (10 s at the shortest step, 40 ms: 251 frames).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/frame"
+          },
+          "minItems": 2,
+          "maxItems": 251,
+          "prefixItems": [
+            {
+              "description": "The first frame is the pose: all 0.",
+              "const": [
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "step_ms",
+        "frames"
+      ],
+      "additionalProperties": false
+    },
+    "play": {
+      "description": "A recorded move of one of this computer's pushed skills (its moves/NAME.json, kept when skill.push installed the skill), sent as a move of the same frames is; needs a body lease held by this client. skill says which when two of its skills have the name; the lamp refuses an ambiguous name, naming them.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "play"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+        },
+        "skill": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]{1,64}$",
+          "description": "The pushed skill whose moves/ has the move, when two have the name."
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "joints": {
+      "description": "Joint targets, at most 40 a second, each step through the body's caps.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "joints"
+        },
+        "lease": {
+          "$ref": "#/$defs/lease_id"
+        },
+        "targets": {
+          "type": "object",
+          "properties": {
+            "pitch": {
+              "$ref": "#/$defs/joint"
+            },
+            "roll": {
+              "$ref": "#/$defs/joint"
+            },
+            "yaw": {
+              "$ref": "#/$defs/joint"
+            },
+            "shoulder": {
+              "$ref": "#/$defs/joint"
+            },
+            "elbow": {
+              "$ref": "#/$defs/joint"
+            }
+          },
+          "minProperties": 1,
+          "additionalProperties": false
+        },
+        "within_ms": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "lease",
+        "targets",
+        "within_ms"
+      ],
+      "additionalProperties": false
+    },
+    "light": {
+      "description": "A light for a while, below the person and the conversation: one of the ring's named colours at a level (with an optional pattern), or the computer's own colour (rgb) or each pixel's (pixels, as many as hello's limits.ring.pixels), at a brightness. Exactly one of colour, rgb or pixels.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "light"
+        },
+        "colour": {
+          "$ref": "#/$defs/colour"
+        },
+        "level": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "pattern": {
+          "$ref": "#/$defs/pattern"
+        },
+        "for_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30000
+        },
+        "rgb": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$",
+          "description": "One colour for the whole ring, #rrggbb."
+        },
+        "pixels": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$"
+          },
+          "minItems": 1,
+          "description": "Each pixel's colour, #rrggbb, from pixel 0 around the ring: exactly hello's limits.ring.pixels of them."
+        },
+        "brightness": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "With rgb or pixels: 0 to 100 of the given colours, under the ring's own channel ceiling (lower at night). 100 when not given."
+        },
+        "fade_ms": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 60000,
+          "description": "How slowly the ring comes into this light."
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "for_ms"
+      ],
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "colour",
+            "level"
+          ]
+        },
+        {
+          "required": [
+            "rgb"
+          ]
+        },
+        {
+          "required": [
+            "pixels"
+          ]
+        }
+      ]
+    },
+    "say": {
+      "description": "A line in the lamp's own voice: spoken exactly as sent, straight through the speech service with no model, once the person isn't talking; with rephrase, said by the voice's model in its own words, as before. Through the privacy switch, the keeper's pause, and its quiet hours when set.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "say"
+        },
+        "text": {
+          "description": "Words, at most 900 UTF-8 bytes, the voice's own cap (lamp-voice's MOST_WORDS_BYTES; hello's limits say_max_bytes). JSON Schema can't count bytes, so lamp-control checks it.",
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+        },
+        "rephrase": {
+          "type": "boolean",
+          "description": "true: the voice's model says it in its own words (a written turn), as before. Default false: exactly as sent."
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "sound": {
+      "description": "A sound, by name: `hum`, the voice's built-in short hum, through the voice's quiet, rarity and privacy gates; or one of this computer's own clips (sound.upload), played as an exact say is, once the person isn't talking, refused paused, muted or in quiet hours, with no rarity. Its `done` follows, as a say's does.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "sound"
+        },
+        "name": {
+          "$ref": "#/$defs/sound_name"
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "sound_name": {
+      "description": "`hum`, the lamp's own, or a clip's name: a lowercase letter, then lowercase letters, digits, _ or -, at most 64.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+    },
+    "sound.upload": {
+      "description": "One part of a clip of this computer's own, sent in order from part 0: a WAV of 16-bit mono PCM at 24 kHz, at most 30 s, no sample past -12 dBFS and no 10 ms past -30 dBFS RMS (the voice's own bound). Each part's answer carries got; the last part's carries sound, once the clip is checked and kept, over one of the same name. A computer keeps at most 64 clips and 20 MB (hello's limits.sounds); a revoke deletes them.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "sound.upload"
+        },
+        "name": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/sound_name"
+            },
+            {
+              "not": {
+                "const": "hum"
+              }
+            }
+          ]
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{64}$"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1444140
+        },
+        "part": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 63
+        },
+        "parts": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "data": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 49152,
+          "description": "This part's bytes, base64."
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "name",
+        "sha256",
+        "size",
+        "part",
+        "parts",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "sound.list": {
+      "description": "This computer's own clips: the reply's sounds.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "sound.list"
+        }
+      },
+      "required": [
+        "id",
+        "op"
+      ],
+      "additionalProperties": false
+    },
+    "sound.remove": {
+      "description": "One of this computer's own clips, deleted: the reply's removed.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "sound.remove"
+        },
+        "name": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/sound_name"
+            },
+            {
+              "not": {
+                "const": "hum"
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "notes_key": {
+      "description": "A note's key: 1 to 64 bytes of letters, digits and . _ : -.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:-]{1,64}$"
+    },
+    "notes.set": {
+      "description": "Keeps a note of this computer's own under a key, over one of the same key: the reply's key and bytes (the value serialized). The value is any JSON, at most 16384 bytes serialized; a computer keeps at most 256 keys and 262144 bytes of keys and values in all (hello's limits.notes). Needs the notes grant.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "notes.set"
+        },
+        "key": {
+          "$ref": "#/$defs/notes_key"
+        },
+        "value": {}
+      },
+      "required": [
+        "id",
+        "op",
+        "key",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "notes.get": {
+      "description": "One of this computer's own notes: the reply's key, found and, when found, value. A key not kept is found false, not an error.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "notes.get"
+        },
+        "key": {
+          "$ref": "#/$defs/notes_key"
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "key"
+      ],
+      "additionalProperties": false
+    },
+    "notes.delete": {
+      "description": "One of this computer's own notes dropped: the reply's key and deleted (false when it was not kept).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "notes.delete"
+        },
+        "key": {
+          "$ref": "#/$defs/notes_key"
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "key"
+      ],
+      "additionalProperties": false
+    },
+    "notes.list": {
+      "description": "This computer's own keys that start with prefix (all when it is left out), sorted: the reply's keys (each key and the bytes of its value), count (those listed), total (all it keeps), bytes (all its keys and values take), keys_max and bytes_max.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "notes.list"
+        },
+        "prefix": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{0,64}$"
+        }
+      },
+      "required": [
+        "id",
+        "op"
+      ],
+      "additionalProperties": false
+    },
+    "clip": {
+      "description": "A clip of this computer's own, as sound.upload and sound.list say it.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "ms": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "name",
+        "bytes",
+        "ms"
+      ]
+    },
+    "stop": {
+      "description": "Ends the client's own actions now. Needs no grant and no lease.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "stop"
+        }
+      },
+      "required": [
+        "id",
+        "op"
+      ],
+      "additionalProperties": false
+    },
+    "turn.start": {
+      "description": "Opens a conversation turn as a tap on the head does: the person's next line is answered as spoken to the lamp. With `prompt`, the lamp says it first, as a say's words. Held to say's quiet hours and rate; needs speak and hear, and no lease. Answered `to: voice`; its `done` follows: finished once the turn's answer has sounded, else dropped with the voice's why.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "turn.start"
+        },
+        "prompt": {
+          "description": "Words, as say's text: at most 900 UTF-8 bytes, the voice's own cap (hello's limits say_max_bytes), no control characters. JSON Schema can't count bytes, so lamp-control checks it.",
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+        }
+      },
+      "required": [
+        "id",
+        "op"
+      ],
+      "additionalProperties": false
+    },
+    "turn.end": {
+      "description": "Ends the turn this computer started, and the conversation grown from it; never another's. Needs speak. Answered `turn: ended` with `started`, the turn.start it ended; with no turn of this computer's, busy.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "turn.end"
+        }
+      },
+      "required": [
+        "id",
+        "op"
+      ],
+      "additionalProperties": false
+    },
+    "agent.task": {
+      "description": "Simulate a task with lamp-sim --tasks. Requires the agent grant. Only the simulator returns task and engine and sends task.progress and task.done. A product lamp refuses computer tasks with off. No setting enables them.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "agent.task"
+        },
+        "text": {
+          "description": "What the agent is to do: 1 to 2000 characters (Unicode scalar values), not only white space.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "listen.set": {
+      "description": "This computer's mute: false holds it (`mute: held`) until it says true (`mute: lifted`, or `nothing_held`), its last connection closes, it is revoked, or a hand on the head lifts it, said as a done cut_short on the listen.set that held it. A stop doesn't lift it. Needs hear.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "listen.set"
+        },
+        "on": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "on"
+      ],
+      "additionalProperties": false
+    },
+    "skill.push": {
+      "description": "One part of a skill package (lamp-skills pack's shape: ustar, lamp-skill.json first, then NAME/path), sent in order from 0; the last part's answer comes once the lamp has checked and installed it. Needs the skills grant.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "skill.push"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]{1,64}$",
+          "description": "A skill's name: 1 to 64 of a-z, 0-9 and -."
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{64}$",
+          "description": "The whole package's SHA-256."
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1048576,
+          "description": "The whole package's bytes."
+        },
+        "part": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 31
+        },
+        "parts": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32
+        },
+        "data": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 49152,
+          "description": "This part's bytes, base64 (36 KiB of the package at most)."
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "name",
+        "sha256",
+        "size",
+        "part",
+        "parts",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "skill.list": {
+      "description": "This client's own pushed skills. Needs the skills grant.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "skill.list"
+        }
+      },
+      "required": [
+        "id",
+        "op"
+      ],
+      "additionalProperties": false
+    },
+    "skill.remove": {
+      "description": "One of this client's own pushed skills, taken off. Needs the skills grant.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "skill.remove"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]{1,64}$",
+          "description": "A skill's name: 1 to 64 of a-z, 0-9 and -."
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "app.push": {
+      "description": "One part of an app package of this computer's own (format 2, kind app, unsigned: no lamp-skill.sig; docs/apps.md), sent in order from 0, the whole push within 60 s, a broken push resent from 0; the last part's answer comes once the lamp has checked and installed it, replacing this computer's app of that name. The pairing is the owner's yes: no yes at the lamp. Needs the skills grant and every grant the manifest asks (never remember); refused without LAMP_STORE_APPS or the lamp's apps helper.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "app.push"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,23}$",
+          "description": "The manifest's app name: a-z, then up to 23 of a-z, 0-9 and -."
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{64}$",
+          "description": "The whole package's SHA-256."
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4194304,
+          "description": "The whole package's bytes (4 MiB at most)."
+        },
+        "part": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 127
+        },
+        "parts": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128
+        },
+        "data": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 49152,
+          "description": "This part's bytes, base64 (36 KiB of the package at most)."
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "name",
+        "sha256",
+        "size",
+        "part",
+        "parts",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "app.list": {
+      "description": "This client's own pushed apps. Needs the skills grant.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "app.list"
+        }
+      },
+      "required": [
+        "id",
+        "op"
+      ],
+      "additionalProperties": false
+    },
+    "app.remove": {
+      "description": "One of this client's own pushed apps, taken off. Needs the skills grant.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "app.remove"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,23}$",
+          "description": "An app's name: a-z, then up to 23 of a-z, 0-9 and -."
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "reply": {
+      "oneOf": [
+        {
+          "description": "Taken. A pair reply carries client and grants; hello carries lamp, grants and limits; lease.take and lease.renew carry lease and until; get carries state, the states asked for by name; skill.push carries got for each part but the last, and skill (and moves) for the last; skill.list carries skills; app.push carries got for each part but the last, and app for the last; app.list carries apps; app.remove carries removed; camera.snapshot carries jpeg, bytes and age_ms; camera.stream carries stream and, on, fps and fps_now; pose carries pose, width, height, model and ms; sound.upload carries got for each part but the last, and sound for the last; sound.list carries sounds; sound.remove carries removed; notes.set carries key and bytes; notes.get carries key, found and, when found, value; notes.delete carries key and deleted; notes.list carries keys, count, total, bytes, keys_max and bytes_max; turn.end carries turn and started; listen.set carries mute; microphone.stream carries stream and, on, sample_rate, channels, format, block_ms and source; agent.task carries task and engine.",
+          "type": "object",
+          "properties": {
+            "re": {
+              "description": "The request's id, or null when it couldn't be read.",
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/id"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "ok": {
+              "const": true
+            },
+            "client": {
+              "type": "string"
+            },
+            "grants": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/grant"
+                  },
+                  {
+                    "$ref": "#/$defs/service_grant"
+                  }
+                ]
+              },
+              "uniqueItems": true
+            },
+            "lamp": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "v": {
+                  "const": 1
+                },
+                "language": {
+                  "description": "The owner's language (en, vi, ja, zh or ko), from the lamp's setup, so a program's own lines can follow it; en when the owner has not chosen one. Lamps from before this say none: read it as en.",
+                  "enum": ["en", "vi", "ja", "zh", "ko", "fr", "da", "es"]
+                },
+                "build": {
+                  "description": "The lamp's build, the same text the owner's app shows: its update sequence, a plus sign and the first twelve of its commit (143+ab12cd34ef56), so a bug report can quote it. Only in hello's answer, after the signature check: never in the welcome, which any connection gets before it is known. Not there on a lamp that has none to say (one from before this, or one without its update state): read it as unknown, never as a value.",
+                  "type": "string",
+                  "pattern": "^[0-9]+\\+[0-9a-fA-F]+$"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "v"
+              ]
+            },
+            "limits": {
+              "$ref": "#/$defs/limits"
+            },
+            "lease": {
+              "$ref": "#/$defs/lease_id"
+            },
+            "until": {
+              "$ref": "#/$defs/time"
+            },
+            "state": {
+              "type": "object",
+              "description": "get's answer: each state asked for, by its name. lamp-control's own: light and mood are null until known.",
+              "properties": {
+                "presence": {
+                  "$ref": "#/$defs/presence"
+                },
+                "light": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "description": "The person's own light (`on`, `colour`, `level`, from light/state), and `shows`: what the ring draws now (light/drawn), the person's light or one asked for over it. Each is left out until the lamp has said it; null until either is known. `shows.pixels` is optional (see its description).",
+                  "properties": {
+                    "on": {
+                      "type": "boolean"
+                    },
+                    "colour": {
+                      "type": "string"
+                    },
+                    "level": {
+                      "type": "integer"
+                    },
+                    "shows": {
+                      "type": "object",
+                      "properties": {
+                        "on": {
+                          "type": "boolean"
+                        },
+                        "colour": {
+                          "type": "string"
+                        },
+                        "level": {
+                          "type": "integer"
+                        },
+                        "pixels": {
+                          "description": "Optional. The ring's own pixels, as a paired computer asked for them (`light` with `rgb` or `pixels`): present only while that computer holds them and the ring draws that light; left out otherwise, and on a lamp that does not say it. Each is `#rrggbb`, the colour asked of the ring (the ring's own channel ceiling may draw it dimmer).",
+                          "type": "array",
+                          "minItems": 32,
+                          "maxItems": 32,
+                          "items": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-f]{6}$"
+                          }
+                        }
+                      },
+                      "required": [
+                        "on",
+                        "colour",
+                        "level"
+                      ]
+                    }
+                  }
+                },
+                "mood": {
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "lamp": {
+                  "$ref": "#/$defs/lamp_state"
+                },
+                "air": {
+                  "description": "get's air (the air grant): the newest reading with known: true, or only known: false.",
+                  "type": "object",
+                  "properties": {
+                    "pm1_0": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1000,
+                      "description": "Particles under 1 \u00b5m, \u00b5g/m\u00b3, to a tenth."
+                    },
+                    "pm2_5": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1000,
+                      "description": "Particles under 2.5 \u00b5m, \u00b5g/m\u00b3, to a tenth."
+                    },
+                    "pm4_0": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1000,
+                      "description": "Particles under 4 \u00b5m, \u00b5g/m\u00b3, to a tenth."
+                    },
+                    "pm10": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1000,
+                      "description": "Particles under 10 \u00b5m, \u00b5g/m\u00b3, to a tenth."
+                    },
+                    "co2_ppm": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Carbon dioxide, parts per million."
+                    },
+                    "humidity": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100,
+                      "description": "Relative humidity at the sensor, percent, to a tenth."
+                    },
+                    "temperature": {
+                      "type": "number",
+                      "minimum": -40,
+                      "maximum": 125,
+                      "description": "Degrees Celsius at the sensor, to a tenth: inside the lamp's base, warmed by the lamp, so not the room's."
+                    },
+                    "feel": {
+                      "enum": [
+                        "fresh",
+                        "fine",
+                        "stuffy",
+                        "very_stuffy",
+                        "unknown"
+                      ],
+                      "description": "How the air would feel, from the carbon dioxide: fresh under 800 ppm, fine to 1,200, stuffy to 2,000, very_stuffy past it, unknown without a reading."
+                    },
+                    "known": {
+                      "type": "boolean",
+                      "description": "Whether there is a reading: false with no sensor, its part not running, or none in 15 s, and then nothing else."
+                    }
+                  },
+                  "required": [
+                    "known"
+                  ],
+                  "additionalProperties": false
+                },
+                "device": {
+                  "description": "get's device (the device grant): the newest numbers with known: true, or only known: false.",
+                  "type": "object",
+                  "properties": {
+                    "cpu_load": {
+                      "type": "number",
+                      "minimum": 0,
+                      "description": "The last minute's load over the processors: 1 is every processor busy."
+                    },
+                    "memory_used": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1,
+                      "description": "The share of memory in use."
+                    },
+                    "disk_free": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1,
+                      "description": "The share of the system disk free."
+                    },
+                    "uptime_s": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Seconds since the board started."
+                    },
+                    "temperature_c": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "number"
+                      },
+                      "description": "Each temperature the board reports, by its sensor's name, in degrees Celsius."
+                    },
+                    "known": {
+                      "type": "boolean",
+                      "description": "Whether there is a reading: false with no sensor, its part not running, or none in 15 s, and then nothing else."
+                    }
+                  },
+                  "required": [
+                    "known"
+                  ],
+                  "additionalProperties": false
+                },
+                "volume": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "description": "get's volume (the volume grant, or speak): the level speaker/volume last said, as volume.changed tells it; null until lamp-actions has said it.",
+                  "properties": {
+                    "level": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 100,
+                      "description": "0 to 100 of what the lamp allows."
+                    },
+                    "muted": {
+                      "type": "boolean"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "body": {
+                  "$ref": "#/$defs/body"
+                }
+              },
+              "additionalProperties": false
+            },
+            "got": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "skill": {
+              "type": "object"
+            },
+            "moves": {
+              "description": "With the last skill.push part's skill, on a lamp that has play: the moves of the package's moves/ that were kept for play, and the ones left out with why (the skill is installed either way).",
+              "type": "object",
+              "properties": {
+                "kept": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "left_out": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "why": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "why"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "kept",
+                "left_out"
+              ]
+            },
+            "skills": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            },
+            "app": {
+              "description": "With the last app.push part: the app installed, name, title, version, sha256, grants, net, logs, updated (it replaced this computer's app of that name), started and from (computer).",
+              "type": "object"
+            },
+            "apps": {
+              "description": "app.list: this computer's own pushed apps, each name, title, version, sha256, grants, net, logs and stopped.",
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            },
+            "jpeg": {
+              "description": "A JPEG picture, base64.",
+              "type": "string"
+            },
+            "bytes": {
+              "description": "The JPEG's size in bytes.",
+              "type": "integer",
+              "minimum": 0
+            },
+            "age_ms": {
+              "description": "How old the picture was when read.",
+              "type": "integer",
+              "minimum": 0
+            },
+            "stream": {
+              "enum": [
+                "on",
+                "off"
+              ]
+            },
+            "fps": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 30
+            },
+            "fps_now": {
+              "description": "camera.stream: the rate new frames came at lately, a second; null before any was measured.",
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "fast": {
+              "description": "camera.stream: true when its frames come binary, every frame the camera makes.",
+              "type": "boolean"
+            },
+            "pose": {
+              "description": "pose: the person found in the picture, their score (0 to 1) and the 17 COCO keypoints in COCO order (nose, left_eye, right_eye, left_ear, right_ear, left_shoulder, right_shoulder, left_elbow, right_elbow, left_wrist, right_wrist, left_hip, right_hip, left_knee, right_knee, left_ankle, right_ankle), each x and y in the sent picture's own pixels and its score (0 to 1); null when no person scored 0.2 or more. The same shape whatever model the lamp runs.",
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "score": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "keypoints": {
+                      "type": "array",
+                      "minItems": 17,
+                      "maxItems": 17,
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "x": {
+                            "type": "number"
+                          },
+                          "y": {
+                            "type": "number"
+                          },
+                          "score": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          }
+                        },
+                        "required": [
+                          "x",
+                          "y",
+                          "score"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "score",
+                    "keypoints"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "width": {
+              "description": "pose: the sent picture's width in pixels.",
+              "type": "integer",
+              "minimum": 1
+            },
+            "height": {
+              "description": "pose: the sent picture's height in pixels.",
+              "type": "integer",
+              "minimum": 1
+            },
+            "model": {
+              "description": "pose: the id of the model the lamp ran.",
+              "type": "string"
+            },
+            "ms": {
+              "description": "pose: how long each step took on the lamp, in ms: decode (the JPEG), npu (the model), post (the keypoints) and total.",
+              "type": "object",
+              "properties": {
+                "decode": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "npu": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "post": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "total": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              }
+            },
+            "sound": {
+              "$ref": "#/$defs/clip"
+            },
+            "sounds": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/clip"
+              }
+            },
+            "removed": {
+              "type": "string"
+            },
+            "key": {
+              "type": "string"
+            },
+            "found": {
+              "type": "boolean"
+            },
+            "value": {},
+            "result": {
+              "description": "service.read and service.write (a skill's run only): lamp-services' answer as it gave it, quoted data from the person's service or a write's read_back, held: true and next (never a send_id). Personal: never logged."
+            },
+            "deleted": {
+              "type": "boolean"
+            },
+            "keys": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "type": "string"
+                  },
+                  "bytes": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "key",
+                  "bytes"
+                ]
+              }
+            },
+            "count": {
+              "type": "integer"
+            },
+            "total": {
+              "type": "integer"
+            },
+            "keys_max": {
+              "type": "integer"
+            },
+            "bytes_max": {
+              "type": "integer"
+            },
+            "task": {
+              "description": "agent.task's: the task's number on the lamp, as task.progress and task.done carry it.",
+              "type": "integer",
+              "minimum": 0
+            },
+            "engine": {
+              "description": "agent.task's: the agent that took the task: openclaw or hermes, the lamp's default.",
+              "type": "string"
+            },
+            "turn": {
+              "description": "turn.end's: \"ended\"; speaker.stream's: this stream's number (a speaker.ended with another turn is not this stream's end).",
+              "oneOf": [
+                {
+                  "const": "ended"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              ]
+            },
+            "started": {
+              "description": "turn.end's: the id of the turn.start it ended.",
+              "$ref": "#/$defs/id"
+            },
+            "tools": {
+              "description": "Only in an installed app's hello answer: true when this lamp may send the app the model's tool calls (app.call; LAMP_APP_TOOLS on). Left out otherwise, and by a lamp built before it: read it as false.",
+              "type": "boolean"
+            },
+            "taken": {
+              "description": "app.took's and app.answer's: whether the lamp counted the turn or the answer. False for app.answer when the call was not this app's call in flight (late, after app.call.stopped, unknown, answered already).",
+              "type": "boolean"
+            },
+            "mute": {
+              "enum": [
+                "held",
+                "lifted",
+                "nothing_held"
+              ]
+            },
+            "sample_rate": {
+              "description": "microphone.stream: samples a second, 16000.",
+              "type": "integer",
+              "minimum": 1
+            },
+            "channels": {
+              "description": "microphone.stream: channels interleaved in a block, 1.",
+              "type": "integer",
+              "minimum": 1
+            },
+            "format": {
+              "description": "microphone.stream: how a sample is written: s16le, signed 16 bits, low byte first.",
+              "const": "s16le"
+            },
+            "block_ms": {
+              "description": "microphone.stream: how long one block is, 20 ms.",
+              "type": "integer",
+              "minimum": 1
+            },
+            "source": {
+              "description": "microphone.stream: which of the lamp's microphones: mic1, the room microphone the ears read. speaker.stream: speaker.",
+              "enum": [
+                "mic1",
+                "speaker"
+              ]
+            },
+            "frame_ms": {
+              "description": "speaker.stream: how long one frame it takes may be, from 10 to 100 ms.",
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "buffer_ms": {
+              "description": "speaker.stream: how much sound the voice buffers, in ms.",
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "re",
+            "ok"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "re": {
+              "description": "The request's id, or null when it couldn't be read.",
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/id"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "ok": {
+              "const": false
+            },
+            "error": {
+              "$ref": "#/$defs/error"
+            }
+          },
+          "required": [
+            "re",
+            "ok",
+            "error"
+          ]
+        }
+      ]
+    },
+    "error": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "enum": [
+            "unpaired",
+            "no_hello",
+            "no_grant",
+            "no_lease",
+            "lease_lost",
+            "busy",
+            "refused",
+            "quiet_hours",
+            "private",
+            "paused",
+            "asleep",
+            "rate",
+            "bad_request",
+            "off",
+            "preparing",
+            "unavailable"
+          ]
+        },
+        "why": {
+          "type": "string"
+        },
+        "retry_ms": {
+          "description": "With rate: when the oldest counted action leaves its window. With busy, preparing or unavailable (pose): when to ask again.",
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "code",
+        "why"
+      ],
+      "description": "A refusal. New fields may come; a client ignores what it doesn't know."
+    },
+    "limits": {
+      "description": "hello's limits, as lamp-control's session::limits() says them: each rate class's windows (at most `most` in any `within_ms`), a light's and a lease's longest hold, the longest say, this lamp's quiet hours, and a computer's clips (sounds).",
+      "type": "object",
+      "properties": {
+        "rates": {
+          "description": "No action is paced: of the per-class windows only `refused` and `phrases` are told. A lamp before this could leave it out and tell each class's.",
+          "const": "off"
+        },
+        "quiet_hours": {
+          "description": "The quiet hours this connection is held to: a skill run's, the owner's (`say`, `sound` and `turn.start` refused from `from` up to `to`, local, across midnight when `to` comes first), or \"off\", always so for a paired computer.",
+          "anyOf": [
+            {
+              "const": "off"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                },
+                "to": {
+                  "type": "string",
+                  "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                }
+              },
+              "required": [
+                "from",
+                "to"
+              ]
+            }
+          ]
+        },
+        "joints": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "most": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "within_ms": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "most",
+              "within_ms"
+            ]
+          }
+        },
+        "motion": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "most": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "within_ms": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "most",
+              "within_ms"
+            ]
+          }
+        },
+        "light": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "most": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "within_ms": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "most",
+              "within_ms"
+            ]
+          }
+        },
+        "say": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "most": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "within_ms": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "most",
+              "within_ms"
+            ]
+          }
+        },
+        "express": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "most": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "within_ms": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "most",
+              "within_ms"
+            ]
+          }
+        },
+        "refused": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "most": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "within_ms": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "most",
+              "within_ms"
+            ]
+          }
+        },
+        "phrases": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "most": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "within_ms": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "most",
+              "within_ms"
+            ]
+          }
+        },
+        "hold_max_ms": {
+          "type": "integer"
+        },
+        "lease_max_ms": {
+          "description": "The longest one lease take or renewal asks for (600000); renewed in time, a lease has no ceiling. `hold_max_ms` stays a light's longest `for_ms` (30000).",
+          "type": "integer"
+        },
+        "say_max_bytes": {
+          "description": "The longest say's text in UTF-8 bytes (900), the voice's own cap.",
+          "type": "integer"
+        },
+        "sounds": {
+          "description": "A computer's own clips (sound.upload): the clip's rate and longest, its largest file, how it is sent, and each computer's store.",
+          "type": "object",
+          "properties": {
+            "rate_hz": {
+              "type": "integer"
+            },
+            "clip_max_ms": {
+              "type": "integer"
+            },
+            "clip_max_bytes": {
+              "type": "integer"
+            },
+            "part_max_chars": {
+              "type": "integer"
+            },
+            "parts_max": {
+              "type": "integer"
+            },
+            "clips_max": {
+              "type": "integer"
+            },
+            "store_max_bytes": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "rate_hz",
+            "clip_max_ms",
+            "clip_max_bytes",
+            "part_max_chars",
+            "parts_max",
+            "clips_max",
+            "store_max_bytes"
+          ]
+        },
+        "notes": {
+          "description": "A computer's own notes (notes.set): a key's and a value's largest, how many keys and bytes each computer keeps; a lamp that paced them also told the rates of writes (set, delete) and reads (get, list).",
+          "type": "object",
+          "properties": {
+            "key_max_bytes": {
+              "type": "integer"
+            },
+            "value_max_bytes": {
+              "type": "integer"
+            },
+            "keys_max": {
+              "type": "integer"
+            },
+            "bytes_max": {
+              "type": "integer"
+            },
+            "writes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "most": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "within_ms": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "most",
+                  "within_ms"
+                ]
+              }
+            },
+            "reads": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "most": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "within_ms": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "most",
+                  "within_ms"
+                ]
+              }
+            }
+          },
+          "required": [
+            "key_max_bytes",
+            "value_max_bytes",
+            "keys_max",
+            "bytes_max",
+            "writes",
+            "reads"
+          ]
+        },
+        "push": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "most": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "within_ms": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "most",
+              "within_ms"
+            ]
+          }
+        },
+        "manage": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "most": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "within_ms": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "most",
+              "within_ms"
+            ]
+          }
+        },
+        "motion_done": {
+          "const": true,
+          "description": "Present when a `gesture`, `move` or feeling's move ends with a `done` once the body says what became of it (#4209): `finished` at its end, `dropped` (never began: the person using the lamp, a move it can't play, nothing begun within 10 s) or `cut_short` (ended as it played: replaced by a newer motion, or for the person), each with the body's `why`. Without it, a lamp-control from before reads no word from the body, and an SDK's wait for them ends at the answer."
+        },
+        "ring": {
+          "type": "object",
+          "description": "The ring as light's pixels see it.",
+          "properties": {
+            "pixels": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "How many pixels, from pixel 0 around the ring."
+            }
+          },
+          "required": [
+            "pixels"
+          ]
+        }
+      }
+    },
+    "presence": {
+      "description": "How many people, how near, whether one faces the lamp. Never who.",
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "near": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "facing": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "count"
+      ]
+    },
+    "lamp_state": {
+      "type": "object",
+      "properties": {
+        "talking": {
+          "type": "boolean"
+        },
+        "paused": {
+          "type": "boolean"
+        },
+        "private": {
+          "type": "boolean"
+        },
+        "asleep": {
+          "type": "boolean"
+        },
+        "muted_after_fault": {
+          "type": "boolean"
+        }
+      }
+    },
+    "event": {
+      "type": "object",
+      "properties": {
+        "ev": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/event_name"
+            },
+            {
+              "enum": [
+                "welcome",
+                "lease",
+                "done",
+                "camera.frame",
+                "camera.ended",
+                "microphone.audio",
+                "microphone.ended",
+                "speaker.stats",
+                "speaker.ended"
+              ]
+            }
+          ]
+        },
+        "at": {
+          "$ref": "#/$defs/time",
+          "description": "When it happened, in UTC (`…Z`), on the events about the room. welcome, lease and done may not carry it."
+        }
+      },
+      "required": [
+        "ev"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "ev": {
+                "const": "welcome"
+              }
+            }
+          },
+          "then": {
+            "description": "The lamp's first frame on every connection: the nonce pair's proof and hello's signature cover.",
+            "properties": {
+              "nonce": {
+                "description": "32 random bytes, base64, new for each connection.",
+                "type": "string",
+                "pattern": "^[A-Za-z0-9+/]{43}=$"
+              },
+              "lamp": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "v": {
+                    "const": 1
+                  },
+                  "language": {
+                    "description": "The owner's language (en, vi, ja, zh or ko), from the lamp's setup, so a program's own lines can follow it; en when the owner has not chosen one. Lamps from before this say none: read it as en.",
+                    "enum": ["en", "vi", "ja", "zh", "ko", "fr", "da", "es"]
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "v"
+                ]
+              }
+            },
+            "required": [
+              "nonce",
+              "lamp"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "ev": {
+                "enum": [
+                  "person.arrived",
+                  "person.left"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "near": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "count"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "ev": {
+                "const": "person.stood_up"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "side": {
+                "enum": [
+                  "left",
+                  "right",
+                  "ahead"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "ev": {
+                "const": "person.facing"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "facing": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "facing"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "ev": {
+                "const": "phrase.heard"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "phrase": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "phrase"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "ev": {
+                "const": "sound.heard"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "class": {
+                "type": "string"
+              },
+              "score": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": [
+              "class"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "ev": {
+                "const": "name.heard"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "score": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "How sure the lamp's listener was that it heard its name, to a hundredth. A sound like the name can reach the lamp's own bar, so a program that acts on its own may want a higher one."
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "ev": {
+                "const": "touch"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "tap",
+                  "pet",
+                  "hold"
+                ]
+              },
+              "where": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "ev": {
+                "const": "button"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "press": {
+                "enum": [
+                  "press",
+                  "long_press"
+                ]
+              }
+            },
+            "required": [
+              "press"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "ev": {
+                "const": "hand"
+              }
+            }
+          },
+          "then": {
+            "description": "A hand in view (humans/hands/tracked, on the lamp): told when it is first seen, moves or grows by 0.05 of the picture, opens or closes, at most four times a second; and once when gone, after 1 s with no hand. Where it is in the picture, never the picture, its keypoints or whose hand.",
+            "anyOf": [
+              {
+                "properties": {
+                  "seen": {
+                    "const": false,
+                    "description": "The hand is gone."
+                  }
+                },
+                "required": [
+                  "seen"
+                ]
+              },
+              {
+                "properties": {
+                  "seen": {
+                    "const": true
+                  },
+                  "x": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "The palm's centre, as a share of the picture's width from its left edge."
+                  },
+                  "y": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "The palm's centre, as a share of the picture's height from its top edge."
+                  },
+                  "size": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "The palm's width as a share of the picture's width."
+                  },
+                  "open": {
+                    "type": "boolean",
+                    "description": "An open hand; false for a closed one."
+                  },
+                  "confidence": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "How sure the tracker is that it is a hand, from 0.5: below that it isn't one."
+                  }
+                },
+                "required": [
+                  "seen",
+                  "x",
+                  "y",
+                  "size",
+                  "open",
+                  "confidence"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "ev": {
+                "const": "lamp.changed"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "lamp_state": {
+                "$ref": "#/$defs/lamp_state"
+              }
+            },
+            "required": [
+              "lamp_state"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "ev": {
+                "const": "body.state"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "joints": {
+                "type": "object",
+                "description": "Each joint the body read, named as the joints op names them.",
+                "properties": {
+                  "pitch": {
+                    "$ref": "#/$defs/body_joint"
+                  },
+                  "roll": {
+                    "$ref": "#/$defs/body_joint"
+                  },
+                  "yaw": {
+                    "$ref": "#/$defs/body_joint"
+                  },
+                  "shoulder": {
+                    "$ref": "#/$defs/body_joint"
+                  },
+                  "elbow": {
+                    "$ref": "#/$defs/body_joint"
+                  }
+                }
+              },
+              "lamp": {
+                "type": "object",
+                "description": "The lamp's own state beside the joints: the light it shows now, whether it talks, whether it is private.",
+                "properties": {
+                  "light": {
+                    "type": "object"
+                  },
+                  "talking": {
+                    "type": "boolean"
+                  },
+                  "private": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "light",
+                  "talking",
+                  "private"
+                ]
+              }
+            },
+            "required": [
+              "joints",
+              "lamp"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "ev": {
+                "const": "lease"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "lease": {
+                "$ref": "#/$defs/lease_id"
+              },
+              "state": {
+                "enum": [
+                  "held",
+                  "suspended",
+                  "lost"
+                ]
+              },
+              "why": {
+                "enum": [
+                  "conversation",
+                  "hand",
+                  "stop_heard",
+                  "private",
+                  "paused",
+                  "asleep",
+                  "expired",
+                  "taken_by_owner_app",
+                  "revoked",
+                  "released",
+                  "slumped"
+                ]
+              }
+            },
+            "required": [
+              "lease",
+              "state"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "ev": {
+                "const": "done"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "re": {
+                "$ref": "#/$defs/id"
+              },
+              "how": {
+                "enum": [
+                  "finished",
+                  "cut_short",
+                  "dropped"
+                ]
+              },
+              "why": {
+                "type": "string"
+              },
+              "yaw": {
+                "description": "A look's done: the yaw the head reached, degrees, right positive.",
+                "type": "number"
+              },
+              "pitch": {
+                "description": "A look's done: the pitch the head reached, degrees, up positive.",
+                "type": "number"
+              },
+              "clamped": {
+                "description": "A look's done: the body held it inside its reach or pitch window, so yaw and pitch are not what was asked.",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "re",
+              "how"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "ev": {
+                "const": "air.changed"
+              }
+            }
+          },
+          "then": {
+            "description": "The air sensor's reading (air/state, the air grant): the first one, then one where a value moved by its step (particles 5 \u00b5g/m\u00b3, carbon dioxide 50 ppm, humidity 3, temperature 0.5 \u00b0C), came or went, or feel changed; at most once every 5 s, the newest held back until then.",
+            "properties": {
+              "pm1_0": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000,
+                "description": "Particles under 1 \u00b5m, \u00b5g/m\u00b3, to a tenth."
+              },
+              "pm2_5": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000,
+                "description": "Particles under 2.5 \u00b5m, \u00b5g/m\u00b3, to a tenth."
+              },
+              "pm4_0": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000,
+                "description": "Particles under 4 \u00b5m, \u00b5g/m\u00b3, to a tenth."
+              },
+              "pm10": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000,
+                "description": "Particles under 10 \u00b5m, \u00b5g/m\u00b3, to a tenth."
+              },
+              "co2_ppm": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Carbon dioxide, parts per million."
+              },
+              "humidity": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100,
+                "description": "Relative humidity at the sensor, percent, to a tenth."
+              },
+              "temperature": {
+                "type": "number",
+                "minimum": -40,
+                "maximum": 125,
+                "description": "Degrees Celsius at the sensor, to a tenth: inside the lamp's base, warmed by the lamp, so not the room's."
+              },
+              "feel": {
+                "enum": [
+                  "fresh",
+                  "fine",
+                  "stuffy",
+                  "very_stuffy",
+                  "unknown"
+                ],
+                "description": "How the air would feel, from the carbon dioxide: fresh under 800 ppm, fine to 1,200, stuffy to 2,000, very_stuffy past it, unknown without a reading."
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "ev": {
+                "const": "volume.changed"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "level": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100,
+                "description": "0 to 100 of what the lamp allows."
+              },
+              "muted": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "level",
+              "muted"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "ev": {
+                "const": "lamp.said"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "text": {
+                "type": "string",
+                "description": "What the lamp said out loud, as written (for a reply, what the model wrote; see cut)."
+              },
+              "by": {
+                "enum": [
+                  "lamp",
+                  "computer"
+                ],
+                "description": "Who had it said: the lamp itself, or a computer's own say (back to that computer alone)."
+              },
+              "source": {
+                "enum": [
+                  "reply",
+                  "exact",
+                  "cached"
+                ],
+                "description": "A reply of the lamp's model, a computer's word-for-word say, or one of the lamp's fixed phrases."
+              },
+              "cut": {
+                "const": true,
+                "description": "Present only when the line was cut short (talked over, stopped): text may not have been said in full."
+              }
+            },
+            "required": [
+              "text",
+              "by",
+              "source"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "ev": {
+                "const": "task.progress"
+              }
+            }
+          },
+          "then": {
+            "description": "One step of a task this computer started with agent.task, sent to it alone (needs agent). tool, args and result are the agent's own words, cut short by the lamp: untrusted text.",
+            "properties": {
+              "task": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number agent.task answered."
+              },
+              "n": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4294967295,
+                "description": "The step's number within the task."
+              },
+              "kind": {
+                "enum": [
+                  "call",
+                  "reply",
+                  "error"
+                ],
+                "description": "A tool call of the agent's, its reply, or an error."
+              },
+              "tool": {
+                "type": "string"
+              },
+              "args": {
+                "type": "string"
+              },
+              "result": {
+                "type": "string"
+              },
+              "ok": {
+                "type": "boolean",
+                "description": "Whether the step went well, when the agent said."
+              }
+            },
+            "required": [
+              "task",
+              "n",
+              "kind"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "ev": {
+                "const": "task.done"
+              }
+            }
+          },
+          "then": {
+            "description": "A task this computer started with agent.task has settled, once per task, sent to it alone (needs agent).",
+            "properties": {
+              "task": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number agent.task answered."
+              },
+              "state": {
+                "enum": [
+                  "finished",
+                  "needs_input",
+                  "stopped",
+                  "failed"
+                ]
+              },
+              "result": {
+                "type": "string",
+                "description": "The last reply step's result the lamp saw for this task: the agent's last words, cut short by the lamp, untrusted text. Left out when no reply step was seen."
+              }
+            },
+            "required": [
+              "task",
+              "state"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "ev": {
+                "const": "camera.frame"
+              }
+            }
+          },
+          "then": {
+            "description": "One new picture of a camera.stream.",
+            "properties": {
+              "jpeg": {
+                "type": "string",
+                "description": "A JPEG picture, base64."
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "age_ms": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "fps_now": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0,
+                "description": "The eyes' rate of new frames over the last 2 s; null before two were seen."
+              }
+            },
+            "required": [
+              "jpeg",
+              "bytes",
+              "age_ms"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "ev": {
+                "const": "camera.ended"
+              }
+            }
+          },
+          "then": {
+            "description": "The camera.stream ended by itself: the lamp turned private, or the camera stayed closed.",
+            "properties": {
+              "why": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "why"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "ev": {
+                "const": "microphone.audio"
+              }
+            }
+          },
+          "then": {
+            "description": "One block of a microphone.stream, the header of its binary WebSocket message (the sound itself follows the header, never in JSON).",
+            "properties": {
+              "sequence": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The block's count since the ears started; a step of more than one is sound that was lost."
+              },
+              "lost": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Blocks lost since the last one this stream sent: gaps in sequence, and blocks the connection had no room for."
+              },
+              "sample_rate": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "channels": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "format": {
+                "const": "s16le"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The sound's size in bytes: 640 for a 20 ms block."
+              }
+            },
+            "required": [
+              "sequence",
+              "lost",
+              "sample_rate",
+              "channels",
+              "format",
+              "bytes"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "ev": {
+                "const": "microphone.ended"
+              }
+            }
+          },
+          "then": {
+            "description": "The microphone.stream ended by itself: the lamp turned private, someone else came into view (more than one person), or no sound came for 2 s (the lamp's microphone isn't shared here).",
+            "properties": {
+              "why": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "why"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "ev": {
+                "const": "speaker.stats"
+              }
+            }
+          },
+          "then": {
+            "description": "Every 2 s while a speaker.stream runs: how much sound the voice held when it wrote the line (`buffered_ms`, in ms at the speaker's 24 kHz; the line reaches the computer about a second old, and no line carries the stream's final totals), and what was lost: blocks the lamp had no room for or held back for the ring's mark, underruns (gaps the speaker itself reported in the stream's sound, its own queue ran dry; the stream running dry because the computer stopped sending counts as one when the speaker reports it), the 10 ms windows of sound the voice lowered or clipped to the clips' loudness cap (`limited`), and binary messages dropped because they were another connection's, too big or not whole samples.",
+            "properties": {
+              "turn": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "buffered_ms": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "lost": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "underruns": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "limited": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "stray": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "turn",
+              "buffered_ms",
+              "lost",
+              "underruns",
+              "limited",
+              "stray"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "ev": {
+                "const": "speaker.ended"
+              }
+            }
+          },
+          "then": {
+            "description": "The speaker.stream ended by itself, with why: the lamp turned private or muted, the ring's mark is not shown, the voice ended it (the lamp or the person speaks, a hand on the head, stop), no frame came for 2 s (idle), 10 minutes (limit), or another connection replaced it (replaced).",
+            "properties": {
+              "turn": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "why": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "turn",
+              "why"
+            ]
+          }
+        }
+      ]
+    },
+    "air": {
+      "description": "The air sensor's newest reading (air/state, every 5 s). A value the sensor doesn't know yet is left out.",
+      "type": "object",
+      "properties": {
+        "pm1_0": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "Particles under 1 \u00b5m, \u00b5g/m\u00b3, to a tenth."
+        },
+        "pm2_5": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "Particles under 2.5 \u00b5m, \u00b5g/m\u00b3, to a tenth."
+        },
+        "pm4_0": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "Particles under 4 \u00b5m, \u00b5g/m\u00b3, to a tenth."
+        },
+        "pm10": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "Particles under 10 \u00b5m, \u00b5g/m\u00b3, to a tenth."
+        },
+        "co2_ppm": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Carbon dioxide, parts per million."
+        },
+        "humidity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Relative humidity at the sensor, percent, to a tenth."
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": -40,
+          "maximum": 125,
+          "description": "Degrees Celsius at the sensor, to a tenth: inside the lamp's base, warmed by the lamp, so not the room's."
+        },
+        "feel": {
+          "enum": [
+            "fresh",
+            "fine",
+            "stuffy",
+            "very_stuffy",
+            "unknown"
+          ],
+          "description": "How the air would feel, from the carbon dioxide: fresh under 800 ppm, fine to 1,200, stuffy to 2,000, very_stuffy past it, unknown without a reading."
+        }
+      },
+      "additionalProperties": false
+    },
+    "device": {
+      "description": "The lamp's own computer (board/state, every 5 s).",
+      "type": "object",
+      "properties": {
+        "cpu_load": {
+          "type": "number",
+          "minimum": 0,
+          "description": "The last minute's load over the processors: 1 is every processor busy."
+        },
+        "memory_used": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "The share of memory in use."
+        },
+        "disk_free": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "The share of the system disk free."
+        },
+        "uptime_s": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Seconds since the board started."
+        },
+        "temperature_c": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "Each temperature the board reports, by its sensor's name, in degrees Celsius."
+        }
+      },
+      "additionalProperties": false
+    },
+    "body": {
+      "description": "get's body (the body grant): what the body may do and where each joint is, from body/limits and body/joint_states, with known: true; or known: false and why, while the body has said no limits in the last 15 s. Nothing here can be raised.",
+      "type": "object",
+      "properties": {
+        "known": {
+          "type": "boolean",
+          "description": "Whether the body has said its limits in the last 15 s; false, and then only why."
+        },
+        "why": {
+          "type": "string",
+          "description": "Why it isn't known."
+        },
+        "joints": {
+          "description": "By the names joints takes; a joint the body didn't name is left out.",
+          "type": "object",
+          "properties": {
+            "yaw": {
+              "$ref": "#/$defs/get_body_joint"
+            },
+            "pitch": {
+              "$ref": "#/$defs/get_body_joint"
+            },
+            "roll": {
+              "$ref": "#/$defs/get_body_joint"
+            },
+            "shoulder": {
+              "$ref": "#/$defs/get_body_joint"
+            },
+            "elbow": {
+              "$ref": "#/$defs/get_body_joint"
+            }
+          },
+          "additionalProperties": false
+        },
+        "stands": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Whether this lamp may stand; with false, the arm has no poses."
+        },
+        "app_reach": {
+          "type": "boolean",
+          "description": "Whether a computer's hold and move take the app's reach (the reach map read and holding, #8983): the shoulder's, the elbow's and the pitch's min_deg and max_deg are then that reach around the stand, not the fold to the stand."
+        },
+        "speed_deg_s": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "The head's and base's speed cap, degrees a second."
+        },
+        "acceleration_deg_s2": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "The head's and base's acceleration cap, degrees a second squared."
+        },
+        "load_limit": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "The force cap as a share; null where each servo keeps its own."
+        },
+        "heat_stop_c": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Where a joint stops for heat, degrees Celsius."
+        },
+        "counts_per_turn": {
+          "type": "number",
+          "description": "4,096."
+        }
+      },
+      "required": [
+        "known"
+      ],
+      "additionalProperties": false
+    },
+    "get_body_joint": {
+      "description": "One joint of get's body: where it is and its bounds, in counts (4,096 a turn) and in degrees from its home (body_info::from_home). A number is null when not known.",
+      "type": "object",
+      "properties": {
+        "counts": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Where it is now, of 4,096 a turn; null with no position in the last 15 s."
+        },
+        "deg": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Degrees from its home, to a tenth; null with no position in the last 15 s."
+        },
+        "min_deg": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Its lowest bound in degrees from home. The head's and base's are a folded lamp's: don't clamp a target to them."
+        },
+        "max_deg": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Its highest bound in degrees from home. The head's and base's are a folded lamp's: don't clamp a target to them."
+        },
+        "min_counts": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Its lowest bound, counts."
+        },
+        "max_counts": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Its highest bound, counts."
+        },
+        "home_counts": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Its home, counts: the found home for the head and base, the folded pose for the arm."
+        },
+        "folded_counts": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "The arm's folded pose, counts; null for the head and base."
+        },
+        "stand_counts": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "The arm's stand pose, counts; null for the head and base."
+        }
+      },
+      "additionalProperties": false
+    },
+    "volume": {
+      "description": "The speaker's volume, the person's own (the same the voice and the app set, through lamp-actions): exactly one of a level, a step or a mute. Needs the volume grant, or speak; no rate. The reply is the level it left, {level, muted}.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "volume"
+        },
+        "to": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "A level, 0 to 100 of what the lamp allows; 0 is muted."
+        },
+        "step": {
+          "enum": [
+            "up",
+            "down"
+          ],
+          "description": "The voice's own step, within the lamp's floor and ceiling."
+        },
+        "mute": {
+          "type": "boolean",
+          "description": "true mutes; false brings it back to where it was."
+        }
+      },
+      "required": [
+        "id",
+        "op"
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "to"
+          ]
+        },
+        {
+          "required": [
+            "step"
+          ]
+        },
+        {
+          "required": [
+            "mute"
+          ]
+        }
+      ],
+      "additionalProperties": false
+    },
+    "camera.snapshot": {
+      "description": "The camera's newest picture, once: the newest frame the eyes said on camera/image, as the camera made it (a JPEG, 1280x960 on the product, at most 512 KiB). Needs the camera grant. Refused while the lamp is private (private) or with the camera closed (refused: the camera is closed).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "camera.snapshot"
+        }
+      },
+      "required": [
+        "id",
+        "op"
+      ],
+      "additionalProperties": false
+    },
+    "camera.stream": {
+      "description": "The camera's pictures as camera.frame events, each new camera/image frame once as it comes, as the camera made it, at most fps a second (1 to 30, 2 if not given; a most, not a promise), until on is false, stop, the connection closes, or a camera.ended event (the lamp turned private, or the camera closed for 10 s). The answer's fps_now is the rate new frames came at lately, null before any was measured. Needs the camera grant; refused while the lamp is private. With binary frames (the answer's fast: true, as on every product lamp), each frame the camera makes comes instead as a binary WebSocket message: the header's length (4 bytes, big-endian), the header (JSON: ev camera.frame, bytes, width, height, fps_now, age_ms), then the JPEG, at most 512 KiB: the camera's own frame as it made it, at either size.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "camera.stream"
+        },
+        "on": {
+          "type": "boolean"
+        },
+        "fps": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30
+        },
+        "size": {
+          "enum": [
+            "640x480",
+            "1280x720"
+          ],
+          "description": "The fast stream's size, 640x480 (the default) or 1280x720: either gets the camera's own frame as it made it (1280x960 on the product). Each frame's header says its own width and height."
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "on"
+      ],
+      "additionalProperties": false
+    },
+    "pose": {
+      "description": "One person's pose in a JPEG of the computer's own (a camera frame it has), from the lamp's NPU: the reply's pose (score and the 17 COCO keypoints in the picture's own pixels, or null with no person), width, height, model and ms. jpeg is standard base64, 1 to 204800 characters (a JPEG of at most 150 KiB, so the frame stays under the 256 KiB WebSocket cap): a 640x480 frame at high quality fits; send a smaller or more compressed one otherwise. Needs the camera grant; local network only (refused on a remote connection, as the camera's ops); refused while the lamp is private (private). Off unless the lamp's LAMP_NPU switch is on (off). On first use the lamp fetches its pose model from the Store (preparing, with retry_ms, about 2000); unavailable when no model could be fetched or checked or the lamp has no NPU (with retry_ms when it will try again). One computer asks at most 15 a second, 5 while the board is warm and 1 while hot (rate, with retry_ms); busy (with retry_ms) when the NPU's share for all computers is used; bad_request when jpeg is not a JPEG.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "pose"
+        },
+        "jpeg": {
+          "description": "One JPEG, standard base64.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 204800,
+          "pattern": "^[A-Za-z0-9+/=]+$"
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "jpeg"
+      ],
+      "additionalProperties": false
+    },
+    "body_joint": {
+      "description": "One joint in a body.state: where it is, from the body's own read.",
+      "type": "object",
+      "properties": {
+        "deg": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": -360,
+          "maximum": 360,
+          "description": "Where it is, in degrees from its home, to a tenth, as get('body') counts them: from the found home for the head and base and the folded pose for the arm; yaw, shoulder, elbow and roll positive with more counts, pitch positive looking up. null until the body has said its limits."
+        },
+        "counts": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4095,
+          "description": "Where it is, in the servo's own encoder counts: 4,096 a turn, 2,048 its middle."
+        },
+        "goal_deg": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": -360,
+          "maximum": 360,
+          "description": "Where it was last asked to be, in the same degrees as deg."
+        },
+        "load": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "How hard it works: the share of its servo's full strength, without a direction."
+        },
+        "moving": {
+          "type": "boolean",
+          "description": "Turning at 5 degrees a second or more."
+        },
+        "temp_c": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Its servo's temperature, from the body's once-a-second report; absent until the first."
+        }
+      },
+      "required": [
+        "deg",
+        "counts",
+        "moving"
+      ]
+    },
+    "microphone.stream": {
+      "description": "The microphone's sound, each 20 ms block the ears share on mic1/audio (mono, 16 kHz, S16LE), as a binary WebSocket message: the header's length (4 bytes, big-endian), the header (JSON: ev microphone.audio, sequence, lost, sample_rate, channels, format, bytes), then the samples, 640 bytes. Until on is false, stop, the connection closes, or a microphone.ended event (the lamp turned private, someone else came into view, or no block came for 2 s: the ears share their sound only with LAMP_BUS_AUDIO=on). On again while one runs replaces it. Needs the microphone grant, the lamp's own network and the owner's switch (lamp-control --microphone on, LAMP_CONTROL_MICROPHONE=on; off unless given: refused, the microphone stream is off on this lamp). Refused while the lamp is private, while more than one person is in view (refused: someone else is here; the door can't tell the owner from anyone else), and where the ring can't show its mark; either of the first two also ends a running stream with microphone.ended.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "microphone.stream"
+        },
+        "on": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "on"
+      ],
+      "additionalProperties": false
+    },
+    "service_grant": {
+      "description": "A linked service's grant, a skill run's alone (on the control socket, from the owner's yes; never a paired computer's): <code>-read reads it, <code>-write prepares a write the person's spoken yes sends. The codes are lamp-services' (gmail covers gmail-app, figma covers figma-api).",
+      "type": "string",
+      "pattern": "^(gmail|google_calendar|google_drive|figma|github|linear|asana|ahrefs|facebook|slack|mondaydotcom|hubspot|amplitude|notion)-(read|write)$"
+    },
+    "service_code": {
+      "description": "A linked service's code, as lamp-services' catalog has it.",
+      "enum": [
+        "gmail",
+        "gmail-app",
+        "google_calendar",
+        "google_drive",
+        "figma",
+        "figma-api",
+        "github",
+        "linear",
+        "asana",
+        "ahrefs",
+        "facebook",
+        "slack",
+        "mondaydotcom",
+        "hubspot",
+        "amplitude",
+        "notion"
+      ]
+    },
+    "service.read": {
+      "description": "A skill's run only (the control socket): one read of a linked service through lamp-services' service_read, args as that function takes them, without service. Needs the <service>-read grant. The reply's result is lamp-services' answer; its refusal comes as refused, with off while the switch is off.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "service.read"
+        },
+        "service": {
+          "$ref": "#/$defs/service_code"
+        },
+        "args": {
+          "description": "service_read's own arguments (what, query, id, count, ...), never service. Personal: never logged.",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "service"
+      ],
+      "additionalProperties": false
+    },
+    "service.write": {
+      "description": "A skill's run only (the control socket): one write to a linked service, only prepared by lamp-services' service_write, read back and held for the person's spoken yes, which sends it; never sent by the run. Needs the <service>-write grant. The reply's result is the read_back, sent false and held true, with no send_id.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "service.write"
+        },
+        "service": {
+          "$ref": "#/$defs/service_code"
+        },
+        "args": {
+          "description": "service_write's own arguments (action, to, subject, text, ...), never service, send_id or said. Personal: never logged.",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "service"
+      ],
+      "additionalProperties": false
+    },
+    "speaker.stream": {
+      "description": "Sound for the lamp's speaker: after on: true the connection sends binary WebSocket messages, the header's length (4 bytes, big-endian), the header (JSON: ev speaker.audio, sequence), then 10 to 100 ms of mono S16LE samples at sample_rate (16000, the default, or 24000), at most 9600 bytes of samples. The lamp plays them through the voice's own speaker path, so the person's volume, privacy and the speaking order hold: it starts only when the lamp is not speaking, and ends at once (speaker.ended, with why) when the lamp or the person speaks, the lamp turns private or muted, the ring's mark is not shown, no frame comes for 2 s, 10 minutes pass, or a second connection opens one. One stream on the lamp, bound to the connection that opened it. Needs the speaker grant; local network only.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "speaker.stream"
+        },
+        "on": {
+          "type": "boolean"
+        },
+        "sample_rate": {
+          "description": "The sample rate of the frames this stream sends: 16000 (the default) or 24000.",
+          "enum": [
+            16000,
+            24000
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "on"
+      ],
+      "additionalProperties": false
+    },
+    "phrases.set": {
+      "description": "An installed app's phrases, replaced whole (an empty list clears them): matched on the lamp as subscribe's are, and told as phrase.heard, never what was said. At most 16 an app across its connections, each 8 letters at least. Needs hear. Only on an app's socket (LAMP_APP_SOCKET); the manifest's own triggers come as app.trigger whether or not this is ever sent.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "phrases.set"
+        },
+        "phrases": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+          },
+          "maxItems": 16,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "phrases"
+      ],
+      "additionalProperties": false
+    },
+    "app.took": {
+      "description": "The app takes the turn an app.trigger named: the voice keeps quiet. A say from the app (with the speak grant) within 3 s of the trigger counts as well, not a gesture, light or sound; with neither, the voice answers itself. The reply carries taken: false when the turn was not counted (late, never offered, taken already), and the app then must not speak for that line.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "app.took"
+        },
+        "turn": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "turn"
+      ],
+      "additionalProperties": false
+    },
+    "app.settings.get": {
+      "description": "The values of every key of the app's manifest settings schema, the default for one never set; reply carries settings. The schema itself is in the app's own manifest.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "app.settings.get"
+        }
+      },
+      "required": [
+        "id",
+        "op"
+      ],
+      "additionalProperties": false
+    },
+    "app.panel.set": {
+      "description": "The app's panel in the owner's app: a title and at most 6 lines of text, nothing else in v1. One a minute an app: over it rate with retry_ms. The reply carries rev, which counts up.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "app.panel.set"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 80,
+            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+          },
+          "maxItems": 6
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "title",
+        "lines"
+      ],
+      "additionalProperties": false
+    },
+    "apps.remember": {
+      "description": "An app's fact for the lamp's known person, kept with the app as its source (the remember grant, an app's own). The lamp tidies the words first (links, markup and double quotes left out, runs of space made one) and refuses, never cuts, what is left over 280 characters. Answered kept: true; refused off, no_grant, bad_request, private, unavailable, rate (retry_ms; three a minute an app) or refused (memory did not keep it).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "apps.remember"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "apps.context": {
+      "description": "An app's live context line, told to the voice beside the person's line for for_ms and never kept (the remember grant). An empty line with no for_ms clears it; a clear is never rated nor refused while private. Built: told to the voice on the owner's turn, or on any turn in the private room; a lamp built before it refuses the op. Refused as apps.remember is, rate past one set line a second an app (retry_ms), and bad_request for a line over 120 characters, for_ms outside 1 to 600000, or a clear with for_ms.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "apps.context"
+        },
+        "line": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "for_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 600000
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "line"
+      ],
+      "additionalProperties": false
+    },
+    "app.answer": {
+      "description": "The app's answer to an app.call (LAMP_APP_TOOLS on): call, that event's id, and exactly one of result, a JSON object of at most 2048 bytes serialized, or error, one line of the app's own words (no control characters, at most 200 characters (lamp-control counts them), never one of the lamp's: timeout, too_long, busy, private, stopped, unknown tool, not running). A result or error over its bound ends the call as too_long. Answered taken: true once, for the app's call in flight within 4.5 s; false otherwise. Refused off with the switch off, rate past ten answers a second an app (retry_ms), and bad_request for any other shape. JSON Schema can't count a result's bytes, so lamp-control checks it.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "app.answer"
+        },
+        "call": {
+          "description": "The app.call's call; any other is answered taken: false.",
+          "type": "string"
+        },
+        "result": {
+          "type": "object"
+        },
+        "error": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "call"
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "result"
+          ]
+        },
+        {
+          "required": [
+            "error"
+          ]
+        }
+      ],
+      "additionalProperties": false
+    },
+    "log.send": {
+      "description": "Reserved app-only operation (#8726). The report grant is unavailable. A missing grant or a grant combined with hear, speech, microphone, camera, notes or remember returns no_grant. Other legacy report holders receive off. No report is stored or sent.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "log.send"
+        },
+        "report": {
+          "type": "object",
+          "properties": {
+            "turns": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000
+            },
+            "answered_within_5s_pct": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "heard_to_first_sound_ms_median": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 600000
+            },
+            "heard_to_first_sound_ms_p90": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 600000
+            },
+            "asked_again": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000
+            },
+            "held": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000
+            },
+            "cut_ins": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000
+            },
+            "tool_timeouts": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000
+            },
+            "stuck": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000
+            },
+            "tier": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4
+            },
+            "score": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10,
+              "multipleOf": 0.1
+            },
+            "band": {
+              "enum": [
+                "green",
+                "amber",
+                "red"
+              ]
+            },
+            "failures": {
+              "type": "array",
+              "maxItems": 12,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "category": {
+                    "enum": [
+                      "stuck",
+                      "lost_answer",
+                      "task_never_run",
+                      "error",
+                      "skill_make_failed",
+                      "skill_refused",
+                      "memory_not_saved",
+                      "no_answer",
+                      "tts_refusal",
+                      "issue",
+                      "misheard",
+                      "very_slow"
+                    ]
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100000
+                  }
+                },
+                "required": [
+                  "category",
+                  "count"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "cases": {
+              "type": "array",
+              "maxItems": 50,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "at": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                  },
+                  "kind": {
+                    "enum": [
+                      "stt",
+                      "llm",
+                      "tts",
+                      "tool",
+                      "app",
+                      "memory",
+                      "task"
+                    ]
+                  },
+                  "outcome": {
+                    "enum": [
+                      "error",
+                      "timeout",
+                      "refused"
+                    ]
+                  },
+                  "http": {
+                    "type": "integer",
+                    "minimum": 100,
+                    "maximum": 599
+                  },
+                  "fault": {
+                    "enum": [
+                      "local",
+                      "transport",
+                      "connect_timeout",
+                      "response_timeout",
+                      "authentication",
+                      "quota_exceeded",
+                      "rate_limited",
+                      "server_unavailable",
+                      "server_rejected",
+                      "protocol"
+                    ]
+                  },
+                  "waited_ms": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 120000
+                  },
+                  "request": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100000
+                  }
+                },
+                "required": [
+                  "at",
+                  "kind",
+                  "outcome",
+                  "waited_ms",
+                  "request"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "cases_dropped": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000
+            },
+            "route": {
+              "enum": [
+                "first",
+                "second",
+                "unknown"
+              ]
+            },
+            "diagnosis_version": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            }
+          },
+          "required": [
+            "turns",
+            "answered_within_5s_pct",
+            "heard_to_first_sound_ms_median",
+            "heard_to_first_sound_ms_p90",
+            "asked_again",
+            "held",
+            "cut_ins",
+            "tool_timeouts",
+            "stuck",
+            "tier",
+            "score",
+            "band",
+            "failures",
+            "cases",
+            "cases_dropped",
+            "route",
+            "diagnosis_version"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "report"
+      ],
+      "additionalProperties": false
+    },
+    "app_request": {
+      "description": "The ops only an installed app's socket (LAMP_APP_SOCKET) takes, besides the door's own that its manifest's grants allow. Apart from `request` until lamp-control's app socket takes them as ops (#7415).",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/phrases.set"
+        },
+        {
+          "$ref": "#/$defs/app.took"
+        },
+        {
+          "$ref": "#/$defs/app.settings.get"
+        },
+        {
+          "$ref": "#/$defs/app.panel.set"
+        },
+        {
+          "$ref": "#/$defs/apps.remember"
+        },
+        {
+          "$ref": "#/$defs/apps.context"
+        },
+        {
+          "$ref": "#/$defs/app.answer"
+        },
+        {
+          "$ref": "#/$defs/log.send"
+        }
+      ]
+    },
+    "app_event": {
+      "description": "The events only an installed app's socket sends, besides phrase.heard (which phrases.set turns on). They come without a subscribe. Apart from `event` until lamp-control's app socket sends them (#7415).",
+      "type": "object",
+      "properties": {
+        "ev": {
+          "enum": [
+            "app.trigger",
+            "app.settings",
+            "app.call",
+            "app.call.stopped",
+            "turns.finished"
+          ]
+        },
+        "at": {
+          "$ref": "#/$defs/time"
+        }
+      },
+      "required": [
+        "ev"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "ev": {
+                "const": "app.trigger"
+              }
+            }
+          },
+          "then": {
+            "description": "One of the manifest's triggers (at most 8, outside the 16 phrases) matched: its name, the phrase matched and a turn to take with app.took. Never the words around it.",
+            "properties": {
+              "trigger": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "phrase": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "turn": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            },
+            "required": [
+              "trigger",
+              "phrase",
+              "turn"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "ev": {
+                "const": "app.settings"
+              }
+            }
+          },
+          "then": {
+            "description": "The owner changed settings: the keys that changed and every value now. lamp-control checked each against the manifest's schema first, so a bad value never arrives.",
+            "properties": {
+              "changed": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1
+              },
+              "settings": {
+                "type": "object"
+              }
+            },
+            "required": [
+              "changed",
+              "settings"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "ev": {
+                "const": "app.call"
+              }
+            }
+          },
+          "then": {
+            "description": "The voice's model calls one of the app's tools (LAMP_APP_TOOLS on; the manifest's tools file, newest on apps/tools): call, the call's id (app-<boot>-<request>-<n>, the app's idempotency key), the tool's name and its args, an object of at most 2048 bytes. One call in flight an app. Answer it with app.answer within 4.5 s; after that the lamp sends app.call.stopped and takes no answer.",
+            "properties": {
+              "call": {
+                "type": "string",
+                "pattern": "^app-[0-9]+-[0-9]+-[0-9]+$",
+                "maxLength": 64
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "args": {
+                "type": "object"
+              }
+            },
+            "required": [
+              "call",
+              "name",
+              "args"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "ev": {
+                "const": "app.call.stopped"
+              }
+            }
+          },
+          "then": {
+            "description": "The lamp stopped waiting for the app's answer to call (why: timeout, after 4.5 s): a later app.answer for it is answered taken: false. The voice was told the lamp's word, not the app's.",
+            "properties": {
+              "call": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "why": {
+                "type": "string",
+                "examples": [
+                  "timeout"
+                ]
+              }
+            },
+            "required": [
+              "call",
+              "why"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "ev": {
+                "const": "turns.finished"
+              }
+            }
+          },
+          "then": {
+            "description": "A finished turn's record without its words, to a running app that holds turns (voice/turn_record, #8726): the voice's number, the minute it ended, heard to first sound (none when nothing was said), the outcome, the counts (a count the voice does not make yet is null), yes/no signals, each failed call as a case, a yes/no proof for a call that has one, the route and the build. Every string is a name from a fixed list.",
+            "properties": {
+              "turn": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "at_min": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "heard_to_first_sound_ms": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "cut_ins": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "tool_calls": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "tool_timeouts": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "tool_errors": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "outcome": {
+                "enum": [
+                  "answered",
+                  "stuck",
+                  "refused",
+                  "held",
+                  "asked_again",
+                  "error",
+                  "no_answer",
+                  "lost_answer",
+                  "cancelled"
+                ]
+              },
+              "words_heard": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "words_said": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "heard_wrongly": {
+                "type": "boolean"
+              },
+              "name_missed": {
+                "type": "boolean"
+              },
+              "held_then_repeated": {
+                "type": "boolean"
+              },
+              "failed": {
+                "type": "array",
+                "maxItems": 16,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "enum": [
+                        "stt",
+                        "llm",
+                        "tts",
+                        "tool",
+                        "app",
+                        "memory",
+                        "task"
+                      ]
+                    },
+                    "outcome": {
+                      "enum": [
+                        "error",
+                        "timeout",
+                        "refused"
+                      ]
+                    },
+                    "http": {
+                      "type": "integer",
+                      "minimum": 100,
+                      "maximum": 599
+                    },
+                    "fault": {
+                      "enum": [
+                        "local",
+                        "transport",
+                        "connect_timeout",
+                        "response_timeout",
+                        "authentication",
+                        "quota_exceeded",
+                        "rate_limited",
+                        "server_unavailable",
+                        "server_rejected",
+                        "protocol"
+                      ]
+                    },
+                    "waited_ms": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "request": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "outcome",
+                    "waited_ms",
+                    "request"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "proofs": {
+                "type": "array",
+                "maxItems": 16,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "enum": [
+                        "stt",
+                        "llm",
+                        "tts",
+                        "tool",
+                        "app",
+                        "memory",
+                        "task"
+                      ]
+                    },
+                    "proved": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "proved"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "route": {
+                "enum": [
+                  "first",
+                  "second",
+                  "unknown"
+                ]
+              },
+              "build": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "turn",
+              "at_min",
+              "heard_to_first_sound_ms",
+              "cut_ins",
+              "tool_calls",
+              "tool_timeouts",
+              "tool_errors",
+              "outcome",
+              "words_heard",
+              "words_said",
+              "heard_wrongly",
+              "name_missed",
+              "held_then_repeated",
+              "failed",
+              "proofs",
+              "route",
+              "build"
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

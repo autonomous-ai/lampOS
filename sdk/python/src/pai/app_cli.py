@@ -34,7 +34,7 @@ def add(command: Callable[[str, Run, str], argparse.ArgumentParser], common: arg
     login.add_argument("--token", help="keep this account token instead of signing in (also LAMP_STORE_TOKEN)")
     _store_options(command("logout", _logout, "forget the Store sign-in kept here"))
 
-    app = command("app", _which, "an app for the Store, from a folder: check, pack and submit")
+    app = command("app", _which, "an app, from a folder: check and pack it, push it to your paired robot, submit it to the Store")
     verbs = app.add_subparsers(dest="verb", required=True, metavar="verb")
 
     def verb(name: str, run: Run, text: str) -> argparse.ArgumentParser:
@@ -54,6 +54,9 @@ def add(command: Callable[[str, Run, str], argparse.ArgumentParser], common: arg
     submit.add_argument("--title", help="the Store's title, 100 characters at most")
     submit.add_argument("--description", help="plain text, 1000 characters at most")
     submit.add_argument("--category", help="a Store category slug")
+    from .door.cli import add_app_verbs
+
+    add_app_verbs(verb, _store_options)
 
 
 def _store_options(sub: argparse.ArgumentParser) -> argparse.ArgumentParser:
@@ -66,7 +69,7 @@ def _store_options(sub: argparse.ArgumentParser) -> argparse.ArgumentParser:
 def _which(args: argparse.Namespace) -> int:
     from .cli import _Usage
 
-    raise _Usage("pai app check PATH, pai app pack FOLDER, or pai app submit PATH")
+    raise _Usage("pai app check PATH, pack FOLDER, push PATH, list, remove NAME, submit PATH, status or request-public ID")
 
 
 def _where(args: argparse.Namespace) -> Any:
@@ -154,7 +157,7 @@ def _submit(args: argparse.Namespace) -> int:
         cli._print_json(app)
     else:
         print(describe(app))
-        print("submitted: a reviewer reads it next; `lamp app status` (the SDK's) follows the review")
+        print("submitted: a reviewer reads it next; `pai app status` follows the review")
     return cli.OK
 
 

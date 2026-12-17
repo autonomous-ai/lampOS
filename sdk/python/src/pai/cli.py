@@ -400,6 +400,9 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
     from . import info_cli  # pai info <name>, from catalog.json
 
     info_cli.add(command)
+    from .door import cli as door_cli  # pai pair: the paired control door
+
+    door_cli.add_pair(command)
     from . import skill_cli  # pai skill check|push|ls|rm, in a module of its own
 
     skill_cli.add(command, common)
