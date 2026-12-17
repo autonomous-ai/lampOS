@@ -8,7 +8,7 @@ Read one of each.
 ## Before you start
 
 Finish [Topics](02-topics.md). On `pai sim`, success is a positive JPEG byte count, then
-`No microphone samples. Check your input or use the full virtual lamp.`: without its Mic on, it sends an image and no sound.
+`No microphone samples. Check your input or use the full virtual lamp.`: it sends a still image and no sound.
 For sound, use a robot with a microphone or the [full virtual lamp](../../../os/crates/sim/README.md#without-a-build-or-docker),
 and enable both inputs on its browser page.
 
@@ -54,9 +54,9 @@ with pai.connect(timeout=5):
 
 ## Check
 
-With `pai sim` and its Mic off, expect a positive JPEG byte count followed by
+With `pai sim`, expect a positive JPEG byte count followed by
 `No microphone samples. Check your input or use the full virtual lamp.`
-That is a successful run: with its Mic off, the simulator sends an image and no audio.
+That is a successful run: the simulator sends an image and no audio.
 
 With live audio, expect a positive PCM byte count. The full virtual lamp sends `mic1/audio`
 when microphone input is enabled. The program tries it if `mic2/audio` is silent.
