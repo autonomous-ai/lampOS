@@ -86,6 +86,8 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
   let previewURL = '', downloadURL = '';
   let job: Job | undefined;
   let waiting = false, dragging = false, later = 0, toastTimer = 0;
+  // True only while the person waits on Save or Share…: a background render stays quiet.
+  let asked = false;
 
   function card(): Card {
     const name = document.getElementById('lamp-name')?.textContent?.trim() || 'Robot';
@@ -149,7 +151,7 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
     const render = (config: VideoEncoderConfig) => renderRange(source, range,
       (ctx, picture, t) => paint(ctx, c, range.start + t * 1e6, picture, shapeOf), done => {
       current.progress = done;
-      if (waiting && job === current) note.textContent = 'Preparing your clip… ' + Math.round(done * 100) + '%';
+      if (asked && job === current) note.textContent = 'Preparing your clip… ' + Math.round(done * 100) + '%';
     }, controller.signal, config);
     current.promise = (async () => {
       for (const config of encoders(source.fps, SIZES[shapeOf])) {
@@ -204,6 +206,7 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
     waiting = !job?.blob || job.key !== jobKey();
     saveButton.disabled = shareButton.disabled = true;
     if (waiting) note.textContent = 'Preparing your clip…';
+    asked = true;
     try {
       const blob = await prepare();
       return new File([blob], filename(), { type: 'video/mp4' });
@@ -211,6 +214,7 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
       if ((error as Error)?.name !== 'AbortError') note.textContent = 'Could not make the clip. Try again.';
       return undefined;
     } finally {
+      asked = false;
       saveButton.disabled = shareButton.disabled = false;
     }
   }
