@@ -475,3 +475,37 @@ test("a moment's offer waits behind Undo and shows once it ends", async ({page})
   await expect(toast).toBeVisible();
   await expect(toast).toContainText('Nice, 1 of 1.');
 });
+
+test("Undo, Save and Done still leave the waiting run's offer to show", async ({page}) => {
+  await page.goto('/?quality=low');
+  await roomDrawn(page);
+  const record = page.locator('#record'), panel = page.locator('#clip-panel');
+  await record.click();
+  await page.waitForTimeout(2400);
+  await record.click();
+  await expect(panel).toBeVisible();
+  await page.keyboard.press('Escape');
+  const undo = page.locator('#clip-undo'), toast = page.locator('#clip-toast');
+  await expect(undo).toBeVisible();
+  await page.evaluate(async () => {
+    const link = window.mirror!.link;
+    link.publish('sim/scene', {name:'home-office-morning', moments:[{name:'focus-timer', title:'Focus timer'}]});
+    const stage = (elapsed: number, playing: boolean) => link.publish('sim/stage', {
+      scene:'home-office-morning', moment:'focus-timer', run:11, step:1, playing, paused:false, speed:1,
+      elapsed_s:elapsed, duration_s:2, caption:'', people:[], goals:[{say:'Goal', status: playing ? 'pending' : 'met'}]});
+    for (let i = 0; i <= 2; i++) { stage(i, true); await new Promise(r => setTimeout(r, 1000)); }
+    stage(2, false);
+  });
+  await expect(page.locator('body')).toHaveAttribute('data-run-clip', 'ready', {timeout:10000});
+  // Bring the recording back, keep it, and close: then the run's offer appears.
+  await undo.getByRole('button', {name:'Undo'}).click();
+  await expect(panel).toBeVisible();
+  await expect(toast).toBeHidden();
+  const saved = page.waitForEvent('download');
+  await panel.getByRole('button', {name:'Save'}).click();
+  await saved;
+  await panel.getByRole('button', {name:'Done'}).click();
+  await expect(panel).toBeHidden();
+  await expect(toast).toBeVisible();
+  await expect(toast).toContainText('Nice, 1 of 1.');
+});

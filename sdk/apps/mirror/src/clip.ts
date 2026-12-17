@@ -320,7 +320,11 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
 
   /** Open the panel on `range` of `next`, playing at once. */
   function show(next: Snapshot, range: Span, chosen?: Run) {
-    hideToast();
+    // Opening a clip hides any offer's toast. Only that offer's own clip consumes it:
+    // another run's offer stays pending and shows when this panel closes.
+    clearTimeout(toastTimer);
+    toast.hidden = true;
+    if (offered?.snap === next) pending = false;
     if (undoable && undoable.snap !== next) { clearTimeout(undoTimer); undoable = undefined; undoToast.hidden = true; }
     job?.controller.abort();
     job = undefined;
@@ -377,8 +381,11 @@ export function mountClip(opened: (open: boolean) => void = () => {}) {
   }
   undoToast.querySelector('button')!.onclick = () => {
     const back = undoable;
-    endUndo();
-    if (back) show(back.snap, back.range, back.run);
+    // Not endUndo(): a waiting run's offer would flash up only to be covered by the panel.
+    clearTimeout(undoTimer);
+    undoable = undefined;
+    undoToast.hidden = true;
+    if (back) show(back.snap, back.range, back.run); else showToast();
   };
   // Once saved or shared, Discard becomes Done. Esc or Discard drops the clip;
   // a stray click on the room does nothing.
