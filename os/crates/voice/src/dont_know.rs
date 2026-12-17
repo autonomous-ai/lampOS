@@ -17,8 +17,9 @@
 //! #10529; with `PAI_MEMORY_HITS_TOLD`, what
 //! they told too, `crate::remember::dont_know_note`, #9390, holding the
 //! reply's first sentence until both answer: the kept list + their own
-//! search, no room's, within one deadline, `crate::tools::ASK_DEADLINE` in
-//! all).
+//! search, no room's, by one deadline, the turn's own first-round bound
+//! from the search's start, `crate::second_provider::begin_limits`; one let
+//! go there is told as memory slow).
 //! Never the
 //! room's, and never anyone else's: only a request whose own scope names
 //! a person (its lease, or the face and the session agreeing without one)
@@ -66,7 +67,7 @@ pub const DONT_KNOW_RECALL_WITHIN: std::time::Duration = std::time::Duration::fr
 
 /// That recall's bound set (BOUNDS-AUDIT 8 Dec, item 6): a whole number of
 /// milliseconds, 20 through 1,000, or `hits` for the turn's memory searches'
-/// own cap (`crate::tools::ASK_DEADLINE`, #10529). Unset, not a number or
+/// bound (the turn's first-round bound, #10529). Unset, not a number or
 /// out of that range, [`DONT_KNOW_RECALL_WITHIN`], as before. Meaning searches ran past
 /// 300 ms in 6 of 44 on the 1208f corpus rows (memory-builder
 /// `score-v2/BOUNDS-AUDIT-1208.md:27`).

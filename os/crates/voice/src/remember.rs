@@ -10789,14 +10789,18 @@ fn linked(mut line: Value, rules: Vec<u64>) -> Value {
 /// second route (#2176 row 5c): `on`, and nothing else; Days only.
 pub const HITS_ENVIRONMENT: &str = "PAI_SECOND_MEMORY_HITS";
 /// A turn's memory searches (the kept list, `about_me`, the journal's and
-/// the told searches) share one deadline from the turn's start (#10529):
-/// [`crate::tools::ASK_DEADLINE`] in all, so the round waits at most that
-/// for them. It decides only whether lines come in the turn or through the
-/// recall tool: a search not answered by then is let go and the turn is
-/// told [`HITS_SLOW_NOTE`], which sends the model to `recall`, which waits
-/// for the whole answer. No timer decides what the model can see.
+/// the told searches) end on the memory's answer or at one deadline,
+/// whichever comes first (#10529, the Lead's ruling (b) of 13:48): the
+/// turn's own first-round bound ([`crate::second_provider::begin_limits`],
+/// 3 s, 5 s in mainland China) from the searches' start, given by the
+/// caller ([`turn_hits_told`], [`dont_know_note`]). No timer of its own: it
+/// decides only whether lines come in the turn or through the recall tool:
+/// a search not answered by then is let go and the turn is told
+/// [`HITS_SLOW_NOTE`], which sends the model to `recall`, which waits for
+/// the whole answer. This, from now and outside China, is for a caller
+/// with no turn of its own ([`hits_note`]).
 fn hits_deadline() -> Instant {
-    Instant::now() + crate::tools::ASK_DEADLINE
+    Instant::now() + crate::second_provider::begin_limits(false).0
 }
 
 /// What is left of `until`; none once it has passed.
@@ -12220,17 +12224,21 @@ pub fn turn_hits_note(
     now_unix_ms: u64,
     zone: Option<&LocalTime>,
 ) -> (Option<(String, HitsCount)>, Option<HitsCount>) {
-    let (note, journal, _) = turn_hits_told(socket, person, heard, now_unix_ms, zone);
+    let (note, journal, _) =
+        turn_hits_told(socket, person, heard, now_unix_ms, zone, hits_deadline());
     (note, journal)
 }
 
-/// [`turn_hits_note`] with the ids told ([`ToldIds`]).
+/// [`turn_hits_note`] with the ids told ([`ToldIds`]), every search of the
+/// turn ending by `until`, the turn's own first-round bound from its start
+/// ([`hits_deadline`], #10529).
 pub fn turn_hits_told(
     socket: &Path,
     person: Option<&str>,
     heard: &str,
     now_unix_ms: u64,
     zone: Option<&LocalTime>,
+    until: Instant,
 ) -> (Option<(String, HitsCount)>, Option<HitsCount>, ToldIds) {
     // #9774: a placed asker's ask about themself reads their own summary,
     // kept things and preference and profile lines (said fact lines, then
@@ -12239,8 +12247,6 @@ pub fn turn_hits_told(
     // in one request. With
     // `PAI_MEMORY_ABOUT_ME_NARROW`, only an ask about them as a whole
     // ([`asks_about_me_whole`]), and as well as the search, never instead.
-    // One deadline for every search of the turn (#10529).
-    let until = hits_deadline();
     if let Some(person) = person.filter(|_| about_me_told_on()) {
         let name = DAYS
             .get()
@@ -12630,31 +12636,34 @@ fn about_me_note(
 /// own scope: [`hits_note_counted`], and with [`HITS_TOLD_ENVIRONMENT`]
 /// what they told too ([`hits_with_journal`]), never the room's (the
 /// don't-know's note tells what it finds as theirs). Counted: the kept
-/// things, then the told lines. Both within one deadline from its start
-/// ([`hits_deadline`]), so the held first sentence waits at most that
-/// (#10529).
+/// things, then the told lines. Both end by `until`, the turn's own
+/// first-round bound from the search's start, as a turn's hits do
+/// ([`hits_deadline`], #10529): the held first sentence waits at most that,
+/// and a search let go there is told as memory slow ([`HITS_SLOW_NOTE`]).
 pub fn dont_know_note(
     socket: &Path,
     person: &str,
     heard: &str,
     now_unix_ms: u64,
     zone: Option<&LocalTime>,
+    until: Instant,
 ) -> (Option<(String, HitsCount)>, Option<HitsCount>) {
     if !hits_told_on() {
         return (
-            hits_note_counted(socket, Some(person), heard, now_unix_ms, zone),
+            hits_note_ids(socket, Some(person), heard, now_unix_ms, zone, until)
+                .map(|(note, count, _)| (note, count)),
             None,
         );
     }
     let thread = thread_ids(socket, Some(person));
-    let (note, told) = hits_with_journal(
+    let (note, told, _) = hits_with_journal_told_by(
         socket,
         Some(person),
         heard,
         now_unix_ms,
         zone,
-        &thread,
-        None,
+        (&thread, None),
+        until,
     );
     (note, Some(told))
 }
@@ -12689,7 +12698,10 @@ fn thread_ids(socket: &Path, person: Option<&str>) -> Vec<u64> {
 /// closed with [`HITS_ROOM_NOT_ASKER_NOTE`], never told as theirs. With
 /// nobody placed (`person` none), no journal line is ever told and no
 /// search asked, with either switch (#4196, the Lead's fix on #9623): only
-/// the kept things, as [`kept_hits`] tells them.
+/// the kept things, as [`kept_hits`] tells them. The tests' entry: a turn
+/// and a don't-know call [`hits_with_journal_told_by`] with their own
+/// deadline.
+#[cfg(test)]
 fn hits_with_journal(
     socket: &Path,
     person: Option<&str>,
@@ -12705,7 +12717,8 @@ fn hits_with_journal(
 }
 
 /// [`hits_with_journal`] with the ids told ([`ToldIds`]), its searches
-/// within one deadline from now ([`hits_deadline`]).
+/// ending by [`hits_deadline`] from now.
+#[cfg(test)]
 fn hits_with_journal_told(
     socket: &Path,
     person: Option<&str>,
@@ -35574,11 +35587,25 @@ mod tests {
         let _ = std::fs::remove_file(&socket);
     }
 
-    /// A memory that never answers is let go at the turn's one deadline
-    /// ([`hits_deadline`]): the turn isn't held for ever, and the kept list
-    /// let go is told as memory slow, so the model calls `recall` (#10529).
+    /// #10529 (the Lead's ruling (b) of 13:48): a turn's memory searches
+    /// end at the turn's own first-round bound, the same value the round is
+    /// given ([`crate::second_provider::begin_limits`]), never a timer of
+    /// their own.
     #[test]
-    fn a_memory_not_answering_is_let_go_at_the_call_cap() {
+    fn the_hits_deadline_is_the_turns_first_round_bound() {
+        let (first_round, _) = crate::second_provider::begin_limits(false);
+        let before = Instant::now();
+        let until = hits_deadline();
+        assert!(until >= before + first_round, "{:?}", until - before);
+        assert!(until <= Instant::now() + first_round);
+    }
+
+    /// A memory that never answers is let go at the turn's deadline (here
+    /// a test's short one in place of the 3 s first-round bound): the turn
+    /// isn't held past it, and the kept list let go is told as memory slow,
+    /// so the model calls `recall` (#10529).
+    #[test]
+    fn a_memory_not_answering_is_let_go_at_the_turns_deadline() {
         let socket = std::env::temp_dir().join(format!(
             "lamp-remember-hits-slow-{}.sock",
             std::process::id()
@@ -35587,18 +35614,19 @@ mod tests {
         let listener = UnixListener::bind(&socket).unwrap();
         let held = std::thread::spawn(move || {
             let (stream, _) = listener.accept().unwrap();
-            std::thread::sleep(crate::tools::ASK_DEADLINE + Duration::from_millis(400));
+            std::thread::sleep(Duration::from_millis(700));
             drop(stream);
         });
         let started = Instant::now();
+        let until = started + Duration::from_millis(200);
         assert_eq!(
-            hits_note(&socket, None, "the wedding", 1, None).as_deref(),
-            Some(HITS_SLOW_NOTE)
+            hits_note_ids(&socket, None, "the wedding", 1, None, until).map(|(note, _, _)| note),
+            Some(HITS_SLOW_NOTE.to_owned())
         );
+        let took = started.elapsed();
         assert!(
-            started.elapsed() < crate::tools::ASK_DEADLINE + Duration::from_millis(250),
-            "{:?}",
-            started.elapsed()
+            (Duration::from_millis(200)..Duration::from_millis(450)).contains(&took),
+            "{took:?}"
         );
         held.join().unwrap();
         let _ = std::fs::remove_file(&socket);
@@ -36261,7 +36289,7 @@ mod tests {
     /// search asked beside the kept list could hold the kept list. Against
     /// such a server, taking the search first whenever both wait, the kept
     /// things are still told, and the slow search is waited for and its line
-    /// told too (#10529), well inside the memory call cap.
+    /// told too (#10529), well inside the turn's first-round bound.
     #[test]
     fn the_kept_things_are_told_by_a_memory_answering_one_at_a_time() {
         const NOW: u64 = 1_792_000_000_000;
@@ -36321,7 +36349,7 @@ mod tests {
         let (note, journal) =
             hits_with_journal(&socket, Some("p-1"), "the garden", NOW, None, &[], None);
         let took = started.elapsed();
-        assert!(took < crate::tools::ASK_DEADLINE, "{took:?}");
+        assert!(took < crate::second_provider::BEGIN_WITHIN, "{took:?}");
         let note = note.unwrap().0;
         assert!(note.contains("The garden gate sticks."), "{note}");
         assert!(note.contains("The garden needs water."), "{note}");
@@ -36561,13 +36589,21 @@ mod tests {
         });
         set_about_me_told_for_test(true);
         set_about_me_narrow_for_test(true);
-        let hello = turn_hits_told(&socket, Some("p-1"), "Hey Lamp, are you there?", NOW, None);
+        let hello = turn_hits_told(
+            &socket,
+            Some("p-1"),
+            "Hey Lamp, are you there?",
+            NOW,
+            None,
+            hits_deadline(),
+        );
         let crewing = turn_hits_told(
             &socket,
             Some("p-1"),
             "Who am I crewing for on Saturday?",
             NOW,
             None,
+            hits_deadline(),
         );
         let whole = turn_hits_told(
             &socket,
@@ -36575,8 +36611,16 @@ mod tests {
             "What do you know about me?",
             NOW,
             None,
+            hits_deadline(),
         );
-        let describe = turn_hits_told(&socket, Some("p-1"), "Describe me", NOW, None);
+        let describe = turn_hits_told(
+            &socket,
+            Some("p-1"),
+            "Describe me",
+            NOW,
+            None,
+            hits_deadline(),
+        );
         set_about_me_narrow_for_test(false);
         set_about_me_told_for_test(false);
         assert_eq!(hello, (None, None, ToldIds::default()));
@@ -36688,6 +36732,7 @@ mod tests {
             "What do you know about me?",
             NOW,
             None,
+            hits_deadline(),
         );
         set_about_me_narrow_for_test(false);
         set_about_me_told_for_test(false);
@@ -41986,10 +42031,24 @@ mod tests {
                 ]}),
             }
         });
-        let off = dont_know_note(&socket, "p-1", "where is my bike?", NOW, None);
+        let off = dont_know_note(
+            &socket,
+            "p-1",
+            "where is my bike?",
+            NOW,
+            None,
+            hits_deadline(),
+        );
         assert_eq!(off, (None, None));
         set_hits_told_for_test(true);
-        let (on, told) = dont_know_note(&socket, "p-1", "where is my bike?", NOW, None);
+        let (on, told) = dont_know_note(
+            &socket,
+            "p-1",
+            "where is my bike?",
+            NOW,
+            None,
+            hits_deadline(),
+        );
         set_hits_told_for_test(false);
         let told_note = told_lines_note(true, false);
         assert_eq!(
@@ -45537,9 +45596,9 @@ mod tests {
 
     /// #9390 nudge: with `PAI_MEMORY_HITS_TOLD`, a turn's own search is
     /// waited for after a slow kept list; a search the memory does not
-    /// answer by the turn's one deadline (#10529, [`hits_deadline`]) is let
-    /// go and counted in the journal line (`journal_cut`), a count only.
-    /// Off, the line as before.
+    /// answer by the turn's deadline (#10529, [`hits_deadline`]; here a
+    /// test's short one) is let go and counted in the journal line
+    /// (`journal_cut`), a count only. Off, the line as before.
     #[test]
     fn a_told_search_is_waited_for_and_an_unanswered_one_is_counted() {
         const NOW: u64 = 1_792_000_000_000;
@@ -45562,20 +45621,18 @@ mod tests {
         served.join().unwrap();
         // A search the memory never answers is let go, and counted; the
         // model is told memory was slow, never nothing at all (#11006).
-        let never = crate::tools::ASK_DEADLINE.as_millis() as u64 + 300;
-        let (socket, served) = slow_memory("told-cut", vec![(0, Some(kept)), (never, None)]);
+        let (socket, served) = slow_memory("told-cut", vec![(0, Some(kept)), (700, None)]);
         let started = Instant::now();
-        let (note, journal) = hits_with_journal(&socket, Some("p-1"), heard, NOW, None, &[], None);
+        let until = started + Duration::from_millis(300);
+        let (note, journal, _) =
+            hits_with_journal_told_by(&socket, Some("p-1"), heard, NOW, None, (&[], None), until);
         let took = started.elapsed();
         assert_eq!(
             hits_journal_counts(Some(journal)),
             " journal_told=0 journal_bytes_told=0 journal_cut=1"
         );
         assert_eq!(note.map(|(note, _)| note).as_deref(), Some(HITS_SLOW_NOTE));
-        assert!(
-            took < crate::tools::ASK_DEADLINE + Duration::from_millis(250),
-            "{took:?}"
-        );
+        assert!(took < Duration::from_millis(550), "{took:?}");
         // A fast failure (nobody listening) is no cut.
         let gone =
             std::env::temp_dir().join(format!("lamp-remember-none-{}.sock", std::process::id()));
@@ -45596,10 +45653,11 @@ mod tests {
         let _ = std::fs::remove_file(&socket);
     }
 
-    /// #10529 (pre-review P1 on #11323): the kept list, their own search
-    /// and the room's, each 700 ms slow, share the turn's one deadline
-    /// ([`hits_deadline`]): the round is held no longer than it, and the
-    /// search not answered in time is told as memory slow
+    /// #10529 (test (a) of the Lead's ruling (b), 13:48): the kept list,
+    /// their own search and the room's, each 400 ms slow, share the turn's
+    /// one deadline (the first-round bound, [`hits_deadline`]; here a
+    /// test's 1 s): the round is held no longer than it, and the search
+    /// still running there is let go and told as memory slow
     /// ([`HITS_SLOW_NOTE`]), so the model fetches its lines with `recall`.
     #[test]
     fn three_slow_searches_hold_the_turn_one_deadline_and_send_the_model_to_recall() {
@@ -45608,30 +45666,27 @@ mod tests {
         let (socket, served) = slow_memory(
             "three-slow",
             vec![
-                (700, Some(none.clone())),
-                (700, Some(none.clone())),
-                (700, Some(none)),
+                (400, Some(none.clone())),
+                (400, Some(none.clone())),
+                (400, Some(none)),
             ],
         );
         set_hits_told_for_test(true);
         let started = Instant::now();
-        let (note, journal) = hits_with_journal(
+        let (note, journal, _) = hits_with_journal_told_by(
             &socket,
             Some("p-1"),
             "where is my bike?",
             NOW,
             None,
-            &[],
-            Some(&[30]),
+            (&[], Some(&[30])),
+            started + Duration::from_secs(1),
         );
         let took = started.elapsed();
         // Counted as the journal line says it, with the told switch on.
         let counts = hits_journal_counts(Some(journal));
         set_hits_told_for_test(false);
-        assert!(
-            took < crate::tools::ASK_DEADLINE + Duration::from_millis(250),
-            "{took:?}"
-        );
+        assert!(took < Duration::from_millis(1250), "{took:?}");
         assert_eq!(note.map(|(note, _)| note).as_deref(), Some(HITS_SLOW_NOTE));
         assert_eq!(counts, " journal_told=0 journal_bytes_told=0 journal_cut=1");
         served.join().unwrap();
@@ -45640,10 +45695,10 @@ mod tests {
 
     /// #10529 (RL's P3 on #11323): a whole about-me ask's `about_me` and
     /// the search after it ("Describe me" has a word to search by) share
-    /// the turn's one deadline: `about_me`
-    /// answering in 900 ms leaves the kept list 600 ms, which it misses; the
-    /// turn is held no longer than the deadline, tells the about-me note,
-    /// and tells memory slow so the model calls `recall`.
+    /// the turn's one deadline (here a test's 1 s): `about_me` answering in
+    /// 600 ms leaves the kept list 400 ms, which it misses; the turn is held
+    /// no longer than the deadline, tells the about-me note, and tells
+    /// memory slow so the model calls `recall`.
     #[test]
     fn about_me_and_the_search_share_the_turns_one_deadline() {
         const NOW: u64 = 1_792_000_000_000;
@@ -45653,22 +45708,43 @@ mod tests {
         let kept = json!({"ok":true,"entries":[]});
         let (socket, served) = slow_memory(
             "about-me-one-deadline",
-            vec![(900, Some(about)), (900, Some(kept))],
+            vec![(600, Some(about)), (600, Some(kept))],
         );
         set_about_me_told_for_test(true);
         set_about_me_narrow_for_test(true);
         let started = Instant::now();
-        let (note, _, _) = turn_hits_told(&socket, Some("p-1"), "Describe me", NOW, None);
+        let until = started + Duration::from_secs(1);
+        let (note, _, _) = turn_hits_told(&socket, Some("p-1"), "Describe me", NOW, None, until);
         let took = started.elapsed();
         set_about_me_narrow_for_test(false);
         set_about_me_told_for_test(false);
-        assert!(
-            took < crate::tools::ASK_DEADLINE + Duration::from_millis(250),
-            "{took:?}"
-        );
+        assert!(took < Duration::from_millis(1250), "{took:?}");
         let (note, _) = note.unwrap();
         assert!(note.contains("Mai sails on weekends."), "{note}");
         assert!(note.ends_with(HITS_SLOW_NOTE), "{note}");
+        served.join().unwrap();
+        let _ = std::fs::remove_file(&socket);
+    }
+
+    /// #10529: a don't-know's search holds the reply's first sentence only
+    /// to the deadline it is given (the turn's first-round bound; here a
+    /// test's short one), with no bound of its own; one let go there is
+    /// told as memory slow, so the model, asked again, calls `recall`.
+    #[test]
+    fn a_dont_knows_search_ends_at_the_deadline_it_is_given() {
+        const NOW: u64 = 1_792_000_000_000;
+        let kept = json!({"ok":true,"entries":[]});
+        let (socket, served) =
+            slow_memory("dont-know-deadline", vec![(0, Some(kept)), (700, None)]);
+        set_hits_told_for_test(true);
+        let started = Instant::now();
+        let until = started + Duration::from_millis(300);
+        let (note, told) = dont_know_note(&socket, "p-1", "where is my bike?", NOW, None, until);
+        let took = started.elapsed();
+        set_hits_told_for_test(false);
+        assert!(took < Duration::from_millis(550), "{took:?}");
+        assert_eq!(note.map(|(note, _)| note).as_deref(), Some(HITS_SLOW_NOTE));
+        assert_eq!(told.map(|told| told.cut), Some(1));
         served.join().unwrap();
         let _ = std::fs::remove_file(&socket);
     }

@@ -198,8 +198,9 @@ bounded: at most 200
 of the person's later exchanges, the oldest after the first found line
 first (`days::PULL_SCAN_MOST`); each pull journals `correction pull read N
 of at most 200 later lines in M ms`, counts and time only. Since #10529 the
-voice gives the turn's searches one deadline, `tools::ASK_DEADLINE` in all
-(until then the search was cut at `remember::hits_within()`, 60 ms unless
+voice's turn searches end on the memory's answer or at the turn's own
+first-round bound from their start (`second_provider::begin_limits`, 3 s;
+Lead's ruling (b), 13:48), no timer of their own (until then the search was cut at `remember::hits_within()`, 60 ms unless
 `PAI_MEMORY_HITS_WITHIN_MS`, and the meaning leg at 250 ms,
 `PAI_MEMORY_HITS_MEANING_MS`), so the pull's cost adds to the turn's wait
 inside it. A search not answered by then is let go: the turn tells none of the person's lines,
@@ -207,13 +208,15 @@ only the kept things, and the model is told memory was slow to search, so
 a thing not told is not known to be missing, and to call recall
 (`remember::HITS_SLOW_NOTE`, #11006); the kept list let go alone says so
 too. Two waits, named apart: the turn's searches hold the round at most
-1.5 s before the model is asked; on a reply that opens with a don't-know
-about the person, the don't-know net's searches then hold its first
-sentence up to another 1.5 s, a deadline of its own (memory.md, "The
-deadline"). First audio on such a reply can be about 1.5 s + the model's
-first sentence + 1.5 s. A prepared chat's early words
+3 s before the model is asked, and the round's own bound starts after
+that, unchanged; on a reply that opens with a don't-know about the person,
+the don't-know net's searches then hold its first sentence up to another
+3 s, the same bound from their own start (memory.md, "The deadline").
+Worst case, the memory not answering: first audio by 6 s from the words
+without the wait sound (11.5 s give-up with it), and up to 3 s more on a
+don't-know. A prepared chat's early words
 (`PAI_SECOND_PREPARED`, off in the product unit) ask again per new early
-words, each with its own deadline, outside that figure. The cost
+words, each with the same bound from its own start, outside that figure. The cost
 bench (`days::tests::correction_pull_cost`, debug build, 5,000 lines) gave
 +66 ms p90 per search, more than the 60 ms bound of then; the lamp p90 of the
 journal line decides. Neither switch is in a product unit today: a turn's
@@ -2204,8 +2207,8 @@ words).
   hits also sends `"fused":true` and, since #10529, `"turn":true` in place
   of `"meaning_within_ms"` (until then `PAI_MEMORY_HITS_MEANING_MS`, 250
   ms): its meaning search is waited on whole, and it is ranked as before,
-  never the recall's interleave; the voice bounds the turn's searches with
-  one deadline of its own; the room's search
+  never the recall's interleave; the voice's turn searches end at the
+  turn's first-round bound; the room's search
   never does, nor, since #9972, an overall ask's `recall`
   (`PAI_MEMORY_OVERALL_SPAN`), which a memory's `recall` refuses with them. With
   recall fused here too, the search ranks keyword, meaning

@@ -4017,9 +4017,19 @@ pub fn serve(
     // The owner's app-paired computers' daily notes counts (C157,
     // `PAI_SERVICE_RECORDS_SDK=on`): a thread of its own; off, nothing.
     crate::service_records::sdk_counts::start();
+    // A lamp the backend places in mainland China waits longer for a first
+    // round (#6414); read once at the worker's start.
+    let in_china =
+        crate::second_provider::in_china(crate::second_provider::region_from_file().as_deref());
+    // The turn's own first-round bound (no wait sound plays before the round
+    // is asked): a turn's memory searches and a don't-know's end on the
+    // memory's answer or by it from their start, whichever comes first
+    // (#10529, the Lead's ruling (b) of 13:48); one let go there is told as
+    // memory slow, so the model calls `recall`.
+    let first_round = crate::second_provider::begin_limits(in_china).0;
     // What memory holds that may fit a spoken turn's words (#2176 row 5c,
     // `PAI_SECOND_MEMORY_HITS=on`, Days only, on in the product since the
-    // memory owner's call of 4 Nov): searched within the turn's one deadline (#10529), and told
+    // memory owner's call of 4 Nov): searched by `first_round`, and told
     // as notes, never as sources. With each turn's own scope, the
     // face seen speaking it first, else the known face in view with no face
     // seen speaking it, else the room's (`hits_whose_by`): never the sticky
@@ -4079,6 +4089,7 @@ pub fn serve(
                     heard,
                     now_unix_ms,
                     crate::local_time::system(),
+                    started + first_round,
                 );
                 // What was told, counted, never said (#2510 take 1 c).
                 eprintln!(
@@ -4111,8 +4122,8 @@ pub fn serve(
     // A reply that opens with a don't-know on a line about the person
     // (`PAI_MEMORY_DONT_KNOW_RECALLS`, task C57, Days only): their own kept
     // things that share the line's words, read as memory's hits read them
-    // and within the same bound (with `PAI_MEMORY_HITS_TOLD`, the reply's
-    // first sentence held up to 120 ms: 60 kept + 60 their own search, no
+    // and by the same bound (`first_round` from the search's start, #10529;
+    // with `PAI_MEMORY_HITS_TOLD`, the kept list and their own search, no
     // room's, #9390), only when the request's own scope names a
     // person ([`dont_know_whose`]). Never the room's, and never by the face
     // in view alone.
@@ -4138,6 +4149,7 @@ pub fn serve(
                     heard,
                     now_unix_ms,
                     crate::local_time::system(),
+                    started + first_round,
                 );
                 // Counts only, never the words, and not added to the hits'
                 // per-path turn counts (#2510 take 1 c).
@@ -4984,10 +4996,6 @@ pub fn serve(
         );
     }
     engine = engine.waiting_longer_for_looks(look_waits_longer);
-    // A lamp the backend places in mainland China waits longer for a first
-    // round (#6414); read once at the worker's start.
-    let in_china =
-        crate::second_provider::in_china(crate::second_provider::region_from_file().as_deref());
     if in_china {
         let (spoken, after_cue) = crate::second_provider::begin_limits(true);
         eprintln!(

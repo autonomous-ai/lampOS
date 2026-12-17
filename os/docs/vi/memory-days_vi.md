@@ -483,21 +483,25 @@ xuống đúng bằng số dòng kéo vào, và phần đuôi bị cắt về gi
 Không bao giờ áp dụng cho phạm vi của phòng, và không bao giờ kéo một dòng
 trong `not_ids` (cuộc trò chuyện đang diễn ra). Lần đọc có giới hạn: tối đa 200 lượt về sau
 (`days::PULL_SCAN_MOST`), nhật ký ghi số dòng đã đọc và số ms, không ghi chữ
-nào. Từ #10529 các lần tìm của lượt dùng chung một hạn, tổng cộng
-`tools::ASK_DEADLINE` (trước đó lần tìm bị cắt ở `remember::hits_within()`, 60 ms trừ khi có
+nào. Từ #10529 các lần tìm của lượt kết thúc khi trí nhớ trả lời hoặc khi hết
+hạn vòng đầu của chính lượt đó tính từ lúc bắt đầu tìm, tùy cái nào đến trước
+(`second_provider::begin_limits`, 3 s; phán quyết (b) của Lead, 13:48), không
+có đồng hồ riêng (trước đó lần tìm bị cắt ở `remember::hits_within()`, 60 ms trừ khi có
 `PAI_MEMORY_HITS_WITHIN_MS`, và phần tìm theo nghĩa bị cắt ở 250 ms,
 `PAI_MEMORY_HITS_MEANING_MS`), nên thời gian kéo cộng vào thời gian chờ của
 lượt, trong hạn đó. Lần tìm chưa trả lời khi hết hạn thì bị bỏ: lượt đó không kể dòng nào của người đó, chỉ những
 điều đã nhớ, và mô hình được báo rằng ký ức tìm chậm, nên điều không được kể
 chưa chắc là không có, hãy gọi recall (`remember::HITS_SLOW_NOTE`, #11006);
 chỉ danh sách đã nhớ bị bỏ thì cũng báo như vậy. Hai lần chờ, tách riêng: các
-lần tìm của lượt giữ vòng tối đa 1,5 s trước khi hỏi mô hình; với câu trả lời
-mở đầu bằng một lời không biết về chính người đó, các lần tìm của lưới
-không-biết lại giữ câu đầu tối đa 1,5 s nữa, một hạn riêng (memory.md, "The
-deadline"). Tiếng đầu tiên của câu trả lời như vậy có thể vào khoảng 1,5 s +
-câu đầu của mô hình + 1,5 s. Các từ đầu của một cuộc chat chuẩn bị sẵn
+lần tìm của lượt giữ vòng tối đa 3 s trước khi hỏi mô hình, rồi hạn riêng của
+vòng mới bắt đầu, không đổi; với câu trả lời mở đầu bằng một lời không biết về
+chính người đó, các lần tìm của lưới không-biết lại giữ câu đầu tối đa 3 s
+nữa, cùng hạn đó tính từ lúc chúng bắt đầu (memory.md, "The deadline").
+Trường hợp xấu nhất, trí nhớ không trả lời: tiếng đầu tiên trong 6 s kể từ lời
+nói khi không có tiếng chờ (bỏ lượt ở 11,5 s khi có), thêm tối đa 3 s với lời
+không biết. Các từ đầu của một cuộc chat chuẩn bị sẵn
 (`PAI_SECOND_PREPARED`, tắt trong unit sản phẩm) hỏi lại mỗi lần có từ đầu mới,
-mỗi lần một hạn riêng, nằm ngoài con số đó.
+mỗi lần cùng hạn đó tính từ lúc bắt đầu, nằm ngoài con số đó.
 Bench chi phí (`days::tests::correction_pull_cost`, bản debug, 5.000
 dòng) đo +66 ms p90 mỗi lần tìm, hơn cả giới hạn 60 ms khi đó; p90 trên đèn từ dòng
 nhật ký mới quyết định. Hôm nay chưa unit sản phẩm nào bật hai công tắc đó:
@@ -1658,7 +1662,7 @@ hỏi (không bao giờ với một câu được mang vào cuộc trò chuyện
 `PAI_CONVERSATION_CARRIES`, vì một vị khách ngoài khung hình trông cũng như
 vậy; một số cụm như «I can't tell you», «nothing about» chỉ tính khi có từ phù
 hợp theo sau), những điều đã giữ của người đó
-được tìm ngay (trong một hạn riêng, tổng cộng `tools::ASK_DEADLINE`, #10529: lần giữ thứ hai, tối đa 1,5 s, sau hạn 1,5 s của lượt; tiếng đầu tiên có thể vào khoảng 1,5 s + câu đầu + 1,5 s); có tìm thấy thì lời không biết không được nói và
+được tìm ngay (trong hạn vòng đầu của lượt tính từ lúc bắt đầu tìm, `second_provider::begin_limits`, #10529: lần giữ thứ hai, tối đa 3 s, sau 3 s của các lần tìm của lượt; trí nhớ không trả lời thì tiếng đầu tiên có thể vào khoảng 3 s + câu đầu + 3 s); có tìm thấy thì lời không biết không được nói và
 mô hình được hỏi lại một lần với chúng. Chỉ người của chính yêu cầu, không bao
 giờ của căn phòng hay của người khác. Chi tiết: [memory.md](../memory.md),
 "A don't-know recalls first".
@@ -1667,7 +1671,7 @@ Với `PAI_MEMORY_DONT_KNOW_RECALL_TOOL=on` (tắt nếu không đặt, #9390): 
 cách tìm nhanh theo từ không thấy gì, đèn chạy một lần chính `recall` mà công
 cụ `recall` dùng, cho cùng người đó, theo cùng quy tắc, trong giới hạn riêng
 300 ms (`DONT_KNOW_RECALL_WITHIN`; `PAI_MEMORY_DONT_KNOW_WITHIN_MS` đặt lại được, 20 đến
-1.000 ms hoặc `hits` để theo hạn của cách tìm nhanh, `tools::ASK_DEADLINE` từ #10529; không còn gì đọc giá trị này: `dont_know::recall_within` không có nơi gọi và đã bỏ cùng #10529; tách khỏi hạn của cách tìm nhanh, chỉ dùng
+1.000 ms hoặc `hits` để theo hạn của cách tìm nhanh, hạn vòng đầu của lượt từ #10529; không còn gì đọc giá trị này: `dont_know::recall_within` không có nơi gọi và đã bỏ cùng #10529; tách khỏi hạn của cách tìm nhanh, chỉ dùng
 khi cách tìm nhanh không thấy gì). Chỉ những điều của chính người đó được báo, không bao giờ của căn
 phòng; có thì mô hình được hỏi lại một lần với chúng, không có (hoặc hết giờ)
 thì lời giữ lại được nói như cũ. Kiểm tra trên đèn: bộ kit corpus của trí nhớ.
@@ -2953,8 +2957,8 @@ trong unit pai-memory (đèn chưa có model thì nói ra và tìm theo chữ).
   biết trong gợi ý một lượt gửi thêm `"fused":true` và, từ #10529,
   `"turn":true` thay cho `"meaning_within_ms"` (trước đó
   `PAI_MEMORY_HITS_MEANING_MS`, 250 ms): phần tìm theo nghĩa được chờ trọn
-  vẹn, thứ hạng giữ như trước, không bao giờ xen kẽ như recall; voice giới hạn
-  các lần tìm của lượt bằng một hạn chung của nó; lần tìm của căn
+  vẹn, thứ hạng giữ như trước, không bao giờ xen kẽ như recall; các lần tìm
+  của lượt kết thúc ở hạn vòng đầu của lượt; lần tìm của căn
   phòng thì không, và từ #9972 lần `recall` của một câu hỏi tổng quát
   (`PAI_MEMORY_OVERALL_SPAN`) cũng không, vì `recall` của trí nhớ từ chối
   chúng. Khi
