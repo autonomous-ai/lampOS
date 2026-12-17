@@ -323,8 +323,10 @@ removed there after the run.
 
 HSEmotion's EfficientNet-B0 with eight AffectNet expressions
 (`enet_b0_8_best_vgaf.onnx`, 16,039,595 bytes, SHA-256 `fa07e841…c898`,
-Apache-2.0 weights trained on AffectNet and VGGFace2, approved for the
-product by its owner) is converted on the same host and toolkit, from faces
+Apache-2.0 weights trained on AffectNet and VGGFace2; the product owner
+approved AffectNet-trained mood models on 15 Dec, as relayed on #10529:
+https://github.com/autonomous-ai/physical-ai/issues/10529#issuecomment-7726443908)
+is converted on the same host and toolkit, from faces
 made on the Mac. The record of what this build pins is
 `expression/README.md`, with the `.nb` file's hash, size and tensors.
 

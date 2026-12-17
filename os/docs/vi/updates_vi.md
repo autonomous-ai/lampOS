@@ -80,6 +80,14 @@ có mô hình `gaze/`, pai-npu thử lại sau 30 giây rồi tăng gấp đôi 
 chờ đến tối đa 30 phút. Mắt chỉ dùng lưới mặt. Khi quay về 21233, đèn
 khôi phục hai tệp của bản đó, không có `,gaze`.
 
+Sau đó, hai tệp này thêm `,expression` vào sau `,gaze`, mỗi tệp có dòng chú
+thích riêng đặt sau chú thích của `,gaze` (#10790). Phép thử cũng chỉ áp
+dụng đúng những thay đổi này. Khi Store chưa có mô hình `expression/`,
+pai-npu trả lời yêu cầu này là `unavailable` và thử tải lại sau 30 giây rồi
+tăng gấp đôi thời gian chờ đến tối đa 30 phút; mắt hỏi lại mỗi 5 phút, và
+việc đọc nét mặt chỉ dùng Blendshape V2. Khi quay về 21233, đèn khôi phục
+hai tệp của bản đó, không có `,expression`.
+
 Khi cần đổi nội dung, hãy rà soát phần khác
 biệt cùng tác động đến cập nhật và khôi phục, giữ nguyên các mẫu lịch sử.
 Kết quả khớp từng byte chưa chứng minh rằng có thể hạ phiên bản trên đèn.
