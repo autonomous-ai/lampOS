@@ -142,9 +142,11 @@ class Relay:
     def __repr__(self) -> str:
         return f"Relay(key from {self.where})"
 
-    def _request(self, url: str, body: bytes | None) -> urllib.request.Request:
+    def _request(self, url: str, body: bytes | None, speech: bool = False) -> urllib.request.Request:
+        # Speech takes the key as ElevenLabs does, on the relay too (the lamp's voice sends it so).
+        auth = {"xi-api-key": self._key} if speech else {"Authorization": f"Bearer {self._key}"}
         return urllib.request.Request(url, data=body, headers={
-            "Authorization": f"Bearer {self._key}", "Content-Type": "application/json", "User-Agent": "pai-sim",
+            **auth, "Content-Type": "application/json", "User-Agent": "pai-sim",
         })
 
     def check(self) -> str:
@@ -195,7 +197,7 @@ class Relay:
         """``text`` spoken, as 16-bit mono samples at SPEECH_RATE. RuntimeError says why not."""
         body = json.dumps({"text": text, "model_id": SPEECH_MODEL, "voice_settings": {"speed": 1.0}}).encode()
         try:
-            with self._open(self._request(self.speech_url, body), timeout=FAST_SECONDS) as answer:
+            with self._open(self._request(self.speech_url, body, speech=True), timeout=FAST_SECONDS) as answer:
                 sound = answer.read(MOST_SPEECH_BYTES + 1)
         except urllib.error.HTTPError as error:
             error.close()
