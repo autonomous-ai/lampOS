@@ -40,6 +40,8 @@ export class HeadCamera {
   private pixels = new Uint8Array(HEAD_FRAME.width * HEAD_FRAME.height * 4);
   private canvas?: OffscreenCanvas;
   frames = 0;
+  /** While true (another tab has the simulator's camera), no picture is drawn at all. */
+  quiet?: () => boolean;
   private element?: HTMLCanvasElement;
 
   private send: Sender;
@@ -64,7 +66,7 @@ export class HeadCamera {
   render(renderer: T.WebGLRenderer, scene: T.Scene, now = performance.now()) {
     this.element = renderer.domElement;
     renderer.domElement.dataset.headCamera = !this.running ? 'off' : this.camera.parent ? 'on' : 'waiting';
-    if (!this.running || this.busy || !this.camera.parent || now - this.last < HEAD_FRAME.everyMs) return;
+    if (!this.running || this.busy || !this.camera.parent || now - this.last < HEAD_FRAME.everyMs || this.quiet?.()) return;
     this.last = now;
     this.busy = true;
     const { width, height } = HEAD_FRAME;
@@ -118,4 +120,63 @@ export class HeadCamera {
     this.ldr?.dispose();
     this.output?.dispose();
   }
+}
+
+type Publish = (topic: string, message: unknown) => boolean;
+
+/** The head camera's turn on the simulator's one camera (sim/camera). The simulator gives a turn to the tab that
+    claims it and takes it back after 3 s without a frame, announcing the camera's source on sim/camera/source.
+    So: claim only when a frame is ready to go; if our own turn lapsed (a slow first frame, a pause in rendering),
+    claim again with the next frame; if another tab took the camera, let it keep it until it lets go or `reset`
+    (the person switched this tab's camera on again, or the link reconnected). */
+export class CameraTurn {
+  private turn = '';
+  private mine = new Set<string>();
+  private yielded = false;
+  private publish: Publish;
+  private newId: () => string;
+
+  constructor(publish: Publish, newId: () => string = () => crypto.randomUUID?.() ?? Math.random().toString(36).slice(2) + Date.now().toString(36)) {
+    this.publish = publish;
+    this.newId = newId;
+  }
+
+  /** Whether another tab has the camera, so this one keeps quiet. */
+  get away() { return this.yielded; }
+  get held() { return this.turn !== ''; }
+
+  /** A frame is ready: claim the turn first if this tab doesn't hold it, then send. False if it wasn't sent. */
+  frame(message: unknown) {
+    if (this.yielded) return false;
+    if (!this.turn) {
+      // Known as ours before the claim goes out, however soon the simulator's announcement comes back.
+      const id = this.newId();
+      this.mine.add(id);
+      this.turn = id;
+      if (!this.publish('sim/camera', { on: true, id, source: 'head' })) { this.turn = ''; return false; }
+    }
+    return this.publish('camera/jpeg', message);
+  }
+
+  /** The simulator's announcement of who has the camera. */
+  source(message: unknown) {
+    const { id, source } = (message ?? {}) as { id?: string; source?: string };
+    if (id && this.mine.has(id)) return;           // our own turn (or an older one of ours)
+    if (source === 'webcam' && id) {               // another tab took it
+      this.turn = '';
+      this.yielded = true;
+    } else {                                        // idle: our turn lapsed (or the other tab let go)
+      this.turn = '';                               // the next frame claims again
+      this.yielded = false;
+    }
+  }
+
+  /** This tab stops sending (camera off, Live, hidden, disconnected): give the turn back. */
+  stop() {
+    if (this.turn) this.publish('sim/camera', { on: false });
+    this.turn = '';
+  }
+
+  /** The person asked for this tab's camera again, or a new connection: another tab's old claim no longer counts. */
+  reset() { this.yielded = false; }
 }

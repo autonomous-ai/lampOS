@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Object3D, Vector3 } from 'three';
-import { HEAD_FRAME, HeadCamera, cameraMessage, flipRows } from '../../src/headcam.ts';
+import { CameraTurn, HEAD_FRAME, HeadCamera, cameraMessage, flipRows } from '../../src/headcam.ts';
 
 test('the head camera sends small, timely pictures as the robot camera does', () => {
   assert.deepEqual([HEAD_FRAME.width, HEAD_FRAME.height, HEAD_FRAME.everyMs], [320, 240, 500]);
@@ -30,7 +30,82 @@ test('the camera looks out along the mount\'s +Y', () => {
 
 test('Mirror never runs the head camera in the Live room or toward a real robot', () => {
   const main = readFileSync('src/main.ts', 'utf8');
-  const want = main.slice(main.indexOf('function syncHeadCamera'), main.indexOf('// Another tab took'));
+  const want = main.slice(main.indexOf('function syncHeadCamera'), main.indexOf("link.subscribe('sim/camera/source'"));
   for (const gate of ["!simSpeech.hidden", "devices.camera", "dataset.place !== 'live'", "link.state.phase === 'open'"])
     assert.ok(want.includes(gate), gate);
+});
+
+// The kit simulator's camera (sim_senses.py Camera): one owner, frames only from it, the turn taken back 3 s after
+// the last claim or frame, every change announced on sim/camera/source.
+class FakeSimulator {
+  now = 0;
+  owner: string | null = null;
+  ownerId = '';
+  deadline = 0;
+  delivered: string[] = [];
+  tabs = new Map<string, CameraTurn>();
+  announce(message: unknown) { for (const turn of this.tabs.values()) turn.source(message); }
+  publisher(tab: string) {
+    return (topic: string, message: unknown) => {
+      const m = message as { on?: boolean; id?: string };
+      if (topic === 'sim/camera') {
+        if (m.on === false) { if (this.owner === tab) this.release(); }
+        else if (m.on === true && m.id) { this.owner = tab; this.ownerId = m.id; this.deadline = this.now + 3; this.announce({ source: 'webcam', id: m.id }); }
+      } else if (topic === 'camera/jpeg' && this.owner === tab) {
+        this.deadline = this.now + 3;
+        this.delivered.push(tab);
+      }
+      return true;
+    };
+  }
+  release() { this.owner = null; this.ownerId = ''; this.announce({ source: 'test-card', id: '' }); }
+  advance(seconds: number) { this.now += seconds; if (this.owner && this.now >= this.deadline) this.release(); }
+}
+
+test('the head camera claims its turn with its first frame, even after a slow load', () => {
+  const sim = new FakeSimulator();
+  let n = 0;
+  const a = new CameraTurn(sim.publisher('a'), () => 'a' + n++);
+  sim.tabs.set('a', a);
+  sim.advance(4);                       // a slow first frame: nothing claimed yet, nothing to expire
+  assert.equal(sim.owner, null);
+  for (let i = 0; i < 4; i++) { a.frame({}); sim.advance(.5); }
+  assert.deepEqual(sim.delivered, ['a', 'a', 'a', 'a']);
+});
+
+test('a pause in rendering loses the turn, and the next frame takes it back', () => {
+  const sim = new FakeSimulator();
+  let n = 0;
+  const a = new CameraTurn(sim.publisher('a'), () => 'a' + n++);
+  sim.tabs.set('a', a);
+  a.frame({});
+  sim.advance(4);                       // the tab was busy: the simulator took the turn back and said so
+  assert.equal(sim.owner, null);
+  assert.equal(a.held, false);
+  a.frame({});
+  assert.equal(sim.owner, 'a');
+  assert.deepEqual(sim.delivered, ['a', 'a']);
+});
+
+test('another tab keeps the camera it took; this one resumes only once it lets go', () => {
+  const sim = new FakeSimulator();
+  let n = 0;
+  const a = new CameraTurn(sim.publisher('a'), () => 'a' + n++);
+  const b = new CameraTurn(sim.publisher('b'), () => 'b' + n++);
+  sim.tabs.set('a', a).set('b', b);
+  a.frame({});
+  b.frame({});                          // b saw a's turn and keeps quiet
+  assert.ok(b.away);
+  assert.equal(sim.owner, 'a');
+  b.reset();                            // the person switches b's camera on there: b takes over
+  b.frame({});
+  assert.ok(a.away);
+  a.frame({}); a.frame({});
+  assert.equal(sim.owner, 'b');
+  assert.deepEqual(sim.delivered, ['a', 'b']);
+  b.stop();                             // b lets go
+  a.frame({});
+  assert.equal(sim.owner, 'a');
+  a.stop();
+  assert.equal(sim.owner, null);
 });
