@@ -27,6 +27,9 @@ BUNDLED = {
     "light-chase",
     "cat-photo",
     "off-the-keyboard",
+    "precio-y-reparacion",
+    "welcome-in",
+    "phone-drop-off",
 }
 
 
@@ -190,6 +193,16 @@ class Example:
             self.once("notice", 0.4, "headshake")
             self.once("lock", 0.6, None, None, 0, None, None, ("laptop/lock", {"why": "cat"}))
             self.once("ask", 1, None, None, 0, "Biscuit, off you get.")
+        elif moment == "precio-y-reparacion" and "cámara" in words:
+            self.once("answer", 0.6, "nod", None, 0, "La cámara cuesta 129 dólares. Sí, la reparamos aquí, y la revisión es gratis.")
+        elif moment == "welcome-in":
+            if topic == "humans/faces/tracked" and data.get("faces"):
+                self.once("greet", 0.4, "greeting", "warm", 3, "Hi, welcome in!")
+            if "repair" in words:
+                self.once("point", 0.5, None, None, 0, "Right here at the counter. The repair bench is on your left.")
+        elif moment == "phone-drop-off" and "screen" in words:
+            self.once("ticket", 0.5, None, None, 0, None, None, ("shop/ticket", {"item": "phone", "repair": "screen", "price": 79}))
+            self.once("quote", 0.8, "nod", None, 0, "A new screen is 79 dollars, ready in about an hour.")
         elif moment == "rubber-duck" and words:
             self.sentences += 1
             if self.sentences == 1:

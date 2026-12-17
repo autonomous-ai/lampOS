@@ -49,6 +49,14 @@ const ROOMS = {
     surfaces: { floor: ['herringbone_parquet.jpg', 512], top: ['grey_oak_veneer_01.jpg', 512] },
     environment: 'lebombo_1k.hdr',
   },
+  'shop-counter': {
+    props: {
+      CashRegister_01: 192, boombox: 128, portable_cassette_player: 128, Camera_01: 128,
+      alarm_clock_01: 128, retro_multimeter: 128, screwdrivers_02: 128, magnifying_glass_01: 128,
+    },
+    surfaces: { floor: ['checkered_pavement_tiles.jpg', 512], top: ['dark_wooden_planks.jpg', 512] },
+    environment: 'lebombo_1k.hdr',
+  },
 };
 
 await Promise.all([MeshoptEncoder.ready, MeshoptSimplifier.ready]);

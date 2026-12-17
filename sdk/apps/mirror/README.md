@@ -117,6 +117,10 @@ walls and signs in code and returns its root, light and panorama
   built in code who breathes, blinks, twitches her ears and swishes her tail.
   Moments: Light-spot chase, A photo for Jo and Off the keyboard.
 
+- **Shop counter** (`shop-counter`): a small electronics repair shop with a
+  bilingual price chalkboard. Moments: Price and repair, in Spanish; Welcome
+  in; Phone drop-off.
+
 [Your robot at the front desk](../../guide/tutorials/front-desk.md),
 [Your robot as a practice coach](../../guide/tutorials/practice-coach.md) and
 [Your robot runs the photo booth](../../guide/tutorials/photo-booth.md) and
@@ -127,9 +131,10 @@ The props are [Poly Haven](https://polyhaven.com/license) CC0 models at 1K:
 `alarm_clock_01`, `ceramic_vase_01`, `ceramic_vase_03`, `potted_plant_02`,
 `vintage_stapler`, `standing_picture_frame_02`, `modern_ceiling_lamp_01`,
 `pachira_aquatica_01`, `cardboard_box_01`, `book_encyclopedia_set_01`,
-`portable_cassette_player`, `Camera_01`, `classic_laptop`, `potted_plant_04` and
-`wicker_basket_01`. The surfaces are Poly Haven's
-`floor_tiles_06`, `dark_wooden_planks`, `herringbone_parquet` and
+`portable_cassette_player`, `Camera_01`, `classic_laptop`, `potted_plant_04`,
+`wicker_basket_01`, `CashRegister_01`, `boombox`, `alarm_clock_01`,
+`retro_multimeter`, `screwdrivers_02` and `magnifying_glass_01`. The surfaces are Poly Haven's
+`checkered_pavement_tiles`, `floor_tiles_06`, `dark_wooden_planks`, `herringbone_parquet` and
 `grey_oak_veneer_01`. The panoramas are Poly Haven's `hotel_room`,
 `photo_studio_loft_hall` and `lebombo`. Download each model's 1K glTF into a folder named
 after it, and the 1K diffuse JPEGs and 1K HDRs into another folder, then run
