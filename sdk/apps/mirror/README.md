@@ -106,7 +106,9 @@ Vector3 in metres until the next action, or pass null to release the gaze.
 The [MakeHuman asset list and credits](https://github.com/ffunch/vrm-avatar-maker/blob/1435345c66da752e0e7a3b6cbae2c09bb1766c98/ASSETS.md)
 cover the CC0 skin, eyes, hair, shoes and casual clothes. The GLB retains
 the recipe, rig and expression shapes. All motion is authored in person.ts.
-Three.js supplies the [Apache-2.0 Basis Universal decoder](https://github.com/BinomialLLC/basis_universal).
+Three.js supplies the [Basis Universal decoder](https://github.com/BinomialLLC/basis_universal).
+Its [Apache 2.0 license](public/assets/basis_transcoder.LICENSE.txt) ships alongside
+the decoder in the embedded page and the Python wheel.
 
 The checked-in GLB requires no download at build time. To regenerate it with
 Git and Chrome installed, run these commands from this directory.
