@@ -1,10 +1,10 @@
-// Container-only lamp-sim driver. The usual twin starts a servo bus, ring
+// Container-only pai-sim driver. The usual twin starts a servo bus, ring
 // and eyes even on a keyless run. Here only the audio edge is simulated.
 use pai_bus::Bus;
 use pai_msgs::{Diagnostic, RoomSound, SaidLine};
 use std::{collections::BTreeMap, fs, io, path::Path, thread, time::Duration};
 
-// Read raw manifests independently of lamp-skills' eligibility filter.
+// Read raw manifests independently of pai-skills' eligibility filter.
 // The controller checks both CLI and running inventories against these.
 fn inventory() -> io::Result<()> {
     let dir = std::env::args_os().nth(1).expect("skills directory");
@@ -32,7 +32,7 @@ fn main() -> io::Result<()> {
     let server =
         thread::spawn(move || pai_sim::voice::serve_say(Path::new("say.sock"), &voice, false));
     // An idle process or a closed microphone also reports health. Require
-    // actual room levels from lamp-ears reading the simulator's silent feed.
+    // actual room levels from pai-ears reading the simulator's silent feed.
     let mut levels = bus.subscribe_typed(RoomSound::TOPIC, "robot_test", RoomSound::TYPE)?;
     let level = levels
         .recv(Duration::from_secs(40))?

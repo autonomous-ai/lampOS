@@ -1,5 +1,7 @@
 # Lamp hardware test (bench and qualification)
 
+> These names describe the current units. The factory scripts below still target the earlier image, including `lamp-voice`. Do not use those scripts on a renamed lamp.
+
 The hardware side's bench scripts for production testing
 ([#1700](https://github.com/autonomous-ai/physical-ai/issues/1700)), ported to V2
 lamps one at a time ([#1764](https://github.com/autonomous-ai/physical-ai/issues/1764),
@@ -46,7 +48,7 @@ V2 lamp, in order: assembly inspection, head pads (`steps.sh` step 2), the
 factory self-test (step 4), ring pixels, privacy switch, speaker buzz, the
 spoken exchange. Each step is announced on the lamp's speaker first, as the
 bench test `lamp_fulltest.py` does. It writes `answers.json` and
-`selftest.json` for `lamp-station`. An unanswered question or a step that
+`selftest.json` for `pai-station`. An unanswered question or a step that
 could not run is `not_checked`, never a pass.
 
 ```bash
@@ -62,8 +64,8 @@ lamp-lock.sh <lamp> run <builder> <session> routine -- \
   -20 dBFS, the lamp's own speech, and played at the lamp's own volume. The
   runner never changes the volume and never plays a tone. `--no-voice` mutes
   them, and a missing prompt is silence.
-- **lamp-voice holds the speaker on V2.** So each prompt is played with
-  lamp-voice stopped, and lamp-voice is started again (`--voice-settle`, 6 s)
+- **pai-voice holds the speaker on V2.** So each prompt is played with
+  pai-voice stopped, and pai-voice is started again (`--voice-settle`, 6 s)
   before every step that needs it. A prompt is always finished before a step
   uses the microphones or speaker.
 - **Post a slot first:** the prompts, the self-test and the spoken exchange
@@ -113,15 +115,15 @@ sudo python3 factory-voice.py -- ./steps.sh --unit-id <ID> --write --from 4   # 
   unset), so the touch window asks for the head and the button only; `--strip`
   asks for the swipe too.
 - **The speaker.**
-  - **Steps 1 to 3** run on a lamp not set up: lamp-voice is not running and
+  - **Steps 1 to 3** run on a lamp not set up: pai-voice is not running and
     `aplay -D device_speaker` has the speaker.
-  - **Step 4** runs on a set-up lamp. lamp-voice holds the speaker the whole
+  - **Step 4** runs on a set-up lamp. pai-voice holds the speaker the whole
     time it runs (a continuous PCM clock, `crates/voice/src/playback.rs`) and
     must keep running for the self-test. So before `steps.sh` starts, as
-    `routine-run.py` does, lamp-voice is stopped and the whole self-test is
+    `routine-run.py` does, pai-voice is stopped and the whole self-test is
     told up front: "In about one minute I will stand up. When I am up, touch
     my head, then press my button. Keep doing it for twenty seconds." Then
-    lamp-voice is started again and given `--voice-settle` (6 s). During step
+    pai-voice is started again and given `--voice-settle` (6 s). During step
     4 a prompt the speaker refuses is skipped and said once on the console.
   - **`--auto-reset`** (a batch's explicit choice) answers a passed
     self-test's reset too, after `--before-reset CMD` has run.
@@ -157,9 +159,9 @@ tools/factory-lamp.sh collect 3e83 29e7 75c9   # one table: factory-records.csv
 The person answers nothing: each question is said, then "Starting in five seconds", then answered (`factory-voice.py --auto`).
 
 **The self-test (step 4)** runs on set-up lamps in parallel.
-- **The ring:** the hardware process accepts a colour drawn **within 4 s**; lamp-selftest allows 1 s, which can't be changed. When the ring is the self-test's only failed part, `ring-check.py` decides it. Any other failed part fails the lamp.
+- **The ring:** the hardware process accepts a colour drawn **within 4 s**; pai-selftest allows 1 s, which can't be changed. When the ring is the self-test's only failed part, `ring-check.py` decides it. Any other failed part fails the lamp.
 - **Not checked:** only `touch_by_hand` and `storage` may be not checked (#3530; `ALLOWED_NOT_CHECKED`). Any other part not checked (`head_move` while the lamp listens or a joint is warm, the speaker, the camera) fails the step, to be run again, and the lamp is never reset.
-- **The reset:** with `RESET=yes`, a passed lamp is reset for packing the way `steps.sh` resets it. Its record is written first; then the lamp is stopped and each part waited on, then `lamp-setup reset-now` runs as `lamp-setup-wipe`.
+- **The reset:** with `RESET=yes`, a passed lamp is reset for packing the way `steps.sh` resets it. Its record is written first; then the lamp is stopped and each part waited on, then `pai-setup reset-now` runs as `lamp-setup-wipe`.
 
 **On the lamp, in `/var/lib/lamp-test`** (outside the reset's wipe list, so it survives the 5 s reset):
 - `factory.env` — the record:
@@ -195,11 +197,11 @@ sudo python3 input-check.py --dry-run  # the same reading, nothing written
 
 The privacy switch is recorded whether or not it moved.
 
-**What it writes:** the pads into the pins file exactly as `steps.sh` step 2 writes them (`head_pads` and `head_rest`, which lamp-controls reads, #711), with the profile kept beside. Every result goes out as `RECORD` lines for `factory.env`.
+**What it writes:** the pads into the pins file exactly as `steps.sh` step 2 writes them (`head_pads` and `head_rest`, which pai-controls reads, #711), with the profile kept beside. Every result goes out as `RECORD` lines for `factory.env`.
 
 **How a pad is read** (`level` or `pulses`, and `HEAD_PAD_DROPOUT`): `tools/input-check-pads-test.py` tests it on a host, with no lamp.
 
-**lamp-controls is stopped** while the lines are read, so a reset held here resets nothing.
+**pai-controls is stopped** while the lines are read, so a reset held here resets nothing.
 
 ## `tools/ring-check.py`: the ring, each colour within 4 s
 
@@ -208,11 +210,11 @@ sudo python3 ring-check.py               # a set-up lamp: the ten colours, 4 s e
 sudo python3 ring-check.py --within 2    # a stricter bound
 ```
 
-- **The bound:** the hardware process's ring check (the hardware lead, #3530, 27 Oct). lamp-selftest's ring allows 1 s (`DRAWN_WITHIN` in `crates/selftest/src/ring.rs`); on lamp-29e7 on 7071 it failed three runs in a row with colours late.
+- **The bound:** the hardware process's ring check (the hardware lead, #3530, 27 Oct). pai-selftest's ring allows 1 s (`DRAWN_WITHIN` in `crates/selftest/src/ring.rs`); on lamp-ssss on 7071 it failed three runs in a row with colours late.
 - **How:**
-  - Each of the self-test's ten colours is asked for exactly as lamp-selftest asks: `lamp_msgs/Light` on `light/test`, level 3, asked again every second.
+  - The script requests each of the ten colours on `light/test` at level 3 every second. It sends the earlier `lamp_msgs/Light` type. The current `pai-selftest` uses `pai_msgs/Light`.
   - It is seen on `light/drawn`, from the ring owner's own write receipts.
-  - The bus is spoken directly (docs/bus.md), because the image has no `lamp-bus` binary.
+  - The bus is spoken directly (docs/bus.md), because the image has no `pai-bus` binary.
 - **Records** `RING` and `RING_DRAW_S`, each colour's time.
 - **Exit:** 0 all in time, 1 some not, 3 none drawn (the privacy switch closed, or a turn owns the ring).
 - **Test:** `tools/ring-check-test.py` tests it against a stand-in ring owner (no lamp).

@@ -1,4 +1,4 @@
-"""Writes Quiet focus's test cases in the format `lamp-bus record` writes
+"""Writes Quiet focus's test cases in the format `pai-bus record` writes
 (see skills/quiet-focus/tests/README.md): not recorded on a lamp.
 
 Usage, from os/: python3 -I tools/quiet-focus-cases.py skills/quiet-focus/tests

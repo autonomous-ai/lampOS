@@ -1,4 +1,4 @@
-// Every row of the try-it table works or SAYS WHY: in lamp-sim mode, for a lamp that holds every
+// Every row of the try-it table works or SAYS WHY: in pai-sim mode, for a lamp that holds every
 // grant and then each grant removed in turn, a row either runs with its defaults and answers, or is disabled with a reason.
 // None is silent: no row is enabled and then refused for a grant it was said to have.
 import assert from 'node:assert/strict';

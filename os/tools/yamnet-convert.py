@@ -1,4 +1,4 @@
-"""Converts Google's YAMNet weights (yamnet.h5) to the ONNX pair lamp-ears
+"""Converts Google's YAMNet weights (yamnet.h5) to the ONNX pair pai-ears
 loads (#6232, sound-events.md "Where the weights come from"), and checks the
 result against Google's own Keras model. Run by tools/yamnet-convert.sh, which
 fetches the pinned inputs and makes the venv; not meant to be run alone.

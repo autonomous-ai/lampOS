@@ -1,4 +1,4 @@
-// The try-it app's "Light pixels" row: a lamp's own `shows.pixels` beats lamp-sim's ring file (twin/server.js).
+// The try-it app's "Light pixels" row: a lamp's own `shows.pixels` beats pai-sim's ring file (twin/server.js).
 // Its own file, so a new try-it test never appends to the tail of try.test.js (every row PR did, and conflicted).
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -13,7 +13,7 @@ import { onFreePort } from './free-port.js';
 const server = fileURLToPath(new URL('../examples/twin/server.js', import.meta.url));
 const until = async (ready) => { for (let i = 0; i < 100 && !ready(); i++) await new Promise((r) => setTimeout(r, 50)); };
 
-// The try-it server on the SDK's fake lamp with a stand-in lamp-sim, and a ring file the test writes.
+// The try-it server on the SDK's fake lamp with a stand-in pai-sim, and a ring file the test writes.
 async function started(t) {
   const folder = mkdtempSync(join(tmpdir(), 'try-pixels-'));
   t.after(() => rmSync(folder, { recursive: true, force: true }));

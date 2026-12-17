@@ -1,8 +1,8 @@
 # The units lamp-52e6 runs
 
-Copies of the systemd units on lamp-52e6, the fifth builder's lamp: its voice
-(`lamp-voice.service`), body (`lamp-body.service`) and eyes
-(`lamp-eyes.service`). The voice and eyes units were installed on 2026-10-14
+The units in this folder use the renamed programs. The fifth builder's lamp
+has its own [voice](pai-voice.service), [body](pai-body.service) and
+[eyes](pai-eyes.service) units. The original voice and eyes units were installed on 2026-10-14
 from lamp-4ace's, with the old runtime (`hal`, `os-server`, `led-boot`)
 stopped and disabled and its files kept in `/opt/hal`. The body unit is this
 lamp's own: its home, standing pose and folded arm as read at rest, its
@@ -12,8 +12,8 @@ lamp's own: its home, standing pose and folded arm as read at rest, its
 a template for another unit. No credential is in them: the provider's are in
 a private file the voice unit only names.
 
-Since 2026-10-14 the three are parts of `lampos.target` (here as
-`lampos.target`), brought up by one service, `lamp-os`, which is the keeper
+On 2026-10-14 the three became parts of `lampos.target` (now
+[`pai.target`](pai.target)), brought up by one service, `lamp-os`, which is the keeper
 installed as the old runtime's updater installs a service package
 ([keeper.md](../../docs/keeper.md), "One service for the lamp"): its release
 under `/opt/lampOS/lamp-os/<version>` carries these units in `units/`.

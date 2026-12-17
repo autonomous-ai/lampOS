@@ -1,5 +1,5 @@
 // Putting a skill of your own on your own paired lamp (docs/control.md,
-// "Skills pushed from a computer"): pack a skill folder as `lamp-skills pack`
+// "Skills pushed from a computer"): pack a skill folder as `pai-skills pack`
 // does, and the parts `skill.push` sends.
 //
 // A package is a ustar tar: `lamp-skill.json` first (format, name, version,
@@ -22,7 +22,7 @@ const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 export const MOST_DEPTH = 4;
 
-// A file's path in a skill as lamp-skills' `path_ok` takes it: 1 to 4 parts
+// A file's path in a skill as pai-skills' `path_ok` takes it: 1 to 4 parts
 // of letters, digits, -, _ and ., none beginning with a dot. So no path in a
 // package reaches outside its folder when written out.
 export function pathOk(path) {

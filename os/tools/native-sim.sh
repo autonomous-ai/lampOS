@@ -2,7 +2,7 @@
 # The virtual lamp on this computer with no Docker and no build:
 #
 #     curl -fsSL https://raw.githubusercontent.com/autonomous-ai/physical-ai/main/os/tools/native-sim.sh | bash
-#     os/tools/native-sim.sh [BUNDLE.tar.gz] [lamp-sim run options...]
+#     os/tools/native-sim.sh [BUNDLE.tar.gz] [pai-sim run options...]
 #     ... | bash -s -- --from=TAG    the bundle on that exact release, without listing tags
 #
 # With no bundle named, it fetches the one on the highest kit version's release that has this
@@ -99,7 +99,7 @@ agent_venv() {
   get_uv "the agent's Python" && "$uv" venv --quiet --seed --python 3.12 "$1"
 }
 
-# The agent's parts, once, into $cache/agent (lamp-sim looks there): Node pinned by its SHA-256 (the
+# The agent's parts, once, into $cache/agent (pai-sim looks there): Node pinned by its SHA-256 (the
 # version the lamp runs) and OpenClaw by the bundle's lockfile, then lamp-mcp, tried again at each
 # start until it installs.
 agent_parts() {
@@ -222,7 +222,7 @@ esac
 name=lamp-sim-$platform
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/lampos-sim
 
-# A bare `--mujoco` is this script's: the physics world, set up on first use (`--mujoco SOCKET` stays lamp-sim's).
+# A bare `--mujoco` is this script's: the physics world, set up on first use (`--mujoco SOCKET` stays pai-sim's).
 full= # `--full`: also the MuJoCo body, memory, the policy and (lamp-sim's) real faces, whose two models it fetches once (5 MB)
 mujoco=
 from_tag=
@@ -248,7 +248,7 @@ if [ -n "$log" ]; then
   : >"$log"
   chmod 600 "$log"
   exec 2>>"$log"
-  # An end before lamp-sim takes over is one line on the terminal.
+  # An end before pai-sim takes over is one line on the terminal.
   trap 'status=$?; [ $status = 0 ] || { last=$(tail -n 1 "$log"); echo "native-sim: the lamp did not start: ${last#native-sim: } (log: $log)" >&3; }' EXIT
 fi
 
@@ -347,7 +347,7 @@ if [ -n "$full" ] && extra full "memory and the policy (about 13 MB)"; then
 fi
 [ -t 0 ] || exec </dev/null # piped from curl: the lamp reads nothing of it
 # Talking: with a relay key, the lamp's real voice (its own download) and, in the background so it never delays the start, the agent.
-# A bundle with the forwarder has the agent; with no relay key lamp-sim stands in.
+# A bundle with the forwarder has the agent; with no relay key pai-sim stands in.
 agent=
 voice=
 if [ -x "$cache/bin/$name/lamp-forwarder" ]; then

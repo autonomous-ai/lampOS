@@ -1,6 +1,6 @@
 // The try-it app's follow, joints, volume and read rows (controls.js): each answers in the lamp's own words.
 // Its own file, so a row PR's test never conflicts with the others' at the tail of try.test.js; the server is
-// started as try.test.js does (a stand-in lamp-sim, the SDK's fake lamp).
+// started as try.test.js does (a stand-in pai-sim, the SDK's fake lamp).
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -17,7 +17,7 @@ const server = fileURLToPath(new URL('../examples/twin/server.js', import.meta.u
 async function started(t, flags) {
   const folder = mkdtempSync(join(tmpdir(), 'try-test-'));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
-  // A stand-in lamp-sim: writes its arguments, one per line, and exits 0.
+  // A stand-in pai-sim: writes its arguments, one per line, and exits 0.
   const stub = join(folder, 'lamp-sim');
   writeFileSync(stub, `#!/bin/sh\nfor a in "$@"; do printf '%s\\n' "$a"; done > "${join(folder, 'argv')}"\necho run >> "${join(folder, 'runs')}"\n`);
   chmodSync(stub, 0o755);

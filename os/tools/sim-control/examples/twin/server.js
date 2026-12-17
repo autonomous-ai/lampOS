@@ -56,7 +56,7 @@ const reachShrink = Number(options['reach-shrink'] ?? 48);
 const token = newToken();
 // `--lan`: the page is served on this computer's network address too (not only 127.0.0.1), still only with the
 // token in the URL. `--stim-dir DIR` (with `--lamp-sim PATH`) is the try-it app: a panel that drives the lamp
-// through this SDK connection, stimuli buttons that run `lamp-sim <verb> ... DIR`, and a log of the lamp's events.
+// through this SDK connection, stimuli buttons that run `pai-sim <verb> ... DIR`, and a log of the lamp's events.
 const lan = Boolean(options.lan);
 // --no-key: the page and its links need no `?t=` key (the virtual lamp, which nobody else's lamp or microphone hangs on): still loopback only, still the Host
 // check (a page reached under another name, DNS rebinding) and still the page's own Origin on every link and on any request that names one (another website open
@@ -68,7 +68,7 @@ if (keyless && (lan || options.real)) {
 }
 const stimDir = options['stim-dir'];
 // `--real`: a real lamp, paired in the keyring that `LAMP_TRY_KEYRING` names (set by try.js, read once here, never printed):
-// the same panel with no stimuli (they are lamp-sim verbs), a banner, and rows that say why they cannot run. `--camera` /
+// the same panel with no stimuli (they are pai-sim verbs), a banner, and rows that say why they cannot run. `--camera` /
 // `--microphone` are the person's yes to those rows, as in try.js.
 const real = Boolean(options.real);
 const tryPanel = Boolean(stimDir || real);
@@ -116,10 +116,10 @@ if (options['agent-feed']) {
   });
 }
 announce = (text) => { console.error(`try-it: ${text}`); tell({ type: 'said', text }); };
-// `--ring-file PATH`: the virtual desktop lamp's ring (lamp-sim's DIR/ring.json: `on`, `colour`, `level`, 32 `#rrggbb` pixels as drawn
+// `--ring-file PATH`: the virtual desktop lamp's ring (pai-sim's DIR/ring.json: `on`, `colour`, `level`, 32 `#rrggbb` pixels as drawn
 // at that moment, and the `pattern` while one moves), put in the light's `shows` for what the lamp does not say itself: the twin then
 // draws the ring pixel by pixel, moving. It reads a file beside the lamp, not the lamp's door; it goes with the field it stands in
-// for. lamp-sim rewrites the file as the pattern steps (about 25 times a second); a change is read within 100 ms and pushed to the
+// for. pai-sim rewrites the file as the pattern steps (about 25 times a second); a change is read within 100 ms and pushed to the
 // pages as a state of its own, so the picture moves between the lamp's own states.
 const ringFile = options['ring-file'];
 const ringShows = () => {
@@ -300,7 +300,7 @@ async function release() {
   }
 }
 
-// The try-it app (`--stim-dir`): every button is one SDK call (CONTROLS) or one `lamp-sim` stimulus (STIMULI), both
+// The try-it app (`--stim-dir`): every button is one SDK call (CONTROLS) or one `pai-sim` stimulus (STIMULI), both
 // in controls.js, and the log says the call and the lamp's own answer, a refusal in its words.
 const refuse = (why) => new LampError(why, { code: 'bad_request' });
 const said = (id, call, ok, answer) => tell({ type: 'result', id, call, ok, answer });
@@ -318,7 +318,7 @@ const audioTo = (page, id) => (what, wav) => {
   page.send(JSON.stringify({ type: 'audio', id, what, wav: Buffer.from(wav).toString('base64') }));
   return wav.length;
 };
-// "Add a computer" (the corner's button): a fresh code and pin for a program on this computer, minted by the lamp's own `lamp-sim code`, as the app's
+// "Add a computer" (the corner's button): a fresh code and pin for a program on this computer, minted by the lamp's own `pai-sim code`, as the app's
 // "Add a computer" mints one on a real lamp. It goes to the page that asked, as one message to it, and nowhere else: not through `tell`, not in the
 // log strip, not on this process's output, never kept. A page that asks again within two seconds is told to wait.
 let lastMint = 0;
@@ -364,7 +364,7 @@ async function press(message, page) {
       lastStimulus.set(stimulus.id, now);
       if (stimulus.listensFor) await listenFor(stimulus.listensFor(values));
       const [verb, ...rest] = argv;
-      // One stimulus at a time: a button pressed often cannot fork lamp-sim without end.
+      // One stimulus at a time: a button pressed often cannot fork pai-sim without end.
       const run = stimulating.then(() => new Promise((resolve, reject) => execFile(lampSimBin, argv, { timeout: 10_000 }, (error, stdout, stderr) => (error ? reject(new Error((stderr || error.message).trim().split('\n')[0])) : resolve(stdout)))));
       stimulating = run.catch(() => {});
       await run;
@@ -585,7 +585,7 @@ wss.on('connection', (page) => {
   readLimits();
   // A frame over the cap (or a broken one) closes that page's socket; it must not end the twin.
   page.on('error', () => page.terminate());
-  // `voice`: whether a real lamp-voice runs behind the page's speaker (`--real-voice`); without it the lamp has no voice of its own to play there.
+  // `voice`: whether a real pai-voice runs behind the page's speaker (`--real-voice`); without it the lamp has no voice of its own to play there.
   if (audioBridge) page.send(JSON.stringify({ type: 'page_audio', available: true, voice: options['page-audio-voice'] !== 'no' }));
   if (last) page.send(JSON.stringify({ type: 'state', state: last }));
   if (limits) page.send(JSON.stringify({ type: 'limits', joints: limits }));
@@ -710,7 +710,7 @@ function screenPicture(path) {
 
 // A fake lamp with every grant, paired in a keyring of its own, and a body
 // that eases each joint to where it was last sent, said 25 times a second
-// as lamp-control's `body.state` says it.
+// as pai-control's `body.state` says it.
 async function fakeBody() {
   const fakeLamp = await FakeLamp.start({ name: 'Fake lamp (twin)', grants: ['body', 'light', 'speak', 'look', 'notes', 'camera', 'skills', 'speaker'] });
   // A keyring of its own, so the fake's pairing never sits beside a real lamp's.
