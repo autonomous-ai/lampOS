@@ -188,3 +188,42 @@ fn reload_needs_a_new_report_and_no_intervening_turn_or_speech() {
         assert!(clock.now_ms() <= 47_000);
     }
 }
+
+#[test]
+fn diagnostic_admission_cannot_become_a_dormant_exemption_on_reload() {
+    for failed in [true, false] {
+        let mut manager = Manager::default();
+        manager.start_unit(VOICE).unwrap();
+        let clock = Time::default();
+        let reports = Watch::default();
+        let mut ears = Feed {
+            clock: &clock,
+            history: reports.history.clone(),
+            next: None,
+            renew: false,
+        };
+        let mut watch = Boundary::observe(&mut ears, &clock, &mut manager, QUIET, reports).unwrap();
+        assert!(watch.admitted.is_some());
+        crate::migration::fence::tests::assert_no_stop_after_voice_loss(
+            &mut manager,
+            &mut watch,
+            failed,
+        );
+    }
+}
+
+#[test]
+fn initially_dormant_voice_may_still_be_dormant_after_reload() {
+    let mut manager = Manager::default();
+    let clock = Time::default();
+    let reports = Watch::default();
+    let mut ears = Feed {
+        clock: &clock,
+        history: reports.history.clone(),
+        next: None,
+        renew: false,
+    };
+    let mut watch = Boundary::observe(&mut ears, &clock, &mut manager, QUIET, reports).unwrap();
+    watch.confirm(&mut manager).unwrap();
+    assert_eq!(clock.now_ms(), 0);
+}

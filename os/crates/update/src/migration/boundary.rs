@@ -112,6 +112,11 @@ impl<'a> Boundary<'a> {
         let start = self.clock.now_ms();
         let after = pai_bus::monotonic_us();
         let Some(pid) = running(manager)? else {
+            // A dormant service can stay dormant. Losing a publisher
+            // cannot confirm the diagnostic run that admitted the job.
+            if self.admitted.is_some() {
+                return Err("legacy Voice disappeared after microphone wait".into());
+            }
             return Ok(());
         };
         let Some(first) = self.admitted else {

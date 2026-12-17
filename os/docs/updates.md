@@ -4682,6 +4682,9 @@ switch, the initial switch read and a missing audio device. The device wait
 lasts at most ten seconds and cannot borrow time from another reason.
 A changed Voice report, speech or a Voice state resets this evidence.
 After reload the same publisher must confirm again within two seconds.
+If Voice has failed or become inactive since admission on this evidence,
+the job cancels before stopping any unit. A Voice that was already dormant
+at admission can remain dormant.
 The updater rechecks for speech and state before stopping Voice. Missing
 reports, silence and an unmuted flag alone never establish quiet.
 

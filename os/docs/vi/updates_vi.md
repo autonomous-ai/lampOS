@@ -238,7 +238,10 @@ lần đầu và mất thiết bị âm thanh. Trường hợp mất thiết b�
 tối đa mười giây và không được cộng thời gian của lý do khác. Khi báo cáo
 thay đổi, có lời nói hoặc Voice gửi trạng thái, thời gian chờ này được
 tính lại từ đầu. Sau khi nạp lại cấu hình, cùng nguồn phải xác nhận lại
-trong hai giây. Trình cập nhật kiểm tra lại lời nói và trạng thái trước khi
+trong hai giây. Nếu Voice gặp lỗi hoặc ngừng hoạt động sau khi báo cáo
+cho phép chuyển, tác vụ hủy lần chuyển trước khi dừng bất kỳ dịch vụ nào.
+Nếu Voice đã dừng ngay từ đầu thì có thể tiếp tục ở trạng thái đó.
+Trình cập nhật kiểm tra lại lời nói và trạng thái trước khi
 dừng Voice. Chỉ thiếu báo cáo, im lặng hoặc cờ mic đang bật đều không đủ.
 
 Sau khi chờ, tác vụ kiểm tra lại quyền và tình trạng hoạt động, chặn cả
