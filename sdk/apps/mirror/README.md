@@ -6,13 +6,13 @@ to inspect a robot's pose, sensors and messages.
 
 Press **F** for full screen and Escape to leave. Drag to orbit the lamp in its morning office. Scroll or pinch to zoom. The
 live camera and readings float above the room. Press **T** to hide or show
-the panels. Camera, mic and speaker controls stay visible. Drag a pane by its title to either side, or focus
+the panels. The speaker icon stays visible in every room. Live keeps its red badge and input controls visible too. Drag a pane by its title to either side, or focus
 its title and use Alt with an arrow key. Click the title to fold it. Use the menu to show or hide each pane. The browser remembers the layout.
 
 Hover over the robot's name to see its address, or edit it under **Switch robot** in the menu.
 **Change room** opens a gallery. In the simulator, click the robot's head to pat it.
 
-The three top-right icons control camera, mic and speaker in Mirror.
+The speaker icon mutes the robot and the people in the room. Live adds camera and microphone icons.
 They start enabled and remember your choices in this browser. They leave
 robot-wide privacy settings alone. To monitor a robot audio topic, select
 it in the menu. Muting the speaker stops playback.
@@ -31,8 +31,10 @@ With a voice relay, **Send recent speech** in the menu submits up to
 the last minute of buffered mic audio. Muting or leaving Live discards
 unsent speech.
 
-**Customize** opens below **Robot** on the right. Move, fold or close it like
-any pane. Click the robot or its name to bring it back.
+**Learn** starts open on the left. Its markers appear only in Parts.
+**Customize** starts folded beneath it. Click the robot or its name to open it.
+The right side shows Camera and Sound with Robot, Topics and Publish and Call folded.
+Choose **Reset layout** from the menu to restore this arrangement.
 [Make and share a skin](SKINS.md) with one JSON file.
 
 To work on the page, run `npm ci` and `npm run dev` in this directory.
@@ -117,21 +119,31 @@ walls and signs in code and returns its root, light and panorama
   built in code who breathes, blinks, twitches her ears and swishes her tail.
   Moments: Light-spot chase, A photo for Jo and Off the keyboard.
 
+- **Shop counter** (`shop-counter`): a small electronics repair shop with a
+  bilingual price chalkboard. Moments: Price and repair, in Spanish; Welcome
+  in; Phone drop-off.
+
+- **Museum exhibit** (`museum-exhibit`): the robot on a plinth beside "Harbour
+  at Dusk" by Clara Vos, an invented painter, painted stroke by stroke in code.
+  Moments: The story of a painting, A visit in Spanish and Closing time.
+
 [Your robot at the front desk](../../guide/tutorials/front-desk.md),
 [Your robot as a practice coach](../../guide/tutorials/practice-coach.md) and
-[Your robot runs the photo booth](../../guide/tutorials/photo-booth.md) and
-[Your robot as a pet sitter](../../guide/tutorials/pet-sitter.md) walk through
-them. The instruments, balloons, backdrop and cat are built in code.
+[Your robot runs the photo booth](../../guide/tutorials/photo-booth.md),
+[Your robot as a pet sitter](../../guide/tutorials/pet-sitter.md) and
+[Your robot as a guide](../../guide/tutorials/guide.md) walk through them. The instruments, balloons, backdrop and cat are built in code.
 
 The props are [Poly Haven](https://polyhaven.com/license) CC0 models at 1K:
 `alarm_clock_01`, `ceramic_vase_01`, `ceramic_vase_03`, `potted_plant_02`,
 `vintage_stapler`, `standing_picture_frame_02`, `modern_ceiling_lamp_01`,
 `pachira_aquatica_01`, `cardboard_box_01`, `book_encyclopedia_set_01`,
-`portable_cassette_player`, `Camera_01`, `classic_laptop`, `potted_plant_04` and
-`wicker_basket_01`. The surfaces are Poly Haven's
-`floor_tiles_06`, `dark_wooden_planks`, `herringbone_parquet` and
+`portable_cassette_player`, `Camera_01`, `classic_laptop`, `potted_plant_04`,
+`wicker_basket_01`, `CashRegister_01`, `boombox`, `alarm_clock_01`,
+`retro_multimeter`, `screwdrivers_02` and `magnifying_glass_01`. The surfaces are Poly Haven's
+`checkered_pavement_tiles`, `floor_tiles_06`, `dark_wooden_planks`, `herringbone_parquet` and
 `grey_oak_veneer_01`. The panoramas are Poly Haven's `hotel_room`,
-`photo_studio_loft_hall` and `lebombo`. Download each model's 1K glTF into a folder named
+`photo_studio_loft_hall`, `lebombo` and
+`brown_photostudio_02`. Download each model's 1K glTF into a folder named
 after it, and the 1K diffuse JPEGs and 1K HDRs into another folder, then run
 `node scripts/rooms.mjs <models> <textures>`. The gallery pictures in
 `public/rooms/*.jpg` are screenshots of each room.
@@ -205,10 +217,10 @@ plants ([02](https://polyhaven.com/a/potted_plant_02), [04](https://polyhaven.co
 [bowl](https://polyhaven.com/a/wooden_bowl_02) and [lounge chair](https://polyhaven.com/a/mid_century_lounge_chair).
 The desks, monitors, keyboards, mugs, table, island, hob, pan, fridge, bed, curtains, TV, floor lamp, windows and lights are built in code.
 Surfaces use the CC0 [white oak](https://polyhaven.com/a/white_oak_veneer), [wool carpet](https://polyhaven.com/a/poly_wool_herringbone),
-[plaster](https://polyhaven.com/a/white_plaster_02), [tiles](https://polyhaven.com/a/long_white_tiles) and
+[plaster](https://polyhaven.com/a/white_plaster_02), [tiles](https://polyhaven.com/a/long_white_tiles),
 [oak planks](https://polyhaven.com/a/oak_wood_planks) and [fabric](https://polyhaven.com/a/fabric_pattern_07) textures. Reflections come from the CC0
-[unfinished office](https://polyhaven.com/a/unfinished_office), [small empty room 3](https://polyhaven.com/a/small_empty_room_3)
-[Lythwood room](https://polyhaven.com/a/lythwood_room) [hotel room](https://polyhaven.com/a/hotel_room) and [Lythwood lounge](https://polyhaven.com/a/lythwood_lounge) panoramas, downsampled to 128 × 64.
+[unfinished office](https://polyhaven.com/a/unfinished_office), [small empty room 3](https://polyhaven.com/a/small_empty_room_3),
+[Lythwood room](https://polyhaven.com/a/lythwood_room), [hotel room](https://polyhaven.com/a/hotel_room) and [Lythwood lounge](https://polyhaven.com/a/lythwood_lounge) panoramas, downsampled to 128 × 64.
 
 To rebuild them, download each model's 1K glTF into `<source>/<id>/<id>.gltf`, each texture's 1K maps as
 `<source>/<id>/Diffuse.jpg` (for fabric, its `col_1` map) and `nor_gl.jpg`, and each panorama as `<source>/<id>_1k.hdr`. Then run

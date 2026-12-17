@@ -68,3 +68,6 @@ integrations/perception-service/tests/mock_data/audio/speakers/
 
 # Locally built wheels for the hal `aec` extra (scripts/release/build-aec-wheel.sh)
 dist/aec/
+
+# Written as the JS kit is packed (sdk/js/scripts/pai-library.mjs): the Python library a deploy takes along.
+sdk/js/src/pai_library.json

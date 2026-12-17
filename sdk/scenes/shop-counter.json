@@ -1,0 +1,580 @@
+{
+  "scene": 1,
+  "name": "shop-counter",
+  "title": "Shop counter",
+  "place": {
+    "desk": "counter",
+    "time": "11:30",
+    "room": {
+      "size": [
+        5,
+        3,
+        4
+      ],
+      "wall": "#2f5b5e",
+      "floor": "#c9c3b5",
+      "accent": "#c79a4b"
+    },
+    "light": {
+      "exposure": 1,
+      "luma": 150,
+      "key": {
+        "kind": "window",
+        "colour": "#fff0da",
+        "strength": 2,
+        "from": [
+          -3.6,
+          2.0,
+          0.6
+        ],
+        "to": [
+          0,
+          0,
+          0
+        ],
+        "panes": [
+          3,
+          2
+        ]
+      },
+      "box": {
+        "walls": [
+          0.4,
+          0.5,
+          0.5
+        ],
+        "ceiling": [
+          0.95,
+          0.95,
+          0.92
+        ],
+        "floor": [
+          0.2,
+          0.2,
+          0.2
+        ],
+        "panels": []
+      }
+    },
+    "props": [
+      {
+        "kind": "counter",
+        "at": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "kind": "chalkboard",
+        "at": [
+          0.3,
+          0,
+          -0.3
+        ]
+      },
+      {
+        "kind": "till",
+        "at": [
+          0.7,
+          0,
+          -0.08
+        ]
+      }
+    ],
+    "spots": {
+      "desk": [
+        -0.3,
+        0.75,
+        188
+      ],
+      "door": [
+        2.4,
+        2.2,
+        225
+      ],
+      "browse": [
+        1.4,
+        1.1,
+        240
+      ],
+      "away": [
+        5,
+        3,
+        270
+      ],
+      "near": [
+        0.1,
+        1.0,
+        195
+      ]
+    },
+    "people": [
+      {
+        "id": "lucia",
+        "name": "Lucía",
+        "role": "customer",
+        "known": "new",
+        "colour": "#b5485d",
+        "at": "away",
+        "pose": "stand"
+      },
+      {
+        "id": "tom",
+        "name": "Tom",
+        "role": "customer",
+        "known": "new",
+        "colour": "#355c7d",
+        "at": "away",
+        "pose": "stand"
+      }
+    ],
+    "extras": [],
+    "sound": {
+      "floor_db": -50,
+      "bed": [
+        "room-tone",
+        "street"
+      ],
+      "classes": {
+        "speech": 0.2
+      }
+    },
+    "air": {
+      "co2_ppm": 600,
+      "temperature": 22,
+      "humidity": 44,
+      "room_m3": 80
+    },
+    "rest": []
+  },
+  "moments": [
+    {
+      "name": "precio-y-reparacion",
+      "title": "Price and repair, in Spanish",
+      "level": "normal",
+      "lasts": 30,
+      "story": "A customer asks in Spanish what the camera costs and whether you repair it. Answer in Spanish.",
+      "promise": "Gives the price and the repair options, in the customer's language.",
+      "example": "precio-y-reparacion",
+      "starter": [
+        "# Price and repair, in Spanish: run this, then press Try my program in Mirror.",
+        "import pai",
+        "",
+        "PRICES = {\"cámara\": 129, \"camera\": 129, \"casete\": 39, \"cassette\": 39}",
+        "REPAIR_ES = \"Sí, la reparamos aquí. La revisión es gratis.\"",
+        "",
+        "with pai.connect(), pai.listen(\"voice/heard\") as heard:",
+        "    print(\"Ready for Price and repair\", flush=True)",
+        "    for line in heard:",
+        "        if not line.get(\"finished\"):",
+        "            continue",
+        "        text, spanish = line[\"text\"].lower(), line.get(\"locale\", \"\").startswith(\"es\")",
+        "        item = next((name for name in PRICES if name in text), None)",
+        "        if item and spanish:",
+        "            pai.say(f\"La {item} cuesta {PRICES[item]} dólares. {REPAIR_ES}\")",
+        "        elif item:",
+        "            pai.say(f\"The {item} is {PRICES[item]} dollars, and the check-up is free.\")"
+      ],
+      "start": {
+        "lucia": {
+          "at": "away"
+        },
+        "tom": {
+          "at": "away"
+        }
+      },
+      "steps": [
+        {
+          "at": 1,
+          "do": "sound",
+          "kind": "door-bell",
+          "db": -24,
+          "caption": "The door bell rings."
+        },
+        {
+          "at": 1.5,
+          "do": "walk",
+          "who": "lucia",
+          "from": "door",
+          "to": "desk",
+          "takes": 4,
+          "shot": "visit",
+          "caption": "A customer walks up to the counter."
+        },
+        {
+          "at": 5.6,
+          "do": "look",
+          "who": "lucia",
+          "to": "lamp"
+        },
+        {
+          "at": 6,
+          "do": "say",
+          "who": "lucia",
+          "locale": "es-ES",
+          "text": "Hola, ¿cuánto cuesta esta cámara? Y si se rompe, ¿la reparan aquí?",
+          "takes": 4.5,
+          "to": "lamp",
+          "caption": "Lucía, in Spanish: “Hi, how much is this camera? And if it breaks, do you repair it here?”"
+        },
+        {
+          "at": 22,
+          "do": "say",
+          "who": "lucia",
+          "locale": "es-ES",
+          "text": "Perfecto, me la llevo. ¡Gracias!",
+          "takes": 2.2,
+          "to": "lamp",
+          "caption": "Lucía: “Perfect, I'll take it. Thanks!”"
+        },
+        {
+          "at": 26,
+          "do": "wave",
+          "who": "lucia"
+        }
+      ],
+      "goals": [
+        {
+          "say": "The price",
+          "from": 10.5,
+          "to": 22,
+          "topic": "voice/said",
+          "words": [
+            "129"
+          ],
+          "group": "Give the price",
+          "hint": "It didn't give the price: the camera is 129 (PRICES in the starter)."
+        },
+        {
+          "say": "In Spanish",
+          "from": 10.5,
+          "to": 22,
+          "topic": "voice/said",
+          "words": [
+            "cuesta",
+            "dólares",
+            "reparamos",
+            "gratis",
+            "revisión",
+            "sí"
+          ],
+          "group": "Answer in Spanish",
+          "hint": "It answered in English: voice/heard has locale es-ES, so answer in Spanish."
+        },
+        {
+          "say": "Repair options",
+          "from": 10.5,
+          "to": 22,
+          "topic": "voice/said",
+          "words": [
+            "revisión",
+            "gratis",
+            "reparamos",
+            "reparación",
+            "pantalla",
+            "batería"
+          ],
+          "group": "Explain the repairs",
+          "hint": "It didn't mention repairs: say you repair it here and the check-up is free (the chalkboard)."
+        }
+      ],
+      "starter_js": [
+        "// Price and repair, in Spanish: run this, then press Try my program in Mirror.",
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "const say = (text) => robot.call(\"voice/say\", { text });",
+        "const PRICES = { \"cámara\": 129, camera: 129, casete: 39, cassette: 39 };",
+        "const REPAIR_ES = \"Sí, la reparamos aquí. La revisión es gratis.\";",
+        "console.log(\"Ready for Price and repair\");",
+        "for await (const line of robot.listen(\"voice/heard\")) {",
+        "  if (!line.finished) continue;",
+        "  const text = line.text.toLowerCase(), spanish = (line.locale ?? \"\").startsWith(\"es\");",
+        "  const item = Object.keys(PRICES).find((name) => text.includes(name));",
+        "  if (item && spanish) await say(`La ${item} cuesta ${PRICES[item]} dólares. ${REPAIR_ES}`);",
+        "  else if (item) await say(`The ${item} is ${PRICES[item]} dollars, and the check-up is free.`);",
+        "  if (item) break;",
+        "}",
+        "robot.close();"
+      ]
+    },
+    {
+      "name": "welcome-in",
+      "title": "Welcome in",
+      "level": "expert",
+      "lasts": 28,
+      "story": "Someone comes in to look around. Greet them, let them browse, and point the way when they ask.",
+      "promise": "Greets a visitor at the door, stays quiet while they browse and points them to the repair bench.",
+      "example": "welcome-in",
+      "starter": [
+        "# Welcome in: run this, then press Try my program in Mirror.",
+        "import pai",
+        "",
+        "with pai.connect(), pai.listen(\"humans/faces/tracked\") as faces, pai.listen(\"voice/heard\") as heard:",
+        "    print(\"Ready for Welcome in\", flush=True)",
+        "    next(seen for seen in faces if seen.get(\"faces\"))   # a face comes into view",
+        "    pai.gesture(\"greeting\", wait=False)",
+        "    pai.say(\"Hi, welcome in!\")",
+        "    for line in heard:                                  # then quiet until they ask",
+        "        if line.get(\"finished\") and \"?\" in line[\"text\"]:",
+        "            pai.say(\"Repairs are right here at the counter, on the bench to your left.\")",
+        "            break"
+      ],
+      "start": {
+        "tom": {
+          "at": "away"
+        },
+        "lucia": {
+          "at": "away"
+        }
+      },
+      "steps": [
+        {
+          "at": 1,
+          "do": "sound",
+          "kind": "door-bell",
+          "db": -24,
+          "caption": "The door bell rings."
+        },
+        {
+          "at": 1.5,
+          "do": "walk",
+          "who": "tom",
+          "from": "door",
+          "to": "near",
+          "takes": 3,
+          "shot": "visit",
+          "caption": "A man comes in and looks around."
+        },
+        {
+          "at": 5,
+          "do": "look",
+          "who": "tom",
+          "to": "lamp"
+        },
+        {
+          "at": 9,
+          "do": "walk",
+          "who": "tom",
+          "to": "browse",
+          "caption": "He wanders over to browse the cameras.",
+          "takes": 2
+        },
+        {
+          "at": 15,
+          "do": "walk",
+          "who": "tom",
+          "to": "desk",
+          "takes": 2.5
+        },
+        {
+          "at": 17.6,
+          "do": "say",
+          "who": "tom",
+          "text": "Hi. Where do I drop off a phone for repair?",
+          "takes": 2.8,
+          "to": "lamp"
+        },
+        {
+          "at": 25,
+          "do": "nod",
+          "who": "tom"
+        }
+      ],
+      "goals": [
+        {
+          "say": "Greeting gesture",
+          "from": 1,
+          "to": 9,
+          "topic": "body/gesture",
+          "is": {
+            "state": "began",
+            "name": "greeting"
+          },
+          "group": "Greet them at the door",
+          "hint": "It didn't greet: when humans/faces/tracked shows a face, call pai.gesture(\"greeting\")."
+        },
+        {
+          "say": "Let them browse",
+          "from": 9,
+          "to": 17.6,
+          "topic": "voice/said",
+          "never": [
+            "voice/said"
+          ],
+          "group": "Let them browse",
+          "hint": "It kept talking while he browsed: after the welcome, wait for a question."
+        },
+        {
+          "say": "Point the way",
+          "from": 20.4,
+          "to": 27,
+          "topic": "voice/said",
+          "words": [
+            "here",
+            "counter",
+            "bench",
+            "left"
+          ],
+          "group": "Point the way",
+          "hint": "It didn't answer: tell him repairs are here at the counter (pai.say)."
+        }
+      ],
+      "starter_js": [
+        "// Welcome in: run this, then press Try my program in Mirror.",
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "const say = (text) => robot.call(\"voice/say\", { text });",
+        "const gesture = (name) => robot.call(\"body/mood\", { gesture: name });",
+        "const faces = robot.listen(\"humans/faces/tracked\");",
+        "const heard = robot.listen(\"voice/heard\");",
+        "console.log(\"Ready for Welcome in\");",
+        "for await (const seen of faces) if (seen.faces?.length) break;   // a face comes into view",
+        "gesture(\"greeting\");",
+        "await say(\"Hi, welcome in!\");",
+        "for await (const line of heard) {                               // then quiet until they ask",
+        "  if (line.finished && line.text.includes(\"?\")) {",
+        "    await say(\"Repairs are right here at the counter, on the bench to your left.\");",
+        "    break;",
+        "  }",
+        "}",
+        "robot.close();"
+      ]
+    },
+    {
+      "name": "phone-drop-off",
+      "title": "Phone drop-off",
+      "level": "easy",
+      "lasts": 28,
+      "story": "A cracked screen. Quote the repair from the chalkboard, say how long it takes and open a repair ticket.",
+      "promise": "Quotes $79 for a screen, says it's ready in an hour and publishes a repair ticket.",
+      "example": "phone-drop-off",
+      "starter": [
+        "# Phone drop-off: run this, then press Try my program in Mirror.",
+        "import pai",
+        "",
+        "REPAIRS = {\"screen\": (79, \"about an hour\"), \"battery\": (49, \"thirty minutes\")}",
+        "",
+        "with pai.connect(), pai.listen(\"voice/heard\") as heard:",
+        "    print(\"Ready for Phone drop-off\", flush=True)",
+        "    for line in heard:",
+        "        text = line[\"text\"].lower()",
+        "        repair = next((r for r in REPAIRS if r in text), None)",
+        "        if line.get(\"finished\") and repair:",
+        "            price, takes = REPAIRS[repair]",
+        "            pai.publish(\"shop/ticket\", {\"item\": \"phone\", \"repair\": repair, \"price\": price})",
+        "            pai.say(f\"A new {repair} is {price} dollars, ready in {takes}.\")",
+        "            break"
+      ],
+      "start": {
+        "tom": {
+          "at": "away"
+        },
+        "lucia": {
+          "at": "away"
+        }
+      },
+      "steps": [
+        {
+          "at": 1.5,
+          "do": "walk",
+          "who": "tom",
+          "from": "door",
+          "to": "desk",
+          "takes": 3.5,
+          "shot": "visit",
+          "caption": "A customer holds out a phone with a cracked screen."
+        },
+        {
+          "at": 5.2,
+          "do": "look",
+          "who": "tom",
+          "to": "lamp"
+        },
+        {
+          "at": 5.5,
+          "do": "say",
+          "who": "tom",
+          "text": "I dropped it this morning. How much for a new screen, and how long does it take?",
+          "takes": 5,
+          "to": "lamp"
+        },
+        {
+          "at": 20,
+          "do": "say",
+          "who": "tom",
+          "text": "Great, I'll grab a coffee and come back.",
+          "takes": 2.4,
+          "to": "lamp"
+        },
+        {
+          "at": 23,
+          "do": "walk",
+          "who": "tom",
+          "to": "door",
+          "takes": 3,
+          "caption": "He heads out for a coffee."
+        }
+      ],
+      "goals": [
+        {
+          "say": "Quote the price",
+          "from": 10.5,
+          "to": 20,
+          "topic": "voice/said",
+          "words": [
+            "79"
+          ],
+          "group": "Quote the screen repair",
+          "hint": "It didn't quote: a screen is $79 on the chalkboard."
+        },
+        {
+          "say": "How long",
+          "from": 10.5,
+          "to": 20,
+          "topic": "voice/said",
+          "words": [
+            "hour",
+            "minutes",
+            "today",
+            "tomorrow"
+          ],
+          "group": "Say how long it takes",
+          "hint": "He asked how long: say about an hour (REPAIRS in the starter)."
+        },
+        {
+          "say": "Open a ticket",
+          "from": 10.5,
+          "to": 20,
+          "topic": "shop/ticket",
+          "is": {
+            "repair": "screen"
+          },
+          "group": "Open a repair ticket",
+          "hint": "No ticket: pai.publish(\"shop/ticket\", {\"item\": \"phone\", \"repair\": \"screen\", \"price\": 79})."
+        }
+      ],
+      "starter_js": [
+        "// Phone drop-off: run this, then press Try my program in Mirror.",
+        "import * as pai from \"@autonomous-ai/physical-ai\";",
+        "",
+        "const robot = await pai.connect();",
+        "const say = (text) => robot.call(\"voice/say\", { text });",
+        "const REPAIRS = { screen: [79, \"about an hour\"], battery: [49, \"thirty minutes\"] };",
+        "console.log(\"Ready for Phone drop-off\");",
+        "for await (const line of robot.listen(\"voice/heard\")) {",
+        "  const repair = Object.keys(REPAIRS).find((r) => line.text.toLowerCase().includes(r));",
+        "  if (line.finished && repair) {",
+        "    const [price, takes] = REPAIRS[repair];",
+        "    robot.publish(\"shop/ticket\", { item: \"phone\", repair, price });",
+        "    await say(`A new ${repair} is ${price} dollars, ready in ${takes}.`);",
+        "    break;",
+        "  }",
+        "}",
+        "robot.close();"
+      ]
+    }
+  ]
+}

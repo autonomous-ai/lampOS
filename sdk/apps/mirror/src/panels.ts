@@ -1,5 +1,5 @@
 // Store only the layout, never topic data or media.
-const key = 'mirror.layout.2';
+const key = 'mirror.layout.3';
 const pane = (id: string) => document.getElementById('fold-' + id) as HTMLDetailsElement;
 const columns = () => ['side','messages'].map(id => document.getElementById(id)!);
 const panes = (column: Element) => Array.from(column.querySelectorAll<HTMLDetailsElement>(':scope > details'));
@@ -12,8 +12,12 @@ function snapshot(): Entry[] {
   })));
 }
 
-function save() {
+function persist() {
   try { localStorage.setItem(key, JSON.stringify(snapshot())); } catch { /* session only */ }
+}
+
+function save() {
+  persist();
   change();
 }
 
@@ -29,7 +33,11 @@ export function openPanel(name: string) {
   section.scrollIntoView({block:'nearest'});
 }
 
-export function mountPanels(sync: () => void) {
+export function mountPanels(sync: () => void, senses: readonly string[]) {
+  // Detach unsupported panes before restoring layout or building the menu.
+  for (const id of ['camera', 'sound', 'say', 'lamp', 'touch', 'feel']) {
+    if (!senses.includes(id)) pane(id)?.remove();
+  }
   const [left,right] = columns();
   const all = [...panes(left), ...panes(right)];
   const menu = document.getElementById('panel-menu')!;
@@ -54,10 +62,17 @@ export function mountPanels(sync: () => void) {
   }
   try {
     const current = localStorage.getItem(key);
-    const saved: Entry[] = JSON.parse(current ?? localStorage.getItem('mirror.layout.1') ?? '[]');
-    // In the original layout these two were hidden placeholders.
-    restore(current ? saved : saved.filter(e => e.id !== 'learn' && e.id !== 'customize'));
+    const previous = localStorage.getItem('mirror.layout.2');
+    const saved: Entry[] = JSON.parse(current ?? previous ?? localStorage.getItem('mirror.layout.1') ?? '[]');
+    // Replace the previous default arrangement once. Preserve deliberate moves and hides.
+    const old = ['learn', 'camera', 'sound', 'lamp', 'customize', 'topics', 'publish'];
+    const unchanged = saved.length === old.length && saved.every((e, i) =>
+      e.id === old[i] && e.side === Number(i >= 3) && !e.closed && e.folded === (i >= 5));
+    if (!current && unchanged) restore([]);
+    else restore(current || previous ? saved : saved.filter(e => e.id !== 'learn' && e.id !== 'customize'));
   } catch { /* use defaults */ }
+  // A reload can cancel the queued details toggle before it saves.
+  window.addEventListener('pagehide', persist);
   const resetLayout = document.createElement('button');
   resetLayout.textContent = 'Reset layout';
   resetLayout.onclick = () => {

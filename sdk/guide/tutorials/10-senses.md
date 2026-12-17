@@ -7,7 +7,8 @@ A reading left over from startup shouldn't make it speak.
 
 ## Before you start
 
-Simulator controls need kit 0.1.113rc5 or later.
+Needs kit 0.1.113rc5, not published yet: rc4's `pai sim` has no `touch`, `hear`, `people` or `air`.
+When rc5 is out, install it and restart the simulator.
 [Start the simulator](../../../README.md#set-up-your-robot). Run its printed
 `export ROBOT=…` line in both terminals. Use the simulator if a sensor is missing.
 

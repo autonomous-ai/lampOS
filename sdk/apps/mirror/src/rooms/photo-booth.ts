@@ -151,13 +151,20 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   box(stand, surface('#d2b06a', 0.3, 1), 0.135, 0.008, 0.03, 0, 0.004, -0.005, 0.002);
   root.add(stand);
 
+  let flash = 0;
   return {
     root,
     sky: '#1b1620',
     exposure: 1,
     environment: { url: 'rooms/photo-booth.hdr', intensity: 0.45, rotation: 1.6 },
     sun: { color: '#ffe6c4', intensity: 11, position: [1.8, 2.2, 1.8], target: [-0.2, 0, -0.3], angle: 0.45, penumbra: 0.6 },
-    update(t) {
+    // A photo taken in the moment flashes the ring light and the room.
+    topics: ['photo/take'],
+    onTopic() { flash = 1; },
+    update(t, dt) {
+      flash = Math.max(0, flash - dt * 3);
+      ringLight.intensity = (ctx.hdr ? 1.2 : 0.7) + flash * 12;
+      glow.color.set('#fff6ea').multiplyScalar((ctx.hdr ? 3.5 : 1.6) * (1 + flash * 2));
       // The balloons drift on the air from the party.
       balloons.forEach((b, i) => { b.position.y = b.userData.y + 0.012 * Math.sin(t * 0.9 + i); b.rotation.z = 0.05 * Math.sin(t * 0.6 + i * 1.3); });
       (neon.material as T.MeshPhysicalMaterial).emissiveIntensity = 3.1 + 0.2 * Math.sin(t * 7) * Math.sin(t * 0.5);

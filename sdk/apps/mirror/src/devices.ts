@@ -17,8 +17,8 @@ export const devices = {
 export function selectInputs(source: typeof inputs) {
   if (source === inputs) return;
   inputs = source;
-  apply('camera');
   apply('mic');
+  apply('camera');
 }
 
 type Relay = {
@@ -43,7 +43,7 @@ export function bindRelay(next?: Relay) {
   relay?.setCamera(false);
   relay?.setSpeaker(false);
   relay = next;
-  for (const key of ['camera', 'mic', 'speaker'] as const) apply(key);
+  for (const key of ['mic', 'camera', 'speaker'] as const) apply(key);
 }
 
 export function mountDevices(changed: (device: Device) => void) {

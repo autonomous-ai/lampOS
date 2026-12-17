@@ -52,7 +52,7 @@ pub fn forget_with_everything(
         return told;
     }
     forget_if(
-        Path::new(KEPT),
+        &pai_env::kept_journal(Path::new("/")),
         Path::new(LINKS),
         Path::new(BOOT_ID),
         told,
@@ -102,7 +102,11 @@ pub(crate) fn forget_if(
 fn wipe(kept: &Path, links: &Path, boot_id: &Path) -> io::Result<bool> {
     // During a layout change both copies can exist. Try both even on a
     // partial failure. Never create a second tree or follow a redirected root.
-    let primary = wipe_copies(kept, boot_id);
+    let primary = match std::fs::symlink_metadata(kept) {
+        Ok(meta) if meta.is_dir() => wipe_copies(kept, boot_id),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => wipe_copies(kept, boot_id),
+        _ => Err(io::Error::other("invalid primary journal directory")),
+    };
     let other = kept.with_file_name(if kept.ends_with("pai-journal") {
         "lamp-journal"
     } else {
@@ -275,6 +279,26 @@ mod tests {
         // Again: nothing left to remove, nothing said.
         let told = forget(&lamp, emptied(), Some("p-owner"));
         assert_eq!(told.0["kept_logs"], Value::Null);
+    }
+
+    #[test]
+    fn installed_helper_gets_the_boot_mark_even_before_its_first_log() {
+        let mut lamp = lamp("installed-keeper");
+        let root = lamp.kept.parent().unwrap().to_path_buf();
+        assert_eq!(
+            pai_env::kept_journal(&root),
+            root.join("var/lib/pai-journal")
+        );
+        let helper = root.join("usr/local/libexec/lamp-journal-keep");
+        std::fs::create_dir_all(helper.parent().unwrap()).unwrap();
+        std::fs::write(helper, "keeper").unwrap();
+        lamp.kept = pai_env::kept_journal(&root);
+        forget(&lamp, emptied(), Some("p-owner"));
+        assert_eq!(
+            std::fs::read(root.join("var/lib/lamp-journal/.forgotten-boot")).unwrap(),
+            b"0123-boot"
+        );
+        assert!(!root.join("var/lib/pai-journal").exists());
     }
 
     #[test]

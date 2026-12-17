@@ -26,11 +26,11 @@ def until(ready, timeout: float = 10.0) -> None:
         time.sleep(0.05)
 
 
-def run_on(metadata: dict, path: Path) -> tuple[dict, dict, list[str]]:
-    """Deploy ``path`` to pai sim's apps behind a bridge saying ``metadata``: what came back, the files
-    sent, and what the program said."""
+def run_on(metadata: dict, path: Path, library: Path | None = None) -> tuple[dict, dict, list[str]]:
+    """Deploy ``path`` to pai sim's apps behind a bridge saying ``metadata`` (and running programs
+    with ``library``, when given): what came back, the files sent, and what the program said."""
     bridge = lamp_bridge(fast=True, metadata=metadata)
-    SimApps(bridge)
+    SimApps(bridge, library)
     try:
         with pai.connect(f"127.0.0.1:{bridge.port}") as conn:
             done = conn.deploy(path)
@@ -53,6 +53,25 @@ def test_a_lamp_with_an_older_library_gets_this_one_and_the_program_imports_it(t
     assert (done["library"]["robot"], done["library"]["shipped"], done["files"]) == ("0.1.23", pai.__version__, 1)
     assert done["library"]["shipped_files"] == len(sent) - 1
     assert f"{pai.__version__} True" in lines, lines  # this library, from the program's own folder
+
+
+def stable_library(tmp_path: Path) -> Path:
+    """A stable lamp's library before the rename (build 21233): lamp, and no pai."""
+    folder = tmp_path / "stable-library"
+    (folder / "lamp").mkdir(parents=True, exist_ok=True)
+    (folder / "lamp" / "__init__.py").write_text("__version__ = '0.1.110'\n")
+    return folder
+
+
+def test_a_stable_lamp_of_the_former_name_gets_this_library_and_the_program_imports_pai(tmp_path):
+    # Build 21233's bridge says lampos-kit 0.1.110 and gives programs lamp, not pai (17 Dec, on a lamp).
+    program = tmp_path / "which.py"
+    program.write_text(PROGRAM)
+    for name, version in (("lampos-kit", "0.1.110"), ("lampos", "0.2.0"), ("physical-ai", "0.1.113rc1")):
+        done, sent, lines = run_on({"library": name, "library_version": version}, program, stable_library(tmp_path))
+        assert {"which.py", "pai/__init__.py", "websockets/__init__.py"} <= set(sent)
+        assert (done["library"]["robot"], done["library"]["shipped"]) == (f"{name} {version}", pai.__version__)
+        assert f"{pai.__version__} True" in lines, lines
 
 
 def test_a_lamp_with_this_library_or_none_said_gets_the_program_alone(tmp_path):

@@ -14,6 +14,13 @@ BUNDLED = {
     "do-not-disturb",
     "build-light",
     "meeting-sidekick",
+    "agent-check-in",
+    "ask-the-handbook",
+    "fresh-air-break",
+    "pitch-practice",
+    "recipe-steps",
+    "onion-check",
+    "calorie-coach",
     "late-check-in",
     "ramen-nearby",
     "visitor-host",
@@ -29,6 +36,12 @@ BUNDLED = {
     "light-chase",
     "cat-photo",
     "off-the-keyboard",
+    "precio-y-reparacion",
+    "welcome-in",
+    "phone-drop-off",
+    "painting-story",
+    "visita-en-espanol",
+    "closing-time",
     "agent-check-in",
     "ask-the-handbook",
     "fresh-air-break",
@@ -305,6 +318,24 @@ class Example:
             self.once("notice", 0.4, "headshake")
             self.once("lock", 0.6, None, None, 0, None, None, ("laptop/lock", {"why": "cat"}))
             self.once("ask", 1, None, None, 0, "Biscuit, off you get.")
+        elif moment == "precio-y-reparacion" and "cámara" in words:
+            self.once("answer", 0.6, "nod", None, 0, "La cámara cuesta 129 dólares. Sí, la reparamos aquí, y la revisión es gratis.")
+        elif moment == "welcome-in":
+            if topic == "humans/faces/tracked" and data.get("faces"):
+                self.once("greet", 0.4, "greeting", "warm", 3, "Hi, welcome in!")
+            if "repair" in words:
+                self.once("point", 0.5, None, None, 0, "Right here at the counter. The repair bench is on your left.")
+        elif moment == "phone-drop-off" and "screen" in words:
+            self.once("ticket", 0.5, None, None, 0, None, None, ("shop/ticket", {"item": "phone", "repair": "screen", "price": 79}))
+            self.once("quote", 0.8, "nod", None, 0, "A new screen is 79 dollars, ready in about an hour.")
+        elif moment == "painting-story" and "story" in words:
+            self.once("story", 0.8, "nod", None, 0, "This is Harbour at Dusk, painted by Clara Vos in 1889.")
+            self.once("detail", 4, None, None, 0, "Look for the one red sail: it's her signature.")
+        elif moment == "visita-en-espanol" and "pintó" in words:
+            self.once("answer", 0.6, "nod", None, 0, "Es Puerto al anochecer, pintado por Clara Vos en 1889.")
+        elif moment == "closing-time" and topic == "museum/closing" and data.get("in_min"):
+            self.once("dim", 0.4, None, "warm", 1)
+            self.once("say", 0.8, None, None, 0, "We close in five minutes. Thank you for visiting!")
         elif moment == "rubber-duck" and words:
             self.sentences += 1
             if self.sentences == 1:

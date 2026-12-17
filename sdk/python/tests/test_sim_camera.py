@@ -4,6 +4,7 @@ import json
 import struct
 from contextlib import ExitStack
 
+import pytest
 from websockets.sync.client import connect
 
 from pai.sim_senses import Camera
@@ -20,12 +21,13 @@ def read(ws):
     return json.loads(data[13:])
 
 
-def test_webcam_follows_the_last_page_to_turn_it_on():
+@pytest.mark.parametrize("card", [True, False])
+def test_webcam_follows_the_last_page_to_turn_it_on(card):
     with ExitStack() as stack:
         bridge = FakeBridge()
         stack.callback(bridge.close)
         jpeg = bridge.add_topic("camera/jpeg", kind="latest", kept={"data": "old"})
-        camera = bridge.camera = Camera(bridge, True)
+        camera = bridge.camera = Camera(bridge, card)
         source = next(i for i, c in bridge.channels.items() if c["topic"] == "sim/camera/source")
 
         def join(origin="http://localhost:8000"):
@@ -40,13 +42,18 @@ def test_webcam_follows_the_last_page_to_turn_it_on():
             return ws
 
         a, program = join(), join(None)
-        idle = {"source": "test-card", "id": ""}
+        idle = {"source": "test-card" if card else "off", "id": ""}
         assert read(a) == read(program) == idle
         camera.tick()
-        assert read(a)["frame_id"] == read(program)["frame_id"] == "camera"
+        if card:
+            assert read(a)["frame_id"] == read(program)["frame_id"] == "camera"
+        else:
+            publish(program, 1, heard="camera/jpeg")
+            assert read(program) == read(a) == {"heard": "camera/jpeg"}
         publish(a, 0, on=True, id="a")
         assert read(a) == read(program) == {"source": "webcam", "id": "a"}
         camera.tick()
+        publish(program, 1, data="competing SDK frame")
         publish(a, 1, data="first")
         assert read(a) == read(program) == {"data": "first"}
         b = join()
@@ -71,6 +78,11 @@ def test_webcam_follows_the_last_page_to_turn_it_on():
         camera.deadline = 0
         camera.tick()
         assert read(a) == idle
-        assert read(a)["frame_id"] == "camera"
+        if card:
+            assert read(a)["frame_id"] == "camera"
+        else:
+            publish(a, 1, data="late browser frame")
+            publish(a, 0, on=True, id="last")
+            assert read(a) == {"source": "webcam", "id": "last"}
         assert "camera/jpeg" not in bridge.kept
         assert not bridge.published

@@ -482,6 +482,30 @@ fn a_reset_carried_on_from_its_journal_says_nothing() {
     assert!(!asked);
 }
 
+#[test]
+fn installed_journal_is_reset_in_place_without_a_second_root() {
+    let root = Root::new();
+    let mut plan = lamp(&root);
+    let helper = root.path("usr/local/libexec/lamp-journal-keep");
+    fs::create_dir_all(helper.parent().unwrap()).unwrap();
+    fs::write(helper, "keeper").unwrap();
+    let kept = root.path("var/lib/lamp-journal");
+    let fresh = root.path("var/lib/pai-journal");
+    fs::create_dir_all(kept.join("last")).unwrap();
+    fs::write(kept.join("last/system.journal"), b"j").unwrap();
+    plan.wipe.push(fresh.clone());
+    reset::reset(&plan, &mut Fake::default()).unwrap();
+    assert!(!kept.join("last").exists());
+    assert!(!fresh.exists());
+    #[cfg(target_os = "linux")]
+    assert_eq!(
+        fs::read_to_string(kept.join(".forgotten-boot")).unwrap(),
+        fs::read_to_string("/proc/sys/kernel/random/boot_id")
+            .unwrap()
+            .trim()
+    );
+}
+
 /// #5358, Twelve's P2 on #5365: a reset that ends in a reboot wipes the kept
 /// journal and leaves the keep its mark with this boot's id, so the reboot's
 /// shutdown keeps nothing of the old owner's boot (`pai-journal-keep`).
@@ -1303,6 +1327,9 @@ fn a_reset_takes_harness_sign_in_and_pairings_and_keeps_harness_itself() {
         serde_json::from_str(include_str!("../../fixtures/reset-plan-product.json")).unwrap();
     let root = Root::new();
     let harness = root.path(".harness");
+    let launcher = root.path(".local/bin/harness");
+    fs::create_dir_all(launcher.parent().unwrap()).unwrap();
+    fs::write(&launcher, b"launcher").unwrap();
     let files = [
         // Harness itself.
         ("cli/cli.js", true),
@@ -1325,11 +1352,12 @@ fn a_reset_takes_harness_sign_in_and_pairings_and_keeps_harness_itself() {
     let home = Path::new("/var/lib/pai-tasks/.harness");
     let mut wiped_here = 0;
     for path in &plan.wipe {
-        if let Ok(part) = path.strip_prefix(home) {
-            reset::wipe(&harness.join(part)).unwrap();
-            wiped_here += 1;
+        if let Ok(part) = path.strip_prefix("/var/lib/pai-tasks") {
+            reset::wipe(&root.0.join(part)).unwrap();
+            wiped_here += usize::from(path.starts_with(home));
         }
     }
+    assert_eq!(fs::read(launcher).unwrap(), b"launcher");
     assert_eq!(wiped_here, 7);
     assert!(
         !plan.wipe.iter().any(|path| path == home),
@@ -1738,14 +1766,26 @@ fn var_lib_constants() -> Vec<String> {
                             .take_while(|c| c.is_ascii_alphanumeric() || "_.@*-/".contains(*c))
                             .collect();
                         let store = named.trim_end_matches(['/', '.']);
-                        // The updater also reads the pre-rename units. Only
-                        // their two exact fallback constants refer to the
-                        // retained side. Check the migration pair and feed
-                        // its live counterpart through the normal wipe scan.
+                        // The updater reads pre-rename units, launchers and skill receipts.
+                        // Only the exact legacy declarations below map to the
+                        // registered live stores for the normal reset scan.
                         let file = path.strip_prefix(&crates).unwrap().to_str().unwrap();
                         let live = match (file, store) {
-                            ("update/src/round.rs", "/var/lib/lampOS/skills")
-                                if line.starts_with("const SKILLS_DIR:") =>
+                            (
+                                "update/src/migration/host/helpers/harness.rs",
+                                "/var/lib/lampos-tasks/.local/bin/harness",
+                            ) if line.starts_with("const OLD:") => {
+                                assert!(pai_update::private_stores::valid_pair(
+                                    "var/lib/lampos-tasks",
+                                    "var/lib/pai-tasks"
+                                ));
+                                "/var/lib/pai-tasks/.local/bin/harness"
+                            }
+                            (_, "/var/lib/lampOS/skills")
+                                if (file == "update/src/round.rs"
+                                    && line.starts_with("const SKILLS_DIR:"))
+                                    || (file == "update/src/migration/job/skills.rs"
+                                        && line.starts_with("const OLD:")) =>
                             {
                                 assert!(pai_update::private_stores::valid_pair(
                                     "var/lib/lampOS/skills",

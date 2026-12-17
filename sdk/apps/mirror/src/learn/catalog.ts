@@ -3,17 +3,20 @@ import profiles from './descriptions.json' with { type: 'json' };
 
 export type Part = {
   title: string; about: string; programs: string[]; node: string;
+  readings?: string[];
   simulation?: Record<string, { sense: string; value: string }>;
   device?: Device; materials?: string[]; offset?: number[]; try: string;
 };
 type Example = { label: string; request: Record<string, string> };
+type Fields = Record<string, string | Record<string, string>>;
 type Profile = {
+  fields: Record<string, Fields>;
   parts: Part[]; calls: Record<string, Example>; readers: Record<string, string>;
   topics: Record<string, string>; watch: Record<string, string>;
 };
 export function descriptions(id: string): Profile {
   return Object.hasOwn(profiles, id) ? (profiles as unknown as Record<string, Profile>)[id]
-    : { parts: [], calls: {}, readers: {}, topics: {}, watch: {} };
+    : { fields: {}, parts: [], calls: {}, readers: {}, topics: {}, watch: {} };
 }
 
 export const program = (topic: string) => topic.split('/')[0] || 'Other';
@@ -41,7 +44,8 @@ export function connections(groups: Map<string, Ports>, names: string[]): Ports 
   return { topics: all('topics'), services: all('services'), actions: all('actions') };
 }
 
-export type Demo = { label: string; name: string; request?: object };
+// off names a device the person turned off; its Try waits until it is back on.
+export type Demo = { label: string; name: string; request?: object; off?: string; part?: string };
 export function demo(part: Part, ports: Ports, services: string[], profile: Profile): Demo | undefined {
   const name = part.try;
   const example = profile.calls[name];
@@ -53,9 +57,9 @@ export function demo(part: Part, ports: Ports, services: string[], profile: Prof
   return topic ? { name: topic, label: 'Read ' + topic } : undefined;
 }
 
-export function simulations(part: Part, server: string | undefined, services: string[]): Demo[] {
+export function simulations(part: Part, server: string | undefined, services: string[], off?: string): Demo[] {
   if (server !== 'simulated lamp-bridge' || !services.includes('sim/sense')) return [];
-  return Object.entries(part.simulation ?? {}).map(([label, request]) => ({ label, name: 'sim/sense', request }));
+  return Object.entries(part.simulation ?? {}).map(([label, request]) => ({ label, name: 'sim/sense', request, off, part: part.title }));
 }
 
 export function snippets({ name, request }: Demo) {
@@ -71,4 +75,17 @@ export function snippets({ name, request }: Demo) {
     Python: `import pai\n\nwith pai.connect():\n    ${py}`,
     JavaScript: `import * as pai from "@autonomous-ai/physical-ai";\n\nconst robot = await pai.connect();\ntry {\n  ${js}\n} finally {\n  robot.close();\n}`,
   };
+}
+
+// Format only declared scalar fields. Omit missing measurements and keep zero and false.
+export function reading(fields: Fields, value: unknown) {
+  if (!value || typeof value !== 'object') return '';
+  const message = value as Record<string, unknown>;
+  return Object.entries(fields).flatMap(([key, format]) => {
+    const field = message[key];
+    if (typeof field !== 'string' && typeof field !== 'number' && typeof field !== 'boolean') return [];
+    const text = String(field);
+    if (typeof format === 'string') return format.replace('{value}', () => text);
+    return Object.hasOwn(format, text) ? format[text] : [];
+  }).join(' · ');
 }

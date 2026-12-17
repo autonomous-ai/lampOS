@@ -319,6 +319,35 @@ def test_late_rubber_duck_laugh_does_not_disturb_next_moment(room, monkeypatch):
     assert player.advance(3)["goals"][0]["status"] == "missed"
 
 
+def test_captions_address_you_in_the_second_person(room):
+    b, p = room
+    steps = [
+        {"at": 0, "do": "walk", "who": "you", "to": "chair", "takes": 1},
+        {"at": 1, "do": "sit", "who": "you"},
+        {"at": 2, "do": "type", "who": "you"},
+        {"at": 3, "do": "stretch", "who": "you"},
+        {"at": 4, "do": "lean", "who": "you"},
+        {"at": 5, "do": "say", "who": "you", "text": "My code says: hi.", "takes": 1},
+        {"at": 7, "do": "sound", "kind": "sigh", "caption": "You sigh."},
+    ]
+    moment = {"name": "grammar", "title": "Grammar", "lasts": 8, "steps": steps}
+    p.scene({"scene": 1, "in": "home-office-morning", "moments": [moment]})
+    p.play({"moment": "grammar"})
+    assert p.advance(8)["lines"] == [
+        "You walk to the chair",
+        "You sit down",
+        "You type",
+        "You stretch",
+        "You lean in",
+        "You say: My code says: hi.",
+        "You sigh.",
+    ]
+    p.scene({"scene": "open-office"})
+    p.play({"moment": "do-not-disturb"})
+    others = [line for line in p.advance(28)["lines"] if not line.startswith(("You ", "Clock", "work/"))]
+    assert others and all(" says: " in line or line.split(" ")[1].endswith("s") for line in others if " " in line)
+
+
 def test_team_desk_and_meeting_moments_judge_what_was_said(room):
     """Spoken goals pass on the words they mention, not on any speech at all."""
     b, p = room

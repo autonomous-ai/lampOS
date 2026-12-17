@@ -1,0 +1,213 @@
+//! Host operations for the first switch. The job owns admission, the updater
+//! lock, the durable baseline and writer fence. No test keys or guest paths.
+mod generated;
+pub mod health;
+mod helpers;
+mod parents;
+pub(super) use parents::Parents;
+pub mod programs;
+pub(super) mod sdk;
+mod settings;
+
+use super::{catalog, graph::Graph};
+use crate::{
+    manifest::{self, Manifest},
+    records::State,
+};
+use serde::{Deserialize, Serialize};
+use std::{collections::BTreeMap, fs, path::Path};
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Baseline {
+    pub enabled: Vec<String>,
+    pub rules: Vec<u8>,
+    inventory: String,
+    variants: Vec<generated::Variant>,
+    settings: settings::Settings,
+    helpers: helpers::Helpers,
+    // A receipt from before SDK ownership was recorded cannot authorize removal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sdk: Option<sdk::Plan>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    original_launcher: Option<String>,
+}
+
+type Units = BTreeMap<String, String>;
+fn inspect(root: &Path) -> Result<(Units, Vec<String>, Vec<generated::Variant>), String> {
+    let mut units = catalog::originals(root)?;
+    let mut enabled = catalog::enabled(root)?;
+    let variants = generated::inspect(root, &mut units, &mut enabled)?;
+    if !enabled
+        .iter()
+        .any(|p| p == "multi-user.target.wants/lampos.target")
+        || !fs::symlink_metadata(root.join("var/lib/lampos-setup/done")).is_ok_and(|m| m.is_file())
+    {
+        return Err("expected an enabled, set-up legacy product".into());
+    }
+    Ok((units, enabled, variants))
+}
+
+fn digest(units: &Units) -> Result<String, String> {
+    Ok(manifest::sha256_hex(
+        &serde_json::to_vec(units).map_err(|_| "cannot encode original units")?,
+    ))
+}
+
+/// Before staging anything. Persist this with the verified release and previous state.
+pub fn capture(root: &Path, state: &State) -> Result<Baseline, String> {
+    let old = state.installed.as_ref().ok_or("no installed product")?;
+    if !matches!(
+        (old.sequence, old.commit.as_str()),
+        (21233, "0fc31b4f00d76bf4515e4f5b325a021fb2c1c261")
+            | (21434, "64f4a6417b372f9798561444a19a1a70c3ed590d")
+    ) {
+        return Err("unreviewed migration baseline".into());
+    }
+    let (approved, enabled, variants) = inspect(root)?;
+    let helpers = helpers::Helpers::capture(root)?;
+    let (settings, rules) = settings::Settings::capture(root, helpers.installs_hook())?;
+    for variant in &variants {
+        if *variant != generated::Variant::Start && !helpers.gateway_ready(variant.unit().0) {
+            return Err("gateway lacks approved entry points".into());
+        }
+    }
+    Ok(Baseline {
+        enabled,
+        variants,
+        rules,
+        inventory: digest(&approved)?,
+        settings,
+        helpers,
+        sdk: Some(sdk::Plan::capture(root)?),
+        original_launcher: None,
+    })
+}
+
+// Product Wants= edges can activate units without any enablement link.
+// In particular the apps folder helper is static and remains active after exit.
+const WANTED: [&str; 5] = [
+    "lamp-apps-folders.service",
+    "lamp-apps-manage.socket",
+    "lamp-control.service",
+    "lamp-controls.service",
+    "lamp-waking.service",
+];
+
+impl Baseline {
+    // Include target members: a wants link says nothing about the result
+    // of its condition. A manually started gateway may have no link at all.
+    fn enabled_units(&self) -> std::collections::BTreeSet<String> {
+        self.enabled
+            .iter()
+            .filter_map(|link| {
+                let (_, name) = link.split_once('/')?;
+                (name != "lampos.target" && !name.ends_with(".slice")).then(|| name.to_owned())
+            })
+            .collect()
+    }
+
+    pub fn independent(&self) -> std::collections::BTreeSet<String> {
+        self.enabled_units()
+            .into_iter()
+            .chain(WANTED.map(str::to_owned))
+            .chain(
+                include_str!("../original-units.txt")
+                    .lines()
+                    .filter_map(|line| line.split_ascii_whitespace().next())
+                    .filter(|name| {
+                        !name.contains('@')
+                            && !name.ends_with(".slice")
+                            && !matches!(
+                                *name,
+                                "lampos.target"
+                                    | "lamp-selftest.service"
+                                    | "lamp-records.service"
+                                    | "lamp-region.service"
+                            )
+                    })
+                    .map(str::to_owned),
+            )
+            .chain(self.variants.iter().map(|v| v.unit().0.to_owned()))
+            .collect()
+    }
+
+    pub fn originals(&self, root: &Path) -> Result<Units, String> {
+        let (units, enabled, variants) = inspect(root)?;
+        if self.inventory != digest(&units)? || self.enabled != enabled || self.variants != variants
+        {
+            return Err("installed unit inventory changed".into());
+        }
+        Ok(units)
+    }
+
+    pub fn graph(&self, root: &Path, sequence: u64) -> Result<Graph<'static>, String> {
+        let generated = self.variants.iter().map(|v| v.unit()).collect::<Vec<_>>();
+        let mut graph = catalog::graph(root, sequence, &self.enabled, &generated)?;
+        graph.sdk = self.sdk;
+        Ok(graph)
+    }
+
+    pub(super) fn check_return_controls(&self, root: &Path) -> Result<(), String> {
+        self.settings.controls_match(root, true)
+    }
+
+    pub(super) fn legacy_boot(&self, root: &Path, park: bool) -> Result<(), String> {
+        settings::legacy_boot(root, &self.rules, park)
+    }
+
+    pub(super) fn publish_boot(&self, root: &Path) -> Result<(), String> {
+        settings::publish_boot(root)
+    }
+
+    pub(super) fn withdraw_boot(&self, root: &Path) -> Result<(), String> {
+        settings::withdraw_boot(root)
+    }
+
+    /// After graph.prepare, while both generations are stopped.
+    pub fn install(&self, root: &Path, build: &Manifest, next: &mut State) -> Result<(), String> {
+        self.settings.install(root, build, next, &self.rules)?;
+        self.helpers.install(root, build)
+    }
+
+    pub(super) fn save_launcher(&mut self, root: &Path) -> Result<(), String> {
+        if self.helpers.harness {
+            self.original_launcher = Some(helpers::harness::snapshot(root)?);
+        }
+        Ok(())
+    }
+
+    // The store is already at its new name in both directions. Run only
+    // after proving the move or before sealing the live reverse inventory.
+    pub(super) fn launcher(&self, root: &Path, forward: bool) -> Result<(), String> {
+        if self.helpers.harness {
+            let original = self
+                .original_launcher
+                .as_deref()
+                .ok_or("missing Harness launcher receipt")?;
+            helpers::harness::launcher(root, original, forward)?;
+        }
+        Ok(())
+    }
+
+    /// Also safe before the first install or after a cut between files.
+    pub fn restore(&self, root: &Path, build: &Manifest) -> Result<(), String> {
+        self.helpers.restore(root, build)?;
+        if let Some(sdk) = self.sdk {
+            sdk.restore(root)?;
+        }
+        self.settings.restore(root, &self.rules)
+    }
+
+    pub fn verify_restored(&self, root: &Path) -> Result<(), String> {
+        self.originals(root)?;
+        self.settings.verify(root, &self.rules)?;
+        if let Some(sdk) = self.sdk {
+            sdk.verify_restored(root)?;
+        }
+        self.helpers.verify_restored(root)
+    }
+}
+
+#[cfg(test)]
+pub(in crate::migration) mod tests;

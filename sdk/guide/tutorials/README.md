@@ -21,7 +21,7 @@ For Physical Skills, use a real lamp or the
 8. [Mirror](cli/08-mirror.md): watch the robot live in your browser.
 9. [What your robot senses](cli/09-senses.md): pat the head for a nod.
 
-[Your first moment](your-first-moment.md) walks you through a focus timer in Mirror with Python.
+[Your first moment](your-first-moment.md) walks you through a focus timer in Mirror with Python. Then [make a moment](make-a-moment.md) of your own.
 [Rooms at work and at home](work-and-kitchen-rooms.md) adds a team desk, a meeting room, a kitchen, a bedside table and a living room with eleven moments.
 
 [Your robot at the front desk](front-desk.md) teaches it to check in a Japanese-speaking guest, recommend ramen, call a meeting's host and message the right person about a parcel.
@@ -31,6 +31,8 @@ For Physical Skills, use a real lamp or the
 [Your robot runs the photo booth](photo-booth.md) counts a group in with its ring, flashes, waits for every smile and sends the photo to the right people.
 
 [Your robot as a pet sitter](pet-sitter.md) plays light-spot chase with a cat, sends her owner a photo and keeps her off the keyboard.
+
+[Your robot as a guide](guide.md) answers a shop customer in Spanish, greets visitors, tells the story of a painting and closes the museum gently.
 
 ## Part 2: Physical Skills
 
