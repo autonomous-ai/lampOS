@@ -118,6 +118,11 @@ test('Record captures nothing until pressed, then Stop opens a playing clip to s
   expect(Math.abs(seconds - 1 - shorter)).toBeLessThan(.2);
 
   await expect(panel.getByRole('button', {name:'Done'})).toBeVisible();
+  // A later background render (here for a new shape) does not show progress nobody asked for.
+  await panel.getByRole('button', {name:'9:16'}).click();
+  await page.waitForTimeout(1500);
+  await expect(panel.locator('.clip-note')).not.toHaveText(/Preparing/);
+  await panel.getByRole('button', {name:'16:9'}).click();
   // 9:16 saves a vertical 720×1280 clip of the same selection.
   await panel.getByRole('button', {name:'9:16'}).click();
   await expect(panel.getByRole('button', {name:'9:16'})).toHaveAttribute('aria-pressed','true');
