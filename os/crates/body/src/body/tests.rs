@@ -25441,6 +25441,8 @@ fn long_dance(
 }
 
 thread_local! {
+    /// Only the first of the two asks: the same dance alone.
+    static DANCE_ONCE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// The reach map a long dance's run holds, when a test gives it one.
     static DANCE_MAP: std::cell::Cell<Option<&'static crate::reach_map::ReachMap>> =
         const { std::cell::Cell::new(None) };
@@ -25466,6 +25468,9 @@ fn long_dance_as(
     let mut asks: Vec<_> = [8_000, 9_200]
         .map(|at| (ms(at), clip, by, Some("skill:dance"), false))
         .into();
+    if DANCE_ONCE.with(std::cell::Cell::get) {
+        asks.truncate(1);
+    }
     asks.extend(ALSO.with(std::cell::RefCell::take));
     // `Some(source)` marks a replace in this helper's asks, so the source is
     // set and the flag cleared here.
@@ -25615,6 +25620,65 @@ fn a_long_dance_that_leaves_the_reach_map_by_itself_still_blends() {
         report.blends
     );
     assert_eq!(report.gestures, 2, "{fates:?}");
+}
+
+/// The look asks the map only while the fade lasts, and that takes nothing
+/// from what the map does: once the fade is over, every goal of the blended
+/// second dance is the goal of the same dance played alone under the same
+/// map, its held steps among them.
+#[test]
+fn after_its_fade_a_blended_dance_is_held_by_the_map_as_the_dance_alone_is() {
+    let clip = crate::clips::named("dance_hype").unwrap();
+    let (_, _, free) = long_dance(clip, 0, Duration::from_secs(34), |_| Asked::default());
+    let rest = free
+        .iter()
+        .rfind(|beat| beat.0 < Duration::from_millis(7_900))
+        .map(|beat| beat.2[0])
+        .unwrap();
+    let goals = |seen: &[Beat]| -> Vec<([u16; 3], [u16; 2])> {
+        seen.iter().map(|beat| (beat.2, beat.3)).collect()
+    };
+    DANCE_MAP.with(|set| set.set(Some(flat_map((1_500.0, f64::from(rest) + 165.0 + 48.0)))));
+    DANCE_ONCE.with(|set| set.set(true));
+    let (_, _, alone) = long_dance(clip, 0, Duration::from_secs(34), |_| Asked::default());
+    DANCE_ONCE.with(|set| set.set(false));
+    let (report, fates, twice) = long_dance(clip, 0, Duration::from_secs(60), |_| Asked::default());
+    DANCE_MAP.with(|set| set.set(None));
+    assert_eq!(
+        (
+            report.blends.taken,
+            report.blends.fell_back,
+            report.blends.cut
+        ),
+        (1, 0, 0),
+        "{:?} {fates:?}",
+        report.blends
+    );
+
+    let first = alone
+        .iter()
+        .position(|beat| beat.0 >= Duration::from_millis(8_000))
+        .unwrap();
+    let (alone, twice) = (goals(&alone), goals(&twice));
+    let ticks = (clip.duration_us() / 20_000) as usize;
+    // From just past the longest fade there is (2.4 s) to the clip's end;
+    // both of the map's holds are in it.
+    let (from, to) = (125, ticks - 5);
+    let want = &alone[first + from..first + to];
+    let unmapped = goals(&free);
+    assert_ne!(
+        want,
+        &unmapped[first + from..first + to],
+        "the map holds nothing in the compared stretch"
+    );
+    assert!(want.iter().all(|(head, _)| head[0] <= rest + 167));
+    // The second dance begins a clip less its tail after the first.
+    let second = (first + ticks / 2..twice.len() - to)
+        .find(|start| twice[start + from..start + to] == *want);
+    assert!(
+        second.is_some(),
+        "no stretch of the blended run is goal for goal the dance alone"
+    );
 }
 
 /// When the second cannot be laid over the first (here the hype dance with
