@@ -435,6 +435,14 @@ trên đèn. Có thể phải kiểm tra lại kho đang thay đổi. Khi chuy�
 trình cập nhật vẫn xác thực bản phát hành và giấy phép đã ký, đợi lúc
 yên tĩnh rồi kiểm tra lại các kho sau khi chặn các tiến trình ghi.
 
+Phân vùng chứa hồ sơ cập nhật phải còn trống ít nhất 3 GB (3.000.000.000
+byte khả dụng). Trên đèn, `migrate --check` báo thiếu dung lượng cùng các
+lỗi khác. Khi kiểm tra ảnh bằng `--root`, lệnh bỏ qua phép đo này.
+Trước khi lấy khóa để chuyển đổi, trình cập nhật đo lại dung lượng. Nếu
+không đủ chỗ hoặc không đo được, trình cập nhật giữ nguyên trạng thái
+đèn và kiểm tra lại ở lần thử sau. Khi dung lượng dưới ngưỡng này, đèn
+vẫn có thể khôi phục hoặc quay về phiên bản cũ.
+
 Trên máy kiểm thử, chạy trình cập nhật đã xác nhận bằng lệnh
 `/opt/lampOS/update/current/lamp-update migration-check --channel-url URL --release-sha256 HEX`.
 Dùng thư mục đã ghim và SHA256 của phong bì có chữ ký đã duyệt. Lệnh
