@@ -484,11 +484,60 @@ mod tests {
         })
     }
 
+    thread_local! {
+        /// The tests' clock ([`Gazer::now`]), on the thread that reads it.
+        static NOW: std::cell::Cell<Option<Instant>> = const { std::cell::Cell::new(None) };
+    }
+
+    /// The tests' clock: still but for a millisecond each time the gazer
+    /// reads it, and what a test's ask moves it, so a deadline is checked
+    /// in that time alone, never the machine's: the crop and the patch's
+    /// cut take none of it, however loaded the machine. The tests that
+    /// read through the gaze's own thread (`Worker`) keep the wall clock:
+    /// this one is the test thread's.
+    fn test_clock() -> Instant {
+        NOW.with(|now| {
+            let at = now.get().expect("the test's clock is set") + Duration::from_millis(1);
+            now.set(Some(at));
+            at
+        })
+    }
+
+    fn clock_now() -> Instant {
+        NOW.with(|now| now.get().expect("the test's clock is set"))
+    }
+
+    fn clock_set(at: Instant) {
+        NOW.with(|now| now.set(Some(at)));
+    }
+
+    fn clock_moves(by: Duration) {
+        clock_set(clock_now() + by);
+    }
+
+    fn ms(n: u64) -> Duration {
+        Duration::from_millis(n)
+    }
+
+    /// A gazer on the tests' clock.
+    fn clocked(mut gazer: Gazer) -> Gazer {
+        gazer.now = test_clock;
+        gazer
+    }
+
+    /// An offer read on the tests' clock as soon as it is made: its look
+    /// began at the clock's time, which only the gazer's reads move.
+    fn read_fresh(gazer: &mut Gazer) -> Option<gaze::Read> {
+        let given = Instant::now();
+        clock_set(given);
+        gazer.read(&offer(given))
+    }
+
     #[test]
     fn a_gaze_is_read_from_the_npus_mesh_and_model_and_its_ask_is_counted() {
         let asked = Arc::new(AtomicUsize::new(0));
         let seen = asked.clone();
-        let mut gazer = Gazer::new(
+        let mut gazer = clocked(Gazer::new(
             answered(),
             Some(Box::new(move |patch: &[u8], _| {
                 assert_eq!(patch.len(), gaze::PATCH_BYTES);
@@ -498,8 +547,8 @@ mod tests {
                     took: Duration::from_millis(3),
                 })
             })),
-        );
-        let read = gazer.read(&offer(Instant::now())).unwrap();
+        ));
+        let read = read_fresh(&mut gazer).unwrap();
         assert_eq!((read.id, read.at_us), (7, 1_000));
         assert!(read.angle_deg.is_finite());
         assert_eq!(asked.load(Ordering::SeqCst), 1);
@@ -512,14 +561,17 @@ mod tests {
 
     #[test]
     fn no_mesh_from_the_npu_is_no_gaze_never_the_cpu_and_its_breaker_is_its_own() {
-        let mut gazer = Gazer::new(Box::new(|_, _| Err(Failure::Failed("hung".into()))), None);
+        let mut gazer = clocked(Gazer::new(
+            Box::new(|_, _| Err(Failure::Failed("hung".into()))),
+            None,
+        ));
         for _ in 0..3 {
-            assert_eq!(gazer.read(&offer(Instant::now())), None);
+            assert_eq!(read_fresh(&mut gazer), None);
         }
         // Three failures open the gaze's own breaker; the look's are not here.
         assert!(gazer.mesh_breaker.is_open(Instant::now()));
         assert_eq!(gazer.mesh_breaker.opened, 1);
-        assert_eq!(gazer.read(&offer(Instant::now())), None);
+        assert_eq!(read_fresh(&mut gazer), None);
         let counts = gazer.counts.lock().unwrap();
         assert_eq!((counts.crops, counts.crops_unanswered), (0, 4));
         assert_eq!(counts.failures.get("gaze_mesh failed"), Some(&3));
@@ -529,7 +581,7 @@ mod tests {
     fn a_model_that_fails_leaves_the_meshs_gaze_and_opens_only_its_own_breaker() {
         // It answers once (its breaker counts from then on), then fails.
         let asks = AtomicUsize::new(0);
-        let mut gazer = Gazer::new(
+        let mut gazer = clocked(Gazer::new(
             answered(),
             Some(Box::new(move |_: &[u8], _| {
                 if asks.fetch_add(1, Ordering::SeqCst) == 0 {
@@ -540,23 +592,21 @@ mod tests {
                 }
                 Err(Failure::Failed("hung".into()))
             })),
-        );
-        let mesh_alone = Gazer::new(answered(), None)
-            .read(&offer(Instant::now()))
-            .unwrap();
+        ));
+        let mesh_alone = read_fresh(&mut clocked(Gazer::new(answered(), None))).unwrap();
         assert_ne!(
-            gazer.read(&offer(Instant::now())).unwrap().angle_deg,
+            read_fresh(&mut gazer).unwrap().angle_deg,
             mesh_alone.angle_deg
         );
         for _ in 0..3 {
-            let read = gazer.read(&offer(Instant::now())).unwrap();
+            let read = read_fresh(&mut gazer).unwrap();
             assert_eq!(read.angle_deg, mesh_alone.angle_deg);
         }
         assert!(gazer.model_breaker.is_open(Instant::now()));
         assert!(!gazer.mesh_breaker.is_open(Instant::now()));
         // Open: not asked, still the mesh's gaze.
         assert_eq!(
-            gazer.read(&offer(Instant::now())).unwrap().angle_deg,
+            read_fresh(&mut gazer).unwrap().angle_deg,
             mesh_alone.angle_deg
         );
         let counts = gazer.counts.lock().unwrap();
@@ -570,42 +620,30 @@ mod tests {
     fn a_lamp_with_no_gaze_model_probes_without_its_breaker_and_says_no_breaker_line() {
         let unavailable =
             || -> ModelAsk { Box::new(|_: &[u8], _| Err(Failure::Refused("unavailable".into()))) };
-        let mut gazer = Gazer::new(answered(), Some(unavailable()));
+        let mut gazer = clocked(Gazer::new(answered(), Some(unavailable())));
         // 60 probes, five minutes of a product lamp's, each one due.
         gazer.probe_every = Duration::ZERO;
-        let mesh_alone = Gazer::new(answered(), None)
-            .read(&offer(Instant::now()))
-            .unwrap();
+        let mesh_alone = read_fresh(&mut clocked(Gazer::new(answered(), None))).unwrap();
         for _ in 0..60 {
-            let read = gazer.read(&offer(Instant::now())).unwrap();
+            let read = read_fresh(&mut gazer).unwrap();
             assert_eq!(read.angle_deg, mesh_alone.angle_deg);
         }
         let breaker = &gazer.model_breaker;
         assert!(!breaker.is_open(Instant::now()));
         assert_eq!((breaker.opened, breaker.closed), (0, 0));
         let counts = gazer.counts.lock().unwrap();
-        // Each asked and refused, or (a slow test machine) its patch cut
-        // too late to ask; far more than BREAK_AFTER refused.
-        assert_eq!(counts.patches, 0);
-        assert_eq!(counts.patches_unanswered + counts.patches_late, 60);
-        assert!(counts.patches_unanswered > 3 * u64::from(npu::BREAK_AFTER));
-        assert_eq!(
-            counts.failures.get("gaze unavailable"),
-            Some(&counts.patches_unanswered)
-        );
+        // Each asked and refused: twenty times BREAK_AFTER.
+        assert_eq!((counts.patches, counts.patches_unanswered), (0, 60));
+        assert_eq!(counts.failures.get("gaze unavailable"), Some(&60));
         assert_eq!(counts.failures.get("gaze breaker open"), None);
         drop(counts);
         // At the product's own pace: one ask, then none for PROBE_EVERY.
-        let mut paced = Gazer::new(answered(), Some(unavailable()));
+        let mut paced = clocked(Gazer::new(answered(), Some(unavailable())));
         for _ in 0..20 {
-            paced.read(&offer(Instant::now())).unwrap();
+            read_fresh(&mut paced).unwrap();
         }
         let counts = paced.counts.lock().unwrap();
-        assert_eq!(counts.patches_unanswered, 1);
-        assert_eq!(
-            counts.patches_unanswered + counts.patches_waiting + counts.patches_late,
-            20
-        );
+        assert_eq!((counts.patches_unanswered, counts.patches_waiting), (1, 19));
         assert_eq!(paced.model_breaker.opened, 0);
     }
 
@@ -616,7 +654,7 @@ mod tests {
         let said = Arc::new(Mutex::new(Vec::<Result<(), &'static str>>::new()));
         let asks = Arc::new(AtomicUsize::new(0));
         let (next, seen) = (said.clone(), asks.clone());
-        let mut gazer = Gazer::new(
+        let mut gazer = clocked(Gazer::new(
             answered(),
             Some(Box::new(move |patch: &[u8], _| {
                 assert_eq!(patch.len(), gaze::PATCH_BYTES);
@@ -629,15 +667,13 @@ mod tests {
                     }),
                 }
             })),
-        );
+        ));
         // A probe due only when the test says so.
         gazer.probe_every = Duration::from_secs(3_600);
-        let mesh_alone = Gazer::new(answered(), None)
-            .read(&offer(Instant::now()))
-            .unwrap();
+        let mesh_alone = read_fresh(&mut clocked(Gazer::new(answered(), None))).unwrap();
         let look = |gazer: &mut Gazer, answers: &[Result<(), &'static str>]| {
             *said.lock().unwrap() = answers.iter().rev().copied().collect();
-            gazer.read(&offer(Instant::now())).unwrap().angle_deg
+            read_fresh(gazer).unwrap().angle_deg
         };
         // Unavailable: asked once, then the mesh's gaze with no patch cut
         // until the probe is due.
@@ -696,7 +732,7 @@ mod tests {
         let asked = Arc::new(AtomicUsize::new(0));
         let seen = asked.clone();
         let points = points();
-        let mut gazer = Gazer::new(
+        let mut gazer = clocked(Gazer::new(
             Box::new(move |_, _| {
                 seen.fetch_add(1, Ordering::SeqCst);
                 Ok(MeshAnswer {
@@ -705,10 +741,14 @@ mod tests {
                 })
             }),
             None,
-        );
-        let late = offer(Instant::now() - LATE - Duration::from_millis(1));
-        assert_eq!(gazer.read(&late), None);
-        let mut small = offer(Instant::now());
+        ));
+        // Read a millisecond past LATE after its look began: dropped.
+        let given = Instant::now();
+        clock_set(given + LATE);
+        assert_eq!(gazer.read(&offer(given)), None);
+        let given = Instant::now();
+        clock_set(given);
+        let mut small = offer(given);
         small.face.marks[1] = (155.0, 100.0);
         assert_eq!(gazer.read(&small), None);
         assert_eq!(asked.load(Ordering::SeqCst), 0);
@@ -738,63 +778,33 @@ mod tests {
         );
     }
 
-    thread_local! {
-        /// The tests' clock ([`Gazer::now`]), on the thread that reads it.
-        static NOW: std::cell::Cell<Option<Instant>> = const { std::cell::Cell::new(None) };
-    }
-
-    /// The tests' clock: still but for a millisecond each time the gazer
-    /// reads it, and what a test's ask moves it, so a deadline is checked
-    /// in that time alone, never the machine's (the crop's and the patch's
-    /// cut take none of it however loaded the machine is). Its last read is
-    /// [`clock_now`]: an ask's wait taken at the gazer's last read before it
-    /// ends by the deadline exactly.
-    fn test_clock() -> Instant {
-        NOW.with(|now| {
-            let at = now.get().expect("the test's clock is set") + Duration::from_millis(1);
-            now.set(Some(at));
-            at
-        })
-    }
-
-    fn clock_now() -> Instant {
-        NOW.with(|now| now.get().expect("the test's clock is set"))
-    }
-
-    fn clock_set(at: Instant) {
-        NOW.with(|now| now.set(Some(at)));
-    }
-
-    fn clock_moves(by: Duration) {
-        clock_set(clock_now() + by);
-    }
-
     /// Every ask ends by the deadline after its look: each waits at most
     /// the time left when it is asked (the model's taken again once its
-    /// patch is cut), and the model is not asked with too little left (the
-    /// mesh's gaze then); pai-npu's `rate` on the mesh is counted. Timed by
-    /// the tests' clock, so it holds on a loaded machine (#10797's follow-up:
-    /// by the wall clock the patch's cut on a busy box left the model no time).
+    /// patch is cut), the model is asked with LEAST_ASK left and not with
+    /// less (the mesh's gaze then), and pai-npu's `rate` on the mesh is
+    /// counted and never opens its breaker. On the tests' clock, so it holds
+    /// on a loaded machine (by the wall clock, the patch's cut on a busy box
+    /// left the model no time: #11313).
     #[test]
     fn each_ask_waits_only_the_time_left_before_the_next_look() {
         let given = Instant::now();
         let waits = Arc::new(Mutex::new(Vec::new()));
         let (mesh_waits, model_waits, mesh_points) = (waits.clone(), waits.clone(), points());
-        let mut gazer = Gazer::new(
+        let mut gazer = clocked(Gazer::new(
             Box::new(move |_, wait| {
-                // Its wait ends at the deadline exactly, and the ask takes 60 ms.
+                // Its wait ends at the deadline from the clock's last read,
+                // and the ask takes 60 ms.
                 assert_eq!(clock_now() + wait, given + DEADLINE);
                 mesh_waits.lock().unwrap().push(wait);
-                clock_moves(Duration::from_millis(60));
+                clock_moves(ms(60));
                 Ok(MeshAnswer {
                     landmarks: mesh_points.clone(),
-                    took: Duration::from_millis(60),
+                    took: ms(60),
                 })
             }),
             Some(Box::new(move |_: &[u8], wait| {
-                // Taken once the patch was cut, the gazer's last read before
-                // this ask: it ends at the deadline exactly. One taken before
-                // the cut would end a read later than the deadline.
+                // Its wait ends at the deadline from the clock's last read;
+                // that the read was the one after the cut, the waits say.
                 assert_eq!(clock_now() + wait, given + DEADLINE);
                 model_waits.lock().unwrap().push(wait);
                 Ok(GazeAnswer {
@@ -802,58 +812,73 @@ mod tests {
                     took: Duration::ZERO,
                 })
             })),
-        );
-        gazer.now = test_clock;
-        // Offered 50 ms ago: the mesh may wait the 150 ms left, less the
-        // reads; 60 ms on, about 90 left, the model is asked.
-        clock_set(given + Duration::from_millis(50));
+        ));
+        // Offered 50 ms ago. The gazer reads the clock four times: +51
+        // (LATE), +52 (the mesh's wait: 148), the mesh's 60 ms to +112, +113
+        // (before the patch is cut: 87 left), +114 (taken again after the
+        // cut: 86). A wait taken before the cut would give the model 87.
+        clock_set(given + ms(50));
         assert!(gazer.read(&offer(given)).is_some());
-        let waits = waits.lock().unwrap().clone();
-        assert_eq!(waits.len(), 2, "the mesh and the model each asked once");
-        assert!(
-            waits[0] <= DEADLINE - Duration::from_millis(50),
-            "{waits:?}"
-        );
-        assert!(waits[0] > Duration::from_millis(140), "{waits:?}");
-        assert!(
-            waits[1] <= waits[0] - Duration::from_millis(60),
-            "{waits:?}"
-        );
-        assert!(waits[1] > Duration::from_millis(80), "{waits:?}");
-        // Offered 100 ms ago, with a 95-ms mesh: under 10 ms left, the
-        // model not asked, the mesh's gaze alone, counted.
-        let mut slower = Gazer::new(
-            Box::new({
-                let points = points();
-                move |_, _| {
-                    clock_moves(Duration::from_millis(95));
-                    Ok(MeshAnswer {
-                        landmarks: points.clone(),
+        assert_eq!(*waits.lock().unwrap(), [ms(148), ms(86)]);
+        // The model's LEAST_ASK, behind a 95-ms mesh. Offered 91 ms ago:
+        // reads at +92 and +93, the mesh's 95 ms to +188, then +189 (11
+        // left, the patch cut) and +190 (10 left): asked with 10 ms. Offered
+        // 92 ms ago: 10 left before the cut, 9 after: not asked. Offered
+        // 93 ms ago: 9 left before the cut: not asked. Those two read the
+        // mesh's gaze alone, their patch counted late.
+        for (ago, asked) in [(91, Some(ms(10))), (92, None), (93, None)] {
+            let model_waits = Arc::new(Mutex::new(Vec::new()));
+            let kept = model_waits.clone();
+            let mut slower = clocked(Gazer::new(
+                Box::new({
+                    let points = points();
+                    move |_, _| {
+                        clock_moves(ms(95));
+                        Ok(MeshAnswer {
+                            landmarks: points.clone(),
+                            took: Duration::ZERO,
+                        })
+                    }
+                }),
+                Some(Box::new(move |_: &[u8], wait| {
+                    kept.lock().unwrap().push(wait);
+                    Ok(GazeAnswer {
+                        angles: [0.0, 0.0],
                         took: Duration::ZERO,
                     })
-                }
-            }),
-            Some(Box::new(|_: &[u8], _| {
-                panic!("asked with too little time left")
-            })),
-        );
-        slower.now = test_clock;
-        let given = Instant::now();
-        clock_set(given + Duration::from_millis(100));
-        assert!(slower.read(&offer(given)).is_some());
-        assert_eq!(slower.counts.lock().unwrap().patches_late, 1);
-        // pai-npu's `rate` on the gaze's mesh, counted as such.
-        let mut rated = Gazer::new(Box::new(|_, _| Err(Failure::Refused("rate".into()))), None);
-        rated.now = test_clock;
-        let given = Instant::now();
-        clock_set(given);
-        assert_eq!(rated.read(&offer(given)), None);
-        let counts = rated.counts.lock().unwrap();
-        assert_eq!((counts.crops_unanswered, counts.crops_rate), (1, 1));
-        assert!(counts.line().contains("1 not answered (1 over its budget)"));
+                })),
+            ));
+            let given = Instant::now();
+            clock_set(given + ms(ago));
+            assert!(slower.read(&offer(given)).is_some(), "{ago} ms");
+            assert_eq!(
+                model_waits.lock().unwrap().first().copied(),
+                asked,
+                "{ago} ms"
+            );
+            let late = u64::from(asked.is_none());
+            assert_eq!(slower.counts.lock().unwrap().patches_late, late, "{ago} ms");
+        }
+        // pai-npu's `rate` on the gaze's mesh, counted as such, and one more
+        // in a row than would open its breaker if it counted.
+        let mut rated = clocked(Gazer::new(
+            Box::new(|_, _| Err(Failure::Refused("rate".into()))),
+            None,
+        ));
+        let times = u64::from(npu::BREAK_AFTER) + 1;
+        for _ in 0..times {
+            assert_eq!(read_fresh(&mut rated), None);
+        }
         assert!(
             !rated.mesh_breaker.is_open(Instant::now()),
             "rate never opens it"
+        );
+        let counts = rated.counts.lock().unwrap();
+        assert_eq!((counts.crops_unanswered, counts.crops_rate), (times, times));
+        assert!(
+            counts
+                .line()
+                .contains(&format!("{times} not answered ({times} over its budget)"))
         );
     }
 
