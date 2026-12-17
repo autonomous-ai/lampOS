@@ -5044,6 +5044,27 @@ without replacement and checks the returned data and per-person proofs.
 Deleted stores and their public aliases stay absent. Replay requires the
 recorded inode on exactly one side and a matching seal.
 
+The unit archive tracks the two shared sysstat rules independently.
+Before Region runs, the switch saves each original `lampos.conf` for
+`sysstat-collect.service` and `sysstat-summary.service` and installs the
+condition for `/etc/pai/sysstat-on`. Return restores the original files
+and their `/etc/lampOS/sysstat-on` condition before systemd reloads.
+A rule absent before the switch returns to absent. The legacy boot guard
+keeps Region from rewriting the restored conditions. The opt-in file
+itself follows the live settings, including any change after the switch.
+
+New receipts also record which maintenance units were absent before the
+switch. With both generations stopped, return removes generated OpenClaw,
+Hermes and skill-start services and their exact enablement links, even
+dangling links added after commit. The original graph handles indexed
+entries. Return removes newly installed settings, SDK, writer and Harness
+services and restores the prior Harness unit if replaced. An unexpected
+unit or link blocks cleanup. A fresh return refuses an occupied Harness
+unit scratch path before stopping services. Only interrupted recovery can
+resume a verified partial restore. Older receipts grant no extra removal rights.
+The verified recovery archive and personal stores, including the Tasks
+home, survive return.
+
 After replay, normal reversal waits up to two minutes for the legacy
 target alone, previously live units and wanted completions, and all
 previously healthy diagnostics. A completed job may skip a consumed

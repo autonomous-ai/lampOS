@@ -102,6 +102,13 @@ impl Fence {
         })
     }
 
+    // The updater can add a gateway or the start helper after Kept.
+    // Stop these writers even if the old product had no such service.
+    pub(super) fn include_generated(&mut self) {
+        self.units
+            .extend(super::host::late::UNITS.map(String::from));
+    }
+
     pub(super) fn dropin_dirs(&self) -> impl Iterator<Item = String> + '_ {
         self.units.iter().map(|unit| format!("/{DIR}/{unit}.d"))
     }
