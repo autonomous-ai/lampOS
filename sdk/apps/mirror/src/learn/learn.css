@@ -101,3 +101,5 @@ button.learn-pin[aria-pressed=true] { background: var(--accent); box-shadow: 0 0
   #learn-body .learn-setup:hover { text-decoration: underline; }
   button.learn-pin:hover { background: var(--accent); box-shadow: 0 0 0 6px #ffb54766; }
 }
+#learn-body output img { display: block; width: 100%; max-width: 260px; margin: 2px 0 3px; border-radius: 8px; border: 1px solid #ffffff1f; }
+#learn-body output small { color: var(--muted); font-size: 11px; }

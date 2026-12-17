@@ -64,3 +64,6 @@ each topic and service with its plain meaning from the profile's `topics` and
 The lesson list marks the first lesson not yet done as **Next** (or **Start
 here**), fills one bar segment per lesson done, and, once all are done in a
 room without Moments, links the tutorials.
+
+A Try that reads a picture (a message whose `data` is a base64 JPEG, such as
+`camera/jpeg`) shows the picture and its size rather than its text.

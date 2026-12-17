@@ -55,6 +55,15 @@ test('Try changes only the connected simulator using pai sim requests', async ({
     await box.getByText('Light ring').click();
     await box.getByText('Try · Light blue').click();
     await expect(box.locator('output')).toContainText(/blue/i);
+    // A camera's picture shows as a picture, not as base64 text.
+    await box.getByText('Parts', { exact: true }).click();
+    await box.getByText('Camera', { exact: true }).click();
+    await box.getByText('Try · Read camera/jpeg').click();
+    const shot = box.locator('output img');
+    await expect(shot).toBeVisible();
+    expect(await shot.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    await expect(box.locator('output')).toContainText(/A picture from camera\/jpeg, \d+ KB/);
+    await expect(box.locator('output')).not.toContainText('/9j/');
   } finally {
     lines.close();
     if (sim.exitCode === null && sim.signalCode === null) {

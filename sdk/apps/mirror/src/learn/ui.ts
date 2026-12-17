@@ -55,6 +55,12 @@ export function list(ports: Ports, about: Record<string, string> = {}) {
   return box;
 }
 
+/** A JPEG carried as base64 in a message's `data` (a camera's picture), as a data URL. */
+export function picture(value: unknown) {
+  const data = value && typeof value === 'object' ? (value as { data?: unknown }).data : undefined;
+  return typeof data === 'string' && data.startsWith('/9j/') ? `data:image/jpeg;base64,${data}` : undefined;
+}
+
 export function example(box: HTMLElement, link: Link, demos: Demo[], blocked?: string, code = true) {
   const status = el('output');
   const sample = el('pre');
@@ -76,11 +82,20 @@ export function example(box: HTMLElement, link: Link, demos: Demo[], blocked?: s
     }
   }
   function finish(value: unknown) {
+    busy(false);
+    // A picture is shown as one, not as its base64 text.
+    const src = picture(value);
+    if (src && code) {
+      const image = el('img') as HTMLImageElement;
+      image.src = src;
+      image.alt = `The picture ${active.name} sent`;
+      status.replaceChildren(image, el('small', `A picture from ${active.name}, ${Math.round(src.length * 0.75 / 1024)} KB`));
+      return;
+    }
     // The overview speaks plainly; a part's card shows the raw reply next to its code.
     status.textContent = value instanceof Error ? value.message
       : !code ? '✓ ' + active.label + (active.part ? ' · see ' + active.part : '')
       : (JSON.stringify(value) ?? 'Done').slice(0, 180);
-    busy(false);
   }
   async function run(demo: Demo) {
     active = demo;
