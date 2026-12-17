@@ -30,6 +30,8 @@ URL_NAMES = ("PAI_RELAY_URL", "LAMPOS_VOICE_RELAY_URL")
 SECRET_NAMES = frozenset((*KEY_NAMES, *URL_NAMES, "LAMP_RELAY_KEY", "LAMP_RELAY_URL"))
 VOICE, SPEECH_MODEL, SPEECH_RATE = "21m00Tcm4TlvDq8ikWAM", "eleven_v4_turbo", 24000  # the lamp's (second.json's defaults)
 MOST_SPEECH_BYTES = 8 * 1024 * 1024  # under three minutes of sound
+MIC_RATE = 16000
+HEAR_SECONDS = 15.0  # for the words, once the sound is sent
 MOST_FILE_BYTES = 16 * 1024
 MOST_ANSWER_BYTES = 1024 * 1024
 FAST_SECONDS, SLOW_SECONDS, CHECK_SECONDS = 25.0, 120.0, 5.0
@@ -135,6 +137,9 @@ class Relay:
         self.chat_url = under + "/deepseek/chat/completions"
         self.check_url = under + "/elevenlabs/models"  # no text is sent, so nothing is billed
         self.speech_url = under + f"/elevenlabs/text-to-speech/{VOICE}/stream?output_format=pcm_{SPEECH_RATE}"
+        query = urllib.parse.urlencode({"model": "nova-3-general", "encoding": "linear16", "sample_rate": MIC_RATE,
+                                        "channels": 1, "language": "en", "smart_format": "true"})
+        self.hearing_url = ("ws" if local else "wss") + under[len(parts.scheme):] + "/ws/audio/transcriptions?" + query
         self.where = where
         self._key = key
         self._open = urllib.request.build_opener(_NoRedirects).open
@@ -207,6 +212,38 @@ class Relay:
         if not sound or len(sound) > MOST_SPEECH_BYTES:
             raise RuntimeError("the relay sent no usable sound")
         return sound
+
+    def transcribe(self, sound: bytes) -> str:
+        """The words in ``sound`` (16-bit mono at MIC_RATE), "" for none. RuntimeError says why not."""
+        import time
+
+        from websockets.exceptions import ConnectionClosed, InvalidStatus, WebSocketException
+        from websockets.sync.client import connect
+
+        words: list[str] = []
+        try:
+            # The lamp's voice sends this one's key as Deepgram does, on the relay too.
+            with connect(self.hearing_url, additional_headers={"Authorization": f"Token {self._key}"},
+                         open_timeout=10, close_timeout=2) as socket:
+                for at in range(0, len(sound), MIC_RATE):
+                    socket.send(sound[at : at + MIC_RATE])
+                socket.send(json.dumps({"type": "CloseStream"}))
+                until = time.monotonic() + HEAR_SECONDS
+                with contextlib.suppress(ConnectionClosed, TimeoutError):
+                    while True:
+                        message = socket.recv(timeout=max(0.0, until - time.monotonic()))
+                        with contextlib.suppress(ValueError, KeyError, IndexError, TypeError):
+                            said = json.loads(message)
+                            if said.get("type") == "Metadata":  # Deepgram's last word
+                                break
+                            text = said["channel"]["alternatives"][0]["transcript"]
+                            if said.get("is_final") and text.strip():
+                                words.append(text.strip())
+        except InvalidStatus as error:
+            raise RuntimeError(f"the relay answered {error.response.status_code}") from None
+        except (OSError, TimeoutError, WebSocketException):
+            raise RuntimeError("the relay could not be reached") from None
+        return " ".join(words)
 
     def think_fast(self, request: Any) -> dict[str, Any]:
         """think/fast's handler: the request checked as the stand-in checks it, then asked."""
