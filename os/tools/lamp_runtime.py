@@ -11,6 +11,7 @@ from lamp_people import _database
 
 AGENTS = ("hermes", "openclaw")
 WINDOW = 300_000
+LEGACY_VOICE = "lampos-voice.slice"
 
 
 def run(*args):
@@ -38,7 +39,12 @@ def private_unit(name, key):
     return f"{base}@{tag}.{kind}"
 
 
-def units(key):
+def unit_template(name):
+    base, marker, suffix = name.partition("@")
+    return base + "@." + suffix.rsplit(".", 1)[-1] if marker else name
+
+
+def units(key, unit_map):
     def names(command, state):
         rows = run(
             "systemctl",
@@ -58,29 +64,64 @@ def units(key):
             if n.startswith(("lamp-", "lampos-", "lampos.", "pai-", "pai."))
         )
 
+    # The updater ships under the same names on both sides of the rename.
+    catalog = (
+        set(unit_map)
+        | set(unit_map.values())
+        | {
+            "lamp-update.service",
+            "lamp-update-apply.service",
+            "lamp-update-back.service",
+            "lamp-update-back.timer",
+        }
+    )
     return {
         "enabled": product(names("list-unit-files", "enabled,enabled-runtime")),
         "active": product(names("list-units", "active")),
-        "failed": len(names("list-units", "failed")),
+        "failed": sum(
+            unit_template(n) in catalog for n in names("list-units", "failed")
+        ),
     }
 
 
 def renamed(name, mapping):
     if "@" in name:
-        base, instance = name.split("@", 1)
-        template = base + "@." + instance.rsplit(".", 1)[-1]
+        _, instance = name.split("@", 1)
+        template = unit_template(name)
         if template in mapping:
             return mapping[template].split("@")[0] + "@" + instance
     return mapping.get(name, name)
 
 
+def legacy_voice_empty(root):
+    # cgroup v2 counts descendants too. Require one unambiguous populated row.
+    events = root / "sys/fs/cgroup/lampos.slice" / LEGACY_VOICE / "cgroup.events"
+    try:
+        rows = events.read_bytes().splitlines()
+    except OSError:
+        return False
+    return [row for row in rows if row.split()[:1] == [b"populated"]] == [
+        b"populated 0"
+    ]
+
+
 def compare_units(before, after, manifest):
+    # The installed image keeps this pair. Only fresh images rename it.
+    mapping = manifest["unit"].copy()
+    mapping.pop("lamp-journal-setup.timer", None)
+    mapping.pop("lamp-journal-setup.service", None)
     errors = []
     for field in ("enabled", "active"):
-        expected = {renamed(n, manifest["unit"]) for n in before[field]}
+        expected = {renamed(n, mapping) for n in before[field]}
         if field == "active":
             # The fixed updater still uses the old parent slices.
             expected.update(set(before[field]) & set(manifest["retain"]))
+            if (
+                LEGACY_VOICE in before[field]
+                and LEGACY_VOICE in after[field]
+                and after.get("legacy_voice_empty") is True
+            ):
+                expected.add(LEGACY_VOICE)
         actual = set(after[field])
         for label, diff in (
             ("missing", expected - actual),
@@ -196,11 +237,13 @@ def read_tasks(path):
         return json.loads(snapshot)
 
 
-def capture(root, phase, key, previous=None):
+def capture(root, phase, key, previous, unit_map):
     after = phase == "after"
     prefix = "pai" if after else "lamp"
     target = "pai.target" if after else "lampos.target"
-    result = units(key)
+    result = units(key, unit_map)
+    if after and LEGACY_VOICE in result["active"]:
+        result["legacy_voice_empty"] = legacy_voice_empty(root)
     now = time.time_ns() // 1_000_000
     uptime = time.clock_gettime_ns(time.CLOCK_BOOTTIME) // 1_000_000
     entered = (
@@ -277,7 +320,7 @@ def failures(sample, phase):
     if not sample["started"]:
         bad.append("target start unproven")
     if sample["failed"]:
-        bad.append(f"{sample['failed']} failed systemd units")
+        bad.append(f"{sample['failed']} failed product units")
     for field in ("enabled", "active"):
         if ("lampos.target" if phase == "before" else "pai.target") not in sample[
             field
