@@ -175,9 +175,12 @@ pub const IMAGE_FILES: &[&str] = &[
     "/usr/local/libexec/pai-ramlog-postrotate",
 ];
 /// The image's files a round asks for with `LAMP_UPDATE_IMAGE` off (#7254):
-/// the journal's size, the clean-shutdown keep and the fault keep's drop-in
-/// (#8713). Each is one of [`IMAGE_FILES`].
+/// the journal's size, the clean-shutdown keep, the fault keep's drop-in
+/// (#8713) and the timer that deletes kept journal after 72 hours (#5144,
+/// #5358). Each is one of [`IMAGE_FILES`].
 pub const JOURNAL_FILES: &[&str] = &[
+    "/etc/systemd/system/pai-journal-setup.service",
+    "/etc/systemd/system/pai-journal-setup.timer",
     "/etc/systemd/system/pai-voice.service.d/pai-fault-keep.conf",
     "/etc/systemd/journald.conf.d/zz-lamp-journal.conf",
     "/etc/systemd/system/orangepi-ramlog.service.d/zz-lamp-journal-keep.conf",
@@ -188,7 +191,9 @@ pub(crate) fn journal_file(path: &str) -> bool {
     JOURNAL_FILES.contains(&path)
         || matches!(
             path,
-            "/etc/systemd/system/lamp-voice.service.d/lamp-fault-keep.conf"
+            "/etc/systemd/system/lamp-journal-setup.service"
+                | "/etc/systemd/system/lamp-journal-setup.timer"
+                | "/etc/systemd/system/lamp-voice.service.d/lamp-fault-keep.conf"
                 | "/usr/local/libexec/lamp-journal-keep"
         )
 }
