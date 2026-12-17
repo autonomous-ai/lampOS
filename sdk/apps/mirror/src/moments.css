@@ -88,7 +88,7 @@ body:has(#learn-tour:not([hidden])) #moments { display: none; }
 #moments .bar > div button { width: 32px; font-size: 17px; }
 #moments .bar .play { background: var(--accent); color: #211809; font-size: 14px; }
 #moments .bar > div :enabled:is(button, select):hover { background: #ffffff25; color: white; }
-#moments .bar select:first-of-type { width: auto; max-width: 220px; text-overflow: ellipsis; }
+#moments .bar select:first-of-type { width: auto; max-width: min(320px, 55cqi); text-overflow: ellipsis; }
 #moments .timeline { flex: 1; font-size: 11px; font-variant-numeric: tabular-nums; }
 #moments .room-time { font-size: 11px; color: #c4bbad; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #moments progress { flex: 1; width: 0; height: 7px; accent-color: var(--accent); }
