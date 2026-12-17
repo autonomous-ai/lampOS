@@ -52,6 +52,22 @@ fn ready(root: &Path, records: &Records) -> Result<State, String> {
     {
         return Err("need a settled old product with completed setup".into());
     }
+    // HAT v2 (#9865): the factory kit's reset stand-in reads BT_3 through the
+    // old product's setup paths, which this switch moves, so after it the
+    // reset would wipe nothing; the kit's older dev way instead copies its
+    // own pins over Controls' at each start through a drop-in, under either
+    // unit name. Neither handoff to the renamed Controls is part of this
+    // switch yet, so such a lamp keeps its working product.
+    if [
+        "lamp-hatv2-reset.service",
+        "lamp-controls.service.d/zz-hatv2-dev.conf",
+        "pai-controls.service.d/zz-hatv2-dev.conf",
+    ]
+    .iter()
+    .any(|unit| !absent(&dir.join(unit)))
+    {
+        return Err("HAT v2 reset kit present; rename held for its handoff".into());
+    }
     let state = records.legacy_state()?;
     if state.installed.is_none()
         || state.startup.is_some()
@@ -189,7 +205,11 @@ mod tests {
             root.join("var/lib/pai-journal"),
             root.join("var/lib/lamp-journal"),
             units.join(".lampos-rename-fence"),
+            units.join("lamp-hatv2-reset.service"),
+            units.join("lamp-controls.service.d/zz-hatv2-dev.conf"),
+            units.join("pai-controls.service.d/zz-hatv2-dev.conf"),
         ] {
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(&path, "pending").unwrap();
             assert!(ready(root, &records).is_err());
             assert_eq!(fs::read(&path).unwrap(), b"pending");
