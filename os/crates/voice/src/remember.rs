@@ -2756,7 +2756,7 @@ pub fn switch_strength(on: bool) -> bool {
 /// a known person's own kept things only (never the room's or a guest's),
 /// and tells what it finds after every word result, within the recall's
 /// caps and deadline ([`semantic_ids`]). Never a turn's hits: a query took
-/// p90 ~179 ms on a lamp (7 Dec), over [`HITS_WITHIN`]. Off, the requests
+/// p90 ~179 ms on a lamp (7 Dec), over the turn's 60 ms bound then. Off, the requests
 /// are as before. lamp-memory reads the same name for its side.
 pub const SEMANTIC_ENVIRONMENT: &str = "LAMP_MEMORY_SEMANTIC";
 static SEMANTIC: OnceLock<bool> = OnceLock::new();
@@ -10778,63 +10778,67 @@ fn linked(mut line: Value, rules: Vec<u64>) -> Value {
 /// The switch for what memory holds being told on each spoken turn of the
 /// second route (#2176 row 5c): `on`, and nothing else; Days only.
 pub const HITS_ENVIRONMENT: &str = "LAMP_SECOND_MEMORY_HITS";
-/// How long a turn's memory search may take. Its words are final and its
-/// chat waits on it, so a slower answer is let go, never waited for. FTS
-/// recall took 11–12 ms on the Mac (Friday on #2176).
-/// The default of [`hits_within`]; [`HITS_WITHIN_MS_ENVIRONMENT`] sets it.
-pub const HITS_WITHIN: Duration = Duration::from_millis(60);
-/// A turn's memory searches' bound in milliseconds, 20 through 1,000;
-/// unset, not a number or out of that range, [`HITS_WITHIN`]. A 180-day
-/// store's own-scope search ran past 60 ms on a lamp (Jade, 7 Dec: 28 of
-/// 135 lookups cut, no hits told).
-pub const HITS_WITHIN_MS_ENVIRONMENT: &str = "LAMP_MEMORY_HITS_WITHIN_MS";
-static HITS_WITHIN_SET: OnceLock<Duration> = OnceLock::new();
-#[cfg(test)]
-thread_local! {
-    /// [`HITS_WITHIN_MS_ENVIRONMENT`]'s value for one test's own thread.
-    static HITS_WITHIN_FOR_TEST: std::cell::Cell<Option<Duration>> =
-        const { std::cell::Cell::new(None) };
+/// A turn's memory searches (the kept list, `about_me`, the journal's and
+/// the told searches) end on the memory's answer or at one deadline,
+/// whichever comes first (#10529, the Lead's ruling (b) as corrected): an
+/// instant on the turn's one clock from the words, given by the caller
+/// ([`turn_hits_told`], [`dont_know_note`]; [`crate::tools::recall_wait`]):
+/// `crate::second_provider::CUE_AFTER` for the turn's searches, the rest of
+/// the clock being round 1's; round 1's own end for a don't-know in it.
+/// Nothing here holds a bound of its own: it
+/// decides only whether lines come in the turn or through the recall tool:
+/// a search not answered by then is let go and the turn is told
+/// [`HITS_SLOW_NOTE`], which sends the model to `recall`, which waits for
+/// the whole answer. This, from now and outside China, is for a caller
+/// with no turn of its own ([`hits_note`]).
+fn hits_deadline() -> Instant {
+    Instant::now() + crate::second_provider::begin_limits(false).0
 }
 
-/// The bound of every memory search a turn asks (the kept list, the
-/// journal's and the told searches): [`HITS_WITHIN_MS_ENVIRONMENT`], read
-/// once, else [`HITS_WITHIN`].
-pub fn hits_within() -> Duration {
-    #[cfg(test)]
-    if let Some(within) = HITS_WITHIN_FOR_TEST.with(std::cell::Cell::get) {
-        return within;
-    }
-    *HITS_WITHIN_SET
-        .get_or_init(|| hits_within_from(std::env::var(HITS_WITHIN_MS_ENVIRONMENT).ok().as_deref()))
+/// What is left of `until`; none once it has passed.
+fn left_of(until: Instant) -> Option<Duration> {
+    until
+        .checked_duration_since(Instant::now())
+        .filter(|left| !left.is_zero())
 }
 
-/// [`HITS_WITHIN_MS_ENVIRONMENT`]'s value as a bound.
-fn hits_within_from(value: Option<&str>) -> Duration {
-    value
-        .and_then(|value| value.parse::<u64>().ok())
-        .filter(|ms| (20..=1000).contains(ms))
-        .map_or(HITS_WITHIN, Duration::from_millis)
+/// `line`'s answer within what is left of `until`, and whether it was let
+/// go there (no answer once `until` had passed; a fast failure is not).
+fn asked_by(socket: &Path, line: &Value, until: Instant) -> (Option<Value>, bool) {
+    let Some(left) = left_of(until) else {
+        return (None, true);
+    };
+    let answer = bounded_exchange_up_to(socket, line, left, HITS_ANSWER_BYTES);
+    let late = answer.is_none() && left_of(until).is_none();
+    (answer, late)
 }
+
+/// A turn's `told` with [`HITS_SLOW_NOTE`] after it when one of its
+/// searches was let go at the deadline (`late`), so the model calls
+/// `recall` for what it holds; alone when nothing else was told.
+fn told_slow(
+    (note, journal, ids): (Option<(String, HitsCount)>, Option<HitsCount>, ToldIds),
+    late: bool,
+) -> (Option<(String, HitsCount)>, Option<HitsCount>, ToldIds) {
+    let note = match note {
+        _ if !late => note,
+        None => Some((HITS_SLOW_NOTE.to_owned(), HitsCount::default())),
+        Some((note, count)) if note.ends_with(HITS_SLOW_NOTE) => Some((note, count)),
+        Some((note, count)) => Some((format!("{note}\n{HITS_SLOW_NOTE}"), count)),
+    };
+    (note, journal, ids)
+}
+
 /// Only the exact value `on` (#9771): a turn's own search (the journal's
 /// or told lines', [`hits_with_journal`]) asks the memory's fused ranking
-/// (`"fused":true`, as a recall's is), its
-/// meaning search waited on at most [`hits_meaning_within`]
-/// (`meaning_within_ms`); later, the memory answers the keyword hits alone.
+/// (`"fused":true`, as a recall's is) with `"turn":true`, so the memory
+/// ranks it as a turn's hits always were (never the recall's interleave)
+/// and waits on its meaning search whole (#10529: no `meaning_within_ms`
+/// cut; the turn's one deadline, [`hits_deadline`], bounds the search).
 /// The memory fuses only with its `LAMP_MEMORY_SEMANTIC` on. Off, the search as before, byte for byte.
 /// Read once.
 pub const HITS_MEANING_ENVIRONMENT: &str = "LAMP_MEMORY_HITS_MEANING";
 static HITS_MEANING_SWITCH: OnceLock<bool> = OnceLock::new();
-/// [`HITS_MEANING_ENVIRONMENT`]'s bound in milliseconds, 20 through 1,000;
-/// unset, not a number or out of that range, [`HITS_MEANING_WITHIN`]. It
-/// sits inside [`hits_within`]'s, so set that one above it.
-pub const HITS_MEANING_MS_ENVIRONMENT: &str = "LAMP_MEMORY_HITS_MEANING_MS";
-/// The default of [`hits_meaning_within`]: with the turn's hits fused (arts
-/// 1208g/h), 62 of 726 lookups in 17 runs ran past the kit's 400 ms bound,
-/// whole hits search p50 ~240 and p90 ~390 ms (memory-builder
-/// score-v2/C-MISSES-1209.md:158). 250 ms sits near that p50, so a late
-/// meaning leg is cut and the keyword hits answer.
-pub const HITS_MEANING_WITHIN: Duration = Duration::from_millis(250);
-static HITS_MEANING_WITHIN_SET: OnceLock<Duration> = OnceLock::new();
 
 #[cfg(test)]
 thread_local! {
@@ -10858,40 +10862,17 @@ pub(crate) fn set_hits_meaning_for_test(on: bool) {
     HITS_MEANING_FOR_TEST.with(|cell| cell.set(on));
 }
 
-/// The most a turn's search waits on its meaning search in the memory:
-/// [`HITS_MEANING_MS_ENVIRONMENT`], read once, else [`HITS_MEANING_WITHIN`].
-pub fn hits_meaning_within() -> Duration {
-    *HITS_MEANING_WITHIN_SET.get_or_init(|| {
-        hits_meaning_within_from(std::env::var(HITS_MEANING_MS_ENVIRONMENT).ok().as_deref())
-    })
-}
-
-/// [`HITS_MEANING_MS_ENVIRONMENT`]'s value as a bound.
-fn hits_meaning_within_from(value: Option<&str>) -> Duration {
-    value
-        .and_then(|value| value.parse::<u64>().ok())
-        .filter(|ms| (20..=1000).contains(ms))
-        .map_or(HITS_MEANING_WITHIN, Duration::from_millis)
-}
-
 /// With [`hits_meaning_on`], a turn's own search `line` asks the fused
-/// ranking within [`hits_meaning_within`], and with told meaning
+/// ranking as a turn's (`"turn":true`), and with told meaning
 /// its lines only meaning found marked (`"meant":true`); off, `line` as it
 /// is.
 fn hits_meaning_fields(mut line: Value) -> Value {
     if hits_meaning_on() {
         line["fused"] = json!(true);
-        line["meaning_within_ms"] = json!(hits_meaning_within().as_millis() as u64);
+        line["turn"] = json!(true);
         line["meant"] = json!(true);
     }
     line
-}
-
-/// [`hits_within`] as [`HITS_WITHIN_MS_ENVIRONMENT`] set to `value`, for the
-/// calling test's thread alone; `None`, as unset.
-#[cfg(test)]
-pub(crate) fn set_hits_within_for_test(value: Option<&str>) {
-    HITS_WITHIN_FOR_TEST.with(|cell| cell.set(value.map(|value| hits_within_from(Some(value)))));
 }
 
 /// At most this many things told on a turn, each cut to [`HIT_CHARS`].
@@ -10906,9 +10887,9 @@ pub const HITS_NOTE: &str = "From your memory, things that may fit what was just
 pub const HITS_ROOM_NOTE: &str =
     "These were said in this room. You cannot tell who said them, or who is asking now.";
 
-/// Told on a turn whose own search the memory did not answer within its
-/// bound (#11006): memory was slow, so a thing not told here is not known
-/// to be missing, never "nothing found".
+/// Told on a turn one of whose searches the memory did not answer by the
+/// instant the turn set for them (#11006, #10529): memory was slow, so a
+/// thing not told here is not known to be missing, never "nothing found".
 pub const HITS_SLOW_NOTE: &str = "My memory was slow to search just now, so what it holds about this may not be here: this is not a sign it holds nothing. Call recall to look.";
 
 /// [`HITS_ROOM_NOTE`] with the room-not-asker rule, in the words
@@ -11115,9 +11096,9 @@ fn hits_switch(value: Option<&str>) -> bool {
 }
 
 /// What memory holds that may fit `heard`, for one spoken turn: the kept
-/// things of `person`'s scope (the room's for `None`), asked within
-/// [`HITS_WITHIN`] or let go, and matched here by the words they share with
-/// what was heard ([`hits_told`]). Not the memory's full-text search: on
+/// things of `person`'s scope (the room's for `None`), asked within the
+/// turn's one deadline ([`hits_deadline`], #10529), and matched here by the
+/// words they share with what was heard ([`hits_told`]). Not the memory's full-text search: on
 /// lamp-4ace on 20 Oct its twelve best for "what is my name" were all
 /// exchanges, none kept, and the room's took 44 ms where its kept list took
 /// 3. At most [`HITS`] are told, as context the model reads and never as
@@ -11157,7 +11138,8 @@ pub fn hits_note_counted(
     now_unix_ms: u64,
     zone: Option<&LocalTime>,
 ) -> Option<(String, HitsCount)> {
-    hits_note_ids(socket, person, heard, now_unix_ms, zone).map(|(note, count, _)| (note, count))
+    hits_note_ids(socket, person, heard, now_unix_ms, zone, hits_deadline())
+        .map(|(note, count, _)| (note, count))
 }
 
 /// [`hits_note_counted`] with the kept things' ids told.
@@ -11167,12 +11149,20 @@ fn hits_note_ids(
     heard: &str,
     now_unix_ms: u64,
     zone: Option<&LocalTime>,
+    until: Instant,
 ) -> Option<(String, HitsCount, Vec<u64>)> {
     if hit_words(heard).is_empty() {
         return None;
     }
-    let (told, _, count, shown) = kept_hits(socket, person, heard, now_unix_ms, zone)?;
-    Some((format!("{told}\n{}", hits_scope_note(person)), count, shown))
+    match kept_hits(socket, person, heard, now_unix_ms, zone, until) {
+        (Some((told, _, count, shown)), _) => {
+            Some((format!("{told}\n{}", hits_scope_note(person)), count, shown))
+        }
+        // The kept list let go at the deadline: told as memory slow, so the
+        // model calls `recall` (#11006, #10529).
+        (None, true) => Some((HITS_SLOW_NOTE.to_owned(), HitsCount::default(), vec![])),
+        (None, false) => None,
+    }
 }
 
 /// The memory entry ids a turn's hits told the model
@@ -11246,6 +11236,10 @@ fn note_ids_line(opened: &Opened) -> String {
     )
 }
 
+/// [`kept_hits`]'s find: the lines told, the kept texts they tell, their
+/// count and their ids.
+type KeptHits = (String, Vec<String>, HitsCount, Vec<u64>);
+
 /// The kept list's part of [`hits_note_counted`]: the lines told under
 /// [`HITS_NOTE`], the kept texts they tell, their count and their ids.
 fn kept_hits(
@@ -11254,7 +11248,8 @@ fn kept_hits(
     heard: &str,
     now_unix_ms: u64,
     zone: Option<&LocalTime>,
-) -> Option<(String, Vec<String>, HitsCount, Vec<u64>)> {
+    until: Instant,
+) -> (Option<KeptHits>, bool) {
     // #4196's gate, as recall's, here so a turn's hits with
     // `LAMP_MEMORY_HITS_JOURNAL` or `LAMP_MEMORY_HITS_TOLD` hold it too
     // (#9390; with neither, the hits as before, byte for byte): a turn nobody placed whose words name the asker ("where did
@@ -11265,20 +11260,25 @@ fn kept_hits(
     // naming nobody ("the spare key") still gets the room's.
     if person.is_none() && unplaced_hits_guard_on() && names_the_asker(heard) {
         eprintln!("{UNPLACED_SELF_LINE}");
-        return None;
+        return (None, false);
     }
 
-    // Never asks by meaning (#9388, `semantic_ids`): a query took p90 ~179
-    // ms on a lamp (7 Dec), over HITS_WITHIN.
+    // Never asks by meaning (#9388, `semantic_ids`): the kept list is
+    // matched here by words. Within the turn's one deadline (#10529), and
+    // whether it was let go there.
     let request = for_person(json!({"op":"kept","max_bytes":HITS_KEPT_BYTES}), person);
-    let answer = bounded_exchange_up_to(socket, &request, hits_within(), HITS_ANSWER_BYTES)?;
-    let ids = DAYS
-        .get()
-        .and_then(Option::as_ref)
-        .filter(|client| client.socket == socket && client.replaces.load(Ordering::Acquire));
-    let (told, shown, texts, count) = hits_told(&answer, heard, now_unix_ms, zone, ids.is_some())?;
-    told_as_shown(ids, person, &answer, &shown);
-    Some((told, texts, count, shown))
+    let (answer, late) = asked_by(socket, &request, until);
+    let kept = answer.and_then(|answer| {
+        let ids = DAYS
+            .get()
+            .and_then(Option::as_ref)
+            .filter(|client| client.socket == socket && client.replaces.load(Ordering::Acquire));
+        let (told, shown, texts, count) =
+            hits_told(&answer, heard, now_unix_ms, zone, ids.is_some())?;
+        told_as_shown(ids, person, &answer, &shown);
+        Some((told, texts, count, shown))
+    });
+    (kept, late)
 }
 
 /// Told by id, so shown: one of them may be corrected (#2510). `answer`'s
@@ -12070,7 +12070,7 @@ fn recall_entries() -> usize {
 }
 
 /// `line` sent ([`without_current`]); an older memory's `bad_request` to
-/// its `stem`, `not_ids`, `alias`, `meant`, `also`, `follow_ms`, `changes` or `meaning_query` sends it once
+/// its `stem`, `not_ids`, `alias`, `meant`, `turn`, `also`, `follow_ms`, `changes` or `meaning_query` sends it once
 /// more without them, as before the switch ([`send_with_selective`]'s way).
 fn send_with_stem(
     line: &Value,
@@ -12091,13 +12091,15 @@ fn send_with_stem(
     let alias = fields.remove("alias").is_some();
     // An older memory refuses `meant` too (told meaning).
     let meant = fields.remove("meant").is_some();
+    // And `turn` (#10529).
+    let turn = fields.remove("turn").is_some();
     // #9773: an older memory refuses `also` too (RL's P3 on #9923).
     let also = fields.remove("also").is_some();
     // And `follow_ms` and `changes` (the told next lines).
     let follow = fields.remove("follow_ms").is_some() | fields.remove("changes").is_some();
     // And `meaning_query` (the sentence meaning question).
     let meaning_query = fields.remove("meaning_query").is_some();
-    if !(stem || not_ids || alias || meant || also || follow || meaning_query) {
+    if !(stem || not_ids || alias || meant || turn || also || follow || meaning_query) {
         return answer;
     }
     eprintln!("lamp-voice provider: an older memory refused a stemmed search; sent as before");
@@ -12144,17 +12146,21 @@ pub fn turn_hits_note(
     now_unix_ms: u64,
     zone: Option<&LocalTime>,
 ) -> (Option<(String, HitsCount)>, Option<HitsCount>) {
-    let (note, journal, _) = turn_hits_told(socket, person, heard, now_unix_ms, zone);
+    let (note, journal, _) =
+        turn_hits_told(socket, person, heard, now_unix_ms, zone, hits_deadline());
     (note, journal)
 }
 
-/// [`turn_hits_note`] with the ids told ([`ToldIds`]).
+/// [`turn_hits_note`] with the ids told ([`ToldIds`]), every search of the
+/// turn ending by `until`, `CUE_AFTER` on the turn's one clock from the
+/// words ([`hits_deadline`], #10529).
 pub fn turn_hits_told(
     socket: &Path,
     person: Option<&str>,
     heard: &str,
     now_unix_ms: u64,
     zone: Option<&LocalTime>,
+    until: Instant,
 ) -> (Option<(String, HitsCount)>, Option<HitsCount>, ToldIds) {
     // #9774: a placed asker's ask about themself reads their own summary,
     // kept things and preference and profile lines (said fact lines, then
@@ -12174,18 +12180,20 @@ pub fn turn_hits_told(
             if asks_about_me_whole(&asked, name.as_deref()) {
                 // Asked first, told after the search: a kept thing the
                 // search tells is not told twice (#9916 pre-review P3).
-                let answer = about_me_asked(socket, person);
-                let searched = turn_hits_searched(socket, Some(person), heard, now_unix_ms, zone);
+                let (answer, late) = about_me_asked(socket, person, until);
+                let searched =
+                    turn_hits_searched(socket, Some(person), heard, now_unix_ms, zone, until);
                 let about =
                     about_me_told(socket, person, answer, &searched.2.kept, now_unix_ms, zone);
-                return about_me_and_searched(about, searched);
+                return told_slow(about_me_and_searched(about, searched), late);
             }
         } else if asks_about_me(&asked, name.as_deref()) {
-            let answer = about_me_asked(socket, person);
-            return about_me_told(socket, person, answer, &[], now_unix_ms, zone);
+            let (answer, late) = about_me_asked(socket, person, until);
+            let told = about_me_told(socket, person, answer, &[], now_unix_ms, zone);
+            return told_slow(told, late);
         }
     }
-    turn_hits_searched(socket, person, heard, now_unix_ms, zone)
+    turn_hits_searched(socket, person, heard, now_unix_ms, zone, until)
 }
 
 /// [`turn_hits_told`]'s search: the kept things, and with
@@ -12196,9 +12204,11 @@ fn turn_hits_searched(
     heard: &str,
     now_unix_ms: u64,
     zone: Option<&LocalTime>,
+    until: Instant,
 ) -> (Option<(String, HitsCount)>, Option<HitsCount>, ToldIds) {
     if !hits_journal_on() && !hits_told_on() {
-        let Some((note, count, kept)) = hits_note_ids(socket, person, heard, now_unix_ms, zone)
+        let Some((note, count, kept)) =
+            hits_note_ids(socket, person, heard, now_unix_ms, zone, until)
         else {
             return (None, None, ToldIds::default());
         };
@@ -12211,14 +12221,14 @@ fn turn_hits_searched(
     }
     let thread = thread_ids(socket, person);
     let room = (hits_told_on() && person.is_some()).then(|| thread_ids(socket, None));
-    let (note, journal, ids) = hits_with_journal_told(
+    let (note, journal, ids) = hits_with_journal_told_by(
         socket,
         person,
         heard,
         now_unix_ms,
         zone,
-        &thread,
-        room.as_deref(),
+        (&thread, room.as_deref()),
+        until,
     );
     (note, Some(journal), ids)
 }
@@ -12418,16 +12428,17 @@ fn about_me_and_searched(
     (note, journal, ids)
 }
 
-/// The memory's `about_me` answer for `person` within [`hits_within`], or
-/// none.
-fn about_me_asked(socket: &Path, person: &str) -> Option<Value> {
+/// The memory's `about_me` answer for `person` within the turn's one
+/// deadline `until` ([`hits_deadline`]), or none, and whether it was let go
+/// there.
+fn about_me_asked(socket: &Path, person: &str, until: Instant) -> (Option<Value>, bool) {
     let request = for_person(json!({"op":"about_me"}), Some(person));
-    bounded_exchange_up_to(socket, &request, hits_within(), HITS_ANSWER_BYTES)
-        .filter(|answer| answer["ok"] == json!(true))
+    let (answer, late) = asked_by(socket, &request, until);
+    (answer.filter(|answer| answer["ok"] == json!(true)), late)
 }
 
 /// The about-me note ([`ABOUT_ME_TOLD_ENVIRONMENT`]): `person`'s own
-/// summary and lines from one `about_me` request within [`hits_within`],
+/// summary and lines from one `about_me` request ([`about_me_asked`]),
 /// under [`ABOUT_ME_NOTE`] and closed with [`HITS_OWN_NOTE`], at most
 /// [`ABOUT_ME_BYTES`]: the summary cut to fit, then each line, cut to
 /// [`HIT_CHARS`], while it fits. Nothing found, nothing told.
@@ -12547,29 +12558,35 @@ fn about_me_note(
 /// own scope: [`hits_note_counted`], and with [`HITS_TOLD_ENVIRONMENT`]
 /// what they told too ([`hits_with_journal`]), never the room's (the
 /// don't-know's note tells what it finds as theirs). Counted: the kept
-/// things, then the told lines.
+/// things, then the told lines. Both end by `until`, round 1's own end on
+/// the turn's one clock (or, after a tool's round, the first-round bound
+/// from the search's start; [`hits_deadline`], #10529): the held first
+/// sentence waits at most that,
+/// and a search let go there is told as memory slow ([`HITS_SLOW_NOTE`]).
 pub fn dont_know_note(
     socket: &Path,
     person: &str,
     heard: &str,
     now_unix_ms: u64,
     zone: Option<&LocalTime>,
+    until: Instant,
 ) -> (Option<(String, HitsCount)>, Option<HitsCount>) {
     if !hits_told_on() {
         return (
-            hits_note_counted(socket, Some(person), heard, now_unix_ms, zone),
+            hits_note_ids(socket, Some(person), heard, now_unix_ms, zone, until)
+                .map(|(note, count, _)| (note, count)),
             None,
         );
     }
     let thread = thread_ids(socket, Some(person));
-    let (note, told) = hits_with_journal(
+    let (note, told, _) = hits_with_journal_told_by(
         socket,
         Some(person),
         heard,
         now_unix_ms,
         zone,
-        &thread,
-        None,
+        (&thread, None),
+        until,
     );
     (note, Some(told))
 }
@@ -12588,23 +12605,26 @@ fn thread_ids(socket: &Path, person: Option<&str>) -> Vec<u64> {
 }
 
 /// [`turn_hits_note`] with the switch on: the kept list and the journal's
-/// search asked one after the other, in the same scope, both within
-/// [`HITS_WITHIN`] of the same start, so the turn waits no longer than it
-/// did: the kept list first, the search in what is left. A journal read
-/// later than that is let go and the kept things are told alone. The kept
-/// things first, as [`hits_note_counted`] tells them, then
+/// search asked one after the other, in the same scope, within the turn's
+/// one deadline ([`hits_deadline`], #10529): the kept list first, then the
+/// search. A search not answered by then is let go and the kept things are
+/// told alone, with [`HITS_SLOW_NOTE`].
+/// The kept things first, as [`hits_note_counted`] tells them, then
 /// [`HITS_JOURNAL_NOTE`] and the lines ([`journal_told`]), then whose they
 /// are. The journal lines' count apart, never added to the kept things'.
 /// With [`HITS_TOLD_ENVIRONMENT`] (#9390, F1): the search is over the whole
 /// keep window under [`HITS_TOLD_NOTE`]; with `room` (someone known's turn,
 /// the room's conversation going on in it), the room's search follows
-/// theirs in what is left of the bound and of [`HITS_JOURNAL`], as
+/// theirs in what is left of [`HITS_JOURNAL`], as
 /// `recall` reads both ([`recall_both`]), none of the room's lines about a
 /// person the day they forgot everything (#2849), after their own note and
 /// closed with [`HITS_ROOM_NOT_ASKER_NOTE`], never told as theirs. With
 /// nobody placed (`person` none), no journal line is ever told and no
 /// search asked, with either switch (#4196, the Lead's fix on #9623): only
-/// the kept things, as [`kept_hits`] tells them.
+/// the kept things, as [`kept_hits`] tells them. The tests' entry: a turn
+/// and a don't-know call [`hits_with_journal_told_by`] with their own
+/// deadline.
+#[cfg(test)]
 fn hits_with_journal(
     socket: &Path,
     person: Option<&str>,
@@ -12619,7 +12639,9 @@ fn hits_with_journal(
     (note, journal)
 }
 
-/// [`hits_with_journal`] with the ids told ([`ToldIds`]).
+/// [`hits_with_journal`] with the ids told ([`ToldIds`]), its searches
+/// ending by [`hits_deadline`] from now.
+#[cfg(test)]
 fn hits_with_journal_told(
     socket: &Path,
     person: Option<&str>,
@@ -12628,6 +12650,27 @@ fn hits_with_journal_told(
     zone: Option<&LocalTime>,
     thread: &[u64],
     room: Option<&[u64]>,
+) -> (Option<(String, HitsCount)>, HitsCount, ToldIds) {
+    hits_with_journal_told_by(
+        socket,
+        person,
+        heard,
+        now_unix_ms,
+        zone,
+        (thread, room),
+        hits_deadline(),
+    )
+}
+
+/// [`hits_with_journal_told`] within the turn's one deadline `until`.
+fn hits_with_journal_told_by(
+    socket: &Path,
+    person: Option<&str>,
+    heard: &str,
+    now_unix_ms: u64,
+    zone: Option<&LocalTime>,
+    (thread, room): (&[u64], Option<&[u64]>),
+    until: Instant,
 ) -> (Option<(String, HitsCount)>, HitsCount, ToldIds) {
     if hit_words(heard).is_empty() {
         return (None, HitsCount::default(), ToldIds::default());
@@ -12687,49 +12730,31 @@ fn hits_with_journal_told(
     // the Lead's fix on #9623): a verbatim line said in the room is never
     // told to a voice nobody placed, whatever it asks. Its kept things stay
     // as [`kept_hits`] tells them (the room's to a room or other ask).
-    // The kept list first, the search after it in what is left of
-    // [`HITS_WITHIN`]: the memory answers one client at a time, so a search
-    // asked beside it could hold the kept list past its bound (the
-    // Reviewer-lead's P2 on #9393).
-    let started = Instant::now();
-    let kept = kept_hits(socket, person, heard, now_unix_ms, zone);
-    let left = || {
-        hits_within()
-            .checked_sub(started.elapsed())
-            .filter(|left| !left.is_zero())
-    };
-    // With the told switch (#9390 nudge), each of the two told searches
-    // (theirs, then the room's) is let go after [`hits_within`] from its own
-    // start, not in what the kept list left of it: on 5 Dec's corpus the
-    // kept list alone took up to 33 ms (p95 19) and 56 of Finn's 221 turns
-    // hit the shared 60 ms. Worst case a turn waits 3 x [`hits_within`]
-    // (180 ms at the default). The memory answers one client at a time
-    // (#9393's P2), so an own search cut at its bound can still hold it and
-    // the room's then queues and is cut too: `journal_cut=2` may be one
-    // slow search.
-    let bound = || {
-        if told_on { Some(hits_within()) } else { left() }
-    };
+    // The kept list first, the search after it: the memory answers one
+    // client at a time, so a search asked beside it could hold the kept
+    // list (the Reviewer-lead's P2 on #9393).
+    let (kept, kept_late) = kept_hits(socket, person, heard, now_unix_ms, zone, until);
     // A search (stemmed, the conversation going on left out:
-    // [`send_with_stem`]) and whether it was cut: no answer once its bound
-    // had passed. An older memory's second ask shares the same bound.
+    // [`send_with_stem`]) and whether it was cut: within what is left of
+    // the turn's one deadline `until` ([`hits_deadline`], #10529), so the
+    // kept list, their own search and the room's together hold the round
+    // no longer than it. A search not answered by then is let go, counted,
+    // and the model told [`HITS_SLOW_NOTE`]: its lines come through
+    // `recall`. An older memory's second ask shares the same deadline. The
+    // memory answers one client at a time (#9393's P2), so an own search
+    // let go can still hold it and the room's then is let go too:
+    // `journal_cut=2` may be one slow memory.
     let timed = |line: &Value, current: &Current| {
-        let Some(within) = bound() else {
+        if left_of(until).is_none() {
             return (None, true);
-        };
-        let asked = Instant::now();
+        }
         let answer = send_with_stem(line, current, |line| {
-            let rest = within
-                .checked_sub(asked.elapsed())
-                .filter(|rest| !rest.is_zero())?;
-            bounded_exchange_up_to(socket, line, rest, HITS_ANSWER_BYTES)
+            bounded_exchange_up_to(socket, line, left_of(until)?, HITS_ANSWER_BYTES)
         });
-        let cut = answer.is_none() && asked.elapsed() >= within;
+        let cut = answer.is_none() && left_of(until).is_none();
         (answer, cut)
     };
     let mut cut = 0;
-    // Their own search cut at its bound: told as memory slow (#11006).
-    let mut own_cut = false;
     let journal = if person.is_none() {
         None
     } else {
@@ -12769,7 +12794,6 @@ fn hits_with_journal_told(
         }
         let (answer, late) = timed(&own, &(person.map(str::to_owned), thread.to_vec()));
         cut += usize::from(late);
-        own_cut = late;
         // A recall's lines come oldest first: an overall ask's newest first.
         answer.map(|mut answer| {
             if overall.is_some()
@@ -12913,7 +12937,9 @@ fn hits_with_journal_told(
         (None, Some(room)) => Some(format!("{HITS_NOTE}\n{room}")),
         (Some(theirs), Some(room)) => Some(format!("{theirs}\n{room}")),
     };
-    let note = match (note, own_cut) {
+    // A search let go at the deadline, the kept list, theirs or the room's:
+    // told as memory slow, so the model calls `recall` (#11006, #10529).
+    let note = match (note, cut > 0 || kept_late) {
         (note, false) => note,
         (None, true) => Some(HITS_SLOW_NOTE.to_owned()),
         (Some(note), true) => Some(format!("{note}\n{HITS_SLOW_NOTE}")),
@@ -16265,7 +16291,7 @@ impl DaysClient {
         }
         // #9681: only a recall's search asks the memory to rank by keyword,
         // meaning and names together; a turn's hits only with
-        // `LAMP_MEMORY_HITS_MEANING`, bounded ([`hits_meaning_fields`]).
+        // `LAMP_MEMORY_HITS_MEANING` ([`hits_meaning_fields`]).
         if call.name == RECALL && request["op"] == "search" && recall_fused_on() {
             request["fused"] = json!(true);
         }
@@ -26556,51 +26582,17 @@ mod tests {
         }
         let recall = json!({"op":"recall","query":null,"day":"2026-10-12"});
         assert_eq!(
-            lookup_line(&recall, None, HITS_WITHIN, "s1").unwrap(),
+            lookup_line(&recall, None, Duration::from_millis(60), "s1").unwrap(),
             "memory lookup op=recall scope=room terms=0 [] limit=- ids=none (no answer) ms=60"
         );
         assert_eq!(
-            lookup_line(&json!({"op":"kept"}), Some(&answer), HITS_WITHIN, "s1"),
+            lookup_line(
+                &json!({"op":"kept"}),
+                Some(&answer),
+                Duration::from_millis(60),
+                "s1"
+            ),
             None
-        );
-    }
-
-    /// The turn's memory searches' bound (`LAMP_MEMORY_HITS_WITHIN_MS`):
-    /// 20 through 1,000 ms, anything else today's 60 ms.
-    #[test]
-    fn the_hits_bound_is_the_switch_or_60_ms() {
-        assert_eq!(hits_within_from(None), HITS_WITHIN);
-        assert_eq!(HITS_WITHIN, Duration::from_millis(60));
-        assert_eq!(hits_within_from(Some("150")), Duration::from_millis(150));
-        assert_eq!(hits_within_from(Some("20")), Duration::from_millis(20));
-        assert_eq!(hits_within_from(Some("1000")), Duration::from_millis(1000));
-        for unfit in ["abc", "0", "19", "1001", "5000", "", "-5", "150ms"] {
-            assert_eq!(hits_within_from(Some(unfit)), HITS_WITHIN, "{unfit:?}");
-        }
-    }
-
-    /// Every bound of a turn's memory search goes through [`hits_within`]:
-    /// no product line names the 60 ms default but its own and the parse's.
-    #[test]
-    fn the_hits_searches_are_bound_by_the_switch() {
-        let name = concat!("HITS_", "WITHIN");
-        let source = include_str!("remember.rs");
-        let product = &source[..source.find("#[cfg(test)]\nmod tests").unwrap()];
-        let code: Vec<&str> = product
-            .lines()
-            .map(str::trim)
-            .filter(|line| !line.starts_with("//"))
-            .filter(|line| {
-                line.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
-                    .any(|word| word == name)
-            })
-            .collect();
-        assert_eq!(
-            code,
-            [
-                "pub const HITS_WITHIN: Duration = Duration::from_millis(60);",
-                ".map_or(HITS_WITHIN, Duration::from_millis)",
-            ]
         );
     }
 
@@ -35432,9 +35424,25 @@ mod tests {
         let _ = std::fs::remove_file(&socket);
     }
 
-    /// A memory slower than [`HITS_WITHIN`] is let go: the turn isn't held.
+    /// #10529 (the Lead's ruling (b) of 13:48): a turn's memory searches
+    /// end at the turn's own first-round bound, the same value the round is
+    /// given ([`crate::second_provider::begin_limits`]), never a timer of
+    /// their own.
     #[test]
-    fn a_slow_memory_is_let_go_within_the_bound() {
+    fn the_hits_deadline_is_the_turns_first_round_bound() {
+        let (first_round, _) = crate::second_provider::begin_limits(false);
+        let before = Instant::now();
+        let until = hits_deadline();
+        assert!(until >= before + first_round, "{:?}", until - before);
+        assert!(until <= Instant::now() + first_round);
+    }
+
+    /// A memory that never answers is let go at the turn's deadline (here
+    /// a test's short one in place of the 3 s first-round bound): the turn
+    /// isn't held past it, and the kept list let go is told as memory slow,
+    /// so the model calls `recall` (#10529).
+    #[test]
+    fn a_memory_not_answering_is_let_go_at_the_turns_deadline() {
         let socket = std::env::temp_dir().join(format!(
             "lamp-remember-hits-slow-{}.sock",
             std::process::id()
@@ -35443,15 +35451,19 @@ mod tests {
         let listener = UnixListener::bind(&socket).unwrap();
         let held = std::thread::spawn(move || {
             let (stream, _) = listener.accept().unwrap();
-            std::thread::sleep(Duration::from_millis(400));
+            std::thread::sleep(Duration::from_millis(700));
             drop(stream);
         });
         let started = Instant::now();
-        assert_eq!(hits_note(&socket, None, "the wedding", 1, None), None);
+        let until = started + Duration::from_millis(200);
+        assert_eq!(
+            hits_note_ids(&socket, None, "the wedding", 1, None, until).map(|(note, _, _)| note),
+            Some(HITS_SLOW_NOTE.to_owned())
+        );
+        let took = started.elapsed();
         assert!(
-            started.elapsed() < Duration::from_millis(250),
-            "{:?}",
-            started.elapsed()
+            (Duration::from_millis(200)..Duration::from_millis(450)).contains(&took),
+            "{took:?}"
         );
         held.join().unwrap();
         let _ = std::fs::remove_file(&socket);
@@ -36055,11 +36067,12 @@ mod tests {
         let _ = std::fs::remove_file(&socket);
     }
 
-    /// #9390: a journal read later than [`HITS_WITHIN`] is let go: the kept
-    /// things are told without its lines, with [`HITS_SLOW_NOTE`] (#11006),
-    /// and the turn waits no longer.
+    /// #10529: a journal read answering after 300 ms (past the 60 ms the
+    /// turn's search was cut at before, and the product's 400 ms with the
+    /// kept list's time) is waited for, and its line is told beside the kept
+    /// things, never cut by a wall-clock wait nor told as slow.
     #[test]
-    fn a_late_journal_read_is_let_go_and_the_kept_things_told_alone() {
+    fn a_late_journal_read_is_waited_for_and_its_line_told() {
         const NOW: u64 = 1_792_000_000_000;
         let socket = std::env::temp_dir().join(format!(
             "lamp-remember-hits-journal-late-{}.sock",
@@ -36097,29 +36110,23 @@ mod tests {
                 answer.join().unwrap();
             }
         });
-        let started = Instant::now();
         let (note, journal) =
             hits_with_journal(&socket, Some("p-1"), "the garden", NOW, None, &[], None);
-        let took = started.elapsed();
-        assert!(took < Duration::from_millis(250), "{took:?}");
-        assert_eq!(
-            note.unwrap().0,
-            format!(
-                "{HITS_NOTE}\n- The garden gate sticks. (said today, Wednesday 14 October)\n{HITS_OWN_NOTE}\n{HITS_SLOW_NOTE}"
-            )
-        );
-        assert_eq!(journal, HitsCount::default());
+        let note = note.unwrap().0;
+        assert!(note.contains("The garden gate sticks."), "{note}");
+        assert!(note.contains("The garden needs water."), "{note}");
+        assert!(!note.contains(HITS_SLOW_NOTE), "{note}");
+        assert_eq!(journal.told, 1, "{journal:?}");
         served.join().unwrap();
         let _ = std::fs::remove_file(&socket);
     }
 
     /// The Reviewer-lead's P2 on #9393: the memory answers one client at a
     /// time (`memory/src/server.rs`: accept, then serve, in one loop), so a
-    /// search asked beside the kept list can hold the kept list past
-    /// [`HITS_WITHIN`]. Against such a server, taking the search first
-    /// whenever both wait, the kept things are still told, the slow search
-    /// is let go and told as slow ([`HITS_SLOW_NOTE`], #11006), and the turn
-    /// waits no longer than the bound.
+    /// search asked beside the kept list could hold the kept list. Against
+    /// such a server, taking the search first whenever both wait, the kept
+    /// things are still told, and the slow search is waited for and its line
+    /// told too (#10529), well inside the turn's first-round bound.
     #[test]
     fn the_kept_things_are_told_by_a_memory_answering_one_at_a_time() {
         const NOW: u64 = 1_792_000_000_000;
@@ -36179,14 +36186,12 @@ mod tests {
         let (note, journal) =
             hits_with_journal(&socket, Some("p-1"), "the garden", NOW, None, &[], None);
         let took = started.elapsed();
-        assert!(took < Duration::from_millis(250), "{took:?}");
-        assert_eq!(
-            note.map(|(note, _)| note),
-            Some(format!(
-                "{HITS_NOTE}\n- The garden gate sticks. (said today, Wednesday 14 October)\n{HITS_OWN_NOTE}\n{HITS_SLOW_NOTE}"
-            ))
-        );
-        assert_eq!(journal, HitsCount::default());
+        assert!(took < crate::second_provider::BEGIN_WITHIN, "{took:?}");
+        let note = note.unwrap().0;
+        assert!(note.contains("The garden gate sticks."), "{note}");
+        assert!(note.contains("The garden needs water."), "{note}");
+        assert!(!note.contains(HITS_SLOW_NOTE), "{note}");
+        assert_eq!(journal.told, 1, "{journal:?}");
         served.join().unwrap();
         let _ = std::fs::remove_file(&socket);
     }
@@ -36421,13 +36426,21 @@ mod tests {
         });
         set_about_me_told_for_test(true);
         set_about_me_narrow_for_test(true);
-        let hello = turn_hits_told(&socket, Some("p-1"), "Hey Lamp, are you there?", NOW, None);
+        let hello = turn_hits_told(
+            &socket,
+            Some("p-1"),
+            "Hey Lamp, are you there?",
+            NOW,
+            None,
+            hits_deadline(),
+        );
         let crewing = turn_hits_told(
             &socket,
             Some("p-1"),
             "Who am I crewing for on Saturday?",
             NOW,
             None,
+            hits_deadline(),
         );
         let whole = turn_hits_told(
             &socket,
@@ -36435,8 +36448,16 @@ mod tests {
             "What do you know about me?",
             NOW,
             None,
+            hits_deadline(),
         );
-        let describe = turn_hits_told(&socket, Some("p-1"), "Describe me", NOW, None);
+        let describe = turn_hits_told(
+            &socket,
+            Some("p-1"),
+            "Describe me",
+            NOW,
+            None,
+            hits_deadline(),
+        );
         set_about_me_narrow_for_test(false);
         set_about_me_told_for_test(false);
         assert_eq!(hello, (None, None, ToldIds::default()));
@@ -36548,6 +36569,7 @@ mod tests {
             "What do you know about me?",
             NOW,
             None,
+            hits_deadline(),
         );
         set_about_me_narrow_for_test(false);
         set_about_me_told_for_test(false);
@@ -36872,7 +36894,7 @@ mod tests {
     }
 
     /// #9771's `LAMP_MEMORY_HITS_MEANING`: the person's own search asks the
-    /// memory's fused ranking with its meaning bound and the lines only
+    /// memory's fused ranking, its meaning never cut (#10529), and the lines only
     /// meaning found marked; the room's after it is never fused nor marked.
     #[test]
     fn hits_meaning_asks_fused_and_marked_for_their_own_search_only() {
@@ -36894,7 +36916,7 @@ mod tests {
             asked[1],
             json!({"op":"search","query":heard,"limit":HITS_PLACES_ASKED,
                 "max_bytes":HITS_PLACES_BYTES,"person":"p-1",
-                "fused":true,"meaning_within_ms":250,"meant":true,"meaning_query":heard,
+                "fused":true,"turn":true,"meant":true,"meaning_query":heard,
                 "stem":true,"not_ids":[11],"follow_ms":FOLLOW_ANY_MS,"changes":true})
         );
         assert_eq!(
@@ -37747,22 +37769,39 @@ mod tests {
         let _ = std::fs::remove_file(&socket);
     }
 
-    /// `LAMP_MEMORY_HITS_MEANING_MS`: 20 through 1,000 ms, anything else
-    /// 250 ms.
+    /// #10529: an older memory refuses `turn` (`bad_request`); the search is
+    /// sent once more without it (and with no `meaning_within_ms` in its
+    /// place), so their lines are still told.
     #[test]
-    fn the_hits_meaning_bound_is_the_switch_or_250_ms() {
-        assert_eq!(hits_meaning_within_from(None), Duration::from_millis(250));
-        assert_eq!(
-            hits_meaning_within_from(Some("150")),
-            Duration::from_millis(150)
-        );
-        for unfit in ["abc", "19", "1001", "", "250ms"] {
-            assert_eq!(
-                hits_meaning_within_from(Some(unfit)),
-                HITS_MEANING_WITHIN,
-                "{unfit:?}"
-            );
-        }
+    fn an_older_memory_refusing_turn_still_tells_their_lines() {
+        const NOW: u64 = 1_792_000_000_000;
+        let (socket, served) = memory_within("told-turn-older", 4, |request| {
+            match (request["op"].as_str(), request["person"].is_string()) {
+                (Some("kept"), _) => json!({"ok":true,"entries":[]}),
+                (_, true) if request.get("turn").is_some() => {
+                    json!({"ok":false,"error":"bad_request"})
+                }
+                (_, true) => json!({"ok":true,"entries":[
+                    {"id":1,"kind":"exchange","at_unix_ms":NOW,
+                        "heard":"The wedding is in June","said":"Okay."}
+                ]}),
+                _ => json!({"ok":true,"entries":[]}),
+            }
+        });
+        set_hits_told_for_test(true);
+        set_hits_meaning_for_test(true);
+        let heard = "what did I say about the wedding?";
+        let (_, _, ids) =
+            hits_with_journal_told(&socket, Some("p-1"), heard, NOW, None, &[11], Some(&[30]));
+        set_hits_meaning_for_test(false);
+        set_hits_told_for_test(false);
+        let asked = served.join().unwrap();
+        assert_eq!(ids.journal, [1]);
+        assert_eq!(asked.len(), 4, "{asked:?}");
+        assert_eq!(asked[1]["turn"], true);
+        assert!(asked[2].get("turn").is_none(), "{}", asked[2]);
+        assert!(asked[2].get("meaning_within_ms").is_none(), "{}", asked[2]);
+        let _ = std::fs::remove_file(&socket);
     }
 
     /// #9390 F1, privacy: in the room's scope (nobody placed), an ask about
@@ -41647,10 +41686,24 @@ mod tests {
                 ]}),
             }
         });
-        let off = dont_know_note(&socket, "p-1", "where is my bike?", NOW, None);
+        let off = dont_know_note(
+            &socket,
+            "p-1",
+            "where is my bike?",
+            NOW,
+            None,
+            hits_deadline(),
+        );
         assert_eq!(off, (None, None));
         set_hits_told_for_test(true);
-        let (on, told) = dont_know_note(&socket, "p-1", "where is my bike?", NOW, None);
+        let (on, told) = dont_know_note(
+            &socket,
+            "p-1",
+            "where is my bike?",
+            NOW,
+            None,
+            hits_deadline(),
+        );
         set_hits_told_for_test(false);
         let told_note = told_lines_note(true, false);
         assert_eq!(
@@ -42145,7 +42198,7 @@ mod tests {
 
     /// #2510 take 1: `hits_note`'s time on this machine, 200 calls on a
     /// 200-entry kept list, half Vietnamese. Run by hand with `--ignored
-    /// --nocapture`; its p95 must stay inside `HITS_WITHIN`.
+    /// --nocapture`; its p95 must stay inside 60 ms.
     #[test]
     #[ignore = "a measurement, run by hand"]
     fn hits_note_latency_on_a_200_entry_kept_list() {
@@ -42185,7 +42238,7 @@ mod tests {
             at(95),
             took[CALLS - 1]
         );
-        assert!(at(95) < hits_within(), "{:?}", at(95));
+        assert!(at(95) < Duration::from_millis(60), "{:?}", at(95));
     }
 
     /// A fake memory for `history_send`'s tests on a socket of its own,
@@ -43998,8 +44051,9 @@ mod tests {
         // Asked directly: nothing but a known person's own is sent.
         for person in [None, Some("guest-1"), Some("p-1")] {
             let started = Instant::now();
-            assert!(semantic_ids(&socket, person, "dessert", 3, HITS_WITHIN, None).is_empty());
-            assert!(started.elapsed() < HITS_WITHIN, "nothing connected");
+            let within = Duration::from_millis(60);
+            assert!(semantic_ids(&socket, person, "dessert", 3, within, None).is_empty());
+            assert!(started.elapsed() < within, "nothing connected");
         }
         set_semantic_for_test(false);
         drop(client);
@@ -45195,49 +45249,19 @@ mod tests {
         (socket, served)
     }
 
-    /// RL's P2 on #9633: a told search's bound is [`hits_within`], so
-    /// `LAMP_MEMORY_HITS_WITHIN_MS` moves it: a search answering in 100 ms
-    /// is told at 150 and let go, counted, at the default 60.
+    /// #9390 nudge: with `LAMP_MEMORY_HITS_TOLD`, a turn's own search is
+    /// waited for after a slow kept list; a search the memory does not
+    /// answer by the turn's deadline (#10529, [`hits_deadline`]; here a
+    /// test's short one) is let go and counted in the journal line
+    /// (`journal_cut`), a count only. Off, the line as before.
     #[test]
-    fn the_hits_within_switch_sets_a_told_searchs_bound() {
+    fn a_told_search_is_waited_for_and_an_unanswered_one_is_counted() {
         const NOW: u64 = 1_792_000_000_000;
         let kept = json!({"ok":true,"entries":[]});
         let found = json!({"ok":true,"entries":[{"id":20,"kind":"exchange",
             "at_unix_ms":NOW - 86_400_000,"heard":"My bike is in the garage.","said":"Noted."}]});
         let heard = "where is my bike?";
-        set_hits_told_for_test(true);
-        for (within, counts) in [
-            (
-                Some("150"),
-                " journal_told=1 journal_bytes_told=25 journal_cut=0",
-            ),
-            (None, " journal_told=0 journal_bytes_told=0 journal_cut=1"),
-        ] {
-            set_hits_within_for_test(within);
-            let (socket, served) = slow_memory(
-                "told-within-switch",
-                vec![(0, Some(kept.clone())), (100, Some(found.clone()))],
-            );
-            let (_, journal) = hits_with_journal(&socket, Some("p-1"), heard, NOW, None, &[], None);
-            assert_eq!(hits_journal_counts(Some(journal)), counts, "{within:?}");
-            served.join().unwrap();
-        }
-        set_hits_within_for_test(None);
-        set_hits_told_for_test(false);
-    }
-
-    /// #9390 nudge: with `LAMP_MEMORY_HITS_TOLD`, a turn's own search has a
-    /// bound of its own ([`hits_within`] from its start), not what the kept
-    /// list left of [`HITS_WITHIN`]; a search let go is counted in the
-    /// journal line (`journal_cut`), a count only. Off, the line as before.
-    #[test]
-    fn a_told_search_has_its_own_bound_and_a_cut_one_is_counted() {
-        const NOW: u64 = 1_792_000_000_000;
-        let kept = json!({"ok":true,"entries":[]});
-        let found = json!({"ok":true,"entries":[{"id":20,"kind":"exchange",
-            "at_unix_ms":NOW - 86_400_000,"heard":"My bike is in the garage.","said":"Noted."}]});
-        let heard = "where is my bike?";
-        // A kept list taking most of `HITS_WITHIN` leaves the search its own.
+        // A slow kept list leaves the search its own wait.
         let (socket, served) = slow_memory(
             "told-own-bound",
             vec![(45, Some(kept.clone())), (20, Some(found))],
@@ -45250,18 +45274,20 @@ mod tests {
         );
         assert!(!note.unwrap().0.contains(HITS_SLOW_NOTE));
         served.join().unwrap();
-        // A search slower than its bound is let go, and counted; the model
-        // is told memory was slow, never nothing at all (#11006).
-        let (socket, served) = slow_memory("told-cut", vec![(0, Some(kept)), (200, None)]);
+        // A search the memory never answers is let go, and counted; the
+        // model is told memory was slow, never nothing at all (#11006).
+        let (socket, served) = slow_memory("told-cut", vec![(0, Some(kept)), (700, None)]);
         let started = Instant::now();
-        let (note, journal) = hits_with_journal(&socket, Some("p-1"), heard, NOW, None, &[], None);
+        let until = started + Duration::from_millis(300);
+        let (note, journal, _) =
+            hits_with_journal_told_by(&socket, Some("p-1"), heard, NOW, None, (&[], None), until);
         let took = started.elapsed();
         assert_eq!(
             hits_journal_counts(Some(journal)),
             " journal_told=0 journal_bytes_told=0 journal_cut=1"
         );
         assert_eq!(note.map(|(note, _)| note).as_deref(), Some(HITS_SLOW_NOTE));
-        assert!(took < Duration::from_millis(180), "{took:?}");
+        assert!(took < Duration::from_millis(550), "{took:?}");
         // A fast failure (nobody listening) is no cut.
         let gone =
             std::env::temp_dir().join(format!("lamp-remember-none-{}.sock", std::process::id()));
@@ -45278,6 +45304,102 @@ mod tests {
             hits_journal_counts(Some(journal)),
             " journal_told=0 journal_bytes_told=0"
         );
+        served.join().unwrap();
+        let _ = std::fs::remove_file(&socket);
+    }
+
+    /// #10529 (test (a) of the Lead's ruling (b), 13:48): the kept list,
+    /// their own search and the room's, each 400 ms slow, share the turn's
+    /// one deadline (the first-round bound, [`hits_deadline`]; here a
+    /// test's 1 s): the round is held no longer than it, and the search
+    /// still running there is let go and told as memory slow
+    /// ([`HITS_SLOW_NOTE`]), so the model fetches its lines with `recall`.
+    #[test]
+    fn three_slow_searches_hold_the_turn_one_deadline_and_send_the_model_to_recall() {
+        const NOW: u64 = 1_792_000_000_000;
+        let none = json!({"ok":true,"entries":[]});
+        let (socket, served) = slow_memory(
+            "three-slow",
+            vec![
+                (400, Some(none.clone())),
+                (400, Some(none.clone())),
+                (400, Some(none)),
+            ],
+        );
+        set_hits_told_for_test(true);
+        let started = Instant::now();
+        let (note, journal, _) = hits_with_journal_told_by(
+            &socket,
+            Some("p-1"),
+            "where is my bike?",
+            NOW,
+            None,
+            (&[], Some(&[30])),
+            started + Duration::from_secs(1),
+        );
+        let took = started.elapsed();
+        // Counted as the journal line says it, with the told switch on.
+        let counts = hits_journal_counts(Some(journal));
+        set_hits_told_for_test(false);
+        assert!(took < Duration::from_millis(1250), "{took:?}");
+        assert_eq!(note.map(|(note, _)| note).as_deref(), Some(HITS_SLOW_NOTE));
+        assert_eq!(counts, " journal_told=0 journal_bytes_told=0 journal_cut=1");
+        served.join().unwrap();
+        let _ = std::fs::remove_file(&socket);
+    }
+
+    /// #10529 (RL's P3 on #11323): a whole about-me ask's `about_me` and
+    /// the search after it ("Describe me" has a word to search by) share
+    /// the turn's one deadline (here a test's 1 s): `about_me` answering in
+    /// 600 ms leaves the kept list 400 ms, which it misses; the turn is held
+    /// no longer than the deadline, tells the about-me note, and tells
+    /// memory slow so the model calls `recall`.
+    #[test]
+    fn about_me_and_the_search_share_the_turns_one_deadline() {
+        const NOW: u64 = 1_792_000_000_000;
+        let about = json!({"ok":true,
+            "summary":{"text":"Mai sails on weekends.","night":"2026-10-12","cites":[1]},
+            "entries":[{"id":9,"at_unix_ms":NOW,"kind":"kept","text":"Likes short answers."}]});
+        let kept = json!({"ok":true,"entries":[]});
+        let (socket, served) = slow_memory(
+            "about-me-one-deadline",
+            vec![(600, Some(about)), (600, Some(kept))],
+        );
+        set_about_me_told_for_test(true);
+        set_about_me_narrow_for_test(true);
+        let started = Instant::now();
+        let until = started + Duration::from_secs(1);
+        let (note, _, _) = turn_hits_told(&socket, Some("p-1"), "Describe me", NOW, None, until);
+        let took = started.elapsed();
+        set_about_me_narrow_for_test(false);
+        set_about_me_told_for_test(false);
+        assert!(took < Duration::from_millis(1250), "{took:?}");
+        let (note, _) = note.unwrap();
+        assert!(note.contains("Mai sails on weekends."), "{note}");
+        assert!(note.ends_with(HITS_SLOW_NOTE), "{note}");
+        served.join().unwrap();
+        let _ = std::fs::remove_file(&socket);
+    }
+
+    /// #10529: a don't-know's search holds the reply's first sentence only
+    /// to the deadline it is given (the turn's first-round bound; here a
+    /// test's short one), with no bound of its own; one let go there is
+    /// told as memory slow, so the model, asked again, calls `recall`.
+    #[test]
+    fn a_dont_knows_search_ends_at_the_deadline_it_is_given() {
+        const NOW: u64 = 1_792_000_000_000;
+        let kept = json!({"ok":true,"entries":[]});
+        let (socket, served) =
+            slow_memory("dont-know-deadline", vec![(0, Some(kept)), (700, None)]);
+        set_hits_told_for_test(true);
+        let started = Instant::now();
+        let until = started + Duration::from_millis(300);
+        let (note, told) = dont_know_note(&socket, "p-1", "where is my bike?", NOW, None, until);
+        let took = started.elapsed();
+        set_hits_told_for_test(false);
+        assert!(took < Duration::from_millis(550), "{took:?}");
+        assert_eq!(note.map(|(note, _)| note).as_deref(), Some(HITS_SLOW_NOTE));
+        assert_eq!(told.map(|told| told.cut), Some(1));
         served.join().unwrap();
         let _ = std::fs::remove_file(&socket);
     }

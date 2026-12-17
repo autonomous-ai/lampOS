@@ -85,7 +85,8 @@ fn compare(name: &str, actual: &[u8]) {
     let path = Path::new(STABLE).join(format!("{name}.fixture"));
     let mut expected = fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     // #10529 (#11329) drops the LAMP_MEMORY_HITS_PLACES_20 line and its comment
-    // from the product unit only. Pin the 21233 fixture and the reviewed bytes.
+    // from the product unit only, and #11323 the LAMP_MEMORY_HITS_WITHIN_MS line
+    // and its comments. Pin the 21233 fixture and the reviewed bytes.
     if name == "product/lamp-voice.service" {
         use pai_update::manifest::sha256_hex;
         assert_eq!(
@@ -95,7 +96,7 @@ fn compare(name: &str, actual: &[u8]) {
         );
         let digest = sha256_hex(actual);
         assert_eq!(
-            digest, "ff2bf49b31314cb5dc5bfb87f763b439f083c4e1f4be8c972511831e4776dc7e",
+            digest, "943677666b163615f279b648c3fce518e7a9abfa3c985a2f07a9e470fdacf4ce",
             "{name}: expected the reviewed bytes, installed {digest}"
         );
         return;

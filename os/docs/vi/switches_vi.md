@@ -565,15 +565,20 @@ thêm gì và lần tìm không bao giờ lỗi.
 
 `LAMP_MEMORY_HITS_MEANING` (#9771; tắt trừ khi đặt đúng `on`; unit lamp-voice
 của sản phẩm có đặt cùng the told lines by meaning (#9388), chỉ có tác dụng
-khi unit đó cũng đặt `LAMP_MEMORY_HITS_TOLD` (hoặc `LAMP_MEMORY_HITS_JOURNAL`) và
-`LAMP_MEMORY_HITS_WITHIN_MS=400` (#9933); của voice, chỉ truyền cho worker second): lần tìm của chính
-người đã biết trong gợi ý một lượt cũng gửi `"fused":true` và
-`"meaning_within_ms":N` (`LAMP_MEMORY_HITS_MEANING_MS`, 20 đến 1.000, ngoài
-ra 250). Lần tìm của căn phòng không bao giờ gửi chúng, và từ #9972 lần
+khi unit đó cũng đặt `LAMP_MEMORY_HITS_TOLD` (hoặc `LAMP_MEMORY_HITS_JOURNAL`);
+của voice, chỉ truyền cho worker second): lần tìm của chính
+người đã biết trong gợi ý một lượt cũng gửi `"fused":true`. Lần tìm của căn phòng không bao giờ gửi chúng, và từ #9972 lần
 `recall` của một câu hỏi tổng quát (`LAMP_MEMORY_OVERALL_SPAN`) cũng không,
-vì `recall` của trí nhớ từ chối chúng. Trí nhớ chờ nhúng câu hỏi tối đa N ms trên một luồng riêng; quá hạn
-thì chỉ trả kết quả theo từ và ghi `lamp-memory: hits meaning cut at N ms,
-keywords told`. Đặt `LAMP_MEMORY_HITS_WITHIN_MS` lớn hơn N. Lý do:
+vì `recall` của trí nhớ từ chối chúng. Từ #10529 voice gửi `"turn":true` thay
+cho `"meaning_within_ms"`: trí nhớ chờ nhúng câu hỏi trọn vẹn và xếp gợi ý của
+lượt như trước (thứ tự gộp, không bao giờ xen kẽ như recall). Lần cắt 400 ms cả
+lần tìm của voice (`LAMP_MEMORY_HITS_WITHIN_MS`) cũng bị bỏ: danh sách đã nhớ,
+`about_me` và các lần tìm dùng chung một hạn, `CUE_AFTER` (1,5 s) theo đồng hồ chung của lượt tính từ lời nói, vòng đầu giữ phần còn lại của đồng hồ đó (tới 8,5 s khi có tiếng chờ, 3 s khi không). Hạn này chỉ quyết định các dòng đến trong lượt hay qua
+công cụ recall: lần tìm chưa trả lời khi hết hạn thì được báo là ký ức tìm chậm
+(`remember::HITS_SLOW_NOTE`), đưa mô hình tới `recall`, và recall chờ trọn câu
+trả lời. Trước #10529 phần tìm theo nghĩa bị cắt ở 250 ms
+(`LAMP_MEMORY_HITS_MEANING_MS`) và cả lần tìm ở 400 ms; các số dưới đây đo với
+những giới hạn đó. Lý do:
 memory-builder `score-v2/C-MISSES-1209.md`:112-122: 33 trên 87 lần trượt là dòng không chung
 từ nào với câu hỏi, và mô hình gọi recall 0 trên 22 câu không tìm thấy như vậy;
 khi gộp gợi ý một lượt (art 1208g/h), 62 trên 726 lần tra trong 17 lượt chạy
@@ -592,8 +597,7 @@ có tác dụng cùng `LAMP_MEMORY_HITS_MEANING`: lần tìm gộp của chính 
 trong gợi ý một lượt gửi thêm câu nghe được, bỏ tên đèn ở đầu, làm
 `"meaning_query"`, và lamp-memory hỏi tìm theo nghĩa bằng câu đó thay cho
 `query` (chỉ gồm các từ trọng tâm); danh sách theo từ và theo tên vẫn đọc
-`query`. Vẫn chỉ một lần nhúng mỗi lượt, trong cùng giới hạn
-`LAMP_MEMORY_HITS_MEANING_MS`; bị cắt thì chỉ có các kết quả theo từ, như trước. Trí nhớ từ chối
+`query`. Vẫn chỉ một lần nhúng mỗi lượt, trong cùng lần tìm. Trí nhớ từ chối
 trường này thì được hỏi lại không có nó (`remember::send_with_stem`). Lần tìm của
 căn phòng và lần recall của câu hỏi tổng quát không bao giờ được gộp, nên không
 bao giờ mang trường này. Lý do: câu nói khác chữ gần với cả câu
@@ -1410,9 +1414,8 @@ dung nào ngoài những từ đó. "Hey Lamp, are you there?" không nhắc t�
 không tính; "who am I crewing for on Saturday?" có từ riêng nên vẫn tìm như
 thường. Và ghi chú được kể cùng với lần tìm của lượt đó, đứng trước ghi chú
 của lần tìm, không bao giờ thay cho nó; một điều đã giữ có ở cả hai thì chỉ kể
-một lần, của lần tìm. Nó hỏi `about_me` rồi mới tìm, mỗi lần trong giới hạn
-của lần tìm, nên lượt đó có thể chờ gấp đôi giới hạn ấy (120 ms với 60 ms của
-sản phẩm) trước khi hỏi mô hình. Trên các lượt ON của corpus 1208f, ghi chú
+một lần, của lần tìm. Nó hỏi `about_me` rồi mới tìm, cả hai trong một hạn chung,
+`CUE_AFTER` theo đồng hồ của lượt tính từ lời nói (`tools::recall_wait`, #10529), trước khi hỏi mô hình. Trên các lượt ON của corpus 1208f, ghi chú
 này bật ở mọi câu "Hey Lamp, are you there?" (10 đến 39 lượt mỗi lần chạy;
 memory-builder `score-v2/BOUNDS-AUDIT-1208.md:25`). Tắt thì như
 `LAMP_MEMORY_ABOUT_ME_TOLD` trước đây, từng byte. ROW của đêm 1211 (bật so với
