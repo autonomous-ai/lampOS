@@ -21,7 +21,8 @@ macro_rules! stores {
             $((concat!("etc/lampOS/", $etc), concat!("etc/pai/", $etc)),)*
             ("opt/lampOS/apps", "opt/pai/apps"),
             ("etc/lampos/decisions.key", "etc/pai/decisions.key"),
-            ("var/lib/lamp-journal", "var/lib/pai-journal"),
+            // The image timer, shutdown and fault hooks keep writing
+            // lamp-journal throughout the switch. Never move that root.
             ("etc/systemd/system/lamp-peek.service.d/monitor.conf", "etc/systemd/system/pai-peek.service.d/monitor.conf"),
             ("etc/systemd/system/lamp-cmedia-speaker.service.d/zz-factory-speaker.conf", "etc/systemd/system/pai-cmedia-speaker.service.d/zz-factory-speaker.conf"),
             ("etc/systemd/system/lamp-cmedia-speaker.service.d/zzz-loudness-boost.conf", "etc/systemd/system/pai-cmedia-speaker.service.d/zzz-loudness-boost.conf"),
@@ -94,7 +95,7 @@ fn root_ok(root: &Path) -> Result<(), String> {
 }
 
 // Same byte grammar as skills::app_package::app_name_ok.
-fn app_name(suffix: &[u8]) -> bool {
+pub(crate) fn app_name(suffix: &[u8]) -> bool {
     (1..=24).contains(&suffix.len())
         && suffix[0].is_ascii_lowercase()
         && suffix

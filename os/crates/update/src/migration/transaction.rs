@@ -18,6 +18,9 @@ pub(super) use held::{held_graph, held_stores, restore_held_accounts};
 pub mod move_links;
 #[path = "moves.rs"]
 mod moves;
+#[cfg(test)]
+#[path = "personal_apps.rs"]
+mod personal_apps;
 pub(super) use moves::mounts;
 
 pub(super) fn preflight_reverse(root: &Path, sequence: u64) -> Result<(), String> {

@@ -9,6 +9,17 @@ Kênh phát hành đã ký vẫn là `lamp-voice`. Trình cập nhật giữ tê
 `/etc/lampOS/update/key.pub` và `/usr/local/lib/lampos/lamp-update-back`.
 Không tự đổi tên thư mục cha. Trình cập nhật cần dữ liệu gốc để khôi phục.
 
+Khi có `pai.target`, trình cập nhật đọc trực tiếp `pai-voice.service`,
+`PAI_ONBOARDING` và `PAI_ONBOARDING_FILE`. Đường dẫn mặc định là
+`/var/lib/pai/voice/onboarding/progress.json`. Trước khi chuyển, trình cập
+nhật đọc `lamp-voice.service`, `LAMP_ONBOARDING` và `LAMP_ONBOARDING_FILE`,
+mặc định ở `/var/lib/lampOS/voice/onboarding/progress.json`. Chỉ đọc tiến độ
+của phiên bản đang cài. Khi đã thiết lập xong và bật hướng dẫn, nếu chưa có
+tệp tiến độ thì hoãn cài tác nhân nhưng vẫn cho phép lần cập nhật đầu còn
+chờ. Khi đã ghi ít nhất một bước, ngoại lệ này hết hiệu lực. Nếu hướng dẫn
+chưa xong, trình cập nhật tạm dừng trước khi tải hoặc khi chờ yên lặng,
+tối đa tám lượt. Khi hoàn tất hướng dẫn, có thể lên lịch cài tác nhân lại.
+
 Khi cài mới, địa chỉ phát hành thuộc `autonomous-ai/lampOS` hoặc
 `autonomous-ai/physical-ai` đều dùng cùng bản sao trên `cdn.autonomous.ai`.
 Tên thẻ và tệp phải hợp lệ. Đèn thử `/lampos/models/<tag>/<file>` trước,
@@ -146,6 +157,17 @@ Trên đèn đã cài đặt, trình ghi khôi phục giữ nguyên quyền và 
 cũ trong lúc chờ cho phép chuyển. Sau khi dừng các dịch vụ ghi và trước khi
 đổi dịch vụ Tasks, tiến trình chuyển kiểm tra thư mục cha, cài và xác minh
 SDK tại `/usr/local/lib/pai/sdk-python`. SDK cũ vẫn dùng được khi hoàn tác.
+
+Trước khi dừng dịch vụ, tiến trình từ chối nếu đã có `sdk-python.new`
+hoặc `sdk-python.old`, hoặc nếu nội dung SDK khác dự kiến. Biên nhận ghi
+rõ SDK và thư mục cha đã tồn tại hay chưa. Nếu SDK khớp hoàn toàn, tiến
+trình giữ nguyên. Nếu chưa có SDK, tiến trình ghi các tệp nhúng vào
+`sdk-python.new` rồi đổi tên thư mục mà không ghi đè. Khi hoàn tác, tiến
+trình đối chiếu với SDK nhúng, chỉ xóa tệp do lần chuyển này tạo, kể cả
+tệp ghi dở, và chỉ xóa thư mục mới tạo khi thư mục đã trống.
+Quy tắc này cũng áp dụng cho `/usr/local/lib/pai/ns-bin` khi cài hook
+Harness. Khi hoàn tác, tiến trình kiểm tra thư mục này trước thư mục cha
+dùng chung với SDK và giữ nguyên thư mục có sẵn cùng các tệp khác.
 
 Sau khi chuyển, trình cập nhật kiểm tra đích, biên nhận và dấu chặn trước
 khi yêu cầu `pai-sdk-refresh.service`. Lệnh `lamp-update sdk-refresh` cần
@@ -440,6 +462,21 @@ cài đặt. Khi tiến trình thoát hoặc máy khởi động lại, các t�
 nguyên các thư mục `.gate-*` khác. Nếu không thể tạo tệp vô danh, tác vụ
 dừng trước khi chặn ghi.
 
+Với ứng dụng đã cài từ Store, tác vụ chỉ chấp nhận liên kết
+`<app>/current` và `<app>/.current.new` của trình cài đặt. Đích phải là
+thư mục phiên bản cùng cấp đã tồn tại, với ba thành phần số. Đường dẫn
+tuyệt đối, liên kết lồng nhau hoặc trỏ đến ứng dụng khác làm tác vụ dừng.
+
+Tác vụ chỉ công bố `pai.conf` sau Committed để lần khởi động lại ở
+Switch không thay đổi danh mục đã niêm phong.
+Trước khi di chuyển kho, tác vụ đổi tên `lampos.conf` đã kiểm tra để
+tmpfiles không đọc khi khởi động. Khi hoàn tác, tác vụ gỡ `pai.conf` trước
+khi di chuyển kho về. Biên nhận trạng thái cũ được ghi trước Reversed.
+Quy tắc cũ chỉ được khôi phục khi Reversed đã ghi bền vững và rào chắn
+ghi vẫn còn hiệu lực.
+Nếu máy khởi động lại giữa chừng, tmpfiles không tạo lại thư mục trống
+cho giọng nói, sự đồng ý, kỹ năng phát triển hay đèn ở phía vừa rời đi.
+
 Trước khi gỡ rào chắn ghi, tác vụ chỉ áp dụng các quy tắc thư mục đã duyệt
 trong `/run`. Tác vụ đặt `/run/lampos-bus` thành `root:pai` với quyền
 2770, tạo liên kết `/run/pai-bus` tới đó và trỏ tên socket tác nhân cũ tới
@@ -459,6 +496,13 @@ không còn tiến trình chính. Trạng thái lỗi của các unit cũ vẫn 
 chạy độc lập. Unit bị lỗi hoặc đang khởi động lại vẫn nhận yêu cầu chạy
 với `--no-block`. Cổng đã tắt và đang dừng vẫn dừng. Các điều kiện systemd
 và lựa chọn của chủ đèn đối với cầu nối vẫn có hiệu lực.
+
+Trên máy đã cài, bộ hẹn giờ, trình lưu nhật ký khi tắt máy và móc ghi lỗi
+giữ tên cũ. Nhật ký vẫn ở `/var/lib/lamp-journal` khi chuyển và hoàn tác.
+Trình lưu tiếp tục xóa dữ liệu sau 72 giờ tại đó. Khi chủ đèn yêu cầu quên
+hoặc đặt lại máy, dấu của lần khởi động này được ghi tại đó ngay cả khi
+chưa có nhật ký. Nếu đã có thư mục nhật ký thứ hai, máy từ chối chuyển.
+Ảnh cài mới dùng `/var/lib/pai-journal`. Bridge không truy cập được cả hai.
 
 Systemd cũng nạp cấu hình ghi lỗi Voice qua tên cũ. Khi kiểm tra hệ thống
 đang chạy, tác vụ chỉ chấp nhận cấu hình này cho `pai-voice.service` tại
@@ -548,6 +592,16 @@ Tác vụ di chuyển từng kho hiện tại về tên cũ mà không ghi đè,
 dữ liệu và bằng chứng theo từng người. Kho đã xóa và liên kết công khai
 tương ứng vẫn vắng mặt. Khi thử lại, inode đã ghi phải có ở đúng một bên
 và mã kiểm tra phải khớp.
+
+Sau khi khởi động lại các dịch vụ, tác vụ hoàn tác thông thường chờ tối đa
+hai phút để xác nhận chỉ đích cũ hoạt động, các dịch vụ từng chạy đã sẵn
+sàng, các tác vụ cần thiết từng hoàn tất vẫn thành công và các mục chẩn
+đoán từng tốt vẫn tốt. Tác vụ đã hoàn tất có thể được bỏ qua nếu điều kiện
+khởi chạy không còn đúng. Tác vụ lỗi, còn chờ hoặc Body đang bị giữ không
+đủ để xác nhận. Health cũ tính thời gian từ lúc tiến trình bắt đầu nên
+trình cập nhật chờ nguồn phát mới hoặc số thứ tự tăng sau khi khởi động
+lại dịch vụ. Nếu chưa xác nhận được, tác vụ giữ trạng thái khôi phục và
+không ghi biên nhận đã hoàn tác.
 
 Chỉ nhật ký v1 dùng bản sao tạm cho dữ liệu đã đổi. Tác vụ chuyển các kho
 dự phòng sang một bên, đặt bản sao dưới tên cũ rồi đối chiếu hai danh mục.

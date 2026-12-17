@@ -1107,6 +1107,17 @@ each under the quiet rule. A round
    and the next round looks again. Looked at before the fetch and again after
    the quiet wait, before anything is written.
 
+   **Choosing the setup walk.** With `pai.target` installed, the updater
+   reads `pai-voice.service` directly even if the old name remains an alias.
+   Before the switch it reads `lamp-voice.service`, `LAMP_ONBOARDING` and
+   `LAMP_ONBOARDING_FILE`, defaulting to
+   `/var/lib/lampOS/voice/onboarding/progress.json`. It ignores progress
+   from the other layout. When onboarding is on and setup is done, missing
+   progress defers agent installs but permits an owed first update. Once
+   any step is recorded, that exception ends. An incomplete walk then
+   holds the round before fetch or during the quiet wait, subject to the
+   normal limit. A complete walk permits agent scheduling again.
+
    **The setup walk under way (#3689, `walk.rs`):** a build with changes
    is not fetched while the person is being walked through onboarding.
    Under way means setup is done (`/var/lib/pai-setup/done`) and the
@@ -4239,6 +4250,17 @@ before switching the units. The previous SDK remains available for rollback.
 The job checks that the parent directories are trusted and verifies the
 installed files before continuing.
 
+Before stopping services, the job rejects an occupied `sdk-python.new` or
+`sdk-python.old` and any unexpected SDK contents. The receipt records
+whether the SDK and its parent already existed. An exact match stays in
+place. Otherwise the job writes the embedded files under `sdk-python.new`
+and publishes the directory without replacing an existing name. Undo
+checks the files against the embedded SDK, removes only the job’s files
+and short writes, and removes newly created directories only when empty.
+The same rule applies to `/usr/local/lib/pai/ns-bin` when installing the
+Harness hook. Undo checks that directory before the shared SDK parent and
+preserves existing directories and unrelated files.
+
 After the switch, a round with a confirmed writer can request an SDK refresh.
 The round checks the installed target, migration receipt and fence, then
 checks the loaded `pai-sdk-refresh.service` for local overrides. Its
@@ -4819,6 +4841,20 @@ It repeats this check after staging, before stopping the legacy product.
 An incompatible entry at `/run/lampos-agent/agent.sock` blocks the switch
 even when the optional agent is off. Its contents remain untouched.
 
+For installed Store apps, the move accepts only the installer's
+`<app>/current` and `<app>/.current.new` links to an existing sibling
+version directory. The version must have three numeric components.
+Absolute paths, nested links and links to another app stop the move.
+
+Before moving stores the job parks the verified `lampos.conf` outside
+the boot-time tmpfiles glob. It publishes `pai.conf` only after Committed,
+so a reboot at Switch cannot change the sealed inventory. It withdraws
+`pai.conf` before moving stores
+back. The old state receipt precedes Reversed, but the original rules
+return only after Reversed is durable, while writers are still fenced. This keeps
+a reboot during either move from recreating empty directories for Voice,
+consent, development skills or light on the side just vacated.
+
 Before releasing the writer fence, the job applies only the reviewed
 runtime directory rules under `/run`. It sets `/run/lampos-bus` to
 `root:pai` mode 2770, links `/run/pai-bus` to it and points the legacy
@@ -4838,6 +4874,13 @@ their transitive `Wants=` dependencies and independently running units in
 both directions. Failed or restarting units still get a start request with
 `--no-block`. A disabled, idle gateway stays off. The original systemd
 conditions and the owner's bridge setting still apply.
+
+Installed images keep the journal timer, shutdown helper and fault hook
+on their original names. Their journal stays at `/var/lib/lamp-journal`
+through the switch and undo. The image helper continues the 72-hour expiry
+there. Voice forget and factory reset write the boot marker there even
+before the first log exists. A second journal root blocks admission.
+Fresh images use `/var/lib/pai-journal`. Bridge cannot access either path.
 
 Systemd also loads the original Voice fault logger through the legacy
 alias. The live check accepts it only for `pai-voice.service` at
@@ -4922,6 +4965,15 @@ and empty directories. It moves each live root back to its old name
 without replacement and checks the returned data and per-person proofs.
 Deleted stores and their public aliases stay absent. Replay requires the
 recorded inode on exactly one side and a matching seal.
+
+After replay, normal reversal waits up to two minutes for the legacy
+target alone, previously live units and wanted completions, and all
+previously healthy diagnostics. A completed job may skip a consumed
+condition. A failed or queued job and a held Body cannot prove readiness.
+The old Health publisher measures time from process start. The updater
+therefore waits for a different publisher or a higher sequence after
+replay. Without confirmation it keeps recovery visible instead of
+writing a reversed receipt.
 
 Only a v1 journal uses staged copies for changed data. Recovery parks the
 retained roots, publishes the copies under the old names and checks both

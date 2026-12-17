@@ -168,6 +168,7 @@ impl Job {
         self.save(records, Phase::Graph)?;
         // Fence stops both generations before transaction::prepare computes
         // the per-person receipts and moves the stores.
+        self.baseline.legacy_boot(root, true)?;
         graph.prepare(&approved_units, config.keep_free, manager)?;
         self.save(records, Phase::Settings)?;
         let mut next = self.old.clone();
@@ -192,6 +193,7 @@ impl Job {
         // files and persist their receipts before opening either writer.
         let cut = pai_bus::monotonic_us();
         graph.finish_with(true, manager, || {
+            self.baseline.publish_boot(root)?;
             super::runtime::apply(root, true, &self.baseline.rules)?;
             self.baseline.launcher(root, true)?;
             super::skills::install(root, &steps, &bundle, &next)?;
@@ -357,8 +359,7 @@ impl Job {
         let graph = self.baseline.graph(root, sequence)?;
         let baseline = self.baseline.clone();
         let old = self.old.clone();
-        let settings = || {
-            baseline.restore(root, build)?;
+        let old_state = || {
             records
                 .save_state(&old)
                 .map_err(|_| "cannot restore product receipt".to_owned())
@@ -372,25 +373,37 @@ impl Job {
                     self.skill_scratch_owned = true;
                     self.save(records, Phase::Switch)?;
                 }
+                baseline.withdraw_boot(root)?;
                 baseline.launcher(root, false)?;
                 super::skills::restore(root, &self.skills)
             };
-            graph.restore_with_runtime(manager, settings, Some(&mut prepare), || {
+            graph.restore_with_runtime(manager, old_state, Some(&mut prepare), || {
+                // Withdrawing still enforces planned absences on replay.
+                // Restore boot rules only after Reversed, under the fence.
+                baseline.restore(root, build)?;
                 super::runtime::apply(root, false, &baseline.rules)
             })?;
         } else if self.phase == Phase::Graph && transaction::before_copy(root, sequence).is_ok() {
             self.baseline.originals(root)?;
+            baseline.legacy_boot(root, false)?;
+            super::runtime::apply(root, false, &baseline.rules)?;
             graph.cancel_partial_fence(manager)?;
         } else if self.phase != Phase::Programs {
             if matches!(self.phase, Phase::Settings | Phase::Switch) {
                 transaction::check_direction(root, sequence, false)?;
-                settings()?;
+                baseline.withdraw_boot(root)?;
+                records
+                    .save_state(&old)
+                    .map_err(|_| "cannot restore product receipt")?;
             }
             graph.finish_with(false, manager, || {
+                // Boot rules must not see either side half populated.
                 if matches!(self.phase, Phase::Settings | Phase::Switch) {
-                    super::runtime::apply(root, false, &baseline.rules)?;
+                    baseline.restore(root, build)?;
+                } else {
+                    baseline.legacy_boot(root, false)?;
                 }
-                Ok(())
+                super::runtime::apply(root, false, &baseline.rules)
             })?;
         }
         host::programs::restore(root, build)?;
@@ -409,6 +422,19 @@ impl Job {
                 self.before.as_ref().map(|b| &b.live),
                 false,
                 manager,
+            )?;
+            let before = self
+                .before
+                .as_ref()
+                .ok_or("missing legacy health baseline")?;
+            let originals = self.baseline.originals(root)?;
+            let mut check = host::health::ReturnCheck::default();
+            health(
+                || {
+                    starts::legacy_only(manager)?;
+                    check.verify(before, &originals)
+                },
+                Duration::from_secs(120),
             )?;
         }
         finish(records, "migration-reversed.json")

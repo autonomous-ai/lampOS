@@ -5,6 +5,7 @@
 mod dropins;
 use super::{
     fence::Fence,
+    host::sdk,
     inventory,
     transaction::{self, publish},
 };
@@ -91,6 +92,7 @@ enum Action<'a> {
 /// the outer journal again on recovery. The index never supplies a path.
 pub struct Graph<'a> {
     fence: Fence,
+    pub(super) sdk: Option<sdk::Plan>,
     work: PathBuf,
     actions: Vec<(String, Action<'a>)>,
 }
@@ -149,6 +151,7 @@ impl<'a> Graph<'a> {
         Ok(Self {
             fence,
             work,
+            sdk: None,
             actions,
         })
     }
@@ -432,7 +435,10 @@ impl<'a> Graph<'a> {
             .iter()
             .any(|(name, _)| name == "pai-tasks.service")
         {
-            crate::sdk_tree::stage_product(&self.fence.root)?;
+            if let Some(sdk::Plan::Keep) = self.sdk {
+                return sdk::Plan::Keep.verify(&self.fence.root);
+            }
+            sdk::Plan::stage(&self.fence.root)?;
         }
         Ok(())
     }
@@ -462,6 +468,9 @@ impl<'a> Graph<'a> {
         manager: &mut dyn Systemd,
     ) -> Result<(), String> {
         self.recheck_dropins()?;
+        if let Some(sdk) = self.sdk {
+            sdk.verify(&self.fence.root)?;
+        }
         self.archive_reversed()?;
         self.fence.prepare(reserve, manager)?;
         self.stage(approved)?;
@@ -598,6 +607,11 @@ impl<'a> Graph<'a> {
         if self.fence.released()? {
             return self.fence.finish(forward, manager);
         }
+        // A retired reversal also satisfies before_copy. Its interrupted
+        // profile callback must finish under the fence before release.
+        if !forward && self.fence.reversed().is_ok() {
+            return self.fence.finish_with(false, manager, after_commit);
+        }
         if !forward && self.fence.cancel_before_copy(manager).is_ok() {
             return Ok(());
         }
@@ -607,6 +621,9 @@ impl<'a> Graph<'a> {
         if self.fence.check_direction(forward)?.is_some() {
             if forward {
                 self.stage_sdk()?;
+            } else if let Some(sdk) = self.sdk {
+                // The graph phase can be interrupted before settings begin.
+                sdk.restore(&self.fence.root)?;
             }
             self.replay(forward, || Ok(()))?;
             manager.reload()?;
@@ -795,6 +812,91 @@ mod tests {
             })
             .unwrap();
         assert!(!dir.join(".lampos-rename-fence").exists());
+    }
+
+    #[test]
+    fn interrupted_abort_replays_profile_after_retirement_before_release() {
+        let (_tmp, graph, approved, dir) = fixture();
+        let mut manager = Manager::default();
+        graph.prepare(&approved, 0, &mut manager).unwrap();
+        let mark = dir.join(".lampos-rename-fence");
+        for _ in 0..2 {
+            assert_eq!(
+                graph
+                    .finish_with(false, &mut manager, || {
+                        graph.fence.reversed()?;
+                        assert!(mark.is_file());
+                        Err("profile interrupted".into())
+                    })
+                    .unwrap_err(),
+                "profile interrupted"
+            );
+            assert!(mark.is_file());
+        }
+        graph.finish(false, &mut manager).unwrap();
+        assert!(!mark.exists());
+    }
+
+    #[test]
+    fn absent_light_stays_absent_until_reversed_and_profile_retries_under_fence() {
+        let (_tmp, graph, approved, dir) = fixture();
+        let root = &graph.fence.root;
+        let mut manager = Manager::default();
+        let light = root.join("var/lib/lampOS/light");
+        let rules = root.join("etc/tmpfiles.d/lampos.conf");
+        let mark = dir.join(".lampos-rename-fence");
+        let original = include_str!("../../tests/fixtures/21233/lampos.conf.fixture");
+        fs::create_dir_all(rules.parent().unwrap()).unwrap();
+        let boot = || {
+            if fs::read_to_string(&rules).is_ok_and(|text| {
+                text.lines()
+                    .any(|line| line.starts_with("d /var/lib/lampOS/light "))
+            }) {
+                fs::create_dir_all(&light).unwrap();
+            }
+        };
+        graph.prepare(&approved, 0, &mut manager).unwrap();
+        graph.finish(true, &mut manager).unwrap();
+        let save = || -> Result<(), String> {
+            fs::write(root.join("var/lib/lampos-update/state.json"), "old").unwrap();
+            Ok(())
+        };
+        // Lose power after the old-state write but before the Reversed save.
+        let cut = graph.restore_with_runtime(
+            &mut manager,
+            || {
+                save()?;
+                Err("before Reversed".into())
+            },
+            Some(&mut || Ok(())),
+            || panic!("early profile"),
+        );
+        assert_eq!(cut.unwrap_err(), "before Reversed");
+        boot();
+        assert!(mark.exists() && !light.exists());
+        // Replaying Withdrawing checks all planned absences again.
+        let publish = || {
+            transaction::completed(root, 17, false)?;
+            assert!(mark.exists());
+            fs::write(&rules, original).unwrap();
+            Ok(())
+        };
+        let cut = graph.restore_with_runtime(&mut manager, save, None, || {
+            publish()?;
+            Err("after Reversed".into())
+        });
+        assert_eq!(cut.unwrap_err(), "after Reversed");
+        boot();
+        assert!(mark.exists() && light.is_dir());
+        graph
+            .restore_with_runtime(
+                &mut manager,
+                || panic!("state already saved"),
+                None,
+                publish,
+            )
+            .unwrap();
+        assert!(!mark.exists() && light.is_dir());
     }
 
     #[test]

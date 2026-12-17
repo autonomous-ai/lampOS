@@ -110,6 +110,9 @@ fn parents(files: BTreeMap<String, String>) -> BTreeSet<String> {
             dirs.insert(dir.to_owned());
         }
     }
+    // The hook is withdrawn before settings. Remove its empty directory
+    // before trying the shared SDK parent, including on interrupted installs.
+    dirs.insert(crate::agent_ns::BIN.into());
     dirs.insert("/usr/local/lib/pai".into());
     dirs
 }
@@ -123,7 +126,7 @@ fn absent(root: &Path, dir: &str) -> Result<bool, String> {
     }
 }
 impl Settings {
-    pub(super) fn capture(root: &Path) -> Result<(Self, Vec<u8>), String> {
+    pub(super) fn capture(root: &Path, installs_hook: bool) -> Result<(Self, Vec<u8>), String> {
         let rules = bytes(root, OLD)?.ok_or("missing legacy boot rules")?;
         let sha = manifest::sha256_hex(&rules);
         if !apply::TMPFILES_SHIPPED.contains(&sha.as_str())
@@ -150,7 +153,7 @@ impl Settings {
             parts: parts(root, "lampOS")?,
         };
         for dir in parents(this.files()?) {
-            if absent(root, &dir)? {
+            if (dir != crate::agent_ns::BIN || installs_hook) && absent(root, &dir)? {
                 this.missing.insert(dir);
             }
         }
@@ -303,7 +306,11 @@ impl Settings {
             flip(root, name, sha, true)?
         }
         for (name, text) in self.files()? {
-            put(root, &name, text.as_bytes())?
+            // Until Committed, a reboot must not populate a planned
+            // absence or change permissions in the sealed inventory.
+            if name != install::TMPFILES_PATH {
+                put(root, &name, text.as_bytes())?;
+            }
         }
         for setting in expected.iter().chain(build.reset_plan.as_deref()) {
             if !matches!(
@@ -338,6 +345,24 @@ impl Settings {
         }
         self.verify(root, rules)
     }
+}
+
+// tmpfiles runs at boot before either product target. A condition on
+// the services cannot prevent it from recreating a withdrawn directory.
+pub(super) fn legacy_boot(root: &Path, rules: &[u8], park: bool) -> Result<(), String> {
+    let pin = manifest::sha256_hex(rules);
+    if !apply::TMPFILES_SHIPPED.contains(&pin.as_str()) {
+        return Err(BAD.into());
+    }
+    flip(root, OLD, &pin, park)
+}
+
+pub(super) fn publish_boot(root: &Path) -> Result<(), String> {
+    put(root, install::TMPFILES_PATH, install::TMPFILES.as_bytes())
+}
+
+pub(super) fn withdraw_boot(root: &Path) -> Result<(), String> {
+    withdraw(root, install::TMPFILES_PATH, install::TMPFILES.as_bytes())
 }
 
 fn flip(root: &Path, name: &str, sha: &str, forward: bool) -> Result<(), String> {

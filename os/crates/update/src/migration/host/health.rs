@@ -1,5 +1,8 @@
 //! Read-only proof of the switched lamp on this boot. Never replace hardware
 //! units or quote status text, journal lines, or bus messages in the report.
+mod returned;
+pub use returned::ReturnCheck;
+
 use super::{Baseline, generated::Variant};
 use crate::{hermes_gateway, install, judge, openclaw_install, regular_file, unit, world};
 use pai_bus::Bus;
@@ -360,6 +363,11 @@ fn diagnostics(report: &Health) -> Result<BTreeSet<String>, String> {
 }
 
 fn health(after: Option<u64>) -> Result<BTreeSet<String>, String> {
+    let message = report(after)?;
+    diagnostics(&message.parse().map_err(|_| "invalid product health")?)
+}
+
+fn report(after: Option<u64>) -> Result<pai_bus::Message, String> {
     let bus = Bus::new(if after.is_some() {
         "/run/pai-bus"
     } else {
@@ -372,17 +380,25 @@ fn health(after: Option<u64>) -> Result<BTreeSet<String>, String> {
         bus.previous_health()
     }
     .ok()
-    .flatten()
-    .filter(|m| {
-        !m.expired
-            && after
-                .is_none_or(|cut| m.header.at_us > cut && m.header.at_us <= pai_bus::monotonic_us())
-            && m.header.source == "health"
-            && m.header.type_name.as_deref() == Some(Health::TYPE)
-            && m.header.expires_ms == Health::declaration().lifespan_ms
-    })
-    .ok_or("no fresh product health")?;
-    diagnostics(&message.parse().map_err(|_| "invalid product health")?)
+    .flatten();
+    checked_report(message, after)
+}
+
+fn checked_report(
+    message: Option<pai_bus::Message>,
+    after: Option<u64>,
+) -> Result<pai_bus::Message, String> {
+    message
+        .filter(|m| {
+            !m.expired
+                && after.is_none_or(|cut| {
+                    m.header.at_us > cut && m.header.at_us <= pai_bus::monotonic_us()
+                })
+                && m.header.source == "health"
+                && m.header.type_name.as_deref() == Some(Health::TYPE)
+                && m.header.expires_ms == Health::declaration().lifespan_ms
+        })
+        .ok_or_else(|| "no fresh product health".into())
 }
 
 fn candidate(old: &str) -> String {

@@ -372,9 +372,12 @@ impl Helpers {
             harness: harness::capture(root)?,
         })
     }
+    pub(super) fn installs_hook(&self) -> bool {
+        self.installed.contains_key("harness-hook")
+    }
     pub(super) fn gateway_ready(&self, name: &str) -> bool {
         let has = |key: &str| self.installed.contains_key(key);
-        has("harness-hook")
+        self.installs_hook()
             && match name {
                 "lamp-hermes-gateway.service" => {
                     has("hermes") && has("hermes-gateway-ns") && has("hermes-run-env.sh")

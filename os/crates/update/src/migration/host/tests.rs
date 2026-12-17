@@ -65,6 +65,72 @@ pub(in crate::migration) fn fixture() -> (tempfile::TempDir, State, Manifest) {
 }
 
 #[test]
+fn boot_rules_cannot_recreate_moved_roots_before_or_during_return() {
+    use std::os::unix::fs::MetadataExt;
+    let (tmp, mut state, build) = fixture();
+    let root = tmp.path();
+    let old = capture(root, &state).unwrap();
+    let legacy = root.join("etc/tmpfiles.d/lampos.conf");
+    let new = root.join("etc/tmpfiles.d/pai.conf");
+    let inode = fs::metadata(&legacy).unwrap().ino();
+    let roots = ["voice", "light", "consent", "skills-dev"].map(|name| {
+        let source = root.join("var/lib/lampOS").join(name);
+        let dest = root.join("var/lib/pai").join(name);
+        fs::create_dir_all(&source).unwrap();
+        fs::create_dir_all(dest.parent().unwrap()).unwrap();
+        let pin = fs::metadata(&source).unwrap().ino();
+        (source, dest, pin)
+    });
+    let reboot = || {
+        for path in [&legacy, &new] {
+            if let Ok(rules) = fs::read_to_string(path) {
+                for rule in rules.lines() {
+                    if let Some(name) = rule.strip_prefix("d /var/lib/") {
+                        let dir = name.split_whitespace().next().unwrap();
+                        fs::create_dir_all(root.join("var/lib").join(dir)).unwrap();
+                    }
+                }
+            }
+        }
+        for (source, dest, pin) in &roots {
+            assert_ne!(source.exists(), dest.exists());
+            let active = if source.exists() { source } else { dest };
+            assert_eq!(fs::metadata(active).unwrap().ino(), *pin);
+        }
+    };
+    for _ in 0..2 {
+        old.legacy_boot(root, true).unwrap();
+        old.legacy_boot(root, true).unwrap();
+        assert!(!legacy.exists() && !new.exists());
+        old.legacy_boot(root, false).unwrap();
+        assert_eq!(fs::metadata(&legacy).unwrap().ino(), inode);
+        old.legacy_boot(root, true).unwrap();
+        for (source, dest, _) in &roots {
+            fs::rename(source, dest).unwrap();
+            reboot();
+        }
+        old.install(root, &build, &mut state).unwrap();
+        assert!(!legacy.exists() && !new.exists());
+        reboot();
+        old.publish_boot(root).unwrap();
+        old.publish_boot(root).unwrap();
+        assert!(!legacy.exists() && new.exists());
+        reboot();
+        old.withdraw_boot(root).unwrap();
+        old.withdraw_boot(root).unwrap();
+        assert!(!legacy.exists() && !new.exists());
+        for (source, dest, _) in roots.iter().rev() {
+            fs::rename(dest, source).unwrap();
+            reboot();
+        }
+        old.restore(root, &build).unwrap();
+        reboot();
+        assert_eq!(fs::metadata(&legacy).unwrap().ino(), inode);
+        old.verify_restored(root).unwrap();
+    }
+}
+
+#[test]
 fn shipped_profile_round_trips_after_settings_and_an_interrupted_reverse() {
     let (tmp, mut state, build) = fixture();
     let root = tmp.path();
@@ -87,6 +153,7 @@ fn shipped_profile_round_trips_after_settings_and_an_interrupted_reverse() {
     );
     assert!(created.iter().all(|dir| root.join(dir).is_dir()));
     assert!(!root.join("etc/tmpfiles.d/lampos.conf").exists());
+    old.publish_boot(root).unwrap();
     fs::remove_file(root.join("etc/tmpfiles.d/pai.conf")).unwrap();
     for _ in 0..2 {
         old.restore(root, &build).unwrap();
@@ -221,6 +288,9 @@ fn stock_graph_copies_installs_and_reverses_without_guest_preparation() {
     let (tmp, mut state, build) = stock();
     let root = tmp.path().canonicalize().unwrap();
     let etc = root.join("etc");
+    stock_hook(&root);
+    let shared = root.join("usr/local/lib/pai");
+    assert!(!shared.exists());
     let mut manager = Manager::default();
     let baseline = capture(&root, &state).unwrap();
     let mut parents = Parents::capture(&root).unwrap();
@@ -254,6 +324,56 @@ fn stock_graph_copies_installs_and_reverses_without_guest_preparation() {
     baseline.verify_restored(&root).unwrap();
     assert!(!root.join("var/lib/pai-setup").exists());
     assert!(!etc.join("pai").exists());
+    assert!(!shared.exists());
+    // The same disk can admit and stage the hook again.
+    let retry = capture(&root, &state).unwrap();
+    retry.helpers.install(&root, &build).unwrap();
+    assert!(shared.join("ns-bin/harness").is_file());
+    retry.restore(&root, &build).unwrap();
+    retry.verify_restored(&root).unwrap();
+    assert!(!shared.exists());
+}
+
+fn stock_hook(root: &Path) {
+    let hook = helpers::path(root, "/usr/local/lib/lampos/ns-bin/harness", true).unwrap();
+    records::write_whole(
+        &hook,
+        include_bytes!("../../../tests/fixtures/21233/harness-hook.fixture"),
+        0o755,
+    )
+    .unwrap();
+}
+
+#[test]
+fn cut_before_hook_publication_removes_only_a_new_empty_namespace() {
+    use std::os::unix::fs::MetadataExt;
+    for (existing, foreign) in [(false, false), (true, false), (true, true), (false, true)] {
+        let (tmp, state, build) = stock();
+        let root = tmp.path();
+        stock_hook(root);
+        let bin = root.join("usr/local/lib/pai/ns-bin");
+        if existing {
+            fs::create_dir_all(&bin).unwrap();
+        }
+        let saved = capture(root, &state).unwrap();
+        let saved: Baseline = serde_json::from_slice(&serde_json::to_vec(&saved).unwrap()).unwrap();
+        helpers::path(root, crate::agent_ns::HOOK_SHIM, true).unwrap();
+        let ino = fs::metadata(&bin).unwrap().ino();
+        if foreign {
+            fs::write(bin.join("other"), b"untouched").unwrap();
+        }
+        saved.restore(root, &build).unwrap();
+        saved.verify_restored(root).unwrap();
+        assert_eq!(bin.exists(), existing || foreign);
+        if existing || foreign {
+            assert_eq!(ino, fs::metadata(&bin).unwrap().ino());
+        } else {
+            assert!(!bin.parent().unwrap().exists());
+        }
+        if foreign {
+            assert_eq!(fs::read(bin.join("other")).unwrap(), b"untouched");
+        }
+    }
 }
 
 #[test]

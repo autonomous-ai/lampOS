@@ -54,7 +54,7 @@ pub fn admitted(root: &Path) -> bool {
             .is_ok()
 }
 
-/// Used by the fenced migration and subsequent admitted refreshes. The old
+/// Used by admitted refreshes after the installed switch. The old
 /// SDK stays at its original location even when this step is interrupted.
 pub(crate) fn stage_product(root: &Path) -> Result<(), String> {
     let parent = on(root, "/usr/local/lib/pai");
