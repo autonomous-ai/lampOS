@@ -325,12 +325,12 @@ test('Change room opens a gallery and Escape dismisses only the gallery', async 
     await page.setViewportSize({width,height:820});
     await page.getByRole('button',{name:/Change room/}).click();
     await expect(page.locator('#gallery .soon')).toBeInViewport();
-    await expect(page.locator('#gallery .place img')).toHaveJSProperty('complete',true);
+    await expect(page.locator('#gallery #home-room img')).toHaveJSProperty('complete',true);
     await page.keyboard.press('Escape');
     await expect(page.locator('#gallery')).toBeHidden();
     await expect(page.locator('#panels')).toBeVisible();
     await page.click('#room');
-    await page.click('#gallery .place');
+    await page.click('#gallery #home-room');
     await expect(page.locator('#gallery')).toBeHidden();
   }
 });

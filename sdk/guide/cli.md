@@ -410,10 +410,12 @@ or export it. What the simulated robot says is then spoken on your computer, thr
 or press Enter, speak and press Enter again (the microphone needs `pip install sounddevice`). `pai sim` says whether the relay accepts the key and never prints it. `--fast`
 never uses it, and a program you `pai deploy` to the simulated robot is not given it.
 
-`pai mirror` has three buttons under the simulated lamp. **Camera** puts your webcam on
-`camera/jpeg`, where your programs read it and the Camera pane shows it; it needs no key.
-**Mic** (press, speak, press again) and **Speaker** talk to the robot from the browser, through
-the relay, so they need the key.
+In `pai mirror`, simulated rooms leave your computer's camera and microphone alone.
+Open the room gallery on your local simulator and choose **LIVE** to use them.
+The top-right icons control the camera, microphone and speaker. Your programs
+can read the webcam on `camera/jpeg` without a key. With a relay key, choose
+**Send recent speech** in the menu to submit up to a minute of microphone audio.
+Switching rooms releases the devices and clears the replay.
 
 To keep it running in the background on macOS or Linux (also Windows in the rc5 checkout):
 

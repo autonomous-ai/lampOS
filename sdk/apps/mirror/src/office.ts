@@ -171,6 +171,10 @@ export class Office implements StageView {
   readonly hdr: boolean;
   private furnished!: (ok: boolean) => void;
   private roomReady = new Promise<boolean>(resolve => { this.furnished = resolve; });
+  private scenery = new T.Group();
+  private studio!: T.Mesh;
+  private live = false;
+  private windows = panes();
   private loadingPerson?: ReturnType<typeof morningPerson>;
   private person?: Awaited<ReturnType<typeof morningPerson>>;
   private personTime = 0;
@@ -178,7 +182,7 @@ export class Office implements StageView {
   async placePerson(action = 'type') {
     if (!await this.roomReady || this.disposed) throw Error('Morning room unavailable');
     const { morningPerson } = await import('./person.ts');
-    this.loadingPerson ??= morningPerson(this.scene, this.renderer, action, () => this.disposed);
+    this.loadingPerson ??= morningPerson(this.scenery, this.renderer, action, () => this.disposed);
     try {
       return this.person = await this.loadingPerson;
     } catch (error) {
@@ -244,14 +248,16 @@ export class Office implements StageView {
     renderer.domElement.addEventListener('wheel', stopDrift, {once:true, passive:true});
     this.sky.map!.wrapS = T.MirroredRepeatWrapping;
     this.desk = new T.MeshPhysicalMaterial({ map: wood, roughness: 0.55 });
-    const fallback = box(scene, this.desk, 1.56, 0.034, 0.76, 0, -0.017, 0, 0.006);
+    scene.add(this.scenery);
+    this.studio = box(scene, surface('#e5ded2', .54), 1.5, .04, .84, 0, -.02, 0, .009);
+    const fallback = box(this.scenery, this.desk, 1.56, 0.034, 0.76, 0, -0.017, 0, 0.006);
     // Let the core page draw its first frame before loading the art pack.
     requestAnimationFrame(() => requestAnimationFrame(() => {
       if (this.disposed) return;
       this.loader.load('room.glb', ({scene: room}) => {
         if (this.disposed) return;
         arrange(room, this.display);
-        scene.add(room, this.plume);
+        this.scenery.add(room, this.plume);
         this.furnished(true);
         fallback.visible = false;
         renderer.domElement.dataset.room = 'ready';
@@ -270,23 +276,22 @@ export class Office implements StageView {
         renderer.domElement.dataset.environment = 'daylight';
       }, undefined, () => { renderer.domElement.dataset.environment = 'fallback'; });
     }));
-    box(scene, this.floor, 12, 0.04, 10, 0, -0.75, 0);
+    box(this.scenery, this.floor, 12, 0.04, 10, 0, -0.75, 0);
     const trim = surface('#ede8de');
-    box(scene, this.wall, 14, 6, 0.04, 0, 1, -0.41).castShadow = false;
+    box(this.scenery, this.wall, 14, 6, 0.04, 0, 1, -0.41).castShadow = false;
     const x = -1.21, w = 1.32;
-    part(scene, new T.PlaneGeometry(w, 1.45), this.sky, x, 0.89, -0.38).castShadow = false;
-    for (const dx of [-w/2, 0, w/2]) box(scene, trim, 0.038, 1.48, 0.055, x+dx, 0.89, -0.36);
-    for (const y of [0.16,0.65,1.14,1.61]) box(scene, trim, w+0.05, 0.036, 0.07, x, y, -0.36);
-    box(scene, trim, w+0.1, 0.034, 0.135, x, 0.14, -0.32, 0.005);
+    part(this.scenery, new T.PlaneGeometry(w, 1.45), this.sky, x, 0.89, -0.38).castShadow = false;
+    for (const dx of [-w/2, 0, w/2]) box(this.scenery, trim, 0.038, 1.48, 0.055, x+dx, 0.89, -0.36);
+    for (const y of [0.16,0.65,1.14,1.61]) box(this.scenery, trim, w+0.05, 0.036, 0.07, x, y, -0.36);
+    box(this.scenery, trim, w+0.1, 0.034, 0.135, x, 0.14, -0.32, 0.005);
     scene.fog = null;
     // Remain usable if an older bridge lacks the panorama.
     const fill = new T.HemisphereLight(0xfff8ed, 0xc4a083, 1.35);
     scene.add(fill);
-    this.key.map = panes();
     Object.assign(this.key.shadow.camera, { near: 2, far: 10 });
     Object.assign(this.key.shadow, { bias: -0.0004, normalBias: 0.02, radius: 3 });
     scene.add(this.key, this.key.target);
-    scene.add(this.motes);
+    this.scenery.add(this.motes);
     if (this.hdr) {
       this.air = new Morning(camera);
       this.bloom = new UnrealBloomPass(new T.Vector2(1, 1), 0.04, 0.6, 1.5);
@@ -315,7 +320,12 @@ export class Office implements StageView {
   }
 
   select(id: string) {
-    if (id !== morning.id) return;
+    if (id !== morning.id && id !== 'live') return;
+    this.live = id === 'live';
+    this.scenery.visible = !this.live;
+    this.studio.visible = this.live;
+    this.key.map = this.live ? null : this.windows;
+    this.renderer.domElement.dataset.place = id;
     this.scene.background = new T.Color(morning.sky);
     this.renderer.toneMapping = this.hdr ? T.AgXToneMapping : T.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = morning.exposure;
@@ -328,20 +338,28 @@ export class Office implements StageView {
     this.key.target.position.set(-0.85, 0, 0);
     this.key.angle = 0.14;
     this.key.penumbra = 0.20;
+    if (this.live) {
+      this.scene.background = new T.Color('#c4d0d8');
+      this.key.color.set('#fff5e8');
+      this.key.position.set(-2.4, 3.4, 2);
+      this.key.target.position.set(0, 0, 0);
+      this.key.angle = .42;
+      this.key.penumbra = .9;
+    }
     this.display.emissiveIntensity = this.hdr ? 2.2 : 0.96;
   }
 
   render(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.PerspectiveCamera) {
     const start = performance.now();
-    this.person?.update((start - this.personTime) / 1000);
+    if (!this.live) this.person?.update((start - this.personTime) / 1000);
     this.personTime = start;
     if (this.headBone) this.head ??= scene.getObjectByName(this.headBone);
     const t = this.motion.matches ? 0 : (start - this.lightStarted) / 1000;
     const phase = t % 56;
     const cloud = T.MathUtils.smoothstep(phase, 30, 36) - T.MathUtils.smoothstep(phase, 43, 49);
     const sun = 1 - 0.30 * cloud;
-    this.key.intensity = (this.hdr ? morning.sunlight : 5) * sun;
-    this.air?.focus(camera, this.level === 'high', this.head, sun);
+    this.key.intensity = this.live ? 2.1 : (this.hdr ? morning.sunlight : 5) * sun;
+    this.air?.focus(camera, this.level === 'high', this.head, this.live ? 0 : sun);
     this.plume.material.uniforms.seconds.value = t;
     this.motes.material.uniforms.seconds.value = t;
     this.sky.map!.offset.x = .11 * Math.sin(.026*t);
@@ -358,7 +376,7 @@ export class Office implements StageView {
 
   dispose() {
     this.key.shadow.dispose();
-    this.key.map?.dispose();
+    this.windows.dispose();
     this.furnished(false);
     this.disposed = true;
     this.lighting?.dispose();

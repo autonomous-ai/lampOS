@@ -6,19 +6,34 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 
-test('a head click pats the kit simulator, drags and other surfaces do not', async ({ page }) => {
+test('a head click pats the kit simulator and only Live uses local inputs', async ({ page }) => {
+  test.setTimeout(240000);
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'mediaDevices', { value: {
-      async getUserMedia() {
-        document.body.dataset.asked = 'camera';
-        throw new DOMException('Test card only', 'NotAllowedError');
+      async getUserMedia({audio}: MediaStreamConstraints) {
+        const kind = audio ? 'mic' : 'camera';
+        const stats = document.body.dataset;
+        stats.asked = (stats.asked || '') + kind + ' ';
+        // Exercise the real relay without opening hardware or sending any recording.
+        const canvas = document.createElement('canvas');
+        const timer = audio ? 0 : window.setInterval(() => {
+          canvas.getContext('2d')!.fillRect(0, 0, canvas.width, canvas.height);
+        }, 100);
+        const stream = audio ? new AudioContext().createMediaStreamDestination().stream
+          : canvas.captureStream(3);
+        for (const track of stream.getTracks()) {
+          const stop = track.stop.bind(track);
+          track.stop = () => { clearInterval(timer); stats.stopped = (stats.stopped || '') + kind + ' '; stop(); };
+        }
+        return stream;
       },
     }});
   });
   await page.goto('/');
   await expect(page.locator('#link-state')).toHaveAttribute('data-phase', 'open');
   await expect(page.locator('#sim-room')).toHaveCount(0);
-  await expect(page.locator('body')).not.toHaveAttribute('data-asked', 'camera');
+  await expect(page.locator('#live-room')).toBeHidden();
+  expect(await page.locator('body').getAttribute('data-asked')).toBeNull();
 
   const home = mkdtempSync(join(tmpdir(), 'mirror-room-'));
   const env = { ...process.env, XDG_CONFIG_HOME: home, XDG_STATE_HOME: home, PYTHONPATH: resolve('../../python/src') };
@@ -33,7 +48,7 @@ test('a head click pats the kit simulator, drags and other surfaces do not', asy
     const change = (...args: string[]) => execFileSync(python, ['-m', 'pai', 'sim', ...args], { env });
     await page.goto(`http://${robot}/`);
     await expect(page.locator('#stage')).toHaveAttribute('data-room','ready',{timeout:30000});
-    await expect(page.locator('body')).toHaveAttribute('data-asked', 'camera');
+    expect(await page.locator('body').getAttribute('data-asked')).toBeNull();
     await expect(page.locator('#camera-simulated')).toHaveText('Test card');
     await expect(page.locator('#camera-toggle')).toHaveAttribute('title',/test card/);
     await expect(page.locator('#fold-sim')).toHaveCount(0);
@@ -47,6 +62,7 @@ test('a head click pats the kit simulator, drags and other surfaces do not', asy
       }
     });
     const body = page.locator('body');
+    change('air', 'fresh'); // The idle scene changes CO2 with elapsed time.
     await expect(body).toHaveAttribute('data-state', /612/);
     await page.mouse.click(622, 300);
     await expect(body).toHaveAttribute('data-pats', '1', {timeout:10000});
@@ -67,6 +83,29 @@ test('a head click pats the kit simulator, drags and other surfaces do not', asy
     await expect(body).toHaveAttribute('data-state', /1520/);
     change('air', 'fresh');
     await expect(body).toHaveAttribute('data-state', /612/);
+
+    await page.click('#room');
+    await expect(page.locator('#live-room .live-badge')).toBeVisible();
+    expect(await body.getAttribute('data-asked')).toBeNull();
+    await page.click('#live-room');
+    await expect(page.locator('#room .live-badge')).toBeVisible();
+    await expect(page.locator('#stage')).toHaveAttribute('data-place', 'live');
+    await expect(body).toHaveAttribute('data-asked', 'camera mic ');
+    await expect(page.locator('#camera')).toHaveAttribute('src', /^data:image/, {timeout:15000});
+    await expect(page.locator('#camera-simulated')).toBeHidden();
+    await page.click('#room');
+    await page.click('#home-room');
+    await expect(page.locator('#room .live-badge')).toBeHidden();
+    await expect(body).toHaveAttribute('data-stopped', /^(camera mic|mic camera) $/);
+    await expect(page.locator('#camera-simulated')).toBeVisible({timeout:10000});
+    await page.click('#camera-toggle');
+    await page.click('[data-device=mic]');
+    await page.click('#room');
+    await page.click('#live-room');
+    await expect(body).toHaveAttribute('data-asked', 'camera mic ');
+    await page.reload();
+    await expect(body).toHaveAttribute('data-place', 'home-office-morning');
+    expect(await body.getAttribute('data-asked')).toBeNull();
   } finally {
     lines.close();
     if (sim.exitCode === null && sim.signalCode === null) {

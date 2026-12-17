@@ -290,3 +290,11 @@ summary::marker { color: var(--accent); }
 }
 #panel-menu .pane-switch input:checked { background: var(--accent); }
 .pane-switch input:checked::before { transform: translateX(13px); background: #32240f; }
+
+#gallery .place { position: relative; align-self: stretch; border-color: #ffffff30; }
+#gallery .place[aria-current=true], #gallery .place:hover { border-color: #f4cc92; }
+#gallery .place[hidden], .live-badge[hidden] { display: none; }
+.live-badge { background: #b32235; color: white; padding: 4px 8px; font-size: 10px; font-weight: 750; letter-spacing: .1em; border-radius: 6px; }
+#live-room small { display: block; margin-top: 5px; color: #c9ced6; }
+#live-room img { aspect-ratio: 16 / 9; object-fit: cover; }
+#live-room:not([hidden]) + .soon { display: none; }

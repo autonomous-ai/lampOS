@@ -110,6 +110,36 @@ const speak = () => {
 // simulator served by this same loopback endpoint can advertise the relay.
 const note = $('#media-note');
 let mediaServices = '';
+let live = false;
+const liveRoom = $<HTMLButtonElement>('#live-room');
+const homeRoom = $<HTMLButtonElement>('#home-room');
+document.body.dataset.place = 'home-office-morning';
+function chooseRoom(next: boolean) {
+  if (next === live || (next && liveRoom.hidden)) return;
+  live = next;
+  const id = live ? 'live' : 'home-office-morning';
+  document.body.dataset.place = id;
+  const label = live ? 'This computer' : 'Home office · Morning';
+  $('#room span').textContent = label;
+  $('#room .live-badge').hidden = !live;
+  $('#room').setAttribute('aria-label', 'Change room · ' + (live ? 'LIVE · ' : '') + label);
+  liveRoom.setAttribute('aria-current', String(live));
+  homeRoom.setAttribute('aria-current', String(!live));
+  bindRelay();
+  clearPicture('');
+  roomLevel = 0;
+  listening.stop();
+  lamp?.stage.setPlace(id);
+  lamp?.stage.shot(live || !asked.has('person') ? 'hero' : 'two');
+  syncMoments(live);
+  replay.restart();
+  window.dispatchEvent(new CustomEvent('mirror:place', {detail:{id}}));
+  connectMedia();
+  syncPanels();
+}
+liveRoom.onclick = () => { gallery.close(); chooseRoom(true); };
+homeRoom.onclick = () => chooseRoom(false);
+window.addEventListener('pagehide', () => chooseRoom(false));
 function hostSpeaker() {
   if (mediaServices.includes('sim/host_speaker')) {
     void link.call('sim/host_speaker', {on: devices.speaker}).catch(() => {});
@@ -122,15 +152,20 @@ function syncRelay() {
     .filter(name => ['sim/sense', 'sim/host_speaker', 'sim/listen', 'sim/speech', 'sim/speaker'].includes(name)).sort().join(',') : '';
   if (names === mediaServices) return;
   mediaServices = names;
+  liveRoom.hidden = !names.split(',').includes('sim/sense');
   hostSpeaker();
+  if (live && liveRoom.hidden) chooseRoom(false);
+  else connectMedia();
+}
+function connectMedia() {
   bindRelay();
   note.hidden = true;
-  if (names) {
+  if (live && mediaServices) {
     synth?.cancel();
     bindRelay(browserSenses(link, $<HTMLButtonElement>('#send-speech'), message => {
       note.textContent = message;
       note.hidden = !message;
-    }, source));
+    }, source, rms => { roomLevel = rms; }));
   }
 }
 
@@ -268,7 +303,7 @@ let captured: unknown = null;
 let newestPicture = '';
 /** Whether the newest picture is the simulated lamp's test card: it carries the JPEG comment "simulated camera" right after its header. */
 let simulated = false;
-const source = cameraSource(link, label => {
+function clearPicture(label: string) {
   newestPicture = '';
   camera.removeAttribute('src');
   cameraEmpty.textContent = label || 'No picture yet';
@@ -276,10 +311,12 @@ const source = cameraSource(link, label => {
   simulated = false;
   arrived = frames = 0;
   captured = null;
-});
+}
+const source = cameraSource(link, label => clearPicture(live && !label.startsWith('Webcam') ? 'Waiting for webcam' : label));
 const takePicture = (message: unknown) => {
-  const image = message as { data?: unknown; format?: unknown; timestamp?: unknown };
+  const image = message as { frame_id?: unknown; data?: unknown; format?: unknown; timestamp?: unknown };
   if (typeof image?.data !== 'string' || !image.data) return;
+  if (!simSpeech.hidden && (image.frame_id === 'webcam') !== live) return;
   const format = typeof image.format === 'string' && /^[a-z0-9]+$/i.test(image.format) ? image.format.toLowerCase() : 'jpeg';
   newestPicture = `data:image/${format};base64,${image.data}`;
   simulated = isTestPicture(image.data);
@@ -373,7 +410,7 @@ window.setInterval(() => {
         : `${(header.sample_rate / 1000).toFixed(header.sample_rate % 1000 ? 1 : 0)} kHz · ${header.channels === 1 ? 'mono' : `${header.channels} ch`}${counted}${quiet > 1 ? ` · no sound for ${ago(quiet)}` : ''}`;
 }, 100);
 function syncMonitor() {
-  audioTopic.disabled = !devices.speaker || panels.hidden || folded('sound');
+  audioTopic.disabled = live || !devices.speaker || panels.hidden || folded('sound');
   for (const opt of audioTopic.options) opt.disabled = !!opt.value && !devices.mic && !opt.value.endsWith('/play');
   if ((audioTopic.disabled || audioTopic.selectedOptions[0]?.disabled) && listening.phase !== 'off') listening.stop();
 }
@@ -551,7 +588,7 @@ function syncPanels() {
   setCamera(devices.camera && (replay.active() || (open && !folded('camera'))));
   const sound = open && !folded('sound');
   syncMonitor();
-  if (sound && devices.mic) {
+  if (sound && devices.mic && !live) {
     stopLevel ??= link.subscribe('ears/level', message => {
       const db = (message as {level_db?: number})?.level_db;
       if (typeof db === 'number') roomLevel = 10 ** (db / 20);
@@ -559,7 +596,7 @@ function syncPanels() {
   } else {
     stopLevel?.();
     stopLevel = undefined;
-    roomLevel = 0;
+    if (!live || !devices.mic) roomLevel = 0;
   }
   if (!sound) {
     stopVoice?.();
@@ -777,7 +814,7 @@ callService.addEventListener('change', () => {
 });
 const syncMoments = mountMoments(link);
 function syncServices() {
-  syncMoments();
+  syncMoments(live);
   const names = [...new Set([...link.services.values()].map((service) => service.name))].sort();
   if (!chosenService && names.length) {
     chosenService = names[0];

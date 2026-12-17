@@ -15,7 +15,7 @@
     <span id="server" class="muted"></span>
     <span class="grow"></span>
     <button id="room" aria-label="Change room · Home office · Morning" aria-haspopup="dialog" aria-controls="gallery">
-      <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" aria-hidden="true"><path d="M1 1h5v5H1zM10 1h5v5h-5zM1 10h5v5H1zM10 10h5v5h-5z"/></svg><span>Home office · Morning</span>
+      <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" aria-hidden="true"><path d="M1 1h5v5H1zM10 1h5v5h-5zM1 10h5v5H1zM10 10h5v5h-5z"/></svg><span>Home office · Morning</span><b class="live-badge" hidden>LIVE</b>
     </button>
     <div id="devices">
       <button id="camera-toggle" data-device="camera" aria-label="Camera"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="13" height="12" rx="3"/><path d="M15 10l7-4v12l-7-4"/></svg></button>
@@ -43,7 +43,11 @@
   <dialog id="gallery" aria-labelledby="gallery-title">
     <form method="dialog">
       <h2 id="gallery-title">Change room</h2><button aria-label="Close gallery">×</button>
-      <button class="place" aria-current="true"><img src="morning.jpg" alt="">Home office · Morning</button>
+      <button id="home-room" class="place" aria-current="true"><img src="morning.jpg" alt="">Home office · Morning</button>
+      <button type="button" id="live-room" class="place" hidden>
+        <img src="live.jpg" alt=""><b class="live-badge">LIVE</b> This computer
+        <small>Use its camera, microphone and speakers</small>
+      </button>
       <div class="soon"><strong>More rooms soon</strong></div>
     </form>
   </dialog>

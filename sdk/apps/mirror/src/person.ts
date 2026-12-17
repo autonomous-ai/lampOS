@@ -136,7 +136,7 @@ export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3) {
 
 // Wait for the actual room props before moving anything. A failed model load
 // leaves the ordinary morning scene intact.
-export async function morningPerson(scene:T.Scene, renderer:T.WebGLRenderer, requested:string, disposed:()=>boolean) {
+export async function morningPerson(scene:T.Object3D, renderer:T.WebGLRenderer, requested:string, disposed:()=>boolean) {
   const ktx = new KTX2Loader().detectSupport(renderer);
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(ktx);
   const { scene:model } = await loader.loadAsync('person.glb').finally(() => ktx.dispose());

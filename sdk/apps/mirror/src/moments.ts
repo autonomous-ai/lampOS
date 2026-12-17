@@ -153,8 +153,11 @@ export function mountMoments(link: Link) {
   // #11335 sets speed at the start of a run. Don't simulate a different clock locally.
   speed.onchange = () => { if (choice.value) void start(); };
 
-  return () => {
-    const enabled = [...link.services.values()].some(service => service.name === 'sim/play');
+  return (live = false) => {
+    if (live && stage?.moment && link.state.phase === 'open') {
+      void link.call('sim/play', {stop:true}).catch(() => {});
+    }
+    const enabled = !live && [...link.services.values()].some(service => service.name === 'sim/play');
     if (enabled === !!stop) return;
     if (!enabled) {
       stop?.();

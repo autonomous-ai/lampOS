@@ -17,12 +17,19 @@ They start enabled and remember your choices in this browser. They leave
 robot-wide privacy settings alone. To monitor a robot audio topic, select
 it in the menu. Muting the speaker stops playback.
 
-When a local simulator serves Mirror, the browser asks permission to use
-your devices. Webcam frames appear on the simulator's shared camera topic.
-Other programs and tabs connected to that simulator can see them. Hiding
-panes does not mute devices. Use the icons to stop capture. With a voice
-relay, **Send recent speech** in the menu submits up to the last minute
-of buffered mic audio. Muting discards unsent speech.
+Simulated rooms use simulated inputs. To use this computer, open the
+room gallery on the local simulator and choose **LIVE**. Only then does
+the browser ask for the enabled camera and microphone. A red **LIVE**
+badge stays in the top bar. Webcam frames go to `camera/jpeg`, where
+programs connected to that simulator can see them. Hiding the panes
+keeps capture running. Use the icons to stop capture, or switch rooms
+to release both devices and clear the replay. Reloading starts in the
+simulated room.
+
+The microphone drives the local meter and replay even without a key.
+With a voice relay, **Send recent speech** in the menu submits up to
+the last minute of buffered mic audio. Muting or leaving Live discards
+unsent speech.
 
 **Customize** opens below **Robot** on the right. Move, fold or close it like
 any pane. Click the robot or its name to bring it back.

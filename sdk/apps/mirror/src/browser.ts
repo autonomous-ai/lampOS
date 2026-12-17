@@ -35,7 +35,8 @@ const TAP = URL.createObjectURL(new Blob([`
   });`], { type: 'text/javascript' }));
 
 export function browserSenses(link: Link, send: HTMLButtonElement, say: (words: string) => void,
-  source?: { start(stop: () => void): void; release(): void }) {
+  source?: { start(stop: () => void): void; release(): void },
+  level?: (rms: number) => void) {
   const has = (name: string) => [...link.services.values()].some(service => service.name === name);
   const why = (error: unknown) => error instanceof Error ? error.message : String(error);
   // (each device has a turn number: a permission answered after its button was let go opens nothing)
@@ -165,6 +166,7 @@ export function browserSenses(link: Link, send: HTMLButtonElement, say: (words: 
   const micDrop = () => {
     turn.mic += 1;
     take = undefined;
+    level?.(0);
     releaseMic?.();
     releaseMic = undefined;
     send.disabled = true;
@@ -210,6 +212,12 @@ export function browserSenses(link: Link, send: HTMLButtonElement, say: (words: 
       tap.port.onmessage = (event: MessageEvent<Float32Array>) => {
         if (mine !== turn.mic) return;
         replayAudio('mic', event.data, rate);
+        if (level) {
+          let power = 0;
+          for (const value of event.data) power += value * value;
+          level(Math.sqrt(power / event.data.length));
+        }
+        if (!has('sim/listen')) return;
         parts.push(event.data);
         length += event.data.length;
         if (length > MIC_MOST_S * rate) {
@@ -231,8 +239,7 @@ export function browserSenses(link: Link, send: HTMLButtonElement, say: (words: 
         length = 0;
         return { parts: captured, rate };
       };
-      send.hidden = false;
-      send.disabled = false;
+      send.hidden = send.disabled = !has('sim/listen');
     } catch (error) {
       if (mine !== turn.mic) return;
       micDrop();
@@ -242,7 +249,7 @@ export function browserSenses(link: Link, send: HTMLButtonElement, say: (words: 
 
   return {
     discardMic: micDrop,
-    startMic() { if (has('sim/listen')) void micOn(); },
+    startMic() { void micOn(); },
     setCamera(on: boolean) { if (on) void cameraOn(); else cameraOff(); },
     setSpeaker(on: boolean) {
       if (!on) speakerOff();
