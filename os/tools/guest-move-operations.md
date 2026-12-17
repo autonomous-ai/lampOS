@@ -70,7 +70,12 @@ and retry checks before any gate claim.
 
 ## Inventory and rebuilt parents
 
-The observer checks the 63 fixed move pairs and any private app directories
+Use #11241 at c11006f588 for the 62 fixed pairs on candidate 46d035c019.
+The image journal stays at `/var/lib/lamp-journal`. A second root at
+`/var/lib/pai-journal` fails the check. For build 21651 keep fce40a3838
+and its 63 pairs. Calibrate again when changing catalogs.
+
+The observer checks the fixed move pairs and any private app directories
 independently of the receipt. Both sides of every planned absence must be
 missing. On a candidate that changes the catalog, reconcile it with
 crates/update/src/private_stores.rs before claiming any results. A sibling

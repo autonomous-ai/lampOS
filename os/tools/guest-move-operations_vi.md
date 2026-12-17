@@ -60,7 +60,12 @@ lại riêng trước khi kết luận.
 
 ## Kiểm kê và tạo lại thư mục cha
 
-Bộ quan sát kiểm tra riêng 63 cặp đường dẫn cố định và các thư mục riêng
+Dùng #11241 tại c11006f588 cho 62 cặp cố định của bản 46d035c019.
+Nhật ký ảnh vẫn ở `/var/lib/lamp-journal`. Nếu có thêm thư mục
+`/var/lib/pai-journal` thì kiểm tra thất bại. Với bản 21651, giữ
+fce40a3838 và 63 cặp. Hiệu chuẩn lại khi đổi danh sách.
+
+Bộ quan sát kiểm tra riêng các cặp đường dẫn cố định và các thư mục riêng
 của ứng dụng. Kho được ghi là vắng phải thiếu ở cả hai tên. Nếu bản mới
 đổi danh sách, đối chiếu với crates/update/src/private_stores.rs trước khi
 tính kết quả. Không dùng kế hoạch từ bản sao có thứ tự kho khác.
