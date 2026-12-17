@@ -185,5 +185,13 @@ test('on a phone, the tour card sits below the robot and Learn\'s tabs', async (
   ]);
   expect(top).toBeGreaterThan(tabs);
   await expect(card).toBeInViewport({ ratio: 1 });
+  // A tap leaves no lesson outlined as if chosen (no hover on a touch screen).
+  for (let i = 0; i < 4; i++) await page.locator('#learn-tour .tour-arrow:not([disabled])').last().tap();
+  await page.getByRole('button', { name: 'Start a lesson' }).tap();
+  const lessons = page.locator('#learn-body .learn-lessons button');
+  await expect(lessons).toHaveCount(4);
+  await lessons.nth(2).hover();
+  const borders = await lessons.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).borderTopColor));
+  expect(new Set(borders).size).toBe(1);
   await context.close();
 });

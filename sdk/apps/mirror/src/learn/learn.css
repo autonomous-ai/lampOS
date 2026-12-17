@@ -23,7 +23,6 @@
 #learn-body .learn-stage h4 { margin: 0 0 4px; color: #dfe3e8; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
 #learn-body .learn-chip { display: inline-flex; align-items: baseline; gap: 5px; padding: 3px 8px; border-radius: 9px; border: 1px solid #ffffff1f; background: #161b21; line-height: 1.25; }
 #learn-body .learn-chip small { font: 10px var(--mono); color: var(--muted); }
-#learn-body .learn-chip:hover { border-color: var(--accent); }
 .learn-flow { justify-self: center; color: var(--muted); font-size: 10px; padding: 1px 0; }
 .learn-news { margin: 6px 0 0 !important; padding: 5px 7px; border-radius: 7px; background: #00000030; font-size: 11px; line-height: 1.4; }
 .learn-news small { display: block; margin-top: 2px; color: var(--muted); font: 10px var(--mono); }
@@ -40,7 +39,6 @@
 .tour-head { display: flex; align-items: baseline; gap: 8px; }
 .tour-head h4 { flex: 1; }
 #learn-tour .tour-skip { background: none; border: 0; padding: 2px 4px; color: #9aa1aa; font-size: 12px; }
-#learn-tour .tour-skip:hover { color: white; }
 .tour-row { display: flex; align-items: center; gap: 10px; }
 .tour-dots { flex: 1; display: flex; justify-content: center; gap: 8px; }
 #learn-tour .tour-dots button { width: 7px; height: 7px; padding: 0; border: 0; border-radius: 50%; background: #ffffff40; transition: width .2s, background .2s; }
@@ -50,7 +48,7 @@
 #learn-tour .tour-row > button:last-child:not(.tour-arrow) { padding: 8px 14px; border-radius: 17px; border: 0; background: var(--accent); color: #24180c; font-weight: 650; }
 .clean #learn-tour { display: none; }
 button.learn-pin { position: fixed; left: -9px; top: -9px; padding: 0; width: 18px; height: 18px; border-radius: 50%; border: 3px solid var(--accent); background: #14191fb0; box-shadow: 0 2px 9px #0007; }
-button.learn-pin:hover, button.learn-pin[aria-pressed=true] { background: var(--accent); box-shadow: 0 0 0 6px #ffb54766; }
+button.learn-pin[aria-pressed=true] { background: var(--accent); box-shadow: 0 0 0 6px #ffb54766; }
 /* On a phone the robot fills the top of the screen: the card sits at the bottom, over the lower panels. */
 @media (max-width: 759px) { #learn-tour { bottom: max(10px, env(safe-area-inset-bottom)); padding: 13px 15px 11px; } #learn-tour p { margin-bottom: 10px; } }
 .learn-reading { color: #f8e0b1; margin: 4px 0; font-variant-numeric: tabular-nums; }
@@ -59,7 +57,6 @@ button.learn-pin:hover, button.learn-pin[aria-pressed=true] { background: var(--
 .learn-nav { position: sticky; top: 0; padding: 5px 0; background: #22272cf5; border-radius: 7px; }
 .learn-lessons { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 6px; }
 #learn-body .learn-lessons button { width: 100%; display: grid; gap: 2px; text-align: left; padding: 8px 10px; border-radius: 10px; border: 1px solid #ffffff1a; background: #ffffff0b; }
-#learn-body .learn-lessons button:hover { border-color: var(--accent); }
 .learn-lessons strong { font-size: 12.5px; }
 .learn-lessons small { color: var(--muted); font-size: 11px; }
 .learn-lessons button[data-done=true] strong { color: #a9dfbd; }
@@ -71,9 +68,7 @@ button.learn-pin:hover, button.learn-pin[aria-pressed=true] { background: var(--
 .learn-nav { flex-wrap: wrap; }
 #learn-body .learn-nav button { padding: 5px 6px; white-space: nowrap; }
 #fold-learn > summary .learn-tour-button { margin-left: auto; width: 22px; height: 22px; padding: 0; border-radius: 50%; font: 600 12px var(--sans); color: #fcfaf6; background: #ffffff14; border: 1px solid #ffffff2e; cursor: pointer; }
-#fold-learn > summary .learn-tour-button:hover { background: #ffb54733; }
 #learn-body .learn-setup { display: block; margin-top: 3px; color: var(--accent); text-decoration: none; }
-#learn-body .learn-setup:hover { text-decoration: underline; }
 .learn-after { margin-top: 10px; padding: 8px 9px; border-radius: 10px; background: #ffb5470f; border: 1px solid #ffb54733; }
 #learn-body .learn-after p { margin: 0 0 6px; }
 /* Code colour: warm names, green text, faint comments, on the dark code panel. */
@@ -90,3 +85,12 @@ button.learn-pin:hover, button.learn-pin[aria-pressed=true] { background: var(--
 #learn-body h3 .learn-program-name { margin-left: 7px; font: 400 11px var(--mono); color: var(--muted); }
 #learn-body .learn-users { margin: 4px 0 2px; color: var(--muted); }
 #learn-body .learn-also { font: 11px var(--sans); color: var(--muted); }
+/* Hover only where there is a pointer that hovers: a tap on a phone leaves :hover on, which looks chosen. */
+@media (hover: hover) {
+  #learn-body .learn-chip:hover { border-color: var(--accent); }
+  #learn-tour .tour-skip:hover { color: white; }
+  #learn-body .learn-lessons button:hover { border-color: var(--accent); }
+  #fold-learn > summary .learn-tour-button:hover { background: #ffb54733; }
+  #learn-body .learn-setup:hover { text-decoration: underline; }
+  button.learn-pin:hover { background: var(--accent); box-shadow: 0 0 0 6px #ffb54766; }
+}

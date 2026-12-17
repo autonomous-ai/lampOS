@@ -96,7 +96,7 @@ body:has(#lamp-pane[data-stale="true"]) #joints { opacity: 0.45; }
 #sound-pane { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
 #sound-pane .pane-title { flex-wrap: wrap; row-gap: 6px; }
 button { background: var(--pane-2); border: 1px solid #33405f; border-radius: 6px; padding: 3px 12px; cursor: pointer; }
-button:hover { border-color: var(--accent); }
+@media (hover: hover) { button:hover { border-color: var(--accent); } }
 button[aria-pressed="true"] { background: #3a2a10; border-color: var(--accent); color: var(--accent); }
 select, input[type="search"], input:not([type]), textarea { background: #0a0e1a; border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; min-width: 0; }
 select:focus, input:focus, textarea:focus { outline: none; border-color: #46557e; }
