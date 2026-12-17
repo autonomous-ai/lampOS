@@ -15,9 +15,12 @@ import threading
 import wave
 from typing import Any, Callable, TextIO
 
-from .sim_relay import SECRET_NAMES, SPEECH_RATE, Relay
+from .sim_relay import MIC_RATE, SECRET_NAMES, SPEECH_RATE, Relay
 from .testing import FakeBridge
 
+MOST_MIC_SECONDS = 60
+NO_MIC = ('no microphone package: add it with  pip install sounddevice  '
+          '(with uvx: --with sounddevice). Typing a question works without it')
 LINES = 20  # waiting to be spoken; more are left out
 MOST_SECONDS = 180
 
@@ -100,3 +103,83 @@ def speak(bridge: FakeBridge, relay: Relay, out: TextIO) -> None:
 
     bridge.emit = emitted  # type: ignore[method-assign]
     note("speaker on: what it says is spoken here (PAI_SIM_SPEAKER=silent turns that off)")
+
+
+class Microphone:
+    """This computer's microphone through sounddevice, which is optional."""
+
+    def __init__(self, sounddevice: Any) -> None:
+        self._device = sounddevice
+        self._sound = bytearray()
+        self._stream: Any = None
+
+    def start(self) -> None:
+        self._sound = bytearray()
+
+        def take(block: Any, *_: Any) -> None:
+            if len(self._sound) < MOST_MIC_SECONDS * MIC_RATE * 2:
+                self._sound.extend(bytes(block))
+
+        self._stream = self._device.RawInputStream(samplerate=MIC_RATE, channels=1, dtype="int16", callback=take)
+        self._stream.start()
+
+    def stop(self) -> bytes:
+        stream, self._stream = self._stream, None
+        stream.stop()
+        stream.close()
+        return bytes(self._sound)
+
+
+def microphone() -> Microphone | None:
+    try:
+        import sounddevice
+    except (ImportError, OSError):  # OSError: the package without PortAudio
+        return None
+    return Microphone(sounddevice)
+
+
+def talk(bridge: FakeBridge, relay: Relay, lines: TextIO, out: TextIO, mic: Microphone | None) -> None:
+    """A conversation from the terminal, until ``lines`` ends: a typed line is a question; an empty
+    one (Enter) listens until the next Enter and asks what was heard. The answer is said."""
+
+    def note(line: str) -> None:
+        with contextlib.suppress(OSError, ValueError):
+            print(f"sim: {line}", file=out, flush=True)
+
+    if mic is None:
+        note(NO_MIC)
+        note("type a question and press Enter")
+    else:
+        note("press Enter and speak, then Enter again. Or type a question")
+    for line in lines:
+        words = line.strip()
+        if not words:
+            if mic is None:
+                note(NO_MIC)
+                continue
+            try:
+                mic.start()
+            except Exception as error:  # sounddevice's own, or a refused microphone
+                note(f"the microphone did not open ({type(error).__name__}): typing still works")
+                continue
+            note("listening... press Enter when you have finished")
+            ended = next(lines, None) is None
+            sound = mic.stop()
+            if ended:
+                return
+            try:
+                words = relay.transcribe(sound)
+            except RuntimeError as error:
+                note(f"could not hear that ({error}): typing still works")
+                continue
+            if not words:
+                note("heard no words: press Enter and try again")
+                continue
+            note(f"heard: {words}")
+        bridge.emit("voice/heard", {"text": words, "finished": True})
+        answer = relay.think_fast({"prompt": words})
+        if "text" not in answer:
+            note(f"no answer: {answer.get('error')}")
+            continue
+        said = " ".join(str(answer["text"]).split())
+        bridge.emit("voice/said", {"text": said, "finished": True})
