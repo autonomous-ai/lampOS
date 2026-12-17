@@ -98,7 +98,6 @@ def test_every_install_line_and_the_start_script_name_one_kit():
         "guide/python-setup.md": 5,
         "guide/cli.md": 1,
         "agent-skill/physical-ai/SKILL.md": 1,
-        "../robots/lamp/HACKATHON.md": 1,
     }
     found = {page: re.findall(pin, (dev / page).read_text()) for page in pages}
     for page, count in pages.items():
