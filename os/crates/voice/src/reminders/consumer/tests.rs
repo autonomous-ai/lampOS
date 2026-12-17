@@ -2947,3 +2947,101 @@ fn with_the_switch_on_start_up_keeps_the_clips() {
     assert_eq!(fs::read_dir(&dir).unwrap().count(), 5);
     assert_eq!(clips.kept(STORE_ID), BTreeSet::from([4]));
 }
+
+/// #10683 (pre-review on the main port of #11306): a reminder's late line
+/// is a moment the model may leave for later, a timer never is, so a late
+/// timer is never joined to a reminder's line. A reminder joins it, and the
+/// timer is offered next in its own line, as a timer.
+#[test]
+fn a_late_timer_is_never_joined_to_a_reminders_line() {
+    // A reminder due at 11:00 (3 h after the store's 08:00 start) and a
+    // timer set for 3 h 1 min, both served half an hour late.
+    const SERVED: u64 = 3 * 3_600_000 + 1_800_000;
+    let mut engine = Engine::open(Disk::default(), "Etc/UTC", &sample(0), STORE_ID).unwrap();
+    for (name, text, when) in [
+        (
+            "set-pills",
+            "Take your pills.",
+            When::At {
+                time: "11:00".into(),
+                day: None,
+                zone: None,
+                fold: None,
+            },
+        ),
+        (
+            "set-tea",
+            "Tea",
+            When::After {
+                seconds: 3 * 3_600 + 60,
+            },
+        ),
+    ] {
+        engine
+            .answer(
+                Request::Set {
+                    person: None,
+                    guard: guard(&engine, name),
+                    text: text.into(),
+                    when,
+                },
+                &sample(0),
+            )
+            .unwrap();
+    }
+    engine.tick(&sample(SERVED)).unwrap();
+    let engine = Arc::new(Mutex::new(engine));
+    let shared = engine.clone();
+    let socket = Socket::new(move |request| {
+        Some(
+            shared
+                .lock()
+                .unwrap()
+                .answer(request.clone(), &sample(SERVED))
+                .unwrap_or_else(|e| refusal(e.code, e.message)),
+        )
+    });
+    let mut consumer = consumer(Disk::default());
+    let serve = |sequence| {
+        let now = monotonic_us();
+        let report = engine
+            .lock()
+            .unwrap()
+            .due(&sample(SERVED), stamp(now, sequence), true);
+        (now, report)
+    };
+    let (now, report) = serve(1);
+    consumer.tick(&socket.path(), Some(&report), now).unwrap();
+    let offer = take_offer(&mut consumer);
+    assert_eq!(offer.text, "Take your pills.");
+    assert!(offer.late_line() && !offer.timer);
+    assert!(offer.also.is_empty(), "{:?}", offer.also_texts());
+    consumer
+        .command(
+            ToWorker::Complete {
+                token: offer.token.clone(),
+                proof: completion(&offer.token),
+            },
+            now,
+        )
+        .unwrap();
+    let mut timer = None;
+    for sequence in 2..26 {
+        consumer.next_offer_us = 0;
+        let (now, report) = serve(sequence);
+        consumer.tick(&socket.path(), Some(&report), now).unwrap();
+        timer = consumer
+            .outgoing
+            .drain(..)
+            .find_map(|message| match message {
+                FromWorker::Offer { offer } => Some(offer),
+                _ => None,
+            });
+        if timer.is_some() {
+            break;
+        }
+    }
+    let timer = timer.expect("the timer offered in its own line");
+    assert_eq!(timer.text, "Tea");
+    assert!(timer.timer && timer.also.is_empty());
+}

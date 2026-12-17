@@ -928,7 +928,7 @@ impl<P: Persistence> Consumer<P> {
                 && room > 0
                 && !self.ledger.rung_untold(&token.key)
             {
-                self.join_late(socket, &token.key, room, deadline)
+                self.join_late(socket, &token.key, timer, room, deadline)
             } else {
                 Vec::new()
             };
@@ -1012,11 +1012,13 @@ impl<P: Persistence> Consumer<P> {
     /// ([`JOINED_TEXT_BYTES`]), each with its own attempt prepared, to be
     /// said in one line with `main` (29e7, 2 Nov). One the
     /// ledger holds, or that can't be read or prepared now, is left to be
-    /// said on its own, as before.
+    /// said on its own, as before; so is a timer when `main_timer` is false
+    /// (a reminder's line is a moment, a timer never is, #10683).
     fn join_late(
         &mut self,
         socket: &Path,
         main: &DeliveryKey,
+        main_timer: bool,
         mut room: usize,
         deadline: Instant,
     ) -> Vec<Joined> {
@@ -1077,6 +1079,12 @@ impl<P: Persistence> Consumer<P> {
                 continue;
             };
             if pending.key() != &key || json_bytes(&text) > room {
+                continue;
+            }
+            // A timer is never joined to a reminder's line: that line is a
+            // moment the model may leave for later, a timer never is
+            // (#10683). It is said in its own line next.
+            if !main_timer && value["item"]["kind"] == "timer" {
                 continue;
             }
             match self.prepare(&pending) {

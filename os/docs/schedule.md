@@ -1819,7 +1819,8 @@ knows of the room now (`world_told`'s line in the same request: who is in
 view, whether people talk to each other or to it) and either says the
 reminder or calls `stay_quiet`, which only that turn and a moment's are
 offered. A timer is never a moment (`Asker::Reminder`'s `moment` is false
-for a line a timer leads): it is said when due, as before, since a timer
+for a line a timer leads, and a late timer is never joined to a reminder's
+line): it is said when due, as before, since a timer
 late means nothing. With none of its words out the turn ends unsaid: the
 skill's say is answered `unsaid` (`the brain chose to stay quiet`), and the
 attempt is dropped as a quiet abandon (`Abandon { quiet: true }`). The
