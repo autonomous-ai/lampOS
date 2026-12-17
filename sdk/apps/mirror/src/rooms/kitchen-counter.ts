@@ -7,7 +7,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import type { RoomBuild, RoomContext } from './index.ts';
 import { runWatcher } from './runs.ts';
 import { box, footprint, pack, part, pendant, place, release, surface } from './kit.ts';
-import { FONT, canvasTexture, mug, tiled } from './office-kit.ts';
+import { FONT, canvasTexture, mug, seeThrough, tiled } from './office-kit.ts';
 
 const FLOOR = -0.9;
 const CEILING = 1.75;
@@ -68,14 +68,23 @@ function hobAndPan(parent: T.Object3D, x: number, z: number) {
   const onion = new T.MeshPhysicalMaterial({ color: '#f1e7c9', roughness: 0.3, sheen: 0.4, sheenColor: '#fff6dc' });
   const golden = new T.MeshPhysicalMaterial({ color: '#dcae5c', roughness: 0.35 });
   const dice = new RoundedBoxGeometry(0.011, 0.004, 0.008, 1, 0.0015);
-  let s = 5;
+  // Ninety pieces drawn as two instanced meshes (pale and golden): two draws, not ninety.
+  const pale = new T.InstancedMesh(dice, onion, 72), browned = new T.InstancedMesh(dice, golden, 18);
+  const piece = new T.Object3D();
+  let s = 5, paleAt = 0, goldenAt = 0;
   const rand = () => (s = (s * 16807) % 2147483647) / 2147483647;
   for (let i = 0; i < 90; i++) {
     const a = rand() * Math.PI * 2, r = Math.sqrt(rand()) * 0.095;
-    const piece = part(pan, dice, i % 5 ? onion : golden, Math.cos(a) * r, 0.0085 + rand() * 0.003, Math.sin(a) * r);
+    piece.position.set(Math.cos(a) * r, 0.0085 + rand() * 0.003, Math.sin(a) * r);
     piece.rotation.set((rand() - 0.5) * 0.5, rand() * Math.PI * 2, (rand() - 0.5) * 0.5);
     piece.scale.setScalar(0.8 + rand() * 0.5);
-    piece.castShadow = false;
+    piece.updateMatrix();
+    if (i % 5) pale.setMatrixAt(paleAt++, piece.matrix);
+    else browned.setMatrixAt(goldenAt++, piece.matrix);
+  }
+  for (const set of [pale, browned]) {
+    set.receiveShadow = true;
+    pan.add(set);
   }
   hob.add(pan);
   parent.add(hob);
@@ -172,7 +181,13 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
   box(root, stone, ISLAND.w, 0.04, ISLAND.d, ISLAND.x, -0.02, ISLAND.z, 0.004);
   for (const dx of [-ISLAND.w / 2 + 0.02, ISLAND.w / 2 - 0.02]) box(root, stone, 0.04, -FLOOR - 0.04, ISLAND.d, ISLAND.x + dx, (FLOOR - 0.04) / 2, ISLAND.z, 0.004);
   const front = ISLAND.z + ISLAND.d / 2 - 0.05;
-  for (let x = -ISLAND.w / 2 + 0.08; x < ISLAND.w / 2 - 0.06; x += 0.06) box(root, oak, 0.045, -FLOOR - 0.14, 0.03, ISLAND.x + x, (FLOOR - 0.04) / 2 + 0.03, front, 0.004);
+  // The island's fluted oak front: one instanced mesh of slats.
+  const slatAt: number[] = [];
+  for (let x = -ISLAND.w / 2 + 0.08; x < ISLAND.w / 2 - 0.06; x += 0.06) slatAt.push(ISLAND.x + x);
+  const slats = new T.InstancedMesh(new RoundedBoxGeometry(0.045, -FLOOR - 0.14, 0.03, 2, 0.004), oak, slatAt.length);
+  slatAt.forEach((x, i) => slats.setMatrixAt(i, new T.Matrix4().makeTranslation(x, (FLOOR - 0.04) / 2 + 0.03, front)));
+  slats.castShadow = slats.receiveShadow = true;
+  root.add(slats);
   box(root, surface('#222', 0.8), ISLAND.w - 0.1, 0.08, ISLAND.d - 0.12, ISLAND.x, FLOOR + 0.04, ISLAND.z - 0.03);
   box(root, sage, ISLAND.w - 0.1, -FLOOR - 0.14, ISLAND.d - 0.16, ISLAND.x, (FLOOR - 0.04) / 2 + 0.03, ISLAND.z - 0.04);
 
@@ -358,6 +373,8 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
     },
     quality(level) {
       fills.forEach((fill, i) => { fill.visible = level !== 'low' || i === 1; });
+      // The wine bottles on the shelf refract at high quality only.
+      seeThrough(root, level);
     },
     dispose() {
       release(root);
