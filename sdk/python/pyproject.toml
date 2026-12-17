@@ -14,16 +14,16 @@ readme = "README.md"
 # websockets: 15.0 is the first whose sync client takes proxy=None (the lamp is on this network);
 # 17.x needs Python 3.11. Tested on 15.0.1 and 16.1.1. Its sync server also serves the tests' fake
 # bridge. tomli: pai app check reads a skill's skill.toml, with Python's own tomllib from 3.11.
-dependencies = ["websockets>=15,<17", "tomli>=2; python_version < '3.11'"]
+# cryptography and zeroconf: pai pair and the paired control door (its Ed25519 key, and finding a robot
+# by mDNS without --host), in the plain install so pairing needs no extra (about 20 MB installed).
+dependencies = ["websockets>=15,<17", "tomli>=2; python_version < '3.11'", "cryptography>=42", "zeroconf>=0.130"]
 
 [project.optional-dependencies]
 # pai app check holds a skill.toml to the skill format's schema with it, as the SDK's lampos[check];
 # without it the check says so and refuses (a push to the Store needs the whole check).
 check = ["jsonschema>=4.20"]
-# pai pair and the paired control door: its Ed25519 key, and finding a robot by mDNS without --host.
-pair = ["cryptography>=42", "zeroconf>=0.130"]
 # mcp: pai mcp writes out its own stdio side; a test holds it to the MCP package's client.
-test = ["pytest>=8", "jsonschema>=4.20", "mcp>=1.22,<2", "cryptography>=42"]
+test = ["pytest>=8", "jsonschema>=4.20", "mcp>=1.22,<2"]
 
 [project.scripts]
 pai = "pai.cli:main"

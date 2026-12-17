@@ -1,7 +1,7 @@
 """Finding lamps on the home network by mDNS (`_lampos._tcp`).
 
-Needs the `zeroconf` package (`pip install 'physical-ai-sdk[pair]'`). Without it,
-pair with the lamp's address: `pai pair CODE --host lamp-75c9.local`.
+Needs the `zeroconf` package, in the plain install. Without it,
+pair with the lamp's address: `pai pair CODE --host lamp-1a2b.local`.
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ async def find(seconds: float = 3.0) -> list[Found]:
         from zeroconf import ServiceStateChange
         from zeroconf.asyncio import AsyncServiceBrowser, AsyncServiceInfo, AsyncZeroconf
     except ImportError as error:
-        raise LampError("finding lamps needs zeroconf: pip install 'physical-ai-sdk[pair]'", code="no_zeroconf") from error
+        raise LampError("finding lamps needs zeroconf, part of the PhysicalAI SDK: reinstall it (pip install --force-reinstall physical-ai-sdk)", code="no_zeroconf") from error
 
     names: set[str] = set()
 

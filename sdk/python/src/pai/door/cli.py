@@ -1,6 +1,6 @@
 """pai pair, and the paired robot's half of pai app and pai skill, in the words of the SDK's `lamp` command line.
 
-    pai pair 12345678 --pin <64 hex> [--host lamp-75c9.local] [--name "Dev's laptop"]
+    pai pair 12345678 --pin <64 hex> [--host lamp-1a2b.local] [--name "Dev's laptop"]
     pai app push FOLDER|TAR [LAMP_ID]      pai skill push FOLDER [LAMP_ID]
     pai app list [LAMP_ID]                 pai skill list [LAMP_ID]
     pai app remove NAME [LAMP_ID]          pai skill remove NAME [LAMP_ID]
@@ -34,7 +34,7 @@ def _door(run: Callable[[argparse.Namespace], Coroutine[Any, Any, int]]) -> Run:
         except ImportError as error:
             if (error.name or "").split(".")[0] != "cryptography":
                 raise
-            return cli._fail(cli.FAILED, "pairing needs cryptography: pip install 'physical-ai-sdk[pair]'", args.json)
+            return cli._fail(cli.FAILED, "pairing needs cryptography, part of the PhysicalAI SDK: reinstall it (pip install --force-reinstall physical-ai-sdk)", args.json)
 
     return command
 
