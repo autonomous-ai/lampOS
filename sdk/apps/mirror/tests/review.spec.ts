@@ -70,7 +70,8 @@ test('1. Listen never sounds two blocks at once: a burst is cancelled and restar
 
 test('2. Another stream carries nothing over: no false losses, no old queue, no old loudness', async ({ page }) => {
   await connected(page);
-  await page.click('#listen');
+  await page.click('#menu');
+  await page.selectOption('#audio-topic', 'mic1/audio');
   await expect.poll(() => page.evaluate(() => window.mirror!.listening().blocks), { timeout: 10_000 }).toBeGreaterThan(10);
   expect(await page.evaluate(() => window.mirror!.listening().topic)).toBe('mic1/audio');
   // (the fake's mic2 counts its own sequence from 1000: carried over, mic1's would say about 1000 blocks were lost)
@@ -100,16 +101,17 @@ test('3. A Stop pressed while the sound is starting wins; a start that fails lea
     AudioContext.prototype.resume = function (this: AudioContext) { return held.then(() => resume.call(this)); };
   });
   await connected(page);
-  const listen = page.locator('#listen');
-  await listen.click();
+  await page.click('#menu');
+  const listen = page.locator('#audio-topic');
+  await listen.selectOption('mic1/audio');
   await expect(listen).toHaveAttribute('aria-busy', 'true');
-  await expect(listen).toHaveText('Stop');
-  await listen.click();
-  await expect(listen).toHaveText('Listen');
+  await expect(listen).toHaveValue('mic1/audio');
+  await listen.selectOption('');
+  await expect(listen).toHaveValue('');
   await page.evaluate(() => (window as unknown as { releaseResume: () => void }).releaseResume());
   await page.waitForTimeout(600);
-  await expect(listen).toHaveText('Listen');
-  await expect(listen).toHaveAttribute('aria-pressed', 'false');
+  await expect(listen).toHaveValue('');
+  await expect(listen).toHaveAttribute('aria-busy', 'false');
   expect(await page.evaluate(() => window.mirror!.listening().phase)).toBe('off');
   expect(await page.evaluate(() => window.mirror!.link.reading('mic1/audio'))).toBe(false);
   expect(await page.evaluate(() => window.mirror!.soundBlocks())).toBe(0);
@@ -120,9 +122,10 @@ test('3. A Stop pressed while the sound is starting wins; a start that fails lea
     AudioContext.prototype.resume = () => Promise.reject(new DOMException('the test refuses sound', 'NotAllowedError'));
   });
   await connected(refused);
-  await refused.locator('#listen').click();
-  await expect(refused.locator('#listen')).toHaveText('Listen');
-  await expect(refused.locator('#listen')).toHaveAttribute('aria-pressed', 'false');
+  await refused.click('#menu');
+  await refused.selectOption('#audio-topic', 'mic1/audio');
+  await expect(refused.locator('#audio-topic')).toHaveValue('');
+  await expect(refused.locator('#audio-topic')).toHaveAttribute('aria-busy', 'false');
   await expect(refused.locator('#audio-note')).toHaveText('no sound: the test refuses sound');
   expect(await refused.evaluate(() => window.mirror!.link.reading('mic1/audio'))).toBe(false);
 });
@@ -171,7 +174,8 @@ test('6. The chosen microphone is kept through a restart of the bridge, and said
   let bridge = start();
   try {
     await connected(page, `/?lamp=127.0.0.1:${port}`);
-    await page.click('#listen');
+    await page.click('#menu');
+    await page.selectOption('#audio-topic', 'mic1/audio');
     await page.selectOption('#audio-topic', 'mic2/audio');
     await expect.poll(async () => (await state()).sequence ?? 0, { timeout: 10_000 }).toBeGreaterThanOrEqual(1000);
 

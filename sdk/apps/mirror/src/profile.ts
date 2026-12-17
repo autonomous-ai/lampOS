@@ -4,6 +4,7 @@ import { LiveLamp } from './lamp.ts';
 export const profile = {
   id: 'lamp',
   name: 'Lamp',
+  head: 'wrist_roll',
   model: 'lamp.glb',
   skinSlots: { shell: ['Level 1'] },
   create: (canvas: HTMLCanvasElement, failed: (reason: string) => void) => new LiveLamp(canvas, failed),

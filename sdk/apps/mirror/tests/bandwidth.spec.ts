@@ -108,7 +108,9 @@ test('16. Only what the page shows is read: a row is read while open, the camera
   try {
     await connected(page, `/?lamp=127.0.0.1:${port}`);
     await expect.poll(() => wire.reading().join(', ')).toBe(
-      'body/joint_states, body/limits, camera/jpeg, light/drawn, light/state, voice/heard, voice/said, voice/state');
+      'body/joint_states, body/limits, camera/jpeg, ears/level, light/drawn, light/state, voice/heard, voice/said, voice/state');
+    await page.click('#fold-sound summary');
+    await expect.poll(() => wire.reading()).not.toContain('ears/level');
     // (a closed row of a topic nothing else reads says how to read it; one read anyway shows what came)
     await expect(page.locator('.topic[data-topic="ears/level"] .preview')).toHaveText('open to read');
     await expect(page.locator('.topic[data-topic="body/joint_states"] .rate')).toContainText('Hz');
@@ -196,14 +198,16 @@ test('Tools starts open and releases camera, audio and expanded topics on Escape
   await expect.poll(() => wire.reading()).not.toContain('voice/said');
   await page.click('#fold-sound summary');
   await page.locator('.topic[data-topic="ears/level"] .topic-head').click();
-  await page.click('#listen');
+  await page.click('#menu');
+  await page.selectOption('#audio-topic', 'mic1/audio');
+  await page.click('#menu');
   await expect.poll(() => wire.reading()).toEqual(expect.arrayContaining(['camera/jpeg', 'ears/level', 'mic1/audio']));
   await page.keyboard.press('Escape');
   await expect(page.locator('#menu')).toBeFocused();
   await expect.poll(() => wire.reading().filter(name => ['camera/jpeg', 'ears/level', 'mic1/audio'].includes(name))).toEqual([]);
   await page.keyboard.press('t');
   await expect.poll(() => wire.reading()).toEqual(expect.arrayContaining(['camera/jpeg', 'ears/level']));
-  await expect(page.locator('#listen')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#audio-topic')).toHaveValue('');
   await page.click('#camera-toggle');
   await page.keyboard.press('t');
   await page.keyboard.press('t');
