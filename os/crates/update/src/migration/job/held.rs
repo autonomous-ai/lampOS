@@ -169,10 +169,6 @@ pub(super) fn install(
                     _ => text.push_str(&format!("InaccessiblePaths=-/{path}\n")),
                 }
             }
-            if unit == "lamp-voice.service" && paths.contains("var/lib/lampos-eyes") {
-                // Both the face list and owner voice print live in eyes.
-                text.push_str("Environment=LAMP_PRIVATE_ROOM=on\n");
-            }
             write(root, unit, &text)?;
         }
     }
@@ -220,7 +216,8 @@ mod tests {
             assert!(text.contains("InaccessiblePaths=-/var/lib/pai-memory\n"));
             assert!(!text.contains("ConditionPathExists"));
         }
-        assert!(read("voice").contains("LAMP_PRIVATE_ROOM=on"));
+        // Keep the installed Voice policy. The hold only isolates its stores.
+        assert!(!read("voice").contains("Environment="));
         assert!(read("voice").contains("TemporaryFileSystem=/var/lib/lampOS/voice:"));
         let path = dir.join("lamp-memory.service.d").join(DROP);
         fs::write(&path, "foreign").unwrap();
