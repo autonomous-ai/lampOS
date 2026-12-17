@@ -167,6 +167,7 @@ const showModelFailed = (why: string) => {
 };
 try {
   lamp = profile.create($<HTMLCanvasElement>('#stage'), showModelFailed);
+  lamp.office.headBone = profile.head;
   headPat($<HTMLCanvasElement>('#stage'), link, (x, y) => lamp?.office.onHead(x, y, profile.head) ?? false);
   lampNote.textContent = 'bringing in the model';
   modelReady = lamp.load(new URL(profile.model, document.baseURI).href).then(() => true, (error: unknown) => {

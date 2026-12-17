@@ -6,8 +6,8 @@
   <meta name="color-scheme" content="dark">
   <title>Mirror</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='%23ffb547'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%230b0e17'/%3E%3C/svg%3E">
-  <script type="module" crossorigin src="./assets/mirror.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/mirror.css">
+  <script type="module" crossorigin src="./assets/mirror.js?v=b54dcc91baae"></script>
+  <link rel="stylesheet" crossorigin href="./assets/mirror.css?v=86db547fd6c3">
 </head>
 <body>
   <!-- Mirror: the robot's own page, served by pai-bridge at http://<lamp>:8765/ (src/main.ts says what each part shows). -->
@@ -16,9 +16,8 @@
     <a id="lamp-mirror" class="pill" hidden></a>
     <span id="server" class="muted"></span>
     <span class="grow"></span>
-    <button id="room" aria-haspopup="dialog" aria-controls="gallery">
-      <img src="morning.jpg" alt=""><span>Home office · Morning</span>
-      <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" aria-hidden="true"><path d="M1 1h5v5H1zM10 1h5v5h-5zM1 10h5v5H1zM10 10h5v5h-5z"/></svg>Change room
+    <button id="room" aria-label="Change room · Home office · Morning" aria-haspopup="dialog" aria-controls="gallery">
+      <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" aria-hidden="true"><path d="M1 1h5v5H1zM10 1h5v5h-5zM1 10h5v5H1zM10 10h5v5h-5z"/></svg><span>Home office · Morning</span>
     </button>
     <div id="devices">
       <button id="camera-toggle" data-device="camera" aria-label="Camera"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="13" height="12" rx="3"/><path d="M15 10l7-4v12l-7-4"/></svg></button>
@@ -31,8 +30,8 @@
     <button id="menu" popovertarget="panel-menu" aria-label="Pane menu">☰</button>
     <div id="panel-menu" popover>
     <small id="buffer" role="status">Replay waiting</small>
-    <label>Address <input id="address" spellcheck="false" autocomplete="off" aria-label="The robot's address (host:port)" title="The robot's address: type another host:port and press Enter"></label>
-    <label>Monitor <select id="audio-topic" aria-label="Monitor audio topic"></select></label>
+    <details id="switch-robot"><summary>Switch robot</summary><label>Address <input id="address" spellcheck="false" autocomplete="off" aria-label="The robot's address (host:port)" title="The robot's address: type another host:port and press Enter"></label></details>
+    <label>Listen to the robot's microphone <select id="audio-topic" aria-label="Listen to the robot's microphone" ></select></label>
     <span id="audio-note" class="muted"></span>
     <button id="send-speech" hidden disabled>Send recent speech</button>
     <p id="media-note" role="status" hidden></p>
