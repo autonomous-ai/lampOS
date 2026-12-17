@@ -34,6 +34,7 @@
       "does":{"light":"Lights up","body":"Moves","speaker":"Plays sound"}
     },
     "watch":{"ears/sudden":"mic","ears/level":"mic","room/presence":"camera","controls/touch":"","air/state":""},
+    "services":{"actions/call": "Change the robot: its light, volume or timers", "actions/tools": "List what actions/call can do", "apps/deploy": "Put a program on the robot and run it", "apps/list": "List the programs on the robot", "apps/logs": "Read what a program printed", "apps/remove": "Remove a program", "apps/start": "Run a program", "apps/stop": "Stop a program", "body/gaze": "Look at a face", "body/mood": "Show a mood or play a gesture, such as a nod", "eyes/who": "Read or change the faces it knows", "schedule/call": "Read or change timers and reminders", "skills/call": "Run a skill, which may move, light or speak", "skills/list": "List the skills on the robot", "tasks/call": "Read or change work handed to the robot's agent", "think/fast": "A quick answer from a model", "think/slow": "Start the robot's agent on a longer job", "voice/say": "Say a sentence aloud", "sim/sense": "Change the simulated room: a clap, a visitor, the air"},
     "topics": {
       "camera/jpeg":"A compressed picture from the camera",
       "camera/image":"A frame for vision programs",

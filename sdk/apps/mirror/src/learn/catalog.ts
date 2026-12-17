@@ -14,6 +14,8 @@ export type Profile = {
   fields: Record<string, Fields>;
   parts: Part[]; calls: Record<string, Example>; readers: Record<string, string>;
   topics: Record<string, string>; watch: Record<string, string>;
+  /** What each service does, in plain words. */
+  services?: Record<string, string>;
   lessons?: Lesson[];
   map?: { senses: Record<string, string>; thinks: Record<string, string>; does: Record<string, string> };
 };

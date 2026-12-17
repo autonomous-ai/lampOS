@@ -30,13 +30,26 @@ export function word(kind: keyof Ports) {
   return tag;
 }
 
-export function list(ports: Ports) {
+export function list(ports: Ports, about: Record<string, string> = {}) {
   const box = el('div');
   for (const [kind] of WORDS) {
     if (!ports[kind].length) continue;
     const head = el('h4');
     head.append(word(kind));
-    box.append(head, el('div', ports[kind].join(' · '), 'learn-names'));
+    box.append(head);
+    // Names with a plain meaning get a line each; the rest stay a short run of names.
+    const plain = ports[kind].filter(name => about[name]);
+    const rest = ports[kind].filter(name => !about[name]);
+    for (const name of plain) {
+      const row = el('div', '', 'learn-port');
+      row.append(el('code', name), el('span', about[name]));
+      box.append(row);
+    }
+    if (rest.length) {
+      const names = el('div', rest.join(' · '), 'learn-names');
+      if (plain.length) names.prepend(el('span', 'Also ', 'learn-also'));
+      box.append(names);
+    }
   }
   if (!box.childElementCount) box.append(el('p', 'Nothing to Listen to, Ask or Do yet.'));
   return box;

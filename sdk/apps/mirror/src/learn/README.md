@@ -54,3 +54,7 @@ The same buttons sit on the Microphones, Camera and Air sensors cards, beside
 the live reading they change. These use
 the same `sim/sense` service as `pai sim`. The shared device switches also
 control whether Learn can run camera, microphone and speaker examples.
+
+A program card shows its plain name from the map, the parts that use it, and
+each topic and service with its plain meaning from the profile's `topics` and
+`services`. Names without one are listed after **Also**.

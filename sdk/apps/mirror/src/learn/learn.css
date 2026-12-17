@@ -81,3 +81,11 @@ button.learn-pin:hover, button.learn-pin[aria-pressed=true] { background: var(--
 #learn-body pre .code-number { color: #d6b8ff; }
 #learn-body pre .code-call { color: #8ecbff; }
 #learn-body pre .code-comment { color: #8d97a6; font-style: italic; }
+/* A name and its plain meaning, one per line. */
+#learn-body .learn-port { display: grid; gap: 1px; padding: 4px 0; border-bottom: 1px solid #ffffff0d; }
+#learn-body .learn-port code { font: 11px var(--mono); color: #f2e6d2; }
+#learn-body .learn-port span { color: var(--muted); font-size: 11px; line-height: 1.35; }
+#learn-body .learn-names { margin-top: 4px; }
+#learn-body h3 .learn-program-name { margin-left: 7px; font: 400 11px var(--mono); color: var(--muted); }
+#learn-body .learn-users { margin: 4px 0 2px; color: var(--muted); }
+#learn-body .learn-also { font: 11px var(--sans); color: var(--muted); }

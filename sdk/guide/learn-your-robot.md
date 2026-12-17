@@ -60,7 +60,8 @@ Programs talk three ways:
 | **Ask** | service | a quick question with one answer | `body/mood`: nod once |
 | **Do** | action | a job that takes time | `light_colour`: turn the light blue |
 
-Click a program to see what it Listens to, Asks and Does. **Every program**
+Click a program to see its plain name, the parts that use it, and what it
+Listens to, Asks and Does, each with a line saying what it means. **Every program**
 below the map lists them all, with a search such as `body/mood`.
 
 ## Lessons

@@ -5,7 +5,7 @@ import { openPanel } from '../panels.ts';
 import { actions, catalog, connections, demo, descriptions, program, reading, simulations, type Part } from './catalog.ts';
 import { picking } from './model.ts';
 import { lessonCard, lessonList, type Lesson } from './lessons.ts';
-import { liveMap } from './map.ts';
+import { liveMap, rows as mapRows } from './map.ts';
 import { button, el, example, list, tour, word } from './ui.ts';
 
 export function mountLearn(link: Link, id: string, discoverTools = true) {
@@ -18,6 +18,7 @@ export function mountLearn(link: Link, id: string, discoverTools = true) {
   let names: string[] = [];
   let services: string[] = [];
   let advertisedTopics = new Set<string>();
+  const about = { ...profile.topics, ...profile.services };
   let graph = catalog({ topics: [], services, actions: [] }, profile);
   let selected: Part | string | undefined;
   let map = false;
@@ -94,7 +95,7 @@ export function mountLearn(link: Link, id: string, discoverTools = true) {
       const tries = [...changes, ...(attempt ? [attempt] : [])];
       if (tries.length) stops.push(example(box, link, tries, blocked));
       if (changes.length) ports.services.push('sim/sense');
-      box.append(list(ports));
+      box.append(list(ports, about));
     } else if (!map) {
       box.append(el('p', graph.parts.length ? 'Click a part on the robot or choose one here.' : 'See How it works for available programs.'));
       const choices = el('div', '', 'learn-row');
@@ -108,8 +109,20 @@ export function mountLearn(link: Link, id: string, discoverTools = true) {
         stops.push(example(box, link, changes, undefined, false));
       }
     } else if (typeof selected === 'string' && graph.programs.has(selected)) {
-      box.append(button('← All programs', () => { query = ''; show(true); }),
-        el('h3', selected), list(graph.programs.get(selected)!));
+      // Its plain name from the map, the parts that use it, then how it talks, each name in plain words.
+      const name = selected;
+      const found = mapRows(graph.programs, profile);
+      const plain = found.senses[name] ?? found.thinks[name] ?? found.does[name];
+      const title = el('h3', plain ?? selected);
+      if (plain) title.append(el('small', selected, 'learn-program-name'));
+      box.append(button('← All programs', () => { query = ''; show(true); }), title);
+      const users = graph.parts.filter(part => part.programs.includes(name));
+      if (users.length) {
+        const row = el('div', '', 'learn-row');
+        for (const part of users) row.append(button(part.title, () => show(false, part)));
+        box.append(el('p', users.length > 1 ? 'Parts that use it:' : 'The part that uses it:', 'learn-users'), row);
+      }
+      box.append(list(graph.programs.get(selected)!, about));
     } else {
       box.append(el('p', 'Small programs run your robot. Each glows when its news arrives; click one to see how it talks.'));
       stops.push(liveMap(box, link, graph.programs, profile, name => show(true, name)));

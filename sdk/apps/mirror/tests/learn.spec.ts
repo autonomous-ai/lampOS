@@ -141,6 +141,10 @@ test('tour, internal markers, model picking, examples and live program map', asy
   await expect(box.locator('.learn-group:visible')).toHaveCount(1);
   await box.getByText('body', { exact: true }).first().click();
   await expect(box).toContainText('body/mood');
+  // A program card: its plain name, the parts that use it, and what each name means.
+  await expect(box.locator('h3')).toHaveText('Movesbody');
+  await expect(box.getByRole('button', { name: 'Yaw' })).toBeVisible();
+  await expect(box.locator('.learn-port').filter({ hasText: 'body/mood' })).toContainText('Show a mood or play a gesture');
   await expect(box.locator('h4 .learn-word').first()).toHaveText('Listentopic');
   expect(await page.evaluate(() => window.mirror!.link.reading('ears/level'))).toBe(false);
   await page.click('#fold-topics summary');
