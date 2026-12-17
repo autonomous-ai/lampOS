@@ -117,9 +117,9 @@ const CHANGED: &[(&str, &str, &str)] = &[
          # below; on, the same line here and in pai-eyes.service (its why and rules are its row in docs/switches.md). Unset,\n\
          # --faces-socket does nothing: no second socket, no fetch, no file. On, the models come from the same Store as\n",
         "# PAI_EYES_NPU: #8964, the eyes' YuNet, face mesh and face print on the NPU, for pai-eyes alone on the bus's private\n\
-         # calls npu/look and npu/asd (#10152, the frame attached as a sealed memory file); on, the same line here and in\n\
-         # pai-eyes.service (its why and rules are its row in docs/switches.md). Unset, nothing of it runs: no call served, no\n\
-         # fetch, no file. On, the models come from the same Store as\n",
+         # calls npu/look, npu/asd and npu/body (#10152, each input attached as a sealed memory file); on, the same line here\n\
+         # and in pai-eyes.service (its why and rules are its row in docs/switches.md). Unset, nothing of it runs: no call\n\
+         # served, no fetch, no file. On, the models come from the same Store as\n",
     ),
     (
         "product/pai-npu.service",

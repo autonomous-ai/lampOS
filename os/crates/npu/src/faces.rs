@@ -377,11 +377,12 @@ pub fn asd_visual_ask_line() -> Value {
     json!({"op": ASD_VISUAL_OP, "frames": ASD_FRAMES, "width": ASD_SIDE, "height": ASD_SIDE, "layout": ASD_VISUAL_LAYOUT, "bytes": ASD_VISUAL_BYTES})
 }
 
-/// The ask's line for one second's MFCCs, [`ASD_AUDIO_BYTES`].
+/// The body's ask line: MoveNet's input of [`POSE_BYTES`].
 pub fn pose_ask_line() -> Value {
     json!({"op": POSE_OP, "width": POSE_SIDE, "height": POSE_SIDE, "layout": POSE_LAYOUT, "bytes": POSE_BYTES})
 }
 
+/// The ask's line for one second's MFCCs, [`ASD_AUDIO_BYTES`].
 pub fn asd_audio_ask_line() -> Value {
     json!({"op": ASD_AUDIO_OP, "mfcc": ASD_MFCC, "frames": ASD_MFCC_FRAMES, "layout": ASD_AUDIO_LAYOUT, "bytes": ASD_AUDIO_BYTES})
 }

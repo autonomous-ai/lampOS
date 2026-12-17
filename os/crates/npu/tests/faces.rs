@@ -775,10 +775,13 @@ fn without_the_service_the_body_finds_no_server() {
 }
 
 /// Every op pai-npu answers is reachable on the bus (#10152): each op
-/// `faces.rs` declares is in `faces::OPS`, each routes to one of pai-npu's
-/// calls, and each call's stand-in served here takes it (an answer, never no
-/// server); no source of pai-npu listens on a socket of its own. An op added
-/// on another branch fails here until it is on the bus.
+/// `faces.rs` declares is in `faces::OPS` and routes to one of pai-npu's
+/// calls (`services::call_for`); asked there, with its own ask line and
+/// bytes of the size that line says, it reaches its op's own slot: an
+/// answer, or its op's "not served here" where its model is not given,
+/// never the unknown op's or another call's `op:` refusal, nor a size
+/// refused. No source of pai-npu listens on a socket of its own. An op added
+/// on another branch fails here until it is on the bus with an ask line.
 #[test]
 fn every_op_lamp_npu_answers_is_reachable_on_the_bus() {
     let source = include_str!("../src/faces.rs");
@@ -827,9 +830,41 @@ fn every_op_lamp_npu_answers_is_reachable_on_the_bus() {
         anyone(),
         Some(pose),
     );
+    let line_of = |op: &str| -> Value {
+        match op {
+            faces::OP => faces::ask_line(),
+            faces::MESH_OP => faces::mesh_ask_line(),
+            faces::PRINT_OP => faces::print_ask_line(),
+            faces::GAZE_OP => faces::gaze_ask_line(),
+            faces::GAZE_MESH_OP => faces::gaze_mesh_ask_line(),
+            faces::ASD_VISUAL_OP => faces::asd_visual_ask_line(),
+            faces::ASD_AUDIO_OP => faces::asd_audio_ask_line(),
+            faces::POSE_OP => faces::pose_ask_line(),
+            other => panic!("{other}: no ask line in this test; give it its own"),
+        }
+    };
+    let calls = [
+        (NpuLook::NAME, &npu.faces),
+        (NpuAsd::NAME, &npu.asd),
+        (NpuBody::NAME, &npu.body),
+    ];
     for op in faces::OPS {
-        let (answer, _) = ask(&npu, &json!({"op": op}), &[]).expect(op);
-        assert_eq!(answer["ok"], false, "{op}: {answer}");
+        let line = line_of(op);
+        assert_eq!(line["op"], *op);
+        let bytes = vec![0u8; line["bytes"].as_u64().unwrap() as usize];
+        let call = pai_npu::services::call_for(op).unwrap();
+        let (_, asked) = calls
+            .iter()
+            .find(|(name, _)| *name == call)
+            .unwrap_or_else(|| panic!("{op}: {call} is not served here"));
+        let (answer, _) = asked
+            .call_attached(op, &line, Some(&bytes), 1 << 24, Duration::from_secs(5))
+            .expect(op);
+        let why = answer["why"].as_str().unwrap_or("");
+        assert!(
+            answer["ok"] == true || why.starts_with(&format!("{op}: not served here")),
+            "{op} on {call}: {answer}"
+        );
     }
 }
 
