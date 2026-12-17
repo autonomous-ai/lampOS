@@ -5,7 +5,7 @@ import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { RoomBuild, RoomContext } from './index.ts';
 import { box, footprint, pack, part, place, release, surface } from './kit.ts';
-import { canvasTexture, tiled } from './office-kit.ts';
+import { canvasTexture, seeThrough, tiled } from './office-kit.ts';
 
 const FLOOR = -0.7;
 const CEILING = 1.9;
@@ -253,6 +253,7 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
     },
     quality(level) {
       moonGlow.visible = level !== 'low';
+      seeThrough(root, level);
     },
     dispose() {
       release(root);

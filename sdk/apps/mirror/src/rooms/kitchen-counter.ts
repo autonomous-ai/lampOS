@@ -65,7 +65,7 @@ function hobAndPan(parent: T.Object3D, x: number, z: number) {
   const handle = box(pan, surface('#1c1d20', 0.45), 0.2, 0.016, 0.026, 0.23, 0.046, 0, 0.007);
   handle.rotation.z = 0.12;
   // Diced onion: small translucent pieces, pale with a few golden ones.
-  const onion = new T.MeshPhysicalMaterial({ color: '#f1e7c9', roughness: 0.3, transmission: 0.25, thickness: 0.004 });
+  const onion = new T.MeshPhysicalMaterial({ color: '#f1e7c9', roughness: 0.3, sheen: 0.4, sheenColor: '#fff6dc' });
   const golden = new T.MeshPhysicalMaterial({ color: '#dcae5c', roughness: 0.35 });
   const dice = new RoundedBoxGeometry(0.011, 0.004, 0.008, 1, 0.0015);
   let s = 5;
@@ -338,7 +338,6 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
           // A new run starts with a fresh onion in the pan, at once rather than un-browning on camera.
           brown = brownTarget = 0;
           onion.color.copy(raw);
-          onion.transmission = 0.25;
         }
         return;
       }
@@ -356,7 +355,6 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
       if (Math.abs(brownTarget - brown) < 0.001) return;
       brown += (brownTarget - brown) * Math.min(1, dt * 0.8);
       onion.color.copy(raw).lerp(cooked, brown);
-      onion.transmission = 0.25 * (1 - brown);
     },
     quality(level) {
       fills.forEach((fill, i) => { fill.visible = level !== 'low' || i === 1; });

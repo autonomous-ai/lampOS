@@ -5,7 +5,7 @@ import * as T from 'three';
 import type { RoomBuild, RoomContext } from './index.ts';
 import { runWatcher } from './runs.ts';
 import { box, footprint, pack, part, place, release, surface } from './kit.ts';
-import { FONT, canvasTexture, mug, skyline, tiled } from './office-kit.ts';
+import { FONT, canvasTexture, mug, seeThrough, skyline, tiled } from './office-kit.ts';
 
 const FLOOR = -0.73;
 const CEILING = 1.95;
@@ -316,6 +316,7 @@ export async function build(ctx: RoomContext): Promise<RoomBuild> {
     },
     quality(level) {
       fills.forEach((fill, i) => { fill.visible = level !== 'low' || i === 0; });
+      seeThrough(root, level);
     },
     dispose() {
       release(root);

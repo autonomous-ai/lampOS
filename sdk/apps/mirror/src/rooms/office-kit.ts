@@ -137,3 +137,23 @@ export function skyline(seed = 1) {
 
 /** Seconds that wrap once a day so float precision never drifts in long sessions. */
 export const wrap = (t: number) => t % 86400;
+
+/**
+ * Refracting glass (transmission) makes three.js draw the whole room a second time every frame.
+ * Keep it at high quality; below that, the room's glass becomes plain see-through at the same
+ * tint, a little clearer. Call from the room's quality(level) hook (the stage calls it once the room is built).
+ */
+export function seeThrough(root: T.Object3D, level: string) {
+  root.traverse(node => {
+    const material = (node as T.Mesh).material;
+    for (const m of Array.isArray(material) ? material : material ? [material] : []) {
+      if (!(m instanceof T.MeshPhysicalMaterial)) continue;
+      const base = (m.userData.transmission ??= m.transmission) as number;
+      if (!base) continue;
+      const opacity = (m.userData.opacity ??= m.opacity) as number;
+      // Without refraction the same opacity reads as frosted, so the glass gets clearer too.
+      m.transmission = level === 'high' ? base : 0;
+      m.opacity = level === 'high' ? opacity : opacity * 0.4;
+    }
+  });
+}
