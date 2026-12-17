@@ -26,7 +26,7 @@ impl Asset<'_> {
             Mode::empty(),
         )?);
         if let Some(model) = self.model {
-            copy_model(opt, model, &self.file, &mut out)?;
+            copy_model(opt, model, &self.file, Some(&mut out))?;
         } else {
             match payload {
                 Payload::Directory(dir) => checked(dir, &self.file, Some(&mut out), None)?,
@@ -54,7 +54,7 @@ fn copy_model(
     opt: &File,
     model: &manifest::Model,
     file: &manifest::File,
-    out: &mut File,
+    out: Option<&mut File>,
 ) -> io::Result<()> {
     let path = model
         .path
@@ -79,7 +79,63 @@ fn copy_model(
             dir = destination(&dir, component, false)?;
         }
     }
+    let stat = at::statat(&dir, file.name.as_str(), AtFlags::SYMLINK_NOFOLLOW)?;
+    if FileType::from_raw_mode(stat.st_mode) == FileType::Symlink {
+        // 21233's round points a model outside a part at its store entry
+        // by a relative link (`models::target`): exactly that text, for
+        // this path and the signed digest, made by the updater. The entry
+        // is opened in the store, never through the link.
+        let link = at::readlinkat(&dir, file.name.as_str(), Vec::new())?;
+        let want = format!(
+            "{}models/{}",
+            "../".repeat(path.matches('/').count()),
+            file.sha256
+        );
+        if parent.split('/').any(|part| part == unit::CURRENT)
+            || link.as_bytes() != want.as_bytes()
+            || stat.st_uid != rustix::process::geteuid().as_raw()
+        {
+            return Err(invalid("unknown legacy model link"));
+        }
+        let store = destination(&destination(opt, "lampOS", false)?, "models", false)?;
+        let entry = manifest::File {
+            name: file.sha256.clone(),
+            ..file.clone()
+        };
+        return checked_legacy(&store, &entry, out, 0o644);
+    }
     checked_legacy(&dir, file, out, 0o644)
+}
+
+/// The Programs preflight of `migrate --check`: each legacy model read as
+/// the switch reads it to copy it, hashed against its signed digest,
+/// nothing written. A refusal names the legacy path.
+pub(in crate::migration) fn check_models(root: &Path, models: &[manifest::Model]) -> Vec<String> {
+    let opt = match anchor(root)
+        .and_then(|anchored| destination_at(&anchored, "opt", false, Some(root)))
+    {
+        Ok(opt) => opt,
+        Err(why) => return vec![format!("legacy programs: {why}")],
+    };
+    let mut errors = Vec::new();
+    for model in models {
+        let legacy = model
+            .path
+            .replacen(manifest::MODELS_ROOT, "/opt/lampOS/", 1);
+        let Some((_, name)) = model.path.rsplit_once('/') else {
+            errors.push(format!("legacy model {legacy}: {FOREIGN}"));
+            continue;
+        };
+        let file = manifest::File {
+            name: name.into(),
+            sha256: model.sha256.clone(),
+            size: model.bytes,
+        };
+        if let Err(why) = copy_model(&opt, model, &file, None) {
+            errors.push(format!("legacy model {legacy}: {why}"));
+        }
+    }
+    errors
 }
 
 impl<'a> Tree<'a> {
@@ -377,6 +433,101 @@ mod tests {
             }
             restore(&root, &build).unwrap();
         }
+    }
+
+    // 21233's layout after its own rounds: a model outside a part is a
+    // relative link to its store entry (`models::target`), and a model in
+    // Voice's folder a hard link of the store's.
+    fn stepped(root: &Path, build: &Manifest) -> Vec<PathBuf> {
+        let old = root.join("opt/lampOS");
+        let store = old.join("models");
+        fs::create_dir_all(&store).unwrap();
+        let mut links = Vec::new();
+        for model in &build.models {
+            let rel = model.path.strip_prefix(manifest::MODELS_ROOT).unwrap();
+            let file = old.join(rel);
+            let entry = store.join(&model.sha256);
+            if rel.split('/').any(|part| part == unit::CURRENT) {
+                fs::hard_link(&file, &entry).unwrap();
+                continue;
+            }
+            fs::rename(&file, &entry).unwrap();
+            let depth = rel.matches('/').count();
+            symlink(
+                format!("{}models/{}", "../".repeat(depth), model.sha256),
+                &file,
+            )
+            .unwrap();
+            links.push(file);
+        }
+        links
+    }
+
+    #[test]
+    fn models_a_round_linked_into_the_store_are_copied_and_pass_the_preflight() {
+        for voice in VOICE {
+            let (_tmp, root, files, build) = stock(voice);
+            let links = stepped(&root, &build);
+            assert!(links.len() >= 4, "{}", links.len());
+            assert!(check_models(&root, &build.models).is_empty());
+            stage(&root, &build, &files).unwrap();
+            verify(&root, &build).unwrap();
+            for model in &build.models {
+                let rel = model.path.strip_prefix(manifest::MODELS_ROOT).unwrap();
+                let copy = root.join("opt/pai").join(rel);
+                let meta = copy.symlink_metadata().unwrap();
+                assert!(meta.is_file());
+                assert_eq!(meta.nlink(), 1);
+                assert_eq!(fs::read(&copy).unwrap(), model.path.as_bytes());
+            }
+            restore(&root, &build).unwrap();
+            for link in &links {
+                assert!(link.symlink_metadata().unwrap().is_symlink());
+            }
+        }
+    }
+
+    #[test]
+    fn a_model_link_21233_would_not_write_refuses_with_its_path() {
+        let (_tmp, root, files, build) = stock(VOICE[0]);
+        let links = stepped(&root, &build);
+        let link = &links[0];
+        let rel = link.strip_prefix(root.join("opt/lampOS")).unwrap();
+        let model = build
+            .models
+            .iter()
+            .find(|m| m.path.ends_with(rel.to_str().unwrap()))
+            .unwrap();
+        let other = &build
+            .models
+            .iter()
+            .find(|m| m.sha256 != model.sha256)
+            .unwrap()
+            .sha256;
+        let text = fs::read_link(link).unwrap();
+        let store = root.join("opt/lampOS/models").join(&model.sha256);
+        for bad in [
+            store.clone(),
+            text.to_str().unwrap().replace(&model.sha256, other).into(),
+            PathBuf::from(format!("../{}", text.display())),
+        ] {
+            fs::remove_file(link).unwrap();
+            symlink(&bad, link).unwrap();
+            let named = format!("legacy model /opt/lampOS/{}: ", rel.display());
+            let errors = check_models(&root, &build.models);
+            assert_eq!(errors.len(), 1, "{errors:?}");
+            assert!(errors[0].starts_with(&named), "{errors:?}");
+            assert!(stage(&root, &build, &files).is_err());
+            assert_eq!(root.join("opt/pai").read_dir().unwrap().count(), 0);
+        }
+        // The right text to a store entry of other bytes.
+        fs::remove_file(link).unwrap();
+        symlink(&text, link).unwrap();
+        assert!(check_models(&root, &build.models).is_empty());
+        let len = store.metadata().unwrap().len() as usize;
+        fs::write(&store, vec![0; len]).unwrap();
+        assert_eq!(check_models(&root, &build.models).len(), 1);
+        assert!(stage(&root, &build, &files).is_err());
     }
 
     #[test]

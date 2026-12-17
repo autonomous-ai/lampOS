@@ -518,7 +518,13 @@ dưới `/opt/pai`. Quyền của các tệp là 0644.
 Tệp nguồn phải thuộc trình cập nhật với quyền 0644 nhưng có thể có
 nhiều liên kết: vòng cập nhật của 21233 liên kết cứng mô hình không đổi
 từ bản dựng trước và cũng giữ nó trong kho mô hình bằng một liên kết.
-Mỗi bản sao có đúng một liên kết.
+Mô hình nằm ngoài một phần có thể là liên kết tương đối mà 21233 ghi tới
+mục của nó trong kho (`../…/models/<sha256>`): chỉ đúng nội dung đó, cho
+đúng đường dẫn và mã băm đã ký, do trình cập nhật sở hữu. Khi đó tác vụ
+đọc mục từ thư mục kho mà không đi theo liên kết. Mỗi bản sao có đúng một
+liên kết. `migrate --check` đọc mọi mô hình cũ theo cùng cách và tính mã
+băm, không ghi gì, nên lamp nó cho qua cũng qua được bước Programs. Lời
+từ chối nêu đường dẫn cũ.
 
 Mỗi phần được đưa vào sử dụng cùng các mô hình của nó và dùng chung một
 danh mục inode. Tác vụ kiểm tra các tệp trước khi đặt vào vị trí chính thức

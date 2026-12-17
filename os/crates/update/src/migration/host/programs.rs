@@ -18,6 +18,7 @@ use std::{
 };
 
 mod assets;
+pub(in crate::migration) use assets::check_models;
 
 struct Part<'a> {
     name: String,
@@ -182,13 +183,18 @@ fn checked(
 // have more than one link. Its owner and mode are checked, and its bytes are
 // hashed against the signed digest while they are copied, with writers
 // fenced. The copy keeps the one-link proof.
-fn checked_legacy(dir: &File, file: &manifest::File, out: &mut File, mode: u32) -> io::Result<()> {
+fn checked_legacy(
+    dir: &File,
+    file: &manifest::File,
+    out: Option<&mut File>,
+    mode: u32,
+) -> io::Result<()> {
     let input = regular(dir, &file.name)?;
     let meta = input.metadata()?;
     if meta.uid() != rustix::process::geteuid().as_raw() || meta.mode() & 0o7777 != mode {
         return Err(invalid("unexpected program metadata"));
     }
-    checked_file(&input, file, Some(out), None)
+    checked_file(&input, file, out, None)
 }
 
 fn regular(dir: &File, name: &str) -> io::Result<File> {
