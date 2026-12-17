@@ -31,6 +31,7 @@ fn cut_by_a_line(settlement: &ToWorker) -> Option<&PreparedToken> {
             token,
             no_audio: false,
             stopped: false,
+            ..
         } => Some(token),
         _ => None,
     }
@@ -424,6 +425,68 @@ impl TalkPause {
     }
 }
 
+/// A due reminder the model chose to stay quiet on (#10683): it is offered
+/// again only once something it decided on has changed, never on a timer of
+/// its own: a person's line heard since and then the talk's pause
+/// ([`TALK_PAUSE_US`]), or someone come to or gone from the lamp. Until
+/// then the model is not asked again.
+#[derive(Default)]
+pub(crate) struct ChosenQuiet {
+    /// The item, the last line heard when the model chose, and whether
+    /// someone was at the lamp (read at the next pass).
+    kept: Option<(
+        pai_schedule::delivery::DeliveryKey,
+        Option<u64>,
+        Option<bool>,
+    )>,
+}
+impl ChosenQuiet {
+    /// The model stayed quiet on `key`, the last line heard at `said_at_us`.
+    pub(crate) fn chose(
+        &mut self,
+        key: pai_schedule::delivery::DeliveryKey,
+        said_at_us: Option<u64>,
+    ) {
+        eprintln!(
+            "pai-voice: the model chose to stay quiet on the reminder due: it is kept for when the talk pauses or someone comes or goes"
+        );
+        self.kept = Some((key, said_at_us, None));
+    }
+    /// Whether `offer` may begin now: `present` is whether someone is at
+    /// the lamp, `said_at_us` when a person's line was last heard.
+    pub(crate) fn may_begin(
+        &mut self,
+        offer: &Offer,
+        said_at_us: Option<u64>,
+        present: bool,
+        now_us: u64,
+    ) -> bool {
+        let Some((key, said_then, seen)) = &mut self.kept else {
+            return true;
+        };
+        if *key != offer.token.key {
+            self.kept = None;
+            return true;
+        }
+        let seen = *seen.get_or_insert(present);
+        let talk_paused = said_at_us != *said_then
+            && said_at_us.is_some_and(|at| now_us.saturating_sub(at) >= TALK_PAUSE_US);
+        if seen != present || talk_paused {
+            eprintln!(
+                "pai-voice: the reminder the model stayed quiet on is offered to it again: {}",
+                if talk_paused {
+                    "the talk paused"
+                } else {
+                    "who is at the lamp changed"
+                }
+            );
+            self.kept = None;
+            return true;
+        }
+        false
+    }
+}
+
 /// Another late reminder said in the same line as the one offered
 /// ([`Offer::also`]): its own prepared attempt, completed with it.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -561,6 +624,12 @@ pub(crate) enum ToWorker {
         /// it is taken as cut by talk.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         stopped: bool,
+        /// The model chose to stay quiet on it, none of it played
+        /// ([`Receipt::stayed_quiet`], #10683): its moment is later, so it is
+        /// offered again and never counted toward a hold. Sent only when
+        /// true.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        quiet: bool,
     },
     /// Someone said a line after a reminder was said (29e7, 2 Nov): one
     /// said late is noticed ([`pai_schedule::protocol::Request::Noticed`]).
@@ -635,6 +704,8 @@ struct Progress {
     /// Rung offline from the generic line ([`Receipt::untold`]): played
     /// whole, it is [`ToWorker::RungOffline`], not a completion.
     untold: bool,
+    /// The model chose to stay quiet on it ([`Receipt::stayed_quiet`]).
+    quiet: bool,
     settlement: Option<ToWorker>,
 }
 impl Progress {
@@ -820,6 +891,17 @@ impl Receipt {
         self.0.borrow_mut().heard_share = true;
     }
 
+    /// The model called `stay_quiet` on this reminder's turn (#10683): with
+    /// none of it played, its drop offers it again, uncounted.
+    pub fn stayed_quiet(&mut self) {
+        self.0.borrow_mut().quiet = true;
+    }
+
+    /// Which item and delivery this is.
+    pub fn key(&self) -> pai_schedule::delivery::DeliveryKey {
+        self.0.borrow().token.key.clone()
+    }
+
     pub fn interrupted_after_owner_fenced(&mut self, cut_by: Option<u64>) {
         let mut state = self.0.borrow_mut();
         if !state.live || !state.qualified || state.eligible_completion_cursor().is_some() {
@@ -838,6 +920,7 @@ impl Drop for Receipt {
                 token: state.token.clone(),
                 no_audio: !state.had_audio,
                 stopped: state.stopped,
+                quiet: state.quiet && !state.had_audio,
             });
         }
     }
@@ -879,6 +962,7 @@ pub(crate) fn receipt_for_test(owner: TurnOwner, privacy: u64, session: u64) -> 
         cut_by: None,
         heard_share: false,
         untold: false,
+        quiet: false,
         settlement: None,
     }));
     (Receipt(Rc::clone(&state)), Probe(state))
@@ -1221,6 +1305,7 @@ impl Reminders {
             cut_by: None,
             heard_share: false,
             untold: false,
+            quiet: false,
             settlement: None,
         }));
         self.active = Some(Rc::clone(&state));

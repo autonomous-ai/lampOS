@@ -743,6 +743,7 @@ fn abandon_with(
                 token: token.clone(),
                 no_audio,
                 stopped,
+                quiet: false,
             },
             now,
         )
@@ -1158,6 +1159,43 @@ fn never_voiced_attempts_are_offered_again_five_times_then_held() {
     ticks_offer_nothing(&mut worker, &engine, &socket, 4);
 }
 
+/// #10683: the model staying quiet on an item, none of it played, is its
+/// choice of a later moment, not a failure: offered again after the pacing
+/// every time, never counted toward [`NO_AUDIO_RETRIES`] or held.
+#[test]
+fn a_reminder_the_model_stayed_quiet_on_is_offered_again_uncounted() {
+    let (engine, socket) = served(1);
+    let mut worker = consumer(Disk::default());
+    let mut offered = begin(&mut worker, &engine, &socket);
+    for _ in 0..=2 * NO_AUDIO_RETRIES {
+        let now = pai_ipc::monotonic_us();
+        worker
+            .command(
+                ToWorker::Abandon {
+                    token: offered.token.clone(),
+                    no_audio: true,
+                    stopped: false,
+                    quiet: true,
+                },
+                now,
+            )
+            .unwrap();
+        assert!(matches!(
+            worker.outgoing.pop_front(),
+            Some(FromWorker::Settled { .. })
+        ));
+        assert_eq!(worker.next_offer_us, now + PACE_US);
+        assert_eq!(
+            worker.journal.lines.last().unwrap(),
+            "reminder id 1 delivery 1: not said: the model chose a later moment, to be offered again"
+        );
+        worker.next_offer_us = 0;
+        let next = begin(&mut worker, &engine, &socket);
+        assert!(next.token.attempt > offered.token.attempt);
+        offered = next;
+    }
+}
+
 /// Four reminders set for three to four hours, so kept as reminders, not
 /// timers, and when each is due, in seconds: oldest first, Drink water,
 /// Water timer, Send the report, Buy the gift. 29e7's were 13 to 38 hours
@@ -1409,6 +1447,7 @@ fn only_exact_qualified_completion_can_change_the_durable_prepared_record() {
                     token: wrong,
                     no_audio: false,
                     stopped: false,
+                    quiet: false,
                 },
                 pai_ipc::monotonic_us()
             )

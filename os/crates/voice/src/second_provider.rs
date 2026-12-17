@@ -21469,8 +21469,13 @@ async fn answer(
     // A skill's own note marked `moment` (#10683), by the mark alone:
     // framed as a moment here, where `stay_quiet` is offered, and nowhere
     // else ([`crate::say::moment_turn`]).
-    let moment = moment::of_asker(asked);
-    let said = if moment {
+    // A due reminder is a moment too: the model picks when to say it, or
+    // leaves it for a later one ([`crate::say::reminder_moment_turn`]).
+    let reminder_moment = matches!(asked, Asker::Reminder { .. });
+    let moment = moment::of_asker(asked) || reminder_moment;
+    let said = if reminder_moment {
+        crate::say::reminder_moment_turn(&said)
+    } else if moment {
         crate::say::moment_turn(&said)
     } else {
         said
@@ -25775,7 +25780,15 @@ async fn answer(
             }
             // A reminder is only said: its words are data, never an ask
             // (as the Live route's tool gate holds it).
+            // Its one call is the model's own `stay_quiet` (#10683): the
+            // reminder is left for a later moment, nothing else runs.
             if reminder {
+                if calls
+                    .iter()
+                    .any(|call| moment::quiet_call(moment, &call.name))
+                {
+                    return moment::stayed_quiet(shared, request, round, queue.started).await;
+                }
                 eprintln!(
                     "pai-voice second: request {request} is a reminder: its calls are not run"
                 );

@@ -6143,7 +6143,11 @@ async fn the_only_voice_says_a_due_reminder_with_the_live_routes_note_and_no_too
         ]
     );
     let note = crate::provider_worker::reminder_note("stretch", &[], false, None, false).unwrap();
-    assert_eq!(script.asked.lock().unwrap()[0][1], Message::user(note));
+    // Asked as a moment the model picks (#10683).
+    assert_eq!(
+        script.asked.lock().unwrap()[0][1],
+        Message::user(crate::say::reminder_moment_turn(&note))
+    );
     engine.submit(reminder(2, "stretch"));
     assert_eq!(
         turn(&mut engine).await,
@@ -6163,6 +6167,46 @@ async fn the_only_voice_says_a_due_reminder_with_the_live_routes_note_and_no_too
     );
     engine.submit(reminder(3, "  "));
     assert_eq!(turn(&mut engine).await, ["deferred:Invalid"]);
+}
+
+/// #10683: a due reminder is a moment the model picks. Offered
+/// `stay_quiet`, its call alone ends the turn unsaid, the coordinator told
+/// so, and no round follows; its other calls still never run.
+#[tokio::test]
+async fn a_due_reminder_the_model_stays_quiet_on_ends_unsaid() {
+    let script = Arc::new(Script {
+        chats: Mutex::new(
+            [
+                vec![
+                    Ok(ChatEvent::ToolCalls(vec![
+                        call("c1", crate::say::STAY_QUIET, json!({})),
+                        call("c2", "set_timer", json!({})),
+                    ])),
+                    Ok(ChatEvent::Done),
+                ],
+                vec![text("Never asked."), Ok(ChatEvent::Done)],
+            ]
+            .into(),
+        ),
+        ..Script::default()
+    });
+    let (engine, calls, _) = scripted(script.clone());
+    let mut engine = engine.announcing(false).saying_reminders(true);
+    engine.submit(reminder(1, "stretch"));
+    let labels = turn(&mut engine).await;
+    assert!(labels.contains(&"stayed_quiet:1".to_owned()), "{labels:?}");
+    assert!(
+        !labels.iter().any(|label| label.starts_with("audio:")),
+        "{labels:?}"
+    );
+    assert_eq!(script.asked.lock().unwrap().len(), 1, "{labels:?}");
+    assert!(calls.lock().unwrap().is_empty(), "no tool ran");
+    // The reminder's turn is told `stay_quiet`.
+    let withheld = script.withheld.lock().unwrap().clone();
+    assert!(
+        !withheld[0].contains(&crate::say::STAY_QUIET),
+        "{withheld:?}"
+    );
 }
 
 /// `PAI_REMINDER_SAID_FIXED` (#9784): with the switch on, a due reminder

@@ -4207,10 +4207,14 @@ fn observe_provider_output(
                 current.make_waiting = true;
             }
         }
-        // The model left the moment unsaid by its own call (#10683).
+        // The model left the moment unsaid by its own call (#10683); a
+        // reminder's is offered again, uncounted, at a later moment.
         ProviderOutput::StayedQuiet { request } => {
             if let Some(current) = reply.as_mut().filter(|r| r.owner.turn() == *request) {
                 current.stayed_quiet = true;
+                if let Some(reminder) = current.reminder.as_mut() {
+                    reminder.stayed_quiet();
+                }
             }
         }
         ProviderOutput::HoldingAnswer { request, session } => {
@@ -6374,6 +6378,8 @@ fn conversation_with_gate_inner(
     let mut overdue_wait = crate::reminders::OverdueWait::default();
     // The late reminder waiting for a pause in the talk (29e7, 2 Nov).
     let mut talk_pause = crate::reminders::TalkPause::default();
+    // The reminder the model chose to stay quiet on (#10683).
+    let mut chosen_quiet = crate::reminders::ChosenQuiet::default();
     // The turn last judged a sound and sent on only for the model to judge
     // (`PAI_SHORT_SOUNDS`): until it is answered the lamp does not ponder
     // it, and the room and the provider do not count it as talk.
@@ -8383,6 +8389,17 @@ fn conversation_with_gate_inner(
                 continue;
             }
             observe_provider_output(&mut cloud, reply, &event)?;
+            // The model stayed quiet on a due reminder (#10683): it waits
+            // for the talk to pause or for who is here to change.
+            if let ProviderOutput::StayedQuiet { request } = &event
+                && let Some(key) = reply
+                    .as_ref()
+                    .filter(|current| current.owner.turn() == *request)
+                    .and_then(|current| current.reminder.as_ref())
+                    .map(crate::reminders::Receipt::key)
+            {
+                chosen_quiet.chose(key, said_at_us);
+            }
             let agent_output = agent_route(&rig.provider.role);
             key_refusals.observe(&event, monotonic_us());
             // Answered again: the next refusal is a new outage, its line owed.
@@ -12607,13 +12624,10 @@ fn conversation_with_gate_inner(
         // A reminder due an hour ago or more, or by an unknown amount,
         // waits for someone at the lamp and is never told to an empty room.
         // While it waits it holds no skill's ask (the reviewer on #1103).
-        let someone_here = crate::reminders::someone_here(
-            presence
-                .as_ref()
-                .is_some_and(|presence| presence.present(clock)),
-            said_at_us,
-            clock,
-        );
+        let present = presence
+            .as_ref()
+            .is_some_and(|presence| presence.present(clock));
+        let someone_here = crate::reminders::someone_here(present, said_at_us, clock);
         // A line heard after a reminder was said is the answer to it: one
         // said late no longer waits for one (29e7, 2 Nov).
         if let Some(reminders) = reminders.as_mut() {
@@ -12627,6 +12641,7 @@ fn conversation_with_gate_inner(
             .is_none_or(|offer| {
                 overdue_wait.may_begin(&offer, someone_here)
                     && talk_pause.may_begin(&offer, said_at_us, reminder_now_us)
+                    && chosen_quiet.may_begin(&offer, said_at_us, present, reminder_now_us)
             });
         if !overdue_may_begin {
             reminder_held = None;
