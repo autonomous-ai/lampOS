@@ -552,6 +552,7 @@ fn begin_return(
     sequence: u64,
 ) -> Result<(), String> {
     baseline.check_return_controls(root)?;
+    baseline.graph(root, sequence)?.pending_units()?;
     setting_paths::check(root, records.folder(), false)?;
     transaction::completed(root, sequence, true)?;
     // An optional reversal must not stop a serving product if staging
@@ -699,7 +700,13 @@ mod tests {
             } else {
                 pai_msgs::kit::ON
             };
+            let gateway = units.join(crate::openclaw_install::UNIT);
             let mut cases = vec![
+                (
+                    &gateway,
+                    Some("edited"),
+                    "unexpected generated installation during return",
+                ),
                 (&dev, Some(changed), "unexpected control setting"),
                 (&dev, None, "unexpected control setting"),
                 (&dev, Some("changed"), "unexpected control setting"),

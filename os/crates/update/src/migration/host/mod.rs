@@ -3,6 +3,7 @@
 mod generated;
 pub mod health;
 mod helpers;
+pub(super) mod late;
 mod parents;
 pub(super) use parents::Parents;
 pub mod programs;
@@ -31,6 +32,9 @@ pub struct Baseline {
     sdk: Option<sdk::Plan>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     original_launcher: Option<String>,
+    // Older receipts have no proof that these paths were vacant.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    late: Option<late::Late>,
 }
 
 type Units = BTreeMap<String, String>;
@@ -81,6 +85,7 @@ pub fn capture(root: &Path, state: &State) -> Result<Baseline, String> {
         helpers,
         sdk: Some(sdk::Plan::capture(root)?),
         original_launcher: None,
+        late: Some(late::Late::capture(root)?),
     })
 }
 
@@ -145,6 +150,9 @@ impl Baseline {
         let generated = self.variants.iter().map(|v| v.unit()).collect::<Vec<_>>();
         let mut graph = catalog::graph(root, sequence, &self.enabled, &generated)?;
         graph.sdk = self.sdk;
+        if let Some(plan) = self.late {
+            graph.track_late(plan);
+        }
         Ok(graph)
     }
 
@@ -201,6 +209,9 @@ impl Baseline {
 
     pub fn verify_restored(&self, root: &Path) -> Result<(), String> {
         self.originals(root)?;
+        if let Some(plan) = self.late {
+            plan.verify(root)?;
+        }
         self.settings.verify(root, &self.rules)?;
         if let Some(sdk) = self.sdk {
             sdk.verify_restored(root)?;

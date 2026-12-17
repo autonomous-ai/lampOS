@@ -5,7 +5,7 @@
 mod dropins;
 use super::{
     fence::Fence,
-    host::sdk,
+    host::{late, sdk},
     inventory,
     transaction::{self, publish},
 };
@@ -93,11 +93,37 @@ enum Action<'a> {
 pub struct Graph<'a> {
     fence: Fence,
     pub(super) sdk: Option<sdk::Plan>,
+    late: Option<late::Late>,
     work: PathBuf,
     actions: Vec<(String, Action<'a>)>,
 }
 
 impl<'a> Graph<'a> {
+    pub(super) fn track_late(&mut self, plan: late::Late) {
+        self.late = Some(plan);
+        self.fence.include_generated();
+        // Match the service writers so an already indexed wants link is
+        // not replaced with a new inode on the first maintenance pass.
+        for (path, action) in &mut self.actions {
+            if let Action::Link(target) = action
+                && let Some(name) = path.strip_prefix("multi-user.target.wants/")
+                && late::UNITS.contains(&name)
+            {
+                *target = format!("/etc/systemd/system/{name}");
+            }
+        }
+    }
+
+    pub(super) fn pending_units(&self) -> Result<Option<late::Pending>, String> {
+        self.late
+            .map(|plan| {
+                plan.inspect(&self.fence.root, |name| {
+                    self.actions.iter().any(|(path, _)| path == name)
+                })
+            })
+            .transpose()
+    }
+
     // Fence conditions and published activation links can both need parents.
     // Reconstruct this set from the reviewed graph on every recovery.
     pub(super) fn unit_dirs(&self) -> std::collections::BTreeSet<String> {
@@ -152,6 +178,7 @@ impl<'a> Graph<'a> {
             fence,
             work,
             sdk: None,
+            late: None,
             actions,
         })
     }
@@ -483,6 +510,9 @@ impl<'a> Graph<'a> {
         }
         self.archive_reversed()?;
         self.fence.prepare_with(reserve, manager, boundary)?;
+        if let Some(plan) = self.late {
+            plan.verify(&self.fence.root)?;
+        }
         self.stage(approved)?;
         self.stage_sdk()?;
         if self.needs_accounts() {
@@ -537,6 +567,9 @@ impl<'a> Graph<'a> {
             // A missing unit or an edited backup must not be repaired as a
             // side effect of testing whether the switch can be undone.
             self.walk(true, true, || Ok(()))?;
+            if let Some(pending) = self.pending_units()? {
+                pending.withdraw(root)?;
+            }
         }
         if initial && let Some(prepare) = before_copy_back {
             if !copying {

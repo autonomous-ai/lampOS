@@ -665,6 +665,17 @@ dữ liệu và bằng chứng theo từng người. Kho đã xóa và liên k�
 tương ứng vẫn vắng mặt. Khi thử lại, inode đã ghi phải có ở đúng một bên
 và mã kiểm tra phải khớp.
 
+Biên nhận mới cũng ghi lại các dịch vụ bảo trì chưa có trước khi chuyển.
+Khi cả hai nhóm đã dừng, tác vụ hoàn tác gỡ các dịch vụ OpenClaw, Hermes
+và khởi động kỹ năng được tạo thêm cùng các liên kết kích hoạt khớp chính
+xác, kể cả liên kết mất đích được thêm sau khi xác nhận. Các mục đã có
+trong danh mục được hoàn tác theo danh mục đó. Tác vụ gỡ các dịch vụ mới
+cài cho cấu hình, SDK, trình ghi và Harness, đồng thời khôi phục dịch vụ
+Harness cũ nếu đã bị thay thế. Dịch vụ hoặc liên kết không khớp sẽ chặn
+việc dọn dẹp. Biên nhận cũ không cấp thêm quyền xóa. Tác vụ giữ lại hồ
+sơ khôi phục đã xác minh và các kho dữ liệu cá nhân, kể cả thư mục nhà
+của Tasks.
+
 Sau khi khởi động lại các dịch vụ, tác vụ hoàn tác thông thường chờ tối đa
 hai phút để xác nhận chỉ đích cũ hoạt động, các dịch vụ từng chạy đã sẵn
 sàng, các tác vụ cần thiết từng hoàn tất vẫn thành công và các mục chẩn
