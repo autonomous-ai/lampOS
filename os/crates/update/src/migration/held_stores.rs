@@ -132,9 +132,40 @@ fn verified(root: &Path, j: &Journal, old: &str, new: &str) -> Result<bool, Stri
     Ok(true)
 }
 
+fn restored_profile(
+    root: &Path,
+    item: &Item,
+    secret: &[u8; 32],
+) -> Result<Option<(u64, u64)>, String> {
+    let path = rooted(root, &item.new)?;
+    if id(&rooted(root, &item.old)?)?.is_none()
+        && let Some(identity) = id(&path)?
+        && identity != item.original
+        && identity.0 == item.original.0
+        && copy::store(&item.old).receipt(&path, secret)? == item.seal
+    {
+        return Ok(Some(identity));
+    }
+    Ok(None)
+}
+
 pub(in crate::migration) fn held_stores(root: &Path, sequence: u64) -> Result<Vec<String>, String> {
-    let j = pinned(root, sequence)?;
+    let mut j = pinned(root, sequence)?;
     if j.version == 2 {
+        // Atomic path translation replaces the profile inode. An unrelated
+        // store fault can prevent the normal live inventory. Only re-pin a
+        // sole, restored profile with the original keyed seal, before even
+        // the first held rename. Replay then uses the durable identity.
+        if j.phase == Phase::Committed
+            && let Some(item) = j
+                .items
+                .iter_mut()
+                .find(|i| i.old == "etc/lampOS/robot.toml")
+            && let Some(identity) = restored_profile(root, item, &j.secret)?
+        {
+            item.original = identity;
+            j.save(root)?;
+        }
         return moves::isolate(root, &j);
     }
     let mut pairs: BTreeSet<_> = candidates(root, false)?.into_iter().collect();
@@ -167,6 +198,37 @@ pub(in crate::migration) fn held_stores(root: &Path, sequence: u64) -> Result<Ve
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn profile_repin_requires_both_original_seal_and_single_location() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        fs::create_dir_all(root.join("etc/lampOS")).unwrap();
+        fs::create_dir_all(root.join("etc/pai")).unwrap();
+        let old = "etc/lampOS/robot.toml";
+        let new = "etc/pai/robot.toml";
+        let profile = root.join(new);
+        let secret = [17; 32];
+        let original = include_str!("../../../../deploy/robots/lamp/robot.toml");
+        fs::write(&profile, original).unwrap();
+        let _pin = File::open(&profile).unwrap();
+        let item = Item {
+            old: old.into(),
+            new: new.into(),
+            original: id(&profile).unwrap().unwrap(),
+            seal: copy::store(old).receipt(&profile, &secret).unwrap(),
+            staged: None,
+        };
+        let apply =
+            |forward| crate::migration::setting_paths::apply(&root, &root, forward).unwrap();
+        apply(true);
+        assert_eq!(restored_profile(&root, &item, &secret).unwrap(), None);
+        apply(false);
+        let replaced = id(&profile).unwrap();
+        assert_ne!(replaced, Some(item.original));
+        assert_eq!(restored_profile(&root, &item, &secret).unwrap(), replaced);
+        fs::write(root.join(old), original).unwrap();
+        assert_eq!(restored_profile(&root, &item, &secret).unwrap(), None);
+    }
     use super::*;
     fn committed() -> (tempfile::TempDir, PathBuf) {
         let (dir, root) = super::super::tests::image();

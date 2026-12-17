@@ -880,7 +880,16 @@ mod tests {
             .prepare(&job.baseline.originals(&root).unwrap(), 0, &mut manager)
             .unwrap();
         job.baseline.install(&root, &build, &mut state).unwrap();
-        graph.finish(true, &mut manager).unwrap();
+        let profile = root.join("etc/pai/robot.toml");
+        let original = fs::read(&profile).unwrap();
+        // Keep the old inode allocated even on filesystems that recycle it.
+        let _original = fs::File::open(&profile).unwrap();
+        graph
+            .finish_with(true, &mut manager, || {
+                setting_paths::apply(&root, records.folder(), true)
+            })
+            .unwrap();
+        assert_ne!(fs::read(&profile).unwrap(), original);
         let new = root.join("var/lib/pai-memory");
         fs::remove_file(new.join("kept")).unwrap();
         fs::write(new.join("memory-days.sqlite3"), b"unreadable").unwrap();
@@ -903,6 +912,10 @@ mod tests {
         let _ring = essentials::ring(&root);
         let why = job.undo(&root, &build, &records, &mut manager).unwrap_err();
         assert!(why.contains("migration held"), "{why}");
+        assert_eq!(
+            fs::read(root.join("etc/lampOS/robot.toml")).unwrap(),
+            original
+        );
         starts::legacy_only(&mut manager).unwrap();
         assert!(!old.exists());
         assert!(!new.join("kept").exists());
