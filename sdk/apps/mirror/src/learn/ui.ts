@@ -159,13 +159,29 @@ export function tour(start: () => void, name: () => string, lessons = 0) {
     const skip = button('Skip', close);
     skip.className = 'tour-skip';
     const row = el('div', '', 'tour-row');
-    row.append(arrow('Back', '‹', i-1), dots,
-      i === steps.length-1 ? button(lessons ? 'Start a lesson' : 'Start exploring', () => { close(); start(); }) : arrow('Next', '›', i+1));
+    const back = arrow('Back', '‹', i-1);
+    const next = i === steps.length-1
+      ? button(lessons ? 'Start a lesson' : 'Start exploring', () => { close(); start(); })
+      : arrow('Next', '›', i+1);
+    row.append(back, dots, next);
     const head = el('div', '', 'tour-head');
     head.append(el('h4', title), skip);
     const line = el('p', text.replace('{name}', name()).replace('{lessons}', String(lessons)));
     if (small) line.append(el('small', small, 'tour-small'));
+    // Replacing a focused button sends subsequent keystrokes to the page.
+    // Keep the same control when possible, without taking focus on first load.
+    const focused = box.querySelector(':focus');
+    const onDot = focused?.closest('.tour-dots');
     box.replaceChildren(head, line, row);
+    if (focused) {
+      let target = next;
+      if (focused.matches('.tour-skip')) target = skip;
+      else if (focused.matches('.tour-arrow:first-child') && !back.disabled) target = back;
+      else if (onDot) {
+        target = dots.querySelector<HTMLButtonElement>('[aria-current=step]')!;
+      }
+      target.focus({ preventScroll: true });
+    }
   }
   box.addEventListener('keydown', event => {
     // The tour's own Escape: it closes the card and leaves the panes as they are.
