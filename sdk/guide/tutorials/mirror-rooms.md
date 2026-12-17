@@ -7,7 +7,8 @@ Start with a simulated room. You can try it without a webcam or microphone.
    `pai sim --background`, then `pai mirror`. A green dot beside the robot’s name
    means Mirror is connected. Hover over the name to check the address.
 2. **Look around.** Drag the scene to orbit and scroll to zoom. Open **Learn → Parts**
-   to identify the robot’s parts. Click its name to change its appearance in **Customize**.
+   to identify the robot’s parts. Click its name to change its appearance in **Customize**
+   ([Make your robot yours](make-it-yours.md)).
 3. **Try a response.** In a second terminal connected to the same simulator, run
    `pai say "Hello, world"`. Look for an amber **Said** line in **Say**.
    Blue lines in **Hear** show what the robot heard. The speaker icon mutes playback.
