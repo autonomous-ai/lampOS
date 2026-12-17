@@ -1070,16 +1070,20 @@ second row and column. In office light the camera holds it near 120.
   rounded and held at 255 (`dark::Lift`). While a lifted look finds a face
   the looks go on lifting; one that finds none hands back to the plain
   picture.
-  - **The dark detector** (`npu::Npu::find_lifted`). With `PAI_EYES_NPU` `on`, a lifted look asks pai-npu
-    twice: YuNet, as any look, then its dark detector (`"model":"dark"`, npu.md, "The dark detector").
+  - **The dark detector** (`npu::Npu::find_lifted`). With `PAI_EYES_NPU` `on`, a lifted look asks pai-npu for
+    YuNet, as any look. When YuNet's faces keep none (none at least `LIFTED_LEAST_TALL` tall), it then asks the
+    dark detector (`"model":"dark"`, npu.md, "The dark detector").
     - The dark detector is YuNet's own graph with weights tuned for lifted dark pictures, on the NPU alone.
-    - The look's faces are both answers', one box a face (`faces::merged`). The dark detector's count from 0.8
-      (`npu::DARK_LEAST_SCORE`), YuNet's from 0.6.
+    - Its faces from 0.8 (`npu::DARK_LEAST_SCORE`), as tall, are then the look's. A lifted look whose face YuNet's
+      lift finds costs one ask, as before; the dark detector's run is paid only where YuNet's lift misses.
     - Its ask refused or failed (none served, its model not fetched yet, the NPU busy), the look keeps YuNet's
-      faces. It never goes to the CPU and never counts toward the breaker.
-    - The 10 s NPU line ends `; lifted looks N, the dark detector's M (its ask p50 X p95 Y ms)`, with the reasons
-      for any that gave none.
+      faces. It never goes to the CPU and never counts toward the breaker. After a refusal it is not asked again
+      until pai-npu's wait (`retry_ms`) is over.
+    - Not asked while YuNet's ask fails or its breaker is open: those lifted looks are the CPU's YuNet alone.
+    - The 10 s NPU line ends `; lifted looks N, the dark detector's M (its ask p50 X p95 Y ms); of L lifted looks,
+      YuNet's face in F`, with the reasons for any ask that gave none and for any held back.
     - A lifted look on the CPU (no NPU, `shadow`, or YuNet's ask failing) is YuNet's alone, as before.
+    - When `faces` moves onto the bus (#11196), the dark ask moves with it: it is the same ask with one more field.
   - A face found in the lifted picture is the look's, in the same picture's
     places: the body's aim, `eyes/near` and the hold take it as any face.
     No mouth mesh is made from it (`mesh::face_to_mesh`): the mouth's crop is
@@ -1241,22 +1245,31 @@ second row and column. In office light the camera holds it near 120.
 - **What the dark detector adds** (lamp-vision-evals
   `data/dim-detector-20261216`: a Python copy of this path, the look decoded
   as `look_decode` decodes it, the looks in order with the print tries; the
-  lifted look's faces YuNet's and the dark detector's from 0.8):
+  dark detector asked when YuNet's lift keeps no face, its faces from 0.8):
   - DARK FACE's 990 held-out night photos framed as at the desk: 659 found
-    with YuNet's lift, 706 with both. Over all 4,000 (3,010 of them from
-    photos it was trained on): 2,644 and 2,794. The crops are the picture's
-    size, so the decode leaves them as they are.
+    with YuNet's lift, 697 with the dark detector (706 if it were asked at
+    every lifted look). Over all 4,000 (3,010 of them from photos it was
+    trained on): 2,644 and 2,766. The crops are the picture's size, so the
+    decode leaves them as they are.
   - The desk recordings, darkened to a mean luma of 25, 15, 10 and 6,
     seconds seen of 150: in the camera's own noise as measured, 150, 149,
     149 and 147 with or without it; with 3.5 times that noise added
     independently to each pixel, 150, 147, 145 and 113 with YuNet's lift,
-    150, 148, 146 and 127 with both.
+    150, 148, 146 and 127 with the dark detector.
   - Pictures with nobody (462 COCO, darkened and lifted): a face in 4,
     against 2 with YuNet's lift.
   - The empty stretches (1,617 looks, 16 minutes, darkened to each light in
     each noise): the same looks with a face as with YuNet's lift, at every
     light. From 0.75 it was 2 looks at luma 6, from 0.7 20, all at one spot
     of one room, with 757 and 788 of DARK FACE's 990; hence 0.8.
+  - What these numbers are: the 990 held-out photos and the 462 COCO
+    pictures were scored while the runs and the bar were chosen, so they
+    are validation, not a test; and the bar was chosen on the same empty
+    stretches, so "the same as YuNet's lift" there holds by construction.
+    What they bound: no false face in 16 minutes of looks (1,617) at a
+    light is at most about 11 an hour (95%). The dark detector can only add faces, so any
+    false one it adds is the lamp turning to nobody in a dark room; the lamp
+    check's empty dark room is the test.
   - MPIIFaceGaze (measured before the look's decode changed): all 3,651, no
     false face.
 

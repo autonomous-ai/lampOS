@@ -109,25 +109,6 @@ pub fn decode(outputs: &[Vec<f32>], least: f32) -> std::result::Result<Vec<Face>
     Ok(kept)
 }
 
-/// Two detectors' faces as one look's: best first, one box a face (a box
-/// that overlaps a kept one by more than [`SAME_FACE`] is that face), as
-/// [`decode`] keeps one detector's. A lifted look's YuNet faces and the dark
-/// detector's (`npu::Npu::find_lifted`).
-pub fn merged(faces: Vec<Face>, more: Vec<Face>) -> Vec<Face> {
-    if more.is_empty() {
-        return faces;
-    }
-    let mut all: Vec<Face> = faces.into_iter().chain(more).collect();
-    all.sort_by(|a, b| b.score.total_cmp(&a.score));
-    let mut kept: Vec<Face> = Vec::new();
-    for face in all {
-        if kept.iter().all(|other| overlap(other, &face) <= SAME_FACE) {
-            kept.push(face);
-        }
-    }
-    kept
-}
-
 pub struct Detector {
     plan: Arc<TypedRunnableModel>,
 }
@@ -242,28 +223,6 @@ mod tests {
         let scores: Vec<f32> = faces.iter().map(|face| face.score).collect();
         assert_eq!(scores.len(), 2, "{scores:?}");
         assert!((scores[0] - 0.9).abs() < 1e-5 && (scores[1] - 0.75).abs() < 1e-5);
-    }
-
-    #[test]
-    fn two_detectors_faces_are_one_box_a_face_best_first() {
-        let at = |x: f32, score: f32| Face {
-            score,
-            x,
-            y: 50.0,
-            width: 40.0,
-            height: 40.0,
-            marks: [(0.0, 0.0); 5],
-        };
-        // The same face from both (the dark detector's scored higher), and
-        // one each alone.
-        let both = merged(
-            vec![at(100.0, 0.8), at(10.0, 0.7)],
-            vec![at(104.0, 0.9), at(200.0, 0.75)],
-        );
-        let kept: Vec<(f32, f32)> = both.iter().map(|face| (face.x, face.score)).collect();
-        assert_eq!(kept, [(104.0, 0.9), (200.0, 0.75), (10.0, 0.7)]);
-        // Nothing more: the first's as they are.
-        assert_eq!(merged(vec![at(10.0, 0.7)], Vec::new()), vec![at(10.0, 0.7)]);
     }
 
     #[test]

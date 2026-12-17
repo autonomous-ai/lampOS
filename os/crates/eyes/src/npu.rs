@@ -522,10 +522,12 @@ pub fn faces_asker(socket: PathBuf, next_look: Option<NextLook>) -> Asker {
     asker_of(socket, next_look, false)
 }
 
-/// [`faces_asker`] for lifted looks: each ask names the dark detector
-/// ([`DARK`]).
-pub fn dark_asker(socket: PathBuf, next_look: Option<NextLook>) -> Asker {
-    asker_of(socket, next_look, true)
+/// The dark detector's asker on `socket`, for lifted looks: each ask is a
+/// `faces` ask naming the dark detector ([`DARK`]), with no next-look hint
+/// (YuNet's ask has given it), and a refusal comes with pai-npu's wait
+/// (`retry_ms`) when it says one.
+pub fn dark_asker(socket: PathBuf) -> LiftedAsker {
+    Box::new(move |picture| ask_named(&socket, picture, WAIT, None, true).map(|(answer, _)| answer))
 }
 
 fn asker_of(socket: PathBuf, next_look: Option<NextLook>, dark: bool) -> Asker {
@@ -897,13 +899,24 @@ pub fn ask_dark(
     next_ms: Option<u64>,
     dark: bool,
 ) -> Result<(Answer, Said), Failure> {
+    ask_named(socket, picture, wait, next_ms, dark).map_err(|(failure, _)| failure)
+}
+
+/// [`ask_dark`], a refusal with pai-npu's `retry_ms` beside it.
+fn ask_named(
+    socket: &Path,
+    picture: &Picture,
+    wait: Duration,
+    next_ms: Option<u64>,
+    dark: bool,
+) -> Result<(Answer, Said), (Failure, Option<Duration>)> {
     let began = Instant::now();
-    let failed = |why: String| Failure::Failed(why);
+    let failed = |why: String| (Failure::Failed(why), None);
     let mut line = ask_line_next(next_ms);
     if dark {
         line[DARK_FIELD] = json!(DARK);
     }
-    let (answer, bytes) = exchange(socket, &line, &frame_bytes(picture), wait)?;
+    let (answer, bytes) = exchange_retry(socket, &line, &frame_bytes(picture), wait, &|| true)?;
     let tensors = answer["tensors"]
         .as_array()
         .ok_or_else(|| failed("an answer without tensors".to_owned()))?;
@@ -1185,6 +1198,12 @@ pub struct Agreement {
     pub dark_runs: u64,
     pub dark_times: Vec<Duration>,
     pub dark_failures: BTreeMap<String, u64>,
+    /// `on`: every lifted look, those whose YuNet's faces kept one (no dark
+    /// ask), and why the dark ask was held back for the rest that made
+    /// none (YuNet's ask failed or its breaker is open; pai-npu's wait).
+    pub lifted_looks: u64,
+    pub yunet_found: u64,
+    pub dark_held: BTreeMap<String, u64>,
 }
 
 impl Agreement {
@@ -1243,9 +1262,16 @@ impl Agreement {
                 self.fallbacks,
                 ms(percentile(&self.look_times, 0.5)),
                 ms(percentile(&self.look_times, 0.95)),
-                if self.lifted_asks > 0 {
+                if self.lifted_looks > 0 {
+                    let counted = |counts: &BTreeMap<String, u64>| {
+                        counts
+                            .iter()
+                            .map(|(why, count)| format!("{why} {count}"))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    };
                     format!(
-                        "; lifted looks {}, the dark detector's {} (its ask p50 {} p95 {} ms{})",
+                        "; lifted looks {}, the dark detector's {} (its ask p50 {} p95 {} ms{}); of {} lifted looks, YuNet's face in {}{}",
                         self.lifted_asks,
                         self.dark_runs,
                         ms(percentile(&self.dark_times, 0.5)),
@@ -1253,14 +1279,14 @@ impl Agreement {
                         if self.dark_failures.is_empty() {
                             String::new()
                         } else {
-                            format!(
-                                "; none: {}",
-                                self.dark_failures
-                                    .iter()
-                                    .map(|(why, count)| format!("{why} {count}"))
-                                    .collect::<Vec<_>>()
-                                    .join(", ")
-                            )
+                            format!("; none: {}", counted(&self.dark_failures))
+                        },
+                        self.lifted_looks,
+                        self.yunet_found,
+                        if self.dark_held.is_empty() {
+                            String::new()
+                        } else {
+                            format!(", the dark ask held back: {}", counted(&self.dark_held))
                         }
                     )
                 } else {
@@ -1403,6 +1429,10 @@ impl MeshAgreement {
 
 /// Asks the NPU for a picture's faces.
 pub type Asker = Box<dyn FnMut(&Picture) -> Result<Answer, Failure> + Send>;
+/// Asks the NPU's dark detector for a lifted look's faces: a refusal comes
+/// with pai-npu's wait, when it says one ([`dark_asker`]).
+pub type LiftedAsker =
+    Box<dyn FnMut(&Picture) -> Result<Answer, (Failure, Option<Duration>)> + Send>;
 /// Asks the NPU for a crop's landmarks.
 pub type MeshAsker = Box<dyn FnMut(&[f32]) -> Result<MeshAnswer, Failure> + Send>;
 /// Asks the NPU for one gaze patch's pitch and yaw.
@@ -1413,8 +1443,10 @@ pub struct Npu {
     pub mode: Mode,
     asker: Asker,
     /// With `on`: lifted looks' asker, naming the dark detector
-    /// ([`dark_asker`], [`Npu::find_lifted`]).
-    lifted_asker: Option<Asker>,
+    /// ([`dark_asker`], [`Npu::find_lifted`]), and when pai-npu said to ask
+    /// it again after a refusal (`retry_ms`).
+    lifted_asker: Option<LiftedAsker>,
+    dark_retry_at: Option<Instant>,
     pub agreement: Agreement,
     said_at: Instant,
     /// Each op's breaker: the detector's and the mesh's here, the print's
@@ -1501,7 +1533,7 @@ impl Npu {
         // ones stay YuNet's, compared with YuNet's. The next look's due goes
         // with YuNet's ask alone.
         if switch.mode == Mode::On {
-            npu = npu.with_lifted(dark_asker(socket.clone(), None));
+            npu = npu.with_lifted(dark_asker(socket.clone()));
         }
         npu.next_look = next_look;
         let npu = if switch.mesh {
@@ -1550,6 +1582,7 @@ impl Npu {
             mode,
             asker,
             lifted_asker: None,
+            dark_retry_at: None,
             agreement: Agreement::default(),
             said_at: now,
             breaker: Breaker::new("faces"),
@@ -1621,7 +1654,7 @@ impl Npu {
     }
 
     /// With lifted looks asked of the dark detector ([`Npu::find_lifted`]).
-    pub fn with_lifted(mut self, asker: Asker) -> Self {
+    pub fn with_lifted(mut self, asker: LiftedAsker) -> Self {
         self.lifted_asker = Some(asker);
         self
     }
@@ -1785,18 +1818,25 @@ impl Npu {
     }
 
     /// A lifted look's faces (`dark::look`): YuNet's, as for any look
-    /// ([`Npu::find`]: the NPU's, or the CPU's when it fails), and with `on`
-    /// the dark detector's too, asked of pai-npu right after
-    /// ([`dark_asker`]): those from [`DARK_LEAST_SCORE`], one box a face
-    /// ([`faces::merged`]). The dark detector's ask never falls back to the
-    /// CPU and never counts toward the breaker: refused (not served, its
-    /// model being fetched, the NPU busy), failed, or answered by YuNet (a
-    /// pai-npu from before it), the look keeps YuNet's faces.
+    /// ([`Npu::find`]: the NPU's, or the CPU's when it fails). With `on`,
+    /// when YuNet's keep no face (none [`crate::dark::lifted_faces`] keeps),
+    /// the dark detector is asked of pai-npu right after ([`dark_asker`]),
+    /// and its faces from [`DARK_LEAST_SCORE`], as tall as a lifted look's
+    /// must be, are the look's. So a lifted look that YuNet's lift finds a
+    /// face in costs one ask, as before, and the dark detector's run is paid
+    /// only where YuNet's lift misses. The dark ask is held back while
+    /// YuNet's ask fails or its breaker is open (pai-npu is not answering
+    /// looks, so it would only wait), and until pai-npu's wait after a
+    /// refusal (`retry_ms`: its model not fetched yet, say). It never falls
+    /// back to the CPU and never counts toward the breaker: refused, failed,
+    /// or answered by YuNet (a pai-npu from before it), the look keeps
+    /// YuNet's faces.
     pub fn find_lifted<E>(
         &mut self,
         picture: &Picture,
         cpu: impl FnOnce(&Picture) -> Result<Vec<Face>, E>,
     ) -> Result<Vec<Face>, E> {
+        let fell_back = self.agreement.fallbacks;
         let found = self.find(picture, cpu)?;
         if self.mode != Mode::On {
             return Ok(found);
@@ -1804,17 +1844,37 @@ impl Npu {
         let Some(asker) = self.lifted_asker.as_mut() else {
             return Ok(found);
         };
+        self.agreement.lifted_looks += 1;
+        if !crate::dark::lifted_faces(found.clone(), picture.filled).is_empty() {
+            self.agreement.yunet_found += 1;
+            return Ok(found);
+        }
+        let now = Instant::now();
+        let held = if self.agreement.fallbacks != fell_back {
+            Some("YuNet's ask failed")
+        } else if self.dark_retry_at.is_some_and(|at| now < at) {
+            Some("pai-npu's wait")
+        } else {
+            None
+        };
+        if let Some(why) = held {
+            *self.agreement.dark_held.entry(why.to_owned()).or_default() += 1;
+            return Ok(found);
+        }
         self.agreement.lifted_asks += 1;
         match asker(picture) {
             Ok(answer) if answer.dark => {
+                self.dark_retry_at = None;
                 self.agreement.dark_runs += 1;
                 Agreement::time(&mut self.agreement.dark_times, answer.took);
-                let dark: Vec<Face> = answer
-                    .faces
-                    .into_iter()
-                    .filter(|face| face.score >= DARK_LEAST_SCORE)
-                    .collect();
-                Ok(faces::merged(found, dark))
+                Ok(crate::dark::lifted_faces(
+                    answer
+                        .faces
+                        .into_iter()
+                        .filter(|face| face.score >= DARK_LEAST_SCORE)
+                        .collect(),
+                    picture.filled,
+                ))
             }
             Ok(_) => {
                 *self
@@ -1824,7 +1884,8 @@ impl Npu {
                     .or_default() += 1;
                 Ok(found)
             }
-            Err(failure) => {
+            Err((failure, retry)) => {
+                self.dark_retry_at = retry.map(|retry| now + retry);
                 *self
                     .agreement
                     .dark_failures

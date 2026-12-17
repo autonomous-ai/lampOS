@@ -3198,6 +3198,10 @@ fn a_lifted_looks_dark_ask_runs_the_dark_detector_in_its_own_budget() {
     let fake = fake();
     let faces = Faces::with_dark(config.clone(), path, Some(dark), Box::new(fake.clone()));
     let at = Instant::now();
+    // By path, it is loaded at start with YuNet: the first lifted look
+    // never waits for its load on the socket's thread.
+    assert!(faces.preload(at).is_ok());
+    assert_eq!(fake.loads.load(Ordering::SeqCst), 2);
     // A plain look's answer is as before: YuNet's, with no word of the
     // dark detector.
     let plain = faces
@@ -3442,6 +3446,48 @@ fn from_the_store_the_dark_detector_is_fetched_at_the_first_lifted_look() {
         ),
         (1, 1)
     );
+    // Kept, it is loaded at the next start with YuNet, and fetched no more.
+    let (detector, dark) = (fake(), fake());
+    let queued = jobs.clone();
+    let channel = shelf.clone();
+    let again = Faces::from_settings(
+        Config {
+            dark_bytes: DARK_FILE.len() as u64,
+            dark_sha256: sha256(DARK_FILE),
+            ..pinned()
+        },
+        &settings,
+        Box::new(ByPath(vec![
+            (
+                models.join("faces/yunet_2023mar_320x256_int16.nb"),
+                detector.clone(),
+            ),
+            (
+                models.join(format!("{}/{}", faces::DARK_OP, faces::DARK_MODEL_FILE)),
+                dark.clone(),
+            ),
+        ])),
+        Some(faces::FromStore {
+            store: Store::new(&models),
+            source: Source::new(BASE, HOST).unwrap(),
+            board: pai_npu::BOARD.to_owned(),
+            keys: Box::new(move || Ok(vec![public])),
+            channels: Box::new(move || Ok(Box::new(channel.clone()) as Box<dyn Channel + Send>)),
+            spawn: Box::new(move |job| queued.lock().unwrap().push(job)),
+        }),
+    )
+    .unwrap();
+    let asked = shelf.asked().len();
+    assert!(again.preload(at + Duration::from_secs(5)).is_ok());
+    assert_eq!(
+        (
+            detector.loads.load(Ordering::SeqCst),
+            dark.loads.load(Ordering::SeqCst)
+        ),
+        (1, 1)
+    );
+    assert_eq!(run(&jobs), 0);
+    assert_eq!(shelf.asked().len(), asked);
 }
 
 #[test]

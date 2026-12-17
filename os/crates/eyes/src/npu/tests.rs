@@ -2128,18 +2128,24 @@ fn a_lifted_looks_ask_names_the_dark_detector_and_reads_which_ran() {
             kept.push(asked.clone());
             let (tensors, bytes) = as_npu_sends(&one_face());
             let mut answer = json!({"ok": true, "op": "faces", "model": "b51681db39c6", "ms": {"input": 0.2, "npu": 1.8}, "tensors": tensors, "bytes": bytes.len()});
-            // pai-npu runs the dark detector for the first lifted ask, and
-            // YuNet for the second (none kept yet, say).
+            // pai-npu runs the dark detector for the first lifted ask, YuNet
+            // for the second (a pai-npu from before it, say), and refuses the
+            // third with its wait (its model being fetched).
             if asked[DARK_FIELD] == DARK {
                 answer[DARK_RAN] = json!(kept.len() == 2);
             }
             let mut writer = &stream;
+            if kept.len() == 4 {
+                let refused = json!({"ok": false, "code": "unavailable", "why": "the faces_dark model is being fetched from the Store", "retry_ms": 2000});
+                writeln!(writer, "{refused}").unwrap();
+                continue;
+            }
             writeln!(writer, "{answer}").unwrap();
             writer.write_all(&bytes).unwrap();
         }
     });
     let mut plain = faces_asker(socket.clone(), None);
-    let mut lifted = dark_asker(socket, None);
+    let mut lifted = dark_asker(socket);
     let picture = picture();
     let first = plain(&picture).unwrap();
     assert!(!first.dark);
@@ -2148,6 +2154,15 @@ fn a_lifted_looks_ask_names_the_dark_detector_and_reads_which_ran() {
     assert!(second.dark, "the dark detector ran");
     assert_eq!(second.faces, first.faces, "decoded as any look's");
     assert!(!lifted(&picture).unwrap().dark, "YuNet ran");
+    // A refusal comes with pai-npu's wait.
+    let refused = lifted(&picture).unwrap_err();
+    assert_eq!(
+        refused,
+        (
+            Failure::Refused("unavailable".to_owned()),
+            Some(Duration::from_secs(2))
+        )
+    );
     let lines = lines.lock().unwrap();
     // A plain look's line is as before; a lifted look's adds one field,
     // which a pai-npu from before it reads past (`check_ask`).
@@ -2156,113 +2171,166 @@ fn a_lifted_looks_ask_names_the_dark_detector_and_reads_which_ran() {
     named[DARK_FIELD] = json!(DARK);
     assert_eq!(lines[1], named);
     assert_eq!(lines[2], named);
+    assert_eq!(lines[3], named);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A lifted look asks YuNet, and the dark detector only when YuNet's faces
+/// keep none (`dark::lifted_faces`): its faces from `DARK_LEAST_SCORE`, as
+/// tall as a lifted look's must be, are then the look's. It holds the dark
+/// ask back while YuNet's ask fails or its breaker is open, and through
+/// pai-npu's wait after a refusal; it never falls back to the CPU and never
+/// counts toward the breaker; in shadow it is never asked.
 #[test]
-fn on_a_lifted_look_takes_yunets_and_the_dark_detectors_faces_and_shadow_keeps_yunets() {
+fn a_lifted_look_asks_the_dark_detector_only_when_yunets_lift_finds_nothing() {
     let start = Instant::now();
     let asks = Arc::new(Mutex::new(Vec::new()));
-    // An asker that answers one face at x with this score, or fails.
-    let asker = |name: &'static str, x: f32, score: f32, dark: bool, fails: bool| -> Asker {
+    // YuNet's asker: one face at x of this height (none for 0), or failing.
+    let yunet = |height: f32, fails: bool| -> Asker {
         let asks = asks.clone();
         Box::new(move |_| {
-            asks.lock().unwrap().push(name);
+            asks.lock().unwrap().push("yunet");
             if fails {
-                return Err(Failure::Refused("busy".to_owned()));
+                return Err(Failure::Failed("hung".to_owned()));
             }
             Ok(Answer {
-                faces: vec![face(x, 50.0, 40.0, score)],
+                faces: if height > 0.0 {
+                    vec![face(101.0, 50.0, height, 0.9)]
+                } else {
+                    Vec::new()
+                },
                 took: Duration::from_millis(2),
-                dark,
+                dark: false,
             })
         })
     };
+    // The dark detector's: these faces (x, height, score), or this refusal
+    // and wait; `ran` false for a pai-npu from before it.
+    let dark =
+        |answers: Vec<Result<Vec<(f32, f32, f32)>, Option<u64>>>, ran: bool| -> LiftedAsker {
+            let asks = asks.clone();
+            let mut answers = answers.into_iter();
+            Box::new(move |_| {
+                asks.lock().unwrap().push("dark");
+                match answers.next().expect("an answer") {
+                    Ok(faces) => Ok(Answer {
+                        faces: faces
+                            .into_iter()
+                            .map(|(x, height, score)| face(x, 50.0, height, score))
+                            .collect(),
+                        took: Duration::from_millis(7),
+                        dark: ran,
+                    }),
+                    Err(wait) => Err((
+                        Failure::Refused("unavailable".to_owned()),
+                        wait.map(Duration::from_millis),
+                    )),
+                }
+            })
+        };
     let cpu = vec![face(100.0, 50.0, 40.0, 0.9)];
     let xs = |found: Result<Vec<Face>, ()>| -> Vec<f32> {
         found.unwrap().iter().map(|face| face.x).collect()
     };
-    // YuNet's face and the dark detector's other one: both, YuNet asked
-    // first.
-    let mut npu = Npu::new(Mode::On, asker("plain", 101.0, 0.9, false, false), start)
-        .with_lifted(asker("lifted", 200.0, 0.8, true, false));
+    let taken = |asks: &Arc<Mutex<Vec<&'static str>>>| -> Vec<&'static str> {
+        std::mem::take(&mut *asks.lock().unwrap())
+    };
+    // YuNet's lift finds the face: the look's, the dark detector not asked.
+    let mut npu = Npu::new(Mode::On, yunet(40.0, false), start).with_lifted(dark(Vec::new(), true));
     assert_eq!(
         xs(npu.find_lifted(&picture(), |_| Ok(cpu.clone()))),
-        [101.0, 200.0]
+        [101.0]
     );
-    assert_eq!(*asks.lock().unwrap(), ["plain", "lifted"]);
+    assert_eq!(taken(&asks), ["yunet"]);
+    // YuNet's lift finds none (or only a face too small for a lifted look):
+    // the dark detector's faces from 0.8 and as tall, one each 7 ms.
+    let mut npu = Npu::new(Mode::On, yunet(10.0, false), start).with_lifted(dark(
+        vec![
+            Ok(vec![
+                (200.0, 40.0, 0.85),
+                (250.0, 40.0, 0.7),
+                (280.0, 10.0, 0.95),
+            ]),
+            Ok(Vec::new()),
+        ],
+        true,
+    ));
+    assert_eq!(
+        xs(npu.find_lifted(&picture(), |_| Ok(cpu.clone()))),
+        [200.0]
+    );
+    assert!(xs(npu.find_lifted(&picture(), |_| Ok(cpu.clone()))).is_empty());
+    assert_eq!(taken(&asks), ["yunet", "dark", "yunet", "dark"]);
     // A plain look asks YuNet alone.
     assert_eq!(xs(npu.find(&picture(), |_| Ok(cpu.clone()))), [101.0]);
-    assert_eq!(*asks.lock().unwrap(), ["plain", "lifted", "plain"]);
-    assert_eq!((npu.agreement.lifted_asks, npu.agreement.dark_runs), (1, 1));
+    assert_eq!(taken(&asks), ["yunet"]);
     let line = npu.report(start + REPORT_EVERY).unwrap();
     assert!(
-        line.contains("; lifted looks 1, the dark detector's 1 (its ask p50 2.0 p95 2.0 ms)"),
+        line.contains("; lifted looks 2, the dark detector's 2 (its ask p50 7.0 p95 7.0 ms); of 2 lifted looks, YuNet's face in 0"),
         "{line}"
     );
-    // The same face from both is one, the better scored.
-    let mut same = Npu::new(Mode::On, asker("plain", 101.0, 0.8, false, false), start)
-        .with_lifted(asker("lifted", 103.0, 0.9, true, false));
-    assert_eq!(
-        xs(same.find_lifted(&picture(), |_| Ok(cpu.clone()))),
-        [103.0]
-    );
-    // The dark detector's faces count from DARK_LEAST_SCORE.
-    let mut weak = Npu::new(Mode::On, asker("plain", 101.0, 0.9, false, false), start)
-        .with_lifted(asker("lifted", 200.0, 0.65, true, false));
-    assert_eq!(
-        xs(weak.find_lifted(&picture(), |_| Ok(cpu.clone()))),
-        [101.0]
-    );
-    // A pai-npu from before it runs YuNet for the second ask: nothing more,
+    // A pai-npu from before it runs YuNet for the dark ask: YuNet's faces,
     // counted as `yunet`.
-    let mut older = Npu::new(Mode::On, asker("plain", 101.0, 0.9, false, false), start)
-        .with_lifted(asker("lifted", 200.0, 0.9, false, false));
-    assert_eq!(
-        xs(older.find_lifted(&picture(), |_| Ok(cpu.clone()))),
-        [101.0]
-    );
+    let mut older = Npu::new(Mode::On, yunet(0.0, false), start)
+        .with_lifted(dark(vec![Ok(vec![(200.0, 40.0, 0.9)])], false));
+    assert!(xs(older.find_lifted(&picture(), |_| Ok(cpu.clone()))).is_empty());
     assert_eq!(older.agreement.dark_failures.get("yunet"), Some(&1));
-    // Its ask refused: YuNet's faces, no CPU run, no fallback, no breaker.
+    taken(&asks);
+    // Refused with pai-npu's wait: YuNet's faces, no CPU run, no fallback,
+    // no breaker; the dark ask held back until the wait is over.
     let cpu_runs = AtomicUsize::new(0);
-    let mut refused = Npu::new(Mode::On, asker("plain", 101.0, 0.9, false, false), start)
-        .with_lifted(asker("lifted", 200.0, 0.9, true, true));
-    let found = refused.find_lifted(&picture(), |_| {
+    let mut refused = Npu::new(Mode::On, yunet(0.0, false), start).with_lifted(dark(
+        vec![Err(Some(150)), Ok(vec![(200.0, 40.0, 0.9)])],
+        true,
+    ));
+    let cpu_counted = |_: &Picture| {
         cpu_runs.fetch_add(1, Ordering::SeqCst);
         Ok::<_, ()>(cpu.clone())
-    });
-    assert_eq!(xs(found), [101.0]);
+    };
+    assert!(xs(refused.find_lifted(&picture(), cpu_counted)).is_empty());
+    assert!(xs(refused.find_lifted(&picture(), cpu_counted)).is_empty());
+    assert_eq!(taken(&asks), ["yunet", "dark", "yunet"]);
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(xs(refused.find_lifted(&picture(), cpu_counted)), [200.0]);
+    assert_eq!(taken(&asks), ["yunet", "dark"]);
     assert_eq!(cpu_runs.load(Ordering::SeqCst), 0);
     assert_eq!(refused.agreement.fallbacks, 0);
-    assert_eq!(refused.agreement.dark_failures.get("busy"), Some(&1));
+    assert_eq!(refused.agreement.dark_failures.get("unavailable"), Some(&1));
     let line = refused.report(start + REPORT_EVERY).unwrap();
-    assert!(line.contains("the dark detector's 0"), "{line}");
-    assert!(line.contains("none: busy 1"), "{line}");
-    // YuNet's ask failing: the CPU's faces, and the dark detector's beside.
-    let mut fallback = Npu::new(Mode::On, asker("plain", 101.0, 0.9, false, true), start)
-        .with_lifted(asker("lifted", 200.0, 0.9, true, false));
-    assert_eq!(
-        xs(fallback.find_lifted(&picture(), |_| Ok(cpu.clone()))),
-        [100.0, 200.0]
+    assert!(line.contains("none: unavailable 1"), "{line}");
+    assert!(
+        line.contains("the dark ask held back: pai-npu's wait 1"),
+        "{line}"
     );
-    assert_eq!(fallback.agreement.fallbacks, 1);
+    // YuNet's ask failing: the CPU's faces, and no dark ask, while it
+    // fails and while its breaker is open.
+    let mut hung = Npu::new(Mode::On, yunet(0.0, true), start)
+        .with_lifted(dark(Vec::new(), true))
+        .cool_off(Duration::from_secs(60));
+    for _ in 0..BREAK_AFTER + 2 {
+        assert_eq!(
+            xs(hung.find_lifted(&picture(), |_| Ok(cpu.clone()))),
+            [100.0]
+        );
+    }
+    assert!(!taken(&asks).contains(&"dark"));
+    assert_eq!(
+        hung.agreement.dark_held.get("YuNet's ask failed"),
+        Some(&u64::from(BREAK_AFTER + 2))
+    );
     // A quiet 10 s with no lifted look says nothing of them.
-    let mut plain_only = Npu::new(Mode::On, asker("plain", 101.0, 0.9, false, false), start);
+    let mut plain_only = Npu::new(Mode::On, yunet(40.0, false), start);
     let _ = xs(plain_only.find_lifted(&picture(), |_| Ok(cpu.clone())));
     let line = plain_only.report(start + REPORT_EVERY).unwrap();
     assert!(!line.contains("lifted looks"), "{line}");
     // Shadow: the CPU's faces for every look, lifted or not, compared
     // with YuNet's on the NPU; the dark detector is never asked.
-    asks.lock().unwrap().clear();
-    let mut shadow = Npu::new(
-        Mode::Shadow,
-        asker("plain", 101.0, 0.9, false, false),
-        start,
-    )
-    .with_lifted(asker("lifted", 200.0, 0.9, true, false));
+    taken(&asks);
+    let mut shadow = Npu::new(Mode::Shadow, yunet(0.0, false), start)
+        .with_lifted(dark(vec![Ok(vec![(200.0, 40.0, 0.9)])], true));
     assert_eq!(
         xs(shadow.find_lifted(&picture(), |_| Ok(cpu.clone()))),
         [100.0]
     );
-    assert_eq!(*asks.lock().unwrap(), ["plain"]);
+    assert_eq!(taken(&asks), ["yunet"]);
 }

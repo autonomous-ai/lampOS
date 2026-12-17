@@ -1324,19 +1324,37 @@ impl Faces {
 
     /// Loads the models now, if they are not, so the first look does not
     /// wait for them. What failed first, if anything did.
-    /// A look's models (`faces`, `mesh`, `print`), on the socket's own
-    /// thread; Light-ASD's are [`Faces::preload_asd`], on theirs, and the
-    /// gaze's [`Faces::preload_aside`], on theirs. The dark detector is not: it is
-    /// loaded (and, from the Store, first fetched) at the first lifted look's ask,
-    /// refused meanwhile (the look keeps YuNet's faces), so a lamp that is never
-    /// in the dark fetches nothing for it.
+    /// A look's models (`faces`, `mesh`, `print`, and the dark detector's
+    /// when it is here already), on the socket's own thread; Light-ASD's are
+    /// [`Faces::preload_asd`], on theirs, and the gaze's
+    /// [`Faces::preload_aside`], on theirs. The dark detector by path, or
+    /// kept from the Store, is loaded with them, so the first lifted look
+    /// never waits for its load. From the Store and not kept, it is not
+    /// fetched here: only the first lifted look's ask fetches it, refused
+    /// meanwhile (the look keeps YuNet's faces), so a lamp that is never in
+    /// the dark fetches nothing for it.
     pub fn preload(&self, now: Instant) -> Result<(), Refused> {
         self.preload_slots(
             std::iter::once(&self.detector)
                 .chain(self.mesh.as_ref())
-                .chain(self.print.as_ref()),
+                .chain(self.print.as_ref())
+                .chain(self.dark.as_ref().filter(|dark| self.here(dark))),
             now,
         )
+    }
+
+    /// Whether a slot's model is here with no fetch: by path, or from the
+    /// Store and kept, the pinned one.
+    fn here(&self, slot: &Slot) -> bool {
+        match &slot.origin {
+            Origin::Path(_) => true,
+            Origin::Store => self.from_store.as_ref().is_some_and(|from| {
+                matches!(
+                    (from.keys)().and_then(|keys| from.store.load(&keys, slot.spec.op, &from.board)),
+                    Ok(Some(kept)) if is_pinned(&kept.manifest, &slot.pin)
+                )
+            }),
+        }
     }
 
     /// The models asked beside the looks ([`Spec::aside`]: `gaze` and
