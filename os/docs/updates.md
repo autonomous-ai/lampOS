@@ -1107,6 +1107,17 @@ each under the quiet rule. A round
    and the next round looks again. Looked at before the fetch and again after
    the quiet wait, before anything is written.
 
+   **Choosing the setup walk.** With `pai.target` installed, the updater
+   reads `pai-voice.service` directly even if the old name remains an alias.
+   Before the switch it reads `lamp-voice.service`, `LAMP_ONBOARDING` and
+   `LAMP_ONBOARDING_FILE`, defaulting to
+   `/var/lib/lampOS/voice/onboarding/progress.json`. It ignores progress
+   from the other layout. When onboarding is on and setup is done, missing
+   progress defers agent installs but permits an owed first update. Once
+   any step is recorded, that exception ends. An incomplete walk then
+   holds the round before fetch or during the quiet wait, subject to the
+   normal limit. A complete walk permits agent scheduling again.
+
    **The setup walk under way (#3689, `walk.rs`):** a build with changes
    is not fetched while the person is being walked through onboarding.
    Under way means setup is done (`/var/lib/pai-setup/done`) and the
