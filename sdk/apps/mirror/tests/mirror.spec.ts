@@ -273,6 +273,8 @@ test('panes remember a drag, a fold and a close, with a way back from the menu',
 test('F enters full screen, T hides the interface and text inputs keep their keys', async ({page}) => {
   await page.goto('/');
   await page.click('#menu');
+  await expect(page.locator('#address')).toBeHidden();
+  await page.click('#switch-robot summary');
   await page.focus('#address');
   await page.keyboard.press('f');
   await expect(page.locator('#fullscreen')).toHaveAttribute('aria-pressed','false');

@@ -45,6 +45,7 @@ test("18. Served by a lamp, another lamp's address opens that lamp's own Mirror"
     await page.goto(`http://lamp-a.localhost:${a}/`);
     await connected(page);
     await page.click('#menu');
+    await page.click('#switch-robot summary');
     await page.fill('#address', `lamp-b.localhost:${b}`);
     await page.press('#address', 'Enter');
     await page.waitForURL(`http://lamp-b.localhost:${b}/`);
@@ -94,6 +95,7 @@ test('20. A page on this computer reads any lamp with ?lamp=, and one that turns
     await page.goto('/');
     await connected(page);
     await page.click('#menu');
+    await page.click('#switch-robot summary');
     await page.fill('#address', `127.0.0.1:${b}`);
     await page.press('#address', 'Enter');
     await page.waitForURL(`**/?lamp=127.0.0.1%3A${b}`);
@@ -101,6 +103,7 @@ test('20. A page on this computer reads any lamp with ?lamp=, and one that turns
     await expect(page.locator('#address')).toHaveValue(`127.0.0.1:${b}`);
 
     await page.click('#menu');
+    await page.click('#switch-robot summary');
     await page.fill('#address', `127.0.0.1:${c}`);
     await page.press('#address', 'Enter');
     await page.waitForURL(`**/?lamp=127.0.0.1%3A${c}`);
