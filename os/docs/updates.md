@@ -4773,6 +4773,19 @@ It repeats this check after staging, before stopping the legacy product.
 An incompatible entry at `/run/lampos-agent/agent.sock` blocks the switch
 even when the optional agent is off. Its contents remain untouched.
 
+For installed Store apps, the move accepts only the installer's
+`<app>/current` and `<app>/.current.new` links to an existing sibling
+version directory. The version must have three numeric components.
+Absolute paths, nested links and links to another app stop the move.
+
+Before moving stores the job parks the verified `lampos.conf` outside
+the boot-time tmpfiles glob. It publishes `pai.conf` only after Committed,
+so a reboot at Switch cannot change the sealed inventory. It withdraws
+`pai.conf` before moving stores
+back and restores the original rules after the data returns. This keeps
+a reboot during either move from recreating empty directories for Voice,
+consent, development skills or light on the side just vacated.
+
 Before releasing the writer fence, the job applies only the reviewed
 runtime directory rules under `/run`. It sets `/run/lampos-bus` to
 `root:pai` mode 2770, links `/run/pai-bus` to it and points the legacy
@@ -4792,6 +4805,13 @@ their transitive `Wants=` dependencies and independently running units in
 both directions. Failed or restarting units still get a start request with
 `--no-block`. A disabled, idle gateway stays off. The original systemd
 conditions and the owner's bridge setting still apply.
+
+Installed images keep the journal timer, shutdown helper and fault hook
+on their original names. Their journal stays at `/var/lib/lamp-journal`
+through the switch and undo. The image helper continues the 72-hour expiry
+there. Voice forget and factory reset write the boot marker there even
+before the first log exists. A second journal root blocks admission.
+Fresh images use `/var/lib/pai-journal`. Bridge cannot access either path.
 
 Systemd also loads the original Voice fault logger through the legacy
 alias. The live check accepts it only for `pai-voice.service` at

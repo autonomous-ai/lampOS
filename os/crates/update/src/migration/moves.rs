@@ -674,6 +674,33 @@ mod tests {
     }
 
     #[test]
+    fn installed_keeper_writes_and_forgets_across_a_populated_return() {
+        let (_tmp, root) = image();
+        let kept = root.join("var/lib/lamp-journal");
+        fs::create_dir_all(kept.join("setup")).unwrap();
+        let original = id(&kept).unwrap();
+        let log = kept.join("setup/old.journal");
+        fs::write(&log, "old").unwrap();
+        prepare(&root, 17, 0).unwrap();
+        pin_graph(&root, 17, "graph".into()).unwrap();
+        commit(&root, 17).unwrap();
+        assert_eq!(id(&kept).unwrap(), original);
+        assert!(!root.join("var/lib/pai-journal").exists());
+        fs::remove_file(&log).unwrap();
+        fs::write(kept.join(".forgotten-boot"), "boot").unwrap();
+        fs::write(kept.join("setup/.forgotten"), "").unwrap();
+        reverse::run(&root, 17, false, |_| Ok(())).unwrap();
+        authorize_restore(&root, 17, false).unwrap();
+        withdraw(&root, 17, Some(|| Ok(()))).unwrap();
+        retire::withdrawn(&root, 17).unwrap();
+        assert_eq!(id(&kept).unwrap(), original);
+        assert!(!root.join("var/lib/pai-journal").exists());
+        assert!(!log.exists());
+        assert_eq!(fs::read(kept.join(".forgotten-boot")).unwrap(), b"boot");
+        assert!(kept.join("setup/.forgotten").is_file());
+    }
+
+    #[test]
     fn refuses_both_neither_and_substituted_roots() {
         for mode in ["both", "neither", "substituted", "parent"] {
             let (_tmp, root) = image();

@@ -168,6 +168,7 @@ impl Job {
         self.save(records, Phase::Graph)?;
         // Fence stops both generations before transaction::prepare computes
         // the per-person receipts and moves the stores.
+        self.baseline.legacy_boot(root, true)?;
         graph.prepare(&approved_units, config.keep_free, manager)?;
         self.save(records, Phase::Settings)?;
         let mut next = self.old.clone();
@@ -192,6 +193,7 @@ impl Job {
         // files and persist their receipts before opening either writer.
         let cut = pai_bus::monotonic_us();
         graph.finish_with(true, manager, || {
+            self.baseline.publish_boot(root)?;
             super::runtime::apply(root, true, &self.baseline.rules)?;
             self.baseline.launcher(root, true)?;
             super::skills::install(root, &steps, &bundle, &next)?;
@@ -372,25 +374,39 @@ impl Job {
                     self.skill_scratch_owned = true;
                     self.save(records, Phase::Switch)?;
                 }
+                baseline.withdraw_boot(root)?;
                 baseline.launcher(root, false)?;
                 super::skills::restore(root, &self.skills)
             };
             graph.restore_with_runtime(manager, settings, Some(&mut prepare), || {
+                // A cut after an uncommitted Switch was reversed also
+                // resumes here with a pinned, already reversed graph.
+                if baseline.verify_restored(root).is_err() {
+                    baseline.restore(root, build)?;
+                }
                 super::runtime::apply(root, false, &baseline.rules)
             })?;
         } else if self.phase == Phase::Graph && transaction::before_copy(root, sequence).is_ok() {
             self.baseline.originals(root)?;
+            baseline.legacy_boot(root, false)?;
+            super::runtime::apply(root, false, &baseline.rules)?;
             graph.cancel_partial_fence(manager)?;
         } else if self.phase != Phase::Programs {
             if matches!(self.phase, Phase::Settings | Phase::Switch) {
                 transaction::check_direction(root, sequence, false)?;
-                settings()?;
+                baseline.withdraw_boot(root)?;
+                records
+                    .save_state(&old)
+                    .map_err(|_| "cannot restore product receipt")?;
             }
             graph.finish_with(false, manager, || {
+                // Boot rules must not see either side half populated.
                 if matches!(self.phase, Phase::Settings | Phase::Switch) {
-                    super::runtime::apply(root, false, &baseline.rules)?;
+                    baseline.restore(root, build)?;
+                } else {
+                    baseline.legacy_boot(root, false)?;
                 }
-                Ok(())
+                super::runtime::apply(root, false, &baseline.rules)
             })?;
         }
         host::programs::restore(root, build)?;

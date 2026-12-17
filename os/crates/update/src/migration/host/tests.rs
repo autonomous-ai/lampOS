@@ -65,6 +65,72 @@ pub(in crate::migration) fn fixture() -> (tempfile::TempDir, State, Manifest) {
 }
 
 #[test]
+fn boot_rules_cannot_recreate_moved_roots_before_or_during_return() {
+    use std::os::unix::fs::MetadataExt;
+    let (tmp, mut state, build) = fixture();
+    let root = tmp.path();
+    let old = capture(root, &state).unwrap();
+    let legacy = root.join("etc/tmpfiles.d/lampos.conf");
+    let new = root.join("etc/tmpfiles.d/pai.conf");
+    let inode = fs::metadata(&legacy).unwrap().ino();
+    let roots = ["voice", "light", "consent", "skills-dev"].map(|name| {
+        let source = root.join("var/lib/lampOS").join(name);
+        let dest = root.join("var/lib/pai").join(name);
+        fs::create_dir_all(&source).unwrap();
+        fs::create_dir_all(dest.parent().unwrap()).unwrap();
+        let pin = fs::metadata(&source).unwrap().ino();
+        (source, dest, pin)
+    });
+    let reboot = || {
+        for path in [&legacy, &new] {
+            if let Ok(rules) = fs::read_to_string(path) {
+                for rule in rules.lines() {
+                    if let Some(name) = rule.strip_prefix("d /var/lib/") {
+                        let dir = name.split_whitespace().next().unwrap();
+                        fs::create_dir_all(root.join("var/lib").join(dir)).unwrap();
+                    }
+                }
+            }
+        }
+        for (source, dest, pin) in &roots {
+            assert_ne!(source.exists(), dest.exists());
+            let active = if source.exists() { source } else { dest };
+            assert_eq!(fs::metadata(active).unwrap().ino(), *pin);
+        }
+    };
+    for _ in 0..2 {
+        old.legacy_boot(root, true).unwrap();
+        old.legacy_boot(root, true).unwrap();
+        assert!(!legacy.exists() && !new.exists());
+        old.legacy_boot(root, false).unwrap();
+        assert_eq!(fs::metadata(&legacy).unwrap().ino(), inode);
+        old.legacy_boot(root, true).unwrap();
+        for (source, dest, _) in &roots {
+            fs::rename(source, dest).unwrap();
+            reboot();
+        }
+        old.install(root, &build, &mut state).unwrap();
+        assert!(!legacy.exists() && !new.exists());
+        reboot();
+        old.publish_boot(root).unwrap();
+        old.publish_boot(root).unwrap();
+        assert!(!legacy.exists() && new.exists());
+        reboot();
+        old.withdraw_boot(root).unwrap();
+        old.withdraw_boot(root).unwrap();
+        assert!(!legacy.exists() && !new.exists());
+        for (source, dest, _) in roots.iter().rev() {
+            fs::rename(dest, source).unwrap();
+            reboot();
+        }
+        old.restore(root, &build).unwrap();
+        reboot();
+        assert_eq!(fs::metadata(&legacy).unwrap().ino(), inode);
+        old.verify_restored(root).unwrap();
+    }
+}
+
+#[test]
 fn shipped_profile_round_trips_after_settings_and_an_interrupted_reverse() {
     let (tmp, mut state, build) = fixture();
     let root = tmp.path();
@@ -87,6 +153,7 @@ fn shipped_profile_round_trips_after_settings_and_an_interrupted_reverse() {
     );
     assert!(created.iter().all(|dir| root.join(dir).is_dir()));
     assert!(!root.join("etc/tmpfiles.d/lampos.conf").exists());
+    old.publish_boot(root).unwrap();
     fs::remove_file(root.join("etc/tmpfiles.d/pai.conf")).unwrap();
     for _ in 0..2 {
         old.restore(root, &build).unwrap();

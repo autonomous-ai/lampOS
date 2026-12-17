@@ -482,6 +482,30 @@ fn a_reset_carried_on_from_its_journal_says_nothing() {
     assert!(!asked);
 }
 
+#[test]
+fn installed_journal_is_reset_in_place_without_a_second_root() {
+    let root = Root::new();
+    let mut plan = lamp(&root);
+    let helper = root.path("usr/local/libexec/lamp-journal-keep");
+    fs::create_dir_all(helper.parent().unwrap()).unwrap();
+    fs::write(helper, "keeper").unwrap();
+    let kept = root.path("var/lib/lamp-journal");
+    let fresh = root.path("var/lib/pai-journal");
+    fs::create_dir_all(kept.join("last")).unwrap();
+    fs::write(kept.join("last/system.journal"), b"j").unwrap();
+    plan.wipe.push(fresh.clone());
+    reset::reset(&plan, &mut Fake::default()).unwrap();
+    assert!(!kept.join("last").exists());
+    assert!(!fresh.exists());
+    #[cfg(target_os = "linux")]
+    assert_eq!(
+        fs::read_to_string(kept.join(".forgotten-boot")).unwrap(),
+        fs::read_to_string("/proc/sys/kernel/random/boot_id")
+            .unwrap()
+            .trim()
+    );
+}
+
 /// #5358, Twelve's P2 on #5365: a reset that ends in a reboot wipes the kept
 /// journal and leaves the keep its mark with this boot's id, so the reboot's
 /// shutdown keeps nothing of the old owner's boot (`pai-journal-keep`).

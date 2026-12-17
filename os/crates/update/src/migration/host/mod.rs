@@ -141,6 +141,18 @@ impl Baseline {
         catalog::graph(root, sequence, &self.enabled, &generated)
     }
 
+    pub(super) fn legacy_boot(&self, root: &Path, park: bool) -> Result<(), String> {
+        settings::legacy_boot(root, &self.rules, park)
+    }
+
+    pub(super) fn publish_boot(&self, root: &Path) -> Result<(), String> {
+        settings::publish_boot(root)
+    }
+
+    pub(super) fn withdraw_boot(&self, root: &Path) -> Result<(), String> {
+        settings::withdraw_boot(root)
+    }
+
     /// After graph.prepare, while both generations are stopped.
     pub fn install(&self, root: &Path, build: &Manifest, next: &mut State) -> Result<(), String> {
         self.settings.install(root, build, next, &self.rules)?;

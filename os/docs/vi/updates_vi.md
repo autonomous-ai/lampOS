@@ -393,6 +393,19 @@ cài đặt. Khi tiến trình thoát hoặc máy khởi động lại, các t�
 nguyên các thư mục `.gate-*` khác. Nếu không thể tạo tệp vô danh, tác vụ
 dừng trước khi chặn ghi.
 
+Với ứng dụng đã cài từ Store, tác vụ chỉ chấp nhận liên kết
+`<app>/current` và `<app>/.current.new` của trình cài đặt. Đích phải là
+thư mục phiên bản cùng cấp đã tồn tại, với ba thành phần số. Đường dẫn
+tuyệt đối, liên kết lồng nhau hoặc trỏ đến ứng dụng khác làm tác vụ dừng.
+
+Tác vụ chỉ công bố `pai.conf` sau Committed để lần khởi động lại ở
+Switch không thay đổi danh mục đã niêm phong.
+Trước khi di chuyển kho, tác vụ đổi tên `lampos.conf` đã kiểm tra để
+tmpfiles không đọc khi khởi động. Khi hoàn tác, tác vụ gỡ `pai.conf` trước
+khi di chuyển kho về và chỉ khôi phục quy tắc cũ khi dữ liệu đã trở lại.
+Nếu máy khởi động lại giữa chừng, tmpfiles không tạo lại thư mục trống
+cho giọng nói, sự đồng ý, kỹ năng phát triển hay đèn ở phía vừa rời đi.
+
 Trước khi gỡ rào chắn ghi, tác vụ chỉ áp dụng các quy tắc thư mục đã duyệt
 trong `/run`. Tác vụ đặt `/run/lampos-bus` thành `root:pai` với quyền
 2770, tạo liên kết `/run/pai-bus` tới đó và trỏ tên socket tác nhân cũ tới
@@ -412,6 +425,13 @@ không còn tiến trình chính. Trạng thái lỗi của các unit cũ vẫn 
 chạy độc lập. Unit bị lỗi hoặc đang khởi động lại vẫn nhận yêu cầu chạy
 với `--no-block`. Cổng đã tắt và đang dừng vẫn dừng. Các điều kiện systemd
 và lựa chọn của chủ đèn đối với cầu nối vẫn có hiệu lực.
+
+Trên máy đã cài, bộ hẹn giờ, trình lưu nhật ký khi tắt máy và móc ghi lỗi
+giữ tên cũ. Nhật ký vẫn ở `/var/lib/lamp-journal` khi chuyển và hoàn tác.
+Trình lưu tiếp tục xóa dữ liệu sau 72 giờ tại đó. Khi chủ đèn yêu cầu quên
+hoặc đặt lại máy, dấu của lần khởi động này được ghi tại đó ngay cả khi
+chưa có nhật ký. Nếu đã có thư mục nhật ký thứ hai, máy từ chối chuyển.
+Ảnh cài mới dùng `/var/lib/pai-journal`. Bridge không truy cập được cả hai.
 
 Systemd cũng nạp cấu hình ghi lỗi Voice qua tên cũ. Khi kiểm tra hệ thống
 đang chạy, tác vụ chỉ chấp nhận cấu hình này cho `pai-voice.service` tại

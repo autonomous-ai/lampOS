@@ -303,7 +303,11 @@ impl Settings {
             flip(root, name, sha, true)?
         }
         for (name, text) in self.files()? {
-            put(root, &name, text.as_bytes())?
+            // Until Committed, a reboot must not populate a planned
+            // absence or change permissions in the sealed inventory.
+            if name != install::TMPFILES_PATH {
+                put(root, &name, text.as_bytes())?;
+            }
         }
         for setting in expected.iter().chain(build.reset_plan.as_deref()) {
             if !matches!(
@@ -338,6 +342,24 @@ impl Settings {
         }
         self.verify(root, rules)
     }
+}
+
+// tmpfiles runs at boot before either product target. A condition on
+// the services cannot prevent it from recreating a withdrawn directory.
+pub(super) fn legacy_boot(root: &Path, rules: &[u8], park: bool) -> Result<(), String> {
+    let pin = manifest::sha256_hex(rules);
+    if !apply::TMPFILES_SHIPPED.contains(&pin.as_str()) {
+        return Err(BAD.into());
+    }
+    flip(root, OLD, &pin, park)
+}
+
+pub(super) fn publish_boot(root: &Path) -> Result<(), String> {
+    put(root, install::TMPFILES_PATH, install::TMPFILES.as_bytes())
+}
+
+pub(super) fn withdraw_boot(root: &Path) -> Result<(), String> {
+    withdraw(root, install::TMPFILES_PATH, install::TMPFILES.as_bytes())
 }
 
 fn flip(root: &Path, name: &str, sha: &str, forward: bool) -> Result<(), String> {

@@ -598,6 +598,11 @@ impl<'a> Graph<'a> {
         if self.fence.released()? {
             return self.fence.finish(forward, manager);
         }
+        // A retired reversal also satisfies before_copy. Its interrupted
+        // profile callback must finish under the fence before release.
+        if !forward && self.fence.reversed().is_ok() {
+            return self.fence.finish_with(false, manager, after_commit);
+        }
         if !forward && self.fence.cancel_before_copy(manager).is_ok() {
             return Ok(());
         }
@@ -795,6 +800,29 @@ mod tests {
             })
             .unwrap();
         assert!(!dir.join(".lampos-rename-fence").exists());
+    }
+
+    #[test]
+    fn interrupted_abort_replays_profile_after_retirement_before_release() {
+        let (_tmp, graph, approved, dir) = fixture();
+        let mut manager = Manager::default();
+        graph.prepare(&approved, 0, &mut manager).unwrap();
+        let mark = dir.join(".lampos-rename-fence");
+        for _ in 0..2 {
+            assert_eq!(
+                graph
+                    .finish_with(false, &mut manager, || {
+                        graph.fence.reversed()?;
+                        assert!(mark.is_file());
+                        Err("profile interrupted".into())
+                    })
+                    .unwrap_err(),
+                "profile interrupted"
+            );
+            assert!(mark.is_file());
+        }
+        graph.finish(false, &mut manager).unwrap();
+        assert!(!mark.exists());
     }
 
     #[test]

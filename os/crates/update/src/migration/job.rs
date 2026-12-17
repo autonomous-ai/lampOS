@@ -29,6 +29,12 @@ fn absent(path: &Path) -> bool {
 
 fn ready(root: &Path, records: &Records) -> Result<State, String> {
     admission::settled(root)?;
+    let kept = root.join("var/lib/lamp-journal");
+    if !absent(&root.join("var/lib/pai-journal"))
+        || (!absent(&kept) && !fs::symlink_metadata(&kept).is_ok_and(|m| m.is_dir()))
+    {
+        return Err("unexpected image journal layout".into());
+    }
     let dir = root.join("etc/systemd/system");
     if !fs::symlink_metadata(dir.join("lampos.target")).is_ok_and(|m| m.is_file())
         || !absent(&dir.join("pai.target"))
@@ -172,6 +178,8 @@ mod tests {
             records.folder().join("self.json"),
             records.folder().join("journal.json"),
             units.join("pai.target"),
+            root.join("var/lib/pai-journal"),
+            root.join("var/lib/lamp-journal"),
             units.join(".lampos-rename-fence"),
         ] {
             fs::write(&path, "pending").unwrap();
