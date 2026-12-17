@@ -340,11 +340,21 @@ sách này gồm mọi nội dung các hàm sinh đã tạo ở mọi commit đi
 main và các bản dựng `lampos-lamp-voice-*` đã phát hành.
 `os/tools/agent-script-history.py` dựng danh sách bằng cách chạy các hàm
 sinh của từng commit với mọi tổ hợp cờ; không có dòng nào chọn bằng tay.
-Tệp không khớp dòng nào vẫn dừng quá trình đổi tên ("unrecognized agent
-script"). `skill-start` không nằm trong danh sách: nó được thay bằng
+Tệp namespace của OpenClaw từ các bản dựng 12–16/11 giống hệt nhau dù bật
+hay tắt đường chạy chung, nên dòng của nó kết thúc bằng `w`. Quá trình đổi
+tên lấy cờ đó từ tệp bọc OpenClaw của chính lamp, vì nội dung tệp bọc luôn
+phân biệt được hai trường hợp. Nếu không có tệp bọc được nhận diện, namespace
+đó vẫn dừng quá trình đổi tên. Tệp không khớp dòng nào vẫn dừng quá trình đổi
+tên ("unrecognized agent script"). `skill-start` không nằm trong danh sách: nó được thay bằng
 `pai-tasks` đã ký của bản dựng, bản gốc được giữ để quay lại. Ba unit sinh
-ra cho gateway và skill-start được mọi vòng 21233 ghi lại, nên mã băm 21233
-là đủ.
+ra (`migration/host/generated.rs`) phải khớp đúng các byte mà 21233 và 21434
+ghi. Không bản dựng đã phát hành nào ghi một unit skill-start khác. Một vòng
+21233 ghi lại unit gateway của OpenClaw khi OpenClaw đang bật, và gỡ nó khi
+OpenClaw tắt. Không vòng 21233 nào ghi unit gateway của Hermes, nên lamp giữ
+nguyên nội dung do lần ghi cuối để lại. Các bản dựng từ 17269 đến 21434 ghi
+nội dung được nhận diện. Một unit do bản dựng từ 16022 đến 17262 (25/11 đến
+1/12) ghi và chưa từng được ghi lại thì vẫn dừng quá trình đổi tên
+("unrecognized generated unit").
 
 ## Cập nhật theo từng đợt có chữ ký
 
