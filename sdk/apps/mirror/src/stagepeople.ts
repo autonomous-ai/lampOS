@@ -27,7 +27,8 @@ const SEATED = new Set(['sit', 'type', 'lean', 'look', 'write', 'cards', 'read']
 export function actionOf(person: StagePerson, wasSeated: boolean): Action {
   const pose = person.pose ?? 'stand';
   if (person.move || pose === 'walk' || pose === 'leave') return 'stroll';
-  if (person.speaking) return 'talk';
+  // Speaking keeps the posture: seated people talk with their hands in place, standing ones gesture.
+  if (person.speaking) return SEATED.has(pose) || (wasSeated && pose === 'look') ? 'talk' : 'gesture';
   const map: Record<string, Action> = {
     sit: 'sit', type: 'type', lean: 'lean', stand: 'stand', wave: 'wave', drink: 'toast', look: 'look', nod: 'talk',
     clap: 'gesture', laugh: 'gesture', stretch: 'gesture', yawn: 'gesture', pat: 'wave', push: 'wave', knock: 'wave',
@@ -61,8 +62,20 @@ export function headingOf(person: StagePerson) {
   return T.MathUtils.degToRad(person.at[2] ?? 0);
 }
 
+type One = { person?: Person; loading?: Promise<void>; action?: Action; seated: boolean; seat?: number; data: StagePerson; said?: string };
+
+/** What `name` is saying, from the stage's captions ("Ana says: …"), newest first. */
+export function lineOf(lines: string[], name: string) {
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i];
+    if (typeof line === 'string' && line.startsWith(name + ' says: ')) return line.slice(name.length + 7);
+  }
+  return '';
+}
+
 export class StagePeople {
-  private people = new Map<string, { person?: Person; loading?: Promise<void>; action?: Action; seated: boolean; seat?: number; data: StagePerson }>();
+  private people = new Map<string, One>();
+  private lines: string[] = [];
   private host: Host;
   /** The room's floor (sim/scene place.floor), -0.73 unless the place says otherwise. */
   floor = FLOOR;
@@ -76,7 +89,8 @@ export class StagePeople {
   private scene_ = '';
 
   /** The newest sim/stage people (the away ones are already left out by the simulator). Another scene starts over. */
-  show(list: StagePerson[], scene = this.scene_) {
+  show(list: StagePerson[], scene = this.scene_, lines: string[] = []) {
+    this.lines = Array.isArray(lines) ? lines : [];
     if (scene !== this.scene_) {
       this.scene_ = scene;
       for (const one of this.people.values()) one.person?.dispose();
@@ -102,7 +116,7 @@ export class StagePeople {
     for (const [id, one] of this.people) if (!seen.has(id)) { one.person?.dispose(); this.people.delete(id); }
   }
 
-  private apply(one: { person?: Person; action?: Action; seated: boolean; seat?: number; data: StagePerson }, first = false) {
+  private apply(one: One, first = false) {
     const { person, data } = one;
     if (!person) return;
     const action = actionOf(data, one.seated);
@@ -115,7 +129,13 @@ export class StagePeople {
     // A high seat lifts the whole seated person; their feet then rest on its footrest.
     const lift = one.seated ? Math.max(0, (one.seat ?? CHAIR_SEAT) - CHAIR_SEAT) : 0;
     person.setSpot({ x: data.at[0], y: this.floor + lift, z: data.at[1] }, headingOf(data), first);
-    if (data.look === 'lamp' && !data.move) person.lookAt(ROBOT);
+    // A speaker says their line and looks at whoever they speak to; a listener named by look turns to them too.
+    const text = data.speaking ? lineOf(this.lines, data.name ?? data.id) || '…' : '';
+    if (text !== (one.said ?? '')) { person.say(text && text !== '…' ? text : text ? 'mm hm, yes, and then' : null); one.said = text; }
+    if (data.move) return;
+    const other = data.look && this.people.get(data.look)?.person;
+    if (other) person.lookAt(other.model.getObjectByName('head')?.getWorldPosition(new T.Vector3()) ?? ROBOT);
+    else if (data.look === 'lamp') person.lookAt(ROBOT);
   }
 
   // A seated person's chair comes to them: the room's nearest chair, stool or seat within a metre. Returns the seat

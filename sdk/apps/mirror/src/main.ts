@@ -186,7 +186,12 @@ try {
     const placed = seated || ['stand', 'walk'].includes(action) ? office.placePerson(action)
       : office.addPerson(action === 'plank' ? { at: { x: 1.75, y: -.73, z: .5 }, facing: -Math.PI / 2, action: 'plank' }
         : { at: { x: 1.05, y: -.73, z: .25 }, facing: -.45, action: action as never })
-        .then(() => { $<HTMLCanvasElement>('#stage').dataset.person = action; });
+        .then(person => {
+          $<HTMLCanvasElement>('#stage').dataset.person = action;
+          // ?say=… has the preview person speak that line every few seconds, to see the mouth follow the words.
+          const line = asked.get('say');
+          if (line) { person.say(line); window.setInterval(() => person.say(line), Math.max(3000, line.length * 90)); }
+        });
     void placed.catch(error => console.warn('Could not load the person', error));
     lamp.stage.shot(seated ? 'two' : 'wide');
   }
@@ -258,16 +263,16 @@ link.subscribe('sim/scene', message => {
   if (stagePeople) stagePeople.floor = stageFloor ?? -0.73;
 });
 link.subscribe('sim/stage', message => {
-  const { people, scene } = (message ?? {}) as { people?: unknown; scene?: unknown };
+  const { people, scene, lines } = (message ?? {}) as { people?: unknown; scene?: unknown; lines?: string[] };
   const place = typeof scene === 'string' ? scene : '';
   const office = lamp?.office;
   if (!office || simSpeech.hidden || asked.has('person') || asked.has('people') || !Array.isArray(people)) return;
-  if (stagePeople) { stagePeople.show(people, place); return; }
+  if (stagePeople) { stagePeople.show(people, place, lines); return; }
   if (!people.length) return;
   stageLoading ??= import('./stagepeople.ts').then(({ StagePeople }) => {
     stagePeople = new StagePeople(office, () => office.roomScene);
     if (stageFloor !== undefined) stagePeople.floor = stageFloor;
-    stagePeople.show(people, place);
+    stagePeople.show(people, place, lines);
   });
 });
 document.addEventListener('visibilitychange', syncHeadCamera);

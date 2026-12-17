@@ -116,11 +116,12 @@ try {
 
 async function finish(doc, look, large) {
   const root = doc.getRoot();
-  // The exporter masks body triangles under clothing. Drop unused expressions
+  // The exporter masks body triangles under clothing. Keep the blinks, smile, brows and the visemes speech.ts uses;
+  // drop the other expressions
   // too, including the copies attached to hair and glasses in the full avatar.
   for (const mesh of root.listMeshes()) {
     const names = mesh.getExtras().targetNames ?? [];
-    const keep = name => /^(eyeBlink|jawOpen|mouthSmile)/.test(name) && mesh.getName() !== look.hair.style && mesh.getName() !== look.glasses;
+    const keep = name => /^(eyeBlink|jawOpen|mouthSmile|mouthPress|browInnerUp|browOuterUp|aa_02|ey_eh_uh_04|y_iy_ih_ix_06|ow_08|w_uw_07)/.test(name) && mesh.getName() !== look.hair.style && mesh.getName() !== look.glasses;
     for (const prim of mesh.listPrimitives()) {
       prim.listTargets().forEach((target, i) => { if (!keep(names[i])) prim.removeTarget(target); });
     }

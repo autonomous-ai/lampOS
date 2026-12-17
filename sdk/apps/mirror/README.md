@@ -109,6 +109,15 @@ nearest chair, stool or seat within a metre is pulled under them. An optional
 fourth spot number gives the seat height above the floor. Without it, a
 stool or bar seat counts as 0.78 m and anything else as 0.45 m.
 
+`person.say(text, seconds?)` speaks a line on the face. The jaw and the
+MakeHuman visemes (A, E, I, O, U and closed lips) follow the spelling, about 14
+letters a second unless `seconds` is given, and the head nods with each word.
+The brows rise on a question or an exclamation. The pose doesn't change.
+`src/speech.ts` makes the track. Talking with no words known babbles. On the simulator, a
+`sim/stage` speaker says their caption line, keeps their posture (seated people
+talk with their hands, standing ones gesture) and looks at the person their
+`look` names. Add `&say=Hello` to a standing preview to watch it.
+
 There are six looks: `owner` (the art direction's person at the desk, `person.glb`), `ana`, `ben`, `kim`,
 `elder` (about 70, grey hair and glasses) and `young` (about 19), each in
 `public/people/<look>.glb` (0.7 to 0.9 MB). Each look loads only when someone wears it.

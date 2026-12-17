@@ -93,7 +93,7 @@ test('the offline decoder ships with its license', () => {
 test('every look types, stands, squats and sits on its own legs', () => {
   for (const look of ['ana', 'ben', 'kim', 'elder', 'young']) {
     const glb = readFileSync(`public/people/${look}.glb`);
-    assert.ok(glb.length < 1_000_000, look + ' is small');
+    assert.ok(glb.length < 1_100_000, look + ' is small');
     const json = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)));
     const nodes: { name: string; translation?: number[]; children?: number[] }[] = json.nodes;
     const bones = nodes.map(n => {

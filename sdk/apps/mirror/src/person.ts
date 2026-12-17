@@ -4,6 +4,7 @@ import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'meshoptimizer/decoder';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { Moves, sceneMoves, seatedMoves, type SceneMove } from './moves.ts';
+import { babble, mouthAt, track, type Track } from './speech.ts';
 
 export const actions = ['sit', 'type', 'lean', 'stand', 'walk', 'wave', 'talk', 'look', ...sceneMoves] as const;
 export type Action = typeof actions[number];
@@ -67,6 +68,9 @@ export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3, anima
   let standing = false, up = 0, lean = 0, typing = 1, wave = 0, talk = 0, turn = 0, nod = 0;
 
   let gazeAge = 0, nextBlink = 3.8, blinkIndex = 0, nextGlance = 24;
+  // A line being spoken (say): its mouth track and when it started; talk with no words babbles.
+  let speech: { track: Track; start: number } | null = null, chatter: Track | null = null;
+  let mouth = { weights: {} as Record<string, number>, open: 0, onset: 0 };
   let glance = false;
   function lookAt(point: T.Vector3|null) {
     target = point;
@@ -127,7 +131,7 @@ export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3, anima
     const idle = standing ? motion.idle : motion.seated;
     const breath = sample(idle,'pitch',(t/idle.duration)%1)-sample(idle,'pitch',0);
     const voice = standing ? motion.speak : motion.talk;
-    const speech = (key:string) => sample(voice,key,(t/voice.duration)%1);
+    const voiced = (key:string) => sample(voice,key,(t/voice.duration)%1);
     if (!seat.equals(goal) || yaw !== goalYaw) {
       const k = reduced ? 1 : 1-Math.exp(-6*dt);
       seat.lerp(goal, k);
@@ -162,7 +166,13 @@ export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3, anima
       eye.rotation.y = lerp(eye.rotation.y,clamp(x-turn,-.33,.33),ease);
     }
     bone('neck_01').rotation.set(.45*nod,.42*turn,0);
-    head.rotation.set(.55*nod+talk*(speech('nod')-sample(voice,'nod',0)+.03*sin(5*t)),.44*turn+.02*sin(1.3*t),.025*sin(t));
+    if (speech && t - speech.start > speech.track.seconds + .3) speech = null;
+    if (!speech && talk > .05 && !reduced) {
+      chatter ??= babble(6, 7);
+      mouth = mouthAt(chatter, t % chatter.seconds);
+    } else mouth = speech && !reduced ? mouthAt(speech.track, t - speech.start) : { weights: {}, open: 0, onset: 0 };
+    const speaking = speech ? 1 : talk;
+    head.rotation.set(.55*nod+talk*(voiced('nod')-sample(voice,'nod',0))+.05*mouth.onset*speaking,.44*turn+.02*sin(1.3*t),.025*sin(t));
 
     for (const s of [-1,1]) {
       const suffix = s === 1 ? '_l' : '_r';
@@ -177,7 +187,7 @@ export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3, anima
       joint('foot').rotation.x = -thigh-2*flex-walk*(stepAt('roll'+suffix)+.06)*5;
       const step = walk*(.12-stepAt('arm'+suffix))*5;
       const hello = s < 0 ? wave : 0;
-      const gesture = talk*clamp((speech(s>0?'left':'right')-.2)*4.3,0,1);
+      const gesture = talk*clamp((voiced(s>0?'left':'right')-.2)*4.3,0,1);
       const tap = striking*.018*sin(t*15+s) + typing*pause*.022;
       const rest = rise*(1-hello)*(1-gesture);
       const upper = joint('upperarm');
@@ -219,7 +229,15 @@ export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3, anima
         set('eyeBlink'+side,Math.max(0,1-10*Math.abs(t-nextBlink)));
         set('mouthSmile'+side,.13+.38*wave);
       }
-      set('jawOpen',talk*(.16+.11*sin(17*t)+.05*sin(27*t)));
+      // The line's visemes, the jaw with them, and the brows on a question or an exclamation near its end.
+      const w = mouth.weights;
+      set('jawOpen', .45*mouth.open);
+      for (const shape of ['aa_02','ey_eh_uh_04','y_iy_ih_ix_06','ow_08','w_uw_07']) set(shape, .95*(w[shape] ?? 0));
+      for (const side of ['Left','Right']) set('mouthPress'+side, .7*(w.mouthPress ?? 0));
+      const ending = speech ? smoothstep(t - speech.start, speech.track.seconds - .8, speech.track.seconds) : 0;
+      const lift = speech ? (speech.track.question ? .6*ending : speech.track.exclaim ? .4*ending : 0) + .15*mouth.onset : .1*mouth.onset;
+      set('browInnerUp', lift);
+      for (const side of ['Left','Right']) set('browOuterUp'+side, .7*lift);
     }
   }
   /** Move the person's spot (floor position, or a raised one for a high seat; heading in radians); eased, so a walk
@@ -231,7 +249,12 @@ export function place(model: T.Group, chair: T.Object3D, robot: T.Vector3, anima
     chairOn = false;
     if (jump) { seat.copy(goal); yaw = heading; forward.set(Math.sin(yaw),0,Math.cos(yaw)); }
   }
-  return { play, update, setSpot, get action() { return action; }, lookAt(point:T.Vector3|null) { glance = false; lookAt(point); } };
+  /** Speak `text` (or stop, with null): the mouth follows the words over `seconds` (by default an unhurried pace),
+      the head nods with each word and the brows rise on a question. The pose stays as it is. */
+  function say(text: string | null, seconds?: number) {
+    speech = text ? { track: track(text, seconds), start: clock } : null;
+  }
+  return { play, update, setSpot, say, get action() { return action; }, lookAt(point:T.Vector3|null) { glance = false; lookAt(point); } };
 }
 
 // The art direction's shading for three.js 0.187: physical skin with a soft
