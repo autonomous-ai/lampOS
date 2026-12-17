@@ -204,6 +204,34 @@ test("a moment's run is captured while it plays and offered at its end", async (
     {cancelable:true, detail:{until:performance.now()}})))).toBe(false);
 });
 
+for (const missed of [false, true]) {
+  test(`Focus timer clip and toast count grouped goals (${missed ? 'one missed check' : 'perfect'})`, async ({page}) => {
+    const file = JSON.parse(await readFile('../../scenes/focus-timer.json', 'utf8'));
+    const {name, title, lasts, goals} = file.moments[0];
+    await page.goto('/?quality=low');
+    await roomDrawn(page);
+    await page.evaluate(async ({name, title, lasts, goals, missed}) => {
+      const link = window.mirror!.link;
+      link.publish('sim/scene', {name:'home-office-morning', moments:[{name, title, lasts, goals}]});
+      const stage = (playing: boolean) => link.publish('sim/stage', {
+        scene:'home-office-morning', moment:name, run:7, playing, elapsed_s:playing ? 0 : lasts,
+        duration_s:lasts, goals:goals.map(({say}: {say:string}, i:number) => ({
+          say, status:playing ? 'pending' : missed && i === 1 ? 'missed' : 'met',
+        })),
+      });
+      stage(true);
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      stage(false);
+    }, {name, title, lasts, goals, missed});
+    const toast = page.locator('#clip-toast');
+    await expect(toast).toBeVisible({timeout:10000});
+    await expect(toast.locator('span')).toHaveText(missed ? '2 of 3.' : 'Nice, 3 of 3.');
+    await toast.getByRole('button', {name:'🎬 Clip this run?'}).click();
+    await expect(page.locator('#clip-panel .clip-pick')).toHaveText(
+      missed ? 'Focus timer · 2/3' : 'Focus timer · ✓ 3/3');
+  });
+}
+
 test('a late first keyframe preserves a cue 750 ms into the saved MP4', async ({page}) => {
   await page.route('**/codec-check', route => route.fulfill({contentType:'text/html',body:'<!doctype html>'}));
   await page.goto('/codec-check');

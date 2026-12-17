@@ -26,7 +26,7 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
 | `say` for think fast and think slow | 0.1.48 |
 | `pai deploy` takes the library along to an older lamp | 0.1.46 |
 
-## 0.1.113rc6 (not released)
+## 0.1.113rc6 · not released
 
 Mirror adds Record and Stop, a clip after a Moment, shell colours and finishes,
 and a studio view for a physical robot. Room changes show progress. Use Alt
