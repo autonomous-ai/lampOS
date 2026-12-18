@@ -21,6 +21,13 @@ fn told(name: &str) -> Value {
             "send_id": "v17-1",
             "sent": false
         }),
+        // A hand-over prepared: the task, the person's words, in it.
+        "start_agent_task" => json!({
+            "prepared": true,
+            "task": "Write a poem about tea in a file.",
+            "where": "Hermes on the lamp",
+            "next": "Say the task back and ask for their yes."
+        }),
         _ => json!({"ok": true}),
     }
 }
@@ -60,6 +67,18 @@ fn handed_on_told(
     heard: &str,
     rounds: Vec<Vec<net::Result<ChatEvent>>>,
 ) -> Vec<(u64, String, Value, Option<&'static str>)> {
+    handed_on_told_naming(on, heard, rounds, false)
+}
+
+/// [`handed_on_told`]; with `naming`, a line naming Hermes or OpenClaw for
+/// the work is handed to it in code as round 1
+/// (`PAI_NAMED_AGENT_TAKES_LINE`, call id `handed-<request>`).
+fn handed_on_told_naming(
+    on: bool,
+    heard: &str,
+    rounds: Vec<Vec<net::Result<ChatEvent>>>,
+    naming: bool,
+) -> Vec<(u64, String, Value, Option<&'static str>)> {
     let script = Arc::new(Script {
         heard: Mutex::new([Ok(heard.to_owned())].into()),
         chats: Mutex::new(rounds.into()),
@@ -86,8 +105,20 @@ fn handed_on_told(
                 .push((request, name.to_owned(), args.clone(), result));
         })
     }));
+    if naming {
+        engine = engine
+            .catching_named_agents(Arc::new(|words: &str| {
+                crate::agent_tasks::named_for_work_in(
+                    words,
+                    &["hermes".to_owned(), "openclaw".to_owned()],
+                    &["Claude Code"],
+                )
+            }))
+            .handing_named_agents_the_line();
+    }
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
+        .start_paused(naming)
         .build()
         .unwrap()
         .block_on(async {
@@ -563,5 +594,177 @@ fn a_confirm_that_handed_over_is_kept_as_handed_over() {
             &json!({"error": "nothing_prepared"})
         ),
         None
+    );
+}
+
+/// #10766: each earlier hand-over was told in a later turn as the ask, the
+/// lamp's read-back in words and the answer, with no call, and the model
+/// copied it: round 1 read the next task back in words and called nothing.
+/// A model's `start_agent_task` is handed on with only its `who` and
+/// `where`, never its `task` or `session` (the person's words), its result
+/// told as the read-back's call ([`TASK_PREPARED`]).
+#[test]
+fn a_start_is_handed_on_with_no_ones_words() {
+    let rounds = vec![
+        vec![
+            Ok(ChatEvent::ToolCalls(vec![call(
+                "c0",
+                crate::agent_tasks::START,
+                json!({
+                    "task": "Write a poem about tea in a file.",
+                    "who": "Hermes",
+                    "where": "lamp",
+                    "session": "tea poems",
+                }),
+            )])),
+            Ok(ChatEvent::Done),
+        ],
+        saying("I'll have Hermes write a poem about tea in a file. Shall I start it?"),
+    ];
+    let handed = handed_on_told(
+        true,
+        "Have Hermes write a poem about tea in a file.",
+        rounds,
+    );
+    assert_eq!(
+        handed,
+        [(
+            1,
+            crate::agent_tasks::START.to_owned(),
+            json!({"who": "Hermes", "where": "lamp"}),
+            Some(TASK_PREPARED),
+        )]
+    );
+    let told = handed[0].2.to_string();
+    for private in ["poem", "tea", "session"] {
+        assert!(!told.contains(private), "{private} kept in {told}");
+    }
+}
+
+/// #10766, the hand-over made in code (`PAI_NAMED_AGENT_TAKES_LINE`, call
+/// id `handed-<request>`, the heard words its only argument): kept with
+/// `who` the agent the words named, as `start_agent_task` sets it from
+/// them, never bare, told as the read-back's call.
+#[test]
+fn a_start_handed_over_in_code_is_handed_on_with_the_agent_named() {
+    const HEARD: &str = "Have Hermes write a poem about tea in a file.";
+    let rounds = vec![saying(
+        "I'll have Hermes on the lamp write a poem about tea in a file. Shall I start it?",
+    )];
+    assert_eq!(
+        handed_on_told_naming(true, HEARD, rounds, true),
+        [(
+            1,
+            crate::agent_tasks::START.to_owned(),
+            json!({"who": "Hermes"}),
+            Some(TASK_PREPARED),
+        )]
+    );
+}
+
+/// What a start is kept with ([`kept_start`]): `who` and `where` only when
+/// each is on the function's own list; never without a task or for an
+/// answer that neither prepared nor handed over (a session opened with no
+/// work, #6274, work already waiting, a refusal); the code's own hand-over
+/// with no agent on the list not at all. Prepared is [`TASK_PREPARED`],
+/// handed over [`TASK_HANDED_OVER`], and prepared with the yes already
+/// heard (`agent_tasks::ALREADY_YES`) the plain kept result.
+#[test]
+fn a_starts_status_and_fields_are_kept() {
+    let prepared = json!({"prepared": true, "task": "x", "next": "Say it back."});
+    assert_eq!(
+        kept_start(
+            &json!({"task": "Fix the bug.", "session": "s1"}),
+            &prepared,
+            false,
+            None
+        ),
+        Some((json!({}), Some(TASK_PREPARED)))
+    );
+    // Off the lists: dropped.
+    assert_eq!(
+        kept_start(
+            &json!({"task": "x", "who": "Bob", "where": "kitchen"}),
+            &prepared,
+            false,
+            None
+        ),
+        Some((json!({}), Some(TASK_PREPARED)))
+    );
+    assert_eq!(
+        kept_start(
+            &json!({"task": "x", "who": "Claude Code", "where": 7}),
+            &prepared,
+            false,
+            None
+        ),
+        Some((json!({"who": "Claude Code"}), Some(TASK_PREPARED)))
+    );
+    // A session opened with no work (#6274), and work with no task.
+    assert_eq!(
+        kept_start(
+            &json!({"session": "survey"}),
+            &json!({"open": true, "next": "Ask what to send."}),
+            false,
+            None
+        ),
+        None
+    );
+    assert_eq!(
+        kept_start(&json!({"task": " "}), &prepared, false, None),
+        None
+    );
+    for other in [
+        json!({"error": "It could not be started just now."}),
+        json!({"already_waiting": true, "work_id": "86"}),
+        json!({"open": true}),
+    ] {
+        assert_eq!(
+            kept_start(&json!({"task": "x"}), &other, false, None),
+            None,
+            "{other}"
+        );
+    }
+    assert_eq!(
+        kept_start(
+            &json!({"task": "x"}),
+            &json!({"handing_over": true, "work_id": "7"}),
+            false,
+            None
+        ),
+        Some((json!({}), Some(TASK_HANDED_OVER)))
+    );
+    let already = json!({
+        "prepared": true,
+        "task": "x",
+        "next": format!("Fine. {}", crate::agent_tasks::ALREADY_YES),
+    });
+    assert_eq!(
+        kept_start(&json!({"task": "x"}), &already, false, None),
+        Some((json!({}), None))
+    );
+    // The code's own hand-over: the agent named, or nothing kept.
+    assert_eq!(
+        kept_start(&json!({"task": "heard"}), &prepared, true, Some("OpenClaw")),
+        Some((json!({"who": "OpenClaw"}), Some(TASK_PREPARED)))
+    );
+    for named in [None, Some("Bob")] {
+        assert_eq!(
+            kept_start(&json!({"task": "heard"}), &prepared, true, named),
+            None,
+            "{named:?}"
+        );
+    }
+    // Never by its arguments alone.
+    assert_eq!(
+        kept_args(crate::agent_tasks::START, &json!({"task": "x"})),
+        None
+    );
+    assert_eq!(kept_args(crate::agent_tasks::START, &json!({})), None);
+    assert!(
+        TASK_PREPARED.starts_with('(')
+            && TASK_PREPARED.ends_with(')')
+            && TASK_PREPARED.contains(crate::agent_tasks::START),
+        "{TASK_PREPARED}"
     );
 }
