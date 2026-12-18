@@ -28,7 +28,10 @@ impl TurnTimeOut {
     /// decided.
     pub fn told(&mut self, after_ms: u64) {
         if let Some(out) = self.0.as_mut() {
-            let _ = out.publish_json(pai_ipc::monotonic_us(), &VoiceTurnTime { after_ms });
+            crate::bus_out::loud(
+                out.publish_json(pai_ipc::monotonic_us(), &VoiceTurnTime { after_ms }),
+                out.topic(),
+            );
         }
     }
 }

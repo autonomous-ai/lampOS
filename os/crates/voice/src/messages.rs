@@ -401,7 +401,10 @@ pub(crate) async fn serve_with(
                 &text,
                 request,
                 |piece| {
-                    let _ = output.publish_json(pai_ipc::monotonic_us(), &piece);
+                    crate::bus_out::loud(
+                        output.publish_json(pai_ipc::monotonic_us(), &piece),
+                        output.topic(),
+                    );
                 },
             )
             .await;
