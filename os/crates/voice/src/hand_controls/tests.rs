@@ -5121,3 +5121,41 @@ fn the_owed_note_goes_once_its_sleep_lands_or_is_dropped() {
     assert!(owner.hold_owed.is_none(), "dropped: onboarding");
     assert!(!owed_note_path(&directory).exists(), "dropped: no note");
 }
+
+/// The reviewer on #11576: a press during the stop's release keeps the
+/// lamp muted "whatever the press was" (#1622), and since #9961 a crash's
+/// guard is released at the next start. That mute is the person's press,
+/// saved without the guard's marker, so the next start of the same boot
+/// keeps it.
+#[test]
+fn a_press_during_the_release_keeps_the_next_start_muted() {
+    let directory = Directory::new();
+    let marker = directory.0.join(format!("mute.json{GUARD_MARKER_SUFFIX}"));
+    let (mut owner, sender) = fixture(options(false, Some(&directory.file())));
+    owner.mark_guard = true;
+    owner.poll_at(START + 4_100_000).unwrap();
+    owner.arm_active().unwrap();
+    let shared = Arc::clone(&owner.shared);
+    let input = controls_mute(1);
+    owner.while_held = Some(Box::new(move || {
+        let waiting = Arc::clone(&shared);
+        let sender = sender.clone();
+        std::thread::spawn(move || {
+            let _ = enqueue(&sender, &waiting, input);
+        });
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while shared.waited.load(Ordering::Acquire) == 0 {
+            assert!(std::time::Instant::now() < until, "the input never waited");
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    }));
+    assert!(
+        !owner.release_if_still_quiet().unwrap(),
+        "the press kept it"
+    );
+    assert!(!marker.exists(), "the person's press, not the guard's");
+    drop(owner);
+    let (next, _sender, released) = restart_as_restore(&directory, CLOCK, START + 1_000);
+    assert!(!released, "a press is never released as a crash's guard");
+    assert!(next.muted() && !next.restored_after_fault());
+}
