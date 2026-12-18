@@ -100,12 +100,17 @@ pub fn wifi_restore_allowed(journal: &Path) -> io::Result<bool> {
     }
 }
 
-/// What is never wiped, whatever a plan says: the software, its update trust,
-/// and the system itself.
-const PROTECTED: [&str; 12] = [
+/// What is never wiped, whatever a plan says: the software, the updater and
+/// its trust, and the system itself.
+const PROTECTED: [&str; 14] = [
     "/opt/pai",
     // The rollback updater still verifies releases with the key here.
     "/etc/lampOS/update",
+    // The updater itself and its records (the builds, its state, its lock)
+    // keep their homes on a moved lamp: the bridge between both OSes, which a
+    // return runs (Bench M2 on #11596).
+    "/opt/lampOS/update",
+    "/var/lib/lampos-update",
     "/usr",
     "/bin",
     "/sbin",
@@ -132,10 +137,25 @@ fn reset_calls_the_installed_updater_and_cannot_wipe_its_key() {
         .skip_while(|word| *word != "--key-file")
         .nth(1)
         .unwrap();
-    let (mut plan, _) = read(include_bytes!("../fixtures/reset-plan-product.json")).unwrap();
-    plan.wipe.push(key.into());
-    let why = plan.check().unwrap_err();
-    assert!(why.contains(key) && why.contains("never wiped"), "{why}");
+    let home = Path::new(UPDATER).ancestors().nth(2).unwrap();
+    assert_eq!(home, Path::new("/opt/lampOS/update"));
+    let (plan, _) = read(include_bytes!("../fixtures/reset-plan-product.json")).unwrap();
+    plan.check().unwrap();
+    for wiped in [
+        Path::new(key),
+        home,
+        Path::new(UPDATER),
+        Path::new("/var/lib/lampos-update"),
+        Path::new("/var/lib/lampos-update/state.json"),
+    ] {
+        let mut plan = plan.clone();
+        plan.wipe.push(wiped.into());
+        let why = plan.check().unwrap_err();
+        assert!(
+            why.contains(&*wiped.to_string_lossy()) && why.contains("never wiped"),
+            "{why}"
+        );
+    }
 }
 
 /// The written reset plan. Paths are absolute and plain (no `.` or `..`).
