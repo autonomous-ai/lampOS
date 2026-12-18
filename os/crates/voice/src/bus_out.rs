@@ -3391,4 +3391,149 @@ mod tests {
         );
         let _ = std::fs::remove_dir_all(root);
     }
+
+    /// Bug (1) on lamp-dbda's move (#9961): the new voice publishes on
+    /// `/run/pai-bus`, a link to the old OS's `/run/lampos-bus`, which a
+    /// live 21233 left: its latest values, its `pubs/` entries, a socket
+    /// nobody is bound to in `subs/`, `lamp_msgs` declarations, the root
+    /// 2770. Subscribers through the link must hear the new voice's state,
+    /// health and timing, fresh.
+    #[test]
+    fn through_a_link_to_an_old_os_bus_the_voice_is_heard_fresh() {
+        use crate::expression_out::ExpressionOut;
+        use std::os::unix::fs::PermissionsExt;
+        // Under /tmp as this file's `bus()` is: a socket under macOS's
+        // temp folder would pass the 104-byte Unix socket path limit.
+        let base = std::path::PathBuf::from(format!("/tmp/lvb-moved-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let old = base.join("lampos-bus");
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::set_permissions(&old, std::fs::Permissions::from_mode(0o2770)).unwrap();
+        // The live 21233: its voice publishes, Health and Expression listen.
+        {
+            let live = Bus::new(&old).unwrap();
+            let _health = live
+                .subscribe_typed(
+                    pai_msgs::Diagnostic::TOPIC,
+                    "health",
+                    pai_msgs::Diagnostic::TYPE,
+                )
+                .unwrap();
+            let _expression = live
+                .subscribe_typed(VoiceState::TOPIC, "expression", VoiceState::TYPE)
+                .unwrap();
+            let mut old_voice = BusOut::on(&live).unwrap();
+            let mut old_timing = ExpressionOut::on(&live, "boot", "voice-old").unwrap();
+            let now = pai_ipc::monotonic_us();
+            old_voice.state(Some(RingPhase::Listening), now);
+            old_voice.report(true, None, now, None);
+            for phase in [RingPhase::Listening, RingPhase::Waiting] {
+                old_timing.tick(crate::expression_out::tests::seen(
+                    now,
+                    Some(1),
+                    Some(phase),
+                ));
+            }
+            // Killed by the switch's stop: no Drop ran for these.
+            std::mem::forget(old_voice);
+            std::mem::forget(old_timing);
+        }
+        // A socket file nobody is bound to, as a killed listener leaves.
+        drop(
+            std::os::unix::net::UnixDatagram::bind(old.join("diagnostics/subs/health.999.sock"))
+                .unwrap(),
+        );
+        // The old OS's own declarations, by its name for the types.
+        for (topic, line) in [
+            (
+                "voice/state",
+                r#"{"type":"lamp_msgs/VoiceState","version":1,"kind":"latest","period_ms":1000}"#,
+            ),
+            (
+                "voice/timing",
+                r#"{"type":"lamp_msgs/VoiceTiming","version":1,"kind":"latest","period_ms":100,"lifespan_ms":500}"#,
+            ),
+            (
+                "diagnostics",
+                r#"{"type":"lamp_msgs/Diagnostic","version":1,"kind":"event","period_ms":1000}"#,
+            ),
+        ] {
+            if old.join(topic).is_dir() {
+                std::fs::write(old.join(topic).join("declaration"), format!("{line}\n")).unwrap();
+            }
+        }
+        let link = base.join("pai-bus");
+        std::os::unix::fs::symlink(&old, &link).unwrap();
+        // The new OS, through the link.
+        let bus = Bus::new(&link).unwrap();
+        let mut health = bus
+            .subscribe_typed(
+                pai_msgs::Diagnostic::TOPIC,
+                "health",
+                pai_msgs::Diagnostic::TYPE,
+            )
+            .unwrap();
+        let mut states = bus
+            .subscribe_typed(VoiceState::TOPIC, "expression", VoiceState::TYPE)
+            .unwrap();
+        let mut timing = bus
+            .subscribe_typed(
+                pai_msgs::VoiceTiming::TOPIC,
+                "expression",
+                pai_msgs::VoiceTiming::TYPE,
+            )
+            .unwrap();
+        let mut progress = bus
+            .subscribe_typed(
+                pai_msgs::VoiceProgress::TOPIC,
+                "expression",
+                pai_msgs::VoiceProgress::TYPE,
+            )
+            .unwrap();
+        let mut voice = BusOut::on(&bus).unwrap();
+        let mut said_timing = ExpressionOut::on(&bus, "boot", "voice-new").unwrap();
+        let start = pai_ipc::monotonic_us();
+        let (mut state_heard, mut health_heard, mut timing_heard) = (0, 0, 0);
+        for step in 0..12u64 {
+            let now = pai_ipc::monotonic_us();
+            voice.state(
+                Some(if step % 2 == 0 {
+                    RingPhase::Listening
+                } else {
+                    RingPhase::Speaking
+                }),
+                now,
+            );
+            voice.report(true, None, now + step * 1_000_000, None);
+            let phase = [
+                RingPhase::Listening,
+                RingPhase::Waiting,
+                RingPhase::Speaking,
+            ][step as usize % 3];
+            said_timing.tick(crate::expression_out::tests::seen(
+                now,
+                Some(2 + step),
+                Some(phase),
+            ));
+            let fresh = |m: &pai_bus::Message| m.header.at_us >= start || m.header.seq > 0;
+            while let Some(m) = states.recv(Duration::from_millis(20)).unwrap() {
+                state_heard += usize::from(fresh(&m));
+            }
+            while let Some(m) = health.recv(Duration::from_millis(20)).unwrap() {
+                health_heard += usize::from(m.header.source == SOURCE);
+            }
+            for sub in [&mut timing, &mut progress] {
+                while let Some(_m) = sub.recv(Duration::from_millis(20)).unwrap() {
+                    timing_heard += 1;
+                }
+            }
+        }
+        let _ = std::fs::remove_dir_all(&base);
+        assert!(state_heard > 0, "no fresh voice/state through the link");
+        assert!(health_heard > 0, "no voice diagnostics through the link");
+        assert!(
+            timing_heard > 0,
+            "no voice timing or progress through the link"
+        );
+    }
 }
