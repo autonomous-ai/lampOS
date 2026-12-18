@@ -116,6 +116,20 @@ class OldNames(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("os/crates/voice/src/x.rs: 1 more", out)
 
+    def test_a_test_only_helper_does_not_start_the_tests(self):
+        # The tests-9674 review on #11581: install.rs has `#[cfg(test)] fn …` above product code.
+        body = "#[cfg(test)]\nfn helper() {}\n\nfn product() {}\n\n#[cfg(test)]\n#[allow(unused)]\nmod tests {\n}\n"
+        self.write({"os/crates/update/src/install.rs": body})
+        self.commit("helper")
+        subprocess.run(["git", "branch", "-f", "base"], check=True)
+        self.write({"os/crates/update/src/install.rs": body.replace("fn product() {}", "fn product() { on(\"/etc/lampOS/x\") }")})
+        self.commit("product line below the helper")
+        code, out = self.check()
+        self.assertEqual(code, 1, out)
+        self.write({"os/crates/update/src/install.rs": body.replace("mod tests {\n", "mod tests {\n    const O: &str = \"LAMP_X\";\n")})
+        self.commit("only the tests module")
+        self.assertEqual(self.check()[0], 0)
+
     def test_lamp_starts_a_name(self):
         self.write({"os/tools/gl.c": "glTexParameteri(t, CLAMP_TO_EDGE);\n"})
         self.commit("clamp")
