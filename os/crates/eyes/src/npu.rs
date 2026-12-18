@@ -741,20 +741,24 @@ pub struct LookGate {
 /// - for the activity read's run (#10529): only while the looks go to the
 ///   NPU, Light-ASD is not asking (the activity run would then be queued
 ///   behind its read or ahead of it, and the NPU busy past the hold), and
-///   the ask is in flight within [`ACTIVITY_RUN_EXPECTED`] of its start; up
-///   to [`ACTIVITY_LOOK_WAIT`] past due. So a look waits about 230 ms once
-///   a read (B16's run begun just after the look before) instead of being
-///   answered `busy` and made on the CPU, and never waits for a run it
-///   could not get past.
+///   the run is expected to end within the wait left: the ask in flight
+///   under [`ACTIVITY_RUN_EXPECTED`], and what is left of that no more than
+///   what is left of [`ACTIVITY_LOOK_WAIT`] past due. An ask begun too
+///   close to the look's due (under about 70 ms before it) is not waited
+///   for, as the look would wait the whole 400 ms and still find the run
+///   going. So a look waits about 230 ms once a read (B16's run begun just
+///   after the look before) instead of being answered `busy` and made on
+///   the CPU, and is held only for a run expected to end within the wait.
 pub fn look_hold(gate: LookGate) -> Hold {
     if gate.asd_waits && gate.asd_asking && gate.past_due < ASD_LOOK_WAIT {
         Hold::Asd
     } else if gate.looks_on_npu
         && !gate.asd_asking
-        && gate
-            .activity_for
-            .is_some_and(|in_flight| in_flight < ACTIVITY_RUN_EXPECTED)
         && gate.past_due < ACTIVITY_LOOK_WAIT
+        && gate.activity_for.is_some_and(|in_flight| {
+            in_flight < ACTIVITY_RUN_EXPECTED
+                && ACTIVITY_RUN_EXPECTED - in_flight <= ACTIVITY_LOOK_WAIT - gate.past_due
+        })
     {
         Hold::Activity
     } else {
@@ -763,28 +767,37 @@ pub fn look_hold(gate: LookGate) -> Hold {
 }
 
 /// The looks held for the activity read's run, for the minute line: how
-/// many, and the longest past due.
+/// many, and the longest the hold kept one past due.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct HeldLooks {
     pub looks: u32,
     pub longest: Duration,
-    /// The look now due was held (counted once, when it begins).
-    holding: bool,
+    /// The look now due was held: how far past due at its last held turn
+    /// (counted once, when it begins).
+    holding: Option<Duration>,
 }
 
 impl HeldLooks {
-    /// A turn of the look loop held the due look for the activity run.
-    pub fn held(&mut self) {
-        self.holding = true;
+    /// A turn of the look loop held the due look, `past_due` past due, for
+    /// the activity run.
+    pub fn held(&mut self, past_due: Duration) {
+        self.holding = Some(self.holding.map_or(past_due, |was| was.max(past_due)));
     }
 
-    /// The due look begins `past_due` after its due: counted if it was
-    /// held.
-    pub fn began(&mut self, past_due: Duration) {
-        if std::mem::take(&mut self.holding) {
+    /// The due look begins: counted if it was held, with how long the hold
+    /// itself kept it (to the loop's turn), not any wait after it (pai-npu's
+    /// legacy `may_look`).
+    pub fn began(&mut self) {
+        if let Some(past_due) = self.holding.take() {
             self.looks += 1;
             self.longest = self.longest.max(past_due);
         }
+    }
+
+    /// The camera closed: a look held before it is not the next open's
+    /// first look, and is not counted.
+    pub fn forget(&mut self) {
+        self.holding = None;
     }
 
     /// The minute's counts, and a new minute (a look held now stays held).
@@ -2063,6 +2076,13 @@ impl Npu {
             next_look: None,
             paced: Arc::default(),
         }
+    }
+
+    /// Whether the looks go to the NPU at `now`: `on` (not `shadow`, whose
+    /// looks are the CPU's) and the faces breaker closed. A look is held for
+    /// the activity run only then ([`LookGate::looks_on_npu`]).
+    pub fn looks_on_npu(&self, now: Instant) -> bool {
+        self.mode == Mode::On && !self.breaker.is_open(now)
     }
 
     /// With `,gaze` in the switch ([`Npu::reads_gaze`]).

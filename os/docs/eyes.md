@@ -4356,11 +4356,16 @@ read's thread marks its ask in flight, `npu::ask_activity_marked`):
   the CPU's, and the faces breaker closed);
 - only while Light-ASD's read is not asking, since the run is then queued
   behind its read or ahead of it and the NPU stays busy past any hold;
-- only while the ask is within `npu::ACTIVITY_RUN_EXPECTED` (470 ms: B16's
-  p95 run and the transfer) of its start, so a look never waits for an ask
-  queued behind other work or the first ask's load, which it could not get
-  past;
-- up to `npu::ACTIVITY_LOOK_WAIT` (400 ms) past due.
+- only while the run is expected to end within the wait left: the ask in
+  flight under `npu::ACTIVITY_RUN_EXPECTED` (470 ms: B16's p95 run and the
+  transfer), and what is left of that no more than what is left of
+  `npu::ACTIVITY_LOOK_WAIT` (400 ms) past due. So a look is not held for an
+  ask queued behind other work or the first ask's load, nor for one begun
+  under about 70 ms before the look's due, which would outlast the wait;
+  either way it is held only for a run expected to end within it (a run
+  slower than its p95 can still outlast it).
+- `Npu::looks_on_npu` says whether the looks go to the NPU; a look held
+  when the camera closes is forgotten with it.
 
 Modelled at lamp-9e5f's pace (lamp-vision-evals `tools/activity/npu_share.py`;
 the ask's start set to give the desk run's 1.08 busy looks a read), one look
@@ -4372,7 +4377,7 @@ The look that offers the picture still has its gaze and its print asked
 just after it, while the run begins, and those can still be answered `busy`
 (the gaze falls back to the mesh alone, the print to the CPU's).
 The activity minute line says how many looks were held for the run and
-the longest past due. The lamp check measures both, the looks on the NPU,
+the longest the hold kept one past due (to the loop's turn). The lamp check measures both, the looks on the NPU,
 and the gaps between the looks a person at the desk is followed by, a hitch
 every 5.25 s being what someone in the room would see; none of that is yet
 measured on a lamp.
@@ -4391,10 +4396,13 @@ the head aimed past the person) read 22 of 144 right.
 Tests (`npu::tests`): the look's gate (`look_hold`) holds a due look for
 the activity run only while its ask is in flight within its expected run,
 the looks go to the NPU and Light-ASD is not asking, up to
-`ACTIVITY_LOOK_WAIT`, and Light-ASD's own hold is as before; the looks held
-counted once each with the longest delay; through a slow stand-in for
-pai-npu, the read's ask in flight (and a look held) while pai-npu runs it,
-and not once it is answered or has failed. Tests (`doing_now.rs`): the square around the face cut (whole pixels,
+`ACTIVITY_LOOK_WAIT` and only for a run expected to end within the wait,
+and Light-ASD's own hold is as before; the looks on the NPU only with `on`
+and the faces breaker closed; the looks held counted once each with the
+hold's own delay, and forgotten when the camera closes; through a slow
+stand-in for pai-npu, the read's ask in flight (and a look held) while
+pai-npu runs it, and not once it is answered or has failed; through a
+silent one, in flight until its wait and not after. Tests (`doing_now.rs`): the square around the face cut (whole pixels,
 halves up, kept inside the picture) and scaled byte for byte as Pillow 13
 does it, the tallest face chosen, and the middle square with none or a
 near one; the

@@ -2923,6 +2923,24 @@ fn a_due_look_is_held_for_the_activity_run_only_while_it_can_get_past_it() {
     // An ask in flight longer than a run (queued behind other work, or the
     // first ask's load): never held for, as the NPU stays busy past it.
     assert_eq!(look_hold(activity_gate(0, Some(600))), Hold::None);
+    // Held only when the run is expected to end within the wait left: an ask
+    // begun under 70 ms before the look's due would outlast the 400 ms, and
+    // the look would still fall to the CPU.
+    assert_eq!(look_hold(activity_gate(0, Some(60))), Hold::None);
+    assert_eq!(look_hold(activity_gate(0, Some(69))), Hold::None);
+    assert_eq!(look_hold(activity_gate(0, Some(70))), Hold::Activity);
+    assert_eq!(look_hold(activity_gate(100, Some(160))), Hold::None);
+    assert_eq!(look_hold(activity_gate(100, Some(170))), Hold::Activity);
+    // Once held, the run's end and the wait's end draw nearer together: the
+    // hold goes on to the run's expected end, inside the wait.
+    for step in [0, 50, 100, 200, 229] {
+        assert_eq!(
+            look_hold(activity_gate(step, Some(240 + step))),
+            Hold::Activity,
+            "{step}"
+        );
+    }
+    assert_eq!(look_hold(activity_gate(230, Some(470))), Hold::None);
     // Never past ACTIVITY_LOOK_WAIT, whatever the ask.
     assert_eq!(
         look_hold(activity_gate(
@@ -2975,26 +2993,52 @@ fn a_due_look_is_held_for_the_activity_run_only_while_it_can_get_past_it() {
 }
 
 /// The minute line's counts: a look held over several turns counts once,
-/// with how long past due it began; the longest kept; a new minute after.
+/// with how long the hold kept it past due (not any wait after it); the
+/// longest kept; a new minute after; a camera close forgets a held look.
 #[test]
 fn the_looks_held_are_counted_once_each_with_the_longest_delay() {
+    let ms = Duration::from_millis;
     let mut held = HeldLooks::default();
-    held.began(Duration::from_millis(30));
+    held.began();
     assert_eq!(held.take(), (0, Duration::ZERO));
-    held.held();
-    held.held();
-    held.held();
-    held.began(Duration::from_millis(228));
-    held.began(Duration::from_millis(5));
-    held.held();
-    held.began(Duration::from_millis(190));
-    assert_eq!(held.take(), (2, Duration::from_millis(228)));
+    held.held(ms(0));
+    held.held(ms(120));
+    held.held(ms(228));
+    held.began();
+    held.began();
+    held.held(ms(190));
+    held.began();
+    assert_eq!(held.take(), (2, ms(228)));
     assert_eq!(held.take(), (0, Duration::ZERO));
     // A look held when the minute turns is counted in the next.
-    held.held();
+    held.held(ms(100));
     assert_eq!(held.take(), (0, Duration::ZERO));
-    held.began(Duration::from_millis(100));
-    assert_eq!(held.take(), (1, Duration::from_millis(100)));
+    held.began();
+    assert_eq!(held.take(), (1, ms(100)));
+    // The camera closes while a look is held: the first look after the
+    // open is not counted, nor its long wait.
+    held.held(ms(150));
+    held.forget();
+    held.began();
+    assert_eq!(held.take(), (0, Duration::ZERO));
+}
+
+/// The looks go to the NPU only with `on` and the faces breaker closed: a
+/// look is held for the activity run only then.
+#[test]
+fn the_looks_go_to_the_npu_only_on_with_the_breaker_closed() {
+    let t0 = Instant::now();
+    assert!(Npu::new(Mode::On, Box::new(|_| unreachable!()), t0).looks_on_npu(t0));
+    assert!(!Npu::new(Mode::Shadow, Box::new(|_| unreachable!()), t0).looks_on_npu(t0));
+    let mut npu = Npu::new(Mode::On, Box::new(|_| unreachable!()), t0);
+    for _ in 0..BREAK_AFTER {
+        npu.breaker
+            .answered(Some(&Failure::Failed("a stand-in failure".to_owned())), t0);
+    }
+    assert!(npu.breaker.is_open(t0));
+    assert!(!npu.looks_on_npu(t0));
+    let after = npu.breaker.open_until().unwrap();
+    assert!(npu.looks_on_npu(after));
 }
 
 /// The activity read's thread through a slow stand-in for pai-npu: its ask
@@ -3040,9 +3084,14 @@ fn the_activity_ask_is_in_flight_while_pai_npu_runs_it() {
         let ask = std::thread::spawn(move || {
             ask_activity_marked(&asking, &socket, &picture, ACTIVITY_WAIT)
         });
+        // In flight, and 80 ms into the 300 ms run: a look then due would see
+        // it end within the wait.
         let until = Instant::now() + Duration::from_secs(2);
         let in_flight = loop {
-            if let Some(for_now) = run.in_flight_for(Instant::now()) {
+            if let Some(for_now) = run
+                .in_flight_for(Instant::now())
+                .filter(|for_now| *for_now >= Duration::from_millis(80))
+            {
                 break for_now;
             }
             assert!(
@@ -3051,7 +3100,7 @@ fn the_activity_ask_is_in_flight_while_pai_npu_runs_it() {
             );
             std::thread::sleep(Duration::from_millis(5));
         };
-        assert!(in_flight < ACTIVITY_RUN_EXPECTED);
+        assert!(in_flight < Duration::from_millis(300));
         // The look loop at that moment: a due look is held.
         let gate = LookGate {
             activity_for: run.in_flight_for(Instant::now()),
@@ -3073,5 +3122,41 @@ fn the_activity_ask_is_in_flight_while_pai_npu_runs_it() {
         };
         assert_eq!(look_hold(gate), Hold::None);
     }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// pai-npu never answering (a stand-in that takes the ask and stays silent):
+/// the ask fails at its wait, and is in flight until then and not after.
+#[test]
+fn an_activity_ask_never_answered_is_in_flight_until_its_wait() {
+    let dir = tempfile_dir();
+    let socket = dir.join("faces.sock");
+    let listener = UnixListener::bind(&socket).unwrap();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let stream = stream.unwrap();
+            let mut reader = BufReader::new(&stream);
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            let mut picture = vec![0u8; crate::doing_now::BYTES];
+            reader.read_exact(&mut picture).unwrap();
+            // Silent, the connection held open well past the wait.
+            std::thread::sleep(Duration::from_secs(3));
+        }
+    });
+    let run = ActivityRun::default();
+    let asking = run.clone();
+    let wait = Duration::from_millis(300);
+    let began = Instant::now();
+    let ask = std::thread::spawn(move || {
+        ask_activity_marked(&asking, &socket, &vec![0u8; crate::doing_now::BYTES], wait)
+    });
+    std::thread::sleep(Duration::from_millis(150));
+    assert!(run.in_flight_for(Instant::now()).is_some());
+    let answer = ask.join().unwrap();
+    let took = began.elapsed();
+    assert!(answer.is_err(), "{answer:?}");
+    assert!(took >= wait && took < Duration::from_secs(2), "{took:?}");
+    assert_eq!(run.in_flight_for(Instant::now()), None);
     let _ = std::fs::remove_dir_all(dir);
 }
