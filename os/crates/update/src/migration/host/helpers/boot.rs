@@ -277,6 +277,10 @@ pub(in crate::migration) mod units {
 
     // Never through a link: the store is the account's own.
     fn folder(root: &Path) -> Result<Option<OwnedFd>, String> {
+        folder_at(root, &FOLDERS)
+    }
+
+    fn folder_at(root: &Path, parts: &[&str]) -> Result<Option<OwnedFd>, String> {
         let mut dir = match rfs::open(
             root.join(STORE),
             OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
@@ -286,7 +290,7 @@ pub(in crate::migration) mod units {
             Err(Errno::NOENT) => return Ok(None),
             Err(_) => return Err(BAD.into()),
         };
-        for part in FOLDERS {
+        for &part in parts {
             dir = match rfs::openat(
                 &dir,
                 part,
@@ -366,6 +370,48 @@ pub(in crate::migration) mod units {
             }
         }
         Ok(names)
+    }
+
+    /// Harness's runtime folders, old layout and new, under its home.
+    const RUNTIMES: [&[&str]; 2] = [
+        &[".local", "state", "harness", "runtime"],
+        &[".harness", "runtime"],
+    ];
+    /// The markers each name a runtime by its absolute path under Harness's
+    /// home. The CLI trusts a Node only under its home's runtime: one left
+    /// naming the old home makes it fall back to `harnessd` itself, and
+    /// every daemon start then writes the clients' hooks again (case 8 E).
+    const MARKERS: [&str; 3] = ["current-node", "current-tmux", "current-grid"];
+
+    /// Before the first start, each way: a marker naming the other home is
+    /// rewritten, whole segment only, mode and owner kept. A marker that is
+    /// not a plain file of the folder's owner is Harness's own business: it
+    /// is skipped with a line, never followed and never a refusal.
+    pub(in crate::migration) fn markers(root: &Path, forward: bool) -> Result<(), String> {
+        for parts in RUNTIMES {
+            let Some(dir) = folder_at(root, parts).unwrap_or_else(|_| {
+                eprintln!(
+                    "lamp-update: Harness's runtime folder {} skipped",
+                    parts.join("/")
+                );
+                None
+            }) else {
+                continue;
+            };
+            for name in MARKERS {
+                let Ok(found) = read(&dir, name) else {
+                    eprintln!("lamp-update: Harness's runtime marker {name} skipped");
+                    continue;
+                };
+                if let Some((text, meta)) = found {
+                    let moved = translate_to(&text, forward);
+                    if moved != text {
+                        write(&dir, name, &moved, meta.mode() & 0o7777)?;
+                    }
+                }
+            }
+        }
+        Ok(())
     }
 
     /// After the move, before anything starts: each unit naming the old
@@ -738,5 +784,57 @@ mod tests {
             fs::read_to_string(dir.join("harnessd.service")).unwrap(),
             back
         );
+    }
+
+    #[test]
+    fn harness_runtime_markers_follow_the_home_both_ways() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let home = root.join("var/lib/pai-tasks");
+        let new = home.join(".local/state/harness/runtime");
+        let old = home.join(".harness/runtime");
+        fs::create_dir_all(&new).unwrap();
+        fs::create_dir_all(&old).unwrap();
+        let node = "/var/lib/lampos-tasks/.local/state/harness/runtime/node-v24.22.2-linux-arm64/bin/node\n";
+        fs::write(new.join("current-node"), node).unwrap();
+        fs::write(new.join("current-tmux"), "/var/lib/lampos-tasks-x/tmux\n").unwrap();
+        fs::write(old.join("current-node"), "node-1\n").unwrap();
+        fs::set_permissions(new.join("current-node"), fs::Permissions::from_mode(0o600)).unwrap();
+        units::markers(root, true).unwrap();
+        assert_eq!(
+            fs::read_to_string(new.join("current-node")).unwrap(),
+            node.replace("lampos-tasks", "pai-tasks")
+        );
+        assert_eq!(
+            fs::metadata(new.join("current-node"))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o7777,
+            0o600
+        );
+        assert_eq!(
+            fs::read_to_string(new.join("current-tmux")).unwrap(),
+            "/var/lib/lampos-tasks-x/tmux\n"
+        );
+        assert_eq!(
+            fs::read_to_string(old.join("current-node")).unwrap(),
+            "node-1\n"
+        );
+        // Again after a cut: nothing more to do.
+        units::markers(root, true).unwrap();
+        units::markers(root, false).unwrap();
+        assert_eq!(fs::read_to_string(new.join("current-node")).unwrap(), node);
+        // A linked marker is skipped, never followed, and never refuses.
+        let elsewhere = root.join("elsewhere");
+        fs::write(&elsewhere, node).unwrap();
+        fs::remove_file(new.join("current-node")).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, new.join("current-node")).unwrap();
+        units::markers(root, true).unwrap();
+        assert_eq!(fs::read_to_string(&elsewhere).unwrap(), node);
+        // No Harness at all: nothing to do.
+        let bare = tempfile::tempdir().unwrap();
+        units::markers(bare.path(), true).unwrap();
     }
 }

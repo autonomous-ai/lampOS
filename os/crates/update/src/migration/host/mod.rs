@@ -356,7 +356,7 @@ impl Baseline {
             None if !forward => harness_boot::units::switch(root, &Default::default(), false)?,
             None => (),
         }
-        Ok(())
+        harness_boot::units::markers(root, forward)
     }
 
     /// Also safe before the first install or after a cut between files.
