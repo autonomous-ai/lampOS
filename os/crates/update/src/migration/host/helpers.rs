@@ -23,6 +23,11 @@ pub(super) mod harness;
 
 const BAD: &str = "unverified agent entry point";
 const LAUNCHER: &str = "skill-start";
+/// An old entry point the updater can't read as a script of its own: a
+/// link, another mode or owner, a second name, too big. It's the old OS's:
+/// parked like any old script (renamed aside, or left at its old name), and
+/// the build's own is written. Never a refusal.
+const ODD: &str = "odd";
 // Names and destinations are compiled in. No pathname in a saved receipt
 // can direct a privileged write. Namespace files precede their callers.
 const FILES: &[(&str, &str)] = &[
@@ -271,6 +276,14 @@ impl<'a> Slot<'a> {
         };
         Ok(read(self.root, file, self.mode(), limit)?.map(|data| manifest::sha256_hex(&data)))
     }
+    // `hash`, with an old file of another shape as [`ODD`]. Only renamed,
+    // never read or followed.
+    fn seen(&self, file: &Path) -> Result<Option<String>, String> {
+        match self.hash(file) {
+            Err(_) if fs::symlink_metadata(file).is_ok() => Ok(Some(ODD.into())),
+            result => result,
+        }
+    }
     fn stage(&self) -> PathBuf {
         self.live
             .with_file_name(format!(".{}.pai-stage", self.name))
@@ -288,8 +301,13 @@ impl<'a> Slot<'a> {
         {
             return Err(format!("occupied agent destination {}", self.name));
         }
-        let old = self.hash(source)?;
-        if let Some(pin) = &old
+        let old = self.seen(source)?;
+        if old.as_deref() == Some(ODD) {
+            scope::skip(
+                &format!("agent script {}", self.name),
+                "not a plain file of its own; parked, the build's own is written",
+            );
+        } else if let Some(pin) = &old
             && self.name != LAUNCHER
             && known(self.name, pin)
         {
@@ -328,8 +346,8 @@ impl<'a> Slot<'a> {
         forward: bool,
     ) -> Result<(), String> {
         let (pin, bytes) = self.candidate(build, old, openclaw)?;
-        let prior = self.hash(&self.prior)?;
-        let live = self.hash(&self.live)?;
+        let prior = self.seen(&self.prior)?;
+        let live = self.seen(&self.live)?;
         let initial = self.shared && prior.is_none() && live.as_deref() == Some(old);
         if !initial && (prior.as_deref() != Some(old) || live.as_ref().is_some_and(|v| v != &pin)) {
             return Err(format!("agent entry point changed: {}", self.name));
