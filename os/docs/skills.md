@@ -830,7 +830,9 @@ skills".)
   weighs them ([body.md](body.md)), so the conversation's gestures end a
   skill's move, and a skill's move is dropped while the conversation's
   plays. A body with its switch off takes the gesture and ignores the two
-  fields (#1239), so the switches needn't go on together. Only a body older
+  fields (#1239), except a `skill:` source on one of the five long dances,
+  which it keeps to know a dance's second ([body.md](body.md), "A gesture laid
+  over the one before it"), so the switches needn't go on together. Only a body older
   than #1239 refuses such a datagram (`not a mood or a gesture this body
   has`): switch this on where the lamp's body has #1239. Off, the datagrams
   are as before.

@@ -25450,6 +25450,10 @@ thread_local! {
     /// The reach map a long dance's run holds, when a test gives it one.
     static DANCE_MAP: std::cell::Cell<Option<&'static crate::reach_map::ReachMap>> =
         const { std::cell::Cell::new(None) };
+    /// What `body/gesture` says of a long dance's run, with the step it is
+    /// said at: the body's real glimpses through [`crate::bus_out::GestureSaid`].
+    static DANCE_NEWS: std::cell::RefCell<Vec<(u64, &'static str, pai_msgs::GestureState)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
 }
 
 fn long_dance_as(
@@ -25491,6 +25495,8 @@ fn long_dance_as(
     let mut asks = VecDeque::from(asks);
     let mut flags = flags;
     let (mut fates, mut seen) = (Vec::new(), Vec::new());
+    let mut said = crate::bus_out::GestureSaid::default();
+    DANCE_NEWS.with(|news| news.borrow_mut().clear());
     let report = run_told(
         &mut lamp,
         &mut clock,
@@ -25528,6 +25534,13 @@ fn long_dance_as(
         },
         |glimpse| {
             fates.extend(glimpse.gesture_fates);
+            DANCE_NEWS.with(|news| {
+                news.borrow_mut().extend(
+                    said.step(glimpse)
+                        .into_iter()
+                        .map(|(name, state, _)| (glimpse.step, name, state)),
+                );
+            });
             seen.push((
                 seen_at.get(),
                 glimpse.gesture,
@@ -25539,6 +25552,34 @@ fn long_dance_as(
         },
     );
     (report, fates, seen)
+}
+
+/// What `body/gesture` says when a long dance's second is laid over its
+/// first, from the body's real steps (arbitration off, as the product): the
+/// first `dropped` and the second `began` in the SAME step under one name,
+/// and one `over`, the second's. pai-skills' wait for the clip after the
+/// dance reads exactly this; hand-written news would assume it.
+#[test]
+fn a_taken_long_dance_blend_says_dropped_and_began_in_one_step_and_one_over() {
+    use pai_msgs::GestureState::{Began, Dropped, Over};
+    for (name, _) in crate::blend::REPEAT_TAILS {
+        let clip = crate::clips::named(name).unwrap();
+        let (report, _, _) = long_dance(clip, 0, Duration::from_secs(40), |_| Asked::default());
+        assert_eq!(report.blends.taken, 1, "{name} {:?}", report.blends);
+        let news = DANCE_NEWS.with(|news| news.borrow().clone());
+        let states: Vec<_> = news.iter().map(|(_, who, state)| (*who, *state)).collect();
+        assert_eq!(
+            states,
+            [
+                (clip.name, Began),
+                (clip.name, Dropped),
+                (clip.name, Began),
+                (clip.name, Over)
+            ],
+            "{name}: {news:?}"
+        );
+        assert_eq!(news[1].0, news[2].0, "{name}: one step: {news:?}");
+    }
 }
 
 #[test]

@@ -195,7 +195,8 @@ pub const LOCAL_CLOCK_TOPIC: &str = "clock/local";
 /// A gesture's or a move's datagram for the body's mood socket. With
 /// `skill`, it says who asks, `skill:<name>` at `skill` priority, as a body
 /// with `--arbitration on` weighs it (#940); with its switch off, a body
-/// with #1239 ignores the two fields, and only an older one refuses them.
+/// with #1239 ignores the two fields (except a `skill:` source on one of the
+/// five long dances, which it keeps), and only an older one refuses them.
 pub fn body_ask(mut ask: Value, skill: Option<&str>) -> String {
     if let Some(skill) = skill {
         ask["source"] = json!(format!("skill:{skill}"));
