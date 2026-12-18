@@ -1114,7 +1114,7 @@ fn told_after_note(
     (note, lines)
 }
 
-/// #6218 (`LAMP_HISTORY_AFTER_NOTE`): only a job whose note was kept folds
+/// #6218 (always on): only a job whose note was kept folds
 /// its exchanges; a failed, empty, dropped or forgotten one folds none, and
 /// those stay told in full beside a note that does not hold them.
 #[test]

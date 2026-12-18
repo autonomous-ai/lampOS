@@ -2290,7 +2290,7 @@ order is kept. A written turn is the same from the chat on.
   unit, C131) the thread
   text leaves out every exchange the history of the same request tells,
   matched by its place in the thread as the history picked it
-  (`Thread::recent_picks_for`, `Thread::recent_picks_with_room_lines`,
+  (`Thread::recent_picks_for`, `Thread::recent_picks_told`,
   `Thread::recall_for_leaving_out`): only the scope's exchanges the
   history did not take stay, after the note for its newest exchange, and
   with none left there is no thread text; the running summary is still
@@ -2299,25 +2299,24 @@ order is kept. A written turn is the same from the chat on.
   (`LAMP_CONVERSATION_ROOM_LINES_TOLD`) take some of the history's
   places. Scopes, the withheld name and the byte budget are as with it
   off; off, the thread text is told whole, byte for byte as before.
-- **What a stored running note holds is not told again as history**
-  (`LAMP_HISTORY_AFTER_NOTE=on`, on in the product unit; #6218, C131). With
+- **What a stored running note holds is not told again as thread lines**
+  (#6218, C131; `LAMP_HISTORY_AFTER_NOTE` is retired, read by no code: this
+  is always on with the running summary). With
   `LAMP_CONVERSATION_SUMMARY` on, a turn's system message tells its scope's
   running note ("Earlier in this conversation"), then the thread's lines,
-  and the chat is given the newest exchanges as history; off, the
-  exchanges the note was made from are still in both. With the switch,
-  those exchanges are left out of the thread's lines and the history,
-  their kept calls with them, but only once the job that gave them had its
-  note kept (`Thread::folded`), and only while that note (its lineage, at
-  the version they were folded into or a later one) is the one told: a dropped, failed, empty or forgotten job, or no note told,
-  leaves every exchange told as before. The same newest exchanges are
-  chosen, then the folded leave; the room's lines told to a person stay;
-  a withheld name is taken out as before. The mark is RAM only, as the
-  note is: after a restart everything is told in full
-  ([conversation-thread.md](conversation-thread.md)). Off, the system
-  message and history are as before, byte for byte. With
-  `LAMP_HISTORY_SAID_ONCE` on too, the history is the same, and the
-  thread's lines leave out both the folded exchanges and those the history
-  tells (the history's picks, the folded already out of them).
+  and the chat is given the newest exchanges as history. The exchanges the note holds are left out of the thread's lines, but
+  only once the job that gave them had its note kept (`Thread::folded`),
+  and only while that note (its lineage, at the version they were folded
+  into or a later one) is the one told: a dropped, failed, empty or
+  forgotten job, or no note told, leaves every exchange told as before.
+  The history is never shortened by the note (#11506): every utterance
+  carries the last 12 exchanges of the last 10 minutes word for word,
+  their kept calls with them, whatever the note holds; the room's lines
+  told to a person stay; a withheld name is taken out as before. The mark
+  is RAM only, as the note is: after a restart everything is told in full
+  ([conversation-thread.md](conversation-thread.md)). With
+  `LAMP_HISTORY_SAID_ONCE` on too, the thread's lines leave out both the
+  folded exchanges and those the history tells.
 - **A tool call knows whether it was heard.** The engine passes `heard`
   to the tool runner: true in a spoken turn, false in a written one, as the
   Live route does, so a yes to prepared work cannot come in a turn the lamp
