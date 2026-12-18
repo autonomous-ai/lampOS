@@ -13278,8 +13278,9 @@ fn thread_and_history_told(
 }
 
 /// With a rich session note (`PAI_MEMORY_NOTE_RICH`, #9389), the most the
-/// second route tells in its system message and after it (the memory note,
-/// the running summary, the thread and the history): its own budget, not
+/// second route tells in its system message (the memory note, the running
+/// summary and the thread; the chat history goes as messages outside it,
+/// bounded by its 12 exchanges' caps): its own budget, not
 /// Gemini's instruction cap, so a person's 16 KB note still leaves the
 /// thread room. DeepSeek's context is far larger.
 pub(crate) const SECOND_TOLD_BYTES: usize = 65_536;

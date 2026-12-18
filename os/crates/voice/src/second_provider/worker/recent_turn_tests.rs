@@ -115,15 +115,35 @@ fn told_to(
     )
 }
 
-/// One exchange of `whose` (`None`: the room's) `ago` seconds back.
+/// Whether an `Instant` `seconds` back exists: not on a machine up for
+/// less than that (a fresh CI machine), where a test built on one is
+/// skipped rather than panicking.
+fn up_for(seconds: u64) -> bool {
+    let up = Instant::now()
+        .checked_sub(Duration::from_secs(seconds))
+        .is_some();
+    if !up {
+        eprintln!("skipped: this machine has been up for less than {seconds} s");
+    }
+    up
+}
+
+/// `seconds` before now; a test asks [`up_for`] its oldest first.
+fn ago(seconds: u64) -> Instant {
+    Instant::now()
+        .checked_sub(Duration::from_secs(seconds))
+        .expect("the test checked up_for first")
+}
+
+/// One exchange of `whose` (`None`: the room's) `seconds` back ([`ago`]).
 fn said(
     thread: &mut crate::thread::Thread,
     request: u64,
     person: &str,
-    ago: u64,
+    seconds: u64,
     whose: Option<&str>,
 ) {
-    let at = Instant::now() - Duration::from_secs(ago);
+    let at = ago(seconds);
     thread.person(person, true, at);
     thread.lamp_for(request, &format!("Answer to {person}"), at, whose);
 }
@@ -135,6 +155,9 @@ fn said(
 #[test]
 fn a_face_placed_after_six_room_exchanges_is_told_them() {
     let _one = crate::provider_worker::tests::one_thread();
+    if !up_for(60) {
+        return;
+    }
     let owner = "synthetic-owner-a";
     {
         let mut thread = crate::thread::THREAD.lock().unwrap();
@@ -176,6 +199,9 @@ fn a_face_placed_after_six_room_exchanges_is_told_them() {
 #[test]
 fn after_a_fold_the_last_twelve_of_ten_minutes_are_told_word_for_word() {
     let _one = crate::provider_worker::tests::one_thread();
+    if !up_for(601) {
+        return;
+    }
     let owner = "synthetic-owner-b";
     let line = |n: u64| format!("Synthetic question {n:02}?");
     let note = "\n\nEarlier in this conversation\nSYNTHETIC-NOTE\n";
@@ -222,6 +248,9 @@ fn after_a_fold_the_last_twelve_of_ten_minutes_are_told_word_for_word() {
 #[test]
 fn a_room_line_of_an_earlier_conversation_stays_out() {
     let _one = crate::provider_worker::tests::one_thread();
+    if !up_for(200) {
+        return;
+    }
     let owner = "synthetic-owner-c";
     let told = || serde_json::to_string(&told_to(owner, ("", None)).1).unwrap();
     {
@@ -279,6 +308,9 @@ fn a_room_line_of_an_earlier_conversation_stays_out() {
 #[test]
 fn the_history_at_every_cap_is_the_same_with_a_note_and_bounded() {
     let _one = crate::provider_worker::tests::one_thread();
+    if !up_for(100) {
+        return;
+    }
     let owner = "synthetic-owner-w";
     let json = |history: &[Message]| serde_json::to_vec(history).unwrap().len();
     let both = crate::thread::RoomTold {
@@ -291,7 +323,7 @@ fn the_history_at_every_cap_is_the_same_with_a_note_and_bounded() {
             let mut thread = crate::thread::THREAD.lock().unwrap();
             thread.forget();
             for n in 0..12u64 {
-                let at = Instant::now() - Duration::from_secs(100 - n * 5);
+                let at = ago(100 - n * 5);
                 let request = n + 1;
                 if full {
                     let long = "a".repeat(5_000);

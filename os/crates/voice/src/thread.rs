@@ -113,7 +113,7 @@ const SAME_EXCHANGE_WITHIN: Duration = Duration::from_millis(250);
 
 /// A running note's lineage and version
 /// ([`crate::conversation_summary`]'s `Note`): the note a turn is told, and
-/// the one an exchange was folded into (`PAI_HISTORY_AFTER_NOTE`).
+/// the one an exchange was folded into (#6218, always on).
 pub type NoteVersion = (u64, u64);
 
 struct Exchange {
@@ -144,7 +144,7 @@ struct Exchange {
     /// Held by the scope's running note of this lineage, from this version
     /// on: a job that gave it had its note kept ([`Thread::folded`]); never
     /// set as it is given, so a job dropped, failed or forgotten leaves it
-    /// unset. With `PAI_HISTORY_AFTER_NOTE`, left out of the thread text
+    /// unset. Since #6218 (always on), left out of the thread text
     /// of a turn told that note, of this version or a later one
     /// ([`Thread::recall_after_note`]); never out of its history, which
     /// tells its window whatever the note holds (#11506). Never kept in the file: the
@@ -2073,7 +2073,7 @@ impl Thread {
 
     /// With `PAI_CONVERSATION_SUMMARY` ([`crate::conversation_summary`]):
     /// each scope's exchanges older than its newest `keep`, with words, not
-    /// yet summarised and not held ([`Self::held_for`]), once they are about to leave what a turn is told:
+    /// yet summarised and not held ([`Self::held_for`]), once they are about to leave the thread:
     /// [`EXCHANGES`] less `keep` less one of them, before the thread drops
     /// the oldest, or the oldest of them three quarters of
     /// [`REMEMBERED_FOR`] old. Each is marked as given, oldest first, as
@@ -2206,7 +2206,7 @@ impl Thread {
     /// The running note of scope `whose` was kept, of lineage and version
     /// `lineage`, from a job that gave it `given` ([`Self::summary_due`]'s (request,
     /// what the person said, what the lamp said)): those exchanges are held
-    /// by it (`PAI_HISTORY_AFTER_NOTE`, [`Self::recall_after_note`]). Only
+    /// by it (#6218, always on; [`Self::recall_after_note`]). Only
     /// the very exchanges given: the scope's, given to the summary, not
     /// held, the same request and the same words. A thread read again from
     /// the file meanwhile numbers its exchanges anew, so a request's number
@@ -2252,7 +2252,7 @@ impl Thread {
     }
 
     /// Whether `exchange` is held by the note of lineage and version
-    /// `lineage`, told to the turn (`PAI_HISTORY_AFTER_NOTE`): folded into
+    /// `lineage`, told to the turn (#6218, always on): folded into
     /// that lineage at that version or an earlier one. Lineages are unique
     /// across scopes, so another scope's note never holds it; one folded
     /// into a later version, kept after the turn read its note, is not in
@@ -2556,7 +2556,7 @@ impl Thread {
 
     /// [`Self::recall_for`], less the exchanges held by the scope's running
     /// note of lineage `lineage`, told to the turn before these lines
-    /// (`PAI_HISTORY_AFTER_NOTE`, [`Self::folded`]): the lines that fit as
+    /// (#6218, always on; [`Self::folded`]): the lines that fit as
     /// they do today, those held by the note left out, so what is told of
     /// the rest is as before; with none, exactly [`Self::recall_for`].
     pub fn recall_after_note(
@@ -5544,8 +5544,8 @@ mod tests {
         );
     }
 
-    /// `PAI_HISTORY_AFTER_NOTE` and `PAI_HISTORY_SAID_ONCE` together
-    /// (#6218): the folded exchanges leave the thread text, never the
+    /// The note's exchanges left out of the thread text (#6218, always on)
+    /// and `PAI_HISTORY_SAID_ONCE` together: the folded exchanges leave the thread text, never the
     /// history's picks (#11506); the history's picks leave the thread text
     /// too, and what is left is the scope's older, unfolded exchanges alone.
     #[test]
@@ -6347,7 +6347,7 @@ mod tests {
         assert_eq!(thread.said_last_ago(at(12)), Some(Duration::from_secs(2)));
     }
 
-    /// #6218 (`PAI_HISTORY_AFTER_NOTE`): an exchange held by a running
+    /// #6218 (always on): an exchange held by a running
     /// note is marked only for that note's lineage, and only the exact
     /// exchanges given, and left out of the thread text only, never the
     /// history (#11506). Off (no lineage) every exchange is told as before.

@@ -691,8 +691,9 @@ chỉ ở đường đọc:
 
 Voice đọc câu trả lời của một lần mở `rich` tới bốn lần giới hạn cộng 4 KB,
 ít nhất 8.192 byte, tối đa 135.168 (`remember::rich_open_answer_bytes`); tắt
-thì vẫn 8.192 như trước. Với công tắc bật, tuyến thứ hai đo phần nó kể (ghi
-chú, bản tóm tắt chạy, chuỗi hội thoại, lịch sử) theo ngân sách riêng 65.536
+thì vẫn 8.192 như trước. Với công tắc bật, tuyến thứ hai đo phần nó kể trong
+thông điệp hệ thống (ghi chú, bản tóm tắt chạy, chuỗi hội thoại; lịch sử chat
+gửi dạng thông điệp nằm ngoài, giới hạn bởi 12 lượt, #11506) theo ngân sách riêng 65.536
 byte (`SECOND_TOLD_BYTES`, `told_budget()`), để ghi chú 16 KB vẫn chừa chỗ
 cho chuỗi hội thoại; tuyến Live giữ 16.384 byte của Gemini và ghi chú 1.200
 byte. Không có trường này hoặc `rich:false`, ghi chú giống hệt trước, từng

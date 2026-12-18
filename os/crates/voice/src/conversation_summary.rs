@@ -32,8 +32,9 @@
 //! found only by a recall. A conversation too short to have a note keeps
 //! none: its exchanges are there to be recalled themselves.
 //!
-//! With `PAI_HISTORY_AFTER_NOTE` too (#6218), the exchanges a stored note
-//! holds are told in it, not again as the thread's lines; the chat's
+//! Since #6218 (always on; the retired `PAI_HISTORY_AFTER_NOTE` is read by
+//! no code), the exchanges a stored note holds are told in it, not again as
+//! the thread's lines; the chat's
 //! history still tells every exchange of its window (12, 10 minutes) word
 //! for word whatever the note holds (#11506): each note has a lineage ([`Note::lineage`]), the same
 //! for every note made from the one before it, and only a job whose note
@@ -116,7 +117,7 @@ struct Note {
     /// The same for a note and every note made from it as the previous
     /// one; new for a note begun from nothing, unique across scopes. The
     /// exchanges a kept job folded into it carry it
-    /// (`PAI_HISTORY_AFTER_NOTE`, [`crate::thread::Thread::folded`]).
+    /// (#6218, always on; [`crate::thread::Thread::folded`]).
     lineage: u64,
     /// New at each note kept, whatever its scope or lineage, and only ever
     /// larger: a note of a lineage holds the exchanges folded into its own
@@ -493,7 +494,7 @@ pub(crate) fn put_back(notes: &[(Option<String>, String)], forgets: u64) -> bool
     }
     let at = now();
     // Each a lineage of its own: no exchange of this thread is held by
-    // them (`PAI_HISTORY_AFTER_NOTE`).
+    // them (#6218).
     summaries.notes.clear();
     for (scope, text) in notes {
         summaries.keep(scope.clone(), text.clone(), at);
@@ -633,7 +634,7 @@ pub fn told_from(
 
 /// [`told`], with the lineage and version of the note told
 /// ([`Note::lineage`], [`Note::version`]): none when no note is told, so no
-/// exchange is left out for it (`PAI_HISTORY_AFTER_NOTE`,
+/// exchange is left out of the thread text for it (#6218, always on;
 /// [`crate::thread::Thread::recall_after_note`]). Read before the thread's
 /// lock is taken, never inside it: a forget takes the thread's lock and then
 /// the notes'; the version, not the lock, keeps a batch folded meanwhile told.
