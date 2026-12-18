@@ -223,6 +223,40 @@ fn old_boot_rules_and_drop_ins_are_parked_as_found_and_come_back() {
 /// The owner's rule (#9961): the way back does not check the old OS. A
 /// restored drop-in or boot rule that differs from the capture is a skip
 /// line, never a refusal.
+/// tests-9674 on #11515: an old unit's drop-in that no build shipped (the
+/// hardware kit's) is parked as found by the switch, so it never loads into
+/// the new product through the alias, and comes back on a return.
+#[test]
+fn an_unshipped_old_drop_in_is_parked_and_comes_back() {
+    let (tmp, mut state, build) = fixture();
+    let root = tmp.path();
+    let dir = root.join("etc/systemd/system/lamp-body.service.d");
+    fs::create_dir_all(&dir).unwrap();
+    let kit = dir.join("zz-hw-body-v2.conf");
+    let text = b"[Service]\nExecStart=\nExecStart=/usr/local/bin/lamp-body --body v2\n";
+    fs::write(&kit, text).unwrap();
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
+        fs::set_permissions(&kit, fs::Permissions::from_mode(0o644)).unwrap();
+    }
+    let old = capture(root, &state).unwrap();
+    for _ in 0..2 {
+        old.install(root, &build, &mut state).unwrap();
+    }
+    assert!(!kit.exists());
+    assert_eq!(
+        fs::read(dir.join("zz-hw-body-v2.conf.before-pai")).unwrap(),
+        text
+    );
+    for _ in 0..2 {
+        old.restore(root, &build).unwrap();
+    }
+    assert_eq!(fs::read(&kit).unwrap(), text);
+    assert!(!dir.join("zz-hw-body-v2.conf.before-pai").exists());
+    old.verify_restored(root).unwrap();
+}
+
 #[test]
 fn a_restored_old_os_file_that_differs_is_not_checked() {
     let (tmp, mut state, build) = fixture();

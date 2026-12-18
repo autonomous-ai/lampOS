@@ -140,6 +140,60 @@ fn controls() -> [(String, &'static str, &'static str); 2] {
     ]
 }
 
+const UNITS_DIR: &str = "/etc/systemd/system";
+
+// An old unit's drop-in folder: the switch makes the old unit an alias of
+// the new one, so whatever is left in it loads into the new product.
+fn old_dropin(name: &str) -> bool {
+    name.strip_prefix(UNITS_DIR)
+        .and_then(|rest| rest.strip_prefix('/'))
+        .and_then(|rest| rest.split_once('/'))
+        .is_some_and(|(dir, file)| {
+            (dir.starts_with("lamp-") || dir.starts_with("lampos"))
+                && dir.ends_with(".d")
+                && file.ends_with(".conf")
+                && !file.contains('/')
+        })
+}
+
+// Every `*.conf` in an old unit's drop-in folder, as the lamp has it,
+// beyond the pinned ones (#9961, tests-9674 on #11515): parked as found,
+// never judged. A link or other non-file is skipped with a line.
+fn found_dropins(root: &Path) -> Result<Vec<String>, String> {
+    let mut found = Vec::new();
+    let units = root.join(UNITS_DIR.trim_start_matches('/'));
+    let entries = match std::fs::read_dir(&units) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(found),
+        Err(_) => return Err(BAD.into()),
+    };
+    for entry in entries {
+        let entry = entry.map_err(|_| BAD)?;
+        let Some(dir) = entry.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        if !entry.file_type().map_err(|_| BAD)?.is_dir() {
+            continue;
+        }
+        for inner in std::fs::read_dir(entry.path()).map_err(|_| BAD)? {
+            let inner = inner.map_err(|_| BAD)?;
+            let Some(file) = inner.file_name().to_str().map(str::to_owned) else {
+                continue;
+            };
+            let name = format!("{UNITS_DIR}/{dir}/{file}");
+            if !old_dropin(&name) {
+                continue;
+            }
+            if inner.file_type().map_err(|_| BAD)?.is_file() {
+                found.push(name);
+            } else {
+                scope::skip("drop-in", "not a regular file; left as found");
+            }
+        }
+    }
+    Ok(found)
+}
+
 fn overrides() -> BTreeMap<String, String> {
     let mut pins = BTreeMap::new();
     for name in install::EXIT_NOTE_UNITS
@@ -173,6 +227,20 @@ const WORDS: &str = include_str!("../../../../../deploy/robots/lamp/ROBOT.md");
 const PAIR: [&str; 2] = [pai_robot_file::WORDS_PATH, pai_robot_file::ROBOT_PATH];
 
 fn missing_pair(root: &Path, folder: &str) -> Result<bool, String> {
+    // An old pair the new OS cannot use is left where it is, out of the
+    // move, and counts as missing: the build's pair is used (#9961).
+    if folder == "lampOS" && !crate::private_stores::robot_pair_usable(root, folder) {
+        let present = ["robot.toml", "ROBOT.md"]
+            .iter()
+            .any(|name| std::fs::symlink_metadata(root.join(format!("etc/lampOS/{name}"))).is_ok());
+        if present {
+            scope::skip(
+                "robot profile pair",
+                "not usable; left as found, the build's pair is used",
+            );
+        }
+        return Ok(true);
+    }
     let mut missing = 0;
     for name in ["robot.toml", "ROBOT.md"] {
         let file = path(root, &format!("/etc/{folder}/{name}"), false)?;
@@ -277,6 +345,18 @@ impl Settings {
                 if actual != pin {
                     scope::skip(&name, "not a shipped text; parked as found");
                 }
+                retired.insert(name, actual);
+            }
+        }
+        for name in found_dropins(root)? {
+            if retired.contains_key(&name) {
+                continue;
+            }
+            if bytes(root, &backup(&name))?.is_some() {
+                return Err(BAD.into());
+            }
+            if let Some(actual) = digest(root, &name)? {
+                scope::skip("drop-in", "not a shipped one; parked as found");
                 retired.insert(name, actual);
             }
         }
@@ -406,7 +486,10 @@ impl Settings {
         // Parked by name, as found: only the boot rules' digest must be
         // the one this receipt carries. Captured absent, they stay absent.
         if self.retired.get(OLD).is_some_and(|pin| *pin != pins[OLD])
-            || self.retired.keys().any(|key| !pins.contains_key(key))
+            || self
+                .retired
+                .keys()
+                .any(|key| !pins.contains_key(key) && !old_dropin(key))
             || self.parts
                 != parts(
                     root,
