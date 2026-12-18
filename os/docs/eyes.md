@@ -2088,7 +2088,7 @@ no longer pass it.
   stopped from eyes with nothing new. Each answer also carries `changed_us`,
   when who is known last changed on the host's monotonic clock (a renewal
   is no change), for the voice's count of how late it heard a change. The
-  eyes keep at most 8 waits (`known_now::MOST_SUBSCRIBERS`), each caller
+  eyes keep at most 8 waits, each caller
   within its own share (`known_now::Of::most`): 5 for the voice, 2 for
   pai-skills and 1 for root by hand. A caller past its own share is
   answered `{"error":"busy"}`, so a pai-skills that waits again and again

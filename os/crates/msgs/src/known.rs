@@ -31,11 +31,12 @@ pub const RECOGNISE_EVERY: std::time::Duration = std::time::Duration::from_secs(
 /// voice, so the two can't drift apart.
 pub const FRESH: std::time::Duration = RECOGNISE_EVERY.saturating_mul(2);
 
-/// The ask for the one known at the lamp, one line: a call's body on the
-/// bus's [`WHO_SERVICE`], or a line on the eyes' who socket.
+/// The ask for the one known at the lamp, a call's body on the bus's
+/// `eyes/who` (#10152; until then a line on the eyes' who socket).
 pub const KNOWN_ASK: &str = r#"{"known":true}"#;
 
-/// The subscription to the one known on the eyes' who socket, one line: the
+/// The subscription to the one known on the eyes' old who socket, one line
+/// (gone with that socket, #10152: `not_understood` on the bus): the
 /// eyes keep the connection, send [`KnownAnswer`] at once, then a new one
 /// at once whenever who is known changes or is renewed, and at least every
 /// [`SUBSCRIBE_HEARTBEAT`] (#10152). Taken from the callers that may ask

@@ -149,8 +149,8 @@ pub struct MessageOut {
     pub unnamed: Option<String>,
     /// With `unnamed`: who `text` names, as their
     /// [`crate::known::person_id`]s, never their names, for `pai-cloud` to
-    /// ask the eyes about as it sends (`{"tellable_check":[ids]}` on their
-    /// who socket, [`crate::known::tellable_ask`]).
+    /// ask the eyes about as it sends (`{"tellable_check":[ids]}` on the
+    /// bus's `eyes/who`, [`crate::known::tellable_ask`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub named: Vec<String>,
 }
