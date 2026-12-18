@@ -23,8 +23,9 @@
 # vpm_run is copied into a private temporary folder and run from there. On
 # exit that folder is removed, and so is PACK (its inputs are frames of a
 # person) unless KEEP_PACK=1. Nothing else is written; OUT is all that stays.
-# It changes no service and installs nothing. If lamp-npu holds the NPU, the
-# state is recorded; stop nothing here.
+# It changes no service and installs nothing. If the NPU service (pai-npu, or
+# lamp-npu before the move) holds the NPU, the state is recorded; stop nothing
+# here.
 set -eu
 PACK=${1:-/tmp/npu-check}
 OUT=${2:-/tmp/npu-check-out}
@@ -56,11 +57,14 @@ cd "$WORK"
   for f in "$VPM" /usr/lib/libVIPhal.so /usr/lib/libNBGlinker.so; do
     if [ -f "$f" ]; then echo "sha256 $(sha256sum "$f")"; fi
   done
-  echo "lamp-npu $(systemctl is-active lamp-npu 2>/dev/null || echo unknown)"
+  for unit in pai-npu lamp-npu; do
+    echo "$unit $(systemctl is-active "$unit" 2>/dev/null || echo unknown)"
+  done
   dmesg 2>/dev/null | grep -i -m 3 viplite || echo "dmesg: not readable"
   # Each NBG's first 16 bytes ("VPMN", format version, PID): ours, and any
   # .nb already on the lamp that its runtime loads, to compare.
-  for nb in "$PACK"/models/*.nb /opt/vpm_run/*.nb /var/lib/lampos-npu/*.nb /var/lib/lampos-npu/*/*.nb; do
+  for nb in "$PACK"/models/*.nb /opt/vpm_run/*.nb /var/lib/pai-npu/*.nb /var/lib/pai-npu/*/*.nb \
+      /var/lib/lampos-npu/*.nb /var/lib/lampos-npu/*/*.nb; do
     if [ -r "$nb" ]; then echo "nbg $nb $(head -c 16 "$nb" | od -A n -t x1 | tr -s ' ')"; fi
   done
   for nb in "$PACK"/models/*.nb; do echo "model $(sha256sum "$nb")"; done

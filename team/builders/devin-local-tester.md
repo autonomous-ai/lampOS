@@ -42,7 +42,7 @@ Never `main`, and never another builder's branch.
 
 - Read and test on `lamp-a0ae`, beside its running services, without
   replacing them; install there only with the first builder's yes, under
-  `/opt/lampOS/<part>/<sha256>/`, backing up what it replaces, then
+  `/opt/pai/<part>/<sha256>/` (`/opt/lampOS/` on a lamp not yet moved to the new names), backing up what it replaces, then
   `sudo sync`.
 - Comment test results on devin-0's pull requests and on the Queue issue.
 - Propose work as `devin-local-tester-P<n>` in its log and as a comment on
