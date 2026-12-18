@@ -15,7 +15,7 @@ use std::{
 const INSTANCE: &str = "cannot prove product instances stopped";
 const DIR: &str = "etc/systemd/system";
 const MARK: &str = ".lampos-rename-fence";
-const DROP: &str = "zzzz-lampos-rename-fence.conf";
+pub(in crate::migration) const DROP: &str = "zzzz-lampos-rename-fence.conf";
 const TEXT: &[u8] = b"[Unit]\nConditionPathExists=!/etc/systemd/system/.lampos-rename-fence\n";
 
 /// Both canonical names of every installed product writer and trigger, including
