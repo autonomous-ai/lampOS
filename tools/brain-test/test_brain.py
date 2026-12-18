@@ -1,0 +1,88 @@
+"""Tests with a FAKE key in a temp .env: the cap on model calls, and that the key and URL never reach the log,
+the panel's feed, the transcript or an error shown to the model. No docker, no sim, no network."""
+import json, queue, threading, time
+import pytest
+
+import brain
+
+KEY = "sk-test-FAKEKEY0123456789abcdefXYZ"
+URL = "https://gateway.invalid.example/v1"
+
+
+@pytest.fixture
+def secrets(tmp_path, monkeypatch):
+    env = tmp_path / ".env"
+    env.write_text(f"BRAIN_BASE_URL={URL}\nBRAIN_API_KEY={KEY}\nOTHER=1\n")
+    s = brain.Secrets(env)
+    monkeypatch.setattr(brain, "SECRETS", s)
+    return s
+
+
+def test_reads_exactly_the_two_names(tmp_path):
+    env = tmp_path / ".env"
+    env.write_text(f"OPENAI_API_KEY={KEY}\nAPI_KEY={KEY}\nURL={URL}\n")
+    s = brain.Secrets(env)
+    assert (s.url, s.key) == (None, None)  # no guessing
+    env.write_text(f"BRAIN_BASE_URL={URL}\nBRAIN_API_KEY={KEY}\n")
+    s = brain.Secrets(env)
+    assert (s.url, s.key) == (URL, KEY)
+
+
+def test_a_missing_file_gives_no_model(tmp_path, monkeypatch):
+    monkeypatch.setattr(brain, "SECRETS", brain.Secrets(tmp_path / "nope"))
+    with pytest.raises(SystemExit):
+        brain.OpenAIModel()
+
+
+def make(tmp_path, steps, **kw):
+    log = brain.Log(str(tmp_path / "events.jsonl"))
+    return brain.Brain(brain.FakeModel(steps), 0, log), log
+
+
+def test_the_cap_stops_the_session_and_the_slow_brain_shares_it(tmp_path, monkeypatch, secrets):
+    monkeypatch.setattr(brain, "MAX_CALLS", 4)
+    b, log = make(tmp_path, [lambda w: ("", [])] * 50)
+    t = threading.Thread(target=b.loop, args=("start",), daemon=True)
+    t.start()
+    for i in range(10):
+        b.events.put(("event", "w", {"i": i}, True))
+    t.join(5)
+    assert not t.is_alive() and b.stop
+    assert b.calls == 4 and b.model.i == 4  # no fifth call reached the model
+    assert any(json.loads(l)["type"] == "cap" for l in open(tmp_path / "events.jsonl"))
+    assert b.spend() is False  # the slow brain is refused too
+
+
+def test_the_slow_brain_spends_from_the_same_cap(tmp_path, monkeypatch, secrets):
+    monkeypatch.setattr(brain, "MAX_CALLS", 3)
+    b, log = make(tmp_path, [])
+    assert [b.spend(), b.spend(), b.spend(), b.spend()] == [True, True, True, False]
+
+
+def test_the_key_and_url_never_reach_the_log_the_feed_or_the_transcript(tmp_path, monkeypatch, secrets, capsys):
+    pieces = f"error with {KEY} and {URL} and sk-other-ABCDEFGHIJKLMNOP and /home/x/brain-test/.env and /tmp/brain-abc/code.py"
+    b, log = make(tmp_path, [lambda w: (f"I saw {KEY}", [("drop", {"name": f"{URL}"})]), lambda w: ("", [])])
+    feed = queue.Queue()
+    log.listeners.append(feed)  # what the panel's SSE would send
+    t = threading.Thread(target=b.loop, args=(f"start {KEY}",), daemon=True)
+    t.start()
+    time.sleep(0.3)
+    b.events.put(("error", "watch1", "raised", [pieces, f"  File x line {KEY}"]))  # an error tail
+    time.sleep(0.5)
+    b.stop = True
+    t.join(5)
+    log("fired", name="w", important=True, data=json.dumps({"k": KEY}))
+    log("watch_crashed", name="w", kind="raised", tail=[pieces])  # a list field
+    log("publish", source="run", kind="call", topic="voice/say", summary=f"say {KEY}", receivers=[URL])
+    import transcript_lib
+    text = transcript_lib.render(str(tmp_path / "events.jsonl"))
+    everything = open(tmp_path / "events.jsonl").read() + "".join(json.dumps(r) for r in log.ring) + text
+    while not feed.empty():
+        everything += json.dumps(feed.get())
+    everything += json.dumps(b.history)  # what the model was shown
+    for secret in (KEY, URL, "sk-other-ABCDEFGHIJKLMNOP", "gateway.invalid"):
+        assert secret not in everything, secret
+    assert "<secret>" in everything
+    # panel.html shows only those records and never the model's messages or the env
+    html = open(brain.HERE / "panel.html").read()
+    assert "BRAIN_" not in html and "Authorization" not in html

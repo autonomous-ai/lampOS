@@ -40,29 +40,37 @@ TOOLS = [
 
 
 class Secrets:
-    """The key, the URL and any key-shaped string: scrubbed from everything that is logged or shown."""
-    def __init__(self):
+    """The key, the URL and any key-shaped string: scrubbed from everything that is logged or shown.
+    ~/brain-test/.env names exactly BRAIN_BASE_URL and BRAIN_API_KEY (BRAIN_ENV_FILE points a test elsewhere)."""
+    def __init__(self, path=None):
+        path = Path(path or os.environ.get("BRAIN_ENV_FILE") or ENV_FILE)
         self.values, self.url, self.key, self.model = [], None, None, MODEL
-        if ENV_FILE.is_file() and ENV_FILE.stat().st_size:
+        if path.is_file() and path.stat().st_size:
             env = {}
-            for line in ENV_FILE.read_text().splitlines():
+            for line in path.read_text().splitlines():
                 if "=" in line and not line.lstrip().startswith("#"):
                     k, v = line.split("=", 1)
                     env[k.strip().removeprefix("export ").strip()] = v.strip().strip("'\"")
-            pick = lambda *names: next((env[n] for n in names if env.get(n)), None)
-            self.url = pick("BRAIN_URL", "OPENAI_BASE_URL", "BASE_URL", "API_URL", "URL")
-            self.key = pick("BRAIN_KEY", "OPENAI_API_KEY", "API_KEY", "KEY")
-            self.model = pick("BRAIN_MODEL", "MODEL") or MODEL
-            self.values = [v for v in env.values() if len(v) >= 6]
+            self.url, self.key = env.get("BRAIN_BASE_URL"), env.get("BRAIN_API_KEY")
+            self.values = [v for v in (self.url, self.key) if v and len(v) >= 6]
         self.home = str(Path.home())
 
     def scrub(self, text):
         text = str(text)
-        for v in self.values:
+        for v in sorted(self.values, key=len, reverse=True):
             text = text.replace(v, "<secret>")
         text = text.replace(self.home, "~")
         text = re.sub(r"/tmp/[^\s'\"]+", "<tmp>", text)
         return re.sub(r"\b(sk|key|tok)[-_][A-Za-z0-9_\-]{12,}\b|\b[A-Za-z0-9_\-]{32,}\b", "<secret>", text)
+
+    def deep(self, v):
+        if isinstance(v, str):
+            return self.scrub(v)
+        if isinstance(v, dict):
+            return {k: self.deep(x) for k, x in v.items()}
+        if isinstance(v, (list, tuple)):
+            return [self.deep(x) for x in v]
+        return v
 
 
 SECRETS = Secrets()
@@ -74,7 +82,7 @@ class Log:
         self.f, self.lock, self.ring, self.listeners = open(path, "a", buffering=1), threading.Lock(), collections.deque(maxlen=400), []
 
     def __call__(self, _type, **fields):
-        rec = {"t": round(time.time(), 2), "type": _type, **{k: (SECRETS.scrub(v) if isinstance(v, str) else v) for k, v in fields.items()}}
+        rec = {"t": round(time.time(), 2), "type": _type, **{k: SECRETS.deep(v) for k, v in fields.items()}}
         with self.lock:
             self.f.write(json.dumps(rec) + "\n")
             self.ring.append(rec)
@@ -87,7 +95,7 @@ class OpenAIModel:
     """An OpenAI-compatible chat model; the URL and key are read in place and never shown."""
     def __init__(self):
         if not (SECRETS.url and SECRETS.key):
-            raise SystemExit("no model: ~/brain-test/.env is missing or has no URL and key")
+            raise SystemExit("no model: ~/brain-test/.env is missing or lacks BRAIN_BASE_URL and BRAIN_API_KEY")
         import urllib.request
         self.urlopen, self.Request = urllib.request.urlopen, urllib.request.Request
         self.tools = TOOLS + ([{"type": "web_search"}] if os.environ.get("BRAIN_WEB_SEARCH") else [])
@@ -288,11 +296,11 @@ class Brain:
             self.log("cap", calls=self.calls)
             self.stop = True
             return
-        self.history.append({"role": "user", "content": text})
+        self.history.append({"role": "user", "content": SECRETS.scrub(text)})
         msgs = [{"role": "system", "content": SYSTEM}] + self.history[-24:]
         while len(msgs) > 1 and msgs[1]["role"] == "tool":
             msgs.pop(1)
-        r = self.model.chat(msgs)
+        r = SECRETS.deep(self.model.chat(msgs))  # what comes back is scrubbed before it is kept, run or shown
         self.calls += 1
         u = r.get("usage", {})
         self.log("wake", n=self.calls, reason=reason, prompt_tokens=u.get("prompt_tokens"), completion_tokens=u.get("completion_tokens"),
