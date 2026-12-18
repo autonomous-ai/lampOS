@@ -13248,6 +13248,11 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         let on = system_with(false);
         assert!(on.contains(&format!("\n{SHOWS_RULES}\n")), "{on}");
         assert!(on.ends_with(made_skill::ASKS_RULES), "{on}");
+        // #10680 (21434, Codex lamp: "When I say calm down, hum a soft
+        // tune." drafted with [permissions] sound, then its asks as a
+        // table, and handed to the agent): both told in the rules' words.
+        assert!(on.contains("a hum: speak, never sound"), "{on}");
+        assert!(on.contains("a list of strings: asks = "), "{on}");
         assert!(
             on.contains(&format!(
                 "{} {BLINK_SHOWS} To speak",
