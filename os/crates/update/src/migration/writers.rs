@@ -8,11 +8,15 @@ use std::{fs, io, os::unix::fs::MetadataExt, path::Path};
 pub(crate) const UNREAD: &str = "a process the check cannot read";
 
 /// `None` when every process that can write `store` runs in a unit the
-/// switch's fence stops ([`super::fence::stops`]). Otherwise the kind of
+/// switch's fence stops (`stops`, the fence's own units). Otherwise the kind of
 /// writer the switch would leave running, for the refusal. A writer is a
 /// process running as the store's owner, or one whose folder or an open
 /// file of which is inside the store. `proc` is `/proc` on the lamp.
-pub(crate) fn outside_fence(proc: &Path, store: &Path) -> Option<&'static str> {
+pub(crate) fn outside_fence(
+    proc: &Path,
+    store: &Path,
+    stops: &dyn Fn(&str) -> bool,
+) -> Option<&'static str> {
     let Ok(owner) = fs::symlink_metadata(store).map(|meta| meta.uid()) else {
         return Some(UNREAD);
     };
@@ -34,7 +38,7 @@ pub(crate) fn outside_fence(proc: &Path, store: &Path) -> Option<&'static str> {
         // A process that ended while it was read writes nothing more.
         let found = writes(&process, owner, store).and_then(|writes| {
             Ok(match writes {
-                true => outside(&fs::read_to_string(process.join("cgroup"))?),
+                true => outside(&fs::read_to_string(process.join("cgroup"))?, stops),
                 false => None,
             })
         });
@@ -78,7 +82,7 @@ fn writes(process: &Path, owner: u32, store: &Path) -> io::Result<bool> {
 /// The kind of writer the fence leaves running, from a process's
 /// `/proc/<pid>/cgroup`: the first unit on its path is the unit of the
 /// system's manager it runs in. `None` when the fence stops that unit.
-fn outside(cgroup: &str) -> Option<&'static str> {
+fn outside(cgroup: &str, stops: &dyn Fn(&str) -> bool) -> Option<&'static str> {
     let path = cgroup
         .lines()
         .find_map(|line| line.strip_prefix("0::"))
@@ -94,7 +98,7 @@ fn outside(cgroup: &str) -> Option<&'static str> {
         .split('/')
         .find(|part| !part.is_empty() && !part.ends_with(".slice"));
     match unit {
-        Some(unit) if super::fence::stops(unit) => None,
+        Some(unit) if stops(unit) => None,
         Some(unit) if unit.starts_with("user@") => Some("the user manager"),
         Some(unit) if unit.starts_with("session-") => Some("a login session"),
         _ => Some("another service"),
@@ -123,6 +127,22 @@ mod tests {
         for (fd, target) in open.iter().enumerate() {
             symlink(target, dir.join("fd").join(fd.to_string())).unwrap();
         }
+    }
+
+    // The fence of a lamp without Harness at boot, and with it (R3).
+    fn fence(unit: &str) -> bool {
+        [
+            "lamp-hermes.service",
+            "lamp-voice.service",
+            "pai-tasks.service",
+            "lamp-app@.service",
+        ]
+        .contains(&unit)
+            || unit.starts_with("lamp-app@")
+    }
+
+    fn with_manager(unit: &str) -> bool {
+        fence(unit) || unit == "user@996.service"
     }
 
     fn lamp() -> (tempfile::TempDir, PathBuf, PathBuf, u32) {
@@ -167,7 +187,28 @@ mod tests {
             Path::new("/"),
             &[],
         );
-        assert_eq!(outside_fence(&proc, &store), None);
+        process(
+            &proc,
+            13,
+            owner,
+            "0::/system.slice/lamp-app@weather.service\n",
+            Path::new("/"),
+            &[],
+        );
+        assert_eq!(outside_fence(&proc, &store, &fence), None);
+        // A product-looking unit the fence does not hold is not stopped.
+        process(
+            &proc,
+            14,
+            owner,
+            "0::/system.slice/lamp-by-hand.service\n",
+            Path::new("/"),
+            &[],
+        );
+        assert_eq!(
+            outside_fence(&proc, &store, &fence),
+            Some("another service")
+        );
     }
 
     #[test]
@@ -190,7 +231,12 @@ mod tests {
             Path::new("/"),
             &[],
         );
-        assert_eq!(outside_fence(&proc, &store), Some("the user manager"));
+        assert_eq!(
+            outside_fence(&proc, &store, &fence),
+            Some("the user manager")
+        );
+        // Once the fence holds that manager (Harness at boot), it is stopped.
+        assert_eq!(outside_fence(&proc, &store, &with_manager), None);
         let (_tmp, proc, store, owner) = lamp();
         // Another user, writing through an open file, in a unit named locally.
         let db = store.join("state.db");
@@ -202,7 +248,10 @@ mod tests {
             Path::new("/"),
             &[Path::new("/"), &db],
         );
-        assert_eq!(outside_fence(&proc, &store), Some("another service"));
+        assert_eq!(
+            outside_fence(&proc, &store, &fence),
+            Some("another service")
+        );
         let (_tmp, proc, store, _) = lamp();
         process(
             &proc,
@@ -212,9 +261,12 @@ mod tests {
             &store,
             &[],
         );
-        assert_eq!(outside_fence(&proc, &store), Some("a login session"));
+        assert_eq!(
+            outside_fence(&proc, &store, &fence),
+            Some("a login session")
+        );
         let (_tmp, proc, store, owner) = lamp();
         process(&proc, 50, owner, "", Path::new("/"), &[]);
-        assert_eq!(outside_fence(&proc, &store), Some(UNREAD));
+        assert_eq!(outside_fence(&proc, &store, &fence), Some(UNREAD));
     }
 }

@@ -27,24 +27,23 @@ pub fn precheck(snapshot: Option<&Path>, will_install: impl FnMut(&str)) -> Resu
 /// only by processes the switch stops, said through `live_writes`, a line
 /// each, never as a refusal: the switch seals every store again after
 /// stopping them. On the live host the writers are read from `/proc`
-/// ([`crate::migration::writers`]); a snapshot that changes is refused.
+/// ([`crate::migration::writers`]) and weighed against the fence the switch
+/// itself would hold; a snapshot that changes is refused.
 pub fn precheck_with(
     snapshot: Option<&Path>,
     will_install: impl FnMut(&str),
     live_writes: impl FnMut(&str),
 ) -> Result<(), String> {
-    let outside = |store: &Path| match snapshot {
-        Some(_) => Some(""),
-        None => crate::migration::writers::outside_fence(Path::new("/proc"), store),
-    };
-    precheck_in(snapshot, will_install, live_writes, &outside)
+    let proc = snapshot.is_none().then_some(Path::new("/proc"));
+    precheck_in(snapshot, proc, will_install, live_writes)
 }
 
+// `proc`: where the host's processes are read, on the live host only.
 fn precheck_in(
     snapshot: Option<&Path>,
+    proc: Option<&Path>,
     mut will_install: impl FnMut(&str),
     mut live_writes: impl FnMut(&str),
-    outside: &dyn Fn(&Path) -> Option<&'static str>,
 ) -> Result<(), String> {
     let image = snapshot
         .map(fs::canonicalize)
@@ -125,6 +124,8 @@ fn precheck_in(
     let mut parents = host::Parents::capture(root)
         .map_err(|why| errors.push(why))
         .ok();
+    // The graph's fence: what the switch would stop before it seals.
+    let mut fence = None;
     if let Some(baseline) = &baseline {
         // The graph needs a nonzero sequence. No work directory or release
         // is opened by this structural check.
@@ -138,11 +139,20 @@ fn precheck_in(
                 planned.extend(graph.installed_files());
                 errors.extend(graph.conflicts());
                 errors.extend(baseline.check_dropins(&graph).err());
+                fence = Some(graph);
             }
             Err(why) => errors.push(why),
         }
     }
     let mut writing = Vec::new();
+    // A store still written live is a note only when that fence stops
+    // every writer. Without a fence or a host, it is refused as it is.
+    let outside = |store: &Path| match (proc, &fence) {
+        (Some(proc), Some(graph)) => {
+            crate::migration::writers::outside_fence(proc, store, &|unit| graph.stops(unit))
+        }
+        _ => Some(""),
+    };
     errors.extend(
         [
             crate::migration::setting_paths::check_originals(root, records.folder()).err(),
@@ -155,7 +165,7 @@ fn precheck_in(
                 &[0; 32],
                 crate::private_stores::Live {
                     writing: &mut writing,
-                    outside,
+                    outside: &outside,
                 },
             )
             .err(),
@@ -488,31 +498,53 @@ mod tests {
 
     #[test]
     fn a_live_check_says_only_stores_written_by_what_the_switch_stops() {
+        use std::os::unix::fs::MetadataExt;
         let (tmp, state, _) = host::tests::stock();
         let root = tmp.path().canonicalize().unwrap();
         fs::create_dir(root.join("run")).unwrap();
         Records::new(root.join("var/lib/lampos-update"))
             .save_state(&state)
             .unwrap();
-        fs::create_dir_all(root.join("var/lib/lampos-hermes")).unwrap();
-        fs::write(root.join("var/lib/lampos-hermes/state.db"), b"agent").unwrap();
-        let check = |reads: usize, outside: &dyn Fn(&Path) -> Option<&'static str>| {
+        let store = root.join("var/lib/lampos-hermes");
+        fs::create_dir_all(&store).unwrap();
+        fs::write(store.join("state.db"), b"agent").unwrap();
+        let owner = fs::metadata(&store).unwrap().uid();
+        // The host's processes, as /proc shows them: one writer of the
+        // store, in the unit named.
+        let procs = tempfile::tempdir().unwrap();
+        let writer_in = |unit: &str| {
+            let proc = procs.path().join(unit.trim_start_matches('/'));
+            let pid = proc.join("42");
+            fs::create_dir_all(pid.join("fd")).unwrap();
+            fs::write(
+                pid.join("status"),
+                format!("Uid:\t{owner}\t{owner}\t{owner}\t{owner}\n"),
+            )
+            .unwrap();
+            fs::write(pid.join("cgroup"), format!("0::{unit}\n")).unwrap();
+            std::os::unix::fs::symlink("/", pid.join("cwd")).unwrap();
+            proc
+        };
+        let fenced = writer_in("/system.slice/lamp-tasks.service");
+        let manager =
+            writer_in("/user.slice/user-996.slice/user@996.service/app.slice/harnessd.service");
+        let by_hand = writer_in("/system.slice/lamp-by-hand.service");
+        let check = |reads: usize, proc: &Path| {
             crate::private_stores::WRITING
                 .with(|w| *w.borrow_mut() = vec![("var/lib/lampos-hermes", reads)]);
             let mut said = Vec::new();
             let result = precheck_in(
                 Some(&root),
+                Some(proc),
                 |_| {},
                 |line| said.push(line.to_owned()),
-                outside,
             );
             (result, said)
         };
-        let fenced = |_: &Path| None;
         let clean = check(0, &fenced);
         assert!(clean.1.is_empty(), "{:?}", clean.1);
         let before = image(&root);
-        // Only the product's own services write it: said, not refused.
+        // Only a unit the switch's fence holds writes it: said, not refused.
         let (result, said) = check(crate::private_stores::LIVE_READS, &fenced);
         assert_eq!(result, clean.0, "the same check, with nothing refused");
         assert_eq!(
@@ -525,16 +557,34 @@ mod tests {
         let (result, said) = check(crate::private_stores::LIVE_READS - 1, &fenced);
         assert_eq!(result, clean.0);
         assert!(said.is_empty(), "{said:?}");
-        // Written from the lingering user's manager, which the fence does
-        // not stop: a refusal that says so.
-        let manager = |_: &Path| Some("the user manager");
-        let (result, said) = check(crate::private_stores::LIVE_READS, &manager);
-        let failure = result.unwrap_err();
+        // Written from a manager or a unit the fence does not hold: a
+        // refusal that says what kind, never its name.
+        for (proc, who) in [
+            (&manager, "the user manager"),
+            (&by_hand, "another service"),
+        ] {
+            let (result, said) = check(crate::private_stores::LIVE_READS, proc);
+            let failure = result.unwrap_err();
+            assert!(
+                failure.contains(&format!(
+                    "cannot seal private store (entry changed, Other) in /var/lib/lampos-hermes, written live by {who}, which the switch does not stop"
+                )),
+                "{failure}"
+            );
+            assert!(!failure.contains("by-hand") && !failure.contains("harnessd"));
+            assert!(said.is_empty(), "{said:?}");
+        }
+        // A snapshot read with no host to look at refuses it as it is.
+        crate::private_stores::WRITING.with(|w| {
+            *w.borrow_mut() = vec![("var/lib/lampos-hermes", crate::private_stores::LIVE_READS)]
+        });
+        let failure = precheck_in(Some(&root), None, |_| {}, |_| {}).unwrap_err();
         assert!(
-            failure.contains("cannot seal private store (entry changed, Other) in /var/lib/lampos-hermes, written live by the user manager, which the switch does not stop"),
+            failure
+                .lines()
+                .any(|l| l.ends_with("(entry changed, Other) in /var/lib/lampos-hermes")),
             "{failure}"
         );
-        assert!(said.is_empty(), "{said:?}");
         assert_eq!(before, image(&root));
     }
 

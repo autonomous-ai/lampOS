@@ -380,6 +380,9 @@ fn open(parent: &File, name: &OsStr, flags: OFlags, mode: Mode) -> io::Result<Fi
 fn source(parent: &File, name: &OsStr, before: &fs::Stat) -> io::Result<File> {
     let flags = match FileType::from_raw_mode(before.st_mode) {
         FileType::RegularFile if before.st_nlink >= 1 => OFlags::RDONLY,
+        // Unlinked, or renamed over, between its listing and its look (seen
+        // on macOS): no name holds it, so it was replaced as it was read.
+        FileType::RegularFile => return Err(io::Error::other(REPLACED)),
         FileType::Directory => OFlags::RDONLY | OFlags::DIRECTORY,
         _ => return Err(invalid()),
     };
@@ -727,15 +730,22 @@ mod tests {
             })
         };
         let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &[7; 32]);
-        let mut refused = 0;
-        for _ in 0..200 {
+        // A few hundred refusals, as each race comes only now and then: a
+        // file renamed over between its listing and its look is one.
+        let (mut refused, mut wrong) = (0, None);
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(90);
+        while refused < 300 && std::time::Instant::now() < until {
             if let Err(why) = Store::Strict.seal(&old, &key) {
-                assert!(only_live_writes(&why), "{why}");
+                if !only_live_writes(&why) {
+                    wrong = Some(why);
+                    break;
+                }
                 refused += 1;
             }
         }
         stop.store(true, Ordering::Relaxed);
         writer.join().unwrap();
+        assert_eq!(wrong, None, "after {refused} live refusals");
         assert!(refused > 0, "the writer never overlapped a read");
         disk::remove_file(old.join("sessions/.state.json.tmp")).ok();
         assert!(Store::Strict.seal(&old, &key).is_ok());
@@ -766,7 +776,8 @@ mod tests {
         let mut hidden = 0;
         for _ in 0..300 {
             let why = Store::Strict.seal(&old, &key).unwrap_err();
-            if !why.contains("(symlink, Other)") {
+            // Never said as live writes alone: the link is its own shape.
+            if only_live_writes(&why) || !why.contains("(symlink, Other)") {
                 hidden += 1;
             }
         }

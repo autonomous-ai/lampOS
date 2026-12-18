@@ -47,13 +47,6 @@ fn safe(name: &str) -> bool {
         && !name.contains("..")
 }
 
-/// Whether the switch's fence stops `unit` (one of the system's manager,
-/// as a process's cgroup names it): the product's own units. A lingering
-/// user's manager, and what runs in it, is not one of them.
-pub(crate) fn stops(unit: &str) -> bool {
-    safe(unit)
-}
-
 fn exists(path: &Path, bytes: &[u8]) -> Result<bool, String> {
     match regular_file::read(path, bytes.len() as u64) {
         Ok(found) if found == bytes => Ok(true),
@@ -114,6 +107,19 @@ impl Fence {
     pub(super) fn include_generated(&mut self) {
         self.units
             .extend(super::host::late::UNITS.map(String::from));
+    }
+
+    /// Whether this fence stops `unit`, one of the system's manager as a
+    /// process's cgroup names it: one of its units, or a running instance
+    /// of one of its templates.
+    pub(super) fn stops(&self, unit: &str) -> bool {
+        self.units.contains(unit)
+            || unit
+                .strip_suffix(".service")
+                .and_then(|name| name.split_once('@'))
+                .is_some_and(|(stem, instance)| {
+                    !instance.is_empty() && self.units.contains(&format!("{stem}@.service"))
+                })
     }
 
     pub(super) fn dropin_dirs(&self) -> impl Iterator<Item = String> + '_ {
