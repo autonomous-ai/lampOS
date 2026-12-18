@@ -4,11 +4,11 @@ use super::{essentials, payload, review, starts, verify_running};
 use crate::{
     fetch::Channel,
     manifest::{self, Manifest},
-    migration::{boundary::Boundary, host, setting_paths, transaction},
+    migration::{host, setting_paths, transaction},
     records::{self, Build, Records, State},
     regular_file, rollout,
     round::{BODY_UNIT, Config},
-    world::{BusEars, Monotonic, Systemd},
+    world::Systemd,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -257,23 +257,9 @@ impl Job {
         host::programs::verify(root, build)?;
         let bundle = super::skills::read(&files, build)?;
         drop(files);
-        // Wait before the last authorization and health sample. An hour of
-        // conversation must not turn an expired grant into permission.
-        let bus = config.on(crate::UPDATE_BUS_ROOT);
-        let mut subscribed = true;
-        let mut ears = BusEars::named(&bus, "migration", &mut |line| {
-            subscribed = false;
-            eprintln!("lamp-update: {line}");
-        });
-        let clock = Monotonic::default();
-        // No diagnostic shortcut if a turn or speech subscription failed.
-        let mut boundary = Boundary::wait(
-            &mut ears,
-            &clock,
-            manager,
-            config.quiet_wait,
-            subscribed.then_some(bus.as_path()),
-        )?;
+        // No quiet moment is waited for (the owner's order, #9961): a noisy
+        // room must never keep a lamp from moving. The fence stops the old
+        // Voice with the rest, and the move goes.
         approved(route, config, channel, records, self.release.as_bytes())?;
         super::runtime::admit(root, manager)?;
         self.baseline.originals(root)?;
@@ -291,15 +277,9 @@ impl Job {
         self.baseline.legacy_boot(root, true)?;
         graph.preflight(&approved_units)?;
         self.save(records, Phase::Stopping)?;
-        graph.prepare_with(
-            &approved_units,
-            config.keep_free,
-            manager,
-            Some(&mut boundary),
-            || self.save(records, Phase::Graph),
-        )?;
-        drop(boundary);
-        drop(ears);
+        graph.prepare_with(&approved_units, config.keep_free, manager, || {
+            self.save(records, Phase::Graph)
+        })?;
         self.save(records, Phase::Settings)?;
         let mut next = self.old.clone();
         next.previous = next.installed.replace(Build {
@@ -1157,9 +1137,7 @@ mod tests {
             assert!(job.baseline.originals(&root).is_err());
             if stopped {
                 let why = graph
-                    .prepare_with(&units, 0, &mut manager, None, || {
-                        panic!("publication reached")
-                    })
+                    .prepare_with(&units, 0, &mut manager, || panic!("publication reached"))
                     .unwrap_err();
                 let expected = if enable_voice {
                     "installed activation changed"
