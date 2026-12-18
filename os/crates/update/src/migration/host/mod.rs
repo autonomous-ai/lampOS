@@ -12,6 +12,7 @@ pub(super) use precheck::check_files;
 pub mod programs;
 pub(super) mod sdk;
 mod settings;
+pub(in crate::migration) mod texts;
 
 use super::{catalog, graph::Graph};
 use crate::{
@@ -356,6 +357,9 @@ impl Baseline {
             None if !forward => harness_boot::units::switch(root, &Default::default(), false)?,
             None => (),
         }
+        // Train 7.2: every old root inside a moved text file follows the
+        // stores, each way, before anything starts on that side.
+        texts::switch(root, forward)?;
         Ok(())
     }
 
