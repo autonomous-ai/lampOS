@@ -36,12 +36,12 @@ esac
 /usr/bin/plutil -lint "$observer_script_dir/Info.plist" "$observer_script_dir/Entitlements.plist"
 /bin/mkdir -m 700 "$observer_app"
 /bin/mkdir -m 700 "$observer_app/Contents" "$observer_app/Contents/MacOS" "$observer_app/Contents/Resources"
-/bin/cp "$observer_target/$observer_profile/lamp-observer" "$observer_app/Contents/MacOS/lamp-observer"
-/bin/chmod 755 "$observer_app/Contents/MacOS/lamp-observer"
+/bin/cp "$observer_target/$observer_profile/pai-observer" "$observer_app/Contents/MacOS/pai-observer"
+/bin/chmod 755 "$observer_app/Contents/MacOS/pai-observer"
 /bin/cp "$observer_script_dir/Info.plist" "$observer_app/Contents/Info.plist"
-/usr/bin/codesign --force --sign "${LAMP_OBSERVER_SIGN_IDENTITY:--}" --options runtime \
+/usr/bin/codesign --force --sign "${PAI_OBSERVER_SIGN_IDENTITY:-${LAMP_OBSERVER_SIGN_IDENTITY:--}}" --options runtime \
     --entitlements "$observer_script_dir/Entitlements.plist" "$observer_app"
 /usr/bin/codesign --verify --strict --verbose=2 "$observer_app"
-/usr/bin/shasum -a 256 "$observer_app/Contents/MacOS/lamp-observer" > "$observer_app.binary-sha256.txt"
+/usr/bin/shasum -a 256 "$observer_app/Contents/MacOS/pai-observer" > "$observer_app.binary-sha256.txt"
 printf 'Built %s\n' "$observer_app"
 printf 'No app launch, permission request, or recording has been performed.\n'

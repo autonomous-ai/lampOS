@@ -1,7 +1,5 @@
 # Lamp log viewer
 
-> This viewer targets the earlier journal and store layout. On a renamed lamp the units are `pai-voice`, `pai-body` and `pai-memory`, and the memory store is under `/var/lib/pai-memory`. The viewer still queries the old names.
-
 A **developer tool**, not a product feature: a page on the developer's computer that shows one dev lamp's journal live, and what the lamp heard and said, with the time each step took. Nothing of it runs on a lamp, and nothing ships in a lamp image.
 
 ## What it is, and is not
@@ -9,7 +7,7 @@ A **developer tool**, not a product feature: a page on the developer's computer 
 - **Read only.** It runs `journalctl` and one read-only sqlite query on the lamp over ssh, and writes nothing there.
 - **127.0.0.1 only.** The server binds the loopback address and answers only requests addressed to `127.0.0.1:<port>` or `localhost:<port>` (a page on another site cannot read it through your browser). It has no login: anyone who can use this computer's loopback can read the page.
 - **Needs the lamp's ssh key** in your agent or `~/.ssh` (`ssh -o BatchMode=yes`, so it never asks for a password) and, for the Conversation tab, **`sudo -n` on the lamp** (the memory store is readable only by its own user).
-- **The Conversation tab shows every person the lamp talked to.** It reads lamp-memory's store (`/var/lib/lampos-memory/memory-days.sqlite3`, opened `mode=ro`, active exchanges only, so a forgotten exchange never shows) and prints what each person said and what the lamp answered, for the room and for every known person. Use it on **dev lamps only**, never on a lamp in someone's home, and do not paste or post what it shows: what a person said stays off GitHub.
+- **The Conversation tab shows every person the lamp talked to.** It reads pai-memory's store (`/var/lib/pai-memory/memory-days.sqlite3`, or `/var/lib/lampos-memory/` on a lamp not yet moved to the new OS, opened `mode=ro`, active exchanges only, so a forgotten exchange never shows) and prints what each person said and what the lamp answered, for the room and for every known person. Use it on **dev lamps only**, never on a lamp in someone's home, and do not paste or post what it shows: what a person said stays off GitHub.
 
 ## Run
 
@@ -27,11 +25,11 @@ then open http://127.0.0.1:8790/. The lamp is always an argument; none is built 
 
 ## Log tab
 
-Type in the box to filter (`request`, `refused`, `heard`), click a service chip to hide it, "Hide body steps" drops lamp-body's position lines, "lamp-* only" off shows every system line. Warnings are amber, errors red. The page keeps the last 5,000 lines.
+Type in the box to filter (`request`, `refused`, `heard`), click a service chip to hide it, "Hide body steps" drops pai-body's position lines, "pai-* only" off shows every system line (lamp-* units, the updater's and those of a lamp not yet moved, count as the lamp's own). Warnings are amber, errors red. The page keeps the last 5,000 lines.
 
 ## Conversation tab and timings
 
-Under each turn, its timings from lamp-voice's journal lines, matched to the turn on the request's "first piece to the voice" time (within 300 ms):
+Under each turn, its timings from pai-voice's journal lines (lamp-voice's on a lamp not yet moved), matched to the turn on the request's "first piece to the voice" time (within 300 ms):
 
 | chip | from the line |
 |---|---|

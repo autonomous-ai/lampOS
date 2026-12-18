@@ -86,7 +86,7 @@ systemd-run --unit=pai-two-person-who --collect sh '$RUN_DIR/stand-in.sh' '$RUN_
 # The second worker's own environment and arguments: it runs, and the
 # sockets are its arguments (Fifth's run on #2212).
 worker() { # worker environ|cmdline
-  on_lamp "if [ -n '${WORKER_PROC:-}' ]; then cat '${WORKER_PROC:-}/$1'; else P=\$(pgrep -f '[l]amp-voice worker second' | head -1); [ -n \"\$P\" ] && cat /proc/\$P/$1; fi" | tr '\0' '\n'
+  on_lamp "if [ -n '${WORKER_PROC:-}' ]; then cat '${WORKER_PROC:-}/$1'; else P=\$(pgrep -f '[p]ai-voice worker second|[l]amp-voice worker second' | head -1); [ -n \"\$P\" ] && cat /proc/\$P/$1; fi" | tr '\0' '\n'
 }
 environ=$(worker environ)
 cmdline=$(worker cmdline)

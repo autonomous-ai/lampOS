@@ -17,9 +17,9 @@ import lamp_log_viewer as v
 T0 = 1_800_000_000_000  # a made-up start, in ms
 
 
-def line(at_ms, message):
-    """One `journalctl -o json` line of lamp-voice at `at_ms`."""
-    return json.dumps({"__REALTIME_TIMESTAMP": str(at_ms * 1000), "MESSAGE": f"lamp-voice: {message}"})
+def line(at_ms, message, program="pai-voice"):
+    """One `journalctl -o json` line of pai-voice (or `program`) at `at_ms`."""
+    return json.dumps({"__REALTIME_TIMESTAMP": str(at_ms * 1000), "MESSAGE": f"{program}: {message}"})
 
 
 def chat(at_ms, first, end, prompt=1000, cached=800, completion=50):
@@ -50,11 +50,16 @@ class Parser(unittest.TestCase):
         self.assertEqual(row["first_audio_ms"], 1900)
         self.assertNotIn("round_at", row)
 
+    def test_a_lamp_not_yet_moved_is_read_by_its_old_voice_name(self):
+        lines = [line(T0 + 2500, "request 4 first piece to the voice 1500 ms after the words were heard", "lamp-voice")]
+        (row,) = v.parse_metrics(lines)
+        self.assertEqual((row["request"], row["first_piece_ms"]), (4, 1500))
+
     def test_a_request_with_no_first_piece_is_left_out(self):
         self.assertEqual(v.parse_metrics([line(T0, "request 3 chat round 1 first event in 300 ms")]), [])
 
     def test_lines_that_are_not_json_or_not_the_voices_are_skipped(self):
-        other = json.dumps({"__REALTIME_TIMESTAMP": str(T0 * 1000), "MESSAGE": "lamp-body: request 9 first piece to the voice 5 ms after the words were heard"})
+        other = json.dumps({"__REALTIME_TIMESTAMP": str(T0 * 1000), "MESSAGE": "pai-body: request 9 first piece to the voice 5 ms after the words were heard"})
         self.assertEqual(v.parse_metrics(["not json", other, json.dumps({"MESSAGE": ["bytes"]})]), [])
 
 
@@ -132,16 +137,17 @@ class Pieces(unittest.TestCase):
             self.assertNotIn("75c9", (here / name).read_text(), name)
 
     def test_a_stream_line_is_the_pages_shape_and_bytes_are_decoded(self):
-        raw = json.dumps({"__REALTIME_TIMESTAMP": "1800000000123000", "_SYSTEMD_UNIT": "lamp-voice.service", "PRIORITY": "4", "MESSAGE": list(b"hi")})
-        self.assertEqual(v.stream_line(raw), {"t": 1_800_000_000_123, "unit": "lamp-voice", "p": 4, "m": "hi"})
+        raw = json.dumps({"__REALTIME_TIMESTAMP": "1800000000123000", "_SYSTEMD_UNIT": "pai-voice.service", "PRIORITY": "4", "MESSAGE": list(b"hi")})
+        self.assertEqual(v.stream_line(raw), {"t": 1_800_000_000_123, "unit": "pai-voice", "p": 4, "m": "hi"})
         self.assertIsNone(v.stream_line("not json"))
 
 
 class MemoryRead(unittest.TestCase):
-    """The Conversation tab's one read of lamp-memory's store: read only, active exchanges only."""
+    """The Conversation tab's one read of pai-memory's store: read only, active exchanges only."""
 
     def test_the_query_opens_the_store_read_only_and_takes_active_exchanges_only(self):
         self.assertIn("?mode=ro", v.CONVO_READ)
+        self.assertLess(v.CONVO_READ.index("/var/lib/pai-memory/"), v.CONVO_READ.index("/var/lib/lampos-memory/"))
         self.assertIn("uri=True", v.CONVO_READ)
         self.assertIn("active = 1", v.CONVO_READ)
         self.assertIn("kind = 'exchange'", v.CONVO_READ)

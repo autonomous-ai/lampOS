@@ -26,7 +26,7 @@ device behavior still require their own checks.
 
 Run `python3 -B os/tools/unit-smoke/test_smoke.py` for offline tests.
 For the regression trial use the same binary export twice. Change only
-lamp-npu.service between the pre-10905 version and the fixed version.
+pai-npu.service between the pre-10905 version and the fixed version.
 Require the original read-only bus failure and a clean fixed run before
 enabling a blocking step in the ARM64 release job.
 
