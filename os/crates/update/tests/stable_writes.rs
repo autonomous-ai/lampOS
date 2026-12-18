@@ -87,7 +87,8 @@ fn compare(name: &str, actual: &[u8]) {
     // #10529 (#11329) drops the LAMP_MEMORY_HITS_PLACES_20 line and its comment
     // from the product unit only; #9774 (#11489) drops LAMP_MEMORY_ABOUT_ME_NARROW
     // and rewords the about-me comment; #10529 g5 (#11513) drops
-    // LAMP_MEMORY_OVERALL_SPAN and its comment. Pin the 21233 fixture and the reviewed bytes.
+    // LAMP_MEMORY_OVERALL_SPAN and its comment; #10529 g8 (#11530) drops
+    // LAMP_MEMORY_NOTE_ABOUT_MOST. Pin the 21233 fixture and the reviewed bytes.
     if name == "product/lamp-voice.service" {
         use pai_update::manifest::sha256_hex;
         assert_eq!(
@@ -97,7 +98,7 @@ fn compare(name: &str, actual: &[u8]) {
         );
         let digest = sha256_hex(actual);
         assert_eq!(
-            digest, "e503ba6ab1e18ba9d129a013c2461aa59bbcb0f07a53516c3a17ed2ba5809cec",
+            digest, "9da1c316bbdfd9a4db93ce1cc41e6d23fa691f738905d796b0053381219996dc",
             "{name}: expected the reviewed bytes, installed {digest}"
         );
         return;

@@ -245,12 +245,6 @@ enum Extra {
         /// refuses the field.
         #[serde(default)]
         nightly_summary: bool,
-        /// The voice's `LAMP_MEMORY_NOTE_ABOUT_MOST` (off unless set, 640
-        /// in the product, #9674): with `nightly_summary`, `"about"` is cut to at most this
-        /// many bytes (`Days::session_open_about`). Absent, as before; an
-        /// older memory refuses the field.
-        #[serde(default)]
-        about_most: Option<u64>,
     },
     /// Legacy unfenced role set, retained only for an explicit refusal.
     RoleSet {
@@ -1380,7 +1374,6 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             rich,
             habits,
             nightly_summary,
-            about_most,
         } => {
             let person = one(person)?;
             let asked = match max_bytes {
@@ -1396,7 +1389,6 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 profile,
                 rich,
                 nightly_summary,
-                about_most.map(|most| usize::try_from(most).unwrap_or(usize::MAX)),
                 habits,
             )?;
             let mut answer = if strength {

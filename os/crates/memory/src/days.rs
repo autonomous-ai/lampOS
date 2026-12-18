@@ -2839,18 +2839,12 @@ impl Days {
         nightly: bool,
         habits: bool,
     ) -> Result<Note> {
-        self.session_open_about(
-            person, session, max_bytes, profile, rich, nightly, None, habits,
-        )
+        self.session_open_about(person, session, max_bytes, profile, rich, nightly, habits)
     }
 
-    /// [`Self::session_open_rich`], with `about_most` (the voice's
-    /// `LAMP_MEMORY_NOTE_ABOUT_MOST`, off unless set, 640 in the product, #9674): the
-    /// nightly summary in `"about"` is cut to at most that many bytes, at
-    /// its last sentence's end within them, else its last space, so a
-    /// note's first audio pays for less of it (cor11, 6 Dec: about 1.5 KiB
-    /// of a 4 KiB note). None, as before. `habits` is
-    /// [`Self::session_open_habits`]'s.
+    /// [`Self::session_open_rich`] with [`Self::session_open_habits`]'s
+    /// `habits`. The nightly summary in `"about"` is told whole when it
+    /// fits the summary's room (#10529: no byte cut of its own).
     #[allow(clippy::too_many_arguments)]
     pub fn session_open_about(
         &mut self,
@@ -2860,7 +2854,6 @@ impl Days {
         profile: bool,
         rich: bool,
         nightly: bool,
-        about_most: Option<usize>,
         habits: bool,
     ) -> Result<Note> {
         identifier(session)?;
@@ -2901,7 +2894,6 @@ impl Days {
         let mut about = if own && nightly {
             self.summary(person)?
                 .and_then(|summary| summary["text"].as_str().map(str::to_owned))
-                .map(|about| about_cut(about, about_most))
                 .filter(|about| !about.is_empty() && about.len() <= room)
         } else {
             None
@@ -4735,26 +4727,6 @@ fn rich_weight(kind: &str, shown: &str) -> f64 {
     }
 }
 
-/// A nightly summary within `most` bytes ([`Days::session_open_about`]): as
-/// it is when it fits or with no `most`, else up to its last sentence's end
-/// within them, else its last space; empty when neither is there.
-fn about_cut(about: String, most: Option<usize>) -> String {
-    let Some(most) = most.filter(|most| about.len() > *most) else {
-        return about;
-    };
-    let mut end = most;
-    while !about.is_char_boundary(end) {
-        end -= 1;
-    }
-    let head = &about[..end];
-    let cut = head
-        .rfind(". ")
-        .map(|at| at + 1)
-        .or_else(|| head.rfind(' '))
-        .unwrap_or(0);
-    about[..cut].trim_end().to_owned()
-}
-
 fn category_name(category: &tidy::Category) -> &'static str {
     match category {
         tidy::Category::Promise => "promise",
@@ -5476,20 +5448,6 @@ pub(crate) fn erase(tx: &Transaction<'_>) -> Result<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_nightly_summary_is_cut_at_a_sentence_within_its_most() {
-        let about = "Hamish works the early ferry. He plays fiddle on Fridays. His dog is Bramble."
-            .to_owned();
-        assert_eq!(about_cut(about.clone(), None), about);
-        assert_eq!(about_cut(about.clone(), Some(500)), about);
-        assert_eq!(
-            about_cut(about.clone(), Some(60)),
-            "Hamish works the early ferry. He plays fiddle on Fridays."
-        );
-        assert_eq!(about_cut(about.clone(), Some(20)), "Hamish works the");
-        assert_eq!(about_cut("Bramble".to_owned(), Some(3)), "");
-    }
 
     /// The correction pull: the question matches the old plan,
     /// not its later change. Off, only the old line; on, the change just

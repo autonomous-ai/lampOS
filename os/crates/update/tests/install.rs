@@ -1991,7 +1991,6 @@ fn the_product_runs_the_measured_memory_profile() {
         ("lamp-voice.service", "LAMP_MEMORY_HITS_JOURNAL=on"),
         ("lamp-voice.service", "LAMP_MEMORY_HITS_TOLD=on"),
         ("lamp-voice.service", "LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY=on"),
-        ("lamp-voice.service", "LAMP_MEMORY_NOTE_ABOUT_MOST=640"),
         ("lamp-voice.service", "LAMP_MEMORY_NIGHTLY_SUMMARY=on"),
         ("lamp-voice.service", "LAMP_NIGHTLY_ANY_QUIET=on"),
         ("lamp-voice.service", "LAMP_MEMORY_HITS_WITHIN_MS=400"),
