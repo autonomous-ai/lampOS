@@ -4151,6 +4151,28 @@ không thêm gì vào prompt của lượt ngoài một dòng việc-còn-mở b
   `calls=none` với "How far is what?"
   (`a_yes_taken_in_code_is_kept_as_a_handed_over_confirm_for_the_next_turn`,
   `a_confirm_that_handed_over_is_kept_as_handed_over`).
+- **Lệnh start cũng được giữ (#10766).** Một `start_agent_task` được gọi
+  kèm task và đã chuẩn bị hoặc giao việc thì được giữ trong lịch sử
+  (`second_provider::kept_start`); một phiên được mở mà không có việc
+  (#6274), việc đã đang chờ, hay một lần bị từ chối thì không. Nó chỉ giữ
+  `who` và `where`, mỗi trường chỉ khi nằm trong danh sách của chính hàm,
+  không bao giờ giữ `task` hay `session` (lời của người dùng). Lần giao việc
+  của chính code (`handed-<request>`) được giữ với `who` là agent mà lời
+  nghe được đã gọi tên, và không được giữ nếu không có: không bao giờ
+  trống. Lệnh start của chính mô hình chỉ giữ `who` và `where` mà nó đã
+  đưa, nên có thể được kể trống; câu "a new ask needs its own
+  start_agent_task with the whole ask" của `TASK_PREPARED` là chốt chặn
+  để mô hình không chép một lệnh gọi không có task. Kết quả được kể là `TASK_PREPARED` ("prepared,
+  nothing started; the read-back the lamp said next came from this call
+  and waited for a yes … A new ask needs its own start_agent_task with the
+  whole ask"), `TASK_HANDED_OVER` nếu nó đã giao việc, hoặc kết quả giữ
+  thường khi tiếng "có" của người dùng đến ngay trong lượt đó và mô hình
+  được bảo xác nhận. Trước đây, mỗi lần giao việc trước được kể là lời yêu
+  cầu, lời đọc lại bằng chữ và câu trả lời, không có lệnh gọi nào, và mô
+  hình bắt chước: vòng 1 đọc lại việc tiếp theo bằng chữ và không gọi gì
+  (`a_start_is_handed_on_with_no_ones_words`,
+  `a_start_handed_over_in_code_is_handed_on_with_the_agent_named`,
+  `a_starts_status_and_fields_are_kept`).
 - **Dòng việc-còn-mở.** Chỉ dòng giữ trong lịch sử thì chưa đủ để lái
   DeepSeek: trên c0a4 (ROW c0a4-6) lệnh confirm của chính mô hình đã được
   giữ, mà câu "Hey Lamp, how far is it?" vẫn ra `calls=none` và "How far is
