@@ -42,10 +42,14 @@ pub const HAND_SIGN_HOLD_LOOKS: u32 = 4;
 /// A thumbs-up or an index up whose hand is less than this many face
 /// widths across from the face's middle, and between [`CHIN_UP`] above it
 /// and [`CHIN_DOWN`] below it, is a hand at the chin or the mouth or over
-/// the face, not one.
-pub const CHIN_ACROSS: f32 = 0.5;
+/// the face, not one. 0.35 and 1.1 (0.5 and 1.3 before 18 Dec) were chosen
+/// on tuning sets only (HaGRID's old dev and test stills, a dev part of the
+/// desk video's training half) and checked on held-out ones: HaGRID people
+/// no measure had seen, and the desk video's held-out half, where no
+/// gesture is said with either zone (`docs/eyes.md`, "Gestures").
+pub const CHIN_ACROSS: f32 = 0.35;
 /// See [`CHIN_ACROSS`].
-pub const CHIN_DOWN: f32 = 1.3;
+pub const CHIN_DOWN: f32 = 1.1;
 /// See [`CHIN_ACROSS`]: the zone's top, about the top of the head; a hand
 /// held higher, above the head, is out of it.
 pub const CHIN_UP: f32 = 0.8;

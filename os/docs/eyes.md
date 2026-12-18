@@ -3284,9 +3284,10 @@ needs the body's points (`humans/bodies/tracked`) faster than the looks.
   raised hand is held still, one passing on its way, or waving, is not. A
   thumbs-up or an index up is said when held four looks in a row
   (`HAND_SIGN_HOLD_LOOKS`), still the same way, anywhere in the square but
-  over the face or at the chin: less than half a face width across from
-  the face's middle, from 0.8 face widths above it to 1.3 below it
-  (`CHIN_ACROSS`, `CHIN_UP`, `CHIN_DOWN`). A hand at the mouth or the
+  over the face or at the chin: less than 0.35 face widths across from
+  the face's middle, from 0.8 face widths above it to 1.1 below it
+  (`CHIN_ACROSS`, `CHIN_UP`, `CHIN_DOWN`; 0.5 and 1.3 before 18 Dec,
+  measured below). A hand at the mouth or the
   chin, thinking, or held in front of the face, is not one; held above the
   head, or beside the face, it is. Each gesture is said
   once, again only after the hand is seen without it three looks
@@ -3324,7 +3325,9 @@ needs the body's points (`humans/bodies/tracked`) faster than the looks.
   hands: N of M looks searched, P palms, H hands; gestures said: ...; NPU
   failures: ... (an op's refusals, failures, open breaker and `out of
   time`); CPU a searching look p50 ... ms, p95 ... ms; NPU asks p50 ...
-  ms`.
+  ms`. At the start, one line says where the hands are asked for, whether
+  gestures are said on the bus, and the chin zone: `... a thumbs-up or an
+  index up is not one at the chin (0.35 face widths across, 1.1 down)`.
 - **Measured offline** (the same models in float on the Mac and
   `tools/gestures/lamp_rules.py`, this judging in Python, its numbers set on
   HaGRID's dev split and half the AMI and HMDB video; the score files are in
@@ -3347,7 +3350,34 @@ needs the body's points (`humans/bodies/tracked`) faster than the looks.
   half of HMDB's clips 29, half of the lamp's recordings 53), no thumbs-up,
   no index up, no raised hand. The 0.95 was chosen on that same half, and so
   few hours bound little: with none seen, the true rate is under 1.3 an hour
-  (95%); the lamp's own runs and longer desk recordings are the real check. The CPU around the asks
+  (95%); the lamp's own runs and longer desk recordings are the real check.
+  **On people no measure had seen (18 Dec,
+  `lamp-vision-evals/data/gestures-climb-20261218`, the pre-release
+  `lampos-rows-12000` names each file):** HaGRID's test stills above guided
+  the bar, the net and the chin zone since 15 Dec, so they read high. A
+  fresh set was frozen before any model ran on it: HaGRID people with no
+  picture in any set used before, one picture each (500 thumbs-ups, 500
+  index fingers up, 400 raised hands, 420 other gestures), scored at 384
+  pixels on the short side as the old stills and at 960 (nearer the
+  lamp's 1280x960). With the zone of 0.5 and 1.3: thumbs-up 371 of 466
+  with a near face (79.6%; 370, 79.4%, at 960), index up 377 of 446
+  (84.5%; 390 of 450, 86.7%), raised hand 351 of 376 (93.4%). With 0.35
+  and 1.1 (chosen on HaGRID's old dev and test stills and a dev part of
+  the desk video's training half, where it gave 211 of 240 thumbs-ups
+  against 204 and no false gesture): thumbs-up 387 of 466 (83.0%; 390,
+  83.7%, at 960), index up and raised hand the same within one. Of 398
+  other gestures with a near face, the same 4 said either way; on the desk
+  video's held-out half, none either way. On a webcam at a desk (the
+  hi/bye set: 17 people seated at 640x480, evaluation only, its licence
+  unstated) the net reads almost no thumbs-up with either zone: 0 of 168
+  plays of subjects 1-11's thumbs-ups and 2 of 93 of subjects 12-17's,
+  while the finger rules call 90% of those hands a thumbs-up: the net
+  leans on the hand's depth and side, which a webcam does not share with
+  HaGRID's stills. A net retrained for that (turned, mirrored and
+  depth-scaled hands, taught by 12 nets) reads 18 of 93 there and lifts the
+  fresh stills to 405 of 466 and 401 of 446, but it said an index up on
+  the desk video's held-out half (1 in 2.3 hours, an HMDB51 clip of a
+  person drinking), so it is not in this. The CPU around the asks
   (`examples/hands_cost.rs`: the inputs cut, the outputs decoded, the rules)
   took 1.0 ms a searching look at the median (1.4 ms at p99) on the office
   Mac before the net (`lampos-rows-10791`), about 0.4% of a core at four
