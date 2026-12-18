@@ -221,6 +221,98 @@ fn a_fresh_state_reads_a_window_as_the_first_did() {
     assert_ne!(a, b);
 }
 
+/// An ONNX file as the loader reads it (protobuf, ONNX's own encoding): a
+/// graph of nodes with these operations and these float initializers, and
+/// nothing else the loader doesn't read.
+fn onnx_file(ops: &[&str], weights: &HashMap<String, (Vec<usize>, Vec<f32>)>) -> Vec<u8> {
+    fn varint(mut value: u64, out: &mut Vec<u8>) {
+        loop {
+            let byte = (value & 0x7f) as u8;
+            value >>= 7;
+            if value == 0 {
+                out.push(byte);
+                return;
+            }
+            out.push(byte | 0x80);
+        }
+    }
+    // A length-delimited field: its tag, its length, its bytes.
+    fn field(tag: u64, bytes: &[u8], out: &mut Vec<u8>) {
+        varint(tag << 3 | 2, out);
+        varint(bytes.len() as u64, out);
+        out.extend_from_slice(bytes);
+    }
+    let mut graph = Vec::new();
+    for op in ops {
+        // NodeProto's op_type (4), as GraphProto's node (1).
+        let mut node = Vec::new();
+        field(4, op.as_bytes(), &mut node);
+        field(1, &node, &mut graph);
+    }
+    let mut names: Vec<&String> = weights.keys().collect();
+    names.sort();
+    for name in names {
+        let (shape, values) = &weights[name];
+        // TensorProto's dims (1), data_type (2: FLOAT is 1), name (8) and
+        // raw_data (9), as GraphProto's initializer (5).
+        let mut tensor = Vec::new();
+        for dim in shape {
+            varint(1 << 3, &mut tensor);
+            varint(*dim as u64, &mut tensor);
+        }
+        varint(2 << 3, &mut tensor);
+        varint(1, &mut tensor);
+        field(8, name.as_bytes(), &mut tensor);
+        let raw: Vec<u8> = values.iter().flat_map(|v| v.to_le_bytes()).collect();
+        field(9, &raw, &mut tensor);
+        field(5, &tensor, &mut graph);
+    }
+    // ModelProto's graph (7).
+    let mut model = Vec::new();
+    field(7, &graph, &mut model);
+    model
+}
+
+/// The load path itself refuses a file whose graph is not the pinned one,
+/// however good its weights, before a weight is read: one operation
+/// changed, a node fewer. The pinned graph with the same weights loads, and
+/// reads a window as the network made from those weights does.
+#[test]
+fn a_file_whose_graph_is_not_the_pinned_one_is_refused_at_load() {
+    let weights = made_weights();
+    let net = Net::from_onnx(&onnx_file(&GRAPH, &weights)).expect("the pinned graph");
+    let signal = made(INPUT, 9, 0.5);
+    let window: &[f32; INPUT] = signal[..].try_into().unwrap();
+    let mut work = Work::default();
+    assert_eq!(
+        net.step(window, &mut State::default(), &mut work),
+        Net::from_weights(&weights)
+            .unwrap()
+            .step(window, &mut State::default(), &mut work)
+    );
+    let mut changed = GRAPH;
+    changed[40] = "Sigmoid";
+    let error = Net::from_onnx(&onnx_file(&changed, &weights))
+        .err()
+        .expect("a changed graph loaded")
+        .to_string();
+    assert!(
+        error.contains("node 40 is Sigmoid, not the pinned graph's Relu"),
+        "{error}"
+    );
+    let error = Net::from_onnx(&onnx_file(&GRAPH[..83], &weights))
+        .err()
+        .expect("a graph a node short loaded")
+        .to_string();
+    assert!(error.contains("83 nodes, not the pinned 84"), "{error}");
+    // Refused for its graph before its weights: none here at all.
+    let error = Net::from_onnx(&onnx_file(&changed, &HashMap::new()))
+        .err()
+        .unwrap()
+        .to_string();
+    assert!(error.contains("node 40 is Sigmoid"), "{error}");
+}
+
 /// Only the network's initializers, each at its shape with all its values,
 /// are taken; a missing one, another shape or a short one is refused.
 #[test]
