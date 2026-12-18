@@ -5312,7 +5312,8 @@ then use that person's scope:
 - **What the model is told.** The functions' descriptions are fixed at
   session setup, while people come and go within a session, so they still
   say "You cannot tell who is speaking". The note told when someone known
-  is recognised ("The person at the lamp now is Minh: you know their face.")
+  is recognised ("The person at the lamp now is Minh, the lamp's owner: you
+  know their face.", or "…, someone the lamp knows, not its owner: …")
   now goes on, when the lamp has a memory: what they ask to keep and say is
   theirs, and what recall marks "theirs" they told it themselves, so with
   them it may say "you told me" about that and never about the rest.

@@ -21812,10 +21812,13 @@ mod tests {
         let known = dir.join("known");
         std::fs::write(&known, "Pippa").unwrap();
         let pippa = crate::known_faces::memory_person("Pippa");
+        // The owner's own face is told the role too (Kai, 18 Dec).
+        crate::known_faces::owner_for_test(Some(Some("Pippa".into())));
         let told = known_name_told(Some(&known), Some(&pippa));
+        crate::known_faces::owner_for_test(None);
         assert_eq!(
             told,
-            "\n\n(The person at the lamp now is Pippa: you know their face.)"
+            "\n\n(The person at the lamp now is Pippa, the lamp's owner: you know their face.)"
         );
         // After the memory in the turn's system message, so "what's my
         // name?" is asked with it.
