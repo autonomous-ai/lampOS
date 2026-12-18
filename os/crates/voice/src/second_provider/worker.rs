@@ -8,7 +8,7 @@
 //! turn kept in that thread and the memory's journal as the Live route
 //! keeps its own.
 use super::{
-    Engine, Joined, Net, Told, ToolRunner,
+    Engine, Joined, Net, SameSpeaker, Told, ToolRunner,
     net::{Message, search::Search},
     output_request,
 };
@@ -5415,27 +5415,44 @@ pub fn serve(
         // A line that cuts the one before it short is asked with that one's
         // words when one person said both (`PAI_JOIN_CUT_WORDS`): by the
         // prints, when the same-voice check runs for a rule above, or by
-        // one face seen speaking both, the same reader as above.
-        if !crate::second_provider::simple_call_on()
-            && pai_env::var(crate::second_provider::JOIN_CUT_WORDS_ENVIRONMENT)
-                .is_ok_and(|value| value == "on")
+        // one face seen speaking both, the same reader as above. With
+        // `PAI_SIMPLE_CALL`, which reads no face or voice, by the private
+        // room's stance alone ([`ONE_PERSON`], #10680), and only there.
+        if pai_env::var(crate::second_provider::JOIN_CUT_WORDS_ENVIRONMENT)
+            .is_ok_and(|value| value == "on")
         {
-            eprintln!(
-                "pai-voice second: a line that cuts the one before it short, that one unanswered, is asked with its words when the same voice or one face said both, or, let out, when nothing shows a second person (PAI_JOIN_CUT_WORDS)"
-            );
-            if let Ok(mut heeding) = heeding.lock() {
-                heeding.opening_the_eyes(files.bus_root.as_deref());
-            }
-            let same = heeding.clone();
-            engine = engine
-                .joining_cut_words(Arc::new(move |cut, request| {
+            let same: Option<SameSpeaker> = if crate::second_provider::simple_call_on() {
+                let same = one_person_said_both();
+                eprintln!(
+                    "{}",
+                    if same.is_some() {
+                        "pai-voice second: a line let out that cuts the one before it short, that one unanswered and its turn having run no call, is asked with its words: in the private room whoever speaks is the person; a held line's words are never asked (PAI_JOIN_CUT_WORDS, PAI_SIMPLE_CALL)"
+                    } else {
+                        "pai-voice second: cut words are not joined: the one rule reads no face or voice, and the lamp is not a private room (PAI_JOIN_CUT_WORDS, PAI_SIMPLE_CALL, PAI_PRIVATE_ROOM)"
+                    }
+                );
+                same
+            } else {
+                eprintln!(
+                    "pai-voice second: a line that cuts the one before it short, that one unanswered, is asked with its words when the same voice or one face said both, or, let out, when nothing shows a second person (PAI_JOIN_CUT_WORDS)"
+                );
+                if let Ok(mut heeding) = heeding.lock() {
+                    heeding.opening_the_eyes(files.bus_root.as_deref());
+                }
+                let same = heeding.clone();
+                Some(Arc::new(move |cut, request| {
                     same.lock().map_or(
                         Joined::Not("the rule is not readable".to_owned()),
                         |mut heeding| heeding.same_speaker(cut, request),
                     )
                 }))
-                // A joined line's answer was never played: not history.
-                .unsaying_joined(Arc::new(crate::thread::unsay));
+            };
+            if let Some(same) = same {
+                engine = engine
+                    .joining_cut_words(same)
+                    // A joined line's answer was never played: not history.
+                    .unsaying_joined(Arc::new(crate::thread::unsay));
+            }
         }
         // The lamp's name carries to the line after it only when one person
         // said both, as the join tells it (`PAI_SECOND_NAME_CARRIES`): the
@@ -7363,6 +7380,23 @@ const SPOKE_KEPT: usize = 8;
 pub(crate) const SAME_VOICE_JOINS: &str = "the same voice said both";
 /// Why, by the eyes: one face, the same, seen speaking each, and no other.
 pub(crate) const SAME_FACE_JOINS: &str = "one face was seen speaking both";
+/// Why, with `PAI_SIMPLE_CALL`, which reads no face or voice: the owner's
+/// stance of 9 Nov, in the private room whoever speaks is the person
+/// (#10680: a stray one-word line let out cut a "yes" whose answer never
+/// played, and the yes was lost).
+pub(crate) const ONE_PERSON: &str = "in the private room whoever speaks is the person";
+
+/// The join's judge with `PAI_SIMPLE_CALL` ([`ONE_PERSON`]), only in the
+/// private room (`person::private_room`, as every stance of it is): every
+/// link is one person's, so only the join's own bounds, a call already run
+/// and a stop let words go. Elsewhere none, and cut words are not joined,
+/// as before: the one rule reads nothing that tells two people apart.
+pub(crate) fn one_person_said_both() -> Option<SameSpeaker> {
+    if !crate::person::private_room() {
+        return None;
+    }
+    Some(Arc::new(|_, _| Joined::Same(ONE_PERSON)))
+}
 
 /// Why a lone known face's keep is not theirs, said once at start; `None`,
 /// it is. It needs the rule's record of another person (`records`,

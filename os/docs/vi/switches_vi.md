@@ -468,6 +468,30 @@ mới trong 500 ms, chuỗi kết thúc. Lệnh dừng vẫn có thời gian ch�
 đã được chấp nhận, kể cả khi người dùng chen lời hoặc nói tiếp câu bị ngắt.
 Việc kiểm tra giọng người gọi trong cửa sổ 20 giây vẫn hoạt động.
 
+## Nối lời bị cắt với quy tắc gọi đơn giản (#10680)
+
+Khi bật cả `PAI_SIMPLE_CALL` và `PAI_JOIN_CUT_WORDS`, việc nối lời bị cắt
+chỉ chạy trong phòng riêng (`PAI_PRIVATE_ROOM=on`); ở nơi khác lời bị cắt
+không được nối, như trước. Việc nối không đọc khuôn mặt, giọng hay phòng, và
+không mở camera cho việc này: trong phòng riêng, ai nói cũng là người dùng
+(quan điểm của chủ sản phẩm ngày 9/11). Câu được nhận cắt ngang một câu đã
+được nhận mà chưa phát phần trả lời nào thì được hỏi cùng lời của câu đó,
+trong cùng giới hạn 3 giây, 60 từ và 20 giây như trước. Phần trả lời chưa phát
+của các câu được nối bị xoá khỏi lịch sử hội thoại, nên mô hình không coi đó là
+lời đèn đã nói. Lời của câu bị giữ không bao giờ được hỏi: chỉ lời bị cắt được
+trả lời thay cho nó, như trước. Câu bị cắt trước khi có phán quyết không được
+nối. “Stop” hay “never mind” vẫn bỏ lời bị cắt. Ở mọi chế độ, lượt đã gửi một
+lệnh gọi công cụ có tác động (ví dụ đặt hẹn giờ), dù lệnh đã xong hay còn đang
+chạy lúc bị cắt, không bao giờ được nối, vì hỏi lại sẽ chạy lệnh đó lần thứ hai.
+Dấu “đã gửi lệnh” được đặt trước khi lệnh chạy và luôn đi theo lời bị cắt, không
+bỏ sót lần cắt nào.
+Điều này gồm cả lệnh do mô hình gọi, lệnh đang chờ được chạy nhờ câu “có” của
+người dùng, việc được bắt đầu ngay trong mã nhờ câu “có”, và công cụ của ứng
+dụng; lệnh bị giữ lại hoặc bị từ chối và không chạy thì không tính. Lệnh chỉ tra
+cứu thông tin (tìm kiếm, đọc trang, thời tiết) hoặc chỉ đọc (nhớ lại, giờ ở bàn,
+danh sách lời nhắc) không tính, kể cả khi đã xong: “What's the weather like” có kết quả tìm kiếm rồi vẫn được nối với
+“in Saigon this weekend?”.
+
 ## Thay đổi kỹ năng và báo tiến độ (#10529)
 
 Đèn dùng quy trình hỏi lại khi có xung đột hoặc yêu cầu xóa chưa rõ.

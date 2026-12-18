@@ -1681,7 +1681,10 @@ order is kept. A written turn is the same from the chat on.
   on the say clips measured (s05, s13, f33, w03;
   `kit-10046-report/gap-1211-jade-art.md:39`), which a confident verdict
   ends at 400 ms, so round 1 and the make saw only the act; with
-  `PAI_SIMPLE_CALL` the cut words are not joined back. That the 1.3 s
+  `PAI_SIMPLE_CALL` the cut words were not joined back (since #10680 they
+  are, in the private room, when the line let out cuts a part already asked
+  whose answer never played and whose turn sent no call that acts, within the join's 3 s;
+  never a part cut before its verdict). That the 1.3 s
   bound covers the pause with room to spare is not measured on a lamp, and
   the kit's clips are a TTS voice (ElevenLabs, kit-10046/clips/render.sh): a
   person's pause may differ. The 1.06–1.26 s "began N ms after them" in the
@@ -5239,6 +5242,35 @@ after a take-over, but now for every turn:
     own words after them. Otherwise the journal says why: `request M: not joined with
     request N's words, cut short by it: WHY (PAI_JOIN_CUT_WORDS)`, with
     the gap, the cosine, which line has no print, or no one face seen.
+    With `PAI_SIMPLE_CALL` (#10680) the join reads no face, voice or
+    room, and the eyes are not opened for it: only in the private room
+    (`PAI_PRIVATE_ROOM=on`, `person::private_room`), where whoever speaks
+    is the person (the owner's stance of 9 Nov), every link is one
+    person's (`worker::ONE_PERSON`) and only the bounds above, a call
+    already run and a stop let the words go; elsewhere cut words are not
+    joined, as before. A line let out is asked with words cut short from a
+    line the one rule let out, none of whose answer played (lamp-4ace on
+    17 Dec, build 21434: a make's "yes" was cut by a one-word line whose
+    name, heard only in the room's sound, counted for nothing alone, and
+    which was let out only because it began within 20 s of the end of the
+    lamp's last words; the yes was lost). A held new line's own words are
+    never asked: the cut words alone are answered in its place, as without
+    the join. A line cut before its verdict is never chained: the one rule
+    never let it out.
+    In any room, a turn that already sent a call that acts is never
+    joined, its round finished or still under way when the cut came: a
+    model's call, a held call their yes ran before round 1, or a task
+    their yes started in code (`Carried::called`, marked as the call runs,
+    never for a call held or refused and not run, on the words in
+    flight or, a cut having just taken them, on the cut's; the cut moves
+    them under both locks, so no mark is missed). A live fact's
+    lookup (`live_fact::is_lookup`: the search, a page fetch, the weather)
+    or a read (`recall_line_read`: a recall, the desk time, the reminders
+    listed) is no such call, so "What's the weather like" whose search came back
+    still joins "in Saigon this weekend?". The joined line goes out with
+    none of that round, so asked again it would act twice (a second
+    timer): `request M: not joined with request N's words, cut short by
+    it: its turn already sent a call, which asked again would run twice`.
     The former `PAI_MAKE_NO_ASKS` fallback for uncertain speakers
     no longer passes cut words into the next model request (#10573).
     One person
@@ -5997,8 +6029,9 @@ after a take-over, but now for every turn:
       through `second_provider::unless_simple`: the second look, the name
       note, the room's facts, the cut-in notes and wordless asks, the other
       language, and talk over the lamp's own line; in code, the decline in
-      words, the cut ask, the cut-word joins, the first seconds' quiet, and
-      the busy room's floor hold. Every short utterance goes to the worker in
+      words, the cut ask, the first seconds' quiet, and the busy room's
+      floor hold. The cut-word join stays, in the private room only, judged
+      by its stance alone (#10680, "The same person going on" above). Every short utterance goes to the worker in
       any room for the rule to judge. The
       coordinator reads the switch on either route (the floor hold, short
       sounds, talk over the lamp's own line); the rule itself is the second

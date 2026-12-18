@@ -192,6 +192,22 @@ thread_local! {
     static APPS_FOR_TEST: std::cell::RefCell<Option<Arc<dyn Apps>>> = const { std::cell::RefCell::new(None) };
 }
 
+/// For another module's test: `apps` running on this thread, every
+/// function they offer declared to the model, as a chat request declares
+/// them; `None` clears it.
+#[cfg(test)]
+pub(crate) fn running_here(apps: Option<Arc<dyn Apps>>) {
+    let state = apps
+        .is_some()
+        .then(|| Arc::new(Mutex::new(State::default())));
+    APPS_FOR_TEST.with(|cell| *cell.borrow_mut() = apps);
+    STATE_FOR_TEST.with(|cell| cell.borrow_mut().clone_from(&state));
+    if let Some(state) = state {
+        let functions = current().0.into_iter().map(|one| one.function).collect();
+        state.lock().unwrap().declared = functions;
+    }
+}
+
 /// The turn after an app's result: only that app's tools are offered,
 /// beside the lamp's plain answer (rule 2 of docs/app-tools.md).
 #[derive(Clone, Debug, PartialEq, Eq)]
