@@ -72,6 +72,12 @@ pub const HABITS_BYTES: usize = 300;
 /// the note before its 90-day delete (`nightly::FADE_DAYS`), and is told
 /// again once a night grows it on a new day.
 pub const HABIT_QUIET_DAYS: u32 = 28;
+/// A habit is told only once its `days` hold at least this many days (#9425).
+/// Storing a pattern still needs only two (`nightly::Apply::pattern`).
+pub const HABIT_LEAST_DAYS: u32 = 3;
+/// ...and only once its newest day is at least this many days after its
+/// oldest (#9425), so a burst of nearby days is not yet a habit.
+pub const HABIT_LEAST_SPAN_DAYS: u32 = 14;
 /// The room's 1,200-byte note's most facts: one-byte threads with
 /// one-digit ids, the shortest a note can tell
 /// (`days::a_rich_note_and_the_rooms_leave_the_voice_room_for_recalls`).
@@ -3068,9 +3074,10 @@ impl Days {
         Ok(note)
     }
     /// A known person's habits for a `habits` note (#9425): their live
-    /// nightly patterns (each cited on at least two days,
-    /// `nightly::Apply::pattern`), most days first, then the most recently
-    /// used, leaving out any not seen for [`HABIT_QUIET_DAYS`] and any
+    /// nightly patterns seen on at least [`HABIT_LEAST_DAYS`] days spanning
+    /// at least [`HABIT_LEAST_SPAN_DAYS`] (a pattern is stored at two days,
+    /// `nightly::Apply::pattern`, but not told yet), most days first, then
+    /// the most recently used, leaving out any not seen for [`HABIT_QUIET_DAYS`] and any
     /// that names health, medicine or money
     /// ([`crate::nightly::private`]) or another person
     /// ([`crate::sensitive::sensitive_text`]). Read only.
@@ -3092,8 +3099,8 @@ impl Days {
             .unwrap_or_default();
         let rows: Vec<(u64, String)> = self
             .db
-            .prepare("SELECT e.id,e.text FROM entries e JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.active=1 AND n.kind='pattern' AND json_array_length(n.detail,'$.days')>=2 AND (SELECT max(value) FROM json_each(n.detail,'$.days'))>=?2 AND (SELECT count(*) FROM sources s WHERE s.child=e.rid)>=2 ORDER BY json_array_length(n.detail,'$.days') DESC,e.used_unix_ms DESC,e.id DESC LIMIT 64")?
-            .query_map(params![person.as_str(), quiet], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .prepare("SELECT e.id,e.text FROM entries e JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.active=1 AND n.kind='pattern' AND json_array_length(n.detail,'$.days')>=?3 AND (SELECT julianday(max(value))-julianday(min(value)) FROM json_each(n.detail,'$.days'))>=?4 AND (SELECT max(value) FROM json_each(n.detail,'$.days'))>=?2 AND (SELECT count(*) FROM sources s WHERE s.child=e.rid)>=2 ORDER BY json_array_length(n.detail,'$.days') DESC,e.used_unix_ms DESC,e.id DESC LIMIT 64")?
+            .query_map(params![person.as_str(), quiet, HABIT_LEAST_DAYS, HABIT_LEAST_SPAN_DAYS], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect::<rusqlite::Result<_>>()?;
         Ok(rows
             .into_iter()
