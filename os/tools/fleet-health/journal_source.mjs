@@ -11,7 +11,9 @@ export const ROOT=path.dirname(fileURLToPath(import.meta.url));
 export const MAX_BYTES=128*1024*1024, MAX_LINE_BYTES=256*1024;
 const MAX_LINES=2000000, MAX_MS=30000;
 const MIN_US=Date.UTC(2000,0,1)*1000, MAX_US=Date.UTC(2100,0,1)*1000;
-const UNITS=new Set(['lamp-voice','lamp-eyes','lamp-cloud','lamp-skills','systemd','systemd-journald']);
+// A moved lamp's parts log as pai-*; a lamp not yet moved to the new OS logs as lamp-*.
+const UNITS=new Set(['pai-voice','pai-eyes','pai-cloud','pai-skills',
+  'lamp-voice','lamp-eyes','lamp-cloud','lamp-skills','systemd','systemd-journald']);
 export const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 export function requireThat(value,code='schema') {if(!value)throw new Error(code);}
 export function closed(value,keys) {

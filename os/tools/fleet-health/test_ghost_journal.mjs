@@ -114,4 +114,14 @@ test('a long unique timestamp stream retains aggregate counts without timestamp 
   assert.equal(result.diagnostics.markers,total);assert.equal(result.fields.events,total);
   assert.ok(JSON.stringify(result).length<1000);unqualified(result);
 });
+test('a moved lamp logs as pai-eyes, and its markers count as a lamp not yet moved counts lamp-eyes',()=>{
+  const old=[at(0),at(30,voice),at(100,nothing),at(101,'lamp-eyes: someone at the lamp (bad)'),
+    at(102,'lamp-eyes: 100 frames, looked at 20, a face in 0, 0 unreadable, 10 ms a look')];
+  const moved=old.map(entry=>({...entry,unit:'pai-eyes',message:entry.message.replace(/^lamp-eyes/,'pai-eyes')}));
+  const result=reduce(moved);
+  assert.deepEqual(result,reduce(old));
+  assert.equal(result.diagnostics.markers,3);assert.equal(result.fields.events,2);
+  assert.equal(result.diagnostics.malformedMarkers,1);assert.equal(result.diagnostics.ignoredEntries,1);
+  assert.equal(reduce([at(0,face().replace(/^lamp-eyes/,'pai-eyes'),{unit:'pai-skills'})]).diagnostics.ignoredEntries,1);
+});
 console.log(`${checks} ghost journal checks passed.`);

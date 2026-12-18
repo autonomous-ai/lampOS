@@ -1,13 +1,13 @@
 // Optional, operator-attested exposure for row 7. No file or network access.
 // This validates claims and binds their receipts; it does not verify receipts.
-import {createGhostReducer} from './ghost_journal.mjs';
+import {createGhostReducer,isEyes,eyesLine} from './ghost_journal.mjs';
 
 const SCHEMA='lamp-scorecard-ghost-evidence/1';
 const HOUR_US=3_600_000_000, MERGE_US=60_000_000;
 const MAX_WINDOWS=744, MAX_COVERAGE=1488, MAX_ENTRIES=2_000_000;
 const MAX_MESSAGE=256*1024, MAX_SPAN_US=31*24*HOUR_US;
 const MIN_US=Date.UTC(2000,0,1)*1000, MAX_US=Date.UTC(2100,0,1)*1000;
-const PREFIX='lamp-eyes: someone at the lamp';
+const PREFIX='pai-eyes: someone at the lamp';
 const FACE_PREFIX=`${PREFIX} (face, `, FACE_SUFFIX=' of the picture tall)';
 const ISO=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
 const iso=us=>new Date(us/1000).toISOString();
@@ -111,23 +111,25 @@ function markerKey(message) {
 // Only state transitions invalidate exposure. Ordinary frame/face summaries
 // do not establish camera coverage. The strings below follow eyes/main.rs and
 // systemd's unit lifecycle messages; broad camera-prefix fallbacks fail closed
-// when an unrecognised camera transition is encountered.
+// when an unrecognised camera transition is encountered. A lamp not yet moved to
+// the new OS names the unit lamp-eyes: its lines read as pai-eyes' (eyesLine).
 function transition(unit,message) {
-  if(unit==='systemd'&&(/\blamp-eyes\.service\b/.test(message)||message.includes('lampOS eyes (lamp-eyes)'))) {
+  if(unit==='systemd'&&(/\b(?:pai|lamp)-eyes\.service\b/.test(message)||/lampOS eyes \((?:pai|lamp)-eyes\)/.test(message))) {
     if(/^Started /.test(message))return ['service',true];
     if(/^(?:Starting|Stopping|Stopped|Failed to start) /.test(message)||
       /: (?:Main process exited|Failed|Deactivated|Scheduled restart|Killing process|Watchdog|Start request)/.test(message))return ['service',false];
   }
-  if(unit!=='lamp-eyes')return null;
-  if(message.startsWith('lamp-eyes: ready;'))return ['ready',true];
-  if(message.startsWith('lamp-eyes: camera open,')||message.startsWith('lamp-eyes: camera open again '))return ['camera',true];
-  if(message.startsWith('lamp-eyes: camera')||message.startsWith('lamp-eyes: closing the camera')||
-    message.startsWith('lamp-eyes: the frames reader let go: the camera is not permitted')||
-    message.startsWith('lamp-eyes: a full look asked for with the camera shut')||
-    message.startsWith('lamp-eyes: the camera does not open')||
-    message.startsWith('lamp-eyes: the camera stopped giving pictures'))return ['camera',false];
-  if(/^lamp-eyes: (?:starting|stopping|stopped|exiting|fatal)\b/.test(message)||
-    /^thread .* panicked at /.test(message))return ['service',false];
+  const said=eyesLine(unit,message);
+  if(said===null)return null;
+  if(said.startsWith('pai-eyes: ready;'))return ['ready',true];
+  if(said.startsWith('pai-eyes: camera open,')||said.startsWith('pai-eyes: camera open again '))return ['camera',true];
+  if(said.startsWith('pai-eyes: camera')||said.startsWith('pai-eyes: closing the camera')||
+    said.startsWith('pai-eyes: the frames reader let go: the camera is not permitted')||
+    said.startsWith('pai-eyes: a full look asked for with the camera shut')||
+    said.startsWith('pai-eyes: the camera does not open')||
+    said.startsWith('pai-eyes: the camera stopped giving pictures'))return ['camera',false];
+  if(/^pai-eyes: (?:starting|stopping|stopped|exiting|fatal)\b/.test(said)||
+    /^thread .* panicked at /.test(said))return ['service',false];
   return null;
 }
 
@@ -218,7 +220,7 @@ export function createGhostEvidenceReducer(raw,window) {
     // Only the previous numeric PID is needed to catch a restart whose unit
     // messages were omitted. It never leaves this closure, even in errors.
     // Accessors are ignored; private metadata is neither invoked nor copied.
-    if(unit==='lamp-eyes') {
+    if(isEyes(unit)) {
       const pid=Object.getOwnPropertyDescriptor(value,'pid')?.value;
       if(Number.isSafeInteger(pid)&&pid>0&&pid<=9_999_999_999) {
         if(previousPid!==null&&pid!==previousPid) {pidChanges++;disrupt(previousEyesAt,atUs);}
@@ -230,8 +232,8 @@ export function createGhostEvidenceReducer(raw,window) {
       if(event[0]==='ready'){change('service',true,atUs);change('camera',false,atUs);}
       else change(event[0],event[1],atUs);
     }
-    if(unit!=='lamp-eyes')return;
-    const key=markerKey(message);if(key<0)return;
+    const said=eyesLine(unit,message);if(said===null)return;
+    const key=markerKey(said);if(key<0)return;
     if(atUs===previousMarkerAt&&keys[key])return;
     if(atUs!==previousMarkerAt)keys.fill(0);
     keys[key]=1;previousMarkerAt=atUs;

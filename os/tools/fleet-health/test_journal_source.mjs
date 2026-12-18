@@ -245,6 +245,17 @@ test('raw journal text, hostnames, errors and PIDs never reach collection artifa
   assert.equal(result.source.diagnostics.toolRefused,1);assert.equal(result.source.diagnostics.cloudDoneAcked,1);
 });
 
+test('a moved lamp logs as pai-*: its parts are read and counted as a lamp not yet moved',t=>{
+  const lines=name=>short('2026-11-29T00:00:01.000000Z',`${name}-voice: onboarding: setup_step step touch outcome skipped: noted`,`${name}-voice`)+
+    short('2026-11-29T00:00:02.000000Z',`${name}-cloud: onboarding.done: acked by the broker, at 1795910401000 kept`,`${name}-cloud`)+
+    JSON.stringify({MESSAGE:`${name}-eyes: required-face Admitted { at_us: 5 }`,__REALTIME_TIMESTAMP:String(START_US+3000000),
+      _SYSTEMD_UNIT:`${name}-eyes.service`})+'\n';
+  const moved=collect(fixture(t,{bytes:lines('pai')})).source.diagnostics;
+  assert.deepEqual(moved,collect(fixture(t,{bytes:lines('lamp')})).source.diagnostics);
+  assert.equal(moved.toolNoted,1);assert.equal(moved.cloudDoneAcked,1);assert.equal(moved.faceAdmitted,1);
+  assert.equal(parseJournalLine(short(START,'synthetic','pai-skills').trimEnd()).unit,'pai-skills');
+});
+
 test('atomic output rolls back a second-file write failure and supports an identical retry',t=>{
   const f=fixture(t),result=collect(f),open=fs.openSync,write=fs.writeFileSync;
   const measurementFDs=new Set();let injected=false;
