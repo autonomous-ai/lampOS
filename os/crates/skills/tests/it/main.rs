@@ -7,6 +7,7 @@ mod addon;
 mod air_traces;
 mod app_package;
 mod asks;
+mod brain_calls;
 mod call_wait;
 mod daily_engine;
 mod faq;

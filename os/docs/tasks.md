@@ -11035,6 +11035,75 @@ one; `--lock-holder` and `--lock-session`, or `PAI_LOCK_HOLDER` and
 `PAI_LOCK_SESSION`, required):
 [tools/played/README.md](../tools/played/README.md#the-work-records-row-7930-part-1).
 
+### The brain's hops on the bus (`brain/turn`, `brain/reply`, `tasks/run`, #10724 step 3)
+
+`pai-tasks serve` copies each hop between the lamp and its brain onto three
+event topics, always (no switch), beside the hop's own transport, which
+stays (`crates/tasks/src/brain_bus.rs`):
+
+- `brain/turn`: each turn a direct engine took (OpenClaw, Hermes, Codex,
+  Claude Code: a spoken task, a skill's `do.task`, a make; after
+  `Direct::hand_over`'s send), and each `harness new`, `harness reply` or
+  `harness close` pai-tasks ran.
+- `brain/reply`: each direct turn's end as its engine told it
+  (`Direct::after_wait`: answered, failed, aborted, stopped, lost; an end
+  pai-tasks makes itself, a cancel, an expiry or a switch, is not the
+  brain's reply and is not copied), and each `harness show` or
+  `harness wait` read (with its agent id when it names one).
+- `tasks/run`: each step of a direct run (a new phase, a tool started or
+  finished, tools done; a new text alone is no step), and each
+  `harness watch` event.
+
+The Harness hops are the lamp's own (the Lead's ruling c7728352461): what
+runs inside the computer's session is not copied. Payloads are numbers, ids
+and codes ([`BrainTurn`, `BrainReply`, `TaskRun`](msgs.md)): never the words
+handed over or answered, nor a tool's arguments (the Lead's ruling 2 on
+#10724).
+
+**Never on a turn's path.** A hop only tries a 64-copy queue (`try_send`)
+after it happened; one worker thread, started at `serve`'s start, owns the
+three publishers and does every write. A full queue, a slow bus or none
+(the worker not started) drops the copy and never waits (the worker says
+the dropped count in the journal at the next quiet second after it changes): the turn is handed over
+and answered as before
+(`a_stalled_bus_never_holds_a_turn`, `a_stalled_or_gone_worker_never_blocks_a_hop`).
+A failure to declare the topics at start leaves the mirrors off and the
+part running.
+
+### Receipts and the brain's setup on the bus (#10724 steps 4-6)
+
+The same queue and worker also carry, always (no switch):
+
+- `brain/calls`: a skill's run started on `start.sock` (`Server::one`, said
+  as the connection ends: `refused`, `claimed` or `started`, its caller by
+  its unit), each `harness ps`, `harness machines` and `harness login`
+  pai-tasks ran (status and readiness), and each write of the computers'
+  engines file (`targets.engines.json`). pai-skills says each brain's skill
+  call on its `call.sock` on the same topic ([skills.md](skills.md)).
+- `brain/cut`: each abort sent to a direct engine's run (a person's stop, a
+  cancel, a stuck run, an agent switch), once the engine answered
+  (`a_stop_is_said_on_brain_cut`).
+- `tasks/approvals`: each exec approval prompt the fence policy decided
+  for OpenClaw or Hermes: `allow_once` or `deny`, never the command
+  (`an_approval_answered_is_said_on_tasks_approvals`). It is said as the
+  decision is made, before the answer is sent to the engine, so an answer
+  the engine then fails to take still reads decided. OpenClaw's plugin
+  approval prompts, which its gateway session denies itself without the
+  policy, are not said.
+- `brain/config`, a kept value: each engine's settings file, guidance,
+  skills folder and memory folder by their paths (there, size, last
+  change), pai-tasks' store and the copies lost. The worker looks at the
+  files at its start and every 30 s and publishes only a change of the
+  files or the store (the loss counts ride along with it), and a write
+  that failed is tried again at the next look; a look is
+  a few `stat`s and the folders' entries counted, never on a turn's path.
+
+pai-cloud says each model call and search its forwarder answered on
+`cloud/model_calls` (its route, status, bytes and time; never a body, a
+query or a token), from a queue of its own of the same shape
+(`pai_ipc::receipts`). Every payload is codes, numbers and paths
+(`no_receipt_carries_free_text`).
+
 ### An agent's steps (`tasks/step`, #7267, monitor mode only)
 
 While a task pai-tasks started on the lamp's own OpenClaw is watched,

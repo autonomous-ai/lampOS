@@ -4921,6 +4921,17 @@ fn keep_engines(targets: &Path, known: &Known, said: &mut String, targets_due: &
             Ok(written) => {
                 if written.changed {
                     *targets_due = Instant::now();
+                    // The computers' engines, read from the machines: said
+                    // on `brain/calls` with the file's size (#10724 step 6).
+                    let bytes = std::fs::metadata(engines_path(targets)).map_or(0, |m| m.len());
+                    crate::brain_bus::call(
+                        pai_msgs::BrainCallKind::HarnessEngines,
+                        "tasks",
+                        "written",
+                        0,
+                        bytes as usize,
+                        Duration::ZERO,
+                    );
                 }
                 written.said
             }
@@ -5728,7 +5739,7 @@ fn publish_brain_events(
     *said = kept;
 }
 
-fn publish<T: serde::Serialize>(out: &mut Publisher, value: &T, errors: &mut u64) {
+pub(crate) fn publish<T: serde::Serialize>(out: &mut Publisher, value: &T, errors: &mut u64) {
     let now = rustix::time::clock_gettime(rustix::time::ClockId::Monotonic);
     let at_us = (now.tv_sec.max(0) as u64)
         .saturating_mul(1_000_000)
@@ -6441,6 +6452,11 @@ fn serve_with_port<C: Clock, A: Adapter>(
         None => None,
     };
     let bus = Bus::new(&config.bus_root)?;
+    // The brain's hops mirrored on the bus (#10724 step 3), off every
+    // turn's path: a failure here leaves them off, never the part.
+    if let Err(error) = crate::brain_bus::start(&bus, &config.dir) {
+        eprintln!("tasks: brain mirrors off: {error}");
+    }
     let mut diagnostic =
         bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), "tasks")?;
     // The brain's data on the bus (#10724), with `--progress` as
