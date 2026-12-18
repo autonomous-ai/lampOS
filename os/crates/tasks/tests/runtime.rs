@@ -2091,8 +2091,9 @@ fn without_progress_nothing_is_listed_the_topic_is_untouched_and_the_report_is_a
     let topic = s.config.bus_root.join(TaskStatus::TOPIC);
     assert!(!topic.join("declaration").exists());
     assert!(!topic.join("pubs").exists());
-    // Nor the brain's (#10724): `brain/events` goes with `--progress` too.
-    assert!(!s.config.bus_root.join("brain").exists());
+    // Nor the brain's (#10724): `brain/events` goes with `--progress` too
+    // (the brain's mirrors, `brain/turn` and `brain/reply`, are always on).
+    assert!(!s.config.bus_root.join(BrainEvent::TOPIC).exists());
     assert!(bus.latest(TaskStatus::TOPIC).unwrap().is_none());
     // Asked for anyway, the words are not there.
     assert_eq!(

@@ -323,6 +323,9 @@ impl Drop for Live {
 pub struct Peer {
     pub pid: u32,
     pub uid: u32,
+    /// Its `brain/calls` caller code, from the unit its cgroup names as the
+    /// kernel's peer was read (`pai_msgs::brain_caller`, #10724).
+    pub caller: &'static str,
 }
 
 /// A file as `lstat` (or `stat`, through `/proc/<pid>/exe`) sees it.
@@ -392,6 +395,7 @@ impl Peers for Kernel {
         pai_ipc::caller::of_stream(stream).map(|caller| Peer {
             pid: caller.pid,
             uid: caller.uid,
+            caller: pai_msgs::brain_caller(caller.unit.as_deref()),
         })
     }
 
@@ -865,6 +869,13 @@ impl Server {
     /// run's id was read, any refusal ends that run's start
     /// ([`Starts::refuse`]).
     pub fn one(&self, stream: UnixStream) {
+        // Said on `brain/calls` as the connection ends (#10724 step 4):
+        // `refused` unless the grant was sent.
+        let mut receipt = StartReceipt {
+            began: std::time::Instant::now(),
+            caller: "other",
+            outcome: "refused",
+        };
         if stream.set_nonblocking(false).is_err()
             || stream.set_read_timeout(Some(LINE_WITHIN)).is_err()
             || stream.set_write_timeout(Some(LINE_WITHIN)).is_err()
@@ -874,7 +885,10 @@ impl Server {
         }
         let peers = &*self.peers;
         let peer = match peer_of(peers, &stream, self.own_uid) {
-            Ok(peer) => peer,
+            Ok(peer) => {
+                receipt.caller = peer.caller;
+                peer
+            }
             Err(why) => {
                 eprintln!("[pai-tasks] skill start: refused a caller: {why}");
                 return;
@@ -971,16 +985,40 @@ impl Server {
         if send_with(&stream, &line, egress.as_ref()).is_err() {
             return;
         }
+        receipt.outcome = "claimed";
         drop(egress);
         drop(line);
         if stream.set_read_timeout(Some(self.started_within)).is_ok()
             && read_line(&stream, STARTED.len()).is_ok_and(|line| line == STARTED)
         {
             self.starts.started(&id);
+            receipt.outcome = "started";
             eprintln!("[pai-tasks] skill start: run {id}'s script started");
         } else {
             eprintln!("[pai-tasks] skill start: run {id}'s fence never said it started");
         }
+    }
+}
+
+/// One launcher's connection said on `brain/calls` when it ends
+/// ([`Server::one`]): how it went, how long it took and who called (the
+/// unit [`peer_of`] already read; `other` before it), nothing it sent.
+struct StartReceipt {
+    began: std::time::Instant,
+    caller: &'static str,
+    outcome: &'static str,
+}
+
+impl Drop for StartReceipt {
+    fn drop(&mut self) {
+        crate::brain_bus::call(
+            pai_msgs::BrainCallKind::SkillStart,
+            self.caller,
+            self.outcome,
+            0,
+            0,
+            self.began.elapsed(),
+        );
     }
 }
 
@@ -1635,6 +1673,7 @@ mod tests {
             Some(Peer {
                 pid: PID,
                 uid: self.uid,
+                caller: "other",
             })
         }
         fn exe_link(&self, _: u32) -> io::Result<PathBuf> {

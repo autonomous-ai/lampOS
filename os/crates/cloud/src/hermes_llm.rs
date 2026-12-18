@@ -650,6 +650,73 @@ struct Request {
     _running: OwnedSemaphorePermit,
 }
 
+/// What `cloud/model_calls` says of one request (#10724 step 5): its
+/// route, the status answered, its body's bytes. Never a body, a query, a
+/// token or a key.
+#[derive(Default)]
+struct Said {
+    route: &'static str,
+    status: u16,
+    bytes_in: usize,
+}
+
+impl Said {
+    /// Tried on the receipts' queue, never waited on ([`receipts_on`]).
+    fn tell(&self, took: Duration) {
+        if let Some(receipts) = RECEIPTS.get() {
+            receipts.tell(pai_msgs::ModelCall {
+                route: if self.route.is_empty() {
+                    "other"
+                } else {
+                    self.route
+                }
+                .into(),
+                status: self.status,
+                bytes_in: self.bytes_in as u64,
+                ms: u64::try_from(took.as_millis()).unwrap_or(u64::MAX),
+                at_unix_ms: std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |at| u64::try_from(at.as_millis()).unwrap_or(u64::MAX)),
+            });
+        }
+    }
+}
+
+/// A served path's route code; a search path holds its token and is named
+/// only `search`; Gemini CLI's paths (generate, stream, count) are `gemini`.
+fn route_of(path: &str) -> &'static str {
+    match path {
+        CHAT_PATH => "chat",
+        RESPONSES_PATH => "responses",
+        MESSAGES_PATH => "messages",
+        COUNT_PATH => "count_tokens",
+        MODELS_PATH => "models",
+        _ if path.starts_with(search::PREFIX) => "search",
+        _ if path.starts_with(gemini::PREFIX) => "gemini",
+        _ => "other",
+    }
+}
+
+static RECEIPTS: std::sync::OnceLock<pai_ipc::receipts::Receipts<pai_msgs::ModelCall>> =
+    std::sync::OnceLock::new();
+
+/// Each request the forwarder answers said on `cloud/model_calls`
+/// (#10724 step 5) from a bounded queue off the request's path, from now
+/// on (pai-cloud's start). An error leaves the receipts off; the
+/// forwarder serves as ever.
+pub fn receipts_on(bus: &pai_bus::Bus) -> io::Result<()> {
+    let publisher = bus.publisher_declared(
+        pai_msgs::ModelCall::TOPIC,
+        &pai_msgs::ModelCall::declaration(),
+        "cloud",
+    )?;
+    let receipts = pai_ipc::receipts::Receipts::start("model-calls", publisher, |call| {
+        pai_msgs::ModelCall::check(call).is_ok()
+    })?;
+    let _ = RECEIPTS.set(receipts);
+    Ok(())
+}
+
 /// Why a request is answered here, not by the relay.
 #[derive(Debug, PartialEq, Eq)]
 enum Refusal {
@@ -881,7 +948,10 @@ impl Forwarder {
             };
             let forwarder = self.clone();
             tokio::spawn(async move {
-                let _ = forwarder.answer(stream, unread).await;
+                let began = Instant::now();
+                let mut said = Said::default();
+                let _ = forwarder.answer(stream, unread, &mut said).await;
+                said.tell(began.elapsed());
             });
         }
     }
@@ -1138,8 +1208,14 @@ impl Forwarder {
 
     /// The refusal answered, and journaled in one line: the request as
     /// `named` ([`asked_name`]), the status and its short words.
-    async fn refuse(stream: &mut TcpStream, refusal: &Refusal, named: &str) -> io::Result<()> {
+    async fn refuse(
+        stream: &mut TcpStream,
+        refusal: &Refusal,
+        named: &str,
+        said: &mut Said,
+    ) -> io::Result<()> {
         let (code, reason, message) = refusal.status();
+        said.status = code;
         eprintln!("pai-cloud: the Hermes forwarder: refused {named}: {code} {message}");
         let body = serde_json::json!({
             "error": { "message": message, "type": "lamp_forwarder", "code": code }
@@ -1155,39 +1231,60 @@ impl Forwarder {
         finish(stream).await
     }
 
-    async fn answer(&self, mut stream: TcpStream, unread: OwnedSemaphorePermit) -> io::Result<()> {
+    /// One request answered; `said` is what `cloud/model_calls` says of it.
+    async fn answer(
+        &self,
+        mut stream: TcpStream,
+        unread: OwnedSemaphorePermit,
+        said: &mut Said,
+    ) -> io::Result<()> {
         let mut named = String::from("an unread request");
         let read = self.read(&mut stream, &mut named).await;
         drop(unread);
+        said.route = route_of(named.split(' ').nth(1).unwrap_or_default());
         let request = match read {
-            Ok(Asked::Relay(request)) => request,
-            Ok(Asked::Search(ask)) => {
-                let search = self.search.as_ref().expect("asked only when served");
-                return search.answer(&mut stream, ask).await;
+            Ok(Asked::Relay(request)) => {
+                said.bytes_in = request.body.len();
+                request
             }
-            Ok(Asked::Here(answer)) => return Self::json_here(&mut stream, &answer).await,
-            Err(refusal) => return Self::refuse(&mut stream, &refusal, &named).await,
+            Ok(Asked::Here(answer)) => {
+                said.status = 200;
+                return Self::json_here(&mut stream, &answer).await;
+            }
+            Ok(Asked::Search(ask)) => {
+                said.route = "search";
+                let search = self.search.as_ref().expect("asked only when served");
+                let answered = search.answer(&mut stream, ask).await;
+                said.status = answered.as_ref().map_or(0, |code| *code);
+                return answered.map(|_| ());
+            }
+            Err(refusal) => return Self::refuse(&mut stream, &refusal, &named, said).await,
         };
         if request.path == COUNT_PATH {
             return match messages::count_tokens(&request.body) {
-                Some(count) => Self::json_here(&mut stream, &count).await,
-                None => Self::refuse(&mut stream, &Refusal::Bad, &named).await,
+                Some(count) => {
+                    said.status = 200;
+                    Self::json_here(&mut stream, &count).await
+                }
+                None => Self::refuse(&mut stream, &Refusal::Bad, &named, said).await,
             };
         }
         // A Responses request is a chat from here on, its answer translated.
         let chat = request.path != MODELS_PATH;
         // Held to the answer's end, so a stop drains it (#8735).
         let _flight = match chat.then(|| self.take_off()) {
-            Some(None) => return Self::refuse(&mut stream, &Refusal::Stopping, &named).await,
+            Some(None) => return Self::refuse(&mut stream, &Refusal::Stopping, &named, said).await,
             flight => flight.flatten(),
         };
         // The person's own model (#8735): no relay, so no meter.
         if let Some(route) = &self.own {
             if !chat {
+                said.status = 200;
                 return Self::models_here(&mut stream).await;
             }
             match self.ask_own(route, &request.body, request.think_fast).await {
                 Ok(Some(mut answer)) => {
+                    said.status = answer.status().as_u16();
                     let mut translate = Self::translate(
                         &answer,
                         &request.responses,
@@ -1204,7 +1301,7 @@ impl Forwarder {
                     };
                 }
                 Ok(None) => {}
-                Err(refusal) => return Self::refuse(&mut stream, &refusal, &named).await,
+                Err(refusal) => return Self::refuse(&mut stream, &refusal, &named, said).await,
             }
         }
         // Rebuild from the original request after an own-key auth refusal:
@@ -1228,9 +1325,10 @@ impl Forwarder {
         };
         let mut answer = match upstream.bearer_auth(&self.key).send().await {
             Ok(answer) => answer,
-            Err(_) => return Self::refuse(&mut stream, &Refusal::Unreachable, &named).await,
+            Err(_) => return Self::refuse(&mut stream, &Refusal::Unreachable, &named, said).await,
         };
         let status = answer.status();
+        said.status = status.as_u16();
         let mut translate = Self::translate(
             &answer,
             &request.responses,

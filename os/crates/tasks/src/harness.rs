@@ -4218,6 +4218,7 @@ impl Cli {
         let mut sink = |line: &[u8]| match parse_watch_line(line, agent) {
             Ok(WatchLine::Event(event)) => {
                 on_event(event);
+                crate::brain_bus::harness_watch(agent, event);
                 matches!(event, WatchEvent::Done | WatchEvent::Failed)
             }
             Ok(WatchLine::Error(code)) => {
@@ -4273,6 +4274,7 @@ impl Cli {
         let result = self.run_once(args, timeout, line_limit, also, Some(sink));
         let line = call_line(args, &result, began.elapsed());
         eprintln!("{line}");
+        mirror_call(args, &result, began.elapsed());
         if let Some(calls) = &self.config.calls {
             calls.lock().unwrap_or_else(|e| e.into_inner()).push(line);
         }
@@ -4305,6 +4307,7 @@ impl Cli {
         let result = self.run_once(args, timeout, stdout_limit, also, None);
         let line = call_line(args, &result, began.elapsed());
         eprintln!("{line}");
+        mirror_call(args, &result, began.elapsed());
         if let Some(calls) = &self.config.calls {
             calls.lock().unwrap_or_else(|e| e.into_inner()).push(line);
         }
@@ -5560,6 +5563,16 @@ fn error_code(value: &str) -> &str {
     } else {
         "?"
     }
+}
+
+/// The call on the bus, after it answered ([`crate::brain_bus::harness_call`]).
+fn mirror_call(args: &[OsString], result: &Result<Reply, RunError>, took: Duration) {
+    let (outcome, bytes) = match result {
+        Ok(reply) if reply.success => ("ok", reply.stdout.len()),
+        Ok(reply) => ("exit", reply.stdout.len()),
+        Err(error) => (error.code, 0),
+    };
+    crate::brain_bus::harness_call(args, outcome, bytes, took);
 }
 
 /// One Harness call's journal line, whatever its outcome (proposal L1 and
