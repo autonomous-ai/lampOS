@@ -78,12 +78,33 @@ echo fixture >/tmp/key
 echo '# preserve' >/etc/asound.conf
 printf '[Service]\nExecStart=/bin/true\n' >/etc/systemd/system/reachy-mini-daemon.service
 run() { ./install.sh /tmp/tools file:///fixture/ /tmp/key; }
-# Pollen's daemon at another version than the body's SDK: refused before any change.
-mkdir -p /venvs/mini_daemon/lib/python3.12/site-packages/reachy_mini-1.9.0.dist-info
-if run 2>/tmp/refused; then exit 1; fi
-grep -q "Pollen's daemon is reachy-mini 1.9.0, the body needs 1.16.0: update Reachy through Pollen first" /tmp/refused
-[[ ! -e /etc/pai && ! -e /opt/pai ]]
-mv /venvs/mini_daemon/lib/python3.12/site-packages/reachy_mini-{1.9.0,1.16.0}.dist-info
+# Pollen's daemon must be the body's SDK version, read from one real package
+# record (Core Loop's HOLD on #11540): each case is refused before any change.
+site=/venvs/mini_daemon/lib/python3.12/site-packages
+record() {
+    rm -rf /venvs/mini_daemon; mkdir -p "$site/reachy_mini-$1.dist-info"
+    printf 'Metadata-Version: 2.1\nName: %s\nVersion: %s\n' "${3:-reachy-mini}" "$2" \
+        >"$site/reachy_mini-$1.dist-info/METADATA"
+}
+refused() {
+    if run 2>/tmp/refused; then exit 1; fi
+    grep -qF "Pollen's daemon is reachy-mini $1, the body needs 1.16.0: update Reachy through Pollen first" /tmp/refused
+    [[ ! -e /etc/pai && ! -e /opt/pai ]]
+}
+rm -rf /venvs/mini_daemon
+refused "not found (no daemon environment at /venvs/mini_daemon)"
+record 1.9.0 1.9.0; refused 1.9.0
+record 1.16.0 1.9.0; refused "unreadable (reachy_mini-1.16.0: its Version is 1.9.0)"
+record 1.16.0 1.16.0 other-thing; refused "unreadable (reachy_mini-1.16.0: its Name is other-thing)"
+rm -rf /venvs/mini_daemon; mkdir -p "$site"; touch "$site/reachy_mini-1.16.0.dist-info"
+refused "unreadable (reachy_mini-1.16.0: not a package folder)"
+rm -rf /venvs/mini_daemon; mkdir -p "$site/reachy_mini-1.16.0.dist-info"
+refused "unreadable (reachy_mini-1.16.0: no METADATA)"
+record 1.9.0 1.9.0; mkdir -p "$site/reachy_mini-1.16.0.dist-info"
+printf 'Metadata-Version: 2.1\nName: reachy_mini\nVersion: 1.16.0\n' >"$site/reachy_mini-1.16.0.dist-info/METADATA"
+refused "ambiguous (1.16.0, 1.9.0)"
+# The real record's shape (pip writes Name as published, reachy_mini or reachy-mini).
+record 1.16.0 1.16.0 reachy_mini
 touch /tmp/old-active
 if run; then exit 1; fi
 [[ ! -e /etc/pai && ! -e /opt/pai ]]

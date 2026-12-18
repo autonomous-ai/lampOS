@@ -80,11 +80,48 @@ has() { [[ " $parts " == *" $1 "* ]]; }
 # 1.16.0 SDK turned the body 94 degrees with IK errors once the motors were on
 # (#10751). Pollen's own updater brings its daemon to a new version.
 if has body; then
-    pollen_has=$(find "$pollen"/lib/python3*/site-packages -maxdepth 1 \
-        -name 'reachy_mini-*.dist-info' 2>/dev/null |
-        sed -n 's#.*/reachy_mini-\(.*\)\.dist-info$#\1#p' | sort -u)
+    # Read-only: the daemon's own package record (its METADATA), never its
+    # code. One record, a real folder, its Name reachy-mini and its Version
+    # the folder's; anything else is no version (Core Loop's HOLD on #11540).
+    pollen_has=$(python3 -I - "$pollen" <<'PY' || echo "unreadable (the check failed)"
+import email.parser, glob, os, re, sys
+root = sys.argv[1]
+sites = glob.glob(os.path.join(root, 'lib', 'python3*', 'site-packages'))
+if not sites:
+    print(f'not found (no daemon environment at {root})')
+    sys.exit()
+versions, bad = set(), []
+for site in sites:
+    for entry in sorted(glob.glob(os.path.join(site, '*.dist-info'))):
+        folder = os.path.basename(entry)[:-len('.dist-info')]
+        name, _, version = folder.partition('-')
+        if re.sub(r'[-_.]+', '-', name).lower() != 'reachy-mini':
+            continue
+        meta = os.path.join(entry, 'METADATA')
+        if os.path.islink(entry) or not os.path.isdir(entry):
+            bad.append(f'{folder}: not a package folder')
+        elif os.path.islink(meta) or not os.path.isfile(meta) or os.path.getsize(meta) > 1 << 20:
+            bad.append(f'{folder}: no METADATA')
+        else:
+            with open(meta, encoding='utf-8', errors='replace') as f:
+                head = email.parser.Parser().parse(f, headersonly=True)
+            said = (head.get('Name') or '', (head.get('Version') or '').strip())
+            if re.sub(r'[-_.]+', '-', said[0]).lower() != 'reachy-mini':
+                bad.append(f'{folder}: its Name is {said[0] or "missing"}')
+            elif said[1] != version:
+                bad.append(f'{folder}: its Version is {said[1] or "missing"}')
+            else:
+                versions.add(version)
+if bad:
+    print('unreadable (' + '; '.join(bad) + ')')
+elif len(versions) > 1:
+    print('ambiguous (' + ', '.join(sorted(versions)) + ')')
+else:
+    print(next(iter(versions), 'not found'))
+PY
+)
     [[ $pollen_has == "$sdk" ]] ||
-        die "Pollen's daemon is reachy-mini ${pollen_has:-not found}, the body needs $sdk: update Reachy through Pollen first"
+        die "Pollen's daemon is reachy-mini $pollen_has, the body needs $sdk: update Reachy through Pollen first"
 fi
 if has eyes; then
     [[ -x /usr/bin/rpicam-vid ]] || die "install rpicam-apps first"
