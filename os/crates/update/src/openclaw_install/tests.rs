@@ -716,8 +716,10 @@ fn the_wrapper_fails_closed_without_the_token_and_runs_only_in_the_namespace() {
         "if [ \"$A\" = on ]; then\n  exec /usr/bin/unshare {} {NS} \"$@\"\nfi\n",
         NS_FLAGS.join(" ")
     )));
-    assert!(WRAPPER_TEXT.contains(&format!("A=${{{GATEWAY_ENV}-}}\nunset {GATEWAY_ENV}\n")));
-    assert!(UNIT_TEXT.contains(&format!(" {GATEWAY_ENV}=on\n")));
+    assert!(WRAPPER_TEXT.contains(&format!(
+        "A=${{{GATEWAY_ENV}-}}\nunset {GATEWAY_ENV} {OLD_GATEWAY_ENV}\n"
+    )));
+    assert!(UNIT_TEXT.contains(&format!(" {GATEWAY_ENV}=on {OLD_GATEWAY_ENV}=on\n")));
     // Every other call: the gateway's namespaces by systemd's MainPID, its
     // PID namespace the one its children are in, then the caller's ids.
     assert!(WRAPPER_TEXT.contains(&format!(
@@ -742,7 +744,7 @@ fn the_wrapper_fails_closed_without_the_token_and_runs_only_in_the_namespace() {
     let printer = folder.path().join("unshare");
     fs::write(
         &printer,
-        "#!/bin/sh\necho \"token=$PAI_HERMES_TOKEN search=${PAI_SEARCH_TOKEN-unset} state=$OPENCLAW_STATE_DIR path=$PATH gateway=${LAMP_OPENCLAW_GATEWAY-unset}\"\necho \"args: $*\"\n",
+        "#!/bin/sh\necho \"token=$PAI_HERMES_TOKEN search=${PAI_SEARCH_TOKEN-unset} state=$OPENCLAW_STATE_DIR path=$PATH gateway=${PAI_OPENCLAW_GATEWAY-unset} old=${LAMP_OPENCLAW_GATEWAY-unset}\"\necho \"args: $*\"\n",
     )
     .unwrap();
     fs::set_permissions(&printer, fs::Permissions::from_mode(0o755)).unwrap();
@@ -775,9 +777,11 @@ fn the_wrapper_fails_closed_without_the_token_and_runs_only_in_the_namespace() {
             .arg(&wrapper)
             .args(["gateway", "run"])
             .env("PATH", "/usr/bin:/bin")
-            .env_remove(GATEWAY_ENV);
+            .env_remove(GATEWAY_ENV)
+            .env_remove(OLD_GATEWAY_ENV);
         if gateway {
-            command.env(GATEWAY_ENV, "on");
+            // As the unit sets them for one train: both cleared.
+            command.env(GATEWAY_ENV, "on").env(OLD_GATEWAY_ENV, "on");
         }
         command.output().unwrap()
     };
@@ -793,7 +797,7 @@ fn the_wrapper_fails_closed_without_the_token_and_runs_only_in_the_namespace() {
     // No search token: the variable is there but empty, so OpenClaw leaves
     // `web_search` unavailable; with it, the token in `PAI_SEARCH_TOKEN`.
     assert!(out.contains(&format!(
-        "token=tok_0123456789abcdef search= state={STATE} path={NODE_BIN}:/usr/bin:/bin gateway=unset\n"
+        "token=tok_0123456789abcdef search= state={STATE} path={NODE_BIN}:/usr/bin:/bin gateway=unset old=unset\n"
     )));
     fs::write(&search, "srch_0123456789\n").unwrap();
     let out = String::from_utf8_lossy(&ran(true).stdout).into_owned();
@@ -1362,7 +1366,7 @@ fn the_gateway_unit_runs_through_the_wrapper_as_lampos_with_caps() {
         "TimeoutStopSec=150",
         "Nice=10",
         "CPUWeight=20",
-        "Environment=HOME=/var/lib/pai-openclaw OPENCLAW_STATE_DIR=/var/lib/pai-openclaw/state LAMP_OPENCLAW_GATEWAY=on",
+        "Environment=HOME=/var/lib/pai-openclaw OPENCLAW_STATE_DIR=/var/lib/pai-openclaw/state PAI_OPENCLAW_GATEWAY=on LAMP_OPENCLAW_GATEWAY=on",
         "MemoryMax=2500M",
         "[Install]",
         "WantedBy=multi-user.target",
@@ -2170,7 +2174,7 @@ fn lamp_tasks_own_namespace_check_is_the_installs_without_runuser() {
 /// validate` run in namespaces other than its running gateway's
 /// (`GatewayLockNamespaceError`, #7268). With the gateway's unit holding a
 /// `MainPID`, the check runs as `lampos` through [`WRAPPER`], which joins
-/// that gateway (never `LAMP_OPENCLAW_GATEWAY`, no stand-in token: the
+/// that gateway (never `PAI_OPENCLAW_GATEWAY`, no stand-in token: the
 /// wrapper passes the forwarder's own); with none running (`0`, as at a
 /// first install), in namespaces of its own as before, since there is no
 /// lock to clash with.
