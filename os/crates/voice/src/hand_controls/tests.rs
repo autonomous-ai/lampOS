@@ -822,6 +822,25 @@ fn restart_as_restore(
     clock: &str,
     now_us: u64,
 ) -> (HandControls, SyncSender<Queued>, bool) {
+    restart_with(directory, clock, now_us, true)
+}
+
+/// The restart guard's mute as a start before #9961 restored it after a
+/// crash: no release. No start keeps it now (a crash never mutes); the paths
+/// that clear it (a tap, a clean stop, a computer's lift) keep their tests
+/// while they stay.
+fn restart_keeping_guard(directory: &Directory) -> (HandControls, SyncSender<Queued>) {
+    let (restarted, sender, _) = restart_with(directory, CLOCK, START, false);
+    assert!(restarted.muted() && restarted.restored_after_fault());
+    (restarted, sender)
+}
+
+fn restart_with(
+    directory: &Directory,
+    clock: &str,
+    now_us: u64,
+    release: bool,
+) -> (HandControls, SyncSender<Queued>, bool) {
     let path = directory.file();
     let mut restored = Restored {
         stored: stored_identity(&path),
@@ -830,7 +849,7 @@ fn restart_as_restore(
         unreadable: false,
     };
     restored.record.save(&path).unwrap();
-    let released = released_after_power_cut(&path, true, &mut restored).unwrap();
+    let released = release && released_after_power_cut(&path, true, &mut restored).unwrap();
     let ended = ended_by_power_cut(&path, &mut restored).unwrap();
     let stored = restored.stored.clone();
     let (mut restarted, sender) = from_record(options(false, Some(&path)), restored.record, now_us);
@@ -868,10 +887,13 @@ fn a_power_cut_while_listening_starts_listening_with_no_tap() {
     assert!(!released && !updated.muted());
 }
 
-/// #4332: a guard of this boot (a crash, a voice that ended before its stop)
-/// still restores its mute, known as the guard's, for a tap to clear.
+/// #9961 (the Lead's item 2, the PM's item 4): a crash never mutes. A guard
+/// of this boot (a crash, a voice that ended before its stop) is released as
+/// a power cut's is (#4332): the lamp starts with its person's own mute,
+/// listening, saved so, the marker gone. Before, it came back deaf until a
+/// tap (lamp-dbda on 22108, Jade at 15:27:56).
 #[test]
-fn a_guard_of_this_boot_still_restores_its_mute() {
+fn a_crash_never_mutes_a_restart_of_this_boot_listens() {
     let directory = Directory::new();
     let marker = directory.0.join(format!("mute.json{GUARD_MARKER_SUFFIX}"));
     let (mut owner, _sender) = fixture(options(false, Some(&directory.file())));
@@ -879,9 +901,15 @@ fn a_guard_of_this_boot_still_restores_its_mute() {
     owner.arm_active().unwrap();
     drop(owner);
     let (restarted, _sender, released) = restart_as_restore(&directory, CLOCK, START);
-    assert!(!released);
-    assert!(restarted.muted() && restarted.restored_after_fault());
-    assert!(marker.is_file());
+    assert!(released);
+    assert!(!restarted.muted() && !restarted.restored_after_fault());
+    assert!(!marker.exists());
+    assert!(
+        !MuteRecord::load(&directory.file(), CLOCK, START)
+            .unwrap()
+            .muted,
+        "saved listening"
+    );
 }
 
 /// #8081: a computer's `listen.set true` lifts only its own hold. The restart
@@ -896,9 +924,7 @@ fn a_computers_lift_leaves_the_restart_guards_mute_in_place() {
     owner.mark_guard = true;
     owner.arm_active().unwrap();
     drop(owner);
-    let (mut restarted, _sender, released) = restart_as_restore(&directory, CLOCK, START);
-    assert!(!released);
-    assert!(restarted.muted() && restarted.restored_after_fault());
+    let (mut restarted, _sender) = restart_keeping_guard(&directory);
     let mutes = crate::control_mute::ControlMutes::default();
     mutes.serve(true);
     restarted.use_control_mutes(mutes.clone());
@@ -1097,8 +1123,7 @@ fn a_clean_stop_ends_a_mute_the_restart_guard_restored() {
     owner.mark_guard = true;
     owner.arm_active().unwrap();
     drop(owner);
-    let (mut restored, _sender, _) = restart_as_restore(&directory, CLOCK, START);
-    assert!(restored.restored_after_fault());
+    let (mut restored, _sender) = restart_keeping_guard(&directory);
     assert!(restored.release_restored_on_stop().unwrap());
     assert!(!restored.muted() && !marker.exists());
     drop(restored);
@@ -1117,8 +1142,7 @@ fn a_kept_guard_mute_names_its_gate() {
     owner.mark_guard = true;
     owner.arm_active().unwrap();
     drop(owner);
-    let (mut restored, _sender, _) = restart_as_restore(&directory, CLOCK, START);
-    assert!(restored.restored_after_fault());
+    let (mut restored, _sender) = restart_keeping_guard(&directory);
     assert_eq!(restored.kept_on_stop_why(), None, "nothing keeps it");
     restored.queued_for_test().store(1, Ordering::Release);
     assert_eq!(restored.kept_on_stop_why(), Some("a control was in flight"));
@@ -1150,7 +1174,8 @@ fn a_kept_guard_mute_names_its_gate() {
 }
 
 /// #4332: the person's own mute survives a fault and a clean restart after
-/// it, and a guard's mute with a press in flight keeps for the next start.
+/// it (#9961: only the person mutes, and their mute always survives), and a
+/// guard's mute with a press in flight keeps for the next start.
 #[test]
 fn a_clean_stop_keeps_a_chosen_mute_and_a_guard_with_a_press_in_flight() {
     let directory = Directory::new();
@@ -1182,12 +1207,13 @@ fn a_clean_stop_keeps_a_chosen_mute_and_a_guard_with_a_press_in_flight() {
     owner.mark_guard = true;
     owner.arm_active().unwrap();
     drop(owner);
-    let (mut restored, _sender, _) = restart_as_restore(&directory, CLOCK, START);
+    let (mut restored, _sender) = restart_keeping_guard(&directory);
     restored.queued_for_test().store(1, Ordering::Release);
     assert!(!restored.release_restored_on_stop().unwrap());
     drop(restored);
-    let (kept, _sender, _) = restart_as_restore(&directory, CLOCK, START + 1_000);
-    assert!(kept.muted() && kept.restored_after_fault());
+    // Kept on the disk; the next start releases it: a crash never mutes.
+    let (next, _sender, released) = restart_as_restore(&directory, CLOCK, START + 1_000);
+    assert!(released && !next.muted());
 }
 
 /// The marker never outlives its guard: a clean release removes it, and one
@@ -4857,7 +4883,12 @@ fn restart_same_boot(
         unreadable: false,
     };
     restored.record.save(&path).unwrap();
-    assert!(!released_after_power_cut(&path, true, &mut restored).unwrap());
+    // A crash never mutes (#9961): its guard is released before the note
+    // lands; a stop disarmed it.
+    assert_eq!(
+        released_after_power_cut(&path, true, &mut restored).unwrap(),
+        matches!(how, Restart::Crash)
+    );
     assert!(!ended_by_power_cut(&path, &mut restored).unwrap());
     let landed = land_owed_note(&path, &mut restored).unwrap();
     let stored = restored.stored.clone();

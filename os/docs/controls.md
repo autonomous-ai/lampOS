@@ -100,7 +100,12 @@ to hold the head. The voice declines that hold and plays no sigh, and
 Expression follows the voice's word. The ring's countdown doesn't know about
 onboarding: it dims under the hand and brightens at the letting go. A hand
 kept a second also clears the restart guard's mute (#960), as a tap did,
-since that mute wakes as sleep does. Since #7224, the
+since that mute wakes as sleep does. Since #9961 a crash never mutes: the
+next start finds the guard's marker naming the record and saves the
+person's own mute back, listening unless they had muted, in the same boot
+as after a power cut (#4332). Only the person mutes, and the privacy switch
+stays the last word. The guard's mute below is left only without
+`PAI_RESTORED_MUTE=on`. Since #7224, the
 asleep face of a lamp the guard muted pulses amber once a minute until that
 tap, so it doesn't look like a mute the person chose (ring-choreography.md,
 "The asleep face"); nothing is said aloud. A pad that drifts high on a level read
