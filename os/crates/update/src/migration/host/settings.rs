@@ -342,6 +342,17 @@ fn absent(root: &Path, dir: &str) -> Result<bool, String> {
 }
 impl Settings {
     /// Whether the switch sets the HAT v2 kit's reset stand-in aside.
+    /// For an old note sharing its place with the new one
+    /// ([`same_place_notes`]): `back`, the old one is in its place;
+    /// else, it is parked beside it already.
+    fn in_place(&self, root: &Path, name: &str, sha: &str, back: bool) -> Result<bool, String> {
+        if !same_place_notes().any(|n| n == name) {
+            return Ok(false);
+        }
+        let at = if back { name.to_owned() } else { backup(name) };
+        Ok(digest(root, &at)?.as_deref() == Some(sha))
+    }
+
     pub(super) fn stand_in_aside(&self) -> bool {
         self.stand_in.is_some()
     }
@@ -683,6 +694,11 @@ impl Settings {
             return Err("candidate settings differ from signed updater".into());
         }
         for (name, sha) in &self.retired {
+            // An old note parked in its own place already (a switch run
+            // again): its place holds the new note now.
+            if self.in_place(root, name, sha, false)? {
+                continue;
+            }
             flip(root, name, sha, true)?
         }
         // The caller stopped the stand-in. Its unit is kept beside, by
@@ -765,7 +781,13 @@ impl Settings {
     pub(super) fn restore(&self, root: &Path, rules: &[u8]) -> Result<(), String> {
         self.validate(root, rules)?;
         for (name, text) in self.files()? {
-            withdraw(root, &name, text.as_bytes())?
+            // An old note still (or again) in its own place, never parked
+            // or already back: it is the old OS's, only a stage is cleared.
+            let old_there = match self.retired.get(&name) {
+                Some(sha) => self.in_place(root, &name, sha, true)?,
+                None => false,
+            };
+            withdraw_from(root, &name, text.as_bytes(), !old_there)?
         }
         for (name, sha) in &self.retired {
             flip(root, name, sha, false)?
@@ -836,9 +858,18 @@ fn put(root: &Path, name: &str, data: &[u8]) -> Result<(), String> {
     publish(&stage, &live)
 }
 fn withdraw(root: &Path, name: &str, data: &[u8]) -> Result<(), String> {
+    withdraw_from(root, name, data, true)
+}
+// `live`: the file in its place too, else only its stage.
+fn withdraw_from(root: &Path, name: &str, data: &[u8], live: bool) -> Result<(), String> {
     let tmp = format!("{name}.pai-stage");
     clear_partial(root, &path(root, &tmp, false)?, data, 0o644)?;
-    for item in [name.to_string(), tmp] {
+    let items = if live {
+        vec![name.to_string(), tmp]
+    } else {
+        vec![tmp]
+    };
+    for item in items {
         if let Some(actual) = bytes(root, &item)? {
             if actual != data {
                 return Err(format!("changed setting {name}"));
