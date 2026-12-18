@@ -474,13 +474,15 @@ fn check_slots(root: &Path, j: &Journal) -> Result<(), String> {
 // A moved folder leaves its old name as a link to the new one (#9961), so
 // paths written as text in the person's files keep working. Nothing inside
 // a store is edited for it. Made after the rename, taken before the return.
+// Folders only: a single settings file keeps no link, since the checks that
+// read it refuse one; its paths are rewritten where it is read.
 fn point(root: &Path, i: &Item) -> Result<(), String> {
     let Some(text) = private_stores::pointer_text(&i.old, &i.new) else {
         return Ok(());
     };
     let old = root.join(&i.old);
     if private_stores::is_pointer(root, &i.old, &i.new)
-        || !fs::symlink_metadata(root.join(&i.new)).is_ok_and(|m| m.is_dir() || m.is_file())
+        || !fs::symlink_metadata(root.join(&i.new)).is_ok_and(|m| m.is_dir())
     {
         return Ok(());
     }
@@ -689,6 +691,13 @@ pub(super) fn undo(
 // return under legacy names when a complete current inventory is impossible.
 pub(super) fn isolate(root: &Path, j: &Journal) -> Result<Vec<String>, String> {
     let mut held = BTreeSet::new();
+    // A held store is never reachable from the old OS through its old-name
+    // link (#9961): every link goes first.
+    for i in &j.items {
+        if unpoint(root, i).is_err() {
+            held.insert(i.old.clone());
+        }
+    }
     let mut all = pairs(root)?;
     all.extend(j.items.iter().map(|i| (i.old.clone(), i.new.clone())));
     let mounts = mounts(root)?;
@@ -829,8 +838,9 @@ mod tests {
             ("var/lib/lampos-memory", "pai-memory"),
             ("var/lib/lampOS/voice", "../pai/voice"),
             ("var/lib/private/lampapp-clock", "paiapp-clock"),
-            ("etc/lampOS/body/lamp.env", "../../pai/body/lamp.env"),
         ];
+        // A single settings file keeps no link.
+        assert!(!root.join("etc/lampOS/body/lamp.env").exists());
         for (old, text) in pointers {
             let link = root.join(old);
             assert!(link.symlink_metadata().unwrap().is_symlink(), "{old}");
@@ -840,7 +850,7 @@ mod tests {
         assert_eq!(fs::read(root.join(launcher)).unwrap(), before);
         assert_eq!(fs::read(app.join("state")).unwrap(), b"app");
         assert_eq!(
-            fs::read(root.join("etc/lampOS/body/lamp.env")).unwrap(),
+            fs::read(root.join("etc/pai/body/lamp.env")).unwrap(),
             b"ZONE=1\n"
         );
         pin_graph(&root, 17, "graph".into()).unwrap();
@@ -861,6 +871,10 @@ mod tests {
             );
         }
         assert_eq!(fs::read(app.join("state")).unwrap(), b"app");
+        assert_eq!(
+            fs::read(root.join("etc/lampOS/body/lamp.env")).unwrap(),
+            b"ZONE=1\n"
+        );
         assert_eq!(fs::read(root.join(launcher)).unwrap(), before);
         assert!(!root.join("var/lib/pai-memory").exists());
         assert!(!root.join("var/lib/pai/voice").exists());

@@ -451,7 +451,7 @@ mod tests {
         let text = staging_script().unwrap();
         // The old names a move leaves (#9961), shown inside too; not in 21233.
         let old_names = "# A moved folder's old name, a link on the lamp (#9961), is shown here too: launchers name it as text.\n\
-            for n in \"$H\" \"${W%%/harnesses/*}\"; do case $n in /var/lib/pai-?*) ln -s \"${n#/var/lib/}\" \"/var/lib/lampos-${n#/var/lib/pai-}\" || fail \"old name of $n not shown\" ;; esac; done\n\
+            for n in \"$H\" \"$W\"; do on=${n#/var/lib/}; on=${on%%/*}; case $on in pai-?*) [ -L \"/var/lib/lampos-${on#pai-}\" ] || ln -s \"$on\" \"/var/lib/lampos-${on#pai-}\" || fail \"old name of $n not shown\" ;; esac; done; unset n on\n\
             if [ -n \"$K\" ]; then mkdir /var/lib/lampOS && ln -s ../pai/skills /var/lib/lampOS/skills || fail \"old name of $K not shown\"; fi\n";
         assert_eq!(text.matches(old_names).count(), 1, "{text}");
         let text = text.replacen(old_names, "", 1);

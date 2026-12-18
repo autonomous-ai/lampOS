@@ -69,16 +69,8 @@ pub(crate) fn check_store(root: &Path, copies_file: bool) -> Result<bool, String
     let why = "verify Store settings before switching cloud and skills management";
     let legacy = root.join("etc/lampOS/skills/store.env");
     let renamed = root.join("etc/pai/skills/store.env");
-    // A moved store leaves its old name as a link to the renamed file.
-    let moved = crate::private_stores::is_pointer(
-        root,
-        "etc/lampOS/skills/store.env",
-        "etc/pai/skills/store.env",
-    );
     let path = if copies_file
-        && (moved
-            || fs::symlink_metadata(&legacy)
-                .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound))
+        && fs::symlink_metadata(&legacy).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
     {
         renamed
     } else {
