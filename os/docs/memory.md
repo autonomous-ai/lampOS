@@ -6256,6 +6256,76 @@ with its answer. A reminder is still kept out of the journal; its exchange
 is the owner's in the thread. Telling it to the owner's next turn is #9364's
 ("The lamp's own lines" above, with both switches).
 
+**Kept past the word window (#10672).** Such a line is said only (its
+`heard` empty), and the night passes said-only lines over, so after the 30
+days of word search it was gone. An agent's task news is the one kept
+longer, in its asker's scope only:
+
+- The coordinator tags the note of what became of a task (finished,
+  stopped, asking, or a hand-over that never reached the agent) with the
+  tasks it tells, each with how it ended in the tasks part's own word (an
+  observation's `state`, or a hand-over's dispatch `state`, kept as the
+  news is read; `task_news::note_told`). News of a task whose end is not
+  known is told untagged and stays short-term. Both route workers, the second
+  route's and the Live one's, take the tag off before anything reads the
+  note, so the model is told it as before, and keep those tasks for the
+  request (`task_news::kept_here`).
+- The Days writer marks the line `category: agent_task`, with `asks`
+  (the task, "<agent>: <task>", the memory id of the person's own
+  exchange they asked it in, and how it ended, `state`), only when every task it tells was
+  started on the yes of the person whose scope the line is in
+  (`task_news::asked_in`, from `task_stop`'s record of whose yes started
+  each task, the owner's, heard, and in which request) and this writer
+  wrote that hand-off exchange in their scope; it keeps only the newest
+  256 hand-offs it wrote (`HANDOFFS_KEPT`), and news of an older one goes
+  unmarked. Another person's task news
+  told in the owner's scope, a task started before a restart, a hand-off
+  not written, and the room's line go unmarked and stay short-term, as
+  before. A memory that refuses the mark (an older one, or a hand-off
+  forgotten since) gets the line once more without it.
+- The night reads a marked line there only, and only while every hand-off
+  it was asked in is still there, active and said after any forget mark of
+  its day (`nightly::NIGHT_READS`, the one rule for `nightly_prepare`,
+  `nightly_pending` and the apply's check; never the room's, never another
+  said-only line): a forgotten ask never comes back through its news; such
+  news is not read at all. A forget that takes the hand-off takes the news
+  line and what the night made from it; nothing else (no source link, so a
+  later line that only cites the news stays). A news of two tasks goes with
+  either hand-off, the other task's part too. Its prompt keeps it as an
+  episode's task line: what they asked for and how it ended.
+- The night's input for a news is, for each task it tells, only
+  `{asked, state}`: `asked` the person's own words in the hand-off
+  exchange (its `heard`), `state` how the task engine says it ended. The
+  line the lamp said (`said`) is never given to the night, so what the
+  agent came back with cannot reach it through that line (the apply's
+  re-check gives the model nothing; it keeps `said` only as the lamp's
+  words, so an item carrying them is dropped `lamp_words`) (the PM's ruling on #10703, 16 Dec); the
+  agent's raw answer is never written to memory either. Why a task could
+  not finish is in that line only, so the night keeps that it could not,
+  never why. No word matching after the night (#10529). A fact or profile
+  line citing the news alone is dropped `lamp_words`
+  (`tidy::said_by_the_person`); one citing the ask too is kept only in the
+  person's own words.
+
+No switch. Tests:
+`nightly::tests::nightly_pending_names_a_day_of_agent_task_news_alone_and_not_one_of_a_lamp_remark`,
+`nightly::tests::nightly_prepare_reads_agent_task_news_and_passes_over_other_said_only_lines`,
+`nightly::tests::agent_task_news_outside_a_persons_scope_is_not_read_by_the_night`,
+`nightly::tests::an_agents_returned_content_is_never_kept_as_a_fact_about_the_person`,
+`nightly::tests::a_could_not_finish_news_survives_the_night`,
+`nightly::tests::the_night_gets_an_agent_tasks_ask_and_end_state_never_its_news_line`,
+`nightly::tests::an_agent_asks_table_without_state_takes_it_on_open`,
+`nightly::tests::a_forgotten_hand_off_never_comes_back_through_its_news`,
+`nightly::tests::asks_sharing_a_hand_off_keep_the_mark`,
+`nightly::tests::a_later_line_citing_the_news_survives_forgetting_the_hand_off`,
+`nightly::tests::a_news_of_two_tasks_goes_with_either_hand_off`,
+`nightly::tests::an_exchange_category_other_than_agent_task_is_refused`,
+`task_news::tests::only_what_became_of_a_task_is_tagged_and_kept_for_its_asker_alone`,
+`remember::tests::agent_task_news_is_marked_only_in_its_askers_scope`,
+`remember::tests::an_agent_task_mark_falls_back_for_an_older_memory`,
+`second_provider::worker::tests::an_agent_task_news_note_reaches_the_engine_untagged`
+and `provider_worker::tests::spoken_to::an_agent_task_news_note_reaches_the_service_untagged`.
+
 Not covered: the Live route (`LAMP_VOICE_ROUTE=gemini`) keeps admitting
 written turns and reminders as the room's, and a skill's look walk that
 gives up (`look_walk_gave_up`) or a face from a photo asked about is not

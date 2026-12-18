@@ -33,8 +33,11 @@
 //! path; the memory's writer runs in the route workers, so this is how the
 //! voice's own process learns who talked), on a day before today, at most
 //! [`MOST_PENDING`] of them, at most [`DAYS_BACK`] days back; held in
-//! memory only, so a restart loses that day's list. Days itself keeps only
-//! the person's own records with their own words.
+//! memory only, so a restart loses that day's list. Days itself gives only
+//! the person's own records: their own words, and, for the lamp's news of
+//! what became of work they handed to their agent (#10672), only each
+//! task's ask (their words handing it over) and how it ended, never the
+//! news line itself.
 //!
 //! A call is bounded by [`CALL_TIMEOUT`] and stops at once, the call in
 //! flight dropped and nothing applied, when anyone speaks, a line is
