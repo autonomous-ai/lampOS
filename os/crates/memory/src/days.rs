@@ -237,10 +237,11 @@ pub struct Wider<'a> {
     /// with or without a day. The limit and bytes are the same. A known
     /// person's own scope is never filtered: there it is ignored.
     pub guest: bool,
-    /// The voice's `PAI_MEMORY_DAY_LINES_NO_WORD` (`day_lines`): a day or
-    /// span asked with words that match none of its lines gives the span's
+    /// `day_lines` (#9706): a day or span asked with words that match none of its lines gives the span's
     /// lines as a search or recall with no words would, the same person's
-    /// only. Without a day, or with a match, as before.
+    /// only. Without a day, or with a match, as before. No voice sends it
+    /// since #10529 group 4; still accepted so an older voice is not
+    /// refused.
     pub day_lines: bool,
     /// A recall's own search (`fused`, #9681): with
     /// [`Days::enable_recall_fused`], a known person's own search ranks
@@ -255,12 +256,13 @@ pub struct Wider<'a> {
     pub meaning_within: Option<std::time::Duration>,
     /// With `fused`, the meaning search's question in place of the ask's
     /// query (`meaning_query`, the voice's
-    /// the sentence meaning question): the whole line heard embeds
-    /// closer to a line said in other words than its few focus words do.
+    /// the sentence meaning question): the whole line heard past the lamp's
+    /// name, which embeds closer to a line said in other words.
     /// The keyword and names lists still read the query. None or blank: the
     /// query, as before.
     pub meaning_query: Option<&'a str>,
-    /// The voice's `PAI_MEMORY_LOOKUP_FOCUS` (`alias`): a query word that
+    /// `alias` (#9390, sent by the voice on every recall and its own told
+    /// search): a query word that
     /// is a role the person named someone by ("my brother Soren", "our
     /// sheepdog Bramble", "a gecko named Noodle") also asks for that name
     /// ([`search::alias_names`]), and "pet" for their one pet's. The same
@@ -1920,7 +1922,7 @@ impl Days {
                 .map(|(id, (_, _, day))| (id, day))
                 .collect();
         }
-        // `day_lines` (the voice's `PAI_MEMORY_DAY_LINES_NO_WORD`): a day
+        // `day_lines` (#9706, sent by no voice since #10529 group 4): a day
         // or span asked with words none of its lines share gives that
         // span's lines, by the no-word query of the same `person` (and the
         // same guest rule): never another person's. Words asked but none
