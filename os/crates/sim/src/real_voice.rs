@@ -597,7 +597,6 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("LAMP_NIGHTLY_ANY_QUIET", "on"),
     ("LAMP_MEMORY_HITS_WITHIN_MS", "400"),
     ("LAMP_MEMORY_LOOKUP_FOCUS", "on"),
-    ("LAMP_MEMORY_OVERALL_SPAN", "on"),
     ("LAMP_MEMORY_HITS_MEANING", "on"),
     ("LAMP_MEMORY_NOTICED_IN_RANK", "on"),
 ];

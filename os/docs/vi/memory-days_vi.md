@@ -2602,36 +2602,11 @@ thể kể "marked" cho "mark" hay "resumed" cho "résumé" trước khi tới n
 hổng đã biết của bước so từ ấy, theo dõi ở #10126.
 Không bao giờ chỉ vì những từ nhỏ. Tắt thì như trước.
 
-Với `LAMP_MEMORY_OVERALL_SPAN=on` (tắt nếu không đặt, bật trong sản phẩm; đi
-cùng `LAMP_MEMORY_LOOKUP_FOCUS`, có tác dụng khi `LAMP_MEMORY_HITS_TOLD` bật,
-#9933; #9390), một câu hỏi tổng quát bằng tiếng Anh về những ngày gần đây của
-chính một người đã biết, có nêu người hỏi (I, me, my hay myself: «how has my
-week been?», «how's my week going?», «what's happened to me over the past few
-days?», «how did my weekend go?», «catch me up on my own news», «give me a
-rundown of my fortnight») không còn được tìm bằng chữ «week» hay «weekend»:
-lượt ấy hỏi ký ức một lần `recall` các dòng của người đó trong những ngày ấy,
-không kèm chữ nào, không bao giờ gửi `fused` (kể cả khi
-`LAMP_MEMORY_HITS_MEANING` bật), bỏ ra cuộc trò chuyện đang diễn ra (bảy ngày trước hôm nay
-và hôm nay; ngày gần nhất tính đến hôm nay của thứ được nêu, lùi một tuần nếu
-đó là hôm nay mà câu hỏi nói «last» hay «since» trước nó; 14 ngày đến hôm nay
-với «fortnight», «couple of weeks», «two weeks»; «yesterday», «last night» và
-«last week» như lần tìm điều đã kể vẫn đọc; có «since» thì kéo đến hôm nay),
-rồi kể tối đa 6 dòng, mới nhất trước, mỗi ngày tối đa 2 dòng, không kể câu hỏi
-của người ấy (dòng kết thúc bằng «?», theo dấu câu mà phần nhận dạng giọng nói
-ghi) hay dòng chứa điều bí mật (một dòng có, chẳng hạn, mã PIN, mật mã, tên đăng
-nhập, OTP/CVV/IBAN, hay bất kỳ số nào từ 6 chữ số trở lên trừ số tiền, giờ,
-số đo hay ngày tháng không bao giờ được kể cho một câu hỏi tổng quát, nên «I wrote code for
-the robot all week.» cũng không; câu hỏi theo chữ thì như trước), và không
-tìm thêm của căn phòng. Câu hỏi không nêu người hỏi («how was
-the week?», «how have things been lately?»), hay nêu một chủ đề, tin tức, một
-kế hoạch, hỏi về đèn, về người khác, về «this» hay «that», về cả nhà («we»),
-một tháng, năm hay ngày khác (có bất kỳ chữ số nào), hoặc không nêu thời gian
-thì hỏi như trước; câu hỏi bằng tiếng Việt cũng vậy (memory.md, «An overall
-ask is its days' lines»; `remember::overall_span`). Lần `recall` ấy là 50
-dòng mới nhất của khoảng ngày (mức tối đa của ký ức), trước khi bỏ câu hỏi và
-áp giới hạn 2 dòng mỗi ngày, nên một người có từ 50 dòng khác trở lên trong
-một hai ngày gần nhất chỉ được kể tối đa 2 đến 4 dòng của những ngày ấy và
-không dòng nào của những ngày trước đó trong khoảng. Tắt thì như trước.
+Câu hỏi tổng quát («how has my week been?») không còn đường đi riêng: #10529
+đã bỏ `LAMP_MEMORY_OVERALL_SPAN` (các danh sách cụm từ, khoảng 7/14 ngày, lần
+recall 50 dòng và giới hạn 2 dòng mỗi ngày). Lần tìm điều đã kể của lượt hỏi nó
+như mọi câu hỏi khác, và mô hình tự gọi `recall` với `days_ago_from`/`days_ago_to`
+cho những ngày nó cần.
 
 Với `LAMP_MEMORY_NOTICED_IN_RANK=on` (tắt nếu không đặt, bật trong unit
 sản phẩm `lamp-voice.service` nhưng chỉ có tác dụng khi `LAMP_MEMORY_HITS_TOLD` bật, đi cùng `LAMP_MEMORY_LOOKUP_FOCUS`, được truyền cho worker second),
@@ -2640,10 +2615,7 @@ các dòng được kể của lượt là 6 dòng đầu theo thứ hạng lầ
 trước, nhưng một điều xếp hạng dưới mức 6 không còn chiếm chỗ của dòng xếp
 trên nó. Ngày 10/12 (corpus 1208k, câu noor-a09) lần tìm xếp dòng trả lời ở
 hạng 6, một điều đã nhận thấy hạng 9 chiếm chỗ thứ sáu, và đèn nói không
-biết. Dưới mức giới hạn thì giữ nguyên các dòng và thứ tự, trừ câu hỏi tổng
-quát, vốn không có thứ hạng tìm kiếm: đó là một lần recall không có từ hỏi, kể
-mới nhất trước, nên một điều đã nhận thấy được giữ hay bị bỏ theo đúng thời
-điểm của nó (vẫn được kể trước) và một ngày đã đủ dòng giữ 2 dòng mới nhất. Tắt
+biết. Dưới mức giới hạn thì giữ nguyên các dòng và thứ tự. Tắt
 thì giữ nguyên từng byte.
 
 ## Một lời «có» nói lại sau khi đã xong (`LAMP_MEMORY_DONE_YES_AGAIN`, #8570)
@@ -2928,9 +2900,7 @@ trong unit lamp-memory (đèn chưa có model thì nói ra và tìm theo chữ).
   Khi có trong môi trường của giọng nói, lần `search` của chính một người đã
   biết trong gợi ý một lượt gửi thêm `"fused":true` và `"meaning_within_ms":N`
   (`LAMP_MEMORY_HITS_MEANING_MS`, 20 đến 1.000, ngoài ra 250); lần tìm của căn
-  phòng thì không, và từ #9972 lần `recall` của một câu hỏi tổng quát
-  (`LAMP_MEMORY_OVERALL_SPAN`) cũng không, vì `recall` của trí nhớ từ chối
-  chúng. Khi
+  phòng thì không. Khi
   recall fused cũng chạy ở đây, lần tìm xếp theo từ, theo nghĩa
   và theo tên cùng nhau, nhưng chỉ chờ nhúng câu hỏi tối đa N ms
   (`Semantic::find_within`; backend local nhúng trên một luồng riêng). Quá
