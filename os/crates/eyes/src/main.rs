@@ -1815,8 +1815,14 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         spent: Duration,
         told_at: Instant,
     }
+    // Whether the activity read's ask is in flight: a due look waits for it
+    // (`npu::activity_look_waits`), so its run never makes a look fall to the
+    // CPU. Never set without the read.
+    let activity_run = pai_eyes::npu::ActivityRun::default();
+    let mut activity_look_waited: u64 = 0;
     let mut doing_now = if activity_npu && bus_out.as_ref().is_some_and(|bus| bus.says_doing_now())
     {
+        let worker_run = activity_run.clone();
         let mut breaker = pai_eyes::npu::Breaker::new("activity")
             .standing_in("no activity read", pai_eyes::npu::ACTIVITY_COOL_OFF);
         let open_until = std::sync::Arc::new(std::sync::Mutex::new(None::<Instant>));
@@ -1832,6 +1838,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     .flatten()
                 {
                     Some(bytes) => {
+                        let _in_flight = worker_run.begin();
                         let answer = pai_eyes::npu::ask_activity(
                             Path::new(pai_eyes::npu::SOCKET),
                             &bytes,
@@ -2026,12 +2033,14 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             if doing.told_at.elapsed() >= Duration::from_secs(60) {
                 if doing.reads > 0 {
                     eprintln!(
-                        "pai-eyes: {} activity reads in the last minute, {} answered by pai-npu, {} ms each",
+                        "pai-eyes: {} activity reads in the last minute, {} answered by pai-npu, {} ms each; {} turns a due look waited for its run",
                         doing.reads,
                         doing.answered,
-                        doing.spent.as_millis() / u128::from(doing.reads)
+                        doing.spent.as_millis() / u128::from(doing.reads),
+                        activity_look_waited
                     );
                 }
+                activity_look_waited = 0;
                 doing.told_at = Instant::now();
                 (doing.reads, doing.answered, doing.spent) = (0, 0, Duration::ZERO);
             }
@@ -2972,9 +2981,21 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         if look_waits {
             asd_look_waited += 1;
         }
+        // The activity read's run holds the NPU: a due look waits for it (frames
+        // keep being read), up to ACTIVITY_LOOK_WAIT past due, as for Light-ASD.
+        let activity_waits = latest.is_some()
+            && looked_at.elapsed() >= every
+            && pai_eyes::npu::activity_look_waits(
+                Some(&activity_run),
+                looked_at.elapsed().saturating_sub(every),
+            );
+        if activity_waits {
+            activity_look_waited += 1;
+        }
         if let Some(used) = latest
             && looked_at.elapsed() >= every
             && !look_waits
+            && !activity_waits
             && pai_eyes::npu::may_look(next_look.as_ref(), Instant::now())
         {
             latest = None;

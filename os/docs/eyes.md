@@ -3917,11 +3917,21 @@ read the voice's answers, where the lamp's reads `voice/state`, above).
 On lamp-9e5f (16 Dec; lamp-vision-evals `data/activity-npu-20261216/kit`,
 `timing`) the model's run takes 435 ms at p50 and 447 ms at p95 (npu.md,
 "`activity`"): 8.3% of the NPU at one run each 5.25 s, 4.4% at one each
-10 s. A run that long spans nearly two of the 250 ms between looks, so a
-look that comes while it runs is answered `busy` and made on the CPU, as
-behind Light-ASD: up to about one look in 12 at one read each 5.25 s. The
-lamp check (`data/activity-b16-20261216/kit`) counts the looks made on
-the NPU and on the CPU with it. On the same lamp S16 named 11 of the 30
+10 s. A run that long spans nearly two of the 250 ms between looks. In
+the lamp checks of 18 Dec (`data/activity-b16-20261216/kit`), looks that
+came while it ran were answered `busy` and made on the CPU: 7 of the
+1,310 looks with the played clips (99.47% on the NPU; none of 1,249
+without the read), and 56 of 823 with a person at the desk, where the
+eyes follow the face at four looks a second (93.2%, about one look a
+read). So a due look now waits while the read's ask is in flight
+(`npu::ActivityRun`, `npu::activity_look_waits`), up to
+`npu::ACTIVITY_LOOK_WAIT` (400 ms, as for Light-ASD) past due: one look
+about 200 ms late per read, each 5.25 s while a face is in view, and none
+on the CPU for it. The read keeps its pace, so no read is older. Reading
+every 10 s instead would halve the busy looks but not end them, and
+would make the four reads' mean span about 40 s instead of 21. The
+activity minute line counts the loop's turns a due look waited.
+On the same lamp S16 named 11 of the 30
 played clips right with the middle square, and 15 (17 Dec) and 13 (18 Dec)
 with the cut square: CHECK against S16's bar of 17. B16 with the cut square
 named **15 of 30 (18 Dec, 13:31): FAIL** against its bar (PASS 19 or more,
@@ -3933,7 +3943,8 @@ cut, so those reads were the middle square's; the one live run with faces
 in the cut's range (13.6 to 15.4 px, the head aimed past the person) read
 22 of 144 right.
 
-Tests (`doing_now.rs`): the square around the face cut (whole pixels,
+Tests (`npu::tests`): a due look waits only while the activity read's ask
+is in flight, and only up to `ACTIVITY_LOOK_WAIT`. Tests (`doing_now.rs`): the square around the face cut (whole pixels,
 halves up, kept inside the picture) and scaled byte for byte as Pillow 13
 does it, the tallest face chosen, and the middle square with none or a
 near one; the
