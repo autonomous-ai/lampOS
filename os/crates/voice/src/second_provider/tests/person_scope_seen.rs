@@ -3523,6 +3523,60 @@ async fn a_yes_on_a_line_theirs_by_one_face_alone_runs_the_held_forget() {
     }
 }
 
+/// A held forget's yes on a line from a name the eyes hold
+/// (`PAI_FACE_STICKY`), read as theirs but no face matched now, never runs
+/// it (`ScopeLease::changes_refused`): #10529 took away only the mouth
+/// (Reviewer 1's HOLD on #11578). The yes line is built as the turn builds
+/// it (`YesLine::of`).
+#[tokio::test]
+async fn a_yes_on_a_held_name_never_runs_the_held_forget() {
+    let script = Arc::new(Script::default());
+    let (engine, _, _) = scripted(script);
+    let asker = (7, crate::remember::person_id("A"));
+    let held = crate::memory_scope::RequestScope::new(
+        crate::memory_scope::RequestKey {
+            worker: pai_turn_owner::BootId::new([0x99; 16]).unwrap(),
+            session: 7,
+            request: 2,
+        },
+        crate::memory_scope::ScopeSnapshot::sticky_of("A"),
+    );
+    let lease = held.lease();
+    assert!(
+        lease.by_one_face() && lease.changes_refused(),
+        "a held name"
+    );
+    let now = Instant::now();
+    if let Ok(mut hold) = engine.shared.held_forget.lock() {
+        hold.held = Some(HeldForget {
+            call: call("f1", crate::remember::FORGET_EVERYTHING, json!({})),
+            request: 1,
+            asker: asker.clone(),
+            at: now,
+            asked: true,
+            line: None,
+            asked_again: false,
+            one_face: false,
+            offered_alone: false,
+            face_yes: false,
+        });
+    }
+    let taken = take_held_forget(
+        &engine.shared,
+        2,
+        true,
+        "Yes.",
+        (Some(&asker), Some(&asker)),
+        YesLine::of(Some(&lease)),
+        now,
+    );
+    assert!(
+        matches!(taken, Taken::Unseen(_)),
+        "dropped, never run: {}",
+        matches!(taken, Taken::Runs(..))
+    );
+}
+
 /// The memory owner's rule (17 Nov, "mouth detection only blocks the
 /// forget and nothing else"), with `PAI_KEEP_QUIETLY_ONE_FACE`: a held
 /// keep (a carried line's, `PAI_CONVERSATION_CARRIED_SAVES`) is let go by

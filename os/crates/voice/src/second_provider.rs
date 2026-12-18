@@ -18172,7 +18172,7 @@ fn one_face_refused(scope: Option<&crate::memory_scope::ScopeLease>, call: &net:
         // asked of it (the owner, #10529, 18 Dec). Only a held identity, or
         // a line read as its carried person's
         // (`PAI_CONVERSATION_CARRIED_MEMORY`), nobody's face judging it.
-        (scope.sticky_held() || scope.reads_carried()) && !own_undo
+        scope.changes_refused() && !own_undo
     }) && one_face_refuses(
         &call.name,
         &call.args,
@@ -18496,8 +18496,9 @@ fn forget_asker(scope: Option<&crate::memory_scope::ScopeLease>) -> Option<(u64,
     }
     let scope = scope?;
     // Nor a line read as its carried person's
-    // (`PAI_CONVERSATION_CARRIED_MEMORY`): it holds no forget.
-    if scope.reads_carried() {
+    // (`PAI_CONVERSATION_CARRIED_MEMORY`) or from a held name
+    // (`PAI_FACE_STICKY`): it holds no forget.
+    if scope.changes_refused() {
         return None;
     }
     let person = scope.scope()?.person()?.to_owned();
@@ -18920,8 +18921,8 @@ struct YesLine {
     /// Theirs for a yes (`ScopeLease::theirs_for_a_yes`); the name is the
     /// old rule's, their face alone in view.
     in_view: bool,
-    /// Read as its carried person's (`ScopeLease::reads_carried`): nobody's
-    /// face judged it, so it is no yes to a held forget.
+    /// A carried line or a held name (`ScopeLease::changes_refused`): no
+    /// face the eyes match now judged it, so it is no yes to a held forget.
     carried: bool,
 }
 
@@ -18932,7 +18933,7 @@ impl YesLine {
             by_one_face: scope.is_some_and(crate::memory_scope::ScopeLease::by_one_face),
             in_view: one_face_forgets_on_yes()
                 && scope.is_some_and(crate::memory_scope::ScopeLease::theirs_for_a_yes),
-            carried: scope.is_some_and(crate::memory_scope::ScopeLease::reads_carried),
+            carried: scope.is_some_and(crate::memory_scope::ScopeLease::changes_refused),
         }
     }
 }
@@ -19192,7 +19193,7 @@ fn take_held_forget(
         // line theirs by their face alone in view is: no mouth is asked of
         // its yes (the owner, #10529, 18 Dec).
         eprintln!(
-            "pai-voice second: request {request}: dropped a held forget ({}, held in request {}): a carried line's yes (PAI_CONVERSATION_CARRIED_MEMORY)",
+            "pai-voice second: request {request}: dropped a held forget ({}, held in request {}): a carried line's or a held name's yes (PAI_CONVERSATION_CARRIED_MEMORY, PAI_FACE_STICKY)",
             held.call.name, held.request
         );
         // Their forget, asked for when it was held: its talk goes (#10166).

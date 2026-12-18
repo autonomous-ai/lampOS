@@ -2651,19 +2651,20 @@ fn run_call_routed(
                         // FAIL on lamp-9adf, build 9699).
                         let late = lease.keeper_within(crate::memory_scope::KEEPER_WAIT);
                         // A forget on a line read as its carried person's
-                        // (`PAI_CONVERSATION_CARRIED_MEMORY`) never runs:
-                        // nobody's face judged it. The one exception: the
+                        // (`PAI_CONVERSATION_CARRIED_MEMORY`) or from a held
+                        // name (`PAI_FACE_STICKY`) never runs: no face the
+                        // eyes match now judged it. The one exception: the
                         // second route taking back this request's own new
                         // keep on its own doubt (`PAI_MEMORY_DOUBT_UNDOES`,
                         // C37). A line theirs by their face alone in view is
                         // theirs, its forget run: no mouth is asked of it
                         // (the owner, #10529, 18 Dec).
                         if model.name == crate::remember::FORGET
-                            && lease.reads_carried()
+                            && lease.changes_refused()
                             && !lease.undoes_own_keep(&call.args)
                         {
                             eprintln!(
-                                "pai-voice: request {request}: a forget on a carried line is not run (PAI_CONVERSATION_CARRIED_MEMORY)"
+                                "pai-voice: request {request}: a forget on a carried line or a held name is not run (PAI_CONVERSATION_CARRIED_MEMORY, PAI_FACE_STICKY)"
                             );
                             crate::second_provider::refused_forget_waits(&model.name);
                             return (
@@ -2676,7 +2677,7 @@ fn run_call_routed(
                         }
                         // A correction of a kept thing (`replaces`) on a
                         // line kept for the owner away (`PAI_OWNER_AWAY_KEEP`,
-                        // Seventh's P2 on #9382), or a carried one, is not
+                        // Seventh's P2 on #9382), a carried one or a held name, is not
                         // run (`ScopeLease::corrections_held`). A line theirs
                         // by their face alone in view is theirs: no mouth is
                         // asked of it (the owner, #10529, 18 Dec).
@@ -2685,7 +2686,7 @@ fn run_call_routed(
                         // (Tests' P2 on #9382).
                         if crate::remember::correction_refused(lease, &model.name, &call.args) {
                             eprintln!(
-                                "pai-voice: request {request}: a correction on a line kept for the owner away, or carried, is not run (PAI_OWNER_AWAY_KEEP)"
+                                "pai-voice: request {request}: a correction on a line kept for the owner away, carried, or a held name is not run (PAI_OWNER_AWAY_KEEP)"
                             );
                             return (
                                 serde_json::json!({
@@ -9561,6 +9562,91 @@ mod tests {
                     "{line} {args}: asked in her scope: {told}"
                 );
             }
+        }
+    }
+
+    /// A line from a name the eyes hold (`PAI_FACE_STICKY`), not a face they
+    /// match now, is not theirs by the one-face rule (#10529 took away only
+    /// the mouth): a forget by what, by which or bare, and a correction, ask
+    /// no memory on the memory route, and each is refused (Reviewer 1's HOLD
+    /// on #11578: this route never passes `one_face_refused`).
+    #[test]
+    fn on_a_held_name_no_forget_or_correction_reaches_the_memory() {
+        for (at, name, args) in [
+            (
+                0u64,
+                crate::remember::FORGET,
+                json!({"about": "my umbrella"}),
+            ),
+            (1, crate::remember::FORGET, json!({"source_id": 3})),
+            (2, crate::remember::FORGET, json!({})),
+            (
+                3,
+                crate::remember::REMEMBER,
+                json!({"text": "Gym is on Ninth Street.", "replaces": 3}),
+            ),
+        ] {
+            let socket = std::env::temp_dir()
+                .join(format!("held-name-forget-{at}-{}.sock", std::process::id()));
+            let _ = std::fs::remove_file(&socket);
+            let listener = UnixListener::bind(&socket).unwrap();
+            listener.set_nonblocking(true).unwrap();
+            let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let stop = done.clone();
+            let served = std::thread::spawn(move || {
+                let mut asked = vec![];
+                while !stop.load(std::sync::atomic::Ordering::Acquire) {
+                    let Ok((mut stream, _)) = listener.accept() else {
+                        std::thread::sleep(Duration::from_millis(2));
+                        continue;
+                    };
+                    stream.set_nonblocking(false).unwrap();
+                    let mut line = String::new();
+                    if BufReader::new(stream.try_clone().unwrap())
+                        .read_line(&mut line)
+                        .is_ok()
+                    {
+                        asked.extend(serde_json::from_str::<Value>(&line).ok());
+                    }
+                    let _ = stream.write_all(b"{\"ok\":true,\"removed\":1}\n");
+                }
+                asked
+            });
+            let held = crate::memory_scope::RequestScope::new(
+                crate::memory_scope::RequestKey {
+                    worker: pai_turn_owner::BootId::new([0x98; 16]).unwrap(),
+                    session: 1,
+                    request: 11_578_000 + at,
+                },
+                crate::memory_scope::ScopeSnapshot::sticky_of("Nell"),
+            );
+            let lease = held.lease();
+            assert!(
+                lease.sticky_held() && lease.changes_refused(),
+                "{args}: held"
+            );
+            let settings = Settings {
+                memory: Some(socket.clone()),
+                ..Default::default()
+            };
+            let call = ToolCall {
+                id: "h11578".into(),
+                name: name.into(),
+                args: args.clone(),
+            };
+            let told = answer_scoped(&settings, &call, 11_578_000 + at, false, &lease);
+            done.store(true, std::sync::atomic::Ordering::Release);
+            let asked = served.join().unwrap();
+            std::fs::remove_file(&socket).unwrap();
+            assert_eq!(
+                told["note"],
+                json!(crate::second_provider::ONE_FACE_FORGET),
+                "{name} {args}: refused: {told}"
+            );
+            assert!(
+                asked.is_empty(),
+                "{name} {args}: no memory asked: {asked:?}"
+            );
         }
     }
 
