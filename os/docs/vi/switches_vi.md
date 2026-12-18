@@ -674,9 +674,7 @@ bao giờ chiếm chỗ của một dòng chung từ ở phạm vi nào. Với
 lời hứa hay mạch chuyện đã ghi nhận chiếm một chỗ như một dòng chung từ (với
 `PAI_MEMORY_NOTICED_IN_RANK`, bật trong sản phẩm, thì ở đúng chỗ theo thứ
 hạng: điều xếp hạng quá giới hạn là điều bị bỏ ra, dù nó vẫn được tính khi
-đếm chỗ trống), và
-một dòng được đánh dấu mà the ranked told lines kể nhờ một gốc từ chung
-cũng vậy, ở phía chứa gốc đó; các
+đếm chỗ trống); các
 dòng của một câu hỏi tổng quát (`PAI_MEMORY_OVERALL_SPAN`) đều được kể, không
 bao giờ bị bỏ vì thiếu chỗ, và một câu hỏi tổng quát không bao giờ được gộp,
 nên lần recall của nó không bao giờ được đánh dấu (#9996 cùng #9972 và

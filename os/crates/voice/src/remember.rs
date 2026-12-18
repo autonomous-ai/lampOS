@@ -13031,7 +13031,9 @@ fn hits_with_journal_told(
 /// the person's on a tie, cut to [`HIT_CHARS`], with who said it (they,
 /// someone here for the room's, or you, the lamp) and when (with
 /// [`HITS_TOLD_ENVIRONMENT`], "said earlier on" its day); one sharing
-/// none is not told, unless `every` (an overall ask's span,
+/// none is not told, unless [`HITS_TOLD_ENVIRONMENT`] (the search's rank
+/// stands for a line not marked found only by meaning: the person's side
+/// unless only the lamp spoke) or `every` (an overall ask's span,
 /// [`overall_span`]): then each is told but a question or a secret, its
 /// person's side whatever it shares, the lamp's only when the person said
 /// nothing. A `person`'s line marked found only by meaning with
@@ -13151,19 +13153,6 @@ fn journal_told_traced(
             }
         }
     }
-    // ranked telling's floor reads the focus words as heard, a
-    // name still capitalised and a word still accented ([`root_tokens`]):
-    // folded, "What did Mark say about the exam?" asked "exam mark", and
-    // "mark" took "I marked forty essays" (the pre-review on #9921). Split
-    // as [`root_tokens`] splits, so "talk-show" gives the floor "show" and
-    // never "talk" (the second pre-review on #9921).
-    let floor = focused.as_ref().map(|_| {
-        root_words(heard)
-            .into_iter()
-            .filter(|word| hit_words(word).iter().any(|word| wanted.contains(word)))
-            .collect::<Vec<_>>()
-            .join(" ")
-    });
     let kept: Vec<(Vec<String>, Vec<String>)> = kept
         .iter()
         .map(|text| (hit_words(text), says_no(text)))
@@ -13286,21 +13275,19 @@ fn journal_told_traced(
                 (sides[0].is_empty(), true)
             } else {
                 let lamp = shared[1] > shared[0];
-                // ranked telling: the search's own rank stands
-                // when a side holds a content word asked or its own form ("get"
-                // for "getting"), never on small words alone, and that side is
-                // the one told (RL P2s on #9921). Else, with
-                // told meaning, a line the memory marks found
-                // only by meaning, on its heard side, in a place left free.
+                // With told meaning, a line the memory marks found only by
+                // meaning, on its heard side, in a place left free. Else, with
+                // the told switch, the search's own rank stands: a line it
+                // found by its words (not marked found only by meaning) is
+                // told whatever words it shares with what was heard, the
+                // person's side unless only the lamp spoke (#10529: no
+                // root-word check).
                 if shared[usize::from(lamp)] > 0 {
                     (lamp, true)
-                } else if let Some(side) = told_on
-                    .then(|| shares_a_root(&sides, floor.as_deref().unwrap_or(heard)))
-                    .flatten()
-                {
-                    (side == 1, true)
                 } else if meant_on && entry["meant"] == true {
                     (false, false)
+                } else if told_on && entry["meant"] != true {
+                    (sides[0].is_empty(), true)
                 } else {
                     drop_as!("no-shared-word");
                 }
@@ -13636,219 +13623,6 @@ const TOLD_CURRENT_MARK: &str = " [a change of an earlier line: this one holds n
 /// Marks a line told back through own-private telling: theirs
 /// and private, to be used discreetly (RL P3 on #9921).
 const TOLD_OWN_PRIVATE_MARK: &str = " [private, theirs alone: use it only to answer them, discreetly, and never repeat it to anyone else]";
-
-/// Which side, heard (0) or said (1), holds a content word of `heard`, or
-/// its own -ing, -ed or plural form, or the root it is one of: the first
-/// that does. ranked telling's floor, so a line sharing only
-/// small words with the ask is never told (RL P2s on #9921); with
-/// [`lookup_focus_on`], `heard` is the ask's words behind its focus words,
-/// as heard ([`journal_told`]). Both texts are read word by word by one
-/// rule ([`root_tokens`]):
-/// - each word's hit word ([`hit_words`]: folded, a plural's `s` off), left
-///   out when small or common after that ("likes" as "like", "needs" as
-///   "need", "chó" as "cho"); two words whose hit words are the same match;
-/// - each word as written, lower-cased, only when all its letters are
-///   ASCII before any folding (so not "trường", nor "đan") and it is not
-///   written capitalised (a name as the speech service writes one: "Rob",
-///   "Mark", "Hope", "Burns"); two such words match when one is the
-///   other's own form ([`inflected`]);
-/// - a small word only when it is one of [`ROOT_VERBS`] (or that verb with
-///   an `s`) on the line's side and the word asked is its own -ing or -ed
-///   form ("get" for "getting", the 8 Dec eamon line).
-///
-/// No bare prefix, no shared first letters, no -er: "the" is not
-/// "theatre", "need" not "needle", "show" not "shower", "plan" not
-/// "planet", "met" not "meter", and "paint" for "painter" is missed (the
-/// safe side).
-fn shares_a_root(sides: &[&str; 2], heard: &str) -> Option<usize> {
-    let asked: Vec<(String, Option<String>)> = root_tokens(heard)
-        .into_iter()
-        .filter_map(|(key, form, _)| Some((key?, form)))
-        .collect();
-    sides.iter().position(|side| {
-        let line = root_tokens(side);
-        asked.iter().any(|(key, form)| {
-            line.iter().any(|(its_key, its_form, verb)| {
-                its_key.as_ref() == Some(key)
-                    || form
-                        .as_deref()
-                        .zip(its_form.as_deref())
-                        .is_some_and(|(form, its)| {
-                            inflected(its, form)
-                                || inflected(form, its)
-                                || one_root(form, its)
-                                || one_root(its, form)
-                        })
-                    || form
-                        .as_deref()
-                        .zip(*verb)
-                        .is_some_and(|(form, verb)| inflected(verb, form))
-            })
-        })
-    })
-}
-
-/// Each word of `text` as [`shares_a_root`] reads it: its hit word unless
-/// that is small or common ([`hit_words`], [`hit_stop_words`]); the word as
-/// written, lower-cased, when it has a hit word, is all ASCII and is not
-/// written capitalised; and the [`ROOT_VERBS`] verb it is, itself or with
-/// an `s`.
-fn root_tokens(text: &str) -> Vec<(Option<String>, Option<String>, Option<&'static str>)> {
-    let (accented, bare) = hit_stop_words();
-    root_words(text)
-        .into_iter()
-        .map(|raw| {
-            let lower = raw.to_lowercase();
-            let key = hit_words(&raw)
-                .pop()
-                .filter(|key| !accented.contains(key) && !bare.contains(key));
-            let verb = ROOT_VERBS
-                .iter()
-                .copied()
-                .find(|verb| lower == *verb || lower.strip_suffix('s') == Some(*verb));
-            // A small or common word has no form: only its verb, if any
-            // ("the" is no root of "thing", the third pre-review on #9921).
-            let form = (key.is_some() && lower.is_ascii() && !raw.starts_with(char::is_uppercase))
-                .then_some(lower);
-            (key, form, verb)
-        })
-        .collect()
-}
-
-/// The words of `text` as [`root_tokens`] reads them: composed, a curly
-/// apostrophe straight, split at anything but a letter, digit or
-/// apostrophe, a possessive's `'s` off.
-fn root_words(text: &str) -> Vec<String> {
-    let text: String = text.nfc().collect::<String>().replace('\u{2019}', "'");
-    text.split(|c: char| !(c.is_alphanumeric() || c == '\''))
-        .map(|word| word.trim_matches('\''))
-        .map(|word| word.strip_suffix("'s").unwrap_or(word))
-        .filter(|word| !word.is_empty())
-        .map(str::to_owned)
-        .collect()
-}
-
-/// Whether `word` is `root`'s own -ing, -ed or plural form by English
-/// spelling ([`shares_a_root`]), both as written and lower-cased, for a
-/// root of three letters or more:
-/// - plural: `s`, unless the root ends in `s` ("garden", "gardens"); -es
-///   after s, x, z, ch or sh ("glass", "glasses"; "tax", "taxes"); -ies for
-///   a consonant and `y` ("baby", "babies");
-/// - a consonant and `y`: -ing or -ied ("study", "studying", "studied");
-/// - `ie`: -ying or -d ("die", "dying", "died");
-/// - `ee`: -ing only ("see", "seeing", so "seed" is no form of it);
-/// - `ae`, `oe` or `ye`: -d or -ing ("dye", "dyed", "dyeing"; "dye" is not
-///   "dying");
-/// - a consonant or `u` and `e`: -ing or -ed with the `e` dropped ("ride",
-///   "riding"; "bake", "baked"; "argue", "argued", "arguing");
-/// - ending consonant, vowel, consonant (not w, x or y): -ing or -ed after
-///   its last letter doubled ("run", "running"; "stop", "stopped"), and
-///   plain only for a root of more than one syllable ("garden",
-///   "gardening"; "focus", "focused"), so "rat" is not "rating", "hat" not
-///   "hated", "star" not "staring";
-/// - any other: -ing or -ed plain ("ask", "asked"; "guess", "guessed";
-///   "box", "boxing"; "ear" is not "earring").
-///
-/// ponytail: spelling, not a dictionary: a word that is a root's form by
-/// spelling only still counts ("even", "evening"; "sing", "singed";
-/// "shed", "shedding"; "fine", "fined"; "long", "longing"; "kid",
-/// "kidding"; "bar", "barring"; "wick", "wicked"; "last", "lasted";
-/// "found", "founded"; "past", "pasted"; "new", "news"), and an irregular form
-/// never does ("buy", "bought"). Two forms of one root ("comes", "coming";
-/// "lives", "living") are [`one_root`]'s.
-fn inflected(root: &str, word: &str) -> bool {
-    let chars: Vec<char> = root.chars().collect();
-    let &[.., third, second, last] = chars.as_slice() else {
-        return false;
-    };
-    let vowel = |c: char| "aeiou".contains(c);
-    let ending = |rest: &str| rest == "ing" || rest == "ed";
-    let after = |stem: &str| word.strip_prefix(stem);
-    // Every root here is ASCII ([`root_tokens`]), so a letter is a byte.
-    let cut = |letters: usize| &root[..root.len() - letters];
-    if (after(root) == Some("s") && last != 's')
-        || (after(root) == Some("es")
-            && ["s", "x", "z", "ch", "sh"]
-                .iter()
-                .any(|end| root.ends_with(end)))
-    {
-        return true;
-    }
-    if last == 'y' && !vowel(second) {
-        return after(root) == Some("ing")
-            || after(cut(1)).is_some_and(|rest| rest == "ied" || rest == "ies");
-    }
-    if last == 'e' {
-        return match second {
-            'i' => after(cut(2)) == Some("ying") || after(root) == Some("d"),
-            'e' => after(root) == Some("ing"),
-            'a' | 'o' | 'y' => after(root) == Some("d") || after(root) == Some("ing"),
-            // A consonant or `u`: "ride", "riding"; "argue", "argued".
-            _ => after(cut(1)).is_some_and(ending),
-        };
-    }
-    let syllables = chars
-        .iter()
-        .enumerate()
-        .filter(|(at, c)| vowel(**c) && (*at == 0 || !vowel(chars[at - 1])))
-        .count();
-    if !vowel(last) && !"wxy".contains(last) && vowel(second) && !vowel(third) {
-        after(root)
-            .and_then(|rest| rest.strip_prefix(last))
-            .is_some_and(ending)
-            || (syllables > 1 && after(root).is_some_and(ending))
-    } else {
-        after(root).is_some_and(ending)
-    }
-}
-
-/// Whether `one` and `other` are both forms of one root ([`inflected`]),
-/// neither of them the root itself: "lives" and "living" of "live",
-/// "comes" and "coming" of "come", "studied" and "studies" of "study". The
-/// roots tried are `one` with an -ing, -ed, -es or -s off, that with an `e`
-/// back, a doubled last letter single, an `i` as `y` or a `y` as `ie`;
-/// [`inflected`] decides each, by spelling (mara-a26, 12 Dec: "how does
-/// Wynn earn a living?" never told "my sister Wynn lives up north, she's a
-/// ferry pilot", which the search ranked 2nd of the 10 ids it answered:
-/// kit-corpus17f/out-rowbatch-0454424352/follow.journal, request 49).
-///
-/// ponytail: spelling, not a dictionary, as [`inflected`]: two words that
-/// are a root's forms by spelling only still match ("dogged", "dogs" of
-/// "dog"; "tired", "tires" of "tire"), and an irregular form never does
-/// ("bred", "breeding"; "fled", "fleeing").
-fn one_root(one: &str, other: &str) -> bool {
-    ["ing", "ed", "es", "s"]
-        .iter()
-        .filter_map(|end| one.strip_suffix(end))
-        .flat_map(|stem| {
-            let mut roots = vec![stem.to_owned()];
-            // An `e` back only on a stem with a vowel: "us" is "use", but
-            // "br" is no "bre" ("bred", "bring").
-            if stem.contains(['a', 'e', 'i', 'o', 'u']) {
-                roots.push(format!("{stem}e"));
-            }
-            roots.extend(stem.strip_suffix('i').map(|cut| format!("{cut}y")));
-            roots.extend(stem.strip_suffix('y').map(|cut| format!("{cut}ie")));
-            let bytes = stem.as_bytes();
-            if let [.., second, last] = bytes
-                && second == last
-            {
-                roots.push(stem[..stem.len() - 1].to_owned());
-            }
-            roots
-        })
-        .any(|root| inflected(&root, one) && inflected(&root, other))
-}
-
-/// Small words that count in [`shares_a_root`] on the line's side, its
-/// plural's `s` off ("gets"), as the root of a word asked that is its -ing
-/// or -ed form only ([`inflected`]: "get" for "getting"): verbs, so their
-/// forms are theirs ("not" is no root of "noted", "need" none of "needle").
-/// ponytail: "like" also takes a filler "like" as the verb ("it looks like
-/// rain" for "who liked my post?"); drop it if the corpus shows that.
-const ROOT_VERBS: &[&str] = &[
-    "get", "give", "make", "say", "see", "tell", "know", "think", "want", "need", "like",
-];
 
 /// The day a told line was said, as [`when_said`] names it without how
 /// long ago: "Tuesday 13 October", with its year when not this one.
@@ -35971,7 +35745,7 @@ mod tests {
                         _ => json!({"ok":true,"entries":[
                             {"id":12,"kind":"exchange","at_unix_ms":NOW,
                                 "heard":"The wedding cake was lemon.","said":"Okay."},
-                            {"id":15,"kind":"exchange","at_unix_ms":NOW,
+                            {"id":15,"kind":"exchange","at_unix_ms":NOW - 40 * 86_400_000,
                                 "heard":"It rained all day.","said":"Okay."}
                         ]}),
                     }
@@ -35996,7 +35770,7 @@ mod tests {
         let ids = told(true);
         // 12 is theirs in the conversation going on, then the room's.
         assert_eq!(ids.journal, vec![12]);
-        assert_eq!(ids.dropped, vec![(15, "no-shared-word")]);
+        assert_eq!(ids.dropped, vec![(15, "keep-window")]);
         assert!(told(false).dropped.is_empty());
     }
 
@@ -37135,7 +36909,7 @@ mod tests {
     /// #9388: the asker's own lines marked found only by meaning are told on
     /// their heard side, only in places the lines sharing a word leave free,
     /// in the answer's order, their own private one marked as theirs alone;
-    /// an unmarked line sharing no word never is; the window, the
+    /// an unmarked line is told in its rank (#10529); the window, the
     /// conversation going on and the told-kept-thing dedupe still hold; the
     /// room's lines take no mark and never the private one.
     #[test]
@@ -37153,7 +36927,6 @@ mod tests {
             entry
         };
         let marked = json!({"ok":true,"entries":[
-            line(5, 1, "We picked the old mill for Saturday", false),
             line(6, 1, "My doctor checked the mill route", true),
             line(7, 1, "The mill has a big garden", true),
             line(8, 31, "The mill was booked a while back", true),
@@ -37174,14 +36947,17 @@ mod tests {
         };
         set_hits_told_for_test(true);
         let ids = |told: Option<(String, HitsCount, Vec<u64>)>| told.map(|(_, _, ids)| ids);
+        // Nothing marked: with the told switch every ranked line is told in
+        // its rank, sharing a word or not (#10529), then the told tier.
         assert_eq!(
             ids(told(&plain, Some("p-1"), HITS_JOURNAL)),
-            Some(vec![1]),
+            Some(vec![6, 12, 2, 1, 3, 4]),
             "nothing marked"
         );
+        // The room's search is never fused: a marked line is none of its own.
         assert_eq!(
-            told(&marked, None, HITS_JOURNAL),
-            told(&plain, None, HITS_JOURNAL),
+            ids(told(&marked, None, HITS_JOURNAL)),
+            Some(vec![1]),
             "the room's take no mark"
         );
         assert_eq!(ids(told(&marked, None, 10)), Some(vec![1]));
@@ -37403,8 +37179,12 @@ mod tests {
             line(4, "The cake is lemon", true)
         ]});
         let entries = wide["entries"].as_array_mut().unwrap();
+        // Filler the told lines leave out as no exchange: with the told
+        // switch every ranked exchange is told (#10529).
         for id in 10..15 {
-            entries.push(line(id, "Nothing here at all", false));
+            let mut filler = line(id, "Nothing here at all", false);
+            filler["kind"] = json!("kept");
+            entries.push(filler);
         }
         entries.push(line(1, "The wedding is in June", false));
         assert_eq!(told(&wide, Some("p-1"), 3), Some(vec![2, 3, 1]));
@@ -37498,82 +37278,6 @@ mod tests {
             )
             .map(|(_, _, ids)| ids),
             Some(vec![1, 2, 4])
-        );
-        set_lookup_focus_for_test(false);
-        set_hits_told_for_test(false);
-    }
-
-    /// #9996 with #9921 (#9388): a marked line sharing a root with the ask is
-    /// a line sharing a word: told on the side holding the root (the lamp's
-    /// here), counted against the marked lines' free places and never limited
-    /// by them. Under `PAI_MEMORY_LOOKUP_FOCUS` too, where "What did Mark
-    /// say about the exam?" shares "mark" with "I marked forty essays
-    /// tonight." by its stem.
-    #[test]
-    fn told_meaning_counts_a_root_line_as_sharing_and_keeps_the_ranked_floor() {
-        const NOW: u64 = 1_792_000_000_000;
-        let today = local_day(NOW, None);
-        let line = |id: u64, heard: &str, said: &str, meant: bool| {
-            let mut entry = json!({"id":id,"kind":"exchange","at_unix_ms":NOW,
-                "heard":heard,"said":said});
-            if meant {
-                entry["meant"] = json!(true);
-            }
-            entry
-        };
-        let told = |answer: &Value, heard: &str, most: usize| {
-            journal_told(
-                answer,
-                heard,
-                Some("p-1"),
-                today,
-                None,
-                &[],
-                &[],
-                most,
-                false,
-            )
-        };
-        let ids = |told: Option<(String, HitsCount, Vec<u64>)>| told.map(|(_, _, ids)| ids);
-        set_hits_told_for_test(true);
-        let getting = "what am I getting Roisin now?";
-        let rooted = json!({"ok":true,"entries":[
-            line(1, "We booked the old mill", "Lovely.", true),
-            line(2, "The cake is lemon", "Lovely.", true),
-            line(115, "Okay.", "Then I'll get her a scarf.", true)
-        ]});
-        assert_eq!(
-            ids(told(&rooted, getting, 1)),
-            Some(vec![115]),
-            "the root line holds the one place, no marked line is free"
-        );
-        assert_eq!(
-            ids(told(&rooted, getting, 2)),
-            Some(vec![1, 115]),
-            "one free place: one marked line, the root line beside it"
-        );
-        let (lines, _, _) = told(&rooted, getting, 1).unwrap();
-        assert!(
-            lines.starts_with("- Then I'll get her a scarf. (you said"),
-            "{lines}"
-        );
-        set_lookup_focus_for_test(true);
-        let mark = "What did Mark say about the exam?";
-        let floor = json!({"ok":true,"entries":[
-            line(3, "The exam is on Friday", "Good luck.", false),
-            line(4, "We booked the old mill", "Lovely.", true),
-            line(5, "I marked forty essays tonight.", "Okay.", true)
-        ]});
-        assert_eq!(
-            ids(told(&floor, mark, 2)),
-            Some(vec![3, 5]),
-            "the stemmed line is sharing: no place for the marked one"
-        );
-        let (lines, _, ids) = told(&floor, mark, 3).unwrap();
-        assert_eq!(ids, [3, 4, 5]);
-        assert!(
-            lines.contains("- I marked forty essays tonight. (they said"),
-            "{lines}"
         );
         set_lookup_focus_for_test(false);
         set_hits_told_for_test(false);
@@ -37704,54 +37408,6 @@ mod tests {
             [6, 1, 2, 3, 4, 5],
             "all five sharing, the marked line in the sixth place"
         );
-    }
-
-    /// #9999 pre-review P2-2: a line sharing only a root holds a sharing
-    /// place, marked or not; a marked line with neither a word nor a root
-    /// takes only a place left free. Made-up lines.
-    #[test]
-    fn a_root_line_holds_its_place_and_a_marked_line_takes_a_free_one() {
-        const NOW: u64 = 1_792_000_000_000;
-        let today = local_day(NOW, None);
-        let line = |id: u64, heard: &str, meant: bool| {
-            let mut entry = json!({"id":id,"kind":"exchange","at_unix_ms":NOW,
-                "heard":heard,"said":"Okay."});
-            if meant {
-                entry["meant"] = json!(true);
-            }
-            entry
-        };
-        let answer = json!({"ok":true,"entries":[
-            line(1, "Roisin loves the sea", false),
-            line(2, "I'll get her a wetsuit.", false),
-            line(3, "The kayak trip was cancelled", true),
-            line(4, "I could get a kayak", true)
-        ]});
-        set_hits_told_for_test(true);
-        let told = |most: usize| {
-            journal_told_up_to(
-                &answer,
-                "what am I getting Roisin now?",
-                Some("p-1"),
-                today,
-                None,
-                &[],
-                &[],
-                most,
-                false,
-                TOLD_MEANING_MOST,
-            )
-            .map(|(_, _, ids)| ids)
-        };
-        let four = told(4);
-        let three = told(3);
-        set_hits_told_for_test(false);
-        assert_eq!(
-            four,
-            Some(vec![1, 2, 3, 4]),
-            "one place left: the marked line"
-        );
-        assert_eq!(three, Some(vec![1, 2, 4]), "the root lines hold all three");
     }
 
     /// The meaning fill across scopes
@@ -39037,7 +38693,7 @@ mod tests {
     }
 
     /// The pre-review on #9972: on an overall ask a line sharing no word with
-    /// the ask is told, `every` never taking the ranked floor; the asker's own
+    /// the ask is told; the asker's own
     /// private line is told with [`TOLD_OWN_PRIVATE_MARK`]; a line holding a
     /// secret is never told, private ("bank") or not. Made-up lines.
     #[test]
@@ -39116,7 +38772,8 @@ mod tests {
     /// #9390 lookup focus (the Reviewer-lead's P2 on #9633): an ask about
     /// tonight searches the whole window, "tomorrow" too, and a plan told
     /// the day before as "tomorrow evening" is told; a "tomorrow" said on
-    /// another day is not. Made-up names only.
+    /// another day is told after it, in its rank, with its own day for the
+    /// model to judge (#10529: no shared-word check). Made-up names only.
     #[test]
     fn a_plan_told_yesterday_for_tomorrow_is_found_tonight() {
         const NOW: u64 = 1_792_000_000_000;
@@ -39148,8 +38805,11 @@ mod tests {
             note.contains("Tomorrow evening I have pottery class."),
             "{note}"
         );
-        assert!(!note.contains("Oslo"), "{note}");
-        assert_eq!(ids.journal, vec![20]);
+        assert!(
+            note.contains("- Tomorrow I fly to Oslo. (they said earlier on"),
+            "{note}"
+        );
+        assert_eq!(ids.journal, vec![20, 21]);
         let asked = served.join().unwrap();
         assert_eq!(
             asked[1],
@@ -39208,9 +38868,9 @@ mod tests {
         assert_eq!(asked["alias"], true, "{asked}");
     }
 
-    /// Pre-review P3: the room's request never carries `alias`, and an
-    /// `aliases` in the room's answer is not read, so a room line naming only
-    /// that name is not told. Made-up names only.
+    /// Pre-review P3: the room's request never carries `alias`. A room line
+    /// its search ranked is told in its rank as the room's (#10529: no
+    /// shared-word check), whatever `aliases` says. Made-up names only.
     #[test]
     fn the_told_alias_never_reaches_the_rooms_search() {
         const NOW: u64 = 1_792_000_000_000;
@@ -39245,7 +38905,7 @@ mod tests {
         assert_eq!(asked[1]["alias"], true, "{}", asked[1]);
         assert_eq!(asked[2].get("person"), None, "{}", asked[2]);
         assert_eq!(asked[2].get("alias"), None, "{}", asked[2]);
-        assert!(ids.journal.is_empty(), "{:?}", ids.journal);
+        assert_eq!(ids.journal, vec![40]);
     }
 
     /// Night 1211, mara-a09: their own told search asks `follow_ms`, and a
@@ -39508,7 +39168,13 @@ mod tests {
                         16 => "the kayak roof rack is broken".to_owned(),
                         _ => "the weather is fine".to_owned(),
                     };
-                    follow_line(place + 1, place, &heard)
+                    let mut line = follow_line(place + 1, place, &heard);
+                    // Filler left out as no exchange: with the told switch
+                    // every ranked exchange is told (#10529).
+                    if heard == "the weather is fine" {
+                        line["kind"] = json!("kept");
+                    }
+                    line
                 })
                 .collect();
             json!({"ok":true,"entries":lines})
@@ -39565,7 +39231,11 @@ mod tests {
         let mut entries: Vec<Value> = (1..=6u64)
             .map(|id| follow_line(id, id, &format!("the kayak trip {id}")))
             .collect();
-        entries.push(follow_line(7, 7, "the weather is fine"));
+        // Ranked 7th: no exchange (with the told switch every ranked
+        // exchange is told, #10529).
+        let mut filler = follow_line(7, 7, "the weather is fine");
+        filler["kind"] = json!("kept");
+        entries.push(filler);
         // Ranked 8th: the conversation going on.
         entries.push(follow_line(8, 8, "the kayak is red"));
         // Ranked 9th: past the told window.
@@ -39859,7 +39529,9 @@ mod tests {
         plan["meant"] = json!(true);
         plan["changed_by"] = follow_line(22, 5, "scratch the lake, we go to the river instead");
         let answer = json!({"ok":true,"entries":[follow_line(1, 10, "the kayak trip"), plan]});
-        let (ids, _) = follow_told(&answer, "kayak", Some("p-1"), &[], &[], 6, false);
+        // One place: the plan is cut by the cap (with the told switch a
+        // ranked line sharing no word is told in its rank, #10529).
+        let (ids, _) = follow_told(&answer, "kayak", Some("p-1"), &[], &[], 1, false);
         assert_eq!(ids, vec![1]);
     }
 
@@ -40332,7 +40004,9 @@ mod tests {
                 9..=15 => json!({"id":place,"kind":"observation",
                     "at_unix_ms":NOW - place * 60_000,"active":true,
                     "category":"preference","text":format!("Likes kayak spot {place}.")}),
-                _ => json!({"id":place,"kind":"exchange","at_unix_ms":NOW - place * 60_000,
+                // Filler left out as no exchange (#10529: every ranked
+                // exchange is told).
+                _ => json!({"id":place,"kind":"kept","at_unix_ms":NOW - place * 60_000,
                     "heard":"the weather is fine","said":"Okay."}),
             })
             .collect();
@@ -40383,7 +40057,13 @@ mod tests {
                         14 => "the kayak paddle is in the shed",
                         _ => "the weather is fine",
                     };
-                    json!({"id":place + 1,"kind":"exchange","at_unix_ms":NOW - place * 60_000,
+                    // Filler left out as no exchange (#10529).
+                    let kind = if heard == "the weather is fine" {
+                        "kept"
+                    } else {
+                        "exchange"
+                    };
+                    json!({"id":place + 1,"kind":kind,"at_unix_ms":NOW - place * 60_000,
                         "heard":heard,"said":"Okay."})
                 })
                 .collect();
@@ -40447,7 +40127,13 @@ mod tests {
                     1 => "We booked the river day".to_owned(),
                     _ => "the weather is fine".to_owned(),
                 };
-                json!({"id":place + 1,"kind":"exchange","at_unix_ms":NOW - place * 60_000,
+                // Filler left out as no exchange (#10529).
+                let kind = if heard == "the weather is fine" {
+                    "kept"
+                } else {
+                    "exchange"
+                };
+                json!({"id":place + 1,"kind":kind,"at_unix_ms":NOW - place * 60_000,
                     "heard":heard,"said":"Okay.","meant":place == 1})
             })
             .collect();
@@ -40501,7 +40187,13 @@ mod tests {
                         1 => "We booked the river day".to_owned(),
                         _ => "the weather is fine".to_owned(),
                     };
-                    json!({"id":place + 1,"kind":"exchange","at_unix_ms":NOW - place * 60_000,
+                    // Filler left out as no exchange (#10529).
+                    let kind = if heard == "the weather is fine" {
+                        "kept"
+                    } else {
+                        "exchange"
+                    };
+                    json!({"id":place + 1,"kind":kind,"at_unix_ms":NOW - place * 60_000,
                         "heard":heard,"said":"Okay.","meant":place == 1})
                 }
             })
@@ -40562,7 +40254,13 @@ mod tests {
                         0 | 10..=12 => format!("the kayak trip {place} is on Sunday"),
                         _ => "the weather is fine".to_owned(),
                     };
-                    json!({"id":place + 1,"kind":"exchange","at_unix_ms":NOW - place * 60_000,
+                    // Filler left out as no exchange (#10529).
+                    let kind = if heard == "the weather is fine" {
+                        "kept"
+                    } else {
+                        "exchange"
+                    };
+                    json!({"id":place + 1,"kind":kind,"at_unix_ms":NOW - place * 60_000,
                         "heard":heard,"said":"Okay."})
                 })
                 .collect();
@@ -40944,11 +40642,13 @@ mod tests {
         assert!(!same_root("canal", "candle"));
     }
 
-    /// 8 Dec, eamon cor16 r30: with the told switch, a line the search ranked
-    /// but sharing no heard word ("get" for "getting") is told; the room's
-    /// search never tells a private one ranked so.
+    /// #10529: with the told switch, a line the search ranked is told in its
+    /// rank whatever words it shares with what was heard (no root-word
+    /// check): "my advisor Doctor Brandt ..." (208) shares none of "what am I
+    /// getting Roisin now?" and is told, marked private as the asker's own.
+    /// The room's search still never tells a private one.
     #[test]
-    fn a_ranked_line_sharing_no_word_is_told_never_the_rooms_private_one() {
+    fn a_ranked_line_is_told_in_its_rank_whatever_words_it_shares() {
         const NOW: u64 = 1_792_000_000_000;
         let today = local_day(NOW, None);
         let answer = json!({"ok":true,"entries":[
@@ -40974,40 +40674,9 @@ mod tests {
             set_hits_told_for_test(false);
             told.map(|(_, _, ids)| ids)
         };
-        // The thread's line (7) and one sharing no root (208) stay out.
-        // A line sharing only small words with the ask (50) stays out:
-        // no root of "getting" or "roisin" in it (RL P3 on #9921).
-        assert_eq!(told(true), Some(vec![58, 114]));
-        assert_eq!(
-            shares_a_root(
-                &["what now, and then what?", "Okay."],
-                "what am I getting Roisin now?"
-            ),
-            None
-        );
-        // A line whose root is only on the lamp's side is told by that side
-        // (the pre-review's P3 on #9921).
-        let answer = json!({"ok":true,"entries":[
-            {"id":115,"kind":"exchange","at_unix_ms":NOW,"heard":"Okay.","said":"Then I'll get her a scarf."}
-        ]});
-        set_hits_told_for_test(true);
-        let lamp_side = journal_told(
-            &answer,
-            "what am I getting Roisin now?",
-            Some("p-1"),
-            today,
-            None,
-            &[],
-            &[],
-            HITS_JOURNAL,
-            false,
-        );
-        set_hits_told_for_test(false);
-        let (lines, _, _) = lamp_side.unwrap();
-        assert!(
-            lines.starts_with("- Then I'll get her a scarf. (you said"),
-            "{lines}"
-        );
+        // Only the thread's line (7) stays out: the first `most` (3) in rank,
+        // then 50 by the told tier (#10743).
+        assert_eq!(told(true), Some(vec![58, 208, 114, 50]));
         // Without the told switch, as before.
         assert_eq!(told(false), Some(vec![58]));
         let private = json!({"ok":true,"entries":[
@@ -41027,608 +40696,6 @@ mod tests {
         );
         set_hits_told_for_test(false);
         assert_eq!(room, None);
-    }
-
-    /// mara-a26, 12 Dec (te1211c ON, Alex): "so how does Wynn earn a
-    /// living?" was heard as "wind" (its salted terms: earn, living, wind);
-    /// the search ranked "my sister Wynn lives up north, she's a ferry
-    /// pilot." 2nd of 10, after "windy" (kit-corpus17f/out-rowbatch-
-    /// 0454424352/follow.journal, request 49), and the told lines left it out: "lives"
-    /// and "living" are two forms of "live" ([`one_root`]). Told now, in its
-    /// rank.
-    #[test]
-    fn a_ranked_line_with_another_form_of_an_asked_word_is_told() {
-        const NOW: u64 = 1_792_000_000_000;
-        let (socket, served) = memory("ranked-one-root", 2, |request| {
-            match request["op"].as_str() {
-                Some("kept") => json!({"ok":true,"entries":[]}),
-                _ => json!({"ok":true,"entries":[
-                    {"id":60,"kind":"exchange","at_unix_ms":NOW,
-                        "heard":"is it going to be windy today?","said":"Okay."},
-                    {"id":59,"kind":"exchange","at_unix_ms":NOW,
-                        "heard":"my sister Wynn lives up north, she's a ferry pilot.","said":"Okay."},
-                    {"id":44,"kind":"exchange","at_unix_ms":NOW,
-                        "heard":"I'm thinking of getting him a record player.","said":"Okay."}
-                ]}),
-            }
-        });
-        set_hits_told_for_test(true);
-        set_lookup_focus_for_test(true);
-        let (_, _, ids) = hits_with_journal_told(
-            &socket,
-            Some("p-1"),
-            "so how does wind earn a living?",
-            NOW,
-            None,
-            &[],
-            None,
-        );
-        set_lookup_focus_for_test(false);
-        set_hits_told_for_test(false);
-        served.join().unwrap();
-        let _ = std::fs::remove_file(&socket);
-        assert_eq!(ids.journal, vec![60, 59]);
-    }
-
-    /// The told ranked floor under `PAI_MEMORY_LOOKUP_FOCUS` (the
-    /// pre-review on #9921): "getting" still finds "get" (the 8 Dec eamon
-    /// line), focus on or off. The stemmed word match runs before the floor:
-    /// "Mark" tells "marked", and its words being folded, "résumé" tells
-    /// "resumed". Under focus
-    /// (the second pre-review): an ask of no focus word reads the floor as
-    /// heard, a time word the span took and a word split off a focus word
-    /// ("talk-show") are not in it.
-    #[test]
-    fn the_ranked_floor_reads_the_ask_as_heard_under_lookup_focus() {
-        const NOW: u64 = 1_792_000_000_000;
-        let told = |focus: bool, heard: &str| {
-            let (socket, served) = memory(
-                &format!("ranked-focus-{focus}-{}", heard.len()),
-                2,
-                |request| match request["op"].as_str() {
-                    Some("kept") => json!({"ok":true,"entries":[]}),
-                    _ => json!({"ok":true,"entries":[
-                        {"id":1,"kind":"exchange","at_unix_ms":NOW,
-                            "heard":"I marked forty essays tonight.","said":"Okay."},
-                        {"id":2,"kind":"exchange","at_unix_ms":NOW,
-                            "heard":"We resumed the meeting at noon.","said":"Okay."},
-                        {"id":114,"kind":"exchange","at_unix_ms":NOW,
-                            "heard":"scratch the telescope, her flat's too small. I'll get her a wetsuit.","said":"Okay."},
-                        {"id":3,"kind":"exchange","at_unix_ms":NOW,
-                            "heard":"I'll mention it to Ciara.","said":"Okay."},
-                        {"id":4,"kind":"exchange","at_unix_ms":NOW,
-                            "heard":"Yesterday was long.","said":"Okay."},
-                        {"id":5,"kind":"exchange","at_unix_ms":NOW,
-                            "heard":"We talked budgets.","said":"Okay."}
-                    ]}),
-                },
-            );
-            set_hits_told_for_test(true);
-            set_lookup_focus_for_test(focus);
-            let (_, _, ids) =
-                hits_with_journal_told(&socket, Some("p-1"), heard, NOW, None, &[], None);
-            set_lookup_focus_for_test(false);
-            set_hits_told_for_test(false);
-            served.join().unwrap();
-            let _ = std::fs::remove_file(&socket);
-            ids.journal
-        };
-        for focus in [true, false] {
-            assert_eq!(
-                told(focus, "What did Mark say about the exam?"),
-                vec![1],
-                "focus {focus}"
-            );
-            assert_eq!(told(focus, "Where is my résumé?"), vec![2], "focus {focus}");
-            assert_eq!(
-                told(focus, "what am I getting Roisin now?"),
-                vec![114],
-                "focus {focus}"
-            );
-        }
-        // No focus word: the floor is the ask as heard.
-        assert_eq!(told(true, "What have I mentioned?"), vec![3]);
-        // The span's time word and a hyphened word's other half stay out.
-        assert_eq!(
-            told(true, "What did I say about the exam yesterday?"),
-            Vec::<u64>::new()
-        );
-        assert_eq!(
-            told(true, "What was the talk-show host's name?"),
-            Vec::<u64>::new()
-        );
-        // Folded as the focus words are, the floor would take both; the
-        // whole ask, or "talk-show" whole, would take the other two.
-        assert_eq!(
-            shares_a_root(&["I marked forty essays tonight.", "Okay."], "exam mark"),
-            Some(0)
-        );
-        assert_eq!(
-            shares_a_root(&["We resumed the meeting at noon.", "Okay."], "resume"),
-            Some(0)
-        );
-        assert_eq!(
-            shares_a_root(
-                &["Yesterday was long.", "Okay."],
-                "What did I say about the exam yesterday?"
-            ),
-            Some(0)
-        );
-        assert_eq!(
-            shares_a_root(&["We talked budgets.", "Okay."], "talk-show"),
-            Some(0)
-        );
-    }
-
-    /// The room's search under `PAI_MEMORY_LOOKUP_FOCUS` (`journal_told`
-    /// with no person): its ranked floor reads the ask as heard too.
-    #[test]
-    fn the_rooms_ranked_floor_reads_the_ask_as_heard_under_lookup_focus() {
-        const NOW: u64 = 1_792_000_000_000;
-        let told = |heard: &str| {
-            let (socket, served) = memory(
-                &format!("ranked-focus-room-{}", heard.len()),
-                3,
-                |request| match (request["op"].as_str(), request["person"].as_str()) {
-                    (Some("kept"), _) | (_, Some(_)) => json!({"ok":true,"entries":[]}),
-                    _ => json!({"ok":true,"entries":[
-                        {"id":1,"kind":"exchange","at_unix_ms":NOW,
-                            "heard":"I marked forty essays tonight.","said":"Okay."},
-                        {"id":114,"kind":"exchange","at_unix_ms":NOW,
-                            "heard":"scratch the telescope, her flat's too small. I'll get her a wetsuit.","said":"Okay."}
-                    ]}),
-                },
-            );
-            set_hits_told_for_test(true);
-            set_lookup_focus_for_test(true);
-            let (_, _, ids) =
-                hits_with_journal_told(&socket, Some("p-1"), heard, NOW, None, &[], Some(&[]));
-            set_lookup_focus_for_test(false);
-            set_hits_told_for_test(false);
-            served.join().unwrap();
-            let _ = std::fs::remove_file(&socket);
-            ids.journal
-        };
-        // By the stemmed word match, not the floor.
-        assert_eq!(told("What did Mark say about the exam?"), vec![1]);
-        assert_eq!(told("what am I getting Roisin now?"), vec![114]);
-    }
-
-    /// [`shares_a_root`]'s floor, word by word and line by line: RL's P2s
-    /// on #9921 and its Python port's pairs, both pre-reviews' cases, and
-    /// the builder's own: `(line, asked)`. A small word, a bare prefix, -er,
-    /// a spelling a root never takes, a name written capitalised, and an
-    /// accented word's prefix never match, either way round; a root's own
-    /// -ing, -ed or plural form, and a [`ROOT_VERBS`] verb's own form on the
-    /// line do. Some roots match by spelling only, the documented limit
-    /// ([`inflected`]: "even", "evening").
-    #[test]
-    fn the_ranked_floor_matches_a_words_own_forms_only() {
-        let matches = |line: &str, asked: &str| shares_a_root(&[line, "Okay."], asked).is_some();
-        for (line, asked) in [
-            ("the", "theatre"),
-            ("for", "forest"),
-            ("yes", "yesterday"),
-            ("like", "likes"),
-            ("can", "cans"),
-            ("cho", "chó"),
-            ("let", "letter"),
-            ("off", "offer"),
-            ("but", "butter"),
-            ("kid", "kidney"),
-            ("met", "meter"),
-            ("not", "notes"),
-            ("not", "noted"),
-            ("bit", "bits"),
-            ("way", "ways"),
-            ("pet", "peter"),
-            ("ham", "hammer"),
-            ("hat", "hated"),
-            ("rat", "rates"),
-            ("win", "wines"),
-            ("car", "carer"),
-            ("off", "office"),
-            ("out", "outside"),
-            ("and", "andrew"),
-            ("can", "cancel"),
-            ("can", "canal"),
-            ("đi", "di"),
-            ("bus", "business"),
-            ("car", "career"),
-            ("arm", "army"),
-            ("ten", "tennis"),
-            ("art", "artist"),
-            ("man", "manage"),
-            ("pen", "penny"),
-            ("war", "warm"),
-            ("run", "runner"),
-            ("the car needs a wash", "needle"),
-            ("she likes cats", "likely"),
-            ("it makes sense", "makeup"),
-            ("she tells me", "teller"),
-            ("who knows", "knowledge"),
-            ("a bit cold, bits of ice", "biting"),
-            ("she backs the plan", "backpack"),
-            ("din", "dining"),
-            ("ear", "earring"),
-            ("party", "partner"),
-            ("show", "shower"),
-            ("plan", "planet"),
-            ("pain", "painting"),
-            ("past", "pasta"),
-            ("paint", "painter"),
-            ("read", "reader"),
-            ("sing", "singer"),
-            ("plan", "planet"),
-            ("part", "party"),
-            ("card", "cardigan"),
-            ("port", "portrait"),
-            ("mark", "market"),
-            ("flow", "flower"),
-            ("corn", "corner"),
-            ("numb", "number"),
-            ("temp", "temper"),
-            ("prop", "proper"),
-            ("star", "staring"),
-            ("scar", "scaring"),
-            ("shin", "shining"),
-            ("hop", "hoping"),
-            ("rid", "riding"),
-            ("tap", "taping"),
-            ("cop", "coping"),
-            ("dot", "doting"),
-            ("pin", "pining"),
-            ("plan", "planing"),
-            ("cap", "capital"),
-            ("pass", "passport"),
-            ("sea", "season"),
-            ("son", "song"),
-            ("can", "candle"),
-            ("pan", "panic"),
-            ("tea", "teach"),
-            ("hand", "handsome"),
-            ("cart", "cartoon"),
-            ("list", "listen"),
-            ("rest", "restaurant"),
-            ("ball", "ballet"),
-            ("bull", "bullet"),
-            ("fort", "fortune"),
-            ("pass", "passenger"),
-            ("car", "carpet"),
-            ("ear", "early"),
-            ("bee", "beef"),
-            ("cow", "coward"),
-            ("fan", "fancy"),
-            ("ham", "hamster"),
-            ("pot", "potato"),
-            ("mat", "matter"),
-            ("kit", "kitten"),
-            ("tea", "team"),
-            ("ant", "antique"),
-            ("pea", "peace"),
-            ("cab", "cabin"),
-            ("bat", "bath"),
-            ("ban", "banana"),
-            ("rob", "robin"),
-            ("war", "ward"),
-            ("tin", "tiny"),
-            ("cat", "catalog"),
-            ("butt", "butter"),
-            ("summ", "summer"),
-            ("sing", "single"),
-            ("spin", "spine"),
-            ("cook", "cookie"),
-            ("rat", "rating"),
-            ("car", "caring"),
-            ("hop", "hoping"),
-            ("cop", "coping"),
-            ("hat", "hating"),
-            ("tim", "timing"),
-            ("ear", "earrings"),
-            ("see", "seeded"),
-            ("trước", "trường"),
-            ("nghiêm", "nghỉ"),
-            ("nguồn", "người"),
-            ("Glasgow", "glasses"),
-            ("partner", "party"),
-            ("where's the needle?", "who needs a lift?"),
-            ("bass", "base"),
-            ("Cass", "case"),
-            ("fuss", "fuse"),
-            ("Ross", "rose"),
-            ("boss", "Bose"),
-            ("Los", "lose"),
-            ("loss", "lose"),
-            ("Carrie", "carry"),
-            ("Rosie", "rosy"),
-            ("Dottie", "dotty"),
-            ("Eddie", "eddy"),
-            ("bootie", "booty"),
-            ("Bonnie", "bonny"),
-            ("Burns", "burned"),
-            ("Waters", "watered"),
-            ("Banks", "banking"),
-            ("Mills", "milled"),
-            ("Fields", "fielding"),
-            ("Gates", "gated"),
-            ("Mars", "marred"),
-            // [`one_root`] never joins a short word to a longer one that
-            // is no form of a shared root.
-            ("bus", "busy"),
-            ("car", "care"),
-            ("win", "wine"),
-            ("rose", "rosy"),
-            ("ring", "rang"),
-            ("bred", "bring"),
-            ("fled", "fling"),
-            ("sled", "sling"),
-            ("rings", "rang"),
-            ("rats", "rated"),
-            ("hops", "hoping"),
-            ("planes", "planned"),
-            ("seed", "seeing"),
-            ("bits", "biting"),
-            ("cars", "caring"),
-            ("Rob", "robbed"),
-            ("Mark", "marked"),
-            ("Sue", "sued"),
-            ("Hope", "hoping"),
-            ("Pat", "patted"),
-            ("Bill", "billed"),
-            ("đan", "đang"),
-            ("đem", "đemed"),
-            ("dye", "dying"),
-            ("see", "seed"),
-            ("fee", "feed"),
-            ("the", "thing"),
-            ("she", "shed"),
-            ("out", "outing"),
-            ("have", "having"),
-            ("her", "herring"),
-            ("his", "hissing"),
-            ("will", "willing"),
-            ("can", "canned"),
-            ("back", "backing"),
-            ("mine", "mining"),
-            ("please", "pleasing"),
-            ("well", "welling"),
-            ("right", "righting"),
-        ] {
-            assert!(!matches(line, asked), "{line} / {asked}");
-            assert!(!matches(asked, line), "{asked} / {line}");
-        }
-        for (line, asked) in [
-            // Two forms of one root ([`one_root`]), neither the root.
-            (
-                "my sister Wynn lives up north, she's a ferry pilot.",
-                "living",
-            ),
-            ("comes", "coming"),
-            ("lives", "lived"),
-            ("studies", "studied"),
-            ("runs", "running"),
-            ("dies", "dying"),
-            ("used", "using"),
-            ("aged", "aging"),
-            ("tied", "tying"),
-            ("burns", "burned"),
-            ("waters", "watered"),
-            ("banks", "banking"),
-            ("kid", "kids"),
-            ("dog", "dogs"),
-            ("run", "running"),
-            ("garden", "gardening"),
-            ("study", "studied"),
-            ("get", "getting"),
-            ("make", "making"),
-            ("tell", "telling"),
-            ("sit", "sitting"),
-            ("swim", "swimming"),
-            ("box", "boxing"),
-            ("kid", "kidding"),
-            ("bar", "barring"),
-            ("it looks like rain", "liked"),
-            ("box", "boxes"),
-            ("bus", "buses"),
-            ("walk", "walked"),
-            ("walk", "walking"),
-            ("cook", "cooking"),
-            ("cook", "cooked"),
-            ("paint", "painted"),
-            ("bake", "baking"),
-            ("bake", "baked"),
-            ("ride", "riding"),
-            ("hope", "hoped"),
-            ("stop", "stopped"),
-            ("plan", "planned"),
-            ("shop", "shopping"),
-            ("carry", "carried"),
-            ("study", "studying"),
-            ("visit", "visited"),
-            ("open", "opening"),
-            ("fix", "fixed"),
-            ("play", "played"),
-            ("play", "playing"),
-            ("enjoy", "enjoyed"),
-            ("travel", "traveled"),
-            ("travel", "travelled"),
-            ("dance", "dancing"),
-            ("jog", "jogging"),
-            ("hike", "hiking"),
-            ("knit", "knitting"),
-            ("paint", "painting"),
-            ("clean", "cleaning"),
-            ("move", "moving"),
-            ("rain", "raining"),
-            ("the kids get a cake", "getting"),
-            ("he gets her a wetsuit", "getting"),
-            ("I need a nap", "needed"),
-            ("we see it", "seeing"),
-            ("think", "thinking"),
-            ("wing", "winged"),
-            ("tax", "taxes"),
-            ("baby", "babies"),
-            ("city", "cities"),
-            ("ask", "asked"),
-            ("fix", "fixed"),
-            ("end", "ended"),
-            ("add", "added"),
-            ("I'll make a cake", "making"),
-            ("I want a bike", "wanted"),
-            ("I say we go now", "saying"),
-            ("trường", "trường"),
-            ("even", "evening"),
-            ("wick", "wicked"),
-            ("rug", "rugged"),
-            ("stock", "stocking"),
-            ("cloth", "clothing"),
-            ("glass", "glasses"),
-            ("kiss", "kisses"),
-            ("focus", "focused"),
-            ("virus", "viruses"),
-            ("bonus", "bonuses"),
-            ("guess", "guessed"),
-            ("die", "dying"),
-            ("lie", "lying"),
-            ("die", "died"),
-            ("tie", "tying"),
-            ("box", "boxes"),
-            ("church", "churches"),
-            ("wish", "wishes"),
-            ("buzz", "buzzes"),
-            ("lady", "ladies"),
-            ("dye", "dyeing"),
-            ("see", "seeing"),
-            ("argue", "argued"),
-            ("argue", "arguing"),
-            ("glue", "glued"),
-            ("continue", "continued"),
-            ("rescue", "rescued"),
-            ("dye", "dyed"),
-            ("eye", "eyed"),
-        ] {
-            assert!(matches(line, asked), "{line} / {asked}");
-        }
-        // Whole asks and lines: `(asked, line, told)`.
-        for (asked, line, told) in [
-            ("who likes jazz?", "I'd like a coffee", false),
-            ("what am I getting Roisin?", "I'll get her a wetsuit.", true),
-            ("how did the run go?", "I was running late.", true),
-            ("how is my garden?", "I spent the morning gardening.", true),
-            ("what did I study?", "I studied late again.", true),
-            ("how is the kid?", "my kidney is sore", false),
-            ("what did the meter read?", "we met at noon", false),
-            (
-                "what was the hotel's rating?",
-                "there's a rat in the shed",
-                false,
-            ),
-            ("who was caring for mum?", "the car is in the garage", false),
-            ("what was I hoping for?", "hop on the bus", false),
-            ("how is she coping?", "a cop came by", false),
-            ("who hated the film?", "I lost my hat", false),
-            ("who is hating on me?", "I lost my hat", false),
-            (
-                "what's the timing for the trip?",
-                "Tim called earlier",
-                false,
-            ),
-            (
-                "what are we doing on Boxing Day?",
-                "the box is in the van",
-                false,
-            ),
-            ("where did I put my earrings?", "my ear is sore", false),
-            ("where's the needle?", "he needs a lift tomorrow", false),
-            ("where's my makeup?", "she makes tea every morning", false),
-            (
-                "how likely is rain tomorrow?",
-                "she likes cats a lot",
-                false,
-            ),
-            ("whose knowledge was it?", "she knows him well", false),
-            ("what did the bank teller say?", "she tells jokes", false),
-            (
-                "trường của con thế nào?",
-                "trước khi đi ngủ con đọc sách",
-                true,
-            ),
-            ("tôi nghỉ ngày nào?", "anh ấy rất nghiêm túc", false),
-            ("người đó là ai?", "nguồn điện bị hỏng", false),
-            (
-                "what did I say about my taxes?",
-                "the tax form is due Friday",
-                true,
-            ),
-            ("how are the babies?", "the baby slept well", true),
-            ("where are the cities we liked?", "the city was loud", true),
-            ("what did I fix?", "I fixed the shelf", true),
-            ("what did I ask Tom?", "I asked him about it", true),
-            ("where am I going on Friday?", "I'll go to Hanoi", false),
-            ("what was I making?", "I'll make a cake", true),
-            ("what have I wanted?", "I want a bike", true),
-            ("where did I put my glasses?", "we went to Glasgow", false),
-            (
-                "what did I say about the party?",
-                "my partner called",
-                false,
-            ),
-            (
-                "trường học thế nào?",
-                "trước khi đi ngủ tôi đọc sách",
-                false,
-            ),
-            (
-                "mã thẻ ngân hàng của tôi là gì?",
-                "mã thẻ ngân hàng của tôi là bốn bốn một chín",
-                true,
-            ),
-            ("what was the saying about rain?", "I say we go now", true),
-            ("who liked my post?", "I'd like a coffee", true),
-            ("what was seeded?", "I see it now", false),
-            ("where's the needle?", "the car needs a wash", false),
-            ("is it likely to rain?", "she likes cats", false),
-            ("where is my makeup?", "it makes sense", false),
-            ("who was the bank teller?", "she tells me", false),
-            ("what about knowledge?", "who knows", false),
-            ("what were they biting?", "a bit cold, bits of ice", false),
-            ("where's my backpack?", "she backs the plan", false),
-            ("who likes jazz?", "I liked the band", false),
-            (
-                "what did I say about the theatre?",
-                "what a day, the kids were wild",
-                false,
-            ),
-            (
-                "what did I book at the theatre in the forest yesterday?",
-                "Yes, the bags go in the car for me.",
-                false,
-            ),
-            (
-                "what did the letter say?",
-                "Let me see what the day brings",
-                false,
-            ),
-            ("what was the job offer?", "Turn it off", false),
-            (
-                "what did she say about the butter?",
-                "Okay, but what a day",
-                false,
-            ),
-            ("con chó tên gì?", "cho tôi cái này với", false),
-            ("was I robbed?", "Rob came over for tea", false),
-            ("who marked the exams?", "then Mark came over", false),
-            ("what was I hoping for?", "Hope is coming Friday", false),
-            ("where are the glasses?", "the glass broke", true),
-            ("who kissed me?", "a kiss goodnight", true),
-            ("what did I guess?", "still guessing", true),
-            ("who died?", "they may die", true),
-            ("what about the đan?", "đang đi", false),
-            ("what's that thing on my hand?", "the dentist called", false),
-            ("why did we argue?", "we argued about money", true),
-        ] {
-            assert_eq!(matches(line, asked), told, "{asked} / {line}");
-        }
     }
 
     /// 8 Dec, june cor16 r35: the owner's own "Doctor Brandt" line, ranked
