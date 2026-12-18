@@ -26,13 +26,21 @@ test('a skill\'s run connects on the control socket with its token: its grants a
     }
     const saved = { ...process.env };
     try {
-      delete process.env.LAMP_CONTROL_TOKEN;
-      await assert.rejects(Lamp.local(undefined, { path: fake.localPath }), (error) => /LAMP_CONTROL_TOKEN/.test(error.message));
-      process.env.LAMP_CONTROL_TOKEN = fake.mintToken(['body'], 'r2');
-      process.env.LAMP_CONTROL_SOCKET = fake.localPath;
+      delete process.env.PAI_CONTROL_TOKEN; delete process.env.LAMP_CONTROL_TOKEN;
+      delete process.env.PAI_CONTROL_SOCKET; delete process.env.LAMP_CONTROL_SOCKET;
+      await assert.rejects(Lamp.local(undefined, { path: fake.localPath }), (error) => /PAI_CONTROL_TOKEN/.test(error.message));
+      process.env.PAI_CONTROL_TOKEN = fake.mintToken(['body'], 'r2');
+      process.env.PAI_CONTROL_SOCKET = fake.localPath;
       const viaEnv = await Lamp.local();
       assert.deepEqual([viaEnv.grants, viaEnv.run], [['body'], 'r2']);
       await viaEnv.close();
+      // A lamp from before the rename (#9961) sets the old names.
+      delete process.env.PAI_CONTROL_TOKEN; delete process.env.PAI_CONTROL_SOCKET;
+      process.env.LAMP_CONTROL_TOKEN = fake.mintToken(['light'], 'r4');
+      process.env.LAMP_CONTROL_SOCKET = fake.localPath;
+      const viaOld = await Lamp.local();
+      assert.deepEqual([viaOld.grants, viaOld.run], [['light'], 'r4']);
+      await viaOld.close();
     } finally { process.env = saved; }
     // A second mint for one run replaces the first.
     const first = fake.mintToken(['body'], 'r3');

@@ -22,6 +22,7 @@ test('a note key that the run\'s prefix would push past the lamp\'s 64 bytes is 
   const fake = await FakeLamp.start({ grants: ['notes'] });
   const home = mkdtempSync(join(tmpdir(), 'try-real-home-'));
   t.after(async () => { await fake.stop(); rmSync(home, { recursive: true, force: true }); });
+  // The code and pin by their names from before the rename (#9961) still work; every other case uses PAI_TRY_.
   const real = await run(t, { args: ['--host', fake.host, '--port', String(fake.port)], env: { LAMP_TRY_CODE: fake.code, LAMP_TRY_PIN: fake.pin }, fake, home });
   const page = await raw(real);
   t.after(() => page.socket.close());
@@ -40,7 +41,7 @@ test('the try-wave skill this run pushed and did not remove is taken off the lam
   const fake = await FakeLamp.start({ grants: ['skills', 'body'] });
   const home = mkdtempSync(join(tmpdir(), 'try-real-home-'));
   t.after(async () => { await fake.stop(); rmSync(home, { recursive: true, force: true }); });
-  const real = await run(t, { args: ['--host', fake.host, '--port', String(fake.port)], env: { LAMP_TRY_CODE: fake.code, LAMP_TRY_PIN: fake.pin }, fake, home });
+  const real = await run(t, { args: ['--host', fake.host, '--port', String(fake.port)], env: { PAI_TRY_CODE: fake.code, PAI_TRY_PIN: fake.pin }, fake, home });
   const page = await raw(real);
   assert.equal((await page.press('skill_push')).ok, true);
   assert.equal(fake.pushed.size, 1, 'the skill is on the lamp');
@@ -54,7 +55,7 @@ test('the try-wave skill this run pushed and did not remove is taken off the lam
   t.after(() => again.stop());
   const home2 = mkdtempSync(join(tmpdir(), 'try-real-home-'));
   t.after(() => rmSync(home2, { recursive: true, force: true }));
-  const second = await run(t, { args: ['--host', again.host, '--port', String(again.port)], env: { LAMP_TRY_CODE: again.code, LAMP_TRY_PIN: again.pin }, home: home2 });
+  const second = await run(t, { args: ['--host', again.host, '--port', String(again.port)], env: { PAI_TRY_CODE: again.code, PAI_TRY_PIN: again.pin }, home: home2 });
   const page2 = await raw(second);
   await page2.press('skill_push');
   await page2.press('skill_remove');
@@ -67,17 +68,17 @@ test('the try-wave skill this run pushed and did not remove is taken off the lam
 test('the twin started without try.js\'s keyring is refused, and does not fall to the SDK\'s default one', async () => {
   const { spawnSync } = await import('node:child_process');
   const env = { ...process.env };
-  delete env.LAMP_TRY_KEYRING;
+  delete env.PAI_TRY_KEYRING;
   const alone = spawnSync(process.execPath, [new URL('../examples/twin/server.js', import.meta.url).pathname, '--real', '--port', '0'], { env, encoding: 'utf8', timeout: 15000 });
   assert.equal(alone.status, 2);
-  assert.match(alone.stderr, /a real run takes its keyring from try\.js --real \(LAMP_TRY_KEYRING\)/);
+  assert.match(alone.stderr, /a real run takes its keyring from try\.js --real \(PAI_TRY_KEYRING\)/);
 });
 
 test('a raw call of a row that moves the lamp is refused until the page says yes, and runs after', async (t) => {
   const fake = await FakeLamp.start({ grants: ['body'] });
   const home = mkdtempSync(join(tmpdir(), 'try-real-home-'));
   t.after(async () => { await fake.stop(); rmSync(home, { recursive: true, force: true }); });
-  const real = await run(t, { args: ['--host', fake.host, '--port', String(fake.port)], env: { LAMP_TRY_CODE: fake.code, LAMP_TRY_PIN: fake.pin }, fake, home });
+  const real = await run(t, { args: ['--host', fake.host, '--port', String(fake.port)], env: { PAI_TRY_CODE: fake.code, PAI_TRY_PIN: fake.pin }, fake, home });
   const page = await raw(real);
   t.after(() => page.socket.close());
   const before = await page.press('gesture', { name: 'nod' });
@@ -94,7 +95,7 @@ test('this run\'s scratch notes and clip come off the lamp when the real run end
   const fake = await FakeLamp.start({ grants: ['notes', 'speak'] });
   const home = mkdtempSync(join(tmpdir(), 'try-real-home-'));
   t.after(async () => { await fake.stop(); rmSync(home, { recursive: true, force: true }); });
-  const real = await run(t, { args: ['--host', fake.host, '--port', String(fake.port)], env: { LAMP_TRY_CODE: fake.code, LAMP_TRY_PIN: fake.pin }, fake, home });
+  const real = await run(t, { args: ['--host', fake.host, '--port', String(fake.port)], env: { PAI_TRY_CODE: fake.code, PAI_TRY_PIN: fake.pin }, fake, home });
   const { WebSocket } = await import('ws');
   const socket = new WebSocket(`ws://127.0.0.1:${new URL(real.base).port}/live?t=${real.token}`, { headers: { origin: real.base } });
   const results = [];
@@ -119,7 +120,7 @@ test('a Ctrl-C that reaches both processes still takes this run\'s notes and cli
   const fake = await FakeLamp.start({ grants: ['notes', 'speak'] });
   const home = mkdtempSync(join(tmpdir(), 'try-real-home-'));
   t.after(async () => { await fake.stop(); rmSync(home, { recursive: true, force: true }); });
-  const real = await run(t, { args: ['--host', fake.host, '--port', String(fake.port)], env: { LAMP_TRY_CODE: fake.code, LAMP_TRY_PIN: fake.pin }, fake, home });
+  const real = await run(t, { args: ['--host', fake.host, '--port', String(fake.port)], env: { PAI_TRY_CODE: fake.code, PAI_TRY_PIN: fake.pin }, fake, home });
   const { WebSocket } = await import('ws');
   const socket = new WebSocket(`ws://127.0.0.1:${new URL(real.base).port}/live?t=${real.token}`, { headers: { origin: real.base } });
   const results = [];
@@ -147,7 +148,7 @@ test('if try.js dies without a word the twin cleans up and ends by itself', asyn
   const fake = await FakeLamp.start({ grants: ['notes'] });
   const home = mkdtempSync(join(tmpdir(), 'try-real-home-'));
   t.after(async () => { await fake.stop(); rmSync(home, { recursive: true, force: true }); });
-  const real = await run(t, { args: ['--host', fake.host, '--port', String(fake.port)], env: { LAMP_TRY_CODE: fake.code, LAMP_TRY_PIN: fake.pin }, fake, home });
+  const real = await run(t, { args: ['--host', fake.host, '--port', String(fake.port)], env: { PAI_TRY_CODE: fake.code, PAI_TRY_PIN: fake.pin }, fake, home });
   const { WebSocket } = await import('ws');
   const socket = new WebSocket(`ws://127.0.0.1:${new URL(real.base).port}/live?t=${real.token}`, { headers: { origin: real.base } });
   const results = [];
@@ -173,7 +174,7 @@ test('a pin that does not match the lamp is said without the pin\'s digits', asy
   const home = mkdtempSync(join(tmpdir(), 'try-real-home-'));
   t.after(async () => { await fake.stop(); rmSync(home, { recursive: true, force: true }); });
   const wrong = 'ab12cd34ef56ab78'.repeat(4);
-  const bad = spawn(process.execPath, [tryJs, '--real', '--host', fake.host, '--port', String(fake.port)], { env: { ...process.env, HOME: home, LAMP_TRY_CODE: fake.code, LAMP_TRY_PIN: wrong }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const bad = spawn(process.execPath, [tryJs, '--real', '--host', fake.host, '--port', String(fake.port)], { env: { ...process.env, HOME: home, PAI_TRY_CODE: fake.code, PAI_TRY_PIN: wrong }, stdio: ['ignore', 'pipe', 'pipe'] });
   let text = '';
   bad.stdout.on('data', (c) => { text += c; });
   bad.stderr.on('data', (c) => { text += c; });
@@ -190,5 +191,5 @@ test('a twin that cannot bind its port ends the run, and the wait for its addres
   const taken = createServer();
   await new Promise((resolve) => taken.listen(0, '127.0.0.1', resolve));
   t.after(async () => { taken.close(); await fake.stop(); rmSync(home, { recursive: true, force: true }); });
-  await assert.rejects(run(t, { args: ['--local', '--host', fake.host, '--port', String(fake.port)], env: { LAMP_TRY_CODE: fake.code, LAMP_TRY_PIN: fake.pin }, home, twinPort: String(taken.address().port) }), /ended 1: [\s\S]*EADDRINUSE/);
+  await assert.rejects(run(t, { args: ['--local', '--host', fake.host, '--port', String(fake.port)], env: { PAI_TRY_CODE: fake.code, PAI_TRY_PIN: fake.pin }, home, twinPort: String(taken.address().port) }), /ended 1: [\s\S]*EADDRINUSE/);
 });

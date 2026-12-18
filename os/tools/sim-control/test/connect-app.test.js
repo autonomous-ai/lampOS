@@ -22,16 +22,44 @@ test('connectApp by path gets the manifest\'s grants, the app\'s name and versio
   });
 });
 
-test('connectApp reads LAMP_APP_SOCKET, and says which variable when there is no socket', async () => {
+test('connectApp reads PAI_APP_SOCKET, and says which variable when there is no socket', async () => {
   const fake = await FakeLamp.start({ app: true });
-  process.env.LAMP_APP_SOCKET = fake.appPath;
+  process.env.PAI_APP_SOCKET = fake.appPath;
   try {
     const lamp = await Lamp.connectApp();
     assert.ok(lamp.grants.includes('speak'));
     await lamp.close();
-    process.env.LAMP_APP_SOCKET = `${fake.appPath}.none`;
-    await assert.rejects(Lamp.connectApp(), (error) => error.code === 'no_app_socket' && /LAMP_APP_SOCKET/.test(error.message));
-  } finally { delete process.env.LAMP_APP_SOCKET; await fake.stop(); }
+    process.env.PAI_APP_SOCKET = `${fake.appPath}.none`;
+    await assert.rejects(Lamp.connectApp(), (error) => error.code === 'no_app_socket' && /PAI_APP_SOCKET/.test(error.message));
+  } finally { delete process.env.PAI_APP_SOCKET; await fake.stop(); }
+});
+
+// The rename (#9961): a lamp from before it names the socket LAMP_APP_SOCKET; the new name wins when both are set.
+test('connectApp falls back to LAMP_APP_SOCKET, and PAI_APP_SOCKET wins', async () => {
+  const fake = await FakeLamp.start({ app: true });
+  process.env.LAMP_APP_SOCKET = fake.appPath;
+  try {
+    const lamp = await Lamp.connectApp();
+        await lamp.close();
+    process.env.PAI_APP_SOCKET = `${fake.appPath}.none`;
+    await assert.rejects(Lamp.connectApp(), (error) => error.code === 'no_app_socket' && error.message.includes(`${fake.appPath}.none`));
+  } finally { delete process.env.LAMP_APP_SOCKET; delete process.env.PAI_APP_SOCKET; await fake.stop(); }
+});
+
+test('socketPath: a path wins, then the new setting, then the old; a missing default falls back to /run/lampos-', async () => {
+  const { socketPath } = await import('../src/client.js');
+  const saved = { ...process.env };
+  try {
+    delete process.env.PAI_X_SOCKET; delete process.env.LAMP_X_SOCKET;
+    assert.equal(socketPath('/given', 'PAI_X_SOCKET', 'LAMP_X_SOCKET', '/run/pai-x/x.sock'), '/given');
+    process.env.LAMP_X_SOCKET = '/old';
+    assert.equal(socketPath(undefined, 'PAI_X_SOCKET', 'LAMP_X_SOCKET', '/run/pai-x/x.sock'), '/old');
+    process.env.PAI_X_SOCKET = '/new';
+    assert.equal(socketPath(undefined, 'PAI_X_SOCKET', 'LAMP_X_SOCKET', '/run/pai-x/x.sock'), '/new');
+    delete process.env.PAI_X_SOCKET; delete process.env.LAMP_X_SOCKET;
+    assert.equal(socketPath(undefined, 'PAI_X_SOCKET', 'LAMP_X_SOCKET', '/run/pai-x-none/x.sock'), '/run/lampos-x-none/x.sock');
+    assert.equal(socketPath(undefined, 'PAI_X_SOCKET', 'LAMP_X_SOCKET', '/tmp'), '/tmp');
+  } finally { process.env = saved; }
 });
 
 test('pairing is refused on an app\'s socket', async () => {
@@ -332,4 +360,14 @@ test('a stopped call is told and a late answer is not taken', async () => {
     assert.equal(await lamp.answer(call, { result: { late: true } }), false);
     assert.deepEqual(fake.appAnswers.get(call), { error: 'timeout' });
   });
+});
+
+// The rename (#9961): the run's token by its new name first. A deliberately empty new one never revives the old.
+test('local reads PAI_CONTROL_TOKEN first, and an empty one does not revive LAMP_CONTROL_TOKEN', async () => {
+  const saved = { ...process.env };
+  try {
+    process.env.PAI_CONTROL_TOKEN = '';
+    process.env.LAMP_CONTROL_TOKEN = 'old-token';
+    await assert.rejects(Lamp.local(undefined, { path: '/nonexistent.sock' }), (error) => error.code === 'no_grant' && /PAI_CONTROL_TOKEN/.test(error.message));
+  } finally { process.env = saved; }
 });

@@ -12,7 +12,7 @@ test('the slider\'s lease is still held 4 s after the last drag, and a let_go gi
   const fake = await FakeLamp.start({ name: 'Desk lamp', grants: ['body'] });
   const home = mkdtempSync(join(tmpdir(), 'try-real-home-'));
   t.after(async () => { await fake.stop(); rmSync(home, { recursive: true, force: true }); });
-  const real = await run(t, { args: ['--host', fake.host, '--port', String(fake.port)], env: { LAMP_TRY_CODE: fake.code, LAMP_TRY_PIN: fake.pin }, fake, home });
+  const real = await run(t, { args: ['--host', fake.host, '--port', String(fake.port)], env: { PAI_TRY_CODE: fake.code, PAI_TRY_PIN: fake.pin }, fake, home });
   const page = await raw(real);
   t.after(() => page.socket.close());
   page.send({ type: 'moves_ok' });
