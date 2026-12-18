@@ -322,8 +322,12 @@ impl Job {
         })?;
         let updater = super::mounts::verify(true)?;
         // A new watch has no old activation state to replay on return.
-        if self.baseline.add_region_watch {
-            manager.start_unit("pai-region.path")?;
+        // Neither is the voice or the default agent: a failure is said and
+        // the move kept (the owner's rule, #9961).
+        if self.baseline.add_region_watch
+            && let Err(why) = manager.start_unit("pai-region.path")
+        {
+            host::health::kept("pai-region.path", &why);
         }
         starts::replay(
             root,
@@ -333,7 +337,9 @@ impl Job {
             true,
             manager,
         )?;
-        starts::harness_manager(root, manager)?;
+        if let Err(why) = starts::harness_manager(root, manager) {
+            host::health::kept("Harness at boot", &why);
+        }
         health(
             || host::health::verify(&self.baseline, &self.running, &proof, cut, updater),
             Duration::from_secs(120),

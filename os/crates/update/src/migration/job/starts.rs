@@ -1,5 +1,5 @@
 //! Replay activation intent, including enabled units that failed before the switch.
-use crate::{judge::UnitState, world::Systemd};
+use crate::{judge::UnitState, migration::host::health, world::Systemd};
 use std::{collections::BTreeSet, fs, io, path::Path};
 
 // Both directions start the product target. The new product must also
@@ -209,6 +209,12 @@ fn activate(
     forward: bool,
     manager: &mut dyn Systemd,
 ) -> Result<(), String> {
+    // Forward, only the voice and the default agent are waited for and
+    // can return the move (the owner's rule, #9961); every other unit is
+    // queued in the same order, and its failure said.
+    let returns = |name: &String| !forward || health::returns_on(name);
+    let required: Vec<String> = required.iter().filter(|n| returns(n)).cloned().collect();
+    let required = &required[..];
     let mut failure = None;
     for name in names {
         // Queue already degraded jobs without waiting for a restart loop.
@@ -218,6 +224,10 @@ fn activate(
             manager.start_added(name)
         };
         if let Err(why) = result {
+            if forward && !returns(name) {
+                health::kept(name, &why);
+                continue;
+            }
             if forward {
                 return Err(why);
             }
@@ -313,6 +323,12 @@ mod tests {
         }
         fn start_added(&mut self, name: &str) -> Result<(), String> {
             self.0.insert(format!("queued-{name}"));
+            // With a runtime folder, a queued job runs as a waited one does,
+            // unwaited (its failure is not the caller's), so the condition
+            // tests see what it wants started.
+            if self.1.is_some() {
+                let _ = self.start_unit(name);
+            }
             Ok(())
         }
         fn start_unit(&mut self, name: &str) -> Result<(), String> {
@@ -341,7 +357,11 @@ mod tests {
                     self.0.insert(helper);
                 }
             }
-            if name == "lamp-broken.timer" {
+            if matches!(
+                name,
+                "lamp-broken.timer" | "pai-broken.timer" | "pai-voice.service"
+            ) && !self.0.contains("voice-ok")
+            {
                 return Err("timer unavailable".into());
             }
             // A condition skip returns success but leaves the service down.
@@ -498,6 +518,72 @@ mod tests {
             assert!(manager.0.contains(&format!("queued-{prefix}-body.service")));
             assert!(manager.0.contains(&format!("{prefix}-health.service")));
         }
+    }
+
+    /// The owner's rule (#9961): forward, only the voice and the default
+    /// agent's gateway are waited for and can return the move. A failed
+    /// timer or a skipped unit is said and the move kept; the return still
+    /// waits for every unit that ran before.
+    #[test]
+    fn forward_only_the_voice_and_the_default_agent_return_the_move() {
+        let root = runtime();
+        let units: BTreeSet<String> = ["lamp-broken.timer", "lamp-records.timer"]
+            .map(String::from)
+            .into();
+        let mut manager = Fake::default();
+        replay(
+            root.path(),
+            &units,
+            &units,
+            Some(&units),
+            true,
+            &mut manager,
+        )
+        .unwrap();
+        // Queued, never waited for.
+        assert!(manager.0.contains("queued-pai-records.timer"));
+        assert!(manager.0.contains("queued-pai-broken.timer"));
+        // The default agent's gateway, skipped by its condition: a return.
+        let gateway: BTreeSet<String> = ["lamp-hermes-gateway.service".into()].into();
+        let mut manager = Fake::default();
+        assert!(
+            replay(
+                root.path(),
+                &gateway,
+                &gateway,
+                Some(&gateway),
+                true,
+                &mut manager
+            )
+            .is_err()
+        );
+        // The voice failing to start: a return.
+        let voice: BTreeSet<String> = ["lamp-voice.service".into()].into();
+        let mut manager = Fake::default();
+        assert!(
+            replay(
+                root.path(),
+                &voice,
+                &voice,
+                Some(&voice),
+                true,
+                &mut manager
+            )
+            .is_err()
+        );
+        manager.0.insert("voice-ok".into());
+        replay(
+            root.path(),
+            &voice,
+            &voice,
+            Some(&voice),
+            true,
+            &mut manager,
+        )
+        .unwrap();
+        // Back, every unit that ran before is still waited for.
+        let mut manager = Fake::default();
+        assert!(start(root.path(), &units, &units, false, &mut manager).is_err());
     }
 
     #[test]

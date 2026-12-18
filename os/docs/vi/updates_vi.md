@@ -741,9 +741,19 @@ Ngay trước khi chặn ghi, tác vụ lưu tên các unit đang chạy, các u
 hoàn tất thành công có bằng chứng và các thành phần tốt từ báo cáo thật
 trên `lamp/health`. Tác vụ đọc trực tiếp chủ đề cũ trước khi đổi tên bus.
 Báo cáo `robot/health` phải còn mới và được phát sau khi chặn ghi. Trong
-hai phút, mỗi thành phần và unit sản phẩm vốn tốt phải vượt qua kiểm tra
-lần nữa, kể cả dịch vụ tạo thư mục skill-start và phép thử sẵn sàng của
-các cổng đã chạy. Nếu có suy giảm, tác vụ hoàn tác. Các thành phần đã
+hai phút, mỗi thành phần và unit sản phẩm vốn tốt được kiểm tra lại, kể cả
+dịch vụ tạo thư mục skill-start và phép thử sẵn sàng của các cổng đã chạy.
+**Chỉ giọng nói và tác tử mặc định của đèn mới làm lần chuyển quay lại
+(quy tắc của chủ sản phẩm, #9961):** `pai-voice.service`, thành phần sức
+khỏe `voice` và cổng đã chạy (chỉ cổng của tác tử mặc định chạy), cùng
+`pai.target` và Health, là những thứ dùng để đánh giá phần còn lại
+(`health::returns_on`). Tác vụ chờ từng thứ đó, và nếu có suy giảm thì hoàn
+tác. Mọi unit khác, như Body, một tác tử không mặc định, telemetry,
+selftest hay bộ theo dõi vùng, được xếp hàng khởi động mà không chờ. Nếu
+một unit trong số đó không chạy lại, khởi động lỗi hoặc thành phần bị suy
+giảm, nhật ký ghi một dòng `lamp-update: the move is kept without <what>:
+<why>` và lần chuyển được giữ. Tệp unit của nó vẫn được kiểm tra là của bản
+dựng. Bản thân lần quay lại vẫn chờ mọi unit đã chạy trước đó. Các thành phần đã
 thiếu, cảnh báo hoặc lỗi và các dịch vụ ngoài sản phẩm không cản trở
 chuyển đổi. Báo cáo thiếu hoặc không hợp lệ không thể dùng làm mốc hay
 chứng minh đã phục hồi. Tuổi của selftest là thời gian từ lần chạy gần

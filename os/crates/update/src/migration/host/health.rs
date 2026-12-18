@@ -416,6 +416,29 @@ fn checked_report(
         .ok_or_else(|| "no fresh product health".into())
 }
 
+/// The owner's rule (#9961, PM 10:14 and 12:58): a failed start returns
+/// a move only for the voice or the lamp's default agent, whose gateway is
+/// the only one that runs, and for the product's own target and health,
+/// which judge the rest. Any other unit (a non-default agent, telemetry,
+/// the self-test, Body) is logged and the move kept. Old or new name.
+pub(crate) fn returns_on(unit: &str) -> bool {
+    let unit = candidate(unit);
+    matches!(
+        unit.as_str(),
+        "pai.target" | "pai-health.service" | "pai-voice.service"
+    ) || unit.ends_with("-gateway.service")
+}
+
+/// The one health part whose loss returns a move; every other part is
+/// logged and the move kept ([`returns_on`]).
+const RETURNS_ON_PART: &str = "voice";
+
+/// One line in the journal for a unit or part the move keeps going
+/// without: said, never a return.
+pub(crate) fn kept(what: &str, why: &str) {
+    eprintln!("lamp-update: the move is kept without {what}: {why}");
+}
+
 fn candidate(old: &str) -> String {
     old.replacen("lampos-", "pai-", 1)
         .replacen("lamp-", "pai-", 1)
@@ -441,6 +464,11 @@ impl Before {
                 .iter()
                 .chain(&self.completed)
                 .any(|old| candidate(old) == name)
+    }
+
+    /// The previously healthy parts now missing or degraded.
+    fn missing<'a>(&'a self, now: &BTreeSet<String>) -> Vec<&'a String> {
+        self.parts.iter().filter(|p| !now.contains(*p)).collect()
     }
 
     fn compare(&self, now: &BTreeSet<String>) -> Result<(), String> {
@@ -718,13 +746,29 @@ pub fn verify(
             }
             let required =
                 before.required(name) || (baseline.add_region_watch && name == "pai-region.path");
+            if required && !returns_on(name) {
+                // Still the build's own unit; its not running is said.
+                if let Err(why) = check(name, text, row, true, kit_on) {
+                    kept(name, why);
+                }
+                return check(name, text, row, false, kit_on);
+            }
             check(name, text, row, required, kit_on)
         }) {
             issues.push(format!("{name}: {reason}"));
         }
     }
-    if let Err(reason) = health(Some(cut)).and_then(|now| before.compare(&now)) {
-        issues.push(reason);
+    match health(Some(cut)) {
+        Ok(now) => {
+            for part in before.missing(&now) {
+                if part == RETURNS_ON_PART {
+                    issues.push("previously healthy voice missing or degraded".into());
+                } else {
+                    kept(part, "previously healthy diagnostic missing or degraded");
+                }
+            }
+        }
+        Err(reason) => issues.push(reason),
     }
     if issues.is_empty() {
         Ok(())
@@ -736,6 +780,42 @@ pub fn verify(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_voice_and_the_default_agent_return_a_move() {
+        for unit in [
+            "lamp-voice.service",
+            "pai-voice.service",
+            "lamp-hermes-gateway.service",
+            "pai-openclaw-gateway.service",
+            "pai.target",
+            "pai-health.service",
+        ] {
+            assert!(returns_on(unit), "{unit}");
+        }
+        for unit in [
+            crate::round::BODY_UNIT,
+            "pai-body.service",
+            "pai-telemetry.timer",
+            "pai-selftest.timer",
+            "pai-region.path",
+            "pai-expression.service",
+            "lamp-skill-start-dir.service",
+        ] {
+            assert!(!returns_on(unit), "{unit}");
+        }
+        let mut before = Before::default();
+        before
+            .parts
+            .extend(["voice", "body", "selftest"].map(String::from));
+        let now = ["voice".to_owned()].into();
+        assert_eq!(before.missing(&now), ["body", "selftest"]);
+        assert!(
+            before
+                .missing(&["voice", "body", "selftest"].map(String::from).into())
+                .is_empty()
+        );
+    }
 
     #[test]
     fn without_body_keeps_everything_but_body() {
