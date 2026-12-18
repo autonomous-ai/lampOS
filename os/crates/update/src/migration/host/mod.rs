@@ -350,8 +350,11 @@ impl Baseline {
                 .ok_or("missing Harness launcher receipt")?;
             helpers::harness::launcher(root, original, forward)?;
         }
-        if let Some(units) = &self.harness_units {
-            harness_boot::units::switch(root, units, forward)?;
+        // A return also looks at units Harness wrote after the switch.
+        match &self.harness_units {
+            Some(units) => harness_boot::units::switch(root, units, forward)?,
+            None if !forward => harness_boot::units::switch(root, &Default::default(), false)?,
+            None => (),
         }
         Ok(())
     }
