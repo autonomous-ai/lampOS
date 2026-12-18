@@ -3546,6 +3546,11 @@ mod tests {
     /// `person`'s jazz habit: a fact 21 days ago, the pattern 14 days ago
     /// citing it and that day's record. (fact, record, pattern).
     fn habit(s: &mut Scratch, person: &str) -> (u64, u64, u64) {
+        habit_at(s, person, NOW - 14 * DAY_MS)
+    }
+
+    /// As [`habit`], with the pattern made at `second_at`.
+    fn habit_at(s: &mut Scratch, person: &str, second_at: u64) -> (u64, u64, u64) {
         let first_at = NOW - 21 * DAY_MS;
         let first = say_as(s, person, first_at, "I'm home, put on some jazz.");
         let input = kprepare(s, person, first_at, false);
@@ -3556,7 +3561,6 @@ mod tests {
         )["ids"][0]
             .as_u64()
             .unwrap();
-        let second_at = NOW - 14 * DAY_MS;
         let second = say_as(s, person, second_at, "Home again, jazz please.");
         let input = kprepare(s, person, second_at, false);
         let made = papply(
@@ -3852,6 +3856,11 @@ mod tests {
         grow(&mut s, MAI, pattern, NOW - 8 * DAY_MS);
         assert_eq!(grown(&s, MAI, pattern).1.len(), 3);
         assert!(!tells(&mut s, MAI, NOW + 1), "three days spanning 13");
+        // Days 21 and 0 before NOW: the span holds, the day count does not.
+        let mut s = Scratch::new("told-bar-2d");
+        let (_, _, pattern) = habit_at(&mut s, MAI, NOW);
+        assert_eq!(grown(&s, MAI, pattern).1.len(), 2);
+        assert!(!tells(&mut s, MAI, NOW + 1), "two days spanning 21");
         let mut s = Scratch::new("told-bar-14");
         let (_, _, pattern) = habit(&mut s, MAI);
         grow(&mut s, MAI, pattern, NOW - 7 * DAY_MS);
