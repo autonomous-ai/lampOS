@@ -1837,8 +1837,10 @@ this room" until someone asks to be recognised.
     ([speaking-first.md](speaking-first.md), #806).
   - What a known person says is told their name and role once a session
     ("The person at the lamp now is Minh, the lamp's owner: you know their
-    face.", or "Minh, someone the lamp knows, not its owner"; no role while
-    no owner is known, `known_faces::note`).
+    face.", or "Minh, someone the lamp knows, not its owner" outside the
+    private room; on the product (`PAI_PRIVATE_ROOM=on`) only the owner's
+    face is told a role; no role while no owner is known,
+    `known_faces::note`).
   - With a memory, what a known person asks it to keep and what they say
     goes to their own scope, and a recall asks theirs first, then the
     room's (#764, [memory.md](memory.md#each-persons-own-764)). Forgetting

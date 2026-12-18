@@ -207,7 +207,7 @@ copes with small, upscaled, badly aligned crops, and nobody has measured that.
 | | V1 | V2 |
 |---|---|---|
 | Events | `presence.enter` / `presence.leave` to os-server; `current_user`; `detected_faces` with `emotion_box` for FER | `known` file; `{"who":true}` reply with `likeness` |
-| Agent sees | "Person detected — new: friend (a)…" plus snapshot paths | "The person at the lamp now is NAME, the lamp's owner: you know their face." (or "…, someone the lamp knows, not its owner") once a session; hello by name |
+| Agent sees | "Person detected — new: friend (a)…" plus snapshot paths | "The person at the lamp now is NAME, the lamp's owner: you know their face." (or "…, someone the lamp knows, not its owner" outside the private room; on the product (`PAI_PRIVATE_ROOM=on`) only the owner's face is told a role) once a session; hello by name |
 | Per-person memory | shared `/root/local/users/<label>/` with speaker ID | memory scope per known person (#764) |
 
 ### 3.10 Privacy and storage
