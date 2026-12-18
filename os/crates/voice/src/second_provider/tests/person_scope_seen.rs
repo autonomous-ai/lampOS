@@ -6534,16 +6534,6 @@ async fn q2_a_keep_with_two_silent_faces_is_not_theirs() {
     );
 }
 
-/// A real Days store behind the memory socket, shared with the test so it
-/// can read what was kept once the lines are said.
-struct SharedDays(Arc<Mutex<pai_memory::days::Days>>);
-
-impl pai_memory::server::Memory for SharedDays {
-    fn answer(&mut self, line: &[u8], now: u64) -> pai_memory::protocol::Answer {
-        pai_memory::days_protocol::answer(&mut self.0.lock().unwrap(), line, now)
-    }
-}
-
 /// `PAI_MEMORY_GUEST_MARKED` (#8639) for this thread; put back, the marks
 /// forgotten, when dropped (a red assertion included).
 struct GuestSwitch;

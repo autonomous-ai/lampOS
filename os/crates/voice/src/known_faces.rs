@@ -254,102 +254,12 @@ fn pleasantries(words: &[String]) -> Vec<bool> {
 
 /// Whether a [`DISAGREE`] word stands in `words` outside a pleasantry
 /// (`pleasantry`, [`pleasantries`]): the half of [`agrees`] that takes a
-/// yes back, and of [`refuses`].
+/// yes back.
 fn takes_back(words: &[String], pleasantry: &[bool]) -> bool {
     words
         .iter()
         .zip(pleasantry)
         .any(|(word, kept)| !kept && DISAGREE.contains(&word.as_str()))
-}
-
-/// Whether the turn says no to the lamp's question and nothing that
-/// forgets (#8165): a no ([`DISAGREE`] outside a pleasantry, a plain no by
-/// `services::plain_no`, or a forget word negated, `remember::negates_a_forget`)
-/// and no forget word or phrase that is not negated
-/// (`remember::forgets_unnegated`). So "No.", "No, keep it.", "Don't.",
-/// "Lamp, no.", "No, don't forget it.", "Don't drop it.", "Đừng quên."
-/// refuse; "No problem, go ahead.", "No, just forget it.", "No, drop it."
-/// and "No, I don't need it." don't. A keep-side backstop to the model's
-/// judgment of a one-face forget's answer
-/// (`second_provider::take_held_forget`): it only ever keeps, never forgets.
-pub(crate) fn refuses(turn: &str) -> bool {
-    let words = lower_words(turn);
-    let pleasantry = pleasantries(&words);
-    (takes_back(&words, &pleasantry)
-        || crate::services::plain_no(turn)
-        || crate::remember::negates_a_forget(turn))
-        && !crate::remember::forgets_unnegated(turn)
-}
-
-/// The words a refusal that is only a refusal is made of ([`only_refuses`],
-/// #8185): no words, keep words, the forget words a no negates, and words
-/// that stand beside them. Never "just", "mind", "wait", "now" or
-/// "scratch": with the comma dropped, "Never mind just delete it" or "No,
-/// scratch it." asks for the forget (the second read on #8215).
-const ONLY_REFUSING: &[&str] = &[
-    "no",
-    "nope",
-    "nah",
-    "not",
-    "don't",
-    "dont",
-    "never",
-    "kh\u{f4}ng",
-    "\u{111}\u{1eeb}ng",
-    "ch\u{1edb}",
-    "th\u{f4}i",
-    "keep",
-    "leave",
-    "hold",
-    "gi\u{1eef}",
-    "l\u{1ea1}i",
-    "forget",
-    "delete",
-    "erase",
-    "remove",
-    "wipe",
-    "clear",
-    "drop",
-    "get",
-    "rid",
-    "of",
-    "qu\u{ea}n",
-    "x\u{f3}a",
-    "xo\u{e1}",
-    "please",
-    "lamp",
-    "hey",
-    "it",
-    "that",
-    "thanks",
-    "thank",
-    "you",
-    "i",
-    "want",
-    "need",
-    "to",
-    "course",
-    "\u{111}i",
-    "nh\u{e9}",
-];
-
-/// Whether the turn is a refusal and nothing else (#8185): [`refuses`],
-/// no question, at most six words (as `services::plain_no`), each of them
-/// a no, a keep word, a negated forget word or a word beside them
-/// ([`ONLY_REFUSING`]), "do" only in "do not". "No.", "Lamp, no.", "No,
-/// keep it.", "Don't.", "No, don't forget it.", "Không, giữ lại." are;
-/// "No, turn the lights on.", "Yes, but don't forget it." and "No, do it."
-/// are not: what else they say is the model's to answer.
-pub(crate) fn only_refuses(turn: &str) -> bool {
-    if turn.trim_end().ends_with('?') || !refuses(turn) {
-        return false;
-    }
-    let words = lower_words(turn);
-    words.len() <= 6
-        && words.iter().enumerate().all(|(at, word)| {
-            ONLY_REFUSING.contains(&word.as_str())
-                || word == "do" && words.get(at + 1).is_some_and(|next| next == "not")
-        })
 }
 
 /// How many letters the person said a name has: "three letters", "it's 4
