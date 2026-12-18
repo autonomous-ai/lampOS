@@ -4658,6 +4658,19 @@ wait, a grant fetch, or an agent switched on while programs were staged.
 Automatic migration tries again 6 hours after that record's time
 (`switch::retry_allowed`). A clock behind the record's time waits.
 
+One reversal after the fence is tried again too: a return whose one failed
+check is a Body that was live before the switch and does not run now. The
+return starts everything else, confirms it against the baseline without
+Body (`Before::without_body`), queues Body and finishes as a reversal
+marked `body_only` (`switch::body_only_return`). Voice and the rest run on
+the old product, `migration-active.json` is gone and normal rounds resume:
+a lamp never waits in updater-only rounds for its Body. Automatic migration
+tries again once the old product's Body runs and 6 hours have passed. That
+forward is marked `after_body_only`. A second Body-only return, or a
+person's own return from a kept switch (`chosen_return`), stops automatic
+migration for good, so a build that kills Body cannot loop. Any other
+failure after the fence stays as it was.
+
 Each applying check records the verified revision for its audience before
 acting on the rollout decision. A pause therefore survives a restart or
 a change of mirror. Only a higher revision can resume that release.

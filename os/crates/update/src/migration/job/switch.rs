@@ -53,6 +53,18 @@ struct Job {
     held_units: Vec<String>,
     #[serde(default)]
     automatic_retry: bool,
+    // The return finished with Body queued: Body, live before the switch,
+    // was its one failed check. Automatic migration tries again once Body
+    // is live on the old product (`retry_allowed`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    body_only: bool,
+    // This forward follows a Body-only return: a second one stops
+    // automatic migration for good.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    after_body_only: bool,
+    // The person's own return from a kept switch: never tried again.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    chosen_return: bool,
     #[serde(default)]
     isolating: bool,
     #[serde(default)]
@@ -81,6 +93,33 @@ fn finish(records: &Records, name: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// After a return failed its check: a Body that was live before the switch
+/// and is the one check still failing lets the return finish with Body
+/// queued, as for a Body that was down before (PM ruling on case 5 row 2),
+/// so a lamp never waits in updater-only rounds for its Body. Ok only when
+/// Body was live before, does not run now, and everything else is confirmed
+/// again without it; otherwise the first failure, `why`.
+fn body_only_return(
+    before: &host::health::Before,
+    why: String,
+    manager: &mut dyn Systemd,
+    confirm: &mut dyn FnMut(&mut dyn Systemd, &host::health::Before) -> Result<(), String>,
+) -> Result<(), String> {
+    if !before.live.contains(BODY_UNIT) || body_running(manager)? {
+        return Err(why);
+    }
+    confirm(manager, &before.without_body()).map_err(|_| why)
+}
+
+/// Whether the old product's Body runs now.
+pub(super) fn body_running(manager: &mut dyn Systemd) -> Result<bool, String> {
+    let names = [BODY_UNIT.to_owned()];
+    Ok(manager
+        .states(&names)?
+        .iter()
+        .any(|s| s.unit == BODY_UNIT && s.active == "active" && s.sub == "running"))
+}
+
 fn decide(records: &Records, name: &str) -> Result<(), String> {
     fs::rename(record(records, ACTIVE), record(records, name))
         .and_then(|()| records::sync_folder(records.folder()))
@@ -97,23 +136,47 @@ pub(super) const RETRY_AFTER: Duration = Duration::from_secs(6 * 60 * 60);
 /// wait, a grant fetch, an agent switched on while staging). Such a reversal
 /// waits [`RETRY_AFTER`] from the record's time. A clock behind that time
 /// waits too. Any later reversal undid a real switch, and stays for a
-/// person.
-pub(super) fn retry_allowed(records: &Records, now: std::time::SystemTime) -> bool {
-    #[derive(Deserialize)]
-    struct Seen {
-        phase: Phase,
-    }
+/// person, with one exception: a return whose one failed check was a Body
+/// that was live before the switch (`body_only`, PM ruling on case 5 row
+/// 2). That one waits until `body_live` (Body running on the old product),
+/// and [`RETRY_AFTER`] too. A second Body-only return, or the person's own
+/// return, is never tried again.
+pub(super) fn retry_allowed(
+    records: &Records,
+    now: std::time::SystemTime,
+    body_live: &mut dyn FnMut() -> bool,
+) -> bool {
     let path = record(records, "migration-reversed.json");
     let Ok(modified) = fs::symlink_metadata(&path).and_then(|m| m.modified()) else {
         return false;
     };
-    regular_file::read(&path, MAX)
+    let Some(seen) = reversal(records) else {
+        return false;
+    };
+    let waited = now
+        .duration_since(modified)
+        .is_ok_and(|waited| waited >= RETRY_AFTER);
+    let again = seen.phase.before_fence()
+        || (seen.body_only && !seen.after_body_only && !seen.chosen_return && body_live());
+    waited && again
+}
+
+/// What automatic migration reads of `migration-reversed.json`.
+#[derive(Deserialize)]
+struct Reversal {
+    phase: Phase,
+    #[serde(default)]
+    body_only: bool,
+    #[serde(default)]
+    after_body_only: bool,
+    #[serde(default)]
+    chosen_return: bool,
+}
+
+fn reversal(records: &Records) -> Option<Reversal> {
+    regular_file::read(&record(records, "migration-reversed.json"), MAX)
         .ok()
-        .and_then(|bytes| serde_json::from_slice::<Seen>(&bytes).ok())
-        .is_some_and(|seen| seen.phase.before_fence())
-        && now
-            .duration_since(modified)
-            .is_ok_and(|waited| waited >= RETRY_AFTER)
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
 }
 
 /// Retry an interrupted cleanup under the same lock as the switch.
@@ -466,34 +529,62 @@ impl Job {
         self.reverse_files(root, build, records, manager)?;
         if !self.phase.before_fence() {
             super::mounts::verify(false)?;
-            self.restart_originals(root, manager)?;
             let before = self
                 .before
-                .as_ref()
+                .clone()
                 .ok_or("missing legacy health baseline")?;
             let originals = self.baseline.originals(root)?;
-            let mut check = host::health::ReturnCheck::default();
-            health(
-                || {
-                    starts::legacy_only(manager)?;
-                    check.verify(before, &originals)
-                },
-                Duration::from_secs(120),
-            )?;
+            let mut confirm = |manager: &mut dyn Systemd, before: &host::health::Before| {
+                self.restart_confirmed(root, manager, before, &originals)
+            };
+            if let Err(why) = confirm(manager, &before) {
+                body_only_return(&before, why.clone(), manager, &mut confirm)?;
+                eprintln!(
+                    "lamp-update: returned with Body queued: {why}{}",
+                    if self.after_body_only || self.chosen_return {
+                        "; automatic migration stops here for good"
+                    } else {
+                        "; tried again once Body is live"
+                    }
+                );
+                self.body_only = true;
+                self.save(records, self.phase)?;
+            }
         }
         finish(records, "migration-reversed.json")
+    }
+
+    /// The originals started again, waiting for `before`'s live units, and
+    /// the return confirmed against `before` within 120 s.
+    fn restart_confirmed(
+        &self,
+        root: &std::path::Path,
+        manager: &mut dyn Systemd,
+        before: &host::health::Before,
+        originals: &std::collections::BTreeMap<String, String>,
+    ) -> Result<(), String> {
+        self.restart_originals(root, manager, Some(&before.live))?;
+        let mut check = host::health::ReturnCheck::default();
+        health(
+            || {
+                starts::legacy_only(manager)?;
+                check.verify(before, originals)
+            },
+            Duration::from_secs(120),
+        )
     }
 
     fn restart_originals(
         &self,
         root: &std::path::Path,
         manager: &mut dyn Systemd,
+        live: Option<&std::collections::BTreeSet<String>>,
     ) -> Result<(), String> {
         starts::replay(
             root,
             &self.baseline.independent(),
             &self.running,
-            self.before.as_ref().map(|b| &b.live),
+            live,
             false,
             manager,
         )?;
@@ -639,6 +730,9 @@ pub(super) fn forward(
     let baseline = host::capture(&config.root, &old)?;
     let (running, before) = host::health::capture(&baseline, &baseline.originals(&config.root)?)?;
     essentials::candidate(&before, &running)?;
+    // A forward after a Body-only return gets one try: a second Body-only
+    // return stops automatic migration for good.
+    let after_body_only = reversal(&records).is_some_and(|r| r.body_only);
     let mut job = Job {
         parents: host::Parents::capture(&config.root)?,
         running,
@@ -650,6 +744,9 @@ pub(super) fn forward(
         skill_scratch_owned: false,
         held_units: vec![],
         automatic_retry: true,
+        body_only: false,
+        after_body_only,
+        chosen_return: false,
         isolating: false,
         isolated: None,
         phase: Phase::Programs,
@@ -731,6 +828,7 @@ pub fn restore(config: &Config, pin: &str, manager: &mut dyn Systemd) -> Result<
     }
     if !pending {
         begin_return(&config.root, &records, &job.baseline, build.sequence)?;
+        job.chosen_return = true;
     }
     // A manually requested undo can start after normal maintenance resumed.
     // Re-enter the guarded daemon before touching either generation.
@@ -990,6 +1088,9 @@ mod tests {
             skill_scratch_owned: false,
             held_units: vec![],
             automatic_retry: true,
+            body_only: false,
+            after_body_only: false,
+            chosen_return: false,
             isolating: false,
             isolated: None,
             phase: Phase::Programs,
@@ -1080,7 +1181,10 @@ mod tests {
                 .unwrap();
             assert_eq!(fs::read_to_string(memory.join("kept")).unwrap(), "original");
             // The native guest owns the mount and health checks.
-            prior.restart_originals(&root, &mut manager).unwrap();
+            let live = prior.before.as_ref().map(|b| b.live.clone());
+            prior
+                .restart_originals(&root, &mut manager, live.as_ref())
+                .unwrap();
             assert_eq!(
                 starts::capture(&prior.running, &mut manager).unwrap(),
                 prior.running
@@ -1092,8 +1196,11 @@ mod tests {
         // Only a reversal before the fence lets automatic migration retry,
         // and only after the wait.
         let now = std::time::SystemTime::now();
-        assert!(!retry_allowed(&records, now));
-        assert_eq!(retry_allowed(&records, now + RETRY_AFTER), !stopped);
+        assert!(!retry_allowed(&records, now, &mut || true));
+        assert_eq!(
+            retry_allowed(&records, now + RETRY_AFTER, &mut || true),
+            !stopped
+        );
         assert!(admission::settled(&root).is_ok());
         assert_eq!(records.legacy_state().unwrap(), old);
         assert!(host::programs::verify(&root, &build).is_err());
@@ -1173,6 +1280,9 @@ mod tests {
             skill_scratch_owned: false,
             held_units: vec![],
             automatic_retry: true,
+            body_only: false,
+            after_body_only: false,
+            chosen_return: false,
             isolating: false,
             isolated: None,
             before: bad_link.then(host::health::Before::default),
@@ -1286,6 +1396,9 @@ mod tests {
             skill_scratch_owned: false,
             held_units: vec![],
             automatic_retry: true,
+            body_only: false,
+            after_body_only: false,
+            chosen_return: false,
             isolating: false,
             isolated: None,
             phase: Phase::Graph,
@@ -1365,6 +1478,9 @@ mod tests {
             skill_scratch_owned: false,
             held_units: vec![],
             automatic_retry: true,
+            body_only: false,
+            after_body_only: false,
+            chosen_return: false,
             isolating: false,
             isolated: None,
             phase: Phase::Graph,
@@ -1416,6 +1532,9 @@ mod tests {
             skill_scratch_owned: false,
             held_units: vec![],
             automatic_retry: true,
+            body_only: false,
+            after_body_only: false,
+            chosen_return: false,
             isolating: false,
             isolated: None,
             phase: Phase::Graph,
@@ -1446,6 +1565,88 @@ mod tests {
             assert_eq!(manager.queued.as_deref(), Some(&[BODY_UNIT.to_owned()][..]));
             assert_eq!(states[0].active, "active");
             starts::legacy_only(&mut manager).unwrap();
+        }
+    }
+
+    /// Case 5, row 2 (PM ruling): a Body live before the switch and dead
+    /// after the fence is the one failure the return may finish without.
+    #[test]
+    fn case5_a_body_only_failure_after_the_fence_finishes_the_return() {
+        use crate::migration::fence::tests::Manager;
+        let mut before = host::health::Before::default();
+        before.live.extend(
+            [
+                "lamp-health.service",
+                "lamp-voice.service",
+                "lamp-expression.service",
+                BODY_UNIT,
+            ]
+            .map(String::from),
+        );
+        let why = || "essential service not running: lamp-body.service".to_owned();
+        let seen = std::cell::RefCell::new(Vec::new());
+        let mut confirm = |_: &mut dyn Systemd, b: &host::health::Before| {
+            seen.borrow_mut().push(b.clone());
+            Ok(())
+        };
+        let mut dead = Manager::default();
+        dead.broken.insert(BODY_UNIT.into());
+        dead.start_unit(BODY_UNIT).unwrap_err();
+        body_only_return(&before, why(), &mut dead, &mut confirm).unwrap();
+        assert_eq!(seen.borrow().len(), 1);
+        assert!(!seen.borrow()[0].live.contains(BODY_UNIT));
+        assert!(seen.borrow()[0].live.contains("lamp-voice.service"));
+        // Anything else still failing keeps the first failure.
+        let mut failing = |_: &mut dyn Systemd, _: &host::health::Before| Err("voice".into());
+        assert_eq!(
+            body_only_return(&before, why(), &mut dead, &mut failing).unwrap_err(),
+            why()
+        );
+        // A Body running now: something else failed.
+        let mut running = Manager::default();
+        running.start_unit(BODY_UNIT).unwrap();
+        assert_eq!(
+            body_only_return(&before, why(), &mut running, &mut confirm).unwrap_err(),
+            why()
+        );
+        // A Body that was down before already has its own path.
+        let mut down_before = before.clone();
+        down_before.live.remove(BODY_UNIT);
+        assert_eq!(
+            body_only_return(&down_before, why(), &mut dead, &mut confirm).unwrap_err(),
+            why()
+        );
+    }
+
+    /// Case 5, row 2 (PM ruling): after a Body-only return, automatic
+    /// migration waits for Body and R1's 6 h; a second one, or a person's
+    /// own return, stops it for good; any other reversal after the fence
+    /// stays for a person.
+    #[test]
+    fn case5_a_body_only_return_is_tried_again_once_then_stops() {
+        let tmp = tempfile::tempdir().unwrap();
+        let records = Records::new(tmp.path().canonicalize().unwrap().join("records"));
+        fs::create_dir_all(records.folder()).unwrap();
+        let now = std::time::SystemTime::now();
+        let later = now + RETRY_AFTER + Duration::from_secs(3600);
+        let write = |extra: &str| {
+            fs::write(
+                record(&records, "migration-reversed.json"),
+                format!("{{\"phase\":{}{extra}}}", serde_json::json!(Phase::Graph)),
+            )
+            .unwrap();
+        };
+        write(",\"body_only\":true");
+        assert!(!retry_allowed(&records, now, &mut || true));
+        assert!(!retry_allowed(&records, later, &mut || false));
+        assert!(retry_allowed(&records, later, &mut || true));
+        for stop in [
+            ",\"body_only\":true,\"after_body_only\":true",
+            ",\"body_only\":true,\"chosen_return\":true",
+            "",
+        ] {
+            write(stop);
+            assert!(!retry_allowed(&records, later, &mut || true), "{stop}");
         }
     }
 

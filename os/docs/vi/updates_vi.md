@@ -126,6 +126,20 @@ tác tử được bật khi đang chuẩn bị chương trình. Việc chuyển
 lại sau 6 giờ tính từ thời điểm của biên nhận đó (`switch::retry_allowed`).
 Nếu đồng hồ chậm hơn thời điểm biên nhận, đèn tiếp tục chờ.
 
+Một kiểu hoàn tác sau rào chắn cũng được thử lại: lần quay về mà lỗi duy
+nhất là Body, vốn đang chạy trước lần chuyển, nay không chạy. Lần quay về
+khởi động mọi phần còn lại, xác nhận chúng theo mốc ban đầu không tính Body
+(`Before::without_body`), xếp Body vào hàng đợi và kết thúc như một lần
+hoàn tác có đánh dấu `body_only` (`switch::body_only_return`). Giọng nói và
+các phần khác chạy trên sản phẩm cũ, `migration-active.json` không còn và
+các vòng cập nhật bình thường tiếp tục: đèn không bao giờ chỉ chạy vòng của
+trình cập nhật để chờ Body. Việc chuyển đổi tự động thử lại khi Body của sản
+phẩm cũ chạy và đã qua 6 giờ. Lần chuyển tiếp đó được đánh dấu
+`after_body_only`. Lần quay về thứ hai chỉ vì Body, hoặc khi người dùng tự
+quay về từ lần chuyển đã giữ (`chosen_return`), dừng hẳn việc chuyển đổi tự
+động, để một bản dựng làm hỏng Body không thể lặp mãi. Mọi lỗi khác sau rào
+chắn vẫn như trước.
+
 Mỗi lần kiểm tra khi áp dụng bản cập nhật, trình cập nhật ghi số phiên
 bản quyền đã xác minh đúng đối tượng trước khi quyết định tiếp tục.
 Lệnh tạm dừng vẫn có hiệu lực khi khởi động lại hoặc đổi máy chủ tải.
