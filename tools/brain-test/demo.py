@@ -1,0 +1,59 @@
+"""The scripted demo on a running `pai sim`: no model, no key. A stand-in model returns the tool calls a
+real one would: one watch that crashes once and is fixed, a presence watch that waits for someone to be
+back at the desk, then speaks. Usage: demo.py <sim-port>"""
+import sys, threading, time
+import pai
+import brain
+
+DESK = '''
+state = {"was": None}
+def on(m):
+    here = bool(m.get("someone"))
+    if here and state["was"] is False:
+        emit({"someone_back": True, "after_s": 0}, important=True)
+    state["was"] = here
+lamp.subscribe("room/presence", on)
+import time
+time.sleep(100)
+'''
+TICK_BAD = '''
+def tick(m):
+    emit({"voice": m.get("text")}, important=False)
+lamp.subscribe("voice/heard", tick)
+print(undefined_name_here)
+'''
+TICK_OK = '''
+def tick(m):
+    emit({"voice": m.get("text")}, important=False)
+lamp.subscribe("voice/heard", tick)
+import time
+time.sleep(100)
+'''
+SAY = '''lamp.call("voice/say", {"text": "Welcome back. The weather update you asked for is ready."})'''
+
+steps = [
+    lambda w: ("Nobody is at the desk, so I wait for presence and keep a side watch.",
+               [("watch", {"name": "desk", "code": DESK}), ("watch", {"name": "ticker", "code": TICK_BAD})]),
+    lambda w: ("The ticker crashed on a typo; re-creating it fixed.", [("watch", {"name": "ticker", "code": TICK_OK})]),
+    lambda w: ("Someone is back, so I speak now.", [("run", {"code": SAY})]),
+]
+
+
+def drive(port):
+    lamp = pai.connect("127.0.0.1", port)
+    time.sleep(6)
+    lamp.publish("room/presence", {"someone": False, "nobody_s": 30, "by": "face"}, latest=True)
+    time.sleep(6)
+    lamp.publish("room/presence", {"someone": True, "nobody_s": 0, "by": "face"}, latest=True)
+
+
+if __name__ == "__main__":
+    port = int(sys.argv[1])
+    log = brain.Log(str(brain.HERE / "events.jsonl"))
+    b = brain.Brain(brain.FakeModel(steps), port, log)
+    threading.Thread(target=drive, args=(port,), daemon=True).start()
+    try:
+        b.loop("Goal: greet whoever is back at the desk. Nobody is there now.", idle_s=45)
+    finally:
+        b.shutdown()
+    print("calls:", b.calls)
