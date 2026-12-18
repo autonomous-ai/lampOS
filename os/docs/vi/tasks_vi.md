@@ -3335,7 +3335,7 @@ Khi đã có phiên:
   của chính đèn sẵn sàng trong khoảng 2 s sau khi gateway của nó lên. Một lần
   khởi chạy bắt đầu chờ sẽ đánh thức luồng bơm đang nghỉ giữa các lần thử, và
   nó nhìn ngay. Backoff kết nối lại của chính phiên (1, 2, 4 ... 30 s sau mỗi
-  lần kết nối bị từ chối, trong `lamp_agent_gateway`) bị giữ trong cùng giới
+  lần kết nối bị từ chối, trong `pai_agent_gateway`) bị giữ trong cùng giới
   hạn: trước mỗi lần nhìn, luồng bơm báo cho nó `direct::retry_most`
   (`AgentSession::set_backoff_most`), nên khi engine của nó là mặc định của
   đèn, hoặc có việc đang chờ, một lần kết nối bị từ chối không bao giờ đẩy lần
@@ -4075,9 +4075,9 @@ an_unresolved_hermes_stop_that_expires_never_says_the_work_ended,
 a_stopped_turn_whose_run_already_ended_keeps_that_end,
 a_stop_whose_abort_reply_is_lost_stays_the_persons}`
 (adapter Hermes thật với server giả lập của nó, `hermes::fake`, mà kiểm thử của
-pai-tasks dùng qua feature `test-fake` của `lamp-agent-gateway`);
+pai-tasks dùng qua feature `test-fake` của `pai-agent-gateway`);
 `hermes::tests::{abort_stops_the_run,
-an_abort_whose_stop_never_lands_keeps_following_the_run}` của `lamp-agent-gateway`;
+an_abort_whose_stop_never_lands_keeps_following_the_run}` của `pai-agent-gateway`;
 `engine::tests::{a_stop_before_the_task_began_is_not_started,
 a_stop_of_a_harness_task_is_remote_and_of_an_ended_one_not_running,
 a_stop_of_a_running_direct_task_is_stopped_by_the_person,
@@ -5787,7 +5787,7 @@ ghi cho tới lần pai-tasks khởi động sau, dòng nhật ký nói lần t�
 không bao giờ thử lại. Việc ghi chạy trên một thread riêng, nên pai-tasks
 khởi động không bao giờ phải chờ nó.
 Phần thay file có kiểm tra và lần kiểm tra có giới hạn thời gian nằm ở
-`crates/checked-replace` (`lamp_checked_replace`, #7868), và hai chỗ ghi
+`crates/checked-replace` (`pai_checked_replace`, #7868), và hai chỗ ghi
 `openclaw.json` còn lại cũng đi qua đó: bản cài của lamp-update (khối
 `gateway`, docs/install.md; vòng cập nhật nào thấy khối này thiếu hoặc
 khác thì nhờ one-shot của Harness ghi lại, #7868) và lần reset của
@@ -5802,7 +5802,7 @@ chọn cùng cách đó từ cùng `MainPID` (`openclaw_install::gateway_is_runn
 `main_pid_argv`, lần reset cũng dùng; #8060). `GATEWAY_WAITS`,
 `NO_GATEWAY`, `NODE_NOT_READY`, `GATEWAY_CAME_UP` và `gateway_not_there`
 giờ nằm ở
-`lamp_checked_replace` (pai-tasks vẫn xuất lại chúng trong
+`pai_checked_replace` (pai-tasks vẫn xuất lại chúng trong
 `openclaw_config`, lamp-update xuất lại `NODE_NOT_READY` trong
 `openclaw_install`, và một test ghim `NO_GATEWAY` vào dòng không có gateway
 của wrapper), và one-shot của lamp-update cũng dùng cùng lịch chờ đó:
