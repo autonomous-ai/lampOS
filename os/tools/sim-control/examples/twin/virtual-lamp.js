@@ -226,7 +226,7 @@ export async function start(options, log = console.log) {
       } finally { clearTimeout(late); }
       mujoco = ['--mujoco', join(dir, 'world.sock')];
     }
-    const lamp = spawn(lampSim, ['run', dir, ...binDir, '--listen', `${options['door-host'] ?? '127.0.0.1'}:${port}`, ...mujoco, ...models, ...options.flags.filter((f) => f !== '--no-open' && f !== '--browser' && f !== '--try' && f !== '--no-speaker' && f !== '--stand-in' && f !== '--lan')], { stdio: ['ignore', 'inherit', tryApp ? 'pipe' : 'inherit'], env: tryApp && !options.flags.includes('--no-speaker') ? { LAMP_CONTROL_SPEAKER: 'on', ...process.env } : process.env });
+    const lamp = spawn(lampSim, ['run', dir, ...binDir, '--listen', `${options['door-host'] ?? '127.0.0.1'}:${port}`, ...mujoco, ...models, ...options.flags.filter((f) => f !== '--no-open' && f !== '--browser' && f !== '--try' && f !== '--no-speaker' && f !== '--stand-in' && f !== '--lan')], { stdio: ['ignore', 'inherit', tryApp ? 'pipe' : 'inherit'], env: tryApp && !options.flags.includes('--no-speaker') ? { PAI_CONTROL_SPEAKER: 'on', ...process.env } : process.env });
     children.push(lamp);
     // The lamp's journal (pai-control's lines on its standard error) is still ours to see, and the try-it app's twin gets each
     // line on its standard input, to show in the corner what a program asked of the lamp (agent-feed.js). Lines before the twin is up are not kept.
