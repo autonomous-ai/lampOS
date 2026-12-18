@@ -1812,7 +1812,7 @@ The declarations are
 
 | Topic and type | Example | Effect |
 |---|---|---|
-| `body/gaze_command` · `pai_msgs/BodyGazeCommand` | `{"face":{"x":0.25,"y":-0.5,"size":0.2,"turned":0.0}}` | One observation for the existing gaze filter. Send `{"face":null}` for no face. Subscribed only with the gaze socket configured. |
+| `body/gaze_command` · `pai_msgs/BodyGazeCommand` | `{"face":{"x":0.25,"y":-0.5,"size":0.2,"turned":0.0}}` | One observation for the existing gaze filter. Send `{"face":null}` for no face. Subscribed only with the gaze socket configured; pai-skills sends a skill's `look_at` here when it runs as `pai-skills.service` as `pai` (the one sender pai-body can name; on the gaze socket elsewhere), and reads pai-body's own live subscriber (socket named `body`, `pai_body::ask::SOURCE`) as a measured gaze; a tap, a recording or the bridge does not count (#10709). |
 | `body/mood_command` · `pai_msgs/BodyMoodCommand` | `{"mood":"reading","level":0,"toward":-0.5}` | `resting`, `listening`, `thinking`, `speaking` or `reading`, level 0–255. Only reading uses an optional horizontal target in −1 to 1. |
 
 The body checks each datagram's kernel credentials against both the systemd
@@ -1842,7 +1842,9 @@ and a simulated camera.
 With `--gaze-socket PATH` and `--gaze YAW,PITCH` the body takes where a face
 is from `pai-eyes` ([eyes.md](eyes.md)) on that socket: one datagram a look,
 `{"face":{"x":..,"y":..,"size":..,"turned":..}}` or `{"face":null}`. Anything
-else is ignored, and only the newest waiting counts.
+else is ignored, and only the newest waiting counts. With that socket it also
+takes `body/gaze_command` (pai-eyes, pai-skills or pai-bridge, named by the
+kernel), where a skill's look comes on a lamp (#10709).
 
 The eyes normally send the largest near face. During an answer they send
 the one face seen asking, if the speaking evidence identifies exactly one.
@@ -2115,7 +2117,8 @@ mood socket, and says it again at least once every 1.5 s
   Held while `reading` with it is said; a `reading` without it, or the pose
   let go, takes it away at the same speed. Nothing without `--gaze`, which
   alone says how far a place in the picture is (so Skills refuses such a
-  call aloud when nothing listens on the gaze socket, skills.md), and nothing in any other
+  call aloud when no body takes its look, skills.md: no pai-body subscriber on
+  `body/gaze_command` on a lamp, nothing on the gaze socket elsewhere), and nothing in any other
   mood or paused. A `toward` past -1 to 1 turns nothing. The place is the
   model's, from the voice's look at the desk (Point the light,
   `skills/point-light`): the eyes find faces only. A body before this

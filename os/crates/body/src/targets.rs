@@ -16,8 +16,12 @@ use std::{
 // The Connect SDK bridge is started only in developer mode. Its clients
 // may publish both targets, but only the bridge itself has this identity.
 const BRIDGE: Writer = Writer::new("pai-bridge.service", "pai");
-const SKILLS: Writer = Writer::new("pai-skills.service", "pai");
-const GAZE: &[Writer] = &[Writer::new("pai-eyes.service", "pai"), SKILLS, BRIDGE];
+/// pai-skills as it runs on a lamp: the one sender of a skill's look and
+/// mood it takes (`pai-skills` reads it to know whether it is named so).
+pub const SKILLS: Writer = Writer::new("pai-skills.service", "pai");
+/// The senders `body/gaze_command` is taken from (pai-skills tests its look
+/// against this very list).
+pub const GAZE: &[Writer] = &[Writer::new("pai-eyes.service", "pai"), SKILLS, BRIDGE];
 const MOOD: &[Writer] = &[Writer::new("pai-voice.service", "root"), SKILLS, BRIDGE];
 
 /// The bus tolerates 50 ms of skew. Commands must still be within their
