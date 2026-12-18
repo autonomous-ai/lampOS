@@ -197,6 +197,12 @@ fn found_dropins(root: &Path) -> Result<Vec<String>, String> {
             if !old_dropin(&name) {
                 continue;
             }
+            // The move carries it as a store (`private_stores` `stores!`):
+            // parked here too, the move would find it gone and Settings
+            // would find neither name (tests-9674 on #11562).
+            if crate::private_stores::renamed_store(name.trim_start_matches('/')).is_some() {
+                continue;
+            }
             if inner.file_type().map_err(|_| BAD)?.is_file() {
                 found.push(name);
             } else {
@@ -822,6 +828,28 @@ fn withdraw(root: &Path, name: &str, data: &[u8]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// tests-9674 on #11562: a drop-in the move carries as a store is the
+    /// move's, never parked; a drop-in of the person's own still is.
+    #[test]
+    fn a_dropin_the_move_carries_is_never_found_to_park() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let units = root.join(UNITS_DIR.trim_start_matches('/'));
+        for name in [
+            "lamp-cmedia-speaker.service.d/zz-factory-speaker.conf",
+            "lamp-cmedia-speaker.service.d/zzz-loudness-boost.conf",
+            "lamp-peek.service.d/monitor.conf",
+            "lamp-peek.service.d/mine.conf",
+        ] {
+            std::fs::create_dir_all(units.join(name).parent().unwrap()).unwrap();
+            std::fs::write(units.join(name), b"[Service]\n").unwrap();
+        }
+        assert_eq!(
+            found_dropins(root).unwrap(),
+            [format!("{UNITS_DIR}/lamp-peek.service.d/mine.conf")]
+        );
+    }
     use std::{
         fs,
         os::unix::fs::{MetadataExt, symlink},
