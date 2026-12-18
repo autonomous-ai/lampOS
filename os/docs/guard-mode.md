@@ -91,7 +91,10 @@ product's `pai-cloud.service` sets it since 9 Nov (#5752).
   been empty since you asked (`room/presence` says nobody). A visit is
   someone at the lamp: from when `room/presence` says someone (or a face at
   least 0.10 of the picture's height is seen) until it says nobody again,
-  which the eyes say 20 s after the last face or voice.
+  read through `pai_msgs::HeldPresence`: 20 s after the last face, voice or
+  sure body in view, which holds someone a face or a voice showed for at
+  most 10 minutes past it ([presence.md](presence.md)). A turn away of a
+  few seconds, the room seen empty, ends no visit.
 - **Arrivals by sound** (#2562). The ears'
   room sound classes (`ears/classes`, `pai_msgs::SoundClasses`, from
   `pai-ears`) now score a door and footsteps too

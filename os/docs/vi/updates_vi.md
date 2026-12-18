@@ -81,7 +81,10 @@ cập nhật không ghi đè.
 Khi chuyển sang CDN, tệp cấu hình bổ sung bỏ tên công tắc cũ khỏi chú thích
 (#10932). Tiêu đề lược đồ kỹ năng đổi thành PhysicalAI (#10971). Gói kỹ năng
 thêm câu hỏi “what can you do?” vào dòng `when:` của kỹ năng `faq` (#10682).
-Phép thử dùng hai mã băm SHA-256 riêng để kiểm tra gói gốc và gói được cài
+Trong `skill.toml` của `light-out`, một dòng chú thích nay nói rằng Messages
+không đọc `room/presence` và pai-skills giữ tín hiệu đó 20 giây (#11135);
+kỹ năng vẫn làm đúng như trước. Phép thử dùng hai mã băm SHA-256 riêng để
+kiểm tra gói gốc và gói được cài
 trên đèn.
 
 Hai tệp `pai-eyes.service` và `pai-npu.service` của sản phẩm đều thêm

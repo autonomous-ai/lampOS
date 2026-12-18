@@ -60,8 +60,10 @@ still fails the ownership check and is left alone.
 The CDN migration drops the retired switch name from its drop-in (#10932).
 The skill schema title says PhysicalAI (#10971). The skills bundle includes
 the question “what can you do?” in the `faq` skill’s `when:` line (#10682).
-The test checks the original and installed bundles against separate SHA-256
-digests.
+In `light-out`’s `skill.toml`, one comment now says that Messages reads no
+`room/presence` and that pai-skills holds it 20 s (#11135); nothing it does
+changes. The test checks the original and installed bundles against separate
+SHA-256 digests.
 
 The product units `pai-eyes.service` and `pai-npu.service` each add `,gaze`
 to `PAI_EYES_NPU` and a comment (#10797). The test applies just those edits

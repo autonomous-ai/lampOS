@@ -1,8 +1,9 @@
 //! Whether anyone is at the lamp (`room/presence`, #1677,
 //! `docs/presence.md`): a face the eyes saw or a voice the lamp heard
-//! lately, or nobody, and for how long. One signal for every reader: the
-//! light going out when nobody is there, and the news sent to the app
-//! instead of into an empty room (#1673). Two readings of the same
+//! lately, or nobody, and for how long. One signal for every reader, the
+//! light going out when nobody is there among them (Messages, #1673, was to
+//! read it too, to send news to the app instead of into an empty room, and
+//! was built without it: it reads none). Two readings of the same
 //! evidence: `someone`, held [`RoomPresence::SOMEONE_WITHIN_S`] through a
 //! pause while the eyes can't tell a glance away from a leaving, and
 //! `someone_now`, held only [`RoomPresence::NOW_WITHIN_S`], the lamp's
