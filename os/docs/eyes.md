@@ -802,7 +802,11 @@ is cut from the frame at its own size, so each look decodes the whole frame
 and shrinks the detector's picture from it (`look_decode::whole`), the
 picture's pixels as `Picture::from_jpeg_full` takes them. That decode was
 `zune-jpeg`'s, the eyes' largest cost with a face on lamp-9e5f (17 Dec,
-eyesprof2: 5.8 points of lamp-eyes' 37.5). It is now libjpeg-turbo's, the
+eyesprof2: 5.8 points of lamp-eyes' 37.5;
+`eyesprof2/categories-1217-1750-face.txt` and
+`eyesprof2/eyesprof2-1217-1750-summary.txt` in the pre-release
+`lampos-rows-11518`, which holds every file this section's figures come
+from). It is now libjpeg-turbo's, the
 same `mozjpeg-sys` the half-scale picture and Light-ASD use, with its
 defaults: the accurate integer IDCT and fancy upsampling, NEON on the lamp.
 A frame libjpeg-turbo refuses, warns on or gives fewer rows of is
@@ -821,15 +825,16 @@ A frame libjpeg-turbo refuses, warns on or gives fewer rows of is
   | `zune-jpeg`'s decode alone, into a buffer kept | 27.48 | 9.48 |
   | libjpeg-turbo's decode alone | 19.50 (−29%) | 9.06 (−4%) |
 
-  The look's main thread ran on the small cores in 25 of 25 samples. The
+  The look's main thread ran on the small cores in all 25 of its core
+  readings (`eyesprof2-1217-1750-summary.txt`, "main ... little:25"). The
   picture's shrink from the frame (`Picture::from_rgb`) is the same on both
   sides: about 3.1 ms there (22.65 against 19.50), 1.1 on the big core.
 - **Not the same bytes:** on the camera's frames (1280 by 960, 4:2:2), of
   the frame's RGB bytes 2.6% differ from `zune-jpeg`'s, by at most 8 or 9
   levels, 0.034 on average over all bytes; the picture's 3.0%, by at most 7.
-  Other frames differ more (the review's measure): 4:2:0 by 0.32 on average
-  and up to 7 levels, a size not a whole number of MCUs by up to 39 at its
-  edges. Where: the two IDCTs differ by one level
+  These bounds hold for those frames only: 4:2:0 frames and sizes not a
+  whole number of MCUs differ more (the review's estimate, at a frame's
+  edges above all; not measured here). Where: the two IDCTs differ by one level
   in 0.39% of luma bytes (grey alone); chroma upsampling adds the most (in
   YCbCr after upsampling 1.8% differ, at most 4, 93% of them chroma); the
   colour conversion's rounding the rest. The detector, the mesh's mouth
@@ -888,9 +893,14 @@ A frame libjpeg-turbo refuses, warns on or gives fewer rows of is
 - **Tried and not taken:** libjpeg-turbo's merged upsampling (19.50 to 17.49
   ms on the small core; its bytes up to 20 levels from `zune-jpeg`'s; in the
   check above about as many decisions as W, the activity's in 8 looks of
-  two-person against none, and a little further on each measure), its fast IDCT (14.93 ms, 58% of bytes
-  differ) and `zune-jpeg`'s grey (15.22 ms): every reader of this frame
-  needs its colour.
+  two-person against none, and a little further on each measure), its
+  fast IDCT (14.93 ms, 58% of bytes differ) and `zune-jpeg`'s grey (15.22
+  ms): every reader of this frame needs its colour.
+- **Its lamp check comes before the merge:** the eyes with and without it,
+  ABBA with the face clip and its voice (lamp-vision-evals
+  `data/eyes-decode-20261218/run.sh`); its figures come here then. The
+  figures above are the bench's and the expected points, not the eyes'
+  own share of a core.
 
 ## Which face
 
