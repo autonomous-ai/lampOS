@@ -153,6 +153,12 @@ fn old_dropin(name: &str) -> bool {
                 && dir.ends_with(".d")
                 && file.ends_with(".conf")
                 && !file.contains('/')
+                // A unit the product ships under its own old name (the
+                // updater's, the slices) is no alias: its drop-ins, such as
+                // the CDN feed, are the new OS's own and stay.
+                && !install::PRODUCT
+                    .iter()
+                    .any(|(unit, _)| dir.strip_suffix(".d") == Some(*unit))
         })
 }
 
@@ -175,8 +181,15 @@ fn found_dropins(root: &Path) -> Result<Vec<String>, String> {
         if !entry.file_type().map_err(|_| BAD)?.is_dir() {
             continue;
         }
-        for inner in std::fs::read_dir(entry.path()).map_err(|_| BAD)? {
-            let inner = inner.map_err(|_| BAD)?;
+        let Ok(inner) = std::fs::read_dir(entry.path()) else {
+            scope::skip("drop-in folder", "unreadable; left as found");
+            continue;
+        };
+        for inner in inner {
+            let Ok(inner) = inner else {
+                scope::skip("drop-in folder", "unreadable; left as found");
+                continue;
+            };
             let Some(file) = inner.file_name().to_str().map(str::to_owned) else {
                 continue;
             };
@@ -352,12 +365,12 @@ impl Settings {
             if retired.contains_key(&name) {
                 continue;
             }
-            if bytes(root, &backup(&name))?.is_some() {
-                return Err(BAD.into());
-            }
-            if let Some(actual) = digest(root, &name)? {
-                scope::skip("drop-in", "not a shipped one; parked as found");
-                retired.insert(name, actual);
+            match (bytes(root, &backup(&name)), digest(root, &name)) {
+                (Ok(None), Ok(Some(actual))) => {
+                    scope::skip("drop-in", "not a shipped one; parked as found");
+                    retired.insert(name, actual);
+                }
+                _ => scope::skip("drop-in", "unreadable or already set aside; left as found"),
             }
         }
         let build_profile = missing_pair(root, "lampOS")?;

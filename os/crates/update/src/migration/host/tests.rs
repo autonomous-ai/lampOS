@@ -232,6 +232,14 @@ fn an_unshipped_old_drop_in_is_parked_and_comes_back() {
     let root = tmp.path();
     let dir = root.join("etc/systemd/system/lamp-body.service.d");
     fs::create_dir_all(&dir).unwrap();
+    // The updater's own unit keeps its name in the new OS: its drop-in (the
+    // CDN feed) is the new OS's own and stays through both ways.
+    let feed_dir = root.join("etc/systemd/system/lamp-update.service.d");
+    fs::create_dir_all(&feed_dir).unwrap();
+    let feed = feed_dir.join("zz-cdn-feed.conf");
+    let feed_text =
+        b"[Service]\nExecStart=\nExecStart=/opt/lampOS/update/current/lamp-update --feed cdn\n";
+    fs::write(&feed, feed_text).unwrap();
     let kit = dir.join("zz-hw-body-v2.conf");
     let text = b"[Service]\nExecStart=\nExecStart=/usr/local/bin/lamp-body --body v2\n";
     fs::write(&kit, text).unwrap();
@@ -239,12 +247,15 @@ fn an_unshipped_old_drop_in_is_parked_and_comes_back() {
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
         fs::set_permissions(&kit, fs::Permissions::from_mode(0o644)).unwrap();
+        fs::set_permissions(&feed_dir, fs::Permissions::from_mode(0o755)).unwrap();
+        fs::set_permissions(&feed, fs::Permissions::from_mode(0o644)).unwrap();
     }
     let old = capture(root, &state).unwrap();
     for _ in 0..2 {
         old.install(root, &build, &mut state).unwrap();
     }
     assert!(!kit.exists());
+    assert_eq!(fs::read(&feed).unwrap(), feed_text);
     assert_eq!(
         fs::read(dir.join("zz-hw-body-v2.conf.before-pai")).unwrap(),
         text
@@ -253,6 +264,7 @@ fn an_unshipped_old_drop_in_is_parked_and_comes_back() {
         old.restore(root, &build).unwrap();
     }
     assert_eq!(fs::read(&kit).unwrap(), text);
+    assert_eq!(fs::read(&feed).unwrap(), feed_text);
     assert!(!dir.join("zz-hw-body-v2.conf.before-pai").exists());
     old.verify_restored(root).unwrap();
 }
