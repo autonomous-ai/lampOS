@@ -4668,8 +4668,7 @@ A kept switch (`migration-kept.json`), a pending updater (`self.json`) or
 a reversal after the fence (`migration-reversed.json` from Stopping, Graph,
 Settings or Switch) stops automatic migration for good. A reversal before
 the fence (Programs or Parking) moved nothing: no unit was stopped and no
-store renamed. Its cause is usually brief: no quiet moment within the
-wait, a grant fetch, or an agent switched on while programs were staged.
+store renamed. Its cause is usually brief: a grant fetch, or an agent switched on while programs were staged.
 Automatic migration tries again 6 hours after that record's time
 (`switch::retry_allowed`). A clock behind the record's time waits.
 
@@ -4797,7 +4796,7 @@ The updater maps 61 static unit names in `migration/original-units.txt`.
 Factory images can carry different versions of the same unit. The job
 reads only regular, root-owned files of 1 to 65,536 bytes that neither
 group nor others can write. It records names and SHA-256 digests in the
-receipt, checks them again after waiting for quiet and before staging,
+receipt, checks them again before staging,
 and preserves the original files for return. Only packaged replacements
 enter the new table. Generated gateways keep their separate byte checks.
 The manifest must match the running updater and all product attachments.
@@ -4810,31 +4809,10 @@ the index before changing any live unit. Recovery checks file identities and
 digests before each rename. A damaged index or a direction that conflicts
 with the private data decision keeps both sets of services stopped.
 
-Before the first switch, `migrate` watches the running legacy Voice on
-`/run/lampos-bus` for up to one hour. As in an ordinary update, it needs a
-fresh resting state and 45 seconds without speech or a turn. A fresh mute or
-closed privacy slide allows an immediate switch unless Voice reports a turn.
-Missing or stale evidence from a running Voice cannot authorize a stop. A
-confirmed inactive or failed Voice with no process or pending restart can
-proceed. A timeout leaves the old product running. Recovery and return do
-not wait for quiet.
-
-On 21233 and 21434, Voice can run with its microphones off and publish
-only a waiting diagnostic. For this switch alone, the updater also accepts
-45 continuous seconds of the same released microphone-off report with
-`link=closed` from the root process that systemd identifies as the main
-process of `lamp-voice.service`. Reports must come from one publisher on
-the old bus, in sequence and at most two seconds apart. The recognized
-reasons are the privacy switch, mute, sleep, restart guard, an unreadable
-switch, the initial switch read and a missing audio device. The device wait
-lasts at most ten seconds and cannot borrow time from another reason.
-A changed Voice report, speech or a Voice state resets this evidence.
-After reload the same publisher must confirm again within two seconds.
-If Voice has failed or become inactive since admission on this evidence,
-the job cancels before stopping any unit. A Voice that was already dormant
-at admission can remain dormant.
-The updater rechecks for speech and state before stopping Voice. Missing
-reports, silence and an unmuted flag alone never establish quiet.
+The move waits for no quiet moment (the owner's order, #9961). Once the
+programs are staged it stops the old Voice with the other old parts and goes
+on. A turn in progress at that moment ends with the stop. Recovery and
+return do not wait for quiet either.
 
 After the wait the job checks the grant and health again. It places a
 persistent condition on both names of each supplied product unit and reloads
@@ -5021,7 +4999,7 @@ or repair records. Check a private stock test image with
 skips the live manager, dynamic identities, process mounts and bus checks.
 Keep personal data on the lamp. A changing live store may need a second
 inspection. The real switch still verifies the signed release and grant,
-waits for quiet and checks the stores again under the writer fence.
+checks the stores' layout again under the writer fence.
 
 The updater requires 3 GB (3,000,000,000 available bytes) on the volume
 holding the update records. On the live lamp, `migrate --check` reports
@@ -5369,8 +5347,8 @@ product with linked voice does not exempt it from the migration guard.
 An unfinished data receipt or a migration barrier stops the ordinary round
 before writer refresh. A first rename cannot count as an empty update.
 Ordinary renamed releases require a regular `pai.target` and, if present,
-the exact old alias. A staged switch checks the grant again after waiting
-for quiet, before writing settings or switching parts.
+the exact old alias. A staged switch checks the grant again before writing settings or
+switching parts.
 
 The part reader accepts the original `/opt/lampOS/<part>/…/lamp-*` and the
 renamed `/opt/pai/<part>/…/pai-*` paths. An updater program stays under
@@ -5573,6 +5551,16 @@ other store it is left out of the seal and the copy. A hard-linked file in a
 store without link groups, or a store that is itself a hard-linked file, is
 sealed and copied as a file. What is left out is counted in one log line,
 `lamp-update: skipped old-OS entries: …`, with no path.
+
+**A move by rename walks no store (#9961).** A rename in place cannot change
+a file's bytes, so a v2 move neither seals nor sizes any store, forward or
+back: `Plan::layout` lists which stores are here and counts the people and
+reminders, and `inventory::preflight_layout` checks the stores' names and
+locations, both without opening a store's contents. Edits made after the
+plan go with their store. Seals stay only where they guard something:
+the robot's profile (`etc/lampOS/robot.toml`), which a held return compares,
+and the copies of v1 jobs. `migrate --check` still reads every store, so a
+check says what a copy would refuse.
 
 Under the writer lock, just before the stores are sealed in either
 direction, the move finishes two leftovers that their own writers would

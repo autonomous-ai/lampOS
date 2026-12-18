@@ -6,6 +6,11 @@ pub fn inspect(root: &Path, secret: &[u8; 32]) -> Result<Plan, String> {
     inspect_with(root, secret, None)
 }
 
+/// [`inspect`] without walking any store's contents ([`Plan::layout`]).
+pub(super) fn layout(root: &Path, secret: &[u8; 32]) -> Result<Plan, String> {
+    classify(Plan::layout(root, false, secret)?, root)
+}
+
 fn inspect_with(
     root: &Path,
     secret: &[u8; 32],
@@ -15,6 +20,10 @@ fn inspect_with(
         Some(live) => Plan::inspect_live(root, secret, live)?,
         None => Plan::inspect(root, secret)?,
     };
+    classify(plan, root)
+}
+
+fn classify(plan: Plan, root: &Path) -> Result<Plan, String> {
     let bad = "unclassified private store";
     // A folder no store names is the old OS's, or one made by hand: never
     // the person's data (#9961). It is left where it is, never moved or
@@ -143,12 +152,20 @@ pub(crate) fn preflight_live(
     preflight_with(root, secret, Some(live))
 }
 
+/// [`preflight`] for a move by rename in place: no store is walked.
+pub(super) fn preflight_layout(root: &Path, secret: &[u8; 32]) -> Result<Plan, String> {
+    preflight_plan(layout(root, secret)?, root)
+}
+
 fn preflight_with(
     root: &Path,
     secret: &[u8; 32],
     live: Option<private_stores::Live<'_>>,
 ) -> Result<Plan, String> {
-    let plan = inspect_with(root, secret, live)?;
+    preflight_plan(inspect_with(root, secret, live)?, root)
+}
+
+fn preflight_plan(plan: Plan, root: &Path) -> Result<Plan, String> {
     check_store(root, true)?;
     for (old, _) in plan.paths() {
         match old {

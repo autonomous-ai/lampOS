@@ -258,7 +258,7 @@ impl Plan {
     }
 
     pub(crate) fn read(root: &Path, renamed: bool, secret: &[u8; 32]) -> Result<Self, String> {
-        Self::read_with(root, renamed, secret, None)
+        Self::read_with(root, renamed, secret, None, true)
     }
 
     /// A live check's read (`migrate --check` on a running lamp): a store
@@ -275,7 +275,15 @@ impl Plan {
         secret: &[u8; 32],
         live: Live<'_>,
     ) -> Result<Self, String> {
-        Self::read_with(old_root, false, secret, Some(live))
+        Self::read_with(old_root, false, secret, Some(live), true)
+    }
+
+    /// Which stores are here, and the person's data counted (people and
+    /// reminders), without walking any store's contents. For a move by
+    /// rename in place, which cannot change a file's bytes (the owner's
+    /// rule, #9961): a store's seal and size are left empty.
+    pub(crate) fn layout(root: &Path, renamed: bool, secret: &[u8; 32]) -> Result<Self, String> {
+        Self::read_with(root, renamed, secret, None, false)
     }
 
     fn read_with(
@@ -283,6 +291,7 @@ impl Plan {
         renamed: bool,
         secret: &[u8; 32],
         mut live: Option<Live<'_>>,
+        sealed: bool,
     ) -> Result<Self, String> {
         root_ok(root)?;
         let key = hmac::Key::new(hmac::HMAC_SHA256, secret);
@@ -294,7 +303,9 @@ impl Plan {
         for (old, new) in candidates(root, renamed)? {
             let name = if renamed { &new } else { &old };
             let path = root.join(name);
-            if present(&path)? {
+            if present(&path)? && !sealed {
+                trees.insert(old, (new, Vec::new()));
+            } else if present(&path)? {
                 // The fixed store name is safe to report. Inner paths and
                 // link targets never leave copy::seal.
                 let mut sealed = seal(&old, &path, &key);

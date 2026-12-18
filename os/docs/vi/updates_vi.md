@@ -121,7 +121,7 @@ Lần chuyển đã giữ (`migration-kept.json`), trình cập nhật đang ch�
 Stopping, Graph, Settings hay Switch) dừng hẳn việc chuyển đổi tự động.
 Lần hoàn tác trước rào chắn (Programs hoặc Parking) chưa làm thay đổi gì:
 chưa dừng dịch vụ nào, chưa đổi tên kho nào. Nguyên nhân thường chỉ thoáng
-qua: không có lúc yên tĩnh trong thời gian chờ, lỗi khi lấy quyền, hoặc một
+qua: lỗi khi lấy quyền, hoặc một
 tác tử được bật khi đang chuẩn bị chương trình. Việc chuyển đổi tự động thử
 lại sau 6 giờ tính từ thời điểm của biên nhận đó (`switch::retry_allowed`).
 Nếu đồng hồ chậm hơn thời điểm biên nhận, đèn tiếp tục chờ.
@@ -278,7 +278,7 @@ Trình cập nhật đối chiếu 61 tên unit tĩnh trong `migration/original-
 Các ảnh xuất xưởng có thể chứa các phiên bản khác nhau của cùng một unit.
 Tác vụ chỉ đọc tệp thường thuộc root, từ 1 đến 65.536 byte, không cho phép
 nhóm hay người khác ghi. Tác vụ lưu tên và mã băm SHA-256 vào biên nhận,
-kiểm tra lại sau khi chờ yên lặng và trước khi chuẩn bị tệp, rồi giữ tệp
+kiểm tra lại trước khi chuẩn bị tệp, rồi giữ tệp
 gốc để hoàn tác. Các unit mới chỉ lấy từ gói cài đặt. Gateway được sinh
 tự động vẫn có bước kiểm tra nội dung riêng. Bản kê phải khớp với trình
 cập nhật đang chạy và toàn bộ tệp dịch vụ đi kèm. Target và slice lấy từ
@@ -290,32 +290,10 @@ trước khi thay đổi dịch vụ hiện hành. Khi khôi phục, bộ cập 
 định danh và mã băm trước mỗi lần đổi tên. Nếu chỉ mục hỏng hoặc hướng
 khôi phục trái với quyết định về dữ liệu riêng, cả hai nhóm dịch vụ vẫn dừng.
 
-Trước lần chuyển đầu tiên, `migrate` theo dõi Voice cũ trên
-`/run/lampos-bus` tối đa một giờ. Như khi cập nhật thông thường, Voice cần
-báo trạng thái nghỉ còn hiệu lực và không nghe, nói hay tham gia hội thoại
-trong 45 giây. Khi có tín hiệu mới cho biết mic đã tắt hoặc nắp riêng tư
-đã đóng, tác vụ có thể chuyển ngay nếu Voice không báo đang hội thoại.
-Không được dừng Voice đang chạy nếu thiếu tín hiệu hoặc tín hiệu đã cũ.
-Có thể tiếp tục nếu Voice đã dừng hoặc lỗi, không còn tiến trình và không
-chờ tự khởi động lại. Hết thời gian chờ, sản phẩm cũ vẫn chạy. Khi khôi phục
-hoặc quay về bản cũ, tác vụ không chờ yên tĩnh.
-
-Ở bản 21233 và 21434, Voice có thể chạy khi mic tắt và chỉ gửi báo cáo
-đang chờ. Riêng lần chuyển này, trình cập nhật cũng chấp nhận 45 giây
-liên tục nhận cùng một báo cáo mic tắt có `link=closed` từ tiến trình
-chính của `lamp-voice.service` chạy với quyền root theo systemd. Các báo
-cáo phải đến từ cùng một nguồn trên bus cũ, đúng thứ tự và cách nhau
-không quá hai giây. Các lý do được chấp nhận gồm đóng nắp riêng tư, tắt
-mic, ngủ, chặn khởi động lại, không đọc được công tắc, đang đọc công tắc
-lần đầu và mất thiết bị âm thanh. Trường hợp mất thiết bị chỉ kéo dài
-tối đa mười giây và không được cộng thời gian của lý do khác. Khi báo cáo
-thay đổi, có lời nói hoặc Voice gửi trạng thái, thời gian chờ này được
-tính lại từ đầu. Sau khi nạp lại cấu hình, cùng nguồn phải xác nhận lại
-trong hai giây. Nếu Voice gặp lỗi hoặc ngừng hoạt động sau khi báo cáo
-cho phép chuyển, tác vụ hủy lần chuyển trước khi dừng bất kỳ dịch vụ nào.
-Nếu Voice đã dừng ngay từ đầu thì có thể tiếp tục ở trạng thái đó.
-Trình cập nhật kiểm tra lại lời nói và trạng thái trước khi
-dừng Voice. Chỉ thiếu báo cáo, im lặng hoặc cờ mic đang bật đều không đủ.
+Lần di chuyển không chờ lúc yên tĩnh nào (lệnh của chủ sở hữu, #9961). Khi
+đã chuẩn bị xong chương trình, tác vụ dừng Voice cũ cùng các phần cũ khác rồi
+tiếp tục. Lượt hội thoại đang diễn ra lúc đó kết thúc cùng lần dừng. Khi khôi
+phục hoặc quay về bản cũ, tác vụ cũng không chờ yên tĩnh.
 
 Sau khi chờ, tác vụ kiểm tra lại quyền và tình trạng hoạt động, chặn cả
 tên cũ và tên mới của từng đơn vị sản phẩm kể cả sau khi khởi động lại,
@@ -539,8 +517,8 @@ xin giấy phép hay sửa hồ sơ. Dùng `migrate --check --root DIR` cho ản
 thử nghiệm gốc đã gắn. Cách này chỉ đọc hệ thống tệp, bỏ qua systemd đang
 chạy, danh tính động, điểm gắn của tiến trình và bus. Dữ liệu cá nhân ở lại
 trên đèn. Có thể phải kiểm tra lại kho đang thay đổi. Khi chuyển thật,
-trình cập nhật vẫn xác thực bản phát hành và giấy phép đã ký, đợi lúc
-yên tĩnh rồi kiểm tra lại các kho sau khi chặn các tiến trình ghi.
+trình cập nhật vẫn xác thực bản phát hành và giấy phép đã ký, rồi kiểm tra
+lại bố cục các kho sau khi chặn các tiến trình ghi.
 
 Phân vùng chứa hồ sơ cập nhật phải còn trống ít nhất 3 GB (3.000.000.000
 byte khả dụng). Trên đèn, `migrate --check` báo thiếu dung lượng cùng các
@@ -926,8 +904,8 @@ giọng nói qua liên kết vẫn phải chờ chuyển đổi nếu thiếu ta
 Nếu còn biên nhận chưa hoàn tất hoặc dấu chặn chuyển đổi, vòng cập nhật
 thông thường dừng trước khi thay trình ghi. Lần đổi tên đầu tiên không
 được tính là bản cập nhật rỗng. Các bản sau cần tệp thường `pai.target`
-và bí danh cũ chính xác nếu có. Trình cập nhật kiểm tra lại quyền sau khi
-chờ yên tĩnh, trước khi ghi cấu hình hoặc chuyển dịch vụ.
+và bí danh cũ chính xác nếu có. Trình cập nhật kiểm tra lại quyền trước khi
+ghi cấu hình hoặc chuyển dịch vụ.
 
 Bộ đọc chấp nhận đường dẫn cũ `/opt/lampOS/<part>/…/lamp-*` và đường dẫn
 mới `/opt/pai/<part>/…/pai-*`. Trình cập nhật vẫn ở `/opt/lampOS/update`.
@@ -1170,6 +1148,16 @@ tệp có liên kết cứng trong kho không nhóm liên kết, hoặc một kh
 là tệp có liên kết cứng, được niêm phong và sao chép như một tệp. Những gì bị
 bỏ ra được đếm trong một dòng nhật ký, `lamp-update: skipped old-OS entries:
 …`, không kèm đường dẫn.
+
+**Di chuyển bằng đổi tên không duyệt kho nào (#9961).** Đổi tên tại chỗ không
+thể thay đổi byte của tệp, nên lần di chuyển v2 không niêm phong cũng không đo
+kích thước kho nào, ở cả chiều đi lẫn chiều về: `Plan::layout` liệt kê các kho
+đang có và đếm số người cùng lời nhắc, còn `inventory::preflight_layout` kiểm
+tra tên và vị trí của các kho, cả hai đều không mở nội dung kho. Thay đổi sau
+khi lập kế hoạch đi theo kho của nó. Niêm phong chỉ còn ở nơi nó bảo vệ một
+thứ gì đó: hồ sơ của robot (`etc/lampOS/robot.toml`), mà lần quay về có giữ
+dùng để so sánh, và các bản sao của tác vụ v1. `migrate --check` vẫn đọc mọi
+kho, nên lần kiểm tra cho biết điều gì một bản sao sẽ từ chối.
 
 Khi đã khóa các tiến trình ghi, ngay trước khi niêm phong các kho ở cả hai
 chiều, quá trình di chuyển dọn hai thứ còn sót mà chính tiến trình ghi ra
