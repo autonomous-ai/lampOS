@@ -112,6 +112,9 @@ pub(super) struct KeptRound {
     /// Set when its line is cut ([`cut`]): from then its line's own reader
     /// dropping no longer stops it.
     cut: Arc<AtomicBool>,
+    /// Whether it was asked with the cold-start hand-over
+    /// (`second_provider::cold_start_example`).
+    example: bool,
 }
 
 impl Drop for KeptRound {
@@ -160,6 +163,7 @@ pub(super) fn start(
     messages: Vec<Message>,
     wire: Option<&super::stage_clocks::Wire>,
     chat: BoxStream<'static, net::Result<ChatEvent>>,
+    example: bool,
 ) -> BoxStream<'static, net::Result<ChatEvent>> {
     let chat = super::stage_clocks::Wire::observing(wire, chat);
     let log = Arc::new(RoundLog::new());
@@ -177,6 +181,7 @@ pub(super) fn start(
         log: Arc::clone(&log),
         task: Some(task),
         cut: Arc::clone(&cut),
+        example,
     };
     match shared.kept_round.lock() {
         Ok(mut slot) => {
@@ -282,11 +287,12 @@ pub(super) fn take_for(
     {
         return Err("it asked a function");
     }
-    let (words, notes, messages, at) = (
+    let (words, notes, messages, at, example) = (
         kept.words.clone(),
         kept.notes.clone(),
         kept.messages.clone(),
         kept.at,
+        kept.example,
     );
     let (sent, events) = mpsc::unbounded_channel();
     let log = Arc::clone(&kept.log);
@@ -310,6 +316,7 @@ pub(super) fn take_for(
         at,
         task: Some(task),
         in_place: true,
+        example,
     })
 }
 
@@ -394,6 +401,7 @@ mod tests {
             at: Instant::now(),
             task: None,
             in_place: true,
+            example: false,
         };
         assert_eq!(kept.misfit(&base, &[], "What time is it?"), None);
         assert_eq!(kept.misfit(&base, &notes[..1], "what time is it"), None);
