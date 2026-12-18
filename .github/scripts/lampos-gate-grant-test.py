@@ -41,7 +41,10 @@ class Gate(unittest.TestCase):
                             prerelease=True, assets=[])
         self.routes = {"actions/runs/42": self.build, f"releases/tags/{self.tag}": self.release,
                        f"commits/{self.tag}": dict(sha=self.commit),
-                       "actions/runs/7": dict(created_at="1970-01-01T00:15:00Z")}
+                       "actions/runs/7": dict(created_at="1970-01-01T00:15:00Z"),
+                       # Read only for a run that is not a plain success.
+                       "actions/runs/42/jobs?per_page=100": dict(jobs=[dict(
+                           name=P.PUBLISH, status="completed", conclusion="failure")])}
         self.uploads = []
         self.renames = []
         self.seal()
@@ -293,6 +296,20 @@ class Gate(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "not a successful main ARM64 push"):
             self.dispatch()
         self.assertFalse(self.uploads)
+        # A completed run whose only failed or cancelled job is the feed grant: published.
+        for state in ("failure", "cancelled"):
+            self.build.update(status="completed", conclusion=state)
+            self.routes["actions/runs/42/jobs?per_page=100"] = dict(
+                jobs=signed + [job(P.CACHE), job(P.FEED, conclusion=state)])
+            self.dispatch()
+            self.release["assets"].clear()
+        # ... but not when the cache renewal failed too, or the feed job was all that ran after a failed build.
+        for jobs in (signed + [job(P.CACHE, conclusion="failure"), job(P.FEED, conclusion="failure")],
+                     [job("lampOS — build and test on Linux ARM64 (build)", conclusion="failure"),
+                      job(P.PUBLISH, conclusion="skipped"), job(P.FEED, conclusion="skipped")]):
+            self.routes["actions/runs/42/jobs?per_page=100"] = dict(jobs=jobs)
+            with self.assertRaisesRegex(ValueError, "not a successful main ARM64 push"):
+                self.dispatch()
 
     def test_signed_wrong_policy_and_mismatched_key(self):
         for change in (dict(sequence=21525), dict(channel="stable"), dict(files=[]),

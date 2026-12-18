@@ -1031,6 +1031,9 @@ jobs:
     environment: lampos-update-publish
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    # A feed grant that fails never makes the build's run unsuccessful: the
+    # build stays grantable by hand, and the hourly run tries again.
+    continue-on-error: true
     permissions:
       actions: read
       contents: write
