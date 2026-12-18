@@ -361,8 +361,13 @@ Tệp namespace của OpenClaw từ các bản dựng 12–16/11 giống hệt n
 hay tắt đường chạy chung, nên dòng của nó kết thúc bằng `w`. Quá trình đổi
 tên lấy cờ đó từ tệp bọc OpenClaw của chính lamp, vì nội dung tệp bọc luôn
 phân biệt được hai trường hợp. Nếu không có tệp bọc được nhận diện, namespace
-đó vẫn dừng quá trình đổi tên. Tệp không khớp dòng nào vẫn dừng quá trình đổi
-tên ("unrecognized agent script"). `skill-start` không nằm trong danh sách: nó được thay bằng
+đó lấy đường chạy chung của bản dựng. Tệp script cũ thuộc hệ điều hành cũ,
+nên không tệp nào dừng quá trình đổi tên (#9961): tệp không khớp dòng nào được
+thay bằng nội dung của chính bản dựng, cho các tác nhân như sản phẩm phát hành
+(`preinstall::wanted`), kèm một dòng nhật ký `skipped old-OS agent script`.
+Vòng cập nhật đầu tiên của hệ điều hành mới ghi lại nó theo các công tắc lamp
+đã đổi. Khi quay về, byte cũ được đặt lại. Tệp bọc thiếu namespace vốn cũng
+không chạy trên hệ điều hành cũ, nên chỉ được ghi nhật ký, không bị từ chối. `skill-start` không nằm trong danh sách: nó được thay bằng
 `pai-tasks` đã ký của bản dựng, bản gốc được giữ để quay lại. Ba unit sinh
 ra (`migration/host/generated.rs`) phải khớp đúng các byte mà 21233 và 21434
 ghi. Không bản dựng đã phát hành nào ghi một unit skill-start khác. Một vòng
@@ -370,8 +375,13 @@ ghi. Không bản dựng đã phát hành nào ghi một unit skill-start khác.
 OpenClaw tắt. Không vòng 21233 nào ghi unit gateway của Hermes, nên lamp giữ
 nguyên nội dung do lần ghi cuối để lại. Các bản dựng từ 17269 đến 21434 ghi
 nội dung được nhận diện. Một unit do bản dựng từ 16022 đến 17262 (25/11 đến
-1/12) ghi và chưa từng được ghi lại thì vẫn dừng quá trình đổi tên
-("unrecognized generated unit").
+1/12) ghi và chưa từng được ghi lại, hay bất kỳ nội dung nào khác, được thay
+bằng unit của chính bản dựng cho tên đó, vẫn bật như trước, kèm một dòng nhật
+ký; khi quay về, unit cũ được đặt lại. Unit không phải tệp văn bản thường,
+hoặc liên kết bật không trỏ tới unit nào được mang theo, được để nguyên và
+không mang theo. Gateway đang bật mà thiếu các điểm vào của tác nhân vốn cũng
+không chạy trên hệ điều hành cũ: nó được mang theo, ghi nhật ký, và vòng cập
+nhật đầu tiên của hệ điều hành mới cài những gì tác nhân cần.
 
 ## Cập nhật theo từng đợt có chữ ký
 

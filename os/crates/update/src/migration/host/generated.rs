@@ -1,7 +1,8 @@
 //! Only the generated unit bytes emitted by 21233 and 21434 qualify.
 //! Recover their options from the installed text, never today's defaults.
 use crate::{
-    hermes_gateway, hermes_install::Shown, manifest, openclaw_install, regular_file, tap_install,
+    hermes_gateway, hermes_install::Shown, manifest, migration::scope, openclaw_install,
+    regular_file, tap_install,
 };
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, fs, io, path::Path, sync::LazyLock};
@@ -73,10 +74,17 @@ pub(super) fn inspect(
     let dir = root.join("etc/systemd/system");
     let mut variants = Vec::new();
     for name in NAMES {
-        let text = match regular_file::read(&dir.join(name), manifest::MOST_UNIT_BYTES) {
-            Ok(data) => Some(data),
+        // The old OS's units are never judged. One the updater cannot read
+        // as a plain text file is left where it is and not carried.
+        let text = match regular_file::read(&dir.join(name), manifest::MOST_UNIT_BYTES)
+            .map(String::from_utf8)
+        {
+            Ok(Ok(text)) => Some(text),
             Err(e) if e.kind() == io::ErrorKind::NotFound => None,
-            _ => return Err(format!("unsafe generated unit {name}")),
+            _ => {
+                scope::skip(name, "not a plain text file; left in place, not carried");
+                None
+            }
         };
         let link = format!("multi-user.target.wants/{name}");
         match fs::read_link(dir.join(&link)) {
@@ -88,28 +96,46 @@ pub(super) fn inspect(
                 enabled.push(link)
             }
             Err(e) if e.kind() == io::ErrorKind::NotFound => (),
-            _ => return Err(format!("unexpected activation of {name}")),
+            _ => scope::skip(&link, "names no unit carried; not carried"),
         }
-        let Some(bytes) = text else { continue };
-        let sha = manifest::sha256_hex(&bytes);
-        let variant = match PINS.iter().position(|p| *p == sha) {
-            Some(i @ 0..=1) => Variant::Hermes(i == 1),
-            Some(2) => Variant::OpenClaw,
-            Some(i @ 3..=4) => Variant::OnePath(i == 4),
-            Some(5) => Variant::Start,
-            _ => return Err(format!("unrecognized generated unit {name}")),
+        let Some(text) = text else { continue };
+        let sha = manifest::sha256_hex(text.as_bytes());
+        let pinned = match PINS.iter().position(|p| *p == sha) {
+            Some(i @ 0..=1) => Some(Variant::Hermes(i == 1)),
+            Some(2) => Some(Variant::OpenClaw),
+            Some(i @ 3..=4) => Some(Variant::OnePath(i == 4)),
+            Some(5) => Some(Variant::Start),
+            _ => None,
         };
-        if variant.unit().0 != name {
-            return Err("misplaced gateway unit".into());
-        }
-        approved.insert(
-            name.into(),
-            String::from_utf8(bytes).map_err(|_| "invalid gateway")?,
-        );
+        let variant = match pinned.filter(|v| v.unit().0 == name) {
+            Some(variant) => variant,
+            None => {
+                scope::skip(
+                    name,
+                    "not a text this updater knows; the build's own is written",
+                );
+                shipped(name)
+            }
+        };
+        approved.insert(name.into(), text);
         variants.push(variant);
     }
     enabled.sort();
     Ok(variants)
+}
+
+// The build's own unit for a name, with the agents shown as a lamp's
+// first round shows them (`preinstall::wanted`), which writes it again for
+// any switch the lamp has turned.
+fn shipped(name: &str) -> Variant {
+    let shown =
+        crate::preinstall::wanted(true, crate::switches::UpdateSwitches::default(), &|_| None);
+    match name {
+        n if n == NAMES[0] => Variant::Hermes(shown.hermes.1.tasks),
+        n if n == NAMES[1] && shown.openclaw.1.one_path => Variant::OnePath(shown.openclaw.1.tasks),
+        n if n == NAMES[1] => Variant::OpenClaw,
+        _ => Variant::Start,
+    }
 }
 
 /// Whether a gateway must have its live entry points. Only an enabled one:
@@ -137,7 +163,7 @@ mod tests {
         }
     }
     #[test]
-    fn orphan_link_or_edited_gateway_is_not_an_absent_agent() {
+    fn orphan_link_or_edited_gateway_takes_the_builds_own() {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path().join("etc/systemd/system");
         fs::create_dir_all(dir.join("multi-user.target.wants")).unwrap();
@@ -148,8 +174,25 @@ mod tests {
             dir.join("multi-user.target.wants").join(NAMES[0]),
         )
         .unwrap();
-        assert!(inspect_now().is_err());
+        // An orphan link is the old OS's: not carried, never refused.
+        let mut enabled = Vec::new();
+        assert!(
+            inspect(tmp.path(), &mut BTreeMap::new(), &mut enabled)
+                .unwrap()
+                .is_empty()
+        );
+        assert!(enabled.is_empty());
+        // An edited unit gets the build's own, still enabled as it was.
         fs::write(dir.join(NAMES[0]), "edited").unwrap();
-        assert!(inspect_now().is_err());
+        let mut approved = BTreeMap::new();
+        let variants = inspect(tmp.path(), &mut approved, &mut enabled).unwrap();
+        assert_eq!(variants, [shipped(NAMES[0])]);
+        assert_eq!(approved[NAMES[0]], "edited");
+        assert_eq!(enabled, [format!("multi-user.target.wants/{}", NAMES[0])]);
+        // A pinned text under another unit's name is the build's own too.
+        let (_, _, openclaw) = Variant::OpenClaw.unit();
+        fs::write(dir.join(NAMES[0]), openclaw).unwrap();
+        let variants = inspect(tmp.path(), &mut BTreeMap::new(), &mut Vec::new()).unwrap();
+        assert_eq!(variants, [shipped(NAMES[0])]);
     }
 }

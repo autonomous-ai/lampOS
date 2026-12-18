@@ -544,10 +544,11 @@ fn harness_at_boot_follows_the_account_and_store_both_ways() {
     image_round_trip_with(true, false, None, true);
 }
 
-/// The same leftover, enabled, still needs its live entry points, and a
-/// lamp with no gateway unit is unaffected.
+/// The same leftover, enabled without its live entry points, did not run
+/// on the old OS either: it is carried, never refused, and the new OS's
+/// first round installs what its agent asks for.
 #[test]
-fn only_an_enabled_gateway_needs_its_entry_points() {
+fn an_enabled_gateway_without_its_entry_points_is_carried() {
     let (tmp, state, _) = stock();
     let root = tmp.path().canonicalize().unwrap();
     stock_hook(&root);
@@ -572,11 +573,9 @@ fn only_an_enabled_gateway_needs_its_entry_points() {
         dir.join("multi-user.target.wants/lamp-hermes-gateway.service"),
     )
     .unwrap();
-    assert_eq!(
-        capture(&root, &state).err().as_deref(),
-        Some("gateway lacks approved entry points")
-    );
-    assert!(check(&root));
+    let carried = capture(&root, &state).unwrap();
+    assert_eq!(carried.variants, [generated::Variant::Hermes(false)]);
+    assert!(!check(&root));
 }
 
 fn image_round_trip_with(on: bool, older: bool, leftover: Option<&str>, boot: bool) {

@@ -164,11 +164,13 @@ fn capture_files(root: &Path) -> Result<Baseline, String> {
     let (approved, enabled, variants) = inspect(root)?;
     let helpers = helpers::Helpers::capture(root)?;
     let (settings, rules) = settings::Settings::capture(root, helpers.installs_hook())?;
+    // Such a gateway did not run on the old OS either. It is carried, and
+    // the new OS's first round installs what its agent's switches ask for.
     for variant in &variants {
         if generated::needs_entry_points(*variant, &enabled)
             && !helpers.gateway_ready(variant.unit().0)
         {
-            return Err("gateway lacks approved entry points".into());
+            super::scope::skip(variant.unit().0, "enabled without its agent's entry points");
         }
     }
     Ok(Baseline {

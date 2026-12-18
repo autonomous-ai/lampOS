@@ -79,7 +79,10 @@ pub(in crate::migration) fn check_files(
             if generated::needs_entry_points(*variant, &links)
                 && !helpers.gateway_ready(variant.unit().0)
             {
-                errors.push("gateway lacks approved entry points".into());
+                super::super::scope::skip(
+                    variant.unit().0,
+                    "enabled without its agent's entry points",
+                );
             }
         }
     }

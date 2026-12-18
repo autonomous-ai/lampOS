@@ -4873,8 +4873,13 @@ generators for every flag combination; nothing is picked by hand. An
 OpenClaw namespace from the 12–16 Nov builds reads the same with the one run
 path on and off, so its line ends in `w`. The migration takes that flag from
 the lamp's own OpenClaw wrapper, whose text always tells the two apart. Without
-a recognized wrapper, the namespace stops migration. A script matching none of
-the lines still stops migration ("unrecognized agent script").
+a recognized wrapper, the namespace takes the build's one path. An old script
+is the old OS's, so none stops migration (#9961): one matching none of the
+lines gets the build's own text, for the agents as the product ships them
+(`preinstall::wanted`), with one `skipped old-OS agent script` log line. The
+new OS's first round writes it again for any switch the lamp has turned. A
+return puts the old bytes back. A wrapper without its namespace did not run on
+the old OS either, and is logged, not refused.
 `skill-start` is not on the list. It is replaced by the build's signed
 `pai-tasks`, and the original is kept for return. The three generated
 units (`migration/host/generated.rs`) must match the bytes 21233 and 21434
@@ -4883,7 +4888,12 @@ rewrites the OpenClaw gateway unit while OpenClaw is on, and takes it out once
 OpenClaw is off. No 21233 round writes the Hermes gateway unit, so a lamp keeps
 whatever its last writer left. Builds 17269 to 21434 wrote the recognized text.
 A unit written by a build from 16022 to 17262 (25 Nov to 1 Dec) and never
-rewritten since stops migration ("unrecognized generated unit").
+rewritten since, or any other text, gets the build's own unit for its name,
+still enabled as it was, with one log line; a return puts the old one back. A
+unit that is not a plain text file, or an enablement link naming no carried
+unit, is left in place and not carried. An enabled gateway without its agent's
+entry points did not run on the old OS either: it is carried, logged, and the
+new OS's first round installs what the agent asks for.
 
 ## Signed product waves
 

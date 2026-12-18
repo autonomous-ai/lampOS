@@ -7,7 +7,7 @@ use crate::{
     claude_install, codex_install, hermes_gateway,
     hermes_install::{self, Shown},
     manifest::{self, Manifest},
-    migration::transaction::publish,
+    migration::{scope, transaction::publish},
     openclaw_install, records, regular_file, tap_install,
 };
 use serde::{Deserialize, Serialize};
@@ -55,25 +55,51 @@ fn profile(name: &str, old: &str) -> Option<&'static str> {
         })
 }
 
+// What the build shows an agent on a product lamp with its switches as
+// shipped: what a lamp's first round would write, and writes again later
+// for any switch the lamp has turned (`preinstall::wanted`).
+fn shipped() -> Shown {
+    crate::preinstall::wanted(true, crate::switches::UpdateSwitches::default(), &|_| None)
+        .hermes
+        .1
+}
+
+// An old script is the old OS's: one this updater does not know gets the
+// build's own text, never a refusal. Says so once, when it is captured.
+fn known(name: &str, old: &str) -> bool {
+    let known = profile(name, old).is_some();
+    if !known {
+        scope::skip(
+            &format!("agent script {name}"),
+            "not a text this updater knows; the build's own is written",
+        );
+    }
+    known
+}
+
 // `openclaw` is the digest of the lamp's own OpenClaw wrapper. An OpenClaw
 // namespace from the 12-16 Nov builds reads the same with one path on and
 // off, so its one-path digit is `w`: the wrapper's, whose text tells them
-// apart. Without a recognized wrapper it stops migration.
+// apart. Without a recognized wrapper it takes the build's one path.
 fn script(name: &str, old: &str, openclaw: Option<&str>) -> Result<String, String> {
-    let listed = profile(name, old).ok_or_else(|| format!("unrecognized agent script {name}"))?;
-    let flags = listed.strip_prefix("generic").unwrap_or(listed);
-    let one_path = if name == "openclaw-ns" && flags.ends_with('w') {
-        openclaw
-            .and_then(|digest| profile("openclaw", digest))
-            .ok_or("openclaw-ns without its OpenClaw wrapper")?
-            .ends_with('1')
-    } else {
-        flags.ends_with('1')
-    };
-    let shown = Shown {
-        skills: flags.starts_with('1'),
-        tasks: flags.as_bytes().get(1) == Some(&b'1'),
-        one_path,
+    let (generic, shown) = match profile(name, old) {
+        Some(listed) => {
+            let flags = listed.strip_prefix("generic").unwrap_or(listed);
+            let one_path = if name == "openclaw-ns" && flags.ends_with('w') {
+                openclaw
+                    .and_then(|digest| profile("openclaw", digest))
+                    .map_or(shipped().one_path, |wrapper| wrapper.ends_with('1'))
+            } else {
+                flags.ends_with('1')
+            };
+            let shown = Shown {
+                skills: flags.starts_with('1'),
+                tasks: flags.as_bytes().get(1) == Some(&b'1'),
+                one_path,
+            };
+            (listed.starts_with("generic"), shown)
+        }
+        None => (shipped().one_path, shipped()),
     };
     Ok(match name {
         "harness-hook" => agent_ns::HOOK_SHIM_TEXT.into(),
@@ -84,7 +110,7 @@ fn script(name: &str, old: &str, openclaw: Option<&str>) -> Result<String, Strin
         "openclaw-ns" => openclaw_install::ns_text(shown),
         "hermes" => hermes_install::wrapper_for(shown),
         "openclaw" => openclaw_install::wrapper_text_for(shown),
-        "codex" | "claude" if listed.starts_with("generic") => wrapper::text_for(name, shown)?,
+        "codex" | "claude" if generic => wrapper::text_for(name, shown)?,
         "codex" | "claude" => tap_install::named(name).ok_or(BAD)?.wrapper_text.into(),
         other => tap_install::ns_text(
             tap_install::named(other.strip_suffix("-ns").ok_or(BAD)?).ok_or(BAD)?,
@@ -265,6 +291,7 @@ impl<'a> Slot<'a> {
         let old = self.hash(source)?;
         if let Some(pin) = &old
             && self.name != LAUNCHER
+            && known(self.name, pin)
         {
             script(self.name, pin, openclaw)?;
         }
@@ -388,7 +415,7 @@ impl Helpers {
         // Read first, so the OpenClaw namespace can be checked against it.
         // A failure here is reported by the loop below.
         let openclaw = Slot::new(root, "openclaw", openclaw_install::WRAPPER, false)
-            .and_then(|slot| slot.original(None))
+            .and_then(|slot| slot.hash(&slot.live))
             .ok()
             .flatten();
         for &(name, dest) in FILES {
@@ -412,8 +439,13 @@ impl Helpers {
                 } else {
                     format!("{name}-ns")
                 };
+                // Broken on the old OS already. The new OS's first round
+                // installs what the agent's switches ask for.
                 if !installed.contains_key(&namespace) {
-                    errors.push(format!("missing agent namespace {namespace}"));
+                    scope::skip(
+                        &format!("agent {name}"),
+                        &format!("its old wrapper has no {namespace}"),
+                    );
                 }
             }
         }
