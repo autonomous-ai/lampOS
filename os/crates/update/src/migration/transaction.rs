@@ -1225,7 +1225,9 @@ mod tests {
         fs::create_dir_all(&make).unwrap();
         std::os::unix::fs::symlink("/var/lib/lampos-hermes/tools", make.join("tools")).unwrap();
         fs::write(work.join("notes"), b"kept").unwrap();
-        assert!(inventory::preflight(&root, &[1; 32]).is_err());
+        // The link points into the old OS: left out, never refused (the
+        // owner's rule, #9961). The switch still removes the cut make.
+        inventory::preflight(&root, &[1; 32]).unwrap();
         // The switch's own version-2 prepare, not this module's v1 writer.
         super::prepare(&root, 17, 0).unwrap();
         commit(&root, 17).unwrap();
@@ -1244,7 +1246,9 @@ mod tests {
         fs::create_dir_all(&body).unwrap();
         fs::write(body.join("lamp.env.new"), b"LAMP_STAND=1\n").unwrap();
         fs::hard_link(body.join("lamp.env.new"), body.join("lamp.env")).unwrap();
-        assert!(inventory::preflight(&root, &[1; 32]).is_err());
+        // A hard-linked file is sealed as a file (the owner's rule, #9961);
+        // settling still takes away the second name.
+        inventory::preflight(&root, &[1; 32]).unwrap();
         scratch::settle(&root, false).unwrap();
         inventory::preflight(&root, &[1; 32]).unwrap();
         assert_eq!(fs::read(body.join("lamp.env")).unwrap(), b"LAMP_STAND=1\n");
