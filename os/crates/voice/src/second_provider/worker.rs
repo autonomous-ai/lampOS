@@ -1168,7 +1168,10 @@ pub fn say_own_key_once(bus_root: Option<&Path>, report: &pai_msgs::Diagnostic) 
     else {
         return;
     };
-    let _ = out.publish_json(pai_ipc::monotonic_us(), report);
+    crate::bus_out::loud(
+        out.publish_json(pai_ipc::monotonic_us(), report),
+        out.topic(),
+    );
 }
 
 /// Whether Phonon speaks (#8754).
@@ -1303,7 +1306,10 @@ fn report_own_key(
                 (0, Some(voice)) => voice,
                 _ => own_key_health(own, refused),
             };
-            let _ = health.publish_json(pai_ipc::monotonic_us(), &report);
+            crate::bus_out::loud(
+                health.publish_json(pai_ipc::monotonic_us(), &report),
+                health.topic(),
+            );
             std::thread::sleep(Duration::from_secs(1));
         }
     });
