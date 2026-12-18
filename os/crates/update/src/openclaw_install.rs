@@ -1230,12 +1230,18 @@ pub fn after_round_with(
     // asked only while the gateway may run, so the one-shot never works on
     // a gateway the other engine's has replaced. OpenClaw's own files (the
     // launcher) are still kept, so a switch back to OpenClaw is fast.
-    let reclaim_due = there
-        && staged::pending(root)
-        && (gateway == Gateway::Wanted || (gateway == Gateway::Unknown && gateway_active(run)));
-    let due = (allowlist_due && gateway != Gateway::NotWanted)
+    // What the one-shot does through the gateway is asked only of one that
+    // may serve: wanted (started above), or running with no answer on the
+    // lamp's agent. Unknown and down, nothing starts it, and the one-shot
+    // would only find no gateway, every round (lamp-dbda, #9961
+    // c7846949514: eight one-shots in two hours, each "waits for a gateway
+    // past startup"); a round that wants OpenClaw asks then.
+    let may_serve =
+        gateway == Gateway::Wanted || (gateway == Gateway::Unknown && gateway_active(run));
+    let reclaim_due = there && staged::pending(root) && may_serve;
+    let due = (allowlist_due && may_serve)
         || launcher_due(root, shown)
-        || (there && gateway != Gateway::NotWanted && gateway_block_due(root))
+        || (there && may_serve && gateway_block_due(root))
         || reclaim_due;
     if there && !due {
         if before

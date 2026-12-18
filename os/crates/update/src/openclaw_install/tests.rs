@@ -4547,6 +4547,53 @@ fn an_openclaw_installed_before_the_launcher_gets_it() {
     assert!(!runs.lines().iter().any(|line| line.contains(NPM_CI_ENV)));
 }
 
+/// lamp-dbda (#9961 c7846949514): the entry not added yet, no answer on
+/// the lamp's agent (Unknown) and the gateway down: nothing will start it,
+/// so no one-shot is asked for it, round after round. The gateway running,
+/// or OpenClaw wanted, asks as before.
+#[test]
+fn no_one_shot_for_the_entry_while_the_agent_is_unknown_and_the_gateway_down() {
+    let lamp = Lamp::new();
+    lamp.harness_there();
+    tasks_there(&lamp, TASKS_BYTES);
+    let mut systemd = Fake::default();
+    round_shown(&lamp, &mut systemd, one_path());
+    install(&lamp, &Runs::new(&lamp), 20).unwrap();
+    let mut old = lamp.said().unwrap();
+    old.exec_allowlist = false;
+    write(&lamp.records(), old);
+    let at = |systemd: &mut Fake, gateway: Gateway, runs: &Runs| {
+        after_round_with(
+            lamp.root(),
+            &lamp.records(),
+            one_path(),
+            gateway,
+            true,
+            systemd,
+            &mut runs.runner(),
+            30,
+            Ok(crate::hermes_schedule::Window::Reached),
+            &mut quiet(),
+        )
+    };
+    let down = || Runs {
+        fail_on: Some(" is-active "),
+        ..Runs::new(&lamp)
+    };
+    for _ in 0..2 {
+        let mut systemd = Fake::default();
+        at(&mut systemd, Gateway::Unknown, &down());
+        assert_eq!(lamp.asked(), None, "no one-shot");
+        assert!(!systemd.asked.contains(&"start"), "{:?}", systemd.asked);
+        let said = lamp.said().unwrap();
+        assert!(said.install == "installed" && !said.exec_allowlist);
+    }
+    // Running with no answer: asked, as before.
+    let mut systemd = Fake::default();
+    at(&mut systemd, Gateway::Unknown, &Runs::new(&lamp));
+    assert!(lamp.asked().unwrap().one_path);
+}
+
 /// An add that fails (the gateway not answering yet) is not done: the
 /// install is still `installed`, the entry points stay, the record says
 /// no entry, and the next round asks again; the next try adds it.
