@@ -4177,6 +4177,32 @@ không thêm gì vào prompt của lượt ngoài một dòng việc-còn-mở b
   (`a_start_is_handed_on_with_no_ones_words`,
   `a_start_handed_over_in_code_is_handed_on_with_the_agent_named`,
   `a_starts_status_and_fields_are_kept`).
+- **Lúc mới bắt đầu, mô hình được cho xem một lần giao việc (#10766 C1).**
+  Trên Nova lúc 21:43 ngày 18/12 (21434 + #11532), khi lịch sử chưa giữ
+  lệnh start nào, fast brain tự trả lời các yêu cầu cần agent (A01-A08);
+  khi đã có một lệnh start được giữ thì nó giao việc ngay vòng 1, 14/14:
+  đà của lịch sử quyết định. Vì vậy lượt chat nào mà các message chưa có
+  lệnh gọi `start_agent_task` (không có lệnh giữ lại, không có trong các
+  vòng của lượt này), có khai báo hàm đó và đã đọc được target của chính
+  đèn thì được gửi kèm một lượt mẫu cố định ngay sau system message
+  (`second_provider::cold_start_example`): ghi chú "(An example of how a
+  hand-over goes; not part of this conversation; never mention it.)", rồi
+  "Hey Lamp, find the city library's opening hours this week and save
+  them in a note." (rõ là việc của agent: tra cứu rồi lưu; không phải yêu
+  cầu sáng tác hay việc nhanh mà đèn tự trả lời), một lệnh gọi
+  `start_agent_task` chỉ có `where` là `lamp`, không có task, do
+  `kept_start` tạo như một lệnh start được giữ, kết quả `TASK_PREPARED`,
+  rồi câu đọc lại "The city library's opening hours this week, saved in a
+  note, on the lamp. Shall I start it?". Lượt mẫu chỉ được thêm vào nội dung gửi cho chat
+  (`chat_for`), không bao giờ vào thread: không được nói ra, không được
+  giữ, không ghi journal như một lượt, không vào bản tóm tắt và các bước
+  kiểm tra lịch sử của lượt không đọc thấy nó. Khi đã có một lệnh start
+  thật trong các message thì lượt mẫu biến mất. Nếu chat từ chối vòng 1 vì
+  request sai (400 hoặc 422) khi có lượt mẫu, vòng 1 được hỏi lại một lần
+  không có nó; journal ghi `round 1 is asked with the cold-start hand-over
+  example` mỗi lượt một lần, và `the chat refused round 1 with the
+  cold-start hand-over example` cho lần hỏi lại đó. Không so khớp chữ, số
+  đếm hay hẹn giờ nào (`second_provider::tests::cold_start_example`).
 - **Dòng việc-còn-mở.** Chỉ dòng giữ trong lịch sử thì chưa đủ để lái
   DeepSeek: trên c0a4 (ROW c0a4-6) lệnh confirm của chính mô hình đã được
   giữ, mà câu "Hey Lamp, how far is it?" vẫn ra `calls=none` và "How far is

@@ -10,6 +10,7 @@ mod care_turn;
 mod checking_line;
 mod clash_note;
 mod code_yes_name_only;
+mod cold_start_example;
 mod cut_to_a_person;
 mod day_shed_held;
 mod decline_silent;

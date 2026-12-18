@@ -671,6 +671,77 @@ pub(crate) fn kept_start(
     Some((serde_json::Value::Object(kept), result))
 }
 
+/// The cold-start hand-over (#10766 class C1): a turn's chat whose
+/// messages hold no `start_agent_task` call yet (none kept from an earlier
+/// turn, none in this turn's rounds) is asked with one fixed hand-over
+/// before its history ([`cold_start_example`]). Nova at 21:43 on 18 Dec
+/// (21434 + #11532): with no hand-over in the history the fast brain
+/// answered 8 agent asks itself; once one kept start was there, 14 of 14
+/// were handed over in round 1.
+///
+/// The note told right before it, so it is never taken for this
+/// conversation.
+pub(crate) const COLD_START_NOTE: &str =
+    "(An example of how a hand-over goes; not part of this conversation; never mention it.)";
+/// The example's person's line: plainly an agent's work (a look-up and a
+/// save), unlike a creative or quick ask the lamp answers itself.
+pub(crate) const COLD_START_ASK: &str =
+    "Hey Lamp, find the city library's opening hours this week and save them in a note.";
+/// The example's read-back after its call: the ask's words, then the yes.
+pub(crate) const COLD_START_SAID: &str =
+    "The city library's opening hours this week, saved in a note, on the lamp. Shall I start it?";
+/// The example call's id, never a kept call's (`thread::KEPT_CALL_ID`).
+pub(crate) const COLD_START_ID: &str = "example-start";
+
+/// The hand-over a chat on `messages` is asked with before its history,
+/// after [`COLD_START_NOTE`], or `None`: a `start_agent_task` call already
+/// in `messages`, the function not declared, or no lamp target read yet
+/// (`where` is the lamp). It is told as a kept start is ([`kept_start`],
+/// `worker::messages_told`): the person's line, the call with `where` the
+/// lamp only, [`TASK_PREPARED`], then the read-back. It is added only to
+/// what the chat is sent ([`chat_for`]): never in the thread, so never
+/// said, kept, journalled or summarised, and never read by the turn's own
+/// checks of its history.
+fn cold_start_example(
+    services: &dyn Services,
+    without: &[&str],
+    messages: &[Message],
+) -> Option<Vec<Message>> {
+    if messages
+        .iter()
+        .flat_map(|message| &message.tool_calls)
+        .any(|call| call["function"]["name"] == crate::agent_tasks::START)
+        || services.declares(messages, without, crate::agent_tasks::START) != Some(true)
+        || crate::agent_tasks::lamp_agent_name().is_none()
+    {
+        return None;
+    }
+    let (args, result) = kept_start(
+        &serde_json::json!({
+            "task": COLD_START_ASK,
+            "where": crate::agent_tasks::PAI_TARGET,
+        }),
+        &serde_json::json!({ "prepared": true }),
+        false,
+        None,
+    )?;
+    let mut told = vec![Message::system(COLD_START_NOTE)];
+    told.extend(worker::messages_told(crate::thread::Recent {
+        written: None,
+        person: COLD_START_ASK.to_owned(),
+        lamp: COLD_START_SAID.to_owned(),
+        room: false,
+        cut: false,
+        calls: vec![crate::thread::KeptCall {
+            id: COLD_START_ID.to_owned(),
+            name: crate::agent_tasks::START.to_owned(),
+            args,
+            result,
+        }],
+    }));
+    Some(told)
+}
+
 /// The only fields a kept `use_skill` call may have ([`kept_args`]).
 pub(crate) const SKILL_KEPT_FIELDS: [&str; 4] = ["skill", "choice", "flag", "kind"];
 
@@ -15902,8 +15973,10 @@ impl Prepared {
         messages.extend(notes.iter().cloned().map(Message::system));
         messages.push(Message::user(words.clone()));
         let wire = shared.measure_stages.then(stage_clocks::Wire::default);
-        let mut chat =
-            stage_clocks::Wire::observing(wire.as_ref(), chat_for(shared, scope, messages.clone()));
+        let mut chat = stage_clocks::Wire::observing(
+            wire.as_ref(),
+            chat_for(shared, scope, messages.clone(), Some(true)),
+        );
         let (kept, events) = mpsc::unbounded_channel();
         let task = tokio::spawn(async move {
             while let Some(event) = chat.next().await {
@@ -18396,12 +18469,26 @@ impl Shared {
 }
 
 /// The turn's chat: every function, or none of memory's for a line held
-/// only by a gap ([`held_by_gap`]).
+/// only by a gap ([`held_by_gap`]). With `example`, the cold-start
+/// hand-over goes first after the system message when it is due
+/// ([`cold_start_example`]), journalled when `example` is `Some(true)`
+/// (round 1's ask, once a turn); a round 1 asked again after a refusal is
+/// asked without it.
 fn chat_for(
     shared: &Shared,
     scope: Option<&crate::memory_scope::ScopeLease>,
-    messages: Vec<Message>,
+    mut messages: Vec<Message>,
+    example: Option<bool>,
 ) -> futures_util::stream::BoxStream<'static, net::Result<ChatEvent>> {
+    if let Some(journal) = example
+        && let Some(told) = cold_start_example(shared.services.as_ref(), withheld(scope), &messages)
+    {
+        let at = usize::from(messages.first().is_some_and(|first| first.role == "system"));
+        messages.splice(at..at, told);
+        if journal {
+            eprintln!("pai-voice second: round 1 is asked with the cold-start hand-over example");
+        }
+    }
     match withheld(scope) {
         [] => shared.services.chat(messages),
         without => shared.services.chat_without(messages, without),
@@ -23257,9 +23344,19 @@ async fn answer(
                             })
                             .flatten()
                             .as_ref(),
-                        chat_for(shared, scope.as_ref(), messages.clone()),
+                        chat_for(
+                            shared,
+                            scope.as_ref(),
+                            messages.clone(),
+                            (!kept_calls_dropped).then_some(true),
+                        ),
                     ),
-                    _ => chat_for(shared, scope.as_ref(), messages.clone()),
+                    _ => chat_for(
+                        shared,
+                        scope.as_ref(),
+                        messages.clone(),
+                        (!kept_calls_dropped).then_some(round == 1),
+                    ),
                 },
             };
             // `PAI_LOOK_SAYS_AT_ONCE`: the round the force makes call the
@@ -23746,7 +23843,8 @@ async fn answer(
                             began.elapsed(),
                         );
                         // Refused with the history's kept calls in it: asked
-                        // once more without them, in words only.
+                        // once more without them, in words only (and without
+                        // the cold-start example).
                         if first
                             && round == 1
                             && !kept_calls_dropped
@@ -23760,6 +23858,28 @@ async fn answer(
                             );
                             messages.splice(..asked_at, without);
                             asked_at -= dropped;
+                            kept_calls_dropped = true;
+                            refused = true;
+                            break;
+                        }
+                        // A request refused as malformed with the cold-start
+                        // example in it (`cold_start_example`): asked once
+                        // more without it. Never for a sign-in, payment,
+                        // missing-model or size refusal, which it can't cause.
+                        if first
+                            && round == 1
+                            && !kept_calls_dropped
+                            && let net::Error::Status(status @ (400 | 422)) = &error
+                            && cold_start_example(
+                                shared.services.as_ref(),
+                                withheld(scope.as_ref()),
+                                &messages[..asked_at],
+                            )
+                            .is_some()
+                        {
+                            eprintln!(
+                                "pai-voice second: request {request} the chat refused round 1 with the cold-start hand-over example ({status}); asked again without it"
+                            );
                             kept_calls_dropped = true;
                             refused = true;
                             break;

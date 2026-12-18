@@ -9360,6 +9360,30 @@ nothing is added to a turn's prompt but the one open-work line below.
   (`a_start_is_handed_on_with_no_ones_words`,
   `a_start_handed_over_in_code_is_handed_on_with_the_agent_named`,
   `a_starts_status_and_fields_are_kept`).
+- **A cold start is shown one hand-over (#10766 C1).** On Nova at 21:43
+  on 18 Dec (21434 + #11532), before any start was kept the fast brain
+  answered the agent asks itself (A01-A08), and once one was kept it
+  handed over 14 of 14 in round 1: the history's momentum decided it. So a
+  turn's chat whose messages hold no `start_agent_task` call (none kept,
+  none in this turn's rounds), that declares the function, with the
+  lamp's own target read, is asked with one fixed exchange right after its
+  system message (`second_provider::cold_start_example`): the note "(An
+  example of how a hand-over goes; not part of this conversation; never
+  mention it.)", then "Hey Lamp, find the city library's opening hours
+  this week and save them in a note." (plainly an agent's work, a look-up
+  and a save; never a creative or quick ask the lamp answers itself), a
+  `start_agent_task` call with `where` `lamp` only and no task,
+  made by `kept_start` as a kept start is, its `TASK_PREPARED`, then the
+  read-back "The city library's opening hours this week, saved in a note,
+  on the lamp. Shall I start it?". It is added only to what the chat is
+  sent (`chat_for`), never to the thread: never said, kept, journalled as a turn, summarised
+  or read by the turn's own checks of its history. Once a real start is in
+  the messages it is gone. A round 1 the chat refuses as malformed (400 or
+  422) with it is asked once more without it; the journal says `round 1 is
+  asked with the cold-start hand-over example`, once a turn, and `the
+  chat refused round 1 with the cold-start hand-over example` for that
+  retry. No words, counts or timers are matched
+  (`second_provider::tests::cold_start_example`).
 - **The open-work note.** The kept history line alone did not steer
   DeepSeek: on c0a4 (ROW c0a4-6) the model's own confirm was kept, and
   "Hey Lamp, how far is it?" still got `calls=none` and "How far is
