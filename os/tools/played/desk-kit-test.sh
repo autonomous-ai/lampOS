@@ -48,7 +48,7 @@ fails=0
 run() { # run NAME ENV...: a fresh stand-in lamp; the kit's output in $T/NAME.out, its exit in $T/NAME.exit
   local name=$1; shift
   rm -rf "$T/fake" "$T/out"; mkdir -p "$T/fake" "$T/out"
-  env PATH="$T/bin:$PATH" FAKE_DIR="$T/fake" PLAYED_OUT="$T/out" LAMP_HOST=stand-in LAMP_SSH="$T/lamp_ssh" \
+  env PATH="$T/bin:$PATH" FAKE_DIR="$T/fake" PLAYED_OUT="$T/out" PAI_HOST=stand-in PAI_SSH="$T/lamp_ssh" \
     LOANS= DESK_KIT_TAR=none LAMP_PLAY_AT_LUNCH=yes ARMS="a:PAI_X=on" TRIALS=2 "$@" \
     bash "$T/desk-kit.sh" "t-$name" >"$T/$name.out" 2>&1 &
   local pid=$!

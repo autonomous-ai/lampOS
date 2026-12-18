@@ -243,7 +243,7 @@ person at a desk who asks the lamp things hesitantly, between colleagues'
 side talk. About 7 minutes a scene, TRIALS scenes an arm (default 2).
 
 ```sh
-export LAMP_HOST=<your lamp's address>
+export PAI_HOST=<your lamp's address>
 # On a shared lamp (<lamp> = lamp-52e6, lamp-75c9), under its lease; the kit takes none itself:
 ARMS="off:PAI_X=off on:PAI_X=on,PAI_Y=500" BASE="PAI_SPOKEN_TO=on" \
   os/tools/lamp-lock.sh <lamp> run <holder> <session> "desk kit d1500" -- \
@@ -359,7 +359,7 @@ after the answer's last sample, `d+S` S s after its first (cutting in),
 `g+S` S s after the previous clip. Nothing on the lamp is changed.
 
 ```sh
-export LAMP_HOST=<your lamp's address>
+export PAI_HOST=<your lamp's address>
 os/tools/played/night.py --check            # the kit only: no lamp, nothing played
 os/tools/played/night.py r1 weather desk1 moon
 # On a shared lamp (<lamp> = lamp-52e6, lamp-75c9), under its lease; night.py takes none itself:
@@ -426,10 +426,10 @@ os/tools/played/night_compare.py r1 r2      # two rounds side by side
 
 | Setting | | |
 |---|---|---|
-| `LAMP_HOST` | required | Your lamp's address or name. There is no default: without it the kit refuses and plays nothing. |
-| `LAMP_SSH_KEY` | optional | A private key file for the lamp, used alone. Otherwise ssh's own keys and `~/.ssh/config`. |
-| `LAMP_USER` | `orangepi` | The lamp's user. |
-| `LAMP_KNOWN_HOSTS` | optional | A known_hosts file the lamp's key must be in. Otherwise your own known_hosts decides. |
+| `PAI_HOST` | required | Your lamp's address or name. There is no default: without it the kit refuses and plays nothing. |
+| `PAI_SSH_KEY` | optional | A private key file for the lamp, used alone. Otherwise ssh's own keys and `~/.ssh/config`. |
+| `PAI_USER` | `orangepi` | The lamp's user. |
+| `PAI_KNOWN_HOSTS` | optional | A known_hosts file the lamp's key must be in. Otherwise your own known_hosts decides. |
 | `PLAYED_OUT` | `~/lamp-played` | Where results and the spoken lines go. |
 | `LAMP_SAY_RATE` | `185` | `say`'s speaking rate. |
 | `NIGHT_KIT_TAR` | `desk-kit-2` | night.py's kit tar, fetched once into `$PLAYED_OUT`. |
@@ -437,13 +437,15 @@ os/tools/played/night_compare.py r1 r2      # two rounds side by side
 | `NIGHT_WAV` | the kit's `wav/` | A folder of the lines' WAVs on this computer, used instead of the tar. |
 | `NIGHT_LEVEL` | `-20` | The loudness in LUFS night.py plays every clip at (one gain, -1 dBTP ceiling), or `off` for the raw WAVs. |
 
+The four connection settings are also read by their names from before the rename (`LAMP_HOST`, `LAMP_SSH_KEY`, `LAMP_USER`, `LAMP_KNOWN_HOSTS`), so an older shell's exports keep working; the `PAI_` name wins when both are set.
+
 All ssh goes through `lamp_ssh`, which you can also use yourself:
 `lamp_ssh 'systemctl is-active pai-voice' </dev/null`.
 
 ## Running it
 
 ```sh
-export LAMP_HOST=<your lamp's address> LAMP_SSH_KEY=<your key file>
+export PAI_HOST=<your lamp's address> PAI_SSH_KEY=<your key file>
 os/tools/played/battery.sh b1034
 os/tools/played/open-name.sh n1034
 os/tools/played/twopeople829.sh 1 t1034

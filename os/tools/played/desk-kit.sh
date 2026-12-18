@@ -4,7 +4,7 @@
 # meeting clips, else `say`-voiced exchanges). Each arm is a set of the voice's switches, put on through a /run
 # drop-in; per arm it scores the lines (desk_kit.py, README.md "The desk kit") and lists the journal's reasons.
 #
-#   ARMS="off:PAI_X=off on:PAI_X=on,PAI_Y=500" LAMP_HOST=<lamp> os/tools/played/desk-kit.sh LABEL
+#   ARMS="off:PAI_X=off on:PAI_X=on,PAI_Y=500" PAI_HOST=<lamp> os/tools/played/desk-kit.sh LABEL
 #   ARMS=... os/tools/played/desk-kit.sh --dry [SCENARIO ...]   # no lamp, nothing played: the drop-ins, the
 #                                                                   # scene, the scorer on SCENARIO files
 # Settings (with the kit's, README.md):
@@ -94,11 +94,11 @@ if [[ $DESK_KIT_TAR != none ]]; then
   cp -n "$PLAYED_OUT/$DESK_KIT_TAR"/prompts/generated/*.wav "$PLAYED_OUT/prompts/generated/" 2>/dev/null
   export DESK_KIT_AMI=${DESK_KIT_AMI:-$PLAYED_OUT/$DESK_KIT_TAR/ami}
 fi
-LAMP_SSH=${LAMP_SSH:-$HERE/lamp_ssh}
+PAI_SSH=${PAI_SSH:-${LAMP_SSH:-$HERE/lamp_ssh}}
 OUT=$PLAYED_OUT/scenarios
 LOG=$OUT/desk-kit-$LABEL.txt
-lamp() { "$LAMP_SSH" "$@" </dev/null; }
-loan() { [[ -n $LOANS ]] && echo "$(date +%H:%M) $LOAN_NAME: $1" | "$LAMP_SSH" "cat >> $LOANS"; true; }
+lamp() { "$PAI_SSH" "$@" </dev/null; }
+loan() { [[ -n $LOANS ]] && echo "$(date +%H:%M) $LOAN_NAME: $1" | "$PAI_SSH" "cat >> $LOANS"; true; }
 
 FACE_PID=
 hide_face() { [[ -n $FACE_PID ]] && kill "$FACE_PID" 2>/dev/null; FACE_PID=; pkill -f "user-data-dir=$PROFILE" 2>/dev/null; true; }
@@ -179,7 +179,7 @@ arm() { # arm NAME:ENV=v,...
   ARM_START=$(lamp "date +%s")  # the lamp's clock: the 429 check reads only from here, not another arm's or run's
   local may="[ ! -e $DROPIN ]"; [[ -n $OWNED ]] && may=$ours
   OWNED=yes
-  { echo "$TOKEN"; dropin "$1" "$exec_line"; } | "$LAMP_SSH" "t=\$(mktemp) && cat > \$t && head -1 \$t | grep -qxF '$TOKEN' || { rm -f \$t; exit 4; }
+  { echo "$TOKEN"; dropin "$1" "$exec_line"; } | "$PAI_SSH" "t=\$(mktemp) && cat > \$t && head -1 \$t | grep -qxF '$TOKEN' || { rm -f \$t; exit 4; }
     $guard || { rm -f \$t; exit 4; }
     sudo -n mkdir -p ${DROPIN%/*} && sudo -n flock $LOCK sh -c \"$may || exit 3; cat \$t > $DROPIN\"; r=\$?; rm -f \$t; [ \$r = 0 ] || exit \$r
     sudo -n systemctl daemon-reload && sudo -n systemctl restart pai-voice"
