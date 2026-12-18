@@ -210,8 +210,9 @@ mask read before the change is set back and the line says so, so the
 default is really kept. Unset, nothing is called. A value that is not a
 cpu-list (`6-7`, `6,7`, `6`), or that names a core not online, is logged
 and the default kept; the voice never stops for it. The supervisor passes
-it to the capture worker only. The risk is the big cores' other tenants,
-not the eyes (`pai-eyes` has no `CPUAffinity`). With `--endpoint
+it to the capture worker only. The risk is the big cores' other tenants
+(pai-name, and since #11495 the eyes' speech thread; the eyes' unit has no
+`CPUAffinity`). With `--endpoint
 smart-turn-fast`, `pai-turn-end` keeps itself and its two ONNX Runtime
 threads on cores 6-7 (`keep_on_fast_cores`, `FAST_THREADS = 2`) at the
 unit's `RR 20`. During a verdict (about 148 ms on lamp-4ace) both big

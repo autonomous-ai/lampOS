@@ -115,7 +115,8 @@ checked on the held-out clips (shards 4 and 5), where it took them from 21 to
   after each verdict, and between the parallel steps inside one, is at the
   voice's real-time priority, where a spinning thread holds its core from
   everything at ordinary priority there, and `pai-name` runs on the same two
-  cores (`CPUAffinity=6 7`, nice 5). With `--no-spin` (the voice always passes it
+  cores (`CPUAffinity=6 7`, nice 5), as does the eyes' speech thread (#11495,
+  a burst each 128 ms). With `--no-spin` (the voice always passes it
   to the fast worker; a switch until 11 Dec, now always on) both its intra-op and
   inter-op threads block at once instead
   (`session.intra_op.allow_spinning` and `session.inter_op.allow_spinning`
@@ -320,8 +321,8 @@ be played to it with nobody in the office before it is on for anyone.
    ratio. The A76 has half the M2's vector units, and an 8-bit
    multiplication may lose more or less than a float one on it. `bench
    --fast` answers it in one line. If it is over 150 ms, try `--threads 1`
-   too: with pai-name on the same two cores every 80 ms, two threads may
-   wait on each other.
+   too: with pai-name on the same two cores every 80 ms, and the eyes'
+   speech thread every 128 ms, two threads may wait on each other.
 2. **The fast cores.** If the lamp's kernel gives no `cpu_capacity`, the
    worker falls back to each core's highest frequency (2.0 GHz against
    1.79 GHz); if neither is there it keeps no core and says `"cores"` with

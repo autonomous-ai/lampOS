@@ -4683,9 +4683,10 @@ with the known face's id the eyes keep beside the known file
       bursts; `silerobench-1218-0331.txt` in the pre-release
       `lampos-rows-11495`), and with a face at the desk the thread took 8.2
       points of a core, almost all on the small cores (eyesprof2, 17 Dec: 21
-      of 25 samples; `eyesprof2-1217-1750-summary.txt` and its
-      `-face-main-threads.tsv` there). Only this thread moves: the look's own thread stays where
-      the scheduler puts it, since kept on cpu6 and cpu7 on 9 Dec it stalled
+      of its 25 core readings; `eyesprof2-1217-1750-summary.txt` and its
+      `-face-main-threads.tsv` there). Only this thread moves: the look's
+      own thread stays where the scheduler puts it, since kept on cpu6 and
+      cpu7 on 9 Dec it stalled
       the camera 19 times in 8 minutes ("Camera reads held off their CPU",
       above). The thread wakes each 128 ms for a burst of 4 windows, about
       2.4 ms of a fast core under tract, beside pai-name (kept there at
@@ -4712,7 +4713,8 @@ with the known face's id the eyes keep beside the known file
       (lamp-vision-evals `data/eyes-speech-cores-20261218/`); its figures
       come here then.
     - **What the journal says:** the start line names the gate and the
-      bursts. The minute line adds the windows the gate left unread, those
+      bursts, and where the thread runs (above). The minute line adds the
+      lag and the looks above, the windows the gate left unread, those
       the model read and their mean time, the bursts of 4, the time of all
       windows, and windows read whose spans could not be had (a poisoned
       lock: a look panicked). Its own "N windows at X ms each" counts the

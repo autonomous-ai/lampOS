@@ -805,16 +805,31 @@ chương trình thị giác, chủ sản phẩm đã đồng ý; luôn bật, kh
 Luồng của bộ dò tiếng nói tự giữ mình trên các nhân nhanh nhất của bo mạch khi
 nó bắt đầu, là những nhân có `cpu_capacity` không kém quá một phần mười so với
 nhân lớn nhất trong số các nhân nó được phép chạy, và không bao giờ ít hơn hai
-nhân (`cores::keep_on_fastest`); trên A733 đó là cpu6 và cpu7, hai nhân
-Cortex-A76. Dòng mỗi phút nay cho biết luồng nhận mỗi khối âm thanh trễ bao lâu
-so với dấu thời gian của nó (p95 và lớn nhất), và bao nhiêu lần nhìn đọc dòng
-nói và thấy nó đang mở.
+nhân (`cores::keep_on_fastest`; khi không có `cpu_capacity` thì dùng tần số cao
+nhất của mỗi nhân); trên A733 đó là cpu6 và cpu7, hai nhân Cortex-A76. Các nhân
+được đọc một lần, khi luồng bắt đầu: một nhân đang tắt lúc đó không bao giờ được
+chọn; một nhân đã chọn bị tắt sau đó vẫn nằm trong các nhân của luồng và được
+dùng lại khi bật lại; nếu cả hai đều tắt, Linux mở các nhân của luồng ra tất cả,
+và việc ghim mất cho đến khi mắt khởi động lại. Trên các nhân A76, luồng chạy
+chung với pai-name và với bộ xét hết lượt nói của giọng nói, vốn giữ mình ở đó
+với ưu tiên thời gian thực khoảng 148 ms mỗi lần xét, trong mỗi lần ngừng nói;
+một khối âm thanh trễ quá 56 ms dự phòng có thể khiến một lần nhìn thấy dòng nói
+đã đóng. Vì thế dòng mỗi phút nay cho biết luồng nhận mỗi khối âm thanh trễ bao
+lâu so với dấu thời gian của nó (p95 và lớn nhất), và bao nhiêu lần nhìn đọc
+dòng nói và thấy nó đang mở.
 Trên lamp-9e5f, Silero dưới tract tốn 1,71 ms mỗi cửa sổ trên nhân nhỏ và
 0,59 ms trên nhân nhanh (tệp `silerobench-1218-0331.txt` trong bản phát hành
-thử `lampos-rows-11495`). Chỉ luồng này được chuyển: luồng nhìn của mắt vẫn để
+thử `lampos-rows-11495`), và khi có người ngồi ở bàn, luồng này tốn 8,2 điểm
+của một nhân trong 37,5% của lamp-eyes, gần như toàn bộ trên các nhân nhỏ
+(eyesprof2, 17/12: 21 trong 25 lần đọc nhân; tệp
+`eyesprof2-1217-1750-summary.txt` và `-face-main-threads.tsv` ở đó). Chỉ luồng
+này được chuyển: luồng nhìn của mắt vẫn để
 bộ lập lịch đặt, vì ngày 9/12 khi giữ nó trên cpu6 và cpu7 camera bị kẹt 19 lần
 trong 8 phút. Nếu các nhân như nhau, không được mô tả, hoặc lệnh bị từ chối,
-luồng chạy ở nơi bộ lập lịch đặt, và dòng khởi động nói rõ điều đó.
+luồng chạy ở nơi bộ lập lịch đặt, và dòng khởi động nói rõ điều đó. Kiểm tra
+trên đèn (A/B, với clip khuôn mặt và giọng nói, lamp-vision-evals
+`data/eyes-speech-cores-20261218/`) vẫn còn nợ và phải có trước khi merge; số
+liệu của nó sẽ được điền vào đây.
 
 Số liệu offline trên micrô của lamp-6baf (lamp-vision-evals
 `data/npu-silero-20261211/`, đủ số trong
