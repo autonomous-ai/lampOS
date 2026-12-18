@@ -463,7 +463,6 @@ Environment=PAI_MEMORY_ROLE=on
 Environment=PAI_MEMORY_HITS_JOURNAL=on
 Environment=PAI_MEMORY_HITS_TOLD=on
 Environment=PAI_MEMORY_NOTE_NIGHTLY_SUMMARY=on
-Environment=PAI_MEMORY_NOTE_ABOUT_MOST=640
 Environment=PAI_MEMORY_NIGHTLY_SUMMARY=on
 Environment=PAI_NIGHTLY_ANY_QUIET=on
 # PAI_MEMORY_HITS_WITHIN_MS: the bound the corpus measured, 1208g/1208h; the 60 ms code default cuts the person's search with HITS_TOLD on.

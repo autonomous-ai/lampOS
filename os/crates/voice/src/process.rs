@@ -1636,10 +1636,6 @@ fn worker_command(
             role,
             var(crate::remember::NOTE_BYTES_ENVIRONMENT).as_deref(),
         ))
-        .envs(memory_note_about_most_worker_environment(
-            role,
-            var(crate::remember::NOTE_ABOUT_MOST_ENVIRONMENT).as_deref(),
-        ))
         .envs(memory_role_worker_environment(
             role,
             var(crate::remember::role::ENVIRONMENT).as_deref(),
@@ -2223,16 +2219,6 @@ fn memory_note_bytes_worker_environment(
                 })
         })
         .map(|value| (crate::remember::NOTE_BYTES_ENVIRONMENT, value.to_owned()))
-}
-
-// The nightly summary's cut in a note, passed as the note's cap is: to the
-// second route alone, only as a whole number of bytes.
-fn memory_note_about_most_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, std::ffi::OsString)> {
-    memory_note_bytes_worker_environment(role, value)
-        .map(|(_, value)| (crate::remember::NOTE_ABOUT_MOST_ENVIRONMENT, value))
 }
 
 // A person's role (the memory owner's design, 6 Nov), passed the same
@@ -4338,8 +4324,6 @@ mod tests {
                     "250"
                 } else if name == crate::dont_know::WITHIN_MS_ENVIRONMENT {
                     "400"
-                } else if name == crate::remember::NOTE_ABOUT_MOST_ENVIRONMENT {
-                    "640"
                 } else if name == crate::person::ENVIRONMENT {
                     "/etc/pai/person/name"
                 } else if name == crate::language::FILE_ENVIRONMENT {
@@ -4622,7 +4606,6 @@ mod tests {
                     "PAI_MEMORY_LOOKUP_FOCUS=on",
                     "PAI_MEMORY_LOOKUP_SALT=on",
                     "PAI_MEMORY_NIGHTLY=on",
-                    "PAI_MEMORY_NOTE_ABOUT_MOST=640",
                     "PAI_MEMORY_NOTE_BYTES=4096",
                     "PAI_MEMORY_NOTE_NIGHTLY_SUMMARY=on",
                     "PAI_MEMORY_NOTE_RICH=on",

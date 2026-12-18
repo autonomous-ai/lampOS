@@ -1973,7 +1973,6 @@ fn the_product_runs_the_measured_memory_profile() {
         ("pai-voice.service", "PAI_MEMORY_HITS_JOURNAL=on"),
         ("pai-voice.service", "PAI_MEMORY_HITS_TOLD=on"),
         ("pai-voice.service", "PAI_MEMORY_NOTE_NIGHTLY_SUMMARY=on"),
-        ("pai-voice.service", "PAI_MEMORY_NOTE_ABOUT_MOST=640"),
         ("pai-voice.service", "PAI_MEMORY_NIGHTLY_SUMMARY=on"),
         ("pai-voice.service", "PAI_NIGHTLY_ANY_QUIET=on"),
         ("pai-voice.service", "PAI_MEMORY_HITS_WITHIN_MS=400"),

@@ -593,7 +593,6 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("PAI_MEMORY_HITS_JOURNAL", "on"),
     ("PAI_MEMORY_HITS_TOLD", "on"),
     ("PAI_MEMORY_NOTE_NIGHTLY_SUMMARY", "on"),
-    ("PAI_MEMORY_NOTE_ABOUT_MOST", "640"),
     ("PAI_MEMORY_NIGHTLY_SUMMARY", "on"),
     ("PAI_NIGHTLY_ANY_QUIET", "on"),
     ("PAI_MEMORY_HITS_WITHIN_MS", "400"),

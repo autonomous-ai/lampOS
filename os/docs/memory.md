@@ -1806,9 +1806,7 @@ no note. With `"nightly_summary":true` as well (the voice's
 `PAI_MEMORY_NOTE_NIGHTLY_SUMMARY`, #9395, off unless set, on in the product (#9674), only with a rich
 note), the known person's own note also holds their latest nightly summary
 ("Nightly summaries" below) in `"about"`, the note's first field, ahead of
-`"summary"`; with `"about_most":N` too (the voice's
-`PAI_MEMORY_NOTE_ABOUT_MOST`, off unless set, 640 in the product, #9674), cut to at most N bytes at a
-sentence's end. With `PAI_PRIVATE_ROOM` off, a person's note, rich or not, is
+`"summary"`, whole (#10529 removed the 640-byte `about_most` cut). With `PAI_PRIVATE_ROOM` off, a person's note, rich or not, is
 never told to a turn in a name the eyes hold: that turn is told the room's; the lamp's own lines to its
 owner keep the owner's ("Second route context scope"; S5).
 With `"habits":true` (sent by the voice with the Days client,
