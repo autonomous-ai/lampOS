@@ -1114,8 +1114,10 @@ mod tests {
             assert_eq!(fs::read(root.join(old)).unwrap(), old.as_bytes());
             assert!(!root.join(new).exists());
         }
+        // A folder no store names is left where it is, out of the plan.
         fs::create_dir_all(root.join("var/lib/lampOS/settings")).unwrap();
-        assert!(inventory::preflight(&root, &[0; 32]).is_err());
+        let plan = inventory::preflight(&root, &[0; 32]).unwrap();
+        assert!(plan.paths().all(|(old, _)| !old.ends_with("/settings")));
     }
 
     #[test]
@@ -1237,6 +1239,33 @@ mod tests {
         let moved = root.join("var/lib/pai-tasks/harnesses/lamp-tasks/lamp");
         assert!(!moved.join("make-r1").exists());
         assert_eq!(fs::read(moved.join("notes")).unwrap(), b"kept");
+    }
+
+    /// lamp-dbda, 18 Dec: old test folders no store names. The check
+    /// passes, the move completes, and each folder stays where it was.
+    #[test]
+    fn an_unclassified_old_folder_is_left_where_it_is_by_the_move() {
+        let (_dir, root) = image();
+        let left = root.join("var/lib/lampos-x");
+        let inner = root.join("var/lib/lampOS/old-test");
+        for dir in [&left, &inner] {
+            fs::create_dir_all(dir).unwrap();
+            fs::write(dir.join("notes"), b"as found").unwrap();
+        }
+        let inodes = [&left, &inner].map(|d| fs::metadata(d).unwrap().ino());
+        inventory::preflight(&root, &[1; 32]).unwrap();
+        super::prepare(&root, 17, 0).unwrap();
+        commit(&root, 17).unwrap();
+        assert!(
+            root.join("var/lib/pai-memory/everyone/kept.jsonl")
+                .is_file()
+        );
+        for (dir, ino) in [&left, &inner].into_iter().zip(inodes) {
+            assert_eq!(fs::metadata(dir).unwrap().ino(), ino);
+            assert_eq!(fs::read(dir.join("notes")).unwrap(), b"as found");
+        }
+        assert!(!root.join("var/lib/pai-x").exists());
+        assert!(!root.join("var/lib/pai/old-test").exists());
     }
 
     /// A first stand cut between its link and its removal leaves
