@@ -53,10 +53,7 @@ use std::{
     io::{BufRead, BufReader, Read, Write},
     os::unix::net::UnixStream,
     path::{Path, PathBuf},
-    sync::{
-        Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
@@ -540,48 +537,159 @@ pub fn may_look(next_look: Option<&NextLook>, now: Instant) -> bool {
     next_look.is_none_or(|next| next.reached(now))
 }
 
-/// How long past its due a look waits while the activity read's run holds
-/// the NPU (#10529), as long as a look waits for Light-ASD. B16's run takes
-/// 435 ms at p50 and 447 ms at p95 on lamp-9e5f, begun just after a look,
-/// so the next look, due 250 ms on, waits about 200 ms instead of being
-/// answered `busy` and made on the CPU (lamp-9e5f, 18 Dec: with a person at
-/// the desk, 56 of 823 looks so, about one a read).
+/// How long past its due a look waits for Light-ASD's read at most
+/// (`PAI_EYES_ASD_LOOK_WAITS`, development, #9157; [`look_hold`]).
+pub const ASD_LOOK_WAIT: Duration = Duration::from_millis(400);
+
+/// How long past its due a look waits for the activity read's run at most
+/// (#10529; [`look_hold`]), as long as for Light-ASD's.
 pub const ACTIVITY_LOOK_WAIT: Duration = Duration::from_millis(400);
 
-/// Whether the activity read's ask is in flight: set by its thread around
-/// each ask ([`ActivityRun::begin`]), read by the look loop
-/// ([`activity_look_waits`]).
+/// How long the activity read's ask is expected to hold the NPU from its
+/// start: B16's run at p95 on lamp-9e5f (447 ms, 16 Dec, `vpm_run`) and the
+/// ask's own transfer. A due look is held for it only until then
+/// ([`look_hold`]): an ask still in flight after it is waiting behind other
+/// work on the NPU, and a look held longer would fall to the CPU all the
+/// same.
+pub const ACTIVITY_RUN_EXPECTED: Duration = Duration::from_millis(470);
+
+/// When the activity read's ask began, while it is in flight: set by its
+/// thread around each ask ([`ask_activity_marked`]), read by the look loop
+/// ([`look_hold`]). Never set without the read.
 #[derive(Clone, Debug, Default)]
-pub struct ActivityRun(Arc<AtomicBool>);
+pub struct ActivityRun(Arc<Mutex<Option<Instant>>>);
 
 /// An ask in flight; dropped when its answer (or its failure) is in.
 #[derive(Debug)]
-pub struct ActivityRunning(Arc<AtomicBool>);
+pub struct ActivityRunning(Arc<Mutex<Option<Instant>>>);
 
 impl ActivityRun {
-    /// An ask begins: in flight until the returned guard is dropped.
+    /// An ask begins now: in flight until the returned guard is dropped.
     pub fn begin(&self) -> ActivityRunning {
-        self.0.store(true, Ordering::Release);
+        *self
+            .0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(Instant::now());
         ActivityRunning(self.0.clone())
     }
 
-    /// Whether an ask is in flight now.
-    pub fn running(&self) -> bool {
-        self.0.load(Ordering::Acquire)
+    /// How long the ask in flight has been, at `now`; none when none is.
+    pub fn in_flight_for(&self, now: Instant) -> Option<Duration> {
+        self.0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .map(|began| now.saturating_duration_since(began))
     }
 }
 
 impl Drop for ActivityRunning {
     fn drop(&mut self) {
-        self.0.store(false, Ordering::Release);
+        *self
+            .0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
     }
 }
 
-/// Whether a look due `past_due` ago waits for the activity read: while its
-/// ask is in flight, up to [`ACTIVITY_LOOK_WAIT`] past due, so its run never
-/// makes a look fall to the CPU; never without the read.
-pub fn activity_look_waits(run: Option<&ActivityRun>, past_due: Duration) -> bool {
-    run.is_some_and(ActivityRun::running) && past_due < ACTIVITY_LOOK_WAIT
+/// [`ask_activity`], `run` saying the ask is in flight from just before it
+/// connects until it ends, however it ends (the activity read's thread).
+pub fn ask_activity_marked(
+    run: &ActivityRun,
+    socket: &Path,
+    picture: &[u8],
+    wait: Duration,
+) -> Result<Vec<f32>, Failure> {
+    let _in_flight = run.begin();
+    ask_activity(socket, picture, wait)
+}
+
+/// What holds a due look, if anything ([`look_hold`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hold {
+    /// The look begins now.
+    None,
+    /// Light-ASD's read is asking pai-npu (`PAI_EYES_ASD_LOOK_WAITS`).
+    Asd,
+    /// The activity read's run holds the NPU (#10529).
+    Activity,
+}
+
+/// What the look loop knows of the NPU when a look is due.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct LookGate {
+    /// How long past its due the look is.
+    pub past_due: Duration,
+    /// Whether `PAI_EYES_ASD_LOOK_WAITS` holds a look now
+    /// ([`asd_look_waits`]).
+    pub asd_waits: bool,
+    /// Whether Light-ASD's read is asking pai-npu now.
+    pub asd_asking: bool,
+    /// How long the activity read's ask has been in flight, if it is
+    /// ([`ActivityRun::in_flight_for`]).
+    pub activity_for: Option<Duration>,
+    /// Whether the looks go to the NPU now: `on`, not `shadow` (whose looks
+    /// are the CPU's), and the faces breaker closed.
+    pub looks_on_npu: bool,
+}
+
+/// Whether a due look waits, and for what (frames keep being read):
+/// - for Light-ASD's read while it asks, up to [`ASD_LOOK_WAIT`] past due,
+///   with `PAI_EYES_ASD_LOOK_WAITS` (as before);
+/// - for the activity read's run (#10529): only while the looks go to the
+///   NPU, Light-ASD is not asking (the activity run would then be queued
+///   behind its read or ahead of it, and the NPU busy past the hold), and
+///   the ask is in flight within [`ACTIVITY_RUN_EXPECTED`] of its start; up
+///   to [`ACTIVITY_LOOK_WAIT`] past due. So a look waits about 230 ms once
+///   a read (B16's run begun just after the look before) instead of being
+///   answered `busy` and made on the CPU, and never waits for a run it
+///   could not get past.
+pub fn look_hold(gate: LookGate) -> Hold {
+    if gate.asd_waits && gate.asd_asking && gate.past_due < ASD_LOOK_WAIT {
+        Hold::Asd
+    } else if gate.looks_on_npu
+        && !gate.asd_asking
+        && gate
+            .activity_for
+            .is_some_and(|in_flight| in_flight < ACTIVITY_RUN_EXPECTED)
+        && gate.past_due < ACTIVITY_LOOK_WAIT
+    {
+        Hold::Activity
+    } else {
+        Hold::None
+    }
+}
+
+/// The looks held for the activity read's run, for the minute line: how
+/// many, and the longest past due.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct HeldLooks {
+    pub looks: u32,
+    pub longest: Duration,
+    /// The look now due was held (counted once, when it begins).
+    holding: bool,
+}
+
+impl HeldLooks {
+    /// A turn of the look loop held the due look for the activity run.
+    pub fn held(&mut self) {
+        self.holding = true;
+    }
+
+    /// The due look begins `past_due` after its due: counted if it was
+    /// held.
+    pub fn began(&mut self, past_due: Duration) {
+        if std::mem::take(&mut self.holding) {
+            self.looks += 1;
+            self.longest = self.longest.max(past_due);
+        }
+    }
+
+    /// The minute's counts, and a new minute (a look held now stays held).
+    pub fn take(&mut self) -> (u32, Duration) {
+        let said = (self.looks, self.longest);
+        (self.looks, self.longest) = (0, Duration::ZERO);
+        said
+    }
 }
 
 /// Whether `PAI_EYES_ASD_LOOK_WAITS` (`asked`) holds a due look for
