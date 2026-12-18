@@ -116,9 +116,20 @@ fn rooted(root: &Path, name: &str) -> Result<PathBuf, String> {
         .ok_or("missing parent")?
     {
         dir.push(piece);
-        if !fs::symlink_metadata(&dir).is_ok_and(|m| m.is_dir()) {
-            return Err("invalid migration parent".into());
-        }
+        let why = match fs::symlink_metadata(&dir) {
+            Ok(m) if m.is_dir() => continue,
+            Ok(m) if m.is_symlink() => "a link",
+            Ok(_) => "not a folder",
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => "missing",
+            Err(_) => "unreadable",
+        };
+        // Name it (Jade on 22140, #9961): product folder names only, never
+        // a person's, since every parent here is above a store.
+        let name = dir.strip_prefix(root).map_err(|_| "outside root")?;
+        return Err(format!(
+            "invalid migration parent /{} ({why})",
+            name.display()
+        ));
     }
     Ok(path)
 }
@@ -783,6 +794,31 @@ mod tests {
     use super::prepare_copy as prepare;
     use super::*;
     use std::os::unix::fs::MetadataExt;
+
+    /// Jade on 22140 (#9961) failed on a parent the error never named.
+    #[test]
+    fn a_bad_parent_is_named_with_what_is_wrong() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        fs::create_dir_all(root.join("var/lib/pai")).unwrap();
+        fs::create_dir_all(root.join("opt/pai-real")).unwrap();
+        std::os::unix::fs::symlink("pai-real", root.join("opt/pai")).unwrap();
+        fs::write(root.join("var/lib/pai-setup"), b"").unwrap();
+        for (name, said) in [
+            ("etc/pai/voice", "invalid migration parent /etc (missing)"),
+            ("opt/pai/apps", "invalid migration parent /opt/pai (a link)"),
+            (
+                "var/lib/pai-setup/done",
+                "invalid migration parent /var/lib/pai-setup (not a folder)",
+            ),
+        ] {
+            assert_eq!(rooted(&root, name).unwrap_err(), said, "{name}");
+        }
+        assert_eq!(
+            rooted(&root, "var/lib/pai/voice").unwrap(),
+            root.join("var/lib/pai/voice")
+        );
+    }
 
     pub(super) fn image() -> (tempfile::TempDir, PathBuf) {
         let dir = tempfile::tempdir().unwrap();
