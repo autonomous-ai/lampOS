@@ -169,7 +169,7 @@ fn play_inner(options: &PlayOptions, prepared: Option<PreparedIo<'_>>) -> Result
         "scope": "cached_wav_output_delivery_only_not_acoustic_timing_or_conversation_score",
         "cpal_git_revision": CPAL_REVISION,
         "clock_domains": {
-            "host_monotonic_ns": "lamp-ipc CLOCK_MONOTONIC; same-host diagnostics only",
+            "host_monotonic_ns": "pai-ipc CLOCK_MONOTONIC; same-host diagnostics only",
             "callback_stream_ns": "CPAL CoreAudio mach absolute stream clock",
             "device_stream_ns": "CPAL estimated output delivery in stream clock; not measured DAC or acoustic time",
             "acoustic_boundary": "not measured; annotate a separate continuous room recording"

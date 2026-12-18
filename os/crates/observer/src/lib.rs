@@ -89,7 +89,7 @@ pub fn record(options: &RecordOptions) -> Result<Value> {
     report["requested"] = serde_json::to_value(options)?;
     report["cpal_git_revision"] = json!(CPAL_REVISION);
     report["clock_domains"] = json!({
-        "host_monotonic_ns": "lamp-ipc CLOCK_MONOTONIC; same-host events only",
+        "host_monotonic_ns": "pai-ipc CLOCK_MONOTONIC; same-host events only",
         "capture_stream_ns": "CPAL CoreAudio mach_absolute_time converted to ns",
         "callback_stream_ns": "CPAL CoreAudio stream clock; do not equate with host CLOCK_MONOTONIC",
         "wav": "sample frame index divided by recorded sample rate; invalid after any discontinuity",

@@ -27,11 +27,11 @@ impl Fixture {
             NAME,
             STEM,
             "worker",
-            &[Writer::new("lamp-test.service", "root")],
+            &[Writer::new("pai-test.service", "root")],
             Caller {
                 pid: 1,
                 uid: 0,
-                unit: Some("lamp-test.service".into()),
+                unit: Some("pai-test.service".into()),
             },
         )
     }
@@ -49,7 +49,7 @@ fn start(s: &mut Server, c: &mut Client, call: &str) -> String {
     thread::scope(|scope| {
         let submitted = scope.spawn(|| c.goal(call, &json!({"step":1}), WAIT).unwrap().unwrap());
         let goal = s.recv_goal(WAIT).unwrap().unwrap();
-        assert_eq!(goal.caller.unit.as_deref(), Some("lamp-test.service"));
+        assert_eq!(goal.caller.unit.as_deref(), Some("pai-test.service"));
         assert_eq!(goal.call_id, call);
         assert_eq!(goal.body, json!({"step":1}));
         let id = s.accept(goal).unwrap();
@@ -70,11 +70,11 @@ fn legacy_action_stems_share_the_native_status_and_result() {
             NAME,
             server,
             "worker",
-            &[Writer::new("lamp-test.service", "root")],
+            &[Writer::new("pai-test.service", "root")],
             Caller {
                 pid: 1,
                 uid: 0,
-                unit: Some("lamp-test.service".into()),
+                unit: Some("pai-test.service".into()),
             },
         )
         .unwrap();
@@ -190,11 +190,11 @@ fn private_goal_keeps_words_out_of_public_status_and_result() {
         NAME,
         STEM,
         "worker",
-        &[Writer::new("lamp-test.service", "root")],
+        &[Writer::new("pai-test.service", "root")],
         Caller {
             pid: 1,
             uid: 0,
-            unit: Some("lamp-test.service".into()),
+            unit: Some("pai-test.service".into()),
         },
     )
     .unwrap();
@@ -228,8 +228,8 @@ fn cancel_checks_unit_and_uid_and_refusal_keeps_work_active() {
     let original = s.active[&id].owner.clone();
     for (call, unit, uid) in [
         ("other", "other.service", 0),
-        ("user", "lamp-test.service", 1),
-        ("busy", "lamp-test.service", 0),
+        ("user", "pai-test.service", 1),
+        ("busy", "pai-test.service", 0),
     ] {
         s.active.get_mut(&id).unwrap().owner = Caller {
             pid: 2,
@@ -275,7 +275,7 @@ fn a_replayed_goal_gets_the_original_id_without_new_work() {
 #[test]
 fn undiscoverable_actions_are_rejected_before_opening_either_service() {
     let f = Fixture::new();
-    let allowed = &[Writer::new("lamp-test.service", "root")];
+    let allowed = &[Writer::new("pai-test.service", "root")];
     for (name, stem) in [
         ("ping", "pai_msgs/Ping"),
         (NAME, "pai_msgs/"),

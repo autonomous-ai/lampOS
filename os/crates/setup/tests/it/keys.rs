@@ -364,7 +364,7 @@ fn only_lamp_clouds_processes_are_the_asker() {
         "0::/system.slice/pai-cloud.service\n",
         "0::/pai.slice/pai-parts.slice/pai-cloud.service2\n",
         "0::/pai.slice/pai-parts.slice/x.service/pai-cloud.service\n",
-        "0::/system.slice/not-lamp-cloud.service\n",
+        "0::/system.slice/not-pai-cloud.service\n",
         "0::/user.slice/user-1000.slice/pai-cloud.services\n",
         "4:memory:/system.slice/pai-cloud.service\n0::/system.slice/pai-eyes.service\n",
         "",

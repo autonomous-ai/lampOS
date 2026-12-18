@@ -4744,13 +4744,13 @@ pub(crate) mod tests {
     fn only_nonempty_instances_of_listed_templates_are_exit_notes() {
         let none = BTreeMap::new();
         for name in [
-            "lamp-unlisted@private-instance.service",
+            "pai-unlisted@private-instance.service",
             "pai-voice@private-instance.service",
             "pai-setup-change@.service",
-            "lamp-setup-change@private-instance.timer",
-            "lamp-setup-change@private@instance.service",
-            "lamp-setup-change@../private-instance.service",
-            "lamp-setup-change@private instance.service",
+            "pai-setup-change@private-instance.timer",
+            "pai-setup-change@private@instance.service",
+            "pai-setup-change@../private-instance.service",
+            "pai-setup-change@private instance.service",
         ] {
             assert!(
                 exit_note(name, "signal", "killed", "SEGV", 1, "b", &none).is_none(),
@@ -5137,22 +5137,22 @@ pub(crate) mod tests {
         let mut newer = serde_json::to_value(planted_note("pai-eyes.service", 6)).unwrap();
         newer["core"] = json!(true);
         fs::write(
-            places.exits.join("lamp-eyes.service@6.json"),
+            places.exits.join("pai-eyes.service@6.json"),
             newer.to_string(),
         )
         .unwrap();
         fs::write(
-            places.exits.join("lamp-ring.service@7.json"),
-            "{\"unit\":\"lamp-r",
+            places.exits.join("pai-ring.service@7.json"),
+            "{\"unit\":\"pai-r",
         )
         .unwrap();
         fs::write(
-            places.exits.join("lamp-ring.service@8.json"),
+            places.exits.join("pai-ring.service@8.json"),
             r#"{"unit":3}"#,
         )
         .unwrap();
         // `write_whole`'s temporary is not a note yet, and says nothing.
-        fs::write(places.exits.join("lamp-ring.service@9.tmp"), "{").unwrap();
+        fs::write(places.exits.join("pai-ring.service@9.tmp"), "{").unwrap();
         let notes = reports.new_notes();
         let units: Vec<&str> = notes.iter().map(|note| note.unit.as_str()).collect();
         assert_eq!(units, ["pai-air.service", "pai-eyes.service"]);
@@ -5164,8 +5164,8 @@ pub(crate) mod tests {
             "{said:?}"
         );
         assert_eq!(
-            fs::read_to_string(places.exits.join("lamp-ring.service@7.json")).unwrap(),
-            "{\"unit\":\"lamp-r"
+            fs::read_to_string(places.exits.join("pai-ring.service@7.json")).unwrap(),
+            "{\"unit\":\"pai-r"
         );
     }
 
@@ -5251,7 +5251,7 @@ pub(crate) mod tests {
         note["at_us"] = json!(PLANTED);
         fs::create_dir_all(&places.exits).unwrap();
         fs::write(
-            places.exits.join("lamp-air.service@5.json"),
+            places.exits.join("pai-air.service@5.json"),
             note.to_string(),
         )
         .unwrap();

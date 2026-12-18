@@ -80,8 +80,8 @@ CREATE TABLE IF NOT EXISTS event_days (
     rid INTEGER PRIMARY KEY REFERENCES entries(rid) ON DELETE CASCADE,
     day TEXT NOT NULL
 );
--- #1693, the voice's LAMP_MEMORY_EVENTS (the first builder on #2602,
--- 22 Oct 09:4x; an undated one too, 13:1x, the voice's LAMP_MEMORY_THREADS):
+-- #1693, the voice's PAI_MEMORY_EVENTS (the first builder on #2602,
+-- 22 Oct 09:4x; an undated one too, 13:1x, the voice's PAI_MEMORY_THREADS):
 -- a follow-up given with `until_asked`, not yet asked about:
 -- how many sessions it was offered in and when last. It is recorded in
 -- `follow_ups` when the voice says the lamp asked (`follow_up_asked`) or on
@@ -98,7 +98,7 @@ CREATE TABLE IF NOT EXISTS follow_up_offers (
 -- person whose face was seen saying it; no row when nobody was. Only for the
 -- room's (`everyone`) exchanges and kept things. A person's id is read
 -- only by `forget_said`, never told. The one other value, `guest` (#8639,
--- the voice's LAMP_MEMORY_GUEST_MARKED), is told: `said_by` in recall,
+-- the voice's PAI_MEMORY_GUEST_MARKED), is told: `said_by` in recall,
 -- search and kept, `guest_ids` in the room's session snapshot; a guest's
 -- kept thing expires with the exchanges, and a guest's correction retires
 -- only a guest's. Its row goes with the entry when that is forgotten or
@@ -233,7 +233,7 @@ CREATE TABLE IF NOT EXISTS nightly_nights (
     added INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY(person,day)
 );
--- A role a known person asked the lamp to play (the voice's LAMP_MEMORY_ROLE,
+-- A role a known person asked the lamp to play (the voice's PAI_MEMORY_ROLE,
 -- the memory owner's design of 6 Nov): the name it answers to with them,
 -- until they end it. One row a known person (`p-` ids only), set by
 -- `role_set`, removed by `role_end`, and read only by their `session_open`
@@ -244,7 +244,7 @@ CREATE TABLE IF NOT EXISTS roles (
     name TEXT NOT NULL,
     at_unix_ms INTEGER NOT NULL
 );
--- Service records (the voice's LAMP_SERVICE_RECORDS, the connector records
+-- Service records (the voice's PAI_SERVICE_RECORDS, the connector records
 -- plan, PR 1a; `service_records.rs`): one row for each thing a known person
 -- asked of a linked service, keyed by the voice's own `key`, updated in
 -- place until its status is no longer `prepared`. Kept until forgotten: no
@@ -292,8 +292,8 @@ CREATE TABLE IF NOT EXISTS service_records_forgot (
     person TEXT PRIMARY KEY,
     at_unix_ms INTEGER NOT NULL
 );
--- Service contacts (the voice's LAMP_SERVICE_CONTACTS, beside
--- LAMP_SERVICE_RECORDS, the connector records plan, PR 1c;
+-- Service contacts (the voice's PAI_SERVICE_CONTACTS, beside
+-- PAI_SERVICE_RECORDS, the connector records plan, PR 1c;
 -- `service_contacts.rs`): the owner's mail contacts, one address a name,
 -- keyed by the name folded (lower case, without accents). The voice saves
 -- one only for an address in a mail read-back the owner confirmed with a

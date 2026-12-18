@@ -73,7 +73,7 @@ fn a_link_a_folder_a_pipe_a_hard_link_and_a_stranger_are_refused() {
     let path = staging.join("mine.tar");
     assert!(
         read_staged(&staging, path.to_str().unwrap(), owner ^ 1).is_err(),
-        "not lampos's"
+        "not pai's"
     );
 }
 

@@ -503,7 +503,7 @@ mod tests {
         assert_eq!(gid_of(groups, "orangepi"), Some(1000));
         assert_eq!(gid_of(groups, "nobody"), None);
 
-        let root = dir.0.join("run/lampos-bus");
+        let root = dir.0.join("run/pai-bus");
         // Twice: made, then found and put right the same way.
         for _ in 0..2 {
             let mut owned = None;

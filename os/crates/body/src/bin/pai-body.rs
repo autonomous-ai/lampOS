@@ -1743,7 +1743,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         Some(path) => {
             let lampos = pai_ipc::caller::uid_named("pai");
             eprintln!(
-                "pai-body: the body may be held by pai-control at {} (lampos {lampos:?})",
+                "pai-body: the body may be held by pai-control at {} (pai {lampos:?})",
                 path.display()
             );
             let extra = arguments.lease_holder_uid;
