@@ -62,15 +62,15 @@ The contract posted on #2094 (11:13, with its additions after), which
 
 | Kind | Asked | Success `data` |
 |---|---|---|
-| `keys.set` | `{"service": "deepseek" \| "deepgram" \| "elevenlabs" \| "gemini_voice", "key"?, "base_url"?, "voice_id"?, "request_id"?}` (`key` only absent for a voice alone, ElevenLabs' or Gemini's, #8754) | `{"service", "uses": "own", "code": "works" \| "works_no_tools", "answer"}` (#8735, below) |
+| `keys.set` | `{"service": "deepseek" \| "deepgram" \| "elevenlabs" \| "gemini_voice" \| "gradium" \| "heygen", "key"?, "base_url"?, "voice_id"?, "request_id"?}` (`key` only absent for a voice alone: ElevenLabs', Gemini's, Gradium's or HeyGen's, #8754) | `{"service", "uses": "own", "code": "works" \| "works_no_tools", "answer"}` (#8735, below) |
 | `keys.remove` | `{"service", "request_id"?}` | `{"service", "uses": "lamp"}` |
-| `keys.get` | `{"request_id"?}` | `{"deepseek": "own" \| "lamp", "deepgram": "own" \| "lamp", "elevenlabs": "own" \| "lamp", "gemini_voice": "own" \| "lamp", "since": {"deepseek": RFC 3339 \| null, "deepgram": …, "elevenlabs": …, "gemini_voice": …}, "deepseek_host": host \| null, "voice_id": {"elevenlabs": id \| null, "gemini_voice": name \| null}, "in_use": {"model", "agent", "agent_why", "voice"}, "offers": [...]}` (#8367, #8754, below; `in_use`'s `agent` and each offer's `agent`, #8735 below) |
+| `keys.get` | `{"request_id"?}` | `{"deepseek": "own" \| "lamp", "deepgram": "own" \| "lamp", "elevenlabs": "own" \| "lamp", "gemini_voice": "own" \| "lamp", "gradium": "own" \| "lamp", "heygen": "own" \| "lamp", "since": {"deepseek": RFC 3339 \| null, "deepgram": …, "elevenlabs": …, "gemini_voice": …, "gradium": …, "heygen": …}, "deepseek_host": host \| null, "voice_id": {"elevenlabs": id \| null, "gemini_voice": name \| null, "gradium": id \| null, "heygen": id \| null}, "in_use": {"model", "agent", "agent_why", "voice"}, "offers": [...]}` (#8367, #8754, below; `in_use`'s `agent` and each offer's `agent`, #8735 below) |
 
 Each is `starting` at once, then one `success` or `failure` of the same kind
 within 15 s; `request_id` comes back in `data` on each. A `failure` has the
 person's words in `error` and `data.code`: `refused`, `voice_refused`
 (ElevenLabs' voice ID not on that account, or a Gemini voice name Google
-doesn't have), `unreached`,
+doesn't have, or a Gradium or HeyGen voice ID they have none by), `unreached`,
 `not_kept` (the key worked but couldn't be written: the lamp uses its own),
 `bad_field` (the field named), `busy` (one key request at a time),
 `not_allowed` (a peer other than `lamp-cloud`), `not_on_this_lamp` (Phonon
@@ -429,7 +429,8 @@ yet run on a lamp.
   takes `gemini_voice`.
 - **One own voice at a time:** keeping Gemini's voice removes ElevenLabs'
   files, and keeping ElevenLabs' removes Gemini's voice's, as one own
-  model is kept at a time; so the voice in use is never a guess. Phonon on
+  model is kept at a time; so the voice in use is never a guess. Gradium's
+  and HeyGen's (below) are two more of them. Phonon on
   the lamp (below) is one of them too: choosing it removes a kept Gemini
   or ElevenLabs voice, and keeping either of those removes Phonon's choice
   and restarts `lamp-phonon.service`, which then stays stopped.
@@ -565,6 +566,166 @@ yet run on a lamp.
 `crates/voice/src/second_provider/worker.rs`
 (`the_persons_gemini_voice_survives_the_units_speech_route`,
 `a_refused_own_gemini_voice_is_warned_to_lamp_health`).
+
+## Your own voice: Gradium and HeyGen (built, under `LAMP_OWN_KEYS`)
+
+Two more voices a person may bring their own key for, on the same
+`keys.*` path and the same switch, `LAMP_OWN_KEYS`, as ElevenLabs' and
+Gemini's: **Gradium** (`gradium`) and **HeyGen** (`heygen`). Each speaks
+the lamp's live speech in the person's voice, straight at the service's own
+API with their key, and the lamp's own voice comes back when it stops
+working. Not yet run on a lamp.
+
+- **The offers:** `keys.get`'s `offers` gains
+  `{"service": "gradium", "name": "Gradium", "kind": "voice", "models": [], "base_url": false, "fields": ["voice_id"], "languages": [...], "agent": false}`
+  and the same for `heygen` with a `note`. `languages` is the codes each
+  service speaks (`lamp_msgs::own_voice::GRADIUM_LANGUAGES`, 15: en, fr, de,
+  es, pt, ar, nl, fi, hi, it, ja, ko, no, pl, sv; `HEYGEN_LANGUAGES`, 39,
+  among them vi and zh), so the app can say a lamp that speaks another
+  language keeps its own voice. **Gradium has no Vietnamese, Chinese or
+  Danish**, which are three of the lamp's eight languages. `note` is an
+  optional field of any offer: one plain sentence for the app to show under
+  the key field. Only HeyGen's sets it, "The key needs the voices:write
+  permission and HeyGen API credit, bought separately."; every other offer
+  has no `note` at all, never `null`, and an app that does not know the
+  field ignores it. `keys.get` also gains `"gradium"` and `"heygen"` (`"own"`
+  or `"lamp"`), `since.<service>`, `voice_id.<service>` (an ID is not a
+  secret) and `in_use.voice` of `"gradium"` or `"heygen"`. `keys.set` takes
+  `{"service": "gradium" | "heygen", "key"?, "voice_id"?, "request_id"?}`
+  as ElevenLabs' does: a key needs a voice ID the first time ("Gradium needs
+  a voice ID with its key"), and with no `key` only the voice changes,
+  checked with the kept key, and only beside one ("a voice ID is changed
+  beside a kept Gradium key: give the key too"). A voice ID is 1 to 64
+  letters and digits, and for Gradium also `-` and `_`, which its library's
+  IDs hold; no endpoint and no model are taken. `keys.remove` takes both.
+- **One own voice at a time**, across ElevenLabs, Gemini, Phonon, Gradium
+  and HeyGen: keeping any one removes every other's key, voice ID and check
+  (and Phonon's choice, with `lamp-phonon.service` restarted so it stops),
+  and choosing Phonon removes all four.
+- **Where it's kept:** `gradium.key`, `gradium.voice`, `gradium.checked`
+  and `heygen.key`, `heygen.voice`, `heygen.checked` in `/etc/lampOS/voice/own/`,
+  as the others are (root's, 0700, each file 0600, loaded only by the voice
+  as `own_gradium.key`, `own_gradium.voice`, `own_heygen.key` and
+  `own_heygen.voice`). Never in a reply, an error, a journal line or a
+  `Debug`.
+- **The check:** one request, at most 5 s, no redirect followed, "Hi." said
+  in the voice named, the answer's audio never read.
+  - Gradium: `POST https://api.gradium.ai/api/speech/tts`, `x-api-key:
+    <key>`, `{"text", "voice_id", "output_format": "pcm_24000",
+    "only_audio": true}`. 2xx: kept, "that key and voice work: the lamp now
+    speaks in your Gradium voice, and what it says goes to Gradium under
+    your account and its terms". 401 and 403: "that key was refused". 408
+    and 429, 5xx, a redirect or a timeout: unreached, nothing changed. Any
+    other 4xx: "that key works, but Gradium has no voice by that ID; nothing
+    changed", code `voice_refused`.
+  - HeyGen: `POST https://api.heygen.com/v3/models/audio/tts/stream`,
+    `X-Api-Key: <key>`, `{"model": "heygen-voice-1", "voice_id", "text",
+    "output_format": {"encoding": "pcm", "sample_rate_hertz": 24000}}`;
+    the paid model, never the free trial one, whose three generations a
+    workspace has once. 401: "that key was refused". 403: "that HeyGen key
+    does not have the voices:write permission; nothing changed". 402: "the
+    HeyGen account has no API credit; nothing changed". All three are code
+    `refused`, kept nothing. 408, 429, 5xx, a redirect or a timeout:
+    unreached. Any other 4xx: "that key works, but HeyGen has no voice by
+    that ID; nothing changed", code `voice_refused`.
+- **The speech:** at the voice's next start `with_own_keys` reads the key
+  and the ID into `hosted.own_pcm_voice`, with one journal line, "Gradium
+  voice: the person's own key and voice, the lamp's own voice kept for when
+  it fails (LAMP_OWN_KEYS)", never the key or the ID. The configured voice
+  is not touched, so it stays the lamp's own, for the fallback. Every piece
+  goes to the service's own API with their key, one request a sentence
+  (`net::pcm_tts`), over the language's and the chosen voice; never near
+  (`relay_routable`'s speech is off with it) and never the relay's key. Both
+  answer raw 16-bit mono PCM, which is played as it comes in packets. The
+  rate is the voice's own 24 kHz, so nothing is resampled: Gradium is asked
+  for `pcm_24000`; HeyGen's HTTP page documents its raw PCM as 44.1 kHz by
+  default with the rate settable (its WebSocket documents `pcm_24000`), so it
+  is asked for 24000 in `sample_rate_hertz`, and an answer whose
+  `X-Audio-Sample-Rate` or `X-Audio-Channels` header says another rate or
+  more than one channel is refused as the sentence's failure, never played at
+  the wrong speed. Text in `[...]` is not spoken. HeyGen is sent no
+  `language`: it reads it from the text, so a sentence in another language
+  than the lamp's is said in its own. Were more own voices' files there (the
+  helper keeps one), Gemini's speaks, then Gradium's, then HeyGen's, and
+  ElevenLabs' is not put in the lamp's place.
+- **The lamp's language:** Gradium has no Vietnamese, Chinese or Danish.
+  As Phonon is left out where the lamp does not speak English, the person's
+  Gradium voice is left out where the lamp's language (the file `LAMP_LANGUAGE_FILE` names, read
+  once as the voice starts) is not in `GRADIUM_LANGUAGES`: `with_own_keys`
+  sets no `hosted.own_pcm_voice`, so every piece, every say line and every
+  fixed line is the lamp's own voice, with one journal line, "Gradium voice:
+  the lamp's own voice, Gradium does not speak the lamp's language (vi)
+  (LAMP_OWN_KEYS)". The key stays kept, so a lamp set back to a language it
+  speaks takes it again at the voice's next start. HeyGen speaks all eight
+  of the lamp's languages. A choice made in a language Gradium lacks is not
+  refused at `keys.set`: the offer's `languages` is where the app says so.
+- **The fallback:** as ElevenLabs' and Gemini's, through the same
+  one-per-process state (`net::tts::OwnVoiceLost`). A piece the service
+  refuses for the person's key (401 or 403) is said in the lamp's own voice
+  after one line, "Your Gradium voice isn't working right now, so I'm back to
+  my own voice." (HeyGen's the same with its name), and every piece after
+  goes to the lamp's voice until the voice restarts; the journal says
+  "Gradium refused the person's own key or voice (HTTP <status>); the
+  lamp's own voice from now on", and `voice-keys` tells `lamp-health` "your
+  Gradium voice key was refused, using the lamp's own". Any other failure (a
+  400, HeyGen's 402 for an empty credit, a 429 for its limit of 30 speech
+  requests a minute, a 5xx, a first sound later than 4 s) is asked once
+  more, then gives way the same way, with "the person's own Gradium voice
+  failed a sentence twice (<why>); the lamp's own voice from now on".
+- **Every other line the lamp says:** the say service's lines and the
+  cached fixed lines are rendered by the speech cache, which reads the same
+  key and ID (`with_own_keys`). **Gradium's** are said in its voice as
+  Gemini's are, the fixed lines kept under `own-gradium:<voice>@<address>`,
+  never the lamp's or another voice's, with the same refusal and two-in-a-row
+  give-way rules. **HeyGen's fixed lines stay the lamp's own voice**, kept
+  under the lamp's key: its limit is 30 speech requests a minute, and the
+  warming would otherwise ask for two dozen of them at once at every start.
+  Only a line asked to say (a Store app's or a paired computer's exact
+  words) is rendered in the person's HeyGen voice, each when asked and never
+  kept, under `own-heygen:<voice>@<address>` for the identity of the cache;
+  a line it fails, a 429 included, is said in the lamp's own, and two lines
+  in a row give way to the lamp's own for 10 minutes. The app's voice
+  preview always uses the lamp's own key.
+- **Off:** the kinds are "not on this lamp", the helper refuses, and the
+  voice reads none of the files, so the route is as it was.
+
+**Tests:** `crates/msgs/src/own_voice.rs`
+(`the_gradium_and_heygen_requests_are_the_documented_ones`,
+`gradium_lacks_the_languages_heygen_has`,
+`a_voice_id_fits_its_services_shape`), `crates/setup/src/keys.rs`
+(`the_gradium_check_says_one_word_in_the_voice_with_the_key_in_its_header`,
+`the_heygen_check_says_one_word_and_tells_a_missing_permission_apart`,
+`a_gradium_or_heygen_check_with_no_answer_is_not_reached`,
+`a_gradium_voice_id_may_hold_a_dash_and_an_underscore`),
+`crates/setup/tests/it/keys.rs`
+(`a_gradium_or_heygen_key_and_voice_are_checked_kept_and_never_said`,
+`the_offers_carry_languages_and_only_heygens_a_note`,
+`a_refused_gradium_or_heygen_voice_or_key_is_not_kept_and_says_why`,
+`a_gradium_or_heygen_voice_alone_changes_only_the_voice_beside_a_kept_key`,
+`keeping_one_own_voice_removes_every_other_of_the_five`,
+`a_refused_gradium_or_heygen_change_keeps_the_voice_already_kept`,
+`with_the_switch_off_a_gradium_or_heygen_key_changes_nothing`),
+`crates/cloud/src/settings.rs`
+(`keys_line_passes_a_gradium_or_heygen_key_and_voice_or_a_voice_alone`),
+`crates/voice/src/second_config.rs`
+(`the_persons_gradium_and_heygen_voices_are_kept_beside_the_lamps_voice`,
+`a_language_gradium_lacks_leaves_the_lamps_own_voice`,
+`with_more_own_voices_there_one_speaks_in_a_fixed_order`),
+`crates/voice/src/second_provider/net/pcm_tts.rs` (the request shape of each
+service against a local server, the packets, the rate and format guard, a
+refusal and a limit as plain statuses),
+`crates/voice/src/second_provider/services.rs`
+(`the_persons_gradium_or_heygen_voice_failing_twice_or_refused_gives_way_to_the_lamps_own`,
+`the_persons_pcm_voice_is_never_near_and_keeps_the_lamps_voice_behind_it`),
+`crates/voice/src/say/tts_cache.rs`
+(`a_say_line_and_a_fixed_line_are_said_in_the_persons_gradium_voice_until_it_is_refused`,
+`heygen_says_the_say_lines_and_leaves_the_fixed_lines_to_the_lamps_own_voice`,
+`the_persons_pcm_render_asks_the_service_with_their_key_and_voice_and_reads_a_refusal`),
+`crates/voice/src/second_provider/probe.rs`
+(`an_own_gradium_or_heygen_voice_key_is_never_sent_to_the_relay`) and
+`crates/voice/src/second_provider/worker.rs`
+(`the_persons_gradium_or_heygen_voice_survives_the_units_speech_route`,
+`a_refused_own_gradium_or_heygen_voice_is_warned_to_lamp_health`).
 
 ## An OpenAI-compatible model (#8362 step 1b, built, on in the product since #8367)
 
@@ -981,8 +1142,8 @@ taken only while the lamp speaks English and only where
 `/usr/lib/systemd/system` or `/lib/systemd/system`); without the unit,
 `keys.get` has no Phonon offer and `keys.set` is refused with code
 `not_on_this_lamp`, nothing removed. Choosing it removes a person's own
-ElevenLabs or Gemini voice (key, voice and check), and keeping either of
-those removes it and restarts `lamp-phonon.service` so it stops: one own
+ElevenLabs, Gemini, Gradium or HeyGen voice (key, voice and check), and
+keeping any of those removes it and restarts `lamp-phonon.service` so it stops: one own
 voice at a time. Choosing it removes the other voices first and writes its
 choice last, so a removal that fails leaves the old voice, never both. `in_use.voice` is `"phonon"` while it is chosen and
 speaks, with `agent_why` `tts_only` when no model key is kept. While it is chosen, the answers and every other line the lamp
