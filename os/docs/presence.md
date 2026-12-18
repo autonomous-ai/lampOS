@@ -3,9 +3,12 @@
 Two pieces of #1677, built on 19 October 2026 and not yet run on a lamp:
 
 - **`room/presence`**, one signal of whether anyone is at the lamp, said by
-  the eyes. It is the signal the light reads, and the one Messages reads to
-  send a task's news to the app instead of into an empty room (#1673: "use
-  one presence signal for both").
+  the eyes. It is the signal the light reads. Messages was to read it too,
+  to send a task's news to the app instead of into an empty room (#1673:
+  "use one presence signal for both"), but it was built without it: no code
+  of Messages reads this topic ([messages.md](messages.md); its news goes to
+  the phone a minute after the texts' reader has it, unless the voice told
+  it aloud).
 - **Light out when you leave** (`skills/light-out/`), a skill: after ten
   minutes with nobody there, the light dims over about 30 s and goes out, as
   something falling asleep would, and comes back as it was the moment
@@ -153,8 +156,9 @@ who came and went while the eyes were shut is not known. A gap of under 5 s
   showed), read through `HeldPresence`, so a pause under 20 s ends none. A spell in which no value's `by` said a face, only a voice,
   is told as someone heard near the lamp, not seen (a passer-by, or someone
   out of view); a value with no `by` (an older eyes') counts as a face.
-- Messages (#1673): "nobody for 5 minutes" is `someone` false and
-  `nobody_s` at least 300, on a value that has not run out.
+- Messages (#1673) reads none: "nobody for 5 minutes" (`someone` false
+  and `nobody_s` at least 300) was its plan, and it was built without it
+  ([messages.md](messages.md); the table below).
 - The body (#7301, presence, `crates/body/src/presence_in.rs`):
   a standing lamp stays up while someone is there, or was within 120 s
   (someone reading face down), on a value that has not run out; for at
@@ -207,7 +211,7 @@ such face was nobody.
 
 The body in view (16 Dec, above) changes one thing for every reader:
 `someone` holds while a sure body is in view after a face or voice, so a
-standing lamp stays up, the light stays on, Messages waits, a watch keeps
+standing lamp stays up, the light stays on, a watch keeps
 counting someone there and a spell goes on while someone writes head down
 or turns away, for at most 10 minutes past the last face or voice; nothing
 begins on a body alone. The room seen empty ending `someone` sooner changes
@@ -257,7 +261,8 @@ lamp-6baf, 1,122 scored seconds). The lamp's own recordings of
 `humans/faces/tracked` and `humans/bodies/tracked` are replayed through
 `away.rs` (`crates/eyes/examples/presence_replay.rs`, a 100 ms loop as
 `bus_out`'s; no voice, which a recording does not hold). On the block run
-with #10725's build the replay of its faces gives 1,071 seconds right, the
+with #10725's build the replay of its faces gives 1,071 seconds right
+(#11135's asset `lampos-rows-11135`, `analysis/replay-10725-blocks.txt`), the
 same as the lamp's own `someone_now` there. On the block run with the
 body's first build (`bodies-1215-1837`, 2,579 body runs), 16 Dec:
 
@@ -345,9 +350,9 @@ only, its reads the room's, no forget or correction run on it
 #1698) that may read `room/presence`, `voice/state` and `memory/rules` ("Keep
 the light on", below) and use the light, and nothing more (`[permissions]`). A core skill comes with the lamp, so
 this one is installed, but disabled until its lamp check
-(`install::PRODUCT_SKILLS_OFF`): presence will be switched on for Messages
-too, and that must not put the light out on lamps where nobody has watched
-it. A test holds the install's skills to exactly the core ones.
+(`install::PRODUCT_SKILLS_OFF`): presence was to be switched on for Messages
+too (#1673, which was built without it), and that must not put the light
+out on lamps where nobody has watched it. A test holds the install's skills to exactly the core ones.
 
 | | Default | Why |
 |---|---|---|
@@ -501,4 +506,5 @@ On a lamp with the switches above, the office empty, nothing played:
   within 15 s (the light comes back) and puts it out again at its first
   `room/presence`, faded. A restart of the eyes begins the count of nobody
   again: the light comes back, and goes out 10 minutes later.
-- Messages' reading of the signal is Fourth's, in #1673.
+- Messages was to read the signal (Fourth's, in #1673); as built it reads
+  none ([messages.md](messages.md)).
