@@ -2586,6 +2586,83 @@ fn the_muted_wait_says_the_switch_cannot_be_read_while_workers_end_at_start() {
     let _ = std::fs::remove_dir_all(root);
 }
 
+/// lamp-dbda's first move to the new OS (#9961, bug (1)): the voice started
+/// in the privacy wait ("Controls privacy unavailable while waiting"), on a
+/// bus root that is a link to the old OS's bus with the old voice's
+/// `lamp_msgs` declarations left in it, and Health never heard `voice`. A
+/// voice that starts so reports `voice` while it waits and, once its run's
+/// publishers take over, reports it ok, all within Health's 120 s.
+#[test]
+fn a_voice_started_in_the_privacy_wait_reports_voice_within_120_s() {
+    let _clock =
+        crate::scenario_clock::Scope::enter_at(Duration::from_secs(10), 600_000_000).unwrap();
+    use crate::privacy::PrivacyState;
+    use crate::service_privacy::WaitOutcome;
+    use pai_msgs::{Diagnostic, Level};
+    let place = std::path::PathBuf::from(format!("/tmp/lvw-pw-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&place);
+    let old = place.join("o");
+    for (topic, declared) in [
+        (
+            "diagnostics",
+            r#"{"type":"lamp_msgs/Diagnostic","version":1,"kind":"event","period_ms":1000}"#,
+        ),
+        (
+            "voice/state",
+            r#"{"type":"lamp_msgs/VoiceState","version":1,"kind":"latest","period_ms":1000}"#,
+        ),
+    ] {
+        let at = old.join(topic);
+        std::fs::create_dir_all(at.join("pubs")).unwrap();
+        std::fs::create_dir_all(at.join("subs")).unwrap();
+        std::fs::write(at.join("declaration"), format!("{declared}\n")).unwrap();
+    }
+    std::os::unix::fs::symlink("o", place.join("n")).unwrap();
+    let bus = pai_bus::Bus::new(place.join("n")).unwrap();
+    let mut health = bus
+        .subscribe_typed(Diagnostic::TOPIC, "health", Diagnostic::TYPE)
+        .unwrap();
+    let controls = RefCell::new(None);
+    let reminders = RefCell::new(None);
+    let mut trace = SessionState::default();
+    let outcome = muted_wait(
+        &mut trace,
+        &mut None,
+        &controls,
+        &reminders,
+        None::<crate::ring_asleep::TapFace<fn() -> Option<crate::ring_asleep::Asleep>>>,
+        Some(crate::bus_out::WaitHealth::on(&bus).unwrap()),
+        |on_state, gate| {
+            let boot = crate::process::new_boot().unwrap();
+            on_state(PrivacyState::Unavailable, boot, monotonic_us())?;
+            gate(&mut |_| Ok(()))?;
+            on_state(PrivacyState::Allowed, boot, monotonic_us())?;
+            gate(&mut |_| Ok(()))?;
+            Ok(WaitOutcome::Allowed)
+        },
+    )
+    .unwrap();
+    assert_eq!(outcome, WaitOutcome::Allowed);
+    let mut waited = Vec::new();
+    while let Some(message) = health.recv(Duration::from_millis(50)).unwrap() {
+        waited.push(message.parse::<Diagnostic>().unwrap());
+    }
+    assert!(waited.iter().any(|d| d.name == "voice"), "{waited:?}");
+    // The run's own publishers, as serve opens them after the wait.
+    let mut out = crate::bus_out::BusOut::on(&bus).unwrap();
+    let deadline = std::time::Instant::now() + Duration::from_secs(120);
+    let mut ok = false;
+    while !ok && std::time::Instant::now() < deadline {
+        out.report_now(true, None, monotonic_us(), None);
+        while let Some(message) = health.recv(Duration::from_millis(200)).unwrap() {
+            let report = message.parse::<Diagnostic>().unwrap();
+            ok |= report.name == "voice" && report.level == Level::Ok;
+        }
+    }
+    assert!(ok, "Health heard no voice report ok after the wait");
+    let _ = std::fs::remove_dir_all(place);
+}
+
 /// The reviewer-lead's P3 on #2549: the light a hand's sleep keeps on is
 /// read from the bus the voice has; with none, or nothing said there, it is
 /// none, and the sleep shows the asleep face.

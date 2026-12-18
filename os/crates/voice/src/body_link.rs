@@ -833,7 +833,10 @@ impl EyesLink {
                         return;
                     }
                     if let Some(publisher) = grants.publisher(&bus) {
-                        let _ = publisher.publish_json(pai_bus::monotonic_us(), &grant);
+                        crate::bus_out::loud(
+                            publisher.publish_json(pai_bus::monotonic_us(), &grant),
+                            publisher.topic(),
+                        );
                     }
                 }
             });

@@ -508,7 +508,7 @@ impl RingLight {
                         source: source.to_owned(),
                         by: by.to_owned(),
                     };
-                    let _ = outranked.publish_json(now_us, &told);
+                    crate::bus_out::loud(outranked.publish_json(now_us, &told), outranked.topic());
                 });
             }
             let shown = requests.shown(now_us);
@@ -572,7 +572,10 @@ impl RingLight {
             .is_none_or(|at| now_us.saturating_sub(at) >= SAY_EVERY_US);
         if changed.is_some() || due {
             self.said_at_us = Some(now_us);
-            let _ = self.shown.publish_json(now_us, &self.now);
+            crate::bus_out::loud(
+                self.shown.publish_json(now_us, &self.now),
+                self.shown.topic(),
+            );
         }
         changed
     }
@@ -682,12 +685,15 @@ impl RingLight {
         reaching.said = true;
         reaching.renewed = false;
         if let Some(reached) = self.reached.as_mut() {
-            let _ = reached.publish_json(
-                drawn_at_us,
-                &LightReached {
-                    source: reaching.source.clone(),
-                    light: reaching.light.clone(),
-                },
+            crate::bus_out::loud(
+                reached.publish_json(
+                    drawn_at_us,
+                    &LightReached {
+                        source: reaching.source.clone(),
+                        light: reaching.light.clone(),
+                    },
+                ),
+                reached.topic(),
             );
         }
     }
@@ -705,7 +711,10 @@ impl RingLight {
         }) {
             return;
         }
-        let _ = self.drawn.publish_json(drawn_at_us, &light);
+        crate::bus_out::loud(
+            self.drawn.publish_json(drawn_at_us, &light),
+            self.drawn.topic(),
+        );
         self.drew = Some((light, drawn_at_us));
     }
 }

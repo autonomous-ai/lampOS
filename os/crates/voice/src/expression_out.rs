@@ -721,13 +721,22 @@ impl ExpressionOut {
         };
         let checked = match &said {
             Said::Timing(value) => value.check().map(|()| {
-                let _ = self.to_timing.publish_json(now_us, value);
+                crate::bus_out::loud(
+                    self.to_timing.publish_json(now_us, value),
+                    self.to_timing.topic(),
+                );
             }),
             Said::Activity(value) => value.check().map(|()| {
-                let _ = self.to_activity.publish_json(now_us, value);
+                crate::bus_out::loud(
+                    self.to_activity.publish_json(now_us, value),
+                    self.to_activity.topic(),
+                );
             }),
             Said::Playout(value) => value.check().map(|()| {
-                let _ = self.to_playout.publish_json(now_us, value);
+                crate::bus_out::loud(
+                    self.to_playout.publish_json(now_us, value),
+                    self.to_playout.topic(),
+                );
             }),
         };
         let checked = checked.and_then(|()| {
@@ -751,10 +760,16 @@ impl ExpressionOut {
     fn put_second(&mut self, now_us: u64, said: &ResumableSaid) -> Result<(), pai_msgs::Invalid> {
         match said {
             ResumableSaid::Progress(value) => value.check().map(|()| {
-                let _ = self.to_progress.publish_json(now_us, value);
+                crate::bus_out::loud(
+                    self.to_progress.publish_json(now_us, value),
+                    self.to_progress.topic(),
+                );
             }),
             ResumableSaid::Sound(value) => value.check().map(|()| {
-                let _ = self.to_sound.publish_json(now_us, value);
+                crate::bus_out::loud(
+                    self.to_sound.publish_json(now_us, value),
+                    self.to_sound.topic(),
+                );
             }),
         }
     }

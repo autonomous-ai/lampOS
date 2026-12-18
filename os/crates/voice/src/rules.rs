@@ -897,7 +897,7 @@ fn publisher(root: &Path, woken: &Receiver<()>) {
                 .ok();
         }
         if let Some(publisher) = out.as_mut() {
-            let _ = publisher.publish_json(0, &facts);
+            crate::bus_out::loud(publisher.publish_json(0, &facts), publisher.topic());
         }
         let (count, changed) = &HANDLED;
         if let Ok(mut count) = count.lock() {

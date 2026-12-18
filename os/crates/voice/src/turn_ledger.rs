@@ -1027,7 +1027,10 @@ fn publish(told: mpsc::Receiver<Told>) {
             if let Some(out) = accounts.as_mut()
                 && snapshot.check().is_ok()
             {
-                let _ = out.publish_json(pai_ipc::monotonic_us(), &snapshot);
+                crate::bus_out::loud(
+                    out.publish_json(pai_ipc::monotonic_us(), &snapshot),
+                    out.topic(),
+                );
             }
         },
     );

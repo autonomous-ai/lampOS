@@ -124,12 +124,15 @@ impl RoomOut {
             crate::room_told::Room::Quiet => Room::Quiet,
             crate::room_told::Room::Busy => Room::Busy,
         };
-        let _ = self.room.publish_json(
-            now_us,
-            &RoomState {
-                state,
-                another_voice,
-            },
+        crate::bus_out::loud(
+            self.room.publish_json(
+                now_us,
+                &RoomState {
+                    state,
+                    another_voice,
+                },
+            ),
+            self.room.topic(),
         );
     }
 }
@@ -152,9 +155,11 @@ impl TurnOut {
     /// Says `request`'s verdict, once, as it is reached. A send that
     /// fails changes nothing for the voice.
     pub fn tell(&mut self, request: u64, verdict: TurnVerdict, now_us: u64) {
-        let _ = self
-            .turn
-            .publish_json(now_us, &VoiceTurn { request, verdict });
+        crate::bus_out::loud(
+            self.turn
+                .publish_json(now_us, &VoiceTurn { request, verdict }),
+            self.turn.topic(),
+        );
     }
 }
 
@@ -185,7 +190,10 @@ impl DecisionOut {
     pub fn tell(&mut self, decision: &VoiceDecision, now_us: u64) {
         let decision = keeping_hand_over(&mut self.handed, decision.clone());
         if decision.check().is_ok() {
-            let _ = self.decision.publish_json(now_us, &decision);
+            crate::bus_out::loud(
+                self.decision.publish_json(now_us, &decision),
+                self.decision.topic(),
+            );
         }
     }
 }
@@ -238,7 +246,10 @@ impl ExchangeOut {
         if answered && exchange != bare {
             (self.words)(&exchange);
         }
-        let _ = self.exchange.publish_json(now_us, &bare);
+        crate::bus_out::loud(
+            self.exchange.publish_json(now_us, &bare),
+            self.exchange.topic(),
+        );
     }
 }
 
@@ -289,9 +300,11 @@ impl RemarkOut {
     /// Says that `request` was held as a remark. A send that fails changes
     /// nothing for the voice.
     pub fn tell(&mut self, request: u64, now_us: u64) {
-        let _ = self
-            .remarked
-            .publish_json(now_us, &VoiceRemarked { request });
+        crate::bus_out::loud(
+            self.remarked
+                .publish_json(now_us, &VoiceRemarked { request }),
+            self.remarked.topic(),
+        );
     }
 }
 
@@ -1094,6 +1107,30 @@ impl ForgotIn {
     }
 }
 
+/// Say a publish's failure once per topic, and once more when that topic
+/// is published again (#9961: on lamp-dbda's first move to the new OS the
+/// voice's state and health never reached the bus, and every publish was
+/// silent). A failing topic costs one line, not one a message.
+pub fn loud(published: io::Result<pai_bus::Published>, topic: &str) {
+    static FAILING: std::sync::Mutex<std::collections::BTreeSet<String>> =
+        std::sync::Mutex::new(std::collections::BTreeSet::new());
+    let Ok(mut failing) = FAILING.lock() else {
+        return;
+    };
+    match published {
+        Ok(_) => {
+            if !failing.is_empty() && failing.remove(topic) {
+                eprintln!("pai-voice: {topic} is published on the bus again");
+            }
+        }
+        Err(error) => {
+            if failing.insert(topic.to_owned()) {
+                eprintln!("pai-voice: {topic} is not published on the bus: {error}");
+            }
+        }
+    }
+}
+
 /// The voice's health while it waits (#1371), as a running voice says it:
 /// a little more often than once a second, and at once when why changes.
 pub struct WaitHealth {
@@ -1108,7 +1145,13 @@ impl WaitHealth {
         if pai_env::var(ENVIRONMENT).ok().as_deref() != Some("on") {
             return None;
         }
-        Bus::from_environment().and_then(|bus| Self::on(&bus)).ok()
+        match Bus::from_environment().and_then(|bus| Self::on(&bus)) {
+            Ok(health) => Some(health),
+            Err(error) => {
+                eprintln!("pai-voice: the voice's health is not published while it waits: {error}");
+                None
+            }
+        }
     }
 
     pub fn on(bus: &Bus) -> io::Result<Self> {
@@ -1128,9 +1171,11 @@ impl WaitHealth {
     /// in a good run's first report (the reviewer on #1592).
     pub fn report_could_not_start(&mut self, now_us: u64, runs: u32) {
         let trying = pai_msgs::Diagnostic::ok(SOURCE).with("link", "connecting");
-        let _ = self
-            .health
-            .publish_json(now_us, &could_not_start(trying, runs));
+        crate::bus_out::loud(
+            self.health
+                .publish_json(now_us, &could_not_start(trying, runs)),
+            self.health.topic(),
+        );
         self.reported = None;
     }
 
@@ -1143,9 +1188,11 @@ impl WaitHealth {
             return;
         }
         self.reported = Some((now_us, waiting, owed));
-        let _ = self
-            .health
-            .publish_json(now_us, &waiting_health(waiting, owed));
+        crate::bus_out::loud(
+            self.health
+                .publish_json(now_us, &waiting_health(waiting, owed)),
+            self.health.topic(),
+        );
     }
 }
 
@@ -1253,7 +1300,10 @@ impl Drop for BusOut {
             let report =
                 pai_msgs::Diagnostic::new(pai_msgs::Level::Error, SOURCE, DEVICE_GONE_NOT_BACK)
                     .with("link", "closed");
-            let _ = self.health.publish_json(now_us, &report);
+            crate::bus_out::loud(
+                self.health.publish_json(now_us, &report),
+                self.health.topic(),
+            );
         }
     }
 }
@@ -1372,7 +1422,10 @@ impl BusOut {
             return;
         }
         self.last = Some((state, now_us));
-        let _ = self.state.publish_json(now_us, &VoiceState { state });
+        crate::bus_out::loud(
+            self.state.publish_json(now_us, &VoiceState { state }),
+            self.state.topic(),
+        );
         // The two streams are silent between things said, for longer than
         // the bus's lease: without this their subscribers are told, each
         // time, that the voice has gone. On lamp-4ace on 2026-10-14 they
@@ -1443,9 +1496,15 @@ impl BusOut {
         } else {
             report
         };
-        let _ = self.health.publish_json(now_us, &report);
+        crate::bus_out::loud(
+            self.health.publish_json(now_us, &report),
+            self.health.topic(),
+        );
         if let Some(link) = &mut self.link {
-            let _ = link.publish_json(now_us, &link_state(link_up, down_for, refusal));
+            crate::bus_out::loud(
+                link.publish_json(now_us, &link_state(link_up, down_for, refusal)),
+                link.topic(),
+            );
         }
     }
 
@@ -1506,9 +1565,11 @@ impl BusOut {
     /// Policy's decision about the words carries the number, and the lamp's
     /// actions are paired with it (`crate::policy_holds`).
     pub fn heard(&mut self, text: &str, finished: bool, now_us: u64) {
-        let _ = self
-            .heard
-            .publish_json(now_us, &speech(self.heard_in, text, finished));
+        crate::bus_out::loud(
+            self.heard
+                .publish_json(now_us, &speech(self.heard_in, text, finished)),
+            self.heard.topic(),
+        );
     }
 
     /// A piece of the provider's text of the lamp's answer to `request`.
@@ -1545,9 +1606,11 @@ impl BusOut {
             }
         }
         self.said_in = Some(request);
-        let _ = self
-            .said
-            .publish_json(now_us, &speech(Some(request), text, finished));
+        crate::bus_out::loud(
+            self.said
+                .publish_json(now_us, &speech(Some(request), text, finished)),
+            self.said.topic(),
+        );
         // The line it makes: told when it has played ([`Self::reply_ended`]),
         // or, cut, when the next reply begins or it goes stale (#4209).
         if self
@@ -1629,7 +1692,7 @@ impl BusOut {
             cut,
             scope: self.reply_alone.then_some(pai_msgs::LineScope::Owner),
         };
-        let _ = self.line.publish_json(now_us, &line);
+        crate::bus_out::loud(self.line.publish_json(now_us, &line), self.line.topic());
     }
 
     /// A line played without the model: a computer's or a skill's exact
@@ -1657,7 +1720,7 @@ impl BusOut {
             cut: false,
             scope: None,
         };
-        let _ = self.line.publish_json(now_us, &line);
+        crate::bus_out::loud(self.line.publish_json(now_us, &line), self.line.topic());
     }
 }
 
