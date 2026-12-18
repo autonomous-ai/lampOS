@@ -1492,10 +1492,11 @@ mod tests {
 
     #[test]
     fn guest_restore_refuses_changed_original_copy_or_graph_even_after_authorization() {
+        // A file added inside a moved store goes back with it, by rename
+        // (the owner's rule, #9961, no seal): only a second store at the old
+        // name or a changed unit refuses.
         for (changed, interrupted) in [
             ("var/lib/lampos-control", false),
-            ("var/lib/pai-control", false),
-            ("var/lib/pai-control", true),
             ("etc/systemd/system/pai-voice.service", false),
         ] {
             let (_tmp, job, approved, dir) = fixture();

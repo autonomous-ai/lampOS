@@ -1330,15 +1330,18 @@ mod tests {
             original
         );
         starts::legacy_only(&mut manager).unwrap();
-        assert!(!old.exists());
-        assert!(!new.join("kept").exists());
+        // A move by rename has no seal (the owner's rule, #9961): the
+        // memories go back under their old name as they are, and the
+        // per-person check there holds them, isolated, for review.
+        assert!(!new.exists());
+        assert!(!old.join("kept").exists());
+        assert!(
+            job.isolated
+                .as_ref()
+                .is_some_and(|i| i.iter().any(|s| s == "var/lib/lampos-memory"))
+        );
         if bad_link {
-            assert!(
-                why.contains(
-                    "cannot seal private store (entry metadata, Other) in /var/lib/pai-memory"
-                ),
-                "{why}"
-            );
+            assert!(why.contains("per-person verification failed"), "{why}");
             assert!(job.before.as_ref().unwrap().live.is_empty());
             // Body was not live in this baseline: the return queues it.
             assert!(
@@ -1360,10 +1363,10 @@ mod tests {
             );
             assert!(policy.contains("InaccessiblePaths=-/var/lib/pai/voice"));
             // The held store is kept as found.
-            assert!(new.join("private").join("d").is_dir());
+            assert!(old.join("private").join("d").is_dir());
         }
         assert_eq!(
-            fs::read(new.join("memory-days.sqlite3")).unwrap(),
+            fs::read(old.join("memory-days.sqlite3")).unwrap(),
             b"unreadable"
         );
         assert!(job.held_units.iter().any(|s| s == "lamp-memory.service"));
