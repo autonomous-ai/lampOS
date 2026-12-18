@@ -121,6 +121,38 @@ fn body_only_return(
     confirm(manager, &before.without_body()).map_err(|_| why)
 }
 
+/// How a return stands once its files are proven back and the old OS's
+/// units are started.
+#[derive(Debug, PartialEq)]
+enum Back {
+    Confirmed,
+    /// Body was live before and is not now: the rest confirmed without it
+    /// (case 5 row 2).
+    BodyQueued(String),
+    /// The same rule both ways (the PM, #9961 c7844240544): a health part
+    /// not yet reporting, a restart, a unit not started within the wait.
+    /// Each is a line and the return stands, never a second reverse,
+    /// isolation or hold.
+    Said(String),
+}
+
+/// Err only while the new OS still runs: the old OS confirmed, or Body
+/// queued, or what it did not confirm said.
+fn back(
+    before: &host::health::Before,
+    manager: &mut dyn Systemd,
+    confirm: &mut dyn FnMut(&mut dyn Systemd, &host::health::Before) -> Result<(), String>,
+) -> Result<Back, String> {
+    let Err(why) = confirm(manager, before) else {
+        return Ok(Back::Confirmed);
+    };
+    if body_only_return(before, why.clone(), manager, confirm).is_ok() {
+        return Ok(Back::BodyQueued(why));
+    }
+    starts::legacy_only(manager)?;
+    Ok(Back::Said(why))
+}
+
 /// Whether the old product's Body runs now.
 pub(super) fn body_running(manager: &mut dyn Systemd) -> Result<bool, String> {
     let names = [BODY_UNIT.to_owned()];
@@ -577,18 +609,21 @@ impl Job {
             let mut confirm = |manager: &mut dyn Systemd, before: &host::health::Before| {
                 self.restart_confirmed(root, manager, before, &originals)
             };
-            if let Err(why) = confirm(manager, &before) {
-                body_only_return(&before, why.clone(), manager, &mut confirm)?;
-                eprintln!(
-                    "lamp-update: returned with Body queued: {why}{}",
-                    if self.after_body_only || self.chosen_return {
-                        "; automatic migration stops here for good"
-                    } else {
-                        "; tried again once Body is live"
-                    }
-                );
-                self.body_only = true;
-                self.save(records, self.phase)?;
+            match back(&before, manager, &mut confirm)? {
+                Back::Confirmed => {}
+                Back::Said(why) => host::health::returned_all(&why),
+                Back::BodyQueued(why) => {
+                    eprintln!(
+                        "lamp-update: returned with Body queued: {why}{}",
+                        if self.after_body_only || self.chosen_return {
+                            "; automatic migration stops here for good"
+                        } else {
+                            "; tried again once Body is live"
+                        }
+                    );
+                    self.body_only = true;
+                    self.save(records, self.phase)?;
+                }
             }
         }
         finish(records, "migration-reversed.json")
@@ -1764,6 +1799,68 @@ mod tests {
             assert_eq!(states[0].active, "active");
             starts::legacy_only(&mut manager).unwrap();
         }
+    }
+
+    /// The PM on #9961 (c7844240544), from Finn's, Nova's and Alex's held
+    /// returns on 22218: once the files are back, what the old OS does not
+    /// confirm is said and the return stands. Only the new OS still running
+    /// refuses.
+    #[test]
+    fn a_return_stands_whatever_the_old_os_does_not_confirm() {
+        use crate::migration::fence::tests::Manager;
+        let mut before = host::health::Before::default();
+        before.live.extend(
+            [
+                "lamp-health.service",
+                "lamp-voice.service",
+                "lamp-setup-reset.service",
+            ]
+            .map(String::from),
+        );
+        for why in [
+            "previously healthy diagnostic missing or degraded",
+            "lamp-voice.service: restart count not zero",
+            "required unit did not start: lamp-setup-reset.service",
+        ] {
+            let mut legacy = Manager::default();
+            legacy.start_unit("lampos.target").unwrap();
+            let mut confirm = |_: &mut dyn Systemd, _: &host::health::Before| Err(why.to_owned());
+            assert_eq!(
+                back(&before, &mut legacy, &mut confirm).unwrap(),
+                Back::Said(why.into())
+            );
+            // The new OS still running is the one refusal.
+            let mut both = Manager::default();
+            both.start_unit("lampos.target").unwrap();
+            both.start_unit("pai.target").unwrap();
+            let mut confirm = |_: &mut dyn Systemd, _: &host::health::Before| Err(why.to_owned());
+            assert_eq!(
+                back(&before, &mut both, &mut confirm).unwrap_err(),
+                "expected only the legacy target active"
+            );
+        }
+        let mut legacy = Manager::default();
+        legacy.start_unit("lampos.target").unwrap();
+        let mut confirm = |_: &mut dyn Systemd, _: &host::health::Before| Ok(());
+        assert_eq!(
+            back(&before, &mut legacy, &mut confirm).unwrap(),
+            Back::Confirmed
+        );
+        // Case 5 row 2 still holds: a Body live before is queued.
+        before.live.insert(BODY_UNIT.into());
+        let mut dead = Manager::default();
+        dead.broken.insert(BODY_UNIT.into());
+        let mut confirm = |_: &mut dyn Systemd, b: &host::health::Before| {
+            if b.live.contains(BODY_UNIT) {
+                Err("essential service not running: lamp-body.service".into())
+            } else {
+                Ok(())
+            }
+        };
+        assert!(matches!(
+            back(&before, &mut dead, &mut confirm).unwrap(),
+            Back::BodyQueued(_)
+        ));
     }
 
     /// Case 5, row 2 (PM ruling): a Body live before the switch and dead
