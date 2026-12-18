@@ -2269,7 +2269,7 @@ fn old_leftovers_behind_a_link(old: &Path, linked: &Path) {
     fs::write(topic.join("pubs/voice.999999.0ld"), b"").unwrap();
     fs::create_dir_all(topic.join("subs")).unwrap();
     drop(UnixDatagram::bind(topic.join("subs/expression")).unwrap());
-    fs::set_permissions(&old, fs::Permissions::from_mode(0o2770)).unwrap();
+    fs::set_permissions(old, fs::Permissions::from_mode(0o2770)).unwrap();
     std::os::unix::fs::symlink(old.file_name().unwrap(), linked).unwrap();
 
     let bus = Bus::new(linked).unwrap();
