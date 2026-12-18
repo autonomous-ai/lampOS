@@ -534,6 +534,23 @@ pai-memory cũ từ chối trường này và giọng nói hỏi lại một l�
 lần tìm có `also` ghi một dòng journal chỉ có số đếm, không có từ nào:
 `pai-memory: recall also: N other phrasings, M terms, E entries, search in K ms`.
 
+Hỏi về một ngày (#9959, kèm `PAI_MEMORY_DAY_LINES_NO_WORD`): recall có ngày
+hoặc khoảng ngày gửi thêm `spread:true`, nên khi đọc ngày đó không có từ khóa,
+pai-memory trả `limit` bản ghi thay vì chỉ các bản ghi mới nhất: các điều đã ghi
+nhớ của ngày đó trước, rồi các bản ghi khác rải đều từ đầu đến cuối ngày (có cả
+bản ghi đầu và cuối); bản ghi quá dài so với số byte còn lại thì bỏ qua chứ không
+dừng câu trả lời; `more` báo còn nữa. Trên lamp-52e6
+ngày 17/12 chủ nhân không có dòng nào (không thấy mặt) còn phạm vi phòng có 402
+dòng, và 10 dòng mới nhất (40 phút cuối ngày) là tất cả những gì đèn được kể.
+Ngày vẫn do mô hình chọn, nhưng dòng giờ của mỗi yêu cầu
+(`local_time::told_asked_here`) kết thúc bằng hai tuần gần nhất theo ngày, mới
+nhất trước, mỗi ngày kèm days_ago (`local_time::days_told`: "Fri 18 Dec (today,
+days_ago 0), Thu 17 Dec (yesterday, days_ago 1), ..."), và một luật: "last
+<thứ>" là ngày thứ đó gần nhất trước hôm nay, nên hỏi vào ngày kế tiếp thứ đó
+thì là hôm qua ("last Thursday" hỏi vào thứ Sáu), hỏi đúng thứ đó thì lùi một
+tuần. Hỏi về một ngày thì mô hình gửi days_ago của ngày đó, không gửi khoảng
+ngày. Đèn không tự đọc từ chỉ ngày trong câu nói.
+
 Một lần `search` hay `recall` có thể kèm `alias` (#9390, `PAI_MEMORY_LOOKUP_FOCUS`
 của giọng nói): một từ chỉ vai trong câu hỏi ("brother", "darts mate") hỏi luôn cái
 tên mà người đó đặt cho nó trong các dòng của chính họ ("my brother Soren": sau
