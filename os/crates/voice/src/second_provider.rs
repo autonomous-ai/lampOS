@@ -530,6 +530,9 @@ pub(crate) fn without_kept_calls(history: &[Message]) -> Option<(Vec<Message>, u
 /// "Added", and the second write of a kind in the conversation was read
 /// back by the model itself, no call, three rows of three).
 ///
+/// A hand-over's [`crate::agent_tasks::START`] is never kept here: only
+/// by its answer, [`kept_start`].
+///
 /// A skill's call through [`crate::use_skill::NAME`] is kept with its
 /// `skill`, `choice`, `flag` and `kind` only, [`SKILL_KEPT_FIELDS`] (a
 /// skill's name, a word from its own list, a yes-or-no, a word from its
@@ -544,6 +547,10 @@ pub(crate) fn kept_args(name: &str, args: &serde_json::Value) -> Option<serde_js
     // (#8406: "a bad knee" never rides a later turn).
     if crate::app_tools::is_app_function(name) || crate::app_tools::was_called(name) {
         return Some(bare());
+    }
+    // A hand-over's start is kept by its answer ([`kept_start`]).
+    if name == crate::agent_tasks::START {
+        return None;
     }
     if args.as_object().is_none_or(serde_json::Map::is_empty) {
         return Some(bare());
@@ -586,6 +593,84 @@ pub(crate) fn kept_args(name: &str, args: &serde_json::Value) -> Option<serde_js
 /// earlier one's would name an event that may be gone.
 pub(crate) const WRITE_KEPT_FIELDS: [&str; 3] = ["service", "action", "send_id"];
 
+/// The only fields a kept [`crate::agent_tasks::START`] keeps
+/// ([`kept_start`]): who was named and the place, never the task or the
+/// session, which are the person's words (#10766).
+pub(crate) const START_KEPT_FIELDS: [&str; 2] = [crate::agent_tasks::WHO, "where"];
+
+/// How the id of a `start_agent_task` code issues itself begins, the heard
+/// words as its task (`PAI_NAMED_AGENT_TAKES_LINE`, #7269; after a named
+/// agent's ask again, #6547 cause 3): `handed-<request>`.
+pub(crate) const HANDED_ID: &str = "handed-";
+
+/// A [`crate::agent_tasks::START`] that ran, as kept for a later turn's
+/// history (`PAI_HISTORY_KEEPS_CALLS`, #10766), or `None`: not kept. Each
+/// earlier hand-over was told as the ask, the lamp's read-back in words
+/// and the answer, with no call, and the model copied it: round 1 read the
+/// next task back in words and called nothing.
+///
+/// Kept only when it was asked with a task and prepared the task or handed
+/// it over (never a session opened with no work, #6274, work already
+/// waiting, or a refusal), with its `who` and `where` only when each is a
+/// word from the function's own lists ([`START_KEPT_FIELDS`]), never its
+/// `task` or `session`. The code's own hand-over (`handed`) carries the
+/// heard words alone: it is kept with `who` the agent those words named
+/// (`named`, as `start_agent_task` sets it from them), and not at all
+/// without one: never bare. A model's own start keeps only the `who` and
+/// `where` it gave, so it can be told bare; [`TASK_PREPARED`]'s "a new ask
+/// needs its own start_agent_task with the whole ask" guards against a
+/// task-less call copied from it. Its result:
+/// [`TASK_HANDED_OVER`] when handed over; [`TASK_PREPARED`] when prepared
+/// for a yes; the plain kept result when the person's yes came in the same
+/// turn and the model was told to confirm it (`agent_tasks::ALREADY_YES`).
+pub(crate) fn kept_start(
+    args: &serde_json::Value,
+    told: &serde_json::Value,
+    handed: bool,
+    named: Option<&str>,
+) -> Option<(serde_json::Value, Option<&'static str>)> {
+    let said = |field: &str| told.get(field) == Some(&serde_json::Value::Bool(true));
+    let asked = args
+        .get("task")
+        .and_then(serde_json::Value::as_str)
+        .is_some_and(|task| !task.trim().is_empty());
+    if !asked || !(said("prepared") || said("handing_over")) {
+        return None;
+    }
+    let listed = |field: &str, value: &str| {
+        if field == crate::agent_tasks::WHO {
+            crate::agent_tasks::agent_names().contains(&value)
+        } else {
+            [crate::agent_tasks::PAI_TARGET, "computer"].contains(&value)
+        }
+    };
+    let mut kept = serde_json::Map::new();
+    for field in START_KEPT_FIELDS {
+        if let Some(value) = args
+            .get(field)
+            .and_then(serde_json::Value::as_str)
+            .filter(|value| listed(field, value))
+        {
+            kept.insert(field.to_owned(), value.into());
+        }
+    }
+    if handed && !kept.contains_key(crate::agent_tasks::WHO) {
+        let who = named.filter(|who| listed(crate::agent_tasks::WHO, who))?;
+        kept.insert(crate::agent_tasks::WHO.to_owned(), who.into());
+    }
+    let result = if said("handing_over") {
+        Some(TASK_HANDED_OVER)
+    } else if told["next"]
+        .as_str()
+        .is_some_and(|next| next.contains(crate::agent_tasks::ALREADY_YES))
+    {
+        None
+    } else {
+        Some(TASK_PREPARED)
+    };
+    Some((serde_json::Value::Object(kept), result))
+}
+
 /// The only fields a kept `use_skill` call may have ([`kept_args`]).
 pub(crate) const SKILL_KEPT_FIELDS: [&str; 4] = ["skill", "choice", "flag", "kind"];
 
@@ -599,6 +684,11 @@ pub(crate) const SKILL_KEPT_FIELDS: [&str; 4] = ["skill", "choice", "flag", "kin
 /// (kit-9646 AT, 11 Dec) the same spoken ask 2 min after a done task got
 /// `check_agent_task` and the old task read back, 3 of 13 tries (#10207).
 pub(crate) const TASK_HANDED_OVER: &str = "(done earlier: handed over then, runs on its own. A bare \"how far is it\", \"is it done\" or \"how's it going\" is about it: call check_agent_task. A new ask, even in the same words, needs its own start_agent_task.)";
+
+/// A kept [`crate::agent_tasks::START`] that prepared a task, as told in a
+/// later turn's history ([`kept_result`]): the read-back after it came
+/// from the call, and a new ask is a call of its own (#10766).
+pub(crate) const TASK_PREPARED: &str = "(done earlier: prepared, nothing started; the read-back the lamp said next came from this call and waited for a yes. The rest of its result was not kept. A new ask needs its own start_agent_task with the whole ask.)";
 
 /// A kept skill's call, as told in a later turn's history ([`kept_result`]):
 /// it ran then, and a new ask for it is a call of its own (#7076).
@@ -22682,7 +22772,7 @@ async fn answer(
                 "pai-voice second: request {request}: the heard words named {agent} for the work: round 1 hands them over in code (PAI_NAMED_AGENT_TAKES_LINE)"
             );
             named_call = Some(net::ToolCall {
-                id: format!("handed-{request}"),
+                id: format!("{HANDED_ID}{request}"),
                 name: crate::agent_tasks::START.to_owned(),
                 args: serde_json::json!({ "task": words }),
                 extra: None,
@@ -24620,7 +24710,7 @@ async fn answer(
                     // never asked ("couldn't reach Claude Code").
                     called_us = monotonic_us();
                     calls.push(net::ToolCall {
-                        id: format!("handed-{request}"),
+                        id: format!("{HANDED_ID}{request}"),
                         name: start.to_owned(),
                         args: serde_json::json!({ "task": named_words.as_deref().unwrap_or_default() }),
                         extra: None,
@@ -27053,7 +27143,8 @@ async fn answer(
                 // words alone were copied as "Done." with no call, and a
                 // timer turn as "Timer set." with none), or a service
                 // write's with its service, action and send id, told its
-                // status ([`kept_result`]).
+                // status ([`kept_result`]), or a hand-over's start with its
+                // who and where ([`kept_start`], #10766).
                 if did
                     && call.name != worker::MORE
                     && let Some(keep) = &shared.keeps_calls
@@ -27061,6 +27152,18 @@ async fn answer(
                         .made_names
                         .as_ref()
                         .and_then(|_| kept_made(&call.name, &answer.told))
+                        .or_else(|| {
+                            (call.name == crate::agent_tasks::START)
+                                .then(|| {
+                                    kept_start(
+                                        &call.args,
+                                        &answer.told,
+                                        call.id.starts_with(HANDED_ID),
+                                        named_agent.as_deref(),
+                                    )
+                                })
+                                .flatten()
+                        })
                         .or_else(|| {
                             kept_args(&call.name, &call.args)
                                 .map(|args| (args, kept_result(&call.name, &answer.told)))

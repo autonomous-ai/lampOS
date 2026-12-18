@@ -4155,7 +4155,7 @@ const NOTHING_PREPARED: &str = "Nothing is prepared yet: call start_agent_task n
 /// What `start_agent_task`'s answer says, with [`ONE_YES_FLAG`], when the
 /// person's yes to a read-back said only in words is the line that prepared
 /// it ([`yes_in_the_same_turn`]): start it now, never ask again.
-const ALREADY_YES: &str = "The person has already said yes to this task as you said it back: call confirm_agent_task now, and do not ask again.";
+pub(crate) const ALREADY_YES: &str = "The person has already said yes to this task as you said it back: call confirm_agent_task now, and do not ask again.";
 
 /// Whether, with [`ONE_YES_FLAG`] (#5169), a yes in the very request that
 /// prepared `pending` may start it. The model said the task back in words

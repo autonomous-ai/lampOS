@@ -9471,6 +9471,29 @@ nothing is added to a turn's prompt but the one open-work line below.
   "How far is what?"
   (`a_yes_taken_in_code_is_kept_as_a_handed_over_confirm_for_the_next_turn`,
   `a_confirm_that_handed_over_is_kept_as_handed_over`).
+- **The start is kept too (#10766).** A `start_agent_task` asked with a
+  task that prepared the task or handed it over is kept in the history
+  (`second_provider::kept_start`); a session opened with no work (#6274),
+  work already waiting and a refusal are not. It keeps only its `who` and
+  `where`, each only when it is on the function's own list, never its
+  `task` or `session` (the person's words). The code's own hand-over
+  (`handed-<request>`) is kept with `who` the agent the heard words named,
+  and not at all without one: never bare. A model's own start keeps only
+  the `who` and `where` it gave, so it can be told bare; `TASK_PREPARED`'s
+  "a new ask needs its own start_agent_task with the whole ask" is the
+  guard against a task-less call copied from it.
+  Its result is
+  told as `TASK_PREPARED` ("prepared, nothing started; the read-back the
+  lamp said next came from this call and waited for a yes … A new ask
+  needs its own start_agent_task with the whole ask"), `TASK_HANDED_OVER`
+  if it handed the task over, or the plain kept result when the person's
+  yes came in the same turn and the model was told to confirm it. Before,
+  each earlier hand-over was told as the ask, the read-back in words and
+  the answer, with no call, and the model copied it: round 1 read the next
+  task back in words and called nothing
+  (`a_start_is_handed_on_with_no_ones_words`,
+  `a_start_handed_over_in_code_is_handed_on_with_the_agent_named`,
+  `a_starts_status_and_fields_are_kept`).
 - **The open-work note.** The kept history line alone did not steer
   DeepSeek: on c0a4 (ROW c0a4-6) the model's own confirm was kept, and
   "Hey Lamp, how far is it?" still got `calls=none` and "How far is

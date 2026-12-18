@@ -2288,7 +2288,27 @@ order is kept. A written turn is the same from the chat on.
   at 11913 on 11 Nov, with each earlier write told as words alone, its
   read-back and its "Added", the second create, move and mail of one
   conversation were read back by the model itself with no call, the mail
-  word for word as the services' own. At most 8 calls an exchange, each
+  word for word as the services' own. A hand-over's `start_agent_task`
+  (`kept_start`, #10766) is kept only when it was asked with a task and
+  prepared the task or handed it over; never a session opened with no
+  work (#6274), work already waiting, or a refusal. It keeps only its `who`
+  and `where`, each only when it is on the function's own list
+  (`START_KEPT_FIELDS`), never its `task` or `session`. The code's own
+  hand-over (`handed-<request>`, the heard words as its task) is kept with
+  `who` the agent those words named, and not at all without one: never
+  bare. A model's own start keeps only the `who` and `where` it gave, so
+  it can be told bare; the result's "a new ask needs its own
+  start_agent_task with the whole ask" is the guard against a task-less
+  call copied from it. Its `tool` message says "(done earlier: prepared,
+  nothing started; the read-back the lamp said next came from this call
+  and waited for a yes. The rest of its result was not kept. A new ask
+  needs its own start_agent_task with the whole ask.)" (`TASK_PREPARED`);
+  `TASK_HANDED_OVER` when the start handed the task over; the plain kept
+  result when the person's yes came in the same turn and the model was
+  told to confirm it. Before, each earlier hand-over was told as the ask,
+  the lamp's read-back in words and the answer, with no call, and the
+  model copied it: round 1 read the next task back in words and called
+  nothing. At most 8 calls an exchange, each
   name with the same arguments and status once. With
   `PAI_CONVERSATION_ROOM_LINES_TOLD` on, a room exchange's calls reach a
   person's history with its words. A chat that refuses round 1 (a status
