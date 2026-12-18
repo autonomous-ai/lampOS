@@ -42,6 +42,7 @@ class Gate(unittest.TestCase):
                        f"commits/{self.tag}": dict(sha=self.commit),
                        "actions/runs/7": dict(created_at="1970-01-01T00:15:00Z")}
         self.uploads = []
+        self.renames = []
         self.seal()
 
     def seal(self):
@@ -53,17 +54,33 @@ class Gate(unittest.TestCase):
 
     def github(self, *args):
         self.assertNotIn("LAMPOS_UPDATE_KEY", os.environ)
+        assets = self.release["assets"]
+        if args[:3] == ("api", "-X", "PATCH"):
+            asset = int(args[3].rsplit("/", 1)[1])
+            self.assertEqual(args[4], "-f")
+            name = args[5].removeprefix("name=")
+            self.assertNotIn(name, [a["name"] for a in assets])
+            next(a for a in assets if a["id"] == asset)["name"] = name
+            self.renames.append(name)
+            return b"{}"
         if args[0] == "api":
-            return json.dumps(self.routes[args[1].removeprefix(f"repos/{P.REPO}/")]).encode()
+            route = self.routes[args[1].removeprefix(f"repos/{P.REPO}/")]
+            if route is self.release:
+                route = dict(route, assets=[dict(name=a["name"], id=a["id"]) for a in assets])
+            return json.dumps(route).encode()
         self.assertEqual(args[0], "release")
         self.assertEqual(args[2], self.tag)
         if args[1] == "upload":
             self.assertEqual(args[4:], ("--repo", P.REPO))
-            self.assertEqual(Path(args[3]).name, "lampos-rollout.json")
+            name = Path(args[3]).name
+            self.assertNotIn(name, [a["name"] for a in assets], "never --clobber")
             self.uploads.append(Path(args[3]).read_bytes())
+            assets.append(dict(name=name, id=100 + len(assets), body=self.uploads[-1]))
         else:
             self.assertEqual(args[1], "download")
-            return self.envelope if args[6] == P.MANIFEST else self.uploads[0]
+            if args[6] == P.MANIFEST:
+                return self.envelope
+            return next(a["body"] for a in assets if a["name"] == args[6])
 
     def dispatch(self, mode="publish", **changes):
         env = dict(GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_REPOSITORY=P.REPO,
@@ -188,11 +205,60 @@ class Gate(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.dispatch(**change)
         for obj, change in ((self.build, dict(conclusion="failure")), (self.build, dict(event="pull_request")),
-                            (self.release, dict(assets=[dict(name=P.ASSET)])),
+                            (self.release, dict(assets=[dict(name=P.ASSET, id=1, body=b"not a grant")])),
                             (self.release, dict(target_commitish="e"*40))):
             with patch.dict(obj, change), self.assertRaises(ValueError):
                 self.dispatch()
         self.assertFalse(self.uploads)
+
+    def test_a_later_grant_keeps_every_lamp_and_takes_the_next_revision(self):
+        first = self.inputs["gate_ids"]
+        self.dispatch()
+        live = self.uploads[0]
+        more = ",".join([first, P.R["gate_id"]("lamp-0c89"), P.R["gate_id"]("lamp-361f")])
+        # Refused before signing: the same list, a list that drops the live lamp, another build.
+        for gate_ids in (first, P.R["gate_id"]("lamp-0c89"),
+                         ",".join([P.R["gate_id"]("lamp-0c89"), P.R["gate_id"]("lamp-361f")])):
+            with patch.dict(self.inputs, gate_ids=gate_ids), self.assertRaisesRegex(ValueError, "keeps every lamp"):
+                self.dispatch()
+        self.assertEqual(len(self.uploads), 1)
+        with patch.dict(self.inputs, gate_ids=more):
+            self.dispatch("preview")
+            self.assertEqual(len(self.uploads), 1)
+            self.dispatch()
+        self.assertEqual(len(self.uploads), 2)
+        fields = json.loads(base64.b64decode(json.loads(self.uploads[1])["authorization"]))
+        self.assertEqual(fields["revision"], 2)
+        self.assertEqual(fields["gate_ids"], more.split(","))
+        # The live grant is renamed aside, kept; the new one takes the name lamps read.
+        names = {a["name"]: a["body"] for a in self.release["assets"]}
+        self.assertEqual(names, {"lampos-rollout-r1.json": live, P.ASSET: self.uploads[1]})
+        self.assertEqual(self.renames, ["lampos-rollout-r1.json", P.ASSET])
+        # A third widens again, revision 3; the second goes aside as r2.
+        third = more + "," + P.R["gate_id"]("lamp-52e6")
+        with patch.dict(self.inputs, gate_ids=third):
+            self.dispatch()
+        self.assertEqual(json.loads(base64.b64decode(json.loads(self.uploads[2])["authorization"]))["revision"], 3)
+        self.assertEqual(sorted(a["name"] for a in self.release["assets"]),
+                         ["lampos-rollout-r1.json", "lampos-rollout-r2.json", P.ASSET])
+
+    def test_a_live_grant_for_another_build_or_key_is_never_replaced(self):
+        self.dispatch()
+        live = json.loads(self.uploads[0])
+        more = ",".join([self.inputs["gate_ids"], P.R["gate_id"]("lamp-0c89")])
+        other, other_public = keypair()
+        # Our key's id, another key's signature.
+        forged = P.R["grant"](self.public, lambda b: P.sign(other, other_public, b),
+                              **json.loads(base64.b64decode(live["authorization"])))
+        fields = json.loads(base64.b64decode(live["authorization"]))
+        elsewhere = P.R["grant"](self.public, lambda b: P.sign(self.key, self.public, b),
+                                 **dict(fields, github_envelope_sha256="e" * 64, cdn_envelope_sha256="e" * 64))
+        for body in (forged, b"{}", elsewhere):
+            self.release["assets"][0]["body"] = body
+            with patch.dict(self.inputs, gate_ids=more), self.assertRaises((ValueError, subprocess.CalledProcessError, KeyError)):
+                self.dispatch()
+        self.assertEqual(len(self.uploads), 1)
+        self.assertFalse(self.renames)
 
     def test_signed_wrong_policy_and_mismatched_key(self):
         for change in (dict(sequence=21525), dict(channel="stable"), dict(files=[]),

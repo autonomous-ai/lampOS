@@ -410,8 +410,17 @@ và tải quyền phiên bản 1 lên cạnh bản kê cố định. Cả hai m�
 cùng dãy byte đã ký. Chỉ các đèn trong danh sách nhận 10.000 điểm cơ bản.
 Bản kê giữ 1.000 điểm cơ bản. Không ghi lên Stable hoặc CDN.
 
-Tác vụ từ chối chạy lại hoặc ghi đè quyền đã có. Nếu không xác minh được
-tệp sau khi tải lên, kiểm tra tệp trên bản dựng đó trước khi làm tiếp.
+Tác vụ từ chối chạy lại. Một bản dựng đã có quyền chỉ nhận quyền mới khi
+quyền đó mở rộng danh sách đèn. Quyền đang dùng phải xác minh được bằng cùng
+khóa và trỏ đến cùng bản kê đã ký. Danh sách mới phải giữ mọi đèn mà quyền cũ
+cho phép và thêm ít nhất một đèn. Quyền mới mang số phiên bản tiếp theo, và đèn
+nhận nó thay cho quyền đang giữ. Quyền mới được tải lên cạnh quyền đang dùng,
+quyền cũ được đổi tên thành `lampos-rollout-r<N>.json` (giữ lại, không xóa),
+rồi quyền mới được đổi tên thành `lampos-rollout.json`. Giữa hai lần đổi tên,
+đèn không tìm thấy quyền nào, nên chỉ cấp quyền mới khi không đèn nào trong
+danh sách đang chuyển đổi: mỗi giai đoạn của tác vụ chuyển đổi đều kiểm tra
+lại quyền. Nếu không xác minh được tệp sau khi tải lên, kiểm tra tệp trên bản
+dựng đó trước khi làm tiếp.
 Hết hạn thì ngừng nhận. Tác vụ không gia hạn quyền, khởi động chuyển đổi
 hay đưa bản dựng lên Stable.
 
