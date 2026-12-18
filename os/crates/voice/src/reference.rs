@@ -252,6 +252,14 @@ impl ReferenceAssembly {
         let previous_epoch = self.timing.playback_epoch;
         let reset_valid = match (self.timing.playback_epoch, prime.discarded) {
             (0, None) => prime.playback_epoch == 1,
+            // #11354: the speaker reset before its first prime reached this
+            // side (its authority lapsed mid-prime as a held-up start). No
+            // epoch was taken here, so nothing of the old one can be
+            // outstanding: only the reset itself must be well formed.
+            (0, Some(old)) => {
+                old.retired_through <= old.accepted_through
+                    && old.epoch.checked_add(1) == Some(prime.playback_epoch)
+            }
             (epoch, Some(old)) => {
                 old.epoch == epoch
                     && old.retired_through <= old.accepted_through
@@ -751,6 +759,27 @@ mod tests {
             .unwrap();
         assert_eq!(state.timing.analysed_through, 720);
         assert_eq!(state.len, 0);
+    }
+    #[test]
+    fn first_prime_after_a_speaker_reset_before_any_prime_is_taken() {
+        // #11354: the speaker's authority lapsed mid-prime on a held-up start,
+        // so its first prime to reach this side is epoch 2, naming epoch 1.
+        let mut state = ReferenceAssembly::default();
+        let mut echo = EchoProcessor::new(false);
+        let old = QueuedRange {
+            epoch: 1,
+            retired_through: 0,
+            accepted_through: 240,
+        };
+        assert!(
+            state
+                .prime(prime(3, Some(old)), 10_002, 2, &mut echo)
+                .is_err()
+        );
+        state
+            .prime(prime(2, Some(old)), 10_002, 2, &mut echo)
+            .unwrap();
+        assert_eq!(state.timing.playback_epoch, 2);
     }
     #[test]
     fn reset_drops_unplayed_tail_and_delayed_old_packets_cannot_enter_new_epoch() {
