@@ -433,7 +433,11 @@ impl Helpers {
         self.verify_restored(root)
     }
     pub fn verify_restored(&self, root: &Path) -> Result<(), String> {
-        if Self::capture(root)? != *self {
+        // Harness at boot is the owner's to turn off or on after the switch:
+        // capture already refuses any part left in its new form.
+        let mut now = Self::capture(root)?;
+        now.boot = self.boot;
+        if now != *self {
             return Err(BAD.into());
         }
         Ok(())

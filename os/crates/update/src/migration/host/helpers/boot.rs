@@ -145,21 +145,31 @@ impl Boot {
 
     /// Cut-safe in both directions: a part already in the requested form is
     /// left alone, and only the captured parts are ever written.
+    ///
+    /// A return goes by what is there now, not by what was captured: the
+    /// owner may have turned Harness at boot off or on after the switch,
+    /// and a return is the safety net, so it never refuses for that. A part
+    /// removed stays removed; one added is put in its legacy form.
     pub(super) fn switch(self, root: &Path, forward: bool) -> Result<(), String> {
         let now = state(root)?;
-        for (captured, part) in self.parts().into_iter().zip(now) {
-            if captured != part.is_some() {
-                return Err(BAD.into());
+        let parts = if forward {
+            for (captured, part) in self.parts().into_iter().zip(now) {
+                if captured != part.is_some() {
+                    return Err(BAD.into());
+                }
             }
-        }
-        if let (true, Some(from)) = (self.drop_in, now[0])
+            self.parts()
+        } else {
+            now.map(|part| part.is_some())
+        };
+        if let (true, Some(from)) = (parts[0], now[0])
             && from != forward
         {
             let uid = uid(root)?.ok_or(BAD)?;
             records::write_whole(&drop_in(root, uid), drop_in_text(forward).as_bytes(), 0o644)
                 .map_err(|_| BAD)?;
         }
-        if let (true, Some(from)) = (self.linger, now[1])
+        if let (true, Some(from)) = (parts[1], now[1])
             && from != forward
         {
             let to = linger(root, forward);
@@ -167,7 +177,7 @@ impl Boot {
                 .and_then(|()| records::sync_parent(&to))
                 .map_err(|_| BAD)?;
         }
-        if let (true, Some(from)) = (self.record, now[2])
+        if let (true, Some(from)) = (parts[2], now[2])
             && from != forward
         {
             records::write_whole(&record(root), record_text(forward).as_bytes(), 0o644)
@@ -175,8 +185,8 @@ impl Boot {
         }
         if state(root)?
             .iter()
-            .zip(self.parts())
-            .any(|(part, captured)| *part != captured.then_some(forward))
+            .zip(parts)
+            .any(|(part, present)| *part != present.then_some(forward))
         {
             return Err(BAD.into());
         }
@@ -368,7 +378,8 @@ pub(in crate::migration) mod units {
     }
 
     /// Forward: the original or its translation becomes the translation.
-    /// Return: the original, whatever Harness wrote meanwhile.
+    /// Return: the original over whatever Harness wrote meanwhile; a unit
+    /// the owner removed stays removed.
     pub(in crate::migration) fn switch(
         root: &Path,
         saved: &BTreeMap<String, String>,
@@ -377,7 +388,12 @@ pub(in crate::migration) mod units {
         if saved.is_empty() {
             return Ok(());
         }
-        let dir = folder(root)?.ok_or(BAD)?;
+        // A return finds what the owner left: Harness's units, or none.
+        let dir = match folder(root)? {
+            Some(dir) => dir,
+            None if !forward => return Ok(()),
+            None => return Err(BAD.into()),
+        };
         for (name, original) in saved {
             if !name_ok(name) {
                 return Err(BAD.into());
@@ -390,7 +406,7 @@ pub(in crate::migration) mod units {
                 Some((text, meta)) if !forward || text == *original => {
                     write(&dir, name, want, meta.mode() & 0o7777)?
                 }
-                None if !forward => write(&dir, name, want, 0o644)?,
+                None if !forward => (),
                 _ => return Err(BAD.into()),
             }
         }
@@ -401,6 +417,7 @@ pub(in crate::migration) mod units {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeMap;
 
     const UID: u32 = 996;
 
@@ -619,5 +636,40 @@ mod tests {
         std::os::unix::fs::symlink(elsewhere.join("x.service"), config.join("user/x.service"))
             .unwrap();
         assert!(units::snapshot(root).is_err());
+    }
+
+    #[test]
+    fn a_return_after_the_owner_turns_harness_at_boot_off_or_on_never_refuses() {
+        // Off on the new product: `harness_off` took all three away.
+        let tmp = lamp("lampos");
+        let root = tmp.path();
+        harness_at_boot(root);
+        let boot = Boot::capture(root).unwrap();
+        boot.switch(root, true).unwrap();
+        fs::remove_file(drop_in(root, UID)).unwrap();
+        fs::remove_file(linger(root, true)).unwrap();
+        fs::remove_file(record(root)).unwrap();
+        boot.switch(root, false).unwrap();
+        assert_eq!(state(root).unwrap(), [None; 3]);
+        assert_eq!(Boot::capture(root).unwrap(), Boot::default());
+        // On on the new product, on a lamp captured without it.
+        let tmp = lamp("pai");
+        let root = tmp.path();
+        let none = Boot::default();
+        let drop = drop_in(root, UID);
+        fs::create_dir_all(drop.parent().unwrap()).unwrap();
+        fs::write(&drop, drop_in_text(true)).unwrap();
+        fs::create_dir_all(root.join(LINGER)).unwrap();
+        fs::write(linger(root, true), "").unwrap();
+        fs::create_dir_all(record(root).parent().unwrap()).unwrap();
+        fs::write(record(root), record_text(true)).unwrap();
+        none.switch(root, false).unwrap();
+        assert_eq!(state(root).unwrap(), [Some(false); 3]);
+        // A unit folder the owner removed is no refusal either.
+        let saved = BTreeMap::from([(
+            "harnessd.service".to_owned(),
+            "x=/var/lib/lampos-tasks\n".to_owned(),
+        )]);
+        units::switch(root, &saved, false).unwrap();
     }
 }
