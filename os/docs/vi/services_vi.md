@@ -350,7 +350,7 @@ from 2026-11-13T15:00:00Z" cho một sự kiện 22:00 +07:00.
 
 **Lời đọc lại nói giờ như đèn nói một giờ** (`writes::Clock`): lời đọc lại
 khi tạo, dời hay hủy một sự kiện không bao giờ mang RFC 3339. Mỗi giờ được
-nói theo múi giờ của chính đèn (múi giờ hệ thống, `lamp_local_time`) ở độ lệch
+nói theo múi giờ của chính đèn (múi giờ hệ thống, `pai_local_time`) ở độ lệch
 của chính thời điểm đó, nên một sự kiện tháng Tư đọc vào tháng Mười Một nói
 đúng giờ của nó qua một lần đổi giờ mùa hè, theo đồng hồ 12 giờ, so với hôm nay: "today at
 10:00 pm", "tomorrow at 9:00 am", "yesterday at …", một thứ trong sáu ngày
