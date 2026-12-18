@@ -325,6 +325,10 @@ impl Job {
         graph.finish_with(true, manager, || {
             self.baseline.publish_boot(root)?;
             setting_paths::apply(root, records.folder(), true)?;
+            // As clean as a reboot, without the reboot (#9961): the old
+            // OS's last processes, held devices and bus, before the new
+            // OS's boot rules and units. Never a refusal.
+            super::clean::clean(root, build.sequence);
             super::runtime::apply(root, true, &self.baseline.rules)?;
             self.baseline.launcher(root, true)?;
             super::skills::install(root, &steps, &bundle, &next)?;
