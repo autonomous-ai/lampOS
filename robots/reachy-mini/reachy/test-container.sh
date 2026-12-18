@@ -108,6 +108,8 @@ grep -qx '# preserve' /etc/asound.conf
 privacy=/etc/systemd/system/pai-reachy-privacy.service
 grep -qx 'Environment=PAI_PRIVACY_CONTROLS=no-slide' "$privacy"
 grep -qx 'ExecStart=/opt/pai/controls/current/pai-controls serve --enable --bus-root /run/pai-bus' "$privacy"
+grep -qx 'CPUSchedulingPolicy=rr' "$privacy"
+grep -qx 'CPUSchedulingPriority=30' "$privacy"
 for p in voice ears; do
     file=/etc/systemd/system/pai-$p.service.d/reachy-privacy.conf
     grep -qx 'Requires=pai-reachy-privacy.service' "$file"
