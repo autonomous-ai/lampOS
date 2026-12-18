@@ -187,6 +187,42 @@ fn edited_defaults_and_incomplete_candidates_do_not_replace_boot_rules() {
     assert_eq!(fs::read_to_string(file).unwrap(), "edited");
 }
 
+/// lamp-dbda (#9961 c7846419962): the updater keeps its old unit names,
+/// so the old OS's exit note sat in the very place of the new one and
+/// still ran `lamp-cloud`. It is parked beside as `.before-pai` while the
+/// new OS runs, the new note written, and a return puts the old one back;
+/// with none there, the new note comes and goes with the move.
+#[test]
+fn the_updaters_old_exit_note_is_parked_in_place_and_comes_back() {
+    let (tmp, mut state, build) = fixture();
+    let root = tmp.path();
+    let note = root.join("etc/systemd/system/lamp-update.service.d/exit-note.conf");
+    let parked = note.with_file_name("exit-note.conf.before-pai");
+    let old_note = fs::read(format!("{OLD}/exit-note.conf.fixture")).unwrap();
+    fs::create_dir_all(note.parent().unwrap()).unwrap();
+    records::write_whole(&note, &old_note, 0o644).unwrap();
+    let old = capture(root, &state).unwrap();
+    for _ in 0..2 {
+        old.install(root, &build, &mut state).unwrap();
+    }
+    assert_eq!(fs::read(&note).unwrap(), install::EXIT_NOTE.as_bytes());
+    assert_eq!(fs::read(&parked).unwrap(), old_note);
+    for _ in 0..2 {
+        old.restore(root, &build).unwrap();
+    }
+    assert_eq!(fs::read(&note).unwrap(), old_note);
+    assert!(!parked.exists());
+    old.verify_restored(root).unwrap();
+    // None there: the new note is the move's, and a return takes it away.
+    fs::remove_file(&note).unwrap();
+    let old = capture(root, &state).unwrap();
+    old.install(root, &build, &mut state).unwrap();
+    assert_eq!(fs::read(&note).unwrap(), install::EXIT_NOTE.as_bytes());
+    assert!(!parked.exists());
+    old.restore(root, &build).unwrap();
+    assert!(!note.exists() && !parked.exists());
+}
+
 #[test]
 fn old_boot_rules_and_drop_ins_are_parked_as_found_and_come_back() {
     let (tmp, mut state, build) = fixture();

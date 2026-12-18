@@ -213,6 +213,19 @@ fn found_dropins(root: &Path) -> Result<Vec<String>, String> {
     Ok(found)
 }
 
+// The exit notes of the units the product ships under their old names
+// (the updater's three, #9961 c7846419962): the old OS's note and the
+// new one share a path, so the old is parked beside it as `.before-pai`
+// while the new OS runs, and a return puts it back. Left as it was, the
+// updater's stops would run the old OS's `lamp-cloud`, lost without a
+// word once that program is gone.
+fn same_place_notes() -> impl Iterator<Item = String> {
+    install::EXIT_NOTE_UNITS
+        .iter()
+        .filter(|n| !n.starts_with("pai-"))
+        .map(|n| format!("{}{n}.d/exit-note.conf", install::UNITS))
+}
+
 fn overrides() -> BTreeMap<String, String> {
     let mut pins = BTreeMap::new();
     for name in install::EXIT_NOTE_UNITS
@@ -223,6 +236,9 @@ fn overrides() -> BTreeMap<String, String> {
             format!("{}lamp-{name}.d/exit-note.conf", install::UNITS),
             EXIT.into(),
         );
+    }
+    for name in same_place_notes() {
+        pins.insert(name, EXIT.into());
     }
     pins.insert(
         "/etc/systemd/system/lamp-skills-manage@.service.d/store.conf".into(),
@@ -446,10 +462,7 @@ impl Settings {
                 files.insert(name.into(), text.into());
             }
         }
-        for name in install::EXIT_NOTE_UNITS
-            .iter()
-            .filter(|n| n.starts_with("pai-"))
-        {
+        for name in install::EXIT_NOTE_UNITS {
             files.insert(
                 format!("{}{name}.d/exit-note.conf", install::UNITS),
                 install::EXIT_NOTE.into(),
@@ -525,8 +538,13 @@ impl Settings {
         {
             return Err(BAD.into());
         }
+        let same_place: BTreeSet<String> = same_place_notes().collect();
         for name in pins.keys().filter(|n| !self.retired.contains_key(*n)) {
-            if bytes(root, name)?.is_some() || bytes(root, &backup(name))?.is_some() {
+            // A note in an old note's own place is this move's while the
+            // new OS runs (absent old one: none parked).
+            let ours = same_place.contains(name)
+                && bytes(root, name)?.is_none_or(|b| b == install::EXIT_NOTE.as_bytes());
+            if (!ours && bytes(root, name)?.is_some()) || bytes(root, &backup(name))?.is_some() {
                 return Err(BAD.into());
             }
         }
@@ -552,7 +570,9 @@ impl Settings {
         }
         Self::include_controls(&mut names);
         for name in names {
-            Self::vacant(root, &name)?;
+            // The old OS's note in the same place: it is what was parked
+            // (checked above, by digest), only its stage must be free.
+            Self::vacant_beside(root, &name, self.retired.contains_key(&name))?;
         }
         Ok(())
     }
@@ -564,7 +584,9 @@ impl Settings {
 
     // No file can be adopted here, even if its bytes match the build.
     // Check the slot without opening it, including wrong-mode files.
-    fn vacant(root: &Path, name: &str) -> Result<(), String> {
+    // `parked`: the file there is the old OS's, parked by the move in
+    // place (an updater's exit note): only its stage must be free.
+    fn vacant_beside(root: &Path, name: &str, parked: bool) -> Result<(), String> {
         let file = path(root, name, false).map_err(|_| format!("unsafe setting path {name}"))?;
         let stage = file.with_file_name(format!(
             "{}.pai-stage",
@@ -572,6 +594,7 @@ impl Settings {
         ));
         if [&file, &stage, &scratch(&stage)]
             .into_iter()
+            .skip(usize::from(parked))
             .all(|p| crate::migration::job::absent(p))
         {
             Ok(())
@@ -595,10 +618,11 @@ impl Settings {
         }
         planned.extend(names.iter().cloned());
         Self::include_controls(&mut names);
+        let same_place: BTreeSet<String> = same_place_notes().collect();
         errors.extend(
-            names
-                .iter()
-                .filter_map(|name| Self::vacant(root, name).err()),
+            names.iter().filter_map(|name| {
+                Self::vacant_beside(root, name, same_place.contains(name)).err()
+            }),
         );
         Ok(())
     }
