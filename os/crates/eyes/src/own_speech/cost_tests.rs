@@ -868,7 +868,12 @@ fn the_looks_that_read_the_line_are_counted() {
 /// without it would run where the scheduler puts it, on the small cores.
 #[test]
 fn the_speech_thread_keeps_itself_on_the_fastest_cores_first() {
-    let source = include_str!("../own_speech.rs");
+    // Comments left out, so a call commented out is no call.
+    let source: String = include_str!("../own_speech.rs")
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("//"))
+        .collect::<Vec<_>>()
+        .join("\n");
     let spawn = source
         .find(".name(\"eyes-speech\".into())")
         .expect("the thread's name");

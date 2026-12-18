@@ -128,9 +128,12 @@ pub fn allowed() -> Option<Vec<usize>> {
 /// ([`fastest`]), and says what it did, for the journal: the cores and
 /// their capacity against the slowest it may run on, or why it runs where
 /// the scheduler puts it (no core's capacity known, its cores alike, or
-/// the call refused: never a reason to stop). Once, at the thread's start:
-/// a core taken offline and back afterwards is not taken again (Linux
-/// drops it from the thread's cores).
+/// the call refused: never a reason to stop). Once, at the thread's start,
+/// from the cores online then: one offline at the start is never chosen. A
+/// chosen core taken offline later stays in the thread's cores and is used
+/// again when it comes back; if every chosen core goes offline, Linux
+/// widens the thread's cores to all, and the pin is gone until the eyes
+/// restart.
 pub fn keep_on_fastest(cpu_dir: &Path) -> String {
     let cores = capacities(cpu_dir);
     if cores.is_empty() {

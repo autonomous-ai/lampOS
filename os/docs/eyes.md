@@ -4673,9 +4673,11 @@ with the known face's id the eyes keep beside the known file
       `cpu_capacity` among the cores it may run on, never fewer than two (a
       board's one prime core takes the next kind with it), the cpu
       frequency when no capacity is given (`cores::keep_on_fastest`): on
-      the A733, cpu6 and cpu7, its Cortex-A76s. A core taken offline and
-      back after the start is not taken again (Linux drops it from the
-      thread's cores). On
+      the A733, cpu6 and cpu7, its Cortex-A76s. The cores are read once, at
+      the thread's start: one offline then is never chosen; a chosen core
+      taken offline later stays among the thread's cores and is used again
+      when it comes back; if both go offline, Linux widens the thread's
+      cores to all, and the pin is gone until the eyes restart. On
       lamp-9e5f, Silero under tract took 1.71 ms a window on a small core
       and 0.59 on a fast one (18 Dec, `silero_bench`, p50 in the eyes'
       bursts), and with a face at the desk the thread took 8.2 points of a
