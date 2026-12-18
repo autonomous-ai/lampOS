@@ -4823,6 +4823,13 @@ inode, keyed seals and person proofs. Each rename refuses replacement
 and syncs both parents. Replay accepts exactly one matching name per
 present root and neither name for an absence. Ambiguity stops recovery. A deleted app must also have neither
 public alias, including dangling links. Check this again on replay.
+After each folder's rename, the updater leaves its old name as a link to the
+new folder (`lampos-hermes` → `pai-hermes`, the old data folder's `voice` → `../pai/voice`),
+made by root in the root-owned parent (#9961). Paths written as text inside
+the person's files, such as an agent's launcher naming its old home, keep
+working; nothing inside a store is edited. Single files and an app's private
+state get no link. Replay and the reset take exactly that link as the old
+name's absence. A return removes the links before renaming back.
 The job saves Switch with skill staging owned, commits the data, installs
 skills, saves Switch without ownership, then saves state before release.
 
