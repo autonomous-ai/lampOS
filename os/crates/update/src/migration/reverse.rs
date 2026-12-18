@@ -116,7 +116,7 @@ impl Journal {
         for item in &self.items {
             let path = rooted(root, &item.new)?;
             if id(&path)? != item.staged
-                || copy::store(&item.old).receipt(&path, &self.secret)? != item.seal
+                || copy::seal_of(&item.old, &path, &self.secret)? != item.seal
             {
                 return Err(BAD.into());
             }
@@ -169,11 +169,10 @@ impl Journal {
         for (old, new) in live.paths() {
             let src = rooted(root, new)?;
             let staged = id(&src)?.ok_or(BAD)?;
-            let store = copy::store(old);
             next.push(Item {
                 old: old.into(),
                 new: new.into(),
-                seal: store.receipt(&src, &self.secret)?,
+                seal: copy::seal_of(old, &src, &self.secret)?,
                 staged: Some(staged),
                 original: (0, 0), // Filled before the first old root moves.
             });
@@ -196,7 +195,7 @@ impl Journal {
             if id(&path)? != Some(old.original) {
                 return Err(BAD.into());
             }
-            let current = copy::store(&old.old).receipt(&path, &self.secret)?;
+            let current = copy::seal_of(&old.old, &path, &self.secret)?;
             if current != old.seal
                 && !matches!(
                     old.old.as_str(),
@@ -335,7 +334,7 @@ pub(in crate::migration) fn run(
                 cut("parked")?;
             }
             if id(&saved)? != Some(item.original)
-                || copy::store(&item.old).receipt(&saved, &j.secret)? != item.seal
+                || copy::seal_of(&item.old, &saved, &j.secret)? != item.seal
             {
                 return Err(BAD.into());
             }
@@ -348,8 +347,7 @@ pub(in crate::migration) fn run(
                 (None, Some(found)) if found == item.original => false,
                 _ => return Err(BAD.into()),
             };
-            if copy::store(&item.old).receipt(if pending { &slot } else { &old }, &j.secret)?
-                != item.seal
+            if copy::seal_of(&item.old, if pending { &slot } else { &old }, &j.secret)? != item.seal
             {
                 return Err(BAD.into());
             }

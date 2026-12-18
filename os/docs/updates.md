@@ -5554,11 +5554,25 @@ file. The scan counts every name within a single store and checks that
 the count matches the inode's link count. The seal covers which names
 share the file. An alias outside that store blocks the move.
 
-Sockets in an Engine or Hermes store are runtime files that the engines
-(Hermes, the Harness CLI daemon) leave in their homes, also after they stop.
-The scan leaves them out of the seal and the size, a copy leaves them
-behind, and a move carries them unchanged. Any other store still refuses a
-socket.
+**The owner's rule (#9961): the migration is the new OS plus the person's
+data, nothing else.** Only the person's data not copying right may stop a
+move. `migration/scope.rs` is the one place that says which store is
+which. The old OS's own stores (locks, peek, cloud, services, bridge, apps
+staging, the Hermes and OpenClaw generations, the Hermes gateway, selftest,
+the store and decision keys, the backend file and the factory drop-ins) are moved with the rest but never sealed, verified or
+refused: `copy::seal_of` gives each a fixed seal that is the same both ways.
+Every other store holds the person's data and keeps its checks. When it's
+unclear, a store counts as data.
+
+Inside every store, only files and folders are data. Sockets (which the
+engines, Hermes and the Harness CLI daemon, leave in their homes, also after
+they stop), pipes and devices are left out of the seal, the size and a copy;
+a move carries them unchanged. A link is never followed: where the store
+rewrites its links (Engine, Hermes, apps) it is checked as below, and in any
+other store it is left out of the seal and the copy. A hard-linked file in a
+store without link groups, or a store that is itself a hard-linked file, is
+sealed and copied as a file. What is left out is counted in one log line,
+`lamp-update: skipped old-OS entries: …`, with no path.
 
 Under the writer lock, just before the stores are sealed in either
 direction, the move finishes two leftovers that their own writers would
@@ -5579,7 +5593,9 @@ remove (`migration/scratch.rs`):
 Under the writer lock, the move plan records absolute links confined to the
 old Hermes folder, and to each old engine folder that has such links (the
 journal's `engine_links`, written only when one does). An absolute link to
-any other place still blocks the move. Before moving a folder, replace those
+any other place points into the old OS: it is left out of the plan and the
+seal and moves with its store unchanged, never refused (the owner's rule).
+A link that escapes its store still blocks the move. Before moving a folder, replace those
 links with relative links.
 On return, restore the original spelling only for surviving, unchanged links
 after moving the folder back. After the switch, an engine's runtime may spell

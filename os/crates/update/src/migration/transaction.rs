@@ -255,7 +255,7 @@ impl Journal {
         for item in &self.items {
             let original = rooted(root, &item.old)?;
             if id(&original)? != Some(item.original)
-                || copy::store(&item.old).receipt(&original, &self.secret)? != item.seal
+                || copy::seal_of(&item.old, &original, &self.secret)? != item.seal
             {
                 return Err("original private data changed".into());
             }
@@ -263,7 +263,7 @@ impl Journal {
                 let new = rooted(root, &item.new)?;
                 if item.staged.is_none()
                     || id(&new)? != item.staged
-                    || copy::store(&item.old).receipt(&new, &self.secret)? != item.seal
+                    || copy::seal_of(&item.old, &new, &self.secret)? != item.seal
                 {
                     return Err("copied private data changed".into());
                 }
@@ -378,7 +378,7 @@ fn stage_with_space(
         items.push(Item {
             old: old.into(),
             new: new.into(),
-            seal: copy::store(old).receipt(&original, &secret)?,
+            seal: copy::seal_of(old, &original, &secret)?,
             original: identity,
             staged: None,
         });
@@ -421,8 +421,7 @@ fn stage_with_space(
     journal.save(root)?;
     for (index, item) in journal.items.iter().enumerate() {
         let path = work.join(index.to_string());
-        if id(&path)? != item.staged || copy::store(&item.old).receipt(&path, &secret)? != item.seal
-        {
+        if id(&path)? != item.staged || copy::seal_of(&item.old, &path, &secret)? != item.seal {
             return Err("private copy changed".into());
         }
         publish(&path, &rooted(root, &item.new)?)?;
@@ -600,8 +599,7 @@ fn verify_withdrawal(root: &Path, journal: &Journal) -> Result<(), String> {
         if retained.is_err() {
             let unchanged = rooted(root, &item.old).is_ok_and(|path| {
                 id(&path) == Ok(Some(item.original))
-                    && copy::store(&item.old)
-                        .receipt(&path, &journal.secret)
+                    && copy::seal_of(&item.old, &path, &journal.secret)
                         .is_ok_and(|seal| seal == item.seal)
             });
             if !unchanged {
@@ -628,7 +626,7 @@ fn verify_withdrawal(root: &Path, journal: &Journal) -> Result<(), String> {
                 continue;
             }
         };
-        match copy::store(&item.old).receipt(&path, &journal.secret) {
+        match copy::seal_of(&item.old, &path, &journal.secret) {
             Ok(seal) if seal == item.seal => (),
             Ok(_) => {
                 differences.insert(format!("changed {label}"));
@@ -760,8 +758,7 @@ pub(super) fn withdraw(
         let stage = scratch(root, sequence).join(index.to_string());
         match (item.staged, id(&live)?, id(&stage)?) {
             (Some(ours), Some(found), None) if found == ours => {
-                if restoring && copy::store(&item.old).receipt(&live, &journal.secret)? != item.seal
-                {
+                if restoring && copy::seal_of(&item.old, &live, &journal.secret)? != item.seal {
                     return Err("live copy changed during restore".into());
                 }
                 publish(&live, &stage)?;
@@ -902,12 +899,9 @@ mod tests {
             let dir = engine.join("npm");
             fs::create_dir_all(&dir).unwrap();
             symlink("..", dir.join("up")).unwrap();
-            for text in [
-                "/etc/passwd",
-                "../../lampos-memory",
-                "up/../lampos-memory",
-                "loop",
-            ] {
+            // An absolute link into the old OS is left out, not refused
+            // (the owner's rule, #9961); an escape still refuses.
+            for text in ["../../lampos-memory", "up/../lampos-memory", "loop"] {
                 let link = dir.join("loop");
                 symlink(text, &link).unwrap();
                 assert!(prepare(&root, 17, 0).is_err(), "{text}");
@@ -929,10 +923,11 @@ mod tests {
         }
 
         #[test]
-        fn ordinary_stores_still_refuse_internal_links() {
+        fn ordinary_stores_leave_internal_links_out() {
+            // The owner's rule (#9961): a link is never the person's data.
             let (_dir, root) = image();
             fixture(&root, "memory", "file");
-            assert!(inventory::preflight(&root, &[1; 32]).is_err());
+            assert!(inventory::preflight(&root, &[1; 32]).is_ok());
         }
     }
 
@@ -1232,7 +1227,9 @@ mod tests {
         fs::create_dir_all(&make).unwrap();
         std::os::unix::fs::symlink("/var/lib/lampos-hermes/tools", make.join("tools")).unwrap();
         fs::write(work.join("notes"), b"kept").unwrap();
-        assert!(inventory::preflight(&root, &[1; 32]).is_err());
+        // The link points into the old OS: left out, never refused (the
+        // owner's rule, #9961). The switch still removes the cut make.
+        inventory::preflight(&root, &[1; 32]).unwrap();
         // The switch's own version-2 prepare, not this module's v1 writer.
         super::prepare(&root, 17, 0).unwrap();
         commit(&root, 17).unwrap();
@@ -1278,7 +1275,9 @@ mod tests {
         fs::create_dir_all(&body).unwrap();
         fs::write(body.join("lamp.env.new"), b"LAMP_STAND=1\n").unwrap();
         fs::hard_link(body.join("lamp.env.new"), body.join("lamp.env")).unwrap();
-        assert!(inventory::preflight(&root, &[1; 32]).is_err());
+        // A hard-linked file is sealed as a file (the owner's rule, #9961);
+        // settling still takes away the second name.
+        inventory::preflight(&root, &[1; 32]).unwrap();
         scratch::settle(&root, false).unwrap();
         inventory::preflight(&root, &[1; 32]).unwrap();
         assert_eq!(fs::read(body.join("lamp.env")).unwrap(), b"LAMP_STAND=1\n");

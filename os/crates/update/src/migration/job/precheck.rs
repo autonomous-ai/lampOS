@@ -432,7 +432,7 @@ mod tests {
 
     // A link left inside a store names the store, never the link or its target.
     #[test]
-    fn a_link_inside_a_store_names_only_the_store() {
+    fn lamp_dbdas_leftover_link_in_tasks_is_left_out_and_the_check_passes() {
         let (tmp, state, _) = host::tests::stock();
         let root = tmp.path().canonicalize().unwrap();
         fs::create_dir(root.join("run")).unwrap();
@@ -443,14 +443,11 @@ mod tests {
         fs::create_dir_all(&store).unwrap();
         std::os::unix::fs::symlink("/opt/lampOS/voice/private-target", store.join(".leftover"))
             .unwrap();
+        // lamp-dbda's shape (#9961): a link into the old OS is never the
+        // person's data. It is left out, and the check passes (the owner's
+        // rule). Read only: nothing on the lamp changes.
         let before = image(&root);
-        let failure = precheck(Some(&root), |_| {}).unwrap_err();
-        let line = failure
-            .lines()
-            .find(|l| l.contains("cannot seal private store ("))
-            .unwrap_or_else(|| panic!("{failure}"));
-        assert!(line.ends_with(") in /var/lib/lampos-tasks"), "{failure}");
-        assert!(!failure.contains("leftover") && !failure.contains("private-target"));
+        precheck(Some(&root), |_| {}).unwrap();
         assert_eq!(before, image(&root));
     }
 
@@ -470,6 +467,13 @@ mod tests {
         let memory = root.join("var/lib/lampos-memory");
         fs::create_dir_all(&memory).unwrap();
         std::os::unix::fs::symlink("elsewhere", memory.join("private-name")).unwrap();
+        // The owner's rule (#9961): those links are the old OS's, left out.
+        // What still refuses is memories that cannot be read whole.
+        let mut deep = memory.join("private-deep");
+        for _ in 0..130 {
+            deep.push("d");
+        }
+        fs::create_dir_all(&deep).unwrap();
         let before = image(&root);
         let failure = precheck(Some(&root), |_| {}).unwrap_err();
         let refused = |store: &str| {
@@ -480,15 +484,17 @@ mod tests {
         };
         assert_eq!(refused(") in /var/lib/lampos-memory"), 1, "{failure}");
         assert!(
-            failure.contains("(symlink, Other; 2 entries) in /var/lib/lampos-tasks"),
+            failure.contains("(entry metadata, Other) in /var/lib/lampos-memory"),
             "{failure}"
         );
+        assert_eq!(refused(") in /var/lib/lampos-tasks"), 0, "{failure}");
         for private in [
             "leftover",
             "private-target",
             "private-two",
             "private-other",
             "private-name",
+            "private-deep",
             "elsewhere",
         ] {
             assert!(!failure.contains(private), "{failure}");

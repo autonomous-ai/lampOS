@@ -285,7 +285,6 @@ mod tests {
             "lampos-memory",
             "lampOS",
             "lampOS/voice",
-            "lampOS/voice/nested",
             "pai",
             "pai-memory",
         ] {
@@ -295,6 +294,13 @@ mod tests {
             symlink(&root, link).unwrap();
             assert!(preflight(&root, &[7; 32]).is_err());
         }
+        // A link inside a store is never followed and never the person's
+        // data: left out, not refused (the owner's rule, #9961).
+        let (_tmp, root) = fixture();
+        let link = root.join("var/lib/lampOS/voice/nested");
+        create_dir_all(link.parent().unwrap()).unwrap();
+        symlink(&root, link).unwrap();
+        assert!(preflight(&root, &[7; 32]).is_ok());
     }
 
     #[test]
