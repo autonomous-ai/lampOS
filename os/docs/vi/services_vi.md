@@ -2044,7 +2044,7 @@ hai lần bị mô hình trả về thành thêm một khóa bên trong, bị t�
 
 | Đạt khi | Đọc từ | Nếu không |
 |---|---|---|
-| Đã đăng ký khuôn mặt chủ đèn | Tên chủ đèn gõ lúc cài đặt (`PAI_SKILLS_OWNER_FILE`; `pai-skills.service` của sản phẩm cho nó là `%d/owner`, `LoadCredential=owner:/etc/pai/person/name` với `SetCredential=owner:\n` làm giá trị trống dự phòng, nên một đèn không có tên bỏ qua việc đọc mà unit vẫn khởi động; một dấu xuống dòng, không bao giờ rỗng, vì systemd 252 làm hỏng bước CREDENTIALS khi `SetCredential=` rỗng mà thiếu tệp hoặc thư mục của nó, lamp-75c9, 5 Nov) và tệp known của mắt | "no owner's face enrolled": bỏ qua ngay (cả khi tên rỗng) |
+| Đã đăng ký khuôn mặt chủ đèn | Tên chủ đèn gõ lúc cài đặt (`PAI_SKILLS_OWNER_FILE`; `pai-skills.service` của sản phẩm cho nó là `%d/owner`, `LoadCredential=owner:/etc/pai/person/name` với `SetCredential=owner:\n` làm giá trị trống dự phòng, nên một đèn không có tên bỏ qua việc đọc mà unit vẫn khởi động; một dấu xuống dòng, không bao giờ rỗng, vì systemd 252 làm hỏng bước CREDENTIALS khi `SetCredential=` rỗng mà thiếu tệp hoặc thư mục của nó, lamp-75c9, 5 Nov) và socket who của mắt (`PAI_EYES_WHO_SOCKET`, thay cho tệp known từ #10152) | "no owner's face enrolled": bỏ qua ngay (cả khi tên rỗng) |
 | Không riêng tư: micro được biết là mở, đèn không ngủ hay tắt tiếng | `routine::kept_asleep`, `voice/privacy` (`permitted`) | "private" |
 | Không tạm dừng (thay cho chế độ không làm phiền) | `robot/pause` | "paused" |
 | Không trong giờ yên lặng: giờ chủ đèn đặt trong app (mặc định tắt), hoặc `[quiet]` của kỹ năng; giờ địa phương không rõ thì tính là yên lặng khi một trong hai được đặt | `pai_local_time::quiet_hours` | "quiet hours" |
@@ -3413,7 +3413,7 @@ không phải của chủ đèn vẫn bị từ chối (`OWNER_ONLY`).
   ngày" giữ trong bộ nhớ và mất khi khởi động lại; tên chủ đèn là credential
   được chép lúc `pai-skills` khởi động, nên một lần đổi tên hay "quên hết"
   sau đó để lại tên cũ cho đến lần khởi động lại, và điều đó đóng an toàn:
-  tệp known của mắt không còn hiện tên đó, nên việc đọc dừng ở "not the
+  mắt không còn trả lời tên đó, nên việc đọc dừng ở "not the
   owner". Việc ghi từ một kỹ năng tự tạo chưa được xây.
 - **Tạo tệp Drive mới đã xây, chưa chạy trên đèn** (#5385): tệp được tạo
   dưới liên kết `drive.file` của sản phẩm (một liên kết không có scope tạo

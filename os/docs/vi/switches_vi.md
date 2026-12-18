@@ -63,8 +63,10 @@ gián tiếp mà công cụ không nhận ra. Chạy từ thư mục gốc của
 Khi bật `PAI_FACE_KNOWN_HOLD`, cả `pai-eyes` và chương trình phát lại
 đều áp dụng cùng một quy tắc, không cần công tắc riêng. Nếu không đọc
 được đặc trưng khuôn mặt và không còn theo dõi liên tục được cùng một
-khuôn mặt ở gần, đèn tạm chuyển tên và mã khuôn mặt sang `known-unsure`
-và `known-unsure-face`. Chương trình đọc tệp `known` sẽ không thấy tên.
+khuôn mặt ở gần, đèn tạm chuyển tên và mã khuôn mặt sang `unsure` trong
+câu trả lời của mắt (bộ nhớ của mắt, `known_now`; trước #10152 là các tệp
+`known-unsure` và `known-unsure-face`). Bên đọc tên trong câu trả lời sẽ
+không thấy tên.
 Khi có khuôn mặt ở gần, đèn kiểm tra lại mỗi 0,5 giây. Mã theo dõi cũ
 xuất hiện trở lại không đủ để khôi phục tên.
 
