@@ -618,6 +618,138 @@ fn observation_of(key: &str) -> Option<(&str, u64, u64)> {
     Some((fields.next()?, task, observation))
 }
 
+/// How the note of what became of a task begins (#10672), the tasks it
+/// tells after it as `<store>:<id>:<state>` ([`ended`]), one space apart,
+/// then [`KEPT_CLOSE`]:
+/// the worker given it takes the tag off ([`kept_here`]), so the model is
+/// told the note as before, and keeps those tasks for its request. Its
+/// line is kept in the person's memory as an agent's task news
+/// (`pai_msgs::known::AGENT_TASK`), which the night reads, only when each
+/// of them was started on that person's own yes ([`asked_in`]).
+const KEPT_OPEN: &str = "(Agent task news: ";
+const KEPT_CLOSE: &str = ".) ";
+/// The most requests [`kept_here`] keeps: news is told a turn at a time.
+const KEPT_MOST: usize = 16;
+type Kept = (u64, Vec<(String, u64, String)>);
+static KEPT: Mutex<VecDeque<Kept>> = Mutex::new(VecDeque::new());
+/// How the task each news key tells of ended, in the tasks part's own
+/// word (#10672): a settled observation's `state` (`idle`, `needs-input`,
+/// `stopped`, `failed`) or, for a hand-over that never reached its agent,
+/// its dispatch `state`; kept as the news is read ([`keep_ended`]), the
+/// newest [`ENDED_MOST`]. The night is given it, never the news line.
+const ENDED_MOST: usize = 64;
+static ENDED: Mutex<VecDeque<(String, String)>> = Mutex::new(VecDeque::new());
+
+/// Keeps how the task of news `key` ended: a word of 1 to 32 of `a-z`,
+/// `-`, `_` (as the memory takes it), else nothing, so its news is told
+/// untagged and kept short-term.
+fn keep_ended(key: &str, state: Option<&str>) {
+    let Some(state) = state.filter(|state| {
+        (1..=32).contains(&state.len())
+            && state
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b == b'-' || b == b'_')
+    }) else {
+        return;
+    };
+    if let Ok(mut ended) = ENDED.lock() {
+        ended.retain(|(kept, _)| kept != key);
+        if ended.len() == ENDED_MOST {
+            ended.pop_front();
+        }
+        ended.push_back((key.to_owned(), state.to_owned()));
+    }
+}
+
+/// How the task of news `key` ended ([`keep_ended`]), when known.
+fn ended(key: &str) -> Option<String> {
+    ENDED.lock().ok().and_then(|ended| {
+        ended
+            .iter()
+            .find(|(kept, _)| kept == key)
+            .map(|(_, state)| state.clone())
+    })
+}
+
+/// The task the news `key` tells what became of (#10672), by its store and
+/// id: a task's settled observation (finished, stopped or asking) or a
+/// hand-over that never reached its agent; none for progress, a still
+/// beat, a join, a check or a sign-in.
+fn outcome(key: &str) -> Option<(&str, u64)> {
+    if let Some((store, task, _)) = observation_of(key) {
+        return Some((store, task));
+    }
+    let (store, task) = key.strip_suffix(":hand-over")?.rsplit_once(':')?;
+    Some((store, task.parse().ok()?))
+}
+
+/// `news`'s note as the coordinator tells it: tagged ([`KEPT_OPEN`]) with
+/// the tasks it tells what became of, each with how it ended, when any;
+/// untagged when how one of them ended is not known.
+pub fn note_told(news: &News) -> String {
+    let tasks: Option<Vec<String>> = std::iter::once(&news.key)
+        .chain(&news.also)
+        .filter_map(|key| outcome(key).map(|task| (key, task)))
+        .map(|(key, (store, task))| ended(key).map(|state| format!("{store}:{task}:{state}")))
+        .collect();
+    let Some(tasks) = tasks.filter(|tasks| !tasks.is_empty()) else {
+        return news.note.clone();
+    };
+    format!("{KEPT_OPEN}{}{KEPT_CLOSE}{}", tasks.join(" "), news.note)
+}
+
+/// A written request this worker was given: a tagged note ([`note_told`])
+/// keeps its tasks for `request` and goes on untagged; any other text,
+/// or a tag that does not read whole, is as it was.
+pub fn kept_here(request: u64, text: String) -> String {
+    let Some((tasks, note)) = text
+        .strip_prefix(KEPT_OPEN)
+        .and_then(|rest| rest.split_once(KEPT_CLOSE))
+    else {
+        return text;
+    };
+    let tasks: Option<Vec<(String, u64, String)>> = tasks
+        .split(' ')
+        .map(|task| {
+            let (rest, state) = task.rsplit_once(':')?;
+            let (store, id) = rest.rsplit_once(':')?;
+            Some((store.to_owned(), id.parse().ok()?, state.to_owned()))
+        })
+        .collect();
+    let Some(tasks) = tasks.filter(|tasks| !tasks.is_empty()) else {
+        return text;
+    };
+    let note = note.to_owned();
+    if let Ok(mut kept) = KEPT.lock() {
+        if kept.len() == KEPT_MOST {
+            kept.pop_front();
+        }
+        kept.push_back((request, tasks));
+    }
+    note
+}
+
+/// What `person` asked their agent for in the tasks `request` told what
+/// became of ([`kept_here`]), each with the request they asked it in and
+/// how it ended, when each was started on their own yes
+/// (`task_stop::asked_by`): the asker's own line only. None when any is another's or nobody's (the owner's scope
+/// given another person's task news), or not known here (started before a
+/// restart): its line stays short-term, as before.
+pub fn asked_in(request: u64, person: &str) -> Option<Vec<(String, u64, String)>> {
+    let tasks = KEPT.lock().ok().and_then(|kept| {
+        kept.iter()
+            .find(|(kept, _)| *kept == request)
+            .map(|(_, tasks)| tasks.clone())
+    })?;
+    tasks
+        .iter()
+        .map(|(store, id, state)| {
+            crate::task_stop::asked_by(store, *id, person)
+                .map(|(asked, asked_in)| (asked, asked_in, state.clone()))
+        })
+        .collect()
+}
+
 /// What became of one `told` for the tasks part.
 #[derive(Debug, PartialEq, Eq)]
 enum Sent {
@@ -1941,6 +2073,7 @@ fn read_once(
                     && !crate::made_skill::is_brief(task["text"].as_str().unwrap_or_default())
                     && let Some(note) = note_failed(&words, &task, failed, code)
                 {
+                    keep_ended(&key, item["dispatch"]["state"].as_str());
                     news.push(News {
                         key,
                         note,
@@ -1996,6 +2129,7 @@ fn read_once(
             // (`task_stop::TOLD_AGAIN_WITHIN`, the lamp row on #8996): that
             // one line only, never a stopped report.
             if crate::task_stop::says_stopped_by_person(&data) {
+                keep_ended(&key, data["state"].as_str());
                 news.push(News {
                     key,
                     note: unprompted(&crate::task_stop::say(&words.stopped_as_asked)),
@@ -2027,6 +2161,7 @@ fn read_once(
                 finished(&task, &data, age_ms),
             );
             if let Some(note) = note {
+                keep_ended(&key, data["state"].as_str());
                 news.push(News {
                     key,
                     note,
@@ -7969,5 +8104,106 @@ mod tests {
         assert!(!told.contains("Comparing the other laptops"), "{told}");
         assert!(!told.contains("Book the dentist"), "{told}");
         assert!(told.contains("Say only these words, once"), "{told}");
+    }
+
+    /// #10672: only news of what became of a task (finished, stopped or
+    /// asking, or a hand-over that never reached its agent) is told
+    /// tagged, with its tasks and how each ended in the engine's word;
+    /// progress, a still beat, a join, a check and a sign-in are told as
+    /// before, and so is news of a task whose end is not known. The worker
+    /// takes the tag off and keeps the tasks for the request; the line is
+    /// the asker's only when each task was started on that person's own
+    /// yes.
+    #[test]
+    fn only_what_became_of_a_task_is_tagged_and_kept_for_its_asker_alone() {
+        let news = |key: &str, also: &[&str]| News {
+            key: key.into(),
+            note: "(Nobody has spoken. News.)".into(),
+            until: None,
+            progress: None,
+            finished: None,
+            also: also.iter().map(|key| (*key).to_owned()).collect(),
+            short: None,
+        };
+        // How each ended is not known yet: told untagged.
+        assert_eq!(
+            note_told(&news("s10672:3:4", &[])),
+            "(Nobody has spoken. News.)"
+        );
+        keep_ended("s10672:3:4", Some("idle"));
+        keep_ended("s10672:3:hand-over", Some("not_sent"));
+        keep_ended("s10672:4:7", Some("failed"));
+        // Not an engine word: never kept, so never in a tag.
+        keep_ended("s10672:9:1", Some("Done: QX7731"));
+        assert_eq!(ended("s10672:9:1"), None);
+        assert_eq!(
+            note_told(&news("s10672:3:4", &[])),
+            "(Agent task news: s10672:3:idle.) (Nobody has spoken. News.)"
+        );
+        assert_eq!(
+            note_told(&news(
+                "s10672:3:hand-over",
+                &["s10672:4:7", "s10672:5:joined"]
+            )),
+            "(Agent task news: s10672:3:not_sent s10672:4:failed.) (Nobody has spoken. News.)"
+        );
+        // One of two tasks with no known end: the whole news untagged.
+        assert_eq!(
+            note_told(&news("s10672:3:4", &["s10672:6:2"])),
+            "(Nobody has spoken. News.)"
+        );
+        for key in [
+            "s10672:3:progress-run-4-b2",
+            "s10672:3:joined",
+            "s10672:3:checking",
+            "sign-in-3-asking",
+        ] {
+            assert_eq!(
+                note_told(&news(key, &[])),
+                "(Nobody has spoken. News.)",
+                "{key}"
+            );
+        }
+        const MINE: u64 = 10_672_101;
+        const THEIRS: u64 = 10_672_102;
+        const PLAIN: u64 = 10_672_103;
+        crate::task_stop::keep_handed_by(
+            "s10672",
+            3,
+            Some("p-owner"),
+            ("Claude Code: sum up my inbox", 77),
+        );
+        crate::task_stop::keep_handed_by(
+            "s10672",
+            4,
+            Some("p-guest"),
+            ("Codex: fix the build", 77),
+        );
+        assert_eq!(
+            kept_here(MINE, note_told(&news("s10672:3:4", &[]))),
+            "(Nobody has spoken. News.)"
+        );
+        assert_eq!(
+            kept_here(THEIRS, note_told(&news("s10672:4:7", &[]))),
+            "(Nobody has spoken. News.)"
+        );
+        assert_eq!(
+            kept_here(PLAIN, "(Nobody has spoken. News.)".into()),
+            "(Nobody has spoken. News.)"
+        );
+        // A tag that does not read whole is left as it is.
+        let broken = "(Agent task news: s10672:x:idle.) (Nobody has spoken. News.)";
+        assert_eq!(kept_here(PLAIN, broken.into()), broken);
+        assert_eq!(
+            asked_in(MINE, "p-owner"),
+            Some(vec![(
+                "Claude Code: sum up my inbox".to_owned(),
+                77,
+                "idle".to_owned()
+            )])
+        );
+        // Another person's task news in the owner's scope stays short-term.
+        assert_eq!(asked_in(THEIRS, "p-owner"), None);
+        assert_eq!(asked_in(PLAIN, "p-owner"), None);
     }
 }

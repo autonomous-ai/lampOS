@@ -3704,10 +3704,16 @@ fn news_is_told_once_at_the_next_quiet_moment_on_the_second_route_as_on_live() {
         } else {
             &run.seen.live
         };
+        // The note as the worker gives it on (#10672: the coordinator tags
+        // what became of a task, and the worker takes the tag off).
         let notes: Vec<u64> = sent
             .iter()
             .filter_map(|input| match input {
-                ProviderInput::Written { request, text, .. } if text == NOTE => Some(*request),
+                ProviderInput::Written { request, text, .. }
+                    if crate::task_news::kept_here(*request, text.clone()) == NOTE =>
+                {
+                    Some(*request)
+                }
                 _ => None,
             })
             .collect();
