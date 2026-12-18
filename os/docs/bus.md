@@ -839,6 +839,16 @@ said the voice says once a second that it is alive on them. Before it did,
 their subscribers were told "no publisher is alive" before and after
 every sentence.
 
+The state is said from the voice's start, in every state (#9961). From
+the start until a run says it, a thread of its own says `resting` once a
+second (`StartingState`): a start can take tens of seconds before any run
+publishes (lamp-dbda on 22140: 35 s, and Expression and Health heard
+only the old OS's state). A wait with the microphones closed, by the
+person's mute, the privacy switch or the restart guard, says `resting`
+with each of its health reports (`WaitHealth`). A failed publish on any
+voice topic is said once in the journal, and once more when that topic
+is published again (`bus_out::loud`).
+
 The four Voice bus fixtures for state cadence, heard/said routing, function
 call filtering and room cadence subscribe before their first publication.
 Subscription has bound and named the socket when it returns; first delivery

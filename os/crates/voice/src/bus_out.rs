@@ -1131,10 +1131,93 @@ pub fn loud(published: io::Result<pai_bus::Published>, topic: &str) {
     }
 }
 
+/// Set once a run's own `voice/state` is said ([`BusOut`]): the start's
+/// stand-in ([`StartingState`]) stops.
+static RUN_SAYS_STATE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// `voice/state` from the voice's start until a run says it (#9961, the
+/// PM's item 4): resting, once a second, on a thread of its own, since a
+/// start can block for tens of seconds before any wait or run publishes
+/// (lamp-dbda on 22140: the voice up at 16:28:10, its first publisher at
+/// 16:28:45, and Expression and Health heard only the old OS's 41 s old
+/// state). A wait says it too ([`WaitHealth`]). Stops when a run says the
+/// state, or when dropped.
+pub struct StartingState {
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl StartingState {
+    /// With `PAI_BUS=on` and a bus that can be used; else nothing, said.
+    pub fn from_environment() -> Option<Self> {
+        if pai_env::var(ENVIRONMENT).ok().as_deref() != Some("on") {
+            return None;
+        }
+        match Bus::from_environment().and_then(|bus| Self::on(&bus)) {
+            Ok(starting) => Some(starting),
+            Err(error) => {
+                eprintln!("pai-voice: voice/state is not published while it starts: {error}");
+                None
+            }
+        }
+    }
+
+    pub fn on(bus: &Bus) -> io::Result<Self> {
+        use std::sync::atomic::Ordering;
+        let mut state =
+            bus.publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), SOURCE)?;
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let stopped = stop.clone();
+        let thread = std::thread::Builder::new()
+            .name("voice-starting".into())
+            .spawn(move || {
+                // Said once at least, at once; then each second until a
+                // run says it.
+                loop {
+                    crate::bus_out::loud(
+                        state.publish_json(
+                            pai_ipc::monotonic_us(),
+                            &VoiceState {
+                                state: Voice::Resting,
+                            },
+                        ),
+                        state.topic(),
+                    );
+                    for _ in 0..10 {
+                        if stopped.load(Ordering::Acquire) || RUN_SAYS_STATE.load(Ordering::Acquire)
+                        {
+                            return;
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(100));
+                    }
+                }
+            })?;
+        Ok(Self {
+            stop,
+            thread: Some(thread),
+        })
+    }
+}
+
+impl Drop for StartingState {
+    fn drop(&mut self) {
+        self.stop.store(true, std::sync::atomic::Ordering::Release);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
 /// The voice's health while it waits (#1371), as a running voice says it:
 /// a little more often than once a second, and at once when why changes.
 pub struct WaitHealth {
     health: Publisher,
+    /// `voice/state` while it waits: resting, said with each report, so a
+    /// voice waiting out a mute, the privacy switch or the restart guard is
+    /// never a voice that has not started (#9961: Expression waited for
+    /// fresh voice timing through dbda's whole move). None if the topic
+    /// could not be declared, said once.
+    state: Option<Publisher>,
     reported: Option<(u64, Waiting, bool)>,
 }
 
@@ -1155,14 +1238,36 @@ impl WaitHealth {
     }
 
     pub fn on(bus: &Bus) -> io::Result<Self> {
+        let state = bus
+            .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), SOURCE)
+            .map_err(|error| {
+                eprintln!("pai-voice: voice/state is not published while it waits: {error}");
+            })
+            .ok();
         Ok(Self {
             health: bus.publisher_declared(
                 pai_msgs::Diagnostic::TOPIC,
                 &pai_msgs::Diagnostic::declaration(),
                 SOURCE,
             )?,
+            state,
             reported: None,
         })
+    }
+
+    /// Resting, as a voice with its microphones closed is.
+    fn say_resting(&mut self, now_us: u64) {
+        if let Some(state) = &mut self.state {
+            crate::bus_out::loud(
+                state.publish_json(
+                    now_us,
+                    &VoiceState {
+                        state: Voice::Resting,
+                    },
+                ),
+                state.topic(),
+            );
+        }
     }
 
     /// At a run's start, before any worker opens, while runs before it
@@ -1177,6 +1282,7 @@ impl WaitHealth {
             self.health.topic(),
         );
         self.reported = None;
+        self.say_resting(now_us);
     }
 
     /// Call on every look of the wait, with whether a due reminder is owed
@@ -1193,6 +1299,7 @@ impl WaitHealth {
                 .publish_json(now_us, &waiting_health(waiting, owed)),
             self.health.topic(),
         );
+        self.say_resting(now_us);
     }
 }
 
@@ -1426,6 +1533,7 @@ impl BusOut {
             self.state.publish_json(now_us, &VoiceState { state }),
             self.state.topic(),
         );
+        RUN_SAYS_STATE.store(true, std::sync::atomic::Ordering::Release);
         // The two streams are silent between things said, for longer than
         // the bus's lease: without this their subscribers are told, each
         // time, that the voice has gone. On lamp-4ace on 2026-10-14 they
@@ -2161,6 +2269,37 @@ mod tests {
             assert!(closed.closed(), "{closed:?}");
         }
         assert!(!Waiting::Reading.closed() && !Waiting::Opening.closed());
+    }
+
+    /// #9961 (lamp-dbda on 22140: 35 s from the voice's start to its first
+    /// publisher): `voice/state` is said from the start, resting, and goes
+    /// on once a second until the start's stand-in is dropped.
+    #[test]
+    fn the_voice_says_its_state_from_its_start() {
+        let (bus, root) = bus("starting");
+        let mut hears = bus
+            .subscribe_typed(VoiceState::TOPIC, "expression", VoiceState::TYPE)
+            .unwrap();
+        let starting = StartingState::on(&bus).unwrap();
+        let said = hears.recv(WAIT).unwrap().unwrap();
+        assert_eq!(said.parse::<VoiceState>().unwrap().state, Voice::Resting);
+        drop(starting);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// The same in a wait: a voice waiting out a mute, the privacy switch or
+    /// the restart guard says it is resting with each report.
+    #[test]
+    fn a_waiting_voice_says_its_state_with_its_health() {
+        let (bus, root) = bus("waitstate");
+        let mut hears = bus
+            .subscribe_typed(VoiceState::TOPIC, "expression", VoiceState::TYPE)
+            .unwrap();
+        let mut health = WaitHealth::on(&bus).unwrap();
+        health.report(5, Waiting::Reading, false);
+        let said = hears.recv(WAIT).unwrap().unwrap();
+        assert_eq!(said.parse::<VoiceState>().unwrap().state, Voice::Resting);
+        let _ = std::fs::remove_dir_all(root);
     }
 
     /// #1567 (the reviewer on #1592): the count is said on the bus as each

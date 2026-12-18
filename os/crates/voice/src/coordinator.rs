@@ -3279,6 +3279,8 @@ fn run_source(
             )?;
         }
     }
+    // `voice/state` from the start, until a wait or a run says it (#9961).
+    let _starting = crate::bus_out::StartingState::from_environment();
     let result = (|| {
         let diagnostic_directory = options
             .diagnostics
