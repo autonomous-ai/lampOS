@@ -274,16 +274,20 @@ mod tests {
                 true,
                 &mut manager,
             );
-            if body_live_before {
-                assert!(replayed.is_err(), "a Body live before is waited for");
-                continue;
-            }
+            // The owner's rule (#9961): only the voice and the default
+            // agent return a move. Body and Expression are queued, live
+            // before or not, and a Body that does not come is said.
             replayed.unwrap();
             assert_eq!(
                 manager.queued.as_deref(),
-                Some(&["pai-body.service".to_owned()][..])
+                Some(
+                    &[
+                        "pai-body.service".to_owned(),
+                        "pai-expression.service".to_owned()
+                    ][..]
+                )
             );
-            let up = ["pai-voice", "pai-expression", "pai-health"]
+            let up = ["pai-voice", "pai-health"]
                 .map(|name| format!("{name}.service"))
                 .to_vec();
             for row in manager.states(&up).unwrap() {
