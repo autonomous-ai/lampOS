@@ -280,7 +280,10 @@ with the room as it is then: the "Ghosts" row is read from it.
   format, and copies of `timeline.jsonl` and the people file, so `score
   DIR/replay` scores the replay as it scores the lamp. It also writes
   `checks.jsonl`: per check, the near face's detector score, eye distance,
-  turn and tilt, its likeness and path, for tuning. `--gate
+  turn and tilt, its likeness and path, for tuning. `--decode turbo`
+  decodes each frame whole with libjpeg-turbo (`look_decode::whole`, the
+  look's decode with the gaze on) in place of zune-jpeg's (`zune`, the
+  default). `--gate
   after=K,below=L,score=S,eyes=PX,turn=DEG,tilt=DEG,any=N,anyscore=S,anyeyes=PX,anyturn=DEG,awayms=MS`
   turns `PAI_FACE_MISMATCH_LETS_GO` on with other limits than the product's (a
   unit with the switch on uses the product's); "The mismatch switch"

@@ -56,8 +56,9 @@ robot. See [the capture contract](camera-runtime.md) for lifetime and faults.
 - It looks at the newest frame at most every 250 ms while there is a face
   to follow and for four seconds after the last one, and every 600 ms with
   nobody there: decode the JPEG (by libjpeg-turbo at half scale for the
-  product's 1280 by 960, "The look's decode" below; `zune-jpeg` whole for a
-  frame it refuses), put it into a 320 by 256 picture, run the face
+  product's 1280 by 960, or whole with the gaze on, "The look's decode"
+  below; `zune-jpeg` whole for a frame it refuses), put it into a 320 by
+  256 picture, run the face
   detector, pick one face. It was every 150 ms
   always, and a look takes 52 to 55 ms of one core on lamp-4ace. Measured
   there on 2026-10-13: the processor read 63 to 64 degrees C with the eyes
@@ -793,6 +794,82 @@ against the whole decode (A):
   (solo), 25 of 1,349 against 34 (two-person), and 0 against 0 (monitor).
 - **The person moving, for scale:** A's print against the last modelled
   frame's, about a second earlier, is 0.89, 0.86 and 0.82 p50.
+
+#### With the gaze on: the whole frame, by libjpeg-turbo (18 Dec)
+
+With the gaze on (`PAI_EYES_NPU`'s `,gaze`, the product's), the gaze's crop
+is cut from the frame at its own size, so each look decodes the whole frame
+and shrinks the detector's picture from it (`look_decode::whole`), the
+picture's pixels as `Picture::from_jpeg_full` takes them. That decode was
+`zune-jpeg`'s, the eyes' largest cost with a face on lamp-9e5f (17 Dec,
+eyesprof2: 5.8 points of lamp-eyes' 37.5). It is now libjpeg-turbo's, the
+same `mozjpeg-sys` the half-scale picture and Light-ASD use, with its
+defaults: the accurate integer IDCT and fancy upsampling, NEON on the lamp.
+A frame libjpeg-turbo refuses, warns on or gives fewer rows of is
+`zune-jpeg`'s whole frame, as before, and counted in the ten-second line's
+`M whole frames for want of libjpeg-turbo's`.
+
+- **Its cost on the lamp** (lamp-9e5f, 18 Dec 09:13, `examples/decode_bench.rs`
+  on 30 of the camera's own 1280 by 960 frames, read in memory from
+  `camera/image`'s file and never written; CPU ms a frame, p50, the eyes
+  running beside it; lamp-vision-evals
+  `data/eyes-decode-20261218/measure/decodebench-1218-0913.txt`):
+
+  | | small core (cpu 0, A55) | big core (cpu 6, A76) |
+  |---|---|---|
+  | `zune-jpeg` and the picture (before) | 31.61 | 11.17 |
+  | libjpeg-turbo and the picture (now) | 22.65 (−28%) | 10.16 (−9%) |
+  | libjpeg-turbo's decode alone | 19.50 | 9.06 |
+
+  The look's main thread ran on the small cores in 25 of 25 samples. The
+  picture's shrink from the frame (`Picture::from_rgb`) is the same on both
+  sides: about 3.1 ms there (22.65 against 19.50), 1.1 on the big core.
+- **Not the same bytes:** of the frame's RGB bytes 2.6% differ from
+  `zune-jpeg`'s, by at most 8 or 9 levels, 0.034 on average over all bytes;
+  the picture's 3.0%, by at most 7. Where: the two IDCTs differ by one level
+  in 0.39% of luma bytes (grey alone); chroma upsampling adds the most (in
+  YCbCr after upsampling 1.8% differ, at most 4, 93% of them chroma); the
+  colour conversion's rounding the rest. Everything after the picture
+  (the detector, the mesh, the print, the gaze) reads that picture or that
+  frame.
+- **What the eyes decide** (`examples/look_whole_check.rs`, offline on this
+  Mac, the models on the CPU standing in for the NPU's, on every look of
+  `solo-20261202` (4,952 looks), `two-person-20261204` (4,344) and the
+  monitor run `talk10-20261210` (1,613); lamp-vision-evals
+  `data/eyes-decode-20261218/check/`): libjpeg-turbo's frame (W) against
+  `zune-jpeg`'s (A), beside S, `zune-jpeg`'s frame with the picture taken
+  from the next pixel each way, as right a picture as A's, so the noise any
+  change of picture brings. W moves a few looks that sit on a bar, 4 to 25
+  times fewer than S; it never changed the name the eyes decide:
+
+  | looks whose decision differs from A's (W, S) | solo | two-person | talk10 |
+  |---|---|---|---|
+  | the count of near faces | 1, 25 | 7, 113 | 0, 1 |
+  | a reported face in one and not the other | 0, 17 | 7, 97 | 1, 21 |
+  | the lips' state (open, between, shut) | 106, 884 | 95, 689 | 39, 243 |
+  | a print over the match bar (0.363), look by look | 4, 63 | 52, 388 | — |
+  | the gaze's voted looking | 16, 283 | 11, 199 | 4, 30 |
+  | what the activity says | 0, 15 | 8, 83 | 0, 560 |
+
+  The reported face's IoU with A's, p50: 0.9985 (S 0.953); its marks 0.026
+  picture pixels apart (S 0.82); the print's likeness to A's 0.9996 (S
+  0.958); the gaze's angle 0.11 degrees apart p50, 0.94 p95 (S 1.29 and
+  7.4); the same stood-up events. The identity decision itself
+  (`pai-eyes-replay --decode turbo` against `zune`, the product's unit):
+  the same name in all 4,952 and 4,344 looks; in two-person the near face
+  differs in 6 looks (two faces near the same size, or one at the size
+  bar) and the path in 1, nobody named either way. Light-ASD's crops are
+  its own grey decode, untouched; only the looks' boxes could move. On the
+  AMI meetings it was measured on (352 by 288; no 25-a-second lamp
+  recording at 1280 by 960 is kept), its boxes moved 0.06 to 0.09 pixels
+  p50 (S 1.9 to 2.2) and its speaking verdict differed in 10 of 817 seconds
+  and 1 of 963 (S 33 and 9).
+- **Tried and not taken:** libjpeg-turbo's merged upsampling (19.50 to 17.49
+  ms on the small core; its bytes up to 20 levels from `zune-jpeg`'s; in the
+  check above it moves as few decisions as W, a little further on each
+  measure: left for its own change), its fast IDCT (14.93 ms, 58% of bytes
+  differ) and `zune-jpeg`'s grey (15.22 ms): every reader of this frame
+  needs its colour.
 
 ## Which face
 
@@ -4020,7 +4097,8 @@ and it is never said.
 - **Beside the look, never in it** (`crates/eyes/src/gaze_worker.rs`).
   After a look has said its faces on the bus and sent the body its
   datagram, it offers its largest face and the frame at its own size (the
-  look's own decode, shared, never copied) to the gaze's thread, and goes
+  look's own decode, libjpeg-turbo's whole frame, "The look's decode";
+  shared, never copied) to the gaze's thread, and goes
   on. Only the newest offer is kept; one taken more than 180 ms after its
   look began is dropped (counted), and every ask of it ends by 200 ms after
   its look began (each waits only the time left, the model's taken again
