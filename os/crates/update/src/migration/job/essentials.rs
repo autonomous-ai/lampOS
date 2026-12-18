@@ -274,25 +274,17 @@ mod tests {
                 true,
                 &mut manager,
             );
-            // The owner's rule (#9961): only the voice and the default
-            // agent return a move. Body and Expression are queued, live
-            // before or not, and a Body that does not come is said.
+            // The owner's ruling (#9961, 18 Dec): forward, the move is
+            // kept whatever a unit does. Every unit is queued, none waited
+            // for, and a Body that does not come is said.
             replayed.unwrap();
+            let mut queued = manager.queued.clone().unwrap();
+            queued.sort();
             assert_eq!(
-                manager.queued.as_deref(),
-                Some(
-                    &[
-                        "pai-body.service".to_owned(),
-                        "pai-expression.service".to_owned()
-                    ][..]
-                )
+                queued,
+                ["pai-body", "pai-expression", "pai-health", "pai-voice"]
+                    .map(|name| format!("{name}.service"))
             );
-            let up = ["pai-voice", "pai-health"]
-                .map(|name| format!("{name}.service"))
-                .to_vec();
-            for row in manager.states(&up).unwrap() {
-                assert_eq!(row.active, "active", "{}", row.unit);
-            }
         }
     }
 

@@ -416,27 +416,21 @@ fn checked_report(
         .ok_or_else(|| "no fresh product health".into())
 }
 
-/// The owner's rule (#9961, PM 10:14 and 12:58): a failed start returns
-/// a move only for the voice or the lamp's default agent, whose gateway is
-/// the only one that runs, and for the product's own target and health,
-/// which judge the rest. Any other unit (a non-default agent, telemetry,
-/// the self-test, Body) is logged and the move kept. Old or new name.
-pub(crate) fn returns_on(unit: &str) -> bool {
-    let unit = candidate(unit);
-    matches!(
-        unit.as_str(),
-        "pai.target" | "pai-health.service" | "pai-voice.service"
-    ) || unit.ends_with("-gateway.service")
+/// The owner's ruling (#9961, 18 Dec): once the new OS has started, the
+/// move is kept, whatever health or units say. Each failed unit or
+/// degraded part is one line in the journal, never a return.
+pub(crate) fn kept(what: &str, why: &str) {
+    eprintln!("lamp-update: the move is kept; {what}: {why}");
 }
 
-/// The one health part whose loss returns a move; every other part is
-/// logged and the move kept ([`returns_on`]).
-const RETURNS_ON_PART: &str = "voice";
-
-/// One line in the journal for a unit or part the move keeps going
-/// without: said, never a return.
-pub(crate) fn kept(what: &str, why: &str) {
-    eprintln!("lamp-update: the move is kept without {what}: {why}");
+/// [`verify`]'s issues, one `<unit or part>: <why>` each, as [`kept`] lines.
+pub(crate) fn kept_all(issues: &str) {
+    for issue in issues.split("; ") {
+        match issue.split_once(": ") {
+            Some((what, why)) => kept(what, why),
+            None => kept("health", issue),
+        }
+    }
 }
 
 fn candidate(old: &str) -> String {
@@ -746,13 +740,6 @@ pub fn verify(
             }
             let required =
                 before.required(name) || (baseline.add_region_watch && name == "pai-region.path");
-            if required && !returns_on(name) {
-                // Still the build's own unit; its not running is said.
-                if let Err(why) = check(name, text, row, true, kit_on) {
-                    kept(name, why);
-                }
-                return check(name, text, row, false, kit_on);
-            }
             check(name, text, row, required, kit_on)
         }) {
             issues.push(format!("{name}: {reason}"));
@@ -760,12 +747,11 @@ pub fn verify(
     }
     match health(Some(cut)) {
         Ok(now) => {
+            // Each part by name: after a move it is said, not judged.
             for part in before.missing(&now) {
-                if part == RETURNS_ON_PART {
-                    issues.push("previously healthy voice missing or degraded".into());
-                } else {
-                    kept(part, "previously healthy diagnostic missing or degraded");
-                }
+                issues.push(format!(
+                    "{part}: previously healthy, now missing or degraded"
+                ));
             }
         }
         Err(reason) => issues.push(reason),
@@ -782,28 +768,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_the_voice_and_the_default_agent_return_a_move() {
-        for unit in [
-            "lamp-voice.service",
-            "pai-voice.service",
-            "lamp-hermes-gateway.service",
-            "pai-openclaw-gateway.service",
-            "pai.target",
-            "pai-health.service",
-        ] {
-            assert!(returns_on(unit), "{unit}");
-        }
-        for unit in [
-            crate::round::BODY_UNIT,
-            "pai-body.service",
-            "pai-telemetry.timer",
-            "pai-selftest.timer",
-            "pai-region.path",
-            "pai-expression.service",
-            "lamp-skill-start-dir.service",
-        ] {
-            assert!(!returns_on(unit), "{unit}");
-        }
+    fn every_previously_healthy_part_missing_is_named() {
         let mut before = Before::default();
         before
             .parts

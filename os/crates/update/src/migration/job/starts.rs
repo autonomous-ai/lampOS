@@ -209,12 +209,10 @@ fn activate(
     forward: bool,
     manager: &mut dyn Systemd,
 ) -> Result<(), String> {
-    // Forward, only the voice and the default agent are waited for and
-    // can return the move (the owner's rule, #9961); every other unit is
-    // queued in the same order, and its failure said.
-    let returns = |name: &String| !forward || health::returns_on(name);
-    let required: Vec<String> = required.iter().filter(|n| returns(n)).cloned().collect();
-    let required = &required[..];
+    // Forward, the new OS has started: the move is kept whatever a unit
+    // does (the owner's ruling, #9961). Every unit is queued in the same
+    // order, none waited for, and a failure said.
+    let required: &[String] = if forward { &[] } else { required };
     let mut failure = None;
     for name in names {
         // Queue already degraded jobs without waiting for a restart loop.
@@ -224,12 +222,9 @@ fn activate(
             manager.start_added(name)
         };
         if let Err(why) = result {
-            if forward && !returns(name) {
+            if forward {
                 health::kept(name, &why);
                 continue;
-            }
-            if forward {
-                return Err(why);
             }
             // Even a broken auxiliary service must not strand the old target.
             failure.get_or_insert(why);
@@ -520,16 +515,22 @@ mod tests {
         }
     }
 
-    /// The owner's rule (#9961): forward, only the voice and the default
-    /// agent's gateway are waited for and can return the move. A failed
-    /// timer or a skipped unit is said and the move kept; the return still
-    /// waits for every unit that ran before.
+    /// The owner's ruling (#9961, 18 Dec): forward, the new OS has
+    /// started and the move is kept whatever a unit does. Every unit is
+    /// queued, none waited for: a failed timer, a skipped gateway and a
+    /// voice that does not start are said, never an error. The return
+    /// still waits for every unit that ran before.
     #[test]
-    fn forward_only_the_voice_and_the_default_agent_return_the_move() {
+    fn forward_no_unit_returns_the_move() {
         let root = runtime();
-        let units: BTreeSet<String> = ["lamp-broken.timer", "lamp-records.timer"]
-            .map(String::from)
-            .into();
+        let units: BTreeSet<String> = [
+            "lamp-broken.timer",
+            "lamp-records.timer",
+            "lamp-hermes-gateway.service",
+            "lamp-voice.service",
+        ]
+        .map(String::from)
+        .into();
         let mut manager = Fake::default();
         replay(
             root.path(),
@@ -540,48 +541,14 @@ mod tests {
             &mut manager,
         )
         .unwrap();
-        // Queued, never waited for.
-        assert!(manager.0.contains("queued-pai-records.timer"));
-        assert!(manager.0.contains("queued-pai-broken.timer"));
-        // The default agent's gateway, skipped by its condition: a return.
-        let gateway: BTreeSet<String> = ["lamp-hermes-gateway.service".into()].into();
-        let mut manager = Fake::default();
-        assert!(
-            replay(
-                root.path(),
-                &gateway,
-                &gateway,
-                Some(&gateway),
-                true,
-                &mut manager
-            )
-            .is_err()
-        );
-        // The voice failing to start: a return.
-        let voice: BTreeSet<String> = ["lamp-voice.service".into()].into();
-        let mut manager = Fake::default();
-        assert!(
-            replay(
-                root.path(),
-                &voice,
-                &voice,
-                Some(&voice),
-                true,
-                &mut manager
-            )
-            .is_err()
-        );
-        manager.0.insert("voice-ok".into());
-        replay(
-            root.path(),
-            &voice,
-            &voice,
-            Some(&voice),
-            true,
-            &mut manager,
-        )
-        .unwrap();
-        // Back, every unit that ran before is still waited for.
+        for unit in [
+            "pai-records.timer",
+            "pai-broken.timer",
+            "pai-hermes-gateway.service",
+            "pai-voice.service",
+        ] {
+            assert!(manager.0.contains(&format!("queued-{unit}")), "{unit}");
+        }
         let mut manager = Fake::default();
         assert!(start(root.path(), &units, &units, false, &mut manager).is_err());
     }

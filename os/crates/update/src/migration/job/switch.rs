@@ -225,6 +225,17 @@ fn health(mut sample: impl FnMut() -> Result<(), String>, wait: Duration) -> Res
     }
 }
 
+/// After the new OS has started: up to `wait` for the parts to come, then
+/// each one still not well is a kept line (the owner's ruling, #9961, 18
+/// Dec). Never an error; what was said is returned.
+fn settle(sample: impl FnMut() -> Result<(), String>, wait: Duration) -> Vec<String> {
+    let Err(issues) = health(sample, wait) else {
+        return Vec::new();
+    };
+    host::health::kept_all(&issues);
+    issues.split("; ").map(str::to_owned).collect()
+}
+
 impl Job {
     fn save(&mut self, records: &Records, phase: Phase) -> Result<(), String> {
         self.phase = phase;
@@ -320,30 +331,40 @@ impl Job {
                 .save_state(&next)
                 .map_err(|_| "cannot save product state".to_owned())
         })?;
-        let updater = super::mounts::verify(true)?;
+        // The new OS has started (the barrier is released). From here the
+        // move is kept, whatever health or units say (the owner's ruling,
+        // #9961, 18 Dec): each failure is one line, never a return. Only a
+        // failure above, before the new OS starts, puts the old OS back.
+        let updater = super::mounts::verify(true)
+            .map_err(|why| host::health::kept("the updater's mounts", &why))
+            .ok();
         // A new watch has no old activation state to replay on return.
-        // Neither is the voice or the default agent: a failure is said and
-        // the move kept (the owner's rule, #9961).
         if self.baseline.add_region_watch
             && let Err(why) = manager.start_unit("pai-region.path")
         {
             host::health::kept("pai-region.path", &why);
         }
-        starts::replay(
+        if let Err(why) = starts::replay(
             root,
             &self.baseline.independent(),
             &self.running,
             Some(&proof.live),
             true,
             manager,
-        )?;
+        ) {
+            host::health::kept("the new OS's units", &why);
+        }
         if let Err(why) = starts::harness_manager(root, manager) {
             host::health::kept("Harness at boot", &why);
         }
-        health(
-            || host::health::verify(&self.baseline, &self.running, &proof, cut, updater),
-            Duration::from_secs(120),
-        )?;
+        // Up to two minutes for the parts to come, then what is still not
+        // well is said, part by part.
+        if let Some(updater) = updater {
+            settle(
+                || host::health::verify(&self.baseline, &self.running, &proof, cut, updater),
+                Duration::from_secs(120),
+            );
+        }
         finish(records, KEPT)
     }
 
@@ -1657,5 +1678,31 @@ mod tests {
     fn health_failure_cannot_be_counted_as_a_switch() {
         assert!(health(|| Err("missing".into()), Duration::ZERO).is_err());
         assert!(health(|| Ok(()), Duration::ZERO).is_ok());
+    }
+
+    /// The owner's ruling (#9961, 18 Dec): after the new OS has started, a
+    /// voice that never reports, or any other part or unit, is said part by
+    /// part and the move kept. Lamp-dbda's 22108 move is the case.
+    #[test]
+    fn after_the_start_a_voice_that_never_reports_keeps_the_move() {
+        let mut looks = 0;
+        let said = settle(
+            || {
+                looks += 1;
+                Err("voice: previously healthy, now missing or degraded; \
+                     expression: previously healthy, now missing or degraded"
+                    .into())
+            },
+            Duration::ZERO,
+        );
+        assert_eq!(looks, 1);
+        assert_eq!(
+            said,
+            [
+                "voice: previously healthy, now missing or degraded",
+                "expression: previously healthy, now missing or degraded"
+            ]
+        );
+        assert!(settle(|| Ok(()), Duration::ZERO).is_empty());
     }
 }

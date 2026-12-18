@@ -743,17 +743,16 @@ trên `lamp/health`. Tác vụ đọc trực tiếp chủ đề cũ trước khi
 Báo cáo `robot/health` phải còn mới và được phát sau khi chặn ghi. Trong
 hai phút, mỗi thành phần và unit sản phẩm vốn tốt được kiểm tra lại, kể cả
 dịch vụ tạo thư mục skill-start và phép thử sẵn sàng của các cổng đã chạy.
-**Chỉ giọng nói và tác tử mặc định của đèn mới làm lần chuyển quay lại
-(quy tắc của chủ sản phẩm, #9961):** `pai-voice.service`, thành phần sức
-khỏe `voice` và cổng đã chạy (chỉ cổng của tác tử mặc định chạy), cùng
-`pai.target` và Health, là những thứ dùng để đánh giá phần còn lại
-(`health::returns_on`). Tác vụ chờ từng thứ đó, và nếu có suy giảm thì hoàn
-tác. Mọi unit khác, như Body, một tác tử không mặc định, telemetry,
-selftest hay bộ theo dõi vùng, được xếp hàng khởi động mà không chờ. Nếu
-một unit trong số đó không chạy lại, khởi động lỗi hoặc thành phần bị suy
-giảm, nhật ký ghi một dòng `lamp-update: the move is kept without <what>:
-<why>` và lần chuyển được giữ. Tệp unit của nó vẫn được kiểm tra là của bản
-dựng. Bản thân lần quay lại vẫn chờ mọi unit đã chạy trước đó. Các thành phần đã
+**Khi hệ điều hành mới đã khởi động, lần chuyển được giữ, bất kể sức khỏe
+hay các unit nói gì (phán quyết của chủ sản phẩm, #9961, 18/12).** Hệ điều
+hành mới được coi là đã khởi động khi rào chặn ghi được mở, sau khi các kho
+và tài khoản đã đổi tên và bản dựng đã được cài. Khi đó mọi unit được xếp
+hàng khởi động mà không chờ. Một unit khởi động lỗi, một thành phần suy
+giảm hoặc thiếu, các điểm gắn của trình cập nhật và Harness lúc khởi động,
+mỗi thứ là một dòng nhật ký `lamp-update: the move is kept; <unit or part>:
+<why>`, và không bao giờ dẫn tới quay lại. Chỉ lỗi xảy ra trước thời điểm
+đó (kho hoặc tài khoản chưa đổi tên, bản dựng chưa cài) mới đưa hệ điều
+hành cũ trở lại. Bản thân lần quay lại vẫn chờ mọi unit đã chạy trước đó. Các thành phần đã
 thiếu, cảnh báo hoặc lỗi và các dịch vụ ngoài sản phẩm không cản trở
 chuyển đổi. Báo cáo thiếu hoặc không hợp lệ không thể dùng làm mốc hay
 chứng minh đã phục hồi. Tuổi của selftest là thời gian từ lần chạy gần
