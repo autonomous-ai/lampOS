@@ -98,12 +98,14 @@ onboarding is under way, from its first step to its last and between them.
 There the hold already counted as the touch, and giving way tells the person
 to hold the head. The voice declines that hold and plays no sigh, and
 Expression follows the voice's word. The ring's countdown doesn't know about
-onboarding: it dims under the hand and brightens at the letting go. A hand
-kept a second also clears the restart guard's mute (#960), as a tap did,
-since that mute wakes as sleep does. Since #7224, the
-asleep face of a lamp the guard muted pulses amber once a minute until that
-tap, so it doesn't look like a mute the person chose (ring-choreography.md,
-"The asleep face"); nothing is said aloud. A pad that drifts high on a level read
+onboarding: it dims under the hand and brightens at the letting go. Since
+#9961 a crash never mutes: the next start finds the guard's marker naming
+the record and saves the person's own mute back, listening unless they had
+muted, in the same boot as after a power cut (#4332). Only the person
+mutes, and the privacy switch stays the last word. So there is no guard's
+mute left to clear: the tap and kept hand that cleared it (#960), its amber
+pulse on the asleep face (#7224), its `warn` while the voice waits and
+`PAI_RESTORED_MUTE`, which told it apart, are gone with it. A pad that drifts high on a level read
 (#1764), or something resting on the head, now wakes a sleeping lamp after a
 second. Before, a drift held 3 s would have put an awake one to sleep.
 
@@ -1566,10 +1568,9 @@ reads as before, and an unmuted record with one is refused.
 
 Before audio starts, `arm_active` durably stores a conservative muted recovery
 record without changing the live preference. A crash, provider fault or failed
-cleanup therefore restores muted, even if no hand mute had been requested. This
-is a deliberate availability cost: a fresh local hold is needed after restart
-(or, with `PAI_RESTORED_MUTE=on` and `PAI_HEAD_TOUCH=on`, a fresh head tap,
-below).
+cleanup therefore leaves that record muted on the disk, and since #9961 the
+next start releases it, its marker naming it (below): a crash never mutes,
+only the person does.
 Only verified clean destruction permits `disarm_after_cleanup` to store the
 actual unmuted preference, and so does a stop the service was asked for
 (`guard_released_on_stop`, #960): SIGTERM or SIGINT ended the conversation,
@@ -1757,20 +1758,21 @@ lamp muted after an update with nobody told. Tests:
 `bus_out::tests::runs_that_could_not_start_are_a_warning_never_a_mute` and
 `a_run_starting_after_runs_that_could_not_start_says_the_count`.
 
-**A restored mute told from a chosen one** (#960 point 2, `PAI_RESTORED_MUTE=on`
-on the voice, off unless set). Arming also leaves a private marker,
+**The guard's marker** (#960 point 2). Arming also leaves a private marker,
 `<record>.restart-guard`, beside the record, written before the guard and
 naming the guard record it goes with (its `clock_id` and `through_us`). A clean
 release, a mute the person chose (as soon as it is taken), and a clear each
-remove it. A restart that finds the record muted with the marker present, and
-the record as stored (before any rebase on a new boot) still the one the
-marker names, knows the mute is the guard's after a fault: `HandControls::restored_after_fault`, the trace
-record `mute_restored_after_fault` and one log line. A marker beside an unmuted
-record (a fault between the two writes), or found with the switch off, is
-removed. **Writing** the marker is advice: failing to write it changes no
-permission, since a missing marker reads as a chosen mute, which stays shut.
-**Removing** it is not, because the marker is what lets a tap clear a mute
-(below). So it goes as soon as a person's mute is accepted: after every
+remove it, and so does a press that comes while a stop's release saves: the
+record is saved muted for it, as the person's (`keep_muted_for_press`, the
+reviewer on #11576). A start that finds the record muted with the marker
+present, and the record as stored still the one the marker names, knows the
+person chose no mute since the guard was armed, and releases it
+(`released_after_power_cut`, below). A marker beside an unmuted record (a fault
+between the two writes), or one that no longer names the record, is removed
+(`restore_guard_marker`). **Writing** the marker is advice: failing to write
+it leaves a crash's guard as a mute that stays. **Removing** it is not,
+because a marker that names the record releases its mute at the next start.
+So it goes as soon as a person's mute is accepted: after every
 conversation, whatever its result, after revocation and before teardown
 (`HandControls::mute_chosen`, from `run_inner`; `arm_active` refuses to start
 muted, so a muted live latch there is the person's), and again before a muted
@@ -1779,26 +1781,24 @@ folder is synced after the unlink, as a save is. A removal or sync that fails
 is a persistence fault for this run, and the person's mute is still saved.
 Across the restart that fault causes, a marker that could not be removed no
 longer counts: every person's mute moves `through_us` forward, so it never
-matches the guard record the marker names. A crash in teardown, between the
-removal and the save, or after a removal that failed while the save went
-through, therefore never lets a tap open a person's mute (the reviewer's P1
-and P2 on #997). One case is left, inherent to keeping the person's mute in
-the same record: if both the removal and the save fail, the record on disk is
-still the guard's and the marker still names it, so after the restart a tap
-can wake it, as a guard's mute. The person's mute never reached the disk in
-that case, which the persistence fault says.
+matches the guard record the marker names (the reviewer's P1 and P2 on #997).
+One case is left, inherent to keeping the person's mute in the same record:
+if both the removal and the save fail, the record on disk is still the
+guard's and the marker still names it, so the next start releases it. The
+person's mute never reached the disk in that case, which the persistence
+fault says.
 
 The marker is written with its folder synced before the guard is saved, so a
 power cut soon after arming cannot leave it empty.
 
 **Who muted it, on `voice/mute`** (#4332). Where the voice says `voice/mute`
 (`PAI_HEAD_TOUCH=on` with `--controls-mute`), a mute carries `muted_by`, so
-`pai-cloud`'s `mic.get` can tell the app: `sleep` for a hand's sleep,
-`restart_guard` while `HandControls::restored_after_fault` holds, `unreadable`
+`pai-cloud`'s `mic.get` can tell the app: `sleep` for a hand's sleep, `unreadable`
 for a record `load_noting` read as muted with its note (a newer build's, or a
 write a cut left unfinished, `HandControls::unreadable`), and `button` for any
-other mute, the person's. A mute the person chooses over the guard's or an
-unreadable one, or a clear, ends both, where the marker goes. Test:
+other mute, the person's. `restart_guard` stays in the type for older readers
+and is no longer said (#9961). A mute the person chooses over an unreadable
+one, or a clear, ends it. Test:
 `voice_mute_says_who_muted_it`.
 
 **A paired computer's mute** (pai-control's `listen.set false`, held on a
@@ -1813,55 +1813,47 @@ a cycle doesn't start, and the quiescent wait stays closed, with the muted
 wait's ring and its refusals ("the lamp is muted", a computer's turn start
 too), as for the person's mute. The record on disk is never written for it:
 it is not the person's, and it ends with its connection. A tap on the head,
-or a hand kept a second, lifts every computer's mute, as it wakes the
-restart guard's (`HandControls::head_event`); it never opens the person's
-own. On `voice/mute` it is its own field, `control: true`, beside any
+or a hand kept a second, lifts every computer's mute
+(`HandControls::head_event`); it never opens the person's own. On `voice/mute` it is its own field, `control: true`, beside any
 `muted_by`; alone, `muted_by` is absent. Not a `muted_by` value: the type is
 closed, and an older reader would refuse the whole message. Tests:
 `a_computers_mute_closes_the_microphones_without_touching_the_record`,
 `a_computers_mute_and_the_persons_are_each_their_own`,
 `a_hand_on_the_head_lifts_a_computers_mute_and_a_tap_the_persons`,
-`a_computers_lift_never_opens_sleep_or_the_restart_guard`,
+`a_computers_lift_never_opens_sleep`,
 `a_computers_mute_keeps_the_muted_wait_closed_until_it_is_lifted`.
 
 **The slide as the lamp's sleep and wake** (migrate-P4, #5182,
 `PAI_SLIDE_WAKES`, off unless `on`, and on in the product since the lead's yes on 6 Nov). `crate::slide_wake` follows the states the
 muted wait reads. A slide that closes asks the sleep a hold does
-(`HandControls::slide_look`), which leaves a person's own mute, and turns the
-restart guard's mute into that sleep (`MuteRecord::sleep_over_guard`), so the
-lamp lies down whatever closed it. A slide that has
+(`HandControls::slide_look`), which leaves a person's own mute. A slide that has
 read open for `SETTLE_US` (1 s) asks a tap's wake (`HandControls::head_wake`), so
-it clears a sleep or the restart guard's mute and leaves a person's own mute,
+it clears a sleep and leaves a person's own mute,
 and the next conversation says its "hm?". A slide closed again in that second
 wakes nothing, and a sleep about to be woken doesn't start its name capture. A
 slide first read open, or read again after it could not be read, asks nothing:
 that is no person's move, so such a lamp still wants a tap. A slide first read
-closed, at a start or after it could not be read, does ask the sleep, so after a
-fault the guard's mute under it becomes a sleep. It reads only the
+closed, at a start or after it could not be read, does ask the sleep. It reads only the
 switch: it never grants a microphone. Tests: `slide_wake::tests`, `the_slide_*`.
 
-**A power cut is not a fault of this run** (#4332). Pulling the plug is how
-most people turn a lamp off, and lamp-220c (29 Oct) came back from one muted
-by the guard, deaf until a head tap, with nothing telling the person to tap.
-The record's `clock_id` is the boot id, so a marker that names the record as
-stored, from another boot's clock, is a guard an earlier boot left: before
-the controls are built, restore saves the record as the person left it,
-listening, and removes the marker (`released_after_power_cut`, one log line).
+**A crash or a power cut never mutes** (#4332, #9961). Pulling the plug is
+how most people turn a lamp off, and lamp-220c (29 Oct) came back from one
+muted by the guard, deaf until a head tap, with nothing telling the person
+to tap; lamp-dbda on 22108 came back the same from a crash. A marker that
+names the record as stored is a guard a crash or an earlier boot left:
+before the controls are built, restore saves the record as the person left
+it, listening, and removes the marker (`released_after_power_cut`, one log
+line).
 A matching marker means the person chose no mute since the guard was armed:
 `arm_active` arms only an unmuted latch, and every mute a person makes drops
 the marker before it is saved and moves `through_us` on, so a person's mute
-survives a power cut. A guard of this boot (a crash, or a voice that ended
-before its stop) still restores its mute, known as the guard's, for a tap to
-clear: a mute or a privacy change may have been in flight. A press accepted
-in the last moment before the power went, before it was saved, is lost, as
-any unsaved request is. The record is saved first, so a fault between the two
+survives a crash and a power cut. A press accepted in the last moment before
+the power went or the voice crashed, before it was saved, is lost, as any
+unsaved request is. The record is saved first, so a fault between the two
 leaves an unmuted record beside the marker, which the next restore removes.
-Without `PAI_RESTORED_MUTE=on` no marker is trusted, and the mute stays. A
-marker an older build rewrote on the boot it restored names that boot, so it
-counts as this boot's there, and is released after the next power cut. Tests:
-`a_power_cut_while_listening_starts_listening_with_no_tap`,
-`a_guard_of_this_boot_still_restores_its_mute` and
-`without_the_marker_switch_a_power_cut_keeps_the_mute`.
+Tests: `a_power_cut_while_listening_starts_listening_with_no_tap`,
+`a_crash_never_mutes_a_restart_of_this_boot_listens` and
+`a_press_during_the_release_keeps_the_next_start_muted`.
 
 **A power cut ends a sleep** (#9036, the first builder's 09:20, reversing
 #4332's keeping of the person's mute). One rule:
@@ -1900,38 +1892,24 @@ before the latch opens. It never opens the privacy switch, which no software
 clear touches, and the app still can't mute. Journal: "the app's mic.set clears the software mute". Tests:
 `the_apps_mic_set_clears_a_mute_and_a_sleep`, `the_apps_mic_set_wakes_the_buttons_sleep_end_to_end`.
 
-**A clean stop ends the guard's mute** (#4332). On lamp-0c89 on 29 Oct at
-15:22 the app's Restart stopped a voice muted by the guard cleanly, and the
-next start read the guard's mute again: until a tap it was the saved state.
-Now a stop the service was asked for (SIGTERM or SIGINT, the service ending
-cleanly) saves a mute the guard restored as listening, the marker removed
-after (`HandControls::release_restored_on_stop`, trace record
-`guard_mute_ended_on_stop`, one log line). It keeps when the person has chosen
-a mute since (the marker went with it), and when a control is in flight or
-taken unsaved, checked from the look through the save as a release is; a
-press that comes meanwhile puts the guard back. Tests:
-`a_clean_stop_ends_a_mute_the_restart_guard_restored` and
-`a_clean_stop_keeps_a_chosen_mute_and_a_guard_with_a_press_in_flight`.
-A stop that keeps the guard's mute says which gate kept it, in one journal
-line (#7368): "pai-voice: the mute the restart guard restored is kept at this
-stop: <why>", where why is "the run did not end clean", "no stop was asked
-for", "the mute record could not be saved earlier", "a control was in
-flight" or "a control was taken and not yet saved"
-(`HandControls::kept_on_stop_why`, looked at before the release), or
-"a press came as it was saved" when nothing kept it at that look but a press
-during the release's save put the guard back
-(`HandControls::kept_after_release`).
-It is said only for the guard's mute, never a person's, and changes nothing
-the stop does. Test: `a_kept_guard_mute_names_its_gate`.
-**A head tap wakes such a mute, as it wakes sleep** (`Receiver::request_wake_after_fault`):
-on lamp-4ace on 2026-10-16 a crash at 12:20 brought the voice up muted, and
+**No stop releases a guard's mute now** (#9961). From #4332 to #9961 a clean
+stop saved a mute the guard had restored as listening
+(`HandControls::release_restored_on_stop`, with a journal line naming what
+kept it, #7368). Since a crash never mutes, no start restores the guard's
+mute, so that release and its journal line are gone. The press a release
+meets still keeps the next start muted (above). A muted record with no marker
+(a marker that could not be written) stays muted at the next start, as
+before, and a tap or the app clears it.
+**A head tap wakes a mute, as it wakes sleep** (`Receiver::request_wake_after_fault`):
+on lamp-4ace on 2026-10-16 a crash at 12:20 brought the voice up muted (the
+guard's mute of that build, which no start restores now), and
 with no main button and the base strip off nothing at the lamp could open it.
 The tap is checked as a wake is (fresh, begun after the clear fence and the
 mute, released within the event lifetime), and only makes the clear pending
 for the quiescent owner to save. It needs `PAI_HEAD_TOUCH=on` too: there is
 no head receiver without it. Since #9036 a tap clears a person's own mute
 too, and any mute without the switch (`HandControls::head_wake_any`); a hand
-kept a second still wakes only a sleep and the guard's mute. With `PAI_RING_ASLEEP=on` (#1025) the
+kept a second still wakes only a sleep (and a guard's mute an older build saved). With `PAI_RING_ASLEEP=on` (#1025) the
 wait shows the asleep face, not a dark ring.
 
 Saves retain a private `.pending` inode while linking/renaming the replacement
