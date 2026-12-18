@@ -43,7 +43,7 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-const USAGE: &str = "usage: pai-skills [--dir DIR] [--bus-root DIR] [--gaze-socket PATH] \
+const USAGE: &str = "usage: pai-skills [--dir DIR] [--bus-root DIR] [--gaze-socket PATH (accepted, unused)] \
                      [--mood-socket PATH] [--actions-socket PATH] [--say-socket PATH] \
                      [--tools-dir DIR] [--state-dir DIR] [--boot-id ID] [--clock-control PATH] \
                      [--known-file PATH] (or PAI_SKILLS_KNOWN_FILE) [--daily-state PATH] (or PAI_SKILLS_DAILY_FILE)\n       \
@@ -7656,15 +7656,20 @@ fn stand(share: u8, bus: &Bus) -> String {
     }
 }
 
-/// One action on the actions part's socket: one line each way. Only one the
-/// run's skill may call: the light's with `light = true`, any other only as
-/// its `[permissions]` actions name it.
 /// A look at the face at `x`, `y` (-1 to 1 from the middle) of height
 /// `size` asked of the body on `body/gaze_command` (#10709; before, a
 /// datagram on its gaze socket), as the eyes ask theirs: the body takes it
 /// only from pai-skills as `pai`, within the command's 250 ms lifespan.
+/// Refused, nothing published, when no body takes it ([`body_gazes`]), as
+/// a datagram to a gaze socket nobody listened on was.
 fn look(bus: &Bus, (x, y, size): (f32, f32, f32)) -> io::Result<()> {
     use pai_body::gaze::{Seen, Sight};
+    if !body_gazes(bus) {
+        return Err(io::Error::new(
+            io::ErrorKind::ConnectionRefused,
+            format!("no body takes {}", Seen::TOPIC),
+        ));
+    }
     let mut out = bus.publisher_declared(Seen::TOPIC, &Seen::declaration(), "skills")?;
     let face = Sight {
         x,
@@ -7678,12 +7683,25 @@ fn look(bus: &Bus, (x, y, size): (f32, f32, f32)) -> io::Result<()> {
 
 /// Whether the body turns toward a place: pai-body takes
 /// `body/gaze_command` only with a measured gaze (`--gaze`), so it has a
-/// live subscriber there only then.
+/// live subscriber there, named as pai-body names it
+/// (`pai_body::ask::SOURCE`, `body.<pid>.<n>`), only then. Another
+/// subscriber (a tap, a recording, the bridge's) is no body.
+// ponytail: by the subscriber's name only; any process may take that name,
+// so it says a body is likely there, never who; a writer-checked answer from
+// the body if that matters.
 fn body_gazes(bus: &Bus) -> bool {
     bus.subscribers(pai_body::gaze::Seen::TOPIC)
-        .is_ok_and(|subscribers| subscribers.iter().any(|subscriber| subscriber.listening))
+        .is_ok_and(|subscribers| {
+            subscribers.iter().any(|subscriber| {
+                subscriber.listening
+                    && subscriber.socket.split('.').next() == Some(pai_body::ask::SOURCE)
+            })
+        })
 }
 
+/// One action on the actions part's socket: one line each way. Only one the
+/// run's skill may call: the light's with `light = true`, any other only as
+/// its `[permissions]` actions name it.
 fn action(sockets: &Sockets, name: &str, args: serde_json::Value) -> io::Result<String> {
     if let Some(refused) = sockets.may.refuses_action(name) {
         return Ok(refused);
@@ -8735,10 +8753,20 @@ mod tests {
         use pai_body::gaze::{Seen, Sight};
         let dir = tempfile::tempdir().unwrap();
         let bus = Bus::new(dir.path().join("bus")).unwrap();
-        assert!(!body_gazes(&bus), "no body listening: no measured gaze");
-        let mut body = bus.subscribe(Seen::TOPIC, "body").unwrap();
-        assert!(body_gazes(&bus));
         let sockets = nowhere(dir.path(), Permissions::default());
+        let face = Call::Gaze {
+            face: Some((0.25, -0.5, 0.2)),
+        };
+        assert!(!body_gazes(&bus), "no body listening: no measured gaze");
+        let not_taken =
+            "look at the face: the body was not reached (no body takes body/gaze_command)";
+        assert_eq!(make(&face, &sockets, &bus, None), not_taken);
+        // A tap is no body.
+        let _tap = bus.subscribe(Seen::TOPIC, "tap").unwrap();
+        assert!(!body_gazes(&bus), "a subscriber not named as the body's");
+        assert_eq!(make(&face, &sockets, &bus, None), not_taken);
+        let mut body = bus.subscribe(Seen::TOPIC, pai_body::ask::SOURCE).unwrap();
+        assert!(body_gazes(&bus));
         let said = make(
             &Call::Gaze {
                 face: Some((0.25, -0.5, 0.2)),
