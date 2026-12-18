@@ -475,6 +475,17 @@ class Capture(unittest.TestCase):
         additions, _ = g.check_additions(base, base, after, "22108")
         self.assertEqual(additions["counts"], {"move_pointer": 2})
 
+    def test_the_new_builds_counters_pass_and_nothing_beside_them(self):
+        base = dict(entries={})
+        after = dict(entries={n: entry("x") for n in (
+            "var/lib/lampOS/voice/day-tally", "var/lib/lampOS/voice/day-tally/tally.json",
+            "var/lib/lampOS/voice/day-tally/.tally.lock", "var/lib/lampos-skills-state/runs.json")})
+        additions, _ = g.check_additions(base, base, after, "22108")
+        self.assertEqual(additions["counts"], {"new_build_counters": 4})
+        after = dict(entries={"var/lib/lampos-skills-state/other.json": entry("x")})
+        additions, _ = g.check_additions(base, base, after, "22108")
+        self.assertFalse(additions["clear"])
+
     def test_requires_read_only_mount(self):
         root = self.make("legacy")
         with self.assertRaises(ValueError):

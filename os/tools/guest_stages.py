@@ -368,6 +368,9 @@ def again(first, second, every_boot, boot_written, seq, private):
             continue
         kind = "missing" if there is None else "changed"
         explained = name in boot_written
+        if not explained and g.new_build_counter(name):
+            stores["new_build_counters"] += 1
+            continue
         if not explained and g.classify(name, seq) == ("tasks_runtime_or_cli", "pass"):
             stores["tasks_runtime_or_cli"] += 1
             continue

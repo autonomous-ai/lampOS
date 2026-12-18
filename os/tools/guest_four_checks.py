@@ -242,8 +242,19 @@ def move_pointer(name, entry):
     return POINTERS.get(name) is not None and to == POINTERS[name]
 
 
+def new_build_counter(name):
+    """The new build's own numbers-only counters, carried with their store:
+    Voice's day tally (voice/src/day_tally.rs) and pai-skills' run totals
+    (skills/src/usage.rs). Nothing of the person's; 21233 reads neither."""
+    return (any(under(name, f"var/lib/{s}/voice/day-tally") for s in ("lampOS", "pai"))
+            or name in ("var/lib/lampos-skills-state/runs.json",
+                        "var/lib/pai-skills-state/runs.json"))
+
+
 def classify(name, seq):
     """(class, verdict) for an added path; verdict is pass, block or review."""
+    if new_build_counter(name):
+        return "new_build_counters", "pass"
     if name in MUTE.values() or under(name, "var/lib/pai/voice/mute"):
         return "mute_record", "block" if name == MUTE["renamed"] else "pass"
     if any(name == db + suffix for db in MEMORY for suffix in ("", "-wal", "-shm", "-journal")):
