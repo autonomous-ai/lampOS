@@ -3778,11 +3778,16 @@ at most 10 minutes after the last face or voice (`away::Away::body_run`,
 `away::BODY_HOLDS_AT_MOST_US`); `by` stays that face or voice ("The body
 in view", below). A run that finds no sure body is the body looked for and
 nobody found: after 3 such runs at least 1 s apart since the newest
-evidence (`away::LOOKED_RUNS`), `someone` ends 5 s after that evidence
-instead of 20, the room seen empty; `nobody_s` still counts from the
-evidence, and every reader that acts on a leaving still waits its 20 s
-(`pai_msgs::HeldPresence`; [presence.md](presence.md), "A room seen empty
-ends the pause").
+evidence (`away::LOOKED_RUNS`), the room is seen empty and `someone` ends
+sooner than 20 s, by what showed someone last (`away::Away::seen_empty_ends`,
+18 Dec): 3 s after a face with no sure body seen after it
+(`away::FACE_LEFT_US`), 5 s after a body seen after the face
+(`away::BODY_AFTER_US`) or a voice, and not before 20 s after a body that
+held them alone for 3 s (`away::BODY_ALONE_US`: head down, turned away,
+where MoveNet loses the body for seconds at a time); `someone_now` ends with
+it. `nobody_s` still counts from the evidence, and every reader that acts on
+a leaving still waits its 20 s (`pai_msgs::HeldPresence`;
+[presence.md](presence.md), "A room seen empty ends the pause").
 With no
 look for 5 s nothing is said, so a closed camera never reads as nobody, and
 the count begins again when looks come back. While someone is there it also
@@ -3941,8 +3946,10 @@ face is out of view: standing at the desk, a back turned) and the gestures
   says `someone`, the camera open. A sure body holds `someone` as a face
   would, for at most 10 minutes after the last face or voice, so a person
   who turned their back or bent over a page and is silent is still
-  followed, and runs that find nobody end `someone`'s pause 5 s after the
-  last evidence; that is decided once, in `away.rs` (`Away::body_run`), from
+  followed, and runs that find nobody end `someone`'s pause sooner (3 s
+  after a face that left with no body seen after it, 5 s after a body seen
+  after the face, none after a body that held them alone for 3 s,
+  `Away::seen_empty_ends`); that is decided once, in `away.rs` (`Away::body_run`), from
   the body said on this topic, and the runs read it (`bodies::Worker::offer`).
   Until 16 Dec the body's own gate held the runs the same way (a sure body
   within 20 s and a face or voice within 10 minutes) and nothing read the

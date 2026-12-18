@@ -1667,8 +1667,9 @@ mod tests {
     /// Head down writing: the face gone, the body run said on
     /// `humans/bodies/tracked` (the eyes' own, read back off the bus) holds
     /// someone a face showed; a body with nobody there, or an unsure one, is
-    /// nobody, and runs with none end the pause 5 s after the last sure body
-    /// (`Away::body_run`, `bodies::sure`).
+    /// nobody. Runs with none after a body that held them alone are no
+    /// leaving: the pause holds its 20 s (`Away::body_run`,
+    /// `Away::seen_empty_ends`, `bodies::sure`).
     #[test]
     fn a_sure_body_on_its_topic_holds_someone_a_face_showed() {
         let root = std::path::PathBuf::from(format!("/tmp/lsb-{}", std::process::id()));
@@ -1732,13 +1733,15 @@ mod tests {
             "held by the body 27 s after the face"
         );
         // One shoulder unsure: no hold, and the runs are the body looked for
-        // and nobody found: nobody 5 s after the last sure body, not 20.
-        for second in 31..=40 {
+        // and nobody found. The body held them alone for 27 s (head down):
+        // no leaving, so the pause holds 20 s after the last sure body.
+        for second in 31..=50 {
             look(&mut out, second * s, Some(false));
         }
         assert_eq!(someone(&out, 34 * s), (true, Some(true)));
-        assert_eq!(someone(&out, 35 * s), (false, Some(false)));
-        assert_eq!(someone(&out, 40 * s), (false, Some(false)));
+        assert_eq!(someone(&out, 35 * s), (true, Some(false)));
+        assert_eq!(someone(&out, 49 * s), (true, Some(false)));
+        assert_eq!(someone(&out, 50 * s), (false, Some(false)));
         std::fs::remove_dir_all(&root).unwrap();
     }
 
