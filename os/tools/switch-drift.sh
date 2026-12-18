@@ -29,16 +29,17 @@
 # Exit codes: 0 compared (whatever the drift), 1 the lamp could not be read
 # (ssh failed, no voice running, sudo refused), 2 usage.
 #
-# Reaching the lamp (as lamp-lock.sh):
-#   LAMP_SSH   the ssh command (default: ssh -n -o BatchMode=yes, a 15 s
+# Reaching the lamp (as lamp-lock.sh; each is also read by its LAMP_ name from
+# before the rename, #9961):
+#   PAI_SSH    the ssh command (default: ssh -n -o BatchMode=yes, a 15 s
 #              connect timeout)
-#   LAMP_USER  the lamp's user (default: orangepi)
+#   PAI_USER   the lamp's user (default: orangepi)
 set -uo pipefail
 
 usage() { sed -n '6,7p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 HERE=$(cd "$(dirname "$0")/.." && pwd)
-SSH=${LAMP_SSH:-ssh -n -o BatchMode=yes -o ConnectTimeout=15}
-USER_AT=${LAMP_USER:-orangepi}
+SSH=${PAI_SSH:-${LAMP_SSH:-ssh -n -o BatchMode=yes -o ConnectTimeout=15}}
+USER_AT=${PAI_USER:-${LAMP_USER:-orangepi}}
 LAMP='' AGAINST=product ENV_FILE='' AGAINST_FILE=''
 while [[ $# -gt 0 ]]; do
   case $1 in

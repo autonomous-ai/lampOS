@@ -98,9 +98,10 @@ eval "$2"
 SSH
 chmod +x "$T/ssh"
 printf 'PAI_ROUTE=local\nLAMP_OLD=on\n' >"$T/both"
-LAMP_SSH="$T/ssh" CURRENT_PID=456 "$DRIFT" lamp-1234 --against-file "$T/both" >"$T/out" 2>&1
+PAI_SSH="$T/ssh" CURRENT_PID=456 "$DRIFT" lamp-1234 --against-file "$T/both" >"$T/out" 2>&1
 check "renamed voice takes priority and reports both prefixes" 'grep -qx "missing 0, extra 0, different 0" "$T/out"'
 echo LAMP_OLD=on >"$T/old"
+# The ssh setting by its name from before the rename (#9961) still counts.
 LAMP_SSH="$T/ssh" CURRENT_PID=0 "$DRIFT" lamp-1234 --against-file "$T/old" >"$T/out" 2>&1
 check "a pre-upgrade voice can still be read" 'grep -qx "missing 0, extra 0, different 0" "$T/out"'
 echo "$failures failed"

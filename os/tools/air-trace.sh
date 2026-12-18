@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Record one real air event on a lamp as a skill test case (#1684): a kettle, toast, a candle blown out, a match.
-# Run on the Mac, beside the lamp. On the lamp it runs only `pai-bus record` of the skill's topics, as LAMP_USER (no
+# Run on the Mac, beside the lamp. On the lamp it runs only `pai-bus record` of the skill's topics, as PAI_USER (no
 # sudo), into a temp folder it removes when it ends: no unit is stopped or started, no setting or file outside that
 # folder is changed, and lamp-update is never touched. The sensor is the SEN63C (`pai-air`, `air/state` every 5 s).
 #
-#   LAMP_HOST=<lamp> os/tools/air-trace.sh [--dry-run] [--skill smoky-air|dusty-air] [--force] EVENT [NOTE...]
+#   PAI_HOST=<lamp> os/tools/air-trace.sh [--dry-run] [--skill smoky-air|dusty-air] [--force] EVENT [NOTE...]
 #
 # EVENT is the case's folder name (kettle-steam-50cm, toast, candle-blown-out, match): the case is written to
 # skills/<skill>/tests/EVENT/. NOTE (optional) goes into its expect.toml, for what was done ("kettle 50 cm from
@@ -29,13 +29,13 @@
 # end by itself (AIR_CAP_S, 1 hour) and its folder removed 15 minutes later.
 # --dry-run says what it would run and write, and runs and writes nothing.
 # Plays no sound, so the office's quiet hours do not apply; the person's events do make smoke and steam.
-# Settings, from the environment:
-#   LAMP_HOST       the lamp (required, as for the played kit: os/tools/played/README.md)
-#   LAMP_SSH        runs one command on the lamp, ssh-style (default: played/lamp_ssh: BatchMode, by key only, with
-#                   LAMP_USER and LAMP_SSH_KEY as in played/README.md). A lamp that still takes only a password gets
+# Settings, from the environment (each is also read by its LAMP_ name from before the rename, #9961):
+#   PAI_HOST        the lamp (required, as for the played kit: os/tools/played/README.md)
+#   PAI_SSH         runs one command on the lamp, ssh-style (default: played/lamp_ssh: BatchMode, by key only, with
+#                   PAI_USER and PAI_SSH_KEY as in played/README.md). A lamp that still takes only a password gets
 #                   your key once, by the person at the Mac: `ssh-copy-id orangepi@<lamp>.local` (os/docs/joining.md,
 #                   "SSH by key only"); no password is ever typed into this tool.
-#   LAMP_BUS        pai-bus on the lamp (/usr/local/bin/pai-bus)
+#   PAI_BUS         pai-bus on the lamp (/usr/local/bin/pai-bus)
 #   AIR_PRE_S, AIR_POST_S, AIR_CAP_S, AIR_FIRST_S   120, 300, 3600, 15
 #   AIR_REMOTE_TMP  where the lamp's temp folder goes (/tmp); AIR_LINGER_S, how long after its end it removes it if the Mac never does (900)
 #   AIR_SKILLS_DIR  where the skills are (this checkout's skills)
@@ -68,12 +68,13 @@ case $SKILL in
   dusty-air) TOPICS="air/state voice/state humans/faces/tracked" ;;
   *) echo "air-trace.sh: --skill is smoky-air or dusty-air" >&2; exit 2 ;;
 esac
-if [ -z "${LAMP_HOST:-}" ]; then
-  echo "air-trace.sh: LAMP_HOST is not set. Set it to your own lamp's address (see os/tools/played/README.md). Nothing was recorded." >&2
+HOST=${PAI_HOST:-${LAMP_HOST:-}}
+if [ -z "$HOST" ]; then
+  echo "air-trace.sh: PAI_HOST is not set. Set it to your own lamp's address (see os/tools/played/README.md). Nothing was recorded." >&2
   exit 2
 fi
-LAMP_SSH=${LAMP_SSH:-$HERE/played/lamp_ssh}
-BUS=${LAMP_BUS:-/usr/local/bin/pai-bus}
+PAI_SSH=${PAI_SSH:-${LAMP_SSH:-$HERE/played/lamp_ssh}}
+BUS=${PAI_BUS:-${LAMP_BUS:-/usr/local/bin/pai-bus}}
 PRE=${AIR_PRE_S:-120}
 POST=${AIR_POST_S:-300}
 CAP=${AIR_CAP_S:-3600}
@@ -95,8 +96,8 @@ if [ -e "$CASE" ]; then
 fi
 
 if [ "$DRY" = yes ]; then
-  echo "air-trace.sh --dry-run: nothing is run on $LAMP_HOST and nothing is written."
-  echo "on the lamp, as its own user, through $LAMP_SSH:"
+  echo "air-trace.sh --dry-run: nothing is run on $HOST and nothing is written."
+  echo "on the lamp, as its own user, through $PAI_SSH:"
   echo "  $BUS record $RTMP/air-trace.XXXXXX $TOPICS --seconds $CAP   (stopped by the Mac after the event)"
   echo "  then each file is read back and the folder removed; nothing else on the lamp is touched"
   echo "on the Mac: ${PRE} s of quiet, Enter at the event's start and end, ${POST} s after"
@@ -143,7 +144,7 @@ case $cmd in
   fetch) mine "$1" || exit 2; case $2 in */*|.*) exit 2 ;; esac; cat "$1/$2" ;;
   clean) mine "$1" || exit 2; rm -rf "$1" ;;
 esac'
-lamp() { "$LAMP_SSH" sh -s -- "$1" "$BUS" "$RTMP" "${@:2}" <<EOF
+lamp() { "$PAI_SSH" sh -s -- "$1" "$BUS" "$RTMP" "${@:2}" <<EOF
 $REMOTE
 EOF
 }
@@ -152,7 +153,7 @@ D=
 KEEP=no   # yes from the recording's stop until its case is written and read back
 cleanup() {
   if [ "$KEEP" = yes ]; then
-    say "air-trace.sh: the case is not written; the raw recording is kept: on this Mac in $RAW, and on the lamp in $LAMP_HOST:$D until ${LINGER} s after the recording ended"
+    say "air-trace.sh: the case is not written; the raw recording is kept: on this Mac in $RAW, and on the lamp in $HOST:$D until ${LINGER} s after the recording ended"
     return
   fi
   if [ -n "$D" ]; then
@@ -165,7 +166,7 @@ cleanup() {
 trap 'cleanup' EXIT
 trap 'say "stopped by Ctrl-C"; exit 5' INT TERM
 
-say "air-trace: $EVENT for $SKILL on $LAMP_HOST ($TOPICS); log $LOG"
+say "air-trace: $EVENT for $SKILL on $HOST ($TOPICS); log $LOG"
 t0=$(date +%s)
 remote_now=$(lamp check) || { say "air-trace.sh: the lamp does not answer, or has no pai-bus at $BUS"; exit 4; }
 t1=$(date +%s)
@@ -174,7 +175,7 @@ OFFSET=$((remote_now - (t0 + t1) / 2))   # the lamp's clock less the Mac's, in s
 # shellcheck disable=SC2086 # the topics are words
 D=$(lamp start "$CAP" "$LINGER" $TOPICS) && [ -n "$D" ] || { D=; say "air-trace.sh: the recording did not start"; exit 6; }
 STARTED=$(date +%s)
-say "recording into $LAMP_HOST:$D"
+say "recording into $HOST:$D"
 n=0
 while [ $(( $(date +%s) - STARTED )) -lt "$FIRST" ]; do
   n=$(lamp count "$D") || n=0
@@ -217,7 +218,7 @@ for t in $TOPICS; do
   lamp fetch "$D" "$f" >"$RAW/$f" || { say "air-trace.sh: could not read $f back"; exit 6; }
 done
 
-python3 -I - "$RAW" "$CASE" "$SKILL" "$LAMP_HOST" "$(( (MARK_START + OFFSET) * 1000 ))" "$(( (MARK_END + OFFSET) * 1000 ))" \
+python3 -I - "$RAW" "$CASE" "$SKILL" "$HOST" "$(( (MARK_START + OFFSET) * 1000 ))" "$(( (MARK_END + OFFSET) * 1000 ))" \
   "$PRE" "$POST" "$NOTE" "$PLACEHOLDER" $TOPICS <<'PY' 2>&1 | tee -a "$LOG"
 import base64, json, os, shutil, sys, time
 work, case, skill, host, start_ms, end_ms, pre, post, note, placeholder = sys.argv[1:11]
