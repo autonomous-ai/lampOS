@@ -1509,6 +1509,10 @@ mod tests {
                 manager.fail_restart = false;
             }
             let mut path = job.fence.root.join(changed);
+            // A file put in place of the move's old-name link (#9961).
+            if path.symlink_metadata().is_ok_and(|m| m.is_symlink()) {
+                fs::remove_file(&path).unwrap();
+            }
             if path.is_dir() {
                 path.push("added");
             }

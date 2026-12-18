@@ -204,12 +204,51 @@ pub(crate) fn renamed_path(old: &str) -> Option<String> {
         .find_map(|(from, to)| (*from == old).then(|| (*to).to_owned()))
 }
 
+/// The text of the link a moved store leaves at its old name (#9961): its
+/// new folder, relative to the old name's parent, so a path written as text
+/// in the person's own files (an agent's launcher, a gateway's unit) still
+/// reaches it. The updater makes it as root in the old name's parent, which
+/// only root can write. The move makes one for folders only, apps' private
+/// state included; never for a unit drop-in, where a link would load into
+/// the renamed unit a second time through its alias.
+pub(crate) fn pointer_text(old: &str, new: &str) -> Option<std::path::PathBuf> {
+    if old.starts_with("etc/systemd/") {
+        return None;
+    }
+    let old: Vec<&str> = old.split('/').collect();
+    let new: Vec<&str> = new.split('/').collect();
+    let parent = &old[..old.len().checked_sub(1)?];
+    let common = parent.iter().zip(&new).take_while(|(a, b)| a == b).count();
+    let mut text = std::path::PathBuf::new();
+    for _ in common..parent.len() {
+        text.push("..");
+    }
+    for part in &new[common..] {
+        text.push(part);
+    }
+    Some(text)
+}
+
+/// Whether the old name holds exactly the link the move left there: the
+/// updater's own, with [`pointer_text`]. Anything else is not a pointer.
+pub(crate) fn is_pointer(root: &Path, old: &str, new: &str) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let Some(text) = pointer_text(old, new) else {
+        return false;
+    };
+    let path = root.join(old);
+    fs::symlink_metadata(&path)
+        .is_ok_and(|m| m.file_type().is_symlink() && m.uid() == rustix::process::geteuid().as_raw())
+        && fs::read_link(&path).is_ok_and(|to| to == text)
+}
+
 /// Reset can be interrupted with a partially erased database. Only inspect
-/// path components here, never parse records that are being retired.
+/// path components here, never parse records that are being retired. A
+/// moved store's pointer is not an original.
 pub(crate) fn remaining_originals(root: &Path) -> Result<Vec<String>, String> {
     let mut remaining = Vec::new();
-    for (old, _) in candidates(root, false)? {
-        if present(&root.join(&old))? {
+    for (old, new) in candidates(root, false)? {
+        if !is_pointer(root, &old, &new) && present(&root.join(&old))? {
             remaining.push(old);
         }
     }
@@ -232,6 +271,17 @@ pub(crate) fn candidates(root: &Path, renamed: bool) -> Result<Vec<(String, Stri
             let Some(suffix) = name.as_encoded_bytes().strip_prefix(prefix.as_bytes()) else {
                 continue;
             };
+            // A moved app's old name is the move's pointer, not an app.
+            if !renamed
+                && let Ok(name) = std::str::from_utf8(suffix)
+                && is_pointer(
+                    root,
+                    &format!("{OLD_APP}{name}"),
+                    &format!("{NEW_APP}{name}"),
+                )
+            {
+                continue;
+            }
             if !app_name(suffix) || !entry.file_type().map_err(|_| BAD)?.is_dir() {
                 return Err(BAD.into());
             }

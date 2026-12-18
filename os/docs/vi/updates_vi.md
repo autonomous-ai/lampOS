@@ -323,7 +323,19 @@ và inode nguồn, mã băm có khóa và bằng chứng từng người. Mỗi 
 đều từ chối ghi đè và đồng bộ cả hai thư mục cha. Khi phục hồi, mỗi kho
 phải có đúng một tên khớp. Kho vắng mặt phải thiếu cả hai tên. Nếu không
 rõ, tác vụ dừng. Với ứng dụng đã xóa, cả hai tên liên kết công khai đều
-phải vắng mặt, kể cả liên kết mất đích. Kiểm tra lại khi phục hồi. Tác vụ lưu Switch với quyền sở hữu tệp tạm, xác nhận
+phải vắng mặt, kể cả liên kết mất đích. Kiểm tra lại khi phục hồi.
+Sau khi đổi tên từng thư mục, trình cập nhật để lại tên cũ dưới dạng liên
+kết tới thư mục mới (`lampos-hermes` → `pai-hermes`, `voice` của thư mục dữ liệu cũ →
+`../pai/voice`), do root tạo trong thư mục cha thuộc root (#9961). Đường dẫn
+được ghi dạng văn bản trong tệp của người dùng, như trình khởi chạy của tác
+nhân ghi thư mục nhà cũ, vẫn hoạt động; không sửa gì bên trong kho. Chỉ thư
+mục có liên kết, kể cả trạng thái riêng của ứng dụng; tệp cài đặt đơn lẻ và tệp
+bổ sung của unit thì không, vì các bước kiểm tra đọc chúng từ chối liên kết.
+Không gian tên của tác nhân, vốn ẩn `/var/lib`, liên kết thư mục gốc cũ của
+mỗi thư mục nó hiển thị (`lampos-agents` → `pai-agents` cho thư mục nhà lồng
+nhau của tác nhân). Khi phục hồi và khi đặt
+lại, đúng liên kết đó được coi là tên cũ vắng mặt. Khi quay về, các liên kết
+được gỡ trước khi đổi tên ngược lại. Tác vụ lưu Switch với quyền sở hữu tệp tạm, xác nhận
 dữ liệu, cài kỹ năng, lưu Switch đã bỏ quyền rồi lưu trạng thái trước khi
 cho phép ghi.
 

@@ -210,7 +210,25 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
     }
 }
 
+// #9961 (train 7.2) deliberately adds these lines to every namespace script
+// the build writes for the product: the old name of each folder the
+// namespace shows, as the move leaves it on the lamp. Allow only this exact
+// change, once, before comparing with 21233.
+const OLD_NAMES: &str = concat!(
+    "# A moved folder's old name, a link on the lamp (#9961), is shown here too: launchers name it as text.\n",
+    "for n in \"$H\" \"$W\"; do on=${n#/var/lib/}; on=${on%%/*}; case $on in pai-?*) [ -L \"/var/lib/lampos-${on#pai-}\" ] || ln -s \"$on\" \"/var/lib/lampos-${on#pai-}\" || fail \"old name of $n not shown\" ;; esac; done; unset n on\n",
+    "if [ -n \"$K\" ]; then mkdir /var/lib/lampOS && ln -s ../pai/skills /var/lib/lampOS/skills || fail \"old name of $K not shown\"; fi\n",
+);
+
 fn difference(name: &str, actual: &[u8]) -> Option<String> {
+    let stripped;
+    let actual = match std::str::from_utf8(actual) {
+        Ok(text) if name.ends_with("-ns") && text.matches(OLD_NAMES).count() == 1 => {
+            stripped = text.replacen(OLD_NAMES, "", 1);
+            stripped.as_bytes()
+        }
+        _ => actual,
+    };
     let text = expected_files()
         .get(name)
         .unwrap_or_else(|| panic!("unexpected installed file {name}"));
