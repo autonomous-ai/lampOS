@@ -4044,15 +4044,9 @@ pub fn serve(
                     crate::remember::HITS_JOURNAL_ENVIRONMENT
                 );
             }
-            if crate::remember::about_me_told_on() && crate::remember::about_me_narrow_on() {
+            if crate::remember::about_me_told_on() {
                 eprintln!(
-                    "pai-voice second: a placed asker's ask about themself as a whole is told their own summary and up to six kept things, preferences and profile lines, before the search ({}, {})",
-                    crate::remember::ABOUT_ME_TOLD_ENVIRONMENT,
-                    crate::remember::ABOUT_ME_NARROW_ENVIRONMENT
-                );
-            } else if crate::remember::about_me_told_on() {
-                eprintln!(
-                    "pai-voice second: a placed asker's ask about themself is told their own summary and up to six kept things, preferences and profile lines, in place of the search ({})",
+                    "pai-voice second: recall with whole tells a placed asker their own summary, kept things, preferences and profile lines, a page at a time ({})",
                     crate::remember::ABOUT_ME_TOLD_ENVIRONMENT
                 );
             }
