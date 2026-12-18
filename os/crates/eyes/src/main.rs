@@ -2532,6 +2532,12 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             } else {
                 (Picture::from_jpeg(&frame[..used]), None)
             };
+            // Presence: the look's mean luma, so a body run on a dark picture
+            // is no look at the room (`away::Away::lit`; this kit build has no
+            // dark.rs, so the mean is `away::mean_luma`).
+            if let (Some(bus), Ok(picture)) = (bus_out.as_mut(), &decoded) {
+                bus.light(pai_eyes::away::mean_luma(picture));
+            }
             // The body in view: this look's own picture (no second decode),
             // at most one each 100 ms while someone is at the lamp (a sure
             // body holds that, `away::Away::body_run`), handed to its thread,

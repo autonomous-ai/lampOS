@@ -1,9 +1,11 @@
 //! What the eyes would have said on `room/presence` over a lamp run, from
-//! that run's bus recording (`lamp-bus record`): each look's faces off
+//! that run's bus recording (`pai-bus record`): each look's faces off
 //! `humans/faces/tracked` and each body run off `humans/bodies/tracked`,
 //! fed to the eyes' own [`pai_eyes::away::Away`] as `bus_out` feeds them,
 //! the loop turning each 100 ms. A measuring tool for the presence goal
-//! (`lamp-vision-evals` `data/presence-body-20261216`); nothing deploys it.
+//! (`lamp-vision-evals` `data/presence-body-20261216`; its outputs behind
+//! #11135's figures are in that PR's pre-release asset `lampos-rows-11135`);
+//! nothing deploys it.
 //!
 //! ```text
 //! cargo run --release -p pai-eyes --example presence_replay -- REC_DIR [--faces-only] > replay.jsonl
@@ -14,7 +16,9 @@
 //! clock), `at_unix_ms` (the same moment on the wall clock, from the
 //! recording's own pairs of both), `someone`, `someone_now` and `nobody_s`.
 //! The voice's turns are not in a recording, so presence here is by face
-//! and body only. The faces are the published ones, clamped to the picture:
+//! and body only. The picture's light comes from `eyes/light` when the
+//! recording holds it (a run on a dark picture is no look at the room,
+//! `Away::lit`); without it the pictures count as lit. The faces are the published ones, clamped to the picture:
 //! a face cut by the picture's edge is judged near by its cut height here,
 //! by its own on the lamp. A body counts as the eyes count it (a sure one,
 //! [`pai_eyes::bodies::sure`], while someone is there,
@@ -46,6 +50,8 @@ enum Event {
     Look(Option<f32>),
     /// A body run, sure or not.
     Body(bool),
+    /// The picture's mean luma, from `eyes/light`.
+    Light(f32),
 }
 
 /// Each message of a recorded topic's file: its monotonic and wall-clock
@@ -110,6 +116,16 @@ fn main() {
                 }),
         );
     }
+    events.extend(
+        messages(&folder.join("eyes_light.jsonl"))
+            .into_iter()
+            .filter_map(|(at, unix, bytes)| {
+                // `eyes/light`'s `luma` (pai_msgs::EyesLight on main; this
+                // kit build's msgs lack the type).
+                let light: Value = serde_json::from_slice(&bytes).ok()?;
+                Some((at, unix, Event::Light(light.get("luma")?.as_f64()? as f32)))
+            }),
+    );
     events.sort_by_key(|(at, _, _)| *at);
     let (Some(first), Some(last)) = (events.first(), events.last()) else {
         eprintln!("presence_replay: no looks in {}", folder.display());
@@ -136,6 +152,7 @@ fn main() {
             match event {
                 Event::Look(face) => judge.looked(*at, *face),
                 Event::Body(sure) => judge.body_run(*at, *sure),
+                Event::Light(luma) => judge.lit(*luma),
             }
             next += 1;
         }
