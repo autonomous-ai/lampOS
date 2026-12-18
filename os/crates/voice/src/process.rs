@@ -2963,8 +2963,6 @@ fn second_route_worker_environment(
         // And a fresh session before the sources bound (#9797).
         crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT,
         // Nor is an unplaced asker asked their name or face (#9695).
-        // And an overall ask ("how has my week been?") as its span's lines.
-        crate::remember::OVERALL_SPAN_ENVIRONMENT,
         // Their own told search asks 20 places, the extra ones last (#9388).
         crate::remember::HITS_PLACES_20_ENVIRONMENT,
         // And an ask about the asker told their own summary (#9774).
@@ -3402,7 +3400,6 @@ mod tests {
             crate::remember::LOOKUP_FOCUS_ENVIRONMENT,
             crate::remember::EXCHANGE_WAIT_ENVIRONMENT,
             crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT,
-            crate::remember::OVERALL_SPAN_ENVIRONMENT,
             crate::remember::HITS_PLACES_20_ENVIRONMENT,
             crate::remember::ABOUT_ME_TOLD_ENVIRONMENT,
             crate::remember::ABOUT_ME_NARROW_ENVIRONMENT,
@@ -4418,7 +4415,6 @@ mod tests {
                     || name == crate::remember::LOOKUP_FOCUS_ENVIRONMENT
                     || name == crate::remember::EXCHANGE_WAIT_ENVIRONMENT
                     || name == crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT
-                    || name == crate::remember::OVERALL_SPAN_ENVIRONMENT
                     || name == crate::remember::HITS_PLACES_20_ENVIRONMENT
                     || name == crate::remember::ABOUT_ME_TOLD_ENVIRONMENT
                     || name == crate::remember::ABOUT_ME_NARROW_ENVIRONMENT
@@ -4629,7 +4625,6 @@ mod tests {
                     "PAI_MEMORY_NOTICED_IN_RANK=on",
                     "PAI_MEMORY_OBSERVE=on",
                     "PAI_MEMORY_OBSERVE_FOLDS=on",
-                    "PAI_MEMORY_OVERALL_SPAN=on",
                     "PAI_MEMORY_PERSONAL_NEEDS_FACE=on",
                     "PAI_MEMORY_PROFILE=on",
                     "PAI_MEMORY_REMEMBER_ONCE=on",

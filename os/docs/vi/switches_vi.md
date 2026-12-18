@@ -602,9 +602,7 @@ khi unit đó cũng đặt `PAI_MEMORY_HITS_TOLD` (hoặc `PAI_MEMORY_HITS_JOURN
 `PAI_MEMORY_HITS_WITHIN_MS=400` (#9933); của voice, chỉ truyền cho worker second): lần tìm của chính
 người đã biết trong gợi ý một lượt cũng gửi `"fused":true` và
 `"meaning_within_ms":N` (`PAI_MEMORY_HITS_MEANING_MS`, 20 đến 1.000, ngoài
-ra 250). Lần tìm của căn phòng không bao giờ gửi chúng, và từ #9972 lần
-`recall` của một câu hỏi tổng quát (`PAI_MEMORY_OVERALL_SPAN`) cũng không,
-vì `recall` của trí nhớ từ chối chúng. Trí nhớ chờ nhúng câu hỏi tối đa N ms trên một luồng riêng; quá hạn
+ra 250). Lần tìm của căn phòng không bao giờ gửi chúng. Trí nhớ chờ nhúng câu hỏi tối đa N ms trên một luồng riêng; quá hạn
 thì chỉ trả kết quả theo từ và ghi `pai-memory: hits meaning cut at N ms,
 keywords told`. Đặt `PAI_MEMORY_HITS_WITHIN_MS` lớn hơn N. Lý do:
 memory-builder `score-v2/C-MISSES-1209.md`:112-122: 33 trên 87 lần trượt là dòng không chung
@@ -628,7 +626,7 @@ trong gợi ý một lượt gửi thêm câu nghe được, bỏ tên đèn ở
 `query`. Vẫn chỉ một lần nhúng mỗi lượt, trong cùng giới hạn
 `PAI_MEMORY_HITS_MEANING_MS`; bị cắt thì chỉ có các kết quả theo từ, như trước. Trí nhớ từ chối
 trường này thì được hỏi lại không có nó (`remember::send_with_stem`). Lần tìm của
-căn phòng và lần recall của câu hỏi tổng quát không bao giờ được gộp, nên không
+căn phòng không bao giờ được gộp, nên không
 bao giờ mang trường này. Lý do: câu nói khác chữ gần với cả câu
 hỏi hơn là với vài từ trọng tâm. Tên đèn chỉ được bỏ khi câu mở đầu bằng
 "Lamp" hoặc "Lamb" có dấu phẩy hoặc dấu chấm theo sau, sau tối đa một lời chào
@@ -676,10 +674,7 @@ lời hứa hay mạch chuyện đã ghi nhận chiếm một chỗ như một d
 hạng: điều xếp hạng quá giới hạn là điều bị bỏ ra, dù nó vẫn được tính khi
 đếm chỗ trống), và
 một dòng được đánh dấu mà the ranked told lines kể nhờ một gốc từ chung
-cũng vậy, ở phía chứa gốc đó; các
-dòng của một câu hỏi tổng quát (`PAI_MEMORY_OVERALL_SPAN`) đều được kể, không
-bao giờ bị bỏ vì thiếu chỗ, và một câu hỏi tổng quát không bao giờ được gộp,
-nên lần recall của nó không bao giờ được đánh dấu (#9996 cùng #9972 và
+cũng vậy, ở phía chứa gốc đó (#9996 cùng
 #9921). Cửa sổ ngày, cuộc
 trò chuyện đang diễn ra, `private_line` và việc bỏ dòng trùng điều đã giữ vẫn
 áp dụng như mọi dòng; lần tìm của phòng không bao giờ gộp, nên dòng của phòng
@@ -706,9 +701,7 @@ của phòng đã kể) nhận các dòng được đánh dấu tiếp theo, the
 lời, xếp cuối cùng: sau mọi dòng đã xếp của cả hai phạm vi
 (`remember::journal_told_up_to`). Không dòng nào được
 kể khi tắt bị bỏ ra hay đổi chỗ, của người hỏi hay của phòng; lần tìm của phòng
-không bao giờ được gộp, nên dòng của phòng không bao giờ được đánh dấu; các dòng
-của một câu hỏi tổng quát đều được tính là có chung từ, nên ở đó công tắc không
-thêm dòng nào. Lý do: trên bench
+không bao giờ được gộp, nên dòng của phòng không bao giờ được đánh dấu. Lý do: trên bench
 offline (memory-builder `bench-offline`, không gọi mô hình), có câu hỏi của chủ
 có dòng được hỏi trong lần tìm của chính lượt, còn chỗ trống, mà vẫn không được
 kể, vì đứng sau 2 dòng được đánh dấu đã kể ("what do I feed my lizard?" với "he
@@ -956,8 +949,7 @@ hàng ON của art 1208m), nhưng chỉ có tác dụng khi `PAI_MEMORY_HITS_TOL
 nó cho worker của tuyến thứ hai. Khi bật cùng `PAI_MEMORY_HITS_TOLD` hoặc
 `PAI_MEMORY_HITS_JOURNAL`, lần tìm những gì chính người hỏi đã kể
 (`remember::hits_with_journal_told`, cả lượt nói lẫn lưới "không biết") hỏi 20
-mục trong 8.192 byte thay cho 8 (10 với the stemmed recall) trong 4.096;
-không bao giờ đổi lần `recall` của một câu hỏi tổng quát (giữ 50 chỗ của nó).
+mục trong 8.192 byte thay cho 8 (10 với the stemmed recall) trong 4.096.
 Các chỗ thêm được kể theo tầng (`remember::journal_told_up_to`): riêng các dòng ở
 những chỗ đầu của họ quyết định chỗ của căn phòng, rồi các chỗ kể của chính họ
 cùng các chỗ trống của the told lines by meaning, y như khi tắt; dòng ở chỗ thêm
