@@ -812,62 +812,83 @@ A frame libjpeg-turbo refuses, warns on or gives fewer rows of is
 - **Its cost on the lamp** (lamp-9e5f, 18 Dec 09:13, `examples/decode_bench.rs`
   on 30 of the camera's own 1280 by 960 frames, read in memory from
   `camera/image`'s file and never written; CPU ms a frame, p50, the eyes
-  running beside it; lamp-vision-evals
-  `data/eyes-decode-20261218/measure/decodebench-1218-0913.txt`):
+  running beside it; `decodebench-1218-0913.txt` in `lampos-rows-11518`):
 
   | | small core (cpu 0, A55) | big core (cpu 6, A76) |
   |---|---|---|
   | `zune-jpeg` and the picture (before) | 31.61 | 11.17 |
   | libjpeg-turbo and the picture (now) | 22.65 (−28%) | 10.16 (−9%) |
-  | libjpeg-turbo's decode alone | 19.50 | 9.06 |
+  | `zune-jpeg`'s decode alone, into a buffer kept | 27.48 | 9.48 |
+  | libjpeg-turbo's decode alone | 19.50 (−29%) | 9.06 (−4%) |
 
   The look's main thread ran on the small cores in 25 of 25 samples. The
   picture's shrink from the frame (`Picture::from_rgb`) is the same on both
   sides: about 3.1 ms there (22.65 against 19.50), 1.1 on the big core.
-- **Not the same bytes:** of the frame's RGB bytes 2.6% differ from
-  `zune-jpeg`'s, by at most 8 or 9 levels, 0.034 on average over all bytes;
-  the picture's 3.0%, by at most 7. Where: the two IDCTs differ by one level
+- **Not the same bytes:** on the camera's frames (1280 by 960, 4:2:2), of
+  the frame's RGB bytes 2.6% differ from `zune-jpeg`'s, by at most 8 or 9
+  levels, 0.034 on average over all bytes; the picture's 3.0%, by at most 7.
+  Other frames differ more (the review's measure): 4:2:0 by 0.32 on average
+  and up to 7 levels, a size not a whole number of MCUs by up to 39 at its
+  edges. Where: the two IDCTs differ by one level
   in 0.39% of luma bytes (grey alone); chroma upsampling adds the most (in
   YCbCr after upsampling 1.8% differ, at most 4, 93% of them chroma); the
-  colour conversion's rounding the rest. Everything after the picture
-  (the detector, the mesh, the print, the gaze) reads that picture or that
-  frame.
+  colour conversion's rounding the rest. The detector, the mesh's mouth
+  crop and the gaze read that picture or that frame. A print and the
+  full-look mouth read their own region at the frame's size (`LookPixels`),
+  libjpeg-turbo's on main as here, so only the marks they are aligned by
+  can move.
 - **What the eyes decide** (`examples/look_whole_check.rs`, offline on this
   Mac, the models on the CPU standing in for the NPU's, on every look of
   `solo-20261202` (4,952 looks), `two-person-20261204` (4,344) and the
-  monitor run `talk10-20261210` (1,613); lamp-vision-evals
-  `data/eyes-decode-20261218/check/`): libjpeg-turbo's frame (W) against
-  `zune-jpeg`'s (A), beside S, `zune-jpeg`'s frame with the picture taken
-  from the next pixel each way, as right a picture as A's, so the noise any
-  change of picture brings. W moves a few looks that sit on a bar, 4 to 25
-  times fewer than S; it never changed the name the eyes decide:
+  monitor run `talk10-20261210` (1,613); `look-whole-check-2.txt` in the
+  pre-release `lampos-rows-11518`, which holds every file this section's
+  figures come from): libjpeg-turbo's frame (W) against `zune-jpeg`'s (A),
+  beside S, `zune-jpeg`'s frame with the picture taken from the next pixel
+  each way, as right a picture as A's, so the noise any change of picture
+  brings. Each reader reads as the look does: the picture for the detector
+  and the mouth's mesh, the frame for the gaze, and a print, as the look
+  reads it, libjpeg-turbo's region (`LookPixels`) aligned by that way's
+  marks. The picture's bytes differ from A's in 2.8 to 3.4% (at most 8 to
+  23 levels, 0.04 on average) for W, 47 to 59% (at most 242, 3.1 to 4.5)
+  for S. W moves a few looks that sit on a bar, 5 to 25 times fewer than
+  S; it never changed the name the eyes decide:
 
   | looks whose decision differs from A's (W, S) | solo | two-person | talk10 |
   |---|---|---|---|
   | the count of near faces | 1, 25 | 7, 113 | 0, 1 |
   | a reported face in one and not the other | 0, 17 | 7, 97 | 1, 21 |
   | the lips' state (open, between, shut) | 106, 884 | 95, 689 | 39, 243 |
-  | a print over the match bar (0.363), look by look | 4, 63 | 52, 388 | — |
+  | the speaking read (STEADY and the lips, a line heard) | 7, 132 | 12, 151 | 28, 168 |
+  | a print over the match bar (0.363), look by look | 5, 63 | 44, 390 | — |
+  | a print over the hold's bar (0.30), look by look | 4, 48 | 17, 187 | — |
   | the gaze's voted looking | 16, 283 | 11, 199 | 4, 30 |
-  | what the activity says | 0, 15 | 8, 83 | 0, 560 |
+  | what the activity says | 0, 20 | 0, 83 | 0, 560 |
 
-  The reported face's IoU with A's, p50: 0.9985 (S 0.953); its marks 0.026
-  picture pixels apart (S 0.82); the print's likeness to A's 0.9996 (S
-  0.958); the gaze's angle 0.11 degrees apart p50, 0.94 p95 (S 1.29 and
-  7.4); the same stood-up events. The identity decision itself
-  (`pai-eyes-replay --decode turbo` against `zune`, the product's unit):
-  the same name in all 4,952 and 4,344 looks; in two-person the near face
-  differs in 6 looks (two faces near the same size, or one at the size
-  bar) and the path in 1, nobody named either way. Light-ASD's crops are
-  its own grey decode, untouched; only the looks' boxes could move. On the
-  AMI meetings it was measured on (352 by 288; no 25-a-second lamp
-  recording at 1280 by 960 is kept), its boxes moved 0.06 to 0.09 pixels
-  p50 (S 1.9 to 2.2) and its speaking verdict differed in 10 of 817 seconds
-  and 1 of 963 (S 33 and 9).
+  The speaking read is the eyes' own (`bus_out::message`, the product's
+  STEADY and HEARD) with a line heard at every look and no Light-ASD: the
+  read as it decides when Light-ASD has no verdict; it said yes in 88, 157
+  and 457 looks on A and 86, 158 and 451 on W. SPAN, which decides from
+  the voice's line and the one near face, moves only with the count of
+  near faces above. The reported face's IoU with A's, p50: 0.9985 (S
+  0.953); its marks 0.026 picture pixels apart (S 0.82); the print's
+  likeness to A's 0.9997 (S 0.958); the gaze's angle 0.11 degrees apart
+  p50, 0.94 p95 (S 1.29 and 7.4); the same stood-up events. The identity
+  decision itself (`pai-eyes-replay --decode turbo` against `zune`, the
+  product's unit; `compare-identity.txt`): the same name in all 4,952 and
+  4,344 looks; in two-person the near face differs in 6 looks (two faces
+  near the same size, or one at the size bar) and the path in 1, nobody
+  named either way. The replay prints from each way's whole frame, its own
+  path, so it moves the print more than the look, whose region is
+  libjpeg-turbo's on both sides. Light-ASD's crops are its own grey
+  decode, untouched; only the looks' boxes could move. On the AMI meetings
+  it was measured on (352 by 288; no 25-a-second lamp recording at 1280 by
+  960 is kept; `asd-boxes-*.txt`, `compare-asd.txt`), its boxes moved 0.06
+  to 0.09 pixels p50 (S 1.9 to 2.2) and its speaking verdict differed in
+  10 of 817 seconds and 1 of 963 (S 33 and 9).
 - **Tried and not taken:** libjpeg-turbo's merged upsampling (19.50 to 17.49
   ms on the small core; its bytes up to 20 levels from `zune-jpeg`'s; in the
-  check above it moves as few decisions as W, a little further on each
-  measure: left for its own change), its fast IDCT (14.93 ms, 58% of bytes
+  check above about as many decisions as W, the activity's in 8 looks of
+  two-person against none, and a little further on each measure), its fast IDCT (14.93 ms, 58% of bytes
   differ) and `zune-jpeg`'s grey (15.22 ms): every reader of this frame
   needs its colour.
 

@@ -289,12 +289,15 @@ pub fn picture_at(
 /// it, as [`Picture::from_jpeg_full`] gives them (what a look with the gaze
 /// on reads: the gaze's crop is cut from the frame at its own size), decoded
 /// by libjpeg-turbo with its defaults: the accurate integer IDCT and fancy
-/// upsampling, NEON on the lamp, about 38% less CPU than zune-jpeg's on the
-/// lamp's small cores. zune-jpeg's whole decode as before where
-/// libjpeg-turbo refuses or warns on the frame, or gives fewer rows than it
-/// has, said by the `bool` (`true`: libjpeg-turbo's). The two decoders'
-/// pixels differ by rounding only: their IDCTs by at most one level, their
-/// chroma upsampling and colour conversion by a few.
+/// upsampling, NEON on the lamp; with its picture, 28% less CPU than
+/// zune-jpeg's on the lamp's small cores (22.65 against 31.61 ms, 18 Dec).
+/// zune-jpeg's whole decode as before where libjpeg-turbo refuses or warns
+/// on the frame, or gives fewer rows than it has, said by the `bool`
+/// (`true`: libjpeg-turbo's). On the camera's frames (1280 by 960, 4:2:2)
+/// the two decoders' pixels differ by rounding only: their IDCTs by at most
+/// one level, their chroma upsampling and colour conversion by a few. Other
+/// frames differ more: 4:2:0 by up to 7 levels, a size not a whole number
+/// of MCUs by up to 39 at its edges.
 pub fn whole(jpeg: &[u8]) -> Result<(Picture, Frame, bool), String> {
     let decoded = catch(|| {
         turbo::decode(jpeg, |width, height| {

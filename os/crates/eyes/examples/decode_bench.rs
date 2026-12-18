@@ -10,8 +10,9 @@
 //! - `zune-rgb-into`: zune-jpeg's RGB into one buffer kept between frames;
 //! - `zune-ycbcr`: zune-jpeg with no colour conversion;
 //! - `zune-grey`: zune-jpeg's grey (no chroma IDCT, upsampling or colour);
-//! - `turbo-today`: libjpeg-turbo's RGB (`mozjpeg-sys`, NEON on aarch64; its
-//!   defaults: the accurate integer IDCT, fancy upsampling), then the
+//! - `turbo-today`: `look_decode::whole`, the look's decode with the gaze
+//!   on since 18 Dec: libjpeg-turbo's RGB (`mozjpeg-sys`, NEON on aarch64;
+//!   its defaults: the accurate integer IDCT, fancy upsampling), then the
 //!   picture, as `today` gives both;
 //! - `turbo-rgb`: libjpeg-turbo's RGB alone;
 //! - `turbo-merged`: no fancy upsampling (upsampling merged with the
@@ -221,7 +222,7 @@ fn way_turbo(name: &str) -> Option<turbo::Way> {
         fancy,
     };
     Some(match name {
-        "turbo-rgb" | "turbo-today" => way(Out::Rgb, 1, false, true),
+        "turbo-rgb" => way(Out::Rgb, 1, false, true),
         "turbo-merged" => way(Out::Rgb, 1, false, false),
         "turbo-fast" => way(Out::Rgb, 1, true, false),
         "turbo-half" => way(Out::Rgb, 2, false, true),
@@ -260,11 +261,10 @@ impl Runner {
             "zune-ycbcr" => zune(jpeg, ColorSpace::YCbCr).expect("zune ycbcr").0.len(),
             "zune-grey" => zune(jpeg, ColorSpace::Luma).expect("zune grey").0.len(),
             "turbo-today" => {
-                let (rgb, width, height) =
-                    turbo::decode(jpeg, way_turbo(name).unwrap()).expect("turbo");
-                let picture = Picture::from_rgb(&rgb, width, height).expect("picture");
+                let (picture, frame, turbo) = look_decode::whole(jpeg).expect("whole");
+                assert!(turbo, "the look's whole frame fell back to zune");
                 black_box(&picture);
-                rgb.len()
+                frame.rgb.len()
             }
             "look-half" => {
                 let (picture, scaled) = look_decode::picture(jpeg).expect("look half");
