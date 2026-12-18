@@ -416,6 +416,23 @@ fn checked_report(
         .ok_or_else(|| "no fresh product health".into())
 }
 
+/// The owner's ruling (#9961, 18 Dec): once the new OS has started, the
+/// move is kept, whatever health or units say. Each failed unit or
+/// degraded part is one line in the journal, never a return.
+pub(crate) fn kept(what: &str, why: &str) {
+    eprintln!("lamp-update: the move is kept; {what}: {why}");
+}
+
+/// [`verify`]'s issues, one `<unit or part>: <why>` each, as [`kept`] lines.
+pub(crate) fn kept_all(issues: &str) {
+    for issue in issues.split("; ") {
+        match issue.split_once(": ") {
+            Some((what, why)) => kept(what, why),
+            None => kept("health", issue),
+        }
+    }
+}
+
 fn candidate(old: &str) -> String {
     old.replacen("lampos-", "pai-", 1)
         .replacen("lamp-", "pai-", 1)
@@ -441,6 +458,11 @@ impl Before {
                 .iter()
                 .chain(&self.completed)
                 .any(|old| candidate(old) == name)
+    }
+
+    /// The previously healthy parts now missing or degraded.
+    fn missing<'a>(&'a self, now: &BTreeSet<String>) -> Vec<&'a String> {
+        self.parts.iter().filter(|p| !now.contains(*p)).collect()
     }
 
     fn compare(&self, now: &BTreeSet<String>) -> Result<(), String> {
@@ -619,97 +641,155 @@ fn observed(variants: &[Variant]) -> BTreeMap<&'static str, &'static str> {
 
 /// One observation after the selected units have started. The caller
 /// owns the startup deadline, repeated samples and recovery decision.
-pub fn verify(
-    baseline: &Baseline,
-    running: &BTreeSet<String>,
-    before: &Before,
-    cut: u64,
-    updater: u32,
-) -> Result<(), String> {
-    lamp()?;
-    baseline.settings.verify_kit(Path::new("/"))?;
-    let list = query(&[
-        "list-units",
-        "--no-legend",
-        "--state=active,activating,reloading,deactivating",
-    ])?;
-    if !list
-        .lines()
-        .any(|line| line.split_whitespace().next() == Some("pai.target"))
-    {
-        return Err("pai.target absent from live graph".into());
+/// What the new OS is checked against, from the baseline taken before
+/// the switch: no I/O, so [`judge`] can be tried on its own.
+struct Plan<'a> {
+    units: BTreeMap<&'static str, &'static str>,
+    gateways: BTreeMap<&'static str, &'static str>,
+    enabled: Vec<&'static str>,
+    idle: BTreeSet<String>,
+    before: &'a Before,
+    region_watch: bool,
+}
+
+impl<'a> Plan<'a> {
+    /// The plan, and what could not be planned, as issues.
+    fn of(
+        baseline: &Baseline,
+        running: &BTreeSet<String>,
+        before: &'a Before,
+    ) -> (Self, Vec<String>) {
+        let mut issues = Vec::new();
+        let mut idle = BTreeSet::new();
+        for old in baseline.independent().difference(running) {
+            match old
+                .strip_prefix("lamp-")
+                .or_else(|| old.strip_prefix("lampos-"))
+            {
+                Some(suffix) => {
+                    idle.insert(format!("pai-{suffix}"));
+                }
+                None => issues.push(format!("{old}: bad saved activation name")),
+            }
+        }
+        let enabled = selected(&baseline.variants, &baseline.enabled)
+            .map_err(|why| issues.push(format!("gateway activation: {why}")))
+            .map(|found| found.into_keys().collect())
+            .unwrap_or_default();
+        let gateways = baseline
+            .variants
+            .iter()
+            .map(|v| v.unit())
+            .filter(|(old, _, _)| old.ends_with("-gateway.service") && running.contains(*old))
+            .map(|(_, name, text)| (name, text))
+            .collect();
+        let plan = Self {
+            units: observed(&baseline.variants),
+            gateways,
+            enabled,
+            idle,
+            before,
+            region_watch: baseline.add_region_watch,
+        };
+        (plan, issues)
     }
+}
+
+/// What [`verify`] reads from the running lamp, each read's failure kept.
+struct Seen {
+    lamp: Result<(), String>,
+    list: Result<String, String>,
+    updater_alone: bool,
+    shown: Result<String, String>,
+    kit: Result<bool, String>,
+    /// Each enabled gateway's activation link, whether it points at it.
+    links: BTreeMap<&'static str, bool>,
+    parts: Result<BTreeSet<String>, String>,
+}
+
+/// Every check after the new OS has started, each one said and none
+/// stopping the next (the owner's ruling, #9961: the move is kept whatever
+/// they say, so each must be in the journal). `loaded`, `check` and
+/// `gateway` look at one unit's row; the product's are [`loaded`],
+/// [`check`] and [`gateway`].
+fn judge(
+    plan: &Plan,
+    seen: &Seen,
+    loaded: impl Fn(&str, &str, &str) -> Result<(), &'static str>,
+    check: impl Fn(&str, &str, &str, bool, bool) -> Result<(), &'static str>,
+    gateway: impl Fn(&str, &str, Option<&str>, bool) -> Result<(), &'static str>,
+) -> Vec<String> {
     let mut issues = Vec::new();
-    if legacy(&list) {
-        issues.push("legacy product unit still present in live graph".to_owned());
+    if let Err(why) = &seen.lamp {
+        issues.push(format!("lamp markers: {why}"));
     }
-    if !matches!(
-        updater_only(Path::new("/sys/fs/cgroup/lampos.slice"), updater),
-        Ok(true)
-    ) {
-        issues
-            .push("cannot prove only the verified updater remains in the legacy slice".to_owned());
+    let kit_on = match &seen.kit {
+        Ok(on) => *on,
+        Err(why) => {
+            issues.push(format!("kit choice: {why}"));
+            false
+        }
+    };
+    match &seen.list {
+        Ok(list) => {
+            let live: Vec<&str> = list
+                .lines()
+                .filter_map(|row| row.split_whitespace().next())
+                .collect();
+            if !live.contains(&"pai.target") {
+                issues.push("pai.target: absent from live graph".into());
+            }
+            if legacy(list) {
+                issues.push("legacy product unit: still present in live graph".into());
+            }
+            for name in live.iter().filter(|name| plan.idle.contains(**name)) {
+                issues.push(format!("{name}: previously dormant unit is live"));
+            }
+        }
+        Err(why) => issues.push(format!("live units: {why}")),
     }
-    let units = observed(&baseline.variants);
-    if !units.contains_key("pai.target") {
-        return Err("missing product target".into());
+    if !seen.updater_alone {
+        issues.push("legacy slice: cannot prove only the verified updater remains in it".into());
     }
-    let mut idle = std::collections::BTreeSet::new();
-    for old in baseline.independent().difference(running) {
-        let suffix = old
-            .strip_prefix("lamp-")
-            .or_else(|| old.strip_prefix("lampos-"))
-            .ok_or("bad saved activation name")?;
-        idle.insert(format!("pai-{suffix}"));
+    if !plan.units.contains_key("pai.target") {
+        issues.push("pai.target: missing product target".into());
     }
-    if list
-        .lines()
-        .filter_map(|row| row.split_whitespace().next())
-        .any(|name| idle.contains(name))
-    {
-        return Err("previously dormant unit is live".into());
-    }
-    let enabled = selected(&baseline.variants, &baseline.enabled)?;
-    let gateways: BTreeMap<_, _> = baseline
-        .variants
-        .iter()
-        .map(|v| v.unit())
-        .filter(|(old, _, _)| old.ends_with("-gateway.service") && running.contains(*old))
-        .map(|(_, name, text)| (name, text))
-        .collect();
-    let mut args = vec!["show", "--all", PROPERTIES];
-    args.extend(units.keys().chain(gateways.keys()).copied());
-    let shown = query(&args)?;
-    // Revalidate the captured choice after sampling systemd. A pending
-    // change or stale drop-in cannot authorize a skipped Bridge.
-    let kit_on = baseline.settings.verify_kit(Path::new("/"))?;
     let mut rows = BTreeMap::new();
-    for row in shown.trim().split("\n\n") {
-        let id = field(row, "Id").ok_or("unit with no ID")?;
-        if rows.insert(id, row).is_some() {
-            return Err("duplicate or aliased unit".into());
+    match &seen.shown {
+        Ok(shown) => {
+            for row in shown.trim().split("\n\n") {
+                match field(row, "Id") {
+                    None => issues.push("unit with no ID".into()),
+                    Some(id) => {
+                        if rows.insert(id, row).is_some() {
+                            issues.push(format!("{id}: duplicate or aliased unit"));
+                        }
+                    }
+                }
+            }
+        }
+        Err(why) => issues.push(format!("unit states: {why}")),
+    }
+    for name in &plan.enabled {
+        if !seen.links.get(name).copied().unwrap_or(false) {
+            issues.push(format!("{name}: missing or redirected gateway activation"));
         }
     }
-    for &name in enabled.keys() {
-        let link = format!("{}multi-user.target.wants/{name}", install::UNITS);
-        if !fs::read_link(link).is_ok_and(|p| {
-            p == Path::new("..").join(name) || p == Path::new(install::UNITS).join(name)
-        }) {
-            return Err(format!("{name}: missing or redirected gateway activation"));
+    let read = seen.shown.is_ok();
+    for (&name, &text) in &plan.gateways {
+        if let Err(why) = gateway(
+            name,
+            text,
+            rows.get(name).copied(),
+            plan.before.required(name),
+        ) {
+            issues.push(format!("{name}: {why}"));
         }
     }
-    for (&name, &text) in &gateways {
-        if before.required(name) {
-            gateway(name, text, rows.get(name).copied(), genuine, ready)
-        } else {
-            loaded(name, text, rows.get(name).ok_or("gateway absent")?, genuine)
-        }
-        .map_err(|why| format!("{name}: {why}"))?;
-    }
-    for (&name, &text) in &units {
+    for (&name, &text) in plan.units.iter().filter(|_| read) {
         if let Err(reason) = rows.get(name).ok_or("not loaded").and_then(|row| {
-            if idle.contains(name) {
-                loaded(name, text, row, genuine)?;
+            if plan.idle.contains(name) {
+                loaded(name, text, row)?;
                 return (field(row, "ActiveState") == Some("inactive")
                     && field(row, "MainPID").is_none_or(|pid| pid == "0")
                     && field(row, "Result").is_none_or(|result| result == "success"))
@@ -717,15 +797,77 @@ pub fn verify(
                 .ok_or("dormant member changed state");
             }
             let required =
-                before.required(name) || (baseline.add_region_watch && name == "pai-region.path");
+                plan.before.required(name) || (plan.region_watch && name == "pai-region.path");
             check(name, text, row, required, kit_on)
         }) {
             issues.push(format!("{name}: {reason}"));
         }
     }
-    if let Err(reason) = health(Some(cut)).and_then(|now| before.compare(&now)) {
-        issues.push(reason);
+    match &seen.parts {
+        // Each part by name: after a move it is said, not judged.
+        Ok(now) => {
+            for part in plan.before.missing(now) {
+                issues.push(format!(
+                    "{part}: previously healthy, now missing or degraded"
+                ));
+            }
+        }
+        Err(why) => issues.push(format!("health: {why}")),
     }
+    issues
+}
+
+pub fn verify(
+    baseline: &Baseline,
+    running: &BTreeSet<String>,
+    before: &Before,
+    cut: u64,
+    updater: u32,
+) -> Result<(), String> {
+    let (plan, mut issues) = Plan::of(baseline, running, before);
+    let mut args = vec!["show", "--all", PROPERTIES];
+    args.extend(plan.units.keys().chain(plan.gateways.keys()).copied());
+    let seen = Seen {
+        lamp: lamp(),
+        list: query(&[
+            "list-units",
+            "--no-legend",
+            "--state=active,activating,reloading,deactivating",
+        ]),
+        updater_alone: matches!(
+            updater_only(Path::new("/sys/fs/cgroup/lampos.slice"), updater),
+            Ok(true)
+        ),
+        shown: query(&args),
+        // Read after sampling systemd: a pending change or stale drop-in
+        // cannot authorize a skipped Bridge.
+        kit: baseline.settings.verify_kit(Path::new("/")),
+        links: plan
+            .enabled
+            .iter()
+            .map(|&name| {
+                let link = format!("{}multi-user.target.wants/{name}", install::UNITS);
+                let ok = fs::read_link(link).is_ok_and(|p| {
+                    p == Path::new("..").join(name) || p == Path::new(install::UNITS).join(name)
+                });
+                (name, ok)
+            })
+            .collect(),
+        parts: health(Some(cut)),
+    };
+    issues.extend(judge(
+        &plan,
+        &seen,
+        |name, text, row| loaded(name, text, row, genuine),
+        check,
+        |name, text, row, required| {
+            if required {
+                gateway(name, text, row, genuine, ready)
+            } else {
+                loaded(name, text, row.ok_or("gateway absent")?, genuine)
+            }
+        },
+    ));
     if issues.is_empty() {
         Ok(())
     } else {
@@ -736,6 +878,182 @@ pub fn verify(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A lamp after the start where every check passes, for [`judge`].
+    fn judged(before: &Before, change: impl FnOnce(&mut Plan, &mut Seen)) -> Vec<String> {
+        let gateway = "pai-hermes-gateway.service";
+        let mut plan = Plan {
+            units: [
+                ("pai.target", ""),
+                ("pai-voice.service", ""),
+                ("pai-records.timer", ""),
+            ]
+            .into(),
+            gateways: [(gateway, "")].into(),
+            enabled: vec![gateway],
+            idle: ["pai-records.timer".to_owned()].into(),
+            before,
+            region_watch: false,
+        };
+        let mut seen = Seen {
+            lamp: Ok(()),
+            list: Ok(
+                "pai.target loaded active active\npai-voice.service loaded active running\n".into(),
+            ),
+            updater_alone: true,
+            shown: Ok(format!(
+                "Id=pai.target\n\nId=pai-voice.service\n\nId=pai-records.timer\nActiveState=inactive\n\nId={gateway}\n"
+            )),
+            kit: Ok(false),
+            links: [(gateway, true)].into(),
+            parts: Ok(["voice".to_owned(), "expression".to_owned()].into()),
+        };
+        change(&mut plan, &mut seen);
+        let stale = |name: &str| {
+            if name.starts_with("stale-") {
+                Err("missing, changed or stale unit")
+            } else {
+                Ok(())
+            }
+        };
+        judge(
+            &plan,
+            &seen,
+            |name, _, _| stale(name),
+            |name, _, _, _, _| stale(name),
+            |name, _, row, _| {
+                row.ok_or("selected gateway absent")
+                    .and_then(|_| stale(name))
+            },
+        )
+    }
+
+    fn before() -> Before {
+        let mut before = Before::default();
+        before.live.insert("lamp-voice.service".into());
+        before
+            .parts
+            .extend(["voice", "expression"].map(String::from));
+        before
+    }
+
+    /// The Lead's item 2 on #9961: every check after the start is said,
+    /// one issue each, and none stops the next. Each becomes a kept line.
+    #[test]
+    fn every_check_after_the_start_is_said_and_none_stops_the_next() {
+        let before = before();
+        assert!(judged(&before, |_, _| ()).is_empty());
+        let one = |change: &dyn Fn(&mut Plan, &mut Seen), said: &str| {
+            let issues = judged(&before, |plan, seen| change(plan, seen));
+            assert!(issues.iter().any(|i| i == said), "{said} not in {issues:?}");
+        };
+        // The lamp's own markers.
+        one(
+            &|_, s| s.lamp = Err("setup marker missing".into()),
+            "lamp markers: setup marker missing",
+        );
+        // A legacy unit still in the live graph.
+        one(
+            &|_, s| {
+                s.list = Ok(
+                    "pai.target loaded active active\nlamp-voice.service loaded active running\n"
+                        .into(),
+                )
+            },
+            "legacy product unit: still present in live graph",
+        );
+        // The updater not alone in the old slice.
+        one(
+            &|_, s| s.updater_alone = false,
+            "legacy slice: cannot prove only the verified updater remains in it",
+        );
+        // A dormant unit gone live.
+        one(
+            &|_, s| {
+                s.list = Ok(
+                    "pai.target loaded active active\npai-records.timer loaded active waiting\n"
+                        .into(),
+                )
+            },
+            "pai-records.timer: previously dormant unit is live",
+        );
+        // A duplicate or aliased unit.
+        one(
+            &|_, s| s.shown = Ok("Id=pai.target\n\nId=pai.target\n".into()),
+            "pai.target: duplicate or aliased unit",
+        );
+        // A redirected gateway activation link.
+        one(
+            &|_, s| s.links = [("pai-hermes-gateway.service", false)].into(),
+            "pai-hermes-gateway.service: missing or redirected gateway activation",
+        );
+        // loaded() failing on a unit.
+        one(
+            &|p, s| {
+                p.units.insert("stale-unit.service", "");
+                let shown = s.shown.clone().unwrap();
+                s.shown = Ok(format!("{shown}\nId=stale-unit.service\n"));
+            },
+            "stale-unit.service: missing, changed or stale unit",
+        );
+        // The product target absent from the live graph.
+        one(
+            &|_, s| s.list = Ok(String::new()),
+            "pai.target: absent from live graph",
+        );
+        // The voice part never reporting.
+        one(
+            &|_, s| s.parts = Ok(["expression".to_owned()].into()),
+            "voice: previously healthy, now missing or degraded",
+        );
+        // systemd unreadable: said, and the health parts still judged.
+        let issues = judged(&before, |_, s| {
+            s.shown = Err("systemctl failed".into());
+            s.parts = Ok(BTreeSet::new());
+        });
+        assert!(issues.contains(&"unit states: systemctl failed".to_owned()));
+        assert!(issues.contains(&"voice: previously healthy, now missing or degraded".to_owned()));
+        // Everything at once: each is said, none stops the next.
+        let all = judged(&before, |p, s| {
+            s.lamp = Err("setup marker missing".into());
+            s.list = Ok("lamp-voice.service loaded active running\npai-records.timer loaded active waiting\n".into());
+            s.updater_alone = false;
+            s.shown = Ok("Id=pai.target\n\nId=pai.target\n\nId=stale-unit.service\n".into());
+            p.units.insert("stale-unit.service", "");
+            s.links = [("pai-hermes-gateway.service", false)].into();
+            s.parts = Ok(BTreeSet::new());
+        });
+        for said in [
+            "lamp markers: setup marker missing",
+            "pai.target: absent from live graph",
+            "legacy product unit: still present in live graph",
+            "pai-records.timer: previously dormant unit is live",
+            "legacy slice: cannot prove only the verified updater remains in it",
+            "pai.target: duplicate or aliased unit",
+            "pai-hermes-gateway.service: missing or redirected gateway activation",
+            "pai-hermes-gateway.service: selected gateway absent",
+            "stale-unit.service: missing, changed or stale unit",
+            "voice: previously healthy, now missing or degraded",
+            "expression: previously healthy, now missing or degraded",
+        ] {
+            assert!(all.iter().any(|i| i == said), "{said} not in {all:?}");
+        }
+    }
+
+    #[test]
+    fn every_previously_healthy_part_missing_is_named() {
+        let mut before = Before::default();
+        before
+            .parts
+            .extend(["voice", "body", "selftest"].map(String::from));
+        let now = ["voice".to_owned()].into();
+        assert_eq!(before.missing(&now), ["body", "selftest"]);
+        assert!(
+            before
+                .missing(&["voice", "body", "selftest"].map(String::from).into())
+                .is_empty()
+        );
+    }
 
     #[test]
     fn without_body_keeps_everything_but_body() {

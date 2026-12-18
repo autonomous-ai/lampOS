@@ -766,9 +766,21 @@ Ngay trước khi chặn ghi, tác vụ lưu tên các unit đang chạy, các u
 hoàn tất thành công có bằng chứng và các thành phần tốt từ báo cáo thật
 trên `lamp/health`. Tác vụ đọc trực tiếp chủ đề cũ trước khi đổi tên bus.
 Báo cáo `robot/health` phải còn mới và được phát sau khi chặn ghi. Trong
-hai phút, mỗi thành phần và unit sản phẩm vốn tốt phải vượt qua kiểm tra
-lần nữa, kể cả dịch vụ tạo thư mục skill-start và phép thử sẵn sàng của
-các cổng đã chạy. Nếu có suy giảm, tác vụ hoàn tác. Các thành phần đã
+hai phút, mỗi thành phần và unit sản phẩm vốn tốt được kiểm tra lại, kể cả
+dịch vụ tạo thư mục skill-start và phép thử sẵn sàng của các cổng đã chạy.
+**Khi hệ điều hành mới đã khởi động, lần chuyển được giữ, bất kể sức khỏe
+hay các unit nói gì (phán quyết của chủ sản phẩm, #9961, 18/12).** Hệ điều
+hành mới được coi là đã khởi động khi rào chặn ghi được mở, sau khi các kho
+và tài khoản đã đổi tên và bản dựng đã được cài. Khi đó mọi unit được xếp
+hàng khởi động mà không chờ. Một unit khởi động lỗi, một thành phần suy
+giảm hoặc thiếu, các điểm gắn của trình cập nhật và Harness lúc khởi động,
+mỗi thứ là một dòng nhật ký `lamp-update: the move is kept; <unit or part>:
+<why>`, và không bao giờ dẫn tới quay lại. Chỉ lỗi xảy ra trước thời điểm
+đó (kho hoặc tài khoản chưa đổi tên, bản dựng chưa cài) mới đưa hệ điều
+hành cũ trở lại. Tác vụ lưu giai đoạn `Started` ngay khi rào chặn được mở,
+nên nếu mất điện hoặc tiến trình dừng giữa lúc khởi động hay trong hai phút
+chờ sức khỏe, lần phục hồi tiếp theo hoàn tất nó như một lần chuyển được
+giữ, và `migrate-back` cho tác vụ đó cũng giữ nó và từ chối. Bản thân lần quay lại vẫn chờ mọi unit đã chạy trước đó. Các thành phần đã
 thiếu, cảnh báo hoặc lỗi và các dịch vụ ngoài sản phẩm không cản trở
 chuyển đổi. Báo cáo thiếu hoặc không hợp lệ không thể dùng làm mốc hay
 chứng minh đã phục hồi. Tuổi của selftest là thời gian từ lần chạy gần
