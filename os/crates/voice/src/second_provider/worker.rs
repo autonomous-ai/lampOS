@@ -13251,9 +13251,10 @@ pub(crate) const SAID_IN_THE_ROOM: &str = "(said in the room)";
 /// person's history (`whose` some) then takes the room's exchanges of the
 /// same conversation too, marked; the thread's text and the running
 /// summary stay the scope's own, and a turn of the room's is told only
-/// the room's, as ever. The exchanges the running note told here holds
-/// (`crate::thread::Thread::folded`, #6218) are left out of both, and the
-/// thread's text also leaves out the exchanges the history tells
+/// the room's, as ever. The history tells its whole window word for word
+/// whatever the running note holds (#11506); the exchanges the note told
+/// here holds (`crate::thread::Thread::folded`, #6218) are left out of the
+/// thread's text, which also leaves out the exchanges the history tells
 /// ([`crate::thread::Thread::recall_for_leaving_out`]), so each recent
 /// exchange reaches the model once. In memory, under the thread's one
 /// lock: no new read on the reply's path.
@@ -13277,8 +13278,9 @@ fn thread_and_history_told(
 }
 
 /// With a rich session note (`PAI_MEMORY_NOTE_RICH`, #9389), the most the
-/// second route tells in its system message and after it (the memory note,
-/// the running summary, the thread and the history): its own budget, not
+/// second route tells in its system message (the memory note, the running
+/// summary and the thread; the chat history goes as messages outside it,
+/// bounded by its 12 exchanges' caps): its own budget, not
 /// Gemini's instruction cap, so a person's 16 KB note still leaves the
 /// thread room. DeepSeek's context is far larger.
 pub(crate) const SECOND_TOLD_BYTES: usize = 65_536;
@@ -13340,26 +13342,17 @@ fn thread_and_history_in(
     };
     let room = room.saturating_sub(summary.len());
     let (thread, recent) = crate::thread::current(file, |thread| {
-        let recent = thread.recent_for_chat(
-            whose,
-            now,
-            HISTORY_WITHIN,
-            HISTORY_EXCHANGES,
-            note,
-            room_lines,
-        );
-        // The exchanges the history tells, picked as it picks them (the
-        // note's left out already), left out of the thread's text (#6218).
+        // The window's exchanges word for word, whatever the note holds
+        // (#11506): the note never takes one out of the history.
+        let recent =
+            thread.recent_for_chat(whose, now, HISTORY_WITHIN, HISTORY_EXCHANGES, room_lines);
+        // The exchanges the history tells, picked as it picks them, left
+        // out of the thread's text (#6218); the note's left out of it too.
         let told = match whose {
-            Some(person) if room_lines.lines || room_lines.lamps => thread.recent_picks_told(
-                person,
-                now,
-                HISTORY_WITHIN,
-                HISTORY_EXCHANGES,
-                note,
-                room_lines,
-            ),
-            _ => thread.recent_picks_for(whose, now, HISTORY_WITHIN, HISTORY_EXCHANGES, note),
+            Some(person) if room_lines.lines || room_lines.lamps => {
+                thread.recent_picks_told(person, now, HISTORY_WITHIN, HISTORY_EXCHANGES, room_lines)
+            }
+            _ => thread.recent_picks_for(whose, now, HISTORY_WITHIN, HISTORY_EXCHANGES),
         };
         (
             thread.recall_for_leaving_out(whose, now, room, note, &told),
@@ -14034,7 +14027,7 @@ fn probe_targets(config: &crate::second_config::SecondConfig) -> Vec<String> {
 /// agent's answer) and a reminder are kept as the lamp's own lines too, their
 /// words their note; a reminder's note kept for its creator, when known, the
 /// one turn told it in full
-/// ([`crate::thread::Thread::recent_told_after_note`]). With both, a reminder
+/// ([`crate::thread::Thread::recent_told`]). With both, a reminder
 /// in the owner's scope is the owner's own exchange: its note is kept only
 /// when the owner set it, so no other creator's text is told to them.
 fn keep_written(
@@ -20043,13 +20036,14 @@ mod tests {
         crate::thread::THREAD.lock().unwrap().forget();
     }
 
-    /// #6218: a person's conversation of twelve exchanges, the oldest seven
-    /// given to the running summary. With the note kept, those seven are
-    /// left out of the thread's lines and the history, the newest five told,
-    /// the note told. With the room's lines told, a room's line among the
-    /// folded ones stays: the room's note is never told here.
+    /// #6218, #11506: a person's conversation of twelve exchanges, the
+    /// oldest seven given to the running summary. With the note kept, those
+    /// seven are left out of the thread's lines but never out of the
+    /// history: all twelve told word for word, the note told beside them.
+    /// With the room's lines told, a room's line among the folded ones
+    /// stays, marked: the room's note is never told here.
     #[test]
-    fn exchanges_a_stored_note_holds_are_told_in_it_alone() {
+    fn a_stored_note_never_takes_a_turn_out_of_the_history_window() {
         let _one = crate::provider_worker::tests::one_thread();
         let tom = crate::remember::person_id("Fold Tom");
         let note = |_: &str| Some("Current activity: none\nKey facts:\n- NOTE-HOLDS".to_owned());
@@ -20115,9 +20109,9 @@ mod tests {
             }
             panic!("the note was never kept");
         };
-        // The exchanges a kept note holds leave both the thread's text and
-        // the history, and the thread's text leaves out those the history
-        // tells: the note alone, each exchange told once.
+        // The exchanges a kept note holds leave the thread's text, which
+        // also leaves out those the history tells; the history keeps all
+        // twelve whatever the note holds (#11506).
         let told = || thread_and_history_told(0, None, Some(&tom), None, false);
         let unfolded = told_with(None, false, &told);
         let folded = told_with(None, true, &told);
@@ -20125,22 +20119,20 @@ mod tests {
         let history_text = serde_json::to_string(history).unwrap();
         assert!(text.contains("NOTE-HOLDS"), "{text}");
         assert!(!text.contains("question"), "{text}");
-        for request in 1..=7 {
-            let line = format!("question {request:02}");
-            assert!(!history_text.contains(&line), "{line} in {history_text}");
-        }
-        for request in 8..=12 {
-            let line = format!("question {request:02}");
+        for request in 1..=12 {
+            let line = format!("Tom asks question {request:02}?");
             assert!(history_text.contains(&line), "{line} not in {history_text}");
         }
-        assert_eq!(history.len(), 10, "five exchanges, two messages each");
+        assert_eq!(history.len(), 24, "twelve exchanges, two messages each");
+        assert_eq!(history, &unfolded.1, "the history as with nothing folded");
         println!(
-            "#6218: 12 exchanges, 7 folded: {} bytes told, {} with nothing folded",
+            "#11506: 12 exchanges, 7 folded: {} bytes told, {} with nothing folded",
             sized(&folded),
             sized(&unfolded)
         );
         // The room's lines told: the room's line at 3, among Tom's folded
-        // ones, stays, marked; Tom's folded ones leave.
+        // ones, stays, marked; Tom's folded ones stay too. Thirteen in all:
+        // the newest twelve told.
         let rooms = || thread_and_history_told(0, None, Some(&tom), None, true);
         let (rooms_text_told, rooms) = told_with(Some(3), true, &rooms);
         let rooms_text = serde_json::to_string(&rooms).unwrap();
@@ -20148,14 +20140,12 @@ mod tests {
             rooms_text.contains(&format!("{SAID_IN_THE_ROOM} Tom asks question 03?")),
             "{rooms_text}"
         );
-        for request in [1, 2, 4, 5, 6, 7, 8] {
-            let line = format!("question {request:02}");
-            assert!(!rooms_text.contains(&line), "{line} in {rooms_text}");
-        }
-        for request in 9..=13 {
+        assert!(!rooms_text.contains("question 01"), "{rooms_text}");
+        for request in 2..=13 {
             let line = format!("question {request:02}");
             assert!(rooms_text.contains(&line), "{line} not in {rooms_text}");
         }
+        assert_eq!(rooms.len(), 24, "{rooms_text}");
         assert!(!rooms_text_told.contains("question"), "{rooms_text_told}");
         crate::thread::THREAD.lock().unwrap().forget();
     }
@@ -20236,13 +20226,7 @@ mod tests {
         let history: Vec<Message> = crate::thread::THREAD
             .lock()
             .unwrap()
-            .recent_after_note(
-                None,
-                Instant::now(),
-                HISTORY_WITHIN,
-                HISTORY_EXCHANGES,
-                None,
-            )
+            .recent_for(None, Instant::now(), HISTORY_WITHIN, HISTORY_EXCHANGES)
             .into_iter()
             .flat_map(messages_told)
             .collect();
@@ -20944,12 +20928,11 @@ mod tests {
             thread.lamp_for(1, "Time to water the plants.", now, None);
             keep_written(&mut thread, &quoted, true, None);
             thread.lamp_for(2, "Hermes says the report is done.", now, None);
-            let told = thread.recent_told_after_note(
+            let told = thread.recent_told(
                 &owner,
                 now,
                 std::time::Duration::from_secs(600),
                 12,
-                None,
                 crate::thread::RoomTold {
                     lines: true,
                     lamps: true,
@@ -20965,12 +20948,11 @@ mod tests {
                     "the creator's turn: their reminder in full"
                 );
                 assert_eq!(told[1].written, None, "the agent's answer: its words only");
-                let others = thread.recent_told_after_note(
+                let others = thread.recent_told(
                     &other,
                     now,
                     std::time::Duration::from_secs(600),
                     12,
-                    None,
                     crate::thread::RoomTold {
                         lines: true,
                         lamps: true,
@@ -21118,7 +21100,7 @@ mod tests {
             lamps: true,
         };
         let window = std::time::Duration::from_secs(600);
-        let told = thread.recent_told_after_note(&owner, now, window, 12, None, both);
+        let told = thread.recent_told(&owner, now, window, 12, both);
         let at = |words: &str| {
             let found: Vec<_> = told.iter().filter(|said| said.lamp == words).collect();
             assert_eq!(found.len(), 1, "{words:?} told once: {told:?}");
@@ -21141,7 +21123,7 @@ mod tests {
         assert!(quoted.room, "an agent's answer stays the room's");
         assert_eq!(quoted.written, None);
         assert_eq!(thread.kept_for_of(2), None, "nothing marked");
-        let others = thread.recent_told_after_note(&other, now, window, 12, None, both);
+        let others = thread.recent_told(&other, now, window, 12, both);
         let theirs = others.iter().find(|one| one.lamp == "A reminder is due.");
         assert_eq!(
             theirs.and_then(|said| said.written.as_deref()),
