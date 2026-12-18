@@ -20198,8 +20198,9 @@ mod tests {
     }
 
     /// c0a4 ROW c0a4-6 (#7930), rebuilt on the Mac: the ask, its read-back
-    /// with `start_agent_task` (never kept: its arguments are the person's
-    /// words), the model's own `confirm_agent_task` on "Yes, please.", then
+    /// with `start_agent_task` (kept with its `who` and `where` only,
+    /// `second_provider::kept_start`; left out here), the model's own
+    /// `confirm_agent_task` on "Yes, please.", then
     /// "Hey Lamp, how far is it?". The history the second route sends for
     /// that last line (`PAI_HISTORY_KEEPS_CALLS`, `PAI_HISTORY_SAID_ONCE`
     /// on, as in the product) carries the hand-over as a kept confirm told
