@@ -4673,7 +4673,9 @@ with the known face's id the eyes keep beside the known file
       program's CPU goal; always). Under tract a window the model read took
       lamp-9e5f's small cores 1.84 ms (eyesprof2, 17 Dec: 5.75% of a core at
       1,875 windows a minute, the eyes' largest cost after the frames, with
-      a face or without) for about 0.68 M multiply-adds. The 15 Dec port of
+      a face or without; `eyesprof2-1217-1642-summary.txt` in the pre-release
+      `lampos-rows-11447`, which holds every file this section's figures come
+      from) for about 0.68 M multiply-adds. The 15 Dec port of
       the same graph, a frame at a time, read about 2.7 MB of weights a
       window and saved only 11% on those cores (Cortex-A55), so the weights'
       trips from memory look to be the cost there. `own_speech::silero`
@@ -4695,7 +4697,7 @@ with the known face's id the eyes keep beside the known file
         and 1.93 four rows at a time in the compiler's eight lanes (as this
         ran before), against 0.36 one row at a time in the compiler's lanes
         (lamp-9e5f's stage bench, 18 Dec 07:00, lamp-vision-evals
-        `data/silero-fast-20261217/stages-kit/`);
+        `data/silero-fast-20261217/stages-kit/`; `stages-1218.log`);
       - sums in aarch64's own vector instructions on the lamp (four lanes,
         fused multiply-adds; their loads are `unsafe`, `silero::dots_neon`:
         the compiler's own vectorising gave the small cores two-lane,
@@ -4704,22 +4706,25 @@ with the known face's id the eyes keep beside the known file
       Same weights; a probability differs from tract's by float rounding
       only. On the four monitor runs lamp-6baf's microphone recorded,
       through `own_speech_wav` (lamp-vision-evals
-      `data/silero-fast-20261217/compare-out-a55.txt`): 106,005 windows with
+      `data/silero-fast-20261217/compare-out-a55.txt`; `compare-out-a55.txt`
+      and `compare-out.txt`): 106,005 windows with
       the gate off (94,321 read by the model, 11,684 held as the lamp
       spoke), and again as the eyes read them; the largest difference
       3.9e-5, no window on the other side of 0.98 or 0.05, the gate reading
       the same windows and every span the same.
       - **Its cost on the lamp** (lamp-9e5f, 18 Dec 08:27, the micro-bench
         `bench-kit/run.sh` with the bench binary it checks, 9da6eadaf3f3;
-        lamp-vision-evals `data/silero-fast-20261217/bench-kit/bench3-1218.log`;
-        CPU p50 a window, each way alone, the eyes running beside it; 4,000
+        lamp-vision-evals `data/silero-fast-20261217/bench-kit/bench3-1218.log`,
+        `bench3-1218.log`; CPU p50 a window, each way alone, the eyes running beside it; 4,000
         windows within 3.58e-7 of tract): on a small core (cpu0, Cortex-A55)
         0.823 ms against tract's 1.609 in the eyes' bursts of 4 (49% less)
         and 0.799 against 1.556 back to back; on a big one (cpu6, Cortex-A76)
         0.235 against 0.594 (60% less) and 0.203 against 0.536. Before the
         LSTM went one row at a time it was 2.34 ms on the small core, slower
-        than tract (03:31). With a face at the desk, where tract's windows
-        took 2.42 ms a window in the eyes (1,876 a minute, 7.6 points), the
+        than tract (03:31, `silerobench-1218-0331.txt`). With a face at the
+        desk, where tract's windows took 2.42 ms a window in the eyes (1,876
+        a minute, 7.6 points; `eyesprof2-1217-1750-face-main-lines.txt` and
+        `eyesprof2-1217-1750-summary.txt`), the
         bursts' ratio (0.51) leaves about 3.9 points on the small cores. The
         eyes' own A/B with the face clip and a voice
         (`data/silero-fast-20261217/run.sh`) is still owed and comes here
@@ -4729,7 +4734,8 @@ with the known face's id the eyes keep beside the known file
       the real window's basis, window after window with the state carried,
       to 1e-5; the FFT's magnitudes against the basis's; a basis not the
       windowed DFT, or with a NaN, refused; a graph not the pinned one's
-      refused; a missing or misshapen weight refused); with the model,
+      refused, by `check_graph` and on the load path itself from a made
+      ONNX file; a missing or misshapen weight refused); with the model,
       which is not in git, against ONNX Runtime and against tract on the
       same file, both to 1e-5 (`own_speech::tests`, ignored in CI). The
       start line ends "Silero's network is computed here, not under
