@@ -101,12 +101,19 @@ pub fn seen_activity_allowed(path: &Path, by_default: bool) -> bool {
 
 /// [`crate::seems::Due`] for the activity read last offered (or last
 /// asked) at `read_at`; the yes in `consent` is read only once the time has
-/// come.
+/// come, with `PAI_NOTICING_BY_DEFAULT`'s default.
 pub fn due(read_at: Option<Instant>, consent: &Path) -> crate::seems::Due {
+    due_by(read_at, consent, consent::noticing_by_default())
+}
+
+/// [`due`] with the default given: the gate at the offer. No picture is
+/// offered without the yes in `file` (a kept no, another key's yes, or no
+/// file with the default off are all [`crate::seems::Due::NoYes`]).
+pub fn due_by(read_at: Option<Instant>, file: &Path, by_default: bool) -> crate::seems::Due {
     use crate::seems::Due;
     if read_at.is_some_and(|at| at.elapsed() < READ_EVERY) {
         Due::NotYet
-    } else if seen_activity_yes(consent) {
+    } else if seen_activity_allowed(file, by_default) {
         Due::Now
     } else {
         Due::NoYes
@@ -653,6 +660,9 @@ mod tests {
             around([150.0, 60.0, 30.0, 34.2], (320, 240)),
             Some((46, 1, 239))
         );
+        // 34.3 high: 240.1 wide, 240, exactly the look's height: the middle
+        // square (a square as tall as the look is no cut).
+        assert_eq!(around([150.0, 60.0, 30.0, 34.3], (320, 240)), None);
         assert_eq!(around([10.0, 5.0, 6.0, 6.5], (320, 240)), Some((0, 0, 46)));
         assert_eq!(around([10.0, 5.0, 6.0, 0.0], (320, 240)), None);
         assert_eq!(around([f32::NAN, 5.0, 6.0, 6.0], (320, 240)), None);
@@ -991,6 +1001,54 @@ mod tests {
         )
         .unwrap();
         assert!(!seen_activity_allowed(&file, true));
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    /// The gate at the offer: no picture is offered without the seen-activity
+    /// yes, and the yes is read only once the read is due.
+    #[test]
+    fn the_read_is_offered_only_with_the_seen_activity_yes() {
+        use crate::seems::Due;
+        let folder =
+            std::env::temp_dir().join(format!("lamp-doing-now-due-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("seen-activity.json");
+        // No file and the default off: no yes, nothing offered.
+        assert_eq!(due_by(None, &file, false), Due::NoYes);
+        // No file and the default on, once the old noes are done: offered.
+        std::fs::write(folder.join(consent::OLD_NOS_DONE), b"").unwrap();
+        assert_eq!(due_by(None, &file, true), Due::Now);
+        assert_eq!(due_by(None, &file, false), Due::NoYes);
+        // A kept no: nothing offered, whatever the default.
+        std::fs::write(
+            &file,
+            consent::no_bytes(consent::SEEN_ACTIVITY, 9, consent::BY_VOICE),
+        )
+        .unwrap();
+        assert_eq!(due_by(None, &file, true), Due::NoYes);
+        assert_eq!(due_by(None, &file, false), Due::NoYes);
+        assert_eq!(due(None, &file), Due::NoYes);
+        // Another key's yes is not this one.
+        std::fs::write(
+            &file,
+            consent::bytes(consent::FACE_EXPRESSIONS, 9, consent::BY_APP),
+        )
+        .unwrap();
+        assert_eq!(due_by(None, &file, false), Due::NoYes);
+        // The yes: offered once the time has come, never sooner.
+        std::fs::write(
+            &file,
+            consent::bytes(consent::SEEN_ACTIVITY, 9, consent::BY_APP),
+        )
+        .unwrap();
+        assert_eq!(due_by(None, &file, false), Due::Now);
+        assert_eq!(due(None, &file), Due::Now);
+        assert_eq!(due_by(Some(Instant::now()), &file, false), Due::NotYet);
+        let long_ago = Instant::now().checked_sub(READ_EVERY);
+        if long_ago.is_some() {
+            assert_eq!(due_by(long_ago, &file, false), Due::Now);
+        }
         std::fs::remove_dir_all(folder).unwrap();
     }
 

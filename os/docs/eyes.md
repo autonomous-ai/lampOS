@@ -4333,10 +4333,17 @@ On lamp-9e5f (16 Dec; lamp-vision-evals `data/activity-npu-20261216/kit`)
 the model's run takes 132 ms at p50 and 145 ms at p95 (npu.md,
 "`activity`"), 2.5% of the NPU at one run each 5.25 s, and the read cost
 the eyes 0.84 points of a core (21.34% with it, 20.50% without). That run
-read the middle square and named 11 of the 30 played clips right (above);
-the cut square is not yet checked on a lamp (the kit's bar: 17 or more,
-its replay's 19 less the 2 the middle square lost on the lamp against its
-replay's 13; 11 or fewer, no better than the middle square, fails).
+read the middle square and named 11 of the 30 played clips right (above).
+With the cut square the kit named 15 of 30 (17 Dec) and 13 of 30 (18 Dec,
+the full-frame A/B's cut half; the full-frame cut also 13): CHECK both
+times against its bar (PASS 17 or more, its replay's 19 less the 2 the
+middle square lost on the lamp against its replay; 11 or fewer, no better
+than the middle square, fails). The cut is unproven with a person at the
+desk: in the live runs of 18 Dec the faces were 38 to 48 px high, above the
+34.2 px under which a square is cut, so those reads were the middle
+square's; the one live run with faces in the cut's range (13.6 to 15.4 px,
+the head aimed past the person; B16's build, which carries the same cut)
+read 22 of 144 right.
 
 Tests (`doing_now.rs`): the square around the face cut (whole pixels,
 halves up, kept inside the picture) and scaled byte for byte as Pillow 13
@@ -4350,7 +4357,9 @@ averaged, one older than the span left out; the head's seven shares as
 was made from; a read come back after the yes went dropped with the window;
 the call cue forgetting its looks; the window forgotten after 30 s
 with no face, a late read dropped;
-the seen-activity yes as every reader reads it; the call cue's 10 of 20 s,
+the seen-activity yes as every reader reads it, and no picture offered
+without it (`due_by`: a kept no, another key's yes, or no file with the
+default off); the square's edge at 34.3 px (240 wide: the middle square); the call cue's 10 of 20 s,
 the voice speaking and two faces. `npu/tests.rs`: `,activity` in the switch,
 its answer's 384 numbers, its breaker's words. `bus_out.rs`: said only when
 switched on, a kind and a confidence, good for 15 s.
