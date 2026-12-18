@@ -5261,11 +5261,12 @@ after a take-over, but now for every turn:
     joined, its round finished or still under way when the cut came: a
     model's call, a held call their yes ran before round 1, or a task
     their yes started in code (`Carried::called`, marked as the call runs,
-    never for a call held and not run, on the words in
+    never for a call held or refused and not run, on the words in
     flight or, a cut having just taken them, on the cut's; the cut moves
     them under both locks, so no mark is missed). A live fact's
     lookup (`live_fact::is_lookup`: the search, a page fetch, the weather)
-    is no such call, so "What's the weather like" whose search came back
+    or a read (`recall_line_read`: a recall, the desk time, the reminders
+    listed) is no such call, so "What's the weather like" whose search came back
     still joins "in Saigon this weekend?". The joined line goes out with
     none of that round, so asked again it would act twice (a second
     timer): `request M: not joined with request N's words, cut short by

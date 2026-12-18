@@ -486,9 +486,10 @@ chạy lúc bị cắt, không bao giờ được nối, vì hỏi lại sẽ ch
 Dấu “đã gửi lệnh” được đặt trước khi lệnh chạy và luôn đi theo lời bị cắt, không
 bỏ sót lần cắt nào.
 Điều này gồm cả lệnh do mô hình gọi, lệnh đang chờ được chạy nhờ câu “có” của
-người dùng, và việc được bắt đầu ngay trong mã nhờ câu “có”; lệnh bị giữ lại và
-không chạy thì không tính. Lệnh chỉ tra cứu thông tin (tìm kiếm, đọc trang, thời
-tiết) không tính, kể cả khi đã xong: “What's the weather like” có kết quả tìm kiếm rồi vẫn được nối với
+người dùng, việc được bắt đầu ngay trong mã nhờ câu “có”, và công cụ của ứng
+dụng; lệnh bị giữ lại hoặc bị từ chối và không chạy thì không tính. Lệnh chỉ tra
+cứu thông tin (tìm kiếm, đọc trang, thời tiết) hoặc chỉ đọc (nhớ lại, giờ ở bàn,
+danh sách lời nhắc) không tính, kể cả khi đã xong: “What's the weather like” có kết quả tìm kiếm rồi vẫn được nối với
 “in Saigon this weekend?”.
 
 ## Thay đổi kỹ năng và báo tiến độ (#10529)

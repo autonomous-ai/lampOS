@@ -504,3 +504,96 @@ fn the_open_work_is_not_read_when_another_note_wins() {
     tasks::forget_handed("70");
     *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
 }
+
+/// The second HOLD on #11542 (P2-1): a task their plain yes started in code
+/// is a call that acts (`Carried::called`). "Yes." starts it, round 1's
+/// search is still under way, and "Okay.", let out 1.5 s later, cuts it:
+/// the yes is never joined and asked again. "Okay." is asked alone, and
+/// the task was started once.
+#[test]
+fn a_yes_whose_task_started_in_code_is_never_joined_to_the_line_that_cuts_it() {
+    let ready = prepared("cut", confirms());
+    let script = Arc::new(Script {
+        heard: Mutex::new([Ok("Yes.".to_owned()), Ok("Okay.".to_owned())].into()),
+        chats: Mutex::new(
+            [
+                vec![
+                    Ok(ChatEvent::ToolCalls(vec![call(
+                        "c1",
+                        "web_search",
+                        json!({"query": "moon"}),
+                    )])),
+                    Ok(ChatEvent::Done),
+                ],
+                vec![text("Sure."), Ok(ChatEvent::Done)],
+            ]
+            .into(),
+        ),
+        ..Script::default()
+    });
+    let (searching, searched) = std::sync::mpsc::channel();
+    let tools: ToolRunner = Arc::new(move |_, _, name, _| {
+        let searching = searching.clone();
+        Box::pin(async move {
+            if name == "web_search" {
+                let _ = searching.send(());
+                tokio::time::sleep(Duration::from_secs(30)).await;
+            }
+            json!({"ok": true})
+        })
+    });
+    let now = Arc::new(Mutex::new(Instant::now()));
+    let clock = now.clone();
+    let yes_place = ready.place.clone();
+    let mut engine = Engine::with_clock(
+        script.clone(),
+        Arc::new(|| "SYSTEM".to_owned().into()),
+        tools,
+        Arc::new(move || *clock.lock().unwrap()),
+    )
+    .announcing(false)
+    .taking_a_task_yes(Arc::new(
+        move |request, words: &str, person: Option<&str>| {
+            tasks::yes_taken(&yes_place, request, words, person)
+        },
+    ))
+    .joining_cut_words(Arc::new(|_, _| Joined::Same("the same voice said both")));
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(async {
+            for input in spoken_line() {
+                engine.submit(input);
+            }
+            let until = std::time::Instant::now() + PEER_WAIT;
+            while searched.try_recv().is_err() {
+                assert!(std::time::Instant::now() < until, "no search");
+                let _ = tokio::time::timeout(Duration::from_millis(20), engine.next()).await;
+            }
+            *now.lock().unwrap() += Duration::from_millis(1_500);
+            engine.submit(start(3));
+            engine.retire_through(2);
+            engine.submit(audio(3, 1));
+            engine.submit(end(3));
+            loop {
+                let event = tokio::time::timeout(Duration::from_secs(2), engine.next())
+                    .await
+                    .expect("the third line's turn ends");
+                if matches!(event, ProviderOutput::TurnComplete { request: 3, .. }) {
+                    break;
+                }
+            }
+        });
+    let asked = script.asked.lock().unwrap().clone();
+    assert_eq!(
+        asked.last().and_then(|chat| chat.last()),
+        Some(&Message::user("Okay.")),
+        "not joined: {asked:?}"
+    );
+    assert_eq!(
+        ops(&ready, 4),
+        ["status", "prepare", "status", "confirm"],
+        "started once"
+    );
+}

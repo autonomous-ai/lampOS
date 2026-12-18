@@ -15562,7 +15562,7 @@ async fn with_simple_call_a_line_let_out_is_asked_with_the_words_it_cut_short() 
 async fn words_whose_turn_already_sent_a_call_are_never_joined() {
     let timer = ("Set a timer for five minutes.", "Okay.");
     for still_running in [false, true] {
-        let (asked, timers) = after_a_called_cut(timer, "set_timer", still_running, false).await;
+        let (asked, timers) = after_a_called_cut(timer, &["set_timer"], still_running, false).await;
         assert_eq!(
             asked,
             Some(Message::user("Okay.")),
@@ -15574,7 +15574,7 @@ async fn words_whose_turn_already_sent_a_call_are_never_joined() {
         );
     }
     let weather = ("What's the weather like", "in Saigon this weekend?");
-    let (asked, timers) = after_a_called_cut(weather, "web_search", false, false).await;
+    let (asked, timers) = after_a_called_cut(weather, &["web_search"], false, false).await;
     assert_eq!(
         asked,
         Some(Message::user(
@@ -15585,7 +15585,8 @@ async fn words_whose_turn_already_sent_a_call_are_never_joined() {
     assert_eq!(timers, 0);
     // A timer the Policy held never ran, so it marks nothing: the search
     // beside it still under way, the words join.
-    let (asked, timers) = after_a_called_cut(weather, "web_search", true, true).await;
+    let (asked, timers) =
+        after_a_called_cut(weather, &["set_timer", "web_search"], true, true).await;
     assert_eq!(
         asked,
         Some(Message::user(
@@ -15596,18 +15597,54 @@ async fn words_whose_turn_already_sent_a_call_are_never_joined() {
     assert_eq!(timers, 0);
 }
 
+/// The second HOLD on #11542 (P3): an installed app's tool goes past
+/// `run_tool_in_context`, so it is marked where the round runs it, after
+/// its refusals: cut while a search beside it is under way, the words are
+/// never joined and asked again.
+#[tokio::test]
+async fn words_whose_turn_called_an_apps_tool_are_never_joined() {
+    struct Coach;
+    impl crate::app_tools::Apps for Coach {
+        fn running(&self) -> Vec<pai_msgs::AppsTools> {
+            vec![pai_msgs::AppsTools {
+                app: "gym-coach".into(),
+                title: "Gym Coach".into(),
+                since_ms: 10,
+                tools: vec![pai_msgs::AppTool {
+                    name: "set_plan".into(),
+                    description: "Set the person's weekly training plan.".into(),
+                    parameters: None,
+                    outside: false,
+                }],
+                phrases: Vec::new(),
+            }]
+        }
+        fn call(&self, _: pai_msgs::AppCall, _: Duration) -> Result<Value, String> {
+            Ok(json!({"ok": true}))
+        }
+    }
+    crate::app_tools::running_here(Some(Arc::new(Coach)));
+    let function = "gym_coach_set_plan";
+    assert!(crate::app_tools::is_app_function(function));
+    let lines = ("Plan three days a week.", "Okay.");
+    let (asked, _) = after_a_called_cut(lines, &[function, "web_search"], true, false).await;
+    crate::app_tools::running_here(None);
+    assert_eq!(asked, Some(Message::user("Okay.")), "not joined");
+}
+
 /// [`words_whose_turn_already_sent_a_call_are_never_joined`]: the first of
-/// `lines` calls `first`, then, `still_running`, waits in it, or else
-/// searches in a second round and waits there; the second line cuts it
+/// `lines` calls `first_calls` in its first round, then, `still_running`,
+/// waits in the first that reaches the runner, or else searches in a
+/// second round and waits there; the second line cuts it
 /// 1.5 s after its end, let out with SIMPLE_CALL in the private room. Every
 /// later chat calls `set_timer`, as a model asked again for the timer
 /// would; the runner, standing in for that model, sets one only for a chat
-/// whose words ask for a timer. With `policy_holds`, the first round also
-/// calls `set_timer`, which the Policy holds. What the second line's chat
-/// was asked, and the timers set.
+/// whose words ask for a timer. With `policy_holds`, the Policy holds
+/// every `set_timer`. What the second line's chat was asked, and the
+/// timers set.
 async fn after_a_called_cut(
     (first, second): (&'static str, &'static str),
-    first_call: &'static str,
+    first_calls: &[&'static str],
     still_running: bool,
     policy_holds: bool,
 ) -> (Option<Message>, usize) {
@@ -15623,16 +15660,16 @@ async fn after_a_called_cut(
             Ok(ChatEvent::Done),
         ]
     };
-    let mut chats = vec![calling("c1", first_call)];
-    if policy_holds {
-        chats[0] = vec![
-            Ok(ChatEvent::ToolCalls(vec![
-                call("c0", "set_timer", json!({"minutes": 5})),
-                call("c1", first_call, json!({"query": "weather"})),
-            ])),
-            Ok(ChatEvent::Done),
-        ];
-    }
+    let mut chats = vec![vec![
+        Ok(ChatEvent::ToolCalls(
+            first_calls
+                .iter()
+                .enumerate()
+                .map(|(at, name)| call(&format!("c0{at}"), name, json!({"minutes": 5})))
+                .collect(),
+        )),
+        Ok(ChatEvent::Done),
+    ]];
     if !still_running {
         chats.push(calling("c2", "web_search"));
     }
@@ -15685,6 +15722,14 @@ async fn after_a_called_cut(
     .heeding(Arc::new(|_, _, _, _, _| None))
     .joining_cut_words(one_person)
     .taking_simple_calls();
+    // An app's tool is refused while the lamp is private: open, as a
+    // lamp in use is.
+    if first_calls
+        .iter()
+        .any(|name| crate::app_tools::is_app_function(name))
+    {
+        engine.privacy((true, 1, true, 1));
+    }
     if policy_holds {
         engine = engine.holding_for_the_policy(Arc::new(|_, name| {
             Box::pin(async move {
