@@ -3559,10 +3559,12 @@ struct Carried {
     /// so a line that cuts these short in turn does not lose them again
     /// (Seventh's P3 on #4916). Empty for any other words.
     earlier: Vec<Part>,
-    /// Its turn sent a call that acts (any but a live fact's lookup,
-    /// [`crate::live_fact::is_lookup`]), marked before the call runs, so
-    /// whether its round finished or not: asked again in a joined line it
-    /// could act twice ([`joined_with_cut`], the reviews of #10680).
+    /// Its turn ran a call that acts (any but a live fact's lookup,
+    /// [`crate::live_fact::is_lookup`]): a model's, a held call their yes
+    /// ran, a task started in code; marked as the call runs
+    /// ([`mark_called`]), so whether its round finished or not, and never
+    /// for a call held and not run. Asked again in a joined line it could
+    /// act twice ([`joined_with_cut`], the reviews of #10680).
     called: bool,
 }
 
@@ -13876,7 +13878,9 @@ async fn spoken(
         }
         _ => None,
     };
-    if taken.is_some() {
+    // A task started in code is a call that acts ([`Carried::called`]).
+    let task_started = taken.is_some();
+    if task_started {
         eprintln!(
             "pai-voice second: request {request}: a plain yes to the task read back: the yes taken in code, the task started before the chat round (#7027)"
         );
@@ -14204,7 +14208,7 @@ async fn spoken(
             } else {
                 Vec::new()
             },
-            called: false,
+            called: task_started,
         },
     );
     // Joined with words whose write their go-ahead sent while a cut turn
@@ -15089,7 +15093,7 @@ fn put_in_flight(shared: &Shared, mut carried: Carried) {
     }
 }
 
-/// `request`'s turn is about to run a call that acts ([`Carried::called`]):
+/// `request`'s turn is running a call that acts ([`Carried::called`]):
 /// marked on its words in flight, or, when a newer line's cut has taken
 /// them, on the words the cut keeps ([`Shared::cut`]). `cut` locked before
 /// `in_flight`, as `Engine::cut_short` moves them under both, so no cut
@@ -20775,6 +20779,13 @@ async fn run_tool_in_context(
         refused_forget_waits(&call.name);
         return serde_json::json!({ "error": ONE_FACE_FORGET });
     }
+    // About to act: should a line cut this turn, now or once it is done,
+    // its words are never joined and asked again (the reviews of #10680).
+    // Every call that runs comes here (a held call their yes runs, a
+    // model's), but an app's tool and a recording's, marked in the round.
+    if !crate::live_fact::is_lookup(&call.name) {
+        mark_called(shared, request);
+    }
     // A send runs to its answer even if a newer line cuts the turn, its
     // receipt kept as its own (#5853).
     let (attempt, args) = send_attempt_in_context(shared, call, epoch);
@@ -26095,17 +26106,6 @@ async fn answer(
             // the loop came to, so none is left without a word.
             let mut app_took = false;
             let mut reached = 0;
-            // A call that acts is about to run: should a line cut this turn,
-            // now or once it is done, its words are never joined and asked
-            // again (the reviews of #10680). Marked on its words in flight,
-            // or, a newer line's cut having just taken them, where the cut
-            // keeps them (`Engine::cut_short`).
-            if calls
-                .iter()
-                .any(|call| !crate::live_fact::is_lookup(&call.name))
-            {
-                mark_called(shared, request);
-            }
             for (call_index, ((call, held), policed)) in
                 calls.iter().zip(held_by_rule).zip(policed).enumerate()
             {
@@ -26531,6 +26531,11 @@ async fn answer(
                     scope.mark_everything_asked(&EverythingShown(()));
                 }
                 ran_tool.store(true, Ordering::Relaxed);
+                // About to act: an app's tool and a recording's runner go
+                // past `run_tool_in_context`, which marks the rest.
+                if !crate::live_fact::is_lookup(&call.name) {
+                    mark_called(shared, request);
+                }
                 // A skill made by voice: a wordless cut while it is made
                 // is not asked if someone spoke ([`Shared::quiet_for_a_make`]).
                 if call.name == crate::made_skill::MAKE
