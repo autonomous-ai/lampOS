@@ -1108,8 +1108,8 @@ pub fn expression_scores_of(tensors: &[Value], bytes: &[u8]) -> Result<Vec<f32>,
 /// How long the seems thread waits for pai-npu's expression answer: off
 /// the look, so longer than a look's [`WAIT`], and time to wait behind one
 /// Light-ASD encoder run (`asd_visual`: 354 ms at p50 and 397 ms at most,
-/// npu.md) and, once the activity read is on (#10814), one of its runs (100
-/// to 200 ms), before its own run.
+/// npu.md) before its own run, with room to spare. Other reads that may
+/// one day hold the NPU first are not timed here.
 pub const EXPRESSION_WAIT: Duration = Duration::from_millis(900);
 /// How long the expression read's breaker stays open: pai-npu answers
 /// `unavailable` until the Store has the model, which comes once, so a

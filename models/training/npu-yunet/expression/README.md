@@ -27,7 +27,7 @@ The conversion's record for `pai-npu`'s `expression` op (docs/npu.md, "`expressi
   `check_compare_224.md`, both attached to the pre-release `lampos-rows-10790`):
   - **the top class** the float model's on 3,060 of 3,068 (99.7%); happy 947 of 1,185 (float 948), sad 381 of
     478 (381), stressed 347 of 396 (347);
-  - the logits within 0.10 of float's on 99% of faces (1.2 at most);
+  - the logits within 0.101 of float's at p99 (1.203 at most);
   - **the `.nb` itself** on Vivante's simulator, the first 40 faces: the top class the float model's and ACUITY's
     on 40 of 40, its logits within 0.053 of ACUITY's.
 - **Not used:**
