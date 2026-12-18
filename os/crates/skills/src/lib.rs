@@ -3470,7 +3470,8 @@ fn enabled_by_default() -> bool {
 pub enum Call {
     /// The body folds and proves it is safe before the skill says ready.
     PrepareUnplug,
-    /// To the body on `body/gaze_command` (#10709), as the eyes send a face: its centre from
+    /// To the body, in the form pai-eyes sends a face on the gaze socket
+    /// (`body/gaze_command` on a lamp, the gaze socket elsewhere, #10709): its centre from
     /// the middle of the picture (-1 to 1) and its height as a share of it.
     /// Before a run it names no face.
     Gaze {

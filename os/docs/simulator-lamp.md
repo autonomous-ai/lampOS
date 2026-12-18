@@ -78,8 +78,9 @@ turn/listen), `--actions-socket` (volume), `--bus-root` (events in, `light/reque
   nothing), and pai-body runs with the product's presence: a
   standing lamp stays up while someone is there and makes its own small shifts every 20-60 s, instead of folding
   90 s after the last request. pai-body also gets `--gaze-socket DIR/gaze.sock --gaze 428,341` (the MuJoCo head
-  camera's turn) and the product's default gaze: only the MuJoCo world sends faces there, and the body turns to one
-  only while the lamp listens or speaks. With `--real-voice`, the voice gets `PAI_BODY_MOOD_SOCKET=DIR/mood.sock`
+  camera's turn) and the product's default gaze: only the MuJoCo world sends faces there, and a skill's look at a
+  face (pai-skills runs as no `pai-skills.service` here, so the body could not name it on `body/gaze_command`;
+  #10709), and the body turns to one only while the lamp listens or speaks. With `--real-voice`, the voice gets `PAI_BODY_MOOD_SOCKET=DIR/mood.sock`
   (as the product routes it), so the body listens and speaks with it and the gaze can turn. The voice's ring eye (its
   breath and blink) is not in the sim: its worker writes only to the ring's SPI device, so pai-sim never starts it
   (no `--ring-channel-ceiling`, no `PAI_RING_EYE`).

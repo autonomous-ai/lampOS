@@ -1932,20 +1932,11 @@ fn the_program_timed(
     fs::create_dir(root.join("skills")).unwrap();
     let bus = Bus::new(root.join("bus")).unwrap();
     let mut events = bus.subscribe(SkillEvent::TOPIC, "test").unwrap();
-    // The body is told to look on `body/gaze_command` (#10709), read at
-    // once: the command lasts 250 ms.
-    let mut gaze = bus.subscribe("body/gaze_command", "body").unwrap();
-    let (gazes, gazed) = mpsc::channel();
-    std::thread::spawn(move || {
-        while let Ok(Some(message)) = gaze.recv(Duration::from_secs(60)) {
-            if gazes
-                .send(String::from_utf8_lossy(&message.payload).into_owned())
-                .is_err()
-            {
-                break;
-            }
-        }
-    });
+    let gaze = UnixDatagram::bind(root.join("gaze.sock")).unwrap();
+    // The body is told to look before the run's done, so by then it is in
+    // the socket.
+    gaze.set_read_timeout(Some(Duration::from_millis(100)))
+        .unwrap();
     let mood = UnixDatagram::bind(root.join("mood.sock")).unwrap();
     mood.set_read_timeout(Some(Duration::from_millis(1_500)))
         .unwrap();
@@ -2146,7 +2137,10 @@ fn the_program_timed(
         release_voice.is_none(),
         "voice reply not released before the fixture deadline: {busy_refusals} busy refusals; {seen:?}"
     );
-    let looked = gazed.recv_timeout(Duration::from_millis(100)).ok();
+    let looked = gaze
+        .recv(&mut buffer)
+        .ok()
+        .map(|length| String::from_utf8_lossy(&buffer[..length]).into_owned());
     // And then nothing more.
     while skill.contains("mood =")
         && let Ok(length) = mood.recv(&mut buffer)
@@ -2411,7 +2405,7 @@ fn the_program_looks_and_lights_with_the_words_and_gives_the_light_back() {
     );
     assert_eq!(
         seen.looked.as_deref(),
-        Some(r#"{"face":{"x":0.0,"y":-0.25,"size":0.25,"turned":0.0}}"#)
+        Some(r#"{"face":{"size":0.25,"turned":0.0,"x":0.0,"y":-0.25}}"#)
     );
     assert_eq!(
         seen.lights,
@@ -8988,10 +8982,9 @@ struct ToolProgram {
     /// [`ToolProgram::restart_voice`].
     heard: std::sync::Mutex<Option<pai_bus::Publisher>>,
     _running: Running,
-    /// The body's subscriber on `body/gaze_command`, as pai-body takes it
-    /// with a measured `--gaze` (#10709); `None` for a body whose gaze is
-    /// not measured (#5766's P2).
-    _gaze: Option<pai_bus::Subscriber>,
+    /// The body's gaze socket, bound as pai-body binds it with a measured
+    /// `--gaze`; `None` for a body whose gaze is not measured (#5766's P2).
+    _gaze: Option<UnixDatagram>,
 }
 
 impl ToolProgram {
@@ -9042,8 +9035,8 @@ impl ToolProgram {
         Self::start(name, toml, shows, env, true)
     }
 
-    /// As [`ToolProgram::with`], beside a body with no measured gaze: nothing
-    /// takes `body/gaze_command`, as pai-body runs without `--gaze`.
+    /// As [`ToolProgram::with`], beside a body with no measured gaze: its
+    /// gaze socket is not listened on, as pai-body runs without `--gaze`.
     fn without_gaze(name: &str, toml: &str) -> Self {
         Self::start(name, toml, &[], &[], false)
     }
@@ -9097,7 +9090,7 @@ impl ToolProgram {
         let mood = UnixDatagram::bind(root.join("mood.sock")).unwrap();
         mood.set_read_timeout(Some(Duration::from_millis(200)))
             .unwrap();
-        let gaze = measured_gaze.then(|| bus.subscribe("body/gaze_command", "body").unwrap());
+        let gaze = measured_gaze.then(|| UnixDatagram::bind(root.join("gaze.sock")).unwrap());
         let tools = root.join("tools");
         let clock = Clock::at(&root);
         let running = Running(
@@ -17909,7 +17902,7 @@ light = { colour = "warm" }
         assert_eq!(begun.events.len(), 4);
         assert_eq!(
             begun.looked.as_deref(),
-            Some(r#"{"face":{"x":0.0,"y":-0.25,"size":0.25,"turned":0.0}}"#)
+            Some(r#"{"face":{"size":0.25,"turned":0.0,"x":0.0,"y":-0.25}}"#)
         );
         assert_eq!(begun.lights.len(), 2, "one light change and its return");
         assert!(begun.events[3].why.contains("say: spoken"));

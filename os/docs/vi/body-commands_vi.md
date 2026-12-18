@@ -13,7 +13,7 @@ Khai báo bằng
 
 | Chủ đề và kiểu | Ví dụ | Tác dụng |
 |---|---|---|
-| `body/gaze_command` · `pai_msgs/BodyGazeCommand` | `{"face":{"x":0.25,"y":-0.5,"size":0.2,"turned":0.0}}` | Một quan sát cho bộ lọc hướng nhìn hiện có. Gửi `{"face":null}` khi không có mặt người. Chỉ nhận khi đã cấu hình socket hướng nhìn. |
+| `body/gaze_command` · `pai_msgs/BodyGazeCommand` | `{"face":{"x":0.25,"y":-0.5,"size":0.2,"turned":0.0}}` | Một quan sát cho bộ lọc hướng nhìn hiện có. Gửi `{"face":null}` khi không có mặt người. Chỉ nhận khi đã cấu hình socket hướng nhìn. pai-skills gửi `look_at` của một skill vào đây khi chạy dưới `pai-skills.service` với user `pai` (bên gửi duy nhất mà pai-body nhận diện được; ở nơi khác thì gửi qua socket hướng nhìn), và coi subscriber đang sống của chính pai-body (socket tên `body`, `pai_body::ask::SOURCE`) là có hướng nhìn đã đo; một tap, một bản ghi hay bridge không tính (#10709). |
 | `body/mood_command` · `pai_msgs/BodyMoodCommand` | `{"mood":"reading","level":0,"toward":-0.5}` | `resting`, `listening`, `thinking`, `speaking` hoặc `reading`, mức 0–255. Chỉ `reading` dùng vị trí ngang tùy chọn từ −1 đến 1. |
 
 Thân đèn kiểm tra cả tên dịch vụ systemd và UID do nhân hệ điều hành
