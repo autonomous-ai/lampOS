@@ -12,7 +12,7 @@ In a [Python 3.10+ virtual environment](guide/python-setup.md), install the [pub
 Use a separate environment if you already have another package named `pai`.
 
 ```sh
-pip install physical-ai-sdk==0.1.113rc7
+pip install physical-ai-sdk==0.1.113rc8
 ```
 
 Use a trusted network. The bridge starts automatically after setup, so anyone on that network can control the robot. Replace the example below with your robot’s name.
