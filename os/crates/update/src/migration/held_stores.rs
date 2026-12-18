@@ -227,7 +227,7 @@ mod tests {
         let new = "etc/pai/robot.toml";
         let profile = root.join(new);
         let secret = [17; 32];
-        let original = include_str!("../../../../deploy/robots/lamp/robot.toml");
+        let original = include_str!("../../tests/fixtures/21233/robot.toml.fixture");
         fs::write(&profile, original).unwrap();
         let _pin = File::open(&profile).unwrap();
         let item = Item {
@@ -267,7 +267,7 @@ mod tests {
         let new = root.join("etc/pai");
         fs::create_dir_all(old.join("voice")).unwrap();
         fs::create_dir_all(&new).unwrap();
-        let profile = include_str!("../../../../deploy/robots/lamp/robot.toml");
+        let profile = include_str!("../../tests/fixtures/21233/robot.toml.fixture");
         fs::write(old.join("robot.toml"), profile).unwrap();
         fs::write(
             old.join("ROBOT.md"),

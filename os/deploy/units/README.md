@@ -8,7 +8,7 @@ own folder (`deploy/lamp-4ace/` is the worked example) is made from them:
    `pai-voice.slice` and `pai-parts.slice`. The updater still uses
    `lampos-parts.slice`. Keep that file too.
 2. Replace every `@NAME@`. Each names something only that lamp knows:
-   `@UNIT_ID@` its host name; `@LAMP_USER@`, `@MEMORY_USER@` and
+   `@UNIT_ID@` its host name; `@PAI_USER@`, `@MEMORY_USER@` and
    `@SURROUND_USER@` the users its parts run as; `@<PART>_SHA256@` the
    SHA-256 of the binary installed under that directory; `@SERVO_DEVICE@`,
    `@CAMERA_DEVICE@`, `@CAMERA_USB@` its devices; `@VOICE_OPTIONS@` its
@@ -33,10 +33,10 @@ switch, `off` for its first minute on a lamp and `on` after.
 
 `pai-skills.service` runs the physical skills ([skills.md](../../docs/skills.md)):
 each skill is a folder copied from `skills/` into
-`/var/lib/pai/skills/`, readable by `@LAMP_USER@`, and a change there
+`/var/lib/pai/skills/`, readable by `@PAI_USER@`, and a change there
 reloads within two seconds. lamp-4ace's folder has it; copied and enabled,
 it greets with Welcome back. It speaks through the voice's say service,
-which needs `PAI_SAY=on` and `PAI_SAY_GROUP=@LAMP_USER@` in the voice's
+which needs `PAI_SAY=on` and `PAI_SAY_GROUP=@PAI_USER@` in the voice's
 unit (#954); it is the lamp's only hello, the voice's own removed (#2825). It sets `PAI_SKILLS_ASK=skip` until the Policy's gate exists
 (#939): without it every skill is refused. It reads the lamp's zone from
 `/etc/pai/zone.env` (`PAI_UTC_OFFSET_MINUTES`; 420 on lamp-4ace) and
@@ -50,7 +50,7 @@ instead, which keeps those hours across summer time (#1384).
 seated ones in `/var/lib/pai-body/measured.env`. It requires
 `pai-body-measure.service`, a oneshot for a lamp moved to V2 without the
 factory's step (a V1 lamp, #2163). Where neither file is there, it reads the
-lamp at rest with `pai-body-measure --seated` as `@LAMP_USER@`, and writes
+lamp at rest with `pai-body-measure --seated` as `@PAI_USER@`, and writes
 `measured.env` once: `--home`, the pitch window and `--torque on`, with no
 stand, so the body holds and moves the head and base only. It always runs and
 stays active (`RemainAfterExit`), so the keeper does not wait on it. A read it
@@ -69,7 +69,7 @@ lamp"):
 - A touch held 1 s is the yes. On a yes, the unit stops `pai-body`, stands
   the arm as the factory's steps do, writes `/etc/pai/body/lamp.env`, and
   starts the body again.
-- It runs as root, and runs the body and its read as `@LAMP_USER@`.
+- It runs as root, and runs the body and its read as `@PAI_USER@`.
 - With `lamp.env` there it does nothing. It stays active, whatever became of
   the stand.
 

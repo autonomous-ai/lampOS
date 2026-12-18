@@ -341,10 +341,14 @@ fn unrequested_control_and_occupied_staging_are_refused_before_capture() {
 // Only tests of an existing, device-owned profile opt into this pair.
 pub(in crate::migration) fn profiled_stock() -> (tempfile::TempDir, State, Manifest) {
     let stock = stock();
-    for name in ["robot.toml", "ROBOT.md"] {
+    // The old OS's own pair: 21233's robot.toml, and the words it shipped.
+    for (name, path) in [
+        ("robot.toml", "tests/fixtures/21233/robot.toml.fixture"),
+        ("ROBOT.md", "../../deploy/robots/lamp/ROBOT.md"),
+    ] {
         records::write_whole(
             &stock.0.path().join("etc/lampOS").join(name),
-            &fs::read(format!("../../deploy/robots/lamp/{name}")).unwrap(),
+            &fs::read(path).unwrap(),
             0o644,
         )
         .unwrap();

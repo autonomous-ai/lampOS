@@ -628,7 +628,7 @@ mod tests {
         for (name, text) in [
             (
                 "robot.toml",
-                include_str!("../../../deploy/robots/lamp/robot.toml"),
+                include_str!("../tests/fixtures/21233/robot.toml.fixture"),
             ),
             (
                 "ROBOT.md",

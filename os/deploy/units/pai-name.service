@@ -12,8 +12,8 @@ StartLimitBurst=5
 
 [Service]
 Type=simple
-User=@LAMP_USER@
-Group=@LAMP_USER@
+User=@PAI_USER@
+Group=@PAI_USER@
 Slice=pai-parts.slice
 # A little below ordinary, on the board's fast processors (@FAST_CPUS@, for example 4 5).
 Nice=5

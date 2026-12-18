@@ -952,7 +952,7 @@ mod tests {
         };
         assert_eq!(settings(MEASURE, "Type"), ["oneshot"]);
         assert_eq!(settings(MEASURE, "RemainAfterExit"), ["yes"]);
-        assert_eq!(settings(MEASURE, "User"), ["@LAMP_USER@"]);
+        assert_eq!(settings(MEASURE, "User"), ["@PAI_USER@"]);
         assert_eq!(settings(MEASURE, "StateDirectory"), ["pai-body"]);
         let exec = settings(MEASURE, "ExecStart")[0];
         // Nothing read where either file is there.

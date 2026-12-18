@@ -858,6 +858,9 @@ mod tests {
         os::unix::fs::{MetadataExt, symlink},
     };
 
+    /// The old OS's own robot.toml, as 21233 shipped it (`/etc/lampOS` paths).
+    const OLD_FACTS: &str = include_str!("../../../tests/fixtures/21233/robot.toml.fixture");
+
     #[test]
     fn own_controls_are_carried_and_the_kit_stand_in_hands_bt3_over() {
         use crate::hatv2_buttons as v2;
@@ -1052,7 +1055,7 @@ mod tests {
         fs::write(&facts, "bad").unwrap();
         assert!(Settings::capture(root, false).is_ok());
         fs::remove_file(&words).unwrap();
-        fs::write(&facts, FACTS).unwrap();
+        fs::write(&facts, OLD_FACTS).unwrap();
         assert!(Settings::capture(root, false).is_ok());
         fs::remove_file(&facts).unwrap();
         symlink("absent", &facts).unwrap();
@@ -1066,7 +1069,7 @@ mod tests {
         assert!(missing_pair(root, "pai").unwrap());
         settings.publish_profile(root).unwrap();
         settings.publish_profile(root).unwrap();
-        fs::write(&facts, FACTS).unwrap();
+        fs::write(&facts, OLD_FACTS).unwrap();
         settings.check_profile(root).unwrap();
         fs::write(&words, WORDS).unwrap();
         settings.check_profile(root).unwrap();

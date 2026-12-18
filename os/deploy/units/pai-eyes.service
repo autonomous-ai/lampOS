@@ -14,8 +14,8 @@ StartLimitBurst=5
 
 [Service]
 Type=simple
-User=@LAMP_USER@
-Group=@LAMP_USER@
+User=@PAI_USER@
+Group=@PAI_USER@
 SupplementaryGroups=video
 Slice=pai-parts.slice
 WorkingDirectory=/

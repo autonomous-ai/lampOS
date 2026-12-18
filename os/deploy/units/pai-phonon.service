@@ -15,8 +15,8 @@ StartLimitBurst=5
 
 [Service]
 Type=simple
-User=@LAMP_USER@
-Group=@LAMP_USER@
+User=@PAI_USER@
+Group=@PAI_USER@
 # In the voice's slice, as part of speech, but held to two cores' time and a memory ceiling so the rest of the
 # voice keeps its headroom (#8754's bars). Measured on a Mac (M-series, 2 threads): peak RSS about 300 MB.
 Slice=pai-voice.slice

@@ -1,0 +1,29 @@
+schema = 1
+id = "lamp"
+name = "Autonomous Lamp"
+
+[voice]
+microphone = "plug:device_micro2"
+speaker = "plug:device_speaker"
+
+[ears]
+device = "plug:device_micro1"
+
+[eyes]
+usb = "01da:5875"
+
+[body]
+device = "/dev/ttyACM0"
+
+[light]
+pixels = 32
+spi = "/dev/spidev3.0"
+
+[air]
+bus_number = 0
+
+[expression]
+catalogue = "/etc/lampOS/expression/expression.json"
+
+[controls]
+pins = "/etc/lampOS/controls/controls-pins.json"

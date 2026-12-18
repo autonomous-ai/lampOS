@@ -12,8 +12,8 @@ StartLimitBurst=5
 
 [Service]
 Type=simple
-User=@LAMP_USER@
-Group=@LAMP_USER@
+User=@PAI_USER@
+Group=@PAI_USER@
 Slice=pai-parts.slice
 Nice=5
 ExecStart=/opt/pai/controls/@CONTROLS_SHA256@/pai-controls serve --config /opt/pai/controls/@CONTROLS_SHA256@/controls.json --pins /opt/pai/controls/@CONTROLS_SHA256@/controls-pins.json --bus-root /run/pai-bus

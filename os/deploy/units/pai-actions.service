@@ -11,8 +11,8 @@ StartLimitBurst=5
 
 [Service]
 Type=simple
-User=@LAMP_USER@
-Group=@LAMP_USER@
+User=@PAI_USER@
+Group=@PAI_USER@
 SupplementaryGroups=audio
 Slice=pai-parts.slice
 ExecStart=/opt/pai/actions/@ACTIONS_SHA256@/pai-actions --dir @ACTIONS_DIR@ --mixer-card @MIXER_CARD@ --mixer-control @MIXER_CONTROL@ --bus-root /run/pai-bus
