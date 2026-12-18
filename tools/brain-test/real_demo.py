@@ -35,6 +35,7 @@ if __name__ == "__main__":
     model = brain.OpenAIModel()
     b = brain.Brain(model, port, log)
     slow.Slow(port, model, log, b.spend, brain.SECRETS.scrub, b.receivers)
+    b.services[slow.TASK] = ["slow brain"]
     time.sleep(2)
     threading.Thread(target=drive, args=(room,), daemon=True).start()  # the away period starts now
     try:

@@ -135,3 +135,10 @@ def test_a_run_that_speaks_every_2_seconds_for_a_minute_is_stopped_and_slower_is
         clock[0] += 0.5
         b.wire("run", {"wire": "call", "topic": "voice/say", "summary": "x"})
     assert b.stop
+
+
+def test_the_slow_brain_is_a_receiver_of_a_task(tmp_path, secrets):
+    b, log = make(tmp_path, [])
+    b.services["agent/task"] = ["slow brain"]
+    assert b.receivers("agent/task") == ["slow brain"]
+    assert b.receivers("voice/say") == []

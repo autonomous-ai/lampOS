@@ -154,11 +154,13 @@ class Brain:
         self.model, self.port, self.log = model, sim_port, log
         self.events, self.pending, self.dropped = queue.Queue(), collections.deque(maxlen=QUEUE_MAX), 0
         self.watches, self.starts, self.calls, self.stop = {}, collections.defaultdict(list), 0, False
+        self.services = {}  # topic -> names of non-watch subscribers (the slow brain on agent/task)
         self.history, self.lock, self.says = [], threading.Lock(), collections.deque()
 
     # ---- the bus's own records
     def receivers(self, topic):
-        return sorted(w.name for w in self.watches.values() if topic in w.topics and w.state == "running")
+        """Who is subscribed to the topic: the running watches, and services such as the slow brain (self.services)."""
+        return sorted([w.name for w in self.watches.values() if topic in w.topics and w.state == "running"] + self.services.get(topic, []))
 
     def wire(self, who, rec):
         kind, topic = rec["wire"], rec["topic"]

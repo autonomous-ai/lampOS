@@ -72,6 +72,7 @@ if __name__ == "__main__":
             time.sleep(5)
             return {"content": "It is sunny and mild today."}
     s = slow.Slow(port, SlowAnswer(), log, b.spend, brain.SECRETS.scrub, b.receivers)
+    b.services[slow.TASK] = ["slow brain"]
     time.sleep(2)  # the service's topics are up before the brain asks
     threading.Thread(target=drive, args=(port,), daemon=True).start()
     try:
