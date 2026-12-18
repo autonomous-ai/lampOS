@@ -126,8 +126,9 @@ body = {{ gesture = "{gesture}" }}
     prepare(&root, 17, 0).unwrap();
     pin_graph(&root, 17, "graph".into()).unwrap();
     commit(&root, 17).unwrap();
+    // Each old name is the move's link to the renamed store (#9961).
     for old in [&skills, &choices, &old_code, &marks, &data] {
-        assert!(!old.try_exists().unwrap());
+        assert!(old.symlink_metadata().unwrap().is_symlink(), "{old:?}");
     }
     check(true, b"17");
     fs::write(base.join("private/paiapp-demo/score"), b"18").unwrap();

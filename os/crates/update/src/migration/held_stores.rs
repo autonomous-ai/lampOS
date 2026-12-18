@@ -152,7 +152,8 @@ fn restored_profile(
     secret: &[u8; 32],
 ) -> Result<Option<(u64, u64)>, String> {
     let path = rooted(root, &item.new)?;
-    if id(&rooted(root, &item.old)?)?.is_none()
+    if (crate::private_stores::is_pointer(root, &item.old, &item.new)
+        || id(&rooted(root, &item.old)?)?.is_none())
         && let Some(identity) = id(&path)?
         && identity != item.original
         && identity.0 == item.original.0
