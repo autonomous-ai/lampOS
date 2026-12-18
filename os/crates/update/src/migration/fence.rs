@@ -1,10 +1,7 @@
 //! The first renamed switch holds both graphs behind one persistent condition.
 //! The update lock spans this operation. A crash never releases the barrier.
 //! Recovery supplies the same reviewed graph and sequence from its own journal.
-use super::{
-    boundary::{Boundary, VOICE},
-    transaction,
-};
+use super::transaction;
 use crate::{records, regular_file, world::Systemd};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -191,29 +188,16 @@ impl Fence {
 
     #[cfg(test)]
     fn hold(&self, manager: &mut dyn Systemd) -> Result<(), String> {
-        self.stop_both(manager, false, None)
+        self.stop_both(manager, false)
     }
 
     pub(super) fn rearm(&self, manager: &mut dyn Systemd) -> Result<(), String> {
-        self.stop_both(manager, true, None)
+        self.stop_both(manager, true)
     }
 
-    fn stop_both(
-        &self,
-        manager: &mut dyn Systemd,
-        restoring: bool,
-        boundary: Option<&mut Boundary<'_>>,
-    ) -> Result<(), String> {
+    fn stop_both(&self, manager: &mut dyn Systemd, restoring: bool) -> Result<(), String> {
         self.install()?;
         manager.reload()?;
-        // Stopping lampos.target also stops Voice through PartOf. Check
-        // before *any* stop, then stop Voice immediately under the barrier
-        // so socket, app and service shutdown cannot consume the quiet gap.
-        let stop_voice = boundary.is_some();
-        if let Some(boundary) = boundary {
-            boundary.confirm(manager)?;
-            manager.stop(VOICE)?;
-        }
         let concrete: Vec<_> = self
             .units
             .iter()
@@ -230,10 +214,7 @@ impl Fence {
                 manager.stop(unit).map_err(|_| INSTANCE)?;
             }
         }
-        for unit in concrete
-            .iter()
-            .filter(|u| !(trigger(u) || stop_voice && u.as_str() == VOICE))
-        {
+        for unit in concrete.iter().filter(|u| !trigger(u)) {
             manager.stop(unit)?;
         }
         for unit in instances.keys() {
@@ -376,16 +357,7 @@ impl Fence {
     }
 
     pub fn prepare(&self, reserve: u64, manager: &mut dyn Systemd) -> Result<(), String> {
-        self.prepare_with(reserve, manager, None)
-    }
-
-    pub(super) fn prepare_with(
-        &self,
-        reserve: u64,
-        manager: &mut dyn Systemd,
-        boundary: Option<&mut Boundary<'_>>,
-    ) -> Result<(), String> {
-        self.stop_both(manager, false, boundary)?;
+        self.stop_both(manager, false)?;
         transaction::prepare(&self.root, self.sequence, reserve)
     }
 
@@ -476,7 +448,6 @@ impl Fence {
 
 #[cfg(test)]
 pub(super) mod tests {
-    mod turn;
     use super::*;
     use crate::judge::UnitState;
     #[derive(Default)]
@@ -631,25 +602,6 @@ pub(super) mod tests {
         ]);
         (tmp, Fence::new(&root, 17, &pairs).unwrap())
     }
-    pub(in crate::migration) fn assert_no_stop_after_voice_loss(
-        manager: &mut Manager,
-        boundary: &mut Boundary<'_>,
-        failed: bool,
-    ) {
-        let (_tmp, fence) = templates();
-        manager.started.clear();
-        if failed {
-            manager.failed.insert(VOICE.into());
-        }
-        let result = fence.prepare_with(0, manager, Some(boundary));
-        assert!(manager.stops.is_empty(), "{:?}", manager.stops);
-        assert_eq!(
-            result.unwrap_err(),
-            "legacy Voice disappeared after microphone wait"
-        );
-        fence.cancel_before_copy(manager).unwrap();
-    }
-
     fn templates() -> (tempfile::TempDir, Fence) {
         let (tmp, job) = fixture();
         let mut pairs = job.aliases;
@@ -753,7 +705,7 @@ pub(super) mod tests {
             ));
             m.inventories
                 .push_back(format!("{other}\n{app} loaded inactive dead"));
-            job.stop_both(&mut m, restoring, None).unwrap();
+            job.stop_both(&mut m, restoring).unwrap();
             assert!(m.stops[..2].iter().all(|name| name.ends_with(".socket")));
             assert_eq!(&m.stops[2..5], &[app, "pai-app@exit.service", skill]);
             assert_eq!(m.stops.len(), 7);

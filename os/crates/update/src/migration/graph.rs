@@ -563,7 +563,7 @@ impl<'a> Graph<'a> {
         manager: &mut dyn Systemd,
     ) -> Result<(), String> {
         self.preflight(approved)?;
-        self.prepare_with(approved, reserve, manager, None, || Ok(()))
+        self.prepare_with(approved, reserve, manager, || Ok(()))
     }
 
     pub(super) fn preflight(&self, approved: &BTreeMap<String, String>) -> Result<(), String> {
@@ -583,10 +583,9 @@ impl<'a> Graph<'a> {
         approved: &BTreeMap<String, String>,
         reserve: u64,
         manager: &mut dyn Systemd,
-        boundary: Option<&mut super::boundary::Boundary<'_>>,
         before_publish: impl FnOnce() -> Result<(), String>,
     ) -> Result<(), String> {
-        self.fence.prepare_with(reserve, manager, boundary)?;
+        self.fence.prepare(reserve, manager)?;
         if let Some(plan) = self.late {
             plan.verify(&self.fence.root)?;
         }

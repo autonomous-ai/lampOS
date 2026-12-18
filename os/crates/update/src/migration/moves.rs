@@ -252,7 +252,6 @@ fn stage_parents(
         if id(&path)? != Some(i.original) {
             return Err(BAD.into());
         }
-        sealed(&path, j, i)?;
     }
     use std::os::unix::fs::PermissionsExt;
     let scratch = scratch(root, j.sequence);
@@ -296,10 +295,13 @@ fn stage_parents(
 }
 
 fn pin(root: &Path, j: &mut Journal, returning: bool) -> Result<(), String> {
+    // A move renames each store in place, which cannot change a file's
+    // bytes: no store's contents are walked or sealed (the owner's rule,
+    // #9961). Each store's inode says which side it is on.
     let live = if returning {
-        private_stores::Plan::read(root, true, &j.secret)?
+        private_stores::Plan::layout(root, true, &j.secret)?
     } else {
-        inventory::preflight(root, &j.secret)?
+        inventory::preflight_layout(root, &j.secret)?
     };
     let paths: Vec<_> = live
         .paths()
@@ -388,7 +390,14 @@ fn pin(root: &Path, j: &mut Journal, returning: bool) -> Result<(), String> {
         } else if alias(root, &new)?.is_some() {
             return Err(BAD.into());
         }
-        let seal = copy::seal_of(&old, &path, &j.secret)?;
+        // Only the robot's profile keeps a seal: one file, read by the held
+        // return to tell the updater's translated profile from the original
+        // (`held_stores::restored_profile`). No store is walked.
+        let seal = if old == PROFILE {
+            copy::seal_of(&old, &path, &j.secret)?
+        } else {
+            crate::migration::scope::UNCHECKED.into()
+        };
         items.push(Item {
             old,
             new,
@@ -405,6 +414,8 @@ fn pin(root: &Path, j: &mut Journal, returning: bool) -> Result<(), String> {
     }
     Ok(())
 }
+
+const PROFILE: &str = "etc/lampOS/robot.toml";
 
 fn location(root: &Path, p: &Plan, item: &Item) -> Result<bool, String> {
     for name in [&item.old, &item.new] {
@@ -447,26 +458,9 @@ fn check_slots(root: &Path, j: &Journal) -> Result<(), String> {
         if !same_mount(&mounts, &root.join(&item.old), &root.join(&item.new)) {
             return Err(BAD.into());
         }
-        let new = location(root, p, item)?;
-        // A cut during a link edit may have left a journaled temporary
-        // sibling where the rewrite runs: the old name for the store's own
-        // links, the renamed one for links written after the switch.
-        // apply() and apply_back() resolve it, then the store is sealed.
-        let rewrites_here = if new {
-            p.back_links.contains_key(&item.old)
-        } else {
-            p.links_for(&item.old).is_some()
-        };
-        if !rewrites_here {
-            sealed(&root.join(if new { &item.new } else { &item.old }), j, item)?;
-        }
-    }
-    Ok(())
-}
-
-fn sealed(path: &Path, j: &Journal, i: &Item) -> Result<(), String> {
-    if copy::seal_of(&i.old, path, &j.secret)? != i.seal {
-        return Err(BAD.into());
+        // Which side the store is on, by its inode. Its contents are never
+        // walked: a rename cannot change them.
+        location(root, p, item)?;
     }
     Ok(())
 }
@@ -499,7 +493,6 @@ fn drive_one(
         back.apply_back(&new_path, &i.old, cut)?;
     }
     if new != forward {
-        sealed(src, j, i)?;
         if let Some(links) = links {
             links.verify(src, &i.old, true)?;
         }
@@ -529,7 +522,6 @@ fn drive_one(
     if location(root, p, i)? != forward {
         return Err(BAD.into());
     }
-    sealed(dst, j, i)?;
     cut("moved")
 }
 
@@ -542,15 +534,13 @@ pub(super) fn verify(root: &Path, j: &Journal, forward: bool) -> Result<(), Stri
         }
         let path = root.join(if forward { &i.new } else { &i.old });
         if let Some(links) = p.links_for(&i.old) {
-            sealed(&path, j, i)?;
             links.verify(&path, &i.old, forward)?;
         }
         if let Some(back) = p.back_links.get(&i.old) {
-            sealed(&path, j, i)?;
             back.verify_back(&path, &i.old)?;
         }
     }
-    let live = private_stores::Plan::read(root, forward, &j.secret)?;
+    let live = private_stores::Plan::layout(root, forward, &j.secret)?;
     if !j.matches(&live) || people_at(root, !forward, &j.secret)? != j.people {
         return Err(BAD.into());
     }
@@ -818,7 +808,8 @@ mod tests {
         for name in &names[1..] {
             fs::hard_link(&file, new.join(name)).unwrap();
         }
-        assert!(authorize_restore(&root, 17, false).is_err());
+        // No seal on a move by rename (the owner's rule, #9961): names
+        // added after the switch go back with their store, one inode.
         reverse::run(&root, 17, false, |_| Ok(())).unwrap();
         authorize_restore(&root, 17, false).unwrap();
         withdraw(&root, 17, Some(|| Ok(()))).unwrap();
@@ -880,10 +871,14 @@ mod tests {
         }
         j.version = 2;
         j.save(&root).unwrap();
+        // An edit after the return plan goes back with its store: a rename
+        // carries the person's bytes as they are (the owner's rule, #9961).
         fs::write(root.join("var/lib/pai/voice/changed"), b"after").unwrap();
-        assert!(authorize_restore(&root, 17, false).is_err());
-        assert!(root.join("var/lib/pai-memory").exists());
-        assert_eq!(isolate(&root, &j).unwrap(), ["var/lib/lampOS/voice"]);
+        authorize_restore(&root, 17, false).unwrap();
+        assert_eq!(
+            fs::read(root.join("var/lib/pai/voice/changed")).unwrap(),
+            b"after"
+        );
     }
 
     #[test]
