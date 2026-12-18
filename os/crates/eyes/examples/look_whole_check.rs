@@ -41,9 +41,10 @@
 #![allow(unsafe_code)]
 use pai_eyes::{
     activity::{Judge, Look},
+    bus_out::{self, Ids},
     faces::{Detector, Face},
     gaze::{self, Reader},
-    look_decode,
+    look_decode::{self, LookPixels},
     mesh::{self, Mesh},
     picture::{Frame, HEIGHT, Picture, WIDTH},
     sight, speaking,
@@ -180,8 +181,13 @@ struct Got {
     faces: Vec<Face>,
     filled: (usize, usize),
     mouth: Option<f32>,
+    /// Which face the mouth is of.
+    mouth_of: Option<usize>,
     print: Option<Vec<f32>>,
     gaze: Option<f32>,
+    /// This way's picture against A's: bytes, bytes differing, the most and
+    /// the sum of the differences.
+    picture: Option<(u64, u64, u8, u64)>,
 }
 
 struct Models {
@@ -234,6 +240,7 @@ fn one(models: &mut Models, jpeg: &[u8], way: usize) -> Result<Got> {
     if let Some(i) = largest(&faces) {
         let face = &faces[i];
         got.mouth = models.mesh.mouth_open(&picture, face)?;
+        got.mouth_of = Some(i);
         if pai_eyes::npu::eye_distance(face) >= pai_eyes::npu::MESH_LEAST_EYES_PX
             && let Some(input) = mesh::crop_full(&frame, face)
         {
@@ -253,8 +260,12 @@ fn one(models: &mut Models, jpeg: &[u8], way: usize) -> Result<Got> {
             }
         }
     }
+    // The print as the look reads it whichever way the picture came:
+    // libjpeg-turbo's region at the frame's size (`LookPixels`, as main.rs's
+    // print check does), aligned by this way's marks.
     if let Some(i) = near_face(&faces, picture.filled) {
-        got.print = who::align_full(&frame, &faces[i].marks)
+        got.print = LookPixels::new(jpeg)
+            .align(picture.filled, &faces[i].marks, true)
             .and_then(|aligned| models.recogniser.print(&aligned).ok());
     }
     got.faces = faces;
@@ -347,6 +358,11 @@ struct Against {
     look_angle_differs: usize,
     looking_differs: usize,
     said_differs: usize,
+    speaking_differs: usize,
+    picture_bytes: u64,
+    picture_differ: u64,
+    picture_most: u8,
+    picture_sum: u64,
 }
 
 /// `asd MODELS IN OUT`: the four ways' boxes for Light-ASD's replay.
@@ -491,6 +507,20 @@ fn asd(models: &Path, input: &Path, out: &Path) -> Result<()> {
     Ok(())
 }
 
+/// The product's speaking read, without Light-ASD and SPAN (no sound here):
+/// set before any thread starts.
+#[allow(unsafe_code)]
+fn speaking_environment() {
+    // SAFETY: called once at the start of main, before any thread exists.
+    unsafe {
+        std::env::set_var(speaking::ENVIRONMENT, "on");
+        std::env::set_var(speaking::STEADY_ENVIRONMENT, "on");
+        std::env::set_var(speaking::HEARD_ENVIRONMENT, "on");
+        std::env::remove_var(speaking::SPAN_ENVIRONMENT);
+        std::env::remove_var(pai_eyes::asd::ENVIRONMENT);
+    }
+}
+
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) == Some("asd") && args.len() == 4 {
@@ -503,6 +533,7 @@ fn main() -> Result<()> {
     if args.len() < 4 {
         return Err("usage: look_whole_check MODELS XGAZE THREADS DIR[=PEOPLE]...".into());
     }
+    speaking_environment();
     let models_dir = PathBuf::from(&args[0]);
     let xgaze_path = PathBuf::from(&args[1]);
     let threads: usize = args[2].parse()?;
@@ -570,6 +601,20 @@ fn main() -> Result<()> {
                     for (way, slot) in got.iter_mut().enumerate() {
                         *slot = one(&mut models, &jpeg, way)?;
                     }
+                    if let Some((a, _)) = decode(&jpeg, 0) {
+                        for (way, slot) in got.iter_mut().enumerate().skip(1) {
+                            if let Some((b, _)) = decode(&jpeg, way) {
+                                let (mut differ, mut most, mut sum) = (0u64, 0u8, 0u64);
+                                for (x, y) in a.planes.iter().zip(&b.planes) {
+                                    let d = (*x as u8).abs_diff(*y as u8);
+                                    differ += u64::from(d > 0);
+                                    most = most.max(d);
+                                    sum += u64::from(d);
+                                }
+                                slot.picture = Some((a.planes.len() as u64, differ, most, sum));
+                            }
+                        }
+                    }
                     results.lock().map_err(|_| "poisoned")?.insert(index, got);
                 }
             }));
@@ -584,7 +629,13 @@ fn main() -> Result<()> {
         let mut votes: [gaze::Votes; 4] = Default::default();
         let mut pending: [Option<gaze::Read>; 4] = Default::default();
         let mut judges: [Judge; 4] = std::array::from_fn(|_| Judge::with_prints());
+        let mut talk: [Ids; 4] = std::array::from_fn(|_| {
+            let mut ids = Ids::default();
+            ids.mouths = speaking::from_environment();
+            ids
+        });
         let mut stood = [0usize; 4];
+        let mut speaking_yes = [0usize; 4];
         let mut against: [Against; 4] = Default::default();
         let recogniser = Recogniser::load(&models_dir.join("face_recognition_sface_2021dec.onnx"))?;
         let (mut counted, mut with_face, mut unread) = (0usize, 0usize, [0usize; 4]);
@@ -594,6 +645,7 @@ fn main() -> Result<()> {
             with_face += usize::from(!got[0].faces.is_empty());
             let mut looking: [Option<bool>; 4] = [None; 4];
             let mut said: [Option<String>; 4] = Default::default();
+            let mut speaking_said: [Option<String>; 4] = Default::default();
             for way in 0..4 {
                 let g = &got[way];
                 unread[way] += usize::from(!g.read);
@@ -616,13 +668,14 @@ fn main() -> Result<()> {
                 let judge = &mut judges[way];
                 judge.looked(at_us, &Look::all(&g.faces, g.filled));
                 if let Some(i) = judge.wants_print(at_us) {
+                    // As the look reads the sitter's print: libjpeg-turbo's
+                    // region through the picture's nearest mapping.
                     let print = std::fs::read(&looks[*index].1)
                         .ok()
-                        .and_then(|jpeg| decode(&jpeg, way))
-                        .and_then(|(_, frame)| {
-                            g.faces
-                                .get(i)
-                                .and_then(|f| who::align_full(&frame, &f.marks))
+                        .and_then(|jpeg| {
+                            g.faces.get(i).and_then(|f| {
+                                LookPixels::new(&jpeg).align(g.filled, &f.marks, false)
+                            })
                         })
                         .and_then(|aligned| recogniser.print(&aligned).ok());
                     let _ = judge.printed(at_us, print.as_deref());
@@ -631,6 +684,26 @@ fn main() -> Result<()> {
                     .say(at_us)
                     .map(|now| format!("{:?} baseline {}", now.state, now.baseline));
                 stood[way] += usize::from(judge.stood_up(at_us).is_some());
+                // The speaking read (STEADY and the lips, HEARD with a line
+                // heard every look; no Light-ASD here), as the bus drives it.
+                let ids = &mut talk[way];
+                if let Some(mouths) = ids.mouths.as_mut() {
+                    mouths.set_line_heard(true);
+                    mouths.set_mesh_scale(1.0);
+                    mouths.set_head_moved(Some(false), 0);
+                }
+                let mut opens = vec![None; g.faces.len()];
+                if let Some(i) = g.mouth_of {
+                    opens[i] = g.mouth;
+                }
+                let message = bus_out::message(&g.faces, &opens, g.filled, ids, at_us);
+                speaking_said[way] = message
+                    .faces
+                    .iter()
+                    .max_by(|a, b| (a.ymax - a.ymin).total_cmp(&(b.ymax - b.ymin)))
+                    .map(|face| format!("{:?}", face.speaking.as_ref().map(|s| s.state)));
+                speaking_yes[way] +=
+                    usize::from(speaking_said[way].as_deref() == Some("Some(Yes)"));
             }
             let a = &got[0];
             for way in 1..4 {
@@ -669,6 +742,13 @@ fn main() -> Result<()> {
                     other.look_angle_differs += usize::from(at(x) != at(y));
                 }
                 other.looking_differs += usize::from(looking[0] != looking[way]);
+                other.speaking_differs += usize::from(speaking_said[0] != speaking_said[way]);
+                if let Some((bytes, differ, most, sum)) = b.picture {
+                    other.picture_bytes += bytes;
+                    other.picture_differ += differ;
+                    other.picture_most = other.picture_most.max(most);
+                    other.picture_sum += sum;
+                }
                 other.said_differs += usize::from(said[0] != said[way]);
             }
         }
@@ -684,6 +764,10 @@ fn main() -> Result<()> {
         println!(
             "  activity stood-up events: A {} W {} M {} S {}",
             stood[0], stood[1], stood[2], stood[3]
+        );
+        println!(
+            "  speaking read (STEADY, lips; HEARD with a line heard each look): the largest face's yes in A {} W {} M {} S {} looks",
+            speaking_yes[0], speaking_yes[1], speaking_yes[2], speaking_yes[3]
         );
         for way in 1..4 {
             let o = &against[way];
@@ -705,6 +789,14 @@ fn main() -> Result<()> {
             println!("    mouth openness |change| {}", o.mouth.line());
             println!("    print likeness to A's {}", o.print.line());
             println!("    gaze angle |change|, degrees {}", o.gaze.line());
+            println!(
+                "    the speaking read's state of the largest face differs {}; the picture's bytes against A's: {:.2}% of {} differ, at most {}, mean {:.4}",
+                o.speaking_differs,
+                100.0 * o.picture_differ as f64 / o.picture_bytes.max(1) as f64,
+                o.picture_bytes,
+                o.picture_most,
+                o.picture_sum as f64 / o.picture_bytes.max(1) as f64
+            );
         }
     }
     Ok(())
