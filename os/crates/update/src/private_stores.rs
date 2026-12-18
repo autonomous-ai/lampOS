@@ -620,7 +620,7 @@ mod tests {
         for (name, text) in [
             (
                 "robot.toml",
-                &include_str!("../../../deploy/robots/lamp/robot.toml")[..],
+                include_str!("../../../deploy/robots/lamp/robot.toml"),
             ),
             (
                 "ROBOT.md",
