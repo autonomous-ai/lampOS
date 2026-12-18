@@ -8,6 +8,8 @@
 
 Use the new names in new work. `pai` names the software, `robot` names the machine and `lamp` still names the product.
 
+In this repository, the `lampOS old names` check (`.github/scripts/old-names.py`) fails a pull request when a file gains one of the old names `LAMP_`, `lamp_msgs/`, `/opt/lampOS`, `/etc/lampOS`, `/run/lampos-`, `/var/lib/lampos-` or `/var/lib/lampOS` beyond those its change removes. Old names may stay only where they are the point: the updater's migration code, the bus's old-to-new table, `pai-env`'s fallback, tests and fixtures, recorded lamp captures and dated history lines in the docs. On `main` it reports how many are left in each area.
+
 **For one release, every previously published name for a setting, topic, message type, script helper socket setting or agent tool keeps working.** Use this release to update your integrations. If your scripts start services or read files directly, update those commands and paths when you upgrade.
 
 | Example | Previous name | New name |
