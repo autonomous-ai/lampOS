@@ -423,6 +423,14 @@ pub(crate) fn kept(what: &str, why: &str) {
     eprintln!("lamp-update: the move is kept; {what}: {why}");
 }
 
+/// A return whose files are proven back: each issue the old OS has in
+/// coming back is one line, and the return stands (#9961 c7844240544).
+pub(crate) fn returned_all(issues: &str) {
+    for issue in issues.split("; ") {
+        eprintln!("lamp-update: returned; the old OS did not confirm: {issue}");
+    }
+}
+
 /// [`verify`]'s issues, one `<unit or part>: <why>` each, as [`kept`] lines.
 pub(crate) fn kept_all(issues: &str) {
     for issue in issues.split("; ") {
