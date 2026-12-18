@@ -16,6 +16,8 @@ updater can replace itself during installation. Do not use a Lamp-only build.
 
 - On the robot, check `reachy-mini-daemon.service`, Python 3 with venv,
   systemd, ALSA, `flock`, `tar`, `zstd` and `/usr/bin/rpicam-vid`.
+- Pollen's daemon must be `reachy-mini` 1.16.0, the body's SDK version. If it
+  is older, update Reachy through Pollen first. The installer refuses otherwise.
   Check free space against the release and models. The script checks a
   2 GiB minimum, not the size of an arbitrary channel.
 - Prepare a trusted directory with arm64 `lamp-update`, `pai-bus` and

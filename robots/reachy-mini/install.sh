@@ -14,6 +14,9 @@ units=/etc/systemd/system
 etc=/etc/pai
 update=/etc/lampOS/update
 daemon=reachy-mini-daemon.service
+# The body's SDK, which must be the version of Pollen's daemon it speaks to.
+sdk=1.16.0
+pollen=/venvs/mini_daemon
 [[ $(dpkg --print-architecture) == arm64 && $(cat /etc/debian_version) == 13* ]] ||
     die "expected Debian 13 arm64"
 systemctl cat "$daemon" >/dev/null || die "Pollen daemon missing"
@@ -73,6 +76,16 @@ print(' '.join(p for p in ('voice','ears','eyes','body') if p in r))
 PY
 )
 has() { [[ " $parts " == *" $1 "* ]]; }
+# A daemon of another version misreads the SDK's poses: Pollen 1.9.0 under the
+# 1.16.0 SDK turned the body 94 degrees with IK errors once the motors were on
+# (#10751). Pollen's own updater brings its daemon to a new version.
+if has body; then
+    pollen_has=$(find "$pollen"/lib/python3*/site-packages -maxdepth 1 \
+        -name 'reachy_mini-*.dist-info' 2>/dev/null |
+        sed -n 's#.*/reachy_mini-\(.*\)\.dist-info$#\1#p' | sort -u)
+    [[ $pollen_has == "$sdk" ]] ||
+        die "Pollen's daemon is reachy-mini ${pollen_has:-not found}, the body needs $sdk: update Reachy through Pollen first"
+fi
 if has eyes; then
     [[ -x /usr/bin/rpicam-vid ]] || die "install rpicam-apps first"
 fi
@@ -83,7 +96,7 @@ if has body; then
     # Use offline wheels. Never change Pollen's venv.
     python3 -m venv "$home/venv"
     "$home/venv/bin/python" -m pip install --no-index --find-links "$bin/wheels" \
-        reachy-mini==1.16.0 numpy scipy
+        "reachy-mini==$sdk" numpy scipy
     install -m755 "$bin/pai-bus" "$home/pai-bus"
     install -d "$home/body"
     install -m644 "$here"/body/{main,motion}.py "$home/body/"

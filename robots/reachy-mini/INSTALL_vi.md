@@ -16,6 +16,8 @@ và trình điều khiển rpicam. Không dùng bản chỉ dành cho Lamp.
 - Kiểm tra `reachy-mini-daemon.service`, Python 3 có venv, systemd, ALSA,
   `flock`, `tar`, `zstd`, `/usr/bin/rpicam-vid` và dung lượng cho bản phát hành
   cùng các mô hình. Trình cài chỉ kiểm tra ngưỡng tối thiểu 2 GiB.
+- Daemon của Pollen phải là `reachy-mini` 1.16.0, cùng phiên bản SDK của body.
+  Nếu cũ hơn, hãy cập nhật Reachy qua Pollen trước. Nếu không, trình cài sẽ từ chối.
 - Chuẩn bị thư mục tin cậy chứa `lamp-update`, `pai-bus` arm64 và `wheels/`.
   Trên máy Debian 13 arm64 tương ứng, từ thư mục gốc của kho mã, chạy
   `python3 -m pip wheel -w wheels reachy-mini==1.16.0 numpy scipy`.
