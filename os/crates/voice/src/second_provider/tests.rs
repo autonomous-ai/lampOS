@@ -15562,7 +15562,7 @@ async fn with_simple_call_a_line_let_out_is_asked_with_the_words_it_cut_short() 
 async fn words_whose_turn_already_sent_a_call_are_never_joined() {
     let timer = ("Set a timer for five minutes.", "Okay.");
     for still_running in [false, true] {
-        let (asked, timers) = after_a_called_cut(timer, "set_timer", still_running).await;
+        let (asked, timers) = after_a_called_cut(timer, "set_timer", still_running, false).await;
         assert_eq!(
             asked,
             Some(Message::user("Okay.")),
@@ -15574,13 +15574,24 @@ async fn words_whose_turn_already_sent_a_call_are_never_joined() {
         );
     }
     let weather = ("What's the weather like", "in Saigon this weekend?");
-    let (asked, timers) = after_a_called_cut(weather, "web_search", false).await;
+    let (asked, timers) = after_a_called_cut(weather, "web_search", false, false).await;
     assert_eq!(
         asked,
         Some(Message::user(
             "What's the weather like in Saigon this weekend?"
         )),
         "a finished lookup: joined"
+    );
+    assert_eq!(timers, 0);
+    // A timer the Policy held never ran, so it marks nothing: the search
+    // beside it still under way, the words join.
+    let (asked, timers) = after_a_called_cut(weather, "web_search", true, true).await;
+    assert_eq!(
+        asked,
+        Some(Message::user(
+            "What's the weather like in Saigon this weekend?"
+        )),
+        "a held call never run: joined"
     );
     assert_eq!(timers, 0);
 }
@@ -15591,12 +15602,14 @@ async fn words_whose_turn_already_sent_a_call_are_never_joined() {
 /// 1.5 s after its end, let out with SIMPLE_CALL in the private room. Every
 /// later chat calls `set_timer`, as a model asked again for the timer
 /// would; the runner, standing in for that model, sets one only for a chat
-/// whose words ask for a timer. What the second line's chat was asked,
-/// and the timers set.
+/// whose words ask for a timer. With `policy_holds`, the first round also
+/// calls `set_timer`, which the Policy holds. What the second line's chat
+/// was asked, and the timers set.
 async fn after_a_called_cut(
     (first, second): (&'static str, &'static str),
     first_call: &'static str,
     still_running: bool,
+    policy_holds: bool,
 ) -> (Option<Message>, usize) {
     // Its turns write the one thread: never beside a test that reads it.
     let _one = crate::provider_worker::tests::one_thread();
@@ -15611,6 +15624,15 @@ async fn after_a_called_cut(
         ]
     };
     let mut chats = vec![calling("c1", first_call)];
+    if policy_holds {
+        chats[0] = vec![
+            Ok(ChatEvent::ToolCalls(vec![
+                call("c0", "set_timer", json!({"minutes": 5})),
+                call("c1", first_call, json!({"query": "weather"})),
+            ])),
+            Ok(ChatEvent::Done),
+        ];
+    }
     if !still_running {
         chats.push(calling("c2", "web_search"));
     }
@@ -15663,6 +15685,17 @@ async fn after_a_called_cut(
     .heeding(Arc::new(|_, _, _, _, _| None))
     .joining_cut_words(one_person)
     .taking_simple_calls();
+    if policy_holds {
+        engine = engine.holding_for_the_policy(Arc::new(|_, name| {
+            Box::pin(async move {
+                if name == "set_timer" {
+                    Policed::Held
+                } else {
+                    Policed::Run
+                }
+            })
+        }));
+    }
     engine.submit(start(1));
     engine.submit(audio(1, 1));
     engine.submit(end(1));

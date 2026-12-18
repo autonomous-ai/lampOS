@@ -5260,8 +5260,10 @@ after a take-over, but now for every turn:
     the join. A line cut before its verdict is never chained: the one rule
     never let it out.
     In any room, a turn that already sent a call that acts is never
-    joined, its round finished or still under way when the cut came
-    (`Carried::called`, marked before the call runs, on the words in
+    joined, its round finished or still under way when the cut came: a
+    model's call, a held call their yes ran before round 1, or a task
+    their yes started in code (`Carried::called`, marked as the call runs,
+    never for a call held and not run, on the words in
     flight or, a cut having just taken them, on the cut's; the cut moves
     them under both locks, so no mark is missed). A live fact's
     lookup (`live_fact::is_lookup`: the search, a page fetch, the weather)

@@ -2741,3 +2741,131 @@ async fn a_privacy_change_drops_a_held_wipe_and_its_yes_runs_nothing() {
         }
     }
 }
+
+/// The final read of #10680 (P2-1): a held forget their yes ran is a call
+/// that acts, marked as it runs, before round 1. Cut 1.5 s later by
+/// "Okay.", let out, while round 1's search is still under way, the yes
+/// is never joined and asked again: "Okay." is asked alone, and the
+/// forget ran once.
+#[tokio::test]
+async fn a_held_forget_their_yes_ran_is_never_joined_to_the_line_that_cuts_it() {
+    use crate::speaking_faces::{SpeakingFaces, known_face_of};
+    // Its turns write the one thread: never beside a test that reads it.
+    let _one = crate::provider_worker::tests::one_thread();
+    let script = Arc::new(Script {
+        heard: Mutex::new(
+            ["What's my name?", "Yes.", "Okay."]
+                .map(|said| Ok(said.to_owned()))
+                .into(),
+        ),
+        chats: Mutex::new(
+            [
+                vec![
+                    Ok(ChatEvent::ToolCalls(vec![call("c1", FACE, json!({}))])),
+                    Ok(ChatEvent::Done),
+                ],
+                vec![text("Shall I forget your face?"), Ok(ChatEvent::Done)],
+                vec![
+                    Ok(ChatEvent::ToolCalls(vec![call(
+                        "c2",
+                        "web_search",
+                        json!({"query": "faces"}),
+                    )])),
+                    Ok(ChatEvent::Done),
+                ],
+                vec![text("Sure."), Ok(ChatEvent::Done)],
+            ]
+            .into(),
+        ),
+        ..Script::default()
+    });
+    let forgets = Arc::new(AtomicUsize::new(0));
+    let counted = forgets.clone();
+    let (searching, searched) = std::sync::mpsc::channel();
+    let runner: ScopedToolRunner = Arc::new(move |_, _, name, _, _| {
+        if crate::remember::is_forget(&name) {
+            counted.fetch_add(1, Ordering::Relaxed);
+        }
+        let searching = searching.clone();
+        Box::pin(async move {
+            if name == "web_search" {
+                let _ = searching.send(());
+                tokio::time::sleep(Duration::from_secs(30)).await;
+            }
+            json!({"ok": true})
+        })
+    });
+    let path = std::env::temp_dir().join(format!(
+        "held-forget-cut-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    ));
+    let cache = Arc::new(FaceCache::default());
+    let (engine, _, now) = scripted(script.clone());
+    let eyes = Arc::new(SpeakingFaces::default());
+    let mut engine = engine
+        .with_memory_scope(
+            pai_turn_owner::BootId::new([12; 16]).unwrap(),
+            cache.clone(),
+            runner,
+            None,
+        )
+        .announcing(false)
+        .joining_cut_words(Arc::new(|_, _| Joined::Same("the same voice said both")));
+    engine.memory_camera(true, 1);
+    eyes.look(
+        Instant::now(),
+        Some((("eyes", 0), &pai_msgs::Faces { faces: Vec::new() })),
+    );
+    std::thread::sleep(Duration::from_millis(20));
+    let _ = std::fs::remove_file(known_face_of(&path));
+    std::fs::write(&path, "A").unwrap();
+    let say = |engine: &mut Engine, request: u64| {
+        cache.replace(
+            cache.begin_refresh(),
+            crate::known_faces::FaceObservation::read(&path),
+        );
+        engine.submit(start(request));
+        engine.submit(audio(request, 1));
+        engine.submit(end(request));
+    };
+    // The forget held for their yes.
+    say(&mut engine, 1);
+    turn(&mut engine).await;
+    engine.retire_through(1);
+    // Their yes runs it, then round 1 searches.
+    *now.lock().unwrap() += Duration::from_secs(5);
+    say(&mut engine, 2);
+    let until = std::time::Instant::now() + Duration::from_secs(5);
+    while searched.try_recv().is_err() {
+        assert!(std::time::Instant::now() < until, "no search");
+        let _ = tokio::time::timeout(Duration::from_millis(20), engine.next()).await;
+    }
+    assert_eq!(forgets.load(Ordering::Relaxed), 1, "their yes ran it");
+    // "Okay." cuts it 1.5 s later.
+    *now.lock().unwrap() += Duration::from_millis(1_500);
+    cache.replace(
+        cache.begin_refresh(),
+        crate::known_faces::FaceObservation::read(&path),
+    );
+    engine.submit(start(3));
+    engine.retire_through(2);
+    engine.submit(audio(3, 1));
+    engine.submit(end(3));
+    loop {
+        let event = tokio::time::timeout(Duration::from_secs(2), engine.next())
+            .await
+            .expect("the third line's turn ends");
+        if matches!(event, ProviderOutput::TurnComplete { request: 3, .. }) {
+            break;
+        }
+    }
+    let _ = std::fs::remove_file(path);
+    let asked = script.asked.lock().unwrap();
+    assert_eq!(
+        asked.last().and_then(|chat| chat.last()),
+        Some(&Message::user("Okay.")),
+        "not joined: {asked:?}"
+    );
+    assert_eq!(forgets.load(Ordering::Relaxed), 1, "the forget ran once");
+}

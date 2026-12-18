@@ -485,8 +485,10 @@ lệnh gọi công cụ có tác động (ví dụ đặt hẹn giờ), dù lệ
 chạy lúc bị cắt, không bao giờ được nối, vì hỏi lại sẽ chạy lệnh đó lần thứ hai.
 Dấu “đã gửi lệnh” được đặt trước khi lệnh chạy và luôn đi theo lời bị cắt, không
 bỏ sót lần cắt nào.
-Lệnh chỉ tra cứu thông tin (tìm kiếm, đọc trang, thời tiết) không tính, kể cả
-khi đã xong: “What's the weather like” có kết quả tìm kiếm rồi vẫn được nối với
+Điều này gồm cả lệnh do mô hình gọi, lệnh đang chờ được chạy nhờ câu “có” của
+người dùng, và việc được bắt đầu ngay trong mã nhờ câu “có”; lệnh bị giữ lại và
+không chạy thì không tính. Lệnh chỉ tra cứu thông tin (tìm kiếm, đọc trang, thời
+tiết) không tính, kể cả khi đã xong: “What's the weather like” có kết quả tìm kiếm rồi vẫn được nối với
 “in Saigon this weekend?”.
 
 ## Thay đổi kỹ năng và báo tiến độ (#10529)
