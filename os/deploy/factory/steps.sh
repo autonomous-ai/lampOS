@@ -140,6 +140,12 @@ as_body() {
   fi
 }
 
+# The mood tool is NOT run through as_body: the body lets in only senders the
+# kernel names (os/docs/body.md, "Who may ask"): root, or the pai user as
+# one of the lamp's five parts. The body's user running the tool names no
+# unit and is refused, so the stand would never happen; the factory runs the
+# tool as itself (root on a lamp), which the body serves as the voice's kind
+# of sender: a mood, never a whole move.
 # The body run by hand for a stand, while it runs. A non-interactive shell's
 # background job ignores SIGINT, so Ctrl-C reaches only this script: it
 # sends the body SIGTERM, which eases the arm back (the reviewer on #1744).
@@ -272,7 +278,7 @@ body_once() {
   pause 4
   if ! kill -0 "$pid" 2>/dev/null; then STAND_PID=''; cat "$log" >&2; return 1; fi
   if [[ -n $share ]]; then
-    as_body "$MOOD_BIN" --socket "$dir/mood.sock" --mood listening --level 128 \
+    "$MOOD_BIN" --socket "$dir/mood.sock" --mood listening --level 128 \
       || { ease_back || not_folded; cat "$log" >&2; return 1; }
     pause "$STAND_WAIT"
   fi
@@ -558,7 +564,7 @@ stand_for_head() {
   say "standing the lamp up for the head's small move"
   local _
   for _ in 1 2 3 4 5; do
-    as_body "$MOOD_BIN" --socket "$BODY_MOOD" --mood listening --level 128 \
+    "$MOOD_BIN" --socket "$BODY_MOOD" --mood listening --level 128 \
       || { fail "could not tell pai-body to stand on $BODY_MOOD"; return 1; }
     pause 0.2
   done

@@ -26900,3 +26900,75 @@ fn a_gesture_that_plays_instead_of_a_long_dance_takes_its_second_dance_too() {
     assert_eq!(report.blends.taken, 0, "{fates:?}");
     assert_eq!(report.gestures, 2, "{fates:?}");
 }
+
+/// The mood intake runs inside the step (`news` is asked once a step). Under a
+/// flood on the mood socket and `body/request` it reads at most 32 + 16
+/// requests, which took under 1.1 ms on one x86 build server (25 steps; the
+/// intake's own test prints it; not measured on a lamp).
+/// Here that cost is spent inside every step, in the clock the body steps by:
+/// a load that stops the lamp, a hand's load that makes a joint give way, and
+/// the let-go after a stop all happen on the same step as without it.
+#[test]
+fn an_intake_that_spends_a_millisecond_in_every_step_moves_no_stop_hand_or_let_go_to_a_later_step()
+{
+    let ms = Duration::from_millis;
+    let mut baseline = None;
+    for cost in [
+        Duration::ZERO,
+        Duration::from_micros(1_000),
+        Duration::from_micros(5_000),
+    ] {
+        // A mood intake that works for `cost` of the step, then gives the same moods.
+        let spending = |time: &Rc<Cell<Duration>>| {
+            let (time, mut script) = (time.clone(), script(time));
+            move || {
+                time.set(time.get() + cost);
+                script()
+            }
+        };
+        // A stop: something in the way of the head's tilt, then the let-go.
+        let (mut lamp, mut clock) = folded(Duration::from_secs(8));
+        lamp.wall = Some((ROLL, 2_054.0));
+        let news = spending(&clock.time);
+        let mut steps = 0;
+        let report = run(&mut lamp, &mut clock, Limits::FOLDED, None, news, |_| {
+            steps += 1
+        });
+        assert_eq!(
+            report.stop,
+            Stop::Load {
+                joint: 4,
+                load: 300
+            },
+            "cost {cost:?}: {report:?}"
+        );
+        assert!(let_go_of_the_whole_lamp(&lamp), "cost {cost:?}");
+        let stop_step = *baseline.get_or_insert(steps);
+        assert_eq!(
+            steps, stop_step,
+            "cost {cost:?}: the stop came on step {steps}"
+        );
+        // A hand: a load on a joint, and the step it gives way on.
+        let (mut lamp, mut clock) = folded(Duration::from_secs(8));
+        lamp.strains = vec![(ms(1_200), ms(1_400), ROLL, 217)];
+        let news = spending(&clock.time);
+        let mut seen = Vec::new();
+        let report = run(
+            &mut lamp,
+            &mut clock,
+            Limits::FOLDED,
+            None,
+            news,
+            |glimpse| seen.push(*glimpse),
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "cost {cost:?}");
+        let strained = seen.iter().position(|g| g.loads[1] == 217).unwrap();
+        let gave = seen.iter().position(|g| g.eased[1] == 1).unwrap();
+        assert_eq!(
+            gave,
+            strained + 6,
+            "cost {cost:?}: gave way on step {}",
+            gave - strained
+        );
+    }
+}

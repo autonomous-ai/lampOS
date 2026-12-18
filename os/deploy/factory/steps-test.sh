@@ -216,6 +216,11 @@ check "--low-stand: an arm that never reaches it writes nothing" '[[ $status == 
 # is told listening on its own socket before the self-test, after the yes.
 lamp; FAKE_BODY_STATE=active ASK_ANSWER=y run --write --from 4; status=$?
 check "step 4 stands the running body up before the self-test" '[[ $status == 0 ]] && [[ $(grep -c "^mood --socket $T/root/run/pai-body/mood.sock --mood listening --level 128$" "$T/log") == 5 ]] && [[ $(grep "^mood\|^selftest" "$T/log" | tail -1) == "selftest --occasion factory --dir $T/root/var/lib/pai/selftest" ]] && grep -q "folds by itself" "$T/out"'
+# The body's sender judge refuses the body's own user (no unit): on a lamp
+# (AS_BODY_USER=1) the factory runs the mood tool as itself, never through
+# setpriv, or the stand never happens and nothing here would show it.
+lamp; FAKE_BODY_STATE=active ASK_ANSWER=y SETPRIV=$T/bin/setpriv AS_BODY_USER=1 run --write --from 4 --body-user "$(id -un)"; status=$?
+check "the factory's mood tool is run as the factory, never as the body's user, which the body refuses" '[[ $status == 0 ]] && [[ $(grep -c "^mood " "$T/log") == 5 ]] && ! grep -q "^setpriv .* $T/bin/mood " "$T/log"'
 lamp; FAKE_BODY_STATE=active FAKE_EXPRESSION_STATE=active ASK_ANSWER=y run --write --from 4; status=$?
 check "step 4 stops pai-expression before the stand and starts it after the self-test" '[[ $status == 0 ]] && [[ $(grep "pai-expression\|^mood\|^selftest" "$T/log" | grep -v is-active | sed "s/ --.*//" | uniq | tr "\n" "|") == "systemctl stop pai-expression|mood|selftest|systemctl start pai-expression|" ]]'
 lamp; FAKE_BODY_STATE=active FAKE_EXPRESSION_STATE=active FAKE_SELFTEST_EXIT=1 ASK_ANSWER=y run --write --from 4; status=$?
@@ -442,6 +447,7 @@ kill -INT -- -"$script"
 wait "$script"; status=$?
 took=$(($(date +%s) - started))
 check "the stand's body runs under setpriv as its user, the body itself the process started" 'grep -q "^setpriv [0-9]* --reuid=$(id -un) --regid=$(id -g) --init-groups -- $T/bin/body --device" "$T/log" && [[ $(grep "^setpriv .* $T/bin/body " "$T/log" | cut -d" " -f2) == $(grep "^body-pid" "$T/log" | cut -d" " -f2) ]]'
+check "the stand's mood tool is not run as the body's user (the body's judge would refuse it)" 'grep -q "^mood " "$T/log" && ! grep -q "^setpriv .* $T/bin/mood " "$T/log"'
 check "a stop waits for the body to fold and end by itself, not killed at 2 s" '[[ $status == 130 && $took -ge 3 && $took -le 6 ]] && grep -q "^body folded" "$T/log" && ! grep -q "WARNING" "$T/out" && grep -q "the arm was eased back" "$T/out"'
 # A body that does not end within STOP_WAIT is killed, and said so loudly.
 lamp; set -m
