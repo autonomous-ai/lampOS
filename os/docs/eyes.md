@@ -3952,9 +3952,8 @@ With `,expression` in `PAI_EYES_NPU` beside `--seems-blendshapes`, each
 seems read (at most every 2 s, the near face, only with the face-expressions
 yes, as above) also asks pai-npu's `expression` op (npu.md) on the
 `eyes-seems` thread, behind its own breaker (`npu::Breaker`, "expression")
-and within `npu::EXPRESSION_WAIT` (900 ms, off the look: one Light-ASD
-encoder run, 354 ms at p50 and 397 ms at most, and once the activity read is
-on (#10814) one of its runs, 100 to 200 ms, may be ahead of it)
+and within `npu::EXPRESSION_WAIT` (900 ms, off the look: room for one
+Light-ASD encoder run ahead of it, 354 ms at p50 and 397 ms at most, npu.md)
 (`crate::expression`):
 
 - **The face:** the near face as the eyes cut it for the print, from the full
