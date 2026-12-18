@@ -22,16 +22,22 @@ test('connectApp by path gets the manifest\'s grants, the app\'s name and versio
   });
 });
 
-test('connectApp reads LAMP_APP_SOCKET, and says which variable when there is no socket', async () => {
+test('connectApp reads PAI_APP_SOCKET, then an older lamp\'s LAMP_APP_SOCKET, and says which variable when there is no socket', async () => {
   const fake = await FakeLamp.start({ app: true });
-  process.env.LAMP_APP_SOCKET = fake.appPath;
+  process.env.PAI_APP_SOCKET = fake.appPath;
+  process.env.LAMP_APP_SOCKET = `${fake.appPath}.old`;
   try {
     const lamp = await Lamp.connectApp();
     assert.ok(lamp.grants.includes('speak'));
     await lamp.close();
-    process.env.LAMP_APP_SOCKET = `${fake.appPath}.none`;
-    await assert.rejects(Lamp.connectApp(), (error) => error.code === 'no_app_socket' && /LAMP_APP_SOCKET/.test(error.message));
-  } finally { delete process.env.LAMP_APP_SOCKET; await fake.stop(); }
+    delete process.env.PAI_APP_SOCKET;
+    process.env.LAMP_APP_SOCKET = fake.appPath;
+    const older = await Lamp.connectApp();
+    assert.ok(older.grants.includes('speak'));
+    await older.close();
+    process.env.PAI_APP_SOCKET = `${fake.appPath}.none`;
+    await assert.rejects(Lamp.connectApp(), (error) => error.code === 'no_app_socket' && /PAI_APP_SOCKET/.test(error.message));
+  } finally { delete process.env.PAI_APP_SOCKET; delete process.env.LAMP_APP_SOCKET; await fake.stop(); }
 });
 
 test('pairing is refused on an app\'s socket', async () => {

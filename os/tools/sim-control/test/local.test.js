@@ -33,6 +33,15 @@ test('a skill\'s run connects on the control socket with its token: its grants a
       const viaEnv = await Lamp.local();
       assert.deepEqual([viaEnv.grants, viaEnv.run], [['body'], 'r2']);
       await viaEnv.close();
+      // The new names win over an older lamp's; a deliberately empty new token never revives the old one.
+      process.env.PAI_CONTROL_TOKEN = fake.mintToken(['light'], 'r3');
+      process.env.PAI_CONTROL_SOCKET = fake.localPath;
+      process.env.LAMP_CONTROL_SOCKET = `${fake.localPath}.old`;
+      const viaNew = await Lamp.local();
+      assert.deepEqual([viaNew.grants, viaNew.run], [['light'], 'r3']);
+      await viaNew.close();
+      process.env.PAI_CONTROL_TOKEN = '';
+      await assert.rejects(Lamp.local(), (error) => /PAI_CONTROL_TOKEN/.test(error.message));
     } finally { process.env = saved; }
     // A second mint for one run replaces the first.
     const first = fake.mintToken(['body'], 'r3');

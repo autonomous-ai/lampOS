@@ -451,7 +451,7 @@ export class FakeLamp {
     // `local`: also serve pai-control's control socket (a unix socket, `localPath`) for a skill's run, where a
     // one-run token from `mintToken` is what lets a connection in (`Lamp.local`).
     this.local = local;
-    // `app`: also serve an installed app's socket (a unix socket, `appPath`, what LAMP_APP_SOCKET names on the lamp)
+    // `app`: also serve an installed app's socket (a unix socket, `appPath`, what PAI_APP_SOCKET names on the lamp)
     // for `Lamp.connectApp`: no token and no key, the kernel's word on who connects is the trust, so a connection IS
     // the app `appName` with `appGrants` (the installed manifest's, never the app's own word). The messages are
     // nine's (#7415, piece 3): phrases.set, app.took, app.settings.get, app.panel.set, and the events phrase.heard,
@@ -517,7 +517,7 @@ export class FakeLamp {
     this.pushed = new Map();
     this.pushing = null;
     // Pushed apps by name (`app.push`, docs/apps.md), and the one app push in flight. `storeApps` false is a lamp
-    // without LAMP_STORE_APPS, `appsHelper` false one without the apps helper: every app op is refused, in the lamp's
+    // without PAI_STORE_APPS, `appsHelper` false one without the apps helper: every app op is refused, in the lamp's
     // words. `storeAppNames` are the Store apps installed here, whose names a push may not take.
     this.storeApps = storeApps;
     this.appsHelper = appsHelper;
@@ -1097,7 +1097,7 @@ export class FakeLamp {
     });
   }
 
-  // `app.push`, `app.list` and `app.remove`, as pai-control and the apps helper take them: only with LAMP_STORE_APPS
+  // `app.push`, `app.list` and `app.remove`, as pai-control and the apps helper take them: only with PAI_STORE_APPS
   // and the helper, and only this computer's own apps.
   appPushedOp(ws, client, id, request) {
     if (!this.storeApps) return this.refuse(ws, id, 'refused', 'apps are off on this lamp');

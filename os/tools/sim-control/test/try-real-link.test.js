@@ -18,7 +18,7 @@ test('a restart of the lamp is said to the page, the server connects again and t
   chmodSync(kept, 0o700);
   await Lamp.pair(fake.code, fake.host, { pin: fake.pin, port: fake.port, name: 'mine', keyring: new Keyring(kept) });
   t.after(async () => { await fake.stop(); rmSync(home, { recursive: true, force: true }); });
-  const real = await run(t, { args: ['--keyring', kept], env: { LAMP_TRY_CODE: '', LAMP_TRY_PIN: '' }, fake, home });
+  const real = await run(t, { args: ['--keyring', kept], env: { PAI_TRY_CODE: '', PAI_TRY_PIN: '' }, fake, home });
   const page = await raw(real);
   t.after(() => page.socket.close());
   page.send({ type: 'moves_ok' });

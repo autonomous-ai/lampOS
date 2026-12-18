@@ -31,12 +31,12 @@ test('with no pairing the agent socket is used and hello names no key', async ()
   const path = join(dir, 'agent.sock');
   const seen = [];
   const stop = await door(path, seen);
-  process.env.LAMPOS_AGENT_SOCKET = path;
+  process.env.PAI_AGENT_SOCKET = path;
   try {
     const lamp = await Lamp.connect(undefined, { keyring: new Keyring(join(dir, 'home')) });
     assert.deepEqual([...lamp.grants].sort(), ['body', 'light', 'look', 'skills', 'speak']);
     await lamp.close();
-  } finally { delete process.env.LAMPOS_AGENT_SOCKET; stop(); rmSync(dir, { recursive: true, force: true }); }
+  } finally { delete process.env.PAI_AGENT_SOCKET; stop(); rmSync(dir, { recursive: true, force: true }); }
   assert.equal(seen[0].op, 'hello');
   assert.equal(seen[0].client, 'c_0');
   assert.deepEqual(Buffer.from(seen[0].sig, 'base64'), Buffer.alloc(64));
