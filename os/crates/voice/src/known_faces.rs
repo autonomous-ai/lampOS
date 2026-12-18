@@ -5582,10 +5582,19 @@ impl Presence {
 /// role: the lamp's owner when the face's memory person is one of the
 /// owner's ids (`person::owner_ids`, the same fact `services::owner_of`
 /// acts on), else someone it knows who is not its owner. With no owner known
-/// at all the role is left out, never guessed.
+/// at all the role is left out, never guessed; so is "not its owner" in the
+/// private room (`person::private_room`), where `services::owner_of` acts
+/// for whoever speaks as the owner: there only the owner's own face is told
+/// a role.
 pub fn note(name: &str) -> String {
     let owners = crate::person::owner_ids();
-    let owner = (!owners.is_empty()).then(|| owners.contains(&memory_person(name)));
+    let owner = if owners.contains(&memory_person(name)) {
+        Some(true)
+    } else if owners.is_empty() || crate::person::private_room() {
+        None
+    } else {
+        Some(false)
+    };
     note_as(name, owner)
 }
 
@@ -10467,6 +10476,7 @@ mod tests {
     fn the_known_face_note_says_whether_they_are_the_owner() {
         // No typed name from this shell's `PAI_PERSON_NAME`.
         crate::person::set_for_test(Some("/no-typed-name-for-this-test".into()));
+        crate::person::set_private_room_for_test(Some(false));
         owner_for_test(Some(Some("Pippa".into())));
         assert_eq!(
             note("Pippa"),
@@ -10476,12 +10486,25 @@ mod tests {
             note("Tom"),
             "(The person at the lamp now is Tom, someone the lamp knows, not its owner: you know their face.)"
         );
+        // The private room acts for whoever speaks as the owner: the owner's
+        // face is still told the role, anyone else none.
+        crate::person::set_private_room_for_test(Some(true));
+        assert_eq!(
+            note("Pippa"),
+            "(The person at the lamp now is Pippa, the lamp's owner: you know their face.)"
+        );
+        assert_eq!(
+            note("Tom"),
+            "(The person at the lamp now is Tom: you know their face.)"
+        );
+        crate::person::set_private_room_for_test(Some(false));
         owner_for_test(Some(None));
         assert_eq!(
             note("Pippa"),
             "(The person at the lamp now is Pippa: you know their face.)"
         );
         owner_for_test(None);
+        crate::person::set_private_room_for_test(None);
         crate::person::set_for_test(None);
     }
 }

@@ -3000,7 +3000,9 @@ When the coordinator switches (below):
   "(The person at the lamp now is X, the lamp's owner: you know their
   face.)" for the owner's face (`person::owner_ids`), "(… is X, someone the
   lamp knows, not its owner: …)" for another, and no role while no owner
-  is known, as the Live
+  is known; in the private room (`PAI_PRIVATE_ROOM=on`), where the services
+  act for whoever speaks as the owner, only the owner's own face is told a
+  role and anyone else none, as the Live
   route tells it (`known_faces::note`), after the memory note
   (`worker::known_name_told`). Whose name is chosen in one place,
   `worker::known_person_for`, from the turn's own lease: only a turn told by
