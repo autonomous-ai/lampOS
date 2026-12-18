@@ -17,6 +17,25 @@ def request(action):
         client.close()
 
 
+# At power-on systemd starts Pollen's daemon at once, but its API answers only
+# once uvicorn is up: 15 s after the start on the office robot (18 Dec). The
+# five handover attempts below cover about 10 s, so a cold boot first waits
+# here, well inside the unit's start timeout.
+DAEMON_WAIT_S = 90
+
+
+def wait_for_daemon(limit=DAEMON_WAIT_S):
+    deadline = time.monotonic() + limit
+    while True:
+        try:
+            request("status")
+            return
+        except (OSError, http.client.HTTPException, ValueError, RuntimeError):
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(2)
+
+
 def handover(action):
     for attempt in range(5):
         try:
@@ -32,6 +51,9 @@ def handover(action):
 
 def main(args):
     if args == ["release"]:
+        # Nothing has been asked of Pollen yet, so a daemon that never answers
+        # leaves nothing to give back.
+        wait_for_daemon()
         try:
             handover("release")
         except Exception:
