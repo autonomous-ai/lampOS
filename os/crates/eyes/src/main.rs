@@ -2540,6 +2540,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             if let Some(bus) = bus_out.as_mut() {
                 bus.activity_forget_prints();
             }
+            // A look held for the activity run before the close is not the
+            // next open's first look.
+            activity_held.forget();
             if let Some(presence) = presence.as_mut() {
                 presence.gone();
             }
@@ -2884,6 +2887,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             if let Some(bus) = bus_out.as_mut() {
                 bus.activity_forget_prints();
             }
+            // A look held for the activity run before the close is not the
+            // next open's first look.
+            activity_held.forget();
             if let Some(presence) = presence.as_mut() {
                 presence.gone();
             }
@@ -2953,6 +2959,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             if let Some(bus) = bus_out.as_mut() {
                 bus.activity_forget_prints();
             }
+            // A look held for the activity run before the close is not the
+            // next open's first look.
+            activity_held.forget();
             latest = None;
             // One try at the full size, then the two in turn.
             failures = pai_eyes::full_look::FULL_FIRST - 1;
@@ -2983,16 +2992,16 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 asd_waits: look_waits_now,
                 asd_asking: asd.as_ref().is_some_and(|asd| asd.asking()),
                 activity_for: activity_run.in_flight_for(gate_now),
-                looks_on_npu: npu.as_ref().is_some_and(|npu| {
-                    npu.mode == pai_eyes::npu::Mode::On && !npu.breaker.is_open(gate_now)
-                }),
+                looks_on_npu: npu.as_ref().is_some_and(|npu| npu.looks_on_npu(gate_now)),
             })
         } else {
             pai_eyes::npu::Hold::None
         };
         match hold {
             pai_eyes::npu::Hold::Asd => asd_look_waited += 1,
-            pai_eyes::npu::Hold::Activity => activity_held.held(),
+            pai_eyes::npu::Hold::Activity => {
+                activity_held.held(looked_at.elapsed().saturating_sub(every));
+            }
             pai_eyes::npu::Hold::None => {}
         }
         if let Some(used) = latest
@@ -3025,11 +3034,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             // following, not 3.95 to 3.98). A look that waited longer (for
             // Light-ASD's read) counts from now.
             let look_began = Instant::now();
-            activity_held.began(
-                look_began
-                    .saturating_duration_since(looked_at)
-                    .saturating_sub(every),
-            );
+            activity_held.began();
             looked_at = pai_eyes::pace::look_start(looked_at, every, look_began);
             // Keep the full frame for the known hold and,
             // with `PAI_EYES_MOUTH_FULL_LOOK=on`, `--full-look` and
