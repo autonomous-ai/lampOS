@@ -109,9 +109,21 @@ struct Row {
     must_exist: bool,
 }
 
+/// Every store's pair, wherever the stores are now: apps' private stores
+/// are found under either name (a return may find them moved back).
+fn pairs(root: &Path) -> Result<Vec<(String, String)>, String> {
+    let mut pairs = crate::private_stores::candidates(root, true)?;
+    for pair in crate::private_stores::candidates(root, false)? {
+        if !pairs.contains(&pair) {
+            pairs.push(pair);
+        }
+    }
+    Ok(pairs)
+}
+
 fn table(root: &Path) -> Result<Vec<Row>, String> {
     let mut rows = Vec::new();
-    for (old, new) in crate::private_stores::candidates(root, true)? {
+    for (old, new) in pairs(root)? {
         rows.push(Row {
             old: format!("/{old}"),
             new: format!("/{new}"),
@@ -206,48 +218,61 @@ pub(in crate::migration) struct Count {
 }
 
 /// Every moved store's text files, from old roots to new (`forward`) or
-/// back. The stores are under their new names both times.
+/// back. Forward, the stores are under their new names. A return finds each
+/// under its new name, or under its old one when the stores are already back
+/// (a retry, the held way back): it runs before every start of the old OS.
+///
+/// Forward, only the programs' own files ([`wanted`]) are rewritten. A
+/// return maps the new roots back in every text file of the stores: before
+/// the move none named a new root, so the person's files from then come back
+/// byte for byte, and whatever the new OS wrote while it ran (Harness's hooks
+/// for each agent, a rebuilt Hermes install) names the old roots again. Off a
+/// return, the new OS's own MCP entry also leaves Hermes's `config.yaml`.
 pub(in crate::migration) fn switch(root: &Path, forward: bool) -> Result<Count, String> {
     let rows = table(root)?;
     let mut count = Count::default();
-    let mut tops: Vec<String> = crate::private_stores::candidates(root, true)?
+    let mut tops: Vec<(String, String)> = pairs(root)?
         .into_iter()
-        .map(|(_, new)| new)
+        .map(|(old, new)| (new, old))
         .collect();
     tops.sort();
     tops.dedup();
     let mut walked: Vec<&str> = Vec::new();
-    for top in &tops {
+    for (new, old) in &tops {
         // A nested store is walked with its parent.
         if walked
             .iter()
-            .any(|w| top.strip_prefix(w).is_some_and(|t| t.starts_with('/')))
-            || kept(top)
+            .any(|w| new.strip_prefix(w).is_some_and(|t| t.starts_with('/')))
+            || kept(new)
         {
             continue;
         }
-        walked.push(top);
-        let (parent, name) = match top.rsplit_once('/') {
-            Some(split) => split,
-            None => continue,
-        };
-        let Some(dir) = open_dir(root, parent) else {
-            continue;
-        };
-        let Ok(st) = rfs::statat(&dir, name, AtFlags::SYMLINK_NOFOLLOW) else {
-            continue;
-        };
-        // A store that is one file is product or person settings: left.
-        if FileType::from_raw_mode(st.st_mode) == FileType::Directory
-            && let Ok(sub) = rfs::openat(&dir, name, dir_flags(), Mode::empty())
-        {
-            let at = Walk {
-                dev: st.st_dev,
-                rows: &rows,
-                root,
-                forward,
+        walked.push(new);
+        let sides: &[&String] = if forward { &[new] } else { &[new, old] };
+        for top in sides {
+            let Some((parent, name)) = top.rsplit_once('/') else {
+                continue;
             };
-            walk(&sub, &at, &mut Vec::new(), false, &mut count);
+            let Some(dir) = open_dir(root, parent) else {
+                continue;
+            };
+            let Ok(st) = rfs::statat(&dir, name, AtFlags::SYMLINK_NOFOLLOW) else {
+                continue;
+            };
+            // A store that is one file is product or person settings: left.
+            // A link (the move's pointer at the old name) is never followed.
+            if FileType::from_raw_mode(st.st_mode) == FileType::Directory
+                && let Ok(sub) = rfs::openat(&dir, name.to_owned(), dir_flags(), Mode::empty())
+            {
+                let at = Walk {
+                    dev: st.st_dev,
+                    rows: &rows,
+                    root,
+                    forward,
+                };
+                walk(&sub, &at, &mut Vec::new(), false, &mut count);
+                break;
+            }
         }
     }
     eprintln!(
@@ -257,6 +282,50 @@ pub(in crate::migration) fn switch(root: &Path, forward: bool) -> Result<Count, 
         count.skipped
     );
     Ok(count)
+}
+
+/// The new OS's own Hermes MCP entry (`mcp_servers.pai-services`, what its
+/// Tasks writes) taken out of a `config.yaml`, and `mcp_servers` with it
+/// when nothing else is left there; `None` when it isn't there. Only a block
+/// mapping is read; any other shape is left as it is.
+fn without_our_mcp(text: &[u8]) -> Option<Vec<u8>> {
+    const OURS: &str = "pai-services:";
+    let text = std::str::from_utf8(text).ok()?;
+    let lines: Vec<&str> = text.split_inclusive('\n').collect();
+    let indent = |l: &str| l.len() - l.trim_start_matches(' ').len();
+    let blank = |l: &str| {
+        let t = l.trim();
+        t.is_empty() || t.starts_with('#')
+    };
+    let key = lines.iter().position(|l| l.trim_end() == "mcp_servers:")?;
+    let end = (key + 1..lines.len())
+        .find(|&i| !blank(lines[i]) && indent(lines[i]) == 0)
+        .unwrap_or(lines.len());
+    let child = (key + 1..end)
+        .find(|&i| !blank(lines[i]))
+        .map(|i| indent(lines[i]))?;
+    let start = (key + 1..end)
+        .find(|&i| indent(lines[i]) == child && lines[i].trim_end() == " ".repeat(child) + OURS)?;
+    let stop = (start + 1..end)
+        .find(|&i| !blank(lines[i]) && indent(lines[i]) <= child)
+        .unwrap_or(end);
+    let mut kept: Vec<&str> = Vec::new();
+    kept.extend(&lines[..start]);
+    kept.extend(&lines[stop..]);
+    // Nothing else left under `mcp_servers`: the key goes too.
+    let rest = end - (stop - start);
+    if (key + 1..rest).all(|i| blank(kept[i])) {
+        kept.drain(key..rest);
+    }
+    Some(kept.concat().into_bytes())
+}
+
+/// [`switch`] back, before the old OS starts: wherever the stores are, and
+/// never a refusal (a failure is one line).
+pub(in crate::migration) fn back(root: &Path) {
+    if let Err(why) = switch(root, false) {
+        eprintln!("lamp-update: old paths inside moved text files not put back: {why}");
+    }
 }
 
 /// A kept folder, or a store inside one.
@@ -332,8 +401,11 @@ fn walk(dir: &OwnedFd, at: &Walk, rel: &mut Vec<String>, venv_bin: bool, count: 
                     Err(_) => count.skipped += 1,
                 }
             }
-            FileType::RegularFile if wanted(rel, &name, venv_bin) => {
-                one(dir, &name, at.rows, at.root, at.forward, count)
+            FileType::RegularFile if !at.forward || wanted(rel, &name, venv_bin) => {
+                let mcp = !at.forward
+                    && name == "config.yaml"
+                    && rel.last().is_some_and(|r| r == ".hermes");
+                one(dir, &name, at, mcp, count)
             }
             _ => (),
         }
@@ -344,8 +416,8 @@ fn walk(dir: &OwnedFd, at: &Walk, rel: &mut Vec<String>, venv_bin: bool, count: 
 }
 
 /// One file: read, rewrite, replace. Anything odd leaves it as it is.
-fn one(dir: &OwnedFd, name: &str, rows: &[Row], root: &Path, forward: bool, count: &mut Count) {
-    match replace(dir, name, rows, root, forward) {
+fn one(dir: &OwnedFd, name: &str, at: &Walk, mcp: bool, count: &mut Count) {
+    match replace(dir, name, at.rows, at.root, at.forward, mcp) {
         Ok(true) => count.rewritten += 1,
         Ok(false) => (),
         Err(()) => {
@@ -361,6 +433,7 @@ fn replace(
     rows: &[Row],
     root: &Path,
     forward: bool,
+    mcp: bool,
 ) -> Result<bool, ()> {
     let fd = rfs::openat(
         dir,
@@ -386,7 +459,11 @@ fn replace(
     if text.contains(&0) {
         return Ok(false);
     }
-    let Some(new) = rewrite(&text, rows, root, forward) else {
+    let mut new = rewrite(&text, rows, root, forward);
+    if mcp && let Some(out) = without_our_mcp(new.as_deref().unwrap_or(&text)) {
+        new = Some(out);
+    }
+    let Some(new) = new else {
         return Ok(false);
     };
     // Another name for the same file would keep the old bytes.
@@ -695,6 +772,96 @@ mod tests {
                 "var/lib/pai-tasks/.local/bin/twice-again"
             ]
         );
+    }
+
+    /// What the new OS writes while it runs (lamp-dbda, 22108): Harness's
+    /// hooks for each agent, a rebuilt Hermes install, its own MCP entry.
+    const NEW_OS: [(&str, &[u8]); 3] = [
+        (
+            "var/lib/pai-tasks/.codex/hooks.json",
+            b"{\"command\":\"/var/lib/pai-tasks/.local/bin/harness hook\"}\n",
+        ),
+        (
+            "var/lib/pai-hermes/.hermes/hermes-agent/.hermes/bin/hermes",
+            b"#!/var/lib/pai-hermes/.hermes/hermes-agent/venv/bin/python\n",
+        ),
+        (
+            "var/lib/pai-hermes/.hermes/installs/i/environments/e/venv/lib/python3.14/site-packages/__editable___hermes_agent_finder.py",
+            b"MAPPING = {'hermes': '/var/lib/pai-hermes/.hermes/hermes-agent'}\n",
+        ),
+    ];
+
+    const OUR_MCP: &[u8] = b"mcp_servers:\n  pai-services:\n    command: \"/opt/pai/services/current/pai-services\"\n    args:\n    - \"mcp\"\n    env:\n      PAI_CONTROL_SOCKET: \"${PAI_CONTROL_SOCKET}\"\n";
+
+    #[test]
+    fn a_return_puts_back_what_the_new_os_wrote_wherever_the_stores_are() {
+        for moved_back in [false, true] {
+            let tmp = moved();
+            let root = &tmp.path().canonicalize().unwrap();
+            let mut before = Vec::new();
+            for rel in PERSONS
+                .into_iter()
+                .chain(["var/lib/pai-hermes/.hermes/config.yaml"])
+            {
+                before.push((rel, get(root, rel)));
+            }
+            switch(root, true).unwrap();
+            let config = root.join("var/lib/pai-hermes/.hermes/config.yaml");
+            let mut text = fs::read(&config).unwrap();
+            text.extend_from_slice(OUR_MCP);
+            fs::write(&config, text).unwrap();
+            for (rel, bytes) in NEW_OS {
+                put(root, rel, bytes);
+            }
+            let old = |rel: &str| {
+                rel.replace("var/lib/pai-", "var/lib/lampos-")
+                    .replace("var/lib/pai/", "var/lib/lampOS/")
+            };
+            if moved_back {
+                // A retry or the held way back: the stores are back.
+                for (o, n) in pairs(root).unwrap() {
+                    if root.join(&n).exists() && !kept(&n) {
+                        fs::create_dir_all(root.join(&o).parent().unwrap()).unwrap();
+                        fs::rename(root.join(&n), root.join(&o)).unwrap();
+                    }
+                }
+            }
+            back(root);
+            let at = |rel: &str| if moved_back { old(rel) } else { rel.to_owned() };
+            // What the new OS wrote names the old roots again.
+            for (rel, bytes) in NEW_OS {
+                let want = String::from_utf8(bytes.to_vec())
+                    .unwrap()
+                    .replace("/var/lib/pai-", "/var/lib/lampos-");
+                assert_eq!(get(root, &at(rel)), want.as_bytes(), "{rel}");
+            }
+            // The person's files and Hermes's config, without the new OS's
+            // MCP entry, are as they were before the move.
+            for (rel, bytes) in &before {
+                assert_eq!(&get(root, &at(rel)), bytes, "{rel} moved back {moved_back}");
+            }
+            // Again: nothing more.
+            switch(root, false).unwrap();
+            assert_eq!(switch(root, false).unwrap(), Count::default());
+        }
+    }
+
+    #[test]
+    fn only_the_new_oss_own_mcp_entry_leaves_hermess_config() {
+        let theirs = b"mcp_servers:\n  theirs:\n    command: x\n";
+        let mut both = b"a: 1\n".to_vec();
+        both.extend_from_slice(OUR_MCP);
+        both.extend_from_slice(b"  theirs:\n    command: x\nb: 2\n");
+        assert_eq!(
+            without_our_mcp(&both).unwrap(),
+            b"a: 1\nmcp_servers:\n  theirs:\n    command: x\nb: 2\n"
+        );
+        let mut alone = b"a: 1\n".to_vec();
+        alone.extend_from_slice(OUR_MCP);
+        alone.extend_from_slice(b"b: 2\n");
+        assert_eq!(without_our_mcp(&alone).unwrap(), b"a: 1\nb: 2\n");
+        assert_eq!(without_our_mcp(theirs), None);
+        assert_eq!(without_our_mcp(b"mcp_servers: {pai-services: {}}\n"), None);
     }
 
     #[test]

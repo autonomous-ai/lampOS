@@ -456,6 +456,9 @@ impl Job {
             for name in &self.held_units {
                 running.remove(name);
             }
+            // The held way back starts the old OS too: the new roots in the
+            // stores' text files go back first, wherever the stores are.
+            host::texts::back(root);
             let result = starts::replay(root, &units, &running, required.as_ref(), false, manager);
             // A held store stays closed to Harness's agents too.
             let result = result.and_then(|()| {
@@ -569,6 +572,10 @@ impl Job {
         manager: &mut dyn Systemd,
         live: Option<&std::collections::BTreeSet<String>>,
     ) -> Result<(), String> {
+        // A retry finds the stores back already, past the step that put
+        // the new roots back (lamp-dbda, 22108): again before the old OS
+        // starts. It does nothing more when they are.
+        host::texts::back(root);
         starts::replay(
             root,
             &self.baseline.independent(),
