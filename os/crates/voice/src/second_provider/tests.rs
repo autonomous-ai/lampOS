@@ -14949,6 +14949,13 @@ async fn a_piece_cut_before_it_was_asked_stays_in_the_chain() {
         "Why could that be?",
     ];
     async fn asked(lines: [&'static str; 3], same: SameSpeaker) -> Message {
+        asked_with(lines, same, |engine| engine).await
+    }
+    async fn asked_with(
+        lines: [&'static str; 3],
+        same: SameSpeaker,
+        set: impl FnOnce(Engine) -> Engine,
+    ) -> Message {
         let script = Arc::new(Script {
             heard: Mutex::new(lines.iter().map(|line| Ok((*line).to_owned())).collect()),
             chats: Mutex::new(
@@ -14990,6 +14997,7 @@ async fn a_piece_cut_before_it_was_asked_stays_in_the_chain() {
             (request == 2).then_some(TEST_PENDING_VERDICT)
         }))
         .joining_cut_words(same);
+        engine = set(engine);
         engine.submit(start(1));
         engine.submit(audio(1, 1));
         engine.submit(end(1));
@@ -15081,6 +15089,18 @@ async fn a_piece_cut_before_it_was_asked_stays_in_the_chain() {
         .await,
         Message::user("what's the time?"),
         "a stop word mid-chain"
+    );
+    // #10680: with `PAI_SIMPLE_CALL` a piece cut before its verdict was
+    // never let out by the one rule, so it is never chained, whatever
+    // tells one person said it; nor is the piece before it, not the line
+    // just before the one asked.
+    crate::person::set_private_room_for_test(Some(true));
+    let one_person = worker::one_person_said_both().expect("the private room");
+    crate::person::set_private_room_for_test(None);
+    assert_eq!(
+        asked_with(TIRED, one_person, Engine::taking_simple_calls).await,
+        Message::user("Why could that be?"),
+        "the one rule: no chain"
     );
 }
 
@@ -15459,6 +15479,302 @@ async fn with_simple_call_words_cut_from_a_line_let_out_are_still_answered_in_a_
         Some(Message::user("what time is it?")),
         "let out: its own words"
     );
+}
+
+/// #10680 P3: with `PAI_SIMPLE_CALL` and `PAI_JOIN_CUT_WORDS`, the join is
+/// judged by the private room's stance (`worker::ONE_PERSON`): a one-word
+/// line let out that cuts an asked request whose answer never played is
+/// asked with its words, so a "yes" is not lost to a stray word. Held, the
+/// line's own words are never asked: the cut words alone are answered in
+/// its place, as without the join. A stop still lets the words go, and a
+/// line begun past `JOIN_WITHIN` is answered alone.
+#[tokio::test]
+async fn with_simple_call_a_line_let_out_is_asked_with_the_words_it_cut_short() {
+    let lines = ("Yes, make it.", "Okay.");
+    let soon = Duration::from_millis(1_500);
+    let simple = |same: Option<SameSpeaker>, lines, gap, held| {
+        asked_after_with(
+            lines,
+            gap,
+            same,
+            held,
+            Comes::Cut,
+            Engine::taking_simple_calls,
+        )
+    };
+    // Only in the private room (`person::private_room`): elsewhere no
+    // judge, and cut words are not joined, as before.
+    crate::person::set_private_room_for_test(Some(false));
+    assert!(
+        worker::one_person_said_both().is_none(),
+        "not a private room: no join"
+    );
+    crate::person::set_private_room_for_test(Some(true));
+    let one_person = worker::one_person_said_both().expect("the private room");
+    crate::person::set_private_room_for_test(None);
+    assert_eq!(one_person(1, 2), Joined::Same(worker::ONE_PERSON));
+    let one = || Some(one_person.clone());
+    assert_eq!(
+        simple(one(), lines, soon, false).await,
+        Some(Message::user("Yes, make it. Okay.")),
+        "let out: one line"
+    );
+    assert_eq!(
+        simple(None, lines, soon, false).await,
+        Some(Message::user("Okay.")),
+        "the join off: the cut words let go, as before"
+    );
+    for same in [one(), None] {
+        assert_eq!(
+            simple(same, lines, soon, true).await,
+            Some(Message::user("Yes, make it.")),
+            "held: the cut words alone, in its place, join or not"
+        );
+    }
+    let late = JOIN_WITHIN + Duration::from_millis(100);
+    assert_eq!(
+        simple(one(), lines, late, false).await,
+        Some(Message::user("Okay.")),
+        "begun too long after the first ended"
+    );
+    let stop = ("Yes, make it.", "Never mind.");
+    assert_eq!(
+        simple(one(), stop, soon, false).await,
+        Some(Message::user("Never mind.")),
+        "a stop let out: asked alone"
+    );
+    assert_eq!(
+        simple(one(), stop, soon, true).await,
+        None,
+        "a stop held: nothing answered in its place"
+    );
+}
+
+/// The reviews of #10680 (P2s): a cut turn that already sent a call that
+/// acts is never joined, whether its round finished or the call was still
+/// running when the cut came (`Carried::called`, marked before it runs):
+/// the joined line goes out with none of that round, so asked again it
+/// would set a second timer. The words are let go, as without the join:
+/// "Okay." is asked alone, and the timer is set once. A finished live
+/// fact's lookup is no such call: "What's the weather like" whose search
+/// came back still joins "in Saigon this weekend?".
+#[tokio::test]
+async fn words_whose_turn_already_sent_a_call_are_never_joined() {
+    let timer = ("Set a timer for five minutes.", "Okay.");
+    for still_running in [false, true] {
+        let (asked, timers) = after_a_called_cut(timer, &["set_timer"], still_running, false).await;
+        assert_eq!(
+            asked,
+            Some(Message::user("Okay.")),
+            "not joined (the timer still running: {still_running})"
+        );
+        assert_eq!(
+            timers, 1,
+            "the timer set once (still running: {still_running})"
+        );
+    }
+    let weather = ("What's the weather like", "in Saigon this weekend?");
+    let (asked, timers) = after_a_called_cut(weather, &["web_search"], false, false).await;
+    assert_eq!(
+        asked,
+        Some(Message::user(
+            "What's the weather like in Saigon this weekend?"
+        )),
+        "a finished lookup: joined"
+    );
+    assert_eq!(timers, 0);
+    // A timer the Policy held never ran, so it marks nothing: the search
+    // beside it still under way, the words join.
+    let (asked, timers) =
+        after_a_called_cut(weather, &["set_timer", "web_search"], true, true).await;
+    assert_eq!(
+        asked,
+        Some(Message::user(
+            "What's the weather like in Saigon this weekend?"
+        )),
+        "a held call never run: joined"
+    );
+    assert_eq!(timers, 0);
+}
+
+/// The second HOLD on #11542 (P3): an installed app's tool goes past
+/// `run_tool_in_context`, so it is marked where the round runs it, after
+/// its refusals: cut while a search beside it is under way, the words are
+/// never joined and asked again.
+#[tokio::test]
+async fn words_whose_turn_called_an_apps_tool_are_never_joined() {
+    struct Coach;
+    impl crate::app_tools::Apps for Coach {
+        fn running(&self) -> Vec<pai_msgs::AppsTools> {
+            vec![pai_msgs::AppsTools {
+                app: "gym-coach".into(),
+                title: "Gym Coach".into(),
+                since_ms: 10,
+                tools: vec![pai_msgs::AppTool {
+                    name: "set_plan".into(),
+                    description: "Set the person's weekly training plan.".into(),
+                    parameters: None,
+                    outside: false,
+                }],
+                phrases: Vec::new(),
+            }]
+        }
+        fn call(&self, _: pai_msgs::AppCall, _: Duration) -> Result<Value, String> {
+            Ok(json!({"ok": true}))
+        }
+    }
+    crate::app_tools::running_here(Some(Arc::new(Coach)));
+    let function = "gym_coach_set_plan";
+    assert!(crate::app_tools::is_app_function(function));
+    let lines = ("Plan three days a week.", "Okay.");
+    let (asked, _) = after_a_called_cut(lines, &[function, "web_search"], true, false).await;
+    crate::app_tools::running_here(None);
+    assert_eq!(asked, Some(Message::user("Okay.")), "not joined");
+}
+
+/// [`words_whose_turn_already_sent_a_call_are_never_joined`]: the first of
+/// `lines` calls `first_calls` in its first round, then, `still_running`,
+/// waits in the first that reaches the runner, or else searches in a
+/// second round and waits there; the second line cuts it
+/// 1.5 s after its end, let out with SIMPLE_CALL in the private room. Every
+/// later chat calls `set_timer`, as a model asked again for the timer
+/// would; the runner, standing in for that model, sets one only for a chat
+/// whose words ask for a timer. With `policy_holds`, the Policy holds
+/// every `set_timer`. What the second line's chat was asked, and the
+/// timers set.
+async fn after_a_called_cut(
+    (first, second): (&'static str, &'static str),
+    first_calls: &[&'static str],
+    still_running: bool,
+    policy_holds: bool,
+) -> (Option<Message>, usize) {
+    // Its turns write the one thread: never beside a test that reads it.
+    let _one = crate::provider_worker::tests::one_thread();
+    let calling = |id: &str, name: &str| {
+        vec![
+            Ok(ChatEvent::ToolCalls(vec![call(
+                id,
+                name,
+                json!({"minutes": 5}),
+            )])),
+            Ok(ChatEvent::Done),
+        ]
+    };
+    let mut chats = vec![vec![
+        Ok(ChatEvent::ToolCalls(
+            first_calls
+                .iter()
+                .enumerate()
+                .map(|(at, name)| call(&format!("c0{at}"), name, json!({"minutes": 5})))
+                .collect(),
+        )),
+        Ok(ChatEvent::Done),
+    ]];
+    if !still_running {
+        chats.push(calling("c2", "web_search"));
+    }
+    chats.push(calling("c3", "set_timer"));
+    chats.push(vec![text("Sure."), Ok(ChatEvent::Done)]);
+    let script = Arc::new(Script {
+        heard: Mutex::new([Ok(first.to_owned()), Ok(second.to_owned())].into()),
+        chats: Mutex::new(chats.into()),
+        ..Script::default()
+    });
+    let timers = Arc::new(AtomicUsize::new(0));
+    let firsts = Arc::new(AtomicUsize::new(0));
+    let (set, asked) = (timers.clone(), script.clone());
+    let (waiting, waited) = std::sync::mpsc::channel();
+    let runner: ToolRunner = Arc::new(move |request, _, name, _| {
+        let (set, waiting) = (set.clone(), waiting.clone());
+        let for_a_timer = asked
+            .asked
+            .lock()
+            .unwrap()
+            .last()
+            .and_then(|chat| chat.last())
+            .is_some_and(|words| format!("{words:?}").contains("timer"));
+        // The first line's call that waits: its first, still running, or
+        // its second round's.
+        let waits = request == 1 && (firsts.fetch_add(1, Ordering::Relaxed) > 0 || still_running);
+        Box::pin(async move {
+            if name == "set_timer" && for_a_timer {
+                set.fetch_add(1, Ordering::Relaxed);
+            }
+            if waits {
+                let _ = waiting.send(());
+                tokio::time::sleep(Duration::from_secs(30)).await;
+            }
+            json!({"done": true})
+        })
+    });
+    crate::person::set_private_room_for_test(Some(true));
+    let one_person = worker::one_person_said_both().expect("the private room");
+    crate::person::set_private_room_for_test(None);
+    let now = Arc::new(Mutex::new(Instant::now()));
+    let clock = now.clone();
+    let mut engine = Engine::with_clock(
+        script.clone(),
+        Arc::new(|| "SYSTEM".to_owned().into()),
+        runner,
+        Arc::new(move || *clock.lock().unwrap()),
+    )
+    .announcing(false)
+    .heeding(Arc::new(|_, _, _, _, _| None))
+    .joining_cut_words(one_person)
+    .taking_simple_calls();
+    // An app's tool is refused while the lamp is private: open, as a
+    // lamp in use is.
+    if first_calls
+        .iter()
+        .any(|name| crate::app_tools::is_app_function(name))
+    {
+        engine.privacy((true, 1, true, 1));
+    }
+    if policy_holds {
+        engine = engine.holding_for_the_policy(Arc::new(|_, name| {
+            Box::pin(async move {
+                if name == "set_timer" {
+                    Policed::Held
+                } else {
+                    Policed::Run
+                }
+            })
+        }));
+    }
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    // A call under way: none of its answer heard.
+    let until = std::time::Instant::now() + Duration::from_secs(5);
+    while waited.try_recv().is_err() {
+        assert!(std::time::Instant::now() < until, "no call under way");
+        let _ = tokio::time::timeout(Duration::from_millis(20), engine.next()).await;
+    }
+    *now.lock().unwrap() += Duration::from_millis(1_500);
+    engine.submit(start(2));
+    engine.retire_through(1);
+    engine.submit(audio(2, 1));
+    engine.submit(end(2));
+    loop {
+        let event = tokio::time::timeout(Duration::from_secs(2), engine.next())
+            .await
+            .expect("the second line's turn ends");
+        if matches!(event, ProviderOutput::TurnComplete { request: 2, .. }) {
+            break;
+        }
+    }
+    let asked = script
+        .asked
+        .lock()
+        .unwrap()
+        .iter()
+        .rev()
+        .find(|chat| {
+            chat.last()
+                .is_some_and(|words| format!("{words:?}").contains(second))
+        })
+        .and_then(|chat| chat.last().cloned());
+    (asked, timers.load(Ordering::Relaxed))
 }
 
 /// A reviewer's P2 on the join (22 Oct): stopped words never come back. A

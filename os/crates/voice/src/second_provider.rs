@@ -3559,6 +3559,13 @@ struct Carried {
     /// so a line that cuts these short in turn does not lose them again
     /// (Seventh's P3 on #4916). Empty for any other words.
     earlier: Vec<Part>,
+    /// Its turn ran a call that acts ([`acts`]: any but a live fact's
+    /// lookup or a read such as a recall): a model's, a held call their yes
+    /// ran, a task started in code; marked as the call runs
+    /// ([`mark_called`]), so whether its round finished or not, and never
+    /// for a call held and not run. Asked again in a joined line it could
+    /// act twice ([`joined_with_cut`], the reviews of #10680).
+    called: bool,
 }
 
 /// The known person every part of `parts` was settled as said by, seen or
@@ -3680,6 +3687,7 @@ impl Carried {
             rounds: Vec::new(),
             rounds_epoch: 0,
             earlier: Vec::new(),
+            called: false,
         }
     }
 
@@ -7428,7 +7436,11 @@ impl Engine {
     /// joined when `same` sees no sign of a second person
     /// ([`Joined::NoSecond`]); a held one is not. Otherwise as without it:
     /// in a two-person scene the second person's line let out is answered
-    /// alone, and that one's words are let go. Before any turn only.
+    /// alone, and that one's words are let go. With
+    /// [`Self::taking_simple_calls`] a held line's own words are never
+    /// joined, and a line cut before it was asked is never chained
+    /// (`chain_heard`): only words the one rule let out go on
+    /// (#10680). Before any turn only.
     pub fn joining_cut_words(mut self, same: SameSpeaker) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.same_speaker = Some(same);
@@ -9913,7 +9925,10 @@ impl Engine {
     /// [`JOIN_WITHIN`] of that line's end (`link`), the link to be judged at
     /// the next verdict; else on their own, and older ones are let go.
     /// Never when the words are those already kept or in flight, a line
-    /// once asked (its answer may have been heard), nor a held line's.
+    /// once asked (its answer may have been heard), nor a held line's; nor
+    /// with `PAI_SIMPLE_CALL`: that line got no verdict, so the one rule
+    /// never let its words out (#10680 joins only words cut from a line it
+    /// let out).
     fn chain_heard(
         &self,
         request: u64,
@@ -9932,7 +9947,11 @@ impl Engine {
                 .lock()
                 .ok()
                 .is_some_and(|last| last.is_some_and(|last| last >= of));
-        if self.shared.same_speaker.is_none() || words.trim().is_empty() || held {
+        if self.shared.same_speaker.is_none()
+            || self.shared.simple_call
+            || words.trim().is_empty()
+            || held
+        {
             return;
         }
         // A stop or "never mind" withdraws the chain before it, as it does
@@ -10125,6 +10144,12 @@ impl Engine {
     /// race result were searched, then ended by the next line, which was
     /// held, and were never said).
     fn cut_short(&self, through: u64) {
+        // The words move from `in_flight` to `cut` under both locks, `cut`
+        // first as everywhere: a turn marking its call ([`mark_called`])
+        // finds them in one or the other, never between.
+        let Ok(mut cut) = self.shared.cut.lock() else {
+            return;
+        };
         let Some(carried) = self
             .shared
             .in_flight
@@ -10134,26 +10159,25 @@ impl Engine {
         else {
             return;
         };
+        let request = carried.request;
+        *cut = Some(carried);
+        drop(cut);
         eprintln!(
-            "pai-voice second: request {}: ended before its answer: a newer line began; its words wait for that line's verdict",
-            carried.request
+            "pai-voice second: request {request}: ended before its answer: a newer line began; its words wait for that line's verdict"
         );
         // Its round goes on for the line answering its words in their
         // place (#9697).
-        kept_round::cut(&self.shared, carried.request);
+        kept_round::cut(&self.shared, request);
         // Cut in its pause's grace, its answer still kept back
         // (`PAI_ENDPOINT_PAUSE_JOIN`): never lost to another person's line.
         let in_the_grace = self.shared.pause_join
             && self.shared.pause_kept.lock().ok().is_some_and(|kept| {
                 kept.is_some_and(|(of, until, _)| {
-                    of == carried.request && tokio::time::Instant::now() < until
+                    of == request && tokio::time::Instant::now() < until
                 })
             });
         if let Ok(mut cut) = self.shared.pause_cut.lock() {
-            *cut = in_the_grace.then_some(carried.request);
-        }
-        if let Ok(mut cut) = self.shared.cut.lock() {
-            *cut = Some(carried);
+            *cut = in_the_grace.then_some(request);
         }
     }
 
@@ -13279,9 +13303,13 @@ async fn spoken(
             // is answered in its place, and the model is told words came, never
             // which (`worker::NAME_THEN_HELD`).
             let refused = !empty && name_refused(&shared, request, &carried);
+            // `PAI_SIMPLE_CALL`: a line the one rule held is never answered,
+            // so its own words are never joined; the cut words alone are
+            // answered in its place, as before (#10680).
+            let alone = empty || refused || shared.simple_call;
             // Only the carried words again keep their write's owner; joined
             // with new words, the line may ask for a write of its own.
-            let (words, said_by, parts, owner, rounds, rounds_epoch) = if empty || refused {
+            let (words, said_by, parts, owner, rounds, rounds_epoch) = if alone {
                 unsay_carried(&shared, request, &carried);
                 (
                     carried.text(),
@@ -13349,6 +13377,7 @@ async fn spoken(
                     rounds,
                     rounds_epoch,
                     earlier: carried.earlier.clone(),
+                    called: false,
                 },
             );
             // Their go-ahead's write, sent while a cut turn still awaited it
@@ -13849,7 +13878,11 @@ async fn spoken(
         }
         _ => None,
     };
-    if taken.is_some() {
+    // A task started in code is a call that acts ([`Carried::called`]):
+    // marked at once, so a line that cut it meanwhile finds it so.
+    let task_started = taken.is_some();
+    if task_started {
+        mark_called(&shared, request);
         eprintln!(
             "pai-voice second: request {request}: a plain yes to the task read back: the yes taken in code, the task started before the chat round (#7027)"
         );
@@ -14177,6 +14210,7 @@ async fn spoken(
             } else {
                 Vec::new()
             },
+            called: task_started,
         },
     );
     // Joined with words whose write their go-ahead sent while a cut turn
@@ -15061,6 +15095,37 @@ fn put_in_flight(shared: &Shared, mut carried: Carried) {
     }
 }
 
+/// Whether a call named `name` acts ([`Carried::called`]): any but a live
+/// fact's lookup ([`crate::live_fact::is_lookup`]) or a read
+/// ([`recall_line_read`]: a recall, the desk time, the reminders listed),
+/// which asked again does nothing twice.
+fn acts(name: &str) -> bool {
+    !crate::live_fact::is_lookup(name) && !recall_line_read(name)
+}
+
+/// `request`'s turn is running a call that acts ([`Carried::called`]):
+/// marked on its words in flight, or, when a newer line's cut has taken
+/// them, on the words the cut keeps ([`Shared::cut`]). `cut` locked before
+/// `in_flight`, as `Engine::cut_short` moves them under both, so no cut
+/// is missed.
+fn mark_called(shared: &Shared, request: u64) {
+    let mark = |carried: &mut Option<Carried>| match carried {
+        Some(carried) if carried.request == request => {
+            carried.called = true;
+            true
+        }
+        _ => false,
+    };
+    let mut cut = shared.cut.lock().ok();
+    let in_flight = shared
+        .in_flight
+        .lock()
+        .is_ok_and(|mut in_flight| mark(&mut in_flight));
+    if !in_flight && let Some(cut) = cut.as_mut() {
+        mark(cut);
+    }
+}
+
 /// The line still holds its words after its join's wait: no newer line's
 /// cut took them. Once one has, the line stops, as a cut line's task does,
 /// and the newer line has the words.
@@ -15553,7 +15618,8 @@ fn ran_a_call(rounds: &[Message]) -> bool {
 /// when one person said each link ([`Engine::joining_cut_words`]), or, for
 /// a line let out, when nothing shows a second person ([`Joined::NoSecond`]);
 /// each line begun within [`JOIN_WITHIN`] of the one before's end, and the
-/// carried words that line's own. A print still to come is waited for up to
+/// carried words that line's own, and no call that acts sent in their turn
+/// ([`Carried::called`]). A print still to come is waited for up to
 /// [`JOIN_WAIT`]. A link of the chain no verdict judged that fails breaks it
 /// there, the pieces before it let go; past [`CHAIN_MOST_WORDS`] or
 /// [`CHAIN_MOST_FOR`] the oldest pieces are let go too. Otherwise both as
@@ -15583,6 +15649,14 @@ async fn joined_with_cut(
             "its words were said in request {}, answered in a held line's place",
             carried.said_by
         ));
+        return (text, Some(carried), vec![own]);
+    }
+    // A cut turn that already sent a call that acts, its round finished or
+    // under way ([`Carried::called`]): the joined line goes out with none of
+    // its rounds, so asked again it would act twice (a second timer; the
+    // reviews of #10680). A live fact's lookup alone is asked again.
+    if carried.called {
+        not_joined("its turn already sent a call, which asked again would run twice");
         return (text, Some(carried), vec![own]);
     }
     let Some((_, gap)) = marks.after_end.filter(|(of, _)| *of == carried.request) else {
@@ -20714,6 +20788,13 @@ async fn run_tool_in_context(
         // A held forget their yes ran, refused here: its talk goes (#10166).
         refused_forget_waits(&call.name);
         return serde_json::json!({ "error": ONE_FACE_FORGET });
+    }
+    // About to act: should a line cut this turn, now or once it is done,
+    // its words are never joined and asked again (the reviews of #10680).
+    // Every call that runs comes here (a held call their yes runs, a
+    // model's), but an app's tool and a recording's, marked in the round.
+    if acts(&call.name) {
+        mark_called(shared, request);
     }
     // A send runs to its answer even if a newer line cuts the turn, its
     // receipt kept as its own (#5853).
@@ -26506,6 +26587,11 @@ async fn answer(
                         || shared.private_now.load(Ordering::SeqCst));
                 let answering = async {
                     if app_tool {
+                        // About to act, unless refused: an app's tool goes
+                        // past `run_tool_in_context`, which marks the rest.
+                        if !app_tool_blocked {
+                            mark_called(shared, request);
+                        }
                         let (function, args) = (call.name.clone(), call.args.clone());
                         let told = tokio::task::spawn_blocking(move || {
                             crate::app_tools::answer(
@@ -26544,6 +26630,11 @@ async fn answer(
                                 .filter(|scope| audio_scope_current(scope, &context))
                             {
                                 Some(scope) => {
+                                    // About to act: a recording's runner
+                                    // goes past `run_tool_in_context` too.
+                                    if acts(&call.name) {
+                                        mark_called(shared, request);
+                                    }
                                     let (attempt, args) =
                                         send_attempt_in_context(shared, call, context_epoch);
                                     let running = runner(
