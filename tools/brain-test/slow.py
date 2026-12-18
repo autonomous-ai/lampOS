@@ -32,9 +32,10 @@ class Slow:
         self.lamp.publish(UPDATE, {"id": id_, "kind": kind, "text": text})
 
     def on_task(self, msg):
-        if not msg.get("text"):
+        text = next((msg[k] for k in ("text", "task", "question", "prompt", "query") if isinstance(msg.get(k), str) and msg[k]), "")
+        if not text:
             return
-        threading.Thread(target=self.work, args=(msg.get("id", "t"), msg.get("text", "")), daemon=True).start()
+        threading.Thread(target=self.work, args=(msg.get("id", "t"), text), daemon=True).start()
 
     def work(self, id_, text):
         self.log("slow_task", id=id_, text=text[:120])

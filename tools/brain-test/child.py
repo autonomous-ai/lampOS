@@ -90,7 +90,14 @@ def emit(data, important=False):
     out({"emit": {"data": data, "important": bool(important)}})
 
 
-env = {"pai": pai, "lamp": lamp, "emit": emit, "__name__": "__brain__"}
+def wait_forever():
+    """A watch's last line: the subscriptions live as long as the code runs (the supervisor ends it when it must)."""
+    import time
+    while True:
+        time.sleep(1)
+
+
+env = {"pai": pai, "lamp": lamp, "emit": emit, "wait_forever": wait_forever, "__name__": "__brain__"}
 try:
     exec(compile(open(codefile).read(), "<model code>", "exec"), env)
 except SystemExit:

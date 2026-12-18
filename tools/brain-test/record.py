@@ -6,12 +6,19 @@ from websockets.sync.client import connect
 url, secs, out = sys.argv[1], float(sys.argv[2]), sys.argv[3]
 prof, frames = tempfile.mkdtemp(prefix="rec-prof-"), tempfile.mkdtemp(prefix="rec-frames-")
 port = 9333
+AUDIO = os.environ.get("RECORD_AUDIO_SINK")  # a pipewire null sink the page plays into (not the room speakers)
 GL = os.environ.get("RECORD_GL") == "1"  # software WebGL (slow, but Mirror's 3D lamp shows and moves)
 W, H = (1280, 720) if GL else (1600, 900)
 GLFLAGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] if GL else []
 ch = subprocess.Popen(["google-chrome", "--headless=new", "--no-sandbox", f"--remote-debugging-port={port}", f"--user-data-dir={prof}",
-                       f"--window-size={W},{H}", "--mute-audio", *GLFLAGS, "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "about:blank"],
-                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                       f"--window-size={W},{H}", *(["--autoplay-policy=no-user-gesture-required"] if AUDIO else ["--mute-audio"]), *GLFLAGS, "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "about:blank"],
+                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                      env={**os.environ, **({"PULSE_SINK": AUDIO} if AUDIO else {})})
+rec = None
+wav = os.path.join(frames, "audio.wav")
+if AUDIO:
+    rec = subprocess.Popen(["pw-record", "--target", AUDIO, "-P", "stream.capture.sink=true", wav], stderr=subprocess.DEVNULL)
+    t_audio = time.time()
 try:
     for _ in range(50):
         try:
@@ -52,7 +59,11 @@ try:
         for k in range(i):
             f.write(f"file 'f{k:05d}.jpg'\nduration {(stamps[k + 1] if k + 1 < i else secs) - stamps[k]:.3f}\n")
         f.write(f"file 'f{i - 1:05d}.jpg'\n")
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", f"{frames}/list.txt",
+    if rec:
+        rec.send_signal(2)
+        rec.wait(10)
+    audio = ["-ss", f"{t0 - t_audio:.2f}", "-i", wav, "-t", f"{secs:.2f}", "-c:a", "aac", "-shortest"] if rec else []
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", f"{frames}/list.txt", *audio,
                     "-vf", "fps=10,format=yuv420p", out], check=True)
     print("frames", i, "avg fps", round(i / secs, 2), "->", out)
 finally:

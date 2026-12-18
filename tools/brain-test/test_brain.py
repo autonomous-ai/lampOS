@@ -120,3 +120,18 @@ def test_the_transcript_says_the_same_topics_and_receivers_as_the_panel(tmp_path
     assert len(pubs) == len(arrows)
     for line, (topic, receivers) in zip(pubs, arrows):
         assert f"topic={topic}" in line and json.dumps(receivers.split(", ")) in line
+
+
+def test_a_run_that_speaks_every_2_seconds_for_a_minute_is_stopped_and_slower_is_not(tmp_path, monkeypatch, secrets):
+    b, log = make(tmp_path, [])
+    monkeypatch.setattr(b, "shutdown", lambda: None)
+    clock = [1000.0]
+    monkeypatch.setattr(brain.time, "time", lambda: clock[0])
+    for i in range(30):  # one line every 2 s for a minute: allowed
+        clock[0] += 2.0
+        b.wire("run", {"wire": "call", "topic": "voice/say", "summary": "x"})
+    assert not b.stop
+    for i in range(3):  # faster than that: stopped
+        clock[0] += 0.5
+        b.wire("run", {"wire": "call", "topic": "voice/say", "summary": "x"})
+    assert b.stop

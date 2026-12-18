@@ -17,16 +17,31 @@ HERE = Path(__file__).resolve().parent
 ENV_FILE = Path.home() / "brain-test" / ".env"
 MODEL = "qwen/qwen4-35b-a3b"
 MAX_CALLS, QUEUE_MAX, RUN_TIMEOUT, WATCH_MAX = 200, 50, 10, 120
+SAY_WINDOW, SAY_LIMIT = 60, 30  # runaway guard, no quota: more than one spoken line every 2 s for a full minute stops the session
 RECREATES, RECREATE_WINDOW = 3, 300
 SYSTEM = """You are the fast brain of a small robot lamp in a simulator. You act only through three tools.
 - watch(name, code): code runs in a sandbox with `pai` and `lamp` (a connected pai.Lamp) and emit(data, important=False).
   Subscribe to topics (lamp.subscribe(topic, fn)), check your own condition, then emit(...). emit(important=True) wakes you
-  NOW; important=False is queued and you see it batched at your next wake. A watch that ends, raises or times out stops.
-- run(code): code that acts, e.g. lamp.call("voice/say", {"text": "..."}) or lamp.publish(topic, msg). 10 s limit.
-- drop(name): stop a watch.
-A slow research brain answers on topics: publish {"id": "...", "text": "question"} to agent/task with run(); it sends
-agent/update (and an empty kind "idle" every few seconds: ignore it) {"id", "kind": "partial"|"final", "text"}. Watch agent/update: emit partials with important=False and the
-final with important=True. Topics: room/presence {"someone": bool, "nobody_s": int}, voice/heard (event, speech), tasks/status. Service voice/say {"text"}.
+  NOW; important=False is queued and you see it batched at your next wake. A watch ends when its code ends, so its last
+  line must be wait_forever() (it keeps the subscriptions alive). A watch that ends, raises or times out stops.
+  Start a watch BEFORE the action that will make it fire: a message sent before it is subscribed is lost.
+  A message is a dict; room/presence messages look like {"someone": true, "nobody_s": 0}, and arrive on every change and
+  often again unchanged: to catch someone coming back, remember the last value and emit only on a change from false to true.
+  Example watch:
+    last = {"v": None}
+    def on(m):
+        here = bool(m.get("someone"))
+        if here and last["v"] is False: emit({"someone_back": True}, important=True)
+        last["v"] = here
+    lamp.subscribe("room/presence", on)
+    wait_forever()
+A slow research helper answers on topics. Ask it, exactly (with run):
+    lamp.publish("agent/task", {"id": "t1", "text": "your question"})
+It replies on agent/update {"id", "kind": "partial"|"final", "text"} (and an empty kind "idle" every few seconds: ignore it).
+Emit partials with important=False and the final with important=True.
+Speak, exactly (with run): lamp.call("voice/say", {"text": "one short sentence"}). voice/say is a SERVICE: always lamp.call,
+never lamp.publish (a publish makes no sound).
+Topics: room/presence {"someone": bool, "nobody_s": int}, voice/heard (event, speech), tasks/status.
 On each wake you may run code, add/replace a watch, or do nothing (answer without a tool) to wait. When nobody is at the
 desk, wait with a watch on room/presence rather than speak. Keep code short. Errors reach you as important events."""
 TOOLS = [
@@ -104,9 +119,12 @@ class OpenAIModel:
         base = SECRETS.url.rstrip("/")
         url = base if base.endswith("/chat/completions") else base + "/chat/completions"
         body = json.dumps({"model": SECRETS.model, "messages": messages, "tools": self.tools}).encode()
-        req = self.Request(url, body, {"Content-Type": "application/json", "Authorization": "Bearer " + SECRETS.key})
-        with self.urlopen(req, timeout=120) as r:
-            data = json.load(r)
+        req = self.Request(url, body, {"Content-Type": "application/json", "Authorization": "Bearer " + SECRETS.key, "User-Agent": "brain-test/1.0"})
+        try:
+            with self.urlopen(req, timeout=120) as r:
+                data = json.load(r)
+        except Exception as e:  # an error text can carry the URL: only its kind and status leave here
+            raise RuntimeError(f"model call failed: {type(e).__name__} {getattr(e, 'code', '')}") from None
         m = data["choices"][0]["message"]
         calls = [{"id": c["id"], "name": c["function"]["name"], "args": json.loads(c["function"]["arguments"] or "{}")} for c in m.get("tool_calls") or []]
         return {"content": m.get("content") or "", "calls": calls, "usage": data.get("usage", {})}
@@ -136,7 +154,7 @@ class Brain:
         self.model, self.port, self.log = model, sim_port, log
         self.events, self.pending, self.dropped = queue.Queue(), collections.deque(maxlen=QUEUE_MAX), 0
         self.watches, self.starts, self.calls, self.stop = {}, collections.defaultdict(list), 0, False
-        self.history, self.lock = [], threading.Lock()
+        self.history, self.lock, self.says = [], threading.Lock(), collections.deque()
 
     # ---- the bus's own records
     def receivers(self, topic):
@@ -150,6 +168,15 @@ class Brain:
                 w.topics.append(topic)
             self.log("watch_topics", name=who, topics=w.topics if w else [topic])
         else:
+            if kind == "call" and topic == "voice/say":
+                now = time.time()
+                self.says.append(now)
+                while self.says and now - self.says[0] > SAY_WINDOW:
+                    self.says.popleft()
+                if len(self.says) > SAY_LIMIT:
+                    self.log("say_runaway", lines=len(self.says), seconds=SAY_WINDOW)
+                    self.stop = True
+                    threading.Thread(target=self.shutdown, daemon=True).start()
             self.log("publish", source=who, kind=kind, topic=topic, summary=rec.get("summary", ""), receivers=self.receivers(topic))
 
     # ---- sandboxed code
@@ -292,34 +319,48 @@ class Brain:
             return True
 
     def wake(self, text, reason):
-        if self.calls >= MAX_CALLS:
-            self.log("cap", calls=self.calls)
-            self.stop = True
-            return
+        """One wake: the model answers; a run that printed something is shown to it at once (up to 3 more calls),
+        as a tool loop does. Every call counts toward the cap."""
         self.history.append({"role": "user", "content": SECRETS.scrub(text)})
-        msgs = [{"role": "system", "content": SYSTEM}] + self.history[-24:]
-        while len(msgs) > 1 and msgs[1]["role"] == "tool":
-            msgs.pop(1)
-        r = SECRETS.deep(self.model.chat(msgs))  # what comes back is scrubbed before it is kept, run or shown
-        self.calls += 1
-        u = r.get("usage", {})
-        self.log("wake", n=self.calls, reason=reason, prompt_tokens=u.get("prompt_tokens"), completion_tokens=u.get("completion_tokens"),
-                 batch=text.count("\n  - "), choice=[c["name"] for c in r["calls"]] or ["wait"], said=r["content"][:200])
-        asst = {"role": "assistant", "content": r["content"] or None}
-        if r["calls"]:
-            asst["tool_calls"] = [{"id": c["id"], "type": "function", "function": {"name": c["name"], "arguments": json.dumps(c["args"])}} for c in r["calls"]]
-        self.history.append(asst)
-        for c in r["calls"]:
-            a = c["args"]
-            if c["name"] == "watch":
-                res = self.start_watch(a.get("name", "watch"), a.get("code", ""))
-            elif c["name"] == "run":
-                res = self.run_code(a.get("code", ""))
-            elif c["name"] == "drop":
-                res = "dropped" if self.stop_watch(a.get("name", "")) else "no such watch"
-            else:
-                res = "unknown tool"
-            self.history.append({"role": "tool", "tool_call_id": c["id"], "content": SECRETS.scrub(res)})
+        for step in range(4):
+            if self.calls >= MAX_CALLS:
+                self.log("cap", calls=self.calls)
+                self.stop = True
+                return
+            msgs = [{"role": "system", "content": SYSTEM}] + self.history[-24:]
+            while len(msgs) > 1 and msgs[1]["role"] == "tool":
+                msgs.pop(1)
+            try:
+                r = SECRETS.deep(self.model.chat(msgs))  # what comes back is scrubbed before it is kept, run or shown
+            except RuntimeError as e:
+                self.log("model_error", error=str(e))
+                self.stop = True
+                return
+            self.calls += 1
+            u = r.get("usage", {})
+            self.log("wake", n=self.calls, reason=reason if step == 0 else "tool result", prompt_tokens=u.get("prompt_tokens"),
+                     completion_tokens=u.get("completion_tokens"), batch=text.count("\n  - ") if step == 0 else 0,
+                     choice=[c["name"] for c in r["calls"]] or ["wait"], said=r["content"][:200])
+            asst = {"role": "assistant", "content": r["content"] or None}
+            if r["calls"]:
+                asst["tool_calls"] = [{"id": c["id"], "type": "function", "function": {"name": c["name"], "arguments": json.dumps(c["args"])}} for c in r["calls"]]
+            self.history.append(asst)
+            again = False
+            for c in r["calls"]:
+                a = c["args"]
+                self.log("tool_call", tool=c["name"], name=a.get("name", ""), code=a.get("code", "")[:1500])
+                if c["name"] == "watch":
+                    res = self.start_watch(a.get("name", "watch"), a.get("code", ""))
+                elif c["name"] == "run":
+                    res = self.run_code(a.get("code", ""))
+                    again = again or res.startswith("ran ok:")  # it printed something: the model sees it now
+                elif c["name"] == "drop":
+                    res = "dropped" if self.stop_watch(a.get("name", "")) else "no such watch"
+                else:
+                    res = "unknown tool"
+                self.history.append({"role": "tool", "tool_call_id": c["id"], "content": SECRETS.scrub(res)})
+            if not again:
+                return
 
     def loop(self, first, idle_s=None):
         self.wake(first, "start")
