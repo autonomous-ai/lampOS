@@ -1,4 +1,5 @@
-// The virtual lamp has no eyes that know faces: this answers the developer kit's `eyes/who` as eyes that know nobody (one JSON line in, one out).
+// The virtual lamp has no eyes that know faces: this answers a line to the eyes' old who socket, by `robot/socket`, as eyes that know
+// nobody (one JSON line in, one out). The kit's `eyes/who` is asked on the bus (#10152), where `pai-sim kit-who` answers.
 //
 //     node who-standin.mjs SOCKET        (the entrypoint runs it)
 import { rmSync } from 'node:fs';

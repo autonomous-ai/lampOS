@@ -330,7 +330,7 @@ pub struct Settings {
     pub schedule_tools: bool,
     /// A typed due-reminder request may be considered by the provider.
     pub schedule_speak: bool,
-    /// The eyes' request socket, for remembering faces
+    /// The eyes' bus root, for remembering faces
     /// ([`crate::known_faces`]).
     pub who: Option<PathBuf>,
     /// A name is kept only if the person said it, and a face keeps one
@@ -1393,7 +1393,7 @@ pub enum Route {
     Executive(PathBuf),
     /// A Schedule-only Actions exchange with bounded connect/read/write.
     Schedule(PathBuf),
-    /// Ask the memory on this socket; with the eyes' socket and switches,
+    /// Ask the memory on this socket; with the eyes on the bus and switches,
     /// a known person's "forget everything about me" forgets their face too
     /// ([`crate::remember::forget_everything_face`]); with the executive's
     /// directory when the schedule's tools are on, the reminders they set go

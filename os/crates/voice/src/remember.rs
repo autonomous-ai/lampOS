@@ -21904,7 +21904,7 @@ mod tests {
     /// mark one, has its memory emptied and its face kept: the eyes are asked
     /// nothing. The same call on a request marked as the second route's guard
     /// marks it forgets the face too. A text (`tools::answer_typed`), with
-    /// the eyes' socket set too, is the room's and never reaches the eyes or
+    /// the eyes set too (`PAI_EYES_WHO_SOCKET`), is the room's and never reaches the eyes or
     /// the memory's `forget_all` (the reviewer-lead's step 2: a composed
     /// negative per route). The Days client and its switch are the process's,
     /// so it runs in a child, its consent file in its own folder.

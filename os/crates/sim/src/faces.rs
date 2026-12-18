@@ -8,7 +8,7 @@
 //! - `seems`: Blendshape V2 on the near face's mesh, said on `humans/seems` at most every 2 s, as the eyes do. Off unless asked for: it reads a person's
 //!   expression, which a lamp reads only on its owner's yes (consent/face-expressions.json); here the yes is the developer's own flag.
 //!
-//! - `who` (never by default, and not implied by any other word): the eyes' SFace recogniser and print store, and their request socket, so that the real
+//! - `who` (never by default, and not implied by any other word): the eyes' SFace recogniser and print store, and the eyes on the run's bus (`eyes/who`, `eyes/known`), so that the real
 //!   voice's `remember_my_face` and `forget_my_face` work (who_here.rs). It is the one word that keeps anything about a person, so it is its own.
 //!
 //! Without `who`, no picture, print or name is kept or said: a box, a number and a yes or no, as on a lamp. Nothing here steers the body: the head does not follow a

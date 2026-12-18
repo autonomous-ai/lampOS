@@ -229,6 +229,13 @@ fn who_answer(line: &str) -> Value {
 /// `eyes/who` for the kit: eyes that know nobody, on the run's bus (the developer's own processes, `pai_bus::Writer::same_user`) and
 /// in the kit's own run folder.
 pub fn who(run: &Path, bus_root: &Path) -> io::Result<()> {
+    who_on_bus(bus_root)?;
+    serve(run.join("pai-eyes/who.sock"), 4096, who_answer)
+}
+
+/// `eyes/who` on `bus_root` alone, eyes that know nobody, on a thread of its own until the bus ends. `pai-sim kit-who BUS` runs it
+/// for the virtual lamp, whose entrypoint starts the kit's bridge itself.
+pub fn who_on_bus(bus_root: &Path) -> io::Result<thread::JoinHandle<()>> {
     let bus = pai_bus::Bus::new(bus_root)?;
     let mut eyes = pai_bus::service::Server::bind_private(
         &bus,
@@ -246,8 +253,7 @@ pub fn who(run: &Path, bus_root: &Path) -> io::Result<()> {
                 let _ = eyes.reply(call, Ok(answer));
                 eyes.forget_kept();
             }
-        })?;
-    serve(run.join("pai-eyes/who.sock"), 4096, who_answer)
+        })
 }
 
 /// The test picture's bytes: `CARD` in `sim_senses.py`, base64 in quoted pieces.
@@ -359,6 +365,19 @@ mod tests {
         assert_eq!(on_bus(json!({"list": true})), json!({"people": []}));
         assert_eq!(on_bus(json!({"who": true})), json!({"who": null}));
         let _ = fs::remove_dir_all(&bus_root);
+        // `pai-sim kit-who BUS`, the virtual lamp's: the bus alone.
+        let alone = std::env::temp_dir().join(format!("lsw{}", std::process::id()));
+        let _ = fs::remove_dir_all(&alone);
+        who_on_bus(&alone).unwrap();
+        let asked = pai_ipc::eyes_who::ask(
+            &alone,
+            "bridge",
+            &json!({"who": true}),
+            Duration::from_secs(5),
+        )
+        .unwrap();
+        assert_eq!(asked, json!({"who": null}));
+        let _ = fs::remove_dir_all(&alone);
         let container = include_str!("../../../tools/virtual-lamp/who-standin.mjs");
         assert!(container.contains(refused["error"].as_str().unwrap()));
         fs::remove_dir_all(&run).unwrap();

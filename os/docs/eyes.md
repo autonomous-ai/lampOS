@@ -1973,8 +1973,8 @@ this room" until someone asks to be recognised.
   person's ([memory.md](memory.md#how-the-voice-uses-it)). Only the voice
   is given it.
 - **Permission to name a visitor in guard mode** (#1997, #2562).
-  The eyes still accept these socket requests, from the voice (or root by
-  hand: who may ask, above). The voice does not offer tools to make them.
+  The eyes still take these requests on `eyes/who`, from the voice (or root
+  by hand: who may ask, above). The voice does not offer tools to make them.
   - `{"visits_yes":NAME}` keeps a remembered person's yes to being named to
     others: `tell_visits` on their record, absent for no, an optional field
     that an older build drops (which only narrows). It's taken only from
@@ -3465,7 +3465,7 @@ and the ask's two new lines (the eyes);
 `a_yes_is_any_ordinary_one_and_any_no_takes_it_back`,
 `a_yes_to_the_read_back_holds_nothing_but_the_yes_and_the_name` and
 `with_names_checked_only_a_name_they_said_reaches_the_eyes_and_one_face_keeps_one`
-(the voice, against a stand-in for the eyes on a real socket);
+(the voice, against a stand-in for the eyes on a bus root);
 `provider_worker::tests::names::with_names_checked_a_name_given_is_told_to_be_kept_and_plain_talk_is_not`
 (through the worker's own loop). Not
 exercised: a played name in a busy room on a lamp, and how often the
@@ -3955,8 +3955,8 @@ kept **unconfirmed**, until its person says yes at the lamp:
   logged only, as no one is left to answer. The
   journal says only which, never the name or the file.
 
-**The voice's asking** (`PAI_PHOTO_FACES=on` in the voice, with the eyes'
-socket; `crates/voice/src/photo_faces.rs`):
+**The voice's asking** (`PAI_PHOTO_FACES=on` in the voice, with the eyes on
+the bus, `PAI_EYES_WHO_SOCKET` set; `crates/voice/src/photo_faces.rs`):
 - A thread asks the eyes `photo_here` every 2 s, off the voice's loop, so
   the loop never waits on them (`photo_faces::Watch`).
 - When an unconfirmed face is here and wasn't asked about yet, and the lamp

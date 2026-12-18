@@ -229,7 +229,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // product only.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "32738faa5c239ff1278aaf7c13baaa6131c3f831be3e11054c5f055f2fcf6227",
+            "62a4c48ebc65ed12e1e85a69690cddddc904aba8ea32d4fbc757021278e5c7a3",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. Pin the mapped 21233 unit and its

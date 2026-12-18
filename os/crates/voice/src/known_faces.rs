@@ -37,7 +37,7 @@ pub const FORGET: &str = "forget_my_face";
 /// kept (#829's names, the first builder at 13:24 on 16 October). `checked`
 /// only.
 pub const NAMES_ENVIRONMENT: &str = "PAI_NAMES";
-/// The provider worker's flag for it, right after the eyes' socket.
+/// The provider worker's flag for it, right after [`FLAG`] and its bus root.
 pub const NAMES_FLAG: &str = "--names-checked";
 /// Legacy tool names remain reserved so unsolicited calls are refused as before.
 pub const TELL: &str = "tell_others_i_was_here";
@@ -5319,9 +5319,9 @@ pub fn held_mark(known: &Path) -> bool {
     crate::eyes_known::now(known).held_fresh(Instant::now())
 }
 
-/// With [`STICKY_ENVIRONMENT`], whether the name the eyes give
-/// (`PAI_EYES_WHO_SOCKET`'s) is held, not matched, now ([`held_mark`]).
-/// Off, or with no socket, never.
+/// With [`STICKY_ENVIRONMENT`], whether the name the eyes give (the eyes
+/// `PAI_EYES_WHO_SOCKET` switches on) is held, not matched, now
+/// ([`held_mark`]). Off, or with no eyes, never.
 pub fn held_now() -> bool {
     held_in(sticky_on(), crate::eyes_bus::from_environment().as_deref())
 }
@@ -5766,7 +5766,7 @@ mod tests {
         eyes::nobody(&path);
         assert_eq!(known_now(&path), None);
         assert!(note("Minh").contains("Minh"));
-        // The eyes' answers are read by their socket.
+        // The eyes are asked on their bus root, which `known_of` keys as it is.
         assert_eq!(
             known_of(Path::new("/run/pai-bus")),
             PathBuf::from("/run/pai-bus")
