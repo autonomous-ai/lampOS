@@ -574,11 +574,13 @@ pub fn keys_line(kind: &str, data: &Value) -> Result<(String, Option<String>), S
                         | "gemini"
                         | "anthropic"
                         | "gemini_voice"
+                        | "gradium"
+                        | "heygen"
                         | "phonon"
                 )
             })
             .ok_or(
-                "service must be deepseek, deepgram, elevenlabs, openai_compatible, openrouter, gemini, anthropic, gemini_voice or phonon",
+                "service must be deepseek, deepgram, elevenlabs, openai_compatible, openrouter, gemini, anthropic, gemini_voice, gradium, heygen or phonon",
             )
     };
     let line = match kind {
@@ -589,15 +591,18 @@ pub fn keys_line(kind: &str, data: &Value) -> Result<(String, Option<String>), S
                 return Err("phonon takes no key".into());
             }
             // ElevenLabs' voice ID (#8367), Gemini's voice name or Phonon's
-            // voice name (#8754); with no key, the voice alone, which the
-            // helper changes only beside a kept key (ElevenLabs, Gemini) or by
-            // itself (Phonon).
+            // voice name (#8754), Gradium's or HeyGen's voice ID; with no
+            // key, the voice alone, which the helper changes only beside a
+            // kept key (ElevenLabs, Gemini, Gradium, HeyGen) or by itself
+            // (Phonon). Gradium's library holds IDs with `-` and `_`.
             let voice_id = match data.get("voice_id") {
                 None | Some(Value::Null) => None,
                 Some(Value::String(id))
-                    if matches!(service, "elevenlabs" | "gemini_voice" | "phonon")
-                        && (1..=VOICE_ID_MOST).contains(&id.len())
-                        && id.bytes().all(|b| b.is_ascii_alphanumeric()) =>
+                    if matches!(
+                        service,
+                        "elevenlabs" | "gemini_voice" | "gradium" | "heygen" | "phonon"
+                    ) && (1..=VOICE_ID_MOST).contains(&id.len())
+                        && pai_msgs::own_voice::fits_voice_id(service, id) =>
                 {
                     Some(id.as_str())
                 }
@@ -1656,7 +1661,7 @@ mod tests {
         let reply = changes.take()[0].reply(&identity, "t");
         assert_eq!(
             reply["error"],
-            "service must be deepseek, deepgram, elevenlabs, openai_compatible, openrouter, gemini, anthropic, gemini_voice or phonon"
+            "service must be deepseek, deepgram, elevenlabs, openai_compatible, openrouter, gemini, anthropic, gemini_voice, gradium, heygen or phonon"
         );
         assert_eq!(
             reply["data"],
@@ -1919,6 +1924,54 @@ mod tests {
             let why = keys_line("keys.set", &data).unwrap_err();
             assert!(
                 !why.contains("sk-planted") && !why.contains("xxxx"),
+                "{why}"
+            );
+        }
+    }
+
+    /// `keys.set` takes Gradium's and HeyGen's voices with a key and a voice
+    /// ID, or a voice ID alone, and `keys.remove` takes them too. Gradium's
+    /// IDs may hold `-` and `_`, HeyGen's are letters and digits.
+    #[test]
+    fn keys_line_passes_a_gradium_or_heygen_key_and_voice_or_a_voice_alone() {
+        let line = |data: Value| {
+            serde_json::from_str::<Value>(&keys_line("keys.set", &data).unwrap().0).unwrap()
+        };
+        assert_eq!(
+            line(
+                json!({"service": "gradium", "key": "gd_planted", "voice_id": "NoJdNY6JTz-VJLwz", "request_id": "r4"})
+            ),
+            json!({"set": "gradium", "key": "gd_planted", "voice_id": "NoJdNY6JTz-VJLwz"})
+        );
+        assert_eq!(
+            line(json!({"service": "gradium", "voice_id": "-_aUUFZaJ0CT1gks"})),
+            json!({"set": "gradium", "voice_id": "-_aUUFZaJ0CT1gks"})
+        );
+        assert_eq!(
+            line(
+                json!({"service": "heygen", "key": "hg_planted", "voice_id": "83548de556df48ba8c09c42a57c51d85"})
+            ),
+            json!({"set": "heygen", "key": "hg_planted", "voice_id": "83548de556df48ba8c09c42a57c51d85"})
+        );
+        for service in ["gradium", "heygen"] {
+            assert_eq!(
+                keys_line("keys.remove", &json!({ "service": service }))
+                    .unwrap()
+                    .0,
+                format!(r#"{{"remove":"{service}"}}"#)
+            );
+        }
+        for data in [
+            // HeyGen's IDs are letters and digits only.
+            json!({"service": "heygen", "key": "hg_planted", "voice_id": "ab-cd"}),
+            json!({"service": "gradium", "key": "gd_planted", "voice_id": "../x"}),
+            json!({"service": "gradium", "key": "gd_planted", "voice_id": "x".repeat(65)}),
+            json!({"service": "heygen"}),
+            json!({"service": "gradium"}),
+        ] {
+            let why = keys_line("keys.set", &data).unwrap_err();
+            assert!(
+                !why.contains("gd_planted") && !why.contains("hg_planted") && !why.contains("../x"),
                 "{why}"
             );
         }

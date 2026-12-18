@@ -56,10 +56,10 @@ fn a_key_absent_present_and_removed() {
     );
     // With #8367's, #8362's and #8754's fields beside today's (`offers` is
     // pinned below).
-    let none = json!({"deepseek": null, "deepgram": null, "elevenlabs": null, "openai_compatible": null, "openrouter": null, "gemini": null, "anthropic": null, "gemini_voice": null});
+    let none = json!({"deepseek": null, "deepgram": null, "elevenlabs": null, "openai_compatible": null, "openrouter": null, "gemini": null, "anthropic": null, "gemini_voice": null, "gradium": null, "heygen": null});
     assert_eq!(
         reply,
-        json!({"done": {"deepseek": "lamp", "deepgram": "lamp", "elevenlabs": "lamp", "openai_compatible": "lamp", "openrouter": "lamp", "gemini": "lamp", "anthropic": "lamp", "gemini_voice": "lamp", "since": none, "deepseek_host": null, "voice_id": {"elevenlabs": null, "gemini_voice": null}, "openai_compatible_host": null, "model": none, "checked": none, "in_use": {"model": null, "agent": "relay", "agent_why": "no_model_key", "voice": null}, "offers": reply["done"]["offers"], "phonon": null}})
+        json!({"done": {"deepseek": "lamp", "deepgram": "lamp", "elevenlabs": "lamp", "openai_compatible": "lamp", "openrouter": "lamp", "gemini": "lamp", "anthropic": "lamp", "gemini_voice": "lamp", "gradium": "lamp", "heygen": "lamp", "since": none, "deepseek_host": null, "voice_id": {"elevenlabs": null, "gemini_voice": null, "gradium": null, "heygen": null}, "openai_compatible_host": null, "model": none, "checked": none, "in_use": {"model": null, "agent": "relay", "agent_why": "no_model_key", "voice": null}, "offers": reply["done"]["offers"], "phonon": null}})
     );
     for service in ["deepseek", "deepgram"] {
         let (reply, done) = keys::answer(&set(service, ""), &store, &mut works, true);
@@ -520,6 +520,8 @@ fn elevenlabs_is_offered_beside_the_model_services() {
             {"service": "gemini", "name": "Gemini", "kind": "model", "models": [], "base_url": false, "fields": ["model"], "endpoint": "https://generativelanguage.googleapis.com/v1beta/openai", "agent": true},
             {"service": "anthropic", "name": "Anthropic", "kind": "model", "models": [], "base_url": false, "fields": ["model"], "endpoint": "https://api.anthropic.com/v1", "agent": true},
             {"service": "gemini_voice", "name": "Gemini", "kind": "voice", "models": [], "base_url": false, "fields": ["voice_id"], "voices": keys_voices(), "agent": false},
+            {"service": "gradium", "name": "Gradium", "kind": "voice", "models": [], "base_url": false, "fields": ["voice_id"], "languages": pai_msgs::own_voice::GRADIUM_LANGUAGES.as_slice(), "agent": false},
+            {"service": "heygen", "name": "HeyGen", "kind": "voice", "models": [], "base_url": false, "fields": ["voice_id"], "languages": pai_msgs::own_voice::HEYGEN_LANGUAGES.as_slice(), "note": "The key needs the voices:write permission and HeyGen API credit, bought separately.", "agent": false},
             {"service": "phonon", "name": "On this lamp", "kind": "voice", "runs": "lamp", "models": [], "base_url": false, "fields": ["voice_id"], "voices": pai_msgs::phonon::voice_names(), "agent": false},
         ])
     );
@@ -527,7 +529,7 @@ fn elevenlabs_is_offered_beside_the_model_services() {
     assert_eq!(which["gemini_voice"], "lamp");
     assert_eq!(
         which["voice_id"],
-        json!({"elevenlabs": null, "gemini_voice": null})
+        json!({"elevenlabs": null, "gemini_voice": null, "gradium": null, "heygen": null})
     );
     // Today's fields stay as they are, for an older app.
     assert_eq!(which["deepseek"], "lamp");
@@ -574,7 +576,7 @@ fn an_elevenlabs_key_and_voice_are_checked_kept_and_never_said() {
     assert_eq!(reply["done"]["elevenlabs"], "own");
     assert_eq!(
         reply["done"]["voice_id"],
-        json!({"elevenlabs": VOICE, "gemini_voice": null})
+        json!({"elevenlabs": VOICE, "gemini_voice": null, "gradium": null, "heygen": null})
     );
     assert_eq!(
         reply["done"]["in_use"],
@@ -735,7 +737,7 @@ fn a_gemini_voice_key_and_voice_are_checked_kept_and_never_said() {
     assert_eq!(reply["done"]["gemini"], "lamp");
     assert_eq!(
         reply["done"]["voice_id"],
-        json!({"elevenlabs": null, "gemini_voice": "Kore"})
+        json!({"elevenlabs": null, "gemini_voice": "Kore", "gradium": null, "heygen": null})
     );
     assert_eq!(reply["done"]["checked"]["gemini_voice"], "works");
     assert_eq!(
@@ -998,6 +1000,377 @@ fn the_own_voice_keys_are_read_by_the_voice_alone() {
     let keys_unit = include_str!("../../../../deploy/product/pai-setup-keys@.service");
     assert!(keys_unit.contains("User=root\n"));
     assert!(keys_unit.contains("ConfigurationDirectoryMode=0700\n"));
+}
+
+const GRADIUM_VOICE: &str = "NoJdNY6JTz-VJLwz";
+const HEYGEN_VOICE: &str = "83548de556df48ba8c09c42a57c51d85";
+
+/// A Gradium or HeyGen key and voice ID the service takes are kept beside
+/// the others as `<service>.*`, 0600, said in the lamp's own words, and the
+/// voice restarts to speak in it; neither the reply nor the journal's line
+/// holds the key, and "use the lamp's own again" removes every file of it.
+#[test]
+fn a_gradium_or_heygen_key_and_voice_are_checked_kept_and_never_said() {
+    for (service, name, voice, host) in [
+        ("gradium", "Gradium", GRADIUM_VOICE, "Gradium"),
+        ("heygen", "HeyGen", HEYGEN_VOICE, "HeyGen"),
+    ] {
+        let store = Store(folder(&format!("{service}-voice")));
+        let mut works = Told(Verdict::Works, vec![]);
+        let line = set(service, &format!(r#","voice_id":"{voice}""#));
+        let (reply, done) = keys::answer(&line, &store, &mut works, true);
+        never_said(&reply, &done);
+        assert_eq!(
+            reply,
+            json!({"done": {"service": service, "uses": "own", "code": "works", "answer":
+                format!("that key and voice work: the lamp now speaks in your {name} voice, and what it says goes to {host} under your account and its terms")}})
+        );
+        let done = done.unwrap();
+        assert!(done.restart_voice && !done.restart_cloud && !done.restart_phonon);
+        assert_eq!(
+            done.said,
+            format!("the person's {name} voice key: it works, kept")
+        );
+        assert_eq!(works.1.len(), 1, "one check");
+        assert_eq!(works.1[0].voice_id.as_deref(), Some(voice));
+        assert_eq!(works.1[0].base_url, None);
+        assert_eq!(
+            fs::read_to_string(store.0.join(format!("{service}.key"))).unwrap(),
+            PLANTED
+        );
+        assert_eq!(
+            fs::read_to_string(store.0.join(format!("{service}.voice"))).unwrap(),
+            format!("{voice}\n")
+        );
+        for file in ["key", "voice", "checked"] {
+            let mode = fs::metadata(store.0.join(format!("{service}.{file}")))
+                .unwrap()
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o777, 0o600, "{service}.{file}");
+        }
+        let (reply, _) = keys::answer(r#"{"which":true}"#, &store, &mut works, true);
+        never_said(&reply, &None);
+        assert_eq!(reply["done"][service], "own");
+        assert_eq!(reply["done"]["voice_id"][service], voice);
+        assert_eq!(reply["done"]["checked"][service], "works");
+        assert_eq!(
+            reply["done"]["in_use"],
+            json!({"model": null, "agent": "relay", "agent_why": "tts_only", "voice": service})
+        );
+        let (reply, done) = keys::answer(
+            &format!(r#"{{"remove":"{service}"}}"#),
+            &store,
+            &mut works,
+            true,
+        );
+        assert_eq!(reply, json!({"done": {"service": service, "uses": "lamp"}}));
+        assert_eq!(
+            done.unwrap().said,
+            format!("the person's {name} voice key was removed")
+        );
+        for file in ["key", "voice", "checked"] {
+            assert!(!store.0.join(format!("{service}.{file}")).exists());
+        }
+    }
+}
+
+/// The offers of Gradium and HeyGen carry the `languages` each speaks, and
+/// only HeyGen's carries a `note`, one plain sentence; no other offer has
+/// the field at all, never `null`, so an app that ignores it sees nothing
+/// new. Gradium lacks Vietnamese, Chinese and Danish; HeyGen has them.
+#[test]
+fn the_offers_carry_languages_and_only_heygens_a_note() {
+    let store = Store(folder("offers-note"));
+    let mut works = Told(Verdict::Works, vec![]);
+    let (reply, _) = keys::answer(r#"{"which":true}"#, &store, &mut works, true);
+    let offers = reply["done"]["offers"].as_array().unwrap();
+    for offer in offers {
+        let service = offer["service"].as_str().unwrap();
+        assert_eq!(
+            offer.get("note").is_some(),
+            service == "heygen",
+            "{service}: {offer}"
+        );
+        assert_eq!(
+            offer.get("languages").is_some(),
+            ["gradium", "heygen"].contains(&service),
+            "{service}: {offer}"
+        );
+    }
+    let find = |service: &str| {
+        offers
+            .iter()
+            .find(|offer| offer["service"] == service)
+            .unwrap()
+    };
+    assert_eq!(
+        find("heygen")["note"],
+        "The key needs the voices:write permission and HeyGen API credit, bought separately."
+    );
+    let languages = |service: &str| -> Vec<String> {
+        find(service)["languages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|code| code.as_str().unwrap().to_owned())
+            .collect()
+    };
+    let (gradium, heygen) = (languages("gradium"), languages("heygen"));
+    assert_eq!((gradium.len(), heygen.len()), (15, 39));
+    for lacking in ["vi", "zh", "da"] {
+        assert!(!gradium.iter().any(|code| code == lacking), "{lacking}");
+        assert!(heygen.iter().any(|code| code == lacking), "{lacking}");
+    }
+    for service in ["gradium", "heygen"] {
+        let offer = find(service);
+        assert_eq!(offer["kind"], "voice");
+        assert_eq!(offer["fields"], json!(["voice_id"]));
+        assert_eq!(offer["agent"], false);
+    }
+}
+
+/// A Gradium or HeyGen voice the service refuses leaves what was kept as it
+/// was, said plainly and by its own code: the key refused, a voice the
+/// service has no such ID for, and for HeyGen a key without the
+/// `voices:write` permission and an account with no API credit.
+#[test]
+fn a_refused_gradium_or_heygen_voice_or_key_is_not_kept_and_says_why() {
+    for (service, name, voice) in [
+        ("gradium", "Gradium", GRADIUM_VOICE),
+        ("heygen", "HeyGen", HEYGEN_VOICE),
+    ] {
+        let store = Store(folder(&format!("{service}-refused")));
+        let line = set(service, &format!(r#","voice_id":"{voice}""#));
+        let mut cases = vec![
+            (
+                Verdict::VoiceRefused,
+                format!("that key works, but {name} has no voice by that ID; nothing changed"),
+                "voice_refused",
+            ),
+            (Verdict::Refused, "that key was refused".into(), "refused"),
+            (
+                Verdict::Unreached,
+                format!("the lamp couldn't reach {name} to check that key; nothing changed"),
+                "unreached",
+            ),
+        ];
+        if service == "heygen" {
+            cases.extend([
+                (
+                    Verdict::NoPermission,
+                    "that HeyGen key does not have the voices:write permission; nothing changed"
+                        .into(),
+                    "refused",
+                ),
+                (
+                    Verdict::NoCredit,
+                    "the HeyGen account has no API credit; nothing changed".into(),
+                    "refused",
+                ),
+            ]);
+        }
+        for (verdict, words, code) in cases {
+            let (reply, done) = keys::answer(&line, &store, &mut Told(verdict, vec![]), true);
+            never_said(&reply, &done);
+            assert_eq!(
+                reply,
+                json!({"refused": words, "code": code}),
+                "{verdict:?}"
+            );
+            assert!(!done.unwrap().restart_voice, "{verdict:?}");
+            assert!(!store.0.join(format!("{service}.key")).exists());
+        }
+    }
+}
+
+/// A Gradium or HeyGen voice alone changes only the voice beside a kept key,
+/// checked with it; Gradium's ID may hold `-` and `_`, HeyGen's is letters and
+/// digits; no endpoint and no model are taken.
+#[test]
+fn a_gradium_or_heygen_voice_alone_changes_only_the_voice_beside_a_kept_key() {
+    for (service, name, first, second) in [
+        ("gradium", "Gradium", GRADIUM_VOICE, "Eu9iL_CYe8N-Gkx_"),
+        (
+            "heygen",
+            "HeyGen",
+            HEYGEN_VOICE,
+            "0123456789abcdef0123456789abcdef",
+        ),
+    ] {
+        let store = Store(folder(&format!("{service}-alone")));
+        let mut works = Told(Verdict::Works, vec![]);
+        let alone = format!(r#"{{"set":"{service}","voice_id":"{second}"}}"#);
+        let (reply, done) = keys::answer(&alone, &store, &mut works, true);
+        assert_eq!(
+            reply,
+            json!({"refused": format!("a voice ID is changed beside a kept {name} key: give the key too"), "code": "bad_field"})
+        );
+        assert!(done.is_none() && works.1.is_empty());
+        let (reply, _) = keys::answer(&set(service, ""), &store, &mut works, true);
+        assert_eq!(
+            reply,
+            json!({"refused": format!("{name} needs a voice ID with its key"), "code": "bad_field"})
+        );
+        keys::answer(
+            &set(service, &format!(r#","voice_id":"{first}""#)),
+            &store,
+            &mut works,
+            true,
+        );
+        let (reply, done) = keys::answer(&alone, &store, &mut works, true);
+        never_said(&reply, &done);
+        assert_eq!(reply["done"]["code"], "works", "{reply}");
+        assert!(done.unwrap().restart_voice);
+        assert_eq!(works.1.len(), 2, "the new voice checked with the kept key");
+        assert_eq!(works.1[1].key, PLANTED);
+        assert_eq!(
+            fs::read_to_string(store.0.join(format!("{service}.voice"))).unwrap(),
+            format!("{second}\n")
+        );
+        for bad in [
+            r#","voice_id":"../x""#,
+            r#","base_url":"https://x.invalid""#,
+            r#","voice_id":"abc","model":"m""#,
+        ] {
+            let (reply, _) = keys::answer(&set(service, bad), &store, &mut works, true);
+            assert_eq!(reply["code"], "bad_field", "{bad}: {reply}");
+            assert!(!reply.to_string().contains("../x"), "{reply}");
+            never_said(&reply, &None);
+        }
+        assert_eq!(works.1.len(), 2, "none of those checked");
+    }
+    // HeyGen's IDs take no `-`, Gradium's do.
+    let store = Store(folder("heygen-dash"));
+    let mut works = Told(Verdict::Works, vec![]);
+    let (reply, _) = keys::answer(
+        &set("heygen", r#","voice_id":"ab-cd""#),
+        &store,
+        &mut works,
+        true,
+    );
+    assert_eq!(reply["code"], "bad_field");
+    assert!(works.1.is_empty());
+}
+
+/// One own voice at a time across ElevenLabs, Gemini, Phonon, Gradium and
+/// HeyGen: keeping any one removes every other, key, voice ID and check, so
+/// the voice in use is never a guess, and Phonon's choice goes the same way.
+#[test]
+fn keeping_one_own_voice_removes_every_other_of_the_five() {
+    let all = [
+        (
+            "elevenlabs",
+            format!(r#","voice_id":"{VOICE}""#),
+            "elevenlabs",
+        ),
+        (
+            "gemini_voice",
+            r#","voice_id":"Kore""#.to_owned(),
+            "gemini_voice",
+        ),
+        (
+            "gradium",
+            format!(r#","voice_id":"{GRADIUM_VOICE}""#),
+            "gradium",
+        ),
+        (
+            "heygen",
+            format!(r#","voice_id":"{HEYGEN_VOICE}""#),
+            "heygen",
+        ),
+    ];
+    let store = Store(folder("five-voices"));
+    let mut works = Told(Verdict::Works, vec![]);
+    let kept = |service: &str| store.0.join(format!("{service}.key")).is_file();
+    // Each service kept in turn takes the others' files away.
+    for (service, extra, _) in &all {
+        let (reply, _) = keys::answer(&set(service, extra), &store, &mut works, true);
+        assert_eq!(reply["done"]["code"], "works", "{service}: {reply}");
+        for (other, _, _) in &all {
+            assert_eq!(kept(other), other == service, "{service} kept, {other}");
+            for file in ["voice", "checked"] {
+                assert_eq!(
+                    store.0.join(format!("{other}.{file}")).exists(),
+                    other == service,
+                    "{other}.{file} with {service} kept"
+                );
+            }
+        }
+        assert!(store.phonon().is_none());
+        let (reply, _) = keys::answer(r#"{"which":true}"#, &store, &mut works, true);
+        assert_eq!(reply["done"]["in_use"]["voice"], *service);
+    }
+    // Phonon chosen takes all four away; each of them takes Phonon away.
+    for (service, extra, _) in &all {
+        keys::answer_speaking(
+            r#"{"set":"phonon","voice_id":"Freya"}"#,
+            &store,
+            &mut works,
+            true,
+            keys::PhononHere::Offered,
+        );
+        assert!(store.phonon().is_some());
+        for (other, _, _) in &all {
+            assert!(!kept(other), "{other} after Phonon");
+            assert!(!store.0.join(format!("{other}.voice")).exists());
+        }
+        let (reply, done) = keys::answer_speaking(
+            &set(service, extra),
+            &store,
+            &mut works,
+            true,
+            keys::PhononHere::Offered,
+        );
+        assert_eq!(reply["done"]["code"], "works", "{service}: {reply}");
+        let done = done.unwrap();
+        assert!(done.restart_voice && done.restart_phonon, "{service}");
+        assert!(store.phonon().is_none(), "Phonon off after {service}");
+        assert!(kept(service));
+    }
+}
+
+/// A refused Gradium or HeyGen check keeps the voice already kept, so a
+/// failed change never leaves two own voices or none.
+#[test]
+fn a_refused_gradium_or_heygen_change_keeps_the_voice_already_kept() {
+    let store = Store(folder("pcm-refused-keeps"));
+    let mut works = Told(Verdict::Works, vec![]);
+    keys::answer(
+        &set("gemini_voice", r#","voice_id":"Kore""#),
+        &store,
+        &mut works,
+        true,
+    );
+    for (service, voice) in [("gradium", GRADIUM_VOICE), ("heygen", HEYGEN_VOICE)] {
+        keys::answer(
+            &set(service, &format!(r#","voice_id":"{voice}""#)),
+            &store,
+            &mut Told(Verdict::NoPermission, vec![]),
+            true,
+        );
+        assert!(store.has(Service::GeminiVoice), "{service}");
+        assert!(
+            !store.0.join(format!("{service}.key")).exists(),
+            "{service}"
+        );
+    }
+}
+
+/// Off, a Gradium or HeyGen line changes nothing, as every other.
+#[test]
+fn with_the_switch_off_a_gradium_or_heygen_key_changes_nothing() {
+    for (service, voice) in [("gradium", GRADIUM_VOICE), ("heygen", HEYGEN_VOICE)] {
+        let store = Store(folder(&format!("{service}-off")));
+        let mut check = Told(Verdict::Works, vec![]);
+        let line = set(service, &format!(r#","voice_id":"{voice}""#));
+        let (reply, done) = keys::answer(&line, &store, &mut check, false);
+        assert_eq!(
+            reply,
+            json!({"refused": "own keys are off on this lamp", "code": "unavailable"})
+        );
+        assert!(done.is_none() && check.1.is_empty() && !store.0.exists());
+    }
 }
 
 /// #8362 step 1b: a person's own model at an OpenAI-compatible endpoint (Grok
@@ -1793,7 +2166,7 @@ fn choosing_phonon_turns_off_a_kept_gemini_voice() {
     assert_eq!(offered["gemini_voice"], "lamp");
     assert_eq!(
         offered["voice_id"],
-        json!({"elevenlabs": null, "gemini_voice": null})
+        json!({"elevenlabs": null, "gemini_voice": null, "gradium": null, "heygen": null})
     );
     assert_eq!(
         offered["in_use"],
