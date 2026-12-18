@@ -32,7 +32,11 @@ use crate::hands::Pose;
 /// against 7, HaGRID's palms the same; `docs/eyes.md`, "Gestures").
 pub const HOLD_LOOKS: u32 = 6;
 /// A hold starts again when the hand moved more than this share of its
-/// palm since the look before: a gesture shown is held still.
+/// palm since the look before: a gesture shown is held still. It stays the
+/// bar for every kind of gesture (#10818 adds the thumbs-up and the index
+/// up, held still to this); the raised hand's own [`RAISED_STILL_PALMS`] is
+/// stricter, so for the raised hand alone, as here, this check never
+/// decides by itself.
 pub const STILL_PALMS: f32 = 0.5;
 /// A raised hand's hold starts again when the hand moved more than this
 /// share of its palm since the look before (half, [`STILL_PALMS`], before
@@ -215,6 +219,7 @@ impl Gestures {
             // A hand that moved is not holding a gesture still.
             let moved =
                 (hand.x - track.x).hypot((hand.y - track.y) / aspect) / track.palm.max(hand.palm);
+            // Every kind's bar; the raised hand's stricter one below.
             if moved > STILL_PALMS {
                 track.runs = [0; 1];
             }
