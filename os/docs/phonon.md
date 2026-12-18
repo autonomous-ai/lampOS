@@ -46,7 +46,8 @@ but with no key and no check against a service:
 - **`keys.remove`** `{"service":"phonon"}` removes it. The lamp's own
   voice comes back.
 - **One own voice at a time:** choosing Phonon removes a person's own
-  ElevenLabs or Gemini key and voice, and keeping either of those removes
+  ElevenLabs, Gemini, Gradium or HeyGen key and voice, and keeping any of
+  those removes
   Phonon's choice and restarts `pai-phonon.service`, which then stays
   stopped. A refused key keeps Phonon. Choosing Phonon removes the
   other voices first and writes its choice last, so a removal that fails
