@@ -102,6 +102,28 @@ class OldNames(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("os/tools/q.sql", out)
 
+    def test_rust_unit_tests_and_store_maps_may_add(self):
+        # The tests-9674 review on #11581: tests.rs, a #[cfg(test)] part, the updater's store map.
+        self.write({"os/crates/body/src/body/tests.rs": "const OLD: &str = \"/opt/lampOS\";\n",
+                    "os/crates/voice/src/x.rs": "fn f() {}\n\n#[cfg(test)]\nmod tests {\n    const O: &str = \"LAMP_X\";\n}\n",
+                    "os/crates/update/src/private_stores.rs": "(\"/var/lib/lampos-tasks\", \"/var/lib/pai-tasks\")\n"})
+        self.commit("kept rust")
+        code, out = self.check()
+        self.assertEqual(code, 0, out)
+        self.write({"os/crates/voice/src/x.rs": "fn f() { env(\"LAMP_Y\") }\n\n#[cfg(test)]\nmod tests {\n    const O: &str = \"LAMP_X\";\n}\n"})
+        self.commit("product line above the tests")
+        code, out = self.check()
+        self.assertEqual(code, 1, out)
+        self.assertIn("os/crates/voice/src/x.rs: 1 more", out)
+
+    def test_lamp_starts_a_name(self):
+        self.write({"os/tools/gl.c": "glTexParameteri(t, CLAMP_TO_EDGE);\n"})
+        self.commit("clamp")
+        self.assertEqual(self.check()[0], 0)
+        self.write({"os/tools/unit.rs": "let unit = \"[Service]\\nLAMP_BUS=on\\n\";\n"})
+        self.commit("escaped")
+        self.assertEqual(self.check()[0], 1)
+
     def test_the_count_left_by_area(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
