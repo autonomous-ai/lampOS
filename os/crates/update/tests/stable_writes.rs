@@ -161,9 +161,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // adjacent stall comments. Pin both mapped 21233 units and their replacements.
         // #10529 (#11329) also drops the PAI_MEMORY_HITS_PLACES_20 line and its
         // comment from the product unit only; the lamp-4ace unit never had it.
+        // #9774 (#11489) also folds the about-me switch lines into one, in the
+        // product unit only; the lamp-4ace unit never had them.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "dd83215dde6c04c69e9527db73a3937d2dcdd9b420e12b733b9eff9801fd737f",
+            "550c51cb07de640e42f556e83d9bee7760061f03c27c58951607fef1f33fcb3c",
         )),
         "lamp-4ace/pai-voice.service" => Some((
             "8fb512a48975ebf68ff943838fe0cd02b1409e0a488b29f8d89e3d011fb04ebe",
