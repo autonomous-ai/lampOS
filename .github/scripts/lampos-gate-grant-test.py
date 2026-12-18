@@ -272,6 +272,12 @@ class Gate(unittest.TestCase):
         self.assertEqual(len(self.uploads), 1)
         self.release["assets"].clear()
         self.uploads.clear()
+        # The development lamps' feed grant still running, the cache renewal done or skipped.
+        for cache in (job(P.CACHE), job(P.CACHE, conclusion="skipped")):
+            self.routes["actions/runs/42/jobs?per_page=100"] = dict(jobs=signed + [cache, job(P.FEED, "in_progress", None)])
+            self.dispatch()
+            self.release["assets"].clear()
+        self.uploads.clear()
         # Refused: publish not yet done or failed, another job still running or failed,
         # the renewal failed, no renewal job at all, or a run that completed unsuccessfully.
         for jobs in (signed[:1] + [job(P.PUBLISH, "in_progress", None), renewing],

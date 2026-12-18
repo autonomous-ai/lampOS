@@ -57,20 +57,23 @@ def verified_grant(grant, public):
 
 PUBLISH = "lampOS — sign and publish the tested lamp-voice artifact"
 CACHE = "lampOS — renew the pull requests' ARM64 cache"
+FEED = "lampOS — grant the development lamps' feed"
 
 
 def published(run_id, run):
-    """A successful push run, or one whose only unfinished job is the pull requests' cache
-    renewal: the build is signed and published once every other job has passed, and that
-    renewal (about 20 minutes when it rebuilds) changes nothing a lamp downloads."""
+    """A successful push run, or one whose only unfinished jobs are the pull requests' cache
+    renewal and the development lamps' feed grant: the build is signed and published once
+    every other job has passed, and neither changes what the build is (the renewal can take
+    20 minutes)."""
     if run["status"] == "completed":
         return run["conclusion"] == "success"
     jobs = api(f"actions/runs/{run_id}/jobs?per_page=100")["jobs"]
-    rest = [j for j in jobs if not j["name"].startswith(CACHE)]
-    return (len(rest) < len(jobs)
+    later = [j for j in jobs if j["name"].startswith((CACHE, FEED))]
+    rest = [j for j in jobs if j not in later]
+    return (bool(later)
             and [j["conclusion"] for j in rest if j["name"].startswith(PUBLISH)] == ["success"]
             and all(j["status"] == "completed" and j["conclusion"] in ("success", "skipped") for j in rest)
-            and all(j["conclusion"] in (None, "success") for j in jobs if j["name"].startswith(CACHE)))
+            and all(j["conclusion"] in (None, "success", "skipped") for j in later))
 
 
 def plan(inputs, start, now, public):

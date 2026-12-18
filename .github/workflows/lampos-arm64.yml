@@ -1020,6 +1020,36 @@ jobs:
           LAMPOS_UPDATE_KEY: ${{ secrets.LAMPOS_UPDATE_KEY }}
         run: python3 -I .github/scripts/lampos-publish.py --artifact build --source .
 
+  dev-feed:
+    name: lampOS — grant the development lamps' feed
+    needs: publish
+    # The lamps named in LAMPOS_DEV_LAMPS follow the rolling lamp-voice release:
+    # each signed build is granted to them as soon as it is its head. Only the
+    # rolling release's grant is written; stable and its grants are untouched.
+    # The hourly renewal is lampos-dev-feed.yml.
+    if: ${{ !cancelled() && needs.publish.result == 'success' && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.repository_id == '1259624583' && github.repository_owner_id == '98006261' && vars.LAMPOS_UPDATE_PUBLISH == 'on' && vars.LAMPOS_DEV_LAMPS != '' }}
+    environment: lampos-update-publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    concurrency:
+      group: lampos-dev-feed
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: sign the head build's grant for the development lamps
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LAMPOS_UPDATE_PUBLISH: ${{ vars.LAMPOS_UPDATE_PUBLISH }}
+          LAMPOS_DEV_LAMPS: ${{ vars.LAMPOS_DEV_LAMPS }}
+          LAMPOS_UPDATE_KEY: ${{ secrets.LAMPOS_UPDATE_KEY }}
+        run: python3 -IB .github/scripts/lampos-dev-feed.py publish >> "$GITHUB_STEP_SUMMARY"
+
   promote-stable:
     name: lampOS — promote a tested release to the stable feed
     if: >-
