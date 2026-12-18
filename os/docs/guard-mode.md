@@ -232,7 +232,8 @@ would end at its start on it (#2157), where it ignores the line. Without the
 file, the watch knows no face, says "someone I don't know" or "someone", and
 ends only when you say stop. Arrivals by sound need the room sound classes
 in `pai-ears`. The
-turn of the head needs the body's gaze socket (`--gaze-socket`), and "I'm
+turn of the head needs a body that takes `body/gaze_command` (pai-body with a
+measured gaze; its gaze socket, `--gaze-socket`, before #10709), and "I'm
 off guard" the voice's say service (`PAI_SAY=on`).
 
 ## Tests
