@@ -164,6 +164,12 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
             "a584ca7463f2fecef661523c58aad3b94a86a6d2290ff175af183368a1271697",
         )),
+        // #10529 group 7 rewords the meaning-search comment: a fused recall
+        // keeps fusion's order. Pin the mapped 21233 unit and its replacement.
+        "product/pai-memory.service" => Some((
+            "4154624237f75c48190be71e36c5e065ed90178b132a976f4212988d13bc8881",
+            "8bcb6193ae0945d1a8b2b75e68bd9b9f1310a0cb5ed595099a47b68588c24bea",
+        )),
         "lamp-4ace/pai-voice.service" => Some((
             "8fb512a48975ebf68ff943838fe0cd02b1409e0a488b29f8d89e3d011fb04ebe",
             "60c205a151074d59d1ad2e190e4220ee9911cf8f7fb164cfebd18fa810b28931",

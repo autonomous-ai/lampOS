@@ -2890,6 +2890,53 @@ mod tests {
         assert!(!line.contains("porridge") && !line.contains("breakfast"));
     }
 
+    /// #10529: every `also` word is searched, however many and however long:
+    /// a 4th word and one over 60 bytes each find the line only they match
+    /// (no count of 3, no byte cut).
+    #[test]
+    fn every_other_word_is_searched_whatever_its_count_or_length() {
+        let (_scratch, mut store) = Scratch::new("search-also-all");
+        let person = "p-0123456789abcdef";
+        let send = |store: &mut Days, request: Value| -> Value {
+            serde_json::from_str(&answer(store, request.to_string().as_bytes(), NOW).line).unwrap()
+        };
+        let long = "the marmalade jar on the very top shelf of the old pantry cupboard";
+        assert!(long.len() > 60);
+        let mut ids = vec![];
+        for (n, text) in [
+            "I have porridge every morning",
+            "The oats are in the cupboard",
+            "Muesli is for Sundays",
+            "Toast with butter on weekdays",
+            "We keep the marmalade jar there",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let kept = send(
+                &mut store,
+                json!({"op":"remember","person":person,"at_unix_ms":NOW + n as u64,"text":text}),
+            );
+            ids.push(kept["id"].as_u64().unwrap());
+        }
+        let found = send(
+            &mut store,
+            json!({"op":"search","person":person,"query":"breakfast",
+                "also":["porridge", "oats", "muesli", "toast", long],
+                "limit":10,"max_bytes":4096}),
+        );
+        assert_eq!(found["ok"], true, "{found}");
+        let mut got: Vec<u64> = found["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| entry["id"].as_u64().unwrap())
+            .collect();
+        got.sort_unstable();
+        ids.sort_unstable();
+        assert_eq!(got, ids, "{found}");
+    }
+
     /// #9773: a search's `also` finds what only another word for it
     /// matches, in the asker's own scope alone, within the same limit and
     /// bytes; none or an empty one answers exactly as before.

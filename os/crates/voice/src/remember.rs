@@ -11337,15 +11337,15 @@ const HITS_JOURNAL_BYTES: usize = 4_096;
 
 /// Only the exact value `on` (#9388, 1208j replay S2): the person's own
 /// told search ([`hits_with_journal_told`]) asks [`HITS_PLACES_ASKED`]
-/// entries in [`HITS_PLACES_BYTES`], not the 10 (8 unstemmed) in 4,096
-/// bytes, so a line ranked 9 to 20 (11 to 20 stemmed) can still be told.
+/// entries in [`HITS_PLACES_BYTES`], not the 8 in 4,096 bytes, so a line
+/// ranked 9 to 20 can still be told.
 /// Never an overall
 /// ask's recall. The extra places are told last, in tiers: the first
 /// places' lines decide the room's places, and then their own told places
 /// with told meaning's free places, exactly as without the
 /// switch; the extra places' lines fill only the told places all of that
 /// leaves ([`journal_told_up_to`]). The first places are the ones 8
-/// places (10 stemmed) in 4,096 bytes would hold ([`hits_first_places`]).
+/// places in 4,096 bytes would hold ([`hits_first_places`]).
 /// So no line told without the switch, theirs or the room's, is pushed
 /// out, as long as three things hold: the memory ranks the same first
 /// places in the wider answer; pai-memory's correction pull's scan for later
