@@ -154,7 +154,8 @@ pub fn may(asker: Asker, ask: &Ask) -> bool {
     let askers: &[Asker] = match ask {
         // The voice's remember_my_face; the kit's documented remember.
         Ask::Remember(_) | Ask::RememberOne { .. } => &[Voice, Kit],
-        // The app's faces.add_photo: the photo is in the eyes' folder.
+        // The old file ask from pai-cloud: answered photos_off (#10152); a
+        // photo comes on eyes/photo (PHOTO_ASKERS).
         Ask::RememberPhoto { .. } => &[Cloud],
         // Asked of the person at the lamp, by the voice alone.
         Ask::PhotoHere | Ask::PhotoAsked(_) | Ask::PhotoYes(_) | Ask::PhotoNo(_) => &[Voice],

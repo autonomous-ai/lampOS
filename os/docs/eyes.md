@@ -1873,7 +1873,7 @@ this room" until someone asks to be recognised.
   | Request | Who may ask | Why |
   |---|---|---|
   | `remember` (plain, or `one_face`) | the voice; the kit's bridge | `remember_my_face`; the kit's documented `eyes/who` remember |
-  | `remember` with `photo` | pai-cloud | the app's `faces.add_photo` |
+  | `remember` with `photo` | pai-cloud | an older pai-cloud's file ask, answered `photos_off` since #10152; the app's photo comes on `eyes/photo` |
   | `photo_here`, `photo_asked`, `photo_yes`, `photo_no` | the voice | asked of the person at the lamp |
   | `visits_yes`, `visits_no` | the voice | a yes or no said at the lamp; nothing sends them today |
   | `forget` | the voice; pai-cloud; the kit's bridge | `forget_my_face`; the app's `face.remove`; the kit's forget |
@@ -2205,7 +2205,8 @@ goes.
 - **A recording session's eyes serve it apart.** With
   `PAI_EYES_WHO_SERVICE=eyes/eval_who` (the session's drop-in,
   `tools/vision-session.sh`; `pai_msgs::known::EVAL_WHO_SERVICE`) the eyes
-  serve `eyes/eval_who` in place of `eyes/who`, and no `eyes/known`, as
+  serve `eyes/eval_who` in place of `eyes/who`, and no `eyes/known` or
+  `eyes/photo`, as
   their who socket is then the session's own, so no part asking the lamp's
   eyes who is known is told a participant's name; any other value is
   refused at start (`services::who_service`).
@@ -3918,7 +3919,7 @@ kept **unconfirmed**, until its person says yes at the lamp:
 - **The product reset** wipes `<people>.from-photos` and
   `<people>.from-photos.new` with `people.json` (`reset-plan-product.json`).
 - **The answers** are the voice's: `photos_off`, `not_a_name`, `unreadable`
-  (no file, a link, too large, not a JPEG), `no_face`, `too_far`,
+  (too large, not a JPEG), `no_face`, `too_far`,
   `two_faces`, `known_as`, `full`, `not_here`, `not_asked`, `not_that_face`,
   `not_unconfirmed`, `busy`, `eyes_shut` or `storage`; `peer_closed` is
   logged only, as no one is left to answer. The

@@ -641,14 +641,15 @@ this scoped Eyes erasure as forgetting everywhere.
   is 0 only when the face and memory both went, 1 otherwise (memory `kept`
   included), 2 for a wrong call. The units are left
   as they are.
-- **The eyes check who asks:** they take `{"list":true,"waiting":true}`,
-  `{"forget":NAME}` and `{"remember":NAME,"photo":FILE}` from pai-cloud as
+- **The eyes check who asks:** they take `{"list":true,"waiting":true}`
+  and `{"forget":NAME}` from pai-cloud as
   the kernel names it (`pai-cloud.service` run as `pai`). Of the other
   parts running as `pai`, only the developer kit's bridge may ask
   anything there, its four requests (`forget` among them) while Connect SDK
   is on; any other is answered `{"error":"authority"}` (eyes.md, "Who is
   there", who may ask).
-- **2 s** for the eyes' answer, as `faces.add_photo`'s, for the same reason.
+- **2 s** for the eyes' answer, as `faces.add_photo`'s remember (its parts
+  take up to 2 s more, "A face from the app's photo"), for the same reason.
 
 Tests (`faces.rs`): the faces are there only with a bus for the eyes; the
 list as names and `waiting` only, an empty one, and the eyes' error
