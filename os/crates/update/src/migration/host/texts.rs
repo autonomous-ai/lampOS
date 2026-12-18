@@ -5,8 +5,14 @@
 //! three product roots; the updater's own `lampos-update` and
 //! `/opt/lampOS/update` paths are never in it.
 //!
-//! A text file is a regular file of one link, at most [`MOST`] bytes, with
-//! no NUL byte: a database, an image or a compiled file is never touched.
+//! Only the programs' own files are rewritten ([`wanted`]): launchers in
+//! `.local/bin`, venv scripts and `pyvenv.cfg`, Hermes's and OpenClaw's
+//! configs and its installs' records, and user units: the classes Fifth's
+//! five-lamp sweep found (#9961 c7829035215). The person's data (sessions,
+//! notes, memories, work, settings, their skills) arrives byte for byte,
+//! under the owner's rule; #11523's pointers make an old path in it resolve.
+//! Of those, a text file is a regular file of one link, at most [`MOST`]
+//! bytes, with no NUL byte.
 //! Every folder and file is opened by descriptor, `NOFOLLOW`, on the store's
 //! own filesystem; a link is never followed. The rewrite goes to a fresh
 //! file beside the original (`O_EXCL`), takes its owner, mode and times, and
@@ -42,6 +48,46 @@ const KEPT_AS_SAID: [&str; 3] = ["var/lib/pai-memory", "var/lib/pai/skills", "op
 /// five-lamp sweep (#9961 c7829035215) found no old root, and which are
 /// most of a store's files.
 const NOT_WALKED: [&str; 2] = ["node_modules", ".git"];
+
+/// The programs' own files an old root is rewritten in, by their place in
+/// the store (`rel`, the folders below it): never the person's data.
+fn wanted(rel: &[String], name: &str, venv_bin: bool) -> bool {
+    let rel: Vec<&str> = rel.iter().map(String::as_str).collect();
+    let unit = |n: &str| {
+        [".service", ".timer", ".socket", ".path"]
+            .iter()
+            .any(|e| n.ends_with(e))
+    };
+    if venv_bin || name == "pyvenv.cfg" || name == "openclaw.json" {
+        return true;
+    }
+    if name.ends_with(".pth") && rel.last() == Some(&"site-packages") {
+        return true;
+    }
+    match rel.as_slice() {
+        [".local", "bin"] => return true,
+        [".config", "systemd", "user"] => return unit(name),
+        [".config", "systemd", "user", drop] => {
+            return drop.ends_with(".d") && name.ends_with(".conf");
+        }
+        _ => (),
+    }
+    let Some(at) = rel.iter().position(|r| *r == ".hermes") else {
+        return false;
+    };
+    match &rel[at + 1..] {
+        [] => [
+            "config.yaml",
+            "gateway_state.json",
+            "shell-hooks-allowlist.json",
+        ]
+        .contains(&name),
+        ["installs", _] => name == "facts.json",
+        ["source-checks"] => name.ends_with(".json"),
+        ["cache"] => name == "tool_discovery_cache.json",
+        _ => false,
+    }
+}
 
 /// Characters that continue a path segment: a root followed by one of
 /// these is another name (`lampos-hermes-gateway`, `lampos-tasks.old`).
@@ -191,17 +237,17 @@ pub(in crate::migration) fn switch(root: &Path, forward: bool) -> Result<Count, 
         let Ok(st) = rfs::statat(&dir, name, AtFlags::SYMLINK_NOFOLLOW) else {
             continue;
         };
-        match FileType::from_raw_mode(st.st_mode) {
-            FileType::Directory => {
-                if let Ok(sub) = rfs::openat(&dir, name, dir_flags(), Mode::empty()) {
-                    walk(&sub, st.st_dev, 0, &rows, root, forward, &mut count);
-                }
-            }
-            FileType::RegularFile => {
-                one(&dir, name, &rows, root, forward, &mut count);
-                let _ = rfs::fsync(&dir);
-            }
-            _ => (),
+        // A store that is one file is product or person settings: left.
+        if FileType::from_raw_mode(st.st_mode) == FileType::Directory
+            && let Ok(sub) = rfs::openat(&dir, name, dir_flags(), Mode::empty())
+        {
+            let at = Walk {
+                dev: st.st_dev,
+                rows: &rows,
+                root,
+                forward,
+            };
+            walk(&sub, &at, &mut Vec::new(), false, &mut count);
         }
     }
     eprintln!(
@@ -233,16 +279,16 @@ fn open_dir(root: &Path, rel: &str) -> Option<OwnedFd> {
     Some(dir)
 }
 
-fn walk(
-    dir: &OwnedFd,
+/// What a store's walk keeps the same all the way down.
+struct Walk<'a> {
     dev: rfs::Dev,
-    depth: usize,
-    rows: &[Row],
-    root: &Path,
+    rows: &'a [Row],
+    root: &'a Path,
     forward: bool,
-    count: &mut Count,
-) {
-    if depth > DEPTH {
+}
+
+fn walk(dir: &OwnedFd, at: &Walk, rel: &mut Vec<String>, venv_bin: bool, count: &mut Count) {
+    if rel.len() > DEPTH {
         count.skipped += 1;
         return;
     }
@@ -274,13 +320,21 @@ fn walk(
         match FileType::from_raw_mode(st.st_mode) {
             // Another filesystem is not the store's.
             FileType::Directory if NOT_WALKED.contains(&name.as_str()) => (),
-            FileType::Directory if st.st_dev == dev => {
+            FileType::Directory if st.st_dev == at.dev => {
                 match rfs::openat(dir, name.as_str(), dir_flags(), Mode::empty()) {
-                    Ok(sub) => walk(&sub, dev, depth + 1, rows, root, forward, count),
+                    Ok(sub) => {
+                        let venv = name == "bin"
+                            && rfs::statat(dir, "pyvenv.cfg", AtFlags::SYMLINK_NOFOLLOW).is_ok();
+                        rel.push(name);
+                        walk(&sub, at, rel, venv, count);
+                        rel.pop();
+                    }
                     Err(_) => count.skipped += 1,
                 }
             }
-            FileType::RegularFile => one(dir, &name, rows, root, forward, count),
+            FileType::RegularFile if wanted(rel, &name, venv_bin) => {
+                one(dir, &name, at.rows, at.root, at.forward, count)
+            }
             _ => (),
         }
     }
@@ -392,7 +446,7 @@ pub(in crate::migration) fn left(root: &Path) -> Vec<String> {
         if kept(&new) {
             continue;
         }
-        let mut stack = vec![top];
+        let mut stack = vec![top.clone()];
         while let Some(path) = stack.pop() {
             let Ok(meta) = std::fs::symlink_metadata(&path) else {
                 continue;
@@ -408,6 +462,19 @@ pub(in crate::migration) fn left(root: &Path) -> Vec<String> {
                     stack.push(entry.unwrap().path());
                 }
             } else if meta.is_file() {
+                let parent = path.parent().unwrap();
+                let rel: Vec<String> = parent
+                    .strip_prefix(&top)
+                    .unwrap()
+                    .components()
+                    .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                    .collect();
+                let venv = parent.file_name().is_some_and(|n| n == "bin")
+                    && parent.parent().unwrap().join("pyvenv.cfg").exists();
+                let name = path.file_name().unwrap().to_string_lossy();
+                if !wanted(&rel, &name, venv) {
+                    continue;
+                }
                 let text = std::fs::read(&path).unwrap();
                 if !text.contains(&0) && rewrite(&text, &rows, root, true).is_some() {
                     found.push(path.strip_prefix(root).unwrap().display().to_string());
@@ -491,8 +558,32 @@ mod tests {
             "var/lib/pai-memory/everyone/kept.jsonl",
             b"{\"said\":\"my files are in /var/lib/lampos-tasks\"}\n",
         );
+        for rel in PERSONS {
+            put(
+                root,
+                rel,
+                b"said: /var/lib/lampos-tasks/work and /etc/lampOS/x\n",
+            );
+        }
         tmp
     }
+
+    /// The person's data, tests-9674's list (#11522 c7830104178): never
+    /// rewritten.
+    const PERSONS: [&str; 12] = [
+        "var/lib/pai-claude/.claude/projects/p/0b1c.jsonl",
+        "var/lib/pai-codex/.codex/sessions/2026/rollout-x.jsonl",
+        "var/lib/pai-hermes/.hermes/sessions/session_1.json",
+        "var/lib/pai-hermes/.hermes/memories/MEMORY.md",
+        "var/lib/pai-openclaw/state/agents/main/sessions/s.jsonl",
+        "var/lib/pai-openclaw/state/workspace/MEMORY.md",
+        "var/lib/pai-tasks/work/garden/notes.md",
+        "var/lib/pai-tasks/work/garden/config.yaml",
+        "var/lib/pai-tasks/work/garden/bin/run.sh",
+        "var/lib/pai-schedule/reminders.json",
+        "var/lib/pai-seen/everyone/log.jsonl",
+        "var/lib/pai/skills-dev/mine/SKILL.md",
+    ];
 
     #[test]
     fn every_old_root_in_a_moved_text_file_is_renamed_and_put_back_byte_for_byte() {
@@ -513,7 +604,10 @@ mod tests {
             "var/lib/pai-memory/everyone/kept.jsonl",
             "var/lib/pai/skills/dance/SKILL.md",
             "var/lib/pai-openclaw/npm/node_modules/x/package.json",
-        ] {
+        ]
+        .into_iter()
+        .chain(PERSONS)
+        {
             before.push((rel, get(root, rel)));
         }
         assert!(!left(root).is_empty());
@@ -525,8 +619,14 @@ mod tests {
                 skipped: 0
             }
         );
-        // After the move, no text file names an old root.
+        // After the move, no program's file names an old root, and the
+        // person's data is as it was.
         assert_eq!(left(root), Vec::<String>::new());
+        for (rel, bytes) in &before {
+            if PERSONS.contains(rel) {
+                assert_eq!(&get(root, rel), bytes, "{rel}");
+            }
+        }
         assert!(kept("var/lib/pai/skills/store.env") && !kept("var/lib/pai/skills-dev"));
         assert_eq!(
             get(root, "var/lib/pai/skills/dance/SKILL.md"),
@@ -575,12 +675,13 @@ mod tests {
         let root = &tmp.path().canonicalize().unwrap();
         let outside = root.join("outside.conf");
         fs::write(&outside, "x=/var/lib/lampos-tasks\n").unwrap();
-        std::os::unix::fs::symlink(&outside, root.join("var/lib/pai-tasks/linked.conf")).unwrap();
-        std::os::unix::fs::symlink(root.join("var"), root.join("var/lib/pai-tasks/linked-dir"))
-            .unwrap();
-        let twice = root.join("var/lib/pai-tasks/twice.conf");
+        let bin = root.join("var/lib/pai-tasks/.local/bin");
+        fs::create_dir_all(&bin).unwrap();
+        std::os::unix::fs::symlink(&outside, bin.join("linked")).unwrap();
+        std::os::unix::fs::symlink(root.join("var"), bin.join("linked-dir")).unwrap();
+        let twice = bin.join("twice");
         fs::write(&twice, "x=/var/lib/lampos-tasks\n").unwrap();
-        fs::hard_link(&twice, root.join("var/lib/pai-tasks/twice-again.conf")).unwrap();
+        fs::hard_link(&twice, bin.join("twice-again")).unwrap();
         let count = switch(root, true).unwrap();
         assert_eq!(count.rewritten, 6);
         // Both names of the hard link are left, and counted.
@@ -590,8 +691,8 @@ mod tests {
         assert_eq!(
             left(root),
             [
-                "var/lib/pai-tasks/twice-again.conf",
-                "var/lib/pai-tasks/twice.conf"
+                "var/lib/pai-tasks/.local/bin/twice",
+                "var/lib/pai-tasks/.local/bin/twice-again"
             ]
         );
     }
