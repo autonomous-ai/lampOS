@@ -7553,7 +7553,7 @@ fn run_for_guarded(
     };
     let mut told = answer_for(&call.name, &answer, now, zone, person);
     if let Some(told) = told.as_mut() {
-        fit_found::<u64>(told, None);
+        fit_found::<u64>(told, None, call.name == RECALL && person.is_some());
     }
     if call.name == FORGET && answered_nothing_there(&answer) {
         nothing_in_scope();
@@ -9824,6 +9824,11 @@ const ASKING_MOST: usize = 16;
 const ROOM_SCOPE: &str = "said in this room; speaker unknown";
 const PERSON_SCOPE: &str = "caller-supplied person; identity not verified";
 const BOTH_SCOPE: &str = "marked theirs: the person at the lamp now, whose face you know; the rest said in this room, speaker unknown";
+/// A known face's recall answer's `own` when it found lines and none is
+/// theirs ([`mark_own_none`], #11510): on lamp-52e6 (18 Dec 09:11) the
+/// owner's own search found 0 and the room's 10, and a question about
+/// their own past was answered at length from the room's lines.
+const OWN_NONE: &str = "Nothing in their own memory matches; the found lines are the room's (said near the lamp, not known to be theirs). If they asked what they said or did, say plainly you don't remember, never that they didn't say it, and never retell these as theirs.";
 const CONVERSATION_IDLE: Duration = Duration::from_secs(45);
 /// What a forget waits, at most, for the writer to finish an exchange it
 /// has in hand ([`HandOns::settle`]).
@@ -16690,7 +16695,10 @@ impl DaysClient {
             else {
                 return (gone(), false);
             };
-            fit_found(&mut result.0, Some(&mut result.1));
+            // Someone known, unless only a guest's was asked (the room's
+            // alone, [`Self::recall`]).
+            let known = person.is_some() && request["guest"] != true;
+            fit_found(&mut result.0, Some(&mut result.1), known);
             result
         } else {
             // A forget reaches what is queued and held: nothing made before
@@ -19512,14 +19520,27 @@ fn bounded_span(request: &Value, theirs: &Value, room: Option<Option<&Value>>) -
 /// long and is not told; nor is one whose `ids` are not in step. An answer
 /// that fits is as it was. With stemmed recall; before it, an
 /// answer is left as it was, so an over-long one is told "My memory isn't
-/// answering", as before.
-fn fit_found<T>(told: &mut Value, mut ids: Option<&mut Vec<T>>) {
-    while !crate::tools::sendable(told) {
+/// answering", as before. For someone `known`, [`mark_own_none`] is decided
+/// on what is left at each step, so a line of theirs cut off the end (a
+/// talk note, told after the room's lines) never leaves the room's told
+/// without it (#11510); with one item left, `own` is left out rather than
+/// make it not told.
+fn fit_found<T>(told: &mut Value, mut ids: Option<&mut Vec<T>>, known: bool) {
+    loop {
+        if known {
+            mark_own_none(told);
+        }
+        if crate::tools::sendable(told) {
+            return;
+        }
         let Some(found) = told
             .get_mut("found")
             .and_then(Value::as_array_mut)
             .filter(|found| found.len() > 1)
         else {
+            if let Some(told) = told.as_object_mut() {
+                told.remove("own");
+            }
             return;
         };
         if ids.as_ref().is_some_and(|ids| ids.len() != found.len()) {
@@ -19931,6 +19952,19 @@ fn days_answer(
     }
     recall_dates_note(&mut told, dated_words);
     Some((told, sources))
+}
+
+/// A known face's recall answer `told` with [`OWN_NONE`] as its `own` when
+/// it found lines and none is theirs (no item `theirs`, no service record);
+/// else as it is. Its room lines stay as they were, within the answer's
+/// bound ([`fit_found`] decides it).
+fn mark_own_none(told: &mut Value) {
+    let none_theirs = told["found"]
+        .as_array()
+        .is_some_and(|found| !found.is_empty() && found.iter().all(|item| item["theirs"] != true));
+    if none_theirs && told.get("service_records").is_none() {
+        told["own"] = json!(OWN_NONE);
+    }
 }
 
 /// A recall answer's `scope`, with W1's rule when any item `found` says
@@ -40837,6 +40871,92 @@ mod tests {
         std::fs::remove_file(&socket).unwrap();
     }
 
+    /// #11510, the replay of lamp-52e6 (PROD 21434, 18 Dec 09:11): the
+    /// owner asked what they asked the agent to do the day before; their
+    /// own search answered 0 entries and the room's 10. The answer says so
+    /// in `own` ([`OWN_NONE`]), and the room's 10 lines are told as the
+    /// room's, none marked theirs, within one tool answer. Made-up lines.
+    #[test]
+    fn an_owner_with_nothing_of_theirs_is_told_the_room_lines_are_not_theirs() {
+        const OWNER: &str = "p-8535aa0000000000";
+        let (socket, served) = memory_within("own-none-replay", 2, |request| {
+            match (request["op"].as_str(), request["person"].as_str()) {
+                (Some("search"), Some(_)) => json!({"ok":true,"entries":[]}),
+                (Some("search"), None) => json!({"ok":true,"entries":(1..=10u64)
+                    .map(|id| json!({"kind":"exchange","id":id,"at_unix_ms":NOW - DAY,
+                        "heard":format!("can you ask the agent about the plan {id}"),
+                        "said":"I asked it."}))
+                    .collect::<Vec<_>>()}),
+                _ => json!({"ok":false,"error":"bad_request"}),
+            }
+        });
+        let client = DaysClient::new(socket.clone()).unwrap();
+        let (told, answered) = client.run_at(
+            &call(RECALL, json!({"about":"what I asked the agent to do"})),
+            crate::tools::ASK_DEADLINE,
+            NOW,
+            Some(&EAST),
+            Some(OWNER),
+        );
+        assert!(answered, "{told}");
+        assert_eq!(told["own"], OWN_NONE, "{told}");
+        let found = told["found"].as_array().unwrap();
+        assert_eq!(found.len(), 10, "{told}");
+        assert!(
+            found.iter().all(|item| item.get("theirs").is_none()),
+            "{told}"
+        );
+        assert_eq!(told["scope"], BOTH_SCOPE);
+        assert_eq!(told.get("note"), None, "{told}");
+        assert!(crate::tools::sendable(&told), "{}", told.to_string().len());
+        let read = served.join().unwrap();
+        assert_eq!(
+            (read[0]["person"].as_str(), read[0]["limit"].as_u64()),
+            (Some(OWNER), Some(RECALL_STEM_ENTRIES))
+        );
+        assert_eq!(
+            (read[1]["person"].as_str(), read[1]["limit"].as_u64()),
+            (None, Some(RECALL_STEM_ENTRIES))
+        );
+        drop(client);
+        std::fs::remove_file(&socket).unwrap();
+    }
+
+    /// #11510: a known face's recall with any of theirs found has no `own`;
+    /// theirs come first, the room's after them, as before.
+    #[test]
+    fn a_recall_with_their_own_lines_has_no_own_none() {
+        const OWNER: &str = "p-8535aa0000000000";
+        let (socket, served) = memory_within("own-some", 2, |request| {
+            let (heard, said) = if request["person"].is_string() {
+                ("ask the agent to book the dentist", "I asked it.")
+            } else {
+                ("ask the agent about the weather", "It's sunny.")
+            };
+            match request["op"].as_str() {
+                Some("search") => json!({"ok":true,"entries":[
+                    {"kind":"exchange","id":1,"at_unix_ms":NOW - DAY,"heard":heard,"said":said}
+                ]}),
+                _ => json!({"ok":false,"error":"bad_request"}),
+            }
+        });
+        let client = DaysClient::new(socket.clone()).unwrap();
+        let (told, answered) = client.run_at(
+            &call(RECALL, json!({"about":"what I asked the agent to do"})),
+            crate::tools::ASK_DEADLINE,
+            NOW,
+            Some(&EAST),
+            Some(OWNER),
+        );
+        assert!(answered, "{told}");
+        assert_eq!(told.get("own"), None, "{told}");
+        assert_eq!(told["found"][0]["theirs"], true, "{told}");
+        assert!(told["found"][1].get("theirs").is_none(), "{told}");
+        served.join().unwrap();
+        drop(client);
+        std::fs::remove_file(&socket).unwrap();
+    }
+
     /// #9390 lookup focus (the Reviewer-lead's P2 on #9633): a recall sends
     /// `alias` only with the switch; off, its request as before, byte for
     /// byte, and on the same request with `alias` alone added.
@@ -44500,6 +44620,7 @@ mod tests {
         assert_eq!(told["found"][0]["theirs"], true);
         assert_eq!(told["found"][1]["you_said"], "There is some.");
         assert!(told["found"][1].get("theirs").is_none());
+        assert_eq!(told.get("own"), None, "theirs found: no own (#11510)");
         assert!(run_for(&socket, &call(FORGET, json!({})), deadline, Some(MINH)).1);
         let room = note(&[]);
         let both = theirs_too(&socket, room.clone(), Some(MINH), deadline);
@@ -44568,6 +44689,66 @@ mod tests {
             }),
             None
         );
+    }
+
+    /// #11510, the legacy memory: someone known whose own recall found
+    /// nothing is told the room's line with `own` ([`OWN_NONE`]), never
+    /// marked theirs; nobody known has no `own`.
+    #[test]
+    fn a_legacy_recall_with_nothing_of_theirs_says_the_lines_are_the_rooms() {
+        let (socket, served) = memory("own-none-legacy", 3, |request| {
+            if request["person"].is_string() {
+                json!({"ok":true,"entries":[]})
+            } else {
+                json!({"ok":true,"entries":[
+                    {"kind":"exchange","id":4,"at_unix_ms":NOW,"heard":"ask the agent","said":"Done."}
+                ]})
+            }
+        });
+        let deadline = Duration::from_secs(2);
+        let ask = call(RECALL, json!({"about":"agent"}));
+        let (told, answered) = run_for(&socket, &ask, deadline, Some("p-1"));
+        assert!(answered, "{told}");
+        assert_eq!(told["own"], OWN_NONE, "{told}");
+        assert_eq!(told["found"][0]["you_said"], "Done.");
+        assert!(told["found"][0].get("theirs").is_none(), "{told}");
+        let (room, answered) = run_for(&socket, &ask, deadline, None);
+        assert!(answered, "{room}");
+        assert_eq!(room.get("own"), None, "{room}");
+        served.join().unwrap();
+        std::fs::remove_file(&socket).unwrap();
+    }
+
+    /// #11510: a talk note of theirs is told after the
+    /// room's lines, so a cut that leaves it out leaves only the room's,
+    /// and `own` is decided on what is left; a lone item over the bound
+    /// with `own` is told without it.
+    #[test]
+    fn a_cut_that_leaves_only_the_rooms_lines_says_so() {
+        let mut told = json!({"found":[
+            {"when":"yesterday","heard":"ask the agent","you_said":"Done."},
+            {"talk_summary":"x".repeat(4_000),"theirs":true}
+        ],"untrusted":true,"scope":BOTH_SCOPE});
+        let mut ids = vec![1_u64, 2];
+        fit_found(&mut told, Some(&mut ids), true);
+        assert_eq!((told["own"].as_str(), ids), (Some(OWN_NONE), vec![1]));
+        assert!(crate::tools::sendable(&told), "{told}");
+        let line = |len: usize| json!({"found":[{"heard":"x".repeat(len)}]});
+        let edge = (3_000..4_096)
+            .find(|len| {
+                !crate::tools::sendable(
+                    &json!({"found":[{"heard":"x".repeat(*len)}],"own":OWN_NONE}),
+                )
+            })
+            .unwrap();
+        let mut lone = line(edge);
+        fit_found::<u64>(&mut lone, None, true);
+        assert_eq!(lone.get("own"), None, "{lone}");
+        assert!(crate::tools::sendable(&lone));
+        // Nobody known: never an `own`.
+        let mut room = line(10);
+        fit_found::<u64>(&mut room, None, false);
+        assert_eq!(room.get("own"), None);
     }
 
     #[test]
