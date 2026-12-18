@@ -2593,7 +2593,7 @@ fn the_muted_wait_says_the_switch_cannot_be_read_while_workers_end_at_start() {
 /// voice that starts so reports `voice` while it waits and, once its run's
 /// publishers take over, reports it ok, all within Health's 120 s.
 #[test]
-fn a_voice_started_in_the_privacy_wait_reports_voice_within_120_s() {
+fn a_voice_started_in_the_privacy_wait_reports_voice_and_its_state_within_120_s() {
     let _clock =
         crate::scenario_clock::Scope::enter_at(Duration::from_secs(10), 600_000_000).unwrap();
     use crate::privacy::PrivacyState;
@@ -2622,6 +2622,13 @@ fn a_voice_started_in_the_privacy_wait_reports_voice_within_120_s() {
     let mut health = bus
         .subscribe_typed(Diagnostic::TOPIC, "health", Diagnostic::TYPE)
         .unwrap();
+    let mut state = bus
+        .subscribe_typed(
+            pai_msgs::VoiceState::TOPIC,
+            "expression",
+            pai_msgs::VoiceState::TYPE,
+        )
+        .unwrap();
     let controls = RefCell::new(None);
     let reminders = RefCell::new(None);
     let mut trace = SessionState::default();
@@ -2648,6 +2655,13 @@ fn a_voice_started_in_the_privacy_wait_reports_voice_within_120_s() {
         waited.push(message.parse::<Diagnostic>().unwrap());
     }
     assert!(waited.iter().any(|d| d.name == "voice"), "{waited:?}");
+    // And `voice/state` while it waits: resting, never a voice not started.
+    let mut rested = false;
+    while let Some(message) = state.recv(Duration::from_millis(50)).unwrap() {
+        rested |=
+            message.parse::<pai_msgs::VoiceState>().unwrap().state == pai_msgs::Voice::Resting;
+    }
+    assert!(rested, "no voice/state while it waited");
     // The run's own publishers, as serve opens them after the wait.
     let mut out = crate::bus_out::BusOut::on(&bus).unwrap();
     let deadline = std::time::Instant::now() + Duration::from_secs(120);
