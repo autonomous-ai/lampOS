@@ -950,13 +950,15 @@ thất bại, các dịch vụ sản phẩm vẫn bị chặn.
 Khi biến kho `LAMPOS_MAC3` là `on`, tác vụ `arm64` (dựng) của một pull request
 `first/train-*` từ chính kho này chạy trên Mac 3, máy dựng riêng của nhóm
 (nhãn `self-hosted`, `lampos-mac3`; nhóm máy chạy `lampos-mac3`). Đó là một máy
-ảo Ubuntu 22.04 ARM64 có thư mục dựng `/var/cache/lampos-target` được giữ giữa
-các đoàn tàu: `os/target` trỏ tới đó, nên cargo chỉ dựng lại phần đoàn tàu
-thay đổi. Chỉ tác vụ đó chuyển đi. Tác vụ phát hành, các máy chạy kiểm thử và
+ảo Ubuntu 22.04 ARM64 có 22 CPU và đúng một máy chạy. Mỗi lần đều dựng mới:
+tác vụ xóa `os/target` trước, nên không gì do lần chạy trước dựng, trên bất kỳ
+phiên bản nào, lọt vào gói. Dựng mới ở đó mất 7 phút, so với 21 đến 23 phút có
+bộ nhớ đệm trên máy của GitHub, và giữ thư mục dựng cũng không nhanh hơn. Chỉ
+tác vụ đó chuyển đi. Tác vụ phát hành, các máy chạy kiểm thử và
 bước ký vẫn chạy trên máy của GitHub, và các máy kiểm thử vẫn lấy gói từ
 artifact của lần chạy. Lần chạy lại, nhánh khác, pull request từ fork hoặc khi
 biến chưa bật thì chạy trên máy của GitHub. Tác vụ ghi bộ nhớ đệm đã khôi phục
-là `none`, như khi dựng mới, nên lần đẩy lên lamp-voice vẫn có thể dùng lại bản
+là `none`, đúng với thực tế, nên lần đẩy lên lamp-voice vẫn có thể dùng lại bản
 đã kiểm thử của đoàn tàu. Như với Studio, Mac 3 và máy ảo của nó khi đó là một
 phần của điều chữ ký bảo đảm.
 
