@@ -275,7 +275,7 @@ pub(in crate::migration) fn switch(root: &Path, forward: bool) -> Result<Count, 
             }
         }
     }
-    zone_keys(root, forward, &mut count);
+    carried_keys(root, forward, &mut count);
     eprintln!(
         "lamp-update: old paths inside moved text files {}: {} rewritten, {} left as they are",
         if forward { "renamed" } else { "put back" },
@@ -285,37 +285,64 @@ pub(in crate::migration) fn switch(root: &Path, forward: bool) -> Result<Count, 
     Ok(count)
 }
 
-/// The lamp's zone file's keys, by each OS's name (PM's backlog, #11258
-/// c7852196181): `LAMP_ZONE` and `LAMP_UTC_OFFSET_MINUTES` become `PAI_…`
-/// after the move, and back before a return. The new OS's readers take
-/// either name, but the old OS's schedule starts with `--zone
-/// ${LAMP_ZONE}` only: a zone set while the new OS ran (setup writes the
-/// `PAI_` names) would leave it no zone after a return. Only a line that
-/// begins with the key and `=` changes, the rest byte for byte; a key whose
-/// other name is there already is left, so a file never holds both.
-const ZONE_KEYS: [(&str, &str); 2] = [
-    (concat!("LAMP", "_ZONE"), concat!("PAI", "_ZONE")),
-    (
-        concat!("LAMP", "_UTC_OFFSET_MINUTES"),
-        concat!("PAI", "_UTC_OFFSET_MINUTES"),
-    ),
-];
-/// Where the zone file is: the new name, and on a return its old one too
-/// (a cut after the stores went back).
-const ZONE_FILE: [&str; 2] = ["etc/pai/zone.env", "etc/lampOS/zone.env"];
+/// The keys inside the settings files the move carries as they are, by
+/// each OS's name (PM's backlog, #11258 c7852196181): `LAMP_…` become
+/// `PAI_…` after the move, and back before a return. The new OS's readers
+/// take either name, but the old OS's read only the old one, and the new
+/// OS writes only the new: a zone set while the new OS ran (setup's
+/// `zone.env`) left the old schedule's `--zone ${LAMP_ZONE}` empty after a
+/// return, and the developer monitor (setup's `PAI_PEEK=monitor`) was off
+/// on the old peek. Only a line that begins with `prefix`, the key and `=`
+/// changes, the rest byte for byte; a key whose other name is there
+/// already is left, so a file never holds both.
+struct Carried {
+    /// Where it is: the new name, then (on a return only, for a cut after
+    /// the stores went back) its old one.
+    files: [&'static str; 2],
+    prefix: &'static str,
+    keys: &'static [(&'static str, &'static str)],
+}
 
-fn renamed_keys(text: &[u8], forward: bool) -> Option<Vec<u8>> {
+const CARRIED: [Carried; 2] = [
+    Carried {
+        files: ["etc/pai/zone.env", "etc/lampOS/zone.env"],
+        prefix: "",
+        keys: &[
+            (concat!("LAMP", "_ZONE"), concat!("PAI", "_ZONE")),
+            (
+                concat!("LAMP", "_UTC_OFFSET_MINUTES"),
+                concat!("PAI", "_UTC_OFFSET_MINUTES"),
+            ),
+        ],
+    },
+    Carried {
+        files: [
+            "etc/systemd/system/pai-peek.service.d/monitor.conf",
+            "etc/systemd/system/lamp-peek.service.d/monitor.conf",
+        ],
+        prefix: "Environment=",
+        keys: &[(concat!("LAMP", "_PEEK"), concat!("PAI", "_PEEK"))],
+    },
+];
+
+fn renamed_keys(text: &[u8], carried: &Carried, forward: bool) -> Option<Vec<u8>> {
     let text = std::str::from_utf8(text).ok()?;
+    let key_of = |line: &str, key: &str| {
+        line.strip_prefix(carried.prefix)
+            .and_then(|rest| rest.strip_prefix(key))
+            .and_then(|rest| rest.strip_prefix('='))
+            .is_some()
+    };
     let mut out = String::with_capacity(text.len() + 16);
     let mut changed = false;
     for line in text.split_inclusive('\n') {
-        let renamed = ZONE_KEYS.iter().find_map(|(old, new)| {
+        let renamed = carried.keys.iter().find_map(|(old, new)| {
             let (from, to) = if forward { (old, new) } else { (new, old) };
-            let rest = line.strip_prefix(from)?.strip_prefix('=')?;
-            let there = text
-                .lines()
-                .any(|l| l.strip_prefix(to).is_some_and(|r| r.starts_with('=')));
-            (!there).then(|| format!("{to}={rest}"))
+            if !key_of(line, from) || text.lines().any(|l| key_of(l, to)) {
+                return None;
+            }
+            let rest = &line[carried.prefix.len() + from.len()..];
+            Some(format!("{}{to}{rest}", carried.prefix))
         });
         match renamed {
             Some(line) => {
@@ -328,25 +355,29 @@ fn renamed_keys(text: &[u8], forward: bool) -> Option<Vec<u8>> {
     changed.then(|| out.into_bytes())
 }
 
-fn zone_keys(root: &Path, forward: bool, count: &mut Count) {
-    let files = if forward {
-        &ZONE_FILE[..1]
-    } else {
-        &ZONE_FILE[..]
-    };
-    for file in files {
-        let Some((parent, name)) = file.rsplit_once('/') else {
-            continue;
+fn carried_keys(root: &Path, forward: bool, count: &mut Count) {
+    for carried in &CARRIED {
+        let files = if forward {
+            &carried.files[..1]
+        } else {
+            &carried.files[..]
         };
-        let Some(dir) = open_dir(root, parent) else {
-            continue;
-        };
-        match replace(&dir, name, &|text: &[u8]| renamed_keys(text, forward)) {
-            Ok(true) => count.rewritten += 1,
-            Ok(false) => (),
-            Err(()) => {
-                count.skipped += 1;
-                let _ = rfs::unlinkat(&dir, NEXT, AtFlags::empty());
+        for file in files {
+            let Some((parent, name)) = file.rsplit_once('/') else {
+                continue;
+            };
+            let Some(dir) = open_dir(root, parent) else {
+                continue;
+            };
+            match replace(&dir, name, &|text: &[u8]| {
+                renamed_keys(text, carried, forward)
+            }) {
+                Ok(true) => count.rewritten += 1,
+                Ok(false) => (),
+                Err(()) => {
+                    count.skipped += 1;
+                    let _ = rfs::unlinkat(&dir, NEXT, AtFlags::empty());
+                }
             }
         }
     }
@@ -732,53 +763,70 @@ mod tests {
     /// A zone set on the new OS (setup writes the `PAI_` names) reaches the
     /// old OS's schedule by `LAMP_ZONE` after a return.
     #[test]
-    fn the_zone_files_keys_follow_the_os_each_way() {
+    fn the_carried_settings_keys_follow_the_os_each_way() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
         let old: &[u8] = b"# The lamp's zone, for schedule and skills.\nLAMP_ZONE=Asia/Ho_Chi_Minh\nLAMP_UTC_OFFSET_MINUTES=420\n";
         let new: &[u8] = b"# The lamp's zone, for schedule and skills.\nPAI_ZONE=Asia/Ho_Chi_Minh\nPAI_UTC_OFFSET_MINUTES=420\n";
-        put(root, ZONE_FILE[0], old);
-        let file = root.join(ZONE_FILE[0]);
+        put(root, CARRIED[0].files[0], old);
+        let file = root.join(CARRIED[0].files[0]);
         fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).unwrap();
         let mtime = fs::metadata(&file).unwrap().modified().unwrap();
         for _ in 0..2 {
-            zone_keys(root, true, &mut Count::default());
-            assert_eq!(get(root, ZONE_FILE[0]), new);
+            carried_keys(root, true, &mut Count::default());
+            assert_eq!(get(root, CARRIED[0].files[0]), new);
         }
         let meta = fs::metadata(&file).unwrap();
         assert_eq!(meta.permissions().mode() & 0o7777, 0o644);
         assert_eq!(meta.modified().unwrap(), mtime);
         for _ in 0..2 {
-            zone_keys(root, false, &mut Count::default());
-            assert_eq!(get(root, ZONE_FILE[0]), old);
+            carried_keys(root, false, &mut Count::default());
+            assert_eq!(get(root, CARRIED[0].files[0]), old);
         }
         // Setup on the new OS wrote another zone: the return gives it to
         // the old OS by its names.
         put(
             root,
-            ZONE_FILE[0],
+            CARRIED[0].files[0],
             b"PAI_ZONE=Europe/Paris\nPAI_UTC_OFFSET_MINUTES=60\n",
         );
-        zone_keys(root, false, &mut Count::default());
+        carried_keys(root, false, &mut Count::default());
         assert_eq!(
-            get(root, ZONE_FILE[0]),
+            get(root, CARRIED[0].files[0]),
             b"LAMP_ZONE=Europe/Paris\nLAMP_UTC_OFFSET_MINUTES=60\n"
         );
         // A cut after the stores went back: the old name is read too.
         fs::remove_file(&file).unwrap();
-        put(root, ZONE_FILE[1], b"PAI_ZONE=UTC\n");
-        zone_keys(root, false, &mut Count::default());
-        assert_eq!(get(root, ZONE_FILE[1]), b"LAMP_ZONE=UTC\n");
+        put(root, CARRIED[0].files[1], b"PAI_ZONE=UTC\n");
+        carried_keys(root, false, &mut Count::default());
+        assert_eq!(get(root, CARRIED[0].files[1]), b"LAMP_ZONE=UTC\n");
         // Both names there: neither is touched; and no file is no change.
         let both = b"LAMP_ZONE=UTC\nPAI_ZONE=Asia/Tokyo\n";
-        assert_eq!(renamed_keys(both, true), None);
-        assert_eq!(renamed_keys(both, false), None);
+        assert_eq!(renamed_keys(both, &CARRIED[0], true), None);
+        assert_eq!(renamed_keys(both, &CARRIED[0], false), None);
         // Only a key at a line's start, with its `=`.
-        assert_eq!(renamed_keys(b"# LAMP_ZONE=UTC\nLAMP_ZONES=x\n", true), None);
-        zone_keys(
+        assert_eq!(
+            renamed_keys(b"# LAMP_ZONE=UTC\nLAMP_ZONES=x\n", &CARRIED[0], true),
+            None
+        );
+        carried_keys(
             tmp.path().join("none").as_path(),
             true,
             &mut Count::default(),
+        );
+        // The developer monitor's drop-in, carried as a store: the same, by
+        // its `Environment=` line; setup's own text on the new OS reaches
+        // the old peek as `LAMP_PEEK`.
+        let old: &[u8] = b"[Service]\nEnvironment=LAMP_PEEK=monitor\n";
+        let new: &[u8] = b"[Service]\nEnvironment=PAI_PEEK=monitor\n";
+        put(root, CARRIED[1].files[0], old);
+        carried_keys(root, true, &mut Count::default());
+        assert_eq!(get(root, CARRIED[1].files[0]), new);
+        carried_keys(root, false, &mut Count::default());
+        assert_eq!(get(root, CARRIED[1].files[0]), old);
+        assert_eq!(
+            renamed_keys(b"[Service]\nEnvironment=LAMP_PEEKS=x\n", &CARRIED[1], true),
+            None
         );
     }
 
