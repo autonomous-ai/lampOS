@@ -4846,13 +4846,17 @@ inode, keyed seals and person proofs. Each rename refuses replacement
 and syncs both parents. Replay accepts exactly one matching name per
 present root and neither name for an absence. Ambiguity stops recovery. A deleted app must also have neither
 public alias, including dangling links. Check this again on replay.
-After each folder's rename, the updater leaves its old name as a link to the
+After each folder's or file's rename, the updater leaves its old name as a link to the
 new one (`lampos-hermes` → `pai-hermes`, the old data folder's `voice` → `../pai/voice`),
 made by root in the root-owned parent (#9961). Paths written as text inside
 the person's files, such as an agent's launcher naming its old home, keep
-working; nothing inside a store is edited. Folders get one, apps' private
-state included; a single settings file or unit drop-in gets none, since the
-checks that read it refuse a link. The agent namespace, which hides `/var/lib`,
+working; nothing inside a store is edited. Every moved folder and file gets
+one, apps' private state and each single settings file under `/etc/lampOS`
+included (the Lead's rule: every old name points at the new one); a unit
+drop-in gets none, since a link there would load into the renamed unit a
+second time. Each check that reads an old name (the robot profile pair, the
+Store setting, the held profile re-pin) reads exactly that link as the file
+moved; any other link at an old name is still refused. The agent namespace, which hides `/var/lib`,
 links the old top folder of each folder it shows (`lampos-agents` →
 `pai-agents` for an agent's nested home). Replay and the reset take exactly that link as the old
 name's absence. A return removes the links before renaming back.

@@ -330,13 +330,17 @@ và inode nguồn, mã băm có khóa và bằng chứng từng người. Mỗi 
 phải có đúng một tên khớp. Kho vắng mặt phải thiếu cả hai tên. Nếu không
 rõ, tác vụ dừng. Với ứng dụng đã xóa, cả hai tên liên kết công khai đều
 phải vắng mặt, kể cả liên kết mất đích. Kiểm tra lại khi phục hồi.
-Sau khi đổi tên từng thư mục, trình cập nhật để lại tên cũ dưới dạng liên
+Sau khi đổi tên từng thư mục hoặc tệp, trình cập nhật để lại tên cũ dưới dạng liên
 kết tới thư mục mới (`lampos-hermes` → `pai-hermes`, `voice` của thư mục dữ liệu cũ →
 `../pai/voice`), do root tạo trong thư mục cha thuộc root (#9961). Đường dẫn
 được ghi dạng văn bản trong tệp của người dùng, như trình khởi chạy của tác
-nhân ghi thư mục nhà cũ, vẫn hoạt động; không sửa gì bên trong kho. Chỉ thư
-mục có liên kết, kể cả trạng thái riêng của ứng dụng; tệp cài đặt đơn lẻ và tệp
-bổ sung của unit thì không, vì các bước kiểm tra đọc chúng từ chối liên kết.
+nhân ghi thư mục nhà cũ, vẫn hoạt động; không sửa gì bên trong kho. Mọi thư
+mục và tệp được chuyển đều có liên kết, kể cả trạng thái riêng của ứng dụng và
+từng tệp cài đặt đơn lẻ trong `/etc/lampOS` (quy tắc của Lead: mọi tên cũ trỏ
+tới tên mới); tệp bổ sung của unit thì không, vì liên kết ở đó sẽ nạp vào unit
+đã đổi tên lần thứ hai. Mỗi bước kiểm tra đọc tên cũ (cặp hồ sơ robot, cài đặt
+Store, việc ghim lại hồ sơ khi giữ) coi đúng liên kết đó là tệp đã được chuyển;
+mọi liên kết khác ở tên cũ vẫn bị từ chối.
 Không gian tên của tác nhân, vốn ẩn `/var/lib`, liên kết thư mục gốc cũ của
 mỗi thư mục nó hiển thị (`lampos-agents` → `pai-agents` cho thư mục nhà lồng
 nhau của tác nhân). Khi phục hồi và khi đặt

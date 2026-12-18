@@ -208,9 +208,10 @@ pub(crate) fn renamed_path(old: &str) -> Option<String> {
 /// new folder, relative to the old name's parent, so a path written as text
 /// in the person's own files (an agent's launcher, a gateway's unit) still
 /// reaches it. The updater makes it as root in the old name's parent, which
-/// only root can write. The move makes one for folders only, apps' private
-/// state included; never for a unit drop-in, where a link would load into
-/// the renamed unit a second time through its alias.
+/// only root can write. The move makes one for every moved folder and file
+/// (the Lead's rule, #9961), apps' private state included; never for a unit
+/// drop-in, where a link would load into the renamed unit a second time
+/// through its alias.
 pub(crate) fn pointer_text(old: &str, new: &str) -> Option<std::path::PathBuf> {
     if old.starts_with("etc/systemd/") {
         return None;
@@ -240,6 +241,13 @@ pub(crate) fn is_pointer(root: &Path, old: &str, new: &str) -> bool {
     fs::symlink_metadata(&path)
         .is_ok_and(|m| m.file_type().is_symlink() && m.uid() == rustix::process::geteuid().as_raw())
         && fs::read_link(&path).is_ok_and(|to| to == text)
+}
+
+/// Whether `old`, a name in the move's list, holds the move's own link to
+/// its new name: the file or folder moved, and a reader of the old name
+/// reads it as gone. Any other link is not this, and stays a refusal.
+pub(crate) fn moved_to_new(root: &Path, old: &str) -> bool {
+    renamed_path(old).is_some_and(|new| is_pointer(root, old, &new))
 }
 
 const ROBOT_PAIR: [&str; 2] = ["etc/lampOS/robot.toml", "etc/lampOS/ROBOT.md"];

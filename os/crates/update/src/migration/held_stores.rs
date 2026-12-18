@@ -152,7 +152,9 @@ fn restored_profile(
     secret: &[u8; 32],
 ) -> Result<Option<(u64, u64)>, String> {
     let path = rooted(root, &item.new)?;
-    if id(&rooted(root, &item.old)?)?.is_none()
+    // The move's own link at the old name is the profile moved (#9961).
+    let old = rooted(root, &item.old)?;
+    if (private_stores::moved_to_new(root, &item.old) || id(&old)?.is_none())
         && let Some(identity) = id(&path)?
         && identity != item.original
         && identity.0 == item.original.0
@@ -243,6 +245,14 @@ mod tests {
         let replaced = id(&profile).unwrap();
         assert_ne!(replaced, Some(item.original));
         assert_eq!(restored_profile(&root, &item, &secret).unwrap(), replaced);
+        // The move's own link at the old name is the profile moved, as an
+        // absent old name is (#9961); any other link is still refused.
+        std::os::unix::fs::symlink("../pai/robot.toml", root.join(old)).unwrap();
+        assert_eq!(restored_profile(&root, &item, &secret).unwrap(), replaced);
+        fs::remove_file(root.join(old)).unwrap();
+        std::os::unix::fs::symlink("../pai/ROBOT.md", root.join(old)).unwrap();
+        assert!(restored_profile(&root, &item, &secret).is_err());
+        fs::remove_file(root.join(old)).unwrap();
         fs::write(root.join(old), original).unwrap();
         assert_eq!(restored_profile(&root, &item, &secret).unwrap(), None);
     }

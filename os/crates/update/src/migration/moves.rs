@@ -474,15 +474,16 @@ fn check_slots(root: &Path, j: &Journal) -> Result<(), String> {
 // A moved folder leaves its old name as a link to the new one (#9961), so
 // paths written as text in the person's files keep working. Nothing inside
 // a store is edited for it. Made after the rename, taken before the return.
-// Folders only: a single settings file keeps no link, since the checks that
-// read it refuse one; its paths are rewritten where it is read.
+// A single settings file gets one too (the Lead's rule, #9961: every old
+// name points at the new one); each reader of an old name reads this exact
+// link as the file moved, and any other link stays a refusal.
 fn point(root: &Path, i: &Item) -> Result<(), String> {
     let Some(text) = private_stores::pointer_text(&i.old, &i.new) else {
         return Ok(());
     };
     let old = root.join(&i.old);
     if private_stores::is_pointer(root, &i.old, &i.new)
-        || !fs::symlink_metadata(root.join(&i.new)).is_ok_and(|m| m.is_dir())
+        || !fs::symlink_metadata(root.join(&i.new)).is_ok_and(|m| m.is_dir() || m.is_file())
     {
         return Ok(());
     }
@@ -845,9 +846,8 @@ mod tests {
             ("var/lib/lampos-memory", "pai-memory"),
             ("var/lib/lampOS/voice", "../pai/voice"),
             ("var/lib/private/lampapp-clock", "paiapp-clock"),
+            ("etc/lampOS/body/lamp.env", "../../pai/body/lamp.env"),
         ];
-        // A single settings file keeps no link.
-        assert!(!root.join("etc/lampOS/body/lamp.env").exists());
         for (old, text) in pointers {
             let link = root.join(old);
             assert!(link.symlink_metadata().unwrap().is_symlink(), "{old}");

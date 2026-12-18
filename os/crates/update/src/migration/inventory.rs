@@ -79,8 +79,11 @@ pub(crate) fn check_store(root: &Path, copies_file: bool) -> Result<bool, String
     let why = "verify Store settings before switching cloud and skills management";
     let legacy = root.join("etc/lampOS/skills/store.env");
     let renamed = root.join("etc/pai/skills/store.env");
-    let path = if copies_file
-        && fs::symlink_metadata(&legacy).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+    // A moved file leaves its old name as the move's link to the new one.
+    let path = if crate::private_stores::moved_to_new(root, "etc/lampOS/skills/store.env")
+        || (copies_file
+            && fs::symlink_metadata(&legacy)
+                .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound))
     {
         renamed
     } else {
@@ -192,6 +195,36 @@ mod tests {
         fs::{create_dir_all, write},
         os::unix::fs::symlink,
     };
+
+    /// The Lead's rule (#9961): a moved Store setting leaves its old name as
+    /// the move's link, and the check reads the moved file through it,
+    /// whichever caller asks. Any other link at the old name is refused.
+    #[test]
+    fn a_moved_store_setting_is_read_at_its_new_name_through_the_moves_link() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        create_dir_all(root.join("etc/lampOS/skills")).unwrap();
+        create_dir_all(root.join("etc/pai/skills")).unwrap();
+        write(
+            root.join("etc/pai/skills/store.env"),
+            "LAMP_SKILLS_STORE=off\n",
+        )
+        .unwrap();
+        let old = root.join("etc/lampOS/skills/store.env");
+        symlink("../../pai/skills/store.env", &old).unwrap();
+        assert!(check_store(root, true).unwrap());
+        // A direct install cannot keep an off, as with the file unmoved.
+        assert!(check_store(root, false).is_err());
+        write(
+            root.join("etc/pai/skills/store.env"),
+            "PAI_SKILLS_STORE=on\n",
+        )
+        .unwrap();
+        assert!(!check_store(root, false).unwrap());
+        std::fs::remove_file(&old).unwrap();
+        symlink("/etc/pai/skills/store.env", &old).unwrap();
+        assert!(check_store(root, true).is_err());
+    }
 
     fn fixture() -> (tempfile::TempDir, std::path::PathBuf) {
         let tmp = tempfile::tempdir().unwrap();
