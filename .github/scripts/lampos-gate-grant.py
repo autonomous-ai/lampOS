@@ -55,16 +55,35 @@ def verified_grant(grant, public):
     return json.loads(message)
 
 
+PUBLISH = "lampOS — sign and publish the tested lamp-voice artifact"
+CACHE = "lampOS — renew the pull requests' ARM64 cache"
+
+
+def published(run_id, run):
+    """A successful push run, or one whose only unfinished job is the pull requests' cache
+    renewal: the build is signed and published once every other job has passed, and that
+    renewal (about 20 minutes when it rebuilds) changes nothing a lamp downloads."""
+    if run["status"] == "completed":
+        return run["conclusion"] == "success"
+    jobs = api(f"actions/runs/{run_id}/jobs?per_page=100")["jobs"]
+    rest = [j for j in jobs if not j["name"].startswith(CACHE)]
+    return (len(rest) < len(jobs)
+            and [j["conclusion"] for j in rest if j["name"].startswith(PUBLISH)] == ["success"]
+            and all(j["status"] == "completed" and j["conclusion"] in ("success", "skipped") for j in rest)
+            and all(j["conclusion"] in (None, "success") for j in jobs if j["name"].startswith(CACHE)))
+
+
 def plan(inputs, start, now, public):
     seq = number(inputs["sequence"])
     require(seq > 21525, "21525 and earlier builds are closed")
     end = number(inputs["expires_at"])
     require(start <= now < end <= start + 21600, "expired or oversized Gate window")
     tag = f"lampos-lamp-voice-{seq}"
-    run = api(f'actions/runs/{number(inputs["build_run"])}')
+    run_id = number(inputs["build_run"])
+    run = api(f"actions/runs/{run_id}")
     require(run["path"] == ".github/workflows/lampos-arm64.yml" and run["event"] == "push"
             and run["head_branch"] == "main" and run["run_number"] == seq
-            and run["conclusion"] == "success", "not a successful main ARM64 push")
+            and published(run_id, run), "not a successful main ARM64 push")
     release = api(f"releases/tags/{tag}")
     commit = run["head_sha"]
     require(release["tag_name"] == tag and release["target_commitish"] == commit

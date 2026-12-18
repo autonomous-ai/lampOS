@@ -4919,7 +4919,10 @@ preview pass, signing proceeds without a second approval.
 
 The job uses the same protected `lampos-update-publish` environment as
 promotion and its existing key with `LAMPOS_UPDATE_PUBLISH=on`. It rechecks the
-signed build and uploads revision 1 beside the pinned manifest. Both hash
+signed build and uploads revision 1 beside the pinned manifest. The build's push
+run counts once it has succeeded, or once every job but the pull requests' cache
+renewal has passed (sign and publish included) and that renewal is still running:
+the renewal changes nothing a lamp downloads, and can take 20 minutes. Both hash
 slots bind the same envelope bytes. Only the listed lamps get 10,000 bps.
 The manifest stays at 1,000 bps. No Stable or CDN write occurs.
 

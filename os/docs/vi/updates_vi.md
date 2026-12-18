@@ -409,7 +409,10 @@ kiểm tra bản xem trước đạt yêu cầu, tác vụ ký mà không cần 
 Tác vụ dùng môi trường bảo vệ `lampos-update-publish` như khi đưa bản dựng
 lên Stable và dùng khóa sẵn có với `LAMPOS_UPDATE_PUBLISH=on`. Tác vụ kiểm
 tra lại bản dựng đã ký
-và tải quyền phiên bản 1 lên cạnh bản kê cố định. Cả hai mã băm trỏ đến
+và tải quyền phiên bản 1 lên cạnh bản kê cố định. Lần chạy khi đẩy của bản dựng
+được tính khi đã thành công, hoặc khi mọi tác vụ trừ tác vụ làm mới bộ nhớ đệm
+cho pull request đã đạt (kể cả ký và phát hành) và tác vụ làm mới đó vẫn đang
+chạy: việc làm mới không đổi gì đèn tải về, và có thể mất 20 phút. Cả hai mã băm trỏ đến
 cùng dãy byte đã ký. Chỉ các đèn trong danh sách nhận 10.000 điểm cơ bản.
 Bản kê giữ 1.000 điểm cơ bản. Không ghi lên Stable hoặc CDN.
 
