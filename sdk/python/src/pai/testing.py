@@ -34,6 +34,7 @@ import mimetypes
 import os
 import queue
 import re
+import select
 import shutil
 import signal
 import socket
@@ -204,6 +205,14 @@ class Client:
         """How long the send in progress has blocked, in seconds; 0 when none is."""
         with self._state:
             return 0.0 if self._sending_since is None else time.monotonic() - self._sending_since
+
+    def writable(self) -> bool:
+        """Whether the socket would take more bytes now. A send that has run long but could go on is
+        starved of CPU, or the peer is only slow: not a client that stopped reading."""
+        try:
+            return bool(select.select([], [self.ws.socket], [], 0)[1])
+        except (OSError, ValueError):
+            return False
 
     def drop(self, why: str | None) -> None:
         """Cut this client off: its socket shut (the connection's own thread then ends and the bridge
@@ -412,10 +421,11 @@ class FakeBridge:
         with self.lock:
             clients = list(self.clients)
         for client in clients:
-            if client.flush(0.5):  # what was said before the bridge went still arrives
-                client.ws.close()
-            else:  # one that does not read gets no closing handshake to wait on
-                client.drop(None)
+            drained = client.flush(0.5)  # what was said before the bridge went still arrives
+            if not drained and client.blocked_for() > 0 and not client.writable():
+                client.drop(None)  # one that does not read gets no closing handshake to wait on
+            else:
+                client.ws.close()  # as always: a clean close, not a reset
 
     def subscribed(self) -> list[str]:
         """The topics clients are subscribed to now, sorted, once per subscription."""
@@ -474,7 +484,7 @@ class FakeBridge:
                 clients = list(self.clients)
             for client in clients:
                 blocked = client.blocked_for()
-                if blocked >= SEND_BLOCKED_FOR:
+                if blocked >= SEND_BLOCKED_FOR and not client.writable():
                     client.drop(f"a send blocked for {blocked:.1f} s")
 
     def _unpublishing(self, topics: set[str]) -> None:

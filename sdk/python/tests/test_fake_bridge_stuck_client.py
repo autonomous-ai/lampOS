@@ -26,7 +26,12 @@ def bridge(monkeypatch):
     monkeypatch.setattr(pai.testing, "SEND_BLOCKED_FOR", 2.0)  # as it is, said here so a test can rely on it
     fake = FakeBridge(record=False, fast=True)
     fake.topic = fake.add_topic("stuck/x")
+    fake.opened = []  # every client this test connects
     yield fake
+    # A client left open, never read, logs an ERROR "keepalive ping failed" about 40 s later, into
+    # whichever test is running then (18 Dec: test_move's caplog on CI). Close each one here.
+    for ws in fake.opened:
+        ws.close_socket()
     fake.close()
 
 
@@ -37,6 +42,7 @@ def connect_and_subscribe(bridge: FakeBridge, small_buffer: bool = False):
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
         sock.connect(("127.0.0.1", bridge.port))
     ws = connect(f"ws://127.0.0.1:{bridge.port}", sock=sock, subprotocols=[SUBPROTOCOL], max_queue=1, compression=None)
+    bridge.opened.append(ws)
     ws.send(json.dumps({"op": "subscribe", "subscriptions": [{"id": 1, "channelId": bridge.topic}]}))
     return ws
 
@@ -107,6 +113,7 @@ def test_a_new_client_is_greeted_while_the_stuck_one_is_still_connected(bridge):
     healthy = Healthy(bridge)
     jam(bridge, healthy)
     newcomer = connect(f"ws://127.0.0.1:{bridge.port}", subprotocols=[SUBPROTOCOL], compression=None)
+    bridge.opened.append(newcomer)
     try:
         newcomer.socket.settimeout(1.0)
         hello = json.loads(newcomer.recv(timeout=1.0))
@@ -162,3 +169,21 @@ def test_a_client_with_too_many_waiting_is_dropped_too(bridge, monkeypatch, capl
     assert any("messages waiting" in r.getMessage() for r in caplog.records)
     assert healthy.client in bridge.clients and healthy.wait_for(1, 2.0)
     stuck_ws.close_socket()
+
+
+def test_a_sender_starved_of_cpu_is_not_a_stuck_client(bridge, monkeypatch):
+    """A send that has run past the limit but whose socket would take more is slow or starved, not stuck:
+    it is dropped only once the socket stops taking bytes too (so a loaded runner drops no healthy client)."""
+    monkeypatch.setattr(pai.testing, "SEND_BLOCKED_FOR", 0.5)
+    healthy = Healthy(bridge)
+    monkeypatch.setattr(pai.testing.Client, "writable", lambda self: True)  # as if it could go on
+    stuck_ws = connect_and_subscribe(bridge, small_buffer=True)
+    assert until(lambda: len(bridge.clients) == 2)
+    stuck = next(c for c in bridge.clients if c is not healthy.client)
+    while stuck.blocked_for() < 1.2:  # blocked, twice the limit
+        bridge.emit("stuck/x", {"pad": BIG})
+        time.sleep(0.05)
+    time.sleep(0.6)  # the watchdog has looked
+    assert not stuck.dropped and stuck in bridge.clients
+    monkeypatch.setattr(pai.testing.Client, "writable", lambda self: False)  # now it takes nothing
+    assert until(lambda: stuck.dropped, timeout=3.0), "a socket that takes nothing was never dropped"
