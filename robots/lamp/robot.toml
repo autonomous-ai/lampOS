@@ -23,7 +23,7 @@ spi = "/dev/spidev3.0"
 bus_number = 0
 
 [expression]
-catalogue = "/etc/lampOS/expression/expression.json"
+catalogue = "/etc/pai/expression/expression.json"
 
 [controls]
-pins = "/etc/lampOS/controls/controls-pins.json"
+pins = "/etc/pai/controls/controls-pins.json"
