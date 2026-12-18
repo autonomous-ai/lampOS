@@ -815,47 +815,10 @@ impl Run<'_, '_> {
         if !self.config.apply {
             return;
         }
-        let folder = self.records.folder().to_owned();
-        // A writer refreshed and not proved yet is never refreshed over: its
-        // `back` that failed puts it back, and one that ended well since
-        // proves it. Until either, it is waited on.
-        if crate::writer_swap::unproven(&self.config.root, &folder) {
-            let unit = crate::writer_swap::BACK_UNIT;
-            let failed = self
-                .world
-                .systemd
-                .states(&[unit.to_owned()])
-                .ok()
-                .and_then(|states| states.into_iter().find(|state| state.unit == unit))
-                .is_some_and(|state| state.active == "failed");
-            let done = crate::writer_swap::done(&folder);
-            let proved = done
-                .as_ref()
-                .is_some_and(|done| crate::writer_swap::proved(&folder, done));
-            // A `back` that began by the second of the refresh may be the
-            // copy before's, which a refresh landing mid-run leaves to fail
-            // after the unit's `reset-failed`: waited past, to the next
-            // `back`, never put back for. Not known, it counts (El's P3 on
-            // #4178).
-            // Asked only of a `failed` one.
-            let before_refresh = failed
-                && done.as_ref().is_some_and(|done| {
-                    self.world
-                        .systemd
-                        .back_began_unix_ms()
-                        .is_some_and(|began| began <= done.at_unix_ms)
-                });
-            if before_refresh {
-                self.say(
-                    "the settings writer's back failed in a run that began before it was refreshed: the next back judges it",
-                );
-            } else if failed {
-                self.writer_op(crate::writer_swap::Op::PutBack, "its back failed");
-            } else if proved {
-                self.writer_op(crate::writer_swap::Op::Proven, "its back ended well");
-            }
+        if self.judge_writer() {
             return;
         }
+        let folder = self.records.folder().to_owned();
         let build = manifest::sha256_hex(running.bytes());
         let Some(held) = self.held.as_ref() else {
             return;
@@ -899,6 +862,58 @@ impl Run<'_, '_> {
                 &build[..12]
             )),
         }
+    }
+
+    /// A writer refreshed and not proved yet is never refreshed over: its
+    /// `back` that failed puts it back, and one that ended well since proves
+    /// it. Until either, it is waited on (`true`). Also on the old OS
+    /// before its move (`updater_only`), which never refreshes a writer:
+    /// one refreshed while the new OS ran, before a return, is judged there
+    /// too, or the updater's own switch would wait on it for ever (Alex and
+    /// Nova, #9961 c7847636256).
+    fn judge_writer(&mut self) -> bool {
+        if self.config.writer_from.is_none() || !self.config.apply {
+            return false;
+        }
+        let folder = self.records.folder().to_owned();
+        if !crate::writer_swap::unproven(&self.config.root, &folder) {
+            return false;
+        }
+        let unit = crate::writer_swap::BACK_UNIT;
+        let failed = self
+            .world
+            .systemd
+            .states(&[unit.to_owned()])
+            .ok()
+            .and_then(|states| states.into_iter().find(|state| state.unit == unit))
+            .is_some_and(|state| state.active == "failed");
+        let done = crate::writer_swap::done(&folder);
+        let proved = done
+            .as_ref()
+            .is_some_and(|done| crate::writer_swap::proved(&folder, done));
+        // A `back` that began by the second of the refresh may be the
+        // copy before's, which a refresh landing mid-run leaves to fail
+        // after the unit's `reset-failed`: waited past, to the next
+        // `back`, never put back for. Not known, it counts (El's P3 on
+        // #4178).
+        // Asked only of a `failed` one.
+        let before_refresh = failed
+            && done.as_ref().is_some_and(|done| {
+                self.world
+                    .systemd
+                    .back_began_unix_ms()
+                    .is_some_and(|began| began <= done.at_unix_ms)
+            });
+        if before_refresh {
+            self.say(
+                "the settings writer's back failed in a run that began before it was refreshed: the next back judges it",
+            );
+        } else if failed {
+            self.writer_op(crate::writer_swap::Op::PutBack, "its back failed");
+        } else if proved {
+            self.writer_op(crate::writer_swap::Op::Proven, "its back ended well");
+        }
+        true
     }
 
     /// The writer's unit asked to put a refreshed writer back, or to take
@@ -1264,6 +1279,9 @@ impl Run<'_, '_> {
         if !matches!(self.records.journal(), Ok(None)) {
             return Outcome::Refused("product recovery must finish before migration".into());
         }
+        // Never a refresh here, only a writer refreshed before judged: the
+        // own switch below waits on it.
+        self.judge_writer();
         let mut state = match self.records.legacy_state() {
             Ok(state) => state,
             Err(why) => return Outcome::Refused(why.into()),
