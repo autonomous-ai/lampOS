@@ -54,7 +54,7 @@
 #   AIR_REPLAY_SLOT_S  the slot in seconds (900)
 #   AIR_REPLAY_TMP     where its temp folder goes (/tmp)
 #   AIR_REPLAY_ASIDE   its set-aside (/var/tmp/air-replay.aside)
-#   LAMP_BUS_BIN       pai-bus (on PATH, else /usr/local/bin/pai-bus)
+#   PAI_BUS_BIN        pai-bus (on PATH, else /usr/local/bin/pai-bus; LAMP_BUS_BIN still read)
 set -u
 # A dropped ssh closes the output: a line that cannot be printed must not end the put-back.
 trap '' PIPE
@@ -66,7 +66,7 @@ SLOT=${AIR_REPLAY_SLOT_S:-900}
 OVERHEAD=150
 TMP_BASE=${AIR_REPLAY_TMP:-/tmp}
 ASIDE=${AIR_REPLAY_ASIDE:-/var/tmp/air-replay.aside}
-BUS=${LAMP_BUS_BIN:-$(command -v pai-bus 2>/dev/null || echo /usr/local/bin/pai-bus)}
+BUS=${PAI_BUS_BIN:-${LAMP_BUS_BIN:-$(command -v pai-bus 2>/dev/null || echo /usr/local/bin/pai-bus)}}
 SKILLS_UNIT=pai-skills.service
 AIR_UNIT=pai-air.service
 SKILLS="smoky-air dusty-air"
@@ -370,7 +370,7 @@ if [ "$(id -u)" != 0 ] && [ -n "$SUDO" ]; then
   say "$ME: the rest runs as root ($SUDO), once"
   if [ "$MODE" = putback ]; then set -- --put-back; elif [ "$MODE" = check ]; then set -- --check "$TRACE"; else set -- "$TRACE"; fi
   # shellcheck disable=SC2086 # SUDO is a command and its words
-  exec $SUDO env AIR_REPLAY_SLOT_S="$SLOT" AIR_REPLAY_TMP="$TMP_BASE" AIR_REPLAY_ASIDE="$ASIDE" LAMP_BUS_BIN="$BUS" \
+  exec $SUDO env AIR_REPLAY_SLOT_S="$SLOT" AIR_REPLAY_TMP="$TMP_BASE" AIR_REPLAY_ASIDE="$ASIDE" PAI_BUS_BIN="$BUS" \
     AIR_REPLAY_SUDO= AIR_REPLAY_AS_ROOT=1 bash "$0" "$@"
 fi
 

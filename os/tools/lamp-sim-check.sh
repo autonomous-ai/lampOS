@@ -11,9 +11,9 @@ BIN=${1:?usage: lamp-sim-check.sh BIN_DIR}
 # Absolute: the scripts change folder, and a relative BIN_DIR would then point nowhere.
 BIN=$(cd -- "$BIN" 2>/dev/null >/dev/null && pwd) || { echo "lamp-sim-check.sh: no such folder: $1" >&2; exit 2; }
 HERE=$(cd "$(dirname "$0")/.." && pwd)
-# A free port from the kernel unless LAMP_SIM_CHECK_PORT names one, so two runs
+# A free port from the kernel unless PAI_SIM_CHECK_PORT (or an older LAMP_SIM_CHECK_PORT) names one, so two runs
 # on one machine do not collide (python3 is needed anyway).
-PORT=${LAMP_SIM_CHECK_PORT:-$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')}
+PORT=${PAI_SIM_CHECK_PORT:-${LAMP_SIM_CHECK_PORT:-$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')}}
 # Short and private (socket paths hold 103 bytes; pai-body wants a private
 # folder outside any world-writable one).
 DIR=$HOME/.lampsim-check-$$
