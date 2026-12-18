@@ -3908,14 +3908,15 @@ round on `update.status`, not on the check's reply.
 
 Who is known at the lamp (#10152) is another. The eyes no longer write
 their known file and its siblings in `/run/pai-eyes`; they answer
-`{"known":true}`, `{"known_subscribe":true}` and `{"tellable_check":[ids]}`
-on their who socket, and the asks on the bus's `eyes/who` with the waits on
-`eyes/known`
+`{"known":true}` and `{"tellable_check":[ids]}` on the bus's `eyes/who`,
+and the waits on `eyes/known` (their who socket and its
+`{"known_subscribe":true}` until #10152's last step)
 ([eyes.md](eyes.md#who-is-known-asked-10152)). New eyes beside an older
-voice, pai-skills or pai-cloud: the old readers find no file and read
-nobody known, and the cloud sends a named text unnamed, until
-they are switched too. An older unit that still passes `--known-file` to
-new eyes starts them: the flag is taken and ignored, with a journal line.
+voice, pai-skills or pai-cloud: the old readers find no file, or no who
+socket, and read nobody known, and the cloud sends a named text unnamed,
+until they are switched too. An older unit that still passes `--known-file`
+or `--who-socket` to new eyes starts them: the flag is taken and ignored,
+with a journal line.
 A new voice, pai-skills or pai-cloud asks on the bus, so older
 eyes, which serve no `eyes/who` or `eyes/known`, are not reached: nobody
 known and nothing tellable, never a stale name, and the voice's journal

@@ -3728,10 +3728,11 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
 
 #[cfg(test)]
 mod tests {
-    /// The review's P3-3 on 50c007f675: the eyes' loop pushes who is known
-    /// to its subscribers where it wrote the known file, at that turn: the
-    /// recognition check's word, before the look's other work; the camera's
-    /// close; after the requests; and each pass's top, for the heartbeat.
+    /// The review's P3-3 on 50c007f675: the eyes' loop tells the waits for
+    /// who is known (`push_known`) where it once wrote the known file, at
+    /// that turn: the recognition check's word, before the look's other
+    /// work; the camera's close; after the requests; and each pass's top,
+    /// for the heartbeat.
     /// The loop runs on Linux only, so its own text is held to it here.
     #[test]
     fn the_loop_pushes_who_is_known_where_the_files_were_written() {
@@ -3955,7 +3956,7 @@ mod tests {
             value.who
         );
         assert!(parse(args(&[&FULL[..], &socket[..], &socket[..]].concat())).is_err());
-        // Who is known is asked on the who socket now (#10152): a unit from
+        // Who is known is asked on the bus now (#10152): a unit from
         // before it still passes --known-file, so it is taken once and
         // ignored, with or without the rest; twice is refused, as any
         // option is.

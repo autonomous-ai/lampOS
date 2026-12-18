@@ -670,4 +670,27 @@ mod tests {
             }
         }
     }
+
+    /// A renewal is sent (its age is new) but is no change of who is known:
+    /// the change's time stays the last change's.
+    #[test]
+    fn a_renewal_is_sent_but_is_no_change() {
+        let mut known = KnownNow::default();
+        known.keep(Some("Generated Person"), None, None);
+        let changed = known.answer(Instant::now()).changed_us;
+        assert!(changed.is_some());
+        let revision = known.revision();
+        known.renew();
+        assert!(known.revision() > revision, "sent again");
+        assert_eq!(known.answer(Instant::now()).changed_us, changed);
+        known.keep(Some("Generated Person"), None, None);
+        assert_eq!(
+            known.answer(Instant::now()).changed_us,
+            changed,
+            "the same name kept again"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        known.keep(Some("Other Person"), None, None);
+        assert!(known.answer(Instant::now()).changed_us > changed);
+    }
 }

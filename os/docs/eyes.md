@@ -301,9 +301,9 @@ gone) closes the camera on time
 `who.sock` since #10152: every part asks the eyes on the bus's `eyes/who`
 and `eyes/known`; no `frames.sock` since #10547; no `known` or `tellable`,
 no sight file, `sight.jpg`, and no full look, `look.jpg`, since #10152). pai-seen and pai-npu
-run as the same user (`pai`) and must not read it, so they hide it
-(`InaccessiblePaths=-/run/pai-eyes`); pai-cloud and pai-skills, which
-reached `who.sock` there, ask the eyes on the bus now. A `-` path is skipped when it
+run as the same user (`pai`) and still hide it
+(`InaccessiblePaths=-/run/pai-eyes`), a precaution now that it holds
+nothing. A `-` path is skipped when it
 is not there as the part starts, so the folder is made at boot by the
 product's tmpfiles (`pai.conf`, `pai`'s, 0755), before any part
 starts: pai-seen starts before the eyes. And the eyes' unit keeps it
@@ -2104,7 +2104,8 @@ no longer pass it.
   (`KnownAnswer::for_skills`): never the face, the hold, the one held
   unsure, the v2 record or `changed_us`. `tellable_check` from pai-cloud
   alone. Root by hand may ask all three, in full. None is journaled.
-  `known_subscribe` is the who socket's, and no product part asks it now.
+  `known_subscribe`, the old who socket's, is answered `not_understood` on
+  the bus.
 - **The voice** keeps a wait on `eyes/known` on one thread a process
   (`crates/voice/src/eyes_known.rs`, #10152) and keeps the last answer.
   Every reader reads that copy: none asks, waits or opens a file.

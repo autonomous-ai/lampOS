@@ -208,7 +208,7 @@ fn a_long_turn_does_not_make_the_frames_after_it_late() {
     }
 }
 
-/// The who socket and the bus wait for a turn at most [`MOST`], whatever
+/// The bus waits for a turn at most [`MOST`], whatever
 /// the camera's rate or the looks' cadence: never more.
 #[test]
 fn the_loop_never_sleeps_past_the_most() {

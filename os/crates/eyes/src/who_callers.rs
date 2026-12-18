@@ -99,7 +99,7 @@ pub const PHOTO_ASKERS: &[pai_bus::Writer] = &[pai_bus::Writer::new(CLOUD_UNIT, 
 /// many the rest are counted together, so no caller can grow the count.
 pub const MOST_UNITS: usize = 16;
 
-/// A caller that may ask something on the who socket.
+/// A caller that may ask the eyes something on the bus (`eyes/who`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Asker {
     /// [`VOICE_UNIT`] as root.
@@ -179,7 +179,7 @@ pub fn may(asker: Asker, ask: &Ask) -> bool {
     asker == Asker::ByHand || askers.contains(&asker)
 }
 
-/// Whether the who socket takes `ask` from `asker`: never from no asker,
+/// Whether the eyes take `ask` from `asker` on the bus: never from no asker,
 /// whatever it says; a line that is no request ([`crate::who::ask_of`]'s
 /// `None`) from an asker, to be answered `not_understood` as before.
 pub fn takes(asker: Option<Asker>, ask: Option<&Ask>) -> bool {
