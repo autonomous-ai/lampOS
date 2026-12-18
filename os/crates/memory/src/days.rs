@@ -4777,10 +4777,21 @@ fn person_lines(records: &[Record]) -> Vec<(u64, u64, &str)> {
         })
         .collect()
 }
+/// A record's source ids in its own scope, by its own `sources` rows. The
+/// order is forced (`CROSS JOIN`): left to SQLite, `ORDER BY p.id` had it
+/// walk every line of the scope by `UNIQUE(person,id)` for each record read,
+/// so reading a search's 200 room hits ([`RANK_POOL`]) of 22,000 room lines
+/// took 200 ms on a Mac Studio, 9 ms in this order (p50 of 20 runs each),
+/// and the room's search a median 1.8 s on Kai (35 searches), past a
+/// recall's 1500 ms bound (#11525).
+const RECORD_SOURCE_IDS_SQL: &str = "SELECT p.id FROM entries c CROSS JOIN sources s ON s.child=c.rid CROSS JOIN entries p ON p.rid=s.parent WHERE c.person=?1 AND c.id=?2 AND p.person=c.person ORDER BY p.id";
 fn read_record(db: &Connection, person: &Person, id: u64) -> Result<Option<Record>> {
     let mut record=db.query_row("SELECT id,kind,at_unix_ms,heard,said,text,category,active FROM entries WHERE person=? AND id=?",params![person.as_str(),id],|r|{let category:Option<String>=r.get(6)?; Ok(Record{id:r.get(0)?,person:person.as_str().into(),kind:r.get(1)?,at_unix_ms:r.get(2)?,heard:r.get(3)?,said:r.get(4)?,text:r.get(5)?,category:category.and_then(|c|category_from(&c)),source_ids:vec![],supersedes:None,active:r.get(7)?})}).optional()?;
     if let Some(record) = &mut record {
-        record.source_ids=db.prepare("SELECT p.id FROM sources s JOIN entries c ON c.rid=s.child JOIN entries p ON p.rid=s.parent WHERE c.person=? AND c.id=? AND p.person=c.person ORDER BY p.id")?.query_map(params![person.as_str(),id],|r|r.get(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
+        record.source_ids = db
+            .prepare(RECORD_SOURCE_IDS_SQL)?
+            .query_map(params![person.as_str(), id], |r| r.get(0))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
         record.supersedes=db.query_row("SELECT p.id FROM replacements s JOIN entries c ON c.rid=s.newer JOIN entries p ON p.rid=s.older WHERE c.person=? AND c.id=?",params![person.as_str(),id],|r|r.get(0)).optional()?;
     }
     Ok(record)
@@ -6307,6 +6318,55 @@ mod tests {
         )
         .unwrap();
         (dir, store, Person::new("p-0123456789abcdef").unwrap(), now)
+    }
+
+    /// A record's source ids are read from its own `sources` rows, never by
+    /// walking every line of its scope ([`RECORD_SOURCE_IDS_SQL`]); and
+    /// still only its own scope's parents, in id order.
+    #[test]
+    fn a_records_sources_are_read_from_its_own_rows_not_its_whole_scope() {
+        let (dir, mut store, person, now) = scratch("source-ids");
+        let plan: Vec<String> = store
+            .db
+            .prepare(&format!("EXPLAIN QUERY PLAN {RECORD_SOURCE_IDS_SQL}"))
+            .unwrap()
+            .query_map(params![person.as_str(), 1], |row| row.get::<_, String>(3))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert!(
+            plan.iter().all(|step| !step.contains("(person=?)")),
+            "{plan:?}"
+        );
+        assert!(
+            plan.iter()
+                .any(|step| step.starts_with("SEARCH p USING INTEGER PRIMARY KEY")),
+            "{plan:?}"
+        );
+        let tea = store.append(&person, now, "tea", "mint", &[]).unwrap();
+        let coffee = store
+            .append(&person, now + 1, "coffee", "black", &[])
+            .unwrap();
+        let line = store
+            .append(&person, now + 2, "drinks", "both", &[coffee, tea])
+            .unwrap();
+        // A parent in another scope (a keeper's link, `append_keeper`) is
+        // not this scope's source.
+        let room = Person::new(Person::EVERYONE).unwrap();
+        let other = store.append(&room, now, "tea", "mint", &[]).unwrap();
+        store
+            .db
+            .execute(
+                "INSERT INTO sources(child,parent) SELECT c.rid,p.rid FROM entries c, entries p WHERE c.person=?1 AND c.id=?2 AND p.person=?3 AND p.id=?4",
+                params![person.as_str(), line, room.as_str(), other],
+            )
+            .unwrap();
+        assert_eq!(
+            store.record(&person, line).unwrap().unwrap().source_ids,
+            [tea, coffee]
+        );
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     /// A forget without `selective` (an older voice, or one with
