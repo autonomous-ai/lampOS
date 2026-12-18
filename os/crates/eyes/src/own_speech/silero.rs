@@ -3,26 +3,28 @@
 //! tract a window the model read cost lamp-9e5f's small cores 1.84 ms (the
 //! eyes' own minute line, 17 Dec: 5.75% of a core at 1875 windows a minute,
 //! the eyes' largest cost after the frames) for about 0.68 M multiply-adds.
-//! The 15 Dec port of the same graph, a frame at a time, read each weight
-//! once a frame (2.7 MB a window) and saved only 11% on those cores
-//! (Cortex-A55), so the weights' trips from memory look to be the cost
-//! there, not the arithmetic (the lamp's micro-bench measures it). Here a
-//! window reads each weight once, about 0.97 MB, and the STFT reads none.
 //! The file's graph must be the pinned one's, node for node ([`GRAPH`]):
-//! this computes that graph and no other.
-//!
+//! this computes that graph and no other. What makes it cheaper, as the
+//! lamp's stage bench measured it on both kinds of core (18 Dec,
+//! `silero_stages`):
 //!
 //! - **STFT:** the file's 258 basis rows are the 256-point DFT under a
 //!   periodic Hann window, to the float's rounding (7.7e-8 at most in the
 //!   pinned file; [`Net::from_weights`] refuses a basis further than
-//!   [`BASIS_TOLERANCE`] from it). So a frame's 129 magnitudes are a 256-point
-//!   FFT of the frame under the file's own window (the basis's first row),
-//!   in f64: about 10 thousand operations a frame in place of the basis's
-//!   66 thousand multiply-adds and 264 KB.
+//!   [`BASIS_TOLERANCE`] from it, or with a NaN). So a frame's 129
+//!   magnitudes are a 256-point FFT of the frame under the file's own
+//!   window (the basis's first row), in f64: about 10 thousand operations a
+//!   frame in place of the basis's 66 thousand multiply-adds and 264 KB.
 //! - **Convolutions:** each output's three taps are read once and taken
 //!   against all the layer's frames at once ([`dots`]), not once a frame.
 //! - **LSTM cell:** each gate's two weight rows are one row of 256 against
-//!   the features and the hidden state together, four rows at a time.
+//!   the features and the hidden state together, one row at a time, so the
+//!   weights are one stream from memory: four rows at a time read four
+//!   streams, which the small cores (Cortex-A55) do not fetch ahead, and
+//!   the LSTM alone then took longer than all of tract's window.
+//! - **Sums:** on the lamp in aarch64's own vector instructions
+//!   ([`dots_neon`]): the compiler's own vectorising gave the small cores
+//!   two-lane, de-interleaving loads.
 //!
 //! The graph (`models/speech/SOURCE.md`; 84 ONNX nodes, no `If`), as the
 //! pinned file has it, one window of [`INPUT`] samples (64 of context, then
@@ -71,9 +73,6 @@ const OUT: [usize; 4] = [
 const _: () = assert!(FRAMES == 4 && OUT[0] == 4 && OUT[1] == 2 && OUT[2] == 1 && OUT[3] == 1);
 /// The gates of the LSTM cell, each [`HIDDEN`] wide.
 const GATES: usize = 4 * HIDDEN;
-/// The LSTM's gate rows taken together, sharing one read of their input.
-const GATE_ROWS: usize = 4;
-const _: () = assert!(GATES.is_multiple_of(GATE_ROWS));
 /// How far the file's STFT basis may be from the windowed DFT the FFT
 /// computes, in any value: a float's rounding of values up to 1 is 6e-8.
 pub const BASIS_TOLERANCE: f64 = 1e-6;
@@ -467,15 +466,15 @@ impl Net {
         // hidden state, against each gate's two rows as one.
         let (hidden, cell) = state.values.split_at_mut(HIDDEN);
         work.joined[HIDDEN..].copy_from_slice(hidden);
+        // One gate's row at a time: its weights are one stream from memory.
+        // Rows sharing their input read several streams at once, which the
+        // lamp's small cores (Cortex-A55) do not fetch ahead: the LSTM took
+        // 1.83 ms a window there four rows at a time, 0.36 one at a time
+        // (lamp-9e5f, 18 Dec, `silero_stages`).
         let width = 2 * HIDDEN;
-        for first in (0..GATES).step_by(GATE_ROWS) {
-            let rows: [&[f32]; GATE_ROWS] = std::array::from_fn(|r| {
-                let gate = first + r;
-                &self.lstm[gate * width..(gate + 1) * width]
-            });
-            for (r, sum) in dots(&work.joined, rows).into_iter().enumerate() {
-                work.gates[first + r] = sum + self.lstm_bias[first + r];
-            }
+        for (gate, value) in work.gates.iter_mut().enumerate() {
+            let [sum] = dots(&work.joined, [&self.lstm[gate * width..(gate + 1) * width]]);
+            *value = sum + self.lstm_bias[gate];
         }
         for j in 0..HIDDEN {
             let input = sigmoid(work.gates[j]);
@@ -580,14 +579,76 @@ fn madd(a: f32, b: f32, c: f32) -> f32 {
     }
 }
 
-/// The sum of the products of `shared` with each of `rows` (each as long),
-/// eight lanes at a time (vectorised by the compiler), then the lanes and
-/// the rest: `shared` is read once for all the rows, and each row once.
+/// The sum of the products of `shared` with each of `rows` (each as long):
+/// `shared` is read once for all the rows, and each row once. On the lamp
+/// (aarch64) in its own vector instructions ([`dots_neon`]); elsewhere
+/// eight lanes at a time, vectorised by the compiler.
 #[inline(always)]
 fn dots<const R: usize>(shared: &[f32], rows: [&[f32]; R]) -> [f32; R] {
+    for row in &rows {
+        assert_eq!(row.len(), shared.len());
+    }
+    #[cfg(target_arch = "aarch64")]
+    {
+        dots_neon(shared, rows)
+    }
+    #[cfg(not(target_arch = "aarch64"))]
+    {
+        dots_lanes(shared, rows)
+    }
+}
+
+/// [`dots`] on aarch64: four lanes in a register, two registers a row (so
+/// an in-order core always has a multiply-add whose inputs are ready),
+/// fused multiply-adds (FMLA, as tract's own kernels), then the rest one
+/// at a time. The compiler's own vectorising of [`dots_lanes`] gave the
+/// lamp's small cores (Cortex-A55) two-lane, de-interleaving loads, and the
+/// network ran slower than tract there (18 Dec, the lamp's bench); these
+/// instructions need `unsafe` only for their loads.
+#[cfg(target_arch = "aarch64")]
+#[allow(unsafe_code)]
+#[inline(always)]
+fn dots_neon<const R: usize>(shared: &[f32], rows: [&[f32]; R]) -> [f32; R] {
+    use std::arch::aarch64::{vaddq_f32, vaddvq_f32, vdupq_n_f32, vfmaq_f32, vld1q_f32};
+    let whole = shared.len() / 8 * 8;
+    let mut sums = [0.0f32; R];
+    // SAFETY: every load reads four floats from index `at` or `at + 4` with
+    // `at + 8 <= whole <= shared.len()`, and each row is as long as `shared`
+    // (`dots` asserts it), so no load leaves its slice; NEON is always there
+    // on aarch64.
+    unsafe {
+        let mut low = [vdupq_n_f32(0.0); R];
+        let mut high = [vdupq_n_f32(0.0); R];
+        let mut at = 0;
+        while at < whole {
+            let x_low = vld1q_f32(shared.as_ptr().add(at));
+            let x_high = vld1q_f32(shared.as_ptr().add(at + 4));
+            for r in 0..R {
+                let row = rows[r].as_ptr();
+                low[r] = vfmaq_f32(low[r], x_low, vld1q_f32(row.add(at)));
+                high[r] = vfmaq_f32(high[r], x_high, vld1q_f32(row.add(at + 4)));
+            }
+            at += 8;
+        }
+        for r in 0..R {
+            sums[r] = vaddvq_f32(vaddq_f32(low[r], high[r]));
+        }
+    }
+    for (sum, row) in sums.iter_mut().zip(rows) {
+        for (x, y) in shared[whole..].iter().zip(&row[whole..]) {
+            *sum = x.mul_add(*y, *sum);
+        }
+    }
+    sums
+}
+
+/// [`dots`] elsewhere: eight lanes at a time (vectorised by the compiler),
+/// then the lanes and the rest.
+#[cfg_attr(target_arch = "aarch64", allow(dead_code))]
+#[inline(always)]
+fn dots_lanes<const R: usize>(shared: &[f32], rows: [&[f32]; R]) -> [f32; R] {
     let (chunks, rest) = shared.as_chunks::<8>();
     let split: [(&[[f32; 8]], &[f32]); R] = rows.map(|row| {
-        assert_eq!(row.len(), shared.len());
         let (row_chunks, row_rest) = row.as_chunks::<8>();
         (&row_chunks[..chunks.len()], row_rest)
     });

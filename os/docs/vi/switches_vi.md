@@ -885,13 +885,14 @@ lần chạy giám sát mà micrô của lamp-6baf ghi lại, có 106.005 cửa 
 cổng (mô hình đọc 94.321 cửa sổ, 11.684 cửa sổ được giữ lại khi đèn nói), rồi
 đọc lại như mắt đọc; chênh lệch lớn nhất 3,9e-5, không cửa sổ nào sang phía bên
 kia của 0,98 hay 0,05, cổng đọc đúng những cửa sổ đó và mọi đoạn nói đều như
-cũ. Chi phí, hiện mới đo trên máy Mac: trên chính các nhân của Mac, 22,08 s so
-với 21,66 s của tract khi tắt cổng, và ít hơn 18% khi đọc như mắt đọc; trong
-một container Linux arm64 trên Mac, theo loạt 4 của mắt, 0,21 ms so với
-0,43 ms mỗi cửa sổ. Bộ nhớ đệm lớn của Mac che mất phần mà các nhân nhỏ của đèn
-phải trả cho bộ nhớ: **số liệu trên đèn còn nợ** (phép đo nhỏ và A/B trong
-lamp-vision-evals `data/silero-fast-20261217/`) và sẽ được điền vào trước khi
-merge. Dòng khởi động kết thúc bằng
+cũ. Ô LSTM đọc từng hàng một, để 0,5 MB trọng số của nó là một luồng đọc từ bộ
+nhớ (đọc bốn hàng cùng lúc thì các nhân nhỏ không nạp trước kịp, và riêng LSTM
+đã tốn 1,83 ms mỗi cửa sổ); các tổng tích dùng lệnh vector của aarch64. Chi phí
+trên đèn (lamp-9e5f, 18/12 07:33, phép đo nhỏ, p50 mỗi cửa sổ): trên nhân nhỏ
+(Cortex-A55) 0,816 ms so với 1,736 ms của tract theo loạt 4 của mắt (ít hơn
+53%); trên nhân lớn (Cortex-A76) 0,208 ms so với 0,575 ms (ít hơn 64%). A/B của
+chính mắt, với clip khuôn mặt và giọng nói, vẫn còn nợ và sẽ được điền vào
+trước khi merge. Dòng khởi động kết thúc bằng
 "Silero's network is computed here, not under tract".
 
 Số liệu offline trên micrô của lamp-6baf (lamp-vision-evals

@@ -4813,28 +4813,37 @@ with the known face's id the eyes keep beside the known file
         Hann window's DFT to the float's rounding (7.7e-8 at most), and a
         basis further than 1e-6 from it, or with a NaN, is refused at load;
       - each convolution output's taps read once for all the layer's
-        frames, and the LSTM cell's two rows a gate as one row of 256, four
-        rows sharing one read of their input: about 0.97 MB a window;
-      - sums eight lanes at a time, fused multiply-adds on the lamp; a
-        window allocates nothing.
+        frames: about 0.45 MB a window;
+      - the LSTM cell's two rows a gate as one row of 256, one gate at a
+        time, so its 0.5 MB are one stream from memory: four rows at a time
+        read four streams, which the small cores do not fetch ahead, and the
+        LSTM alone took 1.83 ms a window there (0.36 one row at a time,
+        lamp-9e5f's stage bench, 18 Dec, `silero_stages`);
+      - sums in aarch64's own vector instructions on the lamp (four lanes,
+        fused multiply-adds; their loads are `unsafe`, `silero::dots_neon`:
+        the compiler's own vectorising gave the small cores two-lane,
+        de-interleaving loads), eight lanes elsewhere; a window allocates
+        nothing.
       Same weights; a probability differs from tract's by float rounding
       only. On the four monitor runs lamp-6baf's microphone recorded,
       through `own_speech_wav` (lamp-vision-evals
-      `data/silero-fast-20261217/compare-out.txt`): 106,005 windows with
+      `data/silero-fast-20261217/compare-out-a55.txt`): 106,005 windows with
       the gate off (94,321 read by the model, 11,684 held as the lamp
       spoke), and again as the eyes read them; the largest difference
       3.9e-5, no window on the other side of 0.98 or 0.05, the gate reading
       the same windows and every span the same.
-      - **Its cost, on the Mac only so far:** through `own_speech_wav` on
-        the Mac's own cores, 22.08 s against tract's 21.66 with the gate
-        off (0.333 against 0.241 ms a window read in one run, 0.161 against
-        0.190 in another), and 18% less as the eyes read them (15.5 s
-        against 18.8); in an arm64 Linux container on the Mac, in the
-        eyes' bursts of 4, 0.21 against 0.43 ms a window. The Mac's large
-        caches hide what the lamp's small cores pay for memory: **the
-        lamp's figures are owed**, its micro-bench and A/B
-        (`data/silero-fast-20261217/`: `bench-kit/run.sh`, `run.sh`), and
-        come here before the merge.
+      - **Its cost on the lamp** (lamp-9e5f, 18 Dec 07:33, the micro-bench
+        `bench-kit/run.sh`, p50 a window, each way alone, the eyes running
+        beside it): on a small core (cpu0, Cortex-A55) 0.816 ms against
+        tract's 1.736 in the eyes' bursts of 4 (53% less) and 0.793 against
+        1.531 back to back; on a big one (cpu6, Cortex-A76) 0.208 against
+        0.575 (64% less) and 0.196 against 0.554. Before the LSTM went one
+        row at a time it was 2.34 ms on the small core, slower than tract
+        (03:31). With a face at the desk, where tract's windows took 2.42
+        ms a window in the eyes (1,876 a minute, 7.6 points), that is about
+        3.6 points on the small cores. The eyes' own A/B with the face clip
+        and a voice (`data/silero-fast-20261217/run.sh`) is still owed and
+        comes here before the merge.
       Host tests (`own_speech::silero::tests`, in CI: the network against
       the graph written out node by node in f64 with made-up weights and
       the real window's basis, window after window with the state carried,
