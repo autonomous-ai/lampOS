@@ -59,7 +59,7 @@
 # catalogue. Ctrl-C (or SIGTERM) first sends pai-body SIGTERM, which eases the
 # arm back (it then stays stopped), for when the person says stop.
 #
-# Root on the lamp: sudo, its password from LAMP_SUDO_PASS here if set (never
+# Root on the lamp: sudo, its password from PAI_SUDO_PASS (or the older LAMP_SUDO_PASS) here if set (never
 # written anywhere), else sudo must not ask. For a test, SSH, SCP and SAY
 # replace ssh, scp and say; UNIT_DIR the lamp's /run/systemd/system, INCOMING
 # its /tmp, and SPEAKING_AB_WAIT the seconds each run is watched.
@@ -100,8 +100,9 @@ jq -e '.speaking | type == "object"' "$SPEAKING" >/dev/null \
 say_() { echo "speaking-ab: $*"; }
 # One command on the lamp, as root.
 on_lamp() {
-  if [[ -n ${LAMP_SUDO_PASS:-} ]]; then
-    printf '%s\n' "$LAMP_SUDO_PASS" | "$SSH" "$TARGET" "sudo -S -p '' bash -c $(printf '%q' "$1")"
+  local pass=${PAI_SUDO_PASS:-${LAMP_SUDO_PASS:-}}
+  if [[ -n $pass ]]; then
+    printf '%s\n' "$pass" | "$SSH" "$TARGET" "sudo -S -p '' bash -c $(printf '%q' "$1")"
   else
     "$SSH" "$TARGET" "sudo -n bash -c $(printf '%q' "$1")" </dev/null
   fi

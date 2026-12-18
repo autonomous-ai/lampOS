@@ -44,7 +44,7 @@
 #   TRIALS_CALL        sends a call: COMMAND SOCKET LINE (socat, else nc -U;
 #                      for send and sendfile, socat)
 #   TRIALS_ETC         where the lamp's settings are read (/etc)
-#   LAMP_BUS_BIN       pai-bus (on PATH, else /usr/local/bin/pai-bus)
+#   PAI_BUS_BIN        pai-bus (or the older LAMP_BUS_BIN; on PATH, else /usr/local/bin/pai-bus)
 #   TRIALS_MOOD_BIN    pai-mood, for the mood row (/opt/pai/mood/current/pai-mood)
 set -euo pipefail
 
@@ -63,7 +63,7 @@ elif [[ $(id -u) == 0 ]]; then
 else
   SUDO=sudo
 fi
-BUS=${LAMP_BUS_BIN:-$(command -v pai-bus || echo /usr/local/bin/pai-bus)}
+BUS=${PAI_BUS_BIN:-${LAMP_BUS_BIN:-$(command -v pai-bus || echo /usr/local/bin/pai-bus)}}
 DROPIN=zz-trial.conf
 MOOD_BIN=${TRIALS_MOOD_BIN:-/opt/pai/mood/current/pai-mood}
 
