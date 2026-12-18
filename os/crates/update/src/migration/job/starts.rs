@@ -511,7 +511,14 @@ mod tests {
             .unwrap();
             let prefix = if forward { "pai" } else { "lamp" };
             assert!(manager.0.contains(&format!("queued-{prefix}-body.service")));
-            assert!(manager.0.contains(&format!("{prefix}-health.service")));
+            // Forward nothing is waited for (the owner's ruling, #9961);
+            // the return still starts Health and waits for it.
+            let health = if forward {
+                "queued-pai-health.service"
+            } else {
+                "lamp-health.service"
+            };
+            assert!(manager.0.contains(health), "{health}");
         }
     }
 
@@ -580,8 +587,9 @@ mod tests {
             start(root.path(), &units, &BTreeSet::new(), forward, &mut manager).unwrap();
             assert_eq!(
                 manager.0,
+                // Forward the target is queued like every unit (#9961).
                 BTreeSet::from([if forward {
-                    "pai.target"
+                    "queued-pai.target"
                 } else {
                     "lampos.target"
                 }
@@ -600,7 +608,7 @@ mod tests {
     }
 
     #[test]
-    fn skipped_selected_gateway_fails_and_restore_restarts_its_original() {
+    fn skipped_selected_gateway_is_kept_forward_and_restore_restarts_its_original() {
         let root = runtime();
         let enabled = ["lamp-hermes-gateway.service", "lamp-records.timer"]
             .map(String::from)
@@ -609,7 +617,10 @@ mod tests {
         let mut manager = Fake(enabled.clone(), None);
         let prior = capture(&enabled, &mut manager).unwrap();
         manager.0.clear();
-        assert!(start(root.path(), &enabled, &prior, true, &mut manager).is_err());
+        // Forward, a skipped gateway is a kept line, never a return
+        // (the owner's ruling, #9961).
+        start(root.path(), &enabled, &prior, true, &mut manager).unwrap();
+        assert!(manager.0.contains("queued-pai-hermes-gateway.service"));
         manager.0.clear();
         start(root.path(), &enabled, &prior, false, &mut manager).unwrap();
         assert_eq!(capture(&enabled, &mut manager).unwrap(), prior);

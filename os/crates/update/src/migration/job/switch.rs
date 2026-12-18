@@ -32,6 +32,9 @@ enum Phase {
     Graph,
     Settings,
     Switch,
+    // The barrier is released and the new OS starting: from here the move
+    // is kept, a power cut or crash included (the owner's ruling, #9961).
+    Started,
 }
 
 impl Phase {
@@ -335,6 +338,10 @@ impl Job {
         // move is kept, whatever health or units say (the owner's ruling,
         // #9961, 18 Dec): each failure is one line, never a return. Only a
         // failure above, before the new OS starts, puts the old OS back.
+        // Saved first, so a power cut in what follows is kept at boot too.
+        if let Err(why) = self.save(records, Phase::Started) {
+            host::health::kept("the started mark", &why);
+        }
         let updater = super::mounts::verify(true)
             .map_err(|why| host::health::kept("the updater's mounts", &why))
             .ok();
@@ -772,6 +779,11 @@ pub(super) fn forward(
     match job.run(route, config, &build, &records, channel, manager) {
         Ok(()) => Ok(()),
         Err(why) if super::absent(&record(&records, ACTIVE)) => Err(why),
+        // The new OS has started: never undone (the owner's ruling, #9961).
+        // The record stays, and the next recovery finishes it as kept.
+        Err(why) if job.phase == Phase::Started => Err(format!(
+            "migration kept after the new OS started; its record waits ({why})"
+        )),
         Err(why) => match job.undo(&config.root, &build, &records, manager) {
             Ok(()) => Err(format!("migration failed ({why}), old product restored")),
             Err(failure) => Err(format!(
@@ -824,6 +836,11 @@ pub fn restore(config: &Config, pin: &str, manager: &mut dyn Systemd) -> Result<
     {
         return Err("missing or ambiguous migration, or update in progress".into());
     }
+    // A job interrupted after the new OS started is kept, never migrated
+    // back (the owner's ruling, #9961); a kept move's chosen return stays.
+    if pending && keep_if_started(&records)? {
+        return Err("the new OS had started: the move is kept".into());
+    }
     let data = regular_file::read(if pending { &active } else { &kept }, MAX)
         .map_err(|_| "unreadable migration job")?;
     let mut job: Job = serde_json::from_slice(&data).map_err(|_| "invalid migration job")?;
@@ -856,6 +873,22 @@ pub fn restore(config: &Config, pin: &str, manager: &mut dyn Systemd) -> Result<
 /// On boot the sandboxed daemon cannot restore host files itself. Only a
 /// recorded, abandoned job can request an independent offline reversal.
 /// A lock held by the forward job (including its own restart) means wait.
+/// A job interrupted after the new OS started (a power cut or a crash in
+/// the settle) is finished as kept, never migrated back (the owner's
+/// ruling, #9961). True when the abandoned job was such a one.
+fn keep_if_started(records: &Records) -> Result<bool, String> {
+    let bytes = regular_file::read(&record(records, ACTIVE), MAX)
+        .map_err(|_| "cannot read abandoned migration")?;
+    let job: Job =
+        serde_json::from_slice(&bytes).map_err(|_| "cannot decode abandoned migration")?;
+    if job.phase != Phase::Started {
+        return Ok(false);
+    }
+    host::health::kept("the move", "interrupted after the new OS started");
+    finish(records, KEPT)?;
+    Ok(true)
+}
+
 pub fn recover_if_abandoned(config: &Config) -> Result<bool, String> {
     let records = Records::new(config.on(&config.records));
     let active = record(&records, ACTIVE);
@@ -863,6 +896,9 @@ pub fn recover_if_abandoned(config: &Config) -> Result<bool, String> {
         return Ok(false);
     }
     let Some(pin) = under_abandoned_lock(&records, || {
+        if keep_if_started(&records)? {
+            return Ok(None);
+        }
         let bytes =
             regular_file::read(&active, MAX).map_err(|_| "cannot read abandoned migration")?;
         let job: Job =
@@ -870,10 +906,13 @@ pub fn recover_if_abandoned(config: &Config) -> Result<bool, String> {
         let (build, _) = manifest::open(job.release.as_bytes(), &config.key)
             .map_err(|_| "invalid migration envelope")?;
         verify_running(config, &build)?;
-        Ok(manifest::sha256_hex(job.release.as_bytes()))
+        Ok(Some(manifest::sha256_hex(job.release.as_bytes())))
     })?
     else {
         return Ok(false);
+    };
+    let Some(pin) = pin else {
+        return Ok(true);
     };
     crate::world::output_within(
         std::process::Command::new("/usr/bin/systemd-run").args([
@@ -1672,6 +1711,46 @@ mod tests {
             write(stop);
             assert!(!retry_allowed(&records, later, &mut || true), "{stop}");
         }
+    }
+
+    /// R4's note on #11546: a power cut or crash after the new OS started
+    /// (in the settle) is finished as kept at boot, never migrated back. A
+    /// job cut before the start still goes to `migrate-back`.
+    #[test]
+    fn a_job_cut_after_the_start_is_kept_at_recovery() {
+        let (tmp, old, _) = host::tests::fixture();
+        let root = tmp.path().canonicalize().unwrap();
+        let records = Records::new(root.join("var/lib/lampos-update"));
+        let _lock = records.lock().unwrap();
+        records.save_state(&old).unwrap();
+        let mut job = Job {
+            failure: None,
+            skills: vec![],
+            skill_scratch_owned: false,
+            held_units: vec![],
+            automatic_retry: true,
+            body_only: false,
+            after_body_only: false,
+            chosen_return: false,
+            isolating: false,
+            isolated: None,
+            phase: Phase::Programs,
+            parents: host::Parents::capture(&root).unwrap(),
+            release: "offline test".into(),
+            before: None,
+            running: Default::default(),
+            baseline: host::capture(&root, &old).unwrap(),
+            old,
+        };
+        // Cut before the start: not this path's to keep.
+        job.save(&records, Phase::Switch).unwrap();
+        assert!(!keep_if_started(&records).unwrap());
+        assert!(!super::super::absent(&record(&records, ACTIVE)));
+        // Cut after the start: kept.
+        job.save(&records, Phase::Started).unwrap();
+        assert!(keep_if_started(&records).unwrap());
+        assert!(super::super::absent(&record(&records, ACTIVE)));
+        assert!(!super::super::absent(&record(&records, KEPT)));
     }
 
     #[test]

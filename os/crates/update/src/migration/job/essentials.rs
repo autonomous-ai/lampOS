@@ -282,8 +282,13 @@ mod tests {
             queued.sort();
             assert_eq!(
                 queued,
-                ["pai-body", "pai-expression", "pai-health", "pai-voice"]
-                    .map(|name| format!("{name}.service"))
+                [
+                    "pai-body.service",
+                    "pai-expression.service",
+                    "pai-health.service",
+                    "pai-voice.service",
+                    "pai.target"
+                ]
             );
         }
     }
