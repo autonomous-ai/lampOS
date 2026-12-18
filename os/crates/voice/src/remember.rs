@@ -3292,7 +3292,7 @@ fn send_with_agent_task(mut line: Value, send: impl Fn(&Value) -> Option<Value>)
         return answer;
     }
     line.as_object_mut()?.remove("asks");
-    eprintln!("lamp-voice provider: the memory refused an agent's task news mark; kept without it");
+    eprintln!("pai-voice provider: the memory refused an agent's task news mark; kept without it");
     send(&line)
 }
 

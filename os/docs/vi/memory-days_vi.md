@@ -2724,7 +2724,7 @@ bị bỏ và đếm theo lý do, mục tốt được ghi.
   trả lời; memory cũ trả `unknown_op`. Chỉ id của người đã biết mới chiếm
   một trong 32 chỗ.
 - `append_linked {…, category, asks}` (#10672): `category` `agent_task`
-  (`lamp_msgs::known::AGENT_TASK`) trên lượt chỉ có lời đèn báo việc người đó
+  (`pai_msgs::known::AGENT_TASK`) trên lượt chỉ có lời đèn báo việc người đó
   giao cho agent đã ra sao (xong, dừng, đang chờ họ, hoặc chưa tới được
   agent), và `asks`, 1 đến 8 `{asked, handoff_id, state}`, mỗi việc một: việc
   theo tên đèn đặt ("<agent>: <việc>", tối đa 600 byte), id lượt trao đổi
