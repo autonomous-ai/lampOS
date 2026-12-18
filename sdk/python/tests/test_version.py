@@ -18,7 +18,7 @@ from pai import _version
 
 HERE = Path(__file__).resolve().parents[1]
 # This build: its version, and the digest of its files.
-BUILD = ("0.1.114", "0c25210972c2b547")
+BUILD = ("0.1.115", "d6b7d528fed93ca2")
 
 
 def build_files() -> list[Path]:

@@ -1703,9 +1703,13 @@ class SimApps:
     again. Some of a group outliving SIGKILL keeps it stopping, and a stop, start, redeploy or
     removal fails, saying so, until that has ended."""
 
-    def __init__(self, bridge: FakeBridge, library: Path | None = None) -> None:
+    def __init__(self, bridge: FakeBridge, library: Path | None = None, programs_by: str | None = None) -> None:
         self.bridge = bridge
         self.root = Path(tempfile.mkdtemp(prefix="lamp-sim-apps-"))
+        # programs_by: a program host's socket (sim_programs), which runs them as its own user, not as this one
+        self.programs_by = programs_by
+        if programs_by:
+            self.root.chmod(0o755)  # its user reads the programs' files, and writes none of them
         self.library = library  # the robot library, when not this one: a folder, as a stable lamp's (lamp, no pai)
         self._lock = threading.RLock()  # the apps and their state, held a moment at a time
         self._changing = threading.RLock()  # one deploy, start, stop or removal at a time, as the bridge's
@@ -1768,6 +1772,10 @@ class SimApps:
                 for path, data in files.items():
                     (folder / path).parent.mkdir(parents=True, exist_ok=True)
                     (folder / path).write_bytes(data)
+                if self.programs_by:
+                    from .sim_programs import readable
+
+                    readable(folder)
                 if app is None:  # the bridge makes the program's log channel, kept across redeploys
                     self.bridge.add_topic(f"apps/{name}/log", "json", kind="event")
                     app = {"name": name, "kept": [], "process": None}
@@ -1867,6 +1875,7 @@ class SimApps:
             import websockets
 
             folder.mkdir()
+            folder.chmod(0o755)  # read by a program host's user too (programs_by)
             for package in (Path(__file__).resolve().parent, Path(websockets.__file__).resolve().parent):
                 try:
                     (folder / package.name).symlink_to(package, target_is_directory=True)
@@ -1883,12 +1892,15 @@ class SimApps:
         env = {key: value for key, value in os.environ.items()
                if not key.startswith("PYTHON") and key not in SECRET_NAMES}
         env.update(ROBOT=f"127.0.0.1:{self.bridge.port}", PAI_APP=app["name"], LAMP_APP=app["name"])
+        argv = [sys.executable, "-I", "-S", "-u", "-c", _APP_BOOT, str(folder), library, app["entry"]]
         try:
-            process = subprocess.Popen(
-                [sys.executable, "-I", "-S", "-u", "-c", _APP_BOOT, str(folder), library, app["entry"]],
-                cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                start_new_session=True,
-            )
+            if self.programs_by:  # as the host's user, through it
+                from .sim_programs import HostedProcess
+
+                process = HostedProcess(self.programs_by, argv, str(folder), env)
+            else:
+                process = subprocess.Popen(argv, cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                           stderr=subprocess.PIPE, start_new_session=True)
         except OSError as error:
             self._say(app, f"could not start: {error}", "bridge")
             app.update(state="stopped", pid=None, last_exit={"error": str(error), "at": time.time()})
@@ -2027,6 +2039,8 @@ def _end_group(process: subprocess.Popen) -> bool:
     SIGTERM, and SIGKILL to what is left after APP_END_WITHIN; then wait, at most
     APP_GONE_WITHIN, until none of it is left. Its leader is reaped meanwhile, or it would stay
     the group's last member. Whether none of it is left."""
+    if hasattr(process, "end_group"):  # a program host's (sim_programs.HostedProcess): it ends the group, its user's
+        return process.end_group(APP_END_WITHIN + APP_GONE_WITHIN + 1)
     group = process.pid  # started in a session of its own, its group's id is its pid
     if _gone_within(group, process, 0):
         return True
