@@ -330,6 +330,13 @@ pub fn own_gemini_voice(voice: &str, at: &str) -> String {
     format!("own-gemini:{voice}@{at}")
 }
 
+/// The voice part of the cache's key for the person's own Gradium or HeyGen
+/// voice: the service, the voice ID and the address it is asked at, so their
+/// lines are never the lamp's, another service's or another ID's.
+pub fn own_pcm_voice(service: &str, voice: &str, at: &str) -> String {
+    format!("own-{service}:{voice}@{at}")
+}
+
 /// The voice part of the cache's key for Phonon on the lamp (#8754): its
 /// voice's name, so its lines are never the lamp's, a person's ElevenLabs
 /// voice's ([`own_voice`]) or another Phonon voice's.
@@ -362,6 +369,8 @@ pub struct TtsCache {
     /// [`Self::streaming`]: Phonon on the lamp's say lines, played as
     /// their sound comes. None for every other voice.
     stream: Option<Stream>,
+    /// [`Self::keeping_fixed_lines_in_lamps`].
+    fixed_in_lamps: bool,
 }
 
 impl std::fmt::Debug for TtsCache {
@@ -389,7 +398,18 @@ impl TtsCache {
             rendering: Mutex::new(std::collections::HashSet::new()),
             lamps: None,
             stream: None,
+            fixed_in_lamps: false,
         }
+    }
+
+    /// The fixed lines, the ones kept and warmed ([`Self::samples`],
+    /// [`Self::warm`]), stay the lamp's own voice's, kept under its key; only
+    /// the exact lines asked to say are rendered in this voice, each when
+    /// asked. For a voice with a request limit a minute (HeyGen's 30), whose
+    /// two dozen fixed lines are never rendered at once at the lamp's start.
+    pub fn keeping_fixed_lines_in_lamps(mut self) -> Self {
+        self.fixed_in_lamps = true;
+        self
     }
 
     /// Exact lines asked to play ([`Self::render_played`]) are streamed by
@@ -559,6 +579,14 @@ impl TtsCache {
     /// [`Self::samples`] and the voice that said them: a line kept in the
     /// person's voice plays theirs even while it gives way.
     fn samples_said(&self, text: &str) -> Result<(Vec<i16>, SaidIn), String> {
+        if self.fixed_in_lamps
+            && let Some(lamps) = &self.lamps
+        {
+            return lamps
+                .cache
+                .samples_here(text)
+                .map(|samples| (samples, SaidIn::Lamps));
+        }
         self.said_in(|cache| cache.samples_here(text), || read(&self.path(text)))
     }
 
@@ -1388,6 +1416,48 @@ fn render_gemini(
     })
 }
 
+/// The model part of the cache's key for a Gradium or HeyGen voice: what each
+/// is asked for, so a change of model never plays an old line.
+fn pcm_model(name: &str) -> &'static str {
+    match name {
+        "Gradium" => pai_msgs::own_voice::GRADIUM_FORMAT,
+        _ => pai_msgs::own_voice::HEYGEN_MODEL,
+    }
+}
+
+/// `text` rendered whole in the person's own Gradium or HeyGen voice `own`,
+/// at `base_url`, within [`render_within`], on a runtime of its own;
+/// `refused` is told the status the service refused their key with (401 or
+/// 403).
+fn render_pcm(
+    base_url: &str,
+    own: &crate::second_config::OwnPcmVoice,
+    text: &str,
+    refused: &dyn Fn(u16),
+) -> Result<Vec<i16>, String> {
+    use crate::second_provider::net::{Error, PcmTts};
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|why| why.to_string())?;
+    runtime.block_on(async {
+        let whole = async {
+            let tts = PcmTts::persons(own.provider, base_url, own.key.expose().trim(), &own.voice)?;
+            let mut speech = tts.speak(text).await.inspect_err(|why| {
+                if let Error::Status(status @ (401 | 403)) = why {
+                    refused(*status);
+                }
+            })?;
+            let mut samples = Vec::new();
+            while let Some(packet) = speech.next().await? {
+                samples.extend_from_slice(&packet);
+            }
+            Ok::<_, Error>(samples)
+        };
+        whole_within(text, whole).await
+    })
+}
+
 /// `text` rendered whole by Phonon on the lamp (#8754), `pai-phonon` at
 /// `socket` in `voice`, within [`phonon_render_within`], on a runtime of its own;
 /// an error when it is not up ([`NOT_UP`]: the model still being loaded or
@@ -1563,6 +1633,8 @@ pub(crate) struct Renderers {
     /// The person's own Gemini voice (#8754, #8762), at Google's own API
     /// in the speech model the keys helper checked.
     pub gemini: Box<dyn Fn(crate::second_config::OwnGeminiVoice, Refused) -> Render>,
+    /// The person's own Gradium or HeyGen voice, at the service's own API.
+    pub pcm: Box<dyn Fn(crate::second_config::OwnPcmVoice, Refused) -> Render>,
     /// Phonon on the lamp (#8754), `pai-phonon` at its socket, in the
     /// chosen voice: a line made whole, to be kept.
     pub phonon: Box<dyn Fn(pai_msgs::phonon::Voice) -> Render>,
@@ -1580,6 +1652,11 @@ impl Renderers {
             gemini: Box::new(|own, refused| {
                 Box::new(move |text: &str| {
                     render_gemini(crate::second_config::GEMINI_BASE_URL, &own, text, &*refused)
+                })
+            }),
+            pcm: Box::new(|own, refused| {
+                Box::new(move |text: &str| {
+                    render_pcm(own.provider.base_url(), &own, text, &*refused)
                 })
             }),
             phonon: Box::new(|voice| {
@@ -1694,6 +1771,59 @@ pub(crate) fn voiced(
             Box::new(move || lost.load(std::sync::atomic::Ordering::Acquire)),
             "the person's own Gemini voice",
         );
+    }
+    // The person's own Gradium or HeyGen voice: every line the cache says, an
+    // exact one through the say service, in their voice, as the route's
+    // answers are; before, all of them were the lamp's. `with_own_keys`
+    // keeps it alone, never beside another own voice, and leaves it out
+    // where the service lacks the lamp's language. HeyGen's fixed lines stay
+    // the lamp's own (a request limit a minute, and two dozen lines at start);
+    // Gradium's, with no such limit, are kept in theirs.
+    if let Some(pcm) = own.hosted.own_pcm_voice.clone() {
+        let at = pcm.provider.base_url();
+        let voice = own_pcm_voice(pcm.provider.id(), &pcm.voice, at);
+        let name = pcm.provider.name();
+        let fixed_in_lamps = pcm.provider == crate::second_config::PcmProvider::HeyGen;
+        let lost = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let refused = Arc::clone(&lost);
+        let render = (renderers.pcm)(
+            pcm,
+            Box::new(move |status| {
+                if !refused.swap(true, std::sync::atomic::Ordering::AcqRel) {
+                    eprintln!(
+                        "pai-voice: the speech cache: {name} refused the person's own key or voice (HTTP {status}); its lines are the lamp's own voice, kept as the lamp's, until the voice starts again (PAI_OWN_KEYS)"
+                    );
+                }
+            }),
+        );
+        eprintln!(
+            "pai-voice: the speech cache keeps its lines in the person's own {name} voice, apart from the lamp's{} (PAI_OWN_KEYS)",
+            if fixed_in_lamps {
+                ", but for the fixed lines, which stay the lamp's"
+            } else {
+                ""
+            }
+        );
+        let cache = settled(TtsCache::new(
+            dir,
+            &voice,
+            pcm_model(name),
+            &language,
+            render,
+        ))
+        .giving_way_to(
+            lamps_cache(lamps),
+            Box::new(move || lost.load(std::sync::atomic::Ordering::Acquire)),
+            match name {
+                "Gradium" => "the person's own Gradium voice",
+                _ => "the person's own HeyGen voice",
+            },
+        );
+        return if fixed_in_lamps {
+            cache.keeping_fixed_lines_in_lamps()
+        } else {
+            cache
+        };
     }
     if own.hosted.lamps_voice.is_some() {
         let mut own = own;
@@ -2447,6 +2577,7 @@ mod tests {
                 })
             },
         );
+        let pcm_google = Arc::clone(&google);
         let seen = Arc::clone(&asked);
         let gemini = Box::new(
             move |own: crate::second_config::OwnGeminiVoice, refused: Refused| -> Render {
@@ -2462,6 +2593,27 @@ mod tests {
                             Err("HTTP 401".into())
                         }
                         Google::Fails => Err("HTTP 503".into()),
+                    }
+                })
+            },
+        );
+        let seen = Arc::clone(&asked);
+        let pcm = Box::new(
+            move |own: crate::second_config::OwnPcmVoice, refused: Refused| -> Render {
+                let seen = Arc::clone(&seen);
+                let google = Arc::clone(&pcm_google);
+                Box::new(move |_: &str| {
+                    seen.lock()
+                        .unwrap()
+                        .push(format!("{}:{}", own.provider.id(), own.voice));
+                    let answer = *google.lock().unwrap();
+                    match answer {
+                        Google::Speaks => Ok(vec![4; 2_400]),
+                        Google::Refuses => {
+                            refused(401);
+                            Err("HTTP 401".into())
+                        }
+                        Google::Fails => Err("HTTP 429".into()),
                     }
                 })
             },
@@ -2501,6 +2653,7 @@ mod tests {
             Renderers {
                 configured,
                 gemini,
+                pcm,
                 phonon,
                 phonon_stream,
             },
@@ -2537,6 +2690,21 @@ mod tests {
         route.hosted.own_gemini_voice = Some(crate::second_config::OwnGeminiVoice {
             key: crate::second_config::Key::for_test("AIza-planted-8754"),
             voice: "Kore".into(),
+        });
+        route
+    }
+
+    /// [`route`] with the person's own Gradium or HeyGen voice kept, as
+    /// `with_own_keys` reads it.
+    fn with_pcm(
+        name: &str,
+        provider: crate::second_config::PcmProvider,
+    ) -> crate::second_config::SecondConfig {
+        let mut route = route(name);
+        route.hosted.own_pcm_voice = Some(crate::second_config::OwnPcmVoice {
+            provider,
+            key: crate::second_config::Key::for_test("planted-pcm-key"),
+            voice: "NoJdNY6JTz".into(),
         });
         route
     }
@@ -2853,6 +3021,212 @@ mod tests {
         );
         served.join().unwrap();
         assert_eq!(*statuses.lock().unwrap(), [401]);
+    }
+
+    /// With the person's Gradium voice kept, a Store app's exact line
+    /// through the say service and the lamp's cached fixed lines are theirs,
+    /// the fixed line kept under a key of its own (`own-gradium:<voice>@<address>`),
+    /// never the lamp's; the lamp's voice is never asked. A refusal of their
+    /// key says the line in the lamp's own, kept as the lamp's, and every
+    /// line after is the lamp's.
+    #[test]
+    fn a_say_line_and_a_fixed_line_are_said_in_the_persons_gradium_voice_until_it_is_refused() {
+        use crate::second_config::PcmProvider;
+        let dir = scratch("own_gradium_said");
+        let (renderers, asked) = stand_ins(Google::Speaks);
+        let cache = Arc::new(voiced(
+            with_pcm("gradium-said", PcmProvider::Gradium),
+            None,
+            &dir,
+            renderers,
+            &|cache| cache,
+        ));
+        let exact = "ok, to the voice, by say.sock";
+        assert_eq!(cache.render_once(exact).unwrap(), vec![4; 2_400]);
+        let fixed = cache.samples(pai_msgs::GOING_TO_SLEEP).unwrap();
+        assert_eq!(fixed, vec![4; 2_400]);
+        assert_eq!(
+            *asked.lock().unwrap(),
+            ["gradium:NoJdNY6JTz", "gradium:NoJdNY6JTz"]
+        );
+        assert!(
+            cache.identity().starts_with(&format!(
+                "own-gradium:NoJdNY6JTz@{}|pcm_24000|",
+                pai_msgs::own_voice::GRADIUM_API
+            )),
+            "{}",
+            cache.identity()
+        );
+        assert_eq!(
+            kept_names(&dir),
+            [format!("{}.wav", cache.key(pai_msgs::GOING_TO_SLEEP))]
+        );
+        assert_ne!(
+            cache.key(pai_msgs::GOING_TO_SLEEP),
+            lamps_key(&dir, pai_msgs::GOING_TO_SLEEP)
+        );
+        assert_eq!(cache.kept(pai_msgs::GOING_TO_SLEEP), Some(fixed));
+        // Refused: the lamp's own voice, kept as the lamp's.
+        let dir = scratch("own_gradium_refused");
+        let (renderers, asked) = stand_ins(Google::Refuses);
+        let cache = voiced(
+            with_pcm("gradium-refused", PcmProvider::Gradium),
+            None,
+            &dir,
+            renderers,
+            &|cache| cache,
+        );
+        assert_eq!(
+            cache.samples(pai_msgs::GOING_TO_SLEEP).unwrap(),
+            vec![1; 2_400]
+        );
+        assert_eq!(
+            kept_names(&dir),
+            [format!("{}.wav", lamps_key(&dir, pai_msgs::GOING_TO_SLEEP))]
+        );
+        assert_eq!(cache.render_once("Build passed.").unwrap(), vec![1; 2_400]);
+        assert_eq!(
+            *asked.lock().unwrap(),
+            ["gradium:NoJdNY6JTz", "lamp:Rachel", "lamp:Rachel"]
+        );
+    }
+
+    /// HeyGen allows 30 speech requests a minute, so the lamp never renders
+    /// its two dozen fixed lines in a HeyGen voice at its start: they stay
+    /// the lamp's own voice's, kept under its key, and only a line asked to
+    /// say is rendered, each when asked, in the person's voice. A line theirs
+    /// fails (a 429 included) is the lamp's, never left unsaid.
+    #[test]
+    fn heygen_says_the_say_lines_and_leaves_the_fixed_lines_to_the_lamps_own_voice() {
+        use crate::second_config::PcmProvider;
+        let dir = scratch("own_heygen_said");
+        let (renderers, asked) = stand_ins(Google::Speaks);
+        let cache = voiced(
+            with_pcm("heygen-said", PcmProvider::HeyGen),
+            None,
+            &dir,
+            renderers,
+            &|cache| cache,
+        );
+        assert_eq!(
+            cache.render_once("ok, to the voice").unwrap(),
+            vec![4; 2_400],
+            "a say line: theirs"
+        );
+        assert_eq!(
+            cache.samples(pai_msgs::GOING_TO_SLEEP).unwrap(),
+            vec![1; 2_400],
+            "a fixed line: the lamp's"
+        );
+        cache.warm(WARM).unwrap();
+        assert_eq!(
+            *asked.lock().unwrap(),
+            ["heygen:NoJdNY6JTz".to_owned(), "lamp:Rachel".to_owned(),]
+                .into_iter()
+                .chain(WARM.iter().skip(1).map(|_| "lamp:Rachel".to_owned()))
+                .collect::<Vec<_>>(),
+            "the warming asked HeyGen for none of the fixed lines"
+        );
+        assert!(cache.identity().starts_with(&format!(
+            "own-heygen:NoJdNY6JTz@{}|heygen-voice-1|",
+            pai_msgs::own_voice::HEYGEN_API
+        )));
+        // The fixed lines are kept as the lamp's, and read back at once.
+        assert_eq!(cache.kept(pai_msgs::GOING_TO_SLEEP), Some(vec![1; 2_400]));
+        assert_eq!(kept_names(&dir).len(), WARM.len());
+        // A failing HeyGen: the say line is the lamp's.
+        let dir = scratch("own_heygen_fails");
+        let (renderers, asked) = stand_ins(Google::Fails);
+        let cache = voiced(
+            with_pcm("heygen-fails", PcmProvider::HeyGen),
+            None,
+            &dir,
+            renderers,
+            &|cache| cache,
+        );
+        assert_eq!(cache.render_once("Build passed.").unwrap(), vec![1; 2_400]);
+        assert_eq!(*asked.lock().unwrap(), ["heygen:NoJdNY6JTz", "lamp:Rachel"]);
+    }
+
+    /// The render behind the person's Gradium and HeyGen lines asks the
+    /// service with their key in its header and their voice, and hands back
+    /// its 24 kHz samples whole; a refusal of their key is told with its
+    /// status, so the cache gives way to the lamp's voice.
+    #[test]
+    fn the_persons_pcm_render_asks_the_service_with_their_key_and_voice_and_reads_a_refusal() {
+        use crate::second_config::{OwnPcmVoice, PcmProvider};
+        for (provider, path, header, voice) in [
+            (
+                PcmProvider::Gradium,
+                "POST /api/speech/tts ",
+                "x-api-key: planted-pcm-8800\r\n",
+                "NoJdNY6JTz-VJLwz",
+            ),
+            (
+                PcmProvider::HeyGen,
+                "POST /v3/models/audio/tts/stream ",
+                "x-api-key: planted-pcm-8800\r\n",
+                "83548de556df48ba8c09c42a57c51d85",
+            ),
+        ] {
+            let own = OwnPcmVoice {
+                provider,
+                key: crate::second_config::Key::for_test("planted-pcm-8800\n"),
+                voice: voice.into(),
+            };
+            let pcm: Vec<u8> = [5i16, 6, 7].iter().flat_map(|s| s.to_le_bytes()).collect();
+            let mut answer = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: audio/pcm\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                pcm.len()
+            )
+            .into_bytes();
+            answer.extend_from_slice(&pcm);
+            let (url, served) = google_once(answer);
+            let base = if provider == PcmProvider::Gradium {
+                format!("{url}/api")
+            } else {
+                url
+            };
+            let statuses = std::sync::Mutex::new(Vec::new());
+            let said = render_pcm(&base, &own, "ok, to the voice, by say.sock", &|status| {
+                statuses.lock().unwrap().push(status)
+            })
+            .unwrap();
+            assert_eq!(said, [5, 6, 7], "{provider:?}");
+            let asked = served.join().unwrap();
+            assert!(asked.starts_with(path), "{asked}");
+            assert!(asked.to_ascii_lowercase().contains(header), "{asked}");
+            assert!(asked.contains(voice), "{asked}");
+            assert!(asked.contains("ok, to the voice, by say.sock"));
+            for status in [401u16, 403] {
+                let (url, served) = google_once(
+                    format!(
+                        "HTTP/1.1 {status} X\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
+                    )
+                    .into_bytes(),
+                );
+                assert!(
+                    render_pcm(&url, &own, "Hello.", &|status| {
+                        statuses.lock().unwrap().push(status)
+                    })
+                    .is_err()
+                );
+                served.join().unwrap();
+            }
+            // A 429 is a failure, not a refusal: the cache asks again later.
+            let (url, served) = google_once(
+                b"HTTP/1.1 429 Too Many Requests\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
+                    .to_vec(),
+            );
+            assert!(
+                render_pcm(&url, &own, "Hello.", &|status| {
+                    statuses.lock().unwrap().push(status)
+                })
+                .is_err()
+            );
+            served.join().unwrap();
+            assert_eq!(*statuses.lock().unwrap(), [401, 403], "{provider:?}");
+        }
     }
 
     /// The test lamp's row on #8768: with Phonon chosen ("Freya"), a Store
