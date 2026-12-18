@@ -24,9 +24,8 @@ struct Case {
 impl Case {
     fn new(name: &str, writer: u64, reader: u64) -> Self {
         isolation();
-        let parent = PathBuf::from(
-            std::env::var_os("PAI_COMPAT_OUTPUT").expect("explicit evidence parent"),
-        );
+        let parent =
+            PathBuf::from(std::env::var_os("PAI_COMPAT_OUTPUT").expect("explicit evidence parent"));
         assert!(parent.is_absolute() && fs::symlink_metadata(&parent).unwrap().is_dir());
         let root = parent.join(format!(
             "cv-{}-{}",

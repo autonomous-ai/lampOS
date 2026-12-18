@@ -236,8 +236,7 @@ pub fn private_file(path: &Path, bytes: &[u8]) -> Result<()> {
     file.sync_all().map_err(error)
 }
 pub fn evidence_root() -> Result<PathBuf> {
-    let root =
-        PathBuf::from(std::env::var_os("PAI_PAIR_OUTPUT").ok_or("missing PAI_PAIR_OUTPUT")?);
+    let root = PathBuf::from(std::env::var_os("PAI_PAIR_OUTPUT").ok_or("missing PAI_PAIR_OUTPUT")?);
     if !root.is_absolute() || fs::canonicalize(&root).map_err(error)? != root {
         return Err("evidence root must be absolute/canonical".into());
     }
