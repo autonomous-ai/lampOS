@@ -4364,7 +4364,9 @@ after Harness, as `pai` (always on, the product owner's decision,
 there starts the same unit for Hermes. Hermes's install starts in any
 reached round, the first too (`hermes_schedule::window`, the lead's rule,
 V2 15:44 on #5978), with no quiet stretch and no night window; only
-never while the setup walk is under way. While it runs, a thread of `serve`
+never while the setup walk is under way on a lamp (a robot whose installed
+profile names another id, such as Reachy Mini, is not held:
+`walk::holds_agents`, #11537). While it runs, a thread of `serve`
 freezes the unit (its own `cgroup.freeze`; `systemctl freeze` is refused for a oneshot still activating) as soon as the voice is not quiet,
 thaws it once the voice has rested 5 s, stops it after 40 min frozen in all
 (`interrupted`) and stops it at once when the voice's privacy lease is
