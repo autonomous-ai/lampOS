@@ -1,5 +1,5 @@
 # usage: bash frun.sh ID IP — the unset run on a lamp on the network; BODY_V2=yes stresses lamp body v2's stands;
-# the stress is 25 min, 5 min with BODY_V2=yes (its full stress); SERVO_STRESS_MIN sets another (under the full one the run ends PARTLY TESTED);
+# the stress is 25 min (BODY_V2=yes: 5 min cycling, then 20 min holding the lower stand); SERVO_STRESS_MIN sets another (under 25 the run ends PARTLY TESTED);
 # STEPS=/path/steps.sh takes another steps.sh (lampOS/deploy/factory/steps.sh of the lamp's build), the name kept
 D=$(cd "$(dirname "$0")" && pwd)  # this bench folder
 ID=$1; T=$D/../tools; K=~/.factory-lamp/kit; O="-o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -o LogLevel=ERROR"; H=orangepi@$2

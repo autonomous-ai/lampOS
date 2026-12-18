@@ -31,18 +31,23 @@
 # are recorded (SERVO_STRESS_CPU); they never fail the test.
 # SERVO_STRESS_CPU=0 runs the arm alone; --cpu-only SECONDS runs the CPU load
 # alone (no servo moves), to check it.
-# Lamp body v2 (kyle-aus, 14 Dec, posed by hand on lamp-f76a; NOT in use until
-# the lead says so): BODY_V2=yes cycles rest -> lower stand -> high stand ->
-# rest: at each stand a 4 s hold, then base yaw +-250 and wrist roll +-300
-# (kyle-aus: servos 1 and 4 move too), in place of the measured stand.
+# Lamp body v2 (kyle-aus, 14 Dec, posed by hand on lamp-f76a): BODY_V2=yes cycles
+# rest -> lower stand -> high stand -> rest: at each stand a 4 s hold, then base
+# yaw +-250 and wrist roll +-300 (kyle-aus: servos 1 and 4 move too), in place
+# of the measured stand. It cycles for BODY_V2_MOVE_MIN (5) minutes, then holds
+# the lower stand, the lamp's everyday v2 stand, for the rest of MINUTES (20 of
+# 25): on v2 the elbow carries almost no load, so the shoulder (servo 2) is the
+# one to heat (kyle-aus, 18 Dec). Standing, torque stays on and the
+# temperature register reads high at random, so every HOLD_CHECK s the lowest
+# of five reads is kept; at TEMP_MAX the arm folds for a clean read
+# (rest_check) and stops on a clean TEMP_MAX, as in the cycle, else stands
+# again. The hold ends folded with a clean read.
 # The lower stand keeps the elbow (servo 3) folded, so it does almost no work
 # (many servo 3s overheat at the old stand): shoulder +431, elbow +1, head
 # pitch -994 from this lamp's rest. The high stand moves servos 2, 3 and 5:
 # shoulder +701, elbow +342, head pitch -810. Yaw and roll stay at home. On
 # f76a (rest 2042/2049, pitch 2012): lower 2473/2050/1018, high 2743/2391/1202.
 # BODY_V2_LOWER and BODY_V2_HIGH (SHOULDER,ELBOW,PITCH offsets) replace them.
-# lamp-body cannot run these stands yet (its standing head-pitch floor is 1670),
-# so lamp.env keeps the measured stand; only this test uses them.
 # Prints RECORD KEY=value lines for factory-run.sh. Run as root, with
 # lamp-body stopped (it owns the servo port otherwise).
 import atexit, glob, os, re, select, signal, subprocess, sys, termios, threading, time
@@ -61,6 +66,7 @@ SPEED, ACCEL, HOLD = 600, 40, 4.0
 NEAR = {1: 30, 2: 60, 3: 60, 4: 30, 5: 60}
 YAW_SWING = 250
 READ_LOST, REST_LOST = 30.0, 300.0
+V2_MOVE_MIN, HOLD_CHECK = float(os.environ.get("BODY_V2_MOVE_MIN", "5")), 30.0
 ROLL_SWING = 300
 PORT = os.environ.get("SERVO_PORT", "/dev/ttyACM0")
 ENV_FILE = "/etc/lampOS/body/lamp.env"
@@ -451,7 +457,8 @@ if folded:
     for sid in FOLD:
         goal(sid, FOLD[sid])
     folded = watch(FOLD, MOVE_TIMEOUT)
-while not fatal[0] and time.time() - t0 < MINUTES * 60:
+MOVE_MIN = min(MINUTES, V2_MOVE_MIN) if BODY_V2 else MINUTES
+while not fatal[0] and time.time() - t0 < MOVE_MIN * 60:
     if BODY_V2:
         for pose in V2_STANDS:
             for sid in FOLD:
@@ -476,6 +483,46 @@ while not fatal[0] and time.time() - t0 < MINUTES * 60:
             f"peak temp {peak_temp} min supply {vmin[0]} V; {events}; SoC {soc_temp()} C CPU {soak.state}; "
             f"supply now {vnow[0]} V, lowest since the last line {vwin[0]} V")
         vwin[0] = 99.0
+held = 0.0; hold_peak = {i: 0 for i in range(1, 6)}
+if BODY_V2 and folded and not fatal[0] and MINUTES > MOVE_MIN:
+    lower = V2_STANDS[0]; end = t0 + MINUTES * 60
+    say(f"hold: the lower stand {lower} until {MINUTES:g} min, the shoulder loaded")
+    for sid in FOLD:
+        goal(sid, lower[sid])
+    watch(lower, MOVE_TIMEOUT); h0 = time.time(); last_say = h0
+    while not fatal[0] and time.time() < end:
+        hold(lower, max(0.0, min(HOLD_CHECK, end - time.time())))
+        hot = []
+        for sid in range(1, 6):
+            reads = [r for r in (temp_clean(sid) for _ in range(5)) if r is not None]
+            if reads:
+                hold_peak[sid] = max(hold_peak[sid], min(reads))
+                if min(reads) >= TEMP_MAX:
+                    hot.append(f"servo {sid} {min(reads)} C")
+        if hot and not fatal[0]:
+            # standing reads can be wrong: fold and read clean, as the cycle does
+            note("standing " + ", ".join(hot) + ": folding for a clean read")
+            for sid in FOLD:
+                goal(sid, FOLD[sid])
+            if watch(FOLD, MOVE_TIMEOUT):
+                hold(FOLD, 1.0); rest_check()
+            if not fatal[0]:
+                for sid in FOLD:
+                    goal(sid, lower[sid])
+                watch(lower, MOVE_TIMEOUT)
+        if time.time() - last_say >= 60:
+            last_say = time.time()
+            say(f"hold {int((time.time() - h0) / 60)} min: peak load {peak_load} standing temp (lowest of 5) "
+                f"{hold_peak} min supply {vmin[0]} V; {events}; SoC {soc_temp()} C CPU {soak.state}")
+    held = time.time() - h0
+    for sid in FOLD:
+        goal(sid, FOLD[sid])
+    folded = watch(FOLD, MOVE_TIMEOUT)
+    if folded and not fatal[0]:
+        hold(FOLD, 1.0); rest_check()  # the shoulder's heat after the hold, read clean
+elif BODY_V2 and MINUTES > MOVE_MIN and not fatal[0]:
+    # a hold left out is never a pass
+    fatal[0] = "the lower stand hold did not start: the arm was not folded after the cycling"
 soak.stop()
 never = [sid for sid in range(1, 6) if not peak_temp[sid]]
 if never and not fatal[0]:
@@ -488,7 +535,9 @@ else:
         write(sid, 40, [0])
 mins = int((time.time() - t0) / 60)
 st = "/".join(str(start_temp[i]) for i in range(1, 6))
-summary = (f"{cycles} cycles in {mins} min; peak load % {pct(peak_load)}; "
+summary = (f"{cycles} cycles in {mins} min" + (f" ({MOVE_MIN:g} min cycling, then the lower stand held "
+           f"{held / 60:.0f} min, standing temp C {'/'.join(str(hold_peak[i]) for i in range(1, 6))})" if held else "")
+           + f"; peak load % {pct(peak_load)}; "
            f"temp C {st} to {'/'.join(str(peak_temp[i]) for i in range(1, 6))}; min supply {vmin[0]} V; "
            + ", ".join(f"{v} {k}" for k, v in events.items()))
 say(f"RESULT: {'FAIL ' + reason if reason else 'PASS'}; {summary}")
