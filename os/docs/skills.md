@@ -634,7 +634,10 @@ skills".)
   refuse, are too old to know the wait, serve no `eyes/known` or leave a
   wait unanswered within its bound are nobody known,
   and the program waits again after 100 ms, doubling to at most 2 s. With
-  no bus, nobody is ever known. `PAI_EYES_WHO_SOCKET`, which units still
+  no bus, nobody is ever known. A bus root always resolves (`--bus-root`,
+  else `PAI_BUS_ROOT`, else `/run/pai-bus`), so where no eyes serve it (the
+  simulator, the virtual lamp) the wait tries again at most every 2 s and a
+  read's owner check closes as not the owner, never as no owner enrolled. `PAI_EYES_WHO_SOCKET`, which units still
   give, is no longer read. `--known-file PATH`, which older units pass, is
   taken once and ignored with one journal line, so the program still starts
   under them; `PAI_SKILLS_KNOWN_FILE` is no longer read.

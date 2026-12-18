@@ -222,12 +222,14 @@ fn ask_at(
     answer
 }
 
-/// For tests of the parts that ask: a bus root of its own, short enough for
-/// a socket's whole path on a Mac (103 bytes), removed by the caller.
+/// For tests of the parts that ask: a bus root of its own under `/tmp`, short
+/// enough for a socket's whole path (103 bytes) even on a Mac, whose
+/// temporary folder (`$TMPDIR`, under `/var/folders`) is too long for it;
+/// removed by the caller.
 #[cfg(any(test, feature = "test-seam"))]
 pub fn test_root() -> PathBuf {
     static MADE: AtomicU64 = AtomicU64::new(0);
-    let root = std::env::temp_dir().join(format!(
+    let root = Path::new("/tmp").join(format!(
         "w{}_{}",
         std::process::id(),
         MADE.fetch_add(1, Ordering::Relaxed)
@@ -306,7 +308,8 @@ mod tests {
 
     /// The bus in a folder of its own, removed after.
     fn root(name: &str) -> PathBuf {
-        let root = std::env::temp_dir().join(format!("who-{name}-{}", std::process::id()));
+        // Under /tmp: a Mac's temporary folder is too long for a socket's path.
+        let root = Path::new("/tmp").join(format!("who-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         root
     }

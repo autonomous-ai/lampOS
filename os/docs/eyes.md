@@ -1960,8 +1960,9 @@ this room" until someone asks to be recognised.
   memory alone (`known_now::KnownNow`) and renewed every two seconds while
   they are there; nobody is kept when nobody is near (with
   `PAI_FACE_KNOWN_HOLD=on`, once the hold is over, [below](#held-through-a-miss)).
-  It is asked on the who socket, `{"known":true}`, never read from a file
-  ([below](#who-is-known-asked-10152)). With `PAI_MEMORY_STABLE_ID=on`
+  It is asked of the eyes, `{"known":true}` (on the who socket by the
+  voice, on the bus's `eyes/who` by the other parts), never read from a
+  file ([below](#who-is-known-asked-10152)). With `PAI_MEMORY_STABLE_ID=on`
   the person's memory id is given beside the name (`id`); off, the name
   alone, as before.
 - **Their face.** With `PAI_EYES_SPEAKING=on` and `PAI_BUS=on` too, the
@@ -2035,7 +2036,9 @@ after 1.5 s: the same request was answered 3.5 s after the end of speech.
 
 ### Who is known, asked (#10152)
 
-Who is known at the lamp is an ask on the who socket, never a file. The
+Who is known at the lamp is an ask of the eyes, never a file: on the who
+socket by the voice, on the bus by the other parts (#10152,
+[below](#who-is-asked-on-the-bus-10152)). The
 PM's ruling on the topic rule (#10152, Queue c7688637392): "`known` does
 not become a topic. A name does not go in front of every reader. It
 becomes an ask on the who service". Until then the eyes wrote the files
@@ -2118,13 +2121,15 @@ no longer pass it.
   change of that, with no name, and once a minute, while any change was
   heard, how many and how late after the eyes made them (`changes of who
   is known heard in the last minute: N, after p50 X ms, most Y ms`).
-- **pai-skills** subscribes on one thread for its life
-  (`pai_skills::known::Eyes`), so a watch, a hello and a watch's tool call
-  read the last answer and never wait on the eyes; a service's read, on a
-  thread of its own, asks `{"known":true}` once.
-- **pai-skills** uses `PAI_EYES_WHO_SOCKET` in place of reading
-  `PAI_SKILLS_KNOWN_FILE`, and **pai-cloud** asks `tellable_check` in
-  place of reading `tellable` beside `PAI_CLOUD_KNOWN_FILE`
+- **pai-skills** keeps a wait on `eyes/known`, on its own bus root, on one
+  thread for its life (`pai_skills::known::Eyes`), so a watch, a hello and
+  a watch's tool call read the last answer and never wait on the eyes; a
+  service's read, on a thread of its own, asks `{"known":true}` once on
+  `eyes/who`.
+- **pai-skills** asks the eyes on the bus in place of reading
+  `PAI_SKILLS_KNOWN_FILE` (`PAI_EYES_WHO_SOCKET` is no longer read), and
+  **pai-cloud** asks `tellable_check` on `eyes/who` in place of reading
+  `tellable` beside `PAI_CLOUD_KNOWN_FILE`
   ([skills.md](skills.md), [guard-mode.md](guard-mode.md),
   [cloud.md](cloud.md)). The simulator's eyes answer `{"known":true}` and
   keep `{"known_subscribe":true}` too
