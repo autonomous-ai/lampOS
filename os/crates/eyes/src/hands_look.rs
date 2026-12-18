@@ -192,6 +192,25 @@ pub fn hand_ask_line() -> Value {
     serde_json::json!({"op": "hand", "width": hands::HAND_SIDE, "height": hands::HAND_SIDE, "layout": "rgb_interleaved", "bytes": hands::HAND_BYTES})
 }
 
+/// One hand as the judging takes it (`gestures::HandSeen`), in shares of a
+/// frame `width` by `height`: its centre, its palm's length, its still
+/// gesture and the pose net's chances, how sure the model is, and the
+/// wave's two, whether it is open and its lean.
+fn seen_of(hand: &Hand, width: f32, height: f32) -> HandSeen {
+    let (cx, cy) = hand.centre();
+    let (pose, signs) = hands::read(hand);
+    HandSeen {
+        x: cx / width,
+        y: cy / height,
+        palm: hand.palm() / width,
+        pose,
+        signs,
+        presence: hand.presence,
+        open: hands::open(hand),
+        lean: hands::lean(hand),
+    }
+}
+
 /// The message said for a gesture.
 pub fn message(said: &Said) -> HumanGesture {
     let share = |value: f32| {
@@ -500,19 +519,8 @@ impl HandsLook {
                 }
             };
             self.counts.hands += 1;
-            let (cx, cy) = hand.centre();
             let (w, h) = (frame.width as f32, frame.height as f32);
-            let (pose, signs) = hands::read(&hand);
-            let hand_seen = HandSeen {
-                x: cx / w,
-                y: cy / h,
-                palm: hand.palm() / w,
-                pose,
-                signs,
-                presence: hand.presence,
-                open: hands::open(&hand),
-                lean: hands::lean(&hand),
-            };
+            let hand_seen = seen_of(&hand, w, h);
             let palm_width = (palm.edges[2] - palm.edges[0]) / w;
             if best.as_ref().is_none_or(|(width, _)| palm_width > *width) {
                 // The palm's centre: the wrist and the four fingers' roots.

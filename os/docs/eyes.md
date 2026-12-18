@@ -3300,8 +3300,10 @@ same hand's points from look to look, with no model of its own.
   palm a look for 10 s: said twice 0 of 287, 0 of 288 and 1 of 288 times,
   against 2, 6 and 9 without this, `tools/gestures/jitter_hold.py`). A hand outside the square
   around the near face is not theirs. At four looks a second a raised hand
-  is said 1 to 1.25 s after the hand is first seen raised, a thumbs-up or an
-  index up 0.75 to 1 s after it is first seen.
+  is said 1 to 1.25 s after the hand is first seen raised (up to 1 s later
+  for a hand whose lean swung 7 degrees or more while it was lifted: it
+  waits in case it is waving, below; not measured on a lamp), a thumbs-up or
+  an index up 0.75 to 1 s after it is first seen.
 - **The wave** (`gestures::Gestures`, the same hands followed): an open hand
   (`hands::open`: three of the four fingers out, within 60 degrees of
   upright) up by the face, swinging side to side. Each look gives the hand's
@@ -3329,8 +3331,8 @@ same hand's points from look to look, with no model of its own.
   not said as raised too, even a slow wave's whose second turn comes after
   the raised hand's 1 s hold. At four looks a second it is
   said 0.75 s after the swing's first look at the soonest; no model and no
-  ask of its own, only the points the look already has (a few comparisons
-  a hand). Only the lean is read, not the hand's place: a swing of the
+  ask of its own, only the points the look already has (its cost below).
+  Only the lean is read, not the hand's place: a swing of the
   forearm from the elbow or of the hand from the wrist both lean it, and on
   the desk video below the place's swings came as often from hands
   talking.
