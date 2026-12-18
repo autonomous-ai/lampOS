@@ -941,8 +941,6 @@ pub enum Waiting {
     /// The switch has not been read for [`WAIT_UNREADABLE_AFTER_US`], so
     /// the microphones stay closed.
     Unreadable,
-    /// Muted by the restart guard after a fault, not by choice (#960).
-    RestartGuard,
     /// Asleep: a hand held on the head (#711).
     Asleep,
     /// Muted by the person.
@@ -966,18 +964,13 @@ pub const WAIT_UNREADABLE_AFTER_US: u64 = 1_000_000;
 
 impl Waiting {
     /// Whether the microphones are held closed: by the switch, a mute, a
-    /// hand, the restart guard or a switch that cannot be read. Not while
+    /// hand or a switch that cannot be read. Not while
     /// the switch is first read or has read open, which every start of the
     /// voice passes through, muted or not (the reviewer on #1551). Every
     /// case is named, so a new one must be placed here (Fifth on #1565).
     pub fn closed(self) -> bool {
         match self {
-            Self::Switch
-            | Self::Muted
-            | Self::Asleep
-            | Self::RestartGuard
-            | Self::Unreadable
-            | Self::DeviceGone => true,
+            Self::Switch | Self::Muted | Self::Asleep | Self::Unreadable | Self::DeviceGone => true,
             Self::Reading | Self::Opening => false,
         }
     }
@@ -986,20 +979,18 @@ impl Waiting {
     /// unread for [`WAIT_UNREADABLE_AFTER_US`], whether the software mute
     /// lets the lamp hear, and why it is set. The worst reason first: a
     /// closed switch, or one open but not yet steady (a flap), is the
-    /// microphones off whatever the mute says; then a mute nobody chose,
-    /// then a switch that cannot be read, which a person's mute must not
+    /// microphones off whatever the mute says; then a switch that cannot
+    /// be read, which a person's mute must not
     /// hide.
     pub fn of(
         slide: Option<crate::privacy::PrivacyState>,
         unreadable: bool,
         allowed: bool,
         asleep: bool,
-        restored: bool,
     ) -> Self {
         use crate::privacy::PrivacyState;
         match slide {
             Some(PrivacyState::Muted | PrivacyState::Stabilizing) => Self::Switch,
-            _ if restored => Self::RestartGuard,
             _ if unreadable => Self::Unreadable,
             _ if asleep => Self::Asleep,
             _ if !allowed => Self::Muted,
@@ -1020,10 +1011,6 @@ pub fn waiting_health(waiting: Waiting, owed: bool) -> pai_msgs::Diagnostic {
         Waiting::Switch => (Level::Ok, "(the privacy switch)"),
         Waiting::Muted => (Level::Ok, "(muted)"),
         Waiting::Asleep => (Level::Ok, "(asleep: a hand held on the head)"),
-        Waiting::RestartGuard => (
-            Level::Warn,
-            "(muted by the restart guard after a fault, not by choice)",
-        ),
         Waiting::Unreadable => (Level::Warn, "until the privacy switch can be read"),
         Waiting::Reading => (Level::Ok, "(reading the privacy switch)"),
         Waiting::DeviceGone => (Level::Warn, DEVICE_GONE_WAITING),
@@ -2172,43 +2159,27 @@ mod tests {
     #[test]
     fn a_waiting_voice_says_why_its_microphones_are_off() {
         use crate::privacy::PrivacyState::*;
-        // (slide, unreadable, allowed, asleep, restored)
+        // (slide, unreadable, allowed, asleep)
         let of = Waiting::of;
-        assert_eq!(of(Some(Muted), false, true, false, false), Waiting::Switch);
-        assert_eq!(of(Some(Muted), true, false, true, true), Waiting::Switch);
+        assert_eq!(of(Some(Muted), false, true, false), Waiting::Switch);
+        assert_eq!(of(Some(Muted), true, false, true), Waiting::Switch);
         // A flap: open, not yet steady, is still the switch.
-        assert_eq!(
-            of(Some(Stabilizing), false, true, false, false),
-            Waiting::Switch
-        );
-        assert_eq!(
-            of(Some(Allowed), false, false, false, true),
-            Waiting::RestartGuard
-        );
-        assert_eq!(
-            of(Some(Allowed), false, false, true, false),
-            Waiting::Asleep
-        );
-        assert_eq!(of(None, false, false, false, false), Waiting::Muted);
+        assert_eq!(of(Some(Stabilizing), false, true, false), Waiting::Switch);
+        assert_eq!(of(Some(Allowed), false, false, true), Waiting::Asleep);
+        assert_eq!(of(None, false, false, false), Waiting::Muted);
         // Unread past the grace: said, even beside a person's mute.
         assert_eq!(
-            of(Some(Unavailable), true, true, false, false),
+            of(Some(Unavailable), true, true, false),
             Waiting::Unreadable
         );
         assert_eq!(
-            of(Some(Unavailable), true, false, true, false),
+            of(Some(Unavailable), true, false, true),
             Waiting::Unreadable
         );
         // Not read yet: no fault.
-        assert_eq!(
-            of(Some(Unavailable), false, true, false, false),
-            Waiting::Reading
-        );
-        assert_eq!(of(None, false, true, false, false), Waiting::Reading);
-        assert_eq!(
-            of(Some(Allowed), false, true, false, false),
-            Waiting::Opening
-        );
+        assert_eq!(of(Some(Unavailable), false, true, false), Waiting::Reading);
+        assert_eq!(of(None, false, true, false), Waiting::Reading);
+        assert_eq!(of(Some(Allowed), false, true, false), Waiting::Opening);
         assert_eq!(
             waiting_health(Waiting::Reading, false).level,
             pai_msgs::Level::Ok
@@ -2220,10 +2191,6 @@ mod tests {
             "the microphones are off (the privacy switch)"
         );
         assert!(switch.message.starts_with(pai_msgs::MICROPHONES_OFF));
-        assert_eq!(
-            waiting_health(Waiting::RestartGuard, false).level,
-            pai_msgs::Level::Warn
-        );
         assert_eq!(
             waiting_health(Waiting::Unreadable, false).level,
             pai_msgs::Level::Warn
@@ -2263,7 +2230,6 @@ mod tests {
             Waiting::Switch,
             Waiting::Muted,
             Waiting::Asleep,
-            Waiting::RestartGuard,
             Waiting::Unreadable,
         ] {
             assert!(closed.closed(), "{closed:?}");

@@ -3719,8 +3719,7 @@ fn the_product_tells_each_exchange_once() {
 }
 
 /// The privacy slide is the lamp's sleep and wake in the product (#5182, the
-/// lead's yes on 6 Nov): with the restart guard's own switch beside it, so a
-/// slide closed after a fault lays the lamp down too.
+/// lead's yes on 6 Nov).
 #[test]
 fn the_product_sleeps_and_wakes_with_the_privacy_slide() {
     let voice = install::PRODUCT
@@ -3729,12 +3728,8 @@ fn the_product_sleeps_and_wakes_with_the_privacy_slide() {
         .unwrap()
         .1;
     let service = section(voice, "Service");
-    for line in [
-        "Environment=PAI_SLIDE_WAKES=on",
-        "Environment=PAI_RESTORED_MUTE=on",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
+    let line = "Environment=PAI_SLIDE_WAKES=on";
+    assert!(service.contains(&line), "the voice lacks {line}");
 }
 
 /// Tastes first in the session note (`PAI_MEMORY_PROFILE`) and a maybe or a
