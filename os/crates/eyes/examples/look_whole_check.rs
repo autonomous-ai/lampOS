@@ -3,7 +3,8 @@
 //! zune-jpeg's (`Picture::from_jpeg_full`, before), on recorded frames:
 //! `look_whole_check MODELS XGAZE THREADS DIR[=PEOPLE]...`, each DIR a
 //! `--record on` recording (`looks.jsonl`, `frames/`), PEOPLE its people
-//! file. Numbers only: nothing is written or shown.
+//! file. Numbers only: no picture is written or shown (`asd` below writes
+//! boxes and links to the recording's own files).
 //!
 //! Every look frame is decoded four ways: A, zune-jpeg's whole frame (before);
 //! W, libjpeg-turbo's (the change: accurate IDCT, fancy upsampling); M,

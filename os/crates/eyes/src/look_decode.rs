@@ -296,8 +296,8 @@ pub fn picture_at(
 /// (`true`: libjpeg-turbo's). On the camera's frames (1280 by 960, 4:2:2)
 /// the two decoders' pixels differ by rounding only: their IDCTs by at most
 /// one level, their chroma upsampling and colour conversion by a few. Other
-/// frames differ more: 4:2:0 by up to 7 levels, a size not a whole number
-/// of MCUs by up to 39 at its edges.
+/// frames (4:2:0, a size not a whole number of MCUs) differ more, at their
+/// edges above all.
 pub fn whole(jpeg: &[u8]) -> Result<(Picture, Frame, bool), String> {
     let decoded = catch(|| {
         turbo::decode(jpeg, |width, height| {
