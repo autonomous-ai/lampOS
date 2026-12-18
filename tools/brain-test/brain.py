@@ -324,14 +324,24 @@ class Brain:
             self.stop_watch(n, quiet=True)
 
 
+def start_panel(log, a):
+    if a.panel_port:
+        import panel
+        panel.Tap(a.sim_port, log, SECRETS.scrub)
+        panel.serve(log, a.sim_port, a.panel_port)
+        print(f"panel: http://127.0.0.1:{a.panel_port}/", flush=True)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--sim-port", type=int, required=True)
     ap.add_argument("--goal", default="Greet whoever comes back to the desk with one short sentence. Nobody is at the desk now.")
     ap.add_argument("--events", default=str(HERE / "events.jsonl"))
     ap.add_argument("--idle", type=float, default=None)
+    ap.add_argument("--panel-port", type=int, default=0, help="serve the wiring panel beside Mirror on this port")
     a = ap.parse_args()
     log = Log(a.events)
+    start_panel(log, a)
     brain = Brain(OpenAIModel(), a.sim_port, log)
     try:
         brain.loop(a.goal, a.idle)

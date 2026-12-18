@@ -1,0 +1,31 @@
+<!doctype html><meta charset=utf-8><title>brain wiring</title>
+<style>
+html,body{margin:0;height:100%;background:#14161a;color:#d8dbe0;font:13px/1.4 ui-monospace,Menlo,monospace}
+#wrap{display:flex;height:100%}#mirror{flex:1 1 60%;border:0;background:#fff}
+#side{flex:0 0 40%;display:flex;flex-direction:column;border-left:2px solid #2a2e36;min-width:0}
+h2{margin:0;padding:6px 10px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#8b93a1;background:#1b1e24}
+#watches{padding:6px 10px;min-height:90px}.w{margin:3px 0}.n{font-weight:700}.t{color:#7fb3ff}
+.running{color:#7ee787}.crashed,.timeout{color:#ff7b72}.ended,.dropped{color:#8b93a1}
+#log{flex:1;overflow:auto;padding:4px 10px}.r{padding:1px 0;white-space:pre-wrap;word-break:break-word}
+.imp{color:#ffd866}.q{color:#8b93a1}.pub{color:#7ee787}.bad{color:#ff7b72}.bus{color:#56606e}.wake{color:#d2a8ff}
+</style>
+<div id=wrap><iframe id=mirror src="__SIM__"></iframe>
+<div id=side><h2>watches</h2><div id=watches></div><h2>bus and wiring</h2><div id=log></div></div></div>
+<script>
+const W={},INT=new Set(),log=document.getElementById('log'),box=document.getElementById('watches');
+const hms=t=>new Date(t*1000).toTimeString().slice(0,8);
+function draw(){box.innerHTML=Object.entries(W).map(([n,w])=>`<div class=w><span class=n>${n}</span> <span class="${w.state}">${w.state}</span><br><span class=t>${(w.topics||[]).join(', ')||'(no topics yet)'}</span></div>`).join('')||'<div class=q>none yet</div>'}
+function add(cls,t,txt){const d=document.createElement('div');d.className='r '+cls;d.textContent=hms(t)+'  '+txt;log.appendChild(d);while(log.children.length>300)log.removeChild(log.firstChild);log.scrollTop=1e9}
+const es=new EventSource('/events');es.onmessage=e=>{const r=JSON.parse(e.data),T=r.type;
+ if(T=='watch_created'||T=='watch_replaced'){W[r.name]={state:'running',topics:[]};add('wake',r.t,(T=='watch_created'?'+ watch ':'~ replaced ')+r.name)}
+ else if(T=='watch_topics'){(W[r.name]=W[r.name]||{state:'running'}).topics=r.topics;r.topics.forEach(x=>INT.add(x))}
+ else if(T=='watch_crashed'||T=='watch_timeout'){W[r.name].state=r.type.slice(6);add('bad',r.t,'! '+r.name+' '+(r.kind||'')+': '+(r.tail||[]).slice(-1)[0])}
+ else if(T=='watch_dropped'||T=='watch_ended'){if(W[r.name])W[r.name].state=T.slice(6);add('q',r.t,'- '+r.name+' '+T.slice(6))}
+ else if(T=='fired')add(r.important?'imp':'q',r.t,(r.important?'IMPORTANT ':'queued    ')+r.name+' fired '+r.data)
+ else if(T=='wake')add('wake',r.t,'wake #'+r.n+' ('+r.reason+', batch '+r.batch+') -> '+r.choice.join('+'))
+ else if(T=='publish'){INT.add(r.topic);add('pub',r.t,'> '+r.topic+'  '+r.summary+'\n    from '+r.source+' -> '+(r.receivers.length?r.receivers.join(', '):'the sim'))}
+ else if(T=='run_failed')add('bad',r.t,'! run failed ('+r.kind+')')
+ else if(T=='recreate_limit')add('bad',r.t,'! '+r.name+' re-create limit: left stopped')
+ else if(T=='bus'){if(INT.has(r.topic))add('bus',r.t,'bus '+r.topic+'  '+r.summary)};
+ draw()};draw();
+</script>

@@ -50,6 +50,10 @@ def drive(port):
 if __name__ == "__main__":
     port = int(sys.argv[1])
     log = brain.Log(str(brain.HERE / "events.jsonl"))
+    if len(sys.argv) > 2:  # demo.py <sim-port> <panel-port>
+        import argparse
+        brain.start_panel(log, argparse.Namespace(panel_port=int(sys.argv[2]), sim_port=port))
+        time.sleep(float(sys.argv[3]) if len(sys.argv) > 3 else 0)
     b = brain.Brain(brain.FakeModel(steps), port, log)
     threading.Thread(target=drive, args=(port,), daemon=True).start()
     try:
