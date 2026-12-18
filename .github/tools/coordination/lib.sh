@@ -84,7 +84,7 @@ coord_body() {
 }
 
 # coord_switch_on HEAD: prints "on" when the PR's own diff (from its merge base with origin/lamp-voice) adds a line
-# `Environment=LAMP_…=on` to a product unit (os/deploy/product/, a .service or .conf file), else "off"; fails when
+# `Environment=LAMP_…=on` or `Environment=PAI_…=on` to a product unit (os/deploy/product/, a .service or .conf file), else "off"; fails when
 # the diff can't be read (fail closed). 14 Nov (the readers' P3s on #7034): such a PR needs a real lamp row (rows.py
 # --switch-on), not a reader's "no row needed". A git pathspec's * crosses folders, so units in subfolders count too.
 # 14 Nov (the Reviewer-lead's P3s on #7041): the settings files (os/deploy/product/settings/*.env, lines
@@ -93,6 +93,8 @@ coord_body() {
 # (`Environment="LAMP_X=on"`); a comment line (`#…`) never counts.
 # 14 Nov (the second reader's P3 on #7041): every assignment on an added line is read, not only the first
 # (`Environment=FOO=1 LAMP_X=on`, `Environment="A=1" "LAMP_X=on"`), up to a `#` word.
+# 19 Dec (the PM's weekend list, Pipeline's 3): the product's switches are PAI_ names since the rename (pai-env reads
+# PAI_X, then LAMP_X), so a PAI_ switch counts the same as a LAMP_ one. A name only ending in either never does.
 coord_switch_on() {
   local d
   d=$(git diff --no-color --no-ext-diff -U0 origin/${COORD_BASE}...$1 -- 'os/deploy/product/*.service' 'os/deploy/product/*.conf' \
@@ -104,8 +106,8 @@ coord_switch_on() {
              for (i = 1; i <= n; i++) {
                x = t[i]; if (x ~ /^#/) break
                sub(/^Environment=/, "", x); gsub(trim, "", x)
-               if (x !~ /^LAMP_[A-Z0-9_]+=/) continue
-               v = x; sub(/^LAMP_[A-Z0-9_]+=/, "", v); gsub(trim, "", v); v = tolower(v)
+               if (x !~ /^(LAMP|PAI)_[A-Z0-9_]+=/) continue
+               v = x; sub(/^(LAMP|PAI)_[A-Z0-9_]+=/, "", v); gsub(trim, "", v); v = tolower(v)
                if (v != "off" && v != "0" && v != "false" && v != "") on = 1 } }
     END { print (on ? "on" : "off") }' <<< "$d"
 }

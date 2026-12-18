@@ -717,7 +717,11 @@ class BotDryRound(Repo):
                                   (unit, "Environment=FOO=1 LAMP_X=on\n", "on"), (unit, 'Environment="A=1" "LAMP_X=on"\n', "on"),
                                   (unit, "Environment=LAMP_A=off LAMP_B=checked\n", "on"),
                                   (unit, "Environment=LAMP_A=off LAMP_B=0\n", "off"), (unit, "Environment=FOO_LAMP_X=on\n", "off"),
-                                  (env, "LAMP_A=off # LAMP_X=on\n", "off")):
+                                  (env, "LAMP_A=off # LAMP_X=on\n", "off"),
+                                  # 19 Dec: since the rename the product's switches are PAI_ names.
+                                  (unit, "Environment=PAI_X=on\n", "on"), (env, "PAI_NAMES=checked\n", "on"),
+                                  (unit, "Environment=PAI_LAMP_LINES_OWNER=on\n", "on"), (env, "PAI_X=off\n", "off"),
+                                  (unit, "Environment=FOO_PAI_X=on\n", "off"), (env, "# PAI_X=on\n", "off")):
             h = self.pr(8, files, body=body)
             r = self.switch_on(h)
             self.assertEqual((r.returncode, r.stdout.strip()), (0, want), (files, body))
