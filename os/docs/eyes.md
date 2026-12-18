@@ -3839,13 +3839,14 @@ face is out of view: standing at the desk, a back turned) and the gestures
   (`offline/body-rules.txt`, also in #11135's pre-release asset
   `lampos-rows-11135`), none of 2,022 with nobody there (lamp-6baf's
   desk 832, AMI's seats 1,190) and 36 of 64 with someone at lamp-6baf.
-  Replayed on those looks (`offline/tools/body_gate.py`), the hold runs the
-  body on no more looks with nobody there than before (lamp-6baf 240 of 832
-  with no face, AMI 796 of 2,378: the 20 s after each leaving) and, with
-  someone there and no face in view, on 2,704 of AMI's 6,263 looks against
-  2,672 (lamp-6baf's 70 such looks were all within 20 s of a face). A silent
-  person turned away whose shoulders are not both seen is followed only
-  for `someone`'s 20 s. With nobody there nothing is fitted, asked or
+  Replayed on those looks (`offline/tools/body_gate.py`, #10739), the
+  body's own gate before 16 Dec ran the body on no more looks with nobody
+  there than before it (lamp-6baf 240 of 832 with no face, AMI 796 of 2,378:
+  the 20 s after each leaving) and, with someone there and no face in view,
+  on 2,704 of AMI's 6,263 looks against 2,672 (lamp-6baf's 70 such looks
+  were all within 20 s of a face); that gate is gone, and the runs now go
+  while `someone` holds. A silent person turned away whose shoulders are
+  not both seen is followed only until `someone` ends. With nobody there nothing is fitted, asked or
   said. The bar has little to spare and is not proven beyond those looks:
   on lamp-6baf's empty desk both shoulders reached 0.3 on 395 of the 832
   looks, at most 0.132 of the frame apart against the 0.15 asked, and the
