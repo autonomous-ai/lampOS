@@ -2199,7 +2199,18 @@ impl HandControls {
         Ok(())
     }
 
-    /// The restart guard stored again (a press came while a release saved).
+    /// A press came while a stop's release looked and saved (#1622): the
+    /// next start is muted whatever the press was. Saved muted as the guard
+    /// saves it, then without the guard's marker (the reviewer on #11576):
+    /// a guard's marker is a crash's, released at the next start since
+    /// #9961, and this mute is the person's press, which always survives a
+    /// restart.
+    fn keep_muted_for_press(&mut self) -> io::Result<()> {
+        self.arm_guard()?;
+        self.drop_guard_marker()
+    }
+
+    /// The restart guard stored again.
     fn arm_guard(&mut self) -> io::Result<()> {
         match self.options.mute_record.clone() {
             Some(path) => self.arm_guard_at(&path),
@@ -2301,7 +2312,7 @@ impl HandControls {
         self.disarm_after_cleanup()?;
         let pressed = shared.pressed_while_held.load(Ordering::Acquire);
         if pressed {
-            self.arm_guard()?;
+            self.keep_muted_for_press()?;
         }
         // Best effort: without it the floor is the save's own write, a
         // moment after the look.
@@ -2351,7 +2362,7 @@ impl HandControls {
         // removed at the next start.
         self.drop_guard_marker()?;
         if shared.pressed_while_held.load(Ordering::Acquire) {
-            self.arm_guard()?;
+            self.keep_muted_for_press()?;
             return Ok(false);
         }
         Ok(true)
