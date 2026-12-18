@@ -23,7 +23,7 @@ For Windows support, use the rc5 checkout.
 The remaining examples use the lamp profile in `pai sim`. Keep one simulator running.
 To override a saved robot on macOS or Linux, run `eval "$(pai sim --background)"`.
 
-## `--version` · Check your installed kit
+## `--version` · Check your installed PhysicalAI SDK
 
 Prints the PhysicalAI SDK's version here, without a robot. `pai doctor` compares it with the robot's.
 [Versions](../CHANGELOG.md): which version has what.
@@ -210,7 +210,7 @@ A group's name, such as `pai call skills`, lists the services in it and how to c
 
 ## `say` · Have the robot say a sentence
 
-From a clone for now: the released kit has no `pai say` yet.
+From a clone for now: the released PhysicalAI SDK has no `pai say` yet.
 
 ```sh
 pai say 'Time for a short walk.'
@@ -386,7 +386,7 @@ on this computer's Python. It is on port 8765, or a free one if that is taken; `
 another. `pai mirror` shows it in 3D; `--mirror DIR`
 serves another Mirror build. More in [Concepts](concepts.md#real-lamp-and-simulated-lamp-pai-sim).
 
-From kit 0.1.62 it writes what the lamp would do, as it does it (with `--background`, into its
+From PhysicalAI SDK 0.1.62 it writes what the lamp would do, as it does it (with `--background`, into its
 log):
 
 ```text
@@ -397,17 +397,17 @@ sim: light red, level 1
 sim: does not play "moonwalk": not a gesture this body has
 ```
 
-`body/joint_states` follows a gesture or a move while it plays, and (kit 0.1.69) a mood for
+`body/joint_states` follows a gesture or a move while it plays, and (PhysicalAI SDK 0.1.69) a mood for
 1.5 s after it is said: `listening` lifts and tilts the head, `thinking` looks away and up,
 `reading` looks down. As on a lamp, it follows a face (`body/gaze`) only while `listening` or
 `speaking`, so say the mood first and keep saying it. `camera/jpeg` is a still test picture twice
 a second: the simulated lamp has no camera. `ears/level` is a quiet room ten times a
-second (kit 0.1.73), until you publish your own, which then stays; `light/state` is said once a
+second (PhysicalAI SDK 0.1.73), until you publish your own, which then stays; `light/state` is said once a
 second (none of these three with `--fast`). A lamp answers `body/mood` and
 `body/gaze` with `{"sent": true}` whatever they hold, and its body then drops what it cannot
-read; the simulated lamp refuses such a request and says why (kit 0.1.62).
+read; the simulated lamp refuses such a request and says why (PhysicalAI SDK 0.1.62).
 
-Think fast and slow give stand-in answers. For real ones (kit 0.1.113rc5), put
+Think fast and slow give stand-in answers. For real ones (PhysicalAI SDK 0.1.113rc5), put
 `PAI_RELAY_KEY=...` in a `.env` in the folder you start `pai sim` from, or in `~/.lampos/.env`,
 or export it. What the simulated robot says is then spoken on your computer, through the relay
 (`PAI_SIM_SPEAKER=silent` turns that off), and you can talk to it in its terminal: type a question,
@@ -445,14 +445,14 @@ Stop it:
 ```
 
 A second `--background` uses the same lamp. `pai sim stop` ends it and the programs deployed on it. With none in the background it ends one
-running in a terminal (kit 0.1.69); with several, `pai sim stop --port N` says which.
-`pai sim status` names yours that run, and where (kit 0.1.85). In a script,
+running in a terminal (PhysicalAI SDK 0.1.69); with several, `pai sim stop --port N` says which.
+`pai sim status` names yours that run, and where (PhysicalAI SDK 0.1.85). In a script,
 `eval "$(pai sim --background)"` sets `ROBOT` to it, whatever its port.
 
 ## `mcp` · Your robot as tools for an agent (0.1.58)
 
 An MCP server on stdio: an agent on your computer, such as Claude Code, starts it and uses your
-lamp. It needs kit 0.1.58 or later (`pai --version`). In Claude Code:
+lamp. It needs PhysicalAI SDK 0.1.58 or later (`pai --version`). In Claude Code:
 
 ```sh
 claude mcp add lamp -- pai mcp --robot lamp-1a2b.local
@@ -470,7 +470,7 @@ PATH. Add `"--allow-actions"` to `args` for what the table below says it adds.
 }
 ```
 
-No agent to try it with? Call a tool yourself, on a lamp or `pai sim`, with `ROBOT` set (kit
+No agent to try it with? Call a tool yourself, on a lamp or `pai sim`, with `ROBOT` set (PhysicalAI SDK
 0.1.80). With no tool named it lists them:
 
 ```sh
@@ -485,7 +485,7 @@ more:
 | Flag | Adds |
 |---|---|
 | `--allow-actions` | What moves, speaks, lights, deploys, removes, spends a model call or writes: `voice_say`, `body_mood`, `actions_call`, `apps_deploy`, `lamp_publish` and the rest. Each says what it does at the head of its description. A `body_mood` gesture or move the body drops is the tool's error, with the body's reason. |
-| `--allow-private` | What holds people's words, pictures or faces, which your agent would send to its model: topics such as `voice/heard`, `camera/jpeg` and `humans/faces/tracked`, app logs, and reminders. A topic this kit doesn't know, a program's own included, counts as private. Publishing on `privacy/…` or `voice/permission` needs it too. |
+| `--allow-private` | What holds people's words, pictures or faces, which your agent would send to its model: topics such as `voice/heard`, `camera/jpeg` and `humans/faces/tracked`, app logs, and reminders. A topic this PhysicalAI SDK doesn't know, a program's own included, counts as private. Publishing on `privacy/…` or `voice/permission` needs it too. |
 
 `eyes_who`, `schedule_call`, `tasks_call` and `lamp_socket` need both. There is one tool for each
 [service](../reference/services.md), with its fields; `lamp_read` gives up to 20 messages of one

@@ -54,7 +54,7 @@ metadata. When `no_news` is true, Voice skips unsolicited joined/checking/
 failure/completion and progress news: the program owns whether and when to say the result. Ordinary
 requests omit the flag (default false), retaining product task news. Stored
 answers, bridge events, on-demand reads and execution remain available.
-A completed text-only kit task can release the lamp's agent pane as soon as
+A completed text-only PhysicalAI SDK task can release the lamp's agent pane as soon as
 its final observation is stored, without the ordinary 60-second untold-answer wait.
 The lamp-owned task's agent may close then too; the answer remains readable,
 including after the next spoken task joins the pane. This does not mark speech
@@ -62,7 +62,7 @@ as played, cancel working tasks or shorten ordinary spoken tasks' telling wait.
 The flag survives Tasks restart and remains set if the program disconnects;
 there is no unsolicited speech fallback. Existing tasks without it are not
 reclassified.
-A kit bridge can also run against an older product. Only an explicit `say:true`
+A PhysicalAI SDK bridge can also run against an older product. Only an explicit `say:true`
 request may use the compatibility resend: the exact Tasks parser refusal
 (`bad_request`, `Send one bounded JSON object with recognized fields.`) permits
 one resend with `no_news` removed and the same guard/request ID. The refusal
@@ -139,7 +139,7 @@ load. Passing host tests does not establish those product timings.
 
 Reuse Tasks’ maintained Voice handoff, guarded durable identities and exact
 observation reads, rather than adding a second job engine. The earlier computer
-SDK route is not a dependency: this owner-approved developer kit is a separate
+SDK route is not a dependency: this owner-approved PhysicalAI SDK for developers is a separate
 open LAN interface. Existing locked Tokio, serde and pai-bus supply bounded
 transport and serialization. The bridge never owns the agent or rewrites its
 state. No V1 runtime fallback is introduced.

@@ -17,7 +17,7 @@ pai sim --background
 ```
 
 The simulator prints an `export ROBOT=…` line. **Run that line** if you
-already selected a robot, have several simulators or use an older kit.
+already selected a robot, have several simulators or use an older PhysicalAI SDK.
 Otherwise the PhysicalAI SDK finds the only local simulator automatically.
 
 ```sh
