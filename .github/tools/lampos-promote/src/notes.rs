@@ -38,7 +38,7 @@ const WAITING: [&str; 2] = ["until", "now"];
 /// A "Product unit" cell for a switch on by its code's default, which no
 /// product file sets: the one place the notes take the row's cell, since no
 /// file states that default (Second on #3976, 30 Oct 02:0x, for
-/// `LAMP_FORGET_ASKED`). Exactly this, so another wording isn't taken.
+/// `PAI_FORGET_ASKED`, then `LAMP_FORGET_ASKED`). Exactly this, so another wording isn't taken.
 pub const ON_UNSET: &str = "on (unset)";
 /// The column of a switch table that says what the product unit does.
 const PRODUCT_COLUMN: &str = "Product unit";

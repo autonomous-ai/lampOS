@@ -1,6 +1,7 @@
 name: lampOS private paths
 
-# The goal "everything talks over topics" (#10152): every /run/lampos-* path
+# The goal "everything talks over topics" (#10152): every /run/pai-* path (one
+# entry with its old /run/lampos-* name)
 # lampOS's sources and units name must be on os/tools/private-path-check's
 # list, and on a pull request the list may only shrink. Not a required check:
 # it reports the goal's number and flags a new private path.
