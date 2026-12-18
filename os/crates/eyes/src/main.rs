@@ -862,7 +862,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     use pai_eyes::{
         faces::Detector,
         kept::Presence,
-        picture::Picture,
         sight::{Seen, choose},
         who::{self, Ask, NEAR_ENOUGH, People, Recogniser, Taking, plain_name},
     };
@@ -2768,9 +2767,13 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             // picture is shrunk from: keeping it costs no second decode.
             let gaze_on = gaze_worker.is_some();
             let (decoded, full_frame) = if gaze_on {
-                match Picture::from_jpeg_full(&frame[..used]) {
-                    // Shared with the gaze's thread, never copied.
-                    Ok((picture, full)) => (Ok(picture), Some(std::sync::Arc::new(full))),
+                // libjpeg-turbo's whole frame (zune-jpeg's where it refuses
+                // one, counted), shared with the gaze's thread, never copied.
+                match pai_eyes::look_decode::whole(&frame[..used]) {
+                    Ok((picture, full, turbo)) => {
+                        wholes_decoded += u32::from(!turbo);
+                        (Ok(picture), Some(std::sync::Arc::new(full)))
+                    }
                     Err(error) => (Err(error), None),
                 }
             } else {
