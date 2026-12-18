@@ -2052,7 +2052,7 @@ Fields of `RoomPresence` (`crates/msgs/src/presence.rs`):
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `someone` | boolean | — | A face was seen, or a voice heard, within `RoomPresence::SOMEONE_WITHIN_S`, or a sure body in view held them since; but nobody sooner once the eyes' body runs have looked and found nobody to hold:… |
-| `someone_now` | boolean (may be absent) | — | The same evidence within `RoomPresence::NOW_WITHIN_S` only: whether someone is at the lamp now, not held through a pause. |
+| `someone_now` | boolean (may be absent) | — | The same evidence within `RoomPresence::NOW_WITHIN_S`, and never past `someone`: whether someone is at the lamp now, not held through a pause. |
 | `nobody_s` | integer | s | How long nobody has been at the lamp, in whole seconds: since the last face seen, voice heard or sure body holding them, or, with no face or voice since the eyes began looking, since they began. |
 | `by` | one of `face`, `voice` (may be absent) | — | Most recent sign of someone present, a face or a voice. |
 

@@ -142,7 +142,8 @@ fn the_topic_is_kept_said_each_second_and_good_for_three_apart_from_the_first_to
 }
 
 /// A reader that acts on a leaving keeps its 20 s (16 Dec): the eyes end
-/// `someone` 5 s after the last evidence once they see the room empty, and
+/// `someone` 3.5 or 5 s after the last evidence once they see the room
+/// empty (18 Dec, by what showed someone last), and
 /// `HeldPresence` holds it until nobody for `SOMEONE_WITHIN_S`, as before.
 #[test]
 fn a_reader_that_acts_on_a_leaving_holds_someone_twenty_seconds() {

@@ -344,8 +344,8 @@ mod tests {
     }
 
     /// A turn away of a few seconds is no leaving: the gate reads someone
-    /// through it (`pai_msgs::HeldPresence`), though the eyes say nobody 5 s
-    /// after the last evidence once they see the room empty; 20 s of nobody
+    /// through it (`pai_msgs::HeldPresence`), though the eyes say nobody 3.5
+    /// or 5 s after the last evidence once they see the room empty; 20 s of nobody
     /// is nobody, as before (#11135's review).
     #[test]
     fn a_turn_away_is_still_someone_and_twenty_seconds_of_nobody_is_nobody() {

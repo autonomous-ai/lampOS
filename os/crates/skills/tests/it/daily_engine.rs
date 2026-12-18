@@ -1745,8 +1745,8 @@ fn days_are_checked_at_load() {
     assert!(!refused(&on_days("[1, 2]", "07:00", "08:00")).is_empty());
 }
 
-/// #11135's review: the eyes end `room/presence`'s someone 5 s after the last
-/// face once they see the room empty. A made skill "when I come back to my
+/// #11135's review: the eyes end `room/presence`'s someone 3.5 or 5 s after
+/// the last face once they see the room empty (#11586). A made skill "when I come back to my
 /// desk" (`someone` true, `rearm = "ends"`) still re-arms only on a leaving of
 /// 20 s (`pai_msgs::HeldPresence`): a 6 s turn away brings no second welcome.
 #[test]

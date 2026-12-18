@@ -582,6 +582,14 @@ impl BusOut {
         self.presence.is_some()
     }
 
+    /// The newest look's picture's mean luma (`dark::luma`), for presence:
+    /// a body run on a dark picture is no look at the room (`Away::lit`).
+    pub fn light(&mut self, luma: f32) {
+        if let Some(presence) = self.presence.as_mut() {
+            presence.away.lit(luma);
+        }
+    }
+
     /// Whether `room/presence` says someone at `now_us`: none said, nobody.
     pub fn someone(&self, now_us: u64) -> bool {
         self.presence

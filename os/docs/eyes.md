@@ -3780,12 +3780,14 @@ in view", below). A run that finds no sure body is the body looked for and
 nobody found: after 3 such runs at least 1 s apart since the newest
 evidence (`away::LOOKED_RUNS`), the room is seen empty and `someone` ends
 sooner than 20 s, by what showed someone last (`away::Away::seen_empty_ends`,
-18 Dec): 3 s after a face with no sure body seen after it
+18 Dec): 3.5 s after a face with no sure body seen after it
 (`away::FACE_LEFT_US`), 5 s after a body seen after the face
 (`away::BODY_AFTER_US`) or a voice, and not before 20 s after a body that
 held them alone for 3 s (`away::BODY_ALONE_US`: head down, turned away,
 where MoveNet loses the body for seconds at a time); `someone_now` ends with
-it. `nobody_s` still counts from the evidence, and every reader that acts on
+it. A run on a dark picture (the look's mean luma under `dark::DARK_UNDER`,
+told to presence each look, `away::Away::lit`) is no look at the room: the
+body runs on the plain picture, where MoveNet sees nothing in a dim room. `nobody_s` still counts from the evidence, and every reader that acts on
 a leaving still waits its 20 s (`pai_msgs::HeldPresence`;
 [presence.md](presence.md), "A room seen empty ends the pause").
 With no
@@ -3794,8 +3796,9 @@ the count begins again when looks come back. While someone is there it also
 says `by`, what last showed it (`face` or `voice`), and writes one journal
 line at each change to someone, with a face's height as a share of the
 picture, and one at each change to nobody with why (`away::Away::left`:
-`pai-eyes: nobody at the lamp (the room seen empty, 3 s after a face with no
-body seen after it)`, or `(nothing for 20 s)`). It is the one signal the light
+`pai-eyes: nobody at the lamp (the room seen empty, 3.5 s after a face with
+no body seen after it)`, `(nothing for 20 s)` or `(nothing for 20 s, the
+picture dark)`). It is the one signal the light
 going out reads (Messages, #1673, was to read it too and was built without
 it; [presence.md](presence.md)). A presence switch
 whose subscription fails is said once in the journal, and the faces are
@@ -3948,7 +3951,7 @@ face is out of view: standing at the desk, a back turned) and the gestures
   says `someone`, the camera open. A sure body holds `someone` as a face
   would, for at most 10 minutes after the last face or voice, so a person
   who turned their back or bent over a page and is silent is still
-  followed, and runs that find nobody end `someone`'s pause sooner (3 s
+  followed, and runs that find nobody end `someone`'s pause sooner (3.5 s
   after a face that left with no body seen after it, 5 s after a body seen
   after the face, none after a body that held them alone for 3 s,
   `Away::seen_empty_ends`); that is decided once, in `away.rs` (`Away::body_run`), from

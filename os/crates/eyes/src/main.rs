@@ -2849,6 +2849,11 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 // from it lifted, while that finds a face. One picture a
                 // look, one detector run, as before.
                 let light = pai_eyes::dark::luma(&picture);
+                // Presence: a body run on a dark picture is no look at the
+                // room (`away::Away::lit`).
+                if let Some(bus) = bus_out.as_mut() {
+                    bus.light(light);
+                }
                 if let Some(out) = light_out.as_mut() {
                     let now_s = std::time::SystemTime::now()
                         .duration_since(std::time::UNIX_EPOCH)

@@ -5,9 +5,10 @@
 //! read it too, to send news to the app instead of into an empty room, and
 //! was built without it: it reads none). Two readings of the same
 //! evidence: `someone`, held [`RoomPresence::SOMEONE_WITHIN_S`] through a
-//! pause while the eyes can't tell a glance away from a leaving, and
-//! `someone_now`, held only [`RoomPresence::NOW_WITHIN_S`], the lamp's
-//! exact reading of the moment. A reader that acts on a leaving keeps its
+//! pause while the eyes can't tell a glance away from a leaving (ended
+//! sooner once they see the room empty), and `someone_now`, held at most
+//! [`RoomPresence::NOW_WITHIN_S`] and never past `someone`, the lamp's
+//! reading of the moment. A reader that acts on a leaving keeps its
 //! 20 s however soon `someone` ends ([`HeldPresence`]). Counts and times
 //! only: no picture, no face and nobody's identity.
 use crate::Invalid;
@@ -26,17 +27,18 @@ pub struct RoomPresence {
     /// A face was seen, or a voice heard, within
     /// [`RoomPresence::SOMEONE_WITHIN_S`], or a sure body in view held them
     /// since; but nobody sooner once the eyes' body runs have looked and
-    /// found nobody to hold: 3 s after a face that left with no body seen
+    /// found nobody to hold: 3.5 s after a face that left with no body seen
     /// after it, [`RoomPresence::NOW_WITHIN_S`] after a body seen after the
     /// face or a voice, and not before the 20 s after a body that held them
-    /// alone for 3 s (head down, turned away) (16 and 18 Dec,
+    /// alone for 3 s (head down, turned away) or in a dark picture (16 and 18 Dec,
     /// `docs/presence.md`, "A room seen empty ends the pause"). A reader that
     /// acts on a leaving takes nobody only once `nobody_s` is 20 or more after
     /// someone ([`HeldPresence`]).
     pub someone: bool,
-    /// The same evidence within [`RoomPresence::NOW_WITHIN_S`] only:
-    /// whether someone is at the lamp now, not held through a pause. Absent
-    /// from an older eyes' message. Never true while `someone` is false.
+    /// The same evidence within [`RoomPresence::NOW_WITHIN_S`], and never
+    /// past `someone`: whether someone is at the lamp now, not held through a
+    /// pause. Absent from an older eyes' message. Never true while `someone`
+    /// is false.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub someone_now: Option<bool>,
     /// How long nobody has been at the lamp, in whole seconds: since the
