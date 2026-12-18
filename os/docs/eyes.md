@@ -3664,10 +3664,13 @@ Light-ASD encoder run ahead of it, 354 ms at p50 and 397 ms at most, npu.md)
   outside the picture. Picked on the tuning people (`tune/pick.py`, below):
   the box's lowest of happy, sad and stressed 0.554 there against the print's
   alignment's 0.500 (`pick-on-tune.txt`). Held out, under the friend's
-  judgement below, it read sad 5 points better (RAF-DB 240/394, 61%, to
-  262/394, 66%; AffectNet 73/203, 36%, to 84/203, 41%;
-  `after-friend-aligned-heldout.txt` against `after-friend-heldout.txt`), the
-  other moods within 2.
+  judgement below (`after-friend-aligned-heldout.txt` against
+  `after-friend-heldout.txt`), it read sad 5 to 10 points better (RAF-DB
+  240/394, 61%, to 262/394, 66%; AffectNet 73/203, 36%, to 84/203, 41%;
+  CREMA-D 18/124 to 30/124), and two rows worse: RAF-DB's surprise read calm
+  167/300 to 149/300 (56% to 50%), and the desk with two people read calm
+  295/336 to 279/336 (88% to 83%: it names more happy there). Every other
+  row moved 3 points or less.
 - **One read's kind (`expression::read`):** a yawn in the movements first,
   `tired` (Blendshape V2's `jawOpen` at 0.5 or more with `eyeBlinkLeft` and
   `eyeBlinkRight`'s mean at 0.3 or more; talking opens the jaw with the
@@ -3719,7 +3722,10 @@ Light-ASD encoder run ahead of it, 354 ms at p50 and 397 ms at most, npu.md)
   model said ("Blendshape V2 and the expression model (N the model's)"),
   and how long they took.
 
-**Offline**, on the face exactly as the eyes cut it at desk size (its eyes
+**Offline, #10790's read** (the print's aligned face, contempt counted as
+stressed; this read now cuts the detector's box and counts contempt as calm,
+above, and the friend's table below gives its counts), on the face exactly
+as the eyes cut it then at desk size (its eyes
 about 24 px apart in the 320x240 picture; the score files are in the
 pre-release `lampos-rows-10790`, whose pull request's body names which file
 each number comes from), against Blendshape V2's judge alone. The counts are
@@ -3798,7 +3804,8 @@ reads in a row) are as before.
     - the face calm (0.3).
   - **Otherwise** `none`.
 - **Without the model's answer:** a read keeps its eyes and jaw. A window with fewer than 3 answered reads names no
-  face mood; yawns, heavy eyes and focus are judged as usual.
+  face mood; yawns and heavy eyes are judged as usual; focus needs the model's answers (its calm), so there is
+  none without them.
 
 **How the settings were chosen** (lamp-vision-evals `data/mood-five-20261216`, its score files in the pre-release
 `lampos-rows-11183`, whose pull request's body names which file each number comes from; `tools/mood/five_moods.py`'s
