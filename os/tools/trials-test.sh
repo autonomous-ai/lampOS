@@ -197,6 +197,9 @@ EOF
 chmod +x "$T/bin/"*
 
 export TRIALS_THEN_WAIT=0
+# A parked row (the thread row, #10152) is run anyway here, for its
+# mechanics; one check below runs it without, as a lamp would.
+export TRIALS_RUN_PARKED=1
 export PATH="$T/bin:$PATH" FAKE=$T TRIALS_UNIT_DIR=$T/units TRIALS_ASIDE_DIR=$T/run TRIALS_PROC=$T/proc TRIALS_SUDO= \
   LAMP_BUS_BIN=$T/bin/pai-bus TRIALS_CALL=$T/bin/fake-call TRIALS_WAIT=2 TRIALS_ETC=$T/etc
 # The lamp's settings, for the settings row: a person's name with a quote in
@@ -518,6 +521,14 @@ has "forget: the lines to play" "$T/out" 'PLAY: "Forget that."'
 # and the id, for the made-up person), the eyes paused, a stand-in on their
 # who socket naming the person to the voice's subscription while the line is played
 # (#10152), and its socket gone after.
+# Parked (#10152): the voice no longer asks that socket, so by default the
+# row does nothing and says why; TRIALS_RUN_PARKED runs it, for its mechanics.
+reset
+TRIALS_RUN_PARKED= "$SCRIPT" thread >"$T/out" 2>&1; check "thread is parked" 4 $?
+has "thread: parked, and why" "$T/out" "row thread is PARKED (#10152"
+[[ -s $T/calls ]] && bad "thread: parked, yet it called: $(cat "$T/calls")" || ok
+"$SCRIPT" list >"$T/out" 2>&1
+has "list: thread is parked" "$T/out" "PARKED (#10152"
 reset
 answer thread
 rm -f "$T/who-standin"

@@ -16,9 +16,8 @@
 //! an ask on the who service"): [`KNOWN_ASK`], answered [`KnownAnswer`], to
 //! the voice and the skills alone, and [`tellable_ask`], answered
 //! [`TellableAnswer`], a yes or no and no name, to the cloud alone
-//! (`pai_eyes::who_callers`). The skills and the cloud ask on the bus
-//! ([`WHO_SERVICE`], the skills' waits on [`KNOWN_SERVICE`]); the voice on
-//! the eyes' who socket (`pai-eyes --who-socket`, `/run/pai-eyes/who.sock`).
+//! (`pai_eyes::who_callers`). Each asks on the bus ([`WHO_SERVICE`], the
+//! voice's and the skills' waits on [`KNOWN_SERVICE`]).
 
 /// How often the eyes ask whose the near face is (`pai-eyes`'
 /// `who::RECOGNISE_EVERY`): a print takes a tenth of a second or more on

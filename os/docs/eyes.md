@@ -299,8 +299,8 @@ gone) closes the camera on time
 
 `/run/pai-eyes` holds what the eyes write while they run:
 `who.sock` (no `frames.sock` since #10547; no `known` or `tellable` since
-#10152: who is known is asked of the eyes, on `who.sock` by the voice and on
-the bus's `eyes/who` and `eyes/known` by the other parts; no sight file, `sight.jpg`, and
+#10152: who is known is asked of the eyes on the bus's `eyes/who` and
+`eyes/known`; no sight file, `sight.jpg`, and
 no full look, `look.jpg`, since #10152). pai-seen and pai-npu
 run as the same user (`pai`) and must not read it, so they hide it
 (`InaccessiblePaths=-/run/pai-eyes`); pai-cloud and pai-skills, which
@@ -1960,8 +1960,8 @@ this room" until someone asks to be recognised.
   memory alone (`known_now::KnownNow`) and renewed every two seconds while
   they are there; nobody is kept when nobody is near (with
   `PAI_FACE_KNOWN_HOLD=on`, once the hold is over, [below](#held-through-a-miss)).
-  It is asked of the eyes, `{"known":true}` (on the who socket by the
-  voice, on the bus's `eyes/who` by the other parts), never read from a
+  It is asked of the eyes on the bus, `{"known":true}` on `eyes/who` and the
+  waits on `eyes/known` (the voice's and pai-skills'), never read from a
   file ([below](#who-is-known-asked-10152)). With `PAI_MEMORY_STABLE_ID=on`
   the person's memory id is given beside the name (`id`); off, the name
   alone, as before.
@@ -2037,8 +2037,8 @@ after 1.5 s: the same request was answered 3.5 s after the end of speech.
 
 ### Who is known, asked (#10152)
 
-Who is known at the lamp is an ask of the eyes, never a file: on the who
-socket by the voice, on the bus by the other parts (#10152,
+Who is known at the lamp is an ask of the eyes, never a file: on the bus
+(#10152,
 [below](#who-is-asked-on-the-bus-10152)). The
 PM's ruling on the topic rule (#10152, Queue c7688637392): "`known` does
 not become a topic. A name does not go in front of every reader. It
@@ -2099,12 +2099,14 @@ no longer pass it.
   name: `p-` and 16 hex), is answered `{"tellable":true}` only when each is
   someone who said yes to being named, else `false`; never a name. Any
   other shape is `not_understood`.
-- **Who may ask** ([the table above](#who-is-there)): `known` and
-  `known_subscribe` from the voice, in full, and from pai-skills, given
+- **Who may ask** ([the table above](#who-is-there)): `known` and the
+  waits (`{"known_wait":REV}` on `eyes/known`) from the voice, in full, and
+  from pai-skills, given
   the name, its id, its age and `names_rev` alone
   (`KnownAnswer::for_skills`): never the face, the hold, the one held
   unsure, the v2 record or `changed_us`. `tellable_check` from pai-cloud
   alone. Root by hand may ask all three, in full. None is journaled.
+  `known_subscribe` is the who socket's, and no product part asks it now.
 - **The voice** keeps a wait on `eyes/known` on one thread a process
   (`crates/voice/src/eyes_known.rs`, #10152) and keeps the last answer.
   Every reader reads that copy: none asks, waits or opens a file.
@@ -2781,7 +2783,8 @@ separate gates.
 
 Off unless `PAI_NAMES=checked` in the voice's environment, beside
 `PAI_EYES_WHO_SOCKET` (the worker's `--names-checked`, right after
-`--who-socket`); built by the fourth builder on 16 October.
+`--who-bus`, or after an older coordinator's `--who-socket`, taken and
+ignored since #10152); built by the fourth builder on 16 October.
 
 **Why** (the first builder, #705, 13:24): on lamp-4ace at 12:11, "How do
 you spell my name?" was answered "It's just the single letter …". Then

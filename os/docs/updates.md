@@ -3906,13 +3906,10 @@ voice, pai-skills or pai-cloud: the old readers find no file and read
 nobody known, and the cloud sends a named text unnamed, until
 they are switched too. An older unit that still passes `--known-file` to
 new eyes starts them: the flag is taken and ignored, with a journal line.
-A new voice beside older eyes: the eyes answer
-each ask and the subscription with an error (`{"error":"not_understood"}`), which
-reads as nobody known, never a stale name, and the voice's journal says
-the eyes refuse the ask or are too old to know it. A new pai-skills or
-pai-cloud asks on the bus, so older eyes, which serve no `eyes/who` or
-`eyes/known`, are not reached: the same outcome, nobody known and nothing
-tellable. Either way a known
+A new voice, pai-skills or pai-cloud asks on the bus, so older
+eyes, which serve no `eyes/who` or `eyes/known`, are not reached: nobody
+known and nothing tellable, never a stale name, and the voice's journal
+says the eyes' who service is not reached. Either way a known
 person is not named for that while, and nobody is named who should not be.
 
 Dependency order changes which side moves first; it does not remove the

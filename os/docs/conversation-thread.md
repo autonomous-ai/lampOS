@@ -655,8 +655,8 @@ does not erase that talk when it comes back, and is told it:
   lamp and whom the session was opened for are each process's own and are
   not taken from the file. The second route opens the thread for the person
   at the lamp before each turn (`Thread::at_lamp`, `Thread::opening`),
-  counted from the eyes' answer of who is known (`{"known":true}` on their
-  who socket, #10152) as the Live worker counts it. With a
+  counted from the eyes' answer of who is known (`{"known":true}` on the
+  bus's `eyes/who` and the waits on `eyes/known`, #10152) as the Live worker counts it. With a
   memory scope bound at admission (always, since 11 Dec), the turn's recall, history, kept things
   and answer are that request's scope alone, not the person opened for
   ([memory.md](memory.md#second-route-context-scope), #1675).
