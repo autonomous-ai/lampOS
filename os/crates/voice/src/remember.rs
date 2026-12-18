@@ -2661,9 +2661,14 @@ pub fn switch_recall_v2(on: bool) -> bool {
 /// nothing; and a recall with no `days_ago` whose `about` holds a time
 /// phrase ("the day before yesterday", "yesterday", "last night", "today",
 /// "tonight", "this morning", "last week", "this week") asks that span, the
-/// time words left out ([`about_span`]). Off, the request is as before. An
-/// older Days refuses the field, so upgrade the voice and the memory
-/// together.
+/// time words left out ([`about_span`]). With it too (#9959), such a
+/// recall sends `spread`, so a day or span read with no words gives lines
+/// spread over all of it, its kept facts first, not only its newest; and,
+/// with `PAI_CLOCK`, each request's time line ends with the last two weeks
+/// by date and days_ago and the rule for "last <weekday>"
+/// ([`crate::local_time::days_told`]), so the model picks the right day.
+/// Off, the request is as before. An older Days refuses the fields, so
+/// upgrade the voice and the memory together.
 pub const DAY_LINES_NO_WORD_ENVIRONMENT: &str = "PAI_MEMORY_DAY_LINES_NO_WORD";
 static DAY_LINES_NO_WORD: OnceLock<bool> = OnceLock::new();
 
@@ -4187,7 +4192,7 @@ fn recall_tool(second: bool) -> Tool {
         "type": "object",
         "properties": {
             "about": {"type": "string", "description": "One to four key words to look for, such as 'coffee' or 'dentist appointment'. Leave out for the most recent conversations."},
-            "days_ago": {"type": "integer", "description": "Only that day: 0 for today, 1 for yesterday; a weekday as many days back as it is (last Monday is the latest Monday before today). Give it, not a span, for one day. Leave out for any day."}
+            "days_ago": {"type": "integer", "description": "Only that day: 0 for today, 1 for yesterday; for a weekday, the days_ago of that weekday in the list of the last two weeks, when you are given it (last Monday is the latest Monday before today). Give it, not a span, for one day. Leave out for any day."}
         }
     });
     if second {

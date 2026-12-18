@@ -638,15 +638,19 @@ fn days_told_at(file: &[u8], now: i64) -> Option<String> {
 /// `clock`, what a session without it is told ([`told_here`]), as before
 /// (the first builder on #1921).
 ///
-/// With `PAI_MEMORY_DAY_LINES_NO_WORD` (#9959), the last two weeks by
-/// date follow ([`days_told`]), unless the clock is not set.
+/// With `PAI_MEMORY_DAY_LINES_NO_WORD` (#9959) and `clock`, the last two
+/// weeks by date follow ([`days_told`], about 520 bytes): not with the
+/// clock off or not set, nor when the zone cannot be read again, where
+/// the time line is as without the switch.
 pub fn told_asked_here(clock: bool, places: bool) -> Option<String> {
     let told = told_asked_here_alone(clock, places)?;
-    if !crate::remember::day_lines_no_word_on() || unset_here() {
+    if !clock || !crate::remember::day_lines_no_word_on() || unset_here() {
         return Some(told);
     }
-    let (file, now) = here()?;
-    Some(told + &days_told_at(&file, now).unwrap_or_default())
+    let Some(days) = here().and_then(|(file, now)| days_told_at(&file, now)) else {
+        return Some(told);
+    };
+    Some(told + &days)
 }
 
 /// [`told_asked_here`] without the last two weeks.

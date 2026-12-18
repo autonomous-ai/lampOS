@@ -815,15 +815,99 @@ mod spread_day {
                 )
                 .unwrap()
         };
-        let wednesday: Vec<u64> = (0..3)
+        // More lines that day than a recall gives, so the read spreads.
+        let wednesday: Vec<u64> = (0..10)
             .map(|at| line(&mut store, 2, at, &format!("owner line {at} of the day")))
             .collect();
         let monday = line(&mut store, 4, 0, "the bike shop opens late");
         line(&mut store, 9, 0, "see you on Wednesday then");
         line(&mut store, 20, 0, "every Wednesday I swim");
         let day_ago = |back: u64| json!({"op":"recall","person":OWNER,"day":day(back),"limit":6,"recall_v2":true,"day_lines":true,"spread":true});
-        assert_eq!(ids(&send(&mut store, day_ago(2))), wednesday);
+        let answer = send(&mut store, day_ago(2));
+        let picked = ids(&answer);
+        assert_eq!(picked.len(), 6, "{answer}");
+        assert!(picked.iter().all(|id| wednesday.contains(id)), "{answer}");
+        assert_eq!(picked.first(), wednesday.first(), "{answer}");
+        assert_eq!(picked.last(), wednesday.last(), "{answer}");
         assert_eq!(ids(&send(&mut store, day_ago(4))), [monday]);
+    }
+
+    /// A span of three days with many more lines than the recall gives:
+    /// its oldest and newest line kept, the rest evenly spread (every gap
+    /// the same, or one more), all in time order (RL's P2-1/P3-5).
+    #[test]
+    fn a_span_with_many_more_lines_than_its_limit_is_spread_evenly() {
+        let (_scratch, mut store, room) = seeded("spread-span");
+        let older: Vec<u64> = (0..50)
+            .map(|at| {
+                store
+                    .append(
+                        &everyone(),
+                        NOW - 3 * DAY + at * 60_000,
+                        &format!("older line {at}"),
+                        "Okay.",
+                        &[],
+                    )
+                    .unwrap()
+            })
+            .collect();
+        let ask = json!({"op":"recall","person":"everyone","day_from":day(3),"day_to":day(1),"limit":7,"recall_v2":true,"spread":true});
+        let answer = send(&mut store, ask);
+        let picked = ids(&answer);
+        assert_eq!(picked.len(), 7, "{answer}");
+        assert_eq!(picked.first(), older.first(), "{answer}");
+        assert_eq!(picked.last(), room.last(), "{answer}");
+        // The span's lines oldest first, and where each picked one sits.
+        let all: Vec<u64> = older.iter().chain(room.iter()).copied().collect();
+        let at: Vec<usize> = picked
+            .iter()
+            .map(|id| all.iter().position(|line| line == id).unwrap())
+            .collect();
+        let gaps: Vec<usize> = at.windows(2).map(|two| two[1] - two[0]).collect();
+        let (least, most) = (gaps.iter().min().unwrap(), gaps.iter().max().unwrap());
+        assert!(most - least <= 1, "{gaps:?}");
+    }
+
+    /// RL's P3-5: a known person's fused search whose words miss on the
+    /// day falls to the day's lines, spread; with as many kept facts that
+    /// day as the limit, only they are given.
+    #[test]
+    fn a_fused_search_that_misses_gives_the_days_kept_facts_first() {
+        let (_scratch, mut store, _) = seeded("spread-fused");
+        store.enable_recall_fused();
+        let owner = Person::new(OWNER).unwrap();
+        for at in 0..30 {
+            store
+                .append(
+                    &owner,
+                    NOW - DAY + at * 60_000,
+                    &format!("owner line {at}"),
+                    "Okay.",
+                    &[],
+                )
+                .unwrap();
+        }
+        let kept: Vec<u64> = (0..4)
+            .map(|at| {
+                send(
+                    &mut store,
+                    json!({"op":"remember","person":OWNER,"at_unix_ms":NOW - DAY + at * 60_000 + 7,"text":format!("kept fact {at}")}),
+                )["id"]
+                    .as_u64()
+                    .unwrap()
+            })
+            .collect();
+        let ask = |limit: u64| json!({"op":"search","person":OWNER,"query":"zebra","day":day(1),"limit":limit,"recall_v2":true,"day_lines":true,"spread":true,"fused":true});
+        // Fewer kept facts than the limit: all of them, then spread lines.
+        let answer = send(&mut store, ask(6));
+        let picked = ids(&answer);
+        assert_eq!(picked.len(), 6, "{answer}");
+        assert!(kept.iter().all(|id| picked.contains(id)), "{answer}");
+        // As many kept facts as the limit: only they.
+        let answer = send(&mut store, ask(4));
+        let mut picked = ids(&answer);
+        picked.sort_unstable();
+        assert_eq!(picked, kept, "{answer}");
     }
 
     /// Words that match still rank as before; a few lines are all given.

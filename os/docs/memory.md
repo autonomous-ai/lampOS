@@ -3822,7 +3822,13 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     asked on that weekday a week back. For one day the model gives that
     day's days_ago, never a span; the recall's `days_ago` says the same
     (on with or without the switch). The lamp reads no day words itself:
-    the model's day is the day asked.
+    the model's day is the day asked. The list is about 520 bytes (~130
+    tokens) a request (517 B for 18 Dec), only with `PAI_CLOCK` on and the
+    clock set ([second-voice.md](second-voice.md), "The time, as it is
+    asked"). The lamp-52e6 figures here are from its journal of 18 Dec
+    09:00-09:32, `~/lamp-rows/memory-builder/kit-corpus17f/realuse/kai-1218-0900-0932.log`,
+    and the store's day counts the memory owner read that day, with Leo's
+    leave.
   - **A busy day's lines spread over it (#9959):** a recall with a day or span
     also sends `spread:true`, so a day or span read with no words gives its
     lines evenly spread from its first to its last (its kept facts first, a
@@ -3831,7 +3837,18 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     room had 402, and the room's newest 10, its last 40 minutes, were all the
     lamp was told. The owner's own day comes first, then the room's lines of
     that day in what is left, as recall reads both; another placed person's
-    lines are never read. Words that match rank as before.
+    lines are never read. Words that match rank as before. The choice is
+    made in SQLite (`days::spread_sql`: a window over the day's or span's
+    no-word rows, `row_number()` and `count(*)`), so only `limit` ids leave
+    it, however many lines the span holds. Cost, a store the size of
+    lamp-52e6's (22,000 room lines, a day of 2,003; owner then room, as
+    recall asks both): on the Mac
+    Studio, 30 repeated asks each, `spread` off vs on: a 2,003-line day p50
+    22.2 vs 24.5 ms, p90 22.8 vs 25.1 ms; a 402-line day p50 22.0 vs 22.9
+    ms, p90 24.0 vs 27.0 ms; a 14-day span p50 22.7 vs 36.0 ms, p90 23.1
+    vs 36.6 ms; 0 of 31 over the recall's 1.5 s in every case
+    (`~/lamp-rows/memory-builder/bench-11534/`, README and run-1.txt). A
+    lamp's eMMC is slower; its ROW measures it.
   - **Not covered:** a question with no time phrase and no shared word (that
     needs a search by meaning, #9388).
   - Tests: `crates/memory/tests/it/days_recall.rs` (`day_lines_no_word`,

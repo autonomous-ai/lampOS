@@ -207,24 +207,33 @@ pub struct Note {
     pub invalidated: bool,
 }
 
-/// The most no-word lines a `spread` read reads of a day or span (#9959),
-/// ids only. ponytail: one day on lamp-52e6 held 2,003; a paged read if a
-/// span ever holds more.
-const SPREAD_POOL: usize = 20_000;
-
-/// `limit` of `found`, evenly spaced over it, in its order; the first and
-/// the last kept (#9959).
-fn spread_over<T: Clone>(found: Vec<T>, limit: usize) -> Vec<T> {
-    let len = found.len();
-    if len <= limit {
-        return found;
-    }
-    if limit < 2 {
-        return found.into_iter().take(limit).collect();
-    }
-    (0..limit)
-        .map(|at| found[at * (len - 1) / (limit - 1)].clone())
-        .collect()
+/// `plain`, a no-word query of [`Days::find_more_fused`] ending in
+/// `ORDER BY ... LIMIT ?6`, as a `spread` read (#9959): the same rows in
+/// the same order, of which only `?6` come back, with how many there were.
+/// The day's kept facts the order puts first stay first, as many as fit;
+/// the places left go to the other rows spread evenly over all of them,
+/// the first and the last kept when two or more are left (one left: the
+/// first, the newest). Row `i` of `T` rows is chosen when `i * (s - 1) /
+/// (T - 1)`, for `s` places, steps up at it (and row 0). One query: only
+/// the chosen ids leave SQLite.
+fn spread_sql(plain: &str) -> String {
+    let (head, tail) = plain
+        .split_once(" ORDER BY ")
+        .expect("a no-word query is ordered");
+    let order = tail.strip_suffix(" LIMIT ?6").expect("and limited by ?6");
+    let from = head
+        .strip_prefix("SELECT e.id,e.day FROM ")
+        .expect("and selects the id and the day");
+    // Only the person's own no-word query puts a day's kept facts first.
+    let kept_first = if order.starts_with("CASE WHEN ?8 AND ?3 IS NOT NULL AND e.kind='kept'") {
+        "?8 AND ?3 IS NOT NULL AND e.kind='kept'"
+    } else {
+        "0"
+    };
+    format!(
+        "SELECT id,day,c FROM (SELECT e.id AS id,e.day AS day,row_number() OVER (ORDER BY {order})-1 AS n,count(*) OVER () AS c,sum(CASE WHEN {kept_first} THEN 1 ELSE 0 END) OVER () AS k FROM {from}) \
+         WHERE n<min(k,?6) OR (n>=k AND ?6>min(k,?6) AND (c-k<=?6-min(k,?6) OR n=k OR (?6-min(k,?6)>1 AND ((n-k)*(?6-min(k,?6)-1))/(c-k-1)!=((n-k-1)*(?6-min(k,?6)-1))/(c-k-1)))) ORDER BY n"
+    )
 }
 
 /// What a recall or search asks beside its [`Ask`] (#2176). The default
@@ -1865,11 +1874,8 @@ impl Days {
         // How many hits one query reads: with words, the match-count pool
         // (#9762) or, fused, more to rank against the others; else one past
         // the limit.
-        let spread = wider.spread && day.is_some();
         let asked = |words: bool| {
-            if spread && !words {
-                SPREAD_POOL
-            } else if self.rank_match_first && words {
+            if self.rank_match_first && words {
                 RANK_POOL
             } else if fused.is_some() {
                 // Fused, more keyword hits to rank against the others, and one
@@ -1901,6 +1907,41 @@ impl Days {
                 )?
                 .collect::<rusqlite::Result<Vec<_>>>()?)
         };
+        // #9959 `spread`: a no-word read of a day or span gives `limit` rows
+        // spread over all of them ([`spread_sql`]), and how many there were.
+        let spread = wider.spread && day.is_some();
+        let spread_total = std::cell::Cell::new(0usize);
+        let no_words = || -> Result<Vec<(u64, String)>> {
+            if !spread {
+                return find(&None);
+            }
+            let rows = self
+                .db
+                .prepare(&spread_sql(pick(false)))?
+                .query_map(
+                    params![
+                        Option::<String>::None,
+                        person.as_str(),
+                        day,
+                        observations,
+                        history,
+                        limit,
+                        last,
+                        wider.second,
+                        not_ids
+                    ],
+                    |r| {
+                        Ok((
+                            r.get::<_, u64>(0)?,
+                            r.get::<_, String>(1)?,
+                            r.get::<_, usize>(2)?,
+                        ))
+                    },
+                )?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            spread_total.set(rows.first().map_or(0, |row| row.2));
+            Ok(rows.into_iter().map(|(id, day, _)| (id, day)).collect())
+        };
         // One query's keyword hits; none for words without an expression
         // (only an `also` word can leave the query so, #9773).
         let keyword =
@@ -1908,7 +1949,11 @@ impl Days {
                 if query.is_some() && expression.is_none() {
                     return Ok(vec![]);
                 }
-                let mut found = find(expression)?;
+                let mut found = if expression.is_none() {
+                    no_words()?
+                } else {
+                    find(expression)?
+                };
                 // `stem`: the prefix fallback only when the stemmed query found
                 // nothing (#9390 F2).
                 if found.is_empty()
@@ -1956,29 +2001,13 @@ impl Days {
         // runs here for them too.
         let mut words = any_expression;
         if found.is_empty() && wider.day_lines && query.is_some() && day.is_some() {
-            found = find(&None)?;
+            found = no_words()?;
             words = false;
         }
         let by_match = self.rank_match_first && words;
-        let mut more = found.len() > limit;
-        // #9959: the no-word lines of a day or span, `limit` of them spread
-        // evenly over all it has (newest first, as found). The day's kept
-        // facts the query puts first stay first, as many as fit.
-        let spreading = spread && !words && more;
-        if spreading {
-            let kept = found
-                .iter()
-                .take_while(|(id, _)| {
-                    self.record(person, *id)
-                        .ok()
-                        .flatten()
-                        .is_some_and(|record| record.kind == "kept")
-                })
-                .count()
-                .min(limit);
-            let lines = found.split_off(kept);
-            found.extend(spread_over(lines, limit - kept));
-        }
+        // #9959: a spread read had more rows than it gave.
+        let spreading = !words && spread_total.get() > found.len();
+        let mut more = found.len() > limit || spreading;
         // #9773: an `also` word's matches count as the query's, here and in
         // the fused re-rank below.
         let counted = std::iter::once(query.unwrap_or_default())
