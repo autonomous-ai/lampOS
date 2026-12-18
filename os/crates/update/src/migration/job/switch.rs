@@ -1323,7 +1323,13 @@ mod tests {
         fs::remove_file(new.join("kept")).unwrap();
         fs::write(new.join("memory-days.sqlite3"), b"unreadable").unwrap();
         if bad_link {
-            symlink("../outside", new.join("private")).unwrap();
+            // A folder deeper than the walk goes: the person's memories
+            // cannot be verified (a link no longer is: it is left out).
+            let mut deep = new.join("private");
+            for _ in 0..130 {
+                deep.push("d");
+            }
+            fs::create_dir_all(&deep).unwrap();
             // Exercise a broad isolation like the pressure cut. The
             // temporary Voice layout is needed even when unrelated
             // programs, timers and sockets also have to stay stopped.
@@ -1350,7 +1356,9 @@ mod tests {
         assert!(!new.join("kept").exists());
         if bad_link {
             assert!(
-                why.contains("cannot seal private store (symlink, Other) in /var/lib/pai-memory"),
+                why.contains(
+                    "cannot seal private store (entry metadata, Other) in /var/lib/pai-memory"
+                ),
                 "{why}"
             );
             assert!(job.before.as_ref().unwrap().live.is_empty());
@@ -1373,10 +1381,8 @@ mod tests {
                 policy.contains("TemporaryFileSystem=/var/lib/lampOS/voice/sessions:mode=0700")
             );
             assert!(policy.contains("InaccessiblePaths=-/var/lib/pai/voice"));
-            assert_eq!(
-                fs::read_link(new.join("private")).unwrap().to_str(),
-                Some("../outside")
-            );
+            // The held store is kept as found.
+            assert!(new.join("private").join("d").is_dir());
         }
         assert_eq!(
             fs::read(new.join("memory-days.sqlite3")).unwrap(),

@@ -11,6 +11,7 @@ pub mod host;
 pub mod inventory;
 pub mod job;
 pub mod people;
+pub(crate) mod scope;
 mod setting_paths;
 pub(crate) mod stock_parent;
 pub mod transaction;

@@ -644,9 +644,15 @@ mod tests {
             Plan::inspect(&old, &[3; 32]).err().as_deref(),
             Some("cannot seal private store (entry changed, Other) in /var/lib/lampos-hermes")
         );
-        // A store's own shape is refused live too, on its first read.
+        // A store's own shape is refused live too, on its first read: here
+        // folders deeper than the walk goes (a link into the old OS is left
+        // out by the owner's rule, #9961, never refused).
         writing(0);
-        std::os::unix::fs::symlink("/elsewhere", old.join("var/lib/lampos-hermes/x")).unwrap();
+        let mut deep = old.join("var/lib/lampos-hermes/x");
+        for _ in 0..130 {
+            deep.push("d");
+        }
+        fs::create_dir_all(&deep).unwrap();
         let mut said = Vec::new();
         let refused = live(&mut said, &fenced).err();
         assert!(refused.is_some_and(|why| why.ends_with(" in /var/lib/lampos-hermes")));
@@ -657,7 +663,7 @@ mod tests {
         let mut said = Vec::new();
         assert_eq!(
             live(&mut said, &fenced).err().as_deref(),
-            Some("cannot seal private store (symlink, Other) in /var/lib/lampos-hermes")
+            Some("cannot seal private store (entry metadata, Other) in /var/lib/lampos-hermes")
         );
         assert_eq!(
             said,
@@ -669,7 +675,7 @@ mod tests {
         assert_eq!(
             live(&mut Vec::new(), &manager).err().as_deref(),
             Some(
-                "cannot seal private store (symlink, Other) in /var/lib/lampos-hermes\ncannot seal private store (entry changed, Other) in /var/lib/lampos-hermes, written live by the user manager, which the switch does not stop"
+                "cannot seal private store (entry metadata, Other) in /var/lib/lampos-hermes\ncannot seal private store (entry changed, Other) in /var/lib/lampos-hermes, written live by the user manager, which the switch does not stop"
             )
         );
     }

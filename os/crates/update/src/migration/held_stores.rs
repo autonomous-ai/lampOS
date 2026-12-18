@@ -127,9 +127,8 @@ fn verified(root: &Path, j: &Journal, old: &str, new: &str) -> Result<bool, Stri
     {
         return Ok(false);
     }
-    let store = copy::store(old);
     for path in [&left, &right] {
-        if store.receipt(path, &j.secret)? != item.seal {
+        if copy::seal_of(old, path, &j.secret)? != item.seal {
             return Ok(false);
         }
         if old == "var/lib/lampos-tasks" {
@@ -157,7 +156,7 @@ fn restored_profile(
         && let Some(identity) = id(&path)?
         && identity != item.original
         && identity.0 == item.original.0
-        && copy::store(&item.old).receipt(&path, secret)? == item.seal
+        && copy::seal_of(&item.old, &path, secret)? == item.seal
     {
         return Ok(Some(identity));
     }
@@ -233,7 +232,7 @@ mod tests {
             old: old.into(),
             new: new.into(),
             original: id(&profile).unwrap().unwrap(),
-            seal: copy::store(old).receipt(&profile, &secret).unwrap(),
+            seal: copy::seal_of(old, &profile, &secret).unwrap(),
             staged: None,
         };
         let apply =
