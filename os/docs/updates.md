@@ -4911,7 +4911,8 @@ The manifest stays at 1,000 bps. No Stable or CDN write occurs.
 Reruns are refused. A build that already has a grant takes a later one only
 to widen its gate. The live grant must verify with the same key and bind the
 same envelope. The new list must keep every lamp the live one admits and add at
-least one. The new grant takes the next revision, which lamps accept over the
+least one, or, once the live grant has expired, name the same lamps again to
+renew it for a move that could not finish in its window. The new grant takes the next revision, which lamps accept over the
 one they hold. It goes up beside the live grant, the live one is renamed aside
 to `lampos-rollout-r<N>.json` (kept, never deleted), and the new one is renamed
 to `lampos-rollout.json`. Between the two renames lamps find no grant, so
