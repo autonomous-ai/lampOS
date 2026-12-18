@@ -858,7 +858,7 @@ pub fn sounds(frames: usize, queued_frames: usize, queue_observed_at_us: u64) ->
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -878,7 +878,7 @@ mod tests {
     const MS: u64 = 1_000;
     const SECOND: u64 = 1_000_000;
 
-    fn seen(now_us: u64, turn: Option<u64>, phase: Option<RingPhase>) -> Seen {
+    pub(crate) fn seen(now_us: u64, turn: Option<u64>, phase: Option<RingPhase>) -> Seen {
         Seen {
             now_us,
             turn,
