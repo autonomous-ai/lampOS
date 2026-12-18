@@ -240,8 +240,8 @@ async def test_presence_edges_and_wait_timeout(bridge):
 
 
 async def test_a_turn_away_is_no_leaving_and_a_leaving_waits_twenty_seconds(bridge):
-    # room/presence's someone ends 5 s after the last evidence once the eyes see
-    # the room empty; agents are told a leaving only at nobody_s 20, as before.
+    # room/presence's someone ends 3.5 or 5 s after the last evidence once the
+    # eyes see the room empty; agents are told a leaving only at nobody_s 20, as before.
     bridge.add_topic("room/presence", kept={"someone": True, "nobody_s": 0}, kind="latest")
     with pai.connect("127.0.0.1", bridge.port) as lamp:
         async with session(build(lamp)) as client:

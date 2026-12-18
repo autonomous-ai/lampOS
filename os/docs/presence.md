@@ -207,7 +207,7 @@ yet, so none acts sooner than before:
 | lamp-mcp's `state` tool and `robot://state/presence` | `room/presence` as said | Shows it to an agent | none | Shows the exact reading, as peek does |
 | The stretch reminder (`sdk/examples/sitting_nudge.py`) | `someone`, `nobody_s`, held in Python | Restarts its count of time at the desk | 20 s | Unchanged |
 | The reflex tutorial (`sdk/guide/tutorials/05-reflex.md`) | `someone`, `nobody_s` | Counts the room empty; a nod when someone comes after it | 20 s (`nobody_s`) | Unchanged: a 6 s turn away gets no nod |
-| focus-buddy (`sdk/examples/showcase/focus-buddy`) | `room/activity`; `someone` while that is quiet | A break after 2 min away; away after 2 min unseen | 120 s, its own | A pause counts up to 15 s sooner, well under its 2 min |
+| focus-buddy (`sdk/examples/showcase/focus-buddy`) | `room/activity`; `someone` while that is quiet | A break after 2 min away; away after 2 min unseen | 120 s, its own | A pause counts up to 16.5 s sooner, well under its 2 min |
 
 The voice is no reader: its answered turns are evidence
 (`PAI_PRESENCE_VOICE=addressed`, above), and it reads `eyes/near` for
@@ -236,12 +236,12 @@ there", team/goals/Goals.md). Truth is a label per second, someone at the desk
 or nobody, with the posture (sitting, turned, head down, leaning, standing,
 a back turned, away), from the session's own stamps or a dataset's labels,
 never from the lamp; 3 s either side of each change are not scored. The
-lamp's answer is `someone_now` as a reader of the newest value sees it at
-the end of each second; a value run out is not known and counted wrong.
-That answer is `someone` (18 Dec, #11586's review: one signal for the goal,
-the one the row has shown since #11135): what the eyes know. `someone_now`
-is reported beside it, and readers that act on a leaving read
-`HeldPresence`, which waits 20 s whatever the eyes say.
+lamp's answer is `someone` (18 Dec, #11586's review: one signal for the
+goal, the one the row has shown since #11135), what the eyes know, as a
+reader of the newest value sees it at the end of each second; a value run
+out is not known and counted wrong. `someone_now` is reported beside it,
+and readers that act on a leaving read `HeldPresence`, which waits 20 s
+whatever the eyes say.
 The score is the share of seconds right, with false present (of the
 seconds nobody was there) and false absent (of the seconds someone was)
 said apart, and each posture's n/N. Offline, with the eyes' own code on

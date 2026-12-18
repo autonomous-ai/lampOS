@@ -39,8 +39,8 @@ EVENTS = {
     **{topic: "robot.changed" for topic in STATES["robot"]},
 }
 EDGES = {"person.arrived", "person.left", "person.facing"}
-# room/presence's `someone` ends 5 s after the last evidence once the lamp's
-# eyes see the room empty. A leaving is told as before: someone held until
+# room/presence's `someone` ends 3.5 or 5 s after the last evidence once the
+# lamp's eyes see the room empty. A leaving is told as before: someone held until
 # `nobody_s` is 20 (pai_msgs's SOMEONE_WITHIN_S), and a value after a gap of
 # more than its 3 s life holds nothing (pai_msgs::HeldPresence, docs/presence.md).
 HELD_S = 20

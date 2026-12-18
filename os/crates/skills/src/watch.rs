@@ -2374,8 +2374,8 @@ mod tests {
         outs.into_iter().map(|(_, out)| out).collect()
     }
 
-    /// #11135's review: the eyes end `room/presence`'s someone 5 s after
-    /// the last face once they see the room empty. The asker turning away
+    /// #11135's review: the eyes end `room/presence`'s someone 3.5 or 5 s
+    /// after the last evidence once they see the room empty. The asker turning away
     /// for 6 s to pack is no leaving: the watch keeps its 20 s
     /// (`pai_msgs::HeldPresence`), so their face back is no "I'm off guard".
     /// Gone for good, nobody 20 s on, it counts as it did.

@@ -157,8 +157,8 @@ fn a_reader_that_acts_on_a_leaving_holds_someone_twenty_seconds() {
     let mut held = HeldPresence::default();
     // Nobody from the start: nobody, at once.
     assert!(!held.read(said(false, 3), s).someone);
-    // Someone (said each second), then the room seen empty 5 s after the
-    // last face: still someone, nobody_s 0, `someone_now` as it came.
+    // Someone (said each second), then the room seen empty 3.5 or 5 s after
+    // the last evidence (5 s here): still someone, nobody_s 0, `someone_now` as it came.
     for second in 2..=6 {
         assert_eq!(held.read(said(true, 0), second * s), said(true, 0));
     }

@@ -707,8 +707,8 @@ fn no_words_of_any_line_reach_the_snapshot() {
 
 /// A person who turns away for a moment has not left: a call they answered
 /// stays theirs while `room/presence` is held (`pai_msgs::HeldPresence`),
-/// though the eyes now say nobody 5 s after the last evidence once they see
-/// the room empty. Only 20 s of nobody is a leaving (#11135's review).
+/// though the eyes now say nobody 3.5 or 5 s after the last evidence once
+/// they see the room empty. Only 20 s of nobody is a leaving (#11135's review).
 #[test]
 fn a_turn_away_is_no_leaving_for_the_call_it_answered() {
     let presence = |someone: bool, nobody_s: u32| RoomPresence {
@@ -727,8 +727,8 @@ fn a_turn_away_is_no_leaving_for_the_call_it_answered() {
     );
     world.presence(&presence(true, 0), T0);
     world.presence(&presence(true, 0), T0 + S);
-    // The room seen empty: the eyes say nobody 5 s after the last evidence,
-    // each second after it.
+    // The room seen empty: the eyes say nobody 3.5 or 5 s after the last
+    // evidence (5 s here), each second after it.
     for k in 0..=11 {
         world.presence(&presence(false, 5 + k), T0 + (2 + u64::from(k)) * S);
     }

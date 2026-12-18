@@ -97,7 +97,7 @@ class SpeechTests(unittest.TestCase):
                 self.lamp.call.assert_not_called()
 
     def test_sitting_counts_on_through_a_pause_and_resets_at_twenty_seconds_of_nobody(self):
-        # The eyes end `someone` 5 s after the last sight once they see the room empty; a leaving is
+        # The eyes end `someone` 3.5 or 5 s after the last sight once they see the room empty; a leaving is
         # nobody_s 20, so a short pause keeps the count and 20 s of nobody begins it again.
         paused = {"someone": False, "nobody_s": 6}
         module = self.load("sitting_nudge", [(0, FACE), (1, FACE), (2, paused), (3, FACE), (4, FACE)])

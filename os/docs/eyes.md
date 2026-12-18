@@ -3953,8 +3953,8 @@ face is out of view: standing at the desk, a back turned) and the gestures
   who turned their back or bent over a page and is silent is still
   followed, and runs that find nobody end `someone`'s pause sooner (3.5 s
   after a face that left with no body seen after it, 5 s after a body seen
-  after the face, none after a body that held them alone for 3 s,
-  `Away::seen_empty_ends`); that is decided once, in `away.rs` (`Away::body_run`), from
+  after the face or a voice, none after a body that held them alone for 3 s
+  or in a dark picture, `Away::seen_empty_ends`); that is decided once, in `away.rs` (`Away::body_run`), from
   the body said on this topic, and the runs read it (`bodies::Worker::offer`).
   Until 16 Dec the body's own gate held the runs the same way (a sure body
   within 20 s and a face or voice within 10 minutes) and nothing read the

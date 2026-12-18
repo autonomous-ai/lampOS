@@ -319,7 +319,7 @@ def test_kept_occupied_presence_alone_does_not_nod(bridge):
 
 
 def test_a_turn_away_is_no_leaving_and_gets_no_nod(bridge):
-    # The eyes end `someone` 5 s after the last sight once they see the room empty; a leaving is
+    # The eyes end `someone` 3.5 or 5 s after the last sight once they see the room empty; a leaving is
     # nobody for 20 s, so a person who turns away for 6 s and back is not greeted.
     bridge.tutorial_rows = [{"someone": True, "nobody_s": 0}, {"someone": True, "nobody_s": 0},
                             {"someone": False, "nobody_s": 6}, {"someone": True, "nobody_s": 0}]

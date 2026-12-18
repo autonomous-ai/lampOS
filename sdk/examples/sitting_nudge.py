@@ -7,7 +7,7 @@ import time
 
 import pai
 
-HELD_S = 20  # someone ends 5 s after the last sight once the room is seen empty; a leaving waits 20 s
+HELD_S = 20  # someone ends 3.5 or 5 s after the last sight once the room is seen empty; a leaving waits 20 s
 
 
 def present(message, held):
