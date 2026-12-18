@@ -297,7 +297,7 @@ class Contracts(unittest.TestCase):
         self.assertGreater(build.index("lampos-pr-crates-test.py"), build.index("actions/checkout@"))
         self.assertEqual(re.findall(r"^  ([a-z][a-z0-9-]*):$", ARM.split("jobs:\n")[1], re.M),
                          ["ask", "route", "reuse", "arm64", "arm64-release", "arm64-test", "cache",
-                          "publish", "promote-stable", "report-full-run-failure", "mirror-cdn"])
+                          "publish", "dev-feed", "promote-stable", "report-full-run-failure", "mirror-cdn"])
 
     def test_quick_check_only_runs_direct_owners(self):
         name = "test affected crates on ordinary pull requests"

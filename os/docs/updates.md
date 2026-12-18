@@ -4920,10 +4920,11 @@ preview pass, signing proceeds without a second approval.
 The job uses the same protected `lampos-update-publish` environment as
 promotion and its existing key with `LAMPOS_UPDATE_PUBLISH=on`. It rechecks the
 signed build and uploads revision 1 beside the pinned manifest. The build's push
-run counts once it has succeeded, or once every job but the pull requests' cache
-renewal and the development lamps' feed grant has passed (sign and publish
-included) and those are still running: neither changes what the build is, and
-the renewal can take 20 minutes. Both hash
+run counts once it has succeeded, or once sign and publish and every other job
+have passed but the pull requests' cache renewal, still running or passed, and
+the development lamps' feed grant, in any state: neither changes what the build
+is, the renewal can take 20 minutes, and a feed grant that failed or was
+cancelled never stops a build's grant. Both hash
 slots bind the same envelope bytes. Only the listed lamps get 10,000 bps.
 The manifest stays at 1,000 bps. No Stable or CDN write occurs.
 
@@ -4959,8 +4960,14 @@ does. Only the rolling release is written: the new grant goes up as
 The newest four earlier grants are kept and older ones deleted: each has
 expired or names another build. A grant for the same build only renews or
 widens the list, never narrows it, and a grant for a newer build is never
-replaced by an older head's. Stable, the CDN, pinned releases and their
-grants are untouched.
+replaced by an older head's. Taking a lamp out of `LAMPOS_DEV_LAMPS`
+refuses every renewal for the current build: its live grant lapses within six
+hours, and the next build's grant has the shorter list. A lamp leaves the feed
+by removing its own drop-in. A run cut off after its upload or between its
+renames is finished by the next: a grant left under the new name is deleted and
+uploaded again, and with none in place the revision follows the newest kept.
+The push run's `dev-feed` job never fails the run (`continue-on-error`).
+Stable, the CDN, pinned releases and their grants are untouched.
 
 A lamp joins after its first move, once, with a drop-in that changes only
 the `--channel-url` of `lamp-update.service`'s own `ExecStart` (as

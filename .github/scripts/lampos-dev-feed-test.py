@@ -52,7 +52,9 @@ class Feed(unittest.TestCase):
         head.append(dict(name=F.MANIFEST, id=self.ident(), body=self.envelope))
         self.runs[commit] = dict(id=seq * 10, path=".github/workflows/lampos-arm64.yml", event="push",
                                  head_branch="main", head_sha=commit, run_number=seq,
-                                 status="completed", conclusion="success" if published else "failure")
+                                 status="completed", conclusion="success" if published else "failure",
+                                 jobs=[dict(name=G["PUBLISH"], status="completed",
+                                            conclusion="success" if published else "failure")])
 
     def ident(self):
         self.next_id += 1
@@ -62,6 +64,10 @@ class Feed(unittest.TestCase):
         self.assertNotIn("LAMPOS_UPDATE_KEY", os.environ)
         head = self.releases[F.HEAD]["assets"]
         if args[:3] == ("api", "-X", "PATCH"):
+            if getattr(self, "cut", None) == 0:
+                raise RuntimeError("cut")
+            if getattr(self, "cut", None):
+                self.cut -= 1
             asset = int(args[3].rsplit("/", 1)[1])
             name = args[5].removeprefix("name=")
             self.assertNotIn(name, [a["name"] for a in head])
@@ -81,6 +87,9 @@ class Feed(unittest.TestCase):
                 value = dict(release, assets=[dict(name=a["name"], id=a["id"]) for a in release["assets"]])
             elif path.startswith("commits/"):
                 value = dict(sha=self.releases[path.removeprefix("commits/")]["target_commitish"])
+            elif path.startswith("actions/runs/") and path.endswith("/jobs?per_page=100"):
+                run_id = int(path.split("/")[2])
+                value = dict(jobs=next(r["jobs"] for r in self.runs.values() if r["id"] == run_id))
             elif path.startswith("actions/workflows/lampos-arm64.yml/runs?"):
                 sha = path.split("head_sha=")[1].split("&")[0]
                 value = dict(workflow_runs=[self.runs[sha]] if sha in self.runs else [])
@@ -109,6 +118,7 @@ class Feed(unittest.TestCase):
             trust = Path(tmp, "key.pub")
             trust.write_bytes(base64.b64encode(self.public))
             with patch.dict(F.S, TRUST_FILE=trust), patch.dict(os.environ, env, clear=False), \
+                    patch.dict(F.G["published"].__globals__, gh=self.github), \
                     patch.dict(F.G, gh=self.github), patch.object(F, "gh", self.github), \
                     patch.object(F.time, "time", return_value=self.now), patch("builtins.print"):
                 F.main(mode)
@@ -157,6 +167,26 @@ class Feed(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "keeps every lamp"):
             self.run_feed()
         self.assertEqual(self.live()["revision"], 3)
+
+    def test_a_run_cut_after_its_upload_or_between_its_renames_is_finished_by_the_next(self):
+        self.run_feed()
+        self.now += F.WINDOW - F.RENEW + 1
+        for cut in (0, 1):
+            self.cut = cut
+            with self.assertRaisesRegex(RuntimeError, "cut"):
+                self.run_feed()
+            self.cut = None
+            self.assertEqual(F.ASSET in self.names(), cut == 0)
+            self.run_feed()
+            self.assertIn(F.ASSET, self.names())
+            self.now += F.WINDOW - F.RENEW + 1
+        # Cut after the upload: revision 2 deleted and uploaded again. Cut between
+        # the renames: the uploaded revision 3 never went live, so 4 does, and the
+        # revision only goes up.
+        self.assertEqual(self.live()["revision"], 4)
+        self.assertEqual(self.deleted, ["lampos-rollout-90001-r2.json"])
+        self.assertEqual([n for n in self.names() if n.startswith("lampos-rollout-")],
+                         [f"lampos-rollout-90001-r{n}.json" for n in (1, 2, 3)])
 
     def test_refused_before_signing(self):
         self.build(90002, published=False)

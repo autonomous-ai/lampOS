@@ -73,15 +73,20 @@ def plan(gate_ids, now, public):
     seq, digest = newest(public)
     release = api(f"releases/tags/{HEAD}")
     names = {a["name"] for a in release["assets"]}
+    # The live grant; with none in place (a run cut between its renames), the
+    # newest one kept, so the revision still only goes up.
+    kept = sorted(((int(m[1]), int(m[2]), a["name"]) for a in release["assets"]
+                   if (m := KEPT.fullmatch(a["name"]))), reverse=True)
+    source = ASSET if ASSET in names else kept[0][2] if kept else None
     revision = 1
-    if ASSET in names:
-        live = G["verified_grant"](download(HEAD, ASSET), public)
+    if source:
+        live = G["verified_grant"](download(HEAD, source), public)
         require(live["channel"] == "lamp-voice" and live["audience"] == "gate", "live feed grant is not a Gate grant")
         if live["sequence"] == seq and live["github_envelope_sha256"] == live["cdn_envelope_sha256"] == digest:
             # Never narrows: a lamp mid-switch keeps its admission. A lamp leaves
             # the feed by its own drop-in, not by this list.
             require(set(live["gate_ids"]) <= set(gate_ids), "a later feed grant keeps every lamp")
-            if set(live["gate_ids"]) == set(gate_ids) and live["expires_at"] - now > RENEW:
+            if source == ASSET and set(live["gate_ids"]) == set(gate_ids) and live["expires_at"] - now > RENEW:
                 return seq, None
             revision = live["revision"] + 1
         else:
@@ -100,6 +105,14 @@ def rename(asset, name):
 def publish(fields, public, key):
     grant = G["signed_grant"](fields, public, key)
     name = f"lampos-rollout-{fields['sequence']}-r{fields['revision']}.json"
+    left = {a["name"]: a["id"] for a in api(f"releases/tags/{HEAD}")["assets"]}.get(name)
+    if left:
+        # Left by a run cut after its upload, never put in place: this build's
+        # grant, deleted and uploaded again (no --clobber).
+        old = G["verified_grant"](download(HEAD, name), public)
+        require(old["sequence"] == fields["sequence"] and old["revision"] == fields["revision"]
+                and old["github_envelope_sha256"] == fields["github_envelope_sha256"], "an unexpected grant holds the name")
+        gh("api", "-X", "DELETE", f"repos/{REPO}/releases/assets/{left}")
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp, name)
         path.write_bytes(grant)

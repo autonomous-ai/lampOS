@@ -206,8 +206,9 @@ fn privileged_jobs_follow_the_repository_and_owner_ids_across_a_rename() {
     let identity =
         "github.repository_id == '1259624583' && github.repository_owner_id == '98006261'";
     for (workflow, count) in [
-        (include_str!("../../../workflows/lampos-arm64.yml"), 5),
+        (include_str!("../../../workflows/lampos-arm64.yml"), 6),
         (include_str!("../../../workflows/lampos-cdn-probe.yml"), 1),
+        (include_str!("../../../workflows/lampos-dev-feed.yml"), 1),
         (include_str!("../../../workflows/lampos-harness-pin.yml"), 1),
         (
             include_str!("../../../workflows/lampos-studio-watchdog.yml"),

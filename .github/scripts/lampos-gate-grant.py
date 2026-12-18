@@ -61,19 +61,20 @@ FEED = "lampOS — grant the development lamps' feed"
 
 
 def published(run_id, run):
-    """A successful push run, or one whose only unfinished jobs are the pull requests' cache
-    renewal and the development lamps' feed grant: the build is signed and published once
-    every other job has passed, and neither changes what the build is (the renewal can take
-    20 minutes)."""
-    if run["status"] == "completed":
-        return run["conclusion"] == "success"
+    """A successful push run, or one whose build is signed and published and whose only other
+    jobs left are the pull requests' cache renewal, still running or passed, and the development
+    lamps' feed grant, in any state: neither changes what the build is (the renewal can take 20
+    minutes), and a feed grant that failed or was cancelled never stops the build's grant."""
+    if run["status"] == "completed" and run["conclusion"] == "success":
+        return True
     jobs = api(f"actions/runs/{run_id}/jobs?per_page=100")["jobs"]
-    later = [j for j in jobs if j["name"].startswith((CACHE, FEED))]
-    rest = [j for j in jobs if j not in later]
-    return (bool(later)
+    cache = [j for j in jobs if j["name"].startswith(CACHE)]
+    feed = [j for j in jobs if j["name"].startswith(FEED)]
+    rest = [j for j in jobs if j not in cache and j not in feed]
+    return (bool(cache or feed)
             and [j["conclusion"] for j in rest if j["name"].startswith(PUBLISH)] == ["success"]
             and all(j["status"] == "completed" and j["conclusion"] in ("success", "skipped") for j in rest)
-            and all(j["conclusion"] in (None, "success", "skipped") for j in later))
+            and all(j["conclusion"] in (None, "success", "skipped") for j in cache))
 
 
 def plan(inputs, start, now, public):

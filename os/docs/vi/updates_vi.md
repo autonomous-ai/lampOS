@@ -410,10 +410,11 @@ Tác vụ dùng môi trường bảo vệ `lampos-update-publish` như khi đưa
 lên Stable và dùng khóa sẵn có với `LAMPOS_UPDATE_PUBLISH=on`. Tác vụ kiểm
 tra lại bản dựng đã ký
 và tải quyền phiên bản 1 lên cạnh bản kê cố định. Lần chạy khi đẩy của bản dựng
-được tính khi đã thành công, hoặc khi mọi tác vụ trừ tác vụ làm mới bộ nhớ đệm
-cho pull request và tác vụ cấp quyền cho nguồn của đèn phát triển đã đạt (kể cả
-ký và phát hành) và hai tác vụ đó vẫn đang chạy: cả hai không đổi bản dựng, và
-việc làm mới có thể mất 20 phút. Cả hai mã băm trỏ đến
+được tính khi đã thành công, hoặc khi ký và phát hành cùng mọi tác vụ khác đã
+đạt, chỉ trừ tác vụ làm mới bộ nhớ đệm cho pull request (đang chạy hoặc đã đạt)
+và tác vụ cấp quyền cho nguồn của đèn phát triển (ở bất kỳ trạng thái nào): cả
+hai không đổi bản dựng, việc làm mới có thể mất 20 phút, và tác vụ cấp quyền
+nguồn bị lỗi hay bị hủy không bao giờ chặn quyền của bản dựng. Cả hai mã băm trỏ đến
 cùng dãy byte đã ký. Chỉ các đèn trong danh sách nhận 10.000 điểm cơ bản.
 Bản kê giữ 1.000 điểm cơ bản. Không ghi lên Stable hoặc CDN.
 
@@ -452,8 +453,16 @@ quyền Gate. Chỉ bản phát hành cuốn được ghi: quyền mới đượ
 `lampos-rollout.json`. Bốn quyền cũ mới nhất được giữ, quyền cũ hơn bị xóa:
 mỗi quyền đó đã hết hạn hoặc thuộc bản dựng khác. Quyền cho cùng bản dựng
 chỉ gia hạn hoặc mở rộng danh sách, không bao giờ thu hẹp, và quyền cho bản
-dựng mới hơn không bao giờ bị thay bằng quyền của bản dựng cũ hơn. Stable,
-CDN, các bản phát hành cố định và quyền của chúng không bị đụng đến.
+dựng mới hơn không bao giờ bị thay bằng quyền của bản dựng cũ hơn. Bỏ một đèn
+khỏi `LAMPOS_DEV_LAMPS` làm mọi lần gia hạn cho bản dựng hiện tại bị từ chối:
+quyền đang dùng hết hạn trong vòng sáu giờ, và quyền của bản dựng sau có danh
+sách ngắn hơn. Một đèn rời nguồn bằng cách xóa tệp drop-in của chính nó. Lần
+chạy bị cắt sau khi tải lên hoặc giữa hai lần đổi tên được lần chạy sau làm
+nốt: quyền còn nằm dưới tên mới bị xóa rồi tải lên lại, và khi không có quyền
+nào đang dùng thì số phiên bản tiếp nối quyền mới nhất được giữ. Tác vụ
+`dev-feed` của lần chạy khi đẩy không bao giờ làm lần chạy thất bại
+(`continue-on-error`). Stable, CDN, các bản phát hành cố định và quyền của
+chúng không bị đụng đến.
 
 Một đèn tham gia sau lần chuyển đổi đầu tiên, một lần, bằng một tệp drop-in
 chỉ đổi `--channel-url` trong `ExecStart` của chính `lamp-update.service`
