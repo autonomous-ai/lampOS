@@ -54,7 +54,7 @@ PAI_SSH=${PAI_SSH:-${LAMP_SSH:-./lamp_ssh}}
 QUIET_GATE=${QUIET_GATE:-./quiet_gate.sh}
 SAY=${SAY:-say}
 AFPLAY=${AFPLAY:-afplay}
-RATE=${LAMP_SAY_RATE:-185}
+RATE=${PAI_SAY_RATE:-${LAMP_SAY_RATE:-185}}
 # Seconds between reads of the lamp while a check waits (MAKE_POLL). Each read is an ssh and a sudo, and each leaves
 # lines in the lamp's journal: read every 1 to 2 s, an arm's long waits (40 to 120 s) pushed its own pai-voice lines
 # out of lamp-06c1's 5 MB journal in about 6 minutes (jarvis on #2811, j0239). A wait reads at its start, every POLL,
@@ -75,7 +75,7 @@ case $FROM in voice|app) ;; *) echo "make-skill.sh: MAKE_FROM is voice or app" >
 APP_WORDS="a skill that reminds me to stand up every hour"
 [ "$FROM" = voice ] || [ -f "${CLOUD:-}" ] || { echo "make-skill.sh: MAKE_FROM=app needs CLOUD=PATH, an ARM64 pai-cloud" >&2; exit 2; }
 
-if [ "$(date +%u)" -le 5 ] && [ "$(date +%H)" -ge 12 ] && [ "$(date +%H)" -lt 14 ] && [ "${LAMP_PLAY_AT_LUNCH:-}" != yes ]; then
+if [ "$(date +%u)" -le 5 ] && [ "$(date +%H)" -ge 12 ] && [ "$(date +%H)" -lt 14 ] && [ "${PAI_PLAY_AT_LUNCH:-${LAMP_PLAY_AT_LUNCH:-}}" != yes ]; then
   echo "make-skill.sh: not between 12:00 and 14:00 local, when the office rests" >&2
   exit 2
 fi

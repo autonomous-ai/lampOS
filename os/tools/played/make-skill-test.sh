@@ -274,7 +274,7 @@ run() { # NAME ARMS EXPECTED_EXIT GREP...: the script with this test's FAKE_ set
   esac
   out=$(FAKE_DIR=$T/d FAKE_STATE=$T/state FAKE_SHA=$SHA FAKE_BADCP=$T/badcp FAKE_BADDIGEST=$T/baddigest FAKE_CUTCP=$T/cutcp FAKE_SYSBIN=$T/sysbin MAKE_SAVED=$T/d/saved MAKE_VOICE_DIR=$T/d/voice \
     PAI_HOST=fake PAI_SSH=$T/lamp_ssh QUIET_GATE=$T/quiet \
-    SAY=$T/say AFPLAY=$T/afplay PLAYED_OUT=$T/out MAKE_SETTLE=0 NOT_NOW_WAIT=0 MAKE_POLL=${MAKE_POLL:-1} LAMP_PLAY_AT_LUNCH=yes \
+    SAY=$T/say AFPLAY=$T/afplay PLAYED_OUT=$T/out MAKE_SETTLE=0 NOT_NOW_WAIT=0 MAKE_POLL=${MAKE_POLL:-1} PAI_PLAY_AT_LUNCH=yes \
     "$SCRIPT" "$name" "$T/fixture" "$arms" 2>&1)
   got=$?
   [[ $got == "$want" ]] || { echo "FAIL $name: exit $got, wanted $want"; echo "$out"; fail=1; }

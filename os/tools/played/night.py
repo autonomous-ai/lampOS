@@ -350,7 +350,7 @@ def main():
         how = 'raw (NIGHT_LEVEL=off)' if LEVEL == 'off' else f'levelled to {level_summary()} LUFS ({capped} capped at -1 dBTP, {unlevelled} unlevelled) in {os.path.dirname(CLIPS[ids[0]]["path"])}'
         print(f'night.py: {len(names)} scenes, {len(ids)} lines, every one in {LINES} with its WAV in {WAV}, played {how}'); return
     hour, minute = time.localtime().tm_hour, time.localtime().tm_min
-    if time.localtime().tm_wday < 5 and (12, 0) <= (hour, minute) < (14, 0) and os.environ.get('LAMP_PLAY_AT_LUNCH') != 'yes':
+    if time.localtime().tm_wday < 5 and (12, 0) <= (hour, minute) < (14, 0) and (os.environ.get('PAI_PLAY_AT_LUNCH') or os.environ.get('LAMP_PLAY_AT_LUNCH')) != 'yes':
         sys.exit('night.py: not playing between 12:00 and 14:00 local, when the office rests')
     if subprocess.run(SSH + ['true'], stdin=subprocess.DEVNULL, timeout=30).returncode != 0:
         sys.exit('night.py: the lamp did not answer over lamp_ssh (PAI_HOST, README.md)')

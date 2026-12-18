@@ -46,7 +46,7 @@ SAY=${STOP_LINES_SAY:-/usr/bin/say}
 PLAY=${STOP_LINES_PLAY:-/usr/bin/afplay}
 VOLUME=${STOP_LINES_VOLUME:-/usr/bin/osascript}
 SOUND=${STOP_LINES_SOUND:-/System/Library/Sounds/Funk.aiff}
-RATE=${LAMP_SAY_RATE:-185}
+RATE=${PAI_SAY_RATE:-${LAMP_SAY_RATE:-185}}
 VOICE=${STOP_LINES_VOICE:-Daniel}
 OUT=$PLAYED_OUT/scenarios
 DROPIN=/run/systemd/system/pai-voice.service.d/zz-stop-lines-check.conf
@@ -63,7 +63,7 @@ fi
 for pair in ${STOP_LINES_ENV:-}; do
   [[ $pair =~ ^(PAI|LAMP)_[A-Z0-9_]+=[A-Za-z0-9._-]+$ ]] || { echo "stop-lines.sh: STOP_LINES_ENV: '$pair' is not LAMP_NAME=value or PAI_NAME=value" >&2; exit 2; }
 done
-if [[ $(date +%u) -le 5 && $((10#$(date +%H))) -ge 12 && $((10#$(date +%H))) -lt 14 && ${LAMP_PLAY_AT_LUNCH:-} != yes ]]; then
+if [[ $(date +%u) -le 5 && $((10#$(date +%H))) -ge 12 && $((10#$(date +%H))) -lt 14 && ${PAI_PLAY_AT_LUNCH:-${LAMP_PLAY_AT_LUNCH:-}} != yes ]]; then
   echo "stop-lines.sh: not between 12:00 and 14:00 local, when the office rests" >&2
   exit 2
 fi

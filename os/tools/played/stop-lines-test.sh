@@ -58,7 +58,7 @@ run() { # run NAME EXPECTED_EXIT GREP...: the script with this test's FAKE_ sett
   rm -rf "$T/d" "$T/out"; mkdir -p "$T/d"; : >"$T/d/played"
   out=$(FAKE_DIR=$T/d PAI_HOST=fake PAI_SSH=$T/lamp_ssh STOP_LINES_QUIET_GATE=$T/quiet_gate.sh STOP_LINES_SAY=$T/say \
     STOP_LINES_PLAY=$T/afplay STOP_LINES_VOLUME=$T/osascript STOP_LINES_SOUND=$T/Funk.aiff PLAYED_OUT=$T/out \
-    LAMP_PLAY_AT_LUNCH=yes PATH="$T:$PATH" "$SCRIPT" "$name" 1 2>&1)
+    PAI_PLAY_AT_LUNCH=yes PATH="$T:$PATH" "$SCRIPT" "$name" 1 2>&1)
   got=$?
   [[ $got == "$want" ]] || { echo "FAIL $name: exit $got, wanted $want"; echo "$out"; fail=1; }
   for g in "$@"; do grep -qF -- "$g" <<<"$out" || { echo "FAIL $name: no '$g' in:"; echo "$out"; fail=1; }; done

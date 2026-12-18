@@ -72,7 +72,7 @@ LABEL=${1:-}
 [[ -n $LABEL ]] || { echo "usage: desk-kit.sh LABEL   or   desk-kit.sh --dry [SCENARIO ...]" >&2; exit 2; }
 # shellcheck source=settings.sh
 . ./settings.sh
-if [[ $(date +%u) -le 5 && $((10#$(date +%H))) -ge 12 && $((10#$(date +%H))) -lt 14 && ${LAMP_PLAY_AT_LUNCH:-} != yes ]]; then
+if [[ $(date +%u) -le 5 && $((10#$(date +%H))) -ge 12 && $((10#$(date +%H))) -lt 14 && ${PAI_PLAY_AT_LUNCH:-${LAMP_PLAY_AT_LUNCH:-}} != yes ]]; then
   echo "desk-kit.sh: not between 12:00 and 14:00 local, when the office rests" >&2
   exit 2
 fi

@@ -113,7 +113,7 @@ run() { # run NAME EXPECTED_EXIT GREP...: the script with this test's FAKE_ sett
   rm -rf "$T/d"; mkdir -p "$T/d"
   [[ -n ${KEEP_OUT:-} ]] || rm -rf "$T/out"
   out=$(PATH=$T/bin:$PATH FAKE_DIR=$T/d PAI_HOST=fake PAI_SSH=$T/lamp_ssh CUTIN_SCENARIO=$T/scenario.py \
-    CUTIN_QUIET_GATE=$T/quiet_gate.sh PLAYED_OUT=$T/out LAMP_PLAY_AT_LUNCH=yes "$SCRIPT" "$name" 1 1 2>&1)
+    CUTIN_QUIET_GATE=$T/quiet_gate.sh PLAYED_OUT=$T/out PAI_PLAY_AT_LUNCH=yes "$SCRIPT" "$name" 1 1 2>&1)
   got=$?
   [[ $got == "$want" ]] || { echo "FAIL $name: exit $got, wanted $want"; echo "$out"; fail=1; }
   for g in "$@"; do grep -qF -- "$g" <<<"$out" || { echo "FAIL $name: no '$g' in:"; echo "$out"; fail=1; }; done

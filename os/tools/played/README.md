@@ -408,7 +408,7 @@ os/tools/played/night_compare.py r1 r2      # two rounds side by side
 - **Results:** `$PLAYED_OUT/night/ROUND.txt` (a summary line, then each line
   with what was said, heard and answered) and `ROUND.json`.
 - **When:** run it in an empty room. It plays nothing between 12:00 and
-  14:00 on weekdays (`LAMP_PLAY_AT_LUNCH=yes` overrides). It takes no lamp
+  14:00 on weekdays (`PAI_PLAY_AT_LUNCH=yes` overrides). It takes no lamp
   lock or lease: on a shared lamp, run it under `lamp-lock.sh <lamp> run`,
   as above.
 
@@ -431,13 +431,13 @@ os/tools/played/night_compare.py r1 r2      # two rounds side by side
 | `PAI_USER` | `orangepi` | The lamp's user. |
 | `PAI_KNOWN_HOSTS` | optional | A known_hosts file the lamp's key must be in. Otherwise your own known_hosts decides. |
 | `PLAYED_OUT` | `~/lamp-played` | Where results and the spoken lines go. |
-| `LAMP_SAY_RATE` | `185` | `say`'s speaking rate. |
+| `PAI_SAY_RATE` | `185` | `say`'s speaking rate. |
 | `NIGHT_KIT_TAR` | `desk-kit-2` | night.py's kit tar, fetched once into `$PLAYED_OUT`. |
 | `NIGHT_KIT_SHA256` | the kit's | The sha256 the fetched tar must have, or it is refused. |
 | `NIGHT_WAV` | the kit's `wav/` | A folder of the lines' WAVs on this computer, used instead of the tar. |
 | `NIGHT_LEVEL` | `-20` | The loudness in LUFS night.py plays every clip at (one gain, -1 dBTP ceiling), or `off` for the raw WAVs. |
 
-The four connection settings are also read by their names from before the rename (`LAMP_HOST`, `LAMP_SSH_KEY`, `LAMP_USER`, `LAMP_KNOWN_HOSTS`), so an older shell's exports keep working; the `PAI_` name wins when both are set.
+These settings are also read by their names from before the rename (`LAMP_HOST`, `LAMP_SSH_KEY`, `LAMP_USER`, `LAMP_KNOWN_HOSTS`, `LAMP_SAY_RATE`, and `LAMP_PLAY_AT_LUNCH` for the lunch hours), so an older shell's exports keep working; the `PAI_` name wins when both are set.
 
 All ssh goes through `lamp_ssh`, which you can also use yourself:
 `lamp_ssh 'systemctl is-active pai-voice' </dev/null`.
@@ -467,7 +467,7 @@ LABEL names the run's files: make it new each time, for example the time.
 
 Run it only when nobody is using the lamp or working near it. On weekdays
 not between 12:15 and 13:45, when the office rests (`scenario.py` itself
-refuses 12:00 to 14:00 on weekdays unless `LAMP_PLAY_AT_LUNCH=yes`).
+refuses 12:00 to 14:00 on weekdays unless `PAI_PLAY_AT_LUNCH=yes`).
 
 The lines change the lamp as a person's would: its light gets warmer,
 dimmer and brighter and is left as the lines leave it; it remembers a

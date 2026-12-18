@@ -15,7 +15,7 @@ HOME = os.path.expanduser('~'); V = os.environ.get('PLAYED_OUT') or HOME + '/lam
 # The lamp, through the kit's lamp_ssh (its settings come from the environment), with the 5 s connect time this always had.
 SSH = [os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lamp_ssh')]
 SSH_ENV = dict(os.environ, PAI_SSH_TIMEOUT='5')
-RATE = os.environ.get('LAMP_SAY_RATE', '185')
+RATE = os.environ.get('PAI_SAY_RATE') or os.environ.get('LAMP_SAY_RATE', '185')
 
 def wav_for(voice, text):
     key = hashlib.sha256(f'{voice}|{RATE}|{text}'.encode()).hexdigest()[:16]
@@ -40,7 +40,7 @@ def main():
     # The office naps from noon to two (the owner, 2026-10-15): no played audio then.
     hour = time.localtime().tm_hour
     # Weekdays only: on weekends nobody is in the office (the owner, 16 Oct 18:2x).
-    if time.localtime().tm_wday < 5 and 12 <= hour < 14 and os.environ.get("LAMP_PLAY_AT_LUNCH") != "yes":
+    if time.localtime().tm_wday < 5 and 12 <= hour < 14 and (os.environ.get("PAI_PLAY_AT_LUNCH") or os.environ.get("LAMP_PLAY_AT_LUNCH")) != "yes":
         sys.exit("scenario.py: not playing between 12:00 and 14:00 local, when the office rests")
     name, steps = sys.argv[1], sys.argv[2:]
     start = int(lamp("python3 -c 'import time; print(time.monotonic_ns()//1000)'").strip())

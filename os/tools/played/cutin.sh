@@ -70,7 +70,7 @@ fi
 for pair in ${CUTIN_ENV:-}; do
   [[ $pair =~ ^(PAI|LAMP)_[A-Z0-9_]+=[A-Za-z0-9._-]+$ ]] || { echo "cutin.sh: CUTIN_ENV: '$pair' is not LAMP_NAME=value or PAI_NAME=value" >&2; exit 2; }
 done
-if [[ $(date +%u) -le 5 && $((10#$(date +%H))) -ge 12 && $((10#$(date +%H))) -lt 14 && ${LAMP_PLAY_AT_LUNCH:-} != yes ]]; then
+if [[ $(date +%u) -le 5 && $((10#$(date +%H))) -ge 12 && $((10#$(date +%H))) -lt 14 && ${PAI_PLAY_AT_LUNCH:-${LAMP_PLAY_AT_LUNCH:-}} != yes ]]; then
   echo "cutin.sh: not between 12:00 and 14:00 local, when the office rests" >&2
   exit 2
 fi
@@ -151,7 +151,7 @@ episode() { # episode MODE OFFSET NAME LINE...: play the scene, read the events,
   [[ -n $scene ]] || { echo "$name: the scene wrote no file; not measured" | tee -a "$report" >&2; failed=1; sleep 5; return; }
   lamp "$READ" >"$work/events.jsonl" \
     || { echo "$name: the lamp's journal could not be read; not measured" | tee -a "$report" >&2; failed=1; sleep 5; return; }
-  python3 - "$mode" "$offset" "$name" "$scene" "$work/events.jsonl" "$tally" "$GEN" "${LAMP_SAY_RATE:-185}" <<'PY' | tee -a "$report" \
+  python3 - "$mode" "$offset" "$name" "$scene" "$work/events.jsonl" "$tally" "$GEN" "${PAI_SAY_RATE:-${LAMP_SAY_RATE:-185}}" <<'PY' | tee -a "$report" \
     || { echo "$name: its report failed" >&2; failed=1; }
 import hashlib, json, sys, wave
 mode, offset, name, scene, events, tally, gen, rate = sys.argv[1:9]
