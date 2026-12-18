@@ -476,8 +476,6 @@ Environment=PAI_MEMORY_OVERALL_SPAN=on
 Environment=PAI_MEMORY_HITS_MEANING=on
 # PAI_MEMORY_NOTICED_IN_RANK: its row in docs/switches.md (#9674).
 Environment=PAI_MEMORY_NOTICED_IN_RANK=on
-# PAI_MEMORY_HITS_PLACES_20: its row in docs/switches.md (#9388).
-Environment=PAI_MEMORY_HITS_PLACES_20=on
 # PAI_SERVICE_RECORDS: its why and rules are its row in docs/switches.md.
 Environment=PAI_SERVICE_RECORDS=on
 # PAI_SERVICE_RECORDS_TOLD: its why and rules are its row in docs/switches.md (#6453, #6404).

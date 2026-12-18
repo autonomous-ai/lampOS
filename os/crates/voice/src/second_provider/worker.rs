@@ -4032,9 +4032,8 @@ pub fn serve(
             );
             if crate::remember::hits_told_on() {
                 eprintln!(
-                    "pai-voice second: each spoken turn's hits also tell up to {} lines said in the last {} days, theirs and then the room's, after the kept things ({})",
+                    "pai-voice second: each spoken turn's hits also tell up to {} lines of what was told on any day the memory keeps, theirs and then the room's, after the kept things ({})",
                     crate::remember::HITS_JOURNAL,
-                    crate::remember::HITS_TOLD_DAYS,
                     crate::remember::HITS_TOLD_ENVIRONMENT
                 );
             } else if crate::remember::hits_journal_on() {

@@ -10585,7 +10585,6 @@ fn the_product_voice_unit_turns_the_memory_stack_on() {
         "PAI_MEMORY_OBSERVE_FOLDS",
         "PAI_MEMORY_DONE_YES_AGAIN",
         "PAI_MEMORY_NOTICED_IN_RANK",
-        "PAI_MEMORY_HITS_PLACES_20",
         // The told-batch's, in the order it merged them.
         "PAI_NEXT_WEEKDAY_NEXT_WEEK",
     ] {
