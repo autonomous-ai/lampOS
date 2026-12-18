@@ -3306,7 +3306,7 @@ desk video below, the thumbs-up's rules said 1.1 an hour and the point's 6.8
   palm found). **On the product's own path** (YuNet's near face, the two
   surest palms in its square: `tools/gestures/product_video.py`,
   `raised_score.py`; 19 Dec, `lamp-vision-evals/data/gestures-raised-20261219`,
-  the pre-release `lampos-rows-RAISEDPR`), five looks within half a palm
+  the pre-release `lampos-rows-11607`), five looks within half a palm
   said 10 false raised hands on held-out material: 1 in the desk video's
   held-out half (2.3 h, an HMDB51 clip), 6 in AMI's held-out close-ups
   (ES2002b, IS1009b, IS1008a, 5.6 h) and 3 in Charades' held-out part (2.7
