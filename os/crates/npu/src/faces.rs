@@ -160,10 +160,10 @@ pub const PRINT_OUTPUTS: usize = 1;
 /// `models/npu-expression`). AffectNet-trained models are approved for the
 /// product (the owner's decision, 15 Dec, relayed by scholes on #10529).
 pub const EXPRESSION_OP: &str = "expression";
-pub const EXPRESSION_MODEL_FILE: &str = "hsemotion_enet_b0_224_int16.nb";
-pub const EXPRESSION_MODEL_BYTES: u64 = 7_387_344;
+pub const EXPRESSION_MODEL_FILE: &str = "hsemotion_enet_b0_desk_224_int16.nb";
+pub const EXPRESSION_MODEL_BYTES: u64 = 7_387_600;
 pub const EXPRESSION_MODEL_SHA256: &str =
-    "d222219c575ecbad4d6b8aeb840194fe1223ddfb7835ab6f9a257a752765e231";
+    "a4d6857f633c5607d7f755d4f0b15d2a1c5101f4549b38808fd7051915322185";
 /// The face: 224 square, red, green, blue bytes interleaved.
 pub const EXPRESSION_SIDE: usize = 224;
 pub const EXPRESSION_BYTES: usize = 3 * EXPRESSION_SIDE * EXPRESSION_SIDE;

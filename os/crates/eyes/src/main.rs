@@ -1061,7 +1061,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         });
         if expression_npu {
             eprintln!(
-                "lamp-eyes: {} ,expression: the seems read asks lamp-npu's expression model at {} for the near face's mood, and the friend at the desk judges the sitting's last seconds of reads together (friend.rs)",
+                "lamp-eyes: {} ,expression: the seems read asks lamp-npu's expression model at {} for the near face's mood, and the friend at the desk judges the sitting's last seconds of reads together, a low mood only against the sitting's own calm face (friend.rs)",
                 pai_eyes::npu::ENVIRONMENT,
                 pai_eyes::npu::SOCKET
             );

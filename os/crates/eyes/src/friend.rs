@@ -58,12 +58,12 @@ pub const CALM_LEAST: usize = 10;
 pub const CALM_MOST: usize = 300;
 /// The calm face of nobody in particular (happy, sad, stressed, calm): the
 /// groups' mean over CREMA-D's calm clips and DAiSEE's students.
-pub const CALM: [f32; 4] = [0.03, 0.10, 0.27, 0.60];
+pub const CALM: [f32; 4] = [0.035, 0.107, 0.248, 0.61];
 /// The group that rose most over the calm face is named when its mean is
 /// this high, however little it rose...
 pub const STRONG: f32 = 0.5;
 /// ...or once it rose this much over the calm face (happy, sad, stressed)...
-pub const RISE: [f32; 3] = [0.15, 0.4, 0.3];
+pub const RISE: [f32; 3] = [0.25, 0.25, 0.25];
 /// ...and at least this high.
 pub const LOW: f32 = 0.2;
 /// A yawning read: the jaw open at least this much (`jawOpen`)...
@@ -359,7 +359,8 @@ impl Friend {
             .filter(|g| now_us.saturating_sub(g.at_us) >= WINDOW_US)
             .filter_map(Glance::weighed)
             .collect();
-        let calm: [f32; 4] = if earlier.len() >= CALM_LEAST {
+        let own = earlier.len() >= CALM_LEAST;
+        let calm: [f32; 4] = if own {
             std::array::from_fn(|i| {
                 let mut values: Vec<f32> = earlier.iter().map(|g| g[i]).collect();
                 quantile(&mut values, CALM_QUANTILE)
@@ -374,7 +375,9 @@ impl Friend {
                 rose = group;
             }
         }
-        let named = m[rose] >= STRONG || (m[rose] - calm[rose] >= RISE[rose] && m[rose] >= LOW);
+        let named = (m[rose] >= STRONG || (m[rose] - calm[rose] >= RISE[rose] && m[rose] >= LOW))
+            // Sad and stressed only once this sitting's own calm face is known.
+            && (rose == 0 || own);
         named.then_some([SeemsMood::Happy, SeemsMood::Sad, SeemsMood::Stressed][rose])
     }
 
