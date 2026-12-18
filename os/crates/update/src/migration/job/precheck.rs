@@ -655,13 +655,13 @@ mod tests {
             "invalid legacy product receipt",
             "updater handover pending",
             "ordinary update pending",
+            "lamp-voice.service",
+            "lamp-body.service",
         ] {
             assert!(failure.contains(reason), "{failure}");
         }
-        // Half an old robot profile pair and missing old units are no
-        // failure: the build's pair and units are used (#9961).
+        // Half an old robot profile pair is no failure: the build's is used.
         assert!(!failure.contains("profile"), "{failure}");
-        assert!(!failure.contains("lamp-voice.service"), "{failure}");
         assert_eq!(before, image(&root));
         assert!(!failure.contains("bad receipt"));
 
@@ -672,7 +672,7 @@ mod tests {
             plan.insert(name.to_owned());
         })
         .unwrap_err();
-        assert!(!failure.contains("lamp-body.service"), "{failure}");
+        assert!(failure.contains("lamp-body.service"), "{failure}");
         assert!(!failure.contains("profile"));
         for name in [
             "/etc/pai/robot.toml",
