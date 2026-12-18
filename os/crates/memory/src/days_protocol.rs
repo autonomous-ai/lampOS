@@ -437,6 +437,10 @@ enum Extra {
     AboutMe {
         #[serde(default)]
         person: Who,
+        /// #9774: the voice's recall pages read one run of each kind at a
+        /// time, 0 (the default) for the newest.
+        #[serde(default)]
+        run: Option<usize>,
     },
     /// A forget a known person asked that may reach nothing kept (the
     /// voice's `forget {about}`): their exchanges of today said before it
@@ -1645,7 +1649,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             proposal,
         } => store.summary_apply(&one(person)?, &job, &proposal)?,
         Extra::Summary { person } => json!({"ok":true,"summary":store.summary(&one(person)?)?}),
-        Extra::AboutMe { person } => store.about_me(&one(person)?)?,
+        Extra::AboutMe { person, run } => store.about_me(&one(person)?, run.unwrap_or(0))?,
         Extra::ForgetMark { person } => {
             store.forget_mark(&one(person)?)?;
             json!({"ok":true})

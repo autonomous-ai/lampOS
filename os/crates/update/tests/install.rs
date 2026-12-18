@@ -2022,16 +2022,16 @@ fn the_product_runs_the_measured_memory_profile() {
     }
 }
 
-/// #9774's about-me note, narrowed to an ask about the asker as a whole and
-/// told beside the search (BOUNDS-AUDIT 8 Dec, item 4), is on in the
-/// product: each line set exactly once in the voice's unit, and named by no
-/// other product unit.
+/// #9774's about-me pages, asked with recall's `whole`, are on in the
+/// product: the line set exactly once in the voice's unit, and named by no
+/// other product unit. `LAMP_MEMORY_ABOUT_ME_NARROW` is gone (#10529): no
+/// product unit names it.
 #[test]
 fn the_product_voice_unit_tells_a_whole_about_me_ask() {
-    for line in [
-        "Environment=LAMP_MEMORY_ABOUT_ME_TOLD=on",
-        "Environment=LAMP_MEMORY_ABOUT_ME_NARROW=on",
-    ] {
+    for (_, text) in install::PRODUCT {
+        assert!(!text.contains("LAMP_MEMORY_ABOUT_ME_NARROW"));
+    }
+    for line in ["Environment=LAMP_MEMORY_ABOUT_ME_TOLD=on"] {
         let switch = line
             .strip_prefix("Environment=")
             .and_then(|set| set.split_once('='))

@@ -566,7 +566,6 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("LAMP_MEMORY_STABLE_ID", "on"),
     ("LAMP_MEMORY_KEEP_HEARD", "on"),
     ("LAMP_MEMORY_ABOUT_ME_TOLD", "on"),
-    ("LAMP_MEMORY_ABOUT_ME_NARROW", "on"),
     ("LAMP_MEMORY_REPLACES", "on"),
     ("LAMP_MEMORY_DAY_LINES_NO_WORD", "on"),
     ("LAMP_MEMORY_DOUBT_UNDOES", "on"),

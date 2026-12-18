@@ -414,11 +414,9 @@ Environment=LAMP_SESSION_PERSON=on
 Environment=LAMP_MEMORY_STABLE_ID=on
 # LAMP_MEMORY_KEEP_HEARD: its why and rules are its row in docs/switches.md (#2176, #5276).
 Environment=LAMP_MEMORY_KEEP_HEARD=on
-# An ask about the asker as a whole ("what do you know about me?") told their own summary, kept things, preferences and profile lines beside the
-# turn's search, never on a greeting (#9774; memory-builder score-v2/BOUNDS-AUDIT-1208.md:25). Each row in docs/switches.md. To turn one off,
-# delete its line here.
+# Recall takes `whole` (and `page`): the model asks for who the person is as a whole ("what do you know about me?") and is told their own
+# summary, kept things, preferences and profile lines, a page at a time (#9774). Its row in docs/switches.md. To turn it off, delete its line here.
 Environment=LAMP_MEMORY_ABOUT_ME_TOLD=on
-Environment=LAMP_MEMORY_ABOUT_ME_NARROW=on
 # A correction replaces the kept thing (#2510): on lamp-06c1 on 4 Nov (build 10012) "my favourite colour is green
 # now" after a kept violet called remember with replaces (answer=replaced), one green kept, violet gone from recall.
 Environment=LAMP_MEMORY_REPLACES=on
