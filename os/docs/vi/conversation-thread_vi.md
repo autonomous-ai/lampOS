@@ -1,6 +1,6 @@
 # Giữ nguyên lượt nói gần nhất cho yêu cầu chat tiếp theo
 
-Cập nhật ngày 15 tháng 12 năm 2026. Mã nguồn: `crates/voice/src/thread.rs`,
+Cập nhật ngày 18 tháng 12 năm 2026. Mã nguồn: `crates/voice/src/thread.rs`,
 `thread/recent_turn.rs` và `second_provider/worker.rs`.
 [Bản tiếng Anh](../conversation-thread.md).
 
@@ -51,7 +51,11 @@ phòng vào ngữ cảnh. `PAI_CONVERSATION_LAMP_LINES_TOLD` áp dụng cho lờ
 tự nói. `PAI_LAMP_LINES_OWNER` gắn lời đó với người nhận.
 
 `PAI_CONVERSATION_SUMMARY` bật bản tóm tắt. `PAI_HISTORY_AFTER_NOTE` tránh
-kể lại các lượt đã có trong bản tóm tắt. Nếu đặt `PAI_THREAD_FILE` hoặc
+kể lại trong văn bản luồng các lượt đã có trong bản tóm tắt; lịch sử chat vẫn
+luôn mang 12 lượt gần nhất trong 10 phút, nguyên văn, bất kể bản tóm tắt đã gom
+những gì (#11506). Lượt của một người quen được đưa mọi lượt của căn phòng
+trong cùng chuỗi hội thoại 45 giây, kể cả các lượt trước khi khuôn mặt họ được
+nhận ra; lượt của căn phòng thuộc cuộc trò chuyện trước vẫn bị loại. Nếu đặt `PAI_THREAD_FILE` hoặc
 `--thread-file`, dịch vụ có thể đọc lại lịch sử ngắn khi khởi động lại.
 Đặt lại đèn sẽ xóa thư mục `/run/pai-voice`. Tệp lịch sử không lưu phần
 mở rộng 4 KiB của lượt chat gần nhất.
