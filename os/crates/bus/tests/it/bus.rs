@@ -484,40 +484,29 @@ fn a_second_publisher_instance_under_the_same_name_shows_as_a_restart_and_not_as
     assert!(!message.publisher_restarted);
 }
 
-/// The kernel's number for the socket behind `fd`.
-fn socket_inode(fd: &impl std::os::fd::AsFd) -> u64 {
-    use std::os::fd::AsRawFd;
-    let link = std::fs::read_link(format!("/proc/self/fd/{}", fd.as_fd().as_raw_fd())).unwrap();
-    link.to_string_lossy()
-        .trim_start_matches("socket:[")
-        .trim_end_matches(']')
-        .parse()
-        .unwrap()
+/// A second name for the socket bound at `path`, beside the bus root. A subscriber's drop removes only its own
+/// name, so the socket stays reachable through this one, and `wait_until_dead` on it answers whether anything
+/// still holds the socket: the same question as for a ghost's file, for a file the drop removes. Hard links to
+/// a socket file work on Linux and on a Mac alike; the link goes when the guard does. Where one cannot be made
+/// there is nothing to wait on, and the test is as racy as it was, not broken.
+struct Alias(PathBuf);
+
+impl Alias {
+    fn of(path: &Path, beside: &Path) -> Option<Self> {
+        let alias = beside.with_file_name(format!(
+            "{}-{}",
+            beside.file_name().unwrap().to_string_lossy(),
+            path.file_name().unwrap().to_string_lossy()
+        ));
+        fs::hard_link(path, &alias).ok()?;
+        Some(Alias(alias))
+    }
 }
 
-/// Waits until the kernel has let go of the socket with this inode: every
-/// descriptor for it closed, a copy held by a process another test spawned
-/// until its exec included. Until then a message sent to it is delivered
-/// instead of refused, whatever became of its file.
-fn wait_until_released(inode: u64) {
-    let listed = || {
-        std::fs::read_to_string("/proc/net/unix")
-            .unwrap()
-            .lines()
-            .any(|line| {
-                line.split_whitespace()
-                    .nth(6)
-                    .and_then(|number| number.parse::<u64>().ok())
-                    == Some(inode)
-            })
-    };
-    for _ in 0..500 {
-        if !listed() {
-            return;
-        }
-        thread::sleep(std::time::Duration::from_millis(10));
+impl Drop for Alias {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
     }
-    panic!("socket {inode} was still held after 5 s");
 }
 
 /// Waits until nobody holds the socket bound at `path`. Dropping it here is
@@ -559,7 +548,18 @@ fn a_dropped_subscriber_removes_its_socket_and_a_dead_ones_is_removed_by_the_nex
     assert!(ghost.exists());
     wait_until_dead(&ghost);
     let mut alive = bus.subscribe("servos", "alive").unwrap();
-    let alive_inode = socket_inode(&alive);
+    let alive_alias = Alias::of(
+        &sockets(&subs)
+            .into_iter()
+            .find(|path| {
+                path.file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .starts_with("alive.")
+            })
+            .expect("alive's file"),
+        &root.0,
+    );
     let mut publisher = bus.publisher("servos", Kind::Event, "body").unwrap();
     let outcome = publisher.publish_json(1, &1).unwrap();
     assert_eq!(
@@ -582,7 +582,9 @@ fn a_dropped_subscriber_removes_its_socket_and_a_dead_ones_is_removed_by_the_nex
     let dying = subs.join("dying.1.0.sock");
     let held = UnixDatagram::bind(&dying).unwrap();
     drop(alive);
-    wait_until_released(alive_inode);
+    if let Some(alias) = &alive_alias {
+        wait_until_dead(&alias.0);
+    }
     let outcome = publisher.publish_json(3, &3).unwrap();
     assert_eq!(
         (outcome.delivered, outcome.removed),
