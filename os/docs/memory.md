@@ -6368,7 +6368,9 @@ longer, in its asker's scope only:
   agent's raw answer is never written to memory either. Why a task could
   not finish is in that line only, so the night keeps that it could not,
   never why. No word matching after the night (#10529). A fact or profile
-  line citing the news is dropped `lamp_words` (`tidy::said_by_the_person`).
+  line citing the news alone is dropped `lamp_words`
+  (`tidy::said_by_the_person`); one citing the ask too is kept only in the
+  person's own words.
 
 No switch. Tests:
 `nightly::tests::nightly_pending_names_a_day_of_agent_task_news_alone_and_not_one_of_a_lamp_remark`,

@@ -2754,8 +2754,10 @@ bị bỏ và đếm theo lý do, mục tốt được ghi.
   #10703, 16/12); bước kiểm lại lúc apply không đưa gì cho mô hình: nó kiểm
   tin vẫn là tin đêm đọc (`NIGHT_READS`) và giữ `said` làm lời của đèn, nên
   fact hay dòng hồ sơ mang lời đó bị bỏ `lamp_words`. Câu trả lời gốc của agent không bao giờ được ghi vào
-  memory. Sau đêm không có so khớp từ nào với tin báo (#10529). Fact hay dòng hồ sơ dẫn tới tin báo vẫn bị bỏ
-  `lamp_words` (`tidy::said_by_the_person`: không có lời nào của người đó). `category` khác, `asks` không có `category`, `category` không có
+  memory. Sau đêm không có so khớp từ nào với tin báo (#10529). Fact hay dòng hồ sơ chỉ dẫn tới tin báo vẫn bị bỏ
+  `lamp_words` (`tidy::said_by_the_person`: không có lời nào của người đó);
+  dẫn cả lượt nhờ thì chỉ được giữ khi dùng lời của chính người đó, không
+  bao giờ một từ chỉ tin báo nói. `category` khác, `asks` không có `category`, `category` không có
   `asks`, quá 8, điều nhờ thiếu `state` đúng dạng, hoặc `handoff_id` không phải lượt của người đó:
   `bad_request`, không ghi gì. Voice chỉ gửi khi mỗi việc mà lượt đó báo đều
   do chính người có phạm vi ấy đồng ý bắt đầu và writer đã ghi lượt nhờ của
