@@ -4908,9 +4908,17 @@ signed build and uploads revision 1 beside the pinned manifest. Both hash
 slots bind the same envelope bytes. Only the listed lamps get 10,000 bps.
 The manifest stays at 1,000 bps. No Stable or CDN write occurs.
 
-Reruns and existing grants are refused. If upload verification fails, inspect
-the pinned asset before any further action. Expiry closes admission. This
-workflow cannot renew a grant, start migration or promote a release.
+Reruns are refused. A build that already has a grant takes a later one only
+to widen its gate. The live grant must verify with the same key and bind the
+same envelope. The new list must keep every lamp the live one admits and add at
+least one. The new grant takes the next revision, which lamps accept over the
+one they hold. It goes up beside the live grant, the live one is renamed aside
+to `lampos-rollout-r<N>.json` (kept, never deleted), and the new one is renamed
+to `lampos-rollout.json`. Between the two renames lamps find no grant, so
+dispatch a later grant only while no listed lamp is mid-switch: each phase of
+the migration job checks its admission again. If upload verification fails,
+inspect the pinned asset before any further action. Expiry closes admission.
+This workflow cannot renew a grant, start migration or promote a release.
 
 ### Disposable guest only
 
