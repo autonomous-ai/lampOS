@@ -75,7 +75,7 @@ export type LightSource = 'light/drawn' | 'light/state';
 
 /** The ten colours a light may be (crates/msgs Light::COLOURS). */
 export const LIGHT_COLOURS: readonly string[] = ['yellow', 'red', 'green', 'blue', 'cyan', 'purple', 'orange', 'pink', 'white', 'warm'];
-/** A light as the lamp says it (lamp_msgs/Light). */
+/** A light as the lamp says it (pai_msgs/Light). */
 export type Light = { on: boolean; colour: string; level: number };
 
 /** `value` as a light, if it is one as crates/msgs Light::check holds it: `on` true or false, `colour` one of the ten,

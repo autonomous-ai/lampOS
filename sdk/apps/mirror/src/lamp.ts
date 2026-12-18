@@ -4,11 +4,11 @@
 //
 // The public hold method updates the live target without changing the servo model.
 // What it reads (crates/msgs/src/lib.rs):
-//   body/joint_states   lamp_msgs/JointState: `name` [base_yaw, shoulder, elbow, head_roll, head_pitch] and `position`,
+//   body/joint_states   pai_msgs/JointState: `name` [base_yaw, shoulder, elbow, head_roll, head_pitch] and `position`,
 //                       each in radians from its servo's middle (count 2048), growing with its counts
 //                       (crates/body/src/bus_out.rs `radians`)
-//   body/limits         lamp_msgs/BodyLimits: each joint's `stand` in counts, on a lamp that stands
-//   light/state         lamp_msgs/Light: `on`, `colour` (one of ten names) and `level` (1 to 5)
+//   body/limits         pai_msgs/BodyLimits: each joint's `stand` in counts, on a lamp that stands
+//   light/state         pai_msgs/Light: `on`, `colour` (one of ten names) and `level` (1 to 5)
 
 import { Office } from './office.ts';
 import { LampStage, type StageEvents } from '../../lamp-school/src/lamp/stage.ts';

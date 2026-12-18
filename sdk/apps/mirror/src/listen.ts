@@ -1,4 +1,4 @@
-// Listen: the lamp's sound played on this computer. A sound topic on the bus (mic1/audio, mic2/audio: lamp_msgs/Audio,
+// Listen: the lamp's sound played on this computer. A sound topic on the bus (mic1/audio, mic2/audio: pai_msgs/Audio,
 // `json+pcm`, 20 ms blocks) comes from pai-bridge as {"audio": <the block's header>, "pcm_b64": <its samples>}: the
 // header is {sample_rate, channels, sample_format: "S16LE", sequence}, and the samples are signed 16-bit, low byte
 // first, the channels interleaved.
