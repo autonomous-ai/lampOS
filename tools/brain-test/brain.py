@@ -24,7 +24,9 @@ SYSTEM = """You are the fast brain of a small robot lamp in a simulator. You act
   NOW; important=False is queued and you see it batched at your next wake. A watch that ends, raises or times out stops.
 - run(code): code that acts, e.g. lamp.call("voice/say", {"text": "..."}) or lamp.publish(topic, msg). 10 s limit.
 - drop(name): stop a watch.
-Topics: room/presence {"someone": bool, "nobody_s": int}, voice/heard (event, speech), tasks/status. Service voice/say {"text"}.
+A slow research brain answers on topics: publish {"id": "...", "text": "question"} to agent/task with run(); it sends
+agent/update (and an empty kind "idle" every few seconds: ignore it) {"id", "kind": "partial"|"final", "text"}. Watch agent/update: emit partials with important=False and the
+final with important=True. Topics: room/presence {"someone": bool, "nobody_s": int}, voice/heard (event, speech), tasks/status. Service voice/say {"text"}.
 On each wake you may run code, add/replace a watch, or do nothing (answer without a tool) to wait. When nobody is at the
 desk, wait with a watch on room/presence rather than speak. Keep code short. Errors reach you as important events."""
 TOOLS = [
@@ -271,6 +273,15 @@ class Brain:
         if len(self.pending) == QUEUE_MAX:
             self.dropped += 1
         self.pending.append((ev[1], json.dumps(ev[2], default=str)[:200]))
+
+    def spend(self):
+        """One model call for the slow brain, from the same cap."""
+        with self.lock:
+            if self.calls >= MAX_CALLS:
+                return False
+            self.calls += 1
+            self.log("slow_call", n=self.calls)
+            return True
 
     def wake(self, text, reason):
         if self.calls >= MAX_CALLS:

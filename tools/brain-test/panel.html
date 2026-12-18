@@ -24,8 +24,9 @@ const es=new EventSource('/events');es.onmessage=e=>{const r=JSON.parse(e.data),
  else if(T=='fired')add(r.important?'imp':'q',r.t,(r.important?'IMPORTANT ':'queued    ')+r.name+' fired '+r.data)
  else if(T=='wake')add('wake',r.t,'wake #'+r.n+' ('+r.reason+', batch '+r.batch+') -> '+r.choice.join('+'))
  else if(T=='publish'){INT.add(r.topic);add('pub',r.t,'> '+r.topic+'  '+r.summary+'\n    from '+r.source+' -> '+(r.receivers.length?r.receivers.join(', '):'the sim'))}
+ else if(T=='slow_task')add('wake',r.t,'slow brain got task: '+r.text)
  else if(T=='run_failed')add('bad',r.t,'! run failed ('+r.kind+')')
  else if(T=='recreate_limit')add('bad',r.t,'! '+r.name+' re-create limit: left stopped')
- else if(T=='bus'){if(INT.has(r.topic))add('bus',r.t,'bus '+r.topic+'  '+r.summary)};
+ else if(T=='bus'){if(INT.has(r.topic)&&!r.summary.includes('"text": ""'))add('bus',r.t,'bus '+r.topic+'  '+r.summary)};
  draw()};draw();
 </script>

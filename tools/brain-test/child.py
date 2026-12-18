@@ -99,3 +99,11 @@ except BaseException:
     tb = traceback.format_exc().splitlines()
     out({"error": {"kind": "raised", "tail": tb[-10:]}})
     sys.exit(1)
+
+finally_ = None
+try:  # a publish is queued: let it go out, and the relay carry it, before the container ends
+    lamp.close()
+    import time
+    time.sleep(0.3)
+except Exception:
+    pass
