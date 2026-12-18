@@ -1796,6 +1796,20 @@ struct Shared {
     answered_at: Mutex<Option<Instant>>,
     /// When the words sent so far will have been played ([`Did::Said`]).
     said_until_us: AtomicU64,
+    /// The newest request whose answer is the rest of an answer a line with
+    /// no words cut ([`say_rest_of_cut`]): a line with no words that cuts it
+    /// in turn leaves it cut, so it is said again at most once (#11514).
+    rest_said_by: AtomicU64,
+    /// The newest request answering a spoken line whose chat rounds all
+    /// ended, every piece of its answer written ([`answer`]): only such an
+    /// answer has a whole rest to say after a cut (#11514). One cut while
+    /// it was still being made ("Let me check." before the recall's round)
+    /// has none.
+    words_whole: AtomicU64,
+    /// The newest answer's pieces written to the voice whose saying has not
+    /// begun yet (`Queue::send`, at most [`SENTENCES_AHEAD`]), its request
+    /// first: the end of a rest a cut leaves (#11514).
+    unstarted: Mutex<(u64, std::collections::VecDeque<String>)>,
     /// The newest answer's pieces as sent, its request first: each one's
     /// words (none for a wait sound) and samples, so a cut answer is kept
     /// as what was heard of it (`PAI_SAID_AS_HEARD`, [`Engine::said_as_heard`]).
@@ -4081,6 +4095,35 @@ async fn say_reminder_fixed(shared: &Shared, request: u64, line: String) {
     }
 }
 
+/// The rest of an answer a line with no words cut (#11514), said for that
+/// line from the voice, no chat asked, and kept in the thread as the lamp's
+/// words, as a fixed line is: so a later cut keeps what was heard of it.
+async fn say_rest_of_cut(shared: &Shared, request: u64, rest: Vec<String>) {
+    let most = crate::say::tts_cache::MOST_FRAMES as usize;
+    let heard_at = Instant::now();
+    for (at, piece) in rest.iter().enumerate() {
+        // Each piece after the first after a space, as an answer's are.
+        let piece = if at == 0 {
+            piece.trim().to_owned()
+        } else {
+            format!(" {}", piece.trim())
+        };
+        if play_words(
+            shared,
+            (request, heard_at),
+            (&piece, None, most),
+            "#11514",
+            true,
+        )
+        .await
+        .is_none()
+        {
+            return;
+        }
+    }
+    complete_fixed(shared, request).await;
+}
+
 /// A fixed answer's last events: its words are over, and its turn.
 async fn complete_fixed(shared: &Shared, request: u64) {
     if shared
@@ -4677,6 +4720,13 @@ struct Marks {
     /// The request whose answer it cut as it began (`Start`'s
     /// `heard_of_cut`): its echo has no end run (#8570, S6).
     cut_of: Option<u64>,
+    /// The words of the answer it cut not yet played whole
+    /// ([`crate::said_as_heard::unheard`]), taken as it began: said after
+    /// all when it ends with no words (#11514), piece by piece. None when
+    /// it cut nothing, was not begun over the lamp's voice (a Stop's cut
+    /// handed on, the wait sound alone), nothing of that answer had played,
+    /// or that answer was not a spoken line's, whole ([`Engine::unheard_of`]).
+    rest_of_cut: Option<Vec<String>>,
     /// When it began by the engine's clock, or, folded, when the line it
     /// began with did ([`KeptSound::began`]); none for a line not spoken.
     began: Option<Instant>,
@@ -5079,6 +5129,9 @@ impl Engine {
                 clock,
                 answered_at: Mutex::new(None),
                 said_until_us: AtomicU64::new(0),
+                rest_said_by: AtomicU64::new(0),
+                words_whole: AtomicU64::new(0),
+                unstarted: Mutex::new((0, std::collections::VecDeque::new())),
                 said: Mutex::new((0, Vec::new(), crate::not_speech::CallsLeftOut::new())),
                 sequence: AtomicU64::new(0),
                 out,
@@ -8789,6 +8842,14 @@ impl Engine {
                     folded,
                     over_the_lamps_voice,
                     cut_of: heard_of_cut.map(|cut| cut.request),
+                    rest_of_cut: heard_of_cut
+                        .filter(|cut| {
+                            !after_stop
+                                && over_the_lamps_voice
+                                && cut.samples > 0
+                                && cut.request != self.shared.rest_said_by.load(Ordering::Relaxed)
+                        })
+                        .and_then(|cut| self.unheard_of(cut)),
                     began: Some(began),
                     name_of: Mutex::new(name_of),
                     ended_at: Mutex::new(None),
@@ -9757,6 +9818,37 @@ impl Engine {
                 crate::said_as_heard::words_in(&said.1),
             )
         })
+    }
+
+    /// The pieces of `cut.request`'s answer not yet played whole when a
+    /// line cut it ([`crate::said_as_heard::unheard`]), then those written
+    /// whose saying had not begun. `None` unless it answered a spoken line
+    /// and was written whole ([`Shared::words_whole`]), and this route's
+    /// newest answer; or when all of it played.
+    fn unheard_of(&self, cut: crate::said_as_heard::HeardOfCut) -> Option<Vec<String>> {
+        if self.shared.words_whole.load(Ordering::Relaxed) != cut.request {
+            return None;
+        }
+        let said = self.shared.said.lock().ok()?;
+        if said.0 != cut.request {
+            return None;
+        }
+        let mut rest = crate::said_as_heard::unheard(&said.1, cut.samples);
+        drop(said);
+        if let Ok(unstarted) = self.shared.unstarted.lock()
+            && unstarted.0 == cut.request
+        {
+            rest.extend(
+                unstarted
+                    .1
+                    .iter()
+                    .filter(|text| {
+                        text.as_str() != ANNOUNCEMENT && !crate::make_skill_agent::is_opening(text)
+                    })
+                    .cloned(),
+            );
+        }
+        Some(rest).filter(|rest| !rest.is_empty())
     }
 
     /// Requests up to `through` are over (spoken over, completed or
@@ -13450,6 +13542,33 @@ async fn spoken(
             if !shared.emit(unclear).await {
                 return;
             }
+        }
+        // A line with no words that cut the lamp's answer mid-play: no one
+        // is shown to have wanted it to stop, so the rest of it is said,
+        // from the start of the piece it was cut in, in this line's place
+        // (#11514: on Kai, 18 Dec 09:26, a 70 ms sound in a pause of the
+        // answer cut it after 7 of its 20 words, and the owner heard only
+        // "Let me check."). At most once: a line with no words that cuts
+        // the rest leaves it cut. Never after a Stop, nor for an answer none
+        // of which had played, nor when the line had words on the way
+        // (`rest_of_cut`).
+        if empty
+            && heeded.is_none()
+            && on_the_way.is_none()
+            && line_words.is_none()
+            && let (Some(cut), Some(rest)) = (marks.cut_of, marks.rest_of_cut.clone())
+        {
+            eprintln!(
+                "pai-voice second: request {request}: a line with no words cut request {cut}'s answer: its {} words not yet played whole are said (#11514)",
+                rest.iter()
+                    .map(|piece| piece.split_whitespace().count())
+                    .sum::<usize>()
+            );
+            shared.rest_said_by.store(request, Ordering::Relaxed);
+            // An offer in the rest is answered after it, as this line's.
+            crate::seen_yes::answered_in_place(cut, request);
+            say_rest_of_cut(&shared, request, rest).await;
+            return;
         }
         // A cut-in that ended the lamp's answer and came back with no words
         // (`PAI_CUT_IN_WORDLESS_ASKS`): a cough, a beep or a knock left the
@@ -27400,6 +27519,15 @@ async fn answer(
         agent: false,
     };
     let saying = playback.say(queued, round_waited);
+    // Every piece written, for a spoken line: a cut from here on leaves a
+    // whole rest (#11514, [`Shared::words_whole`]).
+    let writing = async {
+        let written = writing.await;
+        if written.is_ok() && asked == Asker::Spoken {
+            shared.words_whole.store(request, Ordering::Relaxed);
+        }
+        written
+    };
     let ended = tokio::try_join!(writing, saying);
     // A stop said over a parked look ended it as the line took it (above);
     // any other line that played nothing puts it back before its turn's end
@@ -27560,6 +27688,11 @@ impl Playback<'_> {
             let Some((text, packets, ends)) = next else {
                 break;
             };
+            if let Ok(mut unstarted) = shared.unstarted.lock()
+                && unstarted.0 == request
+            {
+                unstarted.1.pop_front();
+            }
             // Nothing of it goes out while its pause's grace keeps it back
             // (`PAI_ENDPOINT_PAUSE_JOIN`): a line begun meanwhile cuts it
             // short unheard, and it says nothing more.
@@ -28299,6 +28432,12 @@ impl Queue<'_> {
     }
 
     async fn send(&mut self, text: String, packets: Packets, ends: bool) -> Result<(), Stop> {
+        if let Ok(mut unstarted) = self.shared.unstarted.lock() {
+            if unstarted.0 != self.request {
+                *unstarted = (self.request, std::collections::VecDeque::new());
+            }
+            unstarted.1.push_back(text.clone());
+        }
         // Closed only when the saying half stopped; its error is the one kept.
         self.sentences
             .send((text, packets, ends))

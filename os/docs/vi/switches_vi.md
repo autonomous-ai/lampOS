@@ -320,7 +320,12 @@ mỗi công tắc được xoá cùng mã, kiểm thử và dòng của nó (#91
 - `PAI_CUT_IN_WORDLESS_RESUMES` đã được gỡ. Khi bị ngắt mà không nhận được
   lời cuối, đèn không tự nói tiếp. Nếu chỉ nhận được một phần câu, đèn vẫn
   có thể hỏi lại tùy mức ồn, khuôn mặt và khoảng cách giữa các lần hỏi.
-  Lệnh dừng được ưu tiên.
+  Lệnh dừng được ưu tiên. Một ngoại lệ, không cần công tắc (#11514): một
+  câu không có lời nào (kể cả lời tạm), bắt đầu khi câu trả lời của đèn cho
+  một câu nói đang phát và đã được viết xong, sau khi đã phát được một phần,
+  thì đèn nói nốt phần còn lại một lần, từ đầu đoạn bị cắt (not-speech.md).
+  Câu nối, việc đếm số lần cắt và việc hỏi lại mô hình của công tắc cũ vẫn
+  đã bị gỡ.
 - `PAI_EYES_ASD_MFCC` (đặt `own` trong sản phẩm từ lần bật của #9157):
   pai-eyes luôn tự tạo MFCC cho Light-ASD từ `mic2/audio`, trên luồng của
   bộ dò lời nói riêng của mắt (eyes.md, "The sound made here"). Phía còn lại

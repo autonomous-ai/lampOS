@@ -625,7 +625,24 @@ one is chosen) and kept in the thread as the lamp's:
   lamp-06c1 on 3 Nov, 7 of 15 stories had one over the lamp's answer), so
   the question can answer the lamp's own voice; a later echo fix from
   duplex makes those asks fewer.
-  A wordless interruption never automatically restarts the cut answer.
+  A line with no words that cut the answer after some of it played gets
+  neither the question nor silence: the rest of the answer is said, from
+  the start of the piece it was cut in, in that line's place, busy room or
+  quiet, the model not asked (#11514; Kai, 18 Dec 09:26: a 70 ms sound in a
+  pause of the answer cut it after 7 of its 20 words, and the lamp said
+  nothing more). Only once: a line with no words that cuts that rest leaves
+  it cut, and then the question applies as above. Only for a line begun
+  over the lamp's audible answer (not after a Stop, nor over its wait
+  sound alone) with no words on the way, and an answer to a spoken line
+  whose chat rounds had all ended (never a fixed line, a reminder or a
+  written turn, nor an answer still being made, such as "Let me check."
+  before the recall's round); never for an answer none of which had
+  played, nor one played whole
+  (`said_as_heard::unheard`, `second_provider::say_rest_of_cut`; the
+  journal: "a line with no words cut request N's answer: its M words not
+  yet played whole are said"). This is not the retired
+  `LAMP_CUT_IN_WORDLESS_RESUMES` (#10529): no bridge line, no counted run,
+  no model asked to go on, only the words the route already sent.
 - **Words on the way** (#4938, lamp-06c1, 3 Nov 02:34): a "Stop Lamp." over
   a story committed on 760 ms of speech, and speech to text's final came
   back with no words, so it was asked the wordless question (then "Did

@@ -134,6 +134,37 @@ pub fn heard(pieces: &[Piece], samples: u64) -> String {
     text
 }
 
+/// The pieces of `pieces` not played whole in their first `samples`, by
+/// their words: the piece with sound playing at the cut whole, so its
+/// sentence is said again from its start, then every piece after it, one
+/// whose sound never came among them; a piece with no sound before the cut
+/// was skipped as [`heard`] skips it, never said again. Wait sounds say
+/// nothing. Empty when every piece with sound was played whole and none
+/// came after it. What a line with no words that cut the answer lets the
+/// lamp say after all (#11514).
+pub fn unheard(pieces: &[Piece], samples: u64) -> Vec<String> {
+    let mut left = samples;
+    let mut from = 0;
+    for (at, piece) in pieces.iter().enumerate() {
+        if piece.samples == 0 {
+            continue;
+        }
+        if left < piece.samples {
+            from = at;
+            break;
+        }
+        left -= piece.samples;
+        from = at + 1;
+    }
+    pieces[from..]
+        .iter()
+        .filter_map(|piece| piece.words.as_deref())
+        .map(str::trim)
+        .filter(|words| !words.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
 /// How many words `pieces` have in all.
 pub fn words_in(pieces: &[Piece]) -> usize {
     pieces
@@ -230,5 +261,42 @@ mod tests {
         assert_eq!(heard(&answer, 4_800 + 1_500 + 750), "It is noon. Enjoy—");
         assert_eq!(words_in(&answer), 7);
         assert_eq!(heard(&[], 9_000), "");
+    }
+
+    /// The rest of a cut answer starts at the piece playing at the cut, said
+    /// again whole; a wait sound says nothing; a piece whose sound never
+    /// came after the cut is still to be said, one skipped before it never;
+    /// nothing is left once all were played.
+    #[test]
+    fn the_rest_starts_at_the_piece_playing_at_the_cut() {
+        let story = [
+            piece(Some("Let me check."), 2_400),
+            piece(Some("The keeper climbed the stairs."), 4_800),
+            piece(Some("Then lunch."), 2_400),
+        ];
+        let rest = ["The keeper climbed the stairs.", "Then lunch."];
+        assert_eq!(unheard(&story, 2_400 + 300), rest);
+        assert_eq!(unheard(&story, 2_400), rest);
+        assert_eq!(unheard(&story, 7_200 + 1), ["Then lunch."]);
+        assert_eq!(unheard(&story, 0).len(), 3);
+        assert!(unheard(&story, 9_600).is_empty());
+        assert!(unheard(&story, 20_000).is_empty());
+        let answer = [
+            piece(None, 4_800),
+            piece(Some("It is noon."), 1_500),
+            piece(Some("Lunch soon."), 0),
+        ];
+        assert_eq!(unheard(&answer, 4_000), ["It is noon.", "Lunch soon."]);
+        assert_eq!(unheard(&answer, 4_800 + 1_500), ["Lunch soon."]);
+        // A piece with no sound between two played: skipped, as `heard` does.
+        let gap = [
+            piece(Some("One."), 1_000),
+            piece(Some("Two."), 0),
+            piece(Some("Three."), 1_000),
+            piece(Some("Four."), 1_000),
+        ];
+        assert_eq!(unheard(&gap, 2_000), ["Four."]);
+        assert_eq!(unheard(&gap, 1_500), ["Three.", "Four."]);
+        assert!(unheard(&[], 9_000).is_empty());
     }
 }
