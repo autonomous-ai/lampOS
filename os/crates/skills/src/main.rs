@@ -2527,8 +2527,9 @@ struct Watching {
     marks: HashMap<String, Glow>,
     /// `messages/out`, made when the first text goes.
     texts: Option<Publisher>,
-    /// Asked on one thread of their own while a watch is on, so the loop
-    /// never waits on them; else as each hello and tool call goes.
+    /// Kept on one thread of their own for the program's life
+    /// (`known::Eyes`), so the loop, a watch, a hello and a tool call never
+    /// wait on them.
     eyes: pai_skills::known::Eyes,
     /// The ring's word on the marks: `light/outranked` and `light/reached`,
     /// subscribed to before the first mark is asked, so no answer is missed.

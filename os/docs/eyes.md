@@ -1276,8 +1276,9 @@ second row and column. In office light the camera holds it near 120.
   - **The hold while only the lift finds the face.** Who is held is
     decided by a check, and no check is made from a lifted look or a
     passed-over try. So while the lift follows the face the hold neither
-    renews nor lets go: the known file keeps what the last check wrote, and
-    is not removed. Its readers judge it by its age, so for them the name
+    renews nor lets go: who is known stays as the last check kept it in the
+    eyes' memory (`known_now`), not renewed and not let go. Every ask and
+    subscriber is told its age and judges it by that, so for them the name
     lapses as it would with no look at all, and no one else can be named
     meanwhile, since nobody is checked. The next plain look with the face
     checks it again; a closed camera lets the hold go at once.

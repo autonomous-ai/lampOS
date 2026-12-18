@@ -17,7 +17,7 @@
 //!   list with the faces that wait for a yes (`face.list`), and whether a
 //!   named text from an older sender may name those it names
 //!   (`{"tellable_check":[ids]}`: a yes or no, no name; #2562, #10152).
-//! - **pai-skills**, `pai-skills.service` run as `lampos`: who is known at
+//! - **pai-skills**, `pai-skills.service` run as `pai`: who is known at
 //!   the lamp now, for a watch and a hello (`{"known":true}`, given the name,
 //!   its id and its age alone, never the face, a hold or the one held
 //!   unsure; #10152). Guard mode names nobody, so it asks no yes to being
@@ -63,7 +63,7 @@ use pai_ipc::caller::{self, Caller};
 pub const VOICE_UNIT: &str = "pai-voice.service";
 /// pai-cloud's unit, run as `pai`.
 pub const CLOUD_UNIT: &str = "pai-cloud.service";
-/// pai-skills' unit, run as `lampos`.
+/// pai-skills' unit, run as `pai`.
 pub const SKILLS_UNIT: &str = "pai-skills.service";
 /// The developer kit's bridge (`deploy/product/pai-bridge.service`), run
 /// as `pai`.
@@ -79,7 +79,7 @@ pub enum Asker {
     Voice,
     /// [`CLOUD_UNIT`] as `pai`.
     Cloud,
-    /// [`SKILLS_UNIT`] as `lampos`.
+    /// [`SKILLS_UNIT`] as `pai`.
     Skills,
     /// [`KIT_UNIT`] as `pai`, while Connect SDK is on.
     Kit,
