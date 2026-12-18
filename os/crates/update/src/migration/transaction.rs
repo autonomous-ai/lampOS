@@ -899,12 +899,9 @@ mod tests {
             let dir = engine.join("npm");
             fs::create_dir_all(&dir).unwrap();
             symlink("..", dir.join("up")).unwrap();
-            for text in [
-                "/etc/passwd",
-                "../../lampos-memory",
-                "up/../lampos-memory",
-                "loop",
-            ] {
+            // An absolute link into the old OS is left out, not refused
+            // (the owner's rule, #9961); an escape still refuses.
+            for text in ["../../lampos-memory", "up/../lampos-memory", "loop"] {
                 let link = dir.join("loop");
                 symlink(text, &link).unwrap();
                 assert!(prepare(&root, 17, 0).is_err(), "{text}");

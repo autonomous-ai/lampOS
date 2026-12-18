@@ -579,13 +579,18 @@ impl Walk {
             // only travels where the store rewrites its links; it is never
             // followed. What is left out is counted, never refused.
             let listed = names.len();
-            let links = self.links.is_some();
+            let links = self.links.as_ref();
             names.retain(|child| {
                 match fs::statat(&file, child.as_os_str(), AtFlags::SYMLINK_NOFOLLOW)
                     .map(|s| FileType::from_raw_mode(s.st_mode))
                 {
                     Ok(FileType::RegularFile | FileType::Directory) | Err(_) => true,
-                    Ok(FileType::Symlink) => links,
+                    Ok(FileType::Symlink) => links.is_some_and(|links| {
+                        // An unreadable link is kept, and its own visit says so.
+                        fs::readlinkat(&file, child.as_os_str(), Vec::new()).map_or(true, |t| {
+                            links.keeps(Path::new(OsStr::from_bytes(t.to_bytes())))
+                        })
+                    }),
                     Ok(_) => false,
                 }
             });
@@ -659,19 +664,30 @@ mod tests {
 
     #[test]
     fn a_seal_names_every_kind_it_refuses_in_one_pass_and_no_names() {
-        let (_tmp, old, _) = roots();
+        // What still refuses is the person's data that cannot be read
+        // whole: here, folders deeper than the walk goes, and a file whose
+        // other name is outside the store. Links and sockets that point
+        // into the old OS are left out, never listed (the owner's rule).
+        let (tmp, old, _) = roots();
         create_dir(old.join("inner")).unwrap();
         write(old.join("kept"), b"bytes").unwrap();
+        disk::hard_link(old.join("kept"), tmp.path().join("outside-private")).unwrap();
+        for top in ["deep-private", "inner/deeper-private"] {
+            let mut deep = old.join(top);
+            for _ in 0..130 {
+                deep.push("d");
+            }
+            disk::create_dir_all(&deep).unwrap();
+        }
         symlink("/elsewhere/private-target", old.join("first-private")).unwrap();
-        symlink("../second-target", old.join("inner/second-private")).unwrap();
         let _socket = UnixListener::bind(old.join("inner/socket-private")).unwrap();
         let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &[7; 32]);
-        let why = Store::Strict.seal(&old, &key).unwrap_err();
+        let why = Store::Engine.seal(&old, &key).unwrap_err();
         assert_eq!(
             why.lines().collect::<Vec<_>>(),
             [
-                "cannot seal private store (symlink, Other; 2 entries)",
-                "cannot seal private store (socket, Other)",
+                "cannot seal private store (entry metadata, Other; 2 entries)",
+                "cannot seal private store (hard link group, Other)",
             ],
             "{why}"
         );
@@ -679,12 +695,13 @@ mod tests {
             !why.contains("private-") && !why.contains("target"),
             "{why}"
         );
-        // A copy still stops at the first, and a clean store still seals.
-        assert!(Store::Strict.capacity(&old).is_err());
-        disk::remove_file(old.join("first-private")).unwrap();
-        disk::remove_file(old.join("inner/second-private")).unwrap();
-        disk::remove_file(old.join("inner/socket-private")).unwrap();
-        assert!(Store::Strict.seal(&old, &key).is_ok());
+        // A copy still stops at the first, and a store left with only
+        // what the rule leaves out still seals.
+        assert!(Store::Engine.capacity(&old).is_err());
+        disk::remove_dir_all(old.join("deep-private")).unwrap();
+        disk::remove_dir_all(old.join("inner/deeper-private")).unwrap();
+        disk::remove_file(tmp.path().join("outside-private")).unwrap();
+        assert!(Store::Engine.seal(&old, &key).is_ok());
     }
 
     #[test]
@@ -778,7 +795,11 @@ mod tests {
         for n in 0..50 {
             write(old.join(format!("kept-{n}")), b"bytes").unwrap();
         }
-        symlink("/elsewhere", old.join("link")).unwrap();
+        let mut deep = old.join("deep");
+        for _ in 0..130 {
+            deep.push("d");
+        }
+        disk::create_dir_all(&deep).unwrap();
         let stop = Arc::new(AtomicBool::new(false));
         let writer = {
             let (old, stop) = (old.clone(), stop.clone());
@@ -793,14 +814,14 @@ mod tests {
         let mut hidden = 0;
         for _ in 0..300 {
             let why = Store::Strict.seal(&old, &key).unwrap_err();
-            // Never said as live writes alone: the link is its own shape.
-            if only_live_writes(&why) || !why.contains("(symlink, Other)") {
+            // Never said as live writes alone: the depth is its own shape.
+            if only_live_writes(&why) || !why.contains("(entry metadata, Other)") {
                 hidden += 1;
             }
         }
         stop.store(true, Ordering::Relaxed);
         writer.join().unwrap();
-        assert_eq!(hidden, 0, "the link went unsaid in {hidden} of 300 reads");
+        assert_eq!(hidden, 0, "the shape went unsaid in {hidden} of 300 reads");
     }
 
     #[test]

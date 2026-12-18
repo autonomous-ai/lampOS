@@ -5576,7 +5576,9 @@ remove (`migration/scratch.rs`):
 Under the writer lock, the move plan records absolute links confined to the
 old Hermes folder, and to each old engine folder that has such links (the
 journal's `engine_links`, written only when one does). An absolute link to
-any other place still blocks the move. Before moving a folder, replace those
+any other place points into the old OS: it is left out of the plan and the
+seal and moves with its store unchanged, never refused (the owner's rule).
+A link that escapes its store still blocks the move. Before moving a folder, replace those
 links with relative links.
 On return, restore the original spelling only for surviving, unchanged links
 after moving the folder back. After the switch, an engine's runtime may spell

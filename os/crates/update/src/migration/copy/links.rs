@@ -18,6 +18,18 @@ impl Links {
         }
     }
 
+    /// Whether a link with this text is carried and sealed: a relative one,
+    /// or an absolute one into the store's own root. Any other absolute
+    /// link points into the old OS, never at the person's data: it is left
+    /// out of the seal and copy, never followed or refused (the owner's
+    /// rule, #9961). A move by rename carries it unchanged.
+    pub(super) fn keeps(&self, text: &Path) -> bool {
+        !text.is_absolute()
+            || self
+                .own
+                .is_some_and(|own| text.starts_with(Path::new("/").join(own)))
+    }
+
     // Convert a stock absolute link naming the store's own original root
     // to a relative spelling in both the source seal and the copy. A link
     // back into the backup on the destination side is never normalized or
@@ -321,8 +333,10 @@ mod tests {
         assert_eq!(disk::read(new.join("alias")).unwrap(), b"changed");
         assert_eq!(disk::read(old.join("bin/pkg")).unwrap(), b"original");
         disk::remove_file(new.join("bin/tool")).unwrap();
+        // A link back into the backup is left out, never followed or
+        // carried into a copy (the owner's rule, #9961).
         symlink("/var/lib/lampos-hermes/bin/pkg", new.join("bin/tool")).unwrap();
-        assert!(policy.capacity(&new).is_err());
+        assert!(policy.capacity(&new).is_ok());
     }
 
     #[test]
@@ -388,7 +402,6 @@ mod tests {
         for (name, target) in [
             ("current", "../demo/1.0.0"),
             ("current", "1.0.0/"),
-            ("current", "/1.0.0"),
             ("current", "01.0.0"),
             ("current", "2.0.0"),
             ("current", "3.0.0"),
@@ -399,6 +412,10 @@ mod tests {
             assert!(policy.capacity(&code).is_err(), "{name} -> {target}");
             disk::remove_file(app.join(name)).unwrap();
         }
+        // An absolute link points into the old OS: left out, not refused.
+        symlink("/1.0.0", app.join("current")).unwrap();
+        assert!(policy.capacity(&code).is_ok());
+        disk::remove_file(app.join("current")).unwrap();
         for name in ["current", ".current.new"] {
             symlink("1.0.0", app.join(name)).unwrap();
         }
@@ -423,16 +440,19 @@ mod tests {
         symlink("item", old.join("alias")).unwrap();
         policy.duplicate(&old, &root.join("new")).unwrap();
         assert!(Store::Strict.capacity(&old).is_ok());
-        for path in [
-            "/var/lib/lampos-hermes/../other",
-            "/var/lib/lampos-hermes-x/item",
-            "../../other",
-            "/etc/passwd",
+        // (link, refused in tasks, refused in Hermes). A link escaping the
+        // store refuses; an absolute one outside the store's own root
+        // points into the old OS and is left out (the owner's rule).
+        for (path, tasks, hermes) in [
+            ("/var/lib/lampos-hermes/../other", false, true),
+            ("/var/lib/lampos-hermes-x/item", false, false),
+            ("../../other", true, true),
+            ("/etc/passwd", false, false),
         ] {
             disk::remove_file(old.join("alias")).unwrap();
             symlink(path, old.join("alias")).unwrap();
-            assert!(policy.capacity(&old).is_err());
-            assert!(Store::Hermes.capacity(&old).is_err());
+            assert_eq!(policy.capacity(&old).is_err(), tasks, "{path}");
+            assert_eq!(Store::Hermes.capacity(&old).is_err(), hermes, "{path}");
         }
     }
 }

@@ -1171,7 +1171,10 @@ chúng lẽ ra sẽ xóa (`migration/scratch.rs`):
 Khi đã khóa các tiến trình ghi, kế hoạch ghi nhận các liên kết tuyệt đối
 nằm trong thư mục Hermes cũ và trỏ vào đó, cùng với mỗi thư mục engine cũ
 có liên kết như vậy (trường `engine_links` của nhật ký, chỉ ghi khi có).
-Liên kết tuyệt đối trỏ tới nơi khác vẫn chặn việc di chuyển. Đổi chúng thành
+Liên kết tuyệt đối trỏ tới nơi khác thuộc hệ điều hành cũ: nó được bỏ khỏi
+kế hoạch và niêm phong, đi theo kho của nó mà không đổi, không bao giờ bị từ
+chối (quy tắc của chủ sản phẩm). Liên kết thoát ra ngoài kho vẫn chặn việc
+di chuyển. Đổi chúng thành
 liên kết tương đối trước khi di chuyển thư mục. Khi chuyển thư mục về, chỉ khôi phục đường
 dẫn gốc cho liên kết còn tồn tại và chưa thay đổi. Sau khi chuyển đổi,
 chương trình của engine có thể ghi liên kết mới bằng thư mục đã đổi tên

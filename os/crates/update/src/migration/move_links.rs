@@ -601,8 +601,10 @@ mod tests {
         assert!(links.apply(&old, OLD, true, &mut |_| Ok(())).is_err());
         assert_eq!(fs::read(&slot).unwrap(), b"other");
         fs::remove_file(&slot).unwrap();
+        // A link into the old OS is left out of the plan, never rewritten
+        // or refused (the owner's rule, #9961).
         symlink("/elsewhere", old.join("bad")).unwrap();
-        assert!(Links::plan(&old, OLD).is_err());
+        assert_eq!(Links::plan(&old, OLD).unwrap(), links);
         fs::remove_file(old.join("bad")).unwrap();
         fs::rename(old.join("bin"), old.join("moved")).unwrap();
         symlink("moved", old.join("bin")).unwrap();
@@ -618,7 +620,12 @@ mod tests {
             "/etc/passwd",
         ] {
             symlink(other, old.join("other")).unwrap();
-            assert!(Links::plan(&old, TASKS).is_err(), "{other}");
+            // Left out, never rewritten (the owner's rule, #9961).
+            assert_eq!(
+                Links::plan(&old, TASKS).unwrap().entries.len(),
+                1,
+                "{other}"
+            );
             fs::remove_file(old.join("other")).unwrap();
         }
         // The store list's ordinary stores never rewrite a link.
@@ -679,8 +686,9 @@ mod tests {
     fn each_name_owns_only_its_own_root() {
         let (_tmp, old, new) = fixture_in(TASKS);
         // The original store never names its renamed path.
+        // Such a link is left out of the plan (the owner's rule, #9961).
         symlink("/var/lib/pai-tasks/pkg", old.join("ahead")).unwrap();
-        assert!(Links::plan(&old, TASKS).is_err());
+        assert_eq!(Links::plan(&old, TASKS).unwrap().entries.len(), 1);
         fs::remove_file(old.join("ahead")).unwrap();
         Links::plan(&old, TASKS)
             .unwrap()
@@ -690,14 +698,17 @@ mod tests {
         assert!(Links::plan_back(&new, TASKS).unwrap().entries.is_empty());
         // The renamed store never names its original, another store or a
         // look-alike.
-        for other in [
-            "/var/lib/lampos-tasks/pkg",
-            "/var/lib/pai-hermes/pkg",
-            "/var/lib/pai-tasks-x/pkg",
-            "/var/lib/pai-tasks/../pai-memory/x",
+        // (link, refused). An absolute link outside the store's own root
+        // points into the old OS: left out (the owner's rule, #9961). One
+        // that escapes its own root still refuses.
+        for (other, refused) in [
+            ("/var/lib/lampos-tasks/pkg", false),
+            ("/var/lib/pai-hermes/pkg", false),
+            ("/var/lib/pai-tasks-x/pkg", false),
+            ("/var/lib/pai-tasks/../pai-memory/x", true),
         ] {
             symlink(other, new.join("other")).unwrap();
-            assert!(Links::plan_back(&new, TASKS).is_err(), "{other}");
+            assert_eq!(Links::plan_back(&new, TASKS).is_err(), refused, "{other}");
             fs::remove_file(new.join("other")).unwrap();
         }
         assert!(Links::plan_back(&new, "var/lib/lampos-memory").is_err());
