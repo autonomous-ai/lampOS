@@ -4,32 +4,33 @@
 # A hand install swaps binaries but not skill folders, so a lamp lacks every product skill
 # added since its install (06c1 had no startle, 4ace no reminders). This puts each skill of
 # lamp-update's install::PRODUCT_SKILLS, as the build REV has it, into the lamp's
-# /var/lib/lampOS/skills, the way install does: every file but the skill's tests/ and hidden
+# /var/lib/pai/skills, the way install does: every file but the skill's tests/ and hidden
 # files, 0644 in 0755 folders, and the skills of install::PRODUCT_SKILLS_OFF with
 # install::OFF_LINE above their skill.toml. A skill the build ships off (the off line, or its
 # own `enabled = false`, as Bedtime and Morning) that the lamp has turned on stays on, as a
 # round keeps it (product_skills::keep_turned_on): when the lamp's skill.toml turns it on, or
-# lamp-skills' state names it in `on` and the lamp's file is missing or still the build's. It
+# pai-skills' state names it in `on` and the lamp's file is missing or still the build's. It
 # is then written as the build's file turned on. A file the lamp turned off again (off, and not
 # the build's) wins over `on`: it is left as it is, and said.
 #
 # Dry-run unless --apply: it lists each file it would add or change. It never deletes: a folder
 # the build doesn't name (a skill the person installed) is never read or written, and a file
-# in a product folder that the build lacks is left and listed. It never writes lamp-skills'
-# state. Each file goes in by a rename, so lamp-skills, which reloads the folder by itself,
+# in a product folder that the build lacks is left and listed. It never writes pai-skills'
+# state. Each file goes in by a rename, so pai-skills, which reloads the folder by itself,
 # never reads half a file; a changed file keeps its owner.
 #
 # Usage: sync-skills.sh [--apply] [--rev REV] [--lamp SSH_TARGET] [--dir DIR] [--state-dir DIR]
 #   --rev REV         the build the lamp's parts run (default HEAD of this checkout)
 #   --lamp TARGET     on that lamp over ssh; with --apply, sudo there: its password from
-#                     LAMP_SUDO given at run time, or none if sudo needs none. Without it,
-#                     here (the lamp's own shell). LAMP_SSH replaces the ssh command, which is
-#                     `ssh -o BatchMode=yes` (key only): `LAMP_SSH="sshpass -e ssh"` with SSHPASS
-#                     for a lamp reached by password
-#   --dir DIR         the skills folder (default /var/lib/lampOS/skills; another for a test)
-#   --state-dir DIR   lamp-skills' --state-dir, where `on` is (default /var/lib/lampos-skills-state)
-# After --apply, restart the parts that read the folders at start (lamp-voice, lamp-expression;
-# lamp-skills reloads by itself) and check their journals for "skill.toml: No such file".
+#                     PAI_SUDO given at run time, or none if sudo needs none. Without it,
+#                     here (the lamp's own shell). PAI_SSH replaces the ssh command, which is
+#                     `ssh -o BatchMode=yes` (key only): `PAI_SSH="sshpass -e ssh"` with SSHPASS
+#                     for a lamp reached by password. The old names, LAMP_SUDO and LAMP_SSH,
+#                     are read only when the new ones are unset
+#   --dir DIR         the skills folder (default /var/lib/pai/skills; another for a test)
+#   --state-dir DIR   pai-skills' --state-dir, where `on` is (default /var/lib/pai-skills-state)
+# After --apply, restart the parts that read the folders at start (pai-voice, pai-expression;
+# pai-skills reloads by itself) and check their journals for "skill.toml: No such file".
 # Runs on bash 3.2 (a Mac's) as well; the lamp's side needs only POSIX sh and its own tools.
 set -euo pipefail
 # A Mac's tar packs an AppleDouble `._name` beside each file with extended attributes, and its
@@ -37,7 +38,7 @@ set -euo pipefail
 export COPYFILE_DISABLE=1
 
 usage="usage: sync-skills.sh [--apply] [--rev REV] [--lamp SSH_TARGET] [--dir DIR] [--state-dir DIR]"
-apply=0 rev=HEAD lamp= dir=/var/lib/lampOS/skills state=/var/lib/lampos-skills-state
+apply=0 rev=HEAD lamp= dir=/var/lib/pai/skills state=/var/lib/pai-skills-state
 while [[ $# -gt 0 ]]; do
   case $1 in
     --apply) apply=1 ;;
@@ -99,7 +100,7 @@ off_line=$(grep -o '"# Installed off until its lamp check[^"]*"' "$install_rs" |
 off_line=${off_line#\"}; off_line=${off_line%\"}
 printf '%b' "$off_line" >"$work/off-line"
 
-# skill.toml's top-level `enabled`, as lamp-skills reads it (on when absent); and the file turned on.
+# skill.toml's top-level `enabled`, as pai-skills reads it (on when absent); and the file turned on.
 says_on() {
   awk '{ line = $0; sub(/^[ \t]+/, "", line) } line ~ /^\[/ { exit }
     index(line, "=") { key = substr(line, 1, index(line, "=") - 1); gsub(/[ \t]/, "", key)
@@ -114,7 +115,8 @@ turned_on() {  # $1 the build's own file (no off line): a top-level `enabled = f
 }
 
 # The lamp's side: its files now by sha256, `on`, and the skill.toml of each skill shipped off.
-ssh_cmd=${LAMP_SSH:-ssh -o BatchMode=yes}
+ssh_cmd=${PAI_SSH:-${LAMP_SSH:-ssh -o BatchMode=yes}}
+sudo_password=${PAI_SUDO:-${LAMP_SUDO:-}}
 on_lamp() {
   if [[ -n $lamp ]]; then $ssh_cmd "$lamp" "$1"; else sh -c "$1"; fi
 }
@@ -139,7 +141,7 @@ for skill in "${product[@]}"; do
     cat "$work/off-line" "$from/skill.toml" >"$stage/$skill/skill.toml"
   fi
   says_on "$stage/$skill/skill.toml" && continue
-  # Shipped off: kept on if the lamp's file turns it on, or if lamp-skills' `on` names it and
+  # Shipped off: kept on if the lamp's file turns it on, or if pai-skills' `on` names it and
   # the lamp's file is missing or still the build's own. A file the lamp turned off again
   # (off, and not the build's) is the person's last choice, over `on` (keep_turned_on): it is
   # left as it is, not written, and said.
@@ -219,12 +221,12 @@ if [[ -n $lamp ]]; then
   on_lamp "cat > $remote" <"$work/write.tar"
   # The copy sent over is removed outside sudo, so a refused sudo leaves nothing behind.
   run="sh -c '$put' sh $dir $remote $parent; s=\$?; rm -f $remote; exit \$s"
-  if [[ -n ${LAMP_SUDO:-} ]]; then
-    printf '%s\n' "$LAMP_SUDO" | on_lamp "sudo -S -p '' $run"
+  if [[ -n $sudo_password ]]; then
+    printf '%s\n' "$sudo_password" | on_lamp "sudo -S -p '' $run"
   else
     on_lamp "sudo -n $run"
   fi
 else
   sh -c "$put" sh "$dir" "$work/write.tar" "$parent"
 fi
-echo "written: $((adds + changes)) files. Restart lamp-voice and lamp-expression, then check their journals for \"skill.toml: No such file\"."
+echo "written: $((adds + changes)) files. Restart pai-voice and pai-expression, then check their journals for \"skill.toml: No such file\"."
