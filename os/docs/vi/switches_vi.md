@@ -1073,7 +1073,10 @@ như trước. Chi tiết ở [danh mục tiếng Anh](../switches.md).
   một từ thời tiết, phần trăm hay điểm cạnh một từ thị trường, tỷ số…) mà
   không có lần tra cứu nào trong lượt xác nhận thì không được nói ra. Nếu vòng
   đó chưa gọi gì, mô hình được hỏi lại một lần với việc tra cứu bắt buộc
-  (`weather` hoặc `web_search`); không được nữa thì đèn nói "Sorry, I couldn't
+  (`weather` hoặc `web_search`), và được dặn nói lại trọn vẹn mọi phần khác
+  của câu trả lời bị giữ (#10680: lời nhắc lại của một skill vừa làm, bị giữ
+  cùng một cái giá, đã mất trong câu trả lời hỏi lại nên lời «có» không được
+  nhận); không được nữa thì đèn nói "Sorry, I couldn't
   look that up just now." (`live_fact::COULD_NOT_LINE`).
 - `PAI_LOOK_FIGURES_SEEN`: tắt trừ khi đặt đúng `on`, và chỉ có tác dụng cùng
   `PAI_LIVE_FACT_CHECKED=on` (không có thì worker báo và không đổi gì); chỉ
