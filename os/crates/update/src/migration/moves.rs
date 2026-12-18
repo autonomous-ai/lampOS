@@ -634,9 +634,16 @@ pub(super) fn authorize(
     cut: &mut impl FnMut(&str) -> Result<(), String>,
 ) -> Result<(), String> {
     verify_accounts(root, &j, false)?;
-    // The return reads the old names as they were: no pointers.
+    // A link whose store is gone (an app deleted after the move) reaches
+    // nothing and goes now. Every other old-name link stays until its own
+    // store's rename back (`drive_one`): a check refused here leaves the
+    // running new OS whole, its launchers still reaching their stores (#9961).
     for i in &j.items {
-        unpoint(root, i)?;
+        if fs::symlink_metadata(root.join(&i.new))
+            .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+        {
+            unpoint(root, i)?;
+        }
     }
     match j.phase {
         Phase::Committed => {
@@ -861,6 +868,14 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+        // A return refused before it starts keeps every link: the new OS
+        // runs on with its launchers' old paths.
+        fs::create_dir(scratch(&root, 17)).unwrap();
+        assert!(authorize_restore(&root, 17, false).is_err());
+        for (old, text) in pointers {
+            assert_eq!(fs::read_link(root.join(old)).unwrap(), Path::new(text));
+        }
+        fs::remove_dir(scratch(&root, 17)).unwrap();
         reverse::run(&root, 17, false, |_| Ok(())).unwrap();
         authorize_restore(&root, 17, false).unwrap();
         withdraw(&root, 17, Some(|| Ok(()))).unwrap();
