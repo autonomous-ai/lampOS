@@ -2210,3 +2210,82 @@ fn both_robot_topic_spellings_share_one_typed_bus_directory() {
         }
     }
 }
+
+/// lamp-dbda's move on 22108 (#9961, bug (1)): the new voice published on
+/// a bus root that is a link to a live old bus's folder, with the old
+/// voice's leftovers there: its `lamp_msgs` declaration, its retained value,
+/// its entry and an old subscriber's socket, the folder `2770`. Health and
+/// Expression heard nothing fresh. A subscriber on the link must get the new
+/// publisher's value, whatever the old one left.
+#[test]
+fn a_linked_root_holding_an_old_buss_leftovers_still_carries_fresh_values() {
+    let place = Root::new();
+    fs::create_dir_all(&place.0).unwrap();
+    old_leftovers_behind_a_link(&place.0.join("o"), &place.0.join("n"));
+}
+
+/// The same at the lamp's own paths, which the bus treats apart
+/// (`declare::disk_declaration`): only where `PAI_BUS_TEST_RUN_ROOTS` is set,
+/// in a throwaway Linux container run as root, never on a lamp or in CI.
+#[test]
+fn the_lamps_own_linked_root_holding_an_old_buss_leftovers_carries_fresh_values() {
+    if std::env::var_os("PAI_BUS_TEST_RUN_ROOTS").is_none() {
+        return;
+    }
+    let (old, linked) = (Path::new("/run/lampos-bus"), Path::new("/run/pai-bus"));
+    let _ = fs::remove_file(linked);
+    let _ = fs::remove_dir_all(old);
+    old_leftovers_behind_a_link(old, linked);
+}
+
+fn old_leftovers_behind_a_link(old: &Path, linked: &Path) {
+    const TOPIC: &str = "voice/state";
+    let declared = |type_name: &str| Declaration {
+        type_name: type_name.to_owned(),
+        version: 1,
+        kind: Kind::Latest,
+        period_ms: None,
+        lifespan_ms: None,
+    };
+    // The old voice: it said its state once and stopped.
+    {
+        let bus = Bus::new(old).unwrap();
+        let mut gone = bus
+            .publisher_declared(TOPIC, &declared("pai_msgs/VoiceState"), "voice")
+            .unwrap();
+        gone.publish_json(1, &json!({"n": 1})).unwrap();
+    }
+    let topic = old.join(TOPIC);
+    fs::write(
+        topic.join("declaration"),
+        [
+            serde_json::to_vec(&declared("lamp_msgs/VoiceState")).unwrap(),
+            b"\n".to_vec(),
+        ]
+        .concat(),
+    )
+    .unwrap();
+    fs::create_dir_all(topic.join("pubs")).unwrap();
+    fs::write(topic.join("pubs/voice.999999.0ld"), b"").unwrap();
+    fs::create_dir_all(topic.join("subs")).unwrap();
+    drop(UnixDatagram::bind(topic.join("subs/expression")).unwrap());
+    fs::set_permissions(&old, fs::Permissions::from_mode(0o2770)).unwrap();
+    std::os::unix::fs::symlink(old.file_name().unwrap(), linked).unwrap();
+
+    let bus = Bus::new(linked).unwrap();
+    let mut heard = bus
+        .subscribe_typed(TOPIC, "expression", "pai_msgs/VoiceState")
+        .unwrap();
+    let mut voice = bus
+        .publisher_declared(TOPIC, &declared("pai_msgs/VoiceState"), "voice")
+        .unwrap();
+    let deadline = Instant::now() + WAIT;
+    let mut fresh = false;
+    while !fresh && Instant::now() < deadline {
+        voice.publish_json(2, &json!({"n": 2})).unwrap();
+        while let Some(message) = heard.recv(BRIEF).unwrap() {
+            fresh |= message.json().unwrap()["n"] == 2;
+        }
+    }
+    assert!(fresh, "no fresh voice/state through the linked root");
+}
