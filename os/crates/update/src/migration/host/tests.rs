@@ -677,6 +677,26 @@ fn image_round_trip_with(on: bool, older: bool, leftover: Option<&str>, boot: bo
         fs::remove_file(etc.join("systemd/system/lamp-control.service.d/developer.conf")).unwrap();
     }
     stock_hook(&root);
+    // Jade (22140, #9961): the image's drop-ins the move carries as stores.
+    // Moved with the stores, never parked by Settings as an old drop-in.
+    let carried = [
+        (
+            "lamp-cmedia-speaker.service.d/zz-factory-speaker.conf",
+            "pai-cmedia-speaker.service.d/zz-factory-speaker.conf",
+        ),
+        (
+            "lamp-cmedia-speaker.service.d/zzz-loudness-boost.conf",
+            "pai-cmedia-speaker.service.d/zzz-loudness-boost.conf",
+        ),
+        (
+            "lamp-peek.service.d/monitor.conf",
+            "pai-peek.service.d/monitor.conf",
+        ),
+    ];
+    for (old, _) in carried {
+        fs::create_dir_all(dir.join(old).parent().unwrap()).unwrap();
+        fs::write(dir.join(old), format!("[Service]\n# {old}\n")).unwrap();
+    }
     let gateway = dir.join("lamp-hermes-gateway.service");
     let leftover = leftover.map(|profile| {
         let bytes = fs::read(format!(
@@ -706,6 +726,9 @@ fn image_round_trip_with(on: bool, older: bool, leftover: Option<&str>, boot: bo
     let baseline = capture(&root, &state).unwrap();
     let baseline: Baseline =
         serde_json::from_slice(&serde_json::to_vec(&baseline).unwrap()).unwrap();
+    for (old, _) in carried {
+        assert!(!baseline.settings.parks(old), "{old} moves as a store");
+    }
     assert_eq!(baseline.independent().contains("lamp-region.path"), !older);
     let mut parents = Parents::capture(&root).unwrap();
     let graph = baseline.graph(&root, build.sequence).unwrap();
@@ -731,6 +754,14 @@ fn image_round_trip_with(on: bool, older: bool, leftover: Option<&str>, boot: bo
     assert_eq!(mode(&etc.join("pai/setup")), 0o755);
     assert_eq!(mode(&root.join("var/lib/pai-setup")), 0o700);
     baseline.install(&root, &build, &mut state).unwrap();
+    for (old, new) in carried {
+        assert_eq!(
+            fs::read_to_string(dir.join(new)).unwrap(),
+            format!("[Service]\n# {old}\n")
+        );
+        assert!(!dir.join(old).exists(), "{old}");
+        assert!(!dir.join(format!("{old}.before-pai")).exists(), "{old}");
+    }
     assert_eq!(mode(&control.join("developer.conf")), 0o644);
     assert_eq!(crate::developer::Paths::under(&root).enabled().unwrap(), on);
     graph
@@ -798,6 +829,13 @@ fn image_round_trip_with(on: bool, older: bool, leftover: Option<&str>, boot: bo
     assert_eq!(before(), original_dirs);
     assert!(kept.is_dir());
     parents.undo(&root).unwrap();
+    for (old, new) in carried {
+        assert_eq!(
+            fs::read_to_string(dir.join(old)).unwrap(),
+            format!("[Service]\n# {old}\n")
+        );
+        assert!(!dir.join(new).exists(), "{new}");
+    }
     baseline.verify_restored(&root).unwrap();
     assert_eq!(baseline.originals(&root).unwrap(), units);
     for file in [link, dir.join("pai.slice"), dir.join("pai-region.path")] {
