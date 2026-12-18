@@ -3763,11 +3763,39 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     rule as the word query: never another person's line. A day asked with
     only common words ("what did I tell you yesterday") gets the same. A
     match by words answers as before.
+  - **The days by date, for the model to pick from (#9959):** on lamp-52e6
+    on Friday 18 Dec the owner asked "what did I ask you last Thursday?",
+    "last Monday?" and "what did I talk to you about on Wednesday?". The
+    model picks a recall's day itself, told only today's date: it asked
+    "last Monday" as a span ending 11 Dec, "Wednesday" first as a word
+    (lines of 19 Nov and 10 Dec) and then as Tuesday 15 Dec. With the
+    switch, each request's time line (`local_time::told_asked_here`) ends
+    with the last two weeks by date, newest first, each with its days_ago
+    (`local_time::days_told`: "Fri 18 Dec (today, days_ago 0), Thu 17 Dec
+    (yesterday, days_ago 1), Wed 16 Dec (days_ago 2), ..."), and one rule:
+    "last <weekday>" is the latest such day before today, so asked the day
+    after that weekday it is yesterday ("last Thursday" on a Friday) and
+    asked on that weekday a week back. For one day the model gives that
+    day's days_ago, never a span; the recall's `days_ago` says the same
+    (on with or without the switch). The lamp reads no day words itself:
+    the model's day is the day asked.
+  - **A busy day's lines spread over it (#9959):** a recall with a day or span
+    also sends `spread:true`, so a day or span read with no words gives its
+    lines evenly spread from its first to its last (its kept facts first, a
+    line too long for the answer skipped), not only its newest: on
+    lamp-52e6 the owner had no line on 17 Dec (no face placed him) and the
+    room had 402, and the room's newest 10, its last 40 minutes, were all the
+    lamp was told. The owner's own day comes first, then the room's lines of
+    that day in what is left, as recall reads both; another placed person's
+    lines are never read. Words that match rank as before.
   - **Not covered:** a question with no time phrase and no shared word (that
     needs a search by meaning, #9388).
-  - Tests: `crates/memory/tests/it/days_recall.rs` (`day_lines_no_word`) and
+  - Tests: `crates/memory/tests/it/days_recall.rs` (`day_lines_no_word`,
+    `spread_day`) and
     `remember::tests::day_lines_no_word_takes_the_span_from_about`,
-    `remember::tests::day_lines_no_word_the_day_before_yesterday_is_two_days_back`.
+    `remember::tests::day_lines_no_word_the_day_before_yesterday_is_two_days_back`,
+    `remember::tests::a_days_recall_asks_that_day_spread_over_it`,
+    `local_time::tests::the_last_two_weeks_name_each_days_weekday_across_a_year`.
 
 - **A role a person gives the lamp** (the memory owner's design, 6 Nov,
   `LAMP_MEMORY_ROLE=on`, with the Days client only, the second route only;

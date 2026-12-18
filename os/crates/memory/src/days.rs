@@ -202,6 +202,26 @@ pub struct Note {
     pub invalidated: bool,
 }
 
+/// The most no-word lines a `spread` read reads of a day or span (#9959),
+/// ids only. ponytail: one day on lamp-52e6 held 2,003; a paged read if a
+/// span ever holds more.
+const SPREAD_POOL: usize = 20_000;
+
+/// `limit` of `found`, evenly spaced over it, in its order; the first and
+/// the last kept (#9959).
+fn spread_over<T: Clone>(found: Vec<T>, limit: usize) -> Vec<T> {
+    let len = found.len();
+    if len <= limit {
+        return found;
+    }
+    if limit < 2 {
+        return found.into_iter().take(limit).collect();
+    }
+    (0..limit)
+        .map(|at| found[at * (len - 1) / (limit - 1)].clone())
+        .collect()
+}
+
 /// What a recall or search asks beside its [`Ask`] (#2176). The default
 /// asks what it always did.
 #[derive(Clone, Copy, Debug, Default)]
@@ -237,6 +257,11 @@ pub struct Wider<'a> {
     /// lines as a search or recall with no words would, the same person's
     /// only. Without a day, or with a match, as before.
     pub day_lines: bool,
+    /// #9959 (`spread`): a day or span read with no words gives lines
+    /// spread evenly across it, oldest to newest, not only its newest: on
+    /// lamp-52e6 on 18 Dec a day of 402 room lines gave its last 40
+    /// minutes. Words found, or no day, as before.
+    pub spread: bool,
     /// A recall's own search (`fused`, #9681): with
     /// [`Days::enable_recall_fused`], a known person's own search ranks
     /// keyword, meaning and names together. A turn's hits ask it only with
@@ -1837,8 +1862,11 @@ impl Days {
         // How many hits one query reads: with words, the match-count pool
         // (#9762) or, fused, more to rank against the others; else one past
         // the limit.
+        let spread = wider.spread && day.is_some();
         let asked = |words: bool| {
-            if self.rank_match_first && words {
+            if spread && !words {
+                SPREAD_POOL
+            } else if self.rank_match_first && words {
                 RANK_POOL
             } else if fused.is_some() {
                 // Fused, more keyword hits to rank against the others, and one
@@ -1930,6 +1958,24 @@ impl Days {
         }
         let by_match = self.rank_match_first && words;
         let mut more = found.len() > limit;
+        // #9959: the no-word lines of a day or span, `limit` of them spread
+        // evenly over all it has (newest first, as found). The day's kept
+        // facts the query puts first stay first, as many as fit.
+        let spreading = spread && !words && more;
+        if spreading {
+            let kept = found
+                .iter()
+                .take_while(|(id, _)| {
+                    self.record(person, *id)
+                        .ok()
+                        .flatten()
+                        .is_some_and(|record| record.kind == "kept")
+                })
+                .count()
+                .min(limit);
+            let lines = found.split_off(kept);
+            found.extend(spread_over(lines, limit - kept));
+        }
         // #9773: an `also` word's matches count as the query's, here and in
         // the fused re-rank below.
         let counted = std::iter::once(query.unwrap_or_default())
@@ -2041,7 +2087,8 @@ impl Days {
         }
         if fused.is_some() {
             ids.truncate(limit + 1);
-            more = ids.len() > limit;
+            // A spread day had more than it gives, whatever is left of it.
+            more = ids.len() > limit || spreading;
         }
         let records: Vec<Record> = match ranked {
             Some(records) => records,
@@ -2059,6 +2106,11 @@ impl Days {
         for entry in records.into_iter().take(limit) {
             if entry.bytes() > room {
                 more = true;
+                // A spread day's older lines still fit after a long one
+                // (#9959): the day is not cut to its newest.
+                if spreading {
+                    continue;
+                }
                 break;
             }
             room -= entry.bytes();
