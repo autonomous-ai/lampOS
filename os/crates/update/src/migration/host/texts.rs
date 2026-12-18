@@ -188,7 +188,7 @@ pub(in crate::migration) fn switch(root: &Path, forward: bool) -> Result<Count, 
         match FileType::from_raw_mode(st.st_mode) {
             FileType::Directory => {
                 if let Ok(sub) = rfs::openat(&dir, name, dir_flags(), Mode::empty()) {
-                    walk(&sub, st.st_dev as u64, 0, &rows, root, forward, &mut count);
+                    walk(&sub, st.st_dev, 0, &rows, root, forward, &mut count);
                 }
             }
             FileType::RegularFile => {
@@ -222,7 +222,7 @@ fn open_dir(root: &Path, rel: &str) -> Option<OwnedFd> {
 
 fn walk(
     dir: &OwnedFd,
-    dev: u64,
+    dev: rfs::Dev,
     depth: usize,
     rows: &[Row],
     root: &Path,
@@ -260,7 +260,7 @@ fn walk(
         };
         match FileType::from_raw_mode(st.st_mode) {
             // Another filesystem is not the store's.
-            FileType::Directory if st.st_dev as u64 == dev => {
+            FileType::Directory if st.st_dev == dev => {
                 match rfs::openat(dir, name.as_str(), dir_flags(), Mode::empty()) {
                     Ok(sub) => walk(&sub, dev, depth + 1, rows, root, forward, count),
                     Err(_) => count.skipped += 1,
