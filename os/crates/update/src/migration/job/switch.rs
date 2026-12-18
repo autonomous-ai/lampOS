@@ -335,7 +335,7 @@ impl Job {
         // First prove the moved stores. Overlay the signed product
         // files and persist their receipts before opening either writer.
         let cut = pai_bus::monotonic_us();
-        graph.finish_with(true, manager, || {
+        commit(&graph, root, build.sequence, manager, || {
             self.baseline.publish_boot(root)?;
             setting_paths::apply(root, records.folder(), true)?;
             super::runtime::apply(root, true, &self.baseline.rules)?;
@@ -751,6 +751,22 @@ pub fn migrate(
     manager: &mut dyn Systemd,
 ) -> Result<(), String> {
     forward(super::Route::Gate, config, pin, channel, manager)
+}
+
+/// The forward commit: as clean as a reboot, without the reboot (#9961).
+/// The old OS's last processes, held devices and bus go first, then the
+/// graph's switch. That switch restarts the updater (`graph.rs`), so it
+/// binds the fresh bus folder, never the one set aside (Reviewer 1,
+/// #11567). Both generations are stopped here. Never a refusal.
+fn commit(
+    graph: &crate::migration::graph::Graph<'_>,
+    root: &std::path::Path,
+    sequence: u64,
+    manager: &mut dyn Systemd,
+    after_commit: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    super::clean::clean(root, sequence);
+    graph.finish_with(true, manager, after_commit)
 }
 
 pub(super) fn forward(
@@ -1465,11 +1481,20 @@ mod tests {
         let original = fs::read(&profile).unwrap();
         // Keep the old inode allocated even on filesystems that recycle it.
         let _original = fs::File::open(&profile).unwrap();
-        graph
-            .finish_with(true, &mut manager, || {
-                setting_paths::apply(&root, records.folder(), true)
-            })
-            .unwrap();
+        // Reviewer 1 on #11567: the updater's restart in the commit binds
+        // the fresh bus, so the old one is set aside before it.
+        fs::create_dir_all(root.join("run/lampos-bus")).unwrap();
+        manager.watch = Some(root.join(format!("run/lampos-bus.before-{}", build.sequence)));
+        commit(&graph, &root, build.sequence, &mut manager, || {
+            setting_paths::apply(&root, records.folder(), true)
+        })
+        .unwrap();
+        assert!(manager.restarts.iter().any(|u| u == crate::round::OWN_UNIT));
+        assert_eq!(
+            manager.watched.first(),
+            Some(&true),
+            "the updater restarted before the old bus was set aside"
+        );
         assert_ne!(fs::read(&profile).unwrap(), original);
         let new = root.join("var/lib/pai-memory");
         fs::remove_file(new.join("kept")).unwrap();
