@@ -910,32 +910,41 @@ pub const BODY_PORT_UNIT: &str = "pai-body-port.service";
 /// The body's unit, which [`body_port`] starts again.
 pub const BODY_UNIT: &str = "pai-body.service";
 
+/// [`BODY_UNIT`], then the old product's name, which [`body_port`] looks at
+/// in turn. After the switch the old name is an alias of the new one.
+pub const BODY_UNITS: [&str; 2] = [BODY_UNIT, "lamp-body.service"];
+
 /// What `lamp-update body-port` did (#8594), run by [`BODY_PORT_UNIT`] each
 /// time the servo port's device appears: lamp-body started again when it
 /// had given up after its three failed starts (`systemctl is-failed`), its
 /// failure cleared first so its start limit doesn't refuse it; otherwise
 /// nothing. `run` runs one `systemctl` command and says whether it ended 0.
 /// A body running, starting, stopped on purpose or never started is left
-/// alone, so it never moves a lamp that wasn't stuck.
+/// alone, so it never moves a lamp that wasn't stuck. Either product's
+/// Body ([`BODY_UNITS`]): a lamp still on the old product runs this
+/// updater from its own `lamp-body-port.service`, with `lamp-body.service`.
 pub fn body_port(
     run: &mut dyn FnMut(&[&str]) -> Result<bool, String>,
 ) -> Result<&'static str, String> {
-    if !run(&["systemctl", "is-failed", "--quiet", BODY_UNIT])? {
-        return Ok("the servo port is there, and lamp-body has not given up: left alone");
+    for unit in BODY_UNITS {
+        if !run(&["systemctl", "is-failed", "--quiet", unit])? {
+            continue;
+        }
+        if !run(&["systemctl", "reset-failed", unit])? {
+            return Err(format!(
+                "the servo port came back, and {unit}'s failure could not be cleared"
+            ));
+        }
+        if !run(&["systemctl", "start", "--no-block", unit])? {
+            return Err(format!(
+                "the servo port came back, and {unit} could not be started"
+            ));
+        }
+        return Ok(
+            "the servo port came back, and lamp-body had given up after its failed starts: started again (#8594)",
+        );
     }
-    if !run(&["systemctl", "reset-failed", BODY_UNIT])? {
-        return Err(format!(
-            "the servo port came back, and {BODY_UNIT}'s failure could not be cleared"
-        ));
-    }
-    if !run(&["systemctl", "start", "--no-block", BODY_UNIT])? {
-        return Err(format!(
-            "the servo port came back, and {BODY_UNIT} could not be started"
-        ));
-    }
-    Ok(
-        "the servo port came back, and lamp-body had given up after its failed starts: started again (#8594)",
-    )
+    Ok("the servo port is there, and lamp-body has not given up: left alone")
 }
 
 // R3 installs the media unit before the first signed install. Pollen owns
@@ -4778,7 +4787,30 @@ mod tests {
         );
         let (said, calls) = ran(false);
         assert!(said.unwrap().contains("left alone"));
-        assert_eq!(calls, ["systemctl is-failed --quiet pai-body.service"]);
+        assert_eq!(
+            calls,
+            [
+                "systemctl is-failed --quiet pai-body.service",
+                "systemctl is-failed --quiet lamp-body.service",
+            ]
+        );
+        // A lamp still on the old product: only lamp-body.service exists,
+        // and it gave up. It is the one started again.
+        let mut calls: Vec<String> = Vec::new();
+        let said = body_port(&mut |argv: &[&str]| {
+            calls.push(argv.join(" "));
+            Ok(argv[1] != "is-failed" || argv[3] == "lamp-body.service")
+        });
+        assert!(said.unwrap().contains("started again"));
+        assert_eq!(
+            calls,
+            [
+                "systemctl is-failed --quiet pai-body.service",
+                "systemctl is-failed --quiet lamp-body.service",
+                "systemctl reset-failed lamp-body.service",
+                "systemctl start --no-block lamp-body.service",
+            ]
+        );
         // A failed clear starts nothing.
         let mut calls = Vec::new();
         let said = body_port(&mut |argv: &[&str]| {
