@@ -144,7 +144,7 @@ impl Boot {
     }
 
     /// Cut-safe in both directions: a part already in the requested form is
-    /// left alone, and only the captured parts are ever written.
+    /// left alone. Forward, only the captured parts are ever written.
     ///
     /// A return goes by what is there now, not by what was captured: the
     /// owner may have turned Harness at boot off or on after the switch,
@@ -253,7 +253,12 @@ pub(in crate::migration) mod units {
 
     /// The old root as a whole path segment only: never `lampos-tasks-x`.
     pub(in crate::migration) fn translate(text: &str) -> String {
-        let (old, new) = (super::home(false), super::home(true));
+        translate_to(text, true)
+    }
+
+    /// One store's root to the other's, as a whole path segment only.
+    fn translate_to(text: &str, forward: bool) -> String {
+        let (old, new) = (super::home(!forward), super::home(forward));
         let mut out = String::with_capacity(text.len());
         let mut rest = text;
         while let Some(at) = rest.find(&old) {
@@ -351,6 +356,18 @@ pub(in crate::migration) mod units {
         rfs::fsync(dir).map_err(|_| BAD.into())
     }
 
+    fn names(dir: &OwnedFd) -> Result<Vec<String>, String> {
+        let mut names = Vec::new();
+        for entry in rfs::Dir::read_from(dir).map_err(|_| BAD)? {
+            let entry = entry.map_err(|_| BAD)?;
+            let name = entry.file_name().to_str().map_err(|_| BAD)?.to_owned();
+            if name_ok(&name) {
+                names.push(name);
+            }
+        }
+        Ok(names)
+    }
+
     /// After the move, before anything starts: each unit naming the old
     /// store, by name, as found.
     pub(in crate::migration) fn snapshot(root: &Path) -> Result<BTreeMap<String, String>, String> {
@@ -358,16 +375,7 @@ pub(in crate::migration) mod units {
         let Some(dir) = folder(root)? else {
             return Ok(saved);
         };
-        let entries = rfs::Dir::read_from(&dir).map_err(|_| BAD)?;
-        let mut names = Vec::new();
-        for entry in entries {
-            let entry = entry.map_err(|_| BAD)?;
-            let name = entry.file_name().to_str().map_err(|_| BAD)?.to_owned();
-            if name_ok(&name) {
-                names.push(name);
-            }
-        }
-        for name in names {
+        for name in names(&dir)? {
             if let Some((text, _)) = read(&dir, &name)?
                 && translate(&text) != text
             {
@@ -379,13 +387,15 @@ pub(in crate::migration) mod units {
 
     /// Forward: the original or its translation becomes the translation.
     /// Return: the original over whatever Harness wrote meanwhile; a unit
-    /// the owner removed stays removed.
+    /// the owner removed stays removed; and a unit Harness wrote after the
+    /// switch (the owner turned Harness at boot on) is translated back, so
+    /// the old product's manager finds a home that exists (Builder 3).
     pub(in crate::migration) fn switch(
         root: &Path,
         saved: &BTreeMap<String, String>,
         forward: bool,
     ) -> Result<(), String> {
-        if saved.is_empty() {
+        if forward && saved.is_empty() {
             return Ok(());
         }
         // A return finds what the owner left: Harness's units, or none.
@@ -408,6 +418,19 @@ pub(in crate::migration) mod units {
                 }
                 None if !forward => (),
                 _ => return Err(BAD.into()),
+            }
+        }
+        if !forward {
+            for name in names(&dir)? {
+                if saved.contains_key(&name) {
+                    continue;
+                }
+                if let Some((text, meta)) = read(&dir, &name)? {
+                    let back = translate_to(&text, false);
+                    if back != text {
+                        write(&dir, &name, &back, meta.mode() & 0o7777)?;
+                    }
+                }
             }
         }
         Ok(())
@@ -671,5 +694,49 @@ mod tests {
             "x=/var/lib/lampos-tasks\n".to_owned(),
         )]);
         units::switch(root, &saved, false).unwrap();
+        // Nor a unit removed from a folder that is still there: it stays
+        // removed (Builder 4).
+        let dir = root.join("var/lib/pai-tasks/.config/systemd/user");
+        fs::create_dir_all(&dir).unwrap();
+        units::switch(root, &saved, false).unwrap();
+        assert!(!dir.join("harnessd.service").exists());
+    }
+
+    #[test]
+    fn a_unit_harness_wrote_after_the_switch_is_translated_back_on_return() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let dir = root.join("var/lib/pai-tasks/.config/systemd/user");
+        fs::create_dir_all(&dir).unwrap();
+        // Captured without Harness at boot: nothing saved.
+        let none = units::snapshot(root).unwrap();
+        assert!(none.is_empty());
+        units::switch(root, &none, true).unwrap();
+        // The owner turns it on under the new product.
+        let written = "[Service]\nExecStart=/var/lib/pai-tasks/.local/bin/harness daemon\nEnvironment=ADAPTER_DATA_DIR=/var/lib/pai-tasks/.harness/cli/data\nEnvironment=OTHER=/var/lib/pai-tasks-x\n";
+        fs::write(dir.join("harnessd.service"), written).unwrap();
+        fs::write(
+            dir.join("plain.service"),
+            "[Service]\nExecStart=/bin/true\n",
+        )
+        .unwrap();
+        units::switch(root, &none, false).unwrap();
+        let back = fs::read_to_string(dir.join("harnessd.service")).unwrap();
+        assert!(back.contains("ExecStart=/var/lib/lampos-tasks/.local/bin/harness daemon"));
+        assert!(back.contains("ADAPTER_DATA_DIR=/var/lib/lampos-tasks/.harness/cli/data"));
+        assert!(
+            back.contains("OTHER=/var/lib/pai-tasks-x"),
+            "a look-alike stays"
+        );
+        assert_eq!(
+            fs::read_to_string(dir.join("plain.service")).unwrap(),
+            "[Service]\nExecStart=/bin/true\n"
+        );
+        // Repeated after a cut: nothing more to do.
+        units::switch(root, &none, false).unwrap();
+        assert_eq!(
+            fs::read_to_string(dir.join("harnessd.service")).unwrap(),
+            back
+        );
     }
 }
