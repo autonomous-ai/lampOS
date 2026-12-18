@@ -41,6 +41,13 @@ impl Phase {
     fn before_fence(self) -> bool {
         matches!(self, Self::Programs | Self::Parking)
     }
+
+    /// The switch has run: the stores and the account are renamed. A kept
+    /// move's record says `Started` (Reviewer 1 on #11546), and its chosen
+    /// return takes every way back a `Switch` job takes.
+    fn switched(self) -> bool {
+        matches!(self, Self::Switch | Self::Started)
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -394,8 +401,7 @@ impl Job {
             return Err(why);
         }
         let skip_retry = self.isolating
-            || (self.phase == Phase::Switch
-                && transaction::isolation_required(root, build.sequence));
+            || (self.phase.switched() && transaction::isolation_required(root, build.sequence));
         let retry = super::reserve::release_failed(records.folder(), skip_retry)?;
         let why = if retry {
             match self.reverse(root, build, records, manager) {
@@ -409,7 +415,7 @@ impl Job {
         self.failure = Some(why.clone());
         // Replay can advance past Withdrawing before a later write fails.
         // Only the current journal can authorize isolation.
-        if self.phase == Phase::Switch && transaction::held_graph(root, build.sequence).is_ok() {
+        if self.phase.switched() && transaction::held_graph(root, build.sequence).is_ok() {
             // Once isolation starts, a cut must not resume normal store recovery.
             self.isolating = true;
             self.save(records, self.phase)?;
@@ -645,7 +651,7 @@ impl Job {
                 .save_state(&old)
                 .map_err(|_| "cannot restore product receipt".to_owned())
         };
-        if self.phase == Phase::Switch && transaction::restore_state(root, sequence).is_ok() {
+        if self.phase.switched() && transaction::restore_state(root, sequence).is_ok() {
             // A committed store must never be treated as an unfinished copy.
             // Stop writers and prove both sides before withdrawing anything.
             let mut prepare = || {
@@ -679,7 +685,7 @@ impl Job {
             super::runtime::apply(root, false, &baseline.rules)?;
             graph.cancel_partial_fence(manager)?;
         } else if !self.phase.before_fence() {
-            if matches!(self.phase, Phase::Settings | Phase::Switch) {
+            if self.phase == Phase::Settings || self.phase.switched() {
                 transaction::check_direction(root, sequence, false)?;
                 baseline.withdraw_boot(root)?;
                 records
@@ -688,7 +694,7 @@ impl Job {
             }
             graph.finish_with(false, manager, || {
                 // Boot rules must not see either side half populated.
-                if matches!(self.phase, Phase::Settings | Phase::Switch) {
+                if self.phase == Phase::Settings || self.phase.switched() {
                     baseline.restore(root, build)?;
                 } else {
                     baseline.legacy_boot(root, false)?;
@@ -1307,6 +1313,71 @@ mod tests {
     #[test]
     fn unsealable_memory_waits_for_restarting_voice_and_keeps_data_fenced() {
         held_memory(true);
+    }
+
+    /// Reviewer 1 on #11546: a kept move's record says `Started`, and its
+    /// chosen return must still put the stores back under their old names,
+    /// as a `Switch` job's does.
+    #[test]
+    fn a_kept_moves_chosen_return_puts_the_stores_back() {
+        use crate::migration::fence::tests::Manager;
+        let (tmp, mut state, build) = host::tests::profiled_stock();
+        let root = tmp.path().canonicalize().unwrap();
+        fs::create_dir_all(root.join("run/systemd/system")).unwrap();
+        let old = root.join("var/lib/lampos-memory");
+        fs::create_dir_all(&old).unwrap();
+        fs::write(old.join("kept"), b"remembered").unwrap();
+        let records = Records::new(root.join("var/lib/lampos-update"));
+        let _lock = records.lock().unwrap();
+        let mut manager = Manager::default();
+        manager.queued = Some(vec![]);
+        let baseline = host::capture(&root, &state).unwrap();
+        let graph = baseline.graph(&root, build.sequence).unwrap();
+        let mut job = Job {
+            phase: Phase::Switch,
+            failure: None,
+            skills: vec![],
+            skill_scratch_owned: false,
+            held_units: vec![],
+            automatic_retry: true,
+            body_only: false,
+            after_body_only: false,
+            chosen_return: false,
+            isolating: false,
+            isolated: None,
+            before: None,
+            running: Default::default(),
+            parents: host::Parents::capture(&root).unwrap(),
+            old: state.clone(),
+            release: "offline".into(),
+            baseline,
+        };
+        job.parents.record_units(&root, &graph).unwrap();
+        job.parents.create(&root).unwrap();
+        job.save(&records, Phase::Switch).unwrap();
+        graph
+            .prepare(&job.baseline.originals(&root).unwrap(), 0, &mut manager)
+            .unwrap();
+        job.baseline.install(&root, &build, &mut state).unwrap();
+        graph
+            .finish_with(true, &mut manager, || {
+                setting_paths::apply(&root, records.folder(), true)
+            })
+            .unwrap();
+        // As the forward leaves a kept move: Started, then kept.
+        job.save(&records, Phase::Started).unwrap();
+        finish(&records, KEPT).unwrap();
+        let new = root.join("var/lib/pai-memory");
+        assert_eq!(fs::read(new.join("kept")).unwrap(), b"remembered");
+        // The chosen return reads the kept record, as `restore` does.
+        let bytes = regular_file::read(&record(&records, KEPT), MAX).unwrap();
+        let mut kept: Job = serde_json::from_slice(&bytes).unwrap();
+        assert!(kept.phase == Phase::Started);
+        fs::rename(record(&records, KEPT), record(&records, ACTIVE)).unwrap();
+        let _ring = essentials::ring(&root);
+        let _ = kept.undo(&root, &build, &records, &mut manager);
+        assert_eq!(fs::read(old.join("kept")).unwrap(), b"remembered");
+        assert!(!new.exists());
     }
 
     fn held_memory(bad_link: bool) {
