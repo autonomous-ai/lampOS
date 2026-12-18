@@ -961,6 +961,12 @@ impl BusOut {
                 if now.someone && !before {
                     eprintln!("pai-eyes: someone at the lamp ({})", presence.away.cause());
                 }
+                if !now.someone && before {
+                    eprintln!(
+                        "pai-eyes: nobody at the lamp ({})",
+                        presence.away.left(now_us)
+                    );
+                }
                 presence.said_someone = now.someone;
                 let _ = presence.out.publish_json(now_us, &now);
             }

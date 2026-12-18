@@ -3793,7 +3793,9 @@ look for 5 s nothing is said, so a closed camera never reads as nobody, and
 the count begins again when looks come back. While someone is there it also
 says `by`, what last showed it (`face` or `voice`), and writes one journal
 line at each change to someone, with a face's height as a share of the
-picture. It is the one signal the light
+picture, and one at each change to nobody with why (`away::Away::left`:
+`pai-eyes: nobody at the lamp (the room seen empty, 3 s after a face with no
+body seen after it)`, or `(nothing for 20 s)`). It is the one signal the light
 going out reads (Messages, #1673, was to read it too and was built without
 it; [presence.md](presence.md)). A presence switch
 whose subscription fails is said once in the journal, and the faces are

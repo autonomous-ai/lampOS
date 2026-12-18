@@ -209,11 +209,35 @@ impl Away {
     /// past [`Away::seen_empty_ends`]: the room is seen empty.
     fn someone_at(&self, latest: u64, at_us: u64) -> bool {
         let age = at_us.saturating_sub(latest);
-        let looked = self.looked_us.is_some_and(|(first, last, runs)| {
-            first > latest && runs >= LOOKED_RUNS && last - first >= LOOKED_OVER_US
-        });
         age < seconds_us(RoomPresence::SOMEONE_WITHIN_S)
-            && !(looked && self.seen_empty_ends().is_some_and(|after| age >= after))
+            && !(self.looked_since(latest)
+                && self.seen_empty_ends().is_some_and(|after| age >= after))
+    }
+
+    /// Whether the body was looked for and nobody found since `latest`
+    /// ([`LOOKED_RUNS`] runs over [`LOOKED_OVER_US`]).
+    fn looked_since(&self, latest: u64) -> bool {
+        self.looked_us.is_some_and(|(first, last, runs)| {
+            first > latest && runs >= LOOKED_RUNS && last - first >= LOOKED_OVER_US
+        })
+    }
+
+    /// Why nobody is at the lamp at `now_us`, for the journal's line at a
+    /// leaving: the room seen empty, so long after what showed someone last
+    /// ([`Away::seen_empty_ends`]), or nothing for the 20 s. Counts only.
+    pub fn left(&self, now_us: u64) -> String {
+        let Some(latest) = self.looking.and_then(|(since, _)| self.latest(since)) else {
+            return "nothing since the eyes began looking".into();
+        };
+        match self.seen_empty().filter(|(after, _)| {
+            self.looked_since(latest) && now_us.saturating_sub(latest) >= *after
+        }) {
+            Some((after, what)) => format!(
+                "the room seen empty, {} s after {what}",
+                after.div_ceil(1_000_000)
+            ),
+            None => format!("nothing for {} s", RoomPresence::SOMEONE_WITHIN_S),
+        }
     }
 
     /// How long after the newest evidence a room seen empty ends someone,
@@ -225,15 +249,28 @@ impl Away {
     ///   view doesn't gainsay): [`RoomPresence::NOW_WITHIN_S`];
     /// - a face with no sure body seen after it: [`FACE_LEFT_US`].
     pub fn seen_empty_ends(&self) -> Option<u64> {
+        self.seen_empty().map(|(after, _)| after)
+    }
+
+    /// [`Away::seen_empty_ends`], with what showed someone last, for the
+    /// journal.
+    fn seen_empty(&self) -> Option<(u64, &'static str)> {
         let alone = match (self.someone_at_us, self.body_at_us) {
             (Some(shown), Some(body)) => body.checked_sub(shown),
             _ => None,
         };
+        let now = seconds_us(RoomPresence::NOW_WITHIN_S);
         match alone {
             Some(alone) if alone >= BODY_ALONE_US => None,
-            Some(alone) if alone >= BODY_AFTER_US => Some(seconds_us(RoomPresence::NOW_WITHIN_S)),
-            _ if self.by == Some(SeenBy::Voice) => Some(seconds_us(RoomPresence::NOW_WITHIN_S)),
-            _ => Some(FACE_LEFT_US),
+            Some(alone) if alone >= BODY_AFTER_US => Some((
+                now,
+                match self.by {
+                    Some(SeenBy::Voice) => "a body seen after the voice",
+                    _ => "a body seen after the face",
+                },
+            )),
+            _ if self.by == Some(SeenBy::Voice) => Some((now, "a voice")),
+            _ => Some((FACE_LEFT_US, "a face with no body seen after it")),
         }
     }
 
@@ -756,6 +793,39 @@ mod tests {
             (true, Some(true), Some(SeenBy::Voice))
         );
         assert_eq!(away.now(15 * S), present(false, false, 5));
+    }
+
+    /// The journal's line at a leaving says why.
+    #[test]
+    fn a_leaving_says_why() {
+        let mut face = Away::default();
+        looks(&mut face, 0, 10, true);
+        runs(&mut face, 10, 20, |_| false);
+        assert_eq!(
+            face.left(13 * S),
+            "the room seen empty, 3 s after a face with no body seen after it"
+        );
+        let mut body = Away::default();
+        looks(&mut body, 0, 10, true);
+        runs(&mut body, 10, 20, |at| at == 11 * S);
+        assert_eq!(
+            body.left(16 * S),
+            "the room seen empty, 5 s after a body seen after the face"
+        );
+        let mut voice = Away::default();
+        looks(&mut voice, 0, 10, false);
+        voice.heard(10 * S);
+        runs(&mut voice, 10, 20, |_| false);
+        assert_eq!(voice.left(15 * S), "the room seen empty, 5 s after a voice");
+        // No body runs: the 20 s.
+        let mut no_runs = Away::default();
+        looks(&mut no_runs, 0, 10, true);
+        looks(&mut no_runs, 10, 40, false);
+        assert_eq!(no_runs.left(30 * S), "nothing for 20 s");
+        assert_eq!(
+            Away::default().left(0),
+            "nothing since the eyes began looking"
+        );
     }
 
     /// Whatever ends `someone`, `someone_now` never says someone while it
