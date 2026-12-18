@@ -34,14 +34,15 @@ fn since(root: &Path, cut: u64) -> BTreeMap<String, (usize, String)> {
         if !entry.file_type().is_ok_and(|t| t.is_file()) {
             continue;
         }
-        let Some(note) = fs::read(entry.path())
+        let Some(note) = crate::regular_file::read(&entry.path(), 4096)
             .ok()
-            .filter(|b| b.len() <= 4096)
             .and_then(|b| serde_json::from_slice::<Note>(&b).ok())
         else {
             continue;
         };
-        if note.at_us < cut || !plain(&note.unit) {
+        // An `ExecCondition=` that said no is a skip, not an exit: the
+        // bridge with the kit off (`pai-setup kit check`, Core Loop on 22232).
+        if note.at_us < cut || !plain(&note.unit) || note.result == "exec-condition" {
             continue;
         }
         let said = format!(
@@ -91,9 +92,21 @@ fn word(text: &str) -> &str {
 /// line: how many times, and why the first time.
 pub(super) fn say(root: &Path, cut: u64) {
     for (unit, (n, first)) in since(root, cut) {
-        eprintln!(
-            "lamp-update: {unit} exited {n} time(s) while the new OS started; the first: {first}"
-        );
+        eprintln!("lamp-update: {}", line(&unit, n, &first));
+    }
+}
+
+/// `pai_cloud::reports::NOTES_PER_UNIT`: `exit-note` keeps only a unit's
+/// newest notes, so at this many the first exit may be gone.
+const KEPT: usize = 8;
+
+fn line(unit: &str, n: usize, first: &str) -> String {
+    if n >= KEPT {
+        format!(
+            "{unit} exited {KEPT} or more times while the new OS started; the earliest kept: {first}"
+        )
+    } else {
+        format!("{unit} exited {n} time(s) while the new OS started; the first: {first}")
     }
 }
 
@@ -139,5 +152,37 @@ mod tests {
         );
         assert_eq!(said.len(), 3);
         say(root, 1_000);
+    }
+
+    // Reviewer 1 and Reviewer 4 on #11573, Core Loop on 22232.
+    #[test]
+    fn a_condition_that_said_no_is_no_exit_and_eight_is_eight_or_more() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let dir = root.join(EXITS);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            dir.join("pai-bridge.service@1100.json"),
+            r#"{"unit":"pai-bridge.service","result":"exec-condition","code":"","status":"","at_us":1100,"boot":"b","ran_s":0,"restarts":0}"#,
+        )
+        .unwrap();
+        // A whole note, but past the bound: never read.
+        let mut big = br#"{"unit":"pai-air.service","result":"exit-code","code":"exited","status":"1","at_us":1200,"boot":"b","ran_s":1,"restarts":0}"#.to_vec();
+        big.resize(5000, b' ');
+        fs::write(dir.join("pai-air.service@1200.json"), big).unwrap();
+        for at in 2_000..2_008 {
+            note(root, "pai-body.service", at, "1");
+        }
+        let said = since(root, 1_000);
+        assert_eq!(said.keys().collect::<Vec<_>>(), ["pai-body.service"]);
+        let (n, first) = &said["pai-body.service"];
+        assert_eq!(
+            line("pai-body.service", *n, first),
+            "pai-body.service exited 8 or more times while the new OS started; the earliest kept: exit-code (exited 1)"
+        );
+        assert_eq!(
+            line("pai-voice.service", 1, "exit-code (exited 1)"),
+            "pai-voice.service exited 1 time(s) while the new OS started; the first: exit-code (exited 1)"
+        );
     }
 }
