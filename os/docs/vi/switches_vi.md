@@ -887,10 +887,13 @@ cổng (mô hình đọc 94.321 cửa sổ, 11.684 cửa sổ được giữ l�
 kia của 0,98 hay 0,05, cổng đọc đúng những cửa sổ đó và mọi đoạn nói đều như
 cũ. Ô LSTM đọc từng hàng một, để 0,5 MB trọng số của nó là một luồng đọc từ bộ
 nhớ (đọc bốn hàng cùng lúc thì các nhân nhỏ không nạp trước kịp, và riêng LSTM
-đã tốn 1,83 ms mỗi cửa sổ); các tổng tích dùng lệnh vector của aarch64. Chi phí
-trên đèn (lamp-9e5f, 18/12 07:33, phép đo nhỏ, p50 mỗi cửa sổ): trên nhân nhỏ
-(Cortex-A55) 0,816 ms so với 1,736 ms của tract theo loạt 4 của mắt (ít hơn
-53%); trên nhân lớn (Cortex-A76) 0,208 ms so với 0,575 ms (ít hơn 64%). A/B của
+đã tốn 1,83 ms mỗi cửa sổ với NEON, 1,93 ms với tám làn của trình biên dịch, so
+với 0,36 ms khi đọc từng hàng một); các tổng tích dùng lệnh vector của aarch64.
+Chi phí trên đèn (lamp-9e5f, 18/12 08:27, phép đo nhỏ, CPU p50 mỗi cửa sổ,
+lamp-vision-evals `data/silero-fast-20261217/bench-kit/bench3-1218.log`): trên
+nhân nhỏ (Cortex-A55) 0,823 ms so với 1,609 ms của tract theo loạt 4 của mắt
+(ít hơn 49%); trên nhân lớn (Cortex-A76) 0,235 ms so với 0,594 ms (ít hơn
+60%). A/B của
 chính mắt, với clip khuôn mặt và giọng nói, vẫn còn nợ và sẽ được điền vào
 trước khi merge. Dòng khởi động kết thúc bằng
 "Silero's network is computed here, not under tract".
