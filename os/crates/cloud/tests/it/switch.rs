@@ -119,6 +119,58 @@ fn with_the_switch_on_it_connects_to_the_accounts_broker() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// A robot set up on its own network has no account (#10751): the unit
+/// hands in an empty one. pai-cloud stays up as the agents' forwarder alone,
+/// with the voice's key, and goes on no broker.
+#[test]
+fn with_no_account_it_stays_up_as_the_agents_forwarder_only() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let dir = credentials("no-account", listener.local_addr().unwrap().port());
+    std::fs::write(dir.join("account"), "\n").unwrap();
+    let state = dir.join("state");
+    std::fs::create_dir_all(&state).unwrap();
+    let child = Command::new(BIN)
+        .env("CREDENTIALS_DIRECTORY", &dir)
+        .env("STATE_DIRECTORY", &state)
+        .env("PAI_CLOUD", "on")
+        .env_remove("PAI_BUS_ROOT")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    // Up once its forwarder's token is made: a loaded builder may take
+    // seconds to start a new binary at all.
+    let until = Instant::now() + Duration::from_secs(10);
+    while !state.join("hermes-token").is_file() && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let reached = connected(&listener, Duration::from_millis(500));
+    let (status, said) = finish(child, Duration::ZERO);
+    assert!(status.is_none(), "it ended ({status:?}); it said: {said}");
+    assert!(!reached, "no account, yet it went on a broker: {said}");
+    assert!(
+        said.contains("no setup account: only the agents' forwarder, with the voice's key"),
+        "{said}"
+    );
+    // The forwarder itself: its local token for Hermes and OpenClaw made,
+    // and its listener up (or, where another forwarder holds the port, said).
+    assert!(state.join("hermes-token").is_file(), "{said}");
+    assert!(
+        said.contains("the Hermes forwarder listens on 127.0.0.1:7741")
+            || said.contains("127.0.0.1:7741 can't be listened on"),
+        "{said}"
+    );
+    assert!(!said.contains("made-up-key"), "{said}");
+    // No key either: nothing to forward with, said, and it ends.
+    std::fs::remove_file(dir.join("key")).unwrap();
+    let (status, said) = finish(spawn(&dir, Some("on")), Duration::from_secs(10));
+    assert_eq!(status.and_then(|status| status.code()), Some(2), "{said}");
+    assert!(said.contains("no voice key either"), "{said}");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 #[test]
 fn the_product_unit_is_on_and_stops_v1s_os_server_only_as_it_really_starts() {
     // #1815: on in the product, so a Lamp 2 set up from the app shows online
@@ -133,10 +185,11 @@ fn the_product_unit_is_on_and_stops_v1s_os_server_only_as_it_really_starts() {
         "PartOf=pai.target",
         "WantedBy=pai.target",
         "ConditionPathExists=/var/lib/pai-setup/done",
-        "ConditionPathExists=/etc/pai/setup/backend.json",
         // V1's os-server holds the same client id: stopped as root, only
-        // once the conditions have held, and a lamp without it goes on.
-        "ExecStartPre=-+/usr/bin/systemctl stop os-server.service",
+        // once the conditions have held and only with setup's account, the
+        // broker's login, and a lamp without it goes on (#10751).
+        "ExecStartPre=-+/bin/sh -c 'test -e /etc/pai/setup/backend.json || exit 0; exec /usr/bin/systemctl stop os-server.service'",
+        "SetCredential=account:\\n",
     ] {
         assert!(lines.contains(&line), "{line}");
     }
@@ -148,6 +201,11 @@ fn the_product_unit_is_on_and_stops_v1s_os_server_only_as_it_really_starts() {
         "a skipped pai-cloud would stop os-server"
     );
     assert!(UNIT.contains("systemctl mask pai-cloud"));
+    // A robot with no account still starts it, for its agents' forwarder.
+    assert!(
+        !lines.contains(&"ConditionPathExists=/etc/pai/setup/backend.json"),
+        "no account would skip the agents' forwarder"
+    );
 }
 
 #[test]

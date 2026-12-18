@@ -11,10 +11,11 @@
 [Unit]
 Description=lampOS cloud (pai-cloud)
 PartOf=pai.target
-# Not before setup has finished (#806), and only with setup's account, the voice's key and
-# lamp-update's state to hand in: without them it has nothing to say who the lamp is.
+# Not before setup has finished (#806), and only with the voice's key and lamp-update's state
+# to hand in. Without setup's account (a robot set up on the network it is already on, #10751)
+# it runs the agents' forwarder alone, with the voice's key, so Hermes and OpenClaw reach the
+# model as on a lamp, with no Backend pairing; nothing that needs the account runs.
 ConditionPathExists=/var/lib/pai-setup/done
-ConditionPathExists=/etc/pai/setup/backend.json
 ConditionPathExists=/etc/pai/voice/credential
 ConditionPathExists=/var/lib/lampos-update/state.json
 After=network-online.target pai-actions.service
@@ -133,7 +134,9 @@ Environment=PAI_OWN_KEYS=on
 # with a slide); on in the product by the lead's call (c7207644723, 27 Nov). The same line in pai-voice.service.
 Environment=PAI_PRIVACY_LIGHT=on
 # `+`: as root, past the sandbox below; `-`: a lamp with no os-server (every product lamp) goes on.
-ExecStartPre=-+/usr/bin/systemctl stop os-server.service
+# Only with setup's account: without it pai-cloud is the forwarder alone and never on the broker,
+# so it must not stop os-server (#1418).
+ExecStartPre=-+/bin/sh -c 'test -e /etc/pai/setup/backend.json || exit 0; exec /usr/bin/systemctl stop os-server.service'
 User=pai
 Group=pai
 Slice=pai-parts.slice
@@ -143,6 +146,8 @@ StateDirectoryMode=0700
 Nice=5
 # Root's files, handed in by systemd: setup's account (the broker's login and the two channels),
 # the voice's key (the ping's bearer) and lamp-update's state (the build, for `version`).
+# No account (#10751): an empty one, which pai-cloud reads as none.
+SetCredential=account:\n
 LoadCredential=account:/etc/pai/setup/backend.json
 LoadCredential=key:/etc/pai/voice/credential
 LoadCredential=build:/var/lib/lampos-update/state.json
