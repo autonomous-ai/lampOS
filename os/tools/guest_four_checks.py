@@ -246,9 +246,13 @@ def new_build_counter(name):
     """The new build's own numbers-only counters, carried with their store:
     Voice's day tally (voice/src/day_tally.rs) and pai-skills' run totals
     (skills/src/usage.rs). Nothing of the person's; 21233 reads neither."""
-    return (any(under(name, f"var/lib/{s}/voice/day-tally") for s in ("lampOS", "pai"))
-            or name in ("var/lib/lampos-skills-state/runs.json",
-                        "var/lib/pai-skills-state/runs.json"))
+    return name in COUNTERS
+
+
+COUNTERS = frozenset(
+    [f"var/lib/{s}/voice/day-tally{leaf}" for s in ("lampOS", "pai")
+     for leaf in ("", "/.tally.lock", "/tally.json")]
+    + [f"var/lib/{s}-skills-state/runs.json" for s in ("lampos", "pai")])
 
 
 def classify(name, seq):

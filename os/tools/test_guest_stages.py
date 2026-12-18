@@ -482,9 +482,14 @@ class Capture(unittest.TestCase):
             "var/lib/lampOS/voice/day-tally/.tally.lock", "var/lib/lampos-skills-state/runs.json")})
         additions, _ = g.check_additions(base, base, after, "22108")
         self.assertEqual(additions["counts"], {"new_build_counters": 4})
-        after = dict(entries={"var/lib/lampos-skills-state/other.json": entry("x")})
-        additions, _ = g.check_additions(base, base, after, "22108")
-        self.assertFalse(additions["clear"])
+        for other in ("var/lib/lampos-skills-state/other.json",
+                      "var/lib/lampOS/voice/day-tally/extra.txt",
+                      "var/lib/lampOS/voice/day-tally/nested/person.txt",
+                      "var/lib/pai/voice/day-tally/nested/tally.json"):
+            after = dict(entries={other: entry("x")})
+            additions, _ = g.check_additions(base, base, after, "22108")
+            self.assertFalse(additions["clear"], other)
+            self.assertFalse(g.new_build_counter(other), other)
 
     def test_requires_read_only_mount(self):
         root = self.make("legacy")
