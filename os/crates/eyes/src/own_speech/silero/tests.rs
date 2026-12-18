@@ -377,6 +377,50 @@ fn the_sums_of_products_take_every_product() {
     }
 }
 
+/// On the lamp (aarch64 with NEON) the vector instructions give the
+/// compiler's eight lanes' floats to the bit: the same lanes, the same fused
+/// multiply-adds, summed in the same order; lengths 0 to 599, at three
+/// scales, one, two and four rows.
+#[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+#[test]
+fn on_the_lamp_the_vector_sums_are_the_lanes_to_the_bit() {
+    for (k, scale) in [1e-3f32, 1.0, 1e3].into_iter().enumerate() {
+        for n in 0..600 {
+            let shared = made(n, 11 + k as u64, scale);
+            let rows: Vec<Vec<f32>> = (0..4).map(|r| made(n, 20 + r, scale)).collect();
+            let bits = |sums: &[f32]| sums.iter().map(|v| v.to_bits()).collect::<Vec<_>>();
+            assert_eq!(
+                bits(&dots(&shared, [&rows[0]])),
+                bits(&dots_lanes(&shared, [&rows[0]])),
+                "one row, length {n}, scale {scale}"
+            );
+            assert_eq!(
+                bits(&dots(&shared, [&rows[0], &rows[1]])),
+                bits(&dots_lanes(&shared, [&rows[0], &rows[1]])),
+                "two rows, length {n}, scale {scale}"
+            );
+            let four = [&rows[0][..], &rows[1], &rows[2], &rows[3]];
+            assert_eq!(
+                bits(&dots(&shared, four)),
+                bits(&dots_lanes(&shared, four)),
+                "four rows, length {n}, scale {scale}"
+            );
+        }
+    }
+}
+
+/// A row shorter or longer than the shared input is refused before any
+/// load, whichever way the sums are taken.
+#[test]
+fn rows_of_another_length_are_refused() {
+    let shared = made(17, 1, 1.0);
+    for n in [16, 18] {
+        let row = made(n, 2, 1.0);
+        assert!(std::panic::catch_unwind(|| dots(&shared, [&row])).is_err());
+        assert!(std::panic::catch_unwind(|| dots_lanes(&shared, [&shared, &row])).is_err());
+    }
+}
+
 /// The pinned graph's nodes are taken; a file whose graph has another
 /// operation anywhere, or a node more or fewer, is refused, whatever its
 /// weights.

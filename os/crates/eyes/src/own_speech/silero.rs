@@ -6,7 +6,7 @@
 //! The file's graph must be the pinned one's, node for node ([`GRAPH`]):
 //! this computes that graph and no other. What makes it cheaper, as the
 //! lamp's stage bench measured it on both kinds of core (18 Dec,
-//! `silero_stages`):
+//! lamp-vision-evals `data/silero-fast-20261217/stages-kit/`):
 //!
 //! - **STFT:** the file's 258 basis rows are the 256-point DFT under a
 //!   periodic Hann window, to the float's rounding (7.7e-8 at most in the
@@ -469,8 +469,10 @@ impl Net {
         // One gate's row at a time: its weights are one stream from memory.
         // Rows sharing their input read several streams at once, which the
         // lamp's small cores (Cortex-A55) do not fetch ahead: the LSTM took
-        // 1.83 ms a window there four rows at a time, 0.36 one at a time
-        // (lamp-9e5f, 18 Dec, `silero_stages`).
+        // 1.83 ms a window there four rows at a time in NEON, 1.93 four rows
+        // at a time in the compiler's eight lanes (as this ran before), and
+        // 0.36 one row at a time in the compiler's lanes (lamp-9e5f, 18 Dec
+        // 07:00, lamp-vision-evals `data/silero-fast-20261217/stages-kit/`).
         let width = 2 * HIDDEN;
         for (gate, value) in work.gates.iter_mut().enumerate() {
             let [sum] = dots(&work.joined, [&self.lstm[gate * width..(gate + 1) * width]]);
@@ -564,16 +566,16 @@ fn sigmoid(value: f32) -> f32 {
     1.0 / (1.0 + (-value).exp())
 }
 
-/// `a * b + c`: one fused multiply-add on the lamp (aarch64's FMLA, as
-/// tract's own kernels), a multiply and an add where a fused one would be a
-/// call into libm.
+/// `a * b + c`: one fused multiply-add on the lamp (aarch64 with its
+/// floating point and NEON, as tract's own kernels), a multiply and an add
+/// elsewhere, where a fused one could be a call into libm.
 #[inline(always)]
 fn madd(a: f32, b: f32, c: f32) -> f32 {
-    #[cfg(target_arch = "aarch64")]
+    #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
     {
         a.mul_add(b, c)
     }
-    #[cfg(not(target_arch = "aarch64"))]
+    #[cfg(not(all(target_arch = "aarch64", target_feature = "neon")))]
     {
         a * b + c
     }
@@ -581,18 +583,18 @@ fn madd(a: f32, b: f32, c: f32) -> f32 {
 
 /// The sum of the products of `shared` with each of `rows` (each as long):
 /// `shared` is read once for all the rows, and each row once. On the lamp
-/// (aarch64) in its own vector instructions ([`dots_neon`]); elsewhere
-/// eight lanes at a time, vectorised by the compiler.
+/// (aarch64 with NEON) in its own vector instructions ([`dots_neon`]);
+/// elsewhere eight lanes at a time, vectorised by the compiler
+/// ([`dots_lanes`]). On the lamp the two give the same floats to the bit
+/// (the same lanes and fused multiply-adds, summed in the same order; a
+/// test holds them to it).
 #[inline(always)]
 fn dots<const R: usize>(shared: &[f32], rows: [&[f32]; R]) -> [f32; R] {
-    for row in &rows {
-        assert_eq!(row.len(), shared.len());
-    }
-    #[cfg(target_arch = "aarch64")]
+    #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
     {
         dots_neon(shared, rows)
     }
-    #[cfg(not(target_arch = "aarch64"))]
+    #[cfg(not(all(target_arch = "aarch64", target_feature = "neon")))]
     {
         dots_lanes(shared, rows)
     }
@@ -604,18 +606,23 @@ fn dots<const R: usize>(shared: &[f32], rows: [&[f32]; R]) -> [f32; R] {
 /// at a time. The compiler's own vectorising of [`dots_lanes`] gave the
 /// lamp's small cores (Cortex-A55) two-lane, de-interleaving loads, and the
 /// network ran slower than tract there (18 Dec, the lamp's bench); these
-/// instructions need `unsafe` only for their loads.
-#[cfg(target_arch = "aarch64")]
+/// instructions need `unsafe` only for their loads, which the length check
+/// here keeps inside their slices. Panics unless every row is as long as
+/// `shared`.
+#[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
 #[allow(unsafe_code)]
 #[inline(always)]
 fn dots_neon<const R: usize>(shared: &[f32], rows: [&[f32]; R]) -> [f32; R] {
     use std::arch::aarch64::{vaddq_f32, vaddvq_f32, vdupq_n_f32, vfmaq_f32, vld1q_f32};
+    for row in &rows {
+        assert_eq!(row.len(), shared.len());
+    }
     let whole = shared.len() / 8 * 8;
     let mut sums = [0.0f32; R];
     // SAFETY: every load reads four floats from index `at` or `at + 4` with
     // `at + 8 <= whole <= shared.len()`, and each row is as long as `shared`
-    // (`dots` asserts it), so no load leaves its slice; NEON is always there
-    // on aarch64.
+    // (asserted just above), so no load leaves its slice; the target has
+    // NEON (this function is built only where `target_feature = "neon"`).
     unsafe {
         let mut low = [vdupq_n_f32(0.0); R];
         let mut high = [vdupq_n_f32(0.0); R];
@@ -643,10 +650,17 @@ fn dots_neon<const R: usize>(shared: &[f32], rows: [&[f32]; R]) -> [f32; R] {
 }
 
 /// [`dots`] elsewhere: eight lanes at a time (vectorised by the compiler),
-/// then the lanes and the rest.
-#[cfg_attr(target_arch = "aarch64", allow(dead_code))]
+/// then the lanes and the rest. Panics unless every row is as long as
+/// `shared`.
+#[cfg_attr(
+    all(target_arch = "aarch64", target_feature = "neon"),
+    allow(dead_code)
+)]
 #[inline(always)]
 fn dots_lanes<const R: usize>(shared: &[f32], rows: [&[f32]; R]) -> [f32; R] {
+    for row in &rows {
+        assert_eq!(row.len(), shared.len());
+    }
     let (chunks, rest) = shared.as_chunks::<8>();
     let split: [(&[[f32; 8]], &[f32]); R] = rows.map(|row| {
         let (row_chunks, row_rest) = row.as_chunks::<8>();
