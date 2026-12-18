@@ -169,14 +169,15 @@ pull-request pool is retired: no pull request runs on that host.
 set to `on`, the `arm64` (build) job of a `first/train-*` pull request from
 this repository runs on Mac 3, the team's dedicated build machine (runner
 labels `self-hosted`, `lampos-mac3`; org group `lampos-mac3`). That is one
-Ubuntu 22.04 ARM64 VM whose build folder, `/var/cache/lampos-target`, stays
-warm between trains: `os/target` points at it, so cargo rebuilds only what the
-train changed. Only that job moves. The release job, the test runners and
+Ubuntu 22.04 ARM64 VM with 22 CPUs and exactly one runner. It builds cold every
+time: the job removes `os/target` first, so nothing an earlier run built, on any
+head, reaches the archive. Cold there took 7 minutes, against 21 to 23 cached on
+GitHub-hosted, and a warm folder was no faster. Only that job moves. The release job, the test runners and
 signing stay GitHub-hosted, and the test runners take the archive from the
 run's artifact as before. A re-run, another branch, a fork's pull request or
 the variable unset runs it on GitHub-hosted. The job records its restored cache
-as `none`, as a cold build does, so lamp-voice's push may still reuse the
-train's tested build. As with the Studio, Mac 3 and its VM are then part of
+as `none`, which is true, so lamp-voice's push may still reuse the train's
+tested build. As with the Studio, Mac 3 and its VM are then part of
 what the signature vouches for.
 
 ### Selecting a published build for the stable feed

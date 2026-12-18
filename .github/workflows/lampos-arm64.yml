@@ -327,8 +327,9 @@ jobs:
     # Fourth on #3997).
     # A train's pull request from this repository builds its test archive on Mac 3,
     # the team's dedicated build machine (the owner, 18 Dec), when vars.LAMPOS_MAC3
-    # is on: one Ubuntu 22.04 ARM64 VM whose build folder stays warm between
-    # trains. Only this job: the release, the test runners and signing stay
+    # is on: one Ubuntu 22.04 ARM64 VM with one runner, building cold each time
+    # (22 CPUs: 7 min cold against 21-23 cached here; a warm folder was no faster,
+    # #9961). Only this job: the release, the test runners and signing stay
     # GitHub-hosted. A re-run, another branch or a fork's pull request: GitHub-hosted.
     runs-on: >-
       ${{ github.run_attempt == '1' && github.event_name == 'pull_request' && startsWith(github.head_ref, 'first/train-')
@@ -437,18 +438,16 @@ jobs:
           restore-keys: |
             ${{ !(startsWith(github.head_ref, 'first/train-') || github.event_name == 'merge_group') && format('lampos-arm64-u2204-{0}-', hashFiles('os/Cargo.lock')) || '' }}
             ${{ !(startsWith(github.head_ref, 'first/train-') || github.event_name == 'merge_group') && 'lampos-arm64-u2204-' || '' }}
-      # Mac 3 keeps its build folder outside the checkout, which a checkout cleans:
-      # os/target points at it, so cargo rebuilds only what this train changed.
-      # It records the restored cache as `none`, as a cold build does.
-      - name: Mac 3's warm build folder
-        if: ${{ runner.environment == 'self-hosted' && contains(runner.name, 'mac3') }}
+      # Mac 3 builds cold: nothing an earlier run built, on any head, may reach
+      # an archive that lamp-voice's push can sign (Reviewer 4's HOLD on #11526).
+      # So no workspace build output survives into this job, and the restored
+      # cache it records, `none`, is true. Crate downloads stay in ~/.cargo,
+      # checked against Cargo.lock's checksums.
+      - name: Mac 3 builds cold
+        if: ${{ runner.environment == 'self-hosted' }}
         run: |
-          test -d /var/cache/lampos-target -a -w /var/cache/lampos-target
-          if [ -e os/target ] && [ ! -L os/target ]; then
-            echo 'an unexpected os/target in the checkout' >&2
-            exit 1
-          fi
-          ln -sfn /var/cache/lampos-target os/target
+          rm -rf os/target
+          test ! -e os/target
       - name: unchanged source files get the cached build's times back
         if: ${{ !inputs.full }}
         run: python3 -I .github/scripts/lampos-source-times.py
