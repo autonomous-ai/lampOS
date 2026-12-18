@@ -173,6 +173,7 @@ def validate(file):
             named = named if isinstance(named, list) else [named]
             check(all(topic(t) for t in named + g.get("never", []) + ([g["after"]] if "after" in g else [])))
             check(isinstance(g.get("never", []), list))
+            check(g.get("first", False) in (True, False) and (not g.get("first") or "after" in g))
             check(isinstance(g.get("mentions", []), list) and all(isinstance(x, str) for x in g.get("mentions", [])))
             check(isinstance(g.get("words", []), list) and all(isinstance(w, str) and w for w in g.get("words", [])))
 

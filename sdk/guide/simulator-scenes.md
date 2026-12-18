@@ -106,7 +106,10 @@ sent (case ignored), such as `"words": ["1204"]` for a room number. A word or
 number in the Latin alphabet must stand on its own (`"79"` does not match `179`);
 in a script without spaces, such as Japanese, any part of the text matches.
 `"after": "photo/take"` counts only what comes once that topic has been sent,
-such as a message with the photo after the photo. Give a
+such as a message with the photo after the photo. Add `"first": true` and only
+the first message on the topic after each `after` is judged: `"topic":
+"world/state", "after": "photo/take", "first": true` reads the state that comes
+right after each photo, not one that comes later. Give a
 `say` step a `locale`, such as `"ja-JP"`, and `voice/heard` carries it, so a
 program can answer in the speaker's language.
 

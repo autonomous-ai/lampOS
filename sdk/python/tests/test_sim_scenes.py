@@ -504,3 +504,33 @@ def test_list_topics_are_checked_member_by_member(room):
         moment = {"name": "w", "title": "W", "lasts": 2, "steps": [], "goals": [goal]}
         with pytest.raises(ValueError):
             p.scene({"scene": 1, "in": "office-reception", "moments": [moment]})
+
+
+def test_first_judges_only_the_first_message_after_each_after():
+    from pai.sim_goals import Goal
+    spec = {"say": "G", "topic": "world/state", "after": "camera/shot", "first": True, "is": {"people": [3, 4]}}
+
+    def play(events):
+        goal = Goal(spec, 10)
+        for t, topic, data in events:
+            goal.observe(t, topic, data)
+        return goal.result(10, {})["status"]
+
+    shot, two, three = ("camera/shot", {}), ("world/state", {"people": 2}), ("world/state", {"people": 3})
+    assert play([(1, *three), (2, *shot), (2.5, *three)]) == "met"
+    assert play([(1, *three), (2, *shot), (2.5, *two), (3, *three)]) == "missed", "a later state stands in for none"
+    assert play([(2, *shot), (2.5, *two), (5, *shot), (5.5, *three)]) == "met", "each after starts again"
+    assert play([(1, *three), (2.5, *two), (3, *three)]) == "missed", "nothing before the first after"
+    assert Goal(dict(spec, first=False), 10).spec and play([(2, *shot), (2.5, *two), (3, *three)]) == "missed"
+    loose = Goal({k: v for k, v in spec.items() if k != "first"}, 10)
+    for t, topic, data in [(2, *shot), (2.5, *two), (3, *three)]:
+        loose.observe(t, topic, data)
+    assert loose.result(10, {})["status"] == "met", "without first, as before"
+
+
+def test_first_needs_after(room):
+    _b, p = room
+    for goal in ({"say": "G", "topic": "world/state", "first": True}, {"say": "G", "topic": "world/state", "after": "x/y", "first": "yes"}):
+        moment = {"name": "w", "title": "W", "lasts": 2, "steps": [], "goals": [goal]}
+        with pytest.raises(ValueError):
+            p.scene({"scene": 1, "in": "office-reception", "moments": [moment]})
