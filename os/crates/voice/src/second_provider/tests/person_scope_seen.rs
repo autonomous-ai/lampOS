@@ -3539,9 +3539,6 @@ async fn a_yes_on_a_held_name_never_runs_the_held_forget() {
             asked: true,
             line: None,
             asked_again: false,
-            one_face: false,
-            offered_alone: false,
-            face_yes: false,
         });
     }
     let taken = take_held_forget(
