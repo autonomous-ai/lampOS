@@ -5217,9 +5217,21 @@ Just before fencing, the job saves the names of live units, proven clean
 completions and healthy parts from the real legacy `lamp/health` report.
 It reads that physical topic directly before the bus rename. The new
 `robot/health` report must be fresh and published after the fence. Each
-previously healthy diagnostic and product unit must pass again within two
+previously healthy diagnostic and product unit is checked again within two
 minutes, including the generated skill-start directory and any previously
-live gateway's readiness probe. A regression triggers undo. Pre-existing
+live gateway's readiness probe. **Once the new OS has started, the move is
+kept, whatever health or units say (the owner's ruling, #9961, 18 Dec).**
+The new OS has started when the writer barrier is released, after the
+stores and the account are renamed and the build is installed. Every unit
+is then queued without a wait. A unit that fails to start, a degraded or
+missing part, the updater's mounts and Harness at boot are each one
+journal line, `lamp-update: the move is kept; <unit or part>: <why>`, and
+never a return. Only a failure before that point (stores or account not
+renamed, build not installed) puts the old OS back. The job saves a
+`Started` phase as soon as the barrier is released, so a power cut or
+crash during the start or the two-minute health wait is finished as kept
+at the next recovery, and a `migrate-back` of such a job keeps it and
+refuses. The return itself still waits for every unit that ran before. Pre-existing
 missing, warning or failed parts and unrelated host services do not block
 the switch. A missing or invalid report cannot establish a baseline or
 prove recovery. The age of a selftest is the time since the last run. An OK

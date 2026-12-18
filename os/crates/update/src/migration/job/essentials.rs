@@ -274,21 +274,22 @@ mod tests {
                 true,
                 &mut manager,
             );
-            if body_live_before {
-                assert!(replayed.is_err(), "a Body live before is waited for");
-                continue;
-            }
+            // The owner's ruling (#9961, 18 Dec): forward, the move is
+            // kept whatever a unit does. Every unit is queued, none waited
+            // for, and a Body that does not come is said.
             replayed.unwrap();
+            let mut queued = manager.queued.clone().unwrap();
+            queued.sort();
             assert_eq!(
-                manager.queued.as_deref(),
-                Some(&["pai-body.service".to_owned()][..])
+                queued,
+                [
+                    "pai-body.service",
+                    "pai-expression.service",
+                    "pai-health.service",
+                    "pai-voice.service",
+                    "pai.target"
+                ]
             );
-            let up = ["pai-voice", "pai-expression", "pai-health"]
-                .map(|name| format!("{name}.service"))
-                .to_vec();
-            for row in manager.states(&up).unwrap() {
-                assert_eq!(row.active, "active", "{}", row.unit);
-            }
         }
     }
 

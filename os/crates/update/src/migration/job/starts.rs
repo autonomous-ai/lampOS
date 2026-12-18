@@ -1,5 +1,5 @@
 //! Replay activation intent, including enabled units that failed before the switch.
-use crate::{judge::UnitState, world::Systemd};
+use crate::{judge::UnitState, migration::host::health, world::Systemd};
 use std::{collections::BTreeSet, fs, io, path::Path};
 
 // Both directions start the product target. The new product must also
@@ -209,6 +209,10 @@ fn activate(
     forward: bool,
     manager: &mut dyn Systemd,
 ) -> Result<(), String> {
+    // Forward, the new OS has started: the move is kept whatever a unit
+    // does (the owner's ruling, #9961). Every unit is queued in the same
+    // order, none waited for, and a failure said.
+    let required: &[String] = if forward { &[] } else { required };
     let mut failure = None;
     for name in names {
         // Queue already degraded jobs without waiting for a restart loop.
@@ -219,7 +223,8 @@ fn activate(
         };
         if let Err(why) = result {
             if forward {
-                return Err(why);
+                health::kept(name, &why);
+                continue;
             }
             // Even a broken auxiliary service must not strand the old target.
             failure.get_or_insert(why);
@@ -313,6 +318,12 @@ mod tests {
         }
         fn start_added(&mut self, name: &str) -> Result<(), String> {
             self.0.insert(format!("queued-{name}"));
+            // With a runtime folder, a queued job runs as a waited one does,
+            // unwaited (its failure is not the caller's), so the condition
+            // tests see what it wants started.
+            if self.1.is_some() {
+                let _ = self.start_unit(name);
+            }
             Ok(())
         }
         fn start_unit(&mut self, name: &str) -> Result<(), String> {
@@ -341,7 +352,11 @@ mod tests {
                     self.0.insert(helper);
                 }
             }
-            if name == "lamp-broken.timer" {
+            if matches!(
+                name,
+                "lamp-broken.timer" | "pai-broken.timer" | "pai-voice.service"
+            ) && !self.0.contains("voice-ok")
+            {
                 return Err("timer unavailable".into());
             }
             // A condition skip returns success but leaves the service down.
@@ -496,8 +511,53 @@ mod tests {
             .unwrap();
             let prefix = if forward { "pai" } else { "lamp" };
             assert!(manager.0.contains(&format!("queued-{prefix}-body.service")));
-            assert!(manager.0.contains(&format!("{prefix}-health.service")));
+            // Forward nothing is waited for (the owner's ruling, #9961);
+            // the return still starts Health and waits for it.
+            let health = if forward {
+                "queued-pai-health.service"
+            } else {
+                "lamp-health.service"
+            };
+            assert!(manager.0.contains(health), "{health}");
         }
+    }
+
+    /// The owner's ruling (#9961, 18 Dec): forward, the new OS has
+    /// started and the move is kept whatever a unit does. Every unit is
+    /// queued, none waited for: a failed timer, a skipped gateway and a
+    /// voice that does not start are said, never an error. The return
+    /// still waits for every unit that ran before.
+    #[test]
+    fn forward_no_unit_returns_the_move() {
+        let root = runtime();
+        let units: BTreeSet<String> = [
+            "lamp-broken.timer",
+            "lamp-records.timer",
+            "lamp-hermes-gateway.service",
+            "lamp-voice.service",
+        ]
+        .map(String::from)
+        .into();
+        let mut manager = Fake::default();
+        replay(
+            root.path(),
+            &units,
+            &units,
+            Some(&units),
+            true,
+            &mut manager,
+        )
+        .unwrap();
+        for unit in [
+            "pai-records.timer",
+            "pai-broken.timer",
+            "pai-hermes-gateway.service",
+            "pai-voice.service",
+        ] {
+            assert!(manager.0.contains(&format!("queued-{unit}")), "{unit}");
+        }
+        let mut manager = Fake::default();
+        assert!(start(root.path(), &units, &units, false, &mut manager).is_err());
     }
 
     #[test]
@@ -527,8 +587,9 @@ mod tests {
             start(root.path(), &units, &BTreeSet::new(), forward, &mut manager).unwrap();
             assert_eq!(
                 manager.0,
+                // Forward the target is queued like every unit (#9961).
                 BTreeSet::from([if forward {
-                    "pai.target"
+                    "queued-pai.target"
                 } else {
                     "lampos.target"
                 }
@@ -547,7 +608,7 @@ mod tests {
     }
 
     #[test]
-    fn skipped_selected_gateway_fails_and_restore_restarts_its_original() {
+    fn skipped_selected_gateway_is_kept_forward_and_restore_restarts_its_original() {
         let root = runtime();
         let enabled = ["lamp-hermes-gateway.service", "lamp-records.timer"]
             .map(String::from)
@@ -556,7 +617,10 @@ mod tests {
         let mut manager = Fake(enabled.clone(), None);
         let prior = capture(&enabled, &mut manager).unwrap();
         manager.0.clear();
-        assert!(start(root.path(), &enabled, &prior, true, &mut manager).is_err());
+        // Forward, a skipped gateway is a kept line, never a return
+        // (the owner's ruling, #9961).
+        start(root.path(), &enabled, &prior, true, &mut manager).unwrap();
+        assert!(manager.0.contains("queued-pai-hermes-gateway.service"));
         manager.0.clear();
         start(root.path(), &enabled, &prior, false, &mut manager).unwrap();
         assert_eq!(capture(&enabled, &mut manager).unwrap(), prior);
