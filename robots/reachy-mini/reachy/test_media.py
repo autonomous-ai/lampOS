@@ -71,6 +71,9 @@ class ColdBoot(unittest.TestCase):
         self.assertEqual({c.args[0] for c in request.call_args_list}, {"status"})
         self.assertGreaterEqual(clock.now - 1000.0, media.DAEMON_WAIT_S)
         self.assertLessEqual(clock.now - 1000.0, media.DAEMON_WAIT_S + 2)
+        # Each look is short, so a daemon that hangs can't stretch the wait.
+        self.assertEqual({c.kwargs.get("timeout") for c in request.call_args_list},
+                         {media.WAIT_REQUEST_S})
 
     def test_acquire_does_not_wait(self, request):
         request.side_effect = [{}, {"released": False}]
