@@ -5912,7 +5912,7 @@ after a take-over, but now for every turn:
     - **A name outside a line** cannot admit the next line. A name heard
       late in a sentence also gives no authority to the next sentence.
       An admitted call still carries its ordinary 15 s window.
-    - **Follow-ups under the simple rule.** Admitted lines keep the simple call note. The model cannot decline a follow-up, a cut-in or a carried line with `not_for_me`.
+    - **Follow-ups under the simple rule.** Admitted lines keep the simple call note (`SIMPLE_NOTE`), and the model cannot decline them with `not_for_me`, with one exception (#10684, the user's ruling of 17 Dec 2026): a line let out only by the 20 s window (no "Hey Lamp", not within a call's carry; `Heeding::window_only`) is told `DECLINE_NOTE` and offered `not_for_me`, keyed by its request (`second_provider::withheld_for`), so the model decides from the history whether it was said to the lamp. A phone call beside the lamp after its reminder had every line answered, each answer renewing the window. A "Hey Lamp" line, a line in a call's carry and the lamp's own turn are unchanged. A wordless decline renews nothing; words written before `not_for_me` are said and renew the window, as `PAI_DECLINE_SILENT` is retired.
       - **Caller similarity is diagnostic only** (#10529). A line admitted by
         `SIMPLE_GOING_ON` stays admitted regardless of its CAM++ cosine to
         the conversation's first caller. The 20 s window still expires

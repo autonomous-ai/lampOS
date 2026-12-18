@@ -468,6 +468,20 @@ mới trong 500 ms, chuỗi kết thúc. Lệnh dừng vẫn có thời gian ch�
 đã được chấp nhận, kể cả khi người dùng chen lời hoặc nói tiếp câu bị ngắt.
 Việc kiểm tra giọng người gọi trong cửa sổ 20 giây vẫn hoạt động.
 
+Ngoại lệ (#10684, quyết định của người dùng ngày 17/12/2026): câu chỉ được
+nhận nhờ cửa sổ 20 giây (không có “Hey Lamp”, không nằm trong 15 giây sau
+một lời gọi; `Heeding::window_only`) nhận ghi chú `DECLINE_NOTE` và được
+dùng `not_for_me`, theo đúng mã yêu cầu của câu đó
+(`second_provider::withheld_for`). Mô hình tự đọc lịch sử để biết đèn có
+vừa hỏi gì không; code không so khớp lời của đèn. Lý do: sau một lời nhắc,
+mọi câu của người nghe điện thoại cạnh đèn đều được trả lời và mỗi câu trả
+lời lại mở lại cửa sổ. Câu bắt đầu bằng “Hey Lamp”, câu trong lúc lời gọi
+còn hiệu lực, lượt của chính đèn (lời nhắc, tin, kỹ năng nói) và cuộc trò
+chuyện bắt đầu sớm trước khi câu được xét vẫn giữ `SIMPLE_NOTE` và không
+được từ chối. Từ chối không kèm lời thì không mở lại cửa sổ; lời mô hình
+viết trước khi gọi `not_for_me` vẫn được nói và mở lại cửa sổ, vì
+`PAI_DECLINE_SILENT` đã bỏ. Bản thân cửa sổ 20 giây không đổi.
+
 ## Thay đổi kỹ năng và báo tiến độ (#10529)
 
 Đèn dùng quy trình hỏi lại khi có xung đột hoặc yêu cầu xóa chưa rõ.

@@ -15793,6 +15793,7 @@ impl Prepared {
     /// words.
     fn begin(
         shared: &Shared,
+        request: u64,
         scope: Option<&crate::memory_scope::ScopeLease>,
         words: String,
         notes: &[String],
@@ -15812,8 +15813,10 @@ impl Prepared {
         messages.extend(notes.iter().cloned().map(Message::system));
         messages.push(Message::user(words.clone()));
         let wire = shared.measure_stages.then(stage_clocks::Wire::default);
-        let mut chat =
-            stage_clocks::Wire::observing(wire.as_ref(), chat_for(shared, scope, messages.clone()));
+        let mut chat = stage_clocks::Wire::observing(
+            wire.as_ref(),
+            chat_for(shared, request, scope, messages.clone()),
+        );
         let (kept, events) = mpsc::unbounded_channel();
         let task = tokio::spawn(async move {
             while let Some(event) = chat.next().await {
@@ -16323,10 +16326,18 @@ fn prepared_on(
             );
             // Give the quiet note before the cut-in, as in round one.
             // The cut-in's note as these words choose it (#7285).
-            // The simple-call worker adds this fixed instruction on admission.
-            // Its final note list must still match even for a tentative pause.
-            let call = (provisional && shared.simple_call && shared.call_note.is_some())
-                .then(|| worker::SIMPLE_NOTE.to_owned());
+            // The simple-call worker's note on admission (`SIMPLE_NOTE`, or
+            // `DECLINE_NOTE` on an unasked follow-up, #10684). Its final
+            // note list must still match even for a tentative pause.
+            let call = (provisional && shared.simple_call)
+                .then(|| {
+                    shared
+                        .call_note
+                        .as_ref()
+                        .and_then(|note| note(request, &words))
+                })
+                .flatten()
+                .map(str::to_owned);
             let notes: Vec<String> = call
                 .into_iter()
                 .chain(crate::seen_yes::state_note(
@@ -16342,6 +16353,7 @@ fn prepared_on(
                 .collect();
             Some(Prepared::begin(
                 shared,
+                request,
                 scope,
                 words,
                 &notes,
@@ -18099,35 +18111,38 @@ type SightRead = (
 /// keeps, forgets or says yes for someone. The legacy visitor permission
 /// names still follow these guards when called without being offered.
 /// A refusal grants nothing, whoever says it.
-const MEMORY_CALLS: &[&str] = &[
-    crate::remember::RECALL,
-    crate::remember::REMEMBER,
-    crate::remember::FORGET,
-    crate::remember::FORGET_EVERYTHING,
-    crate::rules::KEEP_RULE,
-    crate::rules::FORGET_RULE,
-    crate::rules::LIST_RULES,
-    crate::known_faces::REMEMBER,
-    crate::known_faces::FORGET,
-    crate::known_faces::TELL,
-    crate::photo_faces::YES,
-];
+/// The memory functions [`MEMORY_CALLS`] and [`MEMORY_CALLS_BUT_REMEMBER`]
+/// share, then `more`.
+macro_rules! memory_calls_and {
+    ($($more:expr),*) => {
+        &[
+            crate::remember::RECALL,
+            crate::remember::FORGET,
+            crate::remember::FORGET_EVERYTHING,
+            crate::rules::KEEP_RULE,
+            crate::rules::FORGET_RULE,
+            crate::rules::LIST_RULES,
+            crate::known_faces::REMEMBER,
+            crate::known_faces::FORGET,
+            crate::known_faces::TELL,
+            crate::photo_faces::YES,
+            $($more),*
+        ]
+    };
+}
+
+const MEMORY_CALLS: &[&str] = memory_calls_and!(crate::remember::REMEMBER);
 
 /// [`MEMORY_CALLS`] but `remember`: what a carried line that saves
 /// (`PAI_CONVERSATION_CARRIED_SAVES`, `ScopeLease::saves_carried`) is still
 /// refused. Only a keep of its own words: no read, forget, rule, face or yes.
-const MEMORY_CALLS_BUT_REMEMBER: &[&str] = &[
-    crate::remember::RECALL,
-    crate::remember::FORGET,
-    crate::remember::FORGET_EVERYTHING,
-    crate::rules::KEEP_RULE,
-    crate::rules::FORGET_RULE,
-    crate::rules::LIST_RULES,
-    crate::known_faces::REMEMBER,
-    crate::known_faces::FORGET,
-    crate::known_faces::TELL,
-    crate::photo_faces::YES,
-];
+const MEMORY_CALLS_BUT_REMEMBER: &[&str] = memory_calls_and!();
+
+/// `not_for_me`, withheld under `PAI_SIMPLE_CALL` from every turn not told
+/// `DECLINE_NOTE` ([`withheld`], #10684); alone and beside each list above.
+const DECLINE_ONLY: &[&str] = &[NOT_FOR_ME];
+const MEMORY_CALLS_AND_DECLINE: &[&str] = memory_calls_and!(crate::remember::REMEMBER, NOT_FOR_ME);
+const MEMORY_CALLS_BUT_REMEMBER_AND_DECLINE: &[&str] = memory_calls_and!(NOT_FOR_ME);
 
 /// The eyes' functions a line held only by a gap may still call: refusals,
 /// which grant nothing ([`MEMORY_CALLS`]).
@@ -18309,10 +18324,11 @@ impl Shared {
 /// only by a gap ([`held_by_gap`]).
 fn chat_for(
     shared: &Shared,
+    request: u64,
     scope: Option<&crate::memory_scope::ScopeLease>,
     messages: Vec<Message>,
 ) -> futures_util::stream::BoxStream<'static, net::Result<ChatEvent>> {
-    match withheld(scope) {
+    match withheld_for(shared, request, scope) {
         [] => shared.services.chat(messages),
         without => shared.services.chat_without(messages, without),
     }
@@ -18428,8 +18444,12 @@ impl Services for LettingGo {
 }
 
 /// How [`chat_for`] tells a chat its functions.
-fn told_for(scope: Option<&crate::memory_scope::ScopeLease>) -> ChatTold {
-    match withheld(scope) {
+fn told_for(
+    shared: &Shared,
+    request: u64,
+    scope: Option<&crate::memory_scope::ScopeLease>,
+) -> ChatTold {
+    match withheld_for(shared, request, scope) {
         [] => ChatTold::Every,
         without => ChatTold::Without(without),
     }
@@ -18446,6 +18466,30 @@ fn withheld(scope: Option<&crate::memory_scope::ScopeLease>) -> &'static [&'stat
         MEMORY_CALLS_BUT_REMEMBER
     } else {
         MEMORY_CALLS
+    }
+}
+
+/// [`withheld`] for `request`, and with `PAI_SIMPLE_CALL` `not_for_me`
+/// too unless `request` is told `DECLINE_NOTE` (a line let out only by the
+/// 20 s window, #10684): the note and the offer come from one verdict,
+/// keyed by the request, so no other turn (an early-words chat before its
+/// line is judged, the lamp's own turn, a "Hey Lamp" line) is offered the
+/// decline.
+fn withheld_for(
+    shared: &Shared,
+    request: u64,
+    scope: Option<&crate::memory_scope::ScopeLease>,
+) -> &'static [&'static str] {
+    let decline = shared.simple_call
+        && shared.call_note.as_ref().and_then(|note| note(request, ""))
+            != Some(worker::DECLINE_NOTE);
+    match (withheld(scope), decline) {
+        (without, false) => without,
+        ([], true) => DECLINE_ONLY,
+        (without, true) if without == MEMORY_CALLS_BUT_REMEMBER => {
+            MEMORY_CALLS_BUT_REMEMBER_AND_DECLINE
+        }
+        (_, true) => MEMORY_CALLS_AND_DECLINE,
     }
 }
 
@@ -23053,7 +23097,7 @@ async fn answer(
             let told = if quoted || words_round {
                 ChatTold::Only(&[])
             } else {
-                told_for(scope.as_ref())
+                told_for(shared, request, scope.as_ref())
             };
             if logs_prompt && by_words.is_none() {
                 // Round 1 begun early is asked as it was begun.
@@ -23105,7 +23149,7 @@ async fn answer(
                 let asked = prepared
                     .as_ref()
                     .map_or(&messages, |prepared| &prepared.messages);
-                let without = withheld(scope.as_ref());
+                let without = withheld_for(shared, request, scope.as_ref());
                 let services = shared.services.as_ref();
                 let forced = services.forced(asked, without);
                 let line = round_one_line(
@@ -23167,9 +23211,9 @@ async fn answer(
                             })
                             .flatten()
                             .as_ref(),
-                        chat_for(shared, scope.as_ref(), messages.clone()),
+                        chat_for(shared, request, scope.as_ref(), messages.clone()),
                     ),
-                    _ => chat_for(shared, scope.as_ref(), messages.clone()),
+                    _ => chat_for(shared, request, scope.as_ref(), messages.clone()),
                 },
             };
             // `PAI_LOOK_SAYS_AT_ONCE`: the round the force makes call the
@@ -25356,7 +25400,7 @@ async fn answer(
                 noted.round(
                     shared.note_tools.then_some(shared.services.as_ref()),
                     &messages,
-                    withheld(scope.as_ref()),
+                    withheld_for(shared, request, scope.as_ref()),
                     &calls,
                     quoted,
                 );

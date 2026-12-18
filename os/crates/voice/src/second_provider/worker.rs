@@ -813,9 +813,10 @@ pub fn parse_flags(dir: &Path, flags: &[String]) -> io::Result<crate::provider_w
     // tools, so none is set here that nothing would hear. One list for both
     // routes is the coordinator's, later (#7761).
     parsed.1.tools.watch = false;
-    // `PAI_SIMPLE_CALL`: every line let out is the lamp's, so the model is
-    // offered no `not_for_me`, and no note tells it a line may be people's
-    // talk (the product owner, 27 Nov 2026).
+    // `PAI_SIMPLE_CALL`: a line let out is the lamp's, so the model is
+    // offered no `not_for_me` here (the product owner, 27 Nov 2026); only a
+    // line let out only by the 20 s window is, per request
+    // (`with_decline_declared`, `second_provider::withheld`, #10684).
     parsed.1.tools.decline = decline_offered(
         parsed.1.tools.decline,
         crate::second_provider::simple_call_on(),
@@ -3138,6 +3139,13 @@ pub fn serve(
         None => spoken_declare,
     };
     let spoken_declare = without_desk_offer_in_walk(spoken_declare);
+    // `PAI_SIMPLE_CALL`: `not_for_me` declared, and withheld by the engine
+    // from every turn but a line let out only by the window (#10684).
+    let spoken_declare = if crate::second_provider::simple_call_on() {
+        with_decline_declared(spoken_declare)
+    } else {
+        spoken_declare
+    };
     // An installed app's tools (#8406), outermost: on the
     // turn after an app's result only that app's are declared.
     let spoken_declare = match files.bus_root.as_deref().and_then(crate::app_tools::start) {
@@ -5157,7 +5165,7 @@ pub fn serve(
             .is_ok_and(|value| value == "on")
         {
             eprintln!(
-                "pai-voice second: a conversation opens only with \"Hey Lamp\" at a line's start, a tap or the lamp's own turn; a line begun within 20 s of the end of the lamp's last words is answered, every answer renewing it; no camera, voice print, room or words rule holds or lets out a line, and the model is offered no decline (PAI_SIMPLE_CALL)"
+                "pai-voice second: a conversation opens only with \"Hey Lamp\" at a line's start, a tap or the lamp's own turn; a line begun within 20 s of the end of the lamp's last words is answered, every answer renewing it; no camera, voice print, room or words rule holds or lets out a line, and the model is offered a decline only on a line let out only by that window (PAI_SIMPLE_CALL)"
             );
             engine = engine.taking_simple_calls();
             let unasked = heeding.clone();
@@ -6588,6 +6596,26 @@ fn without_desk_offer_in_walk(
     Arc::new(move || no_desk_offer_in_walk(declare(), crate::onboarding::under_way_now()))
 }
 
+/// `declare` with `not_for_me` (`PAI_SIMPLE_CALL`, where `tools.decline`
+/// is off): the engine withholds it per request, so only a line told
+/// [`DECLINE_NOTE`] is offered it (`second_provider::withheld`, #10684).
+fn with_decline_declared(
+    declare: crate::second_provider::net::Declare,
+) -> crate::second_provider::net::Declare {
+    Arc::new(move || decline_declared(declare()))
+}
+
+/// `tools` with `not_for_me` first, unless declared already.
+fn decline_declared(mut tools: Vec<pai_gemini::Tool>) -> Vec<pai_gemini::Tool> {
+    if !tools
+        .iter()
+        .any(|tool| tool.name == crate::tools::NOT_FOR_ME)
+    {
+        tools.insert(0, crate::tools::not_for_me());
+    }
+    tools
+}
+
 /// `tools` without `seen_yes::OFFER` while `walk`.
 fn no_desk_offer_in_walk(mut tools: Vec<pai_gemini::Tool>, walk: bool) -> Vec<pai_gemini::Tool> {
     if walk {
@@ -7042,6 +7070,10 @@ pub(crate) struct Heeding {
     /// within 20 s of the lamp's words ([`SIMPLE_GOING_ON`]) when the lamp's
     /// last words asked nothing ([`Self::unasked_follow_up`]).
     unasked: Option<u64>,
+    /// With `PAI_SIMPLE_CALL`, the request last let out only by the 20 s
+    /// window ([`SIMPLE_GOING_ON`], not within a call's carry): told
+    /// [`DECLINE_NOTE`] and offered `not_for_me` (#10684).
+    window_only: Option<u64>,
     /// The same caller ([`Self::checking_the_caller`]).
     same_caller: Option<crate::second_provider::same_caller::Gate>,
     /// The request last judged in a busy room ([`Self::judged_busy`]).
@@ -8341,6 +8373,7 @@ impl Heeding {
             alone: None,
             after_news: None,
             unasked: None,
+            window_only: None,
             same_caller: None,
             busy: None,
             others_may_talk: std::collections::VecDeque::new(),
@@ -11534,6 +11567,12 @@ impl Heeding {
             // the lamp's own question (the First builder on #7570, 7 Dec
             // 12:52): a stray "forty five minutes" must not change a plan.
             let going_on = own == crate::attention::Verdict::Play(SIMPLE_GOING_ON);
+            // #10684: a line let out only by the window, no call and not in
+            // a call's carry, is the model's to decline. No word of the
+            // lamp's is read here: the model sees in the history whether
+            // the lamp asked.
+            self.window_only = (going_on && !Self::after_the_call(self.called_at, seen.began_us))
+                .then_some(request);
             self.unasked = (going_on
                 && !crate::thread::current(self.thread.as_deref(), |thread| {
                     thread.lamp_asked(request) || thread.lamp_asked_by_its_end(request)
@@ -11873,10 +11912,20 @@ impl Heeding {
     }
 
     /// The note for `request` judged: [`BY_NAME_NOTE`] if its words or the
-    /// lamp's name called the lamp, else [`DECLINE_NOTE`].
+    /// lamp's name called the lamp, else [`DECLINE_NOTE`]. With
+    /// `PAI_SIMPLE_CALL`, [`SIMPLE_NOTE`], but [`DECLINE_NOTE`] for a line
+    /// let out only by the 20 s window ([`Self::window_only`]): the model
+    /// decides whether it was said to the lamp (the user's ruling on
+    /// #10684, 17 Dec: a phone call beside the lamp after a reminder had
+    /// every line answered). The engine offers `not_for_me` on exactly the
+    /// lines told this note (`second_provider::withheld`).
     pub(crate) fn call_note_for(&self, request: u64) -> &'static str {
         if self.simple_call {
-            return SIMPLE_NOTE;
+            return if self.window_only == Some(request) {
+                DECLINE_NOTE
+            } else {
+                SIMPLE_NOTE
+            };
         }
         call_note(self.by_name == Some(request))
     }

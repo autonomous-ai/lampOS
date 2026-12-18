@@ -776,7 +776,7 @@ pub fn take(flags: &[String]) -> std::io::Result<(Settings, &[String])> {
     Ok((settings, flags))
 }
 
-fn not_for_me() -> Tool {
+pub(crate) fn not_for_me() -> Tool {
     Tool {
         name: NOT_FOR_ME.into(),
         description: "Call this, and say nothing at all, when what you just heard was not said to you: \
