@@ -2,7 +2,7 @@
   <a href="https://www.autonomous.ai/lamp-hackathon"><img src="robots/lamp/images/hackathon-banner.webp" alt="#1 Lamp Hackathon: win a real Lamp" width="900"></a>
 </p>
 
-### 🔥 The #1 Lamp Hackathon is ON · Dec 18 → Jan 3
+### 🔥 The #1 Lamp Hackathon · Dec 26 → Jan 10
 
 Your desk lamp, but it **sees, hears, talks and moves**. Teach it a new trick. Theme: **Lamp at Work** 💡
 Online · free · worldwide · the most-loved build **wins a real Lamp** 🏆 · 👉 **[Grab your spot](https://www.autonomous.ai/lamp-hackathon)**
