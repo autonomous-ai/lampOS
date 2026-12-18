@@ -243,9 +243,12 @@ fn missing_pair(root: &Path, folder: &str) -> Result<bool, String> {
     // An old pair the new OS cannot use is left where it is, out of the
     // move, and counts as missing: the build's pair is used (#9961).
     if folder == "lampOS" && !crate::private_stores::robot_pair_usable(root, folder) {
-        let present = ["robot.toml", "ROBOT.md"]
-            .iter()
-            .any(|name| std::fs::symlink_metadata(root.join(format!("etc/lampOS/{name}"))).is_ok());
+        // The move's own links to the moved pair are not a pair left.
+        let present = ["robot.toml", "ROBOT.md"].iter().any(|name| {
+            let old = format!("etc/lampOS/{name}");
+            std::fs::symlink_metadata(root.join(&old)).is_ok()
+                && !crate::private_stores::moved_to_new(root, &old)
+        });
         if present {
             scope::skip(
                 "robot profile pair",
