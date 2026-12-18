@@ -86,7 +86,7 @@ pub const LOOKED_OVER_US: u64 = 1_000_000;
 /// 1,108 of 1,122 seconds, the desk 4,015 and 4,014 of 4,030 (5 s: 1,089
 /// and 4,007). AMI's close-ups, where MoveNet finds no body on 84% of the
 /// looks with no face, pay for it: 29,455 of 30,800 against 29,520
-/// (`lamp-vision-evals` `data/presence-99-20261218`,
+/// (#11586's pre-release asset `lampos-rows-11586`,
 /// `analysis/tuning-lamp-block.txt`, `tuning-offline-sets.txt`).
 pub const FACE_LEFT_US: u64 = 3_000_000;
 
@@ -94,12 +94,12 @@ pub const FACE_LEFT_US: u64 = 3_000_000;
 /// a body seen after it: the person was still in view with their face out
 /// of it, and MoveNet loses such a body for up to about 5 s at a time
 /// (lamp-9e5f, head down writing: a sure body, then none for 4.7 s, then
-/// sure again, `analysis/head-down-heldout-245-285.txt`), so the room seen
-/// empty ends someone only past [`RoomPresence::NOW_WITHIN_S`], as before.
-/// A run on the face's own frame is said within a few hundredths of a
-/// second of its look, a later look's at least 250 ms after it; 0.25 s and
-/// 0.5 s were the same on the tuning recordings, and 0.5 s leaves room for
-/// a run said late.
+/// sure again, `lampos-rows-11586`, `analysis/head-down-heldout-245-285.txt`),
+/// so the room seen empty ends someone only past
+/// [`RoomPresence::NOW_WITHIN_S`], as before. A run on the face's own frame
+/// is said within a few hundredths of a second of its look, a later look's
+/// at least 250 ms after it; 0.25 s and 0.5 s were the same on the tuning
+/// recordings, and 0.5 s leaves room for a run said late.
 pub const BODY_AFTER_US: u64 = 500_000;
 
 /// A sure body that held someone alone this long, no face or voice since:

@@ -312,8 +312,10 @@ noisy day (`PAI_PRESENCE_VOICE=addressed`, below).
 
 **18 Dec: the end by what showed someone last** (the table in "A room seen
 empty ends the pause", above). Where the lamp check's 76 wrong seconds of
-1,122 were (`lamp-vision-evals` `data/presence-99-20261218`,
-`analysis/misses-heldout-lamp.txt`): an office voice the voice answered as
+1,122 were (#11586's pre-release asset `lampos-rows-11586`,
+`analysis/misses-heldout-lamp.txt`; its other figures are in that asset's
+`analysis/tuning-lamp-block.txt`, `tuning-offline-sets.txt` and `heldout.txt`, and the lamp kit is
+`lamp-vision-evals` `data/presence-99-20261218`): an office voice the voice answered as
 said to the lamp 43; the 5 s end after a leaving 12; head down, MoveNet
 losing the body for over 5 s and the runs then stopping, 8; a back turned
 with no body found at all 7; faces on the screen while the labels say the
