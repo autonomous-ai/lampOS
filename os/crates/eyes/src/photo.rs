@@ -11,8 +11,6 @@
 use crate::faces::Face;
 use std::{io, path::Path};
 
-/// The largest photo read.
-pub const MOST_BYTES: u64 = 8 << 20;
 /// A second face this share of the first's height or more makes the photo
 /// two people's.
 pub const SECOND_FACE: f32 = 0.5;

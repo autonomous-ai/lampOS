@@ -92,9 +92,12 @@ it (`pai-eyes` drops `--photo-dir` and its comment's words for it,
 and its comment's words for the eyes' `--photo-dir`, `pai-bridge`,
 `pai-npu` and `pai-seen` drop it from `InaccessiblePaths=`, and
 `pai-bridge`'s comment no longer names the photos). A newer pai-eyes takes an older unit's `--photo-dir`
-once and ignores it; an older pai-eyes on a newer unit takes no photo, and
-the app is told the eyes don't take photos; an older pai-cloud writes into a
-folder that is no longer made and is told the photo could not be handed on.
+once and ignores it. An older pai-eyes serves no `eyes/photo`, so a newer
+pai-cloud's parts reach nobody and the app is told the eyes did not answer.
+A newer pai-eyes answers an older pai-cloud's file ask `photos_off`, told as
+the eyes don't take photos; and an older pai-cloud writes into a folder that
+is no longer made (its write fails) and is told the photo could not be
+handed on.
 
 The product units `pai-eyes.service` and `pai-npu.service` each add `,gaze`
 to `PAI_EYES_NPU` and a comment (#10797). The test applies just those edits
