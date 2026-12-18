@@ -148,7 +148,7 @@ These you can run on their own:
 
 ## The work records ROW (#7930 part 1)
 
-`work-records-row.py LABEL --tasks-bin LAMP_TASKS --voice-bin LAMP_VOICE --clips DIR`, one command,
+`work-records-row.py LABEL --tasks-bin PAI_TASKS --voice-bin PAI_VOICE --clips DIR`, one command,
 about 15 minutes, put back in under 5. Does pai-tasks keep a piece of work's status up to date while
 the lamp's OpenClaw does it, and does the voice say how far it is (`docs/tasks.md` "Work records" and
 "The voice asks about its work")? Only work started by `start_agent_task`/`confirm_agent_task` (kind

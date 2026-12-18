@@ -109,7 +109,7 @@ def score_day(records: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 CASES_MAX = 50
-# The report's bounds (Ten's `lamp_msgs::doctor`, 26 Nov): a number past one is not sent as itself.
+# The report's bounds (Ten's `pai_msgs::doctor`, 26 Nov): a number past one is not sent as itself.
 MOST_COUNT, MOST_REQUEST, MOST_WAIT_MS, MOST_SOUND_MS = 100_000, 100_000, 120_000, 600_000
 KINDS = ("stt", "llm", "tts", "tool", "app", "memory", "task")
 CASE_OUTCOMES = ("error", "timeout", "refused")

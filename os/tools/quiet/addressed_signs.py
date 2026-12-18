@@ -47,7 +47,7 @@ import item2_counts as ic  # noqa: E402
 TOPIC = "attention_addressed"
 LEVELS = "ears_level"
 FACES = "humans_faces_tracked"
-# crates/voice/src/addressed.rs and lamp-near-call's DEFAULT_RISE_DB; a lamp
+# crates/voice/src/addressed.rs and pai-near-call's DEFAULT_RISE_DB; a lamp
 # whose near bar was calibrated (LAMP_ATTENTION_NEAR_CALIBRATED) may differ,
 # so rise_db's buckets are printed beside near.
 NEAR_RISE_DB = 18.0

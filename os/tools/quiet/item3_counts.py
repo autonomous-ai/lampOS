@@ -56,7 +56,7 @@ def hearing_start(began, ruled_at, steps, heard):
     """Where the ruled hearing began, on the voice clock, and from what.
     `after_ms` is when the rule was said, not where the name began (Tests +
     Etc, 10 Dec). The rule reads the line's highest step so far, so: the
-    highest of lamp-name's steps from the segment's start to the ruling's
+    highest of pai-name's steps from the segment's start to the ruling's
     time (the earliest of equals), walked back through its run of steps to
     where the score first rose; else a hearing of the name in that window;
     else the line's start (the strict side: the shortest gap)."""
@@ -119,7 +119,7 @@ LINE_BEFORE_US = 300_000  # name_rule::LINE_BEFORE_US
 
 
 def before_best(spans, steps, req, heard_at):
-    """lamp-name's best step in the latest other line ended by `heard_at`,
+    """pai-name's best step in the latest other line ended by `heard_at`,
     from 0.3 s before its start to its end: a high one may be a call missed,
     and `req` its repeat (Hear, #9697). None when there's no such line or
     step."""

@@ -103,7 +103,7 @@ def clock_base(rows):
 
 def on_voice_clock(arm_dir, topic, voice_base):
     """(at, score) of name_heard or name_step, at the sound's start, moved
-    from lamp-name's clock onto the voice's through Unix time: the two
+    from pai-name's clock onto the voice's through Unix time: the two
     processes' at_us have different bases (Tests + Etc, 10 Dec: 21,603.9 s
     apart on Wednesday's arms)."""
     out = []

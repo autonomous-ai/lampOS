@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """#7891's class on lamp-dbda: hearings of the name at 0.9 or more (the
-product's own bar, `lamp-name --least 0.9`) and what the words rule made of
+product's own bar, `pai-name --least 0.9`) and what the words rule made of
 each, from the rule's journal lines in <arm>/verdicts.txt.
 
 Word-free: it reads only `name words:` lines and `a hearing of the name in no
@@ -10,7 +10,7 @@ and how many words), never a word.
     python3 -I high_hearings.py ROOT ARM [ARM ...]
 
 A hearing at 0.9 or more is a call on the product today, where the words rule
-is off (`deploy/product`: LAMP_SIMPLE_CALL on, LAMP_NAME_WORDS unset). Each row
+is off (`deploy/product`: PAI_SIMPLE_CALL on, PAI_NAME_WORDS unset). Each row
 counted here as `no call` is one the rule holds that the product would not.
 """
 

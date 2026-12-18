@@ -180,7 +180,7 @@ step or cuts it at its last safe point.
 ## Not yet known, before any of it moves a lamp
 
 1. **The masses.** Weigh the parts, or read the centre of mass from the
-   servos' loads at rest in several poses, and give `lamp-lean` measured
+   servos' loads at rest in several poses, and give `pai-lean` measured
    geometry. The tipping boundaries are only as good as these.
 2. **The cable** through the neck and the head's roll: how far each may turn
    before it pulls. The body's `--pitch-window` floor (1,670) may be one such

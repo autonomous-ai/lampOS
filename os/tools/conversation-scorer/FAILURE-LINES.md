@@ -1,9 +1,11 @@
 # Journal lines written when an external call fails or times out
 
-Read from `os/crates/` on `origin/lamp-voice` at `a7f39e23d9` (26 Nov). Paths are under `os/crates/`; `{x}` is a
-value the line prints; a quoted part is the exact text. Only production code (not tests). The journal tag is
-`lamp-voice` (voice), `[lamp-tasks]` (tasks) or `lamp-control`. `lamp_doctor/cases.py` parses exactly these, and
-only these: its tests are built from the formats below.
+Read from `os/crates/` on `origin/lamp-voice` at `a7f39e23d9` (26 Nov), before the rename: the tables keep the lines
+as they were then. Paths are under `os/crates/`; `{x}` is a value the line prints; a quoted part is the exact text.
+Only production code (not tests). The journal tag is now `pai-voice` (voice), `[pai-tasks]` (tasks) or `pai-control`,
+and a switch a line names is `PAI_*` (`PAI_OWN_KEYS`); a journal saved on the old OS has `lamp-voice`, `[lamp-tasks]`,
+`lamp-control` and `LAMP_*`, as below. `lamp_doctor/cases.py` parses exactly these, under either tag, and only these:
+its tests are built from the formats below, with the current tags.
 
 **What `{error}` is** (`voice/src/second_provider/net.rs:65-92`, `net::Error`'s Display, a fixed vocabulary, never the
 service's own text): `unusable service URL`, `{step} failed` (transport), `{step} timed out`,

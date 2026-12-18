@@ -16,7 +16,7 @@ RUN = 'import runpy, sys; sys.path[:0] = sys.argv[1:3]; runpy.run_module(sys.arg
 def test_the_entry_runs_isolated_and_writes_the_panel_and_note():
     async def go():
         async with FakeLamp(app=True, app_name="lamp-doctor", app_grants=("hear", "speech", "device", "notes")) as fake:
-            env = {"LAMP_APP_SOCKET": fake.app_path, "PATH": "/usr/bin:/bin"}
+            env = {"PAI_APP_SOCKET": fake.app_path, "PATH": "/usr/bin:/bin"}
             proc = await asyncio.create_subprocess_exec(
                 sys.executable, "-I", "-c", RUN, str(HERE / "src"), str(SDK), "lamp_doctor.app",
                 env=env, stderr=asyncio.subprocess.PIPE)

@@ -140,7 +140,7 @@ echo "virtual-lamp-docker: try: $0 sim people 1   (someone walks in; also: sim a
 # The container runs in the background of this command so that, once the lamp is up, THIS command can print the pairing line itself: what the
 # container prints goes to `docker logs`, and a code must not be kept there.
 # Phonon, the lamp's own voice on the CPU: a keyless lamp talks with it (docs/simulator-lamp.md). Its model is kept in $LAMPOS_VIRTUAL_HOME/phonon,
-# so only the first start fetches it. Not with a relay key (the real voice speaks) or on a silent run (LAMP_SIM_SPEAKER=silent, nobody listening).
+# so only the first start fetches it. Not with a relay key (the real voice speaks) or on a silent run (PAI_SIM_SPEAKER=silent, nobody listening).
 phonon=yes; if [ -s "$folder/keys/voice-keys.toml" ]; then phonon=no; fi
 speakerarg=()
 if [ "${PAI_SIM_SPEAKER-${LAMP_SIM_SPEAKER-}}" = silent ]; then

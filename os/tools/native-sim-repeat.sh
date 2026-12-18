@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# native-sim-repeat.sh LAMP_SIM N [LOAD]: starts the unpacked bundle's pai-sim N times (each in its own folder under a temporary
+# native-sim-repeat.sh PAI_SIM N [LOAD]: starts the unpacked bundle's pai-sim N times (each in its own folder under a temporary
 # one, 12 s each, silent), and fails if any start's body ended and was restarted ("pai-body ended" in the log). LOAD busy loops
 # run beside it to starve the servo stand-in as a loaded machine does. Prints each failing start's body stop (body.log's exit report).
 set -u
