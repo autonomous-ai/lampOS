@@ -14,3 +14,4 @@ pub mod people;
 mod setting_paths;
 pub(crate) mod stock_parent;
 pub mod transaction;
+mod writers;
