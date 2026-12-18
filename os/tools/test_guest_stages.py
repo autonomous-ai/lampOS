@@ -452,6 +452,29 @@ class Capture(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.capture(root)
 
+    def test_the_old_names_link_is_not_a_second_memory_database(self):
+        # Train 7.2: after a move the old store name links to the new one.
+        root = self.make("renamed")
+        old = root / s.MEMORY["legacy"]
+        old.parent.parent.mkdir(parents=True, exist_ok=True)
+        old.parent.symlink_to("pai-memory")
+        summary, _ = self.capture(root)
+        self.assertEqual(summary["layout"], "renamed")
+
+    def test_a_move_pointer_passes_and_any_other_link_there_blocks(self):
+        def link(to):
+            return dict(mode=stat.S_IFLNK | 0o777, uid=0, gid=0, attrs="", content="x",
+                        resolves=to)
+        base = dict(entries={})
+        for to, verdict in (("var/lib/pai-bridge", "pass"), ("var/lib/elsewhere", "block")):
+            after = dict(entries={"var/lib/lampos-bridge": link(to)})
+            additions, _ = g.check_additions(base, base, after, "22108")
+            self.assertEqual(list(additions["verdicts"]), [verdict], to)
+        after = dict(entries={"var/lib/private/lampapp-x": link("var/lib/private/paiapp-x"),
+                              "var/lib/lampOS/skills": link("var/lib/pai/skills")})
+        additions, _ = g.check_additions(base, base, after, "22108")
+        self.assertEqual(additions["counts"], {"move_pointer": 2})
+
     def test_requires_read_only_mount(self):
         root = self.make("legacy")
         with self.assertRaises(ValueError):

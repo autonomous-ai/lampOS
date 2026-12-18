@@ -206,7 +206,10 @@ def capture(root, out):
     root = root.resolve(strict=True)
     g.require(g.read_only(root))
     g.require(not out.resolve().is_relative_to(root))
-    present = [k for k, rel in MEMORY.items() if (root / rel).is_file()]
+    # Train 7.2 leaves each moved store's old name as a link to its new one
+    # (#11523): a database reached through that link is the same file.
+    present = [k for k, rel in MEMORY.items()
+               if (root / rel).is_file() and not g.through_link(root, rel)]
     g.require(len(present) == 1)
     layout = present[0]
     sequence = json.loads((root / STATE).read_bytes())["installed"]["sequence"]

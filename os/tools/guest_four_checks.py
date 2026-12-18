@@ -216,6 +216,32 @@ def check_memory(report):
                 other=sorted(other), clear=not other)
 
 
+def through_link(root, rel):
+    """Whether any folder on the way to rel, or rel itself, is a link."""
+    parts = Path(rel).parts
+    return any((root.joinpath(*parts[:i])).is_symlink() for i in range(1, len(parts) + 1))
+
+
+# Train 7.2 (#11523): each moved store's old name is left as a link to its
+# new one, removed on a return. (old, new) for every store.
+POINTERS = dict(
+    [(f"var/lib/lampos-{n}", f"var/lib/pai-{n}") for n in STATE]
+    + [(f"var/lib/lampOS/{n}", f"var/lib/pai/{n}") for n in DATA]
+    + [(f"etc/lampOS/{n}", f"etc/pai/{n}") for n in ETC]
+    + [("opt/lampOS/apps", "opt/pai/apps"), ("etc/lampos/decisions.key", "etc/pai/decisions.key")])
+
+
+def move_pointer(name, entry):
+    """A link at a store's old name to that store's new name, or at an app's
+    old private store to its new one."""
+    if not entry or not stat.S_ISLNK(entry.get("mode", 0)):
+        return False
+    to = entry.get("resolves")
+    if name.startswith("var/lib/private/lampapp-"):
+        return to == "var/lib/private/paiapp-" + name[len("var/lib/private/lampapp-"):]
+    return POINTERS.get(name) is not None and to == POINTERS[name]
+
+
 def classify(name, seq):
     """(class, verdict) for an added path; verdict is pass, block or review."""
     if name in MUTE.values() or under(name, "var/lib/pai/voice/mute"):
@@ -330,6 +356,8 @@ def check_additions(parent, ordinary, after, seq, every_boot=None):
     sessions = set()
     for name in added:
         label, verdict = classify(name, seq)
+        if move_pointer(name, after["entries"].get(name)):
+            label, verdict = "move_pointer", "pass"
         if verdict != "pass":
             boot = boot_written(name, parent, ordinary, after, every_boot)
             if boot:
