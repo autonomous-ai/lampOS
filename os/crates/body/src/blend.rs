@@ -7,10 +7,11 @@
 //! and speed of the old gesture at that moment, faded to nothing by a
 //! quintic that starts with that position and speed and ends still, so the
 //! sum of the two has a position and a speed that never jump. [`fade_for`]
-//! looks ahead at the sum (the reach, the lamp's reach map and the anti-tip
-//! rule) and fades faster when the sum would pass any; when no fade keeps it
-//! inside, the old way plays (it eases to nothing and the new one follows)
-//! and [`Why`] says why.
+//! looks ahead at the sum (the reach and the anti-tip rule over the whole
+//! clip, the lamp's reach map while the fade lasts: after it the sum is the
+//! clip alone, which the body's own map hold covers) and fades faster when
+//! the sum would pass any; when no fade keeps it inside, the old way plays
+//! (it eases to nothing and the new one follows) and [`Why`] says why.
 //!
 //! A clip says where its way home begins with `hand_over_at_ms`
 //! ([`crate::moves::Move`]): from there a newer gesture of the same or a
@@ -484,7 +485,7 @@ fn fits(carry: &Carry, table: &Table, first: usize, frame: &Frame) -> Result<(),
 /// Looks the whole blend up before it begins: the carry that fades the
 /// old pose over 2.4 s (or the clip's length, if shorter), or quicker if the
 /// sum with the clip, played as the body will play it, would pass the
-/// lamp's reach, its reach map, a speed a move may go (85% of its limit, or
+/// lamp's reach, its reach map (while the fade lasts), a speed a move may go (85% of its limit, or
 /// what the clip alone goes at), an acceleration the clip alone does not
 /// ask (6000 counts a second squared, or 1.25 times its own), or take the
 /// centre of gravity past 85% of the anti-tip limit from `frame.base` (the
@@ -949,8 +950,10 @@ mod tests {
         );
     }
 
-    /// A sum the lamp's reach map calls outside is not blended: the body
-    /// would hold the pose mid-blend, a freeze.
+    /// A sum the lamp's reach map calls outside while the fade lasts is not
+    /// blended: the body would hold the pose mid-blend, a freeze. (After the
+    /// fade the map is the body's to hold, as for the clip alone: the next
+    /// test.)
     #[test]
     fn a_sum_outside_the_reach_map_is_not_blended() {
         const MAP: &str = include_str!("../fixtures/reach-map-4ace.json");

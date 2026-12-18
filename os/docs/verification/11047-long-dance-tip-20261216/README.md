@@ -34,4 +34,4 @@ The table was printed by `tip.py`, beside this file, run on the GPU box with
 `LAMP_MUJOCO` set to `tools/mujoco/lamp` (built) and a `poses.txt` in the working
 folder: one line per written goal, `POSE <dance> <level> <blended> <ms> <yaw>
 <shoulder> <elbow> <roll> <pitch>` (encoder counts, in servo order), logged from the `long_dance` runs. The
-`poses.txt` itself is not committed.
+`poses.txt` is committed beside it (the goals the body wrote, 8,955 lines).

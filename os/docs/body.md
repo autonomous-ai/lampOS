@@ -2720,7 +2720,9 @@ every step are the backstop. A hand or a pause that comes during the look drops 
 the pose it has, fade N s`, `blend X fell back to the ease: <why> (looked N
 steps)` or `blend X ended early, the pose under it moved: <why>`, and the
 body's report counts taken, fell back and cut. A hand, the stop, a pause and the strain guard end the
-blended gesture as they end any other, and so does the lamp's name heard (a
+blended gesture as they end any other (a hand or talk does not end the product's
+own dances, which are asked at the conversation's priority; they play on, as
+before the blend), and so does the lamp's name heard (a
 conversation beginning): a gesture handed over or blended is ended and eased
 out, never paused. The held pose is taken fresh every step, and when it has
 moved more than 20 counts under a blend the sum is looked at again; if it no

@@ -25668,8 +25668,8 @@ fn after_its_fade_a_blended_dance_is_held_by_the_map_as_the_dance_alone_is() {
         .unwrap();
     let (alone, twice) = (goals(&alone), goals(&twice));
     let ticks = (clip.duration_us() / 20_000) as usize;
-    // From just past the longest fade there is (2.4 s) to the clip's end;
-    // both of the map's holds are in it.
+    // From just past the longest fade there is (2.4 s) to the clip's end,
+    // where the map holds the head more than once.
     let (from, to) = (125, ticks - 5);
     let want = &alone[first + from..first + to];
     let unmapped = goals(&free);

@@ -9915,6 +9915,102 @@ mod tests {
         }
     }
 
+    /// The same, end to end: the news is the body's own `GestureSaid` told
+    /// the steps of a taken blend (both dances play under one name in the
+    /// same step, so the gesture made never changes), not events written by
+    /// hand. The clip after the long dance is sent once the second is over,
+    /// and not before.
+    #[test]
+    fn a_clip_after_a_taken_blend_is_sent_when_the_second_dance_is_over() {
+        use pai_body::body::Glimpse;
+        use pai_body::bus_out::GestureSaid;
+        let dir = tempfile::tempdir().unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let mut says = bus
+            .publisher_declared(BodyGesture::TOPIC, &BodyGesture::declaration(), "body")
+            .unwrap();
+        let sockets = nowhere(
+            dir.path(),
+            Permissions {
+                body: true,
+                ..Permissions::default()
+            },
+        );
+        let body = UnixDatagram::bind(&sockets.mood).unwrap();
+        let asked = |within: Duration| -> Option<String> {
+            body.set_read_timeout(Some(within)).unwrap();
+            let mut datagram = [0u8; 256];
+            let length = body.recv(&mut datagram).ok()?;
+            let ask: serde_json::Value = serde_json::from_slice(&datagram[..length]).unwrap();
+            Some(ask["gesture"].as_str().unwrap().to_owned())
+        };
+        let mut said = GestureSaid::default();
+        let mut step = |gesture: Option<&'static str>, handed_on: bool| {
+            let mut glimpse = Glimpse {
+                gesture,
+                ..Glimpse::default()
+            };
+            if handed_on {
+                glimpse
+                    .gesture_fates
+                    .push(("dance_groove", pai_body::moves::HANDED_ON));
+            }
+            for (name, state, why) in said.step(&glimpse) {
+                let event = BodyGesture {
+                    name: name.into(),
+                    state,
+                    source: None,
+                    why: why.map(Into::into),
+                    by: None,
+                    mark: None,
+                };
+                says.publish_json(1, &serde_json::to_value(event).unwrap())
+                    .unwrap();
+            }
+        };
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                let calls = [
+                    Call::Gesture("dance_groove".into()),
+                    Call::Gesture("dance_groove".into()),
+                    Call::Gesture("nod".into()),
+                ];
+                let played = Played {
+                    dancer: Some("dance".into()),
+                    ..Played::default()
+                };
+                let (mut changed, mut played, mut glow, mut said) =
+                    (Changed::default(), played, None, Vec::new());
+                act(
+                    &calls,
+                    &sockets,
+                    &bus,
+                    None,
+                    &mut changed,
+                    &mut played,
+                    &mut glow,
+                    &mut said,
+                );
+            });
+            let five = Duration::from_secs(5);
+            assert_eq!(asked(five).as_deref(), Some("dance_groove"));
+            clock::sleep(Duration::from_millis(400));
+            // The first dance plays.
+            step(Some("dance_groove"), false);
+            assert_eq!(asked(five).as_deref(), Some("dance_groove"));
+            clock::sleep(Duration::from_millis(400));
+            // The blend is taken: the first is handed on and the second is
+            // the gesture made, in one step, under the same name.
+            step(Some("dance_groove"), true);
+            assert_eq!(asked(Duration::from_millis(800)), None, "the second plays");
+            // The second dance plays on, then is over.
+            step(Some("dance_groove"), false);
+            assert_eq!(asked(Duration::from_millis(400)), None, "still playing");
+            step(None, false);
+            assert_eq!(asked(five).as_deref(), Some("nod"));
+        });
+    }
+
     /// The second dance is sent only for a first that plays: not after the
     /// body refused it, a push or a pause.
     #[test]

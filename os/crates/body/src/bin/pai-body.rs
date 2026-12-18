@@ -1381,9 +1381,11 @@ fn heard(
 /// The same, and who asked for a gesture or a move. A caller may always
 /// say so (`source`, `priority`); only under `--arbitration on` is it
 /// weighed, so callers and bodies need not switch together. Off, `source`
-/// is ignored and `priority` is kept only so that a skill's or idle
-/// gesture still ends when a conversation begins or a hand comes. Any
-/// other field is refused either way.
+/// is ignored, except a `skill:` source on one of the five long dances
+/// (`blend::repeats`), which the body keeps to know a dance's second; and
+/// `priority` is kept only so that a skill's or idle gesture still ends
+/// when a conversation begins or a hand comes. Any other field is refused
+/// either way.
 #[cfg(test)]
 fn heard_asked(
     datagram: &[u8],
@@ -2761,7 +2763,8 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 ..asked
             };
             // The name the kept gesture's asker gave, under arbitration
-            // only (`heard_asked` keeps none without it), to tell an asker
+            // only (`heard_asked` keeps none without it, but a long dance's
+            // `skill:` one), to tell an asker
             // that lost the body and to whom (#940).
             let source = asked.gesture.and_then(|clip| {
                 asked_by
