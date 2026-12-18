@@ -144,6 +144,12 @@ fn main() -> ExitCode {
     let rotated =
         std::env::var_os("STATE_DIRECTORY").map(|dir| PathBuf::from(dir).join("rotated.json"));
     let Some(setup) = account::kept(&credentials.join("account")) else {
+        // An account that is there but doesn't read is a fault, shown as
+        // one (hear-m2 on #11536): only the unit's empty fallback is none.
+        if !no_account(&credentials.join("account")) {
+            say("setup's account cannot be read");
+            return ExitCode::from(2);
+        }
         // A robot set up on the network it is already on has no Backend
         // account (#10751): its agents still reach the model as the lamp's
         // do, through the forwarder with the voice's own key. Nothing that
@@ -563,6 +569,16 @@ fn main() -> ExitCode {
         ExitCode::SUCCESS
     } else {
         ExitCode::from(1)
+    }
+}
+
+/// Whether setup's account is none: the unit's empty fallback
+/// (`SetCredential=account:\n`, a robot with no Backend account), or no
+/// file at all. One with anything in it that doesn't read is not.
+fn no_account(path: &Path) -> bool {
+    match std::fs::read(path) {
+        Ok(bytes) => bytes.trim_ascii().is_empty(),
+        Err(error) => error.kind() == std::io::ErrorKind::NotFound,
     }
 }
 

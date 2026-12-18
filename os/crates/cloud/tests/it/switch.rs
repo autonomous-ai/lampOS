@@ -168,6 +168,14 @@ fn with_no_account_it_stays_up_as_the_agents_forwarder_only() {
     let (status, said) = finish(spawn(&dir, Some("on")), Duration::from_secs(10));
     assert_eq!(status.and_then(|status| status.code()), Some(2), "{said}");
     assert!(said.contains("no voice key either"), "{said}");
+    // An account that is there but doesn't read stays a fault, never the
+    // forwarder alone: a lamp's broken backend.json shows failed.
+    std::fs::write(dir.join("key"), "made-up-key\n").unwrap();
+    std::fs::write(dir.join("account"), "{not an account").unwrap();
+    let (status, said) = finish(spawn(&dir, Some("on")), Duration::from_secs(10));
+    assert_eq!(status.and_then(|status| status.code()), Some(2), "{said}");
+    assert!(said.contains("setup's account cannot be read"), "{said}");
+    assert!(!said.contains("forwarder"), "{said}");
     let _ = std::fs::remove_dir_all(dir);
 }
 
