@@ -5,7 +5,7 @@ through `pai-sim run DIR --mujoco SOCKET`. Nothing here is built into a product 
 
 ```
 world/mujoco_body.py   the room, and the bridge to `pai-sim run DIR --mujoco DIR/world.sock`: physics, the head camera's sight, people, the world stream
-world/test_world.py    its tests            world/run.sh + demo.mjs: the earlier lamp-body on it, with a short demo video
+world/test_world.py    its tests            world/run.sh + demo.mjs: the real pai-body on it, with a short demo video
 lamp/build_assets.py   lamp.glb + docs/lamp.model.json  ->  build/lamp.xml + meshes/*.stl   (a few seconds; run once)
 lamp/lamp_model.py     LampModel: load lamp.xml, counts in, state out, speed-capped, ring colours
 requirements.txt       to run a built model (mujoco, numpy, pillow); requirements-build.txt adds the CAD tools (trimesh, scipy, fast-simplification, networkx)
@@ -78,9 +78,9 @@ MUJOCO_GL=egl ../.venv/bin/python -m unittest -v test_lamp   # 11 tests, about 2
   **PRIVATE:** the camera shows the room and people. A video recorded with the screen on (`run.sh` with
   `SCREEN_CAMERA=...`), and the run's `sight.jpg`, hold it: keep them out of the repo and off GitHub, and delete them
   after.
-- **Demo with the earlier binaries:** `world/run.sh OUT.mp4` expects the pre-rename binaries in `BIN`, starts `mujoco_body.py` and `lamp-sim run DIR --mujoco SOCKET`, and runs
+- **Demo:** `world/run.sh OUT.mp4` expects pai-sim, pai-body, pai-control and pai-skills in `BIN`, starts `mujoco_body.py` and `pai-sim run DIR --mujoco SOCKET`, and runs
   `demo.mjs`. That script pairs as a program would, plays the recorded nod and greeting, then makes one look at the
-  stand-in and holds it, through the earlier `lamp-control`. The video's card says what is not physics-true.
+  stand-in and holds it, through the real `pai-control`. The video's card says what is not physics-true.
 
 ```sh
 MUJOCO_GL=egl ../.venv/bin/python -m unittest -v test_world    # from world/: 6 tests, about 25 s (builds the lamp once)

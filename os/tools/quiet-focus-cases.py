@@ -59,7 +59,7 @@ def write_case(root, name, comment, clock, spans, end_min, expects=(), others=()
 
     # room/activity: every 10 s while someone sits, every 30 s while away.
     lines = [json.dumps({"topic": "room/activity", "declaration": {
-        "type": "lamp_msgs/RoomActivity", "version": 1, "kind": "latest",
+        "type": "pai_msgs/RoomActivity", "version": 1, "kind": "latest",
         "period_ms": 1000, "lifespan_ms": 3000}})]
     seq = 0
     sitting_from = None
@@ -83,7 +83,7 @@ def write_case(root, name, comment, clock, spans, end_min, expects=(), others=()
             "state": state,
         }
         seq += 1
-        lines.append(line("room/activity", "lamp_msgs/RoomActivity", "eyes",
+        lines.append(line("room/activity", "pai_msgs/RoomActivity", "eyes",
                           "5d0c2a7e91b34f86", seq, second * 1_000_000, value, 3000))
         second += 30 if state == "away" else 10
     with open(os.path.join(folder, "room_activity.jsonl"), "w") as out:
@@ -91,7 +91,7 @@ def write_case(root, name, comment, clock, spans, end_min, expects=(), others=()
 
     # humans/faces/tracked: every 30 s, every 1.5 s inside `dense`.
     lines = [json.dumps({"topic": "humans/faces/tracked", "declaration": {
-        "type": "lamp_msgs/Faces", "version": 1, "kind": "latest"}})]
+        "type": "pai_msgs/Faces", "version": 1, "kind": "latest"}})]
     seq = 0
     tenth = 0  # in tenths of a second
     while tenth <= end_s * 10:
@@ -101,7 +101,7 @@ def write_case(root, name, comment, clock, spans, end_min, expects=(), others=()
         if state != "away" and any(a * 60 <= second < b * 60 for a, b in others):
             faces = [SITTER, OTHER]
         seq += 1
-        lines.append(line("humans/faces/tracked", "lamp_msgs/Faces", "lamp_bus_cli",
+        lines.append(line("humans/faces/tracked", "pai_msgs/Faces", "lamp_bus_cli",
                           "5f1e2d3c4b5a6978", seq, tenth * 100_000, {"faces": faces}))
         inside = any(a * 600 <= tenth < b * 600 for a, b in dense)
         tenth += 15 if inside else 300
@@ -109,9 +109,9 @@ def write_case(root, name, comment, clock, spans, end_min, expects=(), others=()
         out.write("\n".join(lines) + "\n")
 
     lines = [json.dumps({"topic": "voice/state", "declaration": {
-        "type": "lamp_msgs/VoiceState", "version": 1, "kind": "latest"}})]
+        "type": "pai_msgs/VoiceState", "version": 1, "kind": "latest"}})]
     for seq, (state, at_min) in enumerate(voice, start=1):
-        lines.append(line("voice/state", "lamp_msgs/VoiceState", "lamp_bus_cli",
+        lines.append(line("voice/state", "pai_msgs/VoiceState", "lamp_bus_cli",
                           "6a7b8c9d0e1f2a3b", seq, int(at_min * 60) * 1_000_000,
                           {"state": state}))
     with open(os.path.join(folder, "voice_state.jsonl"), "w") as out:

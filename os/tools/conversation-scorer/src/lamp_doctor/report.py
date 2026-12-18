@@ -2,7 +2,7 @@
 
 Nothing in it comes from what a person said: the numbers are the score's, and the only words are the ones on a
 closed list (a failure category, a case's kind, outcome and fault, the route, the band). A flat body. The app sends no
-`build` and no `day`: lamp-control sets both before it reads the report (an app's own are overwritten).
+`build` and no `day`: pai-control sets both before it reads the report (an app's own are overwritten).
 """
 
 from __future__ import annotations

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The work records ROW (#7930 part 1), run from the Mac against one lamp, in one command:
 
-  work-records-row.py LABEL --tasks-bin LAMP_TASKS --voice-bin LAMP_VOICE [--clips DIR]
+  work-records-row.py LABEL --tasks-bin PAI_TASKS --voice-bin PAI_VOICE [--clips DIR]
   work-records-row.py LABEL --put-back        # only the put-back, from the lamp's own state file
 
 --only L4,L4s runs those legs alone (L0 and the put-back always; the rest SKIP (--only)); it takes L1,L2,L4,L4s,HW.
