@@ -45,6 +45,32 @@ pub const SOURCE: &str = "voice";
 /// An unchanged state is said again this often.
 const REPEAT_US: u64 = 1_000_000;
 
+/// Publish, and say the first failure on each topic once in the journal
+/// (#9961: after lamp-dbda's move the voice's state, health and timing
+/// never reached the bus, and every send's error was dropped, so nothing
+/// said why). The bus itself returns an error only at the start of a
+/// failing streak; later ones on a topic already said are counted there.
+pub(crate) fn loud<T: serde::Serialize + ?Sized>(
+    publisher: &mut pai_bus::Publisher,
+    at_us: u64,
+    value: &T,
+) {
+    if let Err(error) = publisher.publish_json(at_us, value) {
+        static SAID: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+        let topic = publisher.topic().to_owned();
+        let first = SAID.lock().is_ok_and(|mut said| {
+            let new = !said.contains(&topic);
+            if new {
+                said.push(topic.clone());
+            }
+            new
+        });
+        if first {
+            eprintln!("pai-voice: {topic} is not said on the bus: {error}");
+        }
+    }
+}
+
 /// The provider worker's flag for the bus's root, followed by the path.
 pub const ROOT_FLAG: &str = "--bus-root";
 
@@ -124,7 +150,8 @@ impl RoomOut {
             crate::room_told::Room::Quiet => Room::Quiet,
             crate::room_told::Room::Busy => Room::Busy,
         };
-        let _ = self.room.publish_json(
+        crate::bus_out::loud(
+            &mut self.room,
             now_us,
             &RoomState {
                 state,
@@ -152,9 +179,7 @@ impl TurnOut {
     /// Says `request`'s verdict, once, as it is reached. A send that
     /// fails changes nothing for the voice.
     pub fn tell(&mut self, request: u64, verdict: TurnVerdict, now_us: u64) {
-        let _ = self
-            .turn
-            .publish_json(now_us, &VoiceTurn { request, verdict });
+        crate::bus_out::loud(&mut self.turn, now_us, &VoiceTurn { request, verdict });
     }
 }
 
@@ -185,7 +210,7 @@ impl DecisionOut {
     pub fn tell(&mut self, decision: &VoiceDecision, now_us: u64) {
         let decision = keeping_hand_over(&mut self.handed, decision.clone());
         if decision.check().is_ok() {
-            let _ = self.decision.publish_json(now_us, &decision);
+            crate::bus_out::loud(&mut self.decision, now_us, &decision);
         }
     }
 }
@@ -238,7 +263,7 @@ impl ExchangeOut {
         if answered && exchange != bare {
             (self.words)(&exchange);
         }
-        let _ = self.exchange.publish_json(now_us, &bare);
+        crate::bus_out::loud(&mut self.exchange, now_us, &bare);
     }
 }
 
@@ -289,9 +314,7 @@ impl RemarkOut {
     /// Says that `request` was held as a remark. A send that fails changes
     /// nothing for the voice.
     pub fn tell(&mut self, request: u64, now_us: u64) {
-        let _ = self
-            .remarked
-            .publish_json(now_us, &VoiceRemarked { request });
+        crate::bus_out::loud(&mut self.remarked, now_us, &VoiceRemarked { request });
     }
 }
 
@@ -1128,9 +1151,7 @@ impl WaitHealth {
     /// in a good run's first report (the reviewer on #1592).
     pub fn report_could_not_start(&mut self, now_us: u64, runs: u32) {
         let trying = pai_msgs::Diagnostic::ok(SOURCE).with("link", "connecting");
-        let _ = self
-            .health
-            .publish_json(now_us, &could_not_start(trying, runs));
+        crate::bus_out::loud(&mut self.health, now_us, &could_not_start(trying, runs));
         self.reported = None;
     }
 
@@ -1143,9 +1164,7 @@ impl WaitHealth {
             return;
         }
         self.reported = Some((now_us, waiting, owed));
-        let _ = self
-            .health
-            .publish_json(now_us, &waiting_health(waiting, owed));
+        crate::bus_out::loud(&mut self.health, now_us, &waiting_health(waiting, owed));
     }
 }
 
@@ -1253,7 +1272,7 @@ impl Drop for BusOut {
             let report =
                 pai_msgs::Diagnostic::new(pai_msgs::Level::Error, SOURCE, DEVICE_GONE_NOT_BACK)
                     .with("link", "closed");
-            let _ = self.health.publish_json(now_us, &report);
+            crate::bus_out::loud(&mut self.health, now_us, &report);
         }
     }
 }
@@ -1372,7 +1391,7 @@ impl BusOut {
             return;
         }
         self.last = Some((state, now_us));
-        let _ = self.state.publish_json(now_us, &VoiceState { state });
+        crate::bus_out::loud(&mut self.state, now_us, &VoiceState { state });
         // The two streams are silent between things said, for longer than
         // the bus's lease: without this their subscribers are told, each
         // time, that the voice has gone. On lamp-4ace on 2026-10-14 they
@@ -1443,9 +1462,9 @@ impl BusOut {
         } else {
             report
         };
-        let _ = self.health.publish_json(now_us, &report);
+        crate::bus_out::loud(&mut self.health, now_us, &report);
         if let Some(link) = &mut self.link {
-            let _ = link.publish_json(now_us, &link_state(link_up, down_for, refusal));
+            crate::bus_out::loud(link, now_us, &link_state(link_up, down_for, refusal));
         }
     }
 
@@ -1506,9 +1525,11 @@ impl BusOut {
     /// Policy's decision about the words carries the number, and the lamp's
     /// actions are paired with it (`crate::policy_holds`).
     pub fn heard(&mut self, text: &str, finished: bool, now_us: u64) {
-        let _ = self
-            .heard
-            .publish_json(now_us, &speech(self.heard_in, text, finished));
+        crate::bus_out::loud(
+            &mut self.heard,
+            now_us,
+            &speech(self.heard_in, text, finished),
+        );
     }
 
     /// A piece of the provider's text of the lamp's answer to `request`.
@@ -1545,9 +1566,11 @@ impl BusOut {
             }
         }
         self.said_in = Some(request);
-        let _ = self
-            .said
-            .publish_json(now_us, &speech(Some(request), text, finished));
+        crate::bus_out::loud(
+            &mut self.said,
+            now_us,
+            &speech(Some(request), text, finished),
+        );
         // The line it makes: told when it has played ([`Self::reply_ended`]),
         // or, cut, when the next reply begins or it goes stale (#4209).
         if self
@@ -1629,7 +1652,7 @@ impl BusOut {
             cut,
             scope: self.reply_alone.then_some(pai_msgs::LineScope::Owner),
         };
-        let _ = self.line.publish_json(now_us, &line);
+        crate::bus_out::loud(&mut self.line, now_us, &line);
     }
 
     /// A line played without the model: a computer's or a skill's exact
@@ -1657,7 +1680,7 @@ impl BusOut {
             cut: false,
             scope: None,
         };
-        let _ = self.line.publish_json(now_us, &line);
+        crate::bus_out::loud(&mut self.line, now_us, &line);
     }
 }
 
@@ -2339,6 +2362,149 @@ mod tests {
             stopped.header.seq
         );
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// Bug (1) on lamp-dbda's move (#9961): the new voice publishes on
+    /// `/run/pai-bus`, a link to the old OS's `/run/lampos-bus`, which a
+    /// live 21233 left: its latest values, its `pubs/` entries, a socket
+    /// nobody is bound to in `subs/`, `lamp_msgs` declarations, the root
+    /// 2770. Subscribers through the link must hear the new voice's state,
+    /// health and timing, fresh.
+    #[test]
+    fn through_a_link_to_an_old_os_bus_the_voice_is_heard_fresh() {
+        use crate::expression_out::ExpressionOut;
+        use std::os::unix::fs::PermissionsExt;
+        let base = std::path::PathBuf::from(format!("/tmp/lvb-moved-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let old = base.join("lampos-bus");
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::set_permissions(&old, std::fs::Permissions::from_mode(0o2770)).unwrap();
+        // The live 21233: its voice publishes, Health and Expression listen.
+        {
+            let live = Bus::new(&old).unwrap();
+            let _health = live
+                .subscribe_typed(
+                    pai_msgs::Diagnostic::TOPIC,
+                    "health",
+                    pai_msgs::Diagnostic::TYPE,
+                )
+                .unwrap();
+            let _expression = live
+                .subscribe_typed(VoiceState::TOPIC, "expression", VoiceState::TYPE)
+                .unwrap();
+            let mut old_voice = BusOut::on(&live).unwrap();
+            let mut old_timing = ExpressionOut::on(&live, "boot", "voice-old").unwrap();
+            let now = pai_ipc::monotonic_us();
+            old_voice.state(Some(RingPhase::Listening), now);
+            old_voice.report(true, None, now, None);
+            for phase in [RingPhase::Listening, RingPhase::Waiting] {
+                old_timing.tick(crate::expression_out::tests::seen(
+                    now,
+                    Some(1),
+                    Some(phase),
+                ));
+            }
+            // Killed by the switch's stop: no Drop ran for these.
+            std::mem::forget(old_voice);
+            std::mem::forget(old_timing);
+        }
+        // A socket file nobody is bound to, as a killed listener leaves.
+        drop(
+            std::os::unix::net::UnixDatagram::bind(old.join("diagnostics/subs/health.999.sock"))
+                .unwrap(),
+        );
+        // The old OS's own declarations, by its name for the types.
+        for (topic, line) in [
+            (
+                "voice/state",
+                r#"{"type":"lamp_msgs/VoiceState","version":1,"kind":"latest","period_ms":1000}"#,
+            ),
+            (
+                "voice/timing",
+                r#"{"type":"lamp_msgs/VoiceTiming","version":1,"kind":"latest","period_ms":100,"lifespan_ms":500}"#,
+            ),
+            (
+                "diagnostics",
+                r#"{"type":"lamp_msgs/Diagnostic","version":1,"kind":"event","period_ms":1000}"#,
+            ),
+        ] {
+            if old.join(topic).is_dir() {
+                std::fs::write(old.join(topic).join("declaration"), format!("{line}\n")).unwrap();
+            }
+        }
+        let link = base.join("pai-bus");
+        std::os::unix::fs::symlink(&old, &link).unwrap();
+        // The new OS, through the link.
+        let bus = Bus::new(&link).unwrap();
+        let mut health = bus
+            .subscribe_typed(
+                pai_msgs::Diagnostic::TOPIC,
+                "health",
+                pai_msgs::Diagnostic::TYPE,
+            )
+            .unwrap();
+        let mut states = bus
+            .subscribe_typed(VoiceState::TOPIC, "expression", VoiceState::TYPE)
+            .unwrap();
+        let mut timing = bus
+            .subscribe_typed(
+                pai_msgs::VoiceTiming::TOPIC,
+                "expression",
+                pai_msgs::VoiceTiming::TYPE,
+            )
+            .unwrap();
+        let mut progress = bus
+            .subscribe_typed(
+                pai_msgs::VoiceProgress::TOPIC,
+                "expression",
+                pai_msgs::VoiceProgress::TYPE,
+            )
+            .unwrap();
+        let mut voice = BusOut::on(&bus).unwrap();
+        let mut said_timing = ExpressionOut::on(&bus, "boot", "voice-new").unwrap();
+        let start = pai_ipc::monotonic_us();
+        let (mut state_heard, mut health_heard, mut timing_heard) = (0, 0, 0);
+        for step in 0..12u64 {
+            let now = pai_ipc::monotonic_us();
+            voice.state(
+                Some(if step % 2 == 0 {
+                    RingPhase::Listening
+                } else {
+                    RingPhase::Speaking
+                }),
+                now,
+            );
+            voice.report(true, None, now + step * 1_000_000, None);
+            let phase = [
+                RingPhase::Listening,
+                RingPhase::Waiting,
+                RingPhase::Speaking,
+            ][step as usize % 3];
+            said_timing.tick(crate::expression_out::tests::seen(
+                now,
+                Some(2 + step),
+                Some(phase),
+            ));
+            let fresh = |m: &pai_bus::Message| m.header.at_us >= start || m.header.seq > 0;
+            while let Some(m) = states.recv(Duration::from_millis(20)).unwrap() {
+                state_heard += usize::from(fresh(&m));
+            }
+            while let Some(m) = health.recv(Duration::from_millis(20)).unwrap() {
+                health_heard += usize::from(m.header.source == SOURCE);
+            }
+            for sub in [&mut timing, &mut progress] {
+                while let Some(_m) = sub.recv(Duration::from_millis(20)).unwrap() {
+                    timing_heard += 1;
+                }
+            }
+        }
+        let _ = std::fs::remove_dir_all(&base);
+        assert!(state_heard > 0, "no fresh voice/state through the link");
+        assert!(health_heard > 0, "no voice diagnostics through the link");
+        assert!(
+            timing_heard > 0,
+            "no voice timing or progress through the link"
+        );
     }
 
     #[test]
