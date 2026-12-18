@@ -35,7 +35,8 @@ class Gate(unittest.TestCase):
         self.inputs = dict(sequence="90001", build_run="42", expires_at="1100",
                            gate_ids=P.R["gate_id"]("lamp-1234"))
         self.build = dict(path=".github/workflows/lampos-arm64.yml", head_branch="main",
-                          event="push", run_number=90001, head_sha=self.commit, conclusion="success")
+                          event="push", run_number=90001, head_sha=self.commit, status="completed",
+                          conclusion="success")
         self.release = dict(tag_name=self.tag, target_commitish=self.commit, draft=False,
                             prerelease=True, assets=[])
         self.routes = {"actions/runs/42": self.build, f"releases/tags/{self.tag}": self.release,
@@ -259,6 +260,33 @@ class Gate(unittest.TestCase):
                 self.dispatch()
         self.assertEqual(len(self.uploads), 1)
         self.assertFalse(self.renames)
+
+    def test_a_push_still_renewing_its_cache_counts_once_signed_and_published(self):
+        job = lambda name, status="completed", conclusion="success": dict(name=name, status=status, conclusion=conclusion)
+        signed = [job("lampOS — reuse the train's tested ARM64 build"), job(P.PUBLISH),
+                  job("lampOS — promote a tested release to the stable feed", conclusion="skipped")]
+        renewing = job(P.CACHE, "in_progress", None)
+        self.build.update(status="in_progress", conclusion=None)
+        self.routes["actions/runs/42/jobs?per_page=100"] = dict(jobs=signed + [renewing])
+        self.dispatch()
+        self.assertEqual(len(self.uploads), 1)
+        self.release["assets"].clear()
+        self.uploads.clear()
+        # Refused: publish not yet done or failed, another job still running or failed,
+        # the renewal failed, no renewal job at all, or a run that completed unsuccessfully.
+        for jobs in (signed[:1] + [job(P.PUBLISH, "in_progress", None), renewing],
+                     [signed[0], job(P.PUBLISH, conclusion="failure"), renewing],
+                     signed + [job("lampOS — build and test on Linux ARM64 (build)", "in_progress", None), renewing],
+                     signed + [job("lampOS — mirror the promoted stable release to the CDN", conclusion="failure"), renewing],
+                     signed + [job(P.CACHE, conclusion="failure")],
+                     signed):
+            self.routes["actions/runs/42/jobs?per_page=100"] = dict(jobs=jobs)
+            with self.assertRaisesRegex(ValueError, "not a successful main ARM64 push"):
+                self.dispatch()
+        self.build.update(status="completed", conclusion="failure")
+        with self.assertRaisesRegex(ValueError, "not a successful main ARM64 push"):
+            self.dispatch()
+        self.assertFalse(self.uploads)
 
     def test_signed_wrong_policy_and_mismatched_key(self):
         for change in (dict(sequence=21525), dict(channel="stable"), dict(files=[]),
