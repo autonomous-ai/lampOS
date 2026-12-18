@@ -1710,7 +1710,18 @@ impl ScopeLease {
     /// judged it. A line theirs by their face alone in view is theirs: no
     /// mouth is asked of it (the owner, #10529, 18 Dec).
     pub fn corrections_held(&self) -> bool {
-        self.kept_for_owner_away().is_some() || self.reads_carried()
+        self.kept_for_owner_away().is_some() || self.changes_refused()
+    }
+
+    /// Whether no forget, correction, role, again or yes changes memory on
+    /// this line: a carried line ([`Self::reads_carried`],
+    /// `PAI_CONVERSATION_CARRIED_MEMORY`) or a held name
+    /// ([`Self::sticky_held`], `PAI_FACE_STICKY`). Neither is a face the eyes
+    /// matched now. A line theirs by their face alone in view is not
+    /// refused: no mouth is asked of it (the owner, #10529, 18 Dec;
+    /// Reviewer 1's HOLD on #11578).
+    pub fn changes_refused(&self) -> bool {
+        self.reads_carried() || self.sticky_held()
     }
 
     /// Whether this line was admitted from a name the eyes hold, not match

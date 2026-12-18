@@ -16516,7 +16516,7 @@ impl DaysClient {
             && self.remember_once.load(Ordering::Acquire)
             && replaces.is_none()
             && let Some(old) = again
-            && !lease.is_some_and(crate::memory_scope::ScopeLease::reads_carried)
+            && !lease.is_some_and(crate::memory_scope::ScopeLease::changes_refused)
             && let Ok(context) = self.context.try_lock()
             && let Some(text) = context.text(person, old)
             && context.shown(person).contains(&old)
@@ -16564,7 +16564,7 @@ impl DaysClient {
             && self.replaces.load(Ordering::Acquire)
             && replaces.is_none()
             && request.get("replaces").is_none()
-            && !lease.is_some_and(crate::memory_scope::ScopeLease::reads_carried)
+            && !lease.is_some_and(crate::memory_scope::ScopeLease::changes_refused)
         {
             let heard = asked_in.and_then(|id| {
                 crate::thread::THREAD
@@ -18895,10 +18895,11 @@ impl DaysClient {
             return (gone(), false);
         }
         // Never on a line read as its carried person's
-        // (`PAI_CONVERSATION_CARRIED_MEMORY`): nobody's face judged it.
-        if lease.is_some_and(crate::memory_scope::ScopeLease::reads_carried) {
+        // (`PAI_CONVERSATION_CARRIED_MEMORY`) or from a held name
+        // (`PAI_FACE_STICKY`): no face the eyes match now judged it.
+        if lease.is_some_and(crate::memory_scope::ScopeLease::changes_refused) {
             eprintln!(
-                "pai-voice provider: a {} on a carried line was not run (PAI_MEMORY_ROLE)",
+                "pai-voice provider: a {} on a carried line or a held name was not run (PAI_MEMORY_ROLE)",
                 call.name
             );
             return (role::one_face_told(), true);
