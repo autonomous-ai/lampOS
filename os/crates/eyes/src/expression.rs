@@ -1,6 +1,7 @@
 //! How the near face seems as a mood (#1671): the expression model on the
-//! NPU (HSEmotion's EfficientNet-B0, eight AffectNet expressions, pai-npu's
-//! `expression` op) beside Blendshape V2's 52 movements, read every 2 s at
+//! NPU (HSEmotion's EfficientNet-B0, eight AffectNet expressions, its last
+//! layer learned again on desk-size faces, `models/expression/SOURCE.md`;
+//! pai-npu's `expression` op) beside Blendshape V2's 52 movements, read every 2 s at
 //! most on the `eyes-seems` thread, under the face-expressions yes like every
 //! seems read.
 //!

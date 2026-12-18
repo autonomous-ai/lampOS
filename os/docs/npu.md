@@ -326,18 +326,23 @@ beside `--faces-model PATH` it comes by path, for development.
 
 - **The model.** HSEmotion's EfficientNet-B0 (`enet_b0_8_best_vgaf`, eight
   AffectNet expressions, the order anger, contempt, disgust, fear, happiness,
-  neutral, sadness, surprise), converted with ACUITY for the A733's NPU at
-  224 square, int16 dynamic fixed point inside, every op on the NPU:
-  `hsemotion_enet_b0_224_int16.nb`, 7,387,344 bytes, SHA-256
-  `d222219c575ecbad4d6b8aeb840194fe1223ddfb7835ab6f9a257a752765e231`
-  (`faces::EXPRESSION_MODEL_SHA256`), its manifest's head `hsemotion-8`.
-  The product owner approved AffectNet-trained mood models for the product
-  on 15 Dec, as relayed on #10529
-  ([c7726443908](https://github.com/autonomous-ai/physical-ai/issues/10529#issuecomment-7726443908)). The 8-bit conversion
-  matched the float model's top class on 23% of faces and is not used; the
-  int16 one on 3,060 of 3,068 RAF-DB faces (lamp-vision-evals
-  `models/npu-expression/check_report.md`, attached to the pre-release
-  `lampos-rows-10790`). The conversion:
+  neutral, sadness, surprise) with its last layer learned again by us on
+  desk-size faces (18 Dec, `models/expression/SOURCE.md`: RAF-DB and
+  AffectNet-short train), converted with ACUITY for the A733's NPU at 224
+  square, int16 dynamic fixed point inside, every op on the NPU:
+  `hsemotion_enet_b0_desk_224_int16.nb`, 7,387,600 bytes, SHA-256
+  `a4d6857f633c5607d7f755d4f0b15d2a1c5101f4549b38808fd7051915322185`
+  (`faces::EXPRESSION_MODEL_SHA256`), its manifest's head `hsemotion-8`. The
+  graph and its 148 ops are the earlier model's (`hsemotion_enet_b0_224_int16.nb`,
+  15 to 18 Dec), so its NPU time is too. The product owner approved
+  AffectNet-trained mood models for the product on 15 Dec, as relayed on
+  #10529 ([c7726443908](https://github.com/autonomous-ai/physical-ai/issues/10529#issuecomment-7726443908)),
+  and models we train ourselves on restricted sets on #8964
+  ([c7819003348](https://github.com/autonomous-ai/physical-ai/issues/8964#issuecomment-7819003348)).
+  The int16 conversion kept the float model's top class on 998 of 1,000
+  RAF-DB faces in ACUITY's simulation and 40 of 40 as the `.nb` on Vivante's
+  simulator; 8-bit is not used (it kept 23% for the earlier model). The
+  conversion:
   `models/training/npu-yunet/convert_expression.sh`; its record, with the
   `.nb` file's hash, size and tensors, is
   `models/training/npu-yunet/expression/README.md`, and the commands are

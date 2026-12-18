@@ -183,17 +183,19 @@ pub const PRINT_OUTPUTS: usize = 1;
 
 /// The expression read's op, its converted model and its pin (#1671):
 /// HSEmotion's EfficientNet-B0 (`enet_b0_8_best_vgaf`, eight AffectNet
-/// expressions), int16 inside, 224 square; its top class matched the float
-/// model's on 3,060 of 3,068 RAF-DB faces (lamp-vision-evals
-/// `models/npu-expression`, its report in the pre-release
-/// `lampos-rows-10790`). The product owner approved AffectNet-trained
-/// mood models for the product on 15 Dec, as relayed on #10529
-/// (<https://github.com/autonomous-ai/physical-ai/issues/10529#issuecomment-7726443908>).
+/// expressions) with its last layer learned again by us on desk-size faces
+/// (18 Dec, `models/expression/SOURCE.md`: RAF-DB and AffectNet-short
+/// train), int16 inside, 224 square, the same graph and ops as before. The
+/// product owner approved AffectNet-trained mood models for the product on
+/// 15 Dec, as relayed on #10529
+/// (<https://github.com/autonomous-ai/physical-ai/issues/10529#issuecomment-7726443908>),
+/// and models we train ourselves on restricted sets on #8964
+/// (<https://github.com/autonomous-ai/physical-ai/issues/8964#issuecomment-7819003348>).
 pub const EXPRESSION_OP: &str = "expression";
-pub const EXPRESSION_MODEL_FILE: &str = "hsemotion_enet_b0_224_int16.nb";
-pub const EXPRESSION_MODEL_BYTES: u64 = 7_387_344;
+pub const EXPRESSION_MODEL_FILE: &str = "hsemotion_enet_b0_desk_224_int16.nb";
+pub const EXPRESSION_MODEL_BYTES: u64 = 7_387_600;
 pub const EXPRESSION_MODEL_SHA256: &str =
-    "d222219c575ecbad4d6b8aeb840194fe1223ddfb7835ab6f9a257a752765e231";
+    "a4d6857f633c5607d7f755d4f0b15d2a1c5101f4549b38808fd7051915322185";
 /// The face: 224 square, red, green, blue bytes interleaved.
 pub const EXPRESSION_SIDE: usize = 224;
 pub const EXPRESSION_BYTES: usize = 3 * EXPRESSION_SIDE * EXPRESSION_SIDE;

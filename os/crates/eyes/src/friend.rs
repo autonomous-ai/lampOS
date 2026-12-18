@@ -17,7 +17,8 @@
 //!   least [`CALM_LEAST`], the last [`CALM_MOST`]; until then [`CALM`], a calm
 //!   face of nobody in particular). The group that rose most is named when
 //!   its mean is [`STRONG`], or [`LOW`] once it rose [`RISE`] over the calm
-//!   face.
+//!   face; sad and stressed only once the sitting's own calm face is known
+//!   (a resting face that leans low, against nobody's, is not said low).
 //! - **Tired, by heavy eyes:** the eyes [`CLOSED`] closed on [`PERCLOS`] of
 //!   the last [`TIRED_US`] of reads (at least [`TIRED_LEAST`]), smiling reads
 //!   left out (a smile narrows the eyes too); after a mood the face shows.
@@ -37,13 +38,16 @@
 //! picture or mood is written, and nothing leaves the eyes but the mood said
 //! on `humans/seems`.
 //!
-//! Set offline at desk size (lamp-vision-evals `data/mood-five-20261216`,
-//! its score files in the pre-release `lampos-rows-11183`;
-//! `tools/mood/five_moods.py`'s `Judge` is the reference this follows): the
-//! face's moods on RAF-DB train and CREMA-D actors 1001-1024 (`tune/pick.py`),
-//! focused on DAiSEE train, tired on drowsy drivers a-m, whose frames have no
-//! real time: their frame numbers were spread over ten minutes, so tired's
-//! minute and the yawn's seconds were not set in real seconds.
+//! Set offline at desk size (`tools/mood/five_moods.py`'s `Judge` in
+//! lamp-vision-evals is the reference this follows): the face's moods, for
+//! the desk-size expression model (18 Dec, `data/mood-sad-head-20261218`),
+//! on RAF-DB train-52 and CREMA-D actors 1001-1024 only (`pick7.py`: with
+//! calm read right held at the earlier model's 0.83, named reads at most 15%
+//! wrong, the largest lowest of happy, sad and stressed); focused on DAiSEE
+//! train and tired on drowsy drivers a-m (`data/mood-five-20261216`), whose
+//! frames have no real time: their frame numbers were spread over ten
+//! minutes, so tired's minute and the yawn's seconds were not set in real
+//! seconds.
 use crate::faces::Face;
 use pai_msgs::SeemsMood;
 use std::collections::VecDeque;
@@ -60,13 +64,14 @@ pub const CALM_LEAST: usize = 10;
 /// ...and at most this many (ten minutes of reads).
 pub const CALM_MOST: usize = 300;
 /// The calm face of nobody in particular (happy, sad, stressed, calm): the
-/// groups' mean over CREMA-D's calm clips and DAiSEE's students.
-pub const CALM: [f32; 4] = [0.03, 0.10, 0.27, 0.60];
+/// desk-size model's groups' mean over the tuning people's calm reads
+/// (CREMA-D actors 1001-1024's calm clips and DAiSEE train's students).
+pub const CALM: [f32; 4] = [0.035, 0.107, 0.248, 0.61];
 /// The group that rose most over the calm face is named when its mean is
 /// this high, however little it rose...
 pub const STRONG: f32 = 0.5;
 /// ...or once it rose this much over the calm face (happy, sad, stressed)...
-pub const RISE: [f32; 3] = [0.15, 0.4, 0.3];
+pub const RISE: [f32; 3] = [0.25, 0.25, 0.25];
 /// ...and at least this high.
 pub const LOW: f32 = 0.2;
 /// A yawning read: the jaw open at least this much (`jawOpen`)...
@@ -362,7 +367,8 @@ impl Friend {
             .filter(|g| now_us.saturating_sub(g.at_us) >= WINDOW_US)
             .filter_map(Glance::weighed)
             .collect();
-        let calm: [f32; 4] = if earlier.len() >= CALM_LEAST {
+        let own = earlier.len() >= CALM_LEAST;
+        let calm: [f32; 4] = if own {
             std::array::from_fn(|i| {
                 let mut values: Vec<f32> = earlier.iter().map(|g| g[i]).collect();
                 quantile(&mut values, CALM_QUANTILE)
@@ -377,7 +383,12 @@ impl Friend {
                 rose = group;
             }
         }
-        let named = m[rose] >= STRONG || (m[rose] - calm[rose] >= RISE[rose] && m[rose] >= LOW);
+        let named = (m[rose] >= STRONG || (m[rose] - calm[rose] >= RISE[rose] && m[rose] >= LOW))
+            // Sad and stressed only once this sitting's own calm face is
+            // known (at least CALM_LEAST reads before the window): against
+            // nobody's calm face, a resting face that leans low is a guess a
+            // friend who has just sat down with you would not say.
+            && (rose == 0 || own);
         named.then_some([SeemsMood::Happy, SeemsMood::Sad, SeemsMood::Stressed][rose])
     }
 
@@ -543,7 +554,8 @@ mod tests {
     #[test]
     fn a_mood_risen_from_this_sittings_own_calm_face_is_named() {
         // Anger 0.40 with fear's 0.02 for a few seconds: against nobody's calm
-        // face (stressed 0.27) it rose too little to name...
+        // face (stressed 0.248) it rose too little to name, and a low mood
+        // waits for the sitting's own calm face anyway...
         let cross = |t| glance(t, [0.40, 0.0, 0.0, 0.02, 0.0, 0.58, 0.0, 0.0], &[], 0.0);
         let mut friend = Friend::new();
         let mut said = None;
@@ -565,6 +577,28 @@ mod tests {
             said = friend.see(cross(t));
         }
         assert_eq!(said, Some(SeemsMood::Stressed));
+    }
+
+    #[test]
+    fn a_resting_face_that_leans_sad_is_not_said_sad_but_a_sad_turn_in_a_calm_sitting_is() {
+        // Sadness 0.45 with neutral 0.55 from the first read: risen 0.34 over
+        // nobody's calm face, but this sitting's own calm face is not yet
+        // known, and once it is, it is this face: never sad.
+        let leaning_sad = |t| glance(t, [0.0, 0.0, 0.0, 0.0, 0.0, 0.55, 0.45, 0.0], &[], 0.0);
+        let mut friend = Friend::new();
+        for t in (0..60).step_by(2) {
+            assert_ne!(friend.see(leaning_sad(t)), Some(SeemsMood::Sad), "at {t} s");
+        }
+        // The same face after half a minute calm: sad.
+        let mut friend = Friend::new();
+        for t in (0..30).step_by(2) {
+            friend.see(glance(t, leaning(CALM_FACE, 0.9), &[], 0.0));
+        }
+        let mut said = None;
+        for t in (30..42).step_by(2) {
+            said = friend.see(leaning_sad(t));
+        }
+        assert_eq!(said, Some(SeemsMood::Sad));
     }
 
     #[test]

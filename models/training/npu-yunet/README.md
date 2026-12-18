@@ -327,8 +327,12 @@ Apache-2.0 weights trained on AffectNet and VGGFace2; the product owner
 approved AffectNet-trained mood models on 15 Dec, as relayed on #10529:
 https://github.com/autonomous-ai/physical-ai/issues/10529#issuecomment-7726443908)
 is converted on the same host and toolkit, from faces
-made on the Mac. The record of what this build pins is
-`expression/README.md`, with the `.nb` file's hash, size and tensors.
+made on the Mac. Since 18 Dec the model converted is the desk-size one: the
+same graph with its last layer learned again by us on desk-size faces
+(`hsemotion_enet_b0_desk.onnx`, `../expression-desk/`,
+`models/expression/SOURCE.md`), given in its place below. The record of
+what this build pins is `expression/README.md`, with the `.nb` file's hash,
+size and tensors.
 
 **The inputs** (`<sets>/expr`: `224/calib/`, `224/heldout/` and
 `heldout.tsv`) are RAF-DB faces shrunk to 66 px and enlarged to 224, u8,
@@ -346,7 +350,11 @@ models/training/npu-yunet/convert_expression.sh <work dir> enet_b0_8_best_vgaf.o
 ```
 
 (`SIDES`, `"224 112"` by default, as it was run: the 112 conversions were
-made and not used; `SIDES=224` makes only the 224 ones.) It cuts the
+made and not used; `SIDES=224` makes only the 224 ones. `QS`, `"i16 u8"` by
+default; `QS=i16` makes only int16. `NAME` is the deliverables' stem; the
+desk-size model was made with
+`SIDES=224 QS=i16 NAME=hsemotion_enet_b0_desk ... hsemotion_enet_b0_desk.onnx`,
+1,000 held-out faces simulated, `HO_N=1000`.) It cuts the
 model (`cut_static.py`: batch 1, the input side fixed, timm's dynamic
 padding and the BatchNorms folded), writes the IMAGE_RGB pre-process node
 with ImageNet's mean and standard deviation per channel
@@ -359,9 +367,16 @@ runs the first 40 faces as the `.nb` itself on Vivante's simulator
 (`nbg_sim.sh`, `nbg_io.py`, `hands_npu_io.py`), compares each with float
 (`compare_expression.py`) and describes the tensors (`mc_npu_io.py`).
 
-**The result**, pinned by `pai_npu::faces`:
+**The result**, pinned by `pai_npu::faces` since 18 Dec: the desk-size model
+(HSEmotion's B0 with its last layer learned again on desk-size faces,
+`models/expression/SOURCE.md`, `../expression-desk/`), converted with
+`SIDES=224 QS=i16 NAME=hsemotion_enet_b0_desk ./convert_expression.sh ...`:
+`hsemotion_enet_b0_desk_224_int16.nb`, 7,387,600 bytes, SHA-256
+`a4d6857f633c5607d7f755d4f0b15d2a1c5101f4549b38808fd7051915322185`. Its top
+class is the float model's on 998 of 1,000 RAF-DB test faces in ACUITY's
+simulation, and on 40 of 40 as the `.nb` on Vivante's simulator
+(`expression/README.md`). The earlier model, HSEmotion's own:
 `hsemotion_enet_b0_224_int16.nb`, 7,387,344 bytes, SHA-256
-`d222219c575ecbad4d6b8aeb840194fe1223ddfb7835ab6f9a257a752765e231`. Its top
-class is the float model's on 3,060 of 3,068 RAF-DB test faces in ACUITY's
-simulation, and on 40 of 40 as the `.nb` on Vivante's simulator; uint8 per
-tensor on 702 of 3,068, so it is not used.
+`d222219c575ecbad4d6b8aeb840194fe1223ddfb7835ab6f9a257a752765e231`, its top
+class the float model's on 3,060 of 3,068; uint8 per tensor on 702 of 3,068,
+so it is not used.

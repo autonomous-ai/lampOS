@@ -17,10 +17,12 @@
 # Usage: convert_expression.sh <HN> <enet_b0_8_best_vgaf.onnx> <sets dir>
 #   sets dir: make_expression_set.py's out: <side>/{calib,heldout}/<name>.npy
 #             (u8 [side, side, 3]) and heldout.tsv (labels)
-# Env: SIDES ("224 112"), HO_N (held-out faces ACUITY simulates; all by
-#   default), SIM_N (faces the .nb runs on Vivante's simulator; 40), CHUNK
-#   (faces a `pegasus inference` run; its text dumps are about 3 MB a face at
-#   224), SIM_JOBS (4).
+# Env: SIDES ("224 112"), QS ("i16 u8": the quantisations made; the desk-size
+#   model, 18 Dec, is made "i16" alone), NAME (hsemotion_enet_b0: the
+#   deliverables' stem; the desk-size model's is hsemotion_enet_b0_desk),
+#   HO_N (held-out faces ACUITY simulates; all by default), SIM_N (faces the
+#   .nb runs on Vivante's simulator; 40), CHUNK (faces a `pegasus inference`
+#   run; its text dumps are about 3 MB a face at 224), SIM_JOBS (4).
 # Results: <HN>/work/expression/out/. Delete <HN>/work/expression to redo it.
 set -euo pipefail
 HN=$(cd "${1:?usage}" && pwd)
@@ -29,6 +31,8 @@ SETS=$(realpath "${3:?sets dir}")
 TOOLS=$(cd "$(dirname "$0")" && pwd)
 TARGET=VIP9000NANODI_PID0X1000003B
 SIDES=${SIDES:-"224 112"}
+QS=${QS:-"i16 u8"}
+NAME=${NAME:-hsemotion_enet_b0}
 SIM_N=${SIM_N:-40}
 CHUNK=${CHUNK:-400}
 SIM_JOBS=${SIM_JOBS:-4}
@@ -119,29 +123,36 @@ for side in $SIDES; do
     grep -q "Error(0)" "$B/import.log"
   fi
   LID=$(sed -n 's/^ *- lid: *//p' "$B/generated_inputmeta.yml" | head -1)
-  # 4. int16 and uint8 at once.
-  variant $side i16 dynamic_fixed_point int16 & p1=$!
-  variant $side u8 asymmetric_affine uint8 & p2=$!
-  wait $p1
-  wait $p2
+  # 4. int16 and uint8 at once (those in QS).
+  pids=""
+  for q in $QS; do
+    case $q in
+      i16) variant $side i16 dynamic_fixed_point int16 & pids="$pids $!" ;;
+      u8) variant $side u8 asymmetric_affine uint8 & pids="$pids $!" ;;
+    esac
+  done
+  for p in $pids; do wait $p; done
 done
 
 # 5. Compare with float on each side's held-out faces.
 log compare
 for side in $SIDES; do
+  runs=()
+  for q in $QS; do
+    t=$([ $q = i16 ] && echo int16 || echo uint8)
+    runs+=(--run "$t ACUITY sim=$M/npz/acuity_e${side}_$q" --run "$t .nb NPU sim=$M/npz/nb_e${side}_$q")
+  done
   $PY "$TOOLS/compare_expression.py" --set "$SETS/$side/heldout" --labels "$SETS/heldout.tsv" \
-    --onnx "$M/model/expr${side}_cut.onnx" --side $side \
-    --run "int16 ACUITY sim=$M/npz/acuity_e${side}_i16" --run "int16 .nb NPU sim=$M/npz/nb_e${side}_i16" \
-    --run "uint8 ACUITY sim=$M/npz/acuity_e${side}_u8" --run "uint8 .nb NPU sim=$M/npz/nb_e${side}_u8" \
+    --onnx "$M/model/expr${side}_cut.onnx" --side $side "${runs[@]}" \
     --out "$M/out/check_compare_${side}.json" > "$M/out/check_compare_${side}.md"
   cat "$M/out/check_compare_${side}.md"
 done
 
 # 6. Deliverables.
 for side in $SIDES; do
-  for q in i16 u8; do
+  for q in $QS; do
     W=$M/e$side/$q/wksp/e${side}_${q}_nbg_unify
-    name=hsemotion_enet_b0_${side}_$([ $q = i16 ] && echo int16 || echo uint8)
+    name=${NAME}_${side}_$([ $q = i16 ] && echo int16 || echo uint8)
     cp "$W/network_binary.nb" "$M/out/$name.nb"
     cp "$W/nbg_meta.json" "$M/out/$name.nbg_meta.json"
     $PY "$TOOLS/mc_npu_io.py" meta expression "$W/nbg_meta.json" "$M/out/$name.nb" "$M/out/$name.tensors.json" $side
@@ -149,7 +160,7 @@ for side in $SIDES; do
     cp "$M/e$side/$q/targets.json" "$M/out/$name.targets.json"
     cp "$M/e$side/$q/targets.txt" "$M/out/$name.targets.txt"
   done
-  cp "$M/model/expr${side}_cut.onnx" "$M/out/hsemotion_enet_b0_${side}_cut.onnx"
+  cp "$M/model/expr${side}_cut.onnx" "$M/out/${NAME}_${side}_cut.onnx"
 done
 ( cd "$M/out" && sha256sum *.nb *.onnx > SHA256SUMS )
 log "done: $M/out"

@@ -3656,6 +3656,11 @@ and within `npu::EXPRESSION_WAIT` (900 ms, off the look: room for one
 Light-ASD encoder run ahead of it, 354 ms at p50 and 397 ms at most, npu.md)
 (`crate::expression`):
 
+- **The model:** HSEmotion's EfficientNet-B0 with its last layer learned
+  again on desk-size faces (18 Dec, `models/expression/SOURCE.md`): the same
+  graph, so the same NPU conversion and time, and no CPU added. Held out it
+  reads sad on RAF-DB's stills 84% where the earlier model read 66% ("The
+  desk-size model" below).
 - **The face:** the detector's box around the near face, square on its
   longer side (as the model was trained on faces), from the full look when
   the print uses it and the square is at most 448 px there
@@ -3788,8 +3793,11 @@ reads in a row) are as before.
     - the mean of the last 10 s of reads;
     - against the sitting's calm face: each group's 25th percentile over its reads before the window, once there are
       10 (until then `CALM`, a calm face of nobody in particular);
-    - the group that rose most is named when its mean is 0.5 (`STRONG`), or 0.2 (`LOW`) once it rose 0.15 (happy),
-      0.4 (sad) or 0.3 (stressed) over the calm face (`RISE`);
+    - the group that rose most is named when its mean is 0.5 (`STRONG`), or 0.2 (`LOW`) once it rose 0.25 over the
+      calm face (`RISE`, the same for happy, sad and stressed since the desk-size model, 18 Dec);
+    - sad and stressed only once the sitting's own calm face is known (10 reads before the window): against nobody's
+      calm face, a resting face that leans low is a guess a friend who has just sat down with you would not say. So
+      no low mood is named in about the first 30 s of a sitting;
     - happy is the model's share alone: half the share and half Blendshape V2's smile read no better on the tuning
       people.
   - **Tired, by heavy eyes:** the eyes 0.5 or more closed on 30% of the last 60 s of reads (at least 10), smiling
@@ -3813,9 +3821,15 @@ reads in a row) are as before.
 **How the settings were chosen** (lamp-vision-evals `data/mood-five-20261216`, its score files in the pre-release
 `lampos-rows-11183`, whose pull request's body names which file each number comes from; `tools/mood/five_moods.py`'s
 `Judge` is the reference, and `tests/fixtures/friend/` holds a sitting it judged):
-- the face's cut, happy's smile and the rises: on RAF-DB train and CREMA-D actors 1001-1024 only (`tune/pick.py`,
-  its objective fixed first: the largest lowest of happy, sad and stressed with named reads at most 15% wrong and
-  calm at least 85% right);
+- the face's cut and happy's smile: on RAF-DB train and CREMA-D actors 1001-1024 only (`tune/pick.py`, its
+  objective fixed first: the largest lowest of happy, sad and stressed with named reads at most 15% wrong and calm
+  at least 85% right);
+- the rises and `CALM`, for the desk-size model (18 Dec, lamp-vision-evals `data/mood-sad-head-20261218`): on the
+  same tuning people only (`pick7.py`): calm read right held at the earlier choice's 0.83, named reads at most 15%
+  wrong, the largest lowest of happy, sad and stressed (0.704, against the earlier model's 0.614). `CALM` is the
+  desk-size model's mean over CREMA-D actors 1001-1024's calm clips and DAiSEE train. The own-face rule for low moods
+  was added after the desk sessions showed six sad reads from a resting face in a sitting's first 14 s, so the
+  desk sessions are not held out for that rule;
 - focused: on DAiSEE train; tired: on drivers a-m;
 - **UTA-RLDD has no real time here:** its frames carry only their numbers, which were spread over ten minutes a
   video, so tired's minute, the yawn's seconds and the 15 s gap were not checked in real seconds on it.
@@ -3840,10 +3854,47 @@ says it. #10790's read of each look against the friend (`before-10790-heldout.tx
 | not focused right | DAiSEE test, low engagement | 437/437 | 374/437 (86%) |
 | none or focused right | the desk sessions | | 810/960 (84%) |
 
+**The desk-size model (18 Dec).** The expression model's last layer learned again on desk-size faces (RAF-DB and
+AffectNet-short train, cut as the eyes cut them; `models/expression/SOURCE.md`), with the rises, `CALM` and the
+own-face rule above. Held out by person, the same sets and judge as the table above (#11183's read in
+`before-11183-heldout.txt`, this one in `after-desk-heldout.txt`; lamp-vision-evals `data/mood-sad-head-20261218`):
+
+| mood | set | #11183 | desk-size |
+|---|---|---|---|
+| sad | RAF-DB test stills | 262/394 (66%) | 329/394 (84%) |
+| sad | AffectNet val stills | 84/203 (41%) | 127/203 (63%) |
+| sad | CREMA-D 1025-1048 | 30/124 (24%) | 19/124 (15%) |
+| happy | RAF-DB test stills | 926/1091 (85%) | 985/1091 (90%) |
+| happy | CREMA-D 1025-1048 | 203/279 (73%) | 168/279 (60%) |
+| stressed | RAF-DB test stills | 265/326 (81%) | 248/326 (76%) |
+| stressed | CREMA-D 1025-1048 | 518/616 (84%) | 505/616 (82%) |
+| calm right | RAF-DB test stills | 427/580 (74%) | 423/580 (73%) |
+| calm right | AffectNet val stills | 263/351 (75%) | 277/351 (79%) |
+| calm right | CREMA-D 1025-1048 | 226/257 (88%) | 251/257 (98%) |
+| tired | drowsy drivers n-z | 592/1721 (34%) | 562/1721 (33%) |
+| focused | DAiSEE test | 651/1500 (43%) | 643/1500 (43%) |
+| every set | calm, happy, sad, stressed | 916/1188, 1473/1856, 388/841, 1273/1954 | 951/1188, 1482/1856, 475/841, 1240/1954 |
+| every set | tired, focused | 733/2115, 651/1500 | 703/2115, 643/1500 |
+| the desk sessions | calm read sad, stressed or tired | 0/960 | 2/960 |
+
+- **The time read right on a desk day** (weights fixed before any result: calm 60%, focused 15%, happy 8%,
+  stressed 7%, tired 6%, sad 4%, each mood's every-set rate): 67.6% (#11183) to 69.5%.
+- **The desk's two:** stressed, at 64 and 66 s of one session, 2 to 4 s after a frown of about 6 s (anger and disgust
+  about 0.25 a read, brows drawn down 0.68): the 10-s mean names it as the face eases.
+- **What it costs:**
+  - CREMA-D's happy actors 203 to 168 of 279: happy's rise moved from 0.15 to 0.25, which the pick needed to hold
+    calm on the stills (with 0.15 calm falls under the earlier 0.83 on the tuning people);
+  - no low mood in about the first 30 s of a sitting, so CREMA-D's sad 30 to 19 of 124 and Kinetics' 10-s clips
+    lose every sad and stressed read (12 and 15 to none);
+  - tired 733 to 703 and focused 651 to 643 of their every-set rows (a face mood named first).
+- **A whole-network fine-tune at desk size** read the desk sessions' calm faces sad, stressed or tired on 90 of 960
+  reads (`finetune-heldout.txt`), so it was not used.
+
 Tests (`friend.rs`):
 - nothing named before 3 reads, a calm steady sitting focused and talking not;
 - a smile held for seconds happy, one happy read not, and contempt never stressed;
 - a mood risen from the sitting's own calm face named where nobody's calm face would not;
+- a resting face that leans sad never said sad, and the same face after half a minute calm sad;
 - a yawn two reads and tired for 10 s;
 - heavy eyes tired but a laugh happy;
 - a gap, a face elsewhere or another passing id a new sitting, leaning in and a few pixels of jitter not, the

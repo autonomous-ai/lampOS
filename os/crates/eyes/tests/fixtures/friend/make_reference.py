@@ -59,7 +59,8 @@ def main():
             + [("calm", {"steady": False, "jaw": 0.3})] * 8 + [("calm", {"tall": 106.0})] * 6
             + [("calm", {"gap": 20.0})] + [("calm", {})] * 7
             + [("calm", {"at": (300.0, 110.0)})] * 8)
-    judge = fm.Judge()
+    # The friend's levers as friend.rs sets them for the desk-size expression model (18 Dec).
+    judge = fm.Judge(rise=[0.25, 0.25, 0.25], strong=0.5, calm=[0.035, 0.107, 0.248, 0.61], low_needs_own=True)
     judge.start()
     out, t = [], 0.0
     for kind, kw in plan:
