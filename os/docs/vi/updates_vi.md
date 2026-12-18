@@ -333,8 +333,11 @@ riêng trong `/var/lib`, `/etc` và `/opt`. Khi khôi phục, nhật ký kiểm 
 cùng danh sách, gồm chủ sở hữu lời nhắc, thư mục riêng của ứng dụng và
 `/etc/lampOS/body/lamp.env`. Trong thư mục trạng thái thiết lập, chỉ di
 chuyển dấu hoàn tất và dấu cập nhật lần đầu. Thư mục `lampos-update` giữ nguyên vị trí.
-Kho lạ, liên kết chưa phân loại hoặc dữ liệu DynamicUser chưa xử lý sẽ chặn
-bước chuẩn bị.
+Thư mục trong `/var/lib/lampos-*` hoặc `/var/lib/lampOS/` mà không kho nào
+nêu tên thuộc hệ điều hành cũ, hoặc do người tạo bằng tay: nó được để nguyên
+chỗ, không bao giờ bị di chuyển hay từ chối, và được đếm trong một dòng nhật
+ký không ghi tên (#9961). Liên kết chưa phân loại hoặc dữ liệu DynamicUser
+chưa xử lý sẽ chặn bước chuẩn bị.
 
 Trước lần đổi tên đầu tiên, trình cập nhật lưu kế hoạch Moving trong
 `rename-data.json`, gồm các kho vắng mặt, định danh thư mục cha, thiết bị
