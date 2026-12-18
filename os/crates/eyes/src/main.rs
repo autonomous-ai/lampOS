@@ -1514,14 +1514,13 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         );
     }
     // With PAI_EYES_ASD_LOOK_WAITS=on (development, #9157): a look due while
-    // Light-ASD asks pai-npu waits for it, at most ASD_LOOK_WAIT, instead of
+    // Light-ASD asks pai-npu waits for it, at most `npu::ASD_LOOK_WAIT`, instead of
     // falling to the CPU: a slow CPU look stops the frames being read and
     // the camera drops them (9 Dec: 22.5 of 25 a second, gaps a second apart).
     // While pai-npu runs looks first (its answers say `looks_first`), it
     // holds Light-ASD for the look instead, so this one stands aside, said
     // once (`npu::asd_look_waits`).
     let asd_look_waits = pai_env::var("PAI_EYES_ASD_LOOK_WAITS").ok().as_deref() == Some("on");
-    const ASD_LOOK_WAIT: Duration = Duration::from_millis(400);
     let mut asd_look_waited: u64 = 0;
     let mut asd_look_waits_aside_said = false;
     // Resolve once, outside the camera loop. Missing pai fails closed:
@@ -1836,11 +1835,11 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         spent: Duration,
         told_at: Instant,
     }
-    // Whether the activity read's ask is in flight: a due look waits for it
-    // (`npu::activity_look_waits`), so its run never makes a look fall to the
-    // CPU. Never set without the read.
+    // When the activity read's ask began, while it is in flight: a due look
+    // is held for its run (`npu::look_hold`) instead of falling to the CPU.
+    // Never set without the read. The looks so held, for the minute line.
     let activity_run = pai_eyes::npu::ActivityRun::default();
-    let mut activity_look_waited: u64 = 0;
+    let mut activity_held = pai_eyes::npu::HeldLooks::default();
     let mut doing_now = if activity_npu && bus_out.as_ref().is_some_and(|bus| bus.says_doing_now())
     {
         let worker_run = activity_run.clone();
@@ -1859,8 +1858,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     .flatten()
                 {
                     Some(bytes) => {
-                        let _in_flight = worker_run.begin();
-                        let answer = pai_eyes::npu::ask_activity(
+                        let answer = pai_eyes::npu::ask_activity_marked(
+                            &worker_run,
                             Path::new(pai_eyes::npu::SOCKET),
                             &bytes,
                             pai_eyes::npu::ACTIVITY_WAIT,
@@ -2052,16 +2051,17 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             }
             doing.window.forget_if_gone(Instant::now());
             if doing.told_at.elapsed() >= Duration::from_secs(60) {
+                let (held, longest) = activity_held.take();
                 if doing.reads > 0 {
                     eprintln!(
-                        "pai-eyes: {} activity reads in the last minute, {} answered by pai-npu, {} ms each; {} turns a due look waited for its run",
+                        "pai-eyes: {} activity reads in the last minute, {} answered by pai-npu, {} ms each; {} looks held for its run, the longest {} ms past due",
                         doing.reads,
                         doing.answered,
                         doing.spent.as_millis() / u128::from(doing.reads),
-                        activity_look_waited
+                        held,
+                        longest.as_millis()
                     );
                 }
-                activity_look_waited = 0;
                 doing.told_at = Instant::now();
                 (doing.reads, doing.answered, doing.spent) = (0, 0, Duration::ZERO);
             }
@@ -3011,7 +3011,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             GLANCE_EVERY
         };
         // PAI_EYES_ASD_LOOK_WAITS: while pai-npu reads for Light-ASD, a due
-        // look waits (frames keep being read), up to ASD_LOOK_WAIT past due.
+        // look waits (frames keep being read), up to `npu::ASD_LOOK_WAIT` past due.
         let look_waits_now = pai_eyes::npu::asd_look_waits(asd_look_waits, next_look.as_ref());
         if asd_look_waits && !look_waits_now && !asd_look_waits_aside_said {
             asd_look_waits_aside_said = true;
@@ -3019,29 +3019,31 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 "pai-eyes: PAI_EYES_ASD_LOOK_WAITS=on while pai-npu runs looks first: a due look no longer waits for Light-ASD's read, as pai-npu holds that read for the look"
             );
         }
-        let look_waits = look_waits_now
-            && latest.is_some()
-            && looked_at.elapsed() >= every
-            && looked_at.elapsed() < every + ASD_LOOK_WAIT
-            && asd.as_ref().is_some_and(|asd| asd.asking());
-        if look_waits {
-            asd_look_waited += 1;
-        }
-        // The activity read's run holds the NPU: a due look waits for it (frames
-        // keep being read), up to ACTIVITY_LOOK_WAIT past due, as for Light-ASD.
-        let activity_waits = latest.is_some()
-            && looked_at.elapsed() >= every
-            && pai_eyes::npu::activity_look_waits(
-                Some(&activity_run),
-                looked_at.elapsed().saturating_sub(every),
-            );
-        if activity_waits {
-            activity_look_waited += 1;
+        // A due look held (`npu::look_hold`): for Light-ASD's read with
+        // PAI_EYES_ASD_LOOK_WAITS, or for the activity read's run while the
+        // looks go to the NPU (`on`, the faces breaker closed).
+        let gate_now = Instant::now();
+        let hold = if latest.is_some() && looked_at.elapsed() >= every {
+            pai_eyes::npu::look_hold(pai_eyes::npu::LookGate {
+                past_due: looked_at.elapsed().saturating_sub(every),
+                asd_waits: look_waits_now,
+                asd_asking: asd.as_ref().is_some_and(|asd| asd.asking()),
+                activity_for: activity_run.in_flight_for(gate_now),
+                looks_on_npu: npu.as_ref().is_some_and(|npu| {
+                    npu.mode == pai_eyes::npu::Mode::On && !npu.breaker.is_open(gate_now)
+                }),
+            })
+        } else {
+            pai_eyes::npu::Hold::None
+        };
+        match hold {
+            pai_eyes::npu::Hold::Asd => asd_look_waited += 1,
+            pai_eyes::npu::Hold::Activity => activity_held.held(),
+            pai_eyes::npu::Hold::None => {}
         }
         if let Some(used) = latest
             && looked_at.elapsed() >= every
-            && !look_waits
-            && !activity_waits
+            && hold == pai_eyes::npu::Hold::None
             && pai_eyes::npu::may_look(next_look.as_ref(), Instant::now())
         {
             latest = None;
@@ -3069,6 +3071,11 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             // following, not 3.95 to 3.98). A look that waited longer (for
             // Light-ASD's read) counts from now.
             let look_began = Instant::now();
+            activity_held.began(
+                look_began
+                    .saturating_duration_since(looked_at)
+                    .saturating_sub(every),
+            );
             looked_at = pai_eyes::pace::look_start(looked_at, every, look_began);
             // Keep the full frame for the known hold and,
             // with `PAI_EYES_MOUTH_FULL_LOOK=on`, `--full-look` and

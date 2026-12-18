@@ -11,8 +11,12 @@ on the 712 items no head trained on, S16 read 564 (79.2%) and B16 reads 642 (90.
   `pai-npu pack --key-file KEY --model pe_core_b16_image_256_b0split_int16.nb --id pe-core-b16-image-256-b0split-int16-1
   --head pe-core-b16-image --licence Apache-2.0 --op activity --out DIR` makes them, signed with the Store's key.
   It is under the op's 155 MiB bound (`model::MOST_ACTIVITY_MODEL_BYTES`). It is 3.4 times S16's download, and
-  Backend's Store limits for a 162 MB file are to be asked. Its calibration frames are Charades':
-  `models/activity/SOURCE.md`, "Shipping to customers' lamps", has every source and where the question stands.
+  Backend's Store limits for a 162 MB file are to be asked.
+- **The manifest's `licence` is the weights' alone.** `Apache-2.0` is Meta's licence for the encoder's weights. The
+  int16 file's quantisation was calibrated on 319 Charades frames, and Charades' terms are non-commercial research.
+  The calibration sets only the file's fixed-point positions and no weight is learned from it, but the frames
+  shaped this file. `models/activity/SOURCE.md`, "Shipping to customers' lamps", has every source and where the
+  question stands. If Backend asks for it, the file can be calibrated again on frames with commercial terms.
 - `SHA256SUMS` and `SIZES`: `pe_core_b16_image_256_b0split_int16.nb`, 161,861,088 bytes, SHA-256
   `657f54a5dd2a28556de72a7eef83768f50f61e2838f899afec14ae808cb6df7d` (ACUITY 6.30.22, int16 dynamic fixed point,
   `normal` calibration on the same 319 Charades frames as S16, target VIP9000NANODI_PID0X1000003B).

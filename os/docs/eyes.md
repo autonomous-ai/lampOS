@@ -4348,28 +4348,53 @@ came while it ran were answered `busy` and made on the CPU: 7 of the
 1,310 looks with the played clips (99.47% on the NPU; none of 1,249
 without the read), and 56 of 823 with a person at the desk, where the
 eyes follow the face at four looks a second (93.2%, about one look a
-read). So a due look now waits while the read's ask is in flight
-(`npu::ActivityRun`, `npu::activity_look_waits`), up to
-`npu::ACTIVITY_LOOK_WAIT` (400 ms, as for Light-ASD) past due: one look
-about 200 ms late per read, each 5.25 s while a face is in view, and none
-on the CPU for it. The read keeps its pace, so no read is older. Reading
-every 10 s instead would halve the busy looks but not end them, and
-would make the four reads' mean span about 40 s instead of 21. The
-activity minute line counts the loop's turns a due look waited.
-On the same lamp S16 named 11 of the 30
-played clips right with the middle square, and 15 (17 Dec) and 13 (18 Dec)
-with the cut square: CHECK against S16's bar of 17. B16 with the cut square
-named **15 of 30 (18 Dec, 13:31): FAIL** against its bar (PASS 19 or more,
-its replay's 21 less the 2 S16's middle square lost on the lamp against
-its replay; 16 or fewer, no better than B16's middle square, fails). The
-cut is unproven with a person at the desk: in the live runs of 18 Dec the
-faces were 38 to 48 px high, above the 34.2 px under which a square is
-cut, so those reads were the middle square's; the one live run with faces
-in the cut's range (13.6 to 15.4 px, the head aimed past the person) read
-22 of 144 right.
+read).
 
-Tests (`npu::tests`): a due look waits only while the activity read's ask
-is in flight, and only up to `ACTIVITY_LOOK_WAIT`. Tests (`doing_now.rs`): the square around the face cut (whole pixels,
+So a due look is now held for the read's run (`npu::look_hold`; the
+read's thread marks its ask in flight, `npu::ask_activity_marked`):
+- only while the looks go to the NPU (`on`, not `shadow`, whose looks are
+  the CPU's, and the faces breaker closed);
+- only while Light-ASD's read is not asking, since the run is then queued
+  behind its read or ahead of it and the NPU stays busy past any hold;
+- only while the ask is within `npu::ACTIVITY_RUN_EXPECTED` (470 ms: B16's
+  p95 run and the transfer) of its start, so a look never waits for an ask
+  queued behind other work or the first ask's load, which it could not get
+  past;
+- up to `npu::ACTIVITY_LOOK_WAIT` (400 ms) past due.
+
+Modelled at lamp-9e5f's pace (lamp-vision-evals `tools/activity/npu_share.py`;
+the ask's start set to give the desk run's 1.08 busy looks a read), one look
+a read begins about 230 ms late and none falls to the CPU for the run: about
+230 looks a minute instead of 240 while a face is followed. The read keeps
+its pace, so no read is older. Reading every 10 s instead would leave 97.3%
+on the NPU and make the four reads' mean span about 40 s instead of 21.
+The look that offers the picture still has its gaze and its print asked
+just after it, while the run begins, and those can still be answered `busy`
+(the gaze falls back to the mesh alone, the print to the CPU's).
+The activity minute line says how many looks were held for the run and
+the longest past due. The lamp check measures both, the looks on the NPU,
+and the gaps between the looks a person at the desk is followed by, a hitch
+every 5.25 s being what someone in the room would see; none of that is yet
+measured on a lamp.
+
+On the same lamp S16 named 11 of the 30 played clips right with the middle
+square, and 15 (17 Dec) and 13 (18 Dec) with the cut square: CHECK against
+S16's bar of 17. B16 with the cut square named **15 of 30 (18 Dec, 13:31):
+FAIL** against its bar (PASS 19 or more, its replay's 21 less the 2 S16's
+middle square lost on the lamp against its replay; 16 or fewer, no better
+than B16's middle square, fails). The cut is unproven with a person at the
+desk: in the live runs of 18 Dec the faces were 38 to 48 px high, above
+the 34.2 px under which a square is cut, so those reads were the middle
+square's; the one live run with faces in the cut's range (13.6 to 15.4 px,
+the head aimed past the person) read 22 of 144 right.
+
+Tests (`npu::tests`): the look's gate (`look_hold`) holds a due look for
+the activity run only while its ask is in flight within its expected run,
+the looks go to the NPU and Light-ASD is not asking, up to
+`ACTIVITY_LOOK_WAIT`, and Light-ASD's own hold is as before; the looks held
+counted once each with the longest delay; through a slow stand-in for
+pai-npu, the read's ask in flight (and a look held) while pai-npu runs it,
+and not once it is answered or has failed. Tests (`doing_now.rs`): the square around the face cut (whole pixels,
 halves up, kept inside the picture) and scaled byte for byte as Pillow 13
 does it, the tallest face chosen, and the middle square with none or a
 near one; the
