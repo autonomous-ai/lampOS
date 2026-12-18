@@ -432,8 +432,9 @@ lên Stable và dùng khóa sẵn có với `LAMPOS_UPDATE_PUBLISH=on`. Tác v�
 tra lại bản dựng đã ký
 và tải quyền phiên bản 1 lên cạnh bản kê cố định. Lần chạy khi đẩy của bản dựng
 được tính khi đã thành công, hoặc khi mọi tác vụ trừ tác vụ làm mới bộ nhớ đệm
-cho pull request đã đạt (kể cả ký và phát hành) và tác vụ làm mới đó vẫn đang
-chạy: việc làm mới không đổi gì đèn tải về, và có thể mất 20 phút. Cả hai mã băm trỏ đến
+cho pull request và tác vụ cấp quyền cho nguồn của đèn phát triển đã đạt (kể cả
+ký và phát hành) và hai tác vụ đó vẫn đang chạy: cả hai không đổi bản dựng, và
+việc làm mới có thể mất 20 phút. Cả hai mã băm trỏ đến
 cùng dãy byte đã ký. Chỉ các đèn trong danh sách nhận 10.000 điểm cơ bản.
 Bản kê giữ 1.000 điểm cơ bản. Không ghi lên Stable hoặc CDN.
 
@@ -450,6 +451,41 @@ lại quyền. Nếu không xác minh được tệp sau khi tải lên, kiểm 
 dựng đó trước khi làm tiếp.
 Hết hạn thì ngừng nhận. Tác vụ không gia hạn quyền, khởi động chuyển đổi
 hay đưa bản dựng lên Stable.
+
+### Nguồn cập nhật của đèn phát triển
+
+Các đèn phát triển theo bản phát hành cuốn `lampos-lamp-voice`, không cần
+cấp quyền cho từng bản dựng. Biến kho `LAMPOS_DEV_LAMPS` liệt kê chúng theo
+tên máy (1–32, ví dụ `lamp-dbda,lamp-361f`); để trống thì không cấp gì. Ngay
+sau khi lần chạy khi đẩy phát hành một bản dựng, tác vụ `dev-feed` của nó ký
+quyền Gate cho bản dựng đứng đầu bản phát hành đó, đúng cho các đèn này, từ
+lúc đó trong sáu giờ, bằng cùng môi trường và khóa như khi phát hành.
+`lampos-dev-feed.yml` chạy mỗi giờ và gia hạn quyền khi còn dưới 90 phút,
+hoặc cấp quyền cho bản dựng đứng đầu mà lần chạy khi đẩy chưa cấp. Cả hai
+đều chạy `lampos-dev-feed.py`.
+
+Trước khi ký, tác vụ kiểm tra bản kê đứng đầu trùng từng byte với bản kê
+của bản dựng cố định (`lampos-lamp-voice-<seq>`, trên 21525), lần chạy khi
+đẩy lên main của bản dựng đã phát hành nó, và chính sách của bản dựng, như
+quyền Gate. Chỉ bản phát hành cuốn được ghi: quyền mới được tải lên với tên
+`lampos-rollout-<seq>-r<N>.json`, quyền đang dùng được đổi sang tên
+`lampos-rollout-<seq>-r<N>.json` của chính nó, rồi quyền mới thành
+`lampos-rollout.json`. Bốn quyền cũ mới nhất được giữ, quyền cũ hơn bị xóa:
+mỗi quyền đó đã hết hạn hoặc thuộc bản dựng khác. Quyền cho cùng bản dựng
+chỉ gia hạn hoặc mở rộng danh sách, không bao giờ thu hẹp, và quyền cho bản
+dựng mới hơn không bao giờ bị thay bằng quyền của bản dựng cũ hơn. Stable,
+CDN, các bản phát hành cố định và quyền của chúng không bị đụng đến.
+
+Một đèn tham gia sau lần chuyển đổi đầu tiên, một lần, bằng một tệp drop-in
+chỉ đổi `--channel-url` trong `ExecStart` của chính `lamp-update.service`
+(như `systemctl cat lamp-update.service` hiển thị) thành
+`https://github.com/autonomous-ai/physical-ai/releases/download/lampos-lamp-voice/`,
+đặt tại `/etc/systemd/system/lamp-update.service.d/zzzz-dev-feed.conf` (dòng
+`ExecStart=` trống trước), rồi `systemctl daemon-reload` và khởi động lại
+`lamp-update`. Tên tệp xếp sau các drop-in CDN nên được ưu tiên. Xóa tệp thì
+đèn quay lại nguồn cũ. Trên nguồn này Harness không bị giữ phiên bản, như mọi
+đèn canary. Đèn còn chạy hệ điều hành cũ vẫn chuyển đổi lần đầu bằng tay như
+trước.
 
 ### Chỉ dùng cho máy khách thử nghiệm
 

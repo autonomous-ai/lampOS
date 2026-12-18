@@ -4942,8 +4942,9 @@ The job uses the same protected `lampos-update-publish` environment as
 promotion and its existing key with `LAMPOS_UPDATE_PUBLISH=on`. It rechecks the
 signed build and uploads revision 1 beside the pinned manifest. The build's push
 run counts once it has succeeded, or once every job but the pull requests' cache
-renewal has passed (sign and publish included) and that renewal is still running:
-the renewal changes nothing a lamp downloads, and can take 20 minutes. Both hash
+renewal and the development lamps' feed grant has passed (sign and publish
+included) and those are still running: neither changes what the build is, and
+the renewal can take 20 minutes. Both hash
 slots bind the same envelope bytes. Only the listed lamps get 10,000 bps.
 The manifest stays at 1,000 bps. No Stable or CDN write occurs.
 
@@ -4958,6 +4959,40 @@ dispatch a later grant only while no listed lamp is mid-switch: each phase of
 the migration job checks its admission again. If upload verification fails,
 inspect the pinned asset before any further action. Expiry closes admission.
 This workflow cannot renew a grant, start migration or promote a release.
+
+### The development lamps' feed
+
+The development lamps follow the rolling `lampos-lamp-voice` release, not a
+grant per build. Repo variable `LAMPOS_DEV_LAMPS` names them by hostname
+(1–32, e.g. `lamp-dbda,lamp-361f`); empty, nothing is granted. Right after a
+push run publishes a build, its `dev-feed` job signs a Gate grant for that
+release's head, for exactly those lamps, from that moment for six hours, with
+the same environment and key as publish. `lampos-dev-feed.yml` runs hourly
+and renews it once under 90 minutes are left, or grants a head the push run
+did not reach. Both run `lampos-dev-feed.py`.
+
+Before signing it checks that the head's manifest is byte for byte its
+pinned build's (`lampos-lamp-voice-<seq>`, above 21525), that the build's
+main push run published it, and the build's policy, as the Gate grant
+does. Only the rolling release is written: the new grant goes up as
+`lampos-rollout-<seq>-r<N>.json`, the live one is renamed to its own
+`lampos-rollout-<seq>-r<N>.json` and the new one to `lampos-rollout.json`.
+The newest four earlier grants are kept and older ones deleted: each has
+expired or names another build. A grant for the same build only renews or
+widens the list, never narrows it, and a grant for a newer build is never
+replaced by an older head's. Stable, the CDN, pinned releases and their
+grants are untouched.
+
+A lamp joins after its first move, once, with a drop-in that changes only
+the `--channel-url` of `lamp-update.service`'s own `ExecStart` (as
+`systemctl cat lamp-update.service` shows it) to
+`https://github.com/autonomous-ai/physical-ai/releases/download/lampos-lamp-voice/`,
+in `/etc/systemd/system/lamp-update.service.d/zzzz-dev-feed.conf` (an empty
+`ExecStart=` line first), then `systemctl daemon-reload` and a restart of
+`lamp-update`. Its name sorts after the CDN drop-ins, so it wins over them.
+Removing it puts the lamp back on the feed it had. On this feed the Harness
+hold is lifted, as on every canary lamp. A lamp still on the old OS takes
+its first move by hand, as before.
 
 ### Disposable guest only
 

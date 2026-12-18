@@ -1,0 +1,61 @@
+name: Development lamps' feed grant
+# Renews the rolling lamp-voice release's grant for the lamps named in
+# LAMPOS_DEV_LAMPS once it has under 90 minutes left, and grants a head the
+# push run's dev-feed job did not reach. Stable and its grants are untouched.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/lampos-dev-feed.yml'
+      - '.github/workflows/lampos-arm64.yml'
+      - '.github/scripts/lampos-dev-feed*.py'
+      - '.github/scripts/lampos-gate-grant.py'
+      - '.github/scripts/lampos-rollout.py'
+      - '.github/scripts/stable-install.py'
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Test offline with disposable keys
+        run: python3 -IB .github/scripts/lampos-dev-feed-test.py
+
+  publish:
+    needs: check
+    if: >-
+      github.event_name != 'pull_request' && github.run_attempt == 1 &&
+      github.ref == 'refs/heads/main' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+      github.repository_id == '1259624583' && github.repository_owner_id == '98006261' &&
+      vars.LAMPOS_UPDATE_PUBLISH == 'on' && vars.LAMPOS_DEV_LAMPS != ''
+    environment: lampos-update-publish
+    concurrency:
+      group: lampos-dev-feed
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Renew or grant the head build for the development lamps
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LAMPOS_UPDATE_PUBLISH: ${{ vars.LAMPOS_UPDATE_PUBLISH }}
+          LAMPOS_DEV_LAMPS: ${{ vars.LAMPOS_DEV_LAMPS }}
+          LAMPOS_UPDATE_KEY: ${{ secrets.LAMPOS_UPDATE_KEY }}
+        run: python3 -IB .github/scripts/lampos-dev-feed.py publish >> "$GITHUB_STEP_SUMMARY"
