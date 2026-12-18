@@ -724,6 +724,9 @@ mkdir -p "$H" && mount --move "$S/h" "$H" || fail "$H not shown"
 if [ -n "$W" ]; then mkdir -p "$W" && mount --move "$S/w" "$W" || fail "$W not shown"; fi
 if [ -n "$K" ]; then mkdir -p "$K" && mount --move "$S/k" "$K" && ro "$K" || fail "$K not shown"; fi
 if [ -n "$R" ]; then mkdir -p "${R%/*}" && touch "$R" && mount --move "$S/r" "$R" && ro "$R" || fail "$R not shown"; fi
+# A moved folder's old name, a link on the lamp (#9961), is shown here too: launchers name it as text.
+for n in "$H" "$W"; do on=${n#/var/lib/}; on=${on%%/*}; case $on in pai-?*) [ -L "/var/lib/lampos-${on#pai-}" ] || ln -s "$on" "/var/lib/lampos-${on#pai-}" || fail "old name of $n not shown" ;; esac; done; unset n on
+if [ -n "$K" ]; then mkdir /var/lib/lampOS && ln -s ../pai/skills /var/lib/lampOS/skills || fail "old name of $K not shown"; fi
 rm -f "$S/r" && rmdir "$S/h" "$S/w" "$S/k" "$S" || fail "staging left"
 mount -o remount,bind,ro,nosuid,nodev,noexec /run || fail "/run not read-only"
 mount -o remount,bind,ro,nosuid,nodev,noexec /var/lib || fail "/var/lib not read-only"

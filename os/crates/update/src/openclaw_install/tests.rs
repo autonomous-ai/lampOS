@@ -4247,7 +4247,7 @@ fn the_gateways_namespace_shows_the_pushed_skills_read_only_with_the_one_path() 
                     case ${0##*/} in findmnt) echo rw,nosuid,nodev,relatime;; readlink) echo \"$RESOLV\";; \
                     unshare) echo ran;; esac\n";
         for name in [
-            "mount", "findmnt", "mkdir", "rmdir", "rm", "touch", "readlink", "unshare", "ip",
+            "mount", "findmnt", "mkdir", "rmdir", "rm", "touch", "readlink", "unshare", "ip", "ln",
         ] {
             let path = stubs.join(name);
             fs::write(&path, stub).unwrap();
@@ -5023,7 +5023,7 @@ fn run_ns_stubbed(
                 case ${0##*/} in findmnt) echo rw,nosuid,nodev,relatime;; readlink) echo \"$RESOLV\";; \
                 unshare) echo ran;; esac\n";
     for name in [
-        "mount", "findmnt", "mkdir", "rmdir", "rm", "touch", "readlink", "unshare", "ip",
+        "mount", "findmnt", "mkdir", "rmdir", "rm", "touch", "readlink", "unshare", "ip", "ln",
     ] {
         let path = stubs.join(name);
         fs::write(&path, stub).unwrap();

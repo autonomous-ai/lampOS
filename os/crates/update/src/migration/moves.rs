@@ -437,7 +437,13 @@ fn location(root: &Path, p: &Plan, item: &Item) -> Result<bool, String> {
             return Err(BAD.into());
         }
     }
-    match (id(&root.join(&item.old))?, id(&root.join(&item.new))?) {
+    // The pointer a move leaves at the old name is not the store.
+    let old = if private_stores::is_pointer(root, &item.old, &item.new) {
+        None
+    } else {
+        id(&root.join(&item.old))?
+    };
+    match (old, id(&root.join(&item.new))?) {
         (Some(found), None) if found == item.original => Ok(false),
         (None, Some(found)) if found == item.original => Ok(true),
         _ => Err(BAD.into()),
@@ -465,6 +471,36 @@ fn check_slots(root: &Path, j: &Journal) -> Result<(), String> {
     Ok(())
 }
 
+// A moved folder leaves its old name as a link to the new one (#9961), so
+// paths written as text in the person's files keep working. Nothing inside
+// a store is edited for it. Made after the rename, taken before the return.
+// Folders only: a single settings file keeps no link, since the checks that
+// read it refuse one; its paths are rewritten where it is read.
+fn point(root: &Path, i: &Item) -> Result<(), String> {
+    let Some(text) = private_stores::pointer_text(&i.old, &i.new) else {
+        return Ok(());
+    };
+    let old = root.join(&i.old);
+    if private_stores::is_pointer(root, &i.old, &i.new)
+        || !fs::symlink_metadata(root.join(&i.new)).is_ok_and(|m| m.is_dir())
+    {
+        return Ok(());
+    }
+    std::os::unix::fs::symlink(&text, &old)
+        .and_then(|()| records::sync_parent(&old))
+        .map_err(|_| BAD.into())
+}
+
+fn unpoint(root: &Path, i: &Item) -> Result<(), String> {
+    if private_stores::is_pointer(root, &i.old, &i.new) {
+        let old = root.join(&i.old);
+        fs::remove_file(&old)
+            .and_then(|()| records::sync_parent(&old))
+            .map_err(|_| BAD)?;
+    }
+    Ok(())
+}
+
 fn drive_one(
     root: &Path,
     j: &Journal,
@@ -473,6 +509,9 @@ fn drive_one(
     cut: &mut impl FnMut(&str) -> Result<(), String>,
 ) -> Result<(), String> {
     let p = plan(j)?;
+    if !forward {
+        unpoint(root, i)?;
+    }
     let new = location(root, p, i)?;
     let old_path = root.join(&i.old);
     let new_path = root.join(&i.new);
@@ -521,6 +560,9 @@ fn drive_one(
     )?;
     if location(root, p, i)? != forward {
         return Err(BAD.into());
+    }
+    if forward {
+        point(root, i)?;
     }
     cut("moved")
 }
@@ -592,6 +634,10 @@ pub(super) fn authorize(
     cut: &mut impl FnMut(&str) -> Result<(), String>,
 ) -> Result<(), String> {
     verify_accounts(root, &j, false)?;
+    // The return reads the old names as they were: no pointers.
+    for i in &j.items {
+        unpoint(root, i)?;
+    }
     match j.phase {
         Phase::Committed => {
             space(root, 0)?;
@@ -645,6 +691,13 @@ pub(super) fn undo(
 // return under legacy names when a complete current inventory is impossible.
 pub(super) fn isolate(root: &Path, j: &Journal) -> Result<Vec<String>, String> {
     let mut held = BTreeSet::new();
+    // A held store is never reachable from the old OS through its old-name
+    // link (#9961): every link goes first.
+    for i in &j.items {
+        if unpoint(root, i).is_err() {
+            held.insert(i.old.clone());
+        }
+    }
     let mut all = pairs(root)?;
     all.extend(j.items.iter().map(|i| (i.old.clone(), i.new.clone())));
     let mounts = mounts(root)?;
@@ -764,6 +817,69 @@ mod tests {
         assert!(kept.join("setup/.forgotten").is_file());
     }
 
+    /// lamp-dbda, 18 Dec: Hermes's launcher names its old home as text, so
+    /// the gateway exited 127 after the move. Each moved folder leaves its
+    /// old name as a link to its new one; a return takes the links away
+    /// before renaming back. Nothing inside a store is edited.
+    #[test]
+    fn a_moved_store_leaves_its_old_name_pointing_at_it_until_a_return() {
+        let (_tmp, root) = image();
+        let launcher = "var/lib/lampos-memory/everyone/kept.jsonl";
+        let before = fs::read(root.join(launcher)).unwrap();
+        let app = root.join("var/lib/private/lampapp-clock");
+        fs::create_dir_all(&app).unwrap();
+        fs::write(app.join("state"), b"app").unwrap();
+        for dir in ["etc/lampOS/body", "etc/pai/body"] {
+            fs::create_dir_all(root.join(dir)).unwrap();
+        }
+        fs::write(root.join("etc/lampOS/body/lamp.env"), b"ZONE=1\n").unwrap();
+        prepare(&root, 17, 0).unwrap();
+        let pointers = [
+            ("var/lib/lampos-memory", "pai-memory"),
+            ("var/lib/lampOS/voice", "../pai/voice"),
+            ("var/lib/private/lampapp-clock", "paiapp-clock"),
+        ];
+        // A single settings file keeps no link.
+        assert!(!root.join("etc/lampOS/body/lamp.env").exists());
+        for (old, text) in pointers {
+            let link = root.join(old);
+            assert!(link.symlink_metadata().unwrap().is_symlink(), "{old}");
+            assert_eq!(fs::read_link(&link).unwrap(), Path::new(text));
+        }
+        // A path written as text before the move reaches the moved store.
+        assert_eq!(fs::read(root.join(launcher)).unwrap(), before);
+        assert_eq!(fs::read(app.join("state")).unwrap(), b"app");
+        assert_eq!(
+            fs::read(root.join("etc/pai/body/lamp.env")).unwrap(),
+            b"ZONE=1\n"
+        );
+        pin_graph(&root, 17, "graph".into()).unwrap();
+        commit(&root, 17).unwrap();
+        commit(&root, 17).unwrap();
+        assert!(
+            private_stores::remaining_originals(&root)
+                .unwrap()
+                .is_empty()
+        );
+        reverse::run(&root, 17, false, |_| Ok(())).unwrap();
+        authorize_restore(&root, 17, false).unwrap();
+        withdraw(&root, 17, Some(|| Ok(()))).unwrap();
+        for (old, _) in pointers {
+            assert!(
+                !root.join(old).symlink_metadata().unwrap().is_symlink(),
+                "{old}"
+            );
+        }
+        assert_eq!(fs::read(app.join("state")).unwrap(), b"app");
+        assert_eq!(
+            fs::read(root.join("etc/lampOS/body/lamp.env")).unwrap(),
+            b"ZONE=1\n"
+        );
+        assert_eq!(fs::read(root.join(launcher)).unwrap(), before);
+        assert!(!root.join("var/lib/pai-memory").exists());
+        assert!(!root.join("var/lib/pai/voice").exists());
+    }
+
     #[test]
     fn refuses_both_neither_and_substituted_roots() {
         for mode in ["both", "neither", "substituted", "parent"] {
@@ -771,7 +887,12 @@ mod tests {
             prepare(&root, 17, 0).unwrap();
             let new = root.join("var/lib/pai/voice");
             match mode {
-                "both" => fs::create_dir(root.join("var/lib/lampOS/voice")).unwrap(),
+                "both" => {
+                    // A real folder where the move's pointer was.
+                    let old = root.join("var/lib/lampOS/voice");
+                    fs::remove_file(&old).unwrap();
+                    fs::create_dir(old).unwrap();
+                }
                 "parent" => {
                     fs::rename(root.join("var/lib/pai"), root.join("saved")).unwrap();
                     fs::create_dir(root.join("var/lib/pai")).unwrap();

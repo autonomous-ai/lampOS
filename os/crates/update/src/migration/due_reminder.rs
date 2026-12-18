@@ -83,7 +83,9 @@ fn reminder_due_during_move_survives_restart_and_stays_acknowledged_on_return() 
     prepare(&root, 17, 0).unwrap();
     pin_graph(&root, 17, "graph".into()).unwrap();
     commit(&root, 17).unwrap();
-    assert!(!old.try_exists().unwrap());
+    // The old name is the move's link to the renamed store (#9961).
+    let link = old.parent().unwrap().symlink_metadata().unwrap();
+    assert!(link.is_symlink());
     assert_eq!(inode(&new), original);
     // A different seed must never turn a missing store into a passing test.
     let seed = "abcdef0123456789abcdef0123456789";

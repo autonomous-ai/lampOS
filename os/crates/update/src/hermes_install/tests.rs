@@ -5479,3 +5479,46 @@ fn hermes_files_are_read_only_as_themselves() {
     fs::write(&wrapper, format!("{text}{}", "x".repeat(1 << 20))).unwrap();
     assert!(!holds(lamp.root(), WRAPPER, text));
 }
+
+/// #9961, 7.2: the namespace's old-name lines, run by sh over a stand-in
+/// `/var/lib`, link the old top folder of each home shown: Hermes's own
+/// (`lampos-hermes` → `pai-hermes`) and an agent's nested one
+/// (`lampos-agents` → `pai-agents`, so `lampos-agents/codex` resolves),
+/// the work folder's store, and the old skills path.
+#[test]
+fn the_namespace_links_each_shown_homes_old_top_folder() {
+    let text = ns_text(false, true);
+    let start = text.find("for n in \"$H\" \"$W\"").unwrap();
+    let end = start + text[start..].find("rm -f \"$S/r\"").unwrap();
+    for home in ["pai-hermes", "pai-agents/codex"] {
+        let tmp = tempfile::tempdir().unwrap();
+        let lib = tmp.path().join("lib");
+        for dir in [home, "pai-tasks/harnesses/pai-tasks", "pai/skills"] {
+            fs::create_dir_all(lib.join(dir)).unwrap();
+        }
+        let lines = text[start..end].replace("/var/lib", &lib.to_string_lossy());
+        let script = format!(
+            "fail() {{ echo \"$1\" >&2; exit 1; }}\nH={lib}/{home} W={lib}/pai-tasks/harnesses/pai-tasks K={lib}/pai/skills\n{lines}",
+            lib = lib.display()
+        );
+        let out = std::process::Command::new("/bin/sh")
+            .args(["-c", &script])
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{home}: {out:?}");
+        let top = home.split('/').next().unwrap();
+        let old = format!("lampos-{}", top.trim_start_matches("pai-"));
+        assert_eq!(fs::read_link(lib.join(&old)).unwrap(), Path::new(top));
+        assert!(lib.join(home.replacen(top, &old, 1)).is_dir(), "{home}");
+        assert_eq!(
+            fs::read_link(lib.join("lampos-tasks")).unwrap(),
+            Path::new("pai-tasks")
+        );
+        assert!(lib.join("lampos-tasks/harnesses/pai-tasks").is_dir());
+        let skills = ["lamp", "OS/skills"].concat();
+        assert_eq!(
+            fs::read_link(lib.join(skills)).unwrap(),
+            Path::new("../pai/skills")
+        );
+    }
+}
