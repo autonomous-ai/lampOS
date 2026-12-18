@@ -33,7 +33,7 @@ Never `main`, and never another builder's branch.
   them ([body.md](../../os/docs/body.md), [keeper.md](../../os/docs/keeper.md)), in the
   same commit.
 - Ssh to lamp-52e6, after asking its person each time; install there under
-  `/opt/lampOS/<part>/<sha256>/`, then `sudo sync`.
+  `/opt/pai/<part>/<sha256>/` (`/opt/lampOS/` on a lamp not yet moved to the new names), then `sudo sync`.
 - Propose work as `fifth-P<n>` in its log and as a comment on the issue it
   belongs to, or on the Queue issue (#1722, continued from #705) when none fits, as joining.md's
   `fifth-P8` says; it opens no issues and makes no labels.

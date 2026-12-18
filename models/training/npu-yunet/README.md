@@ -313,8 +313,9 @@ keep each value to 1/16 at worst.
 The recordings' crops come from `pai-eyes-replay`, with a scratch dump of
 each check's aligned face and the CPU's print. `make_print_pack.py` packs
 them for the lamp. `run_on_lamp.sh` runs the pack with `vpm_run`, and
-`run_print_check.sh` runs it with `pai-npu print-check`. Set the script's
-`LAMP_NPU_BIN=/opt/pai/npu/current/pai-npu` on a renamed lamp. Its default
-path and service status check are for the earlier image. A pack holds a
+`run_print_check.sh` runs it with `pai-npu print-check`, from
+`/opt/pai/npu/current/pai-npu` (`/opt/lampOS/bin/lamp-npu` on a lamp not yet
+moved to the new names, or `PAI_NPU_BIN`). Both scripts report both NPU
+services' status. A pack holds a
 person's faces: it goes only to the lamp the frames came from, and it is
 removed there after the run.
