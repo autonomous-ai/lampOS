@@ -4667,6 +4667,31 @@ with the known face's id the eyes keep beside the known file
       0.43 to 0.46 in fours, 27% less (three runs in an arm64 Linux
       container on the Mac, not a lamp; the Mac's own cores show no saving,
       as they do not sleep).
+    - **On the fastest cores** (18 Dec, the vision program's CPU goal, the
+      owner's yes; always). The speech thread keeps itself on the board's
+      fastest cores, those of the largest `cpu_capacity` among the cores it
+      may run on (`cores::keep_on_fastest`; the cpu frequency when no
+      capacity is given): on the A733, cpu6 and cpu7, its Cortex-A76s. On
+      lamp-9e5f, Silero under tract took 1.71 ms a window on a small core
+      and 0.59 on a fast one (18 Dec, `silero_bench`, p50 in the eyes'
+      bursts), and with a face at the desk the thread took 8.2 points of a
+      core, almost all on the small cores (eyesprof2, 17 Dec: 21 of 25
+      samples). Only this thread moves: the look's own thread stays where
+      the scheduler puts it, since kept on cpu6 and cpu7 on 9 Dec it stalled
+      the camera 19 times in 8 minutes ("Camera reads held off their CPU",
+      above). The thread wakes each 128 ms for a burst of 4 windows, about
+      2.4 ms of a fast core under tract, beside pai-name (kept there at
+      Nice=5). Cores all alike or not described, or the call refused: the
+      thread runs where the scheduler puts it, and the start line says
+      which ("the speech thread runs on the fastest cores, 6,7 (capacity
+      1024 against 385)"). Host tests (`cores::tests`: the A733 picks cpu6
+      and cpu7; only the cores the thread may run on count; the frequency
+      stands in for a missing capacity, an offline core is skipped; cores
+      alike leave the thread where it is; on Linux a thread kept on its
+      fastest core reads it back). Its lamp check comes before the merge:
+      base against kept, with the face clip and a voice playing
+      (lamp-vision-evals `data/eyes-speech-cores-20261218/`); its figures
+      come here then.
     - **What the journal says:** the start line names the gate and the
       bursts. The minute line adds the windows the gate left unread, those
       the model read and their mean time, the bursts of 4, the time of all

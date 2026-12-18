@@ -64,9 +64,10 @@ pai-camera = { path = "../camera" }
 # The camera worker's boot and its operations' clock (`BootId`, `MonoTime`),
 # and the required-face trial's boots.
 pai-turn-owner = { path = "../turn-owner" }
-# The effective user a private folder is checked against (`process`), and
-# pai-npu's faces socket (`net`).
-rustix = { version = "=1.1.5", features = ["process", "net"] }
+# The effective user a private folder is checked against (`process`),
+# pai-npu's faces socket (`net`), and the speech thread's cores (`thread`,
+# `cores::keep_on`).
+rustix = { version = "=1.1.5", features = ["process", "net", "thread"] }
 
 [dev-dependencies]
 # The permit's tests name the voice's service as the sender in the kernel's

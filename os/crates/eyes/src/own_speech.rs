@@ -1288,6 +1288,10 @@ pub fn start(model: &Path, voice_line: bool) -> Result<Shared> {
     std::thread::Builder::new()
         .name("eyes-speech".into())
         .spawn(move || {
+            // On the fastest cores: Silero is 2.9 times as fast there as on
+            // the A733's small ones (`cores`).
+            let cores = crate::cores::keep_on_fastest(Path::new(crate::cores::CPU_DIR));
+            eprintln!("pai-eyes: {ENVIRONMENT}: the speech thread {cores}");
             let mut feed = Feed::new(vad);
             let mut last_block_us = 0u64;
             let mut last_mark_us = 0u64;

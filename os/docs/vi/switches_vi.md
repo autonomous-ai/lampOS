@@ -800,6 +800,17 @@ hỏng (một lần nhìn bị panic). Con số "N windows at X ms each" của d
 cả cửa sổ bị bỏ qua, nên giảm khi có cổng; để so thời gian của chính mô hình
 giữa hai bản build, dùng "read by the model at X ms each".
 
+**Luồng tiếng nói chạy trên các nhân nhanh nhất** (18/12, mục tiêu CPU của
+chương trình thị giác, chủ sản phẩm đã đồng ý; luôn bật, không có công tắc).
+Luồng của bộ dò tiếng nói tự giữ mình trên các nhân nhanh nhất của bo mạch, là
+những nhân có `cpu_capacity` lớn nhất trong số các nhân nó được phép chạy
+(`cores::keep_on_fastest`); trên A733 đó là cpu6 và cpu7, hai nhân Cortex-A76.
+Trên lamp-9e5f, Silero dưới tract tốn 1,71 ms mỗi cửa sổ trên nhân nhỏ và
+0,59 ms trên nhân nhanh. Chỉ luồng này được chuyển: luồng nhìn của mắt vẫn để
+bộ lập lịch đặt, vì ngày 9/12 khi giữ nó trên cpu6 và cpu7 camera bị kẹt 19 lần
+trong 8 phút. Nếu các nhân như nhau, không được mô tả, hoặc lệnh bị từ chối,
+luồng chạy ở nơi bộ lập lịch đặt, và dòng khởi động nói rõ điều đó.
+
 Số liệu offline trên micrô của lamp-6baf (lamp-vision-evals
 `data/npu-silero-20261211/`, đủ số trong
 [verification/eyes-speech-cost-20261211](../verification/eyes-speech-cost-20261211/README.md)):
