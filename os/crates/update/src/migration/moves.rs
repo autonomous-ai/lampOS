@@ -388,7 +388,7 @@ fn pin(root: &Path, j: &mut Journal, returning: bool) -> Result<(), String> {
         } else if alias(root, &new)?.is_some() {
             return Err(BAD.into());
         }
-        let seal = copy::store(&old).receipt(&path, &j.secret)?;
+        let seal = copy::seal_of(&old, &path, &j.secret)?;
         items.push(Item {
             old,
             new,
@@ -465,7 +465,7 @@ fn check_slots(root: &Path, j: &Journal) -> Result<(), String> {
 }
 
 fn sealed(path: &Path, j: &Journal, i: &Item) -> Result<(), String> {
-    if copy::store(&i.old).receipt(path, &j.secret)? != i.seal {
+    if copy::seal_of(&i.old, path, &j.secret)? != i.seal {
         return Err(BAD.into());
     }
     Ok(())

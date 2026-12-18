@@ -1128,11 +1128,28 @@ Trình kiểm tra đếm mọi tên trong cùng một kho và đối chiếu v�
 của inode. Dấu xác minh ghi nhận những tên dùng chung một tệp. Nếu có liên
 kết cứng bên ngoài kho, quá trình di chuyển dừng lại.
 
-Socket trong kho Engine hoặc Hermes là tệp lúc chạy mà các engine (Hermes,
-tiến trình nền của Harness CLI) để lại trong thư mục nhà của chúng, kể cả sau
-khi dừng. Lần quét bỏ chúng khỏi niêm phong và kích thước; bản sao không
-mang chúng theo, còn khi di chuyển thì chúng đi theo nguyên vẹn. Mọi kho khác
-vẫn từ chối socket.
+**Quy tắc của chủ sản phẩm (#9961): việc chuyển đổi là hệ điều hành mới
+cộng dữ liệu của người dùng, không gì khác.** Chỉ khi dữ liệu của người dùng
+không sao chép đúng mới được dừng việc di chuyển. `migration/scope.rs` là
+nơi duy nhất xác định kho nào thuộc loại nào. Các kho riêng của hệ điều hành
+cũ (locks, peek, cloud, services, bridge, apps staging, các thế hệ Hermes và
+OpenClaw, cổng Hermes, selftest, khóa kho và khóa quyết định, tệp backend,
+`robot.toml`, `ROBOT.md` và các drop-in của nhà máy) vẫn được di chuyển cùng
+phần còn lại nhưng không bao giờ bị niêm phong, xác minh hay từ chối:
+`copy::seal_of` cho mỗi kho một dấu cố định, giống nhau ở cả hai chiều. Mọi
+kho khác chứa dữ liệu của người dùng và giữ nguyên các bước kiểm tra. Khi
+không chắc, kho được tính là dữ liệu.
+
+Trong mọi kho, chỉ tệp và thư mục là dữ liệu. Socket (các engine như Hermes
+và tiến trình nền của Harness CLI để lại trong thư mục nhà, kể cả sau khi
+dừng), pipe và thiết bị được bỏ khỏi niêm phong, kích thước và bản sao; khi
+di chuyển thì chúng đi theo nguyên vẹn. Liên kết không bao giờ được đi theo:
+ở kho có viết lại liên kết (Engine, Hermes, ứng dụng), liên kết được kiểm tra
+như dưới đây; ở kho khác, liên kết được bỏ khỏi niêm phong và bản sao. Một
+tệp có liên kết cứng trong kho không nhóm liên kết, hoặc một kho mà bản thân
+là tệp có liên kết cứng, được niêm phong và sao chép như một tệp. Những gì bị
+bỏ ra được đếm trong một dòng nhật ký, `lamp-update: skipped old-OS entries:
+…`, không kèm đường dẫn.
 
 Khi đã khóa các tiến trình ghi, ngay trước khi niêm phong các kho ở cả hai
 chiều, quá trình di chuyển dọn hai thứ còn sót mà chính tiến trình ghi ra

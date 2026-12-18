@@ -37,16 +37,6 @@ pub(crate) enum Store {
     Withdrawn,
 }
 
-impl Store {
-    // An engine's runtime (Hermes, the Harness CLI daemon) leaves its
-    // sockets in its home, and a stopped engine leaves the file behind.
-    // They hold no data: never sealed, sized or copied. Every other store
-    // still refuses a socket.
-    fn skips_sockets(self) -> bool {
-        matches!(self, Self::Engine | Self::Hermes)
-    }
-}
-
 const HERMES: &str = "var/lib/lampos-hermes";
 // The engines' installers and runtimes (the Harness CLI, npm) may spell a
 // link inside their own home absolutely (lamp-dbda's tasks home, #9961).
@@ -87,6 +77,15 @@ impl Store {
             crate::private_stores::renamed_store(old).filter(|new| path.ends_with(new))
         })
     }
+}
+
+/// A store's seal, by its old path: the person's data is sealed as before;
+/// an old-OS store is never walked or checked ([`super::scope`]).
+pub(crate) fn seal_of(old: &str, path: &Path, secret: &[u8; 32]) -> Result<String, String> {
+    if !super::scope::data(old) {
+        return Ok(super::scope::UNCHECKED.into());
+    }
+    store(old).receipt(path, secret)
 }
 
 /// Bytes for a full copy, charging logical sizes even for sparse files and
@@ -200,7 +199,8 @@ struct Tree {
 
 struct Walk {
     apps: bool,
-    skip_sockets: bool,
+    // Entries left out because they are never the person's data.
+    skipped: u64,
     links: Option<Links>,
     hard: Option<links::Groups>,
     space: u64,
@@ -274,7 +274,7 @@ impl Store {
         let target = destination.map(location).transpose()?;
         let mut walk = Walk {
             apps: matches!(self, Self::Apps),
-            skip_sockets: self.skips_sockets(),
+            skipped: 0,
             links: (!matches!(self, Self::Strict)).then(|| Links::new(self.own_root(path))),
             hard: matches!(self, Self::Engine | Self::Hermes | Self::Withdrawn)
                 .then(|| links::Groups::new(destination, matches!(self, Self::Withdrawn))),
@@ -295,6 +295,16 @@ impl Store {
         );
         if let Err(err) = visited {
             walk.refuse(stage, err)?;
+        }
+        if walk.skipped > 0 {
+            // Never a path here: one count per walk.
+            super::scope::skip(
+                "entries",
+                &format!(
+                    "{} links, sockets, pipes or devices in a store, left out of its seal and copy",
+                    walk.skipped
+                ),
+            );
         }
         if let Some(groups) = walk.hard.take() {
             *stage = "hard link group";
@@ -516,12 +526,9 @@ impl Walk {
         if depth > 0 && FileType::from_raw_mode(before.st_mode) == FileType::Symlink {
             return self.link(parent, name, target, &before);
         }
-        if FileType::from_raw_mode(before.st_mode) == FileType::RegularFile
-            && before.st_nlink > 1
-            && (depth == 0 || self.hard.is_none())
-        {
-            return Err(invalid());
-        }
+        // A hard-linked file where links are not grouped (a store's root,
+        // or a store without link groups) is sealed and copied as a file:
+        // its bytes are the data (the owner's rule, #9961).
         let mut file = source(parent, name, &before).inspect_err(|err| {
             if err.to_string() == REPLACED {
                 *stage = "entry changed";
@@ -531,7 +538,7 @@ impl Walk {
         if meta.uid() == u32::MAX || meta.gid() == u32::MAX {
             return Err(invalid());
         }
-        if meta.is_file() && meta.nlink() > 1 {
+        if meta.is_file() && meta.nlink() > 1 && depth > 0 && self.hard.is_some() {
             let path = &self.links.as_ref().ok_or_else(invalid)?.path;
             let first = self
                 .hard
@@ -567,12 +574,22 @@ impl Walk {
             .transpose()?;
         if meta.is_dir() {
             let mut names = children(&file)?;
-            if self.skip_sockets {
-                names.retain(|child| {
-                    !fs::statat(&file, child.as_os_str(), AtFlags::SYMLINK_NOFOLLOW)
-                        .is_ok_and(|s| FileType::from_raw_mode(s.st_mode) == FileType::Socket)
-                });
-            }
+            // Only files and folders are the person's data (the owner's
+            // rule, #9961). A socket, pipe or device never is, and a link
+            // only travels where the store rewrites its links; it is never
+            // followed. What is left out is counted, never refused.
+            let listed = names.len();
+            let links = self.links.is_some();
+            names.retain(|child| {
+                match fs::statat(&file, child.as_os_str(), AtFlags::SYMLINK_NOFOLLOW)
+                    .map(|s| FileType::from_raw_mode(s.st_mode))
+                {
+                    Ok(FileType::RegularFile | FileType::Directory) | Err(_) => true,
+                    Ok(FileType::Symlink) => links,
+                    Ok(_) => false,
+                }
+            });
+            self.skipped += (listed - names.len()) as u64;
             self.hash.update(&(names.len() as u64).to_le_bytes());
             for child in names {
                 self.field(child.as_bytes());
@@ -840,34 +857,69 @@ mod tests {
         assert!(verify(&old, &new).is_err());
     }
 
+    /// The owner's rule (#9961): only files and folders are the person's
+    /// data. A link, socket or pipe in a store is left out of its seal and
+    /// copy and never refused; a hard-linked file is sealed and copied as a
+    /// file.
     #[test]
-    fn unsafe_entries_fail_closed_without_disclosing_names_or_data() {
+    fn entries_that_are_never_data_are_left_out_not_refused() {
         let (_tmp, old, new) = roots();
         write(old.join("private-name"), b"private-text").unwrap();
+        let key = &[7; 32];
+        let alone = Store::Strict.receipt(&old, key).unwrap();
+        let size = footprint(&old).unwrap();
         symlink("private-name", old.join("link")).unwrap();
-        // `kind` as a check names it: a hard link's two names, two entries.
-        let rejected = |kind: &str| {
-            let error = Store::Strict.receipt(&old, &[7; 32]).unwrap_err();
-            assert_eq!(error, format!("cannot seal private store ({kind})"));
-        };
-        rejected("symlink, Other");
-        let message = duplicate(&old, &new).unwrap_err();
-        assert!(!message.contains("private-name") && !message.contains("private-text"));
-        disk::remove_file(old.join("link")).unwrap();
-        disk::hard_link(old.join("private-name"), old.join("extra")).unwrap();
-        assert!(footprint(&old).is_err());
-        rejected("hard link, Other; 2 entries");
-        disk::remove_file(old.join("extra")).unwrap();
         let _socket = UnixListener::bind(old.join("sock")).unwrap();
-        rejected("socket, Other");
-        assert!(footprint(&old).is_err());
+        assert!(
+            std::process::Command::new("mkfifo")
+                .arg(old.join("pipe"))
+                .status()
+                .unwrap()
+                .success()
+        );
+        assert_eq!(Store::Strict.receipt(&old, key).unwrap(), alone);
+        assert_eq!(footprint(&old).unwrap(), size);
+        disk::hard_link(old.join("private-name"), old.join("extra")).unwrap();
+        let with_extra = Store::Strict.receipt(&old, key).unwrap();
+        assert_ne!(with_extra, alone);
+        duplicate(&old, &new).unwrap();
+        for left_out in ["link", "sock", "pipe"] {
+            assert!(new.join(left_out).symlink_metadata().is_err(), "{left_out}");
+        }
+        assert_eq!(disk::read(new.join("extra")).unwrap(), b"private-text");
+        assert_eq!(disk::metadata(new.join("extra")).unwrap().nlink(), 1);
+        assert_eq!(Store::Strict.receipt(&new, key).unwrap(), with_extra);
+        // A store's root that is itself a hard-linked file (a first stand
+        // cut between its link and its unlink) is sealed as a file.
+        let file = old.join("private-name");
+        let one = Store::Strict.receipt(&file, key).unwrap();
+        disk::remove_file(old.join("extra")).unwrap();
+        assert_eq!(Store::Strict.receipt(&file, key).unwrap(), one);
+    }
+
+    /// An old-OS store is never walked or checked: even one that cannot
+    /// be read seals the same both ways. The person's data still refuses.
+    #[test]
+    fn an_old_os_store_is_never_checked_and_data_still_is() {
+        let (_tmp, old, _new) = roots();
+        let gone = old.join("gone");
+        let key = &[9; 32];
+        assert_eq!(
+            seal_of("var/lib/lampos-locks", &gone, key).unwrap(),
+            super::super::scope::UNCHECKED
+        );
+        assert!(seal_of("var/lib/lampos-memory", &gone, key).is_err());
+        assert_eq!(
+            seal_of("var/lib/lampos-memory", &old, key).unwrap(),
+            store("var/lib/lampos-memory").receipt(&old, key).unwrap()
+        );
     }
 
     /// lamp-dbda's Hermes and tasks homes hold sockets their runtimes left
-    /// (#9961). An engine store seals, sizes and copies as if they were not
-    /// there; an ordinary store still refuses one.
+    /// (#9961). Every store seals, sizes and copies as if they were not
+    /// there (the owner's rule).
     #[test]
-    fn engine_sockets_are_left_out_and_ordinary_stores_still_refuse_them() {
+    fn sockets_are_left_out_of_every_store() {
         for policy in [Store::Engine, Store::Hermes] {
             let (_tmp, old, new) = roots();
             create_dir(old.join("run")).unwrap();
@@ -884,8 +936,8 @@ mod tests {
             assert!(new.join("gateway.sock").symlink_metadata().is_err());
             assert_eq!(disk::read(new.join("run/state")).unwrap(), b"kept");
             assert_eq!(policy.receipt(&new, key).unwrap(), without);
-            assert!(Store::Strict.receipt(&old, key).is_err());
-            assert!(Store::Apps.capacity(&old).is_err());
+            assert!(Store::Strict.receipt(&old, key).is_ok());
+            assert!(Store::Apps.capacity(&old).is_ok());
         }
     }
 

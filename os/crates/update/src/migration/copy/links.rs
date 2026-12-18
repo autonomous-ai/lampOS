@@ -371,7 +371,8 @@ mod tests {
         assert_ne!(Store::Engine.receipt(&copy, key).unwrap(), tag);
         disk::hard_link(source.join("one"), root.join("outside")).unwrap();
         assert!(Store::Engine.receipt(&source, key).is_err());
-        assert!(Store::Apps.receipt(&copy, key).is_err());
+        // Without link groups, a hard-linked file is sealed as a file.
+        assert!(Store::Apps.receipt(&copy, key).is_ok());
     }
 
     #[test]
@@ -401,7 +402,8 @@ mod tests {
         for name in ["current", ".current.new"] {
             symlink("1.0.0", app.join(name)).unwrap();
         }
-        assert!(Store::Strict.capacity(&code).is_err());
+        // Without link rewriting, a link is left out, not refused.
+        assert!(Store::Strict.capacity(&code).is_ok());
         let dest = root.join("copy");
         policy.duplicate(&code, &dest).unwrap();
         assert_eq!(
@@ -420,7 +422,7 @@ mod tests {
         let policy = store("var/lib/lampos-tasks");
         symlink("item", old.join("alias")).unwrap();
         policy.duplicate(&old, &root.join("new")).unwrap();
-        assert!(Store::Strict.capacity(&old).is_err());
+        assert!(Store::Strict.capacity(&old).is_ok());
         for path in [
             "/var/lib/lampos-hermes/../other",
             "/var/lib/lampos-hermes-x/item",

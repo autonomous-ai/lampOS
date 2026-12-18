@@ -255,7 +255,7 @@ impl Journal {
         for item in &self.items {
             let original = rooted(root, &item.old)?;
             if id(&original)? != Some(item.original)
-                || copy::store(&item.old).receipt(&original, &self.secret)? != item.seal
+                || copy::seal_of(&item.old, &original, &self.secret)? != item.seal
             {
                 return Err("original private data changed".into());
             }
@@ -263,7 +263,7 @@ impl Journal {
                 let new = rooted(root, &item.new)?;
                 if item.staged.is_none()
                     || id(&new)? != item.staged
-                    || copy::store(&item.old).receipt(&new, &self.secret)? != item.seal
+                    || copy::seal_of(&item.old, &new, &self.secret)? != item.seal
                 {
                     return Err("copied private data changed".into());
                 }
@@ -378,7 +378,7 @@ fn stage_with_space(
         items.push(Item {
             old: old.into(),
             new: new.into(),
-            seal: copy::store(old).receipt(&original, &secret)?,
+            seal: copy::seal_of(old, &original, &secret)?,
             original: identity,
             staged: None,
         });
@@ -421,8 +421,7 @@ fn stage_with_space(
     journal.save(root)?;
     for (index, item) in journal.items.iter().enumerate() {
         let path = work.join(index.to_string());
-        if id(&path)? != item.staged || copy::store(&item.old).receipt(&path, &secret)? != item.seal
-        {
+        if id(&path)? != item.staged || copy::seal_of(&item.old, &path, &secret)? != item.seal {
             return Err("private copy changed".into());
         }
         publish(&path, &rooted(root, &item.new)?)?;
@@ -600,8 +599,7 @@ fn verify_withdrawal(root: &Path, journal: &Journal) -> Result<(), String> {
         if retained.is_err() {
             let unchanged = rooted(root, &item.old).is_ok_and(|path| {
                 id(&path) == Ok(Some(item.original))
-                    && copy::store(&item.old)
-                        .receipt(&path, &journal.secret)
+                    && copy::seal_of(&item.old, &path, &journal.secret)
                         .is_ok_and(|seal| seal == item.seal)
             });
             if !unchanged {
@@ -628,7 +626,7 @@ fn verify_withdrawal(root: &Path, journal: &Journal) -> Result<(), String> {
                 continue;
             }
         };
-        match copy::store(&item.old).receipt(&path, &journal.secret) {
+        match copy::seal_of(&item.old, &path, &journal.secret) {
             Ok(seal) if seal == item.seal => (),
             Ok(_) => {
                 differences.insert(format!("changed {label}"));
@@ -760,8 +758,7 @@ pub(super) fn withdraw(
         let stage = scratch(root, sequence).join(index.to_string());
         match (item.staged, id(&live)?, id(&stage)?) {
             (Some(ours), Some(found), None) if found == ours => {
-                if restoring && copy::store(&item.old).receipt(&live, &journal.secret)? != item.seal
-                {
+                if restoring && copy::seal_of(&item.old, &live, &journal.secret)? != item.seal {
                     return Err("live copy changed during restore".into());
                 }
                 publish(&live, &stage)?;
