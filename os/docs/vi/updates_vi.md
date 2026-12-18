@@ -325,8 +325,11 @@ Sau khi đổi tên từng thư mục, trình cập nhật để lại tên cũ 
 kết tới thư mục mới (`lampos-hermes` → `pai-hermes`, `voice` của thư mục dữ liệu cũ →
 `../pai/voice`), do root tạo trong thư mục cha thuộc root (#9961). Đường dẫn
 được ghi dạng văn bản trong tệp của người dùng, như trình khởi chạy của tác
-nhân ghi thư mục nhà cũ, vẫn hoạt động; không sửa gì bên trong kho. Tệp đơn lẻ
-và trạng thái riêng của ứng dụng không có liên kết. Khi phục hồi và khi đặt
+nhân ghi thư mục nhà cũ, vẫn hoạt động; không sửa gì bên trong kho. Mọi cặp
+trong danh sách đều có liên kết, kể cả ứng dụng và tệp cài đặt đơn lẻ; tệp
+bổ sung của unit thì không, vì liên kết ở đó sẽ nạp vào unit đã đổi tên hai
+lần. Không gian tên của tác nhân, vốn ẩn `/var/lib`, cũng tạo các liên kết
+đó cho những thư mục nó hiển thị. Khi phục hồi và khi đặt
 lại, đúng liên kết đó được coi là tên cũ vắng mặt. Khi quay về, các liên kết
 được gỡ trước khi đổi tên ngược lại. Tác vụ lưu Switch với quyền sở hữu tệp tạm, xác nhận
 dữ liệu, cài kỹ năng, lưu Switch đã bỏ quyền rồi lưu trạng thái trước khi
