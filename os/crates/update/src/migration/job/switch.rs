@@ -808,6 +808,20 @@ pub(super) fn forward(
 
 // Only a fresh optional return enters here, under the updater lock. Refuse
 // changed choices before allocating space or handing off to the guard.
+/// A chosen return is recorded before anything moves back (Reviewer 4 on
+/// #11555): a kept move's record says `Started`, and a return cut partway
+/// must be resumed, never kept with its stores half back. Every way back
+/// reads `switched()`, so `Switch` takes the same branches.
+fn chosen_return(job: &mut Job, records: &Records) -> Result<(), String> {
+    job.chosen_return = true;
+    let phase = if job.phase == Phase::Started {
+        Phase::Switch
+    } else {
+        job.phase
+    };
+    job.save(records, phase)
+}
+
 fn begin_return(
     root: &std::path::Path,
     records: &Records,
@@ -875,7 +889,7 @@ pub fn restore(config: &Config, pin: &str, manager: &mut dyn Systemd) -> Result<
     }
     if !pending {
         begin_return(&config.root, &records, &job.baseline, build.sequence)?;
-        job.chosen_return = true;
+        chosen_return(&mut job, &records)?;
     }
     // A manually requested undo can start after normal maintenance resumed.
     // Re-enter the guarded daemon before touching either generation.
@@ -894,7 +908,8 @@ fn keep_if_started(records: &Records) -> Result<bool, String> {
         .map_err(|_| "cannot read abandoned migration")?;
     let job: Job =
         serde_json::from_slice(&bytes).map_err(|_| "cannot decode abandoned migration")?;
-    if job.phase != Phase::Started {
+    // A chosen return is resumed, never kept (Reviewer 4 on #11555).
+    if job.phase != Phase::Started || job.chosen_return {
         return Ok(false);
     }
     host::health::kept("the move", "interrupted after the new OS started");
@@ -1374,6 +1389,15 @@ mod tests {
         let mut kept: Job = serde_json::from_slice(&bytes).unwrap();
         assert!(kept.phase == Phase::Started);
         fs::rename(record(&records, KEPT), record(&records, ACTIVE)).unwrap();
+        // Before the first store moves back (Reviewer 4 on #11555): a cut
+        // from here is resumed as a return, never kept half back.
+        chosen_return(&mut kept, &records).unwrap();
+        assert!(!keep_if_started(&records).unwrap());
+        assert!(!super::super::absent(&record(&records, ACTIVE)));
+        let bytes = regular_file::read(&record(&records, ACTIVE), MAX).unwrap();
+        let resumed: Job = serde_json::from_slice(&bytes).unwrap();
+        assert!(resumed.chosen_return && resumed.phase == Phase::Switch);
+        let mut kept = resumed;
         let _ring = essentials::ring(&root);
         let _ = kept.undo(&root, &build, &records, &mut manager);
         assert_eq!(fs::read(old.join("kept")).unwrap(), b"remembered");
