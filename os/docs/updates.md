@@ -5231,7 +5231,9 @@ renamed, build not installed) puts the old OS back. The job saves a
 `Started` phase as soon as the barrier is released, so a power cut or
 crash during the start or the two-minute health wait is finished as kept
 at the next recovery, and a `migrate-back` of such a job keeps it and
-refuses. The return itself still waits for every unit that ran before. Pre-existing
+refuses. A chosen return from a kept move is recorded before anything
+moves back, so a return cut partway is resumed as a return, never kept
+with its stores half back. The return itself still waits for every unit that ran before. Pre-existing
 missing, warning or failed parts and unrelated host services do not block
 the switch. A missing or invalid report cannot establish a baseline or
 prove recovery. The age of a selftest is the time since the last run. An OK

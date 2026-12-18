@@ -780,7 +780,10 @@ mỗi thứ là một dòng nhật ký `lamp-update: the move is kept; <unit or 
 hành cũ trở lại. Tác vụ lưu giai đoạn `Started` ngay khi rào chặn được mở,
 nên nếu mất điện hoặc tiến trình dừng giữa lúc khởi động hay trong hai phút
 chờ sức khỏe, lần phục hồi tiếp theo hoàn tất nó như một lần chuyển được
-giữ, và `migrate-back` cho tác vụ đó cũng giữ nó và từ chối. Bản thân lần quay lại vẫn chờ mọi unit đã chạy trước đó. Các thành phần đã
+giữ, và `migrate-back` cho tác vụ đó cũng giữ nó và từ chối. Một lần quay
+lại được chọn từ một lần chuyển đã giữ được ghi lại trước khi bất cứ thứ gì
+được đưa về, nên một lần quay lại bị cắt giữa chừng sẽ được tiếp tục như
+một lần quay lại, không bao giờ bị giữ với các kho mới về được một nửa. Bản thân lần quay lại vẫn chờ mọi unit đã chạy trước đó. Các thành phần đã
 thiếu, cảnh báo hoặc lỗi và các dịch vụ ngoài sản phẩm không cản trở
 chuyển đổi. Báo cáo thiếu hoặc không hợp lệ không thể dùng làm mốc hay
 chứng minh đã phục hồi. Tuổi của selftest là thời gian từ lần chạy gần
