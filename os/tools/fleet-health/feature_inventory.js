@@ -9,7 +9,7 @@ window.LampFeatures = {
       "title": "App help",
       "source": "crates/voice/src/app_help.rs",
       "line": 108,
-      "availability": "Second route; installed apps with valid help must exist. LAMP_APP_HELP (product: not set); registry conditions and runtime readiness also apply.",
+      "availability": "Second route; installed apps with valid help must exist. PAI_APP_HELP (product: not set); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -18,7 +18,7 @@ window.LampFeatures = {
       "title": "Cancel reminder",
       "source": "crates/actions/src/schedule.rs",
       "line": 149,
-      "availability": "LAMP_SCHEDULE_TOOLS (product: on); registry conditions and runtime readiness also apply. Schedule socket must answer.",
+      "availability": "PAI_SCHEDULE_TOOLS (product: on); registry conditions and runtime readiness also apply. Schedule socket must answer.",
       "trigger": "on_demand"
     },
     {
@@ -27,7 +27,7 @@ window.LampFeatures = {
       "title": "Change skill",
       "source": "crates/voice/src/made_change.rs",
       "line": 60,
-      "availability": "LAMP_MAKE_SKILL (product: on); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_MAKE_SKILL (product: on); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -36,7 +36,7 @@ window.LampFeatures = {
       "title": "Check agent task",
       "source": "crates/voice/src/agent_tasks.rs",
       "line": 2348,
-      "availability": "LAMP_TASKS_DIR (product: configured); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_TASKS_DIR (product: configured); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -54,7 +54,7 @@ window.LampFeatures = {
       "title": "Confirm agent task",
       "source": "crates/voice/src/agent_tasks.rs",
       "line": 2322,
-      "availability": "LAMP_TASKS_DIR (product: configured); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_TASKS_DIR (product: configured); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -72,7 +72,7 @@ window.LampFeatures = {
       "title": "Desk height",
       "source": "crates/voice/src/devices_tools.rs",
       "line": 114,
-      "availability": "LAMP_DEVICES (product: not set); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_DEVICES (product: not set); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -81,7 +81,7 @@ window.LampFeatures = {
       "title": "Desk stop",
       "source": "crates/voice/src/devices_tools.rs",
       "line": 104,
-      "availability": "LAMP_DEVICES (product: not set); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_DEVICES (product: not set); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -90,7 +90,7 @@ window.LampFeatures = {
       "title": "Desk time",
       "source": "crates/voice/src/desk_time.rs",
       "line": 62,
-      "availability": "LAMP_DESK_TIME (product: on); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_DESK_TIME (product: on); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -99,7 +99,7 @@ window.LampFeatures = {
       "title": "End role",
       "source": "crates/voice/src/remember/role.rs",
       "line": 251,
-      "availability": "LAMP_MEMORY_SOCKET (product: configured); LAMP_MEMORY_ROLE (product: on); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_MEMORY_SOCKET (product: configured); PAI_MEMORY_ROLE (product: on); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -117,7 +117,7 @@ window.LampFeatures = {
       "title": "Forget",
       "source": "crates/voice/src/remember.rs",
       "line": 3955,
-      "availability": "LAMP_MEMORY_SOCKET (product: configured); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_MEMORY_SOCKET (product: configured); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -126,7 +126,7 @@ window.LampFeatures = {
       "title": "Forget everything",
       "source": "crates/voice/src/remember.rs",
       "line": 3989,
-      "availability": "LAMP_MEMORY_SOCKET (product: configured); forget-all always on with the Days memory; registry conditions and runtime readiness also apply.",
+      "availability": "PAI_MEMORY_SOCKET (product: configured); forget-all always on with the Days memory; registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -135,7 +135,7 @@ window.LampFeatures = {
       "title": "Forget my face",
       "source": "crates/voice/src/known_faces.rs",
       "line": 2452,
-      "availability": "LAMP_EYES_WHO_SOCKET (product: configured); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_EYES_WHO_SOCKET (product: configured); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -144,7 +144,7 @@ window.LampFeatures = {
       "title": "Forget rule",
       "source": "crates/voice/src/rules.rs",
       "line": 142,
-      "availability": "LAMP_MEMORY_SOCKET (product: configured); LAMP_MEMORY_RULES (product: on); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_MEMORY_SOCKET (product: configured); PAI_MEMORY_RULES (product: on); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -153,7 +153,7 @@ window.LampFeatures = {
       "title": "Go to sleep",
       "source": "crates/voice/src/sleep_asked.rs",
       "line": 77,
-      "availability": "LAMP_SLEEP_ASKED (product: on); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_SLEEP_ASKED (product: on); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -162,7 +162,7 @@ window.LampFeatures = {
       "title": "Harness status",
       "source": "crates/voice/src/agent_tasks.rs",
       "line": 2381,
-      "availability": "LAMP_TASKS_DIR (product: configured); LAMP_TASKS_HARNESS_STATUS (product: on); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_TASKS_DIR (product: configured); PAI_TASKS_HARNESS_STATUS (product: on); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -171,7 +171,7 @@ window.LampFeatures = {
       "title": "Keep rule",
       "source": "crates/voice/src/rules.rs",
       "line": 111,
-      "availability": "LAMP_MEMORY_SOCKET (product: configured); LAMP_MEMORY_RULES (product: on); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_MEMORY_SOCKET (product: configured); PAI_MEMORY_RULES (product: on); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -198,7 +198,7 @@ window.LampFeatures = {
       "title": "Light brighter",
       "source": "crates/actions/src/lib.rs",
       "line": 222,
-      "availability": "Light controller is available; LAMP_ACTIONS_DIR configured in product; offered by actions::catalog.",
+      "availability": "Light controller is available; PAI_ACTIONS_DIR configured in product; offered by actions::catalog.",
       "trigger": "on_demand"
     },
     {
@@ -207,7 +207,7 @@ window.LampFeatures = {
       "title": "Light colour",
       "source": "crates/actions/src/lib.rs",
       "line": 213,
-      "availability": "Light controller is available; LAMP_ACTIONS_DIR configured in product; offered by actions::catalog.",
+      "availability": "Light controller is available; PAI_ACTIONS_DIR configured in product; offered by actions::catalog.",
       "trigger": "on_demand"
     },
     {
@@ -216,7 +216,7 @@ window.LampFeatures = {
       "title": "Light cooler",
       "source": "crates/actions/src/lib.rs",
       "line": 234,
-      "availability": "Light controller is available; LAMP_ACTIONS_DIR configured in product; offered by actions::catalog.",
+      "availability": "Light controller is available; PAI_ACTIONS_DIR configured in product; offered by actions::catalog.",
       "trigger": "on_demand"
     },
     {
@@ -225,7 +225,7 @@ window.LampFeatures = {
       "title": "Light dimmer",
       "source": "crates/actions/src/lib.rs",
       "line": 226,
-      "availability": "Light controller is available; LAMP_ACTIONS_DIR configured in product; offered by actions::catalog.",
+      "availability": "Light controller is available; PAI_ACTIONS_DIR configured in product; offered by actions::catalog.",
       "trigger": "on_demand"
     },
     {
@@ -234,7 +234,7 @@ window.LampFeatures = {
       "title": "Light off",
       "source": "crates/actions/src/lib.rs",
       "line": 211,
-      "availability": "Light controller is available; LAMP_ACTIONS_DIR configured in product; offered by actions::catalog.",
+      "availability": "Light controller is available; PAI_ACTIONS_DIR configured in product; offered by actions::catalog.",
       "trigger": "on_demand"
     },
     {
@@ -243,7 +243,7 @@ window.LampFeatures = {
       "title": "Light on",
       "source": "crates/actions/src/lib.rs",
       "line": 208,
-      "availability": "Light controller is available; LAMP_ACTIONS_DIR configured in product; offered by actions::catalog.",
+      "availability": "Light controller is available; PAI_ACTIONS_DIR configured in product; offered by actions::catalog.",
       "trigger": "on_demand"
     },
     {
@@ -270,7 +270,7 @@ window.LampFeatures = {
       "title": "Light warmer",
       "source": "crates/actions/src/lib.rs",
       "line": 230,
-      "availability": "Light controller is available; LAMP_ACTIONS_DIR configured in product; offered by actions::catalog.",
+      "availability": "Light controller is available; PAI_ACTIONS_DIR configured in product; offered by actions::catalog.",
       "trigger": "on_demand"
     },
     {
@@ -279,7 +279,7 @@ window.LampFeatures = {
       "title": "List reminders",
       "source": "crates/actions/src/schedule.rs",
       "line": 148,
-      "availability": "LAMP_SCHEDULE_TOOLS (product: on); registry conditions and runtime readiness also apply. Schedule socket must answer.",
+      "availability": "PAI_SCHEDULE_TOOLS (product: on); registry conditions and runtime readiness also apply. Schedule socket must answer.",
       "trigger": "on_demand"
     },
     {
@@ -288,7 +288,7 @@ window.LampFeatures = {
       "title": "List rules",
       "source": "crates/voice/src/rules.rs",
       "line": 160,
-      "availability": "LAMP_MEMORY_SOCKET (product: configured); LAMP_MEMORY_RULES (product: on); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_MEMORY_SOCKET (product: configured); PAI_MEMORY_RULES (product: on); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -315,7 +315,7 @@ window.LampFeatures = {
       "title": "Make skill",
       "source": "crates/voice/src/make_skill_local.rs",
       "line": 1075,
-      "availability": "LAMP_MAKE_SKILL (product: on); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_MAKE_SKILL (product: on); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -324,7 +324,7 @@ window.LampFeatures = {
       "title": "Mark for review",
       "source": "crates/voice/src/marked.rs",
       "line": 84,
-      "availability": "LAMP_MARK_WEIRD (product: not set); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_MARK_WEIRD (product: not set); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -342,7 +342,7 @@ window.LampFeatures = {
       "title": "Not for me",
       "source": "crates/voice/src/tools.rs",
       "line": 654,
-      "availability": "LAMP_TOOLS (product: on); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_TOOLS (product: on); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -351,7 +351,7 @@ window.LampFeatures = {
       "title": "Not telling their name",
       "source": "crates/voice/src/onboarding/learn_later.rs",
       "line": 141,
-      "availability": "LAMP_NAMES (product: checked); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_NAMES (product: checked); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -360,7 +360,7 @@ window.LampFeatures = {
       "title": "Offer desk noticing",
       "source": "crates/voice/src/seen_yes.rs",
       "line": 189,
-      "availability": "LAMP_SEEN_VOICE_OFFER (product: not set); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_SEEN_VOICE_OFFER (product: not set); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -369,7 +369,7 @@ window.LampFeatures = {
       "title": "Photo face no",
       "source": "crates/voice/src/photo_faces.rs",
       "line": 55,
-      "availability": "LAMP_PHOTO_FACES (product: on); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_PHOTO_FACES (product: on); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -378,7 +378,7 @@ window.LampFeatures = {
       "title": "Photo face yes",
       "source": "crates/voice/src/photo_faces.rs",
       "line": 47,
-      "availability": "LAMP_PHOTO_FACES (product: on); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_PHOTO_FACES (product: on); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -405,7 +405,7 @@ window.LampFeatures = {
       "title": "Recall",
       "source": "crates/voice/src/remember.rs",
       "line": 3783,
-      "availability": "LAMP_MEMORY_SOCKET (product: configured); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_MEMORY_SOCKET (product: configured); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -414,7 +414,7 @@ window.LampFeatures = {
       "title": "Record source",
       "source": "crates/voice/src/service_records/source.rs",
       "line": 117,
-      "availability": "LAMP_SERVICE_RECORDS_SOURCE (product: not set); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_SERVICE_RECORDS_SOURCE (product: not set); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -423,7 +423,7 @@ window.LampFeatures = {
       "title": "Redo setup",
       "source": "crates/voice/src/onboarding.rs",
       "line": 6399,
-      "availability": "LAMP_ONBOARDING (product: on); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_ONBOARDING (product: on); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -432,7 +432,7 @@ window.LampFeatures = {
       "title": "Remember",
       "source": "crates/voice/src/remember.rs",
       "line": 3941,
-      "availability": "LAMP_MEMORY_SOCKET (product: configured); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_MEMORY_SOCKET (product: configured); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -441,7 +441,7 @@ window.LampFeatures = {
       "title": "Remember my face",
       "source": "crates/voice/src/known_faces.rs",
       "line": 2407,
-      "availability": "LAMP_EYES_WHO_SOCKET (product: configured); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_EYES_WHO_SOCKET (product: configured); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -450,7 +450,7 @@ window.LampFeatures = {
       "title": "Repeat reminder",
       "source": "crates/actions/src/schedule.rs",
       "line": 147,
-      "availability": "LAMP_SCHEDULE_TOOLS (product: on); registry conditions and runtime readiness also apply. Schedule socket must answer.",
+      "availability": "PAI_SCHEDULE_TOOLS (product: on); registry conditions and runtime readiness also apply. Schedule socket must answer.",
       "trigger": "on_demand"
     },
     {
@@ -459,7 +459,7 @@ window.LampFeatures = {
       "title": "Reports state",
       "source": "crates/voice/src/reports_stop.rs",
       "line": 73,
-      "availability": "LAMP_REPORTS (product: on); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_REPORTS (product: on); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -468,7 +468,7 @@ window.LampFeatures = {
       "title": "Reports stop",
       "source": "crates/voice/src/reports_stop.rs",
       "line": 58,
-      "availability": "LAMP_REPORTS (product: on); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_REPORTS (product: on); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -486,7 +486,7 @@ window.LampFeatures = {
       "title": "Service read",
       "source": "crates/services/src/tools.rs",
       "line": 229,
-      "availability": "LAMP_SERVICES (product: on); registry conditions and runtime readiness also apply. Read/write require a linked service and its grants.",
+      "availability": "PAI_SERVICES (product: on); registry conditions and runtime readiness also apply. Read/write require a linked service and its grants.",
       "trigger": "on_demand"
     },
     {
@@ -495,7 +495,7 @@ window.LampFeatures = {
       "title": "Service write",
       "source": "crates/services/src/tools.rs",
       "line": 260,
-      "availability": "LAMP_SERVICES (product: on); registry conditions and runtime readiness also apply. Read/write require a linked service and its grants.",
+      "availability": "PAI_SERVICES (product: on); registry conditions and runtime readiness also apply. Read/write require a linked service and its grants.",
       "trigger": "on_demand"
     },
     {
@@ -504,7 +504,7 @@ window.LampFeatures = {
       "title": "Services connected",
       "source": "crates/services/src/tools.rs",
       "line": 221,
-      "availability": "LAMP_SERVICES (product: on); registry conditions and runtime readiness also apply. Read/write require a linked service and its grants.",
+      "availability": "PAI_SERVICES (product: on); registry conditions and runtime readiness also apply. Read/write require a linked service and its grants.",
       "trigger": "on_demand"
     },
     {
@@ -522,7 +522,7 @@ window.LampFeatures = {
       "title": "Set reminder",
       "source": "crates/actions/src/schedule.rs",
       "line": 146,
-      "availability": "LAMP_SCHEDULE_TOOLS (product: on); registry conditions and runtime readiness also apply. Schedule socket must answer.",
+      "availability": "PAI_SCHEDULE_TOOLS (product: on); registry conditions and runtime readiness also apply. Schedule socket must answer.",
       "trigger": "on_demand"
     },
     {
@@ -531,7 +531,7 @@ window.LampFeatures = {
       "title": "Set role",
       "source": "crates/voice/src/remember/role.rs",
       "line": 234,
-      "availability": "LAMP_MEMORY_SOCKET (product: configured); LAMP_MEMORY_ROLE (product: on); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_MEMORY_SOCKET (product: configured); PAI_MEMORY_ROLE (product: on); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -540,7 +540,7 @@ window.LampFeatures = {
       "title": "Set timer",
       "source": "crates/actions/src/schedule.rs",
       "line": 145,
-      "availability": "LAMP_SCHEDULE_TOOLS (product: on); registry conditions and runtime readiness also apply. Schedule socket must answer.",
+      "availability": "PAI_SCHEDULE_TOOLS (product: on); registry conditions and runtime readiness also apply. Schedule socket must answer.",
       "trigger": "on_demand"
     },
     {
@@ -549,7 +549,7 @@ window.LampFeatures = {
       "title": "Setup step",
       "source": "crates/voice/src/onboarding.rs",
       "line": 6377,
-      "availability": "LAMP_ONBOARDING (product: on); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_ONBOARDING (product: on); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -567,7 +567,7 @@ window.LampFeatures = {
       "title": "Sign in answer",
       "source": "crates/voice/src/sign_in.rs",
       "line": 306,
-      "availability": "LAMP_TASKS_DIR (product: configured); LAMP_TASKS_SIGN_IN (product: on); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_TASKS_DIR (product: configured); PAI_TASKS_SIGN_IN (product: on); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -576,7 +576,7 @@ window.LampFeatures = {
       "title": "Sign in computer",
       "source": "crates/voice/src/sign_in.rs",
       "line": 290,
-      "availability": "LAMP_TASKS_DIR (product: configured); LAMP_TASKS_SIGN_IN (product: on); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_TASKS_DIR (product: configured); PAI_TASKS_SIGN_IN (product: on); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -585,7 +585,7 @@ window.LampFeatures = {
       "title": "Snooze reminder",
       "source": "crates/actions/src/schedule.rs",
       "line": 150,
-      "availability": "LAMP_SCHEDULE_TOOLS (product: on); registry conditions and runtime readiness also apply. Schedule socket must answer.",
+      "availability": "PAI_SCHEDULE_TOOLS (product: on); registry conditions and runtime readiness also apply. Schedule socket must answer.",
       "trigger": "on_demand"
     },
     {
@@ -594,7 +594,7 @@ window.LampFeatures = {
       "title": "Start agent task",
       "source": "crates/voice/src/agent_tasks.rs",
       "line": 2316,
-      "availability": "LAMP_TASKS_DIR (product: configured); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_TASKS_DIR (product: configured); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -603,7 +603,7 @@ window.LampFeatures = {
       "title": "Start app",
       "source": "crates/voice/src/app_triggers.rs",
       "line": 420,
-      "availability": "Second route; only currently running apps with valid triggers are offered. LAMP_APP_TRIGGERS (product: on); registry conditions and runtime readiness also apply.",
+      "availability": "Second route; only currently running apps with valid triggers are offered. PAI_APP_TRIGGERS (product: on); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -630,7 +630,7 @@ window.LampFeatures = {
       "title": "Stop watching",
       "source": "crates/voice/src/watches.rs",
       "line": 520,
-      "availability": "LAMP_WATCH (product: not set); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_WATCH (product: not set); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -648,7 +648,7 @@ window.LampFeatures = {
       "title": "Tasks now",
       "source": "crates/voice/src/agent_tasks.rs",
       "line": 2373,
-      "availability": "LAMP_TASKS_DIR (product: configured); LAMP_TASKS_NOW (product: not set); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_TASKS_DIR (product: configured); PAI_TASKS_NOW (product: not set); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -657,7 +657,7 @@ window.LampFeatures = {
       "title": "The time",
       "source": "crates/voice/src/tools.rs",
       "line": 671,
-      "availability": "LAMP_CLOCK (product: on); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_CLOCK (product: on); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -666,7 +666,7 @@ window.LampFeatures = {
       "title": "Use skill",
       "source": "crates/voice/src/use_skill.rs",
       "line": 117,
-      "availability": "LAMP_USE_SKILL (product: on); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_USE_SKILL (product: on); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -675,7 +675,7 @@ window.LampFeatures = {
       "title": "Volume down",
       "source": "crates/actions/src/lib.rs",
       "line": 194,
-      "availability": "Speaker volume control is available; LAMP_ACTIONS_DIR configured in product; offered by actions::catalog.",
+      "availability": "Speaker volume control is available; PAI_ACTIONS_DIR configured in product; offered by actions::catalog.",
       "trigger": "on_demand"
     },
     {
@@ -684,7 +684,7 @@ window.LampFeatures = {
       "title": "Volume mute",
       "source": "crates/actions/src/lib.rs",
       "line": 198,
-      "availability": "Speaker volume control is available; LAMP_ACTIONS_DIR configured in product; offered by actions::catalog.",
+      "availability": "Speaker volume control is available; PAI_ACTIONS_DIR configured in product; offered by actions::catalog.",
       "trigger": "on_demand"
     },
     {
@@ -693,7 +693,7 @@ window.LampFeatures = {
       "title": "Volume unmute",
       "source": "crates/actions/src/lib.rs",
       "line": 201,
-      "availability": "Speaker volume control is available; LAMP_ACTIONS_DIR configured in product; offered by actions::catalog.",
+      "availability": "Speaker volume control is available; PAI_ACTIONS_DIR configured in product; offered by actions::catalog.",
       "trigger": "on_demand"
     },
     {
@@ -702,7 +702,7 @@ window.LampFeatures = {
       "title": "Volume up",
       "source": "crates/actions/src/lib.rs",
       "line": 190,
-      "availability": "Speaker volume control is available; LAMP_ACTIONS_DIR configured in product; offered by actions::catalog.",
+      "availability": "Speaker volume control is available; PAI_ACTIONS_DIR configured in product; offered by actions::catalog.",
       "trigger": "on_demand"
     },
     {
@@ -711,7 +711,7 @@ window.LampFeatures = {
       "title": "Watch",
       "source": "crates/voice/src/watches.rs",
       "line": 482,
-      "availability": "LAMP_WATCH (product: not set); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_WATCH (product: not set); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -720,7 +720,7 @@ window.LampFeatures = {
       "title": "Water today",
       "source": "crates/voice/src/devices_tools.rs",
       "line": 124,
-      "availability": "LAMP_DEVICES (product: not set); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_DEVICES (product: not set); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -747,7 +747,7 @@ window.LampFeatures = {
       "title": "Wellbeing nudges",
       "source": "skills/comfort-break/skill.toml",
       "line": 64,
-      "availability": "Declared by the enabled skills that name this tool; reached through use_skill in the product. Included in product; manifest disabled by default. The present variant is enabled by product LAMP_NUDGES_PRESENT=on.",
+      "availability": "Declared by the enabled skills that name this tool; reached through use_skill in the product. Included in product; manifest disabled by default. The present variant is enabled by product PAI_NUDGES_PRESENT=on.",
       "trigger": "on_demand"
     },
     {
@@ -765,7 +765,7 @@ window.LampFeatures = {
       "title": "Apps",
       "source": "crates/cloud/src/answer.rs",
       "line": 555,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.apps().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.apps().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -774,7 +774,7 @@ window.LampFeatures = {
       "title": "Apps install",
       "source": "crates/cloud/src/answer.rs",
       "line": 556,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.apps().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.apps().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -783,7 +783,7 @@ window.LampFeatures = {
       "title": "Apps list",
       "source": "crates/cloud/src/answer.rs",
       "line": 557,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.apps().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.apps().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -792,7 +792,7 @@ window.LampFeatures = {
       "title": "Apps remove",
       "source": "crates/cloud/src/answer.rs",
       "line": 560,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.apps().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.apps().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -801,7 +801,7 @@ window.LampFeatures = {
       "title": "Apps settings get",
       "source": "crates/cloud/src/answer.rs",
       "line": 562,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.apps().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.apps().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -810,7 +810,7 @@ window.LampFeatures = {
       "title": "Apps settings set",
       "source": "crates/cloud/src/answer.rs",
       "line": 561,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.apps().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.apps().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -819,7 +819,7 @@ window.LampFeatures = {
       "title": "Apps start",
       "source": "crates/cloud/src/answer.rs",
       "line": 558,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.apps().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.apps().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -828,7 +828,7 @@ window.LampFeatures = {
       "title": "Apps stop",
       "source": "crates/cloud/src/answer.rs",
       "line": 559,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.apps().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.apps().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -837,7 +837,7 @@ window.LampFeatures = {
       "title": "Attach",
       "source": "crates/cloud/src/answer.rs",
       "line": 512,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.attachments().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.attachments().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -846,7 +846,7 @@ window.LampFeatures = {
       "title": "Character set",
       "source": "crates/cloud/src/answer.rs",
       "line": 492,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.changes().is_some_and(|c| c.voice_on()).",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.changes().is_some_and(|c| c.voice_on()).",
       "trigger": "on_demand"
     },
     {
@@ -855,7 +855,7 @@ window.LampFeatures = {
       "title": "Chat send",
       "source": "crates/cloud/src/answer.rs",
       "line": 452,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.texting().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.texting().",
       "trigger": "on_demand"
     },
     {
@@ -864,7 +864,7 @@ window.LampFeatures = {
       "title": "Consent get",
       "source": "crates/cloud/src/answer.rs",
       "line": 457,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.consent().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.consent().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -873,7 +873,7 @@ window.LampFeatures = {
       "title": "Consent set",
       "source": "crates/cloud/src/answer.rs",
       "line": 458,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.consent().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.consent().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -882,7 +882,7 @@ window.LampFeatures = {
       "title": "Control clients",
       "source": "crates/cloud/src/answer.rs",
       "line": 543,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.control().is_some_and(|door| door.here()).",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.control().is_some_and(|door| door.here()).",
       "trigger": "on_demand"
     },
     {
@@ -891,7 +891,7 @@ window.LampFeatures = {
       "title": "Control code",
       "source": "crates/cloud/src/answer.rs",
       "line": 542,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.control().is_some_and(|door| door.here()).",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.control().is_some_and(|door| door.here()).",
       "trigger": "on_demand"
     },
     {
@@ -900,7 +900,7 @@ window.LampFeatures = {
       "title": "Control code cancel",
       "source": "crates/cloud/src/answer.rs",
       "line": 545,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.control().is_some_and(|door| door.here()).",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.control().is_some_and(|door| door.here()).",
       "trigger": "on_demand"
     },
     {
@@ -909,7 +909,7 @@ window.LampFeatures = {
       "title": "Control revoke",
       "source": "crates/cloud/src/answer.rs",
       "line": 544,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.control().is_some_and(|door| door.here()).",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.control().is_some_and(|door| door.here()).",
       "trigger": "on_demand"
     },
     {
@@ -918,7 +918,7 @@ window.LampFeatures = {
       "title": "Control set",
       "source": "crates/cloud/src/answer.rs",
       "line": 487,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.changes().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.changes().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -927,7 +927,7 @@ window.LampFeatures = {
       "title": "Control set agent",
       "source": "crates/cloud/src/answer.rs",
       "line": 488,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.changes().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.changes().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -936,7 +936,7 @@ window.LampFeatures = {
       "title": "Control set grants",
       "source": "crates/cloud/src/answer.rs",
       "line": 547,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.control().is_some_and(|door| door.here()).",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.control().is_some_and(|door| door.here()).",
       "trigger": "on_demand"
     },
     {
@@ -945,7 +945,7 @@ window.LampFeatures = {
       "title": "Control take back",
       "source": "crates/cloud/src/answer.rs",
       "line": 546,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.control().is_some_and(|door| door.here()).",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.control().is_some_and(|door| door.here()).",
       "trigger": "on_demand"
     },
     {
@@ -954,7 +954,7 @@ window.LampFeatures = {
       "title": "Desk noticing get",
       "source": "crates/cloud/src/answer.rs",
       "line": 461,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.desk_noticing().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.desk_noticing().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -963,7 +963,7 @@ window.LampFeatures = {
       "title": "Desk noticing set",
       "source": "crates/cloud/src/answer.rs",
       "line": 462,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.desk_noticing().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.desk_noticing().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -972,7 +972,7 @@ window.LampFeatures = {
       "title": "Device rename",
       "source": "crates/cloud/src/answer.rs",
       "line": 485,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.changes().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.changes().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -981,7 +981,7 @@ window.LampFeatures = {
       "title": "Engines default",
       "source": "crates/cloud/src/answer.rs",
       "line": 525,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.engines_page().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.engines_page().",
       "trigger": "on_demand"
     },
     {
@@ -990,7 +990,7 @@ window.LampFeatures = {
       "title": "Engines install",
       "source": "crates/cloud/src/answer.rs",
       "line": 523,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.engines_page().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.engines_page().",
       "trigger": "on_demand"
     },
     {
@@ -999,7 +999,7 @@ window.LampFeatures = {
       "title": "Face list",
       "source": "crates/cloud/src/answer.rs",
       "line": 496,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.faces().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.faces().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -1008,7 +1008,7 @@ window.LampFeatures = {
       "title": "Face remove",
       "source": "crates/cloud/src/answer.rs",
       "line": 497,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.faces().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.faces().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -1017,7 +1017,7 @@ window.LampFeatures = {
       "title": "Faces add photo",
       "source": "crates/cloud/src/answer.rs",
       "line": 495,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.photos().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.photos().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -1026,7 +1026,7 @@ window.LampFeatures = {
       "title": "Guard off",
       "source": "crates/cloud/src/answer.rs",
       "line": 501,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.guard().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.guard().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -1035,7 +1035,7 @@ window.LampFeatures = {
       "title": "Guard on",
       "source": "crates/cloud/src/answer.rs",
       "line": 500,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.guard().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.guard().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -1044,7 +1044,7 @@ window.LampFeatures = {
       "title": "Harness sign in",
       "source": "crates/cloud/src/answer.rs",
       "line": 536,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.harness_sign_in().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.harness_sign_in().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -1053,7 +1053,7 @@ window.LampFeatures = {
       "title": "Harness sign in answer",
       "source": "crates/cloud/src/answer.rs",
       "line": 539,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.harness_sign_in().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.harness_sign_in().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -1062,7 +1062,7 @@ window.LampFeatures = {
       "title": "Harness sign in start",
       "source": "crates/cloud/src/answer.rs",
       "line": 537,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.harness_sign_in().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.harness_sign_in().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -1071,7 +1071,7 @@ window.LampFeatures = {
       "title": "Harness sign in state",
       "source": "crates/cloud/src/answer.rs",
       "line": 538,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.harness_sign_in().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.harness_sign_in().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -1080,7 +1080,7 @@ window.LampFeatures = {
       "title": "Keys get",
       "source": "crates/cloud/src/answer.rs",
       "line": 482,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.changes().is_some_and(|c| c.keys_on()).",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.changes().is_some_and(|c| c.keys_on()).",
       "trigger": "on_demand"
     },
     {
@@ -1089,7 +1089,7 @@ window.LampFeatures = {
       "title": "Keys remove",
       "source": "crates/cloud/src/answer.rs",
       "line": 481,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.changes().is_some_and(|c| c.keys_on()).",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.changes().is_some_and(|c| c.keys_on()).",
       "trigger": "on_demand"
     },
     {
@@ -1098,7 +1098,7 @@ window.LampFeatures = {
       "title": "Keys set",
       "source": "crates/cloud/src/answer.rs",
       "line": 480,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.changes().is_some_and(|c| c.keys_on()).",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.changes().is_some_and(|c| c.keys_on()).",
       "trigger": "on_demand"
     },
     {
@@ -1107,7 +1107,7 @@ window.LampFeatures = {
       "title": "Lamp health",
       "source": "crates/cloud/src/answer.rs",
       "line": 444,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |_| true.",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |_| true.",
       "trigger": "on_demand"
     },
     {
@@ -1116,7 +1116,7 @@ window.LampFeatures = {
       "title": "Language set",
       "source": "crates/cloud/src/answer.rs",
       "line": 486,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.changes().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.changes().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -1125,7 +1125,7 @@ window.LampFeatures = {
       "title": "Led privacy get",
       "source": "crates/cloud/src/answer.rs",
       "line": 450,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.privacy_light().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.privacy_light().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -1134,7 +1134,7 @@ window.LampFeatures = {
       "title": "Led privacy set",
       "source": "crates/cloud/src/answer.rs",
       "line": 451,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.privacy_light().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.privacy_light().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -1143,7 +1143,7 @@ window.LampFeatures = {
       "title": "Led resting get",
       "source": "crates/cloud/src/answer.rs",
       "line": 445,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |_| true.",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |_| true.",
       "trigger": "on_demand"
     },
     {
@@ -1152,7 +1152,7 @@ window.LampFeatures = {
       "title": "Led resting preview",
       "source": "crates/cloud/src/answer.rs",
       "line": 447,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |_| true.",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |_| true.",
       "trigger": "on_demand"
     },
     {
@@ -1161,7 +1161,7 @@ window.LampFeatures = {
       "title": "Led resting set",
       "source": "crates/cloud/src/answer.rs",
       "line": 446,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |_| true.",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |_| true.",
       "trigger": "on_demand"
     },
     {
@@ -1170,7 +1170,7 @@ window.LampFeatures = {
       "title": "Mic get",
       "source": "crates/cloud/src/answer.rs",
       "line": 443,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |_| true.",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |_| true.",
       "trigger": "on_demand"
     },
     {
@@ -1179,7 +1179,7 @@ window.LampFeatures = {
       "title": "Monitor get",
       "source": "crates/cloud/src/answer.rs",
       "line": 551,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.monitor().is_some() && lamp.changes().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.monitor().is_some() && lamp.changes().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -1188,7 +1188,7 @@ window.LampFeatures = {
       "title": "Monitor link",
       "source": "crates/cloud/src/answer.rs",
       "line": 552,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.monitor().is_some() && lamp.changes().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.monitor().is_some() && lamp.changes().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -1197,7 +1197,7 @@ window.LampFeatures = {
       "title": "Monitor set",
       "source": "crates/cloud/src/answer.rs",
       "line": 550,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.monitor().is_some() && lamp.changes().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.monitor().is_some() && lamp.changes().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -1206,7 +1206,7 @@ window.LampFeatures = {
       "title": "Owner place",
       "source": "crates/cloud/src/answer.rs",
       "line": 489,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.changes().is_some_and(|c| c.place_on()).",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.changes().is_some_and(|c| c.place_on()).",
       "trigger": "on_demand"
     },
     {
@@ -1215,7 +1215,7 @@ window.LampFeatures = {
       "title": "Owner place clear",
       "source": "crates/cloud/src/answer.rs",
       "line": 490,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.changes().is_some_and(|c| c.place_on()).",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.changes().is_some_and(|c| c.place_on()).",
       "trigger": "on_demand"
     },
     {
@@ -1224,7 +1224,7 @@ window.LampFeatures = {
       "title": "Person name set",
       "source": "crates/cloud/src/answer.rs",
       "line": 484,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.changes().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.changes().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -1233,7 +1233,7 @@ window.LampFeatures = {
       "title": "Reports get",
       "source": "crates/cloud/src/answer.rs",
       "line": 453,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.reports().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.reports().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -1242,7 +1242,7 @@ window.LampFeatures = {
       "title": "Reports set",
       "source": "crates/cloud/src/answer.rs",
       "line": 454,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.reports().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.reports().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -1251,7 +1251,7 @@ window.LampFeatures = {
       "title": "Schedule cancel",
       "source": "crates/cloud/src/answer.rs",
       "line": 499,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.schedule().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.schedule().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -1260,7 +1260,7 @@ window.LampFeatures = {
       "title": "Schedule list",
       "source": "crates/cloud/src/answer.rs",
       "line": 498,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.schedule().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.schedule().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -1269,7 +1269,7 @@ window.LampFeatures = {
       "title": "Services",
       "source": "crates/cloud/src/answer.rs",
       "line": 531,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.services().is_some_and(|s| s.here()).",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.services().is_some_and(|s| s.here()).",
       "trigger": "on_demand"
     },
     {
@@ -1278,7 +1278,7 @@ window.LampFeatures = {
       "title": "Services list",
       "source": "crates/cloud/src/answer.rs",
       "line": 532,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.services().is_some_and(|s| s.here()).",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.services().is_some_and(|s| s.here()).",
       "trigger": "on_demand"
     },
     {
@@ -1287,7 +1287,7 @@ window.LampFeatures = {
       "title": "Skills camera",
       "source": "crates/cloud/src/answer.rs",
       "line": 469,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.skills().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.skills().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -1296,7 +1296,7 @@ window.LampFeatures = {
       "title": "Skills install",
       "source": "crates/cloud/src/answer.rs",
       "line": 475,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| { lamp.skills().is_some_and(|places| places.store) }.",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| { lamp.skills().is_some_and(|places| places.store) }.",
       "trigger": "on_demand"
     },
     {
@@ -1305,7 +1305,7 @@ window.LampFeatures = {
       "title": "Skills list",
       "source": "crates/cloud/src/answer.rs",
       "line": 463,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.skills().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.skills().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -1314,7 +1314,7 @@ window.LampFeatures = {
       "title": "Skills made",
       "source": "crates/cloud/src/answer.rs",
       "line": 503,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.make_skill().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.make_skill().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -1323,7 +1323,7 @@ window.LampFeatures = {
       "title": "Skills make",
       "source": "crates/cloud/src/answer.rs",
       "line": 502,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.make_skill().is_some() && lamp.make_skill_ready().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.make_skill().is_some() && lamp.make_skill_ready().",
       "trigger": "on_demand"
     },
     {
@@ -1332,7 +1332,7 @@ window.LampFeatures = {
       "title": "Skills off",
       "source": "crates/cloud/src/answer.rs",
       "line": 467,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.skills().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.skills().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -1341,7 +1341,7 @@ window.LampFeatures = {
       "title": "Skills on",
       "source": "crates/cloud/src/answer.rs",
       "line": 468,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.skills().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.skills().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -1350,7 +1350,7 @@ window.LampFeatures = {
       "title": "Skills remove",
       "source": "crates/cloud/src/answer.rs",
       "line": 464,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.skills().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.skills().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -1359,7 +1359,7 @@ window.LampFeatures = {
       "title": "Skills secret set",
       "source": "crates/cloud/src/answer.rs",
       "line": 516,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.skills().is_some() && lamp.skill_secrets().is_some_and(|socket| socket.exists()).",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.skills().is_some() && lamp.skill_secrets().is_some_and(|socket| socket.exists()).",
       "trigger": "on_demand"
     },
     {
@@ -1368,7 +1368,7 @@ window.LampFeatures = {
       "title": "Skills secret unset",
       "source": "crates/cloud/src/answer.rs",
       "line": 517,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.skills().is_some() && lamp.skill_secrets().is_some_and(|socket| socket.exists()).",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.skills().is_some() && lamp.skill_secrets().is_some_and(|socket| socket.exists()).",
       "trigger": "on_demand"
     },
     {
@@ -1377,7 +1377,7 @@ window.LampFeatures = {
       "title": "Skills secrets",
       "source": "crates/cloud/src/answer.rs",
       "line": 515,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.skills().is_some() && lamp.skill_secrets().is_some_and(|socket| socket.exists()).",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.skills().is_some() && lamp.skill_secrets().is_some_and(|socket| socket.exists()).",
       "trigger": "on_demand"
     },
     {
@@ -1386,7 +1386,7 @@ window.LampFeatures = {
       "title": "Skills seen more",
       "source": "crates/cloud/src/answer.rs",
       "line": 472,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| { lamp.skills().is_some_and(|places| places.seen_more) }.",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| { lamp.skills().is_some_and(|places| places.seen_more) }.",
       "trigger": "on_demand"
     },
     {
@@ -1395,7 +1395,7 @@ window.LampFeatures = {
       "title": "Skills share",
       "source": "crates/cloud/src/answer.rs",
       "line": 505,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.skills().is_some() && lamp.share().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.skills().is_some() && lamp.share().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -1404,7 +1404,7 @@ window.LampFeatures = {
       "title": "Skills shared",
       "source": "crates/cloud/src/answer.rs",
       "line": 506,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.skills().is_some() && lamp.share().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.skills().is_some() && lamp.share().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -1413,7 +1413,7 @@ window.LampFeatures = {
       "title": "Skills unshare",
       "source": "crates/cloud/src/answer.rs",
       "line": 507,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.skills().is_some() && lamp.share().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.skills().is_some() && lamp.share().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -1422,7 +1422,7 @@ window.LampFeatures = {
       "title": "Skills upload",
       "source": "crates/cloud/src/answer.rs",
       "line": 509,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.upload().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.upload().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -1431,7 +1431,7 @@ window.LampFeatures = {
       "title": "Skills visibility",
       "source": "crates/cloud/src/answer.rs",
       "line": 508,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.skills().is_some() && lamp.share().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.skills().is_some() && lamp.share().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -1440,7 +1440,7 @@ window.LampFeatures = {
       "title": "System info",
       "source": "crates/cloud/src/answer.rs",
       "line": 438,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |_| true.",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |_| true.",
       "trigger": "on_demand"
     },
     {
@@ -1449,7 +1449,7 @@ window.LampFeatures = {
       "title": "System network",
       "source": "crates/cloud/src/answer.rs",
       "line": 440,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |_| true.",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |_| true.",
       "trigger": "on_demand"
     },
     {
@@ -1458,7 +1458,7 @@ window.LampFeatures = {
       "title": "System reboot",
       "source": "crates/cloud/src/answer.rs",
       "line": 526,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.restarts().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.restarts().",
       "trigger": "on_demand"
     },
     {
@@ -1467,7 +1467,7 @@ window.LampFeatures = {
       "title": "System shutdown",
       "source": "crates/cloud/src/answer.rs",
       "line": 527,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.shuts_down().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.shuts_down().",
       "trigger": "on_demand"
     },
     {
@@ -1476,7 +1476,7 @@ window.LampFeatures = {
       "title": "System version",
       "source": "crates/cloud/src/answer.rs",
       "line": 439,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |_| true.",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |_| true.",
       "trigger": "on_demand"
     },
     {
@@ -1485,7 +1485,7 @@ window.LampFeatures = {
       "title": "Timezone set",
       "source": "crates/cloud/src/answer.rs",
       "line": 483,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.changes().is_some().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.changes().is_some().",
       "trigger": "on_demand"
     },
     {
@@ -1494,7 +1494,7 @@ window.LampFeatures = {
       "title": "Tts preview",
       "source": "crates/cloud/src/answer.rs",
       "line": 494,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.changes().is_some_and(|c| c.voice_on()).",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.changes().is_some_and(|c| c.voice_on()).",
       "trigger": "on_demand"
     },
     {
@@ -1503,7 +1503,7 @@ window.LampFeatures = {
       "title": "Update check",
       "source": "crates/cloud/src/answer.rs",
       "line": 519,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.update_page().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.update_page().",
       "trigger": "on_demand"
     },
     {
@@ -1512,7 +1512,7 @@ window.LampFeatures = {
       "title": "Update now",
       "source": "crates/cloud/src/answer.rs",
       "line": 521,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.update_now_page().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.update_now_page().",
       "trigger": "on_demand"
     },
     {
@@ -1521,7 +1521,7 @@ window.LampFeatures = {
       "title": "Update status",
       "source": "crates/cloud/src/answer.rs",
       "line": 518,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.update_page().",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.update_page().",
       "trigger": "on_demand"
     },
     {
@@ -1530,7 +1530,7 @@ window.LampFeatures = {
       "title": "Voice get",
       "source": "crates/cloud/src/answer.rs",
       "line": 493,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.changes().is_some_and(|c| c.voice_on()).",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.changes().is_some_and(|c| c.voice_on()).",
       "trigger": "on_demand"
     },
     {
@@ -1539,7 +1539,7 @@ window.LampFeatures = {
       "title": "Voice set",
       "source": "crates/cloud/src/answer.rs",
       "line": 491,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.changes().is_some_and(|c| c.voice_on()).",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.changes().is_some_and(|c| c.voice_on()).",
       "trigger": "on_demand"
     },
     {
@@ -1548,7 +1548,7 @@ window.LampFeatures = {
       "title": "Volume get",
       "source": "crates/cloud/src/answer.rs",
       "line": 441,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |_| true.",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |_| true.",
       "trigger": "on_demand"
     },
     {
@@ -1557,7 +1557,7 @@ window.LampFeatures = {
       "title": "Volume set",
       "source": "crates/cloud/src/answer.rs",
       "line": 442,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |_| true.",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |_| true.",
       "trigger": "on_demand"
     },
     {
@@ -1566,7 +1566,7 @@ window.LampFeatures = {
       "title": "Wifi confirm",
       "source": "crates/cloud/src/answer.rs",
       "line": 479,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.changes().is_some_and(|c| c.wifi_on()). Product Wi-Fi settings: LAMP_SETTINGS_CHANGE (product: on); LAMP_SETTINGS_WIFI (product: on); registry conditions and runtime readiness also apply. Product broker transport: LAMP_CLOUD_TLS (product: on); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.changes().is_some_and(|c| c.wifi_on()). Product Wi-Fi settings: PAI_SETTINGS_CHANGE (product: on); PAI_SETTINGS_WIFI (product: on); registry conditions and runtime readiness also apply. Product broker transport: PAI_CLOUD_TLS (product: on); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -1575,7 +1575,7 @@ window.LampFeatures = {
       "title": "Wifi set",
       "source": "crates/cloud/src/answer.rs",
       "line": 478,
-      "availability": "LAMP_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.changes().is_some_and(|c| c.wifi_on()). Product Wi-Fi settings: LAMP_SETTINGS_CHANGE (product: on); LAMP_SETTINGS_WIFI (product: on); registry conditions and runtime readiness also apply. Product broker transport: LAMP_CLOUD_TLS (product: on); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_CLOUD=on; advertised by answer::KINDS only when |lamp| lamp.changes().is_some_and(|c| c.wifi_on()). Product Wi-Fi settings: PAI_SETTINGS_CHANGE (product: on); PAI_SETTINGS_WIFI (product: on); registry conditions and runtime readiness also apply. Product broker transport: PAI_CLOUD_TLS (product: on); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -1584,7 +1584,7 @@ window.LampFeatures = {
       "title": "Turns finished",
       "source": "crates/control/src/app_turns.rs",
       "line": 21,
-      "availability": "Measurement infrastructure; requires the enabled voice producer, a running installed app holding turns, and LAMP_STORE_APPS (product: on); LAMP_DOCTOR_TURNS (product: not set); registry conditions and runtime readiness also apply. turns defaults off and is not a paired-computer grant. Reads checked TurnRecord v2 but forwards only APP_FIELDS, the fixed version-1 turns.finished shape. Epoch, sequence, new delivery/accounting fields and the separate accounting topic are not given to apps. No replay, durable acknowledgement, coverage or user-experience success is established by app receipt; local IDs/minutes are not fleet aggregates.",
+      "availability": "Measurement infrastructure; requires the enabled voice producer, a running installed app holding turns, and PAI_STORE_APPS (product: on); PAI_DOCTOR_TURNS (product: not set); registry conditions and runtime readiness also apply. turns defaults off and is not a paired-computer grant. Reads checked TurnRecord v2 but forwards only APP_FIELDS, the fixed version-1 turns.finished shape. Epoch, sequence, new delivery/accounting fields and the separate accounting topic are not given to apps. No replay, durable acknowledgement, coverage or user-experience success is established by app receipt; local IDs/minutes are not fleet aggregates.",
       "trigger": "event_driven"
     },
     {
@@ -1593,7 +1593,7 @@ window.LampFeatures = {
       "title": "Voice turn accounting",
       "source": "crates/msgs/src/doctor.rs",
       "line": 422,
-      "availability": "Measurement infrastructure; default off with LAMP_DOCTOR_TURNS, in no product unit. Separate version-1 Latest numeric snapshots: the producer schedules a snapshot every 600 seconds and on an ordered stop, without a bus delivery-period guarantee or app forwarding. Admitted/finalized/unadmitted/open/evicted/late and published/refused/bus-failed/queue-lost/pending remain distinct. Conservation holds only while unsaturated; snapshot gaps, new epochs, clock jumps and unknown time/build cannot establish comparable hourly coverage. A clean stop can retain open/pending work; the one-second caller wait is not a publisher drain deadline, and a missing or late final snapshot is unknown. No supervised recorder, durable upload or collection permission is inferred; local epoch/sequence/minute values stay on the lamp.",
+      "availability": "Measurement infrastructure; default off with PAI_DOCTOR_TURNS, in no product unit. Separate version-1 Latest numeric snapshots: the producer schedules a snapshot every 600 seconds and on an ordered stop, without a bus delivery-period guarantee or app forwarding. Admitted/finalized/unadmitted/open/evicted/late and published/refused/bus-failed/queue-lost/pending remain distinct. Conservation holds only while unsaturated; snapshot gaps, new epochs, clock jumps and unknown time/build cannot establish comparable hourly coverage. A clean stop can retain open/pending work; the one-second caller wait is not a publisher drain deadline, and a missing or late final snapshot is unknown. No supervised recorder, durable upload or collection permission is inferred; local epoch/sequence/minute values stay on the lamp.",
       "trigger": "scheduled"
     },
     {
@@ -1602,7 +1602,7 @@ window.LampFeatures = {
       "title": "Voice turn record",
       "source": "crates/msgs/src/doctor.rs",
       "line": 293,
-      "availability": "Measurement infrastructure; default off unless LAMP_DOCTOR_TURNS=on; LAMP_DOCTOR_TURNS (product: not set); registry conditions and runtime readiness also apply. Continuous serve-mode terminal events only, version 2, not retained. Nonzero epoch and sequence identify local finalized records; a v1 shape has no identity and new evidence is unknown. Provider PCM, provider/local accepted speaker writes and settled output are distinct. Software completion is not semantic correctness, acoustic onset or proof of hearing. Per-record clock/build evidence and the separate accounting topic do not establish a running recorder, durable delivery, complete coverage or an upload. The three heuristic signals remain unmeasured while signals_measured is false. Local identities and event minutes stay off fleet exports.",
+      "availability": "Measurement infrastructure; default off unless PAI_DOCTOR_TURNS=on; PAI_DOCTOR_TURNS (product: not set); registry conditions and runtime readiness also apply. Continuous serve-mode terminal events only, version 2, not retained. Nonzero epoch and sequence identify local finalized records; a v1 shape has no identity and new evidence is unknown. Provider PCM, provider/local accepted speaker writes and settled output are distinct. Software completion is not semantic correctness, acoustic onset or proof of hearing. Per-record clock/build evidence and the separate accounting topic do not establish a running recorder, durable delivery, complete coverage or an upload. The three heuristic signals remain unmeasured while signals_measured is false. Local identities and event minutes stay off fleet exports.",
       "trigger": "event_driven"
     },
     {
@@ -1629,7 +1629,7 @@ window.LampFeatures = {
       "title": "Custom app tool",
       "source": "crates/voice/src/app_tools.rs",
       "line": 46,
-      "availability": "LAMP_APP_TOOLS and owner scope; installed app tools grouped as one fixed category, never app or tool names.",
+      "availability": "PAI_APP_TOOLS and owner scope; installed app tools grouped as one fixed category, never app or tool names.",
       "trigger": "dynamic_category"
     },
     {
@@ -2178,7 +2178,7 @@ window.LampFeatures = {
       "title": "App answer",
       "source": "crates/control/src/app_socket.rs",
       "line": 224,
-      "availability": "Installed app socket only; cgroup-authenticated app and hello required; LAMP_STORE_APPS (product: on); registry conditions and runtime readiness also apply. Not a paired-computer protocol::Op. Requires LAMP_APP_TOOLS=on; matches this app's outstanding call within its deadline. taken=true is not proof of the tool's real-world effect.",
+      "availability": "Installed app socket only; cgroup-authenticated app and hello required; PAI_STORE_APPS (product: on); registry conditions and runtime readiness also apply. Not a paired-computer protocol::Op. Requires PAI_APP_TOOLS=on; matches this app's outstanding call within its deadline. taken=true is not proof of the tool's real-world effect.",
       "trigger": "on_demand"
     },
     {
@@ -2187,7 +2187,7 @@ window.LampFeatures = {
       "title": "App list",
       "source": "crates/control/src/protocol.rs",
       "line": 781,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires PAI_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2196,7 +2196,7 @@ window.LampFeatures = {
       "title": "App panel set",
       "source": "crates/control/src/app_socket.rs",
       "line": 224,
-      "availability": "Installed app socket only; cgroup-authenticated app and hello required; LAMP_STORE_APPS (product: on); registry conditions and runtime readiness also apply. Not a paired-computer protocol::Op. Validates and replaces this app's bounded panel under its rate; a revision acknowledges storage, not phone display.",
+      "availability": "Installed app socket only; cgroup-authenticated app and hello required; PAI_STORE_APPS (product: on); registry conditions and runtime readiness also apply. Not a paired-computer protocol::Op. Validates and replaces this app's bounded panel under its rate; a revision acknowledges storage, not phone display.",
       "trigger": "on_demand"
     },
     {
@@ -2205,7 +2205,7 @@ window.LampFeatures = {
       "title": "App push",
       "source": "crates/control/src/protocol.rs",
       "line": 771,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires PAI_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2214,7 +2214,7 @@ window.LampFeatures = {
       "title": "App remove",
       "source": "crates/control/src/protocol.rs",
       "line": 784,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires PAI_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2223,7 +2223,7 @@ window.LampFeatures = {
       "title": "App settings get",
       "source": "crates/control/src/app_socket.rs",
       "line": 224,
-      "availability": "Installed app socket only; cgroup-authenticated app and hello required; LAMP_STORE_APPS (product: on); registry conditions and runtime readiness also apply. Not a paired-computer protocol::Op. Reads this installed app's settings under its read rate; returned settings are private and never catalogued.",
+      "availability": "Installed app socket only; cgroup-authenticated app and hello required; PAI_STORE_APPS (product: on); registry conditions and runtime readiness also apply. Not a paired-computer protocol::Op. Reads this installed app's settings under its read rate; returned settings are private and never catalogued.",
       "trigger": "on_demand"
     },
     {
@@ -2232,7 +2232,7 @@ window.LampFeatures = {
       "title": "App took",
       "source": "crates/control/src/app_socket.rs",
       "line": 224,
-      "availability": "Installed app socket only; cgroup-authenticated app and hello required; LAMP_STORE_APPS (product: on); registry conditions and runtime readiness also apply. Not a paired-computer protocol::Op. Accepts an offered trigger once within its hold; taken=false is not an accepted turn or permission to speak.",
+      "availability": "Installed app socket only; cgroup-authenticated app and hello required; PAI_STORE_APPS (product: on); registry conditions and runtime readiness also apply. Not a paired-computer protocol::Op. Accepts an offered trigger once within its hold; taken=false is not an accepted turn or permission to speak.",
       "trigger": "on_demand"
     },
     {
@@ -2241,7 +2241,7 @@ window.LampFeatures = {
       "title": "Apps context",
       "source": "crates/control/src/app_context.rs",
       "line": 29,
-      "availability": "Installed app socket only; cgroup-authenticated app and hello required; LAMP_STORE_APPS (product: on); registry conditions and runtime readiness also apply. Not a paired-computer protocol::Op. Requires LAMP_APP_REMEMBER=on and remember; publishes bounded live context under privacy/rate gates. Publication is not a memory write or spoken result; clearing and disconnect remove context.",
+      "availability": "Installed app socket only; cgroup-authenticated app and hello required; PAI_STORE_APPS (product: on); registry conditions and runtime readiness also apply. Not a paired-computer protocol::Op. Requires PAI_APP_REMEMBER=on and remember; publishes bounded live context under privacy/rate gates. Publication is not a memory write or spoken result; clearing and disconnect remove context.",
       "trigger": "on_demand"
     },
     {
@@ -2250,7 +2250,7 @@ window.LampFeatures = {
       "title": "Apps remember",
       "source": "crates/control/src/app_remember.rs",
       "line": 32,
-      "availability": "Installed app socket only; cgroup-authenticated app and hello required; LAMP_STORE_APPS (product: on); registry conditions and runtime readiness also apply. Not a paired-computer protocol::Op. Requires LAMP_APP_REMEMBER=on, remember, a known-person memory scope and privacy clearance; waits for the memory result. No reply leaves the result unknown; pending deletion blocks new facts.",
+      "availability": "Installed app socket only; cgroup-authenticated app and hello required; PAI_STORE_APPS (product: on); registry conditions and runtime readiness also apply. Not a paired-computer protocol::Op. Requires PAI_APP_REMEMBER=on, remember, a known-person memory scope and privacy clearance; waits for the memory result. No reply leaves the result unknown; pending deletion blocks new facts.",
       "trigger": "on_demand"
     },
     {
@@ -2259,7 +2259,7 @@ window.LampFeatures = {
       "title": "Camera snapshot",
       "source": "crates/control/src/protocol.rs",
       "line": 787,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires PAI_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2268,7 +2268,7 @@ window.LampFeatures = {
       "title": "Camera stream",
       "source": "crates/control/src/protocol.rs",
       "line": 792,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires PAI_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2277,7 +2277,7 @@ window.LampFeatures = {
       "title": "Express",
       "source": "crates/control/src/protocol.rs",
       "line": 617,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires PAI_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2286,7 +2286,7 @@ window.LampFeatures = {
       "title": "Gesture",
       "source": "crates/control/src/protocol.rs",
       "line": 624,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires PAI_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2295,7 +2295,7 @@ window.LampFeatures = {
       "title": "Get",
       "source": "crates/control/src/protocol.rs",
       "line": 603,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation. The volume state requires volume or speak; other states use their own grants.",
+      "availability": "Developer network requires PAI_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation. The volume state requires volume or speak; other states use their own grants.",
       "trigger": "on_demand"
     },
     {
@@ -2304,7 +2304,7 @@ window.LampFeatures = {
       "title": "Hello",
       "source": "crates/control/src/protocol.rs",
       "line": 588,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires PAI_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2313,7 +2313,7 @@ window.LampFeatures = {
       "title": "Joints",
       "source": "crates/control/src/protocol.rs",
       "line": 649,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires PAI_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2322,7 +2322,7 @@ window.LampFeatures = {
       "title": "Lease release",
       "source": "crates/control/src/protocol.rs",
       "line": 614,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires PAI_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2331,7 +2331,7 @@ window.LampFeatures = {
       "title": "Lease renew",
       "source": "crates/control/src/protocol.rs",
       "line": 612,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires PAI_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2340,7 +2340,7 @@ window.LampFeatures = {
       "title": "Lease take",
       "source": "crates/control/src/protocol.rs",
       "line": 605,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires PAI_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2349,7 +2349,7 @@ window.LampFeatures = {
       "title": "Light",
       "source": "crates/control/src/protocol.rs",
       "line": 658,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires PAI_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2358,7 +2358,7 @@ window.LampFeatures = {
       "title": "Listen set",
       "source": "crates/control/src/protocol.rs",
       "line": 734,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires PAI_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2367,7 +2367,7 @@ window.LampFeatures = {
       "title": "Log send",
       "source": "crates/control/src/app_socket.rs",
       "line": 224,
-      "availability": "Installed app socket only; cgroup-authenticated app and hello required; LAMP_STORE_APPS (product: on); registry conditions and runtime readiness also apply. Not a paired-computer protocol::Op. Report grants are disabled. The lamp refuses log.send.",
+      "availability": "Installed app socket only; cgroup-authenticated app and hello required; PAI_STORE_APPS (product: on); registry conditions and runtime readiness also apply. Not a paired-computer protocol::Op. Report grants are disabled. The lamp refuses log.send.",
       "trigger": "on_demand"
     },
     {
@@ -2376,7 +2376,7 @@ window.LampFeatures = {
       "title": "Look",
       "source": "crates/control/src/protocol.rs",
       "line": 626,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires PAI_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2385,7 +2385,7 @@ window.LampFeatures = {
       "title": "Microphone stream",
       "source": "crates/control/src/protocol.rs",
       "line": 811,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation. Requires LAMP_CONTROL_MICROPHONE=on or --microphone on; off by default.",
+      "availability": "Developer network requires PAI_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation. Requires PAI_CONTROL_MICROPHONE=on or --microphone on; off by default.",
       "trigger": "on_demand"
     },
     {
@@ -2394,7 +2394,7 @@ window.LampFeatures = {
       "title": "Move",
       "source": "crates/control/src/protocol.rs",
       "line": 634,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires PAI_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2403,7 +2403,7 @@ window.LampFeatures = {
       "title": "Notes delete",
       "source": "crates/control/src/protocol.rs",
       "line": 712,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires PAI_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2412,7 +2412,7 @@ window.LampFeatures = {
       "title": "Notes get",
       "source": "crates/control/src/protocol.rs",
       "line": 709,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires PAI_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2421,7 +2421,7 @@ window.LampFeatures = {
       "title": "Notes list",
       "source": "crates/control/src/protocol.rs",
       "line": 715,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires PAI_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2430,7 +2430,7 @@ window.LampFeatures = {
       "title": "Notes set",
       "source": "crates/control/src/protocol.rs",
       "line": 706,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires PAI_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2439,7 +2439,7 @@ window.LampFeatures = {
       "title": "Pair",
       "source": "crates/control/src/protocol.rs",
       "line": 578,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires PAI_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2448,7 +2448,7 @@ window.LampFeatures = {
       "title": "Phrases set",
       "source": "crates/control/src/app_socket.rs",
       "line": 379,
-      "availability": "Installed app socket only; cgroup-authenticated app and hello required; LAMP_STORE_APPS (product: on); registry conditions and runtime readiness also apply. Not a paired-computer protocol::Op. Adapts this app's bounded phrase list to granted phrase.heard subscriptions; an empty list clears it. Phrase text never enters this inventory.",
+      "availability": "Installed app socket only; cgroup-authenticated app and hello required; PAI_STORE_APPS (product: on); registry conditions and runtime readiness also apply. Not a paired-computer protocol::Op. Adapts this app's bounded phrase list to granted phrase.heard subscriptions; an empty list clears it. Phrase text never enters this inventory.",
       "trigger": "on_demand"
     },
     {
@@ -2457,7 +2457,7 @@ window.LampFeatures = {
       "title": "Play",
       "source": "crates/control/src/protocol.rs",
       "line": 643,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires PAI_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2466,7 +2466,7 @@ window.LampFeatures = {
       "title": "Pose",
       "source": "crates/control/src/protocol.rs",
       "line": 805,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation. Requires LAMP_NPU=on and a ready NPU owner.",
+      "availability": "Developer network requires PAI_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation. Requires PAI_NPU=on and a ready NPU owner.",
       "trigger": "on_demand"
     },
     {
@@ -2475,7 +2475,7 @@ window.LampFeatures = {
       "title": "Say",
       "source": "crates/control/src/protocol.rs",
       "line": 679,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires PAI_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2484,7 +2484,7 @@ window.LampFeatures = {
       "title": "Service read",
       "source": "crates/control/src/protocol.rs",
       "line": 817,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation. Available only to a skill run with this linked service's read grant.",
+      "availability": "Developer network requires PAI_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation. Available only to a skill run with this linked service's read grant.",
       "trigger": "on_demand"
     },
     {
@@ -2493,7 +2493,7 @@ window.LampFeatures = {
       "title": "Service write",
       "source": "crates/control/src/protocol.rs",
       "line": 827,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation. Available only to a skill run with this linked service's write grant; run-supplied send_id and said are refused. With LAMP_TASK_NO_YES=on, lamp-services may send the prepared write when trusted asked-run provenance and a matching voice record no older than 300000 boot-clock ms both hold; otherwise it remains held for spoken confirmation. A held or sent receipt is not a verified external result.",
+      "availability": "Developer network requires PAI_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation. Available only to a skill run with this linked service's write grant; run-supplied send_id and said are refused. With PAI_TASK_NO_YES=on, lamp-services may send the prepared write when trusted asked-run provenance and a matching voice record no older than 300000 boot-clock ms both hold; otherwise it remains held for spoken confirmation. A held or sent receipt is not a verified external result.",
       "trigger": "on_demand"
     },
     {
@@ -2502,7 +2502,7 @@ window.LampFeatures = {
       "title": "Skill list",
       "source": "crates/control/src/protocol.rs",
       "line": 762,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires PAI_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2511,7 +2511,7 @@ window.LampFeatures = {
       "title": "Skill push",
       "source": "crates/control/src/protocol.rs",
       "line": 741,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires PAI_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2520,7 +2520,7 @@ window.LampFeatures = {
       "title": "Skill remove",
       "source": "crates/control/src/protocol.rs",
       "line": 765,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires PAI_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2529,7 +2529,7 @@ window.LampFeatures = {
       "title": "Sound",
       "source": "crates/control/src/protocol.rs",
       "line": 686,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires PAI_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2538,7 +2538,7 @@ window.LampFeatures = {
       "title": "Sound list",
       "source": "crates/control/src/protocol.rs",
       "line": 700,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires PAI_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2547,7 +2547,7 @@ window.LampFeatures = {
       "title": "Sound remove",
       "source": "crates/control/src/protocol.rs",
       "line": 703,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires PAI_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2556,7 +2556,7 @@ window.LampFeatures = {
       "title": "Sound upload",
       "source": "crates/control/src/protocol.rs",
       "line": 690,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires PAI_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2565,7 +2565,7 @@ window.LampFeatures = {
       "title": "Speaker stream",
       "source": "crates/control/src/protocol.rs",
       "line": 839,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation. Requires LAMP_CONTROL_SPEAKER=on or --speaker on; off by default.",
+      "availability": "Developer network requires PAI_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation. Requires PAI_CONTROL_SPEAKER=on or --speaker on; off by default.",
       "trigger": "on_demand"
     },
     {
@@ -2574,7 +2574,7 @@ window.LampFeatures = {
       "title": "Stop",
       "source": "crates/control/src/protocol.rs",
       "line": 737,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires PAI_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2583,7 +2583,7 @@ window.LampFeatures = {
       "title": "Subscribe",
       "source": "crates/control/src/protocol.rs",
       "line": 595,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation. volume.changed requires volume or speak; other events use their own grants.",
+      "availability": "Developer network requires PAI_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation. volume.changed requires volume or speak; other events use their own grants.",
       "trigger": "on_demand"
     },
     {
@@ -2592,7 +2592,7 @@ window.LampFeatures = {
       "title": "Turn end",
       "source": "crates/control/src/protocol.rs",
       "line": 730,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires PAI_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2601,7 +2601,7 @@ window.LampFeatures = {
       "title": "Turn start",
       "source": "crates/control/src/protocol.rs",
       "line": 723,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires PAI_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2610,7 +2610,7 @@ window.LampFeatures = {
       "title": "Unsubscribe",
       "source": "crates/control/src/protocol.rs",
       "line": 601,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
+      "availability": "Developer network requires PAI_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation.",
       "trigger": "on_demand"
     },
     {
@@ -2619,7 +2619,7 @@ window.LampFeatures = {
       "title": "Volume",
       "source": "crates/control/src/protocol.rs",
       "line": 752,
-      "availability": "Developer network requires LAMP_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation. Requires volume or speak; volume alone never authorizes speech or sounds.",
+      "availability": "Developer network requires PAI_CONTROL (product: not set); registry conditions and runtime readiness also apply. Owner-admin and authorized skill-run sockets may still operate without the developer network; only permitted routes, grants, leases and privacy state allow an operation. Requires volume or speak; volume alone never authorizes speech or sounds.",
       "trigger": "on_demand"
     },
     {
@@ -3060,7 +3060,7 @@ window.LampFeatures = {
       "title": "Comfort break",
       "source": "skills/comfort-break/skill.toml",
       "line": 12,
-      "availability": "Included in product; manifest disabled by default. The present variant is enabled by product LAMP_NUDGES_PRESENT=on.",
+      "availability": "Included in product; manifest disabled by default. The present variant is enabled by product PAI_NUDGES_PRESENT=on.",
       "trigger": "event_driven"
     },
     {
