@@ -2965,8 +2965,6 @@ fn second_route_worker_environment(
         // Nor is an unplaced asker asked their name or face (#9695).
         // And an overall ask ("how has my week been?") as its span's lines.
         crate::remember::OVERALL_SPAN_ENVIRONMENT,
-        // Their own told search asks 20 places, the extra ones last (#9388).
-        crate::remember::HITS_PLACES_20_ENVIRONMENT,
         // And an ask about the asker told their own summary (#9774).
         crate::remember::ABOUT_ME_TOLD_ENVIRONMENT,
         // Only for an ask about them as a whole, beside the search.
@@ -3403,7 +3401,6 @@ mod tests {
             crate::remember::EXCHANGE_WAIT_ENVIRONMENT,
             crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT,
             crate::remember::OVERALL_SPAN_ENVIRONMENT,
-            crate::remember::HITS_PLACES_20_ENVIRONMENT,
             crate::remember::ABOUT_ME_TOLD_ENVIRONMENT,
             crate::remember::ABOUT_ME_NARROW_ENVIRONMENT,
             crate::keep_quietly::ONE_FACE_ENVIRONMENT,
@@ -4419,7 +4416,6 @@ mod tests {
                     || name == crate::remember::EXCHANGE_WAIT_ENVIRONMENT
                     || name == crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT
                     || name == crate::remember::OVERALL_SPAN_ENVIRONMENT
-                    || name == crate::remember::HITS_PLACES_20_ENVIRONMENT
                     || name == crate::remember::ABOUT_ME_TOLD_ENVIRONMENT
                     || name == crate::remember::ABOUT_ME_NARROW_ENVIRONMENT
                     || name == crate::keep_quietly::ONE_FACE_ENVIRONMENT
@@ -4613,7 +4609,6 @@ mod tests {
                     "PAI_MEMORY_HITS_JOURNAL=on",
                     "PAI_MEMORY_HITS_MEANING=on",
                     "PAI_MEMORY_HITS_MEANING_MS=250",
-                    "PAI_MEMORY_HITS_PLACES_20=on",
                     "PAI_MEMORY_HITS_TOLD=on",
                     "PAI_MEMORY_HITS_WITHIN_MS=150",
                     "PAI_MEMORY_JOURNAL_RESUMES=on",
