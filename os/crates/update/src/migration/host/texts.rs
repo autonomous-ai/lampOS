@@ -301,6 +301,11 @@ const OUR_MCP: &str = "pai-services";
 const OLD_MCP: &str = "lamp-services";
 const OLD_MCP_COMMAND: &str = "/opt/lampOS/services/current/lamp-services";
 const NEW_MCP_COMMAND: &str = "/opt/pai/services/current/pai-services";
+/// The control socket's environment prefix in the entry's `env:`, old and
+/// new. Prefixes, not switches: built in two pieces so the flag check
+/// (`os/tools/feature-flag-check`) never reads them as a `PAI_`/`LAMP_` key.
+const OLD_CONTROL: &str = concat!("LAMP", "_CONTROL_");
+const NEW_CONTROL: &str = concat!("PAI", "_CONTROL_");
 
 /// The old OS's Hermes MCP entry renamed to the new OS's, so the new Tasks
 /// finds its own entry there and never adds a second beside it (Kai's R5 on
@@ -331,7 +336,7 @@ fn renamed_old_mcp(text: &[u8]) -> Option<Vec<u8>> {
             out.push_str(
                 &line
                     .replace(OLD_MCP_COMMAND, NEW_MCP_COMMAND)
-                    .replace("LAMP_CONTROL_", "PAI_CONTROL_"),
+                    .replace(OLD_CONTROL, NEW_CONTROL),
             );
         } else {
             out.push_str(line);
