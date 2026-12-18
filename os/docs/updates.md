@@ -78,9 +78,10 @@ digests.
 
 The eyes' known files are retired (#10686, #10152): `pai-eyes.service` (the
 product's and lamp-4ace's) drops `--known-file`, `pai-cloud.service` drops
-`PAI_CLOUD_KNOWN_FILE` and its comment, and `pai-skills.service` (both) is
-given `PAI_EYES_WHO_SOCKET` in place of `PAI_SKILLS_KNOWN_FILE`
-(`stable_writes.rs`, `EDITED`). An older binary on a newer unit, or a newer
+`PAI_CLOUD_KNOWN_FILE` and its comment, and `pai-skills.service` (both) loses
+`PAI_SKILLS_KNOWN_FILE` (`stable_writes.rs`, `EDITED`). lamp-4ace's is given
+`PAI_EYES_WHO_SOCKET` in its place; the product's was too, until the who
+socket went (below), and now has neither. An older binary on a newer unit, or a newer
 one on an older unit, takes the line it does not know or misses one it does
 not need, as updates.md's one-build-apart rule asks.
 

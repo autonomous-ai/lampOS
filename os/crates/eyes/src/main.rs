@@ -3409,8 +3409,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                         }
                                     }
                                 }
-                                // The check's word, to the subscribers now,
-                                // as the known file was written here.
+                                // The check's word, to the waits now, where
+                                // the known file was once written.
                                 push_known(who);
                             }
                         }

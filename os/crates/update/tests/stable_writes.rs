@@ -229,18 +229,19 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // product only.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "a6ed52e5bd8d77a06dd1aacbfe0d0201598274e5fc0edf5ebb5ff554f585327e",
+            "b23b145500b8f348c795afabe67ea014484875e8e2d754b6e20a80410d506b0a",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
-        // recall keeps fusion's order. Pin the mapped 21233 unit and its
-        // replacement.
+        // recall keeps fusion's order. #10152 then says its socket has the
+        // trust the eyes' who.sock once gave, as that socket is gone. Pin the
+        // mapped 21233 unit and its replacement.
         "product/pai-memory.service" => Some((
             "4154624237f75c48190be71e36c5e065ed90178b132a976f4212988d13bc8881",
-            "8bcb6193ae0945d1a8b2b75e68bd9b9f1310a0cb5ed595099a47b68588c24bea",
+            "f2b2caa3376108ac0199ad15c2eaa39bb7e7691743f7dee1ff2b49dca4300ec7",
         )),
         "lamp-4ace/pai-voice.service" => Some((
             "8fb512a48975ebf68ff943838fe0cd02b1409e0a488b29f8d89e3d011fb04ebe",
-            "dd0f0154a30e4dfe5fedb498f49692466482341ab356aa787fe38f661492247e",
+            "b03988188812be499a15aa9f1a9be0d7f4b876db1b19e5338d04356559aca0f0",
         )),
         // #11137 and the FAQ rename change 46 of 84 bundled skill files.
         // #10682 changes only the FAQ when line in that installed bundle, and
@@ -503,7 +504,7 @@ const EDITED: &[(&str, &str, &str)] = &[
         "# The eyes' who socket, subscribed to for who is known at the lamp ({\"known_subscribe\":true}: the name and its\n\
          # id alone, pushed on each change) so a watch's own asker ends it by their face (#1685, docs/guard-mode.md)\n\
          # and a hello is asked for its person:\n\
-         # the eyes take it from this unit as lampos alone (#10152, docs/eyes.md \"Who may ask\"). An Environment=\n\
+         # the eyes take it from this unit as pai alone (#10152, docs/eyes.md \"Who may ask\"). An Environment=\n\
          # line, as an older pai-skills ignores it.\n\
          Environment=PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock\n",
         "",

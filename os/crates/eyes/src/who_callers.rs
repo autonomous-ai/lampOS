@@ -274,7 +274,7 @@ impl Refusals {
         };
         said.map(|said| {
             format!(
-                "pai-eyes: who socket: refused {} from {said}: only the voice, pai-cloud, pai-skills, the developer kit's bridge while Connect SDK is on and root by hand ask there, each its own requests; said once for this caller, {} refused in all",
+                "pai-eyes: eyes/who: refused {} from {said}: only the voice, pai-cloud, pai-skills, the developer kit's bridge while Connect SDK is on and root by hand ask there, each its own requests; said once for this caller, {} refused in all",
                 kind(ask),
                 self.all
             )
@@ -287,7 +287,7 @@ impl Refusals {
         let refused = std::mem::take(&mut self.minute);
         (refused > 0).then(|| {
             format!(
-                "pai-eyes: who socket, last minute: {refused} requests refused for their caller ({} in all, from {} callers{})",
+                "pai-eyes: eyes/who, last minute: {refused} requests refused for their caller ({} in all, from {} callers{})",
                 self.all,
                 self.units.len(),
                 if self.others > 0 {

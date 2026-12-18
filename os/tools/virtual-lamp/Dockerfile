@@ -186,7 +186,6 @@ COPY os/crates/sim/src/audio.mjs /opt/lampos/lampOS/crates/sim/src/audio.mjs
 COPY os/tools/virtual-lamp/entrypoint.sh /usr/local/bin/lamp-container
 COPY os/tools/virtual-lamp/pair.mjs /opt/lampos/lampOS/tools/virtual-lamp/pair.mjs
 COPY os/tools/virtual-lamp/door-relay.mjs /opt/lampos/lampOS/tools/virtual-lamp/door-relay.mjs
-COPY os/tools/virtual-lamp/who-standin.mjs /opt/lampos/lampOS/tools/virtual-lamp/who-standin.mjs
 COPY os/tools/virtual-lamp/think-standin.mjs /opt/lampos/lampOS/tools/virtual-lamp/think-standin.mjs
 # pai-expression's catalogue, where its unit reads it.
 COPY os/deploy/product/settings/expression.json /etc/pai/expression/expression.json

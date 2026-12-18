@@ -1924,9 +1924,8 @@ this room" until someone asks to be recognised.
     (`list`, `forget`, …), the unit (or `no system service as uid N`) and
     its uid, and how many were refused in all; never a name the line
     carried. At most 16 callers are counted apart, the rest together. While
-    any are refused, once a minute: `pai-eyes: who socket, last minute: N
-    requests refused for their caller (…)` (the line keeps the socket's
-    name).
+    any are refused, once a minute: `pai-eyes: eyes/who, last minute: N
+    requests refused for their caller (…)`.
   - Each call is taken by `services::who_call`: the bus has checked its
     caller against the service's list before a byte is read, and the call
     is then held to what that caller may ask (`who_callers::takes`); a v2

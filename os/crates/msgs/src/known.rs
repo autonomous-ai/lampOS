@@ -44,17 +44,17 @@ pub const KNOWN_ASK: &str = r#"{"known":true}"#;
 pub const KNOWN_SUBSCRIBE: &str = r#"{"known_subscribe":true}"#;
 
 /// The eyes' who service on the bus (`eyes/who`, a private service,
-/// `docs/eyes.md` "Who may ask"; #10152): each who socket line is a call's
-/// body there, answered as on the socket, from the callers the eyes take
-/// each from, as the kernel names them.
+/// `docs/eyes.md` "Who may ask"; #10152): each line the who socket took is
+/// a call's body there, from the callers the eyes take each from, as the
+/// kernel names them.
 pub const WHO_SERVICE: &str = "eyes/who";
 /// [`WHO_SERVICE`]'s type stem: `pai_msgs/EyesWhoRequest` and `...Reply`.
 pub const WHO_TYPE: &str = "pai_msgs/EyesWho";
 /// The eyes' who service while they record an identity session
 /// (`tools/vision-session.sh`, `docs/vision-eval.md`): served in place of
 /// [`WHO_SERVICE`], so no part that asks the lamp's own eyes who is known
-/// is told a participant's name, as the session's own who socket keeps
-/// them from the socket's callers.
+/// is told a participant's name; the session's eyes serve no
+/// [`KNOWN_SERVICE`] either.
 pub const EVAL_WHO_SERVICE: &str = "eyes/eval_who";
 /// Which of the two the eyes serve: unset is [`WHO_SERVICE`]; the session's
 /// drop-in gives [`EVAL_WHO_SERVICE`]; anything else is refused at start.
