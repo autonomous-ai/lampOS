@@ -5,7 +5,7 @@
 # 3 Nov 09:4x: a Queue comment whose first line is `HOLD <sha>` holds the PR whose head starts with that sha, until the
 # same account posts a READ-OK on the PR, after it, saying the HOLD is lifted or cleared. Train 546 took #5013 on
 # Fourteen's READ-OK while Seventh's "HOLD a13408fb8d…: lamp check pending" stood only on the Queue.
-# 15:4x: only writers' comments count (markers.py's --writers / LAMP_COORD_WRITERS), the marker and the lifting words
+# 15:4x: only writers' comments count (markers.py's --writers / PAI_COORD_WRITERS), the marker and the lifting words
 # are markers.py's own (so `**READ-OK**` lifts and a quoted READ-OK doesn't), and so are its lifting words (lifted_commits).
 import json, os, sys
 sys.dont_write_bytecode = True

@@ -11,7 +11,7 @@
 #
 # 3 Nov 15:4x (the Reviewer-lead's HOLD on #5068): the repo is public, so only accounts with write access count. Every
 # comment from another login is skipped: its READ-OK, its HOLD, its lifting words. The allowed logins come from a file,
-# one a line (# lines ignored): `--writers FILE`, else $LAMP_COORD_WRITERS. With neither, or an unreadable file, no login
+# one a line (# lines ignored): `--writers FILE`, else $PAI_COORD_WRITERS. With neither, or an unreadable file, no login
 # is allowed and nothing is printed (fail closed). The train bot builds the file (lib.sh, coord_writers).
 #
 # The parsing below (parse_marker, signer, lifted_commits, load_writers) is imported by reads2.py and qholds.py, so the
@@ -177,8 +177,8 @@ def load_writers(path):
 
 
 def writers_from_args(argv, tool="markers"):
-    """(writers, the other arguments): `--writers FILE` in argv, else $LAMP_COORD_WRITERS."""
-    rest, path = [], os.environ.get("LAMP_COORD_WRITERS", "")
+    """(writers, the other arguments): `--writers FILE` in argv, else $PAI_COORD_WRITERS."""
+    rest, path = [], os.environ.get("PAI_COORD_WRITERS") or os.environ.get("LAMP_COORD_WRITERS", "")
     i = 0
     while i < len(argv):
         if argv[i] == "--writers" and i + 1 < len(argv):
@@ -186,7 +186,7 @@ def writers_from_args(argv, tool="markers"):
         rest.append(argv[i]); i += 1
     writers = load_writers(path)
     if not writers:
-        print(tool + ": no writers (--writers FILE or LAMP_COORD_WRITERS): every comment is skipped", file=sys.stderr)
+        print(tool + ": no writers (--writers FILE or PAI_COORD_WRITERS): every comment is skipped", file=sys.stderr)
     return writers, rest
 
 
@@ -288,10 +288,10 @@ def standing_holds(comments, writers, pr=None, lifted_path=None, handed_path=Non
     # words at 11:39, then six silent hours) is lifted only by a line in holds-lifted.tsv: PR, key, commit prefix and the
     # reader's closing comment, posted on the PR when added. Given the PR number; without it, nothing is lifted.
     # 3 Nov: the file is state, not code (its keys are account logins): $HOLDS_LIFTED, else holds-lifted.tsv in
-    # $LAMP_COORD_STATE (default ~/.lamp-coordination). The repo ships holds-lifted.tsv.example with the format.
+    # $PAI_COORD_STATE (default ~/.lamp-coordination). The repo ships holds-lifted.tsv.example with the format.
     if pr is not None:
         lifted = lifted_path or os.environ.get("HOLDS_LIFTED") or os.path.join(
-            os.environ.get("LAMP_COORD_STATE") or os.path.expanduser("~/.lamp-coordination"), "holds-lifted.tsv")
+            os.environ.get("PAI_COORD_STATE") or os.environ.get("LAMP_COORD_STATE") or os.path.expanduser("~/.lamp-coordination"), "holds-lifted.tsv")
         try:
             with open(lifted) as rows:
                 for row in rows:
@@ -305,11 +305,11 @@ def standing_holds(comments, writers, pr=None, lifted_path=None, handed_path=Non
     # its id among the writers' comments (lib.sh fetches the ids) and was posted after the HOLD. Fail closed: no such
     # comment hands nothing, a READ-OK before it or anyone else's lifts nothing, and a HOLD its reader posts after the
     # hand-over is a new HOLD, not handed, that stands as usual. The stand-in's own HOLD is keyed on its own name above.
-    # The file is state, as holds-lifted.tsv is: $HOLDS_HANDED, else holds-handed.tsv in $LAMP_COORD_STATE (default
+    # The file is state, as holds-lifted.tsv is: $HOLDS_HANDED, else holds-handed.tsv in $PAI_COORD_STATE (default
     # ~/.lamp-coordination); the repo ships holds-handed.tsv.example. It is read only while a HOLD stands.
     if pr is not None and holds:
         handed = handed_path or os.environ.get("HOLDS_HANDED") or os.path.join(
-            os.environ.get("LAMP_COORD_STATE") or os.path.expanduser("~/.lamp-coordination"), "holds-handed.tsv")
+            os.environ.get("PAI_COORD_STATE") or os.environ.get("LAMP_COORD_STATE") or os.path.expanduser("~/.lamp-coordination"), "holds-handed.tsv")
         for key, to, cid in handed_rows(pr, handed):
             h = next((i for i, c in enumerate(comments)
                       if not c.get("review") and str(c.get("id")) == cid and is_writer(c, writers)), None)

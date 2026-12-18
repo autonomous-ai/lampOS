@@ -6,7 +6,7 @@
 #
 # 3 Nov 15:4x (the Reviewer-lead's HOLD on #5068): the markers and signatures are markers.py's own (parse_marker,
 # signer), so a READ-OK that markers.py wouldn't count (quoted, bracketed, named as a noun: "thanks for the READ-OK
-# `e2b57f1f48`") is no read here either. Only comments from writers count (markers.py's --writers / LAMP_COORD_WRITERS;
+# `e2b57f1f48`") is no read here either. Only comments from writers count (markers.py's --writers / PAI_COORD_WRITERS;
 # none given: none count), for the ask and the reads alike; the PR body's ask always counts.
 #
 # One read per person, and a person is a login plus the name it signs (lowercase), not a login alone: several builders
@@ -182,10 +182,10 @@ def two_reads(items, heads, writers, queue=None, pr=None, commits=(), always=Fal
 
 
 # 7 Dec (Leo and the owner, #7570): one non-author READ-OK at the head is enough for every PR, a TWO READS ask
-# included, so one reader meets the ask. LAMP_COORD_READERS_NEEDED=2 restores the two-reader rule (its tests set it).
+# included, so one reader meets the ask. PAI_COORD_READERS_NEEDED=2 restores the two-reader rule (its tests set it).
 def readers_needed():
     try:
-        return max(1, int(os.environ.get("LAMP_COORD_READERS_NEEDED", "1")))
+        return max(1, int(os.environ.get("PAI_COORD_READERS_NEEDED") or os.environ.get("LAMP_COORD_READERS_NEEDED", "1")))
     except ValueError:
         return 1
 
