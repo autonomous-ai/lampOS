@@ -332,8 +332,10 @@ only on the
 owner's own open, never another person's or the room's), the owner's own note (a
 `p-` id) also holds their habits in its own field, `"habits"`
 (`[{id,text}]`, `Days::session_open_habits`): their live nightly patterns
-(`PAI_MEMORY_NIGHTLY_PATTERNS`), each cited at least twice on at least two
-days, most days first, then the most recently used. At most 3
+(`PAI_MEMORY_NIGHTLY_PATTERNS`), each cited at least twice and seen on at
+least 3 days (`HABIT_LEAST_DAYS`) whose newest is at least 14 days after the
+oldest (`HABIT_LEAST_SPAN_DAYS`, #9425; a pattern is stored at two days but
+not told until then), most days first, then the most recently used. At most 3
 (`HABITS_MOST`), adding at most 300 bytes (`HABITS_BYTES`), taken from the
 cap before the facts, as the summary is. A pattern naming health, medicine
 or money (`nightly::private`) or another person (`sensitive::sensitive_text`)
