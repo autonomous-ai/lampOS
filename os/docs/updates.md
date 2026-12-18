@@ -165,6 +165,20 @@ host, its hypervisor and its VM image are part of what the signature vouches
 for, alongside GitHub; the team's devops administers them. The Studio's
 pull-request pool is retired: no pull request runs on that host.
 
+**A train's test archive on Mac 3.** With repository variable `LAMPOS_MAC3`
+set to `on`, the `arm64` (build) job of a `first/train-*` pull request from
+this repository runs on Mac 3, the team's dedicated build machine (runner
+labels `self-hosted`, `lampos-mac3`; org group `lampos-mac3`). That is one
+Ubuntu 22.04 ARM64 VM whose build folder, `/var/cache/lampos-target`, stays
+warm between trains: `os/target` points at it, so cargo rebuilds only what the
+train changed. Only that job moves. The release job, the test runners and
+signing stay GitHub-hosted, and the test runners take the archive from the
+run's artifact as before. A re-run, another branch, a fork's pull request or
+the variable unset runs it on GitHub-hosted. The job records its restored cache
+as `none`, as a cold build does, so lamp-voice's push may still reuse the
+train's tested build. As with the Studio, Mac 3 and its VM are then part of
+what the signature vouches for.
+
 ### Selecting a published build for the stable feed
 
 The same ARM64 workflow accepts an optional `promote_sequence` manual input.
