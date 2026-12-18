@@ -1740,7 +1740,6 @@ fn muted_wait<F: FnMut() -> Option<crate::ring_asleep::Asleep>>(
         None::<crate::ring_asleep::SleepFace<fn() -> Option<crate::ring_asleep::Asleep>>>,
         health,
         None,
-        None,
         wait,
     )
 }
@@ -1750,14 +1749,6 @@ fn muted_wait<F: FnMut() -> Option<crate::ring_asleep::Asleep>>(
 /// draws nothing, and is let go before this returns, so the next session's
 /// ring worker owns it again.
 ///
-/// With `guard` (the asleep face's [`Asleep::owed`],
-/// #7224), on each look while the mute is the restart guard's
-/// ([`HandControls::restored_after_fault`]), from when its pulses come:
-/// [`crate::ring_asleep::GUARD_FIRST_AFTER`] after the first look that
-/// finds it, kept for the wait; none from the look where it is not, so the
-/// pulse stops there.
-///
-/// [`Asleep::owed`]: crate::ring_asleep::Asleep::owed
 #[allow(clippy::too_many_arguments)]
 fn muted_wait_pulsing<
     F: FnMut() -> Option<crate::ring_asleep::Asleep>,
@@ -1770,7 +1761,6 @@ fn muted_wait_pulsing<
     tap_face: Option<crate::ring_asleep::TapFace<F>>,
     sleep_face: Option<crate::ring_asleep::SleepFace<G>>,
     mut health: Option<crate::bus_out::WaitHealth>,
-    guard: Option<std::sync::Arc<crate::ring_asleep::Owed>>,
     light: Option<crate::ring_light::RingLight>,
     wait: impl FnOnce(
         &mut dyn FnMut(crate::privacy::PrivacyState, BootId, u64) -> Result<()>,
@@ -1786,7 +1776,6 @@ fn muted_wait_pulsing<
     let unread_since = std::cell::Cell::new(None::<u64>);
     let tap_face = RefCell::new(tap_face);
     let sleep_face = RefCell::new(sleep_face);
-    let guard_since = std::cell::Cell::new(None::<Instant>);
     let light = RefCell::new(light);
     // Each of the wait's checks of 50 ms or more is a
     // line of its own, by name (#4332).
@@ -1857,8 +1846,8 @@ fn muted_wait_pulsing<
             #[cfg(test)]
             test_wait_check()?;
             let pass = calls.controls.begin();
-            let (allowed, asleep, restored) = match &mut *controls.borrow_mut() {
-                None => (true, false, false),
+            let (allowed, asleep) = match &mut *controls.borrow_mut() {
+                None => (true, false),
                 Some(controls) => {
                     let now = monotonic_us();
                     if controls.slide_look(now) {
@@ -1891,7 +1880,7 @@ fn muted_wait_pulsing<
                         sleeping,
                         &mut trace.borrow_mut(),
                     )?;
-                    (allowed, observation.asleep, controls.restored_after_fault())
+                    (allowed, observation.asleep)
                 }
             };
             pass.done();
@@ -1902,18 +1891,7 @@ fn muted_wait_pulsing<
             let unreadable = unread_since.get().is_some_and(|since| {
                 now.saturating_sub(since) >= crate::bus_out::WAIT_UNREADABLE_AFTER_US
             });
-            let waiting =
-                crate::bus_out::Waiting::of(slide.get(), unreadable, allowed, asleep, restored);
-            // The restart guard's mute pulses on the asleep face while it
-            // holds, and not from the look it is lifted or chosen (#7224).
-            if let Some(guard) = &guard {
-                guard_since.set(restored.then(|| {
-                    guard_since
-                        .get()
-                        .unwrap_or_else(|| Instant::now() + crate::ring_asleep::GUARD_FIRST_AFTER)
-                }));
-                guard.guard(guard_since.get());
-            }
+            let waiting = crate::bus_out::Waiting::of(slide.get(), unreadable, allowed, asleep);
             // A due reminder is kept offered while it waits, and said once
             // the microphones open; meanwhile the journal, the trace and the
             // health say it is owed (#1545). Only while the wait is closed:
@@ -3265,19 +3243,6 @@ fn run_source(
             "clear":"fresh second local hold, durably saved before physical privacy checks",
             "observation_to_speaker_target_us":2000,"acoustic_stop_measured":false}),
         )?;
-        let restored = controls
-            .borrow()
-            .as_ref()
-            .is_some_and(HandControls::restored_after_fault);
-        if restored {
-            // #960: the mute is the restart guard's, after a fault, not the
-            // person's choice. Said once here; the wait shows nothing yet.
-            eprintln!("pai-voice: muted by the restart guard after a fault, not by choice");
-            record(
-                &mut trace,
-                json!({"kind":"mute_restored_after_fault","at_us":monotonic_us()}),
-            )?;
-        }
     }
     // `voice/state` from the start, until a wait or a run says it (#9961).
     let _starting = crate::bus_out::StartingState::from_environment();
@@ -3351,12 +3316,6 @@ fn run_source(
                     let sleep_face = sleep_face_ceiling.map(|(ceiling, yields)| {
                         crate::ring_asleep::SleepFace::new(move || sleeping_face(ceiling), yields)
                     });
-                    // The restart guard's mute pulses on the asleep face
-                    // (#7224).
-                    #[cfg(target_os = "linux")]
-                    let guard = asleep.as_ref().map(crate::ring_asleep::Asleep::owed);
-                    #[cfg(not(target_os = "linux"))]
-                    let guard = None;
                     let outcome = muted_wait_pulsing(
                         trace,
                         cues,
@@ -3365,7 +3324,6 @@ fn run_source(
                         tap_face,
                         sleep_face,
                         crate::bus_out::WaitHealth::from_environment(),
-                        guard,
                         crate::ring_light::while_muted_from_environment(
                             options.ring_channel_ceiling.is_some(),
                         ),
@@ -3436,14 +3394,6 @@ fn run_source(
         .borrow_mut()
         .as_mut()
         .map_or(Ok(()), HandControls::persist_muted);
-    let persistence = persistence.and_then(|()| {
-        released_restored_on_stop(
-            result.is_ok(),
-            termination.signal_name(),
-            &mut trace,
-            &mut controls.borrow_mut(),
-        )
-    });
     let result = service_privacy::finish(result, persistence);
     crate::say::Says::stop();
     finish_run(output, &mut trace, &mut cues, result, termination)
@@ -5241,64 +5191,6 @@ fn released_after_unreadable_stop(
         }
     }
     result
-}
-
-/// A stop the service was asked for, ended cleanly, ends a mute the restart
-/// guard restored (#4332): it is not the person's, and the app's Restart on
-/// lamp-0c89 (29 Oct 15:22) brought the guard's mute back as the saved state,
-/// deaf until a tap. A mute the person chose, or a press in flight, keeps
-/// ([`HandControls::release_restored_on_stop`]). Said once.
-fn released_restored_on_stop(
-    clean: bool,
-    signal: Option<&str>,
-    trace: &mut SessionState,
-    controls: &mut Option<HandControls>,
-) -> io::Result<()> {
-    let Some(controls) = controls.as_mut() else {
-        return Ok(());
-    };
-    let signal = match (clean, signal) {
-        (true, Some(signal)) => signal,
-        // Kept, and the journal says which gate (#7368).
-        (false, _) => {
-            guard_mute_kept(controls, "the run did not end clean");
-            return Ok(());
-        }
-        (true, None) => {
-            guard_mute_kept(controls, "no stop was asked for");
-            return Ok(());
-        }
-    };
-    let restored = controls.restored_after_fault();
-    let why = controls.kept_on_stop_why();
-    let released = controls.release_restored_on_stop()?;
-    if released {
-        eprintln!(
-            "pai-voice: {signal} ended the mute the restart guard restored; the next start listens"
-        );
-        // Advice for the record only: the release is already saved.
-        let _ = record(
-            trace,
-            json!({"kind":"guard_mute_ended_on_stop","at_us":monotonic_us(),"signal":signal}),
-        );
-    } else if let Some(why) = HandControls::kept_after_release(restored, why, released) {
-        eprintln!("{}", guard_mute_kept_line(why));
-    }
-    Ok(())
-}
-
-/// The one journal line for a stop that keeps a mute the restart guard
-/// restored (#7368): which gate kept it, so a lamp left deaf after a clean
-/// restart says why. Said only for the guard's mute, never a person's.
-fn guard_mute_kept(controls: &HandControls, why: &str) {
-    if controls.restored_after_fault() {
-        eprintln!("{}", guard_mute_kept_line(why));
-    }
-}
-
-/// [`guard_mute_kept`]'s words.
-fn guard_mute_kept_line(why: &str) -> String {
-    format!("pai-voice: the mute the restart guard restored is kept at this stop: {why}")
 }
 
 /// With `PAI_GUARD_NEVER_LISTENED=on` (#1567, B): a run that ended in a

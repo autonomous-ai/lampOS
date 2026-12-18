@@ -89,8 +89,6 @@ Environment=PAI_MEMORY_RULES=on
 # Switch group 2, 17 Oct 08:2x: when things go wrong. A skill's light request (#993), the backup voice's line when
 # its chat fails and its sound while it is slow (#754, #1195).
 Environment=PAI_LIGHT_REQUESTS=on
-# A mute left by the restart guard after a crash is woken by a head tap, as sleep is (#960, #997, nine; first builder 16 Oct 13:08).
-Environment=PAI_RESTORED_MUTE=on
 # A short utterance in a room that is not busy goes to the model to judge, where the noise gate would drop it
 # (lampOS/docs/not-speech.md; on 2026-10-14 the gate dropped 13 of 36 short words such as "Hi.").
 # Checked since 2026-10-15 23:07 (#818, #800): a request whose end was marked a short sound is answered only when it is a short
