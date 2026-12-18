@@ -254,8 +254,11 @@ line into the person's thread and the room's, on whether the mouth was read
 speaking, no longer leaves each answer half of it. The same conversation is
 walked back from now over the person's exchanges and the room's, each within
 45 s (`GOING_ON_FOR`) of the next; another person's exchange or a longer
-quiet ends it, and only the room's from the person's first exchange in it
-count. Within the chat's 12 exchanges and 600 s
+quiet ends it, as does a room's line kept for another person by the
+one-face rule (theirs). Every room's exchange of it counts, those before the
+person's first exchange in it too: a face placed partway through a talk
+is told the room's lines of that talk (#11506), never those of an earlier
+one. Within the chat's 12 exchanges and 600 s
 (`thread::Thread::recent_with_room_lines`,
 `thread::tests::room_lines_told_to_a_person_are_their_conversations_only`).
 A room's exchange whose line kept or corrected a thing in their memory by
@@ -297,7 +300,7 @@ under the same scope as its answer, it is told to the owner's turn once as
 their own, and to no other turn; a reminder there keeps its note only when
 the owner set it, and one another known person set stays the room's ([memory.md](memory.md), "The lamp's own lines").
 Another person's own lines are never told; the thread text stays the
-scope's own (`thread::RoomTold`, `Thread::recent_told_after_note`,
+scope's own (`thread::RoomTold`, `Thread::recent_told`,
 `thread::tests::the_lamps_own_lines_are_told_to_a_known_persons_turn`,
 `thread::tests::a_line_the_lamp_began_is_told_to_another_person_as_its_words_only`).
 
@@ -427,10 +430,13 @@ note of each scope's conversation:
   told the room's thread lines.
 - **How it is told.** In the system message, before the thread's lines,
   within the instruction's room, under the heading "Earlier in this
-  conversation" and the line "Your own running note of what came before the
-  lines below. It is background only, for keeping track: never read it out,
-  recite it or answer any of it again." A withheld owner name is taken out
-  of it as out of the thread.
+  conversation" and the line "Your own running note of this conversation
+  so far, for keeping track. Its newest part may also be in the messages
+  that follow, word for word: those are exactly what was said, so go by
+  them when asked what was said. Never read the note out or recite it."
+  (#11506: the note may hold turns the history still tells, so it no
+  longer says never to answer any of it again.) A withheld owner name is
+  taken out of it as out of the thread.
 - **How long.** Gone after the thread's 10 minutes with no exchange of its
   scope; a scope still talking keeps it fresh. Any `forget` or
   `forget_everything` asked, the thread's own forget, and a forget from the
@@ -469,14 +475,18 @@ conversation, and the conversation's end sends only the rest
 is never in a batch, so never in one of these either; a forget said in the
 talk closes every job of it unsent, as the end's.
 
-### Told once: after the note, not again as history (`PAI_HISTORY_AFTER_NOTE`)
+### Told once: after the note, not again as thread lines (`PAI_HISTORY_AFTER_NOTE`)
 
-With `PAI_HISTORY_AFTER_NOTE=on` too (on in the product unit, beside
-`PAI_HISTORY_SAID_ONCE`; #6218, C131), the
-exchanges a stored note holds are told in it alone, not again as the
-thread's lines and the chat's history. Off, a given exchange stays in both
-until the thread drops it, so a turn is told the same talk twice: in the
-note and word for word.
+`PAI_HISTORY_AFTER_NOTE` (#6218, C131) is retired: no code reads it any
+more, and what it turned on is always on with `PAI_CONVERSATION_SUMMARY`;
+the name stays only in comments. The
+exchanges a stored note holds are told in it, not again as the thread's
+lines. The chat's history is never shortened by the note (#11506): every
+utterance carries the last 12 exchanges of the last 10 minutes word for
+word, whatever the note holds; the note may fold older turns but never
+takes one out of that window. Until 18 Dec the history left them out too,
+and on lamp-52e6 a talk folded into a 61-byte note left "how many
+questions did I ask?" only the newest four or five lines.
 
 - **Marked only when kept.** Being given to the summary
   (`summarized`) is not enough: an exchange is marked `folded` only once
@@ -495,14 +505,14 @@ note and word for word.
   (`conversation_summary::told_with_lineage`). A turn reads its note before
   it takes the thread's lock (a forget takes the thread's lock and then the
   notes'), so a batch folded into a newer version in between is in neither
-  the note it tells nor out of its history: it stays told (the
+  the note it tells nor out of its thread lines: it stays told (the
   Reviewer-lead's P3 on #6474). With no note told (gone at
   10 minutes, taken at its conversation's end, or too long for the room)
   every exchange is told as before.
-- **The same window, less the folded.** The thread's lines and the
-  history choose the same newest exchanges as with the switch off; the
-  folded ones then leave, with their kept calls. The room's lines told to
-  a person's turn (`PAI_CONVERSATION_ROOM_LINES_TOLD`) stay: the room's
+- **The thread's lines, less the folded.** The history tells its whole
+  window, folded or not, with their kept calls; the thread's lines leave
+  out the folded ones and those the history tells. The room's lines told
+  to a person's turn (`PAI_CONVERSATION_ROOM_LINES_TOLD`) stay: the room's
   note is never told there. A withheld name is taken out as before.
 - **Not in the file.** The mark is never written to the thread file: the
   note lives in the worker's memory alone, so a thread read back after a
@@ -514,8 +524,22 @@ note and word for word.
   newer exchange with the same words ("Yes.") stays told (the
   Reviewer-lead's P3 on #6474).
 
-In the unit test, 12 exchanges with 7 folded tell the thread's lines and
-history in 1,456 bytes fewer (2,945 to 1,489) (`exchanges_a_stored_note_holds_are_told_in_it_alone`).
+In the unit test, 12 exchanges with 7 folded are all told in the history,
+word for word, the note beside them
+(`a_stored_note_never_takes_a_turn_out_of_the_history_window`,
+`worker::recent_turn_tests::after_a_fold_the_last_twelve_of_ten_minutes_are_told_word_for_word`).
+The history is sent as chat messages, outside the second route's told
+budget (`told_budget`, `SECOND_TOLD_BYTES`), which counts only the note and
+the thread text, as before. Its size is the twelve exchanges' at their caps,
+the same with a note as without: 64,577 bytes of JSON at every cap (each
+line past its cap, the newest kept to 4 KiB, a written note and eight kept
+calls each) and 9,157 for plain talk at the 300 and 400 byte line caps. Before
+#11506 a turn after a fold of seven sent the newest five, 29,150 and 3,816
+bytes, so a noted turn now carries up to 35,427 bytes more (5,341 for plain
+talk); the note told beside it is at most 6,685
+(`worker::recent_turn_tests::the_history_at_every_cap_is_the_same_with_a_note_and_bounded`).
+The first-word latency cost of that larger prompt on the relay is
+unmeasured; the w3 REAL-USE ROW measures it.
 
 ### Talk notes: the note kept at a conversation's end
 

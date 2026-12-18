@@ -61,7 +61,7 @@ mod tests {
         thread.lamp_for(request, "I have the passage.", now, scope);
     }
     fn chat(thread: &Thread, scope: Option<&str>, now: Instant) -> Vec<crate::thread::Recent> {
-        thread.recent_for_chat(scope, now, REMEMBERED_FOR, 12, None, false)
+        thread.recent_for_chat(scope, now, REMEMBERED_FOR, 12, false)
     }
     fn passage() -> String {
         format!(
@@ -203,7 +203,7 @@ mod tests {
     }
 
     #[test]
-    fn existing_room_selection_is_preserved_and_never_runs_backwards() {
+    fn room_selection_follows_the_conversation_and_never_runs_backwards() {
         let _one = crate::provider_worker::tests::one_thread();
         let now = Instant::now();
         let mut thread = Thread::new();
@@ -215,12 +215,14 @@ mod tests {
             Some("person-a"),
         );
         answered(&mut thread, 2, &passage(), now, None);
-        let shared = thread.recent_for_chat(Some("person-a"), now, REMEMBERED_FOR, 12, None, true);
+        let shared = thread.recent_for_chat(Some("person-a"), now, REMEMBERED_FOR, 12, true);
         assert_eq!(shared.len(), 2);
         assert!(shared[1].room && shared[1].person.contains("violet"));
-        let isolated =
-            thread.recent_for_chat(Some("person-b"), now, REMEMBERED_FOR, 12, None, true);
-        assert!(isolated.is_empty());
+        // B's face placed now: the room's line of the talk going on is
+        // told (#11506), A's own line never.
+        let isolated = thread.recent_for_chat(Some("person-b"), now, REMEMBERED_FOR, 12, true);
+        assert_eq!(isolated.len(), 1);
+        assert!(isolated[0].room && isolated[0].person.contains("violet"));
         answered(&mut thread, 3, &passage(), now, Some("person-a"));
         assert!(
             chat(&thread, None, now)
@@ -230,7 +232,7 @@ mod tests {
     }
 
     #[test]
-    fn folded_summary_selection_does_not_reintroduce_the_long_turn() {
+    fn a_fold_keeps_the_turn_in_the_chat_and_the_long_turn_out_of_the_summary() {
         let _one = crate::provider_worker::tests::one_thread();
         let now = Instant::now();
         let mut thread = Thread::new();
@@ -239,18 +241,8 @@ mod tests {
         assert_eq!(given.len(), 1);
         assert!(given[0].1.len() <= 300 && !given[0].1.contains("violet"));
         thread.folded(Some("person-a"), &given, (77, 1));
-        assert!(
-            thread
-                .recent_for_chat(
-                    Some("person-a"),
-                    now,
-                    REMEMBERED_FOR,
-                    12,
-                    Some((77, 1)),
-                    false
-                )
-                .is_empty()
-        );
+        // #11506: a fold never takes a turn out of the chat's window.
+        assert_eq!(chat(&thread, Some("person-a"), now).len(), 1);
     }
 
     #[test]
