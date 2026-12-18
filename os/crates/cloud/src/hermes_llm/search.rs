@@ -180,7 +180,8 @@ impl Search {
     }
 
     /// The search's answer written whole, then the stream closed.
-    pub(super) async fn answer(&self, stream: &mut TcpStream, ask: Ask) -> io::Result<()> {
+    /// The search answered; the HTTP status written.
+    pub(super) async fn answer(&self, stream: &mut TcpStream, ask: Ask) -> io::Result<u16> {
         let (code, body) = self.find(&ask.query).await;
         let body = body.to_string();
         let reason = if code == 200 { "OK" } else { "Bad Gateway" };
@@ -191,7 +192,7 @@ impl Search {
         );
         send(stream, head.as_bytes()).await?;
         send(stream, body.as_bytes()).await?;
-        finish(stream).await
+        finish(stream).await.map(|()| code)
     }
 
     /// DeepSeek, then DuckDuckGo: the status and the SearXNG answer.

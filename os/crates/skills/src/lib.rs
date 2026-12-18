@@ -137,14 +137,30 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// on the bus), shown by the owner's dev monitor only. `brain/events` and
 /// `tasks/engines` are the fifth and sixth (#10724): a task handed to a
 /// brain and the engines' readiness are the owner's brain state, and a skill
-/// whose run hands work to a brain would be woken by its own hand-over.
-pub const NEVER_READ: [&str; 6] = [
+/// whose run hands work to a brain would be woken by its own hand-over. The
+/// brain's mirrors (#10724) are the rest: `brain/turn`, `brain/reply` and
+/// `tasks/run` (a run's phases and its tools' names, the same kind of data as
+/// `tasks/step`), and a skill's own `do.task` publishes all three, so a skill
+/// triggered by them would be triggered by its own runs. So are the receipts
+/// of what a skill's runs make: its start and its tool calls (`brain/calls`),
+/// its brain's model calls (`cloud/model_calls`), stops (`brain/cut`) and
+/// approvals (`tasks/approvals`); and `brain/config`, the brain's setup by
+/// its files, is no skill's business.
+pub const NEVER_READ: [&str; 14] = [
     "tasks/step",
     "voice/decision",
     "robot/did",
     "voice/exchange",
     "brain/events",
     "tasks/engines",
+    pai_msgs::BrainTurn::TOPIC,
+    pai_msgs::BrainReply::TOPIC,
+    pai_msgs::TaskRun::TOPIC,
+    pai_msgs::BrainCall::TOPIC,
+    pai_msgs::BrainCut::TOPIC,
+    pai_msgs::TaskApproval::TOPIC,
+    pai_msgs::ModelCall::TOPIC,
+    pai_msgs::BrainConfig::TOPIC,
 ];
 
 /// The topics a `[[while]]`'s `broken_by` may name, each with its rule
