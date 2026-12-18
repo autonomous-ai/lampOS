@@ -4,11 +4,11 @@ use super::{essentials, payload, review, starts, verify_running};
 use crate::{
     fetch::Channel,
     manifest::{self, Manifest},
-    migration::{boundary::Boundary, host, setting_paths, transaction},
+    migration::{host, setting_paths, transaction},
     records::{self, Build, Records, State},
     regular_file, rollout,
     round::{BODY_UNIT, Config},
-    world::{BusEars, Monotonic, Systemd},
+    world::Systemd,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -257,23 +257,9 @@ impl Job {
         host::programs::verify(root, build)?;
         let bundle = super::skills::read(&files, build)?;
         drop(files);
-        // Wait before the last authorization and health sample. An hour of
-        // conversation must not turn an expired grant into permission.
-        let bus = config.on(crate::UPDATE_BUS_ROOT);
-        let mut subscribed = true;
-        let mut ears = BusEars::named(&bus, "migration", &mut |line| {
-            subscribed = false;
-            eprintln!("lamp-update: {line}");
-        });
-        let clock = Monotonic::default();
-        // No diagnostic shortcut if a turn or speech subscription failed.
-        let mut boundary = Boundary::wait(
-            &mut ears,
-            &clock,
-            manager,
-            config.quiet_wait,
-            subscribed.then_some(bus.as_path()),
-        )?;
+        // No quiet moment is waited for (the owner's order, #9961): a noisy
+        // room must never keep a lamp from moving. The fence stops the old
+        // Voice with the rest, and the move goes.
         approved(route, config, channel, records, self.release.as_bytes())?;
         super::runtime::admit(root, manager)?;
         self.baseline.originals(root)?;
@@ -291,15 +277,9 @@ impl Job {
         self.baseline.legacy_boot(root, true)?;
         graph.preflight(&approved_units)?;
         self.save(records, Phase::Stopping)?;
-        graph.prepare_with(
-            &approved_units,
-            config.keep_free,
-            manager,
-            Some(&mut boundary),
-            || self.save(records, Phase::Graph),
-        )?;
-        drop(boundary);
-        drop(ears);
+        graph.prepare_with(&approved_units, config.keep_free, manager, || {
+            self.save(records, Phase::Graph)
+        })?;
         self.save(records, Phase::Settings)?;
         let mut next = self.old.clone();
         next.previous = next.installed.replace(Build {
@@ -1157,9 +1137,7 @@ mod tests {
             assert!(job.baseline.originals(&root).is_err());
             if stopped {
                 let why = graph
-                    .prepare_with(&units, 0, &mut manager, None, || {
-                        panic!("publication reached")
-                    })
+                    .prepare_with(&units, 0, &mut manager, || panic!("publication reached"))
                     .unwrap_err();
                 let expected = if enable_voice {
                     "installed activation changed"
@@ -1352,15 +1330,18 @@ mod tests {
             original
         );
         starts::legacy_only(&mut manager).unwrap();
-        assert!(!old.exists());
-        assert!(!new.join("kept").exists());
+        // A move by rename has no seal (the owner's rule, #9961): the
+        // memories go back under their old name as they are, and the
+        // per-person check there holds them, isolated, for review.
+        assert!(!new.exists());
+        assert!(!old.join("kept").exists());
+        assert!(
+            job.isolated
+                .as_ref()
+                .is_some_and(|i| i.iter().any(|s| s == "var/lib/lampos-memory"))
+        );
         if bad_link {
-            assert!(
-                why.contains(
-                    "cannot seal private store (entry metadata, Other) in /var/lib/pai-memory"
-                ),
-                "{why}"
-            );
+            assert!(why.contains("per-person verification failed"), "{why}");
             assert!(job.before.as_ref().unwrap().live.is_empty());
             // Body was not live in this baseline: the return queues it.
             assert!(
@@ -1382,10 +1363,10 @@ mod tests {
             );
             assert!(policy.contains("InaccessiblePaths=-/var/lib/pai/voice"));
             // The held store is kept as found.
-            assert!(new.join("private").join("d").is_dir());
+            assert!(old.join("private").join("d").is_dir());
         }
         assert_eq!(
-            fs::read(new.join("memory-days.sqlite3")).unwrap(),
+            fs::read(old.join("memory-days.sqlite3")).unwrap(),
             b"unreadable"
         );
         assert!(job.held_units.iter().any(|s| s == "lamp-memory.service"));

@@ -2,7 +2,6 @@
 pub mod accounts;
 pub(crate) mod admission;
 pub use admission::updater_only;
-mod boundary;
 pub mod catalog;
 pub mod copy;
 pub mod fence;
