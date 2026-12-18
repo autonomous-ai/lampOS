@@ -1,4 +1,4 @@
-"""An installed app's socket (#7415), to nine's messages (piece 3): `Lamp.connect_app()` reads LAMP_APP_SOCKET, needs no
+"""An installed app's socket (#7415), to nine's messages (piece 3): `Lamp.connect_app()` reads PAI_APP_SOCKET, needs no
 pairing, key or token, and gets the manifest's grants; `listen_for`, `took`, `settings` and `panel` are its ops, and
 `app.trigger`, `app.settings` and `phrase.heard` its events. The fake lamp serves the same."""
 

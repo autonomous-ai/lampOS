@@ -16,11 +16,11 @@ MOVE_FRAMES_MIN = 2
 MOVE_LASTS_MS = (1_500, 10_000)
 # Head pitch, head roll, base yaw, shoulder, elbow: counts from rest, and
 # counts a second.
-# The most any lamp may take a joint either way (lamp_body::moves::CEILING: more than 90% of any
+# The most any lamp may take a joint either way (pai_body::moves::CEILING: more than 90% of any
 # lamp's hardware range, so that this never refuses what a lamp's body would take); each lamp's own
 # reach is the body's (the door refuses a move past it, with the reach in its words).
 MOVE_FARTHEST = (1_300, 1_300, 1_300, 1_000, 1_000)
-# What a skill's move may take a joint (lamp_body::moves::FARTHEST, as the load-time check has it).
+# What a skill's move may take a joint (pai_body::moves::FARTHEST, as the load-time check has it).
 SKILL_FARTHEST = (200, 200, 250, 350, 350)
 MOVE_FASTEST = (900.0, 1_300.0, 1_000.0, 800.0, 800.0)
 

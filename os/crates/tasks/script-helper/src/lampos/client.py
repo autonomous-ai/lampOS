@@ -1511,7 +1511,7 @@ class Lamp:
         150 KiB of JPEG (`POSE_JPEG_MAX_BYTES`, so the request stays under the
         256 KiB frame): a 640x480 frame at high quality fits. Needs the
         camera grant and the lamp's own network; off unless the lamp's
-        LAMP_NPU is on. `PreparingError` (with `retry_ms`) while the lamp
+        PAI_NPU is on. `PreparingError` (with `retry_ms`) while the lamp
         fetches its model on first use; `UnavailableError` with no model or
         no NPU."""
         if not isinstance(jpeg, (bytes, bytearray, memoryview)):
@@ -1550,7 +1550,7 @@ class Lamp:
         sent). Until `microphone_stream(False)`, `stop`, or a
         `microphone.ended` event: the lamp turned private, someone else came
         into view, the room went unseen, the ring didn't show its mark, or no sound came for 2 s
-        (the lamp doesn't share its microphone, `LAMP_BUS_AUDIO`)."""
+        (the lamp doesn't share its microphone, `PAI_BUS_AUDIO`)."""
         return await self.request("microphone.stream", on=on)
 
     # The speaker (the `speaker` grant, never given by default): any sound
