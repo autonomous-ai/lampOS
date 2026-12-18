@@ -3670,7 +3670,9 @@ Light-ASD encoder run ahead of it, 354 ms at p50 and 397 ms at most, npu.md)
   CREMA-D 18/124 to 30/124), and two rows worse: RAF-DB's surprise read calm
   167/300 to 149/300 (56% to 50%), and the desk with two people read calm
   295/336 to 279/336 (88% to 83%: it names more happy there). Every other
-  row moved 3 points or less.
+  row moved 3 points or less (the drowsy drivers' row of the aligned file was
+  judged without the model's answers, so its tired, 609 to 592 of 1,721, is
+  not like for like).
 - **One read's kind (`expression::read`):** a yawn in the movements first,
   `tired` (Blendshape V2's `jawOpen` at 0.5 or more with `eyeBlinkLeft` and
   `eyeBlinkRight`'s mean at 0.3 or more; talking opens the jaw with the
@@ -3693,9 +3695,10 @@ Light-ASD encoder run ahead of it, 354 ms at p50 and 397 ms at most, npu.md)
 - **Without `,expression`:** the read is Blendshape V2's exactly as before:
   no `mood`, no yawn, no face cut for the model.
 - **No answer** (the model not yet in the Store, the op refused, busy or its
-  breaker open): the read is Blendshape V2's kind, its `mood` `happy` for a
-  smile, else `none`, and a yawn still reads `tired`. Nothing of the mood
-  falls back to the CPU.
+  breaker open): the read's `kind` is Blendshape V2's (`positive` for a
+  smile), and its `mood` the friend's (below): `none` while there are no
+  answers, `tired` by a yawn or heavy eyes. A smile is not said `happy`
+  without the model. Nothing of the mood falls back to the CPU.
 - **Its breaker** opens after 3 failures in a row and says "Blendshape V2's
   read alone": for `npu::EXPRESSION_COOL_OFF` (5 minutes) when pai-npu has
   no model (`unavailable`; the model comes once, when the Store has it), for
