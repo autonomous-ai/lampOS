@@ -3,7 +3,7 @@
 # the policy kept. It asks the say service for one quoted line, as pai-skills does for a kept say, on the second
 # route with PAI_ADDON_SAY=on, and compares the words the lamp said with the kept text. Run from the played kit:
 #
-#   LAMP_HOST=<lamp> os/tools/played/addon-say.sh LABEL ["the kept text"]
+#   PAI_HOST=<lamp> os/tools/played/addon-say.sh LABEL ["the kept text"]
 #
 # - The switch: a /run drop-in on pai-voice (zz-addon-say-check.conf, Environment=PAI_ADDON_SAY=on), the voice
 #   restarted with it; on any exit the drop-in is removed and the voice restarted without it. Nothing else changes.
@@ -15,19 +15,19 @@
 #   A quoted line may be said in the lamp's own words or left unsaid (say::quoted_turn): the counts say which.
 #
 # It plays sound in the room: the lamp speaks the line. Not between 12:00 and 14:00 on weekdays, when the office rests.
-# Settings: as the kit's (README.md), and LAMP_SSH (this kit's lamp_ssh), ADDON_SAY_WAIT (90 s for the outcome).
+# Settings: as the kit's (README.md), and PAI_SSH (this kit's lamp_ssh), ADDON_SAY_WAIT (90 s for the outcome).
 set -uo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-LAMP_SSH=${LAMP_SSH:-$HERE/lamp_ssh}
+PAI_SSH=${PAI_SSH:-${LAMP_SSH:-$HERE/lamp_ssh}}
 OUT=${PLAYED_OUT:-$HOME/lamp-played}/scenarios
 WAIT=${ADDON_SAY_WAIT:-90}
 DROPIN=/run/systemd/system/pai-voice.service.d/zz-addon-say-check.conf
 LABEL=${1:-}
 TEXT=${2:-The rain should stop by four this afternoon.}
 
-if [[ -z ${LAMP_HOST:-} ]]; then
-  echo "addon-say.sh: LAMP_HOST is not set. Set it to your own lamp's address (see README.md). Nothing was changed." >&2
+if [[ -z ${PAI_HOST:-${LAMP_HOST:-}} ]]; then
+  echo "addon-say.sh: PAI_HOST is not set. Set it to your own lamp's address (see README.md). Nothing was changed." >&2
   exit 2
 fi
 if [[ -z $LABEL ]]; then
@@ -43,7 +43,7 @@ if [[ -z $TEXT || ${#TEXT} -gt 300 || $TEXT == *$'\n'* ]]; then
   exit 2
 fi
 
-lamp() { "$LAMP_SSH" "$@" </dev/null; }
+lamp() { "$PAI_SSH" "$@" </dev/null; }
 
 # The voice as it runs: active, on the second route, with the say service.
 env=$(lamp 'systemctl show -p ActiveState -p Environment pai-voice') || { echo "addon-say.sh: no answer from the lamp" >&2; exit 3; }

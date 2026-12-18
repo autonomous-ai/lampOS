@@ -19,7 +19,7 @@
 # the next one before any change (exit 3), saying how to recover.
 # Hand-overs fail while it runs.
 #
-#   LAMP_HOST=<lamp> os/tools/played/make-skill.sh LABEL FIXTURE [yes|no|both]
+#   PAI_HOST=<lamp> os/tools/played/make-skill.sh LABEL FIXTURE [yes|no|both]
 #
 # FIXTURE: an ARM64 pai-tasks-harness-fixture (from a lampOS ARM64 run's artifact). TASKS=PATH (optional): an ARM64
 # pai-tasks from the same build, for a lamp whose own is older (as calendar.sh).
@@ -38,7 +38,7 @@
 # calls the app's skills.make and skills.made make, with
 # no spoken ask and no yes to the hand-over; the app's view is read back (`{"made": ...}`) as kept with the same SHA-256,
 # then on (yes arm) or still off (no arm). The lamp still asks aloud, and only the spoken yes puts it on.
-# Settings: as the kit's (README.md), and MAKE_FROM (voice, or app), MAKE_SETTLE (20 s after the stand-in is in), NOT_NOW_WAIT (30 s), LAMP_SSH,
+# Settings: as the kit's (README.md), and MAKE_FROM (voice, or app), MAKE_SETTLE (20 s after the stand-in is in), NOT_NOW_WAIT (30 s), PAI_SSH,
 # QUIET_GATE, SAY and AFPLAY (the kit's own, or the tests' stand-ins), and for the tests MAKE_SAVED and MAKE_VOICE_DIR
 # (where the copy and the voice's state are). Its stand-in test is make-skill-test.sh.
 set -u
@@ -50,7 +50,7 @@ ARMS=${3:-both}
 case $ARMS in yes) ARMS="yes" ;; no) ARMS="no" ;; both) ARMS="yes no" ;; *) echo "usage: make-skill.sh LABEL FIXTURE [yes|no|both]" >&2; exit 2 ;; esac
 [ -f "$FIXTURE" ] || { echo "no file at $FIXTURE" >&2; exit 2; }
 [ -z "${TASKS:-}" ] || [ -f "$TASKS" ] || { echo "no file at TASKS=$TASKS" >&2; exit 2; }
-LAMP_SSH=${LAMP_SSH:-./lamp_ssh}
+PAI_SSH=${PAI_SSH:-${LAMP_SSH:-./lamp_ssh}}
 QUIET_GATE=${QUIET_GATE:-./quiet_gate.sh}
 SAY=${SAY:-say}
 AFPLAY=${AFPLAY:-afplay}
@@ -79,7 +79,7 @@ if [ "$(date +%u)" -le 5 ] && [ "$(date +%H)" -ge 12 ] && [ "$(date +%H)" -lt 14
   echo "make-skill.sh: not between 12:00 and 14:00 local, when the office rests" >&2
   exit 2
 fi
-lamp() { "$LAMP_SSH" "$@" </dev/null; }
+lamp() { "$PAI_SSH" "$@" </dev/null; }
 # The save and put-back, kept in the saved copy as $SAVED/restore and run on the lamp as root, by this script and by the
 # lamp's guard. The save writes into $S.part, beside it, and renames that to $S only once the copy is whole and
 # checked: a save cut short leaves only $S.part, and the voice was not changed before it (El's P3 on #3889).
@@ -188,7 +188,7 @@ EOF
 voice_state() {  # save | reset | restore: the voice's made skills and told news, saved; made skills back as saved;
                  # both, with pai-voice stopped first
   case $1 in
-    save) restore_script | "$LAMP_SSH" "sudo -n sh -c 'mkdir -m 0700 $SAVED.part && cat > $SAVED.part/restore && sh $SAVED.part/restore save'" ;;
+    save) restore_script | "$PAI_SSH" "sudo -n sh -c 'mkdir -m 0700 $SAVED.part && cat > $SAVED.part/restore && sh $SAVED.part/restore save'" ;;
     reset) lamp "sudo -n sh $SAVED/restore reset" ;;
     # pai-voice writes both: stopped, so none of its writes lands while they are put back and checked (a false
     # differ, exit 8; El's P3 on #3889). Nothing needs it (no unit Requires or BindsTo it). The stop is required, and
@@ -236,7 +236,7 @@ case $left in
 esac
 # The voice's two paths only as a regular file, a folder of plain files, or not there: a link (dangling or not), a fifo
 # or a device stops here, before any change (Third's P2 on 93f0584c2).
-restore_script | "$LAMP_SSH" "sudo -n sh -s -- check" || { echo "make-skill.sh: the voice's made skills or told news is not a plain file or folder (above); nothing changed" >&2; exit 3; }
+restore_script | "$PAI_SSH" "sudo -n sh -s -- check" || { echo "make-skill.sh: the voice's made skills or told news is not a plain file or folder (above); nothing changed" >&2; exit 3; }
 "$QUIET_GATE" 45 || { echo "make-skill.sh: the lamp is not quiet: nothing played" >&2; exit 3; }
 
 # The stand-in's answer: the two files of one small skill, as an agent asked for one writes them
@@ -288,17 +288,17 @@ print(json.dumps({"machines": {"default": True}, "new": {"default": True}, "show
 echo "make-skill $L  $(date -u +%Y-%m-%dT%H:%M:%SZ)  arms: $ARMS  fixture $(shasum -a 256 "$FIXTURE" | cut -c1-16)" | tee "$OUT"
 # Until the stand-in is in, a failed upload leaves nothing behind (the Reviewer-lead on #2745).
 trap 'lamp "sudo -n rm -rf $REMOTE"' EXIT
-"$LAMP_SSH" "sudo -n mkdir -p $REMOTE && sudo -n tee $REMOTE/harness-fixture >/dev/null && sudo -n chmod 0755 $REMOTE/harness-fixture" < "$FIXTURE" || exit 9
-printf '%s\n' "$PLAN" | "$LAMP_SSH" "sudo -n tee $REMOTE/plan.json >/dev/null" || exit 9
+"$PAI_SSH" "sudo -n mkdir -p $REMOTE && sudo -n tee $REMOTE/harness-fixture >/dev/null && sudo -n chmod 0755 $REMOTE/harness-fixture" < "$FIXTURE" || exit 9
+printf '%s\n' "$PLAN" | "$PAI_SSH" "sudo -n tee $REMOTE/plan.json >/dev/null" || exit 9
 SETUP_ENV="PLAYED_REMOTE=$REMOTE PLAYED_RESTORE=$SAVED/restore PLAYED_TARGET=auto PLAYED_VOICE_ENV=PAI_MAKE_SKILL=on"
 if [ -n "${TASKS:-}" ]; then
   echo "pai-tasks for this run: $(shasum -a 256 "$TASKS" | cut -c1-12)" | tee -a "$OUT"
-  "$LAMP_SSH" "sudo -n tee $REMOTE/pai-tasks >/dev/null && sudo -n chmod 0755 $REMOTE/pai-tasks" < "$TASKS" || exit 9
+  "$PAI_SSH" "sudo -n tee $REMOTE/pai-tasks >/dev/null && sudo -n chmod 0755 $REMOTE/pai-tasks" < "$TASKS" || exit 9
   SETUP_ENV="$SETUP_ENV PLAYED_TASKS=$REMOTE/pai-tasks"
 fi
 if [ "$FROM" = app ]; then
   echo "pai-cloud for this run: $(shasum -a 256 "$CLOUD" | cut -c1-12)" | tee -a "$OUT"
-  "$LAMP_SSH" "sudo -n tee $REMOTE/pai-cloud >/dev/null && sudo -n chmod 0755 $REMOTE/pai-cloud" < "$CLOUD" || exit 9
+  "$PAI_SSH" "sudo -n tee $REMOTE/pai-cloud >/dev/null && sudo -n chmod 0755 $REMOTE/pai-cloud" < "$CLOUD" || exit 9
 fi
 voice_state save || {
   lamp "sudo -n rm -rf $SAVED.part"   # a copy cut short is no copy, and nothing was changed
@@ -320,11 +320,11 @@ put_back() {
     echo "make-skill.sh: the voice's made skills and told news were not put back as saved; the saved copy is kept at $SAVED: put it back with: sudo sh $SAVED/restore"
     rc=8
   fi
-  "$LAMP_SSH" "sudo -n env PLAYED_REMOTE=$REMOTE sh -s -- out" < stand-in.sh
+  "$PAI_SSH" "sudo -n env PLAYED_REMOTE=$REMOTE sh -s -- out" < stand-in.sh
   return $rc
 }
 trap 'put_back 2>&1 | tee -a "$OUT"; [ "${PIPESTATUS[0]}" = 0 ] || exit 8' EXIT
-if ! "$LAMP_SSH" "sudo -n env $SETUP_ENV sh -s -- in" < stand-in.sh >> "$OUT" 2>&1; then
+if ! "$PAI_SSH" "sudo -n env $SETUP_ENV sh -s -- in" < stand-in.sh >> "$OUT" 2>&1; then
   tail -n 2 "$OUT" >&2
   echo "make-skill $L: the stand-in's setup failed; nothing was played (see $OUT)" | tee -a "$OUT" >&2
   exit 9

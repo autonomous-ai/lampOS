@@ -56,7 +56,7 @@ run() { # run NAME EXPECTED_EXIT GREP...: the script with this test's FAKE_ sett
   local name=$1 want=$2 got out
   shift 2
   rm -rf "$T/d" "$T/out"; mkdir -p "$T/d"; : >"$T/d/played"
-  out=$(FAKE_DIR=$T/d LAMP_HOST=fake LAMP_SSH=$T/lamp_ssh STOP_LINES_QUIET_GATE=$T/quiet_gate.sh STOP_LINES_SAY=$T/say \
+  out=$(FAKE_DIR=$T/d PAI_HOST=fake PAI_SSH=$T/lamp_ssh STOP_LINES_QUIET_GATE=$T/quiet_gate.sh STOP_LINES_SAY=$T/say \
     STOP_LINES_PLAY=$T/afplay STOP_LINES_VOLUME=$T/osascript STOP_LINES_SOUND=$T/Funk.aiff PLAYED_OUT=$T/out \
     LAMP_PLAY_AT_LUNCH=yes PATH="$T:$PATH" "$SCRIPT" "$name" 1 2>&1)
   got=$?
@@ -96,8 +96,8 @@ FAKE_MODE=quiet run quiet 1 'wordless: no fixed line: request 8 heard 0 words, l
 STOP_LINES_ENV="PAI_CUT_IN_WORDLESS_ASKS=on" run dropin 0 'drop-in removed, pai-voice restarted without it'
 [[ $(grep -c removed "$T/d/put-back") == 1 ]] || { echo "FAIL dropin: not put back exactly once"; fail=1; }
 
-# No LAMP_HOST: nothing at all.
-out=$(env -u LAMP_HOST "$SCRIPT" x 2>&1); [[ $? == 2 && $out == *"LAMP_HOST is not set"* ]] || { echo "FAIL no-host: $out"; fail=1; }
+# No PAI_HOST (nor LAMP_HOST): nothing at all.
+out=$(env -u PAI_HOST -u LAMP_HOST "$SCRIPT" x 2>&1); [[ $? == 2 && $out == *"PAI_HOST is not set"* ]] || { echo "FAIL no-host: $out"; fail=1; }
 
 [[ $fail == 0 ]] && echo "stop-lines-test: all passed"
 exit $fail

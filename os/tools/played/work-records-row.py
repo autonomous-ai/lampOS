@@ -231,7 +231,7 @@ def held_during_put_back(signum, _frame):
 class Lamp:
     def __init__(self):
         self.ssh = [os.environ.get('WORK_SSH') or os.path.join(HERE, 'lamp_ssh')]
-        self.env = dict(os.environ, LAMP_SSH_TIMEOUT=os.environ.get('LAMP_SSH_TIMEOUT', '8'))
+        self.env = dict(os.environ, PAI_SSH_TIMEOUT=os.environ.get('PAI_SSH_TIMEOUT') or os.environ.get('LAMP_SSH_TIMEOUT', '8'))
 
     def run(self, command, timeout=40, check=True):
         done = subprocess.run(self.ssh + [command], capture_output=True, text=True, timeout=timeout,

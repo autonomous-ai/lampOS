@@ -3,7 +3,7 @@
 # (PAI_SPOKEN_STOP_ENDS), over the lamp's answer or just after it ended, and a cut-in that ended the answer with no
 # words gets "Um, excuse me, did anyone say something?" (PAI_CUT_IN_WORDLESS_ASKS). Run from the played kit:
 #
-#   LAMP_HOST=<lamp> os/tools/played/stop-lines.sh LABEL [ROUNDS]
+#   PAI_HOST=<lamp> os/tools/played/stop-lines.sh LABEL [ROUNDS]
 #
 # - Each round, four episodes, each after the lamp has been quiet for 45 s:
 #   over        "Hey Lamp, tell me a long story about a lighthouse keeper.", then "Stop." about 8 s into the story;
@@ -29,7 +29,7 @@
 # and the voice restarted without it. Without it nothing on the lamp is changed: it measures the voice as it runs.
 #
 # It plays sound in the room, about 2 minutes an episode. Not between 12:00 and 14:00 on weekdays. Settings: as the
-# kit's (README.md); LAMP_SSH and STOP_LINES_QUIET_GATE replace this kit's lamp_ssh and quiet_gate.sh, STOP_LINES_SAY
+# kit's (README.md); PAI_SSH and STOP_LINES_QUIET_GATE replace this kit's lamp_ssh and quiet_gate.sh, STOP_LINES_SAY
 # and STOP_LINES_PLAY replace `say` and `afplay`, STOP_LINES_VOLUME replaces the volume's osascript (the stand-in
 # test, stop-lines-test.sh); STOP_LINES_QUIET_MAX (600 s) is the longest wait for a quiet lamp, STOP_LINES_END_WAIT
 # (40 s) the longest for the short answer's end.
@@ -39,7 +39,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 cd "$HERE" || exit 9
 # shellcheck source=settings.sh
 . ./settings.sh
-LAMP_SSH=${LAMP_SSH:-$HERE/lamp_ssh}
+PAI_SSH=${PAI_SSH:-${LAMP_SSH:-$HERE/lamp_ssh}}
 QUIET=${STOP_LINES_QUIET_GATE:-$HERE/quiet_gate.sh}
 QUIET_MAX=${STOP_LINES_QUIET_MAX:-600}
 SAY=${STOP_LINES_SAY:-/usr/bin/say}
@@ -69,7 +69,7 @@ if [[ $(date +%u) -le 5 && $((10#$(date +%H))) -ge 12 && $((10#$(date +%H))) -lt
 fi
 [[ -f $SOUND ]] || { echo "stop-lines.sh: no sound at $SOUND" >&2; exit 2; }
 
-lamp() { "$LAMP_SSH" "$@" </dev/null; }
+lamp() { "$PAI_SSH" "$@" </dev/null; }
 
 unit=$(lamp 'systemctl show -p ActiveState -p Environment -p ExecStart pai-voice') \
   || { echo "stop-lines.sh: no answer from the lamp" >&2; exit 3; }
@@ -112,7 +112,7 @@ tally=$work/tally.tsv
 : >"$report"
 : >"$tally"
 {
-  echo "stop-lines $LABEL  $(date -u +%Y-%m-%dT%H:%M:%SZ)  lamp $LAMP_HOST"
+  echo "stop-lines $LABEL  $(date -u +%Y-%m-%dT%H:%M:%SZ)  lamp ${PAI_HOST:-$LAMP_HOST}"
   echo "build: ${bin:-binary not found} sha256 $(lamp "sudo -n sha256sum ${bin:-/nonexistent} 2>/dev/null" | cut -c1-16)"
   echo "flags: $(grep -Eo '(PAI|LAMP)_(SPOKEN_STOP_ENDS|CUT_IN_WORDLESS_ASKS|VOICE_ROUTE)=[^ ]*' <<<"$unit" | sort -u | tr '\n' ' ')"
 } | tee -a "$report"
