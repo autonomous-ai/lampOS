@@ -3106,9 +3106,9 @@ voice).
   đó; dòng đã mất không được thừa kế, nên tập này không phình tới mọi dòng
   từ đêm đầu. **`summary`**
   `{"person"}` đọc nó, cho phần tóm tắt của #9389 (chưa nối).
-- **`about_me`** `{"person"}` (#9774, `PAI_MEMORY_ABOUT_ME_TOLD` của voice
+- **`about_me`** `{"person","run"?}` (#9774, `PAI_MEMORY_ABOUT_ME_TOLD` của voice
   đọc nó): `{"ok":true,"summary":{…}|null,"entries":[{"id","at_unix_ms",
-  "kind","text"}]}`: câu trả lời của `summary` và tối đa 6
+  "kind","text","run"}],"more":bool}`: câu trả lời của `summary` và tối đa 6
   (`summaries::ABOUT_ME_LINES`; 24, `summaries::ABOUT_ME_MORE_LINES`, với
   `PAI_MEMORY_ABOUT_ME_MORE=on` trong môi trường của pai-memory, 6 dòng đầu
   như cũ) điều đã giữ còn hiệu lực và quan sát loại
@@ -3125,7 +3125,16 @@ voice).
   đúng tới một ngày, vì giọng nói sẽ kể chúng như điều đã chắc), mới nhất trước, với `kind`
   là `fact`, rồi tối đa 12
   (`summaries::ABOUT_ME_THREAD_LINES`) quan sát loại `thread` còn hiệu lực của
-  họ, mới nhất trước, không có sự thật nào của ứng dụng. Một yêu cầu cho một câu hỏi về chính người hỏi. Chỉ
+  họ, mới nhất trước, không có sự thật nào của ứng dụng. Đó là
+  đợt 0. Với `"run"` r lớn hơn 0 (các trang recall với `whole` bên voice;
+  pai-memory cũ từ chối trường này, nên voice không gửi nó cho đợt 0): thay
+  cho những dòng đó là đợt thứ r kế tiếp của mỗi loại, cùng số dòng (dòng đã
+  giữ, sở thích và hồ sơ mới thứ 25 tới 48 cho đợt 1, cứ thế) và không có
+  bản tóm tắt, nên câu trả lời không lớn dần theo r; mỗi dòng ghi `"run"`
+  của nó, và `"more"` là true khi một loại còn dòng sau đợt r (mỗi loại được
+  đọc thêm một dòng sau đợt đó), nên voice chỉ nói còn dòng cũ hơn khi thật
+  sự còn
+  (`summaries::tests::about_me_run_one_answers_each_kinds_next_run_alone`). Chỉ
   phạm vi riêng của một người đã biết: phòng chung, phạm vi quy tắc và người lạ
   là `bad_person`.
 - **Riêng tư:** chỉ phạm vi riêng của một người đã biết; phòng chung, phạm vi

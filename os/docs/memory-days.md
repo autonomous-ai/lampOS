@@ -123,7 +123,7 @@ there is no matching memory, not permission to invent one.
 
 Each recall's `search` or `recall` also
 carries `"recall_v2":true`, and the model may give a span of days:
-`recall {about?, days_ago?, days_ago_from?, days_ago_to?}`, "last week"
+`recall {about?, days_ago?, days_ago_from?, days_ago_to?}` (and `whole?, page?` with `PAI_MEMORY_ABOUT_ME_TOLD`, read as `about_me` one run at a time), "last week"
 being 7 to 1. The voice sends the span as `day_from` and `day_to`
 (`YYYY-MM-DD`, the lamp's local days) with `day` null. A span given with
 only `days_ago_from` runs to today; with only `days_ago_to` it is that one
@@ -2905,9 +2905,9 @@ current nightly items, never from an exchange. Learned from 2am-backend's
   switch, not `PAI_MEMORY_NIGHTLY_SUMMARY` (as a sketch here once had it):
   that one's row (Kai, 4 Dec) measured the night alone, and the note's
   bytes, tokens and turns need their own row before it is on.
-- **`about_me`** `{"person"}` (#9774, read by the voice's
+- **`about_me`** `{"person","run"?}` (#9774, read by the voice's
   `PAI_MEMORY_ABOUT_ME_TOLD`): `{"ok":true,"summary":{…}|null,"entries":
-  [{"id","at_unix_ms","kind","text"}]}`: `summary`'s answer and up to 6
+  [{"id","at_unix_ms","kind","text","run"}],"more":bool}`: `summary`'s answer and up to 6
   (`summaries::ABOUT_ME_LINES`; 24, `summaries::ABOUT_ME_MORE_LINES`, with
   `PAI_MEMORY_ABOUT_ME_MORE=on` in pai-memory's environment, the first 6
   the same) of the person's own active kept things and
@@ -2923,7 +2923,16 @@ current nightly items, never from an exchange. Learned from 2am-backend's
   which the voice would tell as settled), newest first, with `kind`
   `fact`,
   then up to 12 (`summaries::ABOUT_ME_THREAD_LINES`) of their
-  active `thread` observations, newest first, no app's fact. One request for an ask about the asker themself. A known
+  active `thread` observations, newest first, no app's fact. That is
+  run 0. With `"run"` r over 0 (the voice's recall pages with `whole`; an
+  older pai-memory refuses the field, so the voice sends none for run 0):
+  in place of those, each kind's r-th next run of as many lines (the 25th
+  to 48th newest kept, preference and profile lines for run 1, and so
+  on) and no summary, so an answer never grows with r; each line names
+  its `"run"`, and `"more"` is true when any kind has a line past run r
+  (each kind is read one line past it), so the voice says older lines are
+  left only when they are
+  (`summaries::tests::about_me_run_one_answers_each_kinds_next_run_alone`). A known
   person's own scope only: the room, a rules scope and an unknown speaker
   are `bad_person`.
 - **Privacy:** a known person's own scope only: the room, a rules scope and
