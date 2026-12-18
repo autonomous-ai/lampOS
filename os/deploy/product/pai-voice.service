@@ -474,8 +474,6 @@ Environment=PAI_MEMORY_OVERALL_SPAN=on
 # HITS_MEANING (#9388, docs/switches.md): acts with HITS_TOLD or HITS_JOURNAL, HITS_WITHIN_MS over 250
 # (#9933) and a same-build pai-memory.
 Environment=PAI_MEMORY_HITS_MEANING=on
-# PAI_MEMORY_NOTICED_IN_RANK: its row in docs/switches.md (#9674).
-Environment=PAI_MEMORY_NOTICED_IN_RANK=on
 # PAI_MEMORY_HITS_PLACES_20: its row in docs/switches.md (#9388).
 Environment=PAI_MEMORY_HITS_PLACES_20=on
 # PAI_SERVICE_RECORDS: its why and rules are its row in docs/switches.md.

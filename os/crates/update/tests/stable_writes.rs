@@ -158,10 +158,11 @@ json.dump(files, sys.stdout)
 fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
     match name {
         // #10529 removes the speaker self-test and stall switches and the
-        // adjacent stall comments. Pin both mapped 21233 units and their replacements.
+        // adjacent stall comments, then (group 7) `PAI_MEMORY_NOTICED_IN_RANK`.
+        // Pin both mapped 21233 units and their replacements.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "c75d304cfe1d11d3caf23a239a8fc137dcd40182db6f298bd0269c79e15f2cbf",
+            "a584ca7463f2fecef661523c58aad3b94a86a6d2290ff175af183368a1271697",
         )),
         "lamp-4ace/pai-voice.service" => Some((
             "8fb512a48975ebf68ff943838fe0cd02b1409e0a488b29f8d89e3d011fb04ebe",

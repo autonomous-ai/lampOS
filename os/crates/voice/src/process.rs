@@ -2947,8 +2947,6 @@ fn second_route_worker_environment(
         // And what was told over the keep window, and recall before a
         // don't-know about their life (#9390, F1).
         crate::remember::HITS_TOLD_ENVIRONMENT,
-        // And a noticed thing told only in its ranked place (10 Dec).
-        crate::remember::NOTICED_IN_RANK_ENVIRONMENT,
         // The bound of the turn's memory searches, a number of ms the
         // worker reads (Jade, 7 Dec: a 180-day store's searches past 60 ms).
         crate::remember::HITS_WITHIN_MS_ENVIRONMENT,
@@ -3395,7 +3393,6 @@ mod tests {
             crate::remember::LOOKUP_SALT_ENVIRONMENT,
             crate::remember::HITS_JOURNAL_ENVIRONMENT,
             crate::remember::HITS_TOLD_ENVIRONMENT,
-            crate::remember::NOTICED_IN_RANK_ENVIRONMENT,
             crate::remember::HITS_WITHIN_MS_ENVIRONMENT,
             crate::remember::HITS_MEANING_ENVIRONMENT,
             crate::remember::HITS_MEANING_MS_ENVIRONMENT,
@@ -4414,7 +4411,6 @@ mod tests {
                     || name == crate::remember::HITS_JOURNAL_ENVIRONMENT
                     || name == crate::remember::HITS_TOLD_ENVIRONMENT
                     || name == crate::remember::HITS_MEANING_ENVIRONMENT
-                    || name == crate::remember::NOTICED_IN_RANK_ENVIRONMENT
                     || name == crate::remember::LOOKUP_FOCUS_ENVIRONMENT
                     || name == crate::remember::EXCHANGE_WAIT_ENVIRONMENT
                     || name == crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT
@@ -4626,7 +4622,6 @@ mod tests {
                     "PAI_MEMORY_NOTE_BYTES=4096",
                     "PAI_MEMORY_NOTE_NIGHTLY_SUMMARY=on",
                     "PAI_MEMORY_NOTE_RICH=on",
-                    "PAI_MEMORY_NOTICED_IN_RANK=on",
                     "PAI_MEMORY_OBSERVE=on",
                     "PAI_MEMORY_OBSERVE_FOLDS=on",
                     "PAI_MEMORY_OVERALL_SPAN=on",

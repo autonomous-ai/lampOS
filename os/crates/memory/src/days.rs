@@ -289,71 +289,6 @@ const PULL_WITHIN_MS: u64 = 30 * DAY_MS;
 /// prefilter on the cue words if a store's month outgrows it.
 const PULL_SCAN_MOST: usize = 200;
 
-/// How many rows a word search reads to rank by match count (#9762).
-/// ponytail: a fixed pool; an entry the index ranks past it is never seen,
-/// raise it if a store's word searches fill it.
-const RANK_POOL: usize = 200;
-
-/// The places, from 0, a fused search's best lines only meaning found take
-/// when it interleaves them ([`meaning_in`]): the 2nd and 4th.
-const MEANING_SLOTS: [usize; 2] = [1, 3];
-
-/// `ranked` (a fused search's pool, by match count) with `lifted` (its best
-/// lines only meaning found, by fused rank) moved up to [`MEANING_SLOTS`],
-/// never down, so the first place stays the line holding most of the
-/// question's words (by match count, whichever list found it; with no such
-/// word, fusion's order). A line only
-/// meaning found holds none of the question's words, so by match count alone
-/// it goes behind every line sharing one: ten of those filled the answer, and
-/// the last 3 of 10 places (this switch before) never reached the 5 told
-/// (C-MISSES-1209 R2: 11 of 87 misses). ponytail: two fixed places, no score
-/// floor; a floor if far-off lines take them.
-fn meaning_in(mut ranked: Vec<Record>, lifted: &[u64]) -> Vec<Record> {
-    for (&slot, id) in MEANING_SLOTS.iter().zip(lifted) {
-        if let Some(at) = ranked.iter().position(|record| record.id == *id)
-            && at > slot
-        {
-            let record = ranked.remove(at);
-            ranked.insert(slot, record);
-        }
-    }
-    ranked
-}
-
-/// `pool` (in the index's order: score, then newest) ordered by how many of
-/// `query`'s distinct content words ([`search::content_words`]) each holds,
-/// most first; ties keep the index's order, and among an equal count one
-/// entry per day goes first, then the rest (#9762).
-fn rank_match_first(query: &str, pool: Vec<(Record, String)>) -> Vec<Record> {
-    let words = search::content_words(query);
-    let mut counted: Vec<(usize, Record, String)> = pool
-        .into_iter()
-        .map(|(record, day)| {
-            let held =
-                search::content_words(&format!("{} {} {}", record.heard, record.said, record.text));
-            let count = words.iter().filter(|word| held.contains(word)).count();
-            (count, record, day)
-        })
-        .collect();
-    // Stable: an equal count keeps the index's order.
-    counted.sort_by_key(|(count, _, _)| std::cmp::Reverse(*count));
-    let mut ranked = Vec::with_capacity(counted.len());
-    let mut group = vec![];
-    let mut counted = counted.into_iter().peekable();
-    while let Some((count, record, day)) = counted.next() {
-        group.push((record, day));
-        if counted.peek().is_some_and(|(next, _, _)| *next == count) {
-            continue;
-        }
-        let mut days = BTreeSet::new();
-        let (first, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut group)
-            .into_iter()
-            .partition(|(_, day)| days.insert(day.clone()));
-        ranked.extend(first.into_iter().chain(rest).map(|(record, _)| record));
-    }
-    ranked
-}
-
 /// No service thread or network client belongs to this store; a model only
 /// with `PAI_MEMORY_SEMANTIC=on` ([`crate::semantic`]).
 pub struct Days {
@@ -371,15 +306,8 @@ pub struct Days {
     /// time whose line is never written (lost, or the memory restarted in
     /// between) is never told. The oldest goes past [`SAID_PENDING`].
     said_pending: std::collections::VecDeque<(i64, u64)>,
-    /// #9762: a word search ranks by how
-    /// many of the query's content words an entry holds, one per day first
-    /// ([`rank_match_first`]). Off unless [`Self::enable_rank_match_first`].
-    rank_match_first: bool,
     /// Fused recall (#9681): off unless [`Self::enable_recall_fused`].
     recall_fused: bool,
-    /// Meaning-only lines interleaved: off unless
-    /// [`Self::enable_fused_interleave`].
-    fused_interleave: bool,
     /// Later changes pulled in: off unless
     /// [`Self::enable_correction_pull`].
     correction_pull: bool,
@@ -518,8 +446,6 @@ impl Days {
             forgot_rests_made: 0,
             unsent_asked: false,
             unsent: None,
-            rank_match_first: false,
-            fused_interleave: false,
             about_me_more: false,
             about_me_threads: false,
             epoch: String::new(),
@@ -659,24 +585,11 @@ impl Days {
         Ok(())
     }
 
-    /// #9762: word searches
-    /// (a turn's hits and a recall with words) rank by match count first.
-    pub fn enable_rank_match_first(&mut self) {
-        self.rank_match_first = true;
-    }
-
     /// A known person's own `search` ranks its keyword hits, their
     /// meaning search's ([`crate::semantic`], when on) and the lines naming
     /// the names and places it names together ([`search::fused`], #9681).
     pub fn enable_recall_fused(&mut self) {
         self.recall_fused = true;
-    }
-
-    /// Interleaves: a fused search ranked by
-    /// match count gives its 2nd and 4th places to its 2 best lines only
-    /// meaning found ([`meaning_in`]).
-    pub fn enable_fused_interleave(&mut self) {
-        self.fused_interleave = true;
     }
 
     /// The correction pull: a known person's search or
@@ -1834,16 +1747,11 @@ impl Days {
             }
         };
         let limit = ask.limit.min(50);
-        // #9762: with the switch, a word search reads a wider pool and
-        // ranks it by match count ([`rank_match_first`]); off, as before.
         let fused = meant.filter(|_| expression.is_some());
-        // How many hits one query reads: with words, the match-count pool
-        // (#9762) or, fused, more to rank against the others; else one past
-        // the limit.
-        let asked = |words: bool| {
-            if self.rank_match_first && words {
-                RANK_POOL
-            } else if fused.is_some() {
+        // How many hits one query reads: fused, more to rank against the
+        // others; else one past the limit (#10529: no match-count pool).
+        let asked = || {
+            if fused.is_some() {
                 // Fused, more keyword hits to rank against the others, and one
                 // past the most a search gives, so `more` still says so.
                 51
@@ -1853,7 +1761,7 @@ impl Days {
         };
         let not_ids = serde_json::to_string(wider.not_ids).expect("ids are JSON");
         let find = |expression: &Option<String>| -> Result<Vec<(u64, String)>> {
-            let asked = asked(expression.is_some());
+            let asked = asked();
             Ok(self
                 .db
                 .prepare(pick(expression.is_some()))?
@@ -1914,7 +1822,7 @@ impl Days {
             }
             let mut merged: Vec<_> = best.into_iter().collect();
             merged.sort_by_key(|&(id, (rank, own, _))| (rank, !own, std::cmp::Reverse(id)));
-            merged.truncate(asked(true));
+            merged.truncate(asked());
             found = merged
                 .into_iter()
                 .map(|(id, (_, _, day))| (id, day))
@@ -1926,38 +1834,12 @@ impl Days {
         // same guest rule): never another person's. Words asked but none
         // searchable give no keyword hits (`keyword`), so the no-word query
         // runs here for them too.
-        let mut words = any_expression;
         if found.is_empty() && wider.day_lines && query.is_some() && day.is_some() {
             found = find(&None)?;
-            words = false;
         }
-        let by_match = self.rank_match_first && words;
         let mut more = found.len() > limit;
-        // #9773: an `also` word's matches count as the query's, here and in
-        // the fused re-rank below.
-        let counted = std::iter::once(query.unwrap_or_default())
-            .chain(others.iter().filter_map(|(query, _)| query.as_deref()))
-            .collect::<Vec<_>>()
-            .join(" ");
-        // The keyword order: the index's, or by match count (#9762).
-        let mut ranked: Option<Vec<Record>> = None;
-        let mut ids: Vec<u64> = if by_match {
-            let pool = found
-                .into_iter()
-                .map(|(id, day)| {
-                    let record = self
-                        .record(person, id)?
-                        .ok_or_else(|| bad("a search record is missing"))?;
-                    Ok((record, day))
-                })
-                .collect::<Result<Vec<_>>>()?;
-            let records = rank_match_first(&counted, pool);
-            let ids = records.iter().map(|record| record.id).collect();
-            ranked = Some(records);
-            ids
-        } else {
-            found.into_iter().map(|(id, _)| id).collect()
-        };
+        // The keyword order: the index's own (#10529: no match-count re-rank).
+        let mut ids: Vec<u64> = found.into_iter().map(|(id, _)| id).collect();
         let names = search::names(query.unwrap_or_default());
         let mut meant_only = vec![];
         if let Some(meant) = fused.filter(|meant| !meant.is_empty() || !names.is_empty()) {
@@ -2002,61 +1884,21 @@ impl Days {
                 .copied()
                 .filter(|id| meant.contains(id) && !keyword.contains(id))
                 .collect();
-            // Fusion's order replaces the keyword one. With
-            // the interleave and #9762, a recall's fused list
-            // that holds a line only meaning found is ranked by match count
-            // and its 2 best such lines take the 2nd and 4th places; without
-            // one (meaning search off, failing, finding none above 0, or only
-            // lines the keyword search found too) fusion's order stands, so
-            // a names-only fusion is ranked as without the switch. A turn's
-            // hits (bounded, `meaning_within`) keep fusion's order too: the
-            // re-rank reads each fused line again, outside that bound.
-            let lifted: Vec<u64> =
-                if self.fused_interleave && by_match && wider.meaning_within.is_none() {
-                    meant_only
-                        .iter()
-                        .copied()
-                        .take(MEANING_SLOTS.len())
-                        .collect()
-                } else {
-                    vec![]
-                };
-            ranked = if lifted.is_empty() {
-                None
-            } else {
-                let pool = ids
-                    .iter()
-                    .map(|&id| {
-                        let record = self
-                            .record(person, id)?
-                            .ok_or_else(|| bad("a search record is missing"))?;
-                        let day: String = self.db.query_row(
-                            "SELECT day FROM entries WHERE person=?1 AND id=?2",
-                            params![person.as_str(), id],
-                            |r| r.get(0),
-                        )?;
-                        Ok((record, day))
-                    })
-                    .collect::<Result<Vec<_>>>()?;
-                let ranked = rank_match_first(&counted, pool);
-                Some(meaning_in(ranked, &lifted))
-            };
+            // Fusion's order replaces the keyword one (#10529: no
+            // match-count re-rank nor fixed places for meaning-only lines).
         }
         if fused.is_some() {
             ids.truncate(limit + 1);
             more = ids.len() > limit;
         }
-        let records: Vec<Record> = match ranked {
-            Some(records) => records,
-            None => ids
-                .into_iter()
-                .take(limit)
-                .map(|id| {
-                    self.record(person, id)?
-                        .ok_or_else(|| bad("a search record is missing"))
-                })
-                .collect::<Result<Vec<_>>>()?,
-        };
+        let records: Vec<Record> = ids
+            .into_iter()
+            .take(limit)
+            .map(|id| {
+                self.record(person, id)?
+                    .ok_or_else(|| bad("a search record is missing"))
+            })
+            .collect::<Result<Vec<_>>>()?;
         let mut result = vec![];
         let mut room = ask.max_bytes.min(16384);
         for entry in records.into_iter().take(limit) {

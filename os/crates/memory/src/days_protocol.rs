@@ -130,8 +130,9 @@ enum Extra {
         meant: bool,
         /// #9773 (the voice's the recall's other words): other words for
         /// the query, each searched alike and merged into one list
-        /// (`Days::search_wider_more`), the first [`ALSO_MOST`] non-empty
-        /// ones. Absent or empty, as before.
+        /// (`Days::search_wider_more`), every non-empty one (#10529: no
+        /// count; the request line's own bound, [`protocol::MOST_LINE_BYTES`],
+        /// bounds them). Absent or empty, as before.
         #[serde(default)]
         also: Vec<String>,
         /// The voice's the told next lines: each exchange found also
@@ -724,15 +725,12 @@ fn span(
         _ => Err(bad()),
     }
 }
-/// The most other words a search takes (#9773), as the voice sends.
-const ALSO_MOST: usize = 3;
-/// A search's `also`: its non-empty words, trimmed, the first
-/// [`ALSO_MOST`].
+/// A search's `also` (#9773): its non-empty words, trimmed, every one
+/// the model gave (#10529: no count).
 fn also_words(also: Vec<String>) -> Vec<String> {
     also.into_iter()
         .map(|word| word.trim().to_owned())
         .filter(|word| !word.is_empty())
-        .take(ALSO_MOST)
         .collect()
 }
 /// A search with `also`'s journal line (#9773): counts only, never a
