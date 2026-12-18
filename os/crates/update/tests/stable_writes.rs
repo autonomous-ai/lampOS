@@ -198,7 +198,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         )),
         "lamp-4ace/pai-voice.service" => Some((
             "8fb512a48975ebf68ff943838fe0cd02b1409e0a488b29f8d89e3d011fb04ebe",
-            "dd0f0154a30e4dfe5fedb498f49692466482341ab356aa787fe38f661492247e",
+            "b03988188812be499a15aa9f1a9be0d7f4b876db1b19e5338d04356559aca0f0",
         )),
         // #11137 and the FAQ rename change 46 of 84 bundled skill files.
         // #10682 changes only the FAQ when line in that installed bundle, and
@@ -313,7 +313,8 @@ const EDITED: &[(&str, &str, &str)] = &[
     // #10152, the eyes' known files retired (#10686): who is known is asked on
     // the who socket. pai-eyes takes an old line's --known-file once and
     // ignores it; pai-cloud asks the eyes, not `tellable`; pai-skills is
-    // given the eyes' who socket in place of the known file.
+    // given the eyes' who socket in place of the known file; and two
+    // comments that named the known file say the eyes' answer.
     (
         "product/pai-eyes.service",
         " --known-file /run/pai-eyes/known",
@@ -343,9 +344,21 @@ const EDITED: &[(&str, &str, &str)] = &[
         "# The eyes' who socket, subscribed to for who is known at the lamp ({\"known_subscribe\":true}: the name and its\n\
          # id alone, pushed on each change) so a watch's own asker ends it by their face (#1685, docs/guard-mode.md)\n\
          # and a hello is asked for its person:\n\
-         # the eyes take it from this unit as lampos alone (#10152, docs/eyes.md \"Who may ask\"). An Environment=\n\
+         # the eyes take it from this unit as pai alone (#10152, docs/eyes.md \"Who may ask\"). An Environment=\n\
          # line, as an older pai-skills ignores it.\n\
          Environment=PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock\n",
+    ),
+    (
+        "product/pai-skills.service",
+        "# leaves the old name, which fails closed: the eyes' known file no longer shows that name, so the read stops at\n",
+        "# leaves the old name, which fails closed: the eyes no longer name that person, so the read stops at\n",
+    ),
+    (
+        "product/pai-eyes.service",
+        "# One memory id per person, kept in people.json through a rename and said on the known file's second line (#2176\n\
+         # row 3);",
+        "# One memory id per person, kept in people.json through a rename and given in the eyes' answer of who is known\n\
+         # (`id`, #2176 row 3);",
     ),
     (
         "lamp-4ace/pai-skills.service",
@@ -353,7 +366,7 @@ const EDITED: &[(&str, &str, &str)] = &[
          # each), as the product unit; an older binary ignores it.\n",
         "# PAI_EYES_WHO_SOCKET: the eyes' who socket, asked who is known for the person a hello is asked for (one\n\
          # an hour each), as the product unit; an older binary ignores it. The eyes answer pai-skills.service run as\n\
-         # lampos alone (#10152), so here, as orangepi, they refuse it and nobody is known.\n",
+         # pai alone (#10152), so here, as orangepi, they refuse it and nobody is known.\n",
     ),
     (
         "lamp-4ace/pai-skills.service",
