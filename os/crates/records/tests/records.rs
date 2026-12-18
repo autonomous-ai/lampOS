@@ -45,7 +45,7 @@ impl Tree {
         config.enabled = true;
         config.roots[0].path = self.0.join("sessions");
         config.bus_root = self.0.join("bus");
-        config.roots[0].unit = "lamp-records-fixture-voice.service".into();
+        config.roots[0].unit = "pai-records-fixture-voice.service".into();
         private_dir(&config.roots[0].path);
         config
     }

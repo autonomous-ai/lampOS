@@ -306,10 +306,10 @@ fn the_real_companions_place_nothing_and_say_so() {
 
 #[test]
 fn the_staging_owner_is_read_from_passwd() {
-    let passwd = "root:x:0:0:r:/root:/bin/sh\npai:x:995:994::/var/lib/lampos:/sbin/nologin\n";
+    let passwd = "root:x:0:0:r:/root:/bin/sh\npai:x:995:994::/nonexistent:/sbin/nologin\n";
     assert_eq!(uid_in(passwd, "pai"), Some(995));
     assert_eq!(uid_in(passwd, "root"), Some(0));
-    assert_eq!(uid_in(passwd, "lampo"), None);
+    assert_eq!(uid_in(passwd, "pa"), None);
     assert_eq!(uid_in("pai:x:abc:1\n", "pai"), None);
 }
 

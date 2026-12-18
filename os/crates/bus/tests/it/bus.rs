@@ -676,7 +676,7 @@ fn invalid_topic_and_subscriber_names_are_refused_before_anything_is_created() {
     // Not under the root, and not beside it where `../x` would have gone.
     assert!(outer.contents().is_empty(), "{:?}", outer.contents());
     // A root has to be a place every process calls the same.
-    let error = Bus::new("run/lampos-bus").unwrap_err();
+    let error = Bus::new("run/pai-bus").unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
     assert!(error.to_string().contains("not an absolute path"));
 }

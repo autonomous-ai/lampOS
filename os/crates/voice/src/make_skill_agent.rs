@@ -2188,7 +2188,7 @@ pub(crate) mod tests {
             (Some("off"), tasks),
             (Some("ON"), tasks),
             (Some("on"), None),
-            (Some("on"), Some("run/lampos-tasks")),
+            (Some("on"), Some("run/pai-tasks")),
         ] {
             assert!(
                 Agent::for_app_with(switch, Some("on"), folder).is_none(),

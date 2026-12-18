@@ -181,7 +181,7 @@ mod tests {
         }
     }
 
-    // The host need not have a lampos account. Substitute root for that
+    // The host need not have a pai account. Substitute root for that
     // account only in the fixture, after checking the actual subscription.
     fn fixture<T>(bus: &Bus, mut targets: Targets<T>, unit: &'static str, uid: u32) -> Targets<T> {
         const TEST_GAZE: &[Writer] = &[
@@ -234,7 +234,7 @@ mod tests {
         for (gaze_unit, mood_unit, uid) in [
             ("pai-voice.service", "pai-eyes.service", 0),
             ("pai-eyes.service", "pai-voice.service", 1),
-            ("lamp-other.service", "lamp-other.service", 0),
+            ("pai-other.service", "pai-other.service", 0),
         ] {
             let root = Scratch::new();
             let bus = Bus::new(&root.0).unwrap();

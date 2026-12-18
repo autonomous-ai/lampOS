@@ -375,7 +375,7 @@ mod tests {
     /// non-zero is, even when OpenClaw's words name a kill.
     #[test]
     fn a_check_killed_or_past_its_bound_did_not_finish_and_a_refusal_did() {
-        let argv = "runuser -u lampos -- env /usr/local/bin/openclaw config validate --json";
+        let argv = "runuser -u pai -- env /usr/local/bin/openclaw config validate --json";
         for why in [
             format!("{argv}: Killed"),
             format!("{argv}: node said this\nTerminated\n"),

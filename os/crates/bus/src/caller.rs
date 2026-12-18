@@ -355,7 +355,7 @@ mod tests {
         assert_eq!(
             unit_of("0::/machine.slice/pai-voice.service\n"),
             None,
-            "only the system and lampos slices"
+            "only the system and pai slices"
         );
         assert_eq!(unit_of("0::/pai.slice/\n"), None);
         assert_eq!(unit_of("0::/system.slice/.service\n"), None);
@@ -363,10 +363,10 @@ mod tests {
 
     #[test]
     fn a_users_uid_is_read_from_passwd() {
-        let passwd = "root:x:0:0:root:/root:/bin/bash\npai:x:990:990::/nonexistent:/usr/sbin/nologin\nlamposx:x:7:7::/:/bin/false\nbad:x:nan:1::/:/bin/false\n";
+        let passwd = "root:x:0:0:root:/root:/bin/bash\npai:x:990:990::/nonexistent:/usr/sbin/nologin\npaix:x:7:7::/:/bin/false\nbad:x:nan:1::/:/bin/false\n";
         assert_eq!(uid_in_passwd(passwd, "pai"), Some(990));
         assert_eq!(uid_in_passwd(passwd, "root"), Some(0));
-        assert_eq!(uid_in_passwd(passwd, "lamp"), None);
+        assert_eq!(uid_in_passwd(passwd, "pa"), None);
         assert_eq!(uid_in_passwd(passwd, "bad"), None);
         assert_eq!(uid_in_passwd("", "pai"), None);
     }

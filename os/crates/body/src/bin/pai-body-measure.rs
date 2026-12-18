@@ -461,7 +461,7 @@ fn first_stand(options: &pai_body::first_stand::Options) -> std::process::ExitCo
     match pai_body::first_stand::run(options) {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("lamp-first-stand: {error}");
+            eprintln!("pai-first-stand: {error}");
             std::process::ExitCode::FAILURE
         }
     }

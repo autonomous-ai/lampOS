@@ -358,7 +358,7 @@ impl Held {
             Ok(fresh) => format!("{GONE}{fresh}"),
             Err(error) => {
                 eprintln!(
-                    "lamp-msgs: consent: the {key} no is made, but its revision could not be kept: {}",
+                    "pai-msgs: consent: the {key} no is made, but its revision could not be kept: {}",
                     error.kind()
                 );
                 REV_UNKNOWN.into()

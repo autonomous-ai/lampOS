@@ -215,7 +215,7 @@ fn run(mut args: impl Iterator<Item = OsString>) -> Result<Report, String> {
 fn main() -> ExitCode {
     match run(env::args_os().skip(1)) {
         Err(error) => {
-            eprintln!("lamp-lean check: {error}\nUsage: {USAGE}");
+            eprintln!("pai-lean check: {error}\nUsage: {USAGE}");
             ExitCode::from(2)
         }
         Ok(report) => {
@@ -224,7 +224,7 @@ fn main() -> ExitCode {
                 .map_err(io::Error::other)
                 .and_then(|()| writeln!(stdout));
             if let Err(error) = printed {
-                eprintln!("lamp-lean check: stdout: {error}");
+                eprintln!("pai-lean check: stdout: {error}");
                 return ExitCode::from(2);
             }
             ExitCode::from(u8::from(!report.model_within_margin_all_checks))
