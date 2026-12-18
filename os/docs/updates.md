@@ -5542,8 +5542,7 @@ data, nothing else.** Only the person's data not copying right may stop a
 move. `migration/scope.rs` is the one place that says which store is
 which. The old OS's own stores (locks, peek, cloud, services, bridge, apps
 staging, the Hermes and OpenClaw generations, the Hermes gateway, selftest,
-the store and decision keys, the backend file, `robot.toml`, `ROBOT.md` and
-the factory drop-ins) are moved with the rest but never sealed, verified or
+the store and decision keys, the backend file and the factory drop-ins) are moved with the rest but never sealed, verified or
 refused: `copy::seal_of` gives each a fixed seal that is the same both ways.
 Every other store holds the person's data and keeps its checks. When it's
 unclear, a store counts as data.

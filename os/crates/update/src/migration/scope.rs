@@ -10,7 +10,10 @@
 /// the person's data: memories, faces and voice prints, people and
 /// settings (name, Wi-Fi, mute, volume), reminders, apps they installed,
 /// skills and moves they made, and their agents' accounts, sessions and
-/// work. When unsure, a store stays data, which keeps its checks.
+/// work. When unsure, a store stays data, which keeps its checks. The
+/// robot's profile (`robot.toml`, `ROBOT.md`) keeps its seal too: the
+/// held return tells the updater's own translated profile from the
+/// original by it (`held_stores::restored_profile`).
 const OLD_OS: &[&str] = &[
     "var/lib/lampos-locks",
     "var/lib/lampos-peek",
@@ -31,8 +34,6 @@ const OLD_OS: &[&str] = &[
     "etc/lampOS/skills/store-key.pub",
     "etc/lampOS/setup/backend.json",
     "etc/lampOS/sysstat-on",
-    "etc/lampOS/robot.toml",
-    "etc/lampOS/ROBOT.md",
     "etc/lampos/decisions.key",
     "etc/systemd/system/lamp-peek.service.d/monitor.conf",
     "etc/systemd/system/lamp-cmedia-speaker.service.d/zz-factory-speaker.conf",

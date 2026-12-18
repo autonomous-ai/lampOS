@@ -1133,8 +1133,8 @@ cộng dữ liệu của người dùng, không gì khác.** Chỉ khi dữ li�
 không sao chép đúng mới được dừng việc di chuyển. `migration/scope.rs` là
 nơi duy nhất xác định kho nào thuộc loại nào. Các kho riêng của hệ điều hành
 cũ (locks, peek, cloud, services, bridge, apps staging, các thế hệ Hermes và
-OpenClaw, cổng Hermes, selftest, khóa kho và khóa quyết định, tệp backend,
-`robot.toml`, `ROBOT.md` và các drop-in của nhà máy) vẫn được di chuyển cùng
+OpenClaw, cổng Hermes, selftest, khóa kho và khóa quyết định, tệp backend
+và các drop-in của nhà máy) vẫn được di chuyển cùng
 phần còn lại nhưng không bao giờ bị niêm phong, xác minh hay từ chối:
 `copy::seal_of` cho mỗi kho một dấu cố định, giống nhau ở cả hai chiều. Mọi
 kho khác chứa dữ liệu của người dùng và giữ nguyên các bước kiểm tra. Khi

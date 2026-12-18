@@ -926,10 +926,11 @@ mod tests {
         }
 
         #[test]
-        fn ordinary_stores_still_refuse_internal_links() {
+        fn ordinary_stores_leave_internal_links_out() {
+            // The owner's rule (#9961): a link is never the person's data.
             let (_dir, root) = image();
             fixture(&root, "memory", "file");
-            assert!(inventory::preflight(&root, &[1; 32]).is_err());
+            assert!(inventory::preflight(&root, &[1; 32]).is_ok());
         }
     }
 
