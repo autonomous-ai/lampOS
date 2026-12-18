@@ -78,6 +78,12 @@ echo fixture >/tmp/key
 echo '# preserve' >/etc/asound.conf
 printf '[Service]\nExecStart=/bin/true\n' >/etc/systemd/system/reachy-mini-daemon.service
 run() { ./install.sh /tmp/tools file:///fixture/ /tmp/key; }
+# Pollen's daemon at another version than the body's SDK: refused before any change.
+mkdir -p /venvs/mini_daemon/lib/python3.12/site-packages/reachy_mini-1.9.0.dist-info
+if run 2>/tmp/refused; then exit 1; fi
+grep -q "Pollen's daemon is reachy-mini 1.9.0, the body needs 1.16.0: update Reachy through Pollen first" /tmp/refused
+[[ ! -e /etc/pai && ! -e /opt/pai ]]
+mv /venvs/mini_daemon/lib/python3.12/site-packages/reachy_mini-{1.9.0,1.16.0}.dist-info
 touch /tmp/old-active
 if run; then exit 1; fi
 [[ ! -e /etc/pai && ! -e /opt/pai ]]
