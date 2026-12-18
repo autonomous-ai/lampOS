@@ -38,6 +38,18 @@
 # SLEEP (sleep).
 set -uo pipefail
 
+# PARKED (#10152): the voice no longer reads a `known` file beside a socket;
+# it asks the eyes who is known, so this file stand-in names nobody and every
+# line would be the room's. The run stops here, before it touches the lamp.
+# To turn it back on: give the stand-in a form the voice reads (the
+# simulator's `who_here` answers who is known on a bus), check the worker's
+# own who argument against it, and remove this block. TWO_PERSON_PARKED=0
+# runs the old steps, for this script's own tests only.
+if [[ ${TWO_PERSON_PARKED:-1} != 0 ]]; then
+  echo "two-person-run.sh is PARKED (#10152): its stand-in is a file the voice no longer reads; nothing done" >&2
+  exit 5
+fi
+
 SAY=${SAY:-say}
 VOICE_A=${VOICE_A:-Samantha} VOICE_B=${VOICE_B:-Daniel}
 WAIT_S=${WAIT_S:-25} PAUSE_S=${PAUSE_S:-5}

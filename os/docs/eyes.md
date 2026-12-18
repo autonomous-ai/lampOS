@@ -302,8 +302,8 @@ gone) closes the camera on time
 #10152: who is known is asked on `who.sock`; no sight file, `sight.jpg`, and
 no full look, `look.jpg`, since #10152). pai-seen and pai-npu
 run as the same user (`pai`) and must not read it, so they hide it
-(`InaccessiblePaths=-/run/pai-eyes`); pai-cloud and pai-skills read
-`known` there by design. A `-` path is skipped when it
+(`InaccessiblePaths=-/run/pai-eyes`); pai-cloud and pai-skills reach
+`who.sock` there by design. A `-` path is skipped when it
 is not there as the part starts, so the folder is made at boot by the
 product's tmpfiles (`pai.conf`, `pai`'s, 0755), before any part
 starts: pai-seen starts before the eyes. And the eyes' unit keeps it
@@ -2878,8 +2878,8 @@ With the switch:
   no or another answer, sends nothing, before the name's own checks, and
   the model is told to ask that question (`ASK_FACE_FIRST`). A name is no
   yes to keeping a face (the first builder on #7331). Setup asks its own
-  face question, and a rename takes its own yes. While the eyes' known
-  file names a face at the lamp (`known_faces::known_now`, the file the
+  face question, and a rename takes its own yes. While the eyes' answer
+  names a face at the lamp (`known_faces::known_now`, the answer the
   second voice's rename force reads), the save goes to the eyes as before:
   a known face's "Call me Jay." is answered "known as" and the rename is
   held for their yes, and two faces are the eyes' own refusal (#7653,
