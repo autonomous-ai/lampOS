@@ -1117,10 +1117,7 @@ mod tests {
         // A folder no store names is left where it is, out of the plan.
         fs::create_dir_all(root.join("var/lib/lampOS/settings")).unwrap();
         let plan = inventory::preflight(&root, &[0; 32]).unwrap();
-        assert!(
-            plan.paths()
-                .all(|(old, _)| !old.contains("lampOS/settings"))
-        );
+        assert!(plan.paths().all(|(old, _)| !old.ends_with("/settings")));
     }
 
     #[test]
