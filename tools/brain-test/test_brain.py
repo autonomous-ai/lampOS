@@ -142,3 +142,43 @@ def test_the_slow_brain_is_a_receiver_of_a_task(tmp_path, secrets):
     b.services["agent/task"] = ["slow brain"]
     assert b.receivers("agent/task") == ["slow brain"]
     assert b.receivers("voice/say") == []
+
+
+# ---- a run is a background job the brain can stop (no docker: a plain process stands in for the container)
+def make_brain(monkeypatch, tmp_path):
+    import subprocess, sys
+    procs = []
+
+    def spawn(mode, name, code):
+        p = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True)
+        p.container = "c%d" % len(procs)
+        procs.append(p)
+        return p, lambda: None
+    monkeypatch.setattr(brain.subprocess, "run", lambda cmd, **k: procs[int(cmd[-1][1:])].kill())  # docker kill
+    b = brain.Brain(brain.FakeModel([]), 0, brain.Log(str(tmp_path / "e.jsonl")))
+    b.spawn = spawn
+    return b
+
+
+def test_a_short_run_answers_at_once(monkeypatch, tmp_path):
+    b = make_brain(monkeypatch, tmp_path)
+    assert b.run_code("print('hi')") == "ran ok: hi"
+
+
+def test_a_long_run_is_a_background_job_the_brain_can_stop(monkeypatch, tmp_path):
+    monkeypatch.setattr(brain, "QUICK_S", 0.5)
+    b = make_brain(monkeypatch, tmp_path)
+    res = b.run_code("import time; time.sleep(60)")
+    assert res.startswith("j1 is running in the background")
+    assert b.stop_job("j1") and not b.stop_job("j1")
+    assert b.jobs["j1"].done.wait(5) and b.jobs["j1"].result == "j1 was stopped"
+    assert b.events.empty()  # a stop the brain asked for is not an alarm
+
+
+def test_the_ceiling_ends_a_run_and_a_failure_is_an_important_event(monkeypatch, tmp_path):
+    monkeypatch.setattr(brain, "QUICK_S", 0.2)
+    monkeypatch.setattr(brain, "RUN_CEILING", 1)
+    b = make_brain(monkeypatch, tmp_path)
+    assert b.run_code("import time; time.sleep(60)").startswith("j1 is running")
+    ev = b.events.get(timeout=5)
+    assert ev[0] == "error" and ev[2] == "timeout"

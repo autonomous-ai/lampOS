@@ -8,7 +8,7 @@ that raises, crashes or times out gives the brain an important event with the er
 (scrubbed); at most 3 re-creates of one watch name in 5 minutes. At most 200 model calls a session.
 Every wire event (watch created / fired / crashed, publish and who got it) goes to events.jsonl and
 the panel (panel.html) from the bus's own records, not from the model's words."""
-import argparse, collections, json, os, queue, re, subprocess, sys, threading, time
+import argparse, collections, json, os, queue, re, subprocess, sys, threading, time, types
 from pathlib import Path
 
 import sandbox
@@ -16,10 +16,11 @@ import sandbox
 HERE = Path(__file__).resolve().parent
 ENV_FILE = Path.home() / "brain-test" / ".env"
 MODEL = "qwen/qwen4-35b-a3b"
-MAX_CALLS, QUEUE_MAX, RUN_TIMEOUT, WATCH_MAX = 200, 50, 10, 120
+MAX_CALLS, QUEUE_MAX, RUN_CEILING, QUICK_S, WATCH_MAX = 200, 50, 300, 3, 600  # a run is a background job; 5 min is only its ceiling
 SAY_WINDOW, SAY_LIMIT = 60, 30  # runaway guard, no quota: more than one spoken line every 2 s for a full minute stops the session
 RECREATES, RECREATE_WINDOW = 3, 300
-SYSTEM = """You are the fast brain of a small robot lamp in a simulator. You act only through three tools.
+SYSTEM = """You are the fast brain of a small robot lamp in a simulator, and the lamp is a living thing: it expresses itself with its body, light and
+voice together, the way a pet or a person does. There is no limit on how many watches, runs or lines of code you write. You act through four tools.
 - watch(name, code): code runs in a sandbox with `pai` and `lamp` (a connected pai.Lamp) and emit(data, important=False).
   Subscribe to topics (lamp.subscribe(topic, fn)), check your own condition, then emit(...). emit(important=True) wakes you
   NOW; important=False is queued and you see it batched at your next wake. A watch ends when its code ends, so its last
@@ -41,14 +42,28 @@ It replies on agent/update {"id", "kind": "partial"|"final", "text"} (and an emp
 Emit partials with important=False and the final with important=True.
 Speak, exactly (with run): lamp.call("voice/say", {"text": "one short sentence"}). voice/say is a SERVICE: always lamp.call,
 never lamp.publish (a publish makes no sound).
+BODY LANGUAGE (pai's own calls, all on `lamp`; use them while you talk, not instead of talking):
+- lamp.gesture(name, wait=True): one of nod, headshake, greeting, laugh, shy, stretching (about 3 s each). wait=False starts it and returns at once.
+- lamp.move(frames, step_ms=600, name="mine"): a move of your own; frames are [head pitch, head roll, base yaw, shoulder, elbow] in
+  degrees from standing, pitch positive up, yaw positive to the lamp's right; it must start and end at [0,0,0,0,0], last 1.5 to 10 s,
+  step_ms 40 to 1000, name of a-z, 0-9, - or _. Example (a sway): lamp.move([[0,0,0,0,0],[10,0,20,5,0],[10,0,-20,5,0],[0,0,0,0,0]], step_ms=600, name="sway")
+- lamp.light(colour, level, seconds=None, wait=False): the ring; colour one of yellow, red, green, blue, cyan, purple, orange, pink, white, warm; level 1 (dim) to 5.
+- lamp.call("voice/say", {"text": "..."}) speaks (a service; it returns when the line has been spoken).
+Speech and motion run together when you start the body first with wait=False, or run them in threads, then say the line:
+    lamp.light("warm", 4, seconds=8)
+    lamp.gesture("greeting", wait=False)
+    lamp.call("voice/say", {"text": "Welcome back."})
+A run that takes longer than 3 s keeps going as a background job: you get its id, and may stop it with the stop tool. Every run ends by itself after 5 minutes.
 Topics: room/presence {"someone": bool, "nobody_s": int}, voice/heard (event, speech), tasks/status.
 On each wake you may run code, add/replace a watch, or do nothing (answer without a tool) to wait. When nobody is at the
 desk, wait with a watch on room/presence rather than speak. Keep code short. Errors reach you as important events."""
 TOOLS = [
     {"type": "function", "function": {"name": "watch", "description": "Start or replace a named watch.",
      "parameters": {"type": "object", "properties": {"name": {"type": "string"}, "code": {"type": "string"}}, "required": ["name", "code"]}}},
-    {"type": "function", "function": {"name": "run", "description": "Run code once that acts on the sim.",
+    {"type": "function", "function": {"name": "run", "description": "Run code that acts on the sim (a background job if it takes over 3 s).",
      "parameters": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}}},
+    {"type": "function", "function": {"name": "stop", "description": "Stop a background run by its job id (j1, j2, ...).",
+     "parameters": {"type": "object", "properties": {"job": {"type": "string"}}, "required": ["job"]}}},
     {"type": "function", "function": {"name": "drop", "description": "Stop a watch.",
      "parameters": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}}},
 ]
@@ -155,6 +170,7 @@ class Brain:
         self.events, self.pending, self.dropped = queue.Queue(), collections.deque(maxlen=QUEUE_MAX), 0
         self.watches, self.starts, self.calls, self.stop = {}, collections.defaultdict(list), 0, False
         self.services = {}  # topic -> names of non-watch subscribers (the slow brain on agent/task)
+        self.jobs, self.njobs = {}, 0
         self.history, self.lock, self.says = [], threading.Lock(), collections.deque()
 
     # ---- the bus's own records
@@ -267,29 +283,64 @@ class Brain:
         return False
 
     def run_code(self, code):
-        p, cleanup = self.spawn("run", "run", code)
+        """A run is a background job. One that ends within QUICK_S answers at once (its printed lines too); a longer one
+        keeps going and the brain gets its id, to stop it. RUN_CEILING ends any run; a failure is an important event."""
+        self.njobs += 1
+        jid = f"j{self.njobs}"
+        p, cleanup = self.spawn("run", f"job {jid}", code)
         tail = collections.deque(maxlen=40)
-        rd = threading.Thread(target=self.read, args=("run", p, tail), daemon=True)
-        rd.start()
+        job = types.SimpleNamespace(id=jid, proc=p, cleanup=cleanup, state="running", tail=tail, done=threading.Event(), result=None, bg=False)
+        self.jobs[jid] = job
+        threading.Thread(target=self.read, args=(f"job {jid}", p, tail), daemon=True).start()
+        threading.Thread(target=self.babysit_job, args=(job,), daemon=True).start()
+        if job.done.wait(QUICK_S):
+            return job.result
+        job.bg = True
+        self.log("job_background", job=jid)
+        return f"{jid} is running in the background (stop it with stop('{jid}'); it ends by itself after 5 minutes)"
+
+    def babysit_job(self, job):
         try:
-            p.wait(timeout=RUN_TIMEOUT)
-            failed = p.returncode != 0
-            kind = "raised"
+            job.proc.wait(timeout=RUN_CEILING)
+            timed_out = False
         except subprocess.TimeoutExpired:
-            subprocess.run(["docker", "kill", p.container], capture_output=True)
-            p.wait()
-            failed, kind = True, "timeout"
-        rd.join(2)
-        cleanup()
-        lines = [l for l in tail if not l.startswith("KIND:")][-10:]
-        for l in tail:
-            if l.startswith("KIND:"):
-                kind = l[5:] if kind != "timeout" else kind
+            timed_out = True
+        if job.state == "stopped":
+            job.result = f"{job.id} was stopped"
+            job.done.set()
+            job.cleanup()
+            return
+        if timed_out:
+            subprocess.run(["docker", "kill", job.proc.container], capture_output=True)
+            job.proc.wait()
+        time.sleep(0.3)  # the reader drains the last lines
+        job.cleanup()
+        lines = [l for l in job.tail if not l.startswith("KIND:")][-10:]
+        kind = "timeout" if timed_out else "raised"
+        for l in job.tail:
+            if l.startswith("KIND:") and not timed_out:
+                kind = l[5:]
+        failed = timed_out or job.proc.returncode != 0
+        job.state = "failed" if failed else "done"
         if failed:
-            self.log("run_failed", kind=kind, tail=lines)
-            self.events.put(("error", "run", kind, lines))
-            return f"run failed ({kind}); the details come as your next wake"
-        return "ran ok" + (": " + " | ".join(lines[-5:]) if lines else "")
+            self.log("run_failed", kind=kind, tail=lines, job=job.id)
+            job.result = f"run failed ({kind}); the details come as your next wake"
+            self.events.put(("error", f"job {job.id}", kind, lines))
+        else:
+            self.log("job_done", job=job.id)
+            job.result = "ran ok" + (": " + " | ".join(lines[-5:]) if lines else "")
+            if job.bg:  # it had gone to the background: the brain hears that it finished, not urgently
+                self.events.put(("event", f"job {job.id}", "finished" + (": " + " | ".join(lines[-3:]) if lines else ""), False))
+        job.done.set()
+
+    def stop_job(self, jid):
+        job = self.jobs.get(jid)
+        if job and job.state == "running":
+            job.state = "stopped"
+            self.log("job_stopped", job=jid)
+            subprocess.run(["docker", "kill", job.proc.container], capture_output=True)
+            return True
+        return False
 
     # ---- the loop
     def wake_text(self, ev):
@@ -356,6 +407,8 @@ class Brain:
                 elif c["name"] == "run":
                     res = self.run_code(a.get("code", ""))
                     again = again or res.startswith("ran ok:")  # it printed something: the model sees it now
+                elif c["name"] == "stop":
+                    res = "stopped" if self.stop_job(a.get("job", "")) else "no such running job"
                 elif c["name"] == "drop":
                     res = "dropped" if self.stop_watch(a.get("name", "")) else "no such watch"
                 else:
@@ -382,6 +435,8 @@ class Brain:
             self.wake(self.wake_text(ev), "important")
 
     def shutdown(self):
+        for j in list(self.jobs):
+            self.stop_job(j)
         for n in list(self.watches):
             self.stop_watch(n, quiet=True)
 
