@@ -477,8 +477,9 @@ talk closes every job of it unsent, as the end's.
 
 ### Told once: after the note, not again as thread lines (`PAI_HISTORY_AFTER_NOTE`)
 
-With `PAI_HISTORY_AFTER_NOTE=on` too (on in the product unit, beside
-`PAI_HISTORY_SAID_ONCE`; #6218, C131), the
+`PAI_HISTORY_AFTER_NOTE` (#6218, C131) is retired: no code reads it any
+more, and what it turned on is always on with `PAI_CONVERSATION_SUMMARY`;
+the name stays only in comments. The
 exchanges a stored note holds are told in it, not again as the thread's
 lines. The chat's history is never shortened by the note (#11506): every
 utterance carries the last 12 exchanges of the last 10 minutes word for
@@ -527,6 +528,18 @@ In the unit test, 12 exchanges with 7 folded are all told in the history,
 word for word, the note beside them
 (`a_stored_note_never_takes_a_turn_out_of_the_history_window`,
 `worker::recent_turn_tests::after_a_fold_the_last_twelve_of_ten_minutes_are_told_word_for_word`).
+The history is sent as chat messages, outside the second route's told
+budget (`told_budget`, `SECOND_TOLD_BYTES`), which counts only the note and
+the thread text, as before. Its size is the twelve exchanges' at their caps,
+the same with a note as without: 64,577 bytes of JSON at every cap (each
+line past its cap, the newest kept to 4 KiB, a written note and eight kept
+calls each) and 9,157 for plain talk at the 300 and 400 byte line caps. Before
+#11506 a turn after a fold of seven sent the newest five, 29,150 and 3,816
+bytes, so a noted turn now carries up to 35,427 bytes more (5,341 for plain
+talk); the note told beside it is at most 6,685
+(`worker::recent_turn_tests::the_history_at_every_cap_is_the_same_with_a_note_and_bounded`).
+The first-word latency cost of that larger prompt on the relay is
+unmeasured; the w3 REAL-USE ROW measures it.
 
 ### Talk notes: the note kept at a conversation's end
 

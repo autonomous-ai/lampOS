@@ -50,10 +50,14 @@ với nhà cung cấp. `PAI_CONVERSATION_ROOM_LINES_TOLD` cho phép đưa lời 
 phòng vào ngữ cảnh. `PAI_CONVERSATION_LAMP_LINES_TOLD` áp dụng cho lời đèn
 tự nói. `PAI_LAMP_LINES_OWNER` gắn lời đó với người nhận.
 
-`PAI_CONVERSATION_SUMMARY` bật bản tóm tắt. `PAI_HISTORY_AFTER_NOTE` tránh
-kể lại trong văn bản luồng các lượt đã có trong bản tóm tắt; lịch sử chat vẫn
+`PAI_CONVERSATION_SUMMARY` bật bản tóm tắt. `PAI_HISTORY_AFTER_NOTE` đã bị
+loại bỏ: không mã nào đọc nó nữa, tên chỉ còn trong chú thích; việc nó từng bật
+nay luôn bật cùng bản tóm tắt: tránh kể lại trong văn bản luồng các lượt đã có trong bản tóm tắt; lịch sử chat vẫn
 luôn mang 12 lượt gần nhất trong 10 phút, nguyên văn, bất kể bản tóm tắt đã gom
-những gì (#11506). Lượt của một người quen được đưa mọi lượt của căn phòng
+những gì (#11506). Lịch sử gửi dưới dạng thông điệp chat, nằm ngoài ngân sách
+`told_budget` như trước; ở mọi giới hạn trường nó tối đa 64.577 byte JSON (9.157
+với lời nói thường), nhiều hơn tối đa 35.427 byte so với trước khi gom (5.341 với
+lời nói thường). Độ trễ từ đầu tiên chưa đo; w3 REAL-USE ROW sẽ đo. Lượt của một người quen được đưa mọi lượt của căn phòng
 trong cùng chuỗi hội thoại 45 giây, kể cả các lượt trước khi khuôn mặt họ được
 nhận ra; lượt của căn phòng thuộc cuộc trò chuyện trước vẫn bị loại. Nếu đặt `PAI_THREAD_FILE` hoặc
 `--thread-file`, dịch vụ có thể đọc lại lịch sử ngắn khi khởi động lại.

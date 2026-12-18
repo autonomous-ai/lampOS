@@ -5110,7 +5110,7 @@ mod tests {
                 ("A two.".to_owned(), false),
                 ("Room later.".to_owned(), true),
             ],
-            "another conversation's room line is not told"
+            "the room's line of the talk going on is told, the earlier talk's not"
         );
         // Another person's exchange between ends A's conversation.
         thread.lamp_for(7, "A three.", at(210), Some(&a));

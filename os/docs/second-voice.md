@@ -2310,11 +2310,11 @@ order is kept. A written turn is the same from the chat on.
   places. Scopes, the withheld name and the byte budget are as with it
   off; off, the thread text is told whole, byte for byte as before.
 - **What a stored running note holds is not told again as thread lines**
-  (`PAI_HISTORY_AFTER_NOTE=on`, on in the product unit; #6218, C131). With
+  (#6218, C131; `PAI_HISTORY_AFTER_NOTE` is retired, read by no code: this
+  is always on with the running summary). With
   `PAI_CONVERSATION_SUMMARY` on, a turn's system message tells its scope's
   running note ("Earlier in this conversation"), then the thread's lines,
-  and the chat is given the newest exchanges as history. With the switch,
-  the exchanges the note holds are left out of the thread's lines, but
+  and the chat is given the newest exchanges as history. The exchanges the note holds are left out of the thread's lines, but
   only once the job that gave them had its note kept (`Thread::folded`),
   and only while that note (its lineage, at the version they were folded
   into or a later one) is the one told: a dropped, failed, empty or

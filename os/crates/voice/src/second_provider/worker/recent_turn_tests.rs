@@ -267,3 +267,79 @@ fn a_room_line_of_an_earlier_conversation_stays_out() {
     }
     crate::thread::THREAD.lock().unwrap().forget();
 }
+
+/// #11506, the history's bytes: twelve exchanges with every field past its
+/// cap (the newest line kept whole up to 4 KiB, a written note and eight
+/// kept calls each), and twelve of plain talk at the 300 and 400 byte line
+/// caps. A turn told a note is sent the same history as one told none, so
+/// the history's bound is the twelve's, as on main; it is not counted in
+/// `told_budget` (the note and the thread text are). Before #11506 a fold
+/// of seven left the newest five: the difference is what a noted turn now
+/// carries more.
+#[test]
+fn the_history_at_every_cap_is_the_same_with_a_note_and_bounded() {
+    let _one = crate::provider_worker::tests::one_thread();
+    let owner = "synthetic-owner-w";
+    let json = |history: &[Message]| serde_json::to_vec(history).unwrap().len();
+    let both = crate::thread::RoomTold {
+        lines: true,
+        lamps: true,
+    };
+    let mut sizes = Vec::new();
+    for full in [true, false] {
+        let (five, twelve) = {
+            let mut thread = crate::thread::THREAD.lock().unwrap();
+            thread.forget();
+            for n in 0..12u64 {
+                let at = Instant::now() - Duration::from_secs(100 - n * 5);
+                let request = n + 1;
+                if full {
+                    let long = "a".repeat(5_000);
+                    thread.written_for(request, &long, Some(owner));
+                    thread.person(&long, true, at);
+                    thread.line_of(request, &long);
+                    for call in 0..8 {
+                        thread.called(
+                            request,
+                            &format!("{}{call}", "n".repeat(63)),
+                            &serde_json::json!({ "a": "a".repeat(240) }),
+                        );
+                    }
+                    thread.lamp_for(request, &long, at, Some(owner));
+                } else {
+                    thread.person(&"b".repeat(300), true, at);
+                    thread.lamp_for(request, &"c".repeat(400), at, Some(owner));
+                }
+            }
+            let now = Instant::now();
+            let told = |most| {
+                json(&history_told(
+                    thread.recent_for_chat(Some(owner), now, HISTORY_WITHIN, most, both),
+                    false,
+                ))
+            };
+            (told(5), told(HISTORY_EXCHANGES))
+        };
+        let note = format!(
+            "{}{}\n",
+            crate::conversation_summary::HEADING,
+            "a".repeat(crate::conversation_summary::MAX_BYTES)
+        );
+        let (_, plain) = told_to(owner, ("", None));
+        let (summary, noted) = told_to(owner, (&note, Some((1, 1))));
+        assert_eq!(noted, plain, "a note never changes the history");
+        // Each exchange: the person's words and the lamp's, and, at every
+        // cap, its written note, the calls and their eight results.
+        assert_eq!(plain.len(), HISTORY_EXCHANGES * if full { 12 } else { 2 });
+        assert!(summary.len() <= note.len(), "{}", summary.len());
+        eprintln!(
+            "#11506 history JSON bytes, {}: twelve {twelve}, newest five {five}, note told {}",
+            if full { "every cap" } else { "plain talk" },
+            summary.len()
+        );
+        sizes.push((five, twelve, summary.len()));
+    }
+    // The figures in the PR and docs/conversation-thread.md.
+    assert_eq!(sizes, [(29_150, 64_577, 6_685), (3_816, 9_157, 6_685)]);
+    crate::thread::THREAD.lock().unwrap().forget();
+}
