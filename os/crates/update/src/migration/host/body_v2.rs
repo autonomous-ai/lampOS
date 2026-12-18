@@ -1,21 +1,20 @@
 //! Lamp body v2 as the hardware kit put it on a 21233 lamp (its
-//! `tools/body-v2/install.sh`, 16 Dec 2026): one drop-in on lamp-body,
+//! `tools/body-v2/install.sh`, from 16 Dec 2026): one drop-in on lamp-body,
 //! [`DROP_IN`], that runs the kit's own v2 lamp-body ([`LAMP_BODY`]) on the
 //! low stand in [`STAND`]: `lamp.env`'s poses line with the stand taken from
-//! this lamp's rest. The kit never changes `lamp.env`. About twenty lamps run
-//! it, five of them shipped.
+//! this lamp's rest. The kit never changes `lamp.env`.
 //!
-//! The rename recognises exactly that ([`recognise`]): the drop-in byte for
-//! byte as the kit writes it for this lamp's name and its installed
-//! lamp-body start line, the stand file as the kit derives it from this
-//! lamp's `lamp.env`, and the kit's binary by digest. The switch sets the
-//! drop-in aside, as it sets the HAT v2 kit's reset stand-in aside, and
-//! gives the renamed Body the same stand in the lamp's own `lamp.env` with
-//! `--body v2` ([`Carried::converted`]), the form a v2 lamp has on this
-//! product (body.md, "The low stand"). A return puts both back byte for
-//! byte. Anything at the drop-in's path that is not exactly the kit's is
-//! refused, and every other drop-in on lamp-body stays an unreviewed local
-//! override.
+//! The switch sets every drop-in on lamp-body aside as found (settings.rs),
+//! this one included. The rename then recognises exactly the kit
+//! ([`recognise`]): the drop-in byte for byte as the kit writes it for this
+//! lamp's name and its installed lamp-body start line, the stand file as the
+//! kit derives it from this lamp's `lamp.env`, and the kit's binary by
+//! digest. Only then does the renamed Body get the same stand in the lamp's
+//! own `lamp.env` with `--body v2` ([`Carried::converted`]), the form a v2
+//! lamp has on this product (body.md, "The low stand"). A return puts both
+//! back byte for byte. Anything else at the drop-in's path is set aside the
+//! same way but not carried: that lamp's Body runs the poses its `lamp.env`
+//! has.
 use super::helpers::{path, read};
 use crate::{manifest, regular_file};
 use serde::{Deserialize, Serialize};
@@ -47,6 +46,10 @@ pub(super) const NEW_ENV: &str = "/etc/pai/body/lamp.env";
 const LOWER_PITCH: i64 = -994;
 const LOWER_SHOULDER: i64 = 431;
 const LOWER_ELBOW: i64 = 1;
+/// The kit's drop-in as its `install.sh` writes it, with this lamp's
+/// `{id}` and lamp-body's start `{args}`. A data file: the text is the kit's,
+/// compared byte for byte, and nothing here reads the names in it.
+const KIT_DROP_IN: &str = include_str!("body_v2_kit.conf");
 /// Above the poses line in the converted `lamp.env`.
 const NOTE: &str = "# lamp body v2: the low stand the hardware kit put on this lamp (tools/body-v2), carried at the rename.";
 const MOST_LAMP_BODY: u64 = 64 * 1024 * 1024;
@@ -76,15 +79,7 @@ fn not_kit(why: &str) -> String {
 
 /// The kit's drop-in for lamp `id` whose lamp-body starts with `args`.
 fn drop_in(id: &str, args: &str) -> String {
-    format!(
-        "# Lamp body v2 (hw-first/lamp-body-v2, tools/body-v2/install.sh): a lamp-body from that branch, the lower stand, servos\n\
-         # let go at rest. Off again: install.sh {id} off, or delete this file, daemon-reload and restart lamp-body.\n\
-         [Service]\n\
-         EnvironmentFile={STAND}\n\
-         Environment=LAMP_BODY_REST_LETS_GO=on\n\
-         ExecStart=\n\
-         ExecStart={LAMP_BODY} {args}\n"
-    )
+    KIT_DROP_IN.replace("{id}", id).replace("{args}", args)
 }
 
 /// What `grep -oE -- '<flag> [0-9,]+'` finds first in `text`: the digits
@@ -144,9 +139,14 @@ fn with_stand(line: &str, stand: &str) -> Option<String> {
 }
 
 /// The kit on the lamp under `root`, exactly as it puts it there, or none:
-/// no file at [`DROP_IN`]. A file there that is not exactly the kit's is
-/// refused, with why.
-pub(super) fn recognise(root: &Path) -> Result<Option<Carried>, String> {
+/// no file at [`DROP_IN`], or one that is not exactly the kit's. Never a
+/// refusal: settings.rs sets whatever is there aside as found.
+pub(super) fn recognise(root: &Path) -> Option<Carried> {
+    recognise_why(root).ok().flatten()
+}
+
+/// [`recognise`], with why a file at [`DROP_IN`] is not the kit's.
+fn recognise_why(root: &Path) -> Result<Option<Carried>, String> {
     let Some(found) = text(root, DROP_IN, manifest::MOST_SETTINGS_BYTES)? else {
         return Ok(None);
     };
@@ -274,7 +274,7 @@ pub(super) mod tests {
         let tmp = unit_root();
         let root = tmp.path().canonicalize().unwrap();
         put_kit(&root);
-        let kit = recognise(&root).unwrap().unwrap();
+        let kit = recognise(&root).unwrap();
         assert_eq!(kit.drop_in, manifest::sha256_hex(DROP_IN_9ADF.as_bytes()));
         assert_eq!(kit.lamp_env, manifest::sha256_hex(LAMP_ENV_9ADF.as_bytes()));
         // The kit's stand, this lamp's (rest 1989,1955,1988 and 2408,2043),
@@ -291,10 +291,13 @@ pub(super) mod tests {
         assert_eq!(STAND_9ADF.trim_end(), poses.replace(" --body v2", ""));
         // The kit's numbers are the measure's own (#11334).
         assert_eq!((LOWER_PITCH, LOWER_SHOULDER, LOWER_ELBOW), (-994, 431, 1));
+        // The template is lamp-9adf's file with its name and start line.
+        assert!(KIT_DROP_IN.contains(STAND) && KIT_DROP_IN.contains(LAMP_BODY));
+        assert_eq!(DROP_IN_9ADF.matches("9adf").count(), 1);
     }
 
     #[test]
-    fn anything_not_exactly_the_kits_is_refused() {
+    fn anything_not_exactly_the_kits_is_not_carried() {
         type Change = Box<dyn Fn(&Path)>;
         let edit = |name: &'static str, from: &'static str, to: &'static str| {
             move |root: &Path| {
@@ -307,11 +310,7 @@ pub(super) mod tests {
         let cases: Vec<(&str, Change)> = vec![
             (
                 "an edited drop-in",
-                Box::new(edit(
-                    DROP_IN,
-                    "LAMP_BODY_REST_LETS_GO=on",
-                    "LAMP_BODY_REST_LETS_GO=off",
-                )),
+                Box::new(edit(DROP_IN, "the lower stand", "the low stand")),
             ),
             (
                 "another lamp's drop-in",
@@ -349,7 +348,9 @@ pub(super) mod tests {
             let root = tmp.path().canonicalize().unwrap();
             put_kit(&root);
             change(&root);
-            let why = recognise(&root).expect_err(what);
+            // Not carried, never refused: the switch sets it aside as found.
+            assert_eq!(recognise(&root), None, "{what}");
+            let why = recognise_why(&root).expect_err(what);
             assert!(
                 why.starts_with("lamp body v2 drop-in is not the kit's"),
                 "{what}: {why}"
@@ -358,6 +359,7 @@ pub(super) mod tests {
         // No drop-in: nothing to carry, and nothing else is read.
         let tmp = unit_root();
         let root = tmp.path().canonicalize().unwrap();
-        assert_eq!(recognise(&root).unwrap(), None);
+        assert_eq!(recognise_why(&root).unwrap(), None);
+        assert_eq!(recognise(&root), None);
     }
 }
