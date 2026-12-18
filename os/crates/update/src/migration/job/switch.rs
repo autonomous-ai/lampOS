@@ -385,6 +385,8 @@ impl Job {
                 Duration::from_secs(120),
             );
         }
+        // Why a new unit exited while it started, if one did (#9961).
+        super::exits::say(root, cut);
         finish(records, KEPT)
     }
 
