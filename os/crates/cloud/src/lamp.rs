@@ -86,7 +86,7 @@ pub struct Real {
     /// (#1968, `crate::photos`).
     pub photos: Option<crate::photos::Place>,
     /// The eyes asked for the faces they know and to forget one, where
-    /// their request socket is (#2192, `crate::faces`).
+    /// pai-cloud has a bus to ask them on (#2192, `crate::faces`).
     pub faces: Option<crate::faces::Eyes>,
     /// The lamp's timers and reminders for the app (#2195,
     /// `crate::schedule`).
