@@ -716,6 +716,119 @@ fn keep_compatible(dir: &Path, url: &str, model: &str, tools: &str) {
 fn blank(dir: &Path) {
     for name in handed_in() {
         std::fs::write(dir.join(format!("own_{name}")), "\n").unwrap();
+        std::fs::write(dir.join(format!("{AGENTS_PREFIX}{name}")), "\n").unwrap();
+    }
+}
+
+const AGENTS_KEY: &str = "agents-own-key-for-the-test";
+
+/// #10758: with the reasoning agents' own model set, an agent's chat goes
+/// to it with the agents' key, and a think-fast one (the lamp's own judge)
+/// keeps the fast brain's route; with none set, both share the fast brain's.
+/// Neither key is ever in a journal line (the route's `told`).
+#[tokio::test]
+async fn an_agents_own_model_takes_the_agents_chat_and_think_fast_keeps_the_fast_route() {
+    let own = tempfile::tempdir().unwrap();
+    let (fast_url, mut fast_asked) = endpoint(vec![(200, WHOLE), (200, WHOLE), (200, WHOLE)]).await;
+    let (agents_url, mut agents_asked) = endpoint(vec![(200, WHOLE)]).await;
+    blank(own.path());
+    keep_compatible(own.path(), &fast_url, "fast-model-1", "tools");
+    for (name, text) in [
+        ("openai_compatible.key", AGENTS_KEY),
+        ("openai_compatible.url", agents_url.as_str()),
+        ("openai_compatible.model", "agents-model-1"),
+        ("openai_compatible.checked", "works\ntools"),
+    ] {
+        std::fs::write(own.path().join(format!("{AGENTS_PREFIX}{name}")), text).unwrap();
+    }
+    let keys = OwnKeys::credentials(own.path());
+    let agents = keys.agents().route().unwrap();
+    assert_eq!(agents.name, "agents-model-1");
+    assert!(!agents.told().contains(AGENTS_KEY), "{}", agents.told());
+
+    let listener = Forwarder::bind(0).await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let forwarder = Forwarder::new("http://127.0.0.1:9/v1", KEY, TOKEN)
+        .unwrap()
+        .with_own(&keys);
+    tokio::spawn(Arc::new(forwarder).serve(listener));
+    let body = r#"{"model":"deepseek-flash","stream":false,"messages":[],"tools":[]}"#;
+    let (status, _, _) = ask(address, &chat(Some(TOKEN), body)).await;
+    assert_eq!(status, 200);
+    let upstream = agents_asked.recv().await.unwrap();
+    assert!(
+        upstream.contains(r#""model":"agents-model-1""#),
+        "{upstream}"
+    );
+    let lower = upstream.to_ascii_lowercase();
+    assert!(lower.contains(&format!("authorization: bearer {AGENTS_KEY}")));
+    let (status, _, _) = ask(address, &fast_chat(body)).await;
+    assert_eq!(status, 200);
+    let upstream = fast_asked.recv().await.unwrap();
+    assert!(upstream.contains(r#""model":"fast-model-1""#), "{upstream}");
+    assert!(
+        upstream
+            .to_ascii_lowercase()
+            .contains(&format!("authorization: bearer {OWN_KEY}"))
+    );
+
+    // None set (the blank fallbacks): the agents share the fast brain's.
+    blank(own.path());
+    keep_compatible(own.path(), &fast_url, "fast-model-1", "tools");
+    let listener = Forwarder::bind(0).await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let forwarder = Forwarder::new("http://127.0.0.1:9/v1", KEY, TOKEN)
+        .unwrap()
+        .with_own(&keys);
+    assert!(forwarder.agents.is_none());
+    tokio::spawn(Arc::new(forwarder).serve(listener));
+    for raw in [chat(Some(TOKEN), body), fast_chat(body)] {
+        let (status, _, _) = ask(address, &raw).await;
+        assert_eq!(status, 200);
+        assert!(
+            fast_asked
+                .recv()
+                .await
+                .unwrap()
+                .contains(r#""model":"fast-model-1""#)
+        );
+    }
+}
+
+/// #10758, behaviour-neutral until the app sets one: with no agents' model
+/// (every `own_agents_<file>` its blank fallback, a lamp after setup), every
+/// chat routes exactly as before: no key of the person's, the relay, agent
+/// and think-fast alike; and the route read is today's.
+#[tokio::test]
+async fn with_no_agents_model_every_chat_routes_as_before() {
+    let own = tempfile::tempdir().unwrap();
+    blank(own.path());
+    let keys = OwnKeys::credentials(own.path());
+    assert_eq!(
+        keys.agents().route().err().unwrap(),
+        "no model key of the person's"
+    );
+    let forwarder = Forwarder::new("http://127.0.0.1:9/v1", KEY, TOKEN)
+        .unwrap()
+        .with_own(&keys);
+    assert!(forwarder.own.is_none() && forwarder.agents.is_none());
+    assert!(forwarder.route(false).is_none() && forwarder.route(true).is_none());
+    let (relay_base, mut relayed) = endpoint(vec![(200, WHOLE), (200, WHOLE)]).await;
+    let listener = Forwarder::bind(0).await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let forwarder = Forwarder::new(&relay_base, KEY, TOKEN)
+        .unwrap()
+        .with_own(&keys);
+    tokio::spawn(Arc::new(forwarder).serve(listener));
+    let body = r#"{"model":"deepseek-flash","stream":false,"messages":[],"tools":[]}"#;
+    for raw in [chat(Some(TOKEN), body), fast_chat(body)] {
+        let (status, _, _) = ask(address, &raw).await;
+        assert_eq!(status, 200);
+        let upstream = relayed.recv().await.unwrap().to_ascii_lowercase();
+        assert!(
+            upstream.contains(&format!("authorization: bearer {KEY}")),
+            "{upstream}"
+        );
     }
 }
 
@@ -901,12 +1014,23 @@ fn the_unit_hands_in_only_the_model_keys_each_with_a_blank_fallback() {
     assert_eq!(OWN_FOLDER, pai_setup::keys::FOLDER);
     let unit = include_str!("../../../../deploy/product/pai-cloud.service");
     let lines: Vec<&str> = unit.lines().collect();
-    let mut loaded = Vec::new();
+    let (mut loaded, mut agents) = (Vec::new(), Vec::new());
     for (at, line) in lines.iter().enumerate() {
         let Some(load) = line.strip_prefix("LoadCredential=own") else {
             continue;
         };
         let (name, from) = load.split_once(':').unwrap();
+        // The reasoning agents' own model (#10758): the same files from
+        // the keys helper's subfolder, as `own_agents_<file>`.
+        if let Some(file) = name.strip_prefix(&AGENTS_PREFIX[3..]) {
+            assert_eq!(from, format!("{AGENTS_FOLDER}/{file}"));
+            assert!(
+                lines[..at].contains(&format!("SetCredential={AGENTS_PREFIX}{file}:\\n").as_str()),
+                "{file}'s blank fallback first"
+            );
+            agents.push(file.to_owned());
+            continue;
+        }
         let file = name
             .strip_prefix('_')
             .expect("own_<file>, never the folder");
@@ -918,6 +1042,8 @@ fn the_unit_hands_in_only_the_model_keys_each_with_a_blank_fallback() {
         loaded.push(file.to_owned());
     }
     assert_eq!(loaded, handed_in());
+    assert_eq!(agents, handed_in());
+    assert_eq!(AGENTS_FOLDER, pai_setup::keys::AGENTS_FOLDER);
     assert!(
         !loaded
             .iter()
@@ -1071,6 +1197,7 @@ fn fast_thinking_recognizes_only_deepseek_routes() {
             chat_base: base.into(),
             name: name.into(),
             key: OWN_KEY.into(),
+            agents: false,
         };
         assert_eq!(route.is_deepseek(COMPANY_DEEPSEEK), expected);
     }

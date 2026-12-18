@@ -60,6 +60,7 @@
     "/run/pai-voice/thread.json",
     "/etc/pai/voice/credential",
     "/etc/pai/voice/own",
+    "/etc/pai/voice/agents",
     "/etc/pai/policy/jev.key",
     "/etc/pai/setup/backend.json",
     "/etc/pai/setup/reports.json",

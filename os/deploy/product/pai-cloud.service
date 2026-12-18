@@ -186,6 +186,40 @@ SetCredential=own_deepseek.url:\n
 LoadCredential=own_deepseek.url:/etc/pai/voice/own/deepseek.url
 SetCredential=own_deepseek.checked:\n
 LoadCredential=own_deepseek.checked:/etc/pai/voice/own/deepseek.checked
+# The reasoning agents' own model (#10758, docs/cloud.md), when the app set one: the same files from the keys
+# helper's /etc/pai/voice/agents (beside its own/, never in it), as own_agents_<file>, each with its blank fallback first. The fast brain's above.
+SetCredential=own_agents_openai_compatible.key:\n
+LoadCredential=own_agents_openai_compatible.key:/etc/pai/voice/agents/openai_compatible.key
+SetCredential=own_agents_openai_compatible.url:\n
+LoadCredential=own_agents_openai_compatible.url:/etc/pai/voice/agents/openai_compatible.url
+SetCredential=own_agents_openai_compatible.model:\n
+LoadCredential=own_agents_openai_compatible.model:/etc/pai/voice/agents/openai_compatible.model
+SetCredential=own_agents_openai_compatible.checked:\n
+LoadCredential=own_agents_openai_compatible.checked:/etc/pai/voice/agents/openai_compatible.checked
+SetCredential=own_agents_openrouter.key:\n
+LoadCredential=own_agents_openrouter.key:/etc/pai/voice/agents/openrouter.key
+SetCredential=own_agents_openrouter.model:\n
+LoadCredential=own_agents_openrouter.model:/etc/pai/voice/agents/openrouter.model
+SetCredential=own_agents_openrouter.checked:\n
+LoadCredential=own_agents_openrouter.checked:/etc/pai/voice/agents/openrouter.checked
+SetCredential=own_agents_gemini.key:\n
+LoadCredential=own_agents_gemini.key:/etc/pai/voice/agents/gemini.key
+SetCredential=own_agents_gemini.model:\n
+LoadCredential=own_agents_gemini.model:/etc/pai/voice/agents/gemini.model
+SetCredential=own_agents_gemini.checked:\n
+LoadCredential=own_agents_gemini.checked:/etc/pai/voice/agents/gemini.checked
+SetCredential=own_agents_anthropic.key:\n
+LoadCredential=own_agents_anthropic.key:/etc/pai/voice/agents/anthropic.key
+SetCredential=own_agents_anthropic.model:\n
+LoadCredential=own_agents_anthropic.model:/etc/pai/voice/agents/anthropic.model
+SetCredential=own_agents_anthropic.checked:\n
+LoadCredential=own_agents_anthropic.checked:/etc/pai/voice/agents/anthropic.checked
+SetCredential=own_agents_deepseek.key:\n
+LoadCredential=own_agents_deepseek.key:/etc/pai/voice/agents/deepseek.key
+SetCredential=own_agents_deepseek.url:\n
+LoadCredential=own_agents_deepseek.url:/etc/pai/voice/agents/deepseek.url
+SetCredential=own_agents_deepseek.checked:\n
+LoadCredential=own_agents_deepseek.checked:/etc/pai/voice/agents/deepseek.checked
 # pai-control's admin socket, for the app's Add a developer computer (`control.code`, sealed;
 # `control.clients`, `control.revoke`, docs/cloud.md "The developer door"). This is the first time
 # the cloud-facing part can mint pairing codes and revoke pairings. It is gated by the owner's
