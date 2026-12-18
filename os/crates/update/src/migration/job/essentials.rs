@@ -237,6 +237,61 @@ mod tests {
         assert!(proof(&before, &running, true).is_err());
     }
 
+    /// Case 5, row 1 (R2): a physical lamp whose Body was down before the
+    /// switch. The switch starts the other parts and waits for them, puts
+    /// Body's start in the queue without waiting, and goes on. Control:
+    /// a Body that was live before is waited for, and a dead one fails the
+    /// switch.
+    #[test]
+    fn case5_body_down_before_the_switch_is_queued_and_the_switch_goes_on() {
+        use crate::migration::fence::tests::Manager;
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(root.path().join("run/systemd/system")).unwrap();
+        let mut units: BTreeSet<String> = UNITS.map(String::from).into();
+        units.insert("lamp-health.service".into());
+        let mut before = Before::default();
+        before.live.extend(
+            [
+                "lamp-health.service",
+                "lamp-voice.service",
+                "lamp-expression.service",
+            ]
+            .map(String::from),
+        );
+        for body_live_before in [false, true] {
+            if body_live_before {
+                before.live.insert(BODY_UNIT.into());
+            }
+            let proof = proof(&before, &units, true).unwrap();
+            let mut manager = Manager::default();
+            manager.broken.insert("pai-body.service".into());
+            manager.queued = Some(vec![]);
+            let replayed = super::super::starts::replay(
+                root.path(),
+                &units,
+                &units,
+                Some(&proof.live),
+                true,
+                &mut manager,
+            );
+            if body_live_before {
+                assert!(replayed.is_err(), "a Body live before is waited for");
+                continue;
+            }
+            replayed.unwrap();
+            assert_eq!(
+                manager.queued.as_deref(),
+                Some(&["pai-body.service".to_owned()][..])
+            );
+            let up = ["pai-voice", "pai-expression", "pai-health"]
+                .map(|name| format!("{name}.service"))
+                .to_vec();
+            for row in manager.states(&up).unwrap() {
+                assert_eq!(row.active, "active", "{}", row.unit);
+            }
+        }
+    }
+
     #[test]
     fn motorless_guest_still_needs_both_workers_across_ring_frames() {
         use crate::migration::fence::tests::Manager;
