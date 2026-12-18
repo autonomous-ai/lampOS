@@ -7919,6 +7919,7 @@ impl pai_tasks::skill_start::Peers for LauncherPeer {
         Some(pai_tasks::skill_start::Peer {
             pid: 7133,
             uid: 990,
+            caller: "other",
         })
     }
     fn exe_link(&self, _: u32) -> std::io::Result<PathBuf> {

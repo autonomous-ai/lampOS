@@ -1698,6 +1698,15 @@ pai-voice's unit (`/pai.slice/pai-voice.slice/pai-voice.service`,
   not open, as the voice itself treats it (Thirteen's P2 on #6159). The voice's own calls are not held here: it holds its
   turns to privacy itself.
 
+Each `call` from a peer that is not the voice (a brain's `pai-tasks skill
+call`) is said on `brain/calls` once answered (#10724 step 4,
+`skill_call`): who called by its unit (`openclaw`, `hermes`, `tasks`,
+`other`), `ok`, `refused` (the call refused, or the tool ran and answered
+an error), `timeout` or `failed`, the bytes in and out and the milliseconds; never the tool's name, its arguments or its answer. A
+64-receipt queue and one worker (`pai_ipc::receipts`) keep it off the
+call's path: a full queue drops the receipt, never the call
+(`tests/it/brain_calls.rs`).
+
 Peer credentials are read on Linux only; elsewhere no peer is the voice.
 `PAI_SKILLS_ANY_ASKER=on` in pai-skills' own environment (no unit sets
 it) takes any peer as the voice, for the tests that drive the socket.
@@ -3377,14 +3386,19 @@ core = []       # a core skill's alone (kind = "core"): its core-only grants
   what it lacks: `pai-skills: not loaded: /var/lib/pai/skills/x: not
   permitted: a [[while]] reads voice/state, and voice/state is not in
   [permissions] topics`. A topic in `NEVER_READ` is no skill's to read,
-  whatever it lists (#7267). There are six: `tasks/step`, an agent's
+  whatever it lists (#7267). There are fourteen: `tasks/step`, an agent's
   steps ([tasks.md](tasks.md), "An agent's steps"); `voice/decision`, the
   tools a turn called for what was said; `robot/did`, what the lamp did and
-  why (#7757); and `voice/exchange`, a turn's exchange with the model, its
+  why (#7757); `voice/exchange`, a turn's exchange with the model, its
   tools in order and its stages' times (#9211); `brain/events` and
   `tasks/engines`, the tasks handed to a brain and the engines' readiness,
   the owner's brain state, which a skill whose run hands work over would be
-  woken by (#10724). Since #9211 none of them
+  woken by (#10724); the brain's mirrors `brain/turn`, `brain/reply` and
+  `tasks/run` (#10724), which a skill's own `do.task` makes, so a skill
+  triggered by them would be triggered by its own runs; the receipts of what
+  a skill's runs make, `brain/calls` (its start and its tool calls),
+  `cloud/model_calls`, `brain/cut` and `tasks/approvals`; and `brain/config`,
+  the brain's setup by its files. Since #9211 none of them
   carries words on the bus: a step's and an exchange's words go only to
   pai-peek's own socket in monitor mode ([peek.md](peek.md)). The
   steps, decisions and exchanges are shown only on the owner's dev
