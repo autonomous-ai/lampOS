@@ -59,6 +59,11 @@ tempfile = "3"
 pai-schedule = { path = "../schedule" }
 # Read installed Store records and stop marks across a migration.
 pai-apps = { path = "../apps" }
+# Case 2 exercises real readers, writers and the factory reset after a move.
+pai-eyes = { path = "../eyes" }
+pai-memory = { path = "../memory" }
+pai-setup = { path = "../setup" }
+pai-tasks = { path = "../tasks" }
 # The functions a product lamp declares to a session, worked out by the
 # voice, the actions part and the skills' own code (tests/functions.rs).
 pai-voice = { path = "../voice" }

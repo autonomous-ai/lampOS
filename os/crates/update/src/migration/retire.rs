@@ -366,3 +366,7 @@ mod tests {
         assert!(journal_path(&root).exists());
     }
 }
+
+#[cfg(test)]
+#[path = "moved_reset.rs"]
+mod moved_reset;

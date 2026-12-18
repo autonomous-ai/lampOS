@@ -1233,3 +1233,646 @@ fn sysstat_conditions_are_independent_and_reject_foreign_entries() {
         fs::remove_file(p).unwrap();
     }
 }
+
+fn check_layout(layout: &str, on: bool, older: bool) {
+    use crate::migration::fence::tests::Manager;
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let (tmp, mut state, build) = stock();
+    let root = tmp.path().canonicalize().unwrap();
+    let etc = root.join("etc");
+    let dir = etc.join("systemd/system");
+    let watch = dir.join("lamp-region.path");
+    let slice = dir.join("lampos.slice");
+    let link = dir.join("multi-user.target.wants/pai-region.path");
+    if layout=="21434" {
+        state.installed=Some(Build{sequence:21434,commit:"64f4a6417b372f9798561444a19a1a70c3ed590d".into()});
+    }
+    let path=std::path::PathBuf::from(std::env::var("CASE4_ROOT").unwrap()).join(layout).join("etc/systemd/system");
+    let mut input=Vec::new();
+    for entry in fs::read_dir(path).unwrap() {
+        let file=entry.unwrap();
+        let bytes=fs::read(file.path()).unwrap();
+        let target=dir.join(file.file_name());
+        fs::write(&target,&bytes).unwrap();
+        input.push((target,bytes));
+    }
+    if older { fs::remove_file(&watch).unwrap();fs::remove_file(&slice).unwrap(); }
+    assert_eq!(input.len(),if older {59} else {61});
+    let control = etc.join("systemd/system/pai-control.service.d");
+    assert!(!control.exists());
+    if !on {
+        fs::remove_file(etc.join("systemd/system/lamp-control.service.d/developer.conf")).unwrap();
+    }
+    stock_hook(&root);
+    let shared = root.join("usr/local/lib/pai");
+    assert!(!shared.exists());
+    let mut manager = Manager::default();
+    let baseline = capture(&root, &state).unwrap();
+    let baseline: Baseline =
+        serde_json::from_slice(&serde_json::to_vec(&baseline).unwrap()).unwrap();
+    assert_eq!(baseline.independent().contains("lamp-region.path"), !older);
+    let mut parents = Parents::capture(&root).unwrap();
+    let graph = baseline.graph(&root, build.sequence).unwrap();
+    let kept = etc.join("systemd/system/lamp-voice.service.d");
+    fs::create_dir_all(&kept).unwrap();
+    fs::set_permissions(&kept, fs::Permissions::from_mode(0o700)).unwrap();
+    let before = || {
+        graph
+            .unit_dirs()
+            .into_iter()
+            .filter(|dir| root.join(&dir[1..]).is_dir())
+            .collect::<Vec<_>>()
+    };
+    let original_dirs = before();
+    parents.record_units(&root, &graph).unwrap();
+    let units = baseline.originals(&root).unwrap();
+    parents.create(&root).unwrap();
+    graph.prepare(&units, 0, &mut manager).unwrap();
+    let mode = |path: &Path| fs::symlink_metadata(path).unwrap().mode() & 0o7777;
+    assert_eq!(mode(&control), 0o755);
+    assert_eq!(mode(&kept), 0o700);
+    assert_eq!(mode(&etc.join("pai/setup")), 0o755);
+    assert_eq!(mode(&root.join("var/lib/pai-setup")), 0o700);
+    baseline.install(&root, &build, &mut state).unwrap();
+    assert_eq!(mode(&control.join("developer.conf")), 0o644);
+    assert_eq!(crate::developer::Paths::under(&root).enabled().unwrap(), on);
+    assert!(!etc.join("pai/robot.toml").exists());
+    graph.finish_with(true,&mut manager,||baseline.publish_boot(&root)).unwrap();
+    baseline.check_return_controls(&root).unwrap();
+    let robot=pai_robot_file::RobotFile::read(&etc.join("pai/robot.toml")).unwrap();
+    for part in robot.parts(){assert!(etc.join("pai/parts").join(part.as_str()).is_file());}
+    let facts=fs::read_to_string("../../deploy/robots/lamp/robot.toml").unwrap();
+    assert_eq!(fs::read_to_string(etc.join("pai/robot.toml")).unwrap(),facts.replace("/etc/lampOS/","/etc/pai/"));
+    assert_eq!(fs::read(etc.join("pai/ROBOT.md")).unwrap(),fs::read("../../deploy/robots/lamp/ROBOT.md").unwrap());
+    assert!(dir.join("pai.slice").is_file());
+    assert!(dir.join("pai-region.path").is_file());
+    assert_eq!(fs::read_link(&watch).unwrap(), Path::new("pai-region.path"));
+    assert_eq!(slice.is_file(), !older);
+    assert_eq!(link.is_symlink(), older);
+    if older {
+        assert_eq!(
+            fs::read_link(&link).unwrap(),
+            Path::new("../pai-region.path")
+        );
+    }
+    let graph = baseline.graph(&root, build.sequence).unwrap();
+    assert!(root.join("var/lib/pai-setup/done").is_file());
+    graph
+        .restore_with_runtime(&mut manager,||Ok(()),Some(&mut || {baseline.withdraw_profile(&root)?;baseline.withdraw_boot(&root)}),||baseline.restore(&root,&build))
+        .unwrap();
+    assert!(before().len() > original_dirs.len());
+    parents.undo_units(&root, &graph).unwrap();
+    parents.undo_units(&root, &graph).unwrap();
+    assert_eq!(before(), original_dirs);
+    assert!(kept.is_dir());
+    parents.undo(&root).unwrap();
+    baseline.verify_restored(&root).unwrap();
+    assert_eq!(baseline.originals(&root).unwrap(), units);
+    for file in [link, dir.join("pai.slice"), dir.join("pai-region.path")] {
+        assert_eq!(
+            fs::symlink_metadata(file).unwrap_err().kind(),
+            std::io::ErrorKind::NotFound
+        );
+    }
+    for file in [watch, slice] {
+        assert_eq!(fs::symlink_metadata(file).is_ok(), !older);
+    }
+    assert!(!root.join("var/lib/pai-setup").exists());
+    assert!(!etc.join("pai").exists());
+    for name in ["robot.toml","ROBOT.md"]{assert!(!etc.join("lampOS").join(name).try_exists().unwrap());}
+    assert!(!shared.exists());
+    // The same disk can admit and stage the hook again.
+    let retry = capture(&root, &state).unwrap();
+    retry.helpers.install(&root, &build).unwrap();
+    assert!(shared.join("ns-bin/harness").is_file());
+    retry.restore(&root, &build).unwrap();
+    retry.verify_restored(&root).unwrap();
+    assert!(!shared.exists());
+    for (path,bytes) in input {assert_eq!(fs::read(path).unwrap(),bytes);}
+}
+#[test]
+fn case_four_21233(){check_layout("21233",true,false);}
+#[test]
+fn case_four_21434(){check_layout("21434",true,false);}
+#[test]
+fn case_four_20508_step(){check_layout("20508-step",true,false);}
+#[test]
+fn case_four_20975(){check_layout("20975",true,false);}
+#[test]
+fn case_four_9980_step(){check_layout("9980-step",true,true);}
+#[test]
+fn case_four_partial_proxy(){check_layout("partial-proxy",true,true);}
+
+#[test]
+fn case_four_original_20508_units(){check_layout("20508",true,false);}
+
+#[test]
+fn case4_profile_matrix() {
+    for layout in ["21233","21434","partial-proxy","20508-step"] {
+        for kind in ["neither","toml","md","both","invalid"] {
+            let (tmp, mut state, _) = profiled_stock();
+            let root = tmp.path().canonicalize().unwrap();
+            let dir = root.join("etc/systemd/system");
+            if layout=="21434" {
+                state.installed = Some(Build{sequence:21434,commit:"64f4a6417b372f9798561444a19a1a70c3ed590d".into()});
+            }
+            let source=std::path::PathBuf::from(std::env::var_os("CASE4_ROOT").unwrap()).join(layout).join("etc/systemd/system");
+            for item in fs::read_dir(source).unwrap(){
+                let file=item.unwrap();
+                fs::write(dir.join(file.file_name()),fs::read(file.path()).unwrap()).unwrap();
+            }
+            if layout=="partial-proxy" {
+                for unit in ["lampos.slice","lamp-region.path"] {fs::remove_file(dir.join(unit)).unwrap();}
+            }
+            stock_hook(&root);
+            let old=root.join("etc/lampOS");
+            assert!(!old.join("parts").exists() && !root.join("etc/pai").exists());
+            if matches!(kind,"neither"|"toml"){fs::remove_file(old.join("ROBOT.md")).unwrap();}
+            if matches!(kind,"neither"|"md"){fs::remove_file(old.join("robot.toml")).unwrap();}
+            if kind=="invalid"{fs::write(old.join("robot.toml"),"[invalid").unwrap();}
+            let before:Vec<_>=["robot.toml","ROBOT.md"].iter().map(|n|fs::read(old.join(n)).ok()).collect();
+            let status=capture(&root,&state).map(|_|"accepted").unwrap_or_else(|why|{eprintln!("reason {why}");"refused"});
+            eprintln!("matrix {layout} {kind} {status}");
+            // Owner's rule (#11515): an old pair the new OS can't use is
+            // left as found and the build's pair is used; no kind refuses.
+            assert_eq!(status,"accepted");
+            if matches!(kind,"toml"|"md"|"invalid"){
+                let after:Vec<_>=["robot.toml","ROBOT.md"].iter().map(|n|fs::read(old.join(n)).ok()).collect();
+                assert_eq!(before,after,"{layout} {kind}: old pair not left as found");
+            }
+        }
+    }
+}
+
+
+mod release21233 {
+    use std::{
+        fs,
+        io::{self, Read},
+        os::unix::fs::MetadataExt,
+        path::Path,
+    };
+
+    pub const FLAG: &str = "/etc/systemd/system/lamp-control.service.d/developer.conf";
+    pub const ON: &str = "[Service]\nEnvironment=LAMP_CONTROL=on\n";
+
+    /// The live gate. Missing, unreadable or untrusted flags are always Off.
+    pub fn on() -> bool {
+        read(Path::new(FLAG), 0).unwrap_or(false)
+    }
+
+    /// Validate a flag in an installation root. Live callers use uid 0; the owner
+    /// argument allows synthetic filesystem tests without privileged chown calls.
+    pub fn read(flag: &Path, owner: u32) -> io::Result<bool> {
+        let fd = match rustix::fs::open(
+            flag,
+            rustix::fs::OFlags::RDONLY
+                | rustix::fs::OFlags::NOFOLLOW
+                | rustix::fs::OFlags::NONBLOCK
+                | rustix::fs::OFlags::CLOEXEC,
+            rustix::fs::Mode::empty(),
+        ) {
+            Ok(fd) => fd,
+            Err(rustix::io::Errno::NOENT) => return Ok(false),
+            Err(error) => return Err(error.into()),
+        };
+        let file = fs::File::from(fd);
+        let meta = file.metadata()?;
+        if !meta.is_file() || meta.uid() != owner || meta.mode() & 0o7777 != 0o644 {
+            return Err(io::Error::other(
+                "kit flag must be a root-owned regular file with mode 0644",
+            ));
+        }
+        check_folder(flag, owner)?;
+        let mut bytes = Vec::new();
+        file.take(ON.len() as u64 + 1).read_to_end(&mut bytes)?;
+        if bytes != ON.as_bytes() {
+            return Err(io::Error::other("kit flag has unknown content"));
+        }
+        Ok(true)
+    }
+
+    /// The lampos service account must be able to traverse the developer drop-in directory and
+    /// its systemd configuration parent. Do not open an existing closed folder.
+    pub fn check_folder(flag: &Path, owner: u32) -> io::Result<()> {
+        let folder = flag
+            .parent()
+            .ok_or_else(|| io::Error::other("kit flag has no parent"))?;
+        let meta = fs::symlink_metadata(folder)?;
+        if !meta.is_dir() || meta.uid() != owner || meta.mode() & 0o7777 != 0o755 {
+            return Err(io::Error::other(
+                "kit folder must be root-owned with mode 0755",
+            ));
+        }
+        let parent = folder
+            .parent()
+            .ok_or_else(|| io::Error::other("kit folder has no parent"))?;
+        let meta = fs::symlink_metadata(parent)?;
+        if !meta.is_dir()
+            || meta.uid() != owner
+            || meta.mode() & 0o022 != 0
+            || meta.mode() & 0o001 == 0
+        {
+            return Err(io::Error::other(
+                "kit configuration parent must be root-owned, non-writable and traversable by other users",
+            ));
+        }
+        Ok(())
+    }
+
+    fn remove(path: &Path) -> io::Result<()> {
+        match fs::remove_file(path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(error),
+        }
+        if let Some(parent) = path.parent() {
+            fs::File::open(parent)?.sync_all()?;
+        }
+        Ok(())
+    }
+    fn follow_dropin(
+        path: &Path,
+        on: bool,
+        text: &str,
+        write: impl FnOnce(&[u8]) -> io::Result<()>,
+    ) -> io::Result<bool> {
+        if on {
+            if fs::read(path).ok().as_deref() == Some(text.as_bytes()) {
+                return Ok(false);
+            }
+            write(text.as_bytes())?;
+            return Ok(true);
+        }
+        if fs::symlink_metadata(path).is_err() {
+            return Ok(false);
+        }
+        remove(path)?;
+        Ok(true)
+    }
+    pub(super) fn write_choice(path: &Path, on: bool) {
+        follow_dropin(path, on, ON, |bytes| {
+            crate::records::write_whole(path, bytes, 0o644)
+        })
+        .unwrap();
+    }
+}
+
+mod release21434 {
+    use std::{
+        fs,
+        io::{self, Read},
+        os::unix::fs::MetadataExt,
+        path::Path,
+    };
+
+    pub const FLAG: &str = "/etc/systemd/system/lamp-control.service.d/developer.conf";
+    pub const ON: &str = "[Service]\nEnvironment=LAMP_CONTROL=on\n";
+
+    /// The live gate. Missing, unreadable or untrusted flags are always Off.
+    pub fn on() -> bool {
+        read(Path::new(FLAG), 0).unwrap_or(false)
+    }
+
+    /// Validate a flag in an installation root. Live callers use uid 0; the owner
+    /// argument allows synthetic filesystem tests without privileged chown calls.
+    pub fn read(flag: &Path, owner: u32) -> io::Result<bool> {
+        let fd = match rustix::fs::open(
+            flag,
+            rustix::fs::OFlags::RDONLY
+                | rustix::fs::OFlags::NOFOLLOW
+                | rustix::fs::OFlags::NONBLOCK
+                | rustix::fs::OFlags::CLOEXEC,
+            rustix::fs::Mode::empty(),
+        ) {
+            Ok(fd) => fd,
+            Err(rustix::io::Errno::NOENT) => return Ok(false),
+            Err(error) => return Err(error.into()),
+        };
+        let file = fs::File::from(fd);
+        let meta = file.metadata()?;
+        if !meta.is_file() || meta.uid() != owner || meta.mode() & 0o7777 != 0o644 {
+            return Err(io::Error::other(
+                "kit flag must be a root-owned regular file with mode 0644",
+            ));
+        }
+        check_folder(flag, owner)?;
+        let mut bytes = Vec::new();
+        file.take(ON.len() as u64 + 1).read_to_end(&mut bytes)?;
+        if bytes != ON.as_bytes() {
+            return Err(io::Error::other("kit flag has unknown content"));
+        }
+        Ok(true)
+    }
+
+    /// The lampos service account must be able to traverse the developer drop-in directory and
+    /// its systemd configuration parent. Do not open an existing closed folder.
+    pub fn check_folder(flag: &Path, owner: u32) -> io::Result<()> {
+        let folder = flag
+            .parent()
+            .ok_or_else(|| io::Error::other("kit flag has no parent"))?;
+        let meta = fs::symlink_metadata(folder)?;
+        if !meta.is_dir() || meta.uid() != owner || meta.mode() & 0o7777 != 0o755 {
+            return Err(io::Error::other(
+                "kit folder must be root-owned with mode 0755",
+            ));
+        }
+        let parent = folder
+            .parent()
+            .ok_or_else(|| io::Error::other("kit folder has no parent"))?;
+        let meta = fs::symlink_metadata(parent)?;
+        if !meta.is_dir()
+            || meta.uid() != owner
+            || meta.mode() & 0o022 != 0
+            || meta.mode() & 0o001 == 0
+        {
+            return Err(io::Error::other(
+                "kit configuration parent must be root-owned, non-writable and traversable by other users",
+            ));
+        }
+        Ok(())
+    }
+
+    fn remove(path: &Path) -> io::Result<()> {
+        match fs::remove_file(path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(error),
+        }
+        if let Some(parent) = path.parent() {
+            fs::File::open(parent)?.sync_all()?;
+        }
+        Ok(())
+    }
+    fn follow_dropin(
+        path: &Path,
+        on: bool,
+        text: &str,
+        write: impl FnOnce(&[u8]) -> io::Result<()>,
+    ) -> io::Result<bool> {
+        if on {
+            if fs::read(path).ok().as_deref() == Some(text.as_bytes()) {
+                return Ok(false);
+            }
+            write(text.as_bytes())?;
+            return Ok(true);
+        }
+        if fs::symlink_metadata(path).is_err() {
+            return Ok(false);
+        }
+        remove(path)?;
+        Ok(true)
+    }
+    pub(super) fn write_choice(path: &Path, on: bool) {
+        follow_dropin(path, on, ON, |bytes| {
+            crate::records::write_whole(path, bytes, 0o644)
+        })
+        .unwrap();
+    }
+}
+#[test]
+fn case_one_train_bridge() {
+    use std::os::unix::fs::MetadataExt;
+    let mut bad = Vec::new();
+    for (sequence, commit) in [
+        (21233, "0fc31b4f00d76bf4515e4f5b325a021fb2c1c261"),
+        (21434, "64f4a6417b372f9798561444a19a1a70c3ed590d"),
+    ] {
+        for desired in [false, true] {
+            let (tmp, mut state, build) = fixture();
+            state.installed = Some(Build {
+                sequence,
+                commit: commit.into(),
+            });
+            let root = tmp.path().canonicalize().unwrap();
+            let owner = fs::metadata(&root).unwrap().uid();
+            let old = root.join("etc/systemd/system/lamp-control.service.d/developer.conf");
+            let legacy = || {
+                if sequence == 21233 {
+                    release21233::read(&old, owner).unwrap()
+                } else {
+                    release21434::read(&old, owner).unwrap()
+                }
+            };
+            let write = |on| {
+                if sequence == 21233 {
+                    release21233::write_choice(&old, on)
+                } else {
+                    release21434::write_choice(&old, on)
+                }
+            };
+            fs::remove_file(&old).unwrap();
+            write(true);
+            assert!(legacy());
+            if !desired {
+                write(false);
+            }
+            assert_eq!(legacy(), desired);
+            assert_eq!(old.exists(), desired);
+            let new = crate::developer::Paths::under(&root);
+            assert!(new.enabled().unwrap(), "missing new flag defaults on");
+            let unit = include_str!("../../../../../deploy/product/pai-bridge.service");
+            assert!(
+                unit.lines()
+                    .any(|s| s == "ExecCondition=/opt/pai/setup/current/pai-setup kit check")
+            );
+            assert!(
+                unit.lines()
+                    .any(|s| s == "ConditionPathExists=/var/lib/pai-setup/done")
+            );
+            for retry in 0..2 {
+                let base = capture(&root, &state).unwrap();
+                let bytes = serde_json::to_vec(&base).unwrap();
+                let mut next = state.clone();
+                for pass in 0..2 {
+                    let receipt: Baseline = serde_json::from_slice(&bytes).unwrap();
+                    receipt.install(&root, &build, &mut next).unwrap();
+                    if pass == 1 {
+                        receipt.publish_boot(&root).unwrap();
+                    }
+                    let cold = crate::developer::Paths::under(&root);
+                    receipt.settings.controls_match(&root, true).unwrap();
+                    let allows = cold.enabled().unwrap();
+                    assert_eq!(fs::read_to_string(&cold.flag).ok().as_deref(), Some(if desired { pai_msgs::kit::ON } else { pai_msgs::kit::OFF }));
+                    assert_eq!(allows, pai_msgs::kit::read(&cold.flag, owner).unwrap());
+                    assert!(!cold.pending.exists());
+                    println!(
+                        "release={sequence} desired={desired} retry={retry} install={pass} candidate_flag={} kit_check={allows}",
+                        cold.flag.exists()
+                    );
+                    if allows != desired {
+                        bad.push((sequence, desired, retry, pass));
+                    }
+                }
+                base.withdraw_profile(&root).unwrap();
+                base.withdraw_boot(&root).unwrap();
+                for _ in 0..2 {
+                    let receipt: Baseline = serde_json::from_slice(&bytes).unwrap();
+                    receipt.restore(&root, &build).unwrap();
+                    receipt.verify_restored(&root).unwrap();
+                    assert_eq!(legacy(), desired);
+                    assert!(!new.flag.exists());
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "wrong kit gate {bad:?}");
+}
+
+#[test]
+fn case_one_graph_settings() {
+    use crate::migration::fence::tests::Manager;
+    let mut bad = Vec::new();
+    for (sequence, commit) in [
+        (21233, "0fc31b4f00d76bf4515e4f5b325a021fb2c1c261"),
+        (21434, "64f4a6417b372f9798561444a19a1a70c3ed590d"),
+    ] {
+        let (tmp, mut state, build) = stock();
+        state.installed = Some(Build {
+            sequence,
+            commit: commit.into(),
+        });
+        let root = tmp.path().canonicalize().unwrap();
+        let flag = root.join("etc/systemd/system/lamp-control.service.d/developer.conf");
+        use std::os::unix::fs::MetadataExt;
+        let owner = fs::metadata(&root).unwrap().uid();
+        let legacy = || {
+            if sequence == 21233 {
+                release21233::read(&flag, owner).unwrap()
+            } else {
+                release21434::read(&flag, owner).unwrap()
+            }
+        };
+        let write = |on| {
+            if sequence == 21233 {
+                release21233::write_choice(&flag, on)
+            } else {
+                release21434::write_choice(&flag, on)
+            }
+        };
+        fs::remove_file(&flag).unwrap();
+        write(true);
+        assert!(legacy());
+        write(false);
+        assert!(!legacy());
+
+        let new = crate::developer::Paths::under(&root);
+        let record =
+            br#"{"version":1,"clock_id":"boot-a","muted":true,"through_us":71,"reason":"sleep"}"#;
+        let rows = [
+            (
+                "lampOS/voice/mute/record.json",
+                "pai/voice/mute/record.json",
+                record.as_slice(),
+            ),
+            (
+                "lampos-output-caps/kept-volume",
+                "pai-output-caps/kept-volume",
+                b"37\n",
+            ),
+            (
+                "lampos-skills-state/camera",
+                "pai-skills-state/camera",
+                b"from-the-store\n",
+            ),
+        ];
+        for (old, _, data) in rows {
+            let file = root.join("var/lib").join(old);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            records::write_whole(&file, data, 0o600).unwrap();
+        }
+        let check = |forward: bool| {
+            assert!(!new.pending.exists());
+            if !forward {
+                assert!(!legacy());
+            }
+            for (old, new, data) in rows {
+                let (yes, no) = if forward { (new, old) } else { (old, new) };
+                assert_eq!(fs::read(root.join("var/lib").join(yes)).unwrap(), data);
+                let left = root.join("var/lib").join(no);
+                // #11523: forward leaves the old name as a link to the new one.
+                // The link may be the file or a folder above it.
+                let linked = forward
+                    && fs::canonicalize(&left).is_ok_and(|real| {
+                        real == fs::canonicalize(root.join("var/lib").join(yes)).unwrap()
+                    });
+                assert!(linked || left.symlink_metadata().is_err(), "{}", left.display());
+            }
+        };
+        check(false);
+        let mut manager = Manager::default();
+        let baseline = capture(&root, &state).unwrap();
+        let mut parents = Parents::capture(&root).unwrap();
+        let graph = baseline.graph(&root, build.sequence).unwrap();
+        parents.record_units(&root, &graph).unwrap();
+        let units = baseline.originals(&root).unwrap();
+        parents.create(&root).unwrap();
+        let legacy_rules = root.join("etc/tmpfiles.d/lampos.conf");
+        let new_rules = root.join("etc/tmpfiles.d/pai.conf");
+        baseline.legacy_boot(&root, true).unwrap();
+        assert!(!legacy_rules.exists() && !new_rules.exists());
+        check(false);
+        graph.prepare(&units, 0, &mut manager).unwrap();
+        check(true);
+        baseline.install(&root, &build, &mut state).unwrap();
+        assert!(!legacy_rules.exists() && !new_rules.exists());
+        graph
+            .finish_with(true, &mut manager, || {
+                baseline.publish_boot(&root)?;
+                check(true);
+                Ok(())
+            })
+            .unwrap();
+        assert!(new_rules.exists() && !legacy_rules.exists());
+        check(true);
+        let done = root.join("var/lib/pai-setup/done").is_file();
+        baseline.settings.controls_match(&root, true).unwrap();
+        let kit = crate::developer::Paths::under(&root).enabled().unwrap();
+        let service =
+            fs::read_to_string(root.join("etc/systemd/system/pai-bridge.service")).unwrap();
+        assert!(
+            service
+                .lines()
+                .any(|s| s == "ConditionPathExists=/var/lib/pai-setup/done")
+        );
+        assert!(
+            service
+                .lines()
+                .any(|s| s == "ExecCondition=/opt/pai/setup/current/pai-setup kit check")
+        );
+        assert!(done);
+        println!(
+            "release={sequence} moved done={done} kit_check={kit} candidate_flag={}",
+            new.flag.exists()
+        );
+        if done && kit {
+            bad.push(sequence);
+        }
+        let mut prepare = || {
+            baseline.withdraw_profile(&root)?;
+            baseline.withdraw_boot(&root)?;
+            assert!(!legacy_rules.exists() && !new_rules.exists());
+            check(true);
+            Ok(())
+        };
+        graph
+            .restore_with_runtime(
+                &mut manager,
+                || Ok(()),
+                Some(&mut prepare),
+                || {
+                    assert!(!legacy_rules.exists() && !new_rules.exists());
+                    baseline.restore(&root, &build)?;
+                    check(false);
+                    Ok(())
+                },
+            )
+            .unwrap();
+        parents.undo_units(&root, &graph).unwrap();
+        parents.undo(&root).unwrap();
+        baseline.verify_restored(&root).unwrap();
+        assert!(legacy_rules.exists() && !new_rules.exists());
+        check(false);
+    }
+    assert!(bad.is_empty(), "Bridge eligible after legacy Off {bad:?}");
+}
