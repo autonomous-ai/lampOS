@@ -2071,7 +2071,7 @@ each round reads the owner's mark, `/etc/lampOS/setup/auto-update-off`
   moment as Update now does (`update_now::GIVE_WAY_QUIET` 3 s, at most
   `GIVE_WAY_MOST` 10 s), then switches, quiet or not, and is not asked
   quiet again at the voice's own boundary. `update/status`'s `round` says
-  `asked` `auto`. With pai-voice's `LAMP_UPDATE_AUTO_SAY=on` (off by
+  `asked` `auto`. With pai-voice's `PAI_UPDATE_AUTO_SAY=on` (off by
   default, the product owner, 27 Nov: the team ships builds often, and a lamp
   telling each one bothers its owner; off, nothing is said, day or night,
   not even to someone who speaks during the round, and the first update after

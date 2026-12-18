@@ -168,7 +168,7 @@ switched to another build while the old one still runs disagrees again and
 refuses (`a_voice_started_through_a_current_link_is_its_own_main_process`).
 The guard kills and reaps its own query child on a timeout or query failure.
 The voice's known processes, its commands and worker roles, come from the
-voice's own list, `lamp-voice-processes` ("The voice's own list" below). The
+voice's own list, `pai-voice-processes` ("The voice's own list" below). The
 guard keeps no copy: a copy missing `second` refused every hourly pass on
 lamp-4ace from 15 Oct 14:01.
 
@@ -801,7 +801,7 @@ time: `pai-turn-end` on 2026-10-14 and `schedule-consumer` on 2026-10-15
 went the same way, each noticed only in the journal.
 
 The voice's processes are now named once, in
-[`lamp-voice-processes`](../crates/voice-processes/src/lib.rs): its
+[`pai-voice-processes`](../crates/voice-processes/src/lib.rs): its
 commands (`serve`, `directed`, `directed-fixture`, `camera-inspect`,
 `provider-check`, `schedule-consumer`, `worker`, and the read-only reports
 run by hand, `short-turns`, `stt-check`, `marked`, `turn-times`, `stalls`,

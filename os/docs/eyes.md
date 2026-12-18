@@ -540,7 +540,7 @@ at quality 85, 75, 65 or 50, the first that fits, each size tried at 50
 first and shrunk by a quarter, by averaging, when even that does not fit
 (`look_topic::fit`, as the eyes once made their still fit). It is marked
 with the ask's id, a JPEG comment right after the start of the image,
-`lamp-look ID` (`look_topic::tagged`), so a still of an earlier ask kept
+`pai-look ID` (`look_topic::tagged`), so a still of an earlier ask kept
 late is never taken for a newer one, and kept in the voice's own
 `/run/pai-voice/look.jpg` (0600, its time the frame's capture). It is
 removed 15 s after it was kept (`look_topic::KEPT`, as long as the worker
@@ -686,7 +686,7 @@ Desk tutor reads handwriting, which a 1024-across still of a page (the
 eyes' still, until #10242) did not keep. A look's picture is the camera's
 own frame, as large as `--full-look` runs it (the whole frame of a camera
 run at `--full-look 3264x2448`), up to 184 KiB instead of 64. Why 184
-KiB: the provider worker sends a still as base64 in one websocket message, and `lamp_gemini` bounds every message at
+KiB: the provider worker sends a still as base64 in one websocket message, and `pai_gemini` bounds every message at
 `MAX_WIRE_BYTES`, 256 KiB (its write buffer `MAX_WIRE_BYTES` + 4 KiB, so a
 larger message fails to send). 184 KiB is 245 KiB as base64, which leaves
 room for the look's note (`MAX_NOTE_BYTES`, 1 KiB) and the JSON. Google's

@@ -11,7 +11,7 @@ the first builder 09:44, Third's privacy read 09:50).
 
 **`PAI_OWN_KEYS=on`, on in the product (#8367)** on three units:
 `pai-setup.service`, `pai-cloud.service` and `pai-voice.service`, the
-voice's with the keys' folder (`ConfigurationDirectory=lampOS/voice/own`,
+voice's with the keys' folder (`ConfigurationDirectory=pai/voice/own`,
 mode 0700, and `LoadCredential=own:/etc/pai/voice/own`, the lines
 `deploy/product/own-keys-voice.conf` gave test lamps by hand, which a lamp
 no longer needs). `pai-cloud` also needs `PAI_CLOUD=on` and

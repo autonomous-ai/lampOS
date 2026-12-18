@@ -1753,7 +1753,7 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     bytes (`MacBook Air` is `macbook-air`), `computer` with nothing left,
     and `-2`, `-3` … where two would be the same;
   - **each target:** the machine's id, the folder `~/harnesses/pai-tasks`
-    (lamp-4ace's today; a folder, not the name `lamp-tasks`, which Harness
+    (lamp-4ace's today; a folder, not the name `pai-tasks`, which Harness
     would refuse from the second hand-over on. Nothing else makes it, so
     the first hand-over to each computer asks Harness to make it, as
     `--new pai-tasks` for this folder alone (#5541; before it, every first
@@ -3639,7 +3639,7 @@ refusal; a text OpenClaw refuses is never
 tried again. The write runs on a thread of its own, so pai-tasks' start
 never waits for it.
 The checked replace and the bounded check live in `crates/checked-replace`
-(`lamp_checked_replace`, #7868), which the other two writers of
+(`pai_checked_replace`, #7868), which the other two writers of
 `openclaw.json` go through too: lamp-update's install (its `gateway`
 block, docs/install.md; a round that finds the block missing or
 different has Harness's one-shot write it again, #7868) and pai-setup's
@@ -3653,7 +3653,7 @@ choice from the same `MainPID` (`openclaw_install::gateway_is_running` and
 `main_pid_argv`, which the reset uses too; #8060). `GATEWAY_WAITS`,
 `NO_GATEWAY`, `NODE_NOT_READY`, `GATEWAY_CAME_UP` and `gateway_not_there`
 now live in
-`lamp_checked_replace` (pai-tasks re-exports them in `openclaw_config`,
+`pai_checked_replace` (pai-tasks re-exports them in `openclaw_config`,
 lamp-update re-exports `NODE_NOT_READY` in `openclaw_install`, and a test
 pins `NO_GATEWAY` to the wrapper's no-gateway line), and lamp-update's
 one-shot uses the same schedule: only a refusal because
@@ -6663,7 +6663,7 @@ With a session built:
   default, so the lamp's own agent is ready within about 2 s of its gateway
   coming up. A launch that starts waiting wakes a pump resting through its
   back-off, which then looks at once. The session's own reconnect back-off
-  (1, 2, 4 ... 30 s after each refused connect, in `lamp_agent_gateway`) is
+  (1, 2, 4 ... 30 s after each refused connect, in `pai_agent_gateway`) is
   held to the same bound: before each look the pump tells it
   `direct::retry_most` (`AgentSession::set_backoff_most`), so while its
   engine is the lamp's default, or something waits, a refused connect never
@@ -7383,8 +7383,8 @@ an_unresolved_hermes_stop_that_expires_never_says_the_work_ended,
 a_stopped_turn_whose_run_already_ended_keeps_that_end,
 a_stop_whose_abort_reply_is_lost_stays_the_persons}`
 (the real Hermes adapter against its scripted server, `hermes::fake`, which
-pai-tasks' tests reach through `lamp-agent-gateway`'s `test-fake` feature);
-`lamp-agent-gateway`'s
+pai-tasks' tests reach through `pai-agent-gateway`'s `test-fake` feature);
+`pai-agent-gateway`'s
 `hermes::tests::{abort_stops_the_run, an_abort_whose_stop_never_lands_keeps_following_the_run}`;
 `engine::tests::{a_stop_before_the_task_began_is_not_started,
 a_stop_of_a_harness_task_is_remote_and_of_an_ended_one_not_running,
@@ -8167,7 +8167,7 @@ finished." (1.82 s). Three faults, all mended the same night:
   `new_failed`. By hand: since 0.4.2 a project *name* that already exists
   is refused ("A project with that name already exists. Name its folder
   instead."), and the 22:39 task had made `pai-tasks` on the office Mac.
-  lamp-4ace's target is now the folder, `~/harnesses/lamp-tasks` (started by
+  lamp-4ace's target is now the folder, `~/harnesses/pai-tasks` (started by
   hand from the lamp with it at 00:55: `ok` in about 2 s). The voice is told
   that it is handing the work over now, not that it is done, and a hand-over
   the person said yes to that fails is told as news within ten minutes, in

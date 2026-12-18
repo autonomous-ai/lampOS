@@ -1765,7 +1765,7 @@ the runner already offered.
 
 The person calls the lamp by name from their usual seat; the lamp learns how
 loud that call is at the room microphone, for the busy-near rule's bar
-(`lamp-near-call`, [attention.md](attention.md), Fourth's #753). The runner is
+(`pai-near-call`, [attention.md](attention.md), Fourth's #753). The runner is
 `crates/voice/src/onboarding/near.rs`, modelled on the privacy step: one exact
 invitation token per prompt on `onboarding/pending` (`step: how_you_sound`),
 asked for by the same core skill (a step it does not know, from a newer voice,

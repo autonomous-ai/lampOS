@@ -33,14 +33,14 @@ brought up to date on 2026-10-28 for #4065, a part added over the air.
 - **lamp-4ace's units** (`deploy/lamp-4ace/`, 15 units and a timer, the
   controls' and Expression's settings, `RUNBOOK.md`). Every part is its own
   unit under `multi-user.target`, run as the board's user `orangepi` (the
-  voice as root), with no `lampos.target`, no slices and no keeper
+  voice as root), with no `pai.target`, no slices and no keeper
   (`LAMP.md`: "each its own systemd unit, no keeper yet"). Taken: every
   option and switch as the product's starting values, below. Not taken: the
   host name in each unit, the board user, settings kept inside a build's
   folder.
 - **lamp-52e6's units** (`deploy/lamp-52e6/`, 12 units and its own
-  `lampos.target`), the fifth's. Closer to the templates: `PartOf=` and
-  `WantedBy=lampos.target` on every unit, the body `Type=notify` with
+  `pai.target`), the fifth's. Closer to the templates: `PartOf=` and
+  `WantedBy=pai.target` on every unit, the body `Type=notify` with
   `WatchdogSec=5`. Taken as the second lamp to compare with: what two lamps
   share is the product, what differs is either one lamp's own or one lamp
   being behind (below).
@@ -54,7 +54,7 @@ brought up to date on 2026-10-28 for #4065, a part added over the air.
   whole, though the two lamps' are the same.
 - **The updater** (`lamp-update`, `crates/update`, [updates.md](updates.md),
   #737/#741). It installs a signed build's binaries part by part into
-  `/opt/lampOS/<folder>/<sha256>/` and switches a part by writing the new
+  `/opt/pai/<folder>/<sha256>/` and switches a part by writing the new
   hash into its unit (`crates/update/src/unit.rs`, `with_build`). It knows a
   part only by a unit in `/etc/systemd/system` whose `ExecStart=` names such
   a folder, adds a part only as `install` would and only from level 8
@@ -67,7 +67,7 @@ brought up to date on 2026-10-28 for #4065, a part added over the air.
   service for the lamp"). The old runtime's updater installs one package,
   `/opt/lampOS/lamp-os/<version>/` with `bin/service` (the keeper),
   `VERSION` and `units/`; the keeper links every unit in `units/`, enables
-  each part, ties `lampos.target` to its own unit and starts it. Shown on
+  each part, ties `pai.target` to its own unit and starts it. Shown on
   lamp-52e6 on 2026-10-14. Taken: linking the release's units, the bus
   root made as lamp-4ace has it, the old runtime's units masked. Open: this
   is a second way for software to reach a lamp, beside `lamp-update`
@@ -397,7 +397,7 @@ ignores them and starts as before (#2157). Factory reset empties both durable di
 interrupted writes and state kept aside, while retaining the private
 directories ([setup.md](setup.md)).
 
-**17 October: lamp-4ace's switches of that day became the product's** (joining.md's rule), taken from lamp-4ace's unit as it ran that day; most were switched on there on 16 or 17 October, several only as part of the groups of #1238's census, so their lamp record is that day's running, not a run of their own. They're the switch groups (lead-in to a tool, a waited answer kept, the stop told, the asker first only recorded, names checked, the staff note, task news at a pause, memory rules), the light requests (the voice's ring and the skills' half, `pai-skills.service`), the quiet pace, starting offline, the asleep ring, a sorry in another language, the lamp's name in passing ignored, first words kept, tasks asked and who asked, a cut keeping the name, the self-test's speaker, the stall recorder, the strong ring eye, and short sounds judged in a quiet room after a check. The head-touch carry (#711, #2948) pairs the voice's `PAI_HEAD_TOUCH=on`, `--controls-mute` (its record in `/var/lib/pai/voice/mute`, which `lampos.conf` makes and a reset empties) and `PAI_RESTORED_MUTE=on`, Expression's `--head-touch`, the body's `PAI_HEAD_TOUCH=on` (it folds when a hand puts the lamp to sleep, #1362), and the pins without `legacy_head`, all together. Not taken: those that need the second voice's configuration (stop words, its down-line and wait cue, the voice link), which a product lamp doesn't have; the office's own (its Harness target, its say group); those that need another part's flag the product doesn't pass (the Policy holding actions needs `pai-policy --act attention`, its hello and progress news need `--hello` and `--progress`, the full look needs the eyes' `--full-look`); and "that was weird", a builder's review tool whose marks (`/var/lib/pai/voice/marked/`) the reset doesn't wipe. Expression's catalogue differs too (`expression-alive-name-speech` on
+**17 October: lamp-4ace's switches of that day became the product's** (joining.md's rule), taken from lamp-4ace's unit as it ran that day; most were switched on there on 16 or 17 October, several only as part of the groups of #1238's census, so their lamp record is that day's running, not a run of their own. They're the switch groups (lead-in to a tool, a waited answer kept, the stop told, the asker first only recorded, names checked, the staff note, task news at a pause, memory rules), the light requests (the voice's ring and the skills' half, `pai-skills.service`), the quiet pace, starting offline, the asleep ring, a sorry in another language, the lamp's name in passing ignored, first words kept, tasks asked and who asked, a cut keeping the name, the self-test's speaker, the stall recorder, the strong ring eye, and short sounds judged in a quiet room after a check. The head-touch carry (#711, #2948) pairs the voice's `PAI_HEAD_TOUCH=on`, `--controls-mute` (its record in `/var/lib/pai/voice/mute`, which `pai.conf` makes and a reset empties) and `PAI_RESTORED_MUTE=on`, Expression's `--head-touch`, the body's `PAI_HEAD_TOUCH=on` (it folds when a hand puts the lamp to sleep, #1362), and the pins without `legacy_head`, all together. Not taken: those that need the second voice's configuration (stop words, its down-line and wait cue, the voice link), which a product lamp doesn't have; the office's own (its Harness target, its say group); those that need another part's flag the product doesn't pass (the Policy holding actions needs `pai-policy --act attention`, its hello and progress news need `--hello` and `--progress`, the full look needs the eyes' `--full-look`); and "that was weird", a builder's review tool whose marks (`/var/lib/pai/voice/marked/`) the reset doesn't wipe. Expression's catalogue differs too (`expression-alive-name-speech` on
 lamp-4ace, `expression-alive` on lamp-52e6): the product takes lamp-4ace's, plus the `speaking` section (#933): the nods on stressed words, the base's sway between sentences (#1067) and the settle at the end, which no catalogue in `deploy/` had, so a product lamp only leaned while it spoke (the body's lean, #1010, needs no catalogue). `speaking_engine`'s `the_products_catalogue_nods_sways_and_settles_as_the_alive_one_does` holds the product's to the alive catalogue's.
 
 The head-touch evidence is two separate checks. Fifth's attended lamp-52e6
@@ -4111,7 +4111,7 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
     `last`, so a move that fails (the eMMC full or read-only) keeps the
     kept boots and writes a `pai-journal-keep:` line to the journal. At
     boot (`ExecStartPost=`, `link`) each kept file is linked into
-    `/run/log/journal` as `lamp-kept-<last|previous>-….journal`.
+    `/run/log/journal` as `pai-kept-<last|previous>-….journal`.
     journalctl (systemd 252) reads journal files at the top of
     `/run/log/journal` as well as its machine's folders, symlinks
     included. A crash runs nothing, so its boot isn't kept (accepted).
@@ -4224,7 +4224,7 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
     nothing more. Every part's lines are in them, the voice's and the eyes'
     among them.
   - **How it is read:** each copy is linked into `/run/log/journal` as
-    `lamp-kept-setup-….journal` once its original has left the journal
+    `pai-kept-setup-….journal` once its original has left the journal
     (the cap's vacuum), and at every boot by `link`, so `journalctl -u
     pai-voice -u pai-eyes` reads the setup in the same boot and after a
     reboot, and never reads a line twice.

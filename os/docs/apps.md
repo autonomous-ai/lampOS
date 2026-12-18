@@ -13,7 +13,7 @@ lamp. It is in English only ([the docs rule](../AGENTS.md)).
 `pai_skills::app_package`, with tests) and the yes ops in pai-control (piece
 3a, `app_yes.rs`) and the app socket with `phrases.set` (pieces 3b-1 and 3b-2a, `app_socket.rs`, [control.md](control.md)). The app socket's `app.trigger` and its 3 s hold are built too
 (piece 3b-2b, `app_triggers.rs`). Apps cannot write facts or supply live context. Built too are pai-cloud's `apps.*` kinds
-(piece 4, `lamp_cloud`'s `apps.rs`, [cloud.md](cloud.md)) and the installer (`pai-apps-manage`). Everything behind
+(piece 4, `pai_cloud`'s `apps.rs`, [cloud.md](cloud.md)) and the installer (`pai-apps-manage`). Everything behind
 the one switch **`PAI_STORE_APPS`** (the apps helper's and pai-cloud's; pai-control always serves apps), off unless set and `on` in the product's cloud and apps units (#7956). A lamp that has the
 format probe refuses an app package in words ("format 2 is not one this lamp
 reads (1)"); an older lamp refuses it with its parser's "unknown field". Either

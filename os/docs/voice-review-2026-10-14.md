@@ -26,8 +26,8 @@ the task names, read end to end, with `git log -p` of each commit:
 `f9f336ac2` and `dd82d462b` came and went the same night; together they
 change no code. The task says all of it is live on lamp-4ace. The voice
 unit committed in `deploy/lamp-4ace/` does not set these switches
-(`LAMP_ATTENTION`, `LAMP_SECOND_LOOK`, `LAMP_NAME_NOTE`, `LAMP_BUS`,
-`LAMP_BUS_AUDIO`), so which of them are on was not checked here.
+(`PAI_ATTENTION`, `PAI_SECOND_LOOK`, `PAI_NAME_NOTE`, `PAI_BUS`,
+`PAI_BUS_AUDIO`), so which of them are on was not checked here.
 
 What was asked for: anything that could make the lamp speak when it
 should not, stay silent to someone who called it, answer twice, go round
@@ -216,7 +216,7 @@ have. None was added, by the task's rule.
   an unanswered call is one of the eight) or dropped and came back
   fresh, the session has not heard it, and is told to "answer it now".
   Needs: a coordinator test with the second look switched on.
-- **`lamp-name` dates a hearing 0.8 s too early when sound stops in the
+- **`pai-name` dates a hearing 0.8 s too early when sound stops in the
   middle of it.** `main.rs` closes an open hearing at a gap or a lost
   message with `hearings.tick(now + LONGEST)`, so `ago_ms` is 800 ms more
   than it was. A call then has 0.7 s, not 1.5 s, to count for the request
@@ -313,13 +313,13 @@ Each command once, in this order:
 | Command | Result |
 |---|---|
 | `cargo fmt --all --check` | clean |
-| `cargo clippy -p pai-voice --all-targets -- -D warnings`, and the same for `lamp-gemini` and `lamp-name` | clean |
+| `cargo clippy -p pai-voice --all-targets -- -D warnings`, and the same for `pai-gemini` and `pai-name` | clean |
 | `cargo build --workspace` | builds |
 | `cargo test -p pai-gemini` | library 226 passed, 2 ignored; `comparison_config` 10 and `wire` 12 passed; `review_2026_10_14` 1 passed, 1 failed: `review_a_note_for_a_request_given_up_is_not_carried_into_the_next_request` |
 | `cargo test -p pai-name` | library 3 and program 3 passed; `review_2026_10_14` 1 passed, 1 failed: `review_a_hearing_is_never_said_with_a_score_over_one` |
 | `cargo test -p pai-voice` | library 726 passed, 5 failed, 5 ignored (below); every file in `tests/` passed except `review_2026_10_14`: 3 passed, 2 failed, `review_the_lamps_own_second_look_does_not_use_up_a_new_sessions_held_requests` and `review_a_plain_hearing_just_before_a_request_is_not_lost_to_a_fainter_one_after_it` |
 
-Of the five library failures in `lamp-voice`, one is this review's
+Of the five library failures in `pai-voice`, one is this review's
 (`review_a_name_heard_after_a_requests_sound_ended_does_not_let_out_its_answer`).
 The other four are older tests that fail on this laptop whenever the whole
 library runs at once: `coordinator::motor::tests::stale_snapshot_does_not_revoke_newer_idle_authority`,

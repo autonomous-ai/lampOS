@@ -540,7 +540,7 @@ and whether it yields to the slide). It is drawn:
 21 Oct 15:1x). On this lamp the ring is the room light, and a creature that
 dozes off doesn't switch off someone's reading light (rule 8).
 - **Why the wait draws it:** the conversation's ring worker writes black as
-  the mute stops it (`GuardedRing::shutdown`, pinned in `lamp_ring`'s tests),
+  the mute stops it (`GuardedRing::shutdown`, pinned in `pai_ring`'s tests),
   so a light left alone would go dark at every hand's sleep.
 - **What it draws:** when the sleep's look begins, the voice reads the last
   light the ring's light said (`light/state` from `ring`, however old, as

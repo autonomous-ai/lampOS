@@ -1123,7 +1123,7 @@ here, and neither switch is in the product unit.
 
 The voice's units run it at round-robin 20 and don't reset on fork, so every
 worker it starts began there too (Twelve's 13:4x read on #1722). With
-`LAMP_WORKER_SCHEDULING=on`, each takes its role's own scheduling on its
+`PAI_WORKER_SCHEDULING=on`, each takes its role's own scheduling on its
 first thread, before any other starts, in `main` (`worker_scheduling.rs`).
 So every thread it makes takes it on.
 
@@ -1142,7 +1142,7 @@ So every thread it makes takes it on.
   `PAI_MAKE_SKILL=on` only), the motor supervisor's child (only with
   `--motor-worker`), and `systemctl`'s status calls.
 - **Tests:**
-  - each role's scheduling (`lamp-voice-processes`);
+  - each role's scheduling (`pai-voice-processes`);
   - the setter, from `SCHED_BATCH` (any thread may take it), and from
     round-robin 20 where the host allows a test real time (a container with
     `SYS_NICE`);
