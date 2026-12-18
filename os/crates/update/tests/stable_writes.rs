@@ -209,6 +209,21 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
             "6ae5028553340b6c6126045ca93816db8742f03ff6dbbe286a8afaf7fd47473d",
             "87323cdbf1e9dc836d6ff95f7f2fd64ac797b37cbcc91704a0a129e2cfa76d15",
         )),
+        // The docs' copies of the control schema, the hardware sheet and the
+        // model name the new settings, paths and `pai_msgs` (#9961); the
+        // gone app tools switch is no longer named. Text only.
+        "sdk-python/lampos/control.schema.json" => Some((
+            "8a0d7c7fe6375518f6d857ca0e36284fb25506da7a539945bc53b9ea76480abb",
+            "ee6a98e601b300b7d3ac0c491f4f146d819daa00cc62e5eab71832a30ab1290a",
+        )),
+        "sdk-python/lampos/lamp.hardware.json" => Some((
+            "31eb7a476d3914e3785a3a252d5e9ba767f6a293fc63f2d8512c1954e91edae3",
+            "7aec927cf78d12a0f6445906594c5974494dc0bf65fba7c9ddc56f57dd028869",
+        )),
+        "sdk-python/lampos/lamp.model.json" => Some((
+            "4e69d219efd4dc5a32d60ebe8159a44806288759b92c82985d4ca4ed0d91641b",
+            "e0f6370e7006899e2389f0e0a34e5b7ae06d51e6000cddb973d21c85470bdb05",
+        )),
         _ => None,
     }
 }
