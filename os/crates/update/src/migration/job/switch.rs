@@ -183,6 +183,12 @@ struct Reversal {
     chosen_return: bool,
 }
 
+/// Whether a forward now follows a Body-only return. A reversal before the
+/// fence in between keeps the mark (Reviewer 1).
+fn follows_body_only(records: &Records) -> bool {
+    reversal(records).is_some_and(|r| r.body_only || r.after_body_only)
+}
+
 fn reversal(records: &Records) -> Option<Reversal> {
     regular_file::read(&record(records, "migration-reversed.json"), MAX)
         .ok()
@@ -769,7 +775,7 @@ pub(super) fn forward(
     essentials::candidate(&before, &running)?;
     // A forward after a Body-only return gets one try: a second Body-only
     // return stops automatic migration for good.
-    let after_body_only = reversal(&records).is_some_and(|r| r.body_only);
+    let after_body_only = follows_body_only(&records);
     let mut job = Job {
         parents: host::Parents::capture(&config.root)?,
         running,
@@ -1813,6 +1819,20 @@ mod tests {
             write(stop);
             assert!(!retry_allowed(&records, later, &mut || true), "{stop}");
         }
+        // The next forward's mark, kept across a reversal before the fence.
+        let before_fence = |extra: &str| {
+            fs::write(
+                record(&records, "migration-reversed.json"),
+                format!("{{\"phase\":{}{extra}}}", serde_json::json!(Phase::Parking)),
+            )
+            .unwrap();
+        };
+        write(",\"body_only\":true");
+        assert!(follows_body_only(&records));
+        before_fence(",\"after_body_only\":true");
+        assert!(follows_body_only(&records));
+        before_fence("");
+        assert!(!follows_body_only(&records));
     }
 
     /// R4's note on #11546: a power cut or crash after the new OS started
