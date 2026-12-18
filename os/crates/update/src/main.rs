@@ -1834,7 +1834,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                 use pai_update::{hermes_install, hermes_schedule};
                 let now_unix_ms = pai_update::records::unix_ms();
                 let window = hermes_schedule::window(&hermes_schedule::Moment {
-                    walk_under_way: pai_update::walk::under_way(&config),
+                    walk_under_way: pai_update::walk::holds_agents(&config),
                 })
                 // The app's tap (#6240): a recent failure does not hold it.
                 .map(|window| {
@@ -1877,7 +1877,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                 use pai_update::{hermes_schedule, openclaw_install};
                 let now_unix_ms = pai_update::records::unix_ms();
                 let window = hermes_schedule::window(&hermes_schedule::Moment {
-                    walk_under_way: pai_update::walk::under_way(&config),
+                    walk_under_way: pai_update::walk::holds_agents(&config),
                 })
                 // The app's tap (#6240): a recent failure does not hold it.
                 .map(|window| {
@@ -1911,7 +1911,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                 }
                 let asked = engines.tap_pending(engine);
                 let window = hermes_schedule::window(&hermes_schedule::Moment {
-                    walk_under_way: pai_update::walk::under_way(&config),
+                    walk_under_way: pai_update::walk::holds_agents(&config),
                 })
                 .map(|window| {
                     if asked {

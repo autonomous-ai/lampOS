@@ -55,6 +55,24 @@ pub fn under_way(config: &Config) -> bool {
         .any(|step| !steps.contains_key(*step))
 }
 
+/// Whether the walk holds the agents' installs (Hermes, OpenClaw and the
+/// taps, [`crate::hermes_schedule::window`]): [`under_way`], on a lamp only.
+/// A robot whose installed profile names another id (Reachy Mini) is not
+/// onboarded through the app's walk, so its agents install in any round
+/// reached, as the product owner asked (Queue #11258): without them it
+/// can't take a task. A profile that is missing or doesn't read is the
+/// lamp's, as everywhere else in the updater, so a lamp's walk still holds.
+pub fn holds_agents(config: &Config) -> bool {
+    under_way(config) && !another_robot(config)
+}
+
+/// Whether the installed robot profile reads and names a robot other than
+/// the lamp.
+fn another_robot(config: &Config) -> bool {
+    pai_robot_file::RobotFile::read(&config.on(pai_robot_file::ROBOT_PATH))
+        .is_ok_and(|robot| robot.id != "lamp")
+}
+
 /// Whether the walk holds a round: under way, and no first update after
 /// setup owed before the walk began (#6284, crate::first_update), whose
 /// round the walk has not begun for. With `LAMP_FIRST_UPDATE` off,
