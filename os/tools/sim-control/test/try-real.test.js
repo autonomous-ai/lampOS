@@ -16,8 +16,8 @@ import { run, raw, secretsOf } from './try-real-helper.js';
 const tryJs = new URL('../examples/twin/try.js', import.meta.url).pathname;
 
 test('the code and the pin are refused on the command line, with the way to give them', () => {
-  assert.throws(() => parseReal(['--real', '--host', 'h', '--pin', 'abc']), /--pin on the command line shows in `ps`: give it as LAMP_TRY_PIN/);
-  assert.throws(() => parseReal(['--real', '--host', 'h', '--code=12345678']), /--code on the command line shows in `ps`: give it as LAMP_TRY_CODE/);
+  assert.throws(() => parseReal(['--real', '--host', 'h', '--pin', 'abc']), /--pin on the command line shows in `ps`: give it as PAI_TRY_PIN/);
+  assert.throws(() => parseReal(['--real', '--host', 'h', '--code=12345678']), /--code on the command line shows in `ps`: give it as PAI_TRY_CODE/);
   assert.throws(() => parseReal(['--real']), /--real needs --host H/);
   assert.throws(() => parseReal(['--real', '--host', 'h', '--keyring', 'd']), /give one of them/);
   assert.throws(() => parseReal(['--real', '--host', 'h', '--nope']), /unknown argument --nope/);
@@ -41,7 +41,11 @@ test('a real run passes --reach-map and --reach-shrink on to the twin, and only 
 });
 
 test('the code and pin come from the environment first, then a prompt that is asked in order', async () => {
-  assert.deepEqual(await credentials({ LAMP_TRY_CODE: '11112222', LAMP_TRY_PIN: 'ab' }, async () => { throw new Error('asked'); }), { code: '11112222', pin: 'ab' });
+  const never = async () => { throw new Error('asked'); };
+  assert.deepEqual(await credentials({ PAI_TRY_CODE: '11112222', PAI_TRY_PIN: 'ab' }, never), { code: '11112222', pin: 'ab' });
+  // Their names from before the rename (#9961) still count, and the new name wins when both are set.
+  assert.deepEqual(await credentials({ LAMP_TRY_CODE: '33334444', LAMP_TRY_PIN: 'cd' }, never), { code: '33334444', pin: 'cd' });
+  assert.deepEqual(await credentials({ PAI_TRY_CODE: '11112222', LAMP_TRY_CODE: '33334444', PAI_TRY_PIN: 'ab', LAMP_TRY_PIN: 'cd' }, never), { code: '11112222', pin: 'ab' });
   const asked = [];
   const got = await credentials({}, async (label) => { asked.push(label); return `v${asked.length}`; });
   assert.deepEqual(got, { code: 'v1', pin: 'v2' });
@@ -53,7 +57,7 @@ test('a code run pairs as try-controller into a private folder, serves a real-la
   const fake = await FakeLamp.start({ name: 'Desk lamp', grants: ['body', 'light', 'speak', 'camera'] });
   const home = mkdtempSync(join(tmpdir(), 'try-real-home-'));
   t.after(async () => { await fake.stop(); rmSync(home, { recursive: true, force: true }); });
-  const real = await run(t, { args: ['--host', fake.host, '--port', String(fake.port)], env: { LAMP_TRY_CODE: fake.code, LAMP_TRY_PIN: fake.pin }, fake, home });
+  const real = await run(t, { args: ['--host', fake.host, '--port', String(fake.port)], env: { PAI_TRY_CODE: fake.code, PAI_TRY_PIN: fake.pin }, fake, home });
   // The private folder, named by the run's pid, mode 0700, holding the pairing.
   const folders = readdirSync(home).filter((n) => n.startsWith('.lampos-try-real-'));
   assert.equal(folders.length, 1);
@@ -98,7 +102,7 @@ test('a real run given --reach-map hands it to the twin: the run starts with the
   const fake = await FakeLamp.start({ name: 'Desk lamp', grants: ['body'] });
   const home = mkdtempSync(join(tmpdir(), 'try-real-home-'));
   t.after(async () => { await fake.stop(); rmSync(home, { recursive: true, force: true }); });
-  const env = { LAMP_TRY_CODE: fake.code, LAMP_TRY_PIN: fake.pin };
+  const env = { PAI_TRY_CODE: fake.code, PAI_TRY_PIN: fake.pin };
   const real = await run(t, { args: ['--host', fake.host, '--port', String(fake.port), '--reach-map', mapPath, '--reach-shrink', '48'], env, fake, home });
   real.child.kill('SIGTERM');
   assert.equal(await real.ended, 0);
@@ -108,7 +112,7 @@ test('SIGTERM ends a code run the same way, and a wrong code says the lamp\'s wo
   const fake = await FakeLamp.start({ grants: ['light'] });
   const home = mkdtempSync(join(tmpdir(), 'try-real-home-'));
   t.after(async () => { await fake.stop(); rmSync(home, { recursive: true, force: true }); });
-  const real = await run(t, { args: ['--host', fake.host, '--port', String(fake.port), '--camera'], env: { LAMP_TRY_CODE: fake.code, LAMP_TRY_PIN: fake.pin }, fake, home });
+  const real = await run(t, { args: ['--host', fake.host, '--port', String(fake.port), '--camera'], env: { PAI_TRY_CODE: fake.code, PAI_TRY_PIN: fake.pin }, fake, home });
   // The camera line is the banner's second write: on a loaded machine it can come after the URL's chunk.
   for (let i = 0; i < 100 && !/CAMERA ON/.test(real.out.text); i += 1) await new Promise((resolve) => setTimeout(resolve, 50));
   assert.match(real.out.text, /CAMERA ON: anyone on your network who has this link can see or hear the room/);
@@ -116,7 +120,7 @@ test('SIGTERM ends a code run the same way, and a wrong code says the lamp\'s wo
   assert.equal(await real.ended, 0);
   assert.deepEqual(readdirSync(home).filter((n) => n.startsWith('.lampos-try-real-')), []);
   // A wrong code.
-  const bad = spawn(process.execPath, [tryJs, '--real', '--host', fake.host, '--port', String(fake.port)], { env: { ...process.env, HOME: home, LAMP_TRY_CODE: '00000000', LAMP_TRY_PIN: fake.pin }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const bad = spawn(process.execPath, [tryJs, '--real', '--host', fake.host, '--port', String(fake.port)], { env: { ...process.env, HOME: home, PAI_TRY_CODE: '00000000', PAI_TRY_PIN: fake.pin }, stdio: ['ignore', 'pipe', 'pipe'] });
   let text = '';
   bad.stdout.on('data', (c) => { text += c; });
   bad.stderr.on('data', (c) => { text += c; });
@@ -135,7 +139,7 @@ test('--keyring reuses a pairing: no code is asked for, the folder is never remo
   chmodSync(kept, 0o700);
   await Lamp.pair(fake.code, fake.host, { pin: fake.pin, port: fake.port, name: 'mine', keyring: new Keyring(kept) });
   t.after(async () => { await fake.stop(); rmSync(home, { recursive: true, force: true }); });
-  const real = await run(t, { args: ['--keyring', kept], env: { LAMP_TRY_CODE: '', LAMP_TRY_PIN: '' }, fake, home });
+  const real = await run(t, { args: ['--keyring', kept], env: { PAI_TRY_CODE: '', PAI_TRY_PIN: '', LAMP_TRY_CODE: '', LAMP_TRY_PIN: '' }, fake, home });
   const table = await (await fetch(`${real.base}/try.json?t=${real.token}`)).json();
   assert.equal(table.mode, 'real');
   assert.deepEqual([...table.grants].sort(), ['body', 'light']);
@@ -151,7 +155,7 @@ test('a raw call of a camera row without --camera is refused and no picture come
   const fake = await FakeLamp.start({ grants: ['camera'] });
   const home = mkdtempSync(join(tmpdir(), 'try-real-home-'));
   t.after(async () => { await fake.stop(); rmSync(home, { recursive: true, force: true }); });
-  const without = await run(t, { args: ['--host', fake.host, '--port', String(fake.port)], env: { LAMP_TRY_CODE: fake.code, LAMP_TRY_PIN: fake.pin }, fake, home });
+  const without = await run(t, { args: ['--host', fake.host, '--port', String(fake.port)], env: { PAI_TRY_CODE: fake.code, PAI_TRY_PIN: fake.pin }, fake, home });
   const page = await raw(without);
   t.after(() => page.socket.close());
   const refused = await page.press('camera_snapshot');
@@ -165,7 +169,7 @@ test('a raw call of a camera row without --camera is refused and no picture come
   t.after(() => fake2.stop());
   const home2 = mkdtempSync(join(tmpdir(), 'try-real-home-'));
   t.after(() => rmSync(home2, { recursive: true, force: true }));
-  const withFlag = await run(t, { args: ['--host', fake2.host, '--port', String(fake2.port), '--camera'], env: { LAMP_TRY_CODE: fake2.code, LAMP_TRY_PIN: fake2.pin }, fake: fake2, home: home2 });
+  const withFlag = await run(t, { args: ['--host', fake2.host, '--port', String(fake2.port), '--camera'], env: { PAI_TRY_CODE: fake2.code, PAI_TRY_PIN: fake2.pin }, fake: fake2, home: home2 });
   const page2 = await raw(withFlag);
   t.after(() => page2.socket.close());
   assert.equal((await page2.press('camera_snapshot')).ok, true);
@@ -188,7 +192,7 @@ test('the say row speaks its own default on a real lamp, not the virtual lamp\'s
   const fake = await FakeLamp.start({ grants: ['speak'] });
   const home = mkdtempSync(join(tmpdir(), 'try-real-home-'));
   t.after(async () => { await fake.stop(); rmSync(home, { recursive: true, force: true }); });
-  const real = await run(t, { args: ['--host', fake.host, '--port', String(fake.port)], env: { LAMP_TRY_CODE: fake.code, LAMP_TRY_PIN: fake.pin }, fake, home });
+  const real = await run(t, { args: ['--host', fake.host, '--port', String(fake.port)], env: { PAI_TRY_CODE: fake.code, PAI_TRY_PIN: fake.pin }, fake, home });
   const page = await raw(real);
   t.after(() => page.socket.close());
   assert.equal((await page.press('say')).ok, true);
@@ -203,7 +207,7 @@ test('--local serves the page on 127.0.0.1 only and prints no network address; w
   chmodSync(kept, 0o700);
   await Lamp.pair(fake.code, fake.host, { pin: fake.pin, port: fake.port, name: 'mine', keyring: new Keyring(kept) });
   t.after(async () => { await fake.stop(); rmSync(home, { recursive: true, force: true }); });
-  const real = await run(t, { args: ['--keyring', kept, '--local'], env: { LAMP_TRY_CODE: '', LAMP_TRY_PIN: '' }, fake, home });
+  const real = await run(t, { args: ['--keyring', kept, '--local'], env: { PAI_TRY_CODE: '', PAI_TRY_PIN: '', LAMP_TRY_CODE: '', LAMP_TRY_PIN: '' }, fake, home });
   assert.match(real.out.text, /Open this in a browser on this computer/);
   assert.equal(/on your network/.test(real.out.text), false, 'no network address is said');
   assert.match(real.out.text, /http:\/\/localhost:\d+\/\?t=/);

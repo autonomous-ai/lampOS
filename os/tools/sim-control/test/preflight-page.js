@@ -29,7 +29,7 @@ export async function page(t, { real, fake, home } = {}) {
   for (let attempt = 1; ; attempt += 1) {
     twinPort = await freePort();
     const [file, args, env] = real
-      ? [tryJs, ['--real', '--host', fake.host, '--port', String(fake.port), '--twin-port', String(twinPort), '--glb', glb], { ...process.env, HOME: home, LAMP_TRY_CODE: fake.code, LAMP_TRY_PIN: fake.pin }]
+      ? [tryJs, ['--real', '--host', fake.host, '--port', String(fake.port), '--twin-port', String(twinPort), '--glb', glb], { ...process.env, HOME: home, PAI_TRY_CODE: fake.code, PAI_TRY_PIN: fake.pin }]
       : [serverJs, ['--fake', '--port', String(twinPort), '--glb', glb, '--stim-dir', folder, '--lamp-sim', stub], process.env];
     child = spawn(process.execPath, [file, ...args], { env, stdio: ['ignore', 'pipe', 'pipe'] });
     text = '';

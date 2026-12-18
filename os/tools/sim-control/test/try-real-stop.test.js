@@ -17,7 +17,7 @@ test('STOP holds the pose and sends nothing more; Resume sends again; the second
   const fake = await FakeLamp.start({ name: 'Desk lamp', grants: ['body'] });
   const home = mkdtempSync(join(tmpdir(), 'try-real-home-'));
   t.after(async () => { await fake.stop(); rmSync(home, { recursive: true, force: true }); });
-  const real = await run(t, { args: ['--host', fake.host, '--port', String(fake.port)], env: { LAMP_TRY_CODE: fake.code, LAMP_TRY_PIN: fake.pin }, fake, home });
+  const real = await run(t, { args: ['--host', fake.host, '--port', String(fake.port)], env: { PAI_TRY_CODE: fake.code, PAI_TRY_PIN: fake.pin }, fake, home });
   const page = await raw(real);
   t.after(() => page.socket.close());
   const html = await (await fetch(`${real.base}/?t=${real.token}`)).text();
@@ -70,7 +70,7 @@ test('STOP with no body lease of this page\'s own takes none and sends no joints
   const fake = await FakeLamp.start({ name: 'Desk lamp', grants: ['body'] });
   const home = mkdtempSync(join(tmpdir(), 'try-real-home-'));
   t.after(async () => { await fake.stop(); rmSync(home, { recursive: true, force: true }); });
-  const real = await run(t, { args: ['--host', fake.host, '--port', String(fake.port)], env: { LAMP_TRY_CODE: fake.code, LAMP_TRY_PIN: fake.pin }, fake, home });
+  const real = await run(t, { args: ['--host', fake.host, '--port', String(fake.port)], env: { PAI_TRY_CODE: fake.code, PAI_TRY_PIN: fake.pin }, fake, home });
   const page = await raw(real);
   t.after(() => page.socket.close());
   page.send({ type: 'moves_ok' });

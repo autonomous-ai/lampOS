@@ -67,19 +67,19 @@ if (keyless && (lan || options.real)) {
   process.exit(2);
 }
 const stimDir = options['stim-dir'];
-// `--real`: a real lamp, paired in the keyring that `LAMP_TRY_KEYRING` names (set by try.js, read once here, never printed):
+// `--real`: a real lamp, paired in the keyring that `PAI_TRY_KEYRING` names (set by try.js, read once here, never printed):
 // the same panel with no stimuli (they are pai-sim verbs), a banner, and rows that say why they cannot run. `--camera` /
 // `--microphone` are the person's yes to those rows, as in try.js.
 const real = Boolean(options.real);
 const tryPanel = Boolean(stimDir || real);
 const mode = real ? 'real' : options.fake ? 'fake' : 'lamp-sim';
 // Only try.js gives it; started alone, this would fall to the SDK's default keyring (the person's own pairings): refused.
-if (real && !process.env.LAMP_TRY_KEYRING) {
-  console.error('try: a real run takes its keyring from try.js --real (LAMP_TRY_KEYRING): start it with try.js --real');
+if (real && !process.env.PAI_TRY_KEYRING) {
+  console.error('try: a real run takes its keyring from try.js --real (PAI_TRY_KEYRING): start it with try.js --real');
   process.exit(2);
 }
-const realKeyring = real ? new Keyring(process.env.LAMP_TRY_KEYRING) : undefined;
-delete process.env.LAMP_TRY_KEYRING;
+const realKeyring = real ? new Keyring(process.env.PAI_TRY_KEYRING) : undefined;
+delete process.env.PAI_TRY_KEYRING;
 const lampSimBin = options['lamp-sim'] ?? 'pai-sim';
 const glbPath = options.glb ?? here('../../../../../robots/lamp/hardware/cad/glb/lamp.glb');
 if (!existsSync(glbPath) || readFileSync(glbPath).toString('latin1', 0, 4) !== 'glTF') {
