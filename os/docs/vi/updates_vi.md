@@ -1172,6 +1172,15 @@ phần còn lại nhưng không bao giờ bị niêm phong, xác minh hay từ c
 kho khác chứa dữ liệu của người dùng và giữ nguyên các bước kiểm tra. Khi
 không chắc, kho được tính là dữ liệu.
 
+Mọi tệp `*.conf` trong thư mục drop-in của unit cũ (`lamp-*` hay `lampos*`,
+`.d`) mà không bản dựng nào phát hành, như của bộ phần cứng, được cất theo mã
+băm khi chuyển đổi giống tệp đã ghim, kèm một dòng bỏ qua. Unit cũ trở thành
+bí danh của unit mới, nên drop-in để lại sẽ nạp vào sản phẩm mới. Khi quay về,
+tệp được trả lại như cũ. Cặp hồ sơ robot cũ mà hệ điều hành mới không dùng được
+(thiếu một tệp, là liên kết, không đọc được, hoặc không phải của đèn với đủ các
+phần) được để nguyên tại chỗ, ngoài việc di chuyển, kèm một dòng bỏ qua, và
+cặp của bản dựng được dùng.
+
 Đường quay về giữ nguyên hệ điều hành cũ trên đĩa và không kiểm tra nó. Khi
 quay về, unit, unit được sinh ra, cài đặt, tệp SDK hay trình trợ giúp tác nhân
 đã khôi phục mà khác với bản đã ghi lại khi di chuyển chỉ tạo một dòng,

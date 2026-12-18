@@ -1137,6 +1137,42 @@ mod tests {
         );
     }
 
+    /// #9961, train 7.3: an old robot profile pair the new OS cannot use
+    /// (half there, or another robot's) is left where it is, out of the
+    /// move, never a refusal; the build's pair is used instead.
+    #[test]
+    fn an_unusable_old_robot_pair_is_left_where_it_is() {
+        for (facts, words) in [
+            (Some("id = \"lamp\"\n"), None),
+            (Some("not toml ["), Some("# x\n")),
+        ] {
+            let (_dir, root) = image();
+            let etc = root.join("etc/lampOS");
+            fs::create_dir_all(&etc).unwrap();
+            for (name, text) in [("robot.toml", facts), ("ROBOT.md", words)] {
+                if let Some(text) = text {
+                    fs::write(etc.join(name), text).unwrap();
+                }
+            }
+            assert!(!private_stores::robot_pair_usable(&root, "lampOS"));
+            prepare(&root, 17, 0).unwrap();
+            pin_graph(&root, 17, "graph".into()).unwrap();
+            commit(&root, 17).unwrap();
+            assert_eq!(
+                fs::read(etc.join("robot.toml")).unwrap(),
+                facts.unwrap().as_bytes()
+            );
+            assert!(!root.join("etc/pai/robot.toml").exists());
+            let journal = Journal::load(&root, 17).unwrap();
+            assert!(
+                journal
+                    .items
+                    .iter()
+                    .all(|i| i.old != "etc/lampOS/robot.toml" && i.old != "etc/lampOS/ROBOT.md")
+            );
+        }
+    }
+
     #[test]
     fn files_dynamic_users_and_mixed_parents_are_reversible() {
         let (_dir, root) = image();

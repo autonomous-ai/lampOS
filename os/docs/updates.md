@@ -5574,6 +5574,15 @@ refused: `copy::seal_of` gives each a fixed seal that is the same both ways.
 Every other store holds the person's data and keeps its checks. When it's
 unclear, a store counts as data.
 
+Every `*.conf` in an old unit's drop-in folder (`lamp-*` or `lampos*`, `.d`)
+that no build shipped, such as the hardware kit's, is parked by its digest at
+the switch like a pinned one, with one skip line. The old unit becomes an
+alias of the new one, so a drop-in left there would load into the new
+product. A return puts it back as found. An old robot profile pair the new OS
+cannot use (half there, linked, unreadable, or not a lamp's with every part)
+is left where it is, out of the move, with one skip line, and the build's
+pair is used.
+
 The way back keeps the old OS as it is on the disk and does not check it. On
 a return, a restored unit, generated unit, setting, SDK file or agent helper
 that differs from what the move captured is one line,
