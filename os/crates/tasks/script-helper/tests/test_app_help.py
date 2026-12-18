@@ -1,4 +1,4 @@
-"""`help` in app.json: the checker takes it as the lamp and the Store do (lamp_msgs::app_help::help_ok), and refuses the
+"""`help` in app.json: the checker takes it as the lamp and the Store do (pai_msgs::app_help::help_ok), and refuses the
 Store's refusals in the Store's words. And a refusal with no words says so."""
 
 import json

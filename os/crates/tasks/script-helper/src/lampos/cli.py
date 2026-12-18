@@ -375,8 +375,8 @@ async def _logout(args) -> int:
 
 def _store_options(command: argparse.ArgumentParser) -> argparse.ArgumentParser:
     command.add_argument("--staging", action="store_true", help="the staging Store and account, not production's")
-    command.add_argument("--store", help="the Store developer API's base URL (LAMP_STORE_URL)")
-    command.add_argument("--account", help="the account sign-in's base URL (LAMP_ACCOUNT_URL)")
+    command.add_argument("--store", help="the Store developer API's base URL (PAI_STORE_URL)")
+    command.add_argument("--account", help="the account sign-in's base URL (PAI_ACCOUNT_URL)")
     return command
 
 
@@ -440,7 +440,7 @@ def parser() -> argparse.ArgumentParser:
     login = _store_options(commands.add_parser("login", help="sign in to the Store with your Autonomous account's emailed code"))
     login.add_argument("--email", help="the account's email (asked if left out)")
     login.add_argument("--code", help="the emailed code, when you already have one (asked if left out)")
-    login.add_argument("--token", help="keep this account token instead of signing in (also LAMP_STORE_TOKEN)")
+    login.add_argument("--token", help="keep this account token instead of signing in (also PAI_STORE_TOKEN)")
     login.set_defaults(run=_login)
     _store_options(commands.add_parser("logout", help="forget the Store sign-in kept here")).set_defaults(run=_logout)
     app = commands.add_parser(
