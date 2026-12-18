@@ -123,7 +123,27 @@ fn backup(name: &str) -> String {
     format!("{name}.before-pai")
 }
 fn digest(root: &Path, name: &str) -> Result<Option<String>, String> {
+    if old_dropin(name.strip_suffix(".before-pai").unwrap_or(name)) {
+        return found_digest(root, name);
+    }
     Ok(bytes(root, name)?.map(|b| manifest::sha256_hex(&b)))
+}
+/// An old unit's drop-in, at its name or parked, whatever its mode, owner
+/// or links (the PM's (a), #9961 c7841077557): read as root for its
+/// digest, bounded, never through a link. It is parked by rename, so its
+/// bytes, mode and owner come back as found on a return. Nothing old stays
+/// live in a new unit, and nothing old stops the move.
+fn found_digest(root: &Path, name: &str) -> Result<Option<String>, String> {
+    let file = path(root, name, false)?;
+    match std::fs::symlink_metadata(&file) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Ok(m) if m.is_file() => {
+            crate::regular_file::read(&file, manifest::MOST_SETTINGS_BYTES as u64)
+                .map(|b| Some(manifest::sha256_hex(&b)))
+                .map_err(|_| BAD.into())
+        }
+        _ => Err(BAD.into()),
+    }
 }
 fn controls() -> [(String, &'static str, &'static str); 2] {
     [
@@ -401,7 +421,7 @@ impl Settings {
             if retired.contains_key(&name) {
                 continue;
             }
-            match (bytes(root, &backup(&name)), digest(root, &name)) {
+            match (digest(root, &backup(&name)), digest(root, &name)) {
                 (Ok(None), Ok(Some(actual))) => {
                     scope::skip("drop-in", "not a shipped one; parked as found");
                     retired.insert(name, actual);
@@ -564,7 +584,7 @@ impl Settings {
     pub(super) fn verify(&self, root: &Path, rules: &[u8]) -> Result<(), String> {
         self.validate(root, rules)?;
         for (name, sha) in &self.retired {
-            if digest(root, name)?.as_ref() != Some(sha) || bytes(root, &backup(name))?.is_some() {
+            if digest(root, name)?.as_ref() != Some(sha) || digest(root, &backup(name))?.is_some() {
                 return Err(BAD.into());
             }
         }
@@ -1094,6 +1114,51 @@ mod tests {
             baseline.verify_restored(&root).unwrap();
             assert!(missing_pair(&root, "lampOS").unwrap());
             assert!(!root.join("etc/pai").exists());
+        }
+    }
+
+    /// The PM's (a) (#9961 c7841077557): an old unit's drop-in is parked
+    /// whatever its mode, and a return puts it back with the same bytes and
+    /// mode. Before, only a 0644 one was, and the rest stayed live in the
+    /// `pai-*` unit their old name now aliases.
+    #[test]
+    fn an_old_dropin_is_parked_whatever_its_mode_and_comes_back_as_found() {
+        use std::os::unix::fs::PermissionsExt;
+        let (tmp, _, _) = super::super::tests::stock();
+        let root = tmp.path();
+        let dir = root.join("etc/systemd/system/lamp-voice.service.d");
+        fs::create_dir_all(&dir).unwrap();
+        let mut found = vec![];
+        for (file, mode) in [
+            ("own.conf", 0o600),
+            ("group.conf", 0o640),
+            ("wide.conf", 0o664),
+        ] {
+            let live = dir.join(file);
+            fs::write(&live, format!("[Service]\n# {file}\n")).unwrap();
+            fs::set_permissions(&live, fs::Permissions::from_mode(mode)).unwrap();
+            found.push((file, live, mode));
+        }
+        let (settings, _) = Settings::capture(root, false).unwrap();
+        for (file, live, mode) in found {
+            let name = format!("{UNITS_DIR}/lamp-voice.service.d/{file}");
+            assert!(
+                settings.parks(&format!("lamp-voice.service.d/{file}")),
+                "{name}"
+            );
+            let sha = &settings.retired[&name];
+            flip(root, &name, sha, true).unwrap();
+            let parked = dir.join(format!("{file}.before-pai"));
+            assert!(!live.exists(), "{name} stays live");
+            assert_eq!(fs::metadata(&parked).unwrap().mode() & 0o7777, mode);
+            assert!(digest(root, &backup(&name)).unwrap().is_some());
+            flip(root, &name, sha, false).unwrap();
+            assert!(!parked.exists());
+            assert_eq!(fs::metadata(&live).unwrap().mode() & 0o7777, mode);
+            assert_eq!(
+                fs::read_to_string(&live).unwrap(),
+                format!("[Service]\n# {file}\n")
+            );
         }
     }
 
