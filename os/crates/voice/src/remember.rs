@@ -40253,9 +40253,9 @@ mod tests {
     }
 
     /// `PAI_MEMORY_HITS_PLACES_20` (#9388): places past the first ones only
-    /// fill told places left free. A line at place 7 stays told when places
-    /// 11 to 16 hold noticed lines; a noticed line at place 10 is still one
-    /// of the first. On and off, every line in its ranked place (#10529).
+    /// fill told places left free. A line at place 7, one of the first 8,
+    /// stays told when places 10 to 16 hold noticed lines, all past the first
+    /// places. On and off, every line in its ranked place (#10529).
     #[test]
     fn the_places_20_switch_tells_the_extra_places_only_in_free_ones() {
         const NOW: u64 = 1_792_000_000_000;
@@ -40387,9 +40387,9 @@ mod tests {
                     "heard":heard,"said":"Okay.","meant":place == 1})
             })
             .collect();
-        // Off, the search asks the first 10 places alone.
+        // Off, the search asks the first HITS_JOURNAL_ASKED (8) places alone.
         let told = |places: bool| {
-            let asked = if places { 14 } else { 10 };
+            let asked = if places { 14 } else { HITS_JOURNAL_ASKED };
             let answer = json!({"ok":true,"entries":entries[..asked]});
             set_hits_told_for_test(true);
             set_lookup_focus_for_test(true);
@@ -40419,7 +40419,7 @@ mod tests {
         );
     }
 
-    /// `PAI_MEMORY_HITS_PLACES_20` on the product's path (first places 10):
+    /// `PAI_MEMORY_HITS_PLACES_20` on the product's path (first places 8):
     /// four noticed lines at indices 10 to 13 (from 0) never push out the
     /// meant line at index 1, and stay in their ranked places (#10529).
     #[test]
@@ -40442,9 +40442,9 @@ mod tests {
                 }
             })
             .collect();
-        // Off, the search asks the first 10 places alone.
+        // Off, the search asks the first HITS_JOURNAL_ASKED (8) places alone.
         let told = |places: bool| {
-            let asked = if places { 14 } else { 10 };
+            let asked = if places { 14 } else { HITS_JOURNAL_ASKED };
             let answer = json!({"ok":true,"entries":entries[..asked]});
             set_hits_told_for_test(true);
             set_lookup_focus_for_test(true);
@@ -40575,7 +40575,7 @@ mod tests {
     }
 
     /// `PAI_MEMORY_HITS_PLACES_20` (#10087 pre-review P2): the first places
-    /// are the ones 10 places in 4,096 bytes would hold, so lines a byte-cut
+    /// are the ones 8 places in 4,096 bytes would hold, so lines a byte-cut
     /// answer never had are extra places, never first ones.
     #[test]
     fn the_places_20_first_places_stop_where_the_bytes_would() {
