@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Tests for sync-skills.sh with no lamp: folders standing for /var/lib/lampOS/skills and
-# lamp-skills' state, and stand-ins for ssh, sshpass and sudo for --lamp. Runs on bash 3.2.
+# Tests for sync-skills.sh with no lamp: folders standing for /var/lib/pai/skills and
+# pai-skills' state, and stand-ins for ssh, sshpass and sudo for --lamp. Runs on bash 3.2.
 # Run: os/deploy/sync-skills-test.sh
 set -uo pipefail
+# The runner's own ssh and sudo settings never reach a case.
+unset PAI_SSH PAI_SUDO LAMP_SSH LAMP_SUDO
 
 SYNC=$(cd "$(dirname "$0")" && pwd)/sync-skills.sh
 REPO=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
@@ -101,7 +103,7 @@ check "--rev takes that build's PRODUCT_SKILLS" '[[ $out != *"startle/"* && $out
 "$SYNC" --rev no-such-rev --dir "$T/older" --state-dir "$S" >/dev/null 2>&1; code=$?
 check "an unknown --rev fails and writes nothing" '[[ $code -ne 0 && ! -e $T/older ]]'
 
-# --lamp: over stand-in ssh and sudo, password from LAMP_SUDO on sudo's stdin only.
+# --lamp: over stand-in ssh and sudo, password from PAI_SUDO on sudo's stdin only.
 mkdir -p "$T/bin" "$T/tmp"
 printf '%s\n' '#!/usr/bin/env bash' 'while [[ $1 == -o ]]; do shift 2; done' \
   'echo "ssh $1" >>"$FAKE_LOG"; shift' 'exec bash -c "$*"' >"$T/bin/ssh"
@@ -115,13 +117,18 @@ export FAKE_LOG=$T/log
 : >"$FAKE_LOG"
 out=$(PATH=$T/bin:$PATH "$SYNC" --lamp pi@lamp --dir relative 2>&1); code=$?
 check "a relative --dir is refused" '[[ $code -eq 2 ]]'
-out=$(PATH=$T/bin:$PATH TMPDIR=$T/tmp LAMP_SUDO=pw "$SYNC" --apply --lamp pi@lamp --dir "$L" --state-dir "$S" 2>&1 </dev/null); code=$?
+out=$(PATH=$T/bin:$PATH TMPDIR=$T/tmp PAI_SUDO=pw LAMP_SUDO=old "$SYNC" --apply --lamp pi@lamp --dir "$L" --state-dir "$S" 2>&1 </dev/null); code=$?
 check "--lamp --apply writes the lamp's folder" '[[ $code -eq 0 && -f $L/startle/skill.toml ]]'
 check "--lamp says where it wrote" '[[ $out == *"in $L on pi@lamp"* ]]'
 check "--lamp --apply leaves nothing in either temp folder" '[[ -z $(ls -A "$T/tmp") ]]'
 check "--lamp goes over ssh to the target" 'grep -q "^ssh pi@lamp" "$FAKE_LOG"'
-check "LAMP_SUDO reaches sudo on its stdin" 'grep -q "^sudo password: pw" "$FAKE_LOG"'
+check "PAI_SUDO reaches sudo on its stdin, over the old LAMP_SUDO" 'grep -q "^sudo password: pw" "$FAKE_LOG" && ! grep -q "^sudo password: old" "$FAKE_LOG"'
 check "the password is not in any command line" '! grep -E "^ssh .*pw" "$FAKE_LOG" >/dev/null'
+# The old name is read only while PAI_SUDO is unset.
+rm -rf "$L"
+: >"$FAKE_LOG"
+out=$(PATH=$T/bin:$PATH TMPDIR=$T/tmp LAMP_SUDO=old "$SYNC" --apply --lamp pi@lamp --dir "$L" --state-dir "$S" 2>&1 </dev/null); code=$?
+check "LAMP_SUDO reaches sudo while PAI_SUDO is unset" '[[ $code -eq 0 ]] && grep -q "^sudo password: old" "$FAKE_LOG"'
 
 # A refused sudo (Fourteen's P3) writes nothing and leaves no copy on the lamp.
 printf '%s\n' '#!/usr/bin/env bash' 'echo "sudo refused" >>"$FAKE_LOG"; exit 1' >"$T/bin/sudo"
@@ -130,9 +137,14 @@ out=$(PATH=$T/bin:$PATH TMPDIR=$T/tmp "$SYNC" --apply --lamp pi@lamp --dir "$L" 
 check "a refused sudo fails and writes nothing" '[[ $code -ne 0 && ! -e $L/startle ]]'
 check "a refused sudo leaves no copy behind" '[[ -z $(ls -A "$T/tmp") ]]'
 
-# LAMP_SSH replaces the ssh command (Jarvis's P3: sshpass for a lamp reached by password).
+# PAI_SSH replaces the ssh command (Jarvis's P3: sshpass for a lamp reached by password).
+: >"$FAKE_LOG"
+out=$(PATH=$T/bin:$PATH PAI_SSH="sshpass -e ssh" LAMP_SSH=ssh "$SYNC" --lamp pi@lamp --dir "$L" --state-dir "$S" 2>&1 </dev/null)
+check "PAI_SSH replaces the ssh command, over the old LAMP_SSH" 'grep -q "^sshpass -e" "$FAKE_LOG"'
+# The old name is read only while PAI_SSH is unset.
+: >"$FAKE_LOG"
 out=$(PATH=$T/bin:$PATH LAMP_SSH="sshpass -e ssh" "$SYNC" --lamp pi@lamp --dir "$L" --state-dir "$S" 2>&1 </dev/null)
-check "LAMP_SSH replaces the ssh command" 'grep -q "^sshpass -e" "$FAKE_LOG"'
+check "LAMP_SSH replaces the ssh command while PAI_SSH is unset" 'grep -q "^sshpass -e" "$FAKE_LOG"'
 
 # AppleDouble and Finder files (Jarvis's 09:04 on 06c1: a Mac's tar wrote seven `._*`) are never
 # carried, whether macOS tar adds them to the archive or a source tree holds them.
