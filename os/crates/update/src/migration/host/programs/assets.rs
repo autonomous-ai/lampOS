@@ -50,12 +50,32 @@ const VOICE: [&str; 2] = [
     "709822d9631a408d00a7539d434531b6f3f1cb2d3e88bbab3274b5c2c4c602c4",
 ];
 
+// A legacy model is read from where the old updater laid it out. Any other
+// layout is the old OS's own and is never judged: the same signed bytes are
+// read from its model store by digest, still hashed while they are copied.
 fn copy_model(
     opt: &File,
     model: &manifest::Model,
     file: &manifest::File,
     out: Option<&mut File>,
 ) -> io::Result<()> {
+    let (dir, entry) = legacy_source(opt, model, file).or_else(|why| {
+        crate::migration::scope::skip("legacy model layout", &why.to_string());
+        let store = destination(&destination(opt, "lampOS", false)?, "models", false)?;
+        let entry = manifest::File {
+            name: file.sha256.clone(),
+            ..file.clone()
+        };
+        Ok::<_, io::Error>((store, entry))
+    })?;
+    checked_legacy(&dir, &entry, out, 0o644)
+}
+
+fn legacy_source(
+    opt: &File,
+    model: &manifest::Model,
+    file: &manifest::File,
+) -> io::Result<(File, manifest::File)> {
     let path = model
         .path
         .strip_prefix(manifest::MODELS_ROOT)
@@ -102,9 +122,12 @@ fn copy_model(
             name: file.sha256.clone(),
             ..file.clone()
         };
-        return checked_legacy(&store, &entry, out, 0o644);
+        return Ok((store, entry));
     }
-    checked_legacy(&dir, file, out, 0o644)
+    if FileType::from_raw_mode(stat.st_mode) != FileType::RegularFile {
+        return Err(invalid("not a regular legacy model"));
+    }
+    Ok((dir, file.clone()))
 }
 
 /// The Programs preflight of `migrate --check`: each legacy model read as
@@ -487,8 +510,11 @@ mod tests {
         }
     }
 
+    /// A link 21233 would not write is the old OS's own layout: the model
+    /// is read from the store by its digest. Only bytes that are not the
+    /// signed ones refuse, with the model's path.
     #[test]
-    fn a_model_link_21233_would_not_write_refuses_with_its_path() {
+    fn a_model_link_21233_would_not_write_reads_the_store_by_digest() {
         let (_tmp, root, files, build) = stock(VOICE[0]);
         let links = stepped(&root, &build);
         let link = &links[0];
@@ -513,12 +539,11 @@ mod tests {
         ] {
             fs::remove_file(link).unwrap();
             symlink(&bad, link).unwrap();
-            let named = format!("legacy model /opt/lampOS/{}: ", rel.display());
-            let errors = check_models(&root, &build.models);
-            assert_eq!(errors.len(), 1, "{errors:?}");
-            assert!(errors[0].starts_with(&named), "{errors:?}");
-            assert!(stage(&root, &build, &files).is_err());
-            assert_eq!(root.join("opt/pai").read_dir().unwrap().count(), 0);
+            assert!(check_models(&root, &build.models).is_empty());
+            stage(&root, &build, &files).unwrap();
+            let copy = root.join("opt/pai").join(rel);
+            assert_eq!(fs::read(&copy).unwrap(), fs::read(&store).unwrap());
+            restore(&root, &build).unwrap();
         }
         // The right text to a store entry of other bytes.
         fs::remove_file(link).unwrap();
@@ -526,7 +551,10 @@ mod tests {
         assert!(check_models(&root, &build.models).is_empty());
         let len = store.metadata().unwrap().len() as usize;
         fs::write(&store, vec![0; len]).unwrap();
-        assert_eq!(check_models(&root, &build.models).len(), 1);
+        let named = format!("legacy model /opt/lampOS/{}: ", rel.display());
+        let errors = check_models(&root, &build.models);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert!(errors[0].starts_with(&named), "{errors:?}");
         assert!(stage(&root, &build, &files).is_err());
     }
 

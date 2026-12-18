@@ -5063,7 +5063,11 @@ build before and keeps it in the model store by a link too. A model
 outside a part may be the relative link 21233 writes to its store entry
 (`../…/models/<sha256>`): only that exact text, for that path and the
 signed digest, owned by the updater. The job then reads the entry from
-the store folder without following the link. Each copy has exactly one
+the store folder without following the link. Any other layout at the old
+path (another link, Voice's `current` naming another version, no file) is the
+old OS's own and is never judged (#9961): the job reads the same model from
+the store folder by its signed digest, with one log line. Only bytes that are
+not the signed ones, at both places, refuse. Each copy has exactly one
 link. `migrate --check` reads every legacy model the same way and hashes
 it, writing nothing, so a lamp it passes also gets through the Programs
 step. A refusal names the legacy path.

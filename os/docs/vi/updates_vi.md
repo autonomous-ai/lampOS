@@ -584,8 +584,12 @@ từ bản dựng trước và cũng giữ nó trong kho mô hình bằng một 
 Mô hình nằm ngoài một phần có thể là liên kết tương đối mà 21233 ghi tới
 mục của nó trong kho (`../…/models/<sha256>`): chỉ đúng nội dung đó, cho
 đúng đường dẫn và mã băm đã ký, do trình cập nhật sở hữu. Khi đó tác vụ
-đọc mục từ thư mục kho mà không đi theo liên kết. Mỗi bản sao có đúng một
-liên kết. `migrate --check` đọc mọi mô hình cũ theo cùng cách và tính mã
+đọc mục từ thư mục kho mà không đi theo liên kết. Mọi cách sắp xếp khác
+ở đường dẫn cũ (liên kết khác, `current` của Voice trỏ tới phiên bản khác,
+không có tệp) thuộc hệ điều hành cũ và không bao giờ bị xét (#9961): tác vụ
+đọc cùng mô hình đó từ thư mục kho theo mã băm đã ký, kèm một dòng nhật ký.
+Chỉ khi byte ở cả hai nơi đều không phải bản đã ký thì mới từ chối. Mỗi bản
+sao có đúng một liên kết. `migrate --check` đọc mọi mô hình cũ theo cùng cách và tính mã
 băm, không ghi gì, nên lamp nó cho qua cũng qua được bước Programs. Lời
 từ chối nêu đường dẫn cũ.
 
