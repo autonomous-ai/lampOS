@@ -59,16 +59,33 @@ def git(*args):
     return subprocess.run(["git", *args], check=True, capture_output=True).stdout.decode("utf-8", "replace")
 
 
+# The item a `#[cfg(test)]` stands on is a module: `mod tests;`, `mod tests {`, `pub(crate) mod …`.
+TEST_MOD = re.compile(r"\s*(pub(\([^)]*\))?\s+)?mod\s")
+SKIPPED = re.compile(r"\s*(#\[|//|$)")
+
+
 def unit_tests(rev=None):
-    """{path: line of its first `#[cfg(test)]`} for the Rust files at rev (the work tree without one)."""
-    args = ["grep", "-n", "-E", CFG_TEST] + ([rev] if rev else []) + ["--", "*.rs"]
+    """{path: line of its first `#[cfg(test)]` that stands on a module} for the Rust files at rev (the work
+    tree without one). One on a single test-only item (`#[cfg(test)] fn helper()`) doesn't start the tests,
+    so the product code after it still counts (the tests-9674 review on #11581, install.rs)."""
+    args = ["grep", "-n", "-z", "-A6", "-E", CFG_TEST] + ([rev] if rev else []) + ["--", "*.rs"]
     found = subprocess.run(["git", *args], capture_output=True).stdout.decode("utf-8", "replace")
-    first = {}
-    for record in found.splitlines():
+    first, waiting = {}, {}
+    for record in found.split("\n"):
+        if record == "--" or "\0" not in record:
+            continue
+        path, number, text = record.split("\0", 2)
         if rev:
-            record = record[len(rev) + 1:]
-        path, number, _ = record.split(":", 2)
-        first.setdefault(path, int(number))
+            path = path[len(rev) + 1:]
+        if path in first:
+            continue
+        if re.match(CFG_TEST.replace("[[:space:]]", r"\s"), text):
+            waiting.setdefault(path, int(number))
+        elif path in waiting:
+            if TEST_MOD.match(text):
+                first[path] = waiting.pop(path)
+            elif not SKIPPED.match(text):
+                waiting.pop(path)
     return first
 
 
