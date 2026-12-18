@@ -3884,17 +3884,20 @@ round on `update.status`, not on the check's reply.
 Who is known at the lamp (#10152) is another. The eyes no longer write
 their known file and its siblings in `/run/pai-eyes`; they answer
 `{"known":true}`, `{"known_subscribe":true}` and `{"tellable_check":[ids]}`
-on their who socket
+on their who socket, and the asks on the bus's `eyes/who` with the waits on
+`eyes/known`
 ([eyes.md](eyes.md#who-is-known-asked-10152)). New eyes beside an older
 voice, pai-skills or pai-cloud: the old readers find no file and read
 nobody known, and the cloud sends a named text unnamed, until
 they are switched too. An older unit that still passes `--known-file` to
 new eyes starts them: the flag is taken and ignored, with a journal line.
-A new voice, pai-skills or pai-cloud beside older eyes: the eyes answer
-each ask and the subscription with an error (`{"error":"not_understood"}`; or `authority` to
-pai-skills, from eyes that check callers but took nothing from it), which
-reads as nobody known and nothing tellable, never a stale name, and the voice's journal says
-the eyes refuse the ask or are too old to know it. Either way a known
+A new voice beside older eyes: the eyes answer
+each ask and the subscription with an error (`{"error":"not_understood"}`), which
+reads as nobody known, never a stale name, and the voice's journal says
+the eyes refuse the ask or are too old to know it. A new pai-skills or
+pai-cloud asks on the bus, so older eyes, which serve no `eyes/who` or
+`eyes/known`, are not reached: the same outcome, nobody known and nothing
+tellable. Either way a known
 person is not named for that while, and nobody is named who should not be.
 
 Dependency order changes which side moves first; it does not remove the

@@ -669,7 +669,7 @@ this scoped Eyes erasure as forgetting everywhere.
   there", who may ask).
 - **2 s** for the eyes' answer, as `faces.add_photo`'s, for the same reason.
 
-Tests (`faces.rs`): the switch needs the eyes' socket's absolute path; the
+Tests (`faces.rs`): the faces are there only with a bus for the eyes; the
 list as names and `waiting` only, an empty one, and the eyes' error
 refused; a remove's name checked, and each forget answer said; memory's id
 the voice's, asked for the person and their rules, and `forgotten` only

@@ -303,8 +303,8 @@ gone) closes the camera on time
 the bus's `eyes/who` and `eyes/known` by the other parts; no sight file, `sight.jpg`, and
 no full look, `look.jpg`, since #10152). pai-seen and pai-npu
 run as the same user (`pai`) and must not read it, so they hide it
-(`InaccessiblePaths=-/run/pai-eyes`); pai-cloud and pai-skills reach
-`who.sock` there by design. A `-` path is skipped when it
+(`InaccessiblePaths=-/run/pai-eyes`); pai-cloud and pai-skills, which
+reached `who.sock` there, ask the eyes on the bus now. A `-` path is skipped when it
 is not there as the part starts, so the folder is made at boot by the
 product's tmpfiles (`pai.conf`, `pai`'s, 0755), before any part
 starts: pai-seen starts before the eyes. And the eyes' unit keeps it

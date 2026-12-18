@@ -167,7 +167,7 @@ pub trait Lamp {
         None
     }
     /// The eyes asked for the faces they know and to forget one (#2192,
-    /// `crate::faces`): there only with the eyes' request socket.
+    /// `crate::faces`): there only with a bus for the eyes.
     fn faces(&self) -> Option<crate::faces::Eyes> {
         None
     }
