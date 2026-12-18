@@ -2661,9 +2661,14 @@ pub fn switch_recall_v2(on: bool) -> bool {
 /// nothing; and a recall with no `days_ago` whose `about` holds a time
 /// phrase ("the day before yesterday", "yesterday", "last night", "today",
 /// "tonight", "this morning", "last week", "this week") asks that span, the
-/// time words left out ([`about_span`]). Off, the request is as before. An
-/// older Days refuses the field, so upgrade the voice and the memory
-/// together.
+/// time words left out ([`about_span`]). With it too (#9959), such a
+/// recall sends `spread`, so a day or span read with no words gives lines
+/// spread over all of it, its kept facts first, not only its newest; and,
+/// with `LAMP_CLOCK`, each request's time line ends with the last two weeks
+/// by date and days_ago and the rule for "last <weekday>"
+/// ([`crate::local_time::days_told`]), so the model picks the right day.
+/// Off, the request is as before. An older Days refuses the fields, so
+/// upgrade the voice and the memory together.
 pub const DAY_LINES_NO_WORD_ENVIRONMENT: &str = "LAMP_MEMORY_DAY_LINES_NO_WORD";
 static DAY_LINES_NO_WORD: OnceLock<bool> = OnceLock::new();
 
@@ -4177,7 +4182,7 @@ fn recall_tool(second: bool) -> Tool {
         "type": "object",
         "properties": {
             "about": {"type": "string", "description": "One to four key words to look for, such as 'coffee' or 'dentist appointment'. Leave out for the most recent conversations."},
-            "days_ago": {"type": "integer", "description": "Only that day: 0 for today, 1 for yesterday. Leave out for any day."}
+            "days_ago": {"type": "integer", "description": "Only that day: 0 for today, 1 for yesterday; for a weekday, the days_ago of that weekday in the list of the last two weeks, when you are given it (last Monday is the latest Monday before today). Give it, not a span, for one day. Leave out for any day."}
         }
     });
     if second {
@@ -16321,12 +16326,14 @@ impl DaysClient {
             request["op"] = json!("search");
         }
         // `LAMP_MEMORY_DAY_LINES_NO_WORD`: a day or span whose lines share
-        // no word gives its lines, the same person's.
+        // no word gives its lines, the same person's, spread over the
+        // whole day or span, not only its newest (#9959).
         if call.name == RECALL
             && day_lines_no_word_on()
             && (request["day"].is_string() || request["day_from"].is_string())
         {
             request["day_lines"] = json!(true);
+            request["spread"] = json!(true);
         }
         // #9681: only a recall's search asks the memory to rank by keyword,
         // meaning and names together; a turn's hits only with
@@ -29966,6 +29973,35 @@ mod tests {
             json!({"op":"search","query":"coffee","day":"2026-10-12","limit":10,"max_bytes":2400,"stem":true})
         );
         assert_eq!(read[1]["op"], "recall");
+        drop(client);
+        std::fs::remove_file(socket).unwrap();
+    }
+
+    /// #9959, the replays of lamp-52e6 on 18 Dec, given the model's day:
+    /// r138 ("last Thursday", days_ago 1) and r200 ("on Wednesday",
+    /// days_ago 2, no words) each ask that one day with `day_lines` and
+    /// `spread`, so the memory gives that day's lines spread over it; r139
+    /// ("last Monday", days_ago 4) the same. Off, no `spread`.
+    #[test]
+    fn a_days_recall_asks_that_day_spread_over_it() {
+        let (socket, served) = memory("day-spread", 4, |_| json!({"ok":true,"entries":[]}));
+        let client = DaysClient::new(socket.clone()).unwrap();
+        let ask = |args| client.run_at(&call(RECALL, args), FIRST_READ, NOW, Some(&EAST), None);
+        set_day_lines_no_word_for_test(true);
+        for days_ago in [1, 2, 4] {
+            assert!(ask(json!({"days_ago": days_ago})).1);
+        }
+        set_day_lines_no_word_for_test(false);
+        assert!(ask(json!({"days_ago": 1})).1);
+        let read = served.join().unwrap();
+        for (line, day) in read.iter().zip(["2026-10-12", "2026-10-11", "2026-10-09"]) {
+            assert_eq!(line["op"], "recall", "{line}");
+            assert_eq!(line["day"], day, "{line}");
+            assert_eq!(line["day_lines"], true, "{line}");
+            assert_eq!(line["spread"], true, "{line}");
+        }
+        assert_eq!(read[3]["day"], "2026-10-12");
+        assert!(read[3].get("spread").is_none(), "{}", read[3]);
         drop(client);
         std::fs::remove_file(socket).unwrap();
     }

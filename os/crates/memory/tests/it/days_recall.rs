@@ -694,3 +694,250 @@ mod day_lines_no_word {
         assert_eq!(ids(&answer), Vec::<u64>::new(), "{answer}");
     }
 }
+
+/// #9959: on lamp-52e6 on 18 Dec, "what did I ask you yesterday?" read the
+/// day before with no words: the owner had no line that day and the room
+/// had 402, and the room's newest 10 (its last 40 minutes, a test run's
+/// lines) were all the lamp was told. With `spread` the day's no-word lines
+/// are spread over the whole day. Synthetic words only.
+mod spread_day {
+    use super::*;
+
+    const OWNER: &str = "p-0000000000000ea1";
+
+    /// 40 room lines one minute apart on the day before; their ids.
+    fn seeded(name: &str) -> (Scratch, Days, Vec<u64>) {
+        let scratch = Scratch::new(name);
+        let mut store = scratch.open();
+        let room = (0..40)
+            .map(|at| {
+                store
+                    .append(
+                        &everyone(),
+                        NOW - DAY + at * 60_000,
+                        &format!("room line number {at}"),
+                        "Okay.",
+                        &[],
+                    )
+                    .unwrap()
+            })
+            .collect();
+        (scratch, store, room)
+    }
+
+    fn day_read(person: &str, spread: bool) -> Value {
+        let mut ask =
+            json!({"op":"recall","person":person,"day":day(1),"limit":6,"recall_v2":true});
+        if spread {
+            ask["spread"] = json!(true);
+        }
+        ask
+    }
+
+    #[test]
+    fn a_days_no_word_read_is_spread_over_the_whole_day() {
+        let (_scratch, mut store, room) = seeded("spread-room");
+        let answer = send(&mut store, day_read("everyone", true));
+        let picked = ids(&answer);
+        assert_eq!(picked.len(), 6, "{answer}");
+        assert_eq!(picked.first(), room.first(), "{answer}");
+        assert_eq!(picked.last(), room.last(), "{answer}");
+        assert!(picked.windows(2).all(|two| two[0] < two[1]), "{answer}");
+        // Without the field, as before: the day's newest six.
+        let answer = send(&mut store, day_read("everyone", false));
+        assert_eq!(ids(&answer), room[34..], "{answer}");
+    }
+
+    /// The owner's own scope that day is empty: theirs gives nothing, and
+    /// never a room line; the room's read is the voice's second ask.
+    #[test]
+    fn an_owner_with_no_line_that_day_gets_none_of_the_rooms() {
+        let (_scratch, mut store, _) = seeded("spread-owner");
+        let owner = Person::new(OWNER).unwrap();
+        store
+            .append(
+                &owner,
+                NOW - 3 * DAY,
+                "an older line of theirs",
+                "Okay.",
+                &[],
+            )
+            .unwrap();
+        let answer = send(&mut store, day_read(OWNER, true));
+        assert_eq!(ids(&answer), Vec::<u64>::new(), "{answer}");
+    }
+
+    /// The day's kept fact stays in a spread read, and a long line does not
+    /// cut the older lines after it (the pre-review's P2s).
+    #[test]
+    fn a_kept_fact_and_the_days_first_line_stay_in_a_spread_read() {
+        let (_scratch, mut store, room) = seeded("spread-kept");
+        let mut ask = day_read("everyone", true);
+        ask["max_bytes"] = json!(300);
+        let long = store
+            .append(
+                &everyone(),
+                NOW - DAY + 39 * 60_000 + 1,
+                &"word ".repeat(500),
+                "Okay.",
+                &[],
+            )
+            .unwrap();
+        let kept = send(
+            &mut store,
+            json!({"op":"remember","at_unix_ms":NOW - DAY + 10 * 60_000 + 1,"text":"the spare key is under the mat"}),
+        )["id"]
+            .as_u64()
+            .unwrap();
+        let picked = ids(&send(&mut store, ask));
+        assert!(picked.contains(&kept), "{picked:?}");
+        assert!(!picked.contains(&long), "{picked:?}");
+        assert_eq!(picked.first(), room.first(), "{picked:?}");
+    }
+
+    /// r200 and r139, given the model's day: "what did I talk to you about
+    /// on Wednesday?" as days_ago 2 reads the owner's lines of that day
+    /// alone, never a line of another day that says "Wednesday" (the word
+    /// search told lines of 19 Nov and 10 Dec); "last Monday" as days_ago
+    /// 4 the same for its day.
+    #[test]
+    fn the_days_asked_give_their_own_lines_only() {
+        let (_scratch, mut store, _) = seeded("spread-replay");
+        let owner = Person::new(OWNER).unwrap();
+        let line = |store: &mut Days, back: u64, minute: u64, heard: &str| {
+            store
+                .append(
+                    &owner,
+                    NOW - back * DAY + minute * 60_000,
+                    heard,
+                    "Okay.",
+                    &[],
+                )
+                .unwrap()
+        };
+        // More lines that day than a recall gives, so the read spreads.
+        let wednesday: Vec<u64> = (0..10)
+            .map(|at| line(&mut store, 2, at, &format!("owner line {at} of the day")))
+            .collect();
+        let monday = line(&mut store, 4, 0, "the bike shop opens late");
+        line(&mut store, 9, 0, "see you on Wednesday then");
+        line(&mut store, 20, 0, "every Wednesday I swim");
+        let day_ago = |back: u64| json!({"op":"recall","person":OWNER,"day":day(back),"limit":6,"recall_v2":true,"day_lines":true,"spread":true});
+        let answer = send(&mut store, day_ago(2));
+        let picked = ids(&answer);
+        assert_eq!(picked.len(), 6, "{answer}");
+        assert!(picked.iter().all(|id| wednesday.contains(id)), "{answer}");
+        assert_eq!(picked.first(), wednesday.first(), "{answer}");
+        assert_eq!(picked.last(), wednesday.last(), "{answer}");
+        assert_eq!(ids(&send(&mut store, day_ago(4))), [monday]);
+    }
+
+    /// A span of three days with many more lines than the recall gives:
+    /// its oldest and newest line kept, the rest evenly spread (every gap
+    /// the same, or one more), all in time order (RL's P2-1/P3-5).
+    #[test]
+    fn a_span_with_many_more_lines_than_its_limit_is_spread_evenly() {
+        let (_scratch, mut store, room) = seeded("spread-span");
+        let older: Vec<u64> = (0..50)
+            .map(|at| {
+                store
+                    .append(
+                        &everyone(),
+                        NOW - 3 * DAY + at * 60_000,
+                        &format!("older line {at}"),
+                        "Okay.",
+                        &[],
+                    )
+                    .unwrap()
+            })
+            .collect();
+        let ask = json!({"op":"recall","person":"everyone","day_from":day(3),"day_to":day(1),"limit":7,"recall_v2":true,"spread":true});
+        let answer = send(&mut store, ask);
+        let picked = ids(&answer);
+        assert_eq!(picked.len(), 7, "{answer}");
+        assert_eq!(picked.first(), older.first(), "{answer}");
+        assert_eq!(picked.last(), room.last(), "{answer}");
+        // The span's lines oldest first, and where each picked one sits.
+        let all: Vec<u64> = older.iter().chain(room.iter()).copied().collect();
+        let at: Vec<usize> = picked
+            .iter()
+            .map(|id| all.iter().position(|line| line == id).unwrap())
+            .collect();
+        let gaps: Vec<usize> = at.windows(2).map(|two| two[1] - two[0]).collect();
+        let (least, most) = (gaps.iter().min().unwrap(), gaps.iter().max().unwrap());
+        assert!(most - least <= 1, "{gaps:?}");
+    }
+
+    /// RL's P3-5: a known person's fused search whose words miss on the
+    /// day falls to the day's lines, spread; with as many kept facts that
+    /// day as the limit, only they are given.
+    #[test]
+    fn a_fused_search_that_misses_gives_the_days_kept_facts_first() {
+        let (_scratch, mut store, _) = seeded("spread-fused");
+        store.enable_recall_fused();
+        let owner = Person::new(OWNER).unwrap();
+        for at in 0..30 {
+            store
+                .append(
+                    &owner,
+                    NOW - DAY + at * 60_000,
+                    &format!("owner line {at}"),
+                    "Okay.",
+                    &[],
+                )
+                .unwrap();
+        }
+        let kept: Vec<u64> = (0..4)
+            .map(|at| {
+                send(
+                    &mut store,
+                    json!({"op":"remember","person":OWNER,"at_unix_ms":NOW - DAY + at * 60_000 + 7,"text":format!("kept fact {at}")}),
+                )["id"]
+                    .as_u64()
+                    .unwrap()
+            })
+            .collect();
+        let ask = |limit: u64| json!({"op":"search","person":OWNER,"query":"zebra","day":day(1),"limit":limit,"recall_v2":true,"day_lines":true,"spread":true,"fused":true});
+        // Fewer kept facts than the limit: all of them, then spread lines.
+        let answer = send(&mut store, ask(6));
+        let picked = ids(&answer);
+        assert_eq!(picked.len(), 6, "{answer}");
+        assert!(kept.iter().all(|id| picked.contains(id)), "{answer}");
+        // As many kept facts as the limit: only they.
+        let answer = send(&mut store, ask(4));
+        let mut picked = ids(&answer);
+        picked.sort_unstable();
+        assert_eq!(picked, kept, "{answer}");
+    }
+
+    /// Words that match still rank as before; a few lines are all given.
+    #[test]
+    fn words_found_and_a_short_day_are_as_before() {
+        let (_scratch, mut store, room) = seeded("spread-words");
+        let kite = store
+            .append(
+                &everyone(),
+                NOW - DAY + 5 * 60_000 + 1,
+                "a kite on the bench",
+                "Okay.",
+                &[],
+            )
+            .unwrap();
+        let mut ask = day_read("everyone", true);
+        ask["op"] = json!("search");
+        ask["query"] = json!("kite");
+        assert_eq!(ids(&send(&mut store, ask)), [kite]);
+        let mut room = room;
+        room.push(kite);
+        room.sort_by_key(|id| {
+            if *id == kite {
+                5 * 60 + 1
+            } else {
+                (id - 1) * 60
+            }
+        });
+        let mut ask = day_read("everyone", true);
+        ask["limit"] = json!(50);
+        assert_eq!(ids(&send(&mut store, ask)), room);
+    }
+}
