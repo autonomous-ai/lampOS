@@ -205,6 +205,17 @@ pub static OWN_VOICE_REFUSED: std::sync::atomic::AtomicU16 = std::sync::atomic::
 /// Gemini voice (#8754), not ElevenLabs': what `voice-keys` names.
 pub static OWN_VOICE_REFUSED_GEMINI: AtomicBool = AtomicBool::new(false);
 
+/// Which own voice [`OWN_VOICE_REFUSED`] is the refusal of: [`REFUSED_BY_NONE`]
+/// (ElevenLabs', or none yet), [`REFUSED_BY_GRADIUM`] or [`REFUSED_BY_HEYGEN`].
+/// Gemini's is [`OWN_VOICE_REFUSED_GEMINI`], as before.
+pub static OWN_VOICE_REFUSED_BY: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+/// See [`OWN_VOICE_REFUSED_BY`].
+pub const REFUSED_BY_NONE: u8 = 0;
+/// See [`OWN_VOICE_REFUSED_BY`].
+pub const REFUSED_BY_GRADIUM: u8 = 1;
+/// See [`OWN_VOICE_REFUSED_BY`].
+pub const REFUSED_BY_HEYGEN: u8 = 2;
+
 /// [`OWN_VOICE_LOST_LINE`] for the person's own voice at `provider`
 /// (`ElevenLabs`, `Gemini`, #8754): ElevenLabs' is that line exactly.
 pub(crate) fn own_voice_lost_line(provider: &str) -> String {
@@ -248,6 +259,14 @@ impl OwnVoiceLost {
     /// [`Self::refused`] by `provider`, the person's own voice's (#8754).
     pub(crate) fn refused_by(&self, status: u16, provider: &str) {
         OWN_VOICE_REFUSED_GEMINI.store(provider == "Gemini", Ordering::Relaxed);
+        OWN_VOICE_REFUSED_BY.store(
+            match provider {
+                "Gradium" => REFUSED_BY_GRADIUM,
+                "HeyGen" => REFUSED_BY_HEYGEN,
+                _ => REFUSED_BY_NONE,
+            },
+            Ordering::Relaxed,
+        );
         OWN_VOICE_REFUSED.store(status, Ordering::Relaxed);
         if !self.lost.swap(true, Ordering::AcqRel) {
             self.say(format!(

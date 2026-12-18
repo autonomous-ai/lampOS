@@ -165,6 +165,73 @@ pub struct Hosted {
     /// [`GEMINI_SPEECH_MODEL`]. The configured voice (`tts_*`) is left as it
     /// is: the lamp's own, which a piece their voice can't say is said in.
     pub own_gemini_voice: Option<OwnGeminiVoice>,
+    /// The person's own Gradium or HeyGen voice ([`OWN_KEYS_ENV`]): their
+    /// key and voice ID, spoken straight at that service's own API
+    /// ([`PcmProvider::base_url`]) as raw 24 kHz audio. Left `None` where
+    /// the lamp speaks a language the service lacks
+    /// ([`SecondConfig::with_own_keys_in`]). The configured voice (`tts_*`)
+    /// is left as it is, the lamp's own, which a piece their voice can't say
+    /// is said in.
+    pub own_pcm_voice: Option<OwnPcmVoice>,
+}
+
+/// A voice service that answers a speech request with raw 24 kHz PCM: the
+/// person's own key and voice at it (#8754's pattern, `docs/own-keys.md`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PcmProvider {
+    Gradium,
+    HeyGen,
+}
+
+impl PcmProvider {
+    /// Its name in the journal and in the one line the lamp says when it
+    /// gives way to its own voice.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Gradium => "Gradium",
+            Self::HeyGen => "HeyGen",
+        }
+    }
+
+    /// The `keys.set` service id (`pai_msgs::own_voice`).
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Gradium => pai_msgs::own_voice::GRADIUM_SERVICE,
+            Self::HeyGen => pai_msgs::own_voice::HEYGEN_SERVICE,
+        }
+    }
+
+    /// Its own API, the only address their key is sent to.
+    pub fn base_url(self) -> &'static str {
+        match self {
+            Self::Gradium => pai_msgs::own_voice::GRADIUM_API,
+            Self::HeyGen => pai_msgs::own_voice::HEYGEN_API,
+        }
+    }
+
+    /// The key's file in the unit's credentials, the helper's `<id>.key`
+    /// with the unit's `own_` before it; the voice's is `.voice`.
+    fn credentials(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Gradium => (OWN_GRADIUM_KEY, OWN_GRADIUM_VOICE),
+            Self::HeyGen => (OWN_HEYGEN_KEY, OWN_HEYGEN_VOICE),
+        }
+    }
+
+    /// Whether the service speaks the lamp's `language` (`None` is English).
+    pub fn speaks(self, language: Option<crate::language::Language>) -> bool {
+        pai_msgs::own_voice::speaks(self.id(), language.map(crate::language::Language::code))
+    }
+}
+
+/// The person's own Gradium or HeyGen voice: never the relay's key or address.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OwnPcmVoice {
+    pub provider: PcmProvider,
+    pub key: Key,
+    /// The service's voice ID, letters and digits (and for Gradium `-` and
+    /// `_`).
+    pub voice: String,
 }
 
 /// The person's own Gemini voice (#8754): never the relay's key or address.
@@ -583,6 +650,7 @@ fn load_reporting(path: &Path) -> io::Result<(SecondConfig, Option<String>)> {
         lamps_own: None,
         own_chat: None,
         own_gemini_voice: None,
+        own_pcm_voice: None,
     };
     let config = SecondConfig {
         agent_url: None,
@@ -689,6 +757,7 @@ impl SecondConfig {
                 config.hosted = Hosted {
                     lamps_voice: self.hosted.lamps_voice.clone(),
                     own_gemini_voice: self.hosted.own_gemini_voice.clone(),
+                    own_pcm_voice: self.hosted.own_pcm_voice.clone(),
                     lamps_own: None,
                     own_chat: None,
                     ..(**hosted).clone()
@@ -708,6 +777,13 @@ pub const ELEVENLABS_API: &str = "https://api.elevenlabs.io/v1";
 /// keys helper keeps them as `gemini_voice.key` and `gemini_voice.voice`.
 pub const OWN_GEMINI_VOICE_KEY: &str = "own_gemini_voice.key";
 pub const OWN_GEMINI_VOICE_VOICE: &str = "own_gemini_voice.voice";
+/// The person's Gradium and HeyGen keys and voice IDs (root's keys helper
+/// keeps them as `gradium.key`, `gradium.voice`, `heygen.key` and
+/// `heygen.voice`).
+pub const OWN_GRADIUM_KEY: &str = "own_gradium.key";
+pub const OWN_GRADIUM_VOICE: &str = "own_gradium.voice";
+pub const OWN_HEYGEN_KEY: &str = "own_heygen.key";
+pub const OWN_HEYGEN_VOICE: &str = "own_heygen.voice";
 
 impl SecondConfig {
     /// With the person's own keys when `on` and the unit has them: DeepSeek's
@@ -722,7 +798,12 @@ impl SecondConfig {
         credentials: Option<&std::ffi::OsStr>,
     ) -> (Self, Vec<String>) {
         let switched = pai_msgs::own_voice::switched_from_environment();
-        self.with_own_keys_at(on, credentials, switched.as_deref())
+        self.with_own_keys_in(
+            on,
+            credentials,
+            switched.as_deref(),
+            crate::language::at_start(),
+        )
     }
 
     /// [`Self::with_own_keys`] with a test lamp's `PAI_OWN_ELEVENLABS_URL`
@@ -731,10 +812,24 @@ impl SecondConfig {
     /// ElevenLabs voice goes there in place of [`ELEVENLABS_API`], and one
     /// more journal line names its host.
     pub fn with_own_keys_at(
+        self,
+        on: bool,
+        credentials: Option<&std::ffi::OsStr>,
+        switched: Option<&str>,
+    ) -> (Self, Vec<String>) {
+        self.with_own_keys_in(on, credentials, switched, None)
+    }
+
+    /// [`Self::with_own_keys_at`] with the lamp's `language` given (`None`
+    /// is English): the person's Gradium or HeyGen voice is left out where
+    /// the service lacks it, as Phonon is where the lamp is not in English,
+    /// and the lamp's own voice speaks, with one journal line saying so.
+    pub fn with_own_keys_in(
         mut self,
         on: bool,
         credentials: Option<&std::ffi::OsStr>,
         switched: Option<&str>,
+        language: Option<crate::language::Language>,
     ) -> (Self, Vec<String>) {
         if !on {
             return (self, Vec::new());
@@ -892,12 +987,60 @@ impl SecondConfig {
                 "Gemini voice: the lamp's own voice, the person's key or voice could not be read ({kind}) (PAI_OWN_KEYS)"
             )),
         };
+        // The person's Gradium or HeyGen voice: their key and voice ID
+        // straight at the service's own API, over the language's and the
+        // chosen voice, as Gemini's is; the lamp's kept for the fallback.
+        // One own voice is kept at a time; were more there, a fixed order:
+        // Gemini's, then Gradium's, then HeyGen's. Said only when its key is
+        // there. Where the service lacks the lamp's language, the lamp's own
+        // voice speaks, said once.
+        let mut pcm_lines = Vec::new();
+        if self.hosted.own_gemini_voice.is_none() {
+            for provider in [PcmProvider::Gradium, PcmProvider::HeyGen] {
+                let (key_file, voice_file) = provider.credentials();
+                let found = own(key_file).and_then(|key| {
+                    let Some(key) = key else { return Ok(None) };
+                    let voice = own(voice_file)?
+                        .map(|voice| voice.expose().trim().to_owned())
+                        .filter(|voice| pai_msgs::own_voice::fits_voice_id(provider.id(), voice))
+                        .ok_or(io::ErrorKind::InvalidData)?;
+                    Ok(Some(OwnPcmVoice {
+                        provider,
+                        key,
+                        voice,
+                    }))
+                });
+                let name = provider.name();
+                match found {
+                    Ok(Some(_)) if !provider.speaks(language) => pcm_lines.push(format!(
+                        "{name} voice: the lamp's own voice, {name} does not speak the lamp's language ({}) (PAI_OWN_KEYS)",
+                        language.map_or("en", crate::language::Language::code)
+                    )),
+                    Ok(Some(voice)) => {
+                        self.hosted.own_pcm_voice = Some(voice);
+                        pcm_lines.push(format!(
+                            "{name} voice: the person's own key and voice, the lamp's own voice kept for when it fails (PAI_OWN_KEYS)"
+                        ));
+                    }
+                    Ok(None) => {}
+                    Err(kind) => pcm_lines.push(format!(
+                        "{name} voice: the lamp's own voice, the person's key or voice could not be read ({kind}) (PAI_OWN_KEYS)"
+                    )),
+                }
+                if self.hosted.own_pcm_voice.is_some() {
+                    break;
+                }
+            }
+        }
         // The person's voice (#8367): their key and voice ID straight at
         // ElevenLabs, over the language's and the chosen voice; the lamp's
         // kept for the fallback. Only when the route speaks with ElevenLabs,
-        // and not beside the person's Gemini voice.
+        // and not beside the person's Gemini, Gradium or HeyGen voice.
         let mut switched_line = None;
-        if self.tts_provider == TtsProvider::ElevenLabs && self.hosted.own_gemini_voice.is_none() {
+        if self.tts_provider == TtsProvider::ElevenLabs
+            && self.hosted.own_gemini_voice.is_none()
+            && self.hosted.own_pcm_voice.is_none()
+        {
             let voice = own(OWN_ELEVENLABS_KEY).and_then(|key| {
                 let Some(key) = key else { return Ok(None) };
                 let id = own(OWN_ELEVENLABS_VOICE)?
@@ -927,6 +1070,7 @@ impl SecondConfig {
             });
         }
         lines.extend(gemini_voice_line);
+        lines.extend(pcm_lines);
         lines.extend(compatible_line);
         lines.extend(switched_line);
         (self, lines)
@@ -1523,6 +1667,7 @@ mod tests {
                 lamps_own: None,
                 own_chat: None,
                 own_gemini_voice: None,
+                own_pcm_voice: None,
             }
         );
         let (_, config) = written(
@@ -1933,6 +2078,186 @@ mod tests {
         assert_eq!(own.tts_key, relay.tts_key);
         assert_eq!(GEMINI_BASE_URL, pai_msgs::own_voice::GEMINI_API);
         assert_eq!(GEMINI_SPEECH_MODEL, "gemini-3.8-flash-lite-tts");
+    }
+
+    /// The person's own Gradium or HeyGen key and voice ID, kept by root's
+    /// helper as `<service>.key` and `<service>.voice`, become the route's
+    /// own voice with one journal line that names neither the key nor the
+    /// voice; the configured voice is left as it is, the lamp's own, kept
+    /// for the fallback. Off, the same files change nothing; a voice without
+    /// its key, or a bad ID, is no voice. Gradium's IDs may hold `-` and `_`.
+    #[test]
+    fn the_persons_gradium_and_heygen_voices_are_kept_beside_the_lamps_voice() {
+        for (provider, key_file, voice_file, key, voice, name) in [
+            (
+                PcmProvider::Gradium,
+                "own_gradium.key",
+                "own_gradium.voice",
+                "gd_planted-gradium-fake",
+                "NoJdNY6JTz-VJLwz",
+                "Gradium",
+            ),
+            (
+                PcmProvider::HeyGen,
+                "own_heygen.key",
+                "own_heygen.voice",
+                "hg_planted-heygen-fake",
+                "83548de556df48ba8c09c42a57c51d85",
+                "HeyGen",
+            ),
+        ] {
+            let (_, config) = written(
+                &format!("own-{name}-voice"),
+                r#","tts_provider":"elevenlabs""#,
+            );
+            let relay = load_from_path(&config).unwrap();
+            let units = directory(&format!("own-{name}-voice-units"));
+            let dir = Some(units.as_os_str());
+            private(&units.join(key_file), &format!("{key}\n"));
+            private(&units.join(voice_file), &format!("{voice}\n"));
+            let (own, lines) = relay.clone().with_own_keys(true, dir);
+            assert_eq!(
+                own.hosted.own_pcm_voice,
+                Some(OwnPcmVoice {
+                    provider,
+                    key: Key::for_test(key),
+                    voice: voice.into()
+                })
+            );
+            assert_eq!(own.hosted.own_gemini_voice, None);
+            // The lamp's own voice as it was: the fallback.
+            assert_eq!(
+                (&own.tts_base_url, &own.tts_key, &own.tts_voice),
+                (&relay.tts_base_url, &relay.tts_key, &relay.tts_voice)
+            );
+            assert_eq!(own.hosted.lamps_voice, None);
+            assert!(
+                lines.contains(&format!("{name} voice: the person's own key and voice, the lamp's own voice kept for when it fails (PAI_OWN_KEYS)")),
+                "{lines:?}"
+            );
+            for line in &lines {
+                assert!(!line.contains(key) && !line.contains(voice), "{line}");
+            }
+            assert!(!format!("{own:?}").contains(key));
+            let (off, lines) = relay.clone().with_own_keys(false, dir);
+            assert_eq!(off, relay);
+            assert!(lines.is_empty());
+            // A bad ID: no voice, said by its kind.
+            private(&units.join(voice_file), "../x\n");
+            let (bad, lines) = relay.clone().with_own_keys(true, dir);
+            assert_eq!(bad.hosted.own_pcm_voice, None);
+            assert!(
+                lines.iter().any(|line| line.starts_with(&format!("{name} voice: the lamp's own voice, the person's key or voice could not be read"))),
+                "{lines:?}"
+            );
+            // A voice ID without its key: no line, nothing changed.
+            private(&units.join(voice_file), &format!("{voice}\n"));
+            fs::remove_file(units.join(key_file)).unwrap();
+            let (alone, lines) = relay.clone().with_own_keys(true, dir);
+            assert_eq!(alone.hosted.own_pcm_voice, None);
+            assert!(
+                !lines
+                    .iter()
+                    .any(|line| line.starts_with(&format!("{name} voice"))),
+                "{lines:?}"
+            );
+        }
+        // HeyGen's IDs are letters and digits: a dash is no voice.
+        let (_, config) = written("own-heygen-dash", "");
+        let relay = load_from_path(&config).unwrap();
+        let units = directory("own-heygen-dash-units");
+        private(&units.join("own_heygen.key"), "hg_planted\n");
+        private(&units.join("own_heygen.voice"), "ab-cd\n");
+        let (own, _) = relay.with_own_keys(true, Some(units.as_os_str()));
+        assert_eq!(own.hosted.own_pcm_voice, None);
+    }
+
+    /// The lamp's language gates Gradium as it gates Phonon: where Gradium
+    /// lacks it (Vietnamese, Chinese, Danish) its voice is left out, with
+    /// one line, and the lamp's own speaks; HeyGen speaks all the lamp's
+    /// languages, and Gradium all the others.
+    #[test]
+    fn a_language_gradium_lacks_leaves_the_lamps_own_voice() {
+        use crate::language::Language;
+        let (_, config) = written("own-gradium-language", r#","tts_provider":"elevenlabs""#);
+        let relay = load_from_path(&config).unwrap();
+        let units = directory("own-gradium-language-units");
+        let dir = Some(units.as_os_str());
+        private(&units.join("own_gradium.key"), "gd_planted\n");
+        private(&units.join("own_gradium.voice"), "NoJdNY6JTz-VJLwz\n");
+        for language in [
+            None,
+            Some(Language::French),
+            Some(Language::Japanese),
+            Some(Language::Korean),
+            Some(Language::Spanish),
+        ] {
+            let (own, _) = relay.clone().with_own_keys_in(true, dir, None, language);
+            assert!(own.hosted.own_pcm_voice.is_some(), "{language:?}");
+        }
+        for language in [Language::Vietnamese, Language::Chinese, Language::Danish] {
+            let (own, lines) = relay
+                .clone()
+                .with_own_keys_in(true, dir, None, Some(language));
+            assert_eq!(own.hosted.own_pcm_voice, None, "{language:?}");
+            assert_eq!(
+                (&own.tts_base_url, &own.tts_key, &own.tts_voice),
+                (&relay.tts_base_url, &relay.tts_key, &relay.tts_voice)
+            );
+            assert!(
+                lines.contains(&format!("Gradium voice: the lamp's own voice, Gradium does not speak the lamp's language ({}) (PAI_OWN_KEYS)", language.code())),
+                "{lines:?}"
+            );
+        }
+        // HeyGen speaks every language the lamp does.
+        fs::remove_file(units.join("own_gradium.key")).unwrap();
+        private(&units.join("own_heygen.key"), "hg_planted\n");
+        private(
+            &units.join("own_heygen.voice"),
+            "83548de556df48ba8c09c42a57c51d85\n",
+        );
+        for language in [Language::Vietnamese, Language::Chinese, Language::Danish] {
+            let (own, _) = relay
+                .clone()
+                .with_own_keys_in(true, dir, None, Some(language));
+            assert!(own.hosted.own_pcm_voice.is_some(), "{language:?}");
+        }
+    }
+
+    /// One own voice at a time: were more than one's files there (the helper
+    /// keeps one), Gemini's, then Gradium's, then HeyGen's speaks, and
+    /// ElevenLabs' is not put in the lamp's place.
+    #[test]
+    fn with_more_own_voices_there_one_speaks_in_a_fixed_order() {
+        let (_, config) = written("own-voices-order", r#","tts_provider":"elevenlabs""#);
+        let relay = load_from_path(&config).unwrap();
+        let units = directory("own-voices-order-units");
+        let dir = Some(units.as_os_str());
+        private(&units.join("own_elevenlabs.key"), "sk-planted\n");
+        private(&units.join("own_elevenlabs.voice"), "PersonVoice\n");
+        private(&units.join("own_heygen.key"), "hg_planted\n");
+        private(
+            &units.join("own_heygen.voice"),
+            "83548de556df48ba8c09c42a57c51d85\n",
+        );
+        let (own, _) = relay.clone().with_own_keys(true, dir);
+        assert_eq!(
+            own.hosted.own_pcm_voice.as_ref().map(|v| v.provider),
+            Some(PcmProvider::HeyGen)
+        );
+        assert_eq!(own.hosted.lamps_voice, None);
+        private(&units.join("own_gradium.key"), "gd_planted\n");
+        private(&units.join("own_gradium.voice"), "NoJdNY6JTz-VJLwz\n");
+        let (own, _) = relay.clone().with_own_keys(true, dir);
+        assert_eq!(
+            own.hosted.own_pcm_voice.as_ref().map(|v| v.provider),
+            Some(PcmProvider::Gradium)
+        );
+        private(&units.join("own_gemini_voice.key"), "AIza-planted\n");
+        private(&units.join("own_gemini_voice.voice"), "Puck\n");
+        let (own, _) = relay.clone().with_own_keys(true, dir);
+        assert!(own.hosted.own_gemini_voice.is_some());
+        assert_eq!(own.hosted.own_pcm_voice, None);
     }
 
     /// #8362 step 1b: the person's own OpenAI-compatible model (Grok and the

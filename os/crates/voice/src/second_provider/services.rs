@@ -2,7 +2,7 @@
 //! engine uses them, with [`Net`] wrapping the real clients.
 use super::ChatTold;
 use super::net::{
-    self, Chat, ChatEvent, GeminiTts, Message, SttStream, Tts,
+    self, Chat, ChatEvent, GeminiTts, Message, PcmTts, SttStream, Tts,
     routes::{self, Routes},
 };
 use crate::second_config::{OwnChat, SecondConfig, Stt};
@@ -205,6 +205,11 @@ pub struct Net {
     /// the lamp's one voice ([`Self::gemini_tts`] or the configured one)
     /// says what it can't, from its refusal or second failure on.
     own_gemini: Option<(Arc<GeminiTts>, Arc<net::OwnVoiceLost>)>,
+    /// The person's own Gradium or HeyGen voice (`PAI_OWN_KEYS`): first for
+    /// every piece, at the service's own API with their key, never the
+    /// relay's; the lamp's one voice says what it can't, from its refusal or
+    /// second failure on, as [`Self::own_gemini`]'s does.
+    own_pcm: Option<(Arc<PcmTts>, Arc<net::OwnVoiceLost>)>,
     /// Phonon, the voice on the lamp (`own_phonon.voice`, #8754): first for
     /// every piece, at `pai-phonon`'s socket; the lamp's one voice says a
     /// piece it can't (not ready, stopped, failed).
@@ -538,6 +543,7 @@ impl Net {
             tts: Arc::new(Tts::new(&config)?),
             gemini_tts: None,
             own_gemini: None,
+            own_pcm: None,
             phonon: None,
             declare,
             warm_chat: false,
@@ -969,6 +975,59 @@ impl Net {
         self.own_gemini.is_some()
     }
 
+    /// The person's own Gradium or HeyGen voice, as the configuration has it
+    /// (`hosted.own_pcm_voice`), over the lamp's one voice, which stays for
+    /// the fallback: their key at the service's own API
+    /// ([`crate::second_config::PcmProvider::base_url`]), never the relay's
+    /// address, a near one or the unit's model switch. Whether it was there.
+    pub fn speaking_in_the_persons_pcm_voice(mut self) -> net::Result<(Self, bool)> {
+        let Some(own) = self.config.hosted.own_pcm_voice.clone() else {
+            return Ok((self, false));
+        };
+        self.own_pcm = Some((
+            Arc::new(PcmTts::persons(
+                own.provider,
+                own.provider.base_url(),
+                own.key.expose().trim(),
+                &own.voice,
+            )?),
+            net::own_voice_lost(),
+        ));
+        Ok((self, true))
+    }
+
+    /// [`Self::speaking_in_the_persons_pcm_voice`] at `base_url`, with `lost`
+    /// in place of the process's one: tests only.
+    #[cfg(test)]
+    fn speaking_in_the_persons_pcm_voice_at(
+        mut self,
+        base_url: &str,
+        lost: Arc<net::OwnVoiceLost>,
+    ) -> Self {
+        let own = self.config.hosted.own_pcm_voice.clone().unwrap();
+        self.own_pcm = Some((
+            Arc::new(
+                PcmTts::persons(own.provider, base_url, own.key.expose(), &own.voice).unwrap(),
+            ),
+            lost,
+        ));
+        self
+    }
+
+    /// Whether the person's own Gradium or HeyGen voice was taken: tests only.
+    #[cfg(test)]
+    pub(crate) fn has_the_persons_pcm_voice(&self) -> bool {
+        self.own_pcm.is_some()
+    }
+
+    /// Whether a piece asked now goes to the person's own Gradium or HeyGen
+    /// voice.
+    fn speaks_the_persons_pcm(&self) -> bool {
+        self.own_pcm
+            .as_ref()
+            .is_some_and(|(_, lost)| !lost.is_lost())
+    }
+
     /// Whether a piece asked now goes to the person's own Gemini voice.
     fn speaks_the_persons_gemini(&self) -> bool {
         self.own_gemini
@@ -1031,6 +1090,24 @@ async fn gemini_first(
     Ok(stream::iter([Ok(first)]).chain(rest).boxed())
 }
 
+/// The speech of `text` from the person's own Gradium or HeyGen voice's
+/// first packet on, or why there is none: it failed before any sound, or
+/// ended with none.
+async fn pcm_first(
+    tts: &PcmTts,
+    text: &str,
+) -> net::Result<BoxStream<'static, net::Result<Vec<i16>>>> {
+    let mut speech = tts.speak(text).await?;
+    let first = speech
+        .next()
+        .await?
+        .ok_or(net::Error::Protocol("speech with no sound"))?;
+    let rest = stream::try_unfold(speech, |mut speech| async move {
+        Ok(speech.next().await?.map(|packet| (packet, speech)))
+    });
+    Ok(stream::iter([Ok(first)]).chain(rest).boxed())
+}
+
 /// The lamp's one voice ([`Net`]): Gemini's or the configured one; or the
 /// person's own Gemini voice over it (#8754).
 #[derive(Clone)]
@@ -1040,6 +1117,10 @@ enum Voice {
     /// The person's own Gemini voice, the lamp's own voice for what it
     /// can't say, and the process's one refusal ([`net::OwnVoiceLost`]).
     OwnGemini(Arc<GeminiTts>, Box<Voice>, Arc<net::OwnVoiceLost>),
+    /// The person's own Gradium or HeyGen voice, the lamp's own voice for
+    /// what it can't say, and the process's one refusal
+    /// ([`net::OwnVoiceLost`]).
+    OwnPcm(Arc<PcmTts>, Box<Voice>, Arc<net::OwnVoiceLost>),
     /// Phonon on the lamp (#8754), and the lamp's one voice for a piece it
     /// can't say.
     Phonon(Arc<net::PhononTts>, Box<Voice>),
@@ -1057,6 +1138,11 @@ impl Voice {
             Self::Configured(_, name) => name,
             Self::OwnGemini(_, lamps, lost) if lost.is_lost() => lamps.name(),
             Self::OwnGemini(..) => "the person's Gemini voice",
+            Self::OwnPcm(_, lamps, lost) if lost.is_lost() => lamps.name(),
+            Self::OwnPcm(own, ..) => match own.name() {
+                "Gradium" => "the person's Gradium voice",
+                _ => "the person's HeyGen voice",
+            },
             Self::Phonon(..) => "Phonon",
         }
     }
@@ -1090,6 +1176,27 @@ impl Voice {
                 // ElevenLabs: never a line rendered ahead with no turn.
                 let text = match turn {
                     Some(_) => lost.told_by(text, OWN_GEMINI),
+                    None => text.to_owned(),
+                };
+                Box::pin(lamps.first(&text, turn)).await
+            }
+            // The same for the person's own Gradium or HeyGen voice: a piece
+            // the service refuses for their key (401, 403) is said in the
+            // lamp's own voice after the one notice, and every piece after;
+            // any other failure, a limit (429) or an empty credit (402)
+            // included, goes back to the services, which ask once more and
+            // then give way.
+            Self::OwnPcm(own, lamps, lost) => {
+                if !lost.is_lost() {
+                    match pcm_first(own, text).await {
+                        Err(net::Error::Status(status @ (401 | 403))) => {
+                            lost.refused_by(status, own.name());
+                        }
+                        spoken => return spoken,
+                    }
+                }
+                let text = match turn {
+                    Some(_) => lost.told_by(text, own.name()),
                     None => text.to_owned(),
                 };
                 Box::pin(lamps.first(&text, turn)).await
@@ -1191,6 +1298,13 @@ impl Voice {
                 };
                 Box::pin(lamps.first_fresh(&text, turn)).await
             }
+            (Self::OwnPcm(own, lamps, lost), _) if lost.is_lost() => {
+                let text = match turn {
+                    Some(_) => lost.told_by(text, own.name()),
+                    None => text.to_owned(),
+                };
+                Box::pin(lamps.first_fresh(&text, turn)).await
+            }
             _ => self.first(text, turn).await,
         }
     }
@@ -1201,6 +1315,7 @@ impl Voice {
     fn asks_fresh(&self, turn: Option<net::Turn>) -> bool {
         match self {
             Self::OwnGemini(_, lamps, lost) => lost.is_lost() && lamps.asks_fresh(turn),
+            Self::OwnPcm(_, lamps, lost) => lost.is_lost() && lamps.asks_fresh(turn),
             Self::Phonon(_, lamps) => lamps.asks_fresh(turn),
             _ => matches!((self, turn), (Self::Configured(..), Some(_))),
         }
@@ -1212,7 +1327,7 @@ impl Voice {
     fn speaks_the_persons(&self) -> bool {
         match self {
             Self::Configured(tts, _) => tts.speaks_the_persons(),
-            Self::OwnGemini(_, _, lost) => !lost.is_lost(),
+            Self::OwnGemini(_, _, lost) | Self::OwnPcm(_, _, lost) => !lost.is_lost(),
             Self::Gemini(_) | Self::Phonon(..) => false,
         }
     }
@@ -1223,6 +1338,7 @@ impl Voice {
         match self {
             Self::Configured(tts, _) => tts.give_way(why),
             Self::OwnGemini(_, _, lost) => lost.failed_by(why, OWN_GEMINI),
+            Self::OwnPcm(own, _, lost) => lost.failed_by(why, own.name()),
             Self::Gemini(_) | Self::Phonon(..) => {}
         }
     }
@@ -1416,9 +1532,10 @@ impl Net {
         if let Some(phonon) = &self.phonon {
             return Voice::Phonon(phonon.clone(), Box::new(lamps));
         }
-        match &self.own_gemini {
-            Some((own, lost)) => Voice::OwnGemini(own.clone(), Box::new(lamps), lost.clone()),
-            None => lamps,
+        match (&self.own_gemini, &self.own_pcm) {
+            (Some((own, lost)), _) => Voice::OwnGemini(own.clone(), Box::new(lamps), lost.clone()),
+            (None, Some((own, lost))) => Voice::OwnPcm(own.clone(), Box::new(lamps), lost.clone()),
+            (None, None) => lamps,
         }
     }
 
@@ -1434,7 +1551,7 @@ impl Net {
     fn turn_voice(&self) -> (Voice, Option<(Voice, Taken, Service)>) {
         // Phonon is on the lamp, and the person's own Gemini voice goes to
         // Google alone: neither is near, nor at another address.
-        if self.own_gemini.is_some() || self.phonon.is_some() {
+        if self.own_gemini.is_some() || self.own_pcm.is_some() || self.phonon.is_some() {
             return (self.voice(), None);
         }
         if let Some((gemini, taken)) = self.near_gemini_tts() {
@@ -1591,6 +1708,7 @@ impl Services for Net {
         if !self.speech_socket
             || self.gemini_tts.is_some()
             || self.speaks_the_persons_gemini()
+            || self.speaks_the_persons_pcm()
             || (self.phonon.is_some() && !self.phonon_down())
         {
             return;
@@ -1651,8 +1769,11 @@ impl Services for Net {
         // the lamp's voice says every piece, so it is warmed ahead (the
         // Reviewer-lead's P3 2 on #8768's pull request).
         let phonon_speaks = self.phonon.is_some() && !self.phonon_down();
-        let configured =
-            (self.warm_speech && gemini.is_none() && !phonon_speaks).then(|| self.turn_tts());
+        let configured = (self.warm_speech
+            && gemini.is_none()
+            && !phonon_speaks
+            && !self.speaks_the_persons_pcm())
+        .then(|| self.turn_tts());
         let provider = self.config.tts_provider.name();
         Box::pin(async move {
             let speech = async {
@@ -2451,6 +2572,197 @@ pub(crate) mod tests {
             net::own_voice_lost_line("ElevenLabs"),
             net::OWN_VOICE_LOST_LINE
         );
+    }
+
+    /// The person's own Gradium or HeyGen voice at `own`, with the lamp's own
+    /// ElevenLabs voice at `lamps` to fall back to, on a refusal state of its
+    /// own.
+    fn persons_pcm_voice(
+        provider: crate::second_config::PcmProvider,
+        own: &str,
+        lamps: &str,
+        lost: &Arc<net::OwnVoiceLost>,
+    ) -> Voice {
+        let lamps = Tts::with(TtsProvider::ElevenLabs, lamps, LAMPS_KEY, None).unwrap();
+        let own = PcmTts::persons(provider, own, PERSONS_PCM_KEY, "NoJdNY6JTz").unwrap();
+        Voice::OwnPcm(
+            Arc::new(own),
+            Box::new(Voice::Configured(Arc::new(lamps), "ElevenLabs")),
+            lost.clone(),
+        )
+    }
+
+    const PERSONS_PCM_KEY: &str = "planted-pcm-key-own";
+
+    /// The person's own Gradium or HeyGen voice says each sentence while the
+    /// service takes it, the lamp's voice never asked. A refusal of their key
+    /// (401, 403) gives way at once, with no second asking; any other
+    /// failure (a plain 400, an empty credit 402, a limit 429, a 5xx) is
+    /// asked once more and then gives way, as ElevenLabs' does. Either way
+    /// the sentence and every one after are said in the lamp's own voice,
+    /// after the one notice that names the service; the journal names
+    /// neither the key nor the voice.
+    #[tokio::test]
+    async fn the_persons_gradium_or_heygen_voice_failing_twice_or_refused_gives_way_to_the_lamps_own()
+     {
+        use crate::second_config::PcmProvider;
+        for provider in [PcmProvider::Gradium, PcmProvider::HeyGen] {
+            let name = provider.name();
+            let (own_url, own_asked) = recording(
+                answer_head(200, 4),
+                bytes(&[3, 4]),
+                PERSONS_PCM_KEY,
+                std::time::Duration::ZERO,
+            )
+            .await;
+            let (lamps_url, lamps_asked) = recording(
+                answer_head(200, 4),
+                bytes(&[5, 6]),
+                LAMPS_KEY,
+                std::time::Duration::ZERO,
+            )
+            .await;
+            let lost = Arc::new(net::OwnVoiceLost::default());
+            let voice = persons_pcm_voice(provider, &own_url, &lamps_url, &lost);
+            assert!(voice.speaks_the_persons());
+            assert_eq!(voice.name(), format!("the person's {name} voice"));
+            assert_eq!(
+                spoken(in_one_voice(voice, "Hello there.".into(), turn_of(8754))).await,
+                Ok(vec![3, 4]),
+                "{name}: the person's voice, as it is"
+            );
+            assert_eq!(own_asked.lock().unwrap().len(), 1);
+            assert!(lamps_asked.lock().unwrap().is_empty());
+            assert!(lost.said().is_empty());
+
+            for (status, own_tries, refused) in [
+                (401, 1, true),
+                (403, 1, true),
+                (400, 2, false),
+                (402, 2, false),
+                (429, 2, false),
+                (503, 2, false),
+            ] {
+                let (own_url, own_asked) = recording(
+                    answer_head(status, 0),
+                    Vec::new(),
+                    PERSONS_PCM_KEY,
+                    std::time::Duration::ZERO,
+                )
+                .await;
+                let (lamps_url, lamps_asked) = recording(
+                    answer_head(200, 4),
+                    bytes(&[5, 6]),
+                    LAMPS_KEY,
+                    std::time::Duration::ZERO,
+                )
+                .await;
+                let lost = Arc::new(net::OwnVoiceLost::default());
+                let voice = persons_pcm_voice(provider, &own_url, &lamps_url, &lost);
+                assert_eq!(
+                    spoken(in_one_voice(
+                        voice.clone(),
+                        "Hello there.".into(),
+                        turn_of(8754)
+                    ))
+                    .await,
+                    Ok(vec![10, 12]),
+                    "{name} HTTP {status}: said, in the lamp's own voice"
+                );
+                assert!(!voice.speaks_the_persons(), "{name} HTTP {status}");
+                assert_eq!(
+                    spoken(in_one_voice(voice, "And again.".into(), turn_of(8754))).await,
+                    Ok(vec![10, 12]),
+                    "{name} HTTP {status}: the next sentence too"
+                );
+                assert_eq!(
+                    own_asked.lock().unwrap().len(),
+                    own_tries,
+                    "{name} HTTP {status}"
+                );
+                assert_eq!(
+                    texts(&lamps_asked),
+                    [
+                        format!("{} Hello there.", net::own_voice_lost_line(name)),
+                        "And again.".to_owned()
+                    ],
+                    "{name} HTTP {status}: the notice said once, with the first sentence"
+                );
+                let journal = lost.said();
+                assert_eq!(journal.len(), 2, "{name} HTTP {status}: {journal:?}");
+                if refused {
+                    assert!(
+                        journal[0].starts_with(&format!(
+                            "pai-voice second: {name} refused the person's own key or voice"
+                        )),
+                        "{journal:?}"
+                    );
+                } else {
+                    assert!(
+                        journal[0].starts_with(&format!(
+                            "pai-voice second: the person's own {name} voice failed a sentence twice"
+                        )),
+                        "{journal:?}"
+                    );
+                }
+                for line in &journal {
+                    assert!(!line.contains("ElevenLabs"), "{line}");
+                    assert!(
+                        !line.contains(PERSONS_PCM_KEY) && !line.contains("NoJdNY6JTz"),
+                        "{line}"
+                    );
+                }
+            }
+        }
+        assert_eq!(
+            net::own_voice_lost_line("HeyGen"),
+            "Your HeyGen voice isn't working right now, so I'm back to my own voice."
+        );
+    }
+
+    /// With the person's own Gradium or HeyGen voice, the turn's voice is
+    /// theirs at its own address, never a near one: their key goes to the
+    /// service alone, and the lamp's one voice is kept behind it for the
+    /// fallback.
+    #[test]
+    fn the_persons_pcm_voice_is_never_near_and_keeps_the_lamps_voice_behind_it() {
+        use crate::second_config::{OwnPcmVoice, PcmProvider};
+        let mut config = config_at(
+            "own-pcm-voice",
+            "k-relay",
+            "http://127.0.0.1:9",
+            "http://127.0.0.1:9",
+        );
+        config.hosted.own_pcm_voice = Some(OwnPcmVoice {
+            provider: PcmProvider::Gradium,
+            key: crate::second_config::Key::for_test("gd-planted"),
+            voice: "NoJdNY6JTz-VJLwz".into(),
+        });
+        let lost = Arc::new(net::OwnVoiceLost::default());
+        let net = Net::new(config, Arc::new(Vec::new))
+            .unwrap()
+            .speaking_in_the_persons_pcm_voice_at("http://127.0.0.1:9", lost.clone());
+        let (voice, near) = net.turn_voice();
+        assert!(near.is_none());
+        assert!(
+            matches!(&voice, Voice::OwnPcm(_, lamps, _) if matches!(**lamps, Voice::Configured(..)))
+        );
+        assert!(voice.speaks_the_persons());
+        assert!(net.speaks_the_persons_pcm());
+        lost.refused_by(401, "Gradium");
+        assert!(!net.speaks_the_persons_pcm());
+        // Without one in the configuration, none is taken.
+        let none = Net::new(
+            config_at(
+                "no-pcm-voice",
+                "k-relay",
+                "http://127.0.0.1:9",
+                "http://127.0.0.1:9",
+            ),
+            Arc::new(Vec::new),
+        )
+        .unwrap();
+        assert!(!none.speaking_in_the_persons_pcm_voice().unwrap().1);
     }
 
     /// #8754: with the person's own Gemini voice, the turn's voice is theirs

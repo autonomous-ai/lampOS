@@ -1104,6 +1104,13 @@ pub const OWN_VOICE_REFUSED_WORDS: &str = "your ElevenLabs key was refused, usin
 pub const OWN_GEMINI_VOICE_REFUSED_WORDS: &str =
     "your Gemini voice key was refused, using the lamp's own";
 
+/// The same for the person's own Gradium voice.
+pub const OWN_GRADIUM_VOICE_REFUSED_WORDS: &str =
+    "your Gradium voice key was refused, using the lamp's own";
+/// The same for the person's own HeyGen voice.
+pub const OWN_HEYGEN_VOICE_REFUSED_WORDS: &str =
+    "your HeyGen voice key was refused, using the lamp's own";
+
 /// `voice-keys`' warning once ElevenLabs refused the person's own voice
 /// with `status` (#8367); none while it never was.
 pub fn own_voice_health(status: u16) -> Option<pai_msgs::Diagnostic> {
@@ -1112,14 +1119,21 @@ pub fn own_voice_health(status: u16) -> Option<pai_msgs::Diagnostic> {
 
 /// [`own_voice_health`], naming Gemini's voice when `gemini` (#8754).
 pub fn own_voice_health_of(status: u16, gemini: bool) -> Option<pai_msgs::Diagnostic> {
+    own_voice_health_by(status, gemini, super::net::REFUSED_BY_NONE)
+}
+
+/// [`own_voice_health_of`], naming Gradium's or HeyGen's voice when `by` is
+/// [`super::net::REFUSED_BY_GRADIUM`] or [`super::net::REFUSED_BY_HEYGEN`].
+pub fn own_voice_health_by(status: u16, gemini: bool, by: u8) -> Option<pai_msgs::Diagnostic> {
     (status != 0).then(|| {
         pai_msgs::Diagnostic::new(
             pai_msgs::Level::Warn,
             OWN_KEY_HEALTH,
-            if gemini {
-                OWN_GEMINI_VOICE_REFUSED_WORDS
-            } else {
-                OWN_VOICE_REFUSED_WORDS
+            match by {
+                _ if gemini => OWN_GEMINI_VOICE_REFUSED_WORDS,
+                super::net::REFUSED_BY_GRADIUM => OWN_GRADIUM_VOICE_REFUSED_WORDS,
+                super::net::REFUSED_BY_HEYGEN => OWN_HEYGEN_VOICE_REFUSED_WORDS,
+                _ => OWN_VOICE_REFUSED_WORDS,
             },
         )
         .with("status", status)
@@ -1299,7 +1313,8 @@ fn report_own_key(
             let voice = voice.load(std::sync::atomic::Ordering::Relaxed);
             let gemini =
                 super::net::OWN_VOICE_REFUSED_GEMINI.load(std::sync::atomic::Ordering::Relaxed);
-            let report = match (refused, own_voice_health_of(voice, gemini)) {
+            let by = super::net::OWN_VOICE_REFUSED_BY.load(std::sync::atomic::Ordering::Relaxed);
+            let report = match (refused, own_voice_health_by(voice, gemini, by)) {
                 (0, Some(voice)) => voice,
                 _ => own_key_health(own, refused),
             };
@@ -1546,6 +1561,20 @@ pub(crate) fn services_on_the_lamp(
             crate::second_config::GEMINI_SPEECH_MODEL
         );
     }
+    // The person's own Gradium or HeyGen voice over the lamp's one voice, from
+    // `hosted` (left out there where the service lacks the lamp's language,
+    // `with_own_keys`), at the service's own API.
+    let (with_own, persons) = net
+        .speaking_in_the_persons_pcm_voice()
+        .map_err(io::Error::other)?;
+    net = with_own;
+    if persons && let Some(own) = &hosted.own_pcm_voice {
+        eprintln!(
+            "pai-voice second: the voice is the person's own {} voice, at {} with their key; the lamp's one voice says what it can't (PAI_OWN_KEYS)",
+            own.provider.name(),
+            crate::second_config::host(own.provider.base_url())
+        );
+    }
     // Phonon on the lamp (#8754): the person's choice, over the lamp's one
     // voice, which stays for what Phonon can't say.
     match phonon_chosen(own_keys, credentials, crate::language::at_start()) {
@@ -1643,6 +1672,7 @@ pub(crate) fn relay_routable(
             && config.tts_key == config.llm_key
             && config.hosted.lamps_voice.is_none()
             && config.hosted.own_gemini_voice.is_none()
+            && config.hosted.own_pcm_voice.is_none()
             && !config.pinned.speech,
         listening: matches!(&config.stt, crate::second_config::Stt::Autonomous { key, .. } if *key == config.llm_key)
             && !config.pinned.listening,
@@ -30163,6 +30193,117 @@ mod tests {
             assert!(!net.has_the_persons_gemini_voice(), "{speech:?}");
         }
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The person's own Gradium or HeyGen voice is taken from `hosted`, so a
+    /// unit's `PAI_SECOND_SPEECH` leaves it as it is, and with it the
+    /// relay's near addresses never take the speech. Without it, nothing of
+    /// it.
+    #[test]
+    fn the_persons_gradium_or_heygen_voice_survives_the_units_speech_route() {
+        use crate::second_config::{OwnPcmVoice, PcmProvider};
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!(
+            "lamp-second-own-pcm-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let private = |path: std::path::PathBuf, text: &str| {
+            std::fs::write(&path, text).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+            path
+        };
+        let llm = private(dir.join("llm.key"), "relay-key");
+        let live = private(dir.join("live.key"), "live-google-key\n");
+        let config = private(
+            dir.join("second.json"),
+            &format!(
+                r#"{{"llm_base_url":"https://relay.example.invalid/v1","llm_model":"m","llm_credential_file":"{}","tts_provider":"elevenlabs","tts_voice":"Kanna"}}"#,
+                llm.display()
+            ),
+        );
+        let provider: crate::config::ProviderConfig = serde_json::from_str(&format!(
+            r#"{{"endpoint":"{}","model":"m","voice":"Kore","credential_file":"{}"}}"#,
+            pai_gemini::GOOGLE_ENDPOINT,
+            live.display()
+        ))
+        .unwrap();
+        let none: super::super::net::Declare = std::sync::Arc::new(Vec::new);
+        for provider_of in [PcmProvider::Gradium, PcmProvider::HeyGen] {
+            let with_voice = || {
+                let mut config = crate::second_config::load_from_path(&config).unwrap();
+                config.hosted.own_pcm_voice = Some(OwnPcmVoice {
+                    provider: provider_of,
+                    key: crate::second_config::Key::for_test("planted-pcm-8800"),
+                    voice: "NoJdNY6JTz".into(),
+                });
+                config
+            };
+            for speech in [
+                None,
+                Some(super::SpeechRoute::OpenAi),
+                Some(super::SpeechRoute::ElevenLabs),
+                Some(super::SpeechRoute::Gemini),
+            ] {
+                let route = super::RouteFlags {
+                    speech,
+                    ..super::RouteFlags::default()
+                };
+                let net =
+                    super::services(with_voice(), &provider, route, None, none.clone()).unwrap();
+                assert!(net.has_the_persons_pcm_voice(), "{speech:?}");
+                assert!(
+                    !super::relay_routable(&with_voice(), route, None).speech,
+                    "{speech:?}"
+                );
+                let lamps = crate::second_config::load_from_path(&config).unwrap();
+                let net = super::services(lamps, &provider, route, None, none.clone()).unwrap();
+                assert!(!net.has_the_persons_pcm_voice(), "{speech:?}");
+            }
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Once the service refused the person's own Gradium or HeyGen voice,
+    /// `voice-keys` warns naming that service, with the status, never a key;
+    /// Gemini's and ElevenLabs' warnings are as they were.
+    #[test]
+    fn a_refused_own_gradium_or_heygen_voice_is_warned_to_lamp_health() {
+        use super::super::net::{REFUSED_BY_GRADIUM, REFUSED_BY_HEYGEN, REFUSED_BY_NONE};
+        assert!(super::own_voice_health_by(0, false, REFUSED_BY_GRADIUM).is_none());
+        for (by, words, other) in [
+            (
+                REFUSED_BY_GRADIUM,
+                super::OWN_GRADIUM_VOICE_REFUSED_WORDS,
+                super::OWN_HEYGEN_VOICE_REFUSED_WORDS,
+            ),
+            (
+                REFUSED_BY_HEYGEN,
+                super::OWN_HEYGEN_VOICE_REFUSED_WORDS,
+                super::OWN_GRADIUM_VOICE_REFUSED_WORDS,
+            ),
+        ] {
+            let warned = super::own_voice_health_by(403, false, by).unwrap();
+            assert_eq!(warned.level, pai_msgs::Level::Warn);
+            let said = serde_json::to_string(&warned).unwrap();
+            assert!(said.contains(words), "{said}");
+            assert!(!said.contains(other), "{said}");
+            assert!(!said.contains(super::OWN_VOICE_REFUSED_WORDS), "{said}");
+            assert!(said.contains("403"), "{said}");
+        }
+        for (gemini, by) in [(false, REFUSED_BY_NONE), (true, REFUSED_BY_NONE)] {
+            assert_eq!(
+                serde_json::to_string(&super::own_voice_health_by(401, gemini, by).unwrap())
+                    .unwrap(),
+                serde_json::to_string(&super::own_voice_health_of(401, gemini).unwrap()).unwrap()
+            );
+        }
+        assert_eq!(
+            super::OWN_GRADIUM_VOICE_REFUSED_WORDS,
+            "your Gradium voice key was refused, using the lamp's own"
+        );
     }
 
     /// OpenRouter's and DeepSeek's keys are the voice unit's credentials:
