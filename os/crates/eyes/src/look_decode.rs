@@ -33,7 +33,7 @@
 use crate::{
     asd::rows,
     faces::Face,
-    picture::{Frame, Picture, fit_scale},
+    picture::{Frame, MAX_SIDE, Picture, fit_scale},
 };
 
 /// The frame's pixels at its own size in `x0..x0 + width`, `y0..y0 +
@@ -282,6 +282,42 @@ pub fn picture_at(
             .map(|picture| (picture, true))
             .map_err(str::to_owned),
         _ => Picture::from_jpeg(jpeg).map(|picture| (picture, false)),
+    }
+}
+
+/// The whole frame at its own size and the detector's picture shrunk from
+/// it, as [`Picture::from_jpeg_full`] gives them (what a look with the gaze
+/// on reads: the gaze's crop is cut from the frame at its own size), decoded
+/// by libjpeg-turbo with its defaults: the accurate integer IDCT and fancy
+/// upsampling, NEON on the lamp, about 38% less CPU than zune-jpeg's on the
+/// lamp's small cores. zune-jpeg's whole decode as before where
+/// libjpeg-turbo refuses or warns on the frame, or gives fewer rows than it
+/// has, said by the `bool` (`true`: libjpeg-turbo's). The two decoders'
+/// pixels differ by rounding only: their IDCTs by at most one level, their
+/// chroma upsampling and colour conversion by a few.
+pub fn whole(jpeg: &[u8]) -> Result<(Picture, Frame, bool), String> {
+    let decoded = catch(|| {
+        turbo::decode(jpeg, |width, height| {
+            if width > MAX_SIDE || height > MAX_SIDE {
+                // As zune-jpeg refuses it, before a pixel is decoded.
+                std::panic::resume_unwind(Box::new("a frame too large".to_owned()));
+            }
+            (1, None)
+        })
+    });
+    match decoded {
+        Ok(rgb) if rgb.height > 0 && (rgb.width, rgb.height) == rgb.frame => {
+            let (width, height) = rgb.frame;
+            let picture = Picture::from_rgb(&rgb.rgb, width, height)?;
+            let frame = Frame {
+                rgb: rgb.rgb,
+                width,
+                height,
+                scale: fit_scale(width, height),
+            };
+            Ok((picture, frame, true))
+        }
+        _ => Picture::from_jpeg_full(jpeg).map(|(picture, frame)| (picture, frame, false)),
     }
 }
 

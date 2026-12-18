@@ -144,6 +144,75 @@ fn a_region_reads_exactly_what_the_whole_frame_gives() {
     assert!(cut_rows >= 6, "{cut_rows} regions began below the top");
 }
 
+/// With the gaze on, the look's whole frame is libjpeg-turbo's, and its
+/// picture shrunk from that same frame; zune-jpeg's, which it replaces,
+/// differs by rounding only.
+#[test]
+fn the_whole_frame_is_libjpeg_turbos_and_the_picture_is_shrunk_from_it() {
+    let jpeg = camera_frame();
+    let (picture, frame, turbo) = super::whole(&jpeg).unwrap();
+    assert!(turbo);
+    let want = whole(&jpeg);
+    assert_eq!((frame.width, frame.height), (1280, 960));
+    assert_eq!(frame.rgb, want.rgb);
+    assert_eq!(frame.scale, fit_scale(1280, 960));
+    assert_eq!(
+        picture,
+        Picture::from_rgb(&frame.rgb, frame.width, frame.height).unwrap()
+    );
+    let (zune_picture, zune) = Picture::from_jpeg_full(&jpeg).unwrap();
+    assert_eq!((zune.width, zune.height), (frame.width, frame.height));
+    assert_eq!(zune_picture.filled, picture.filled);
+    let most = frame
+        .rgb
+        .iter()
+        .zip(&zune.rgb)
+        .map(|(a, b)| a.abs_diff(*b))
+        .max()
+        .unwrap();
+    let mean = frame
+        .rgb
+        .iter()
+        .zip(&zune.rgb)
+        .map(|(a, b)| f64::from(a.abs_diff(*b)))
+        .sum::<f64>()
+        / frame.rgb.len() as f64;
+    assert!(most <= 12 && mean < 0.2, "at most {most}, mean {mean}");
+}
+
+/// A frame libjpeg-turbo refuses or cuts short is zune-jpeg's whole frame,
+/// as the look read it before, or nothing; one larger than any frame is
+/// decoded is refused, as zune-jpeg refuses it.
+#[test]
+fn a_whole_frame_libjpeg_refuses_is_zunes_or_none() {
+    assert!(super::whole(b"not a jpeg").is_err());
+    let jpeg = camera_frame();
+    let short = &jpeg[..jpeg.len() / 3];
+    if let Ok((_, _, turbo)) = super::whole(short) {
+        assert!(!turbo, "a frame cut short taken from libjpeg-turbo");
+    }
+    let mut wide = Vec::new();
+    jpeg_encoder::Encoder::new(&mut wide, 80)
+        .encode(
+            &vec![90u8; 4_097 * 8 * 3],
+            4_097,
+            8,
+            jpeg_encoder::ColorType::Rgb,
+        )
+        .unwrap();
+    assert!(super::whole(&wide).is_err());
+    let mut widest = Vec::new();
+    jpeg_encoder::Encoder::new(&mut widest, 80)
+        .encode(
+            &vec![90u8; 4_096 * 8 * 3],
+            4_096,
+            8,
+            jpeg_encoder::ColorType::Rgb,
+        )
+        .unwrap();
+    assert!(super::whole(&widest).unwrap().2);
+}
+
 /// A second need outside the first's region decodes the two together once,
 /// and a need inside it decodes nothing more.
 #[test]
