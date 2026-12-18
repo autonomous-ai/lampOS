@@ -19808,6 +19808,7 @@ mod tests {
             search: false,
             quoted: false,
             look_of: None,
+            news: true,
         };
         written_here(&mut command);
         let ProviderInput::Written { text, .. } = &command else {
