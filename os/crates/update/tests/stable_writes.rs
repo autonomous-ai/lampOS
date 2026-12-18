@@ -168,11 +168,12 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
             "60c205a151074d59d1ad2e190e4220ee9911cf8f7fb164cfebd18fa810b28931",
         )),
         // #11137 and the FAQ rename change 46 of 84 bundled skill files.
-        // #10682 changes only the FAQ when line in that installed bundle.
+        // #10682 changes the FAQ when line in that installed bundle, and in
+        // #11298 the when line of ten wellbeing skills (snooze vs off).
         // Pin both bundles so another edit, even in a comment, still fails.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "5858227ec8df1a60ff29ce166bc35c06aa208ad66aa6164aacf2d6b60d5109f3",
+            "441b29bf0e2194c3f4d8b291eeef08a4a5f80dfeca68ef44a8fe6dcb60e89f04",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
