@@ -526,6 +526,11 @@ fn int(value: f64) -> i64 {
 /// image's coordinates, clamped to it as numpy clamps a slice, and `bsi`.
 fn slice(width: usize, height: usize, c: Centre) -> Option<(i64, i64, i64, i64, i64)> {
     let bs = c.s;
+    // No crop for a half size of 0, below or not a number, before the
+    // clamps: a negative one would clamp to a negative padded size.
+    if bs.is_nan() || bs <= 0.0 {
+        return None;
+    }
     let bsi = int(bs * (1.0 + 2.0 * CROP_SCALE));
     let (my, mx) = (c.y + bsi as f64, c.x + bsi as f64);
     let (ph, pw) = (height as i64 + 2 * bsi, width as i64 + 2 * bsi);
@@ -608,6 +613,9 @@ struct Reading<'a, R, C> {
     column: C,
 }
 
+// The kept middle of the resize is the crop.
+const _: () = assert!(168 - 56 == SIDE);
+
 /// [`crop`] with the frame's grey read through `read` (none: every pixel
 /// inside the frame is 110, as outside it is Light-ASD's padding).
 ///
@@ -617,11 +625,8 @@ struct Reading<'a, R, C> {
 /// shifted by 22. Each source row's pass across is made once, for all 112
 /// kept columns, and kept while the next output row reads it too; each
 /// kept column's two source columns are found once a crop. The integers
-/// are the same as one output pixel at a time (`asd::tests`, against that
-/// cut), so the crop is the same bytes.
-// The kept middle of the resize is the crop.
-const _: () = assert!(168 - 56 == SIDE);
-
+/// are the same as one output pixel at a time (`asd::crop_tests`, against
+/// that cut), so the crop is the same bytes.
 fn crop_reading<R, C>(
     frame: (usize, usize),
     c: Centre,
