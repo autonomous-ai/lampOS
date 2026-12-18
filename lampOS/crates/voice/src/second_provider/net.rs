@@ -9,6 +9,7 @@ mod chat;
 mod gemini_tts;
 pub mod history;
 pub mod key_terms;
+mod pcm_tts;
 mod phonon_tts;
 mod public;
 pub(crate) mod race;
@@ -26,6 +27,7 @@ pub use chat::{
     Narrow, ToolCall, cache_counts,
 };
 pub use gemini_tts::{GeminiSpeech, GeminiTts};
+pub use pcm_tts::{PcmSpeech, PcmTts};
 pub use phonon_tts::{
     FIRST_WITHIN as PHONON_FIRST_WITHIN, PhononTts, TURN_LEAST as PHONON_TURN_LEAST,
     Turn as PhononTurn,
@@ -40,8 +42,9 @@ pub(crate) use tts::{
     OWN_VOICE_LOST_LINE, SocketShape, own_voice_lost_line, socket_end, socket_opening,
 };
 pub use tts::{
-    OWN_VOICE_REFUSED, OWN_VOICE_REFUSED_GEMINI, PACKET_SAMPLES, TTS_SAMPLE_RATE, Tts, TtsStream,
-    Turn, default_model, voice_name, voice_told,
+    OWN_VOICE_REFUSED, OWN_VOICE_REFUSED_BY, OWN_VOICE_REFUSED_GEMINI, PACKET_SAMPLES,
+    REFUSED_BY_GRADIUM, REFUSED_BY_HEYGEN, REFUSED_BY_NONE, TTS_SAMPLE_RATE, Tts, TtsStream, Turn,
+    default_model, voice_name, voice_told,
 };
 pub(crate) use tts::{OwnVoiceLost, own_voice_lost};
 /// A piece of speech's request as `Tts` makes it, for `probe-cascade --wire

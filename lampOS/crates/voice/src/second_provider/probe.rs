@@ -968,6 +968,39 @@ mod tests {
         assert!(!format!("{config:?}").contains("AIza-planted"));
     }
 
+    /// The same for the person's own Gradium or HeyGen voice: the probe's
+    /// speech is not routed to a near address, and their key is never the
+    /// key of any arm.
+    #[test]
+    fn an_own_gradium_or_heygen_voice_key_is_never_sent_to_the_relay() {
+        let mut config = config_at(
+            "probe-own-pcm-voice",
+            "k-relay",
+            "https://relay.invalid",
+            "https://relay.invalid",
+        );
+        let routes = Routes {
+            speech: Some("https://near.invalid/api/v1/ai".into()),
+            ..Routes::default()
+        };
+        assert!(matches!(speech_relay(&config, &routes), Relay::Near(_)));
+        for provider in [
+            crate::second_config::PcmProvider::Gradium,
+            crate::second_config::PcmProvider::HeyGen,
+        ] {
+            config.hosted.own_pcm_voice = Some(crate::second_config::OwnPcmVoice {
+                provider,
+                key: crate::second_config::Key::for_test("planted-pcm-8800"),
+                voice: "NoJdNY6JTz".into(),
+            });
+            let relay = speech_relay(&config, &routes);
+            assert_eq!(relay, Relay::Normal(config.tts_base_url.clone()));
+            assert!(!relay.told().contains("near"), "{}", relay.told());
+            assert_eq!(config.tts_key.expose(), "k-relay");
+            assert!(!format!("{config:?}").contains("planted-pcm"));
+        }
+    }
+
     /// With the routes off the probe never asks for them, and its arms
     /// reach the normal address; an address the unit's environment gave is
     /// never routed, whatever the routes say.
