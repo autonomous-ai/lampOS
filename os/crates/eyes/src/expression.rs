@@ -312,7 +312,10 @@ pub fn read(scores: Option<&[f32]>, movements: &[f32]) -> Option<HumanSeems> {
         ),
         (false, Some((mood, share))) => (mood, share, SeemsReader::Expression),
         (false, None) => {
-            // Blendshape V2's kind as it was; its mood only a smile's.
+            // Blendshape V2's kind as it was; its mood only a smile's (this
+            // one read's: with `,expression` the look says the friend's
+            // judgement over the sitting in its place, `none` without the
+            // model's answers).
             let mood = match judged.kind {
                 SeemsKind::Positive => SeemsMood::Happy,
                 SeemsKind::Negative | SeemsKind::Unsure => SeemsMood::None,
