@@ -35,6 +35,52 @@ class Handover(unittest.TestCase):
         self.assertEqual(sleep.call_count, 4)
 
 
+class Clock:
+    """time.monotonic for the waits: each sleep moves it on."""
+
+    def __init__(self):
+        self.now = 1000.0
+
+    def monotonic(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+
+@patch.object(media, "request")
+class ColdBoot(unittest.TestCase):
+    def test_release_waits_for_the_daemon(self, request):
+        clock = Clock()
+        refused = [ConnectionRefusedError()] * 8  # about 16 s, as measured
+        request.side_effect = refused + [{"released": False}, {}, {"released": True}]
+        with patch.object(media.time, "monotonic", clock.monotonic), \
+                patch.object(media.time, "sleep", side_effect=clock.sleep) as sleep:
+            media.main(["release"])
+        self.assertEqual([c.args[0] for c in request.call_args_list],
+                         ["status"] * 9 + ["release", "status"])
+        self.assertEqual(sleep.call_count, 8)
+
+    def test_a_daemon_that_never_answers_is_not_asked_anything(self, request):
+        clock = Clock()
+        request.side_effect = ConnectionRefusedError()
+        with patch.object(media.time, "monotonic", clock.monotonic), \
+                patch.object(media.time, "sleep", side_effect=clock.sleep):
+            with self.assertRaises(ConnectionRefusedError):
+                media.main(["release"])
+        self.assertEqual({c.args[0] for c in request.call_args_list}, {"status"})
+        self.assertGreaterEqual(clock.now - 1000.0, media.DAEMON_WAIT_S)
+        self.assertLessEqual(clock.now - 1000.0, media.DAEMON_WAIT_S + 2)
+
+    def test_acquire_does_not_wait(self, request):
+        request.side_effect = [{}, {"released": False}]
+        with patch.object(media.time, "sleep") as sleep:
+            media.main(["acquire"])
+        self.assertEqual([c.args[0] for c in request.call_args_list],
+                         ["acquire", "status"])
+        sleep.assert_not_called()
+
+
 class Daemon(unittest.TestCase):
     def test_loopback_protocol(self):
         calls = []
@@ -53,7 +99,7 @@ class Daemon(unittest.TestCase):
                 self.assert_status()
                 self.send_response(200)
                 self.end_headers()
-                self.wfile.write(b'{"released":true}' if calls[-1].endswith("release")
+                self.wfile.write(b'{"released":true}' if calls and calls[-1].endswith("release")
                                  else b'{"released":false}')
 
             def assert_status(self):
