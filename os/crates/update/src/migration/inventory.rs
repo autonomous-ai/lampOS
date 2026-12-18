@@ -16,6 +16,10 @@ fn inspect_with(
         None => Plan::inspect(root, secret)?,
     };
     let bad = "unclassified private store";
+    // A folder no store names is the old OS's, or one made by hand: never
+    // the person's data (#9961). It is left where it is, never moved or
+    // refused, and counted in one line without its name.
+    let mut left = 0usize;
     for prefix in ["var/lib", "var/lib/lampOS"] {
         let entries = match fs::read_dir(root.join(prefix)) {
             Ok(entries) => entries,
@@ -39,16 +43,22 @@ fn inspect_with(
             if prefix == "var/lib" && !name.as_encoded_bytes().starts_with(b"lampos-") {
                 continue;
             }
-            let name = name.to_str().ok_or(bad)?;
+            let Some(name) = name.to_str() else {
+                left += 1;
+                continue;
+            };
             if matches!(name, "lampos-update" | "lampos-npu" | "lampos-phonon")
                 && prefix == "var/lib"
             {
                 continue;
             }
             if !private_stores::classified(&format!("{prefix}/{name}")) {
-                return Err(bad.into());
+                left += 1;
             }
         }
+    }
+    if left > 0 {
+        eprintln!("lamp-update: left {left} unclassified old folder(s) where they are");
     }
     Ok(plan)
 }
@@ -234,16 +244,22 @@ mod tests {
     }
 
     #[test]
-    fn unknown_store_or_invalid_dynamic_name_blocks_the_whole_plan() {
-        for path in [
-            "lampos-unclassified",
-            "lampOS/.private",
-            "private/lampapp-INVALID",
-        ] {
+    fn an_invalid_dynamic_name_blocks_the_whole_plan() {
+        let path = "private/lampapp-INVALID";
+        let (_tmp, root) = fixture();
+        create_dir_all(root.join("var/lib/lampos-memory")).unwrap();
+        create_dir_all(root.join("var/lib").join(path)).unwrap();
+        assert!(!preflight(&root, &[7; 32]).err().unwrap().contains(path));
+    }
+
+    #[test]
+    fn an_unclassified_old_folder_is_left_out_of_the_plan() {
+        for path in ["lampos-unclassified", "lampOS/.private"] {
             let (_tmp, root) = fixture();
             create_dir_all(root.join("var/lib/lampos-memory")).unwrap();
             create_dir_all(root.join("var/lib").join(path)).unwrap();
-            assert!(!preflight(&root, &[7; 32]).err().unwrap().contains(path));
+            let plan = preflight(&root, &[7; 32]).unwrap();
+            assert!(plan.paths().all(|(old, _)| !old.contains(path)));
         }
     }
 

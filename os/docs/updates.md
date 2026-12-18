@@ -4836,8 +4836,10 @@ private stores under `/var/lib`, `/etc` and `/opt`. The journal checks the
 same inventory on recovery, including reminder ownership, private app
 directories and `/etc/lampOS/body/lamp.env`. It moves only setup completion
 and first-update markers from the setup state directory. It keeps `lampos-update` at its installed
-path. Unknown stores, unclassified links and unresolved DynamicUser state
-prevent preparation.
+path. A folder under `/var/lib/lampos-*` or `/var/lib/lampOS/` that no store
+names is the old OS's, or one made by hand: it is left where it is, never
+moved or refused, and counted in one log line without its name (#9961).
+Unclassified links and unresolved DynamicUser state prevent preparation.
 
 Before the first rename, the updater saves the complete Moving plan in
 `rename-data.json` with absences, parent identities, source device and
