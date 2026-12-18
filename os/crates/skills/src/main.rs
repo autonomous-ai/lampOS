@@ -158,7 +158,6 @@ const MOST_WAITING: usize = 16;
 
 #[derive(Clone)]
 struct Sockets {
-    gaze: PathBuf,
     mood: PathBuf,
     actions: PathBuf,
     say: PathBuf,
@@ -233,7 +232,6 @@ fn main() -> ExitCode {
     let mut offset = None;
     let mut zone = None;
     let mut sockets = Sockets {
-        gaze: "/run/pai-body/gaze.sock".into(),
         mood: "/run/pai-body/mood.sock".into(),
         actions: "/run/pai-actions/call.sock".into(),
         say: "/run/pai-say/say.sock".into(),
@@ -290,7 +288,9 @@ fn main() -> ExitCode {
         match flag.as_str() {
             "--dir" => dir = value,
             "--bus-root" => root = Some(value),
-            "--gaze-socket" => sockets.gaze = value,
+            // A look goes on `body/gaze_command` since #10709: the flag an
+            // installed unit still passes is taken and not used.
+            "--gaze-socket" => {}
             "--mood-socket" => sockets.mood = value,
             "--actions-socket" => sockets.actions = value,
             "--say-socket" => sockets.say = value,
@@ -3841,8 +3841,8 @@ fn tool_call(
         return refuse("Preparing to unplug is not enabled. Do not unplug on my confirmation.");
     }
     // A turn toward a place needs the body's measured gaze, and pai-body
-    // listens on its gaze socket only with `--gaze` (a factory lamp has
-    // none): without it the turn would do nothing and say nothing, so the
+    // listens on `body/gaze_command` only with it (a factory lamp has
+    // none, [`body_gazes`]): without it the turn would do nothing and say nothing, so the
     // call is refused and the model told to ask for the thing in front
     // (#5766's P2). The pose already held stays.
     if run.calls.iter().any(|call| {
@@ -3853,13 +3853,11 @@ fn tool_call(
                 ..
             }
         )
-    }) && UnixDatagram::unbound()
-        .and_then(|probe| probe.connect(&sockets.gaze))
-        .is_err()
+    }) && !body_gazes(&runner.bus)
     {
         eprintln!(
             "pai-skills: {name} with {args} not run: the body has no measured gaze to turn toward a place ({} not listened on)",
-            sockets.gaze.display()
+            pai_body::gaze::Seen::TOPIC
         );
         return refuse(pai_skills::CANNOT_TURN);
     }
@@ -7499,11 +7497,10 @@ fn make(call: &Call, sockets: &Sockets, bus: &Bus, asker: Option<&str>) -> Strin
         Call::Gaze { face: None } => "look at the face: no face in view".into(),
         Call::Gaze {
             face: Some((x, y, size)),
-        } => tell(
-            "look at the face",
-            json!({"face": {"x": x, "y": y, "size": size, "turned": 0.0}}).to_string(),
-            &sockets.gaze,
-        ),
+        } => match look(bus, (*x, *y, *size)) {
+            Ok(()) => "look at the face: told the body".into(),
+            Err(error) => format!("look at the face: the body was not reached ({error})"),
+        },
         Call::Gesture(name) => tell(
             &format!("gesture {name}"),
             body_ask(lively(json!({ "gesture": name }), &sockets.may), asker),
@@ -7662,6 +7659,31 @@ fn stand(share: u8, bus: &Bus) -> String {
 /// One action on the actions part's socket: one line each way. Only one the
 /// run's skill may call: the light's with `light = true`, any other only as
 /// its `[permissions]` actions name it.
+/// A look at the face at `x`, `y` (-1 to 1 from the middle) of height
+/// `size` asked of the body on `body/gaze_command` (#10709; before, a
+/// datagram on its gaze socket), as the eyes ask theirs: the body takes it
+/// only from pai-skills as `pai`, within the command's 250 ms lifespan.
+fn look(bus: &Bus, (x, y, size): (f32, f32, f32)) -> io::Result<()> {
+    use pai_body::gaze::{Seen, Sight};
+    let mut out = bus.publisher_declared(Seen::TOPIC, &Seen::declaration(), "skills")?;
+    let face = Sight {
+        x,
+        y,
+        size,
+        turned: 0.0,
+    };
+    out.publish_json(pai_ipc::monotonic_us(), &Seen { face: Some(face) })
+        .map(drop)
+}
+
+/// Whether the body turns toward a place: pai-body takes
+/// `body/gaze_command` only with a measured gaze (`--gaze`), so it has a
+/// live subscriber there only then.
+fn body_gazes(bus: &Bus) -> bool {
+    bus.subscribers(pai_body::gaze::Seen::TOPIC)
+        .is_ok_and(|subscribers| subscribers.iter().any(|subscriber| subscriber.listening))
+}
+
 fn action(sockets: &Sockets, name: &str, args: serde_json::Value) -> io::Result<String> {
     if let Some(refused) = sockets.may.refuses_action(name) {
         return Ok(refused);
@@ -8705,11 +8727,47 @@ mod tests {
         assert_eq!(clock_diagnostic(&engine, None, &waiting), None);
     }
 
+    /// #10709: a look at a face goes on `body/gaze_command`, as the eyes
+    /// ask theirs, with the command's lifespan; the body's measured gaze is
+    /// its live subscriber there.
+    #[test]
+    fn a_look_at_a_face_is_asked_on_the_gaze_command_topic() {
+        use pai_body::gaze::{Seen, Sight};
+        let dir = tempfile::tempdir().unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        assert!(!body_gazes(&bus), "no body listening: no measured gaze");
+        let mut body = bus.subscribe(Seen::TOPIC, "body").unwrap();
+        assert!(body_gazes(&bus));
+        let sockets = nowhere(dir.path(), Permissions::default());
+        let said = make(
+            &Call::Gaze {
+                face: Some((0.25, -0.5, 0.2)),
+            },
+            &sockets,
+            &bus,
+            None,
+        );
+        assert_eq!(said, "look at the face: told the body");
+        let message = body.recv(Duration::from_secs(2)).unwrap().unwrap();
+        assert_eq!(message.header.type_name.as_deref(), Some(Seen::TYPE));
+        assert_eq!(
+            message.header.expires_ms,
+            Some(pai_msgs::body_command::MAX_AGE_MS)
+        );
+        let seen: Seen = message.parse().unwrap();
+        let face = Sight {
+            x: 0.25,
+            y: -0.5,
+            size: 0.2,
+            turned: 0.0,
+        };
+        assert_eq!(seen, Seen { face: Some(face) });
+    }
+
     /// Sockets where nothing answers, for a run of a skill that may use
     /// `permissions`: a call the gate lets through fails to connect.
     fn nowhere(dir: &Path, permissions: Permissions) -> Sockets {
         Sockets {
-            gaze: dir.join("gaze.sock"),
             mood: dir.join("mood.sock"),
             actions: dir.join("actions.sock"),
             say: dir.join("say.sock"),
