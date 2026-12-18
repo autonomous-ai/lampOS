@@ -12,9 +12,9 @@ Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/bin/python3 /opt/pai/robots/reachy-mini/media.py release
 ExecStop=/usr/bin/python3 /opt/pai/robots/reachy-mini/media.py acquire
-# media.py waits up to 90 s for Pollen's API at power-on, then a release and,
-# on failure, a return of at most about 35 s each.
-TimeoutStartSec=180
+# media.py waits at most 62 s for Pollen's API at power-on, then a release and,
+# on failure, a give-back of at most 58 s each, even from a daemon that hangs.
+TimeoutStartSec=200
 TimeoutStopSec=65
 NoNewPrivileges=yes
 ProtectSystem=strict

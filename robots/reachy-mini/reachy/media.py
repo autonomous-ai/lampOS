@@ -5,8 +5,8 @@ import sys
 import time
 
 
-def request(action):
-    client = http.client.HTTPConnection("127.0.0.1", 8000, timeout=5)
+def request(action, timeout=5):
+    client = http.client.HTTPConnection("127.0.0.1", 8000, timeout=timeout)
     try:
         client.request("GET" if action == "status" else "POST", "/api/media/" + action)
         response = client.getresponse()
@@ -20,15 +20,19 @@ def request(action):
 # At power-on systemd starts Pollen's daemon at once, but its API answers only
 # once uvicorn is up: 15 s after the start on the office robot (18 Dec). The
 # five handover attempts below cover about 10 s, so a cold boot first waits
-# here, well inside the unit's start timeout.
-DAEMON_WAIT_S = 90
+# here, well inside the unit's start timeout. Each look at its status is short,
+# so a daemon that accepts but hangs still ends the wait in time: at most
+# 62 s here, and 58 s each for the release and its give-back (hear-m2 on
+# #11520), inside the unit's 200 s.
+DAEMON_WAIT_S = 60
+WAIT_REQUEST_S = 2
 
 
 def wait_for_daemon(limit=DAEMON_WAIT_S):
     deadline = time.monotonic() + limit
     while True:
         try:
-            request("status")
+            request("status", timeout=WAIT_REQUEST_S)
             return
         except (OSError, http.client.HTTPException, ValueError, RuntimeError):
             if time.monotonic() >= deadline:
