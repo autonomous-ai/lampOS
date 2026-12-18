@@ -129,6 +129,11 @@ impl<'a> Graph<'a> {
         }
     }
 
+    /// Whether the switch's fence for this graph stops `unit`.
+    pub(super) fn stops(&self, unit: &str) -> bool {
+        self.fence.stops(unit)
+    }
+
     pub(super) fn pending_units(&self) -> Result<Option<late::Pending>, String> {
         self.late
             .map(|plan| {

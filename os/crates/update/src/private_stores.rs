@@ -11,6 +11,58 @@ use std::{
 
 type Pair = (&'static str, &'static str);
 
+/// A live check's read of the stores ([`Plan::inspect_live`]).
+pub(crate) struct Live<'a> {
+    /// A line for each store still written, only by processes the switch's
+    /// fence stops.
+    pub writing: &'a mut Vec<String>,
+    /// For a store still changing: `None` when only processes the fence
+    /// stops can write it; otherwise the kind of writer it would leave
+    /// running, said in the refusal, or `""` to refuse it as it is.
+    pub outside: &'a dyn Fn(&Path) -> Option<&'static str>,
+}
+
+/// How often a live check reads a store that keeps changing, and the pause
+/// between reads: an agent's write is over in moments, so a store still
+/// changing after these is one that is written all the time it runs.
+pub(crate) const LIVE_READS: usize = 3;
+const LIVE_PAUSE: std::time::Duration = if cfg!(test) {
+    std::time::Duration::ZERO
+} else {
+    std::time::Duration::from_secs(1)
+};
+
+#[cfg(test)]
+thread_local! {
+    /// Stores a test writes to while they are read: each named store's
+    /// next reads, as many as given, find an entry changed.
+    pub(crate) static WRITING: std::cell::RefCell<Vec<(&'static str, usize)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+fn seal(old: &str, path: &Path, key: &hmac::Key) -> Result<(u64, hmac::Tag), String> {
+    #[cfg(test)]
+    {
+        let changed = WRITING.with(|writing| {
+            let mut writing = writing.borrow_mut();
+            let found = writing
+                .iter_mut()
+                .find(|(store, left)| *store == old && *left > 0);
+            found.map(|(_, left)| *left -= 1).is_some()
+        });
+        if changed {
+            // The walk reads on past a changing entry: what else it
+            // refuses is said with it.
+            let live = "cannot seal private store (entry changed, Other)";
+            return Err(match copy::store(old).seal(path, key) {
+                Ok(_) => live.into(),
+                Err(why) => format!("{why}\n{live}"),
+            });
+        }
+    }
+    copy::store(old).seal(path, key)
+}
+
 // Paths are relative to the two filesystem roots. Keep the updater and its
 // recovery inputs out of mixed parents. Never flatten a nested store.
 macro_rules! stores {
@@ -206,6 +258,32 @@ impl Plan {
     }
 
     pub(crate) fn read(root: &Path, renamed: bool, secret: &[u8; 32]) -> Result<Self, String> {
+        Self::read_with(root, renamed, secret, None)
+    }
+
+    /// A live check's read (`migrate --check` on a running lamp): a store
+    /// whose entries keep changing ([`copy::only_live_writes`]) is read up to
+    /// [`LIVE_READS`] times. One that changes on every read, and that only
+    /// processes the switch's fence stops can write ([`Live::outside`]), is
+    /// said in [`Live::writing`], one line, never a refusal, and has no seal
+    /// in the plan returned: that plan is the check's alone. Written by
+    /// anything else, it stays a refusal, saying what kind of writer. The
+    /// switch never reads so: it seals every store strictly, once its
+    /// writers are stopped.
+    pub(crate) fn inspect_live(
+        old_root: &Path,
+        secret: &[u8; 32],
+        live: Live<'_>,
+    ) -> Result<Self, String> {
+        Self::read_with(old_root, false, secret, Some(live))
+    }
+
+    fn read_with(
+        root: &Path,
+        renamed: bool,
+        secret: &[u8; 32],
+        mut live: Option<Live<'_>>,
+    ) -> Result<Self, String> {
         root_ok(root)?;
         let key = hmac::Key::new(hmac::HMAC_SHA256, secret);
         let mut bytes = 0u64;
@@ -219,7 +297,46 @@ impl Plan {
             if present(&path)? {
                 // The fixed store name is safe to report. Inner paths and
                 // link targets never leave copy::seal.
-                match copy::store(&old).seal(&path, &key) {
+                let mut sealed = seal(&old, &path, &key);
+                if live.is_some() {
+                    let mut reads = 1;
+                    while reads < LIVE_READS
+                        && sealed
+                            .as_ref()
+                            .is_err_and(|why| copy::only_live_writes(why))
+                    {
+                        std::thread::sleep(LIVE_PAUSE);
+                        sealed = seal(&old, &path, &key);
+                        reads += 1;
+                    }
+                    if let (Err(why), Some(live)) = (&sealed, live.as_mut()) {
+                        // A store's own shape is refused as it is; what says
+                        // only that it changed while read goes by who wrote it.
+                        let (changing, shape): (Vec<&str>, Vec<&str>) =
+                            why.lines().partition(|line| copy::only_live_writes(line));
+                        refused.extend(shape.iter().map(|line| format!("{line} in /{name}")));
+                        if !changing.is_empty() {
+                            match (live.outside)(&path) {
+                                None => live.writing.push(format!(
+                                    "live writes in /{name} on {reads} read{}; the switch seals it again after stopping writers",
+                                    if reads == 1 { "" } else { "s" }
+                                )),
+                                Some("") => refused
+                                    .extend(changing.iter().map(|line| format!("{line} in /{name}"))),
+                                Some(who) => refused.extend(changing.iter().map(|line| {
+                                    format!(
+                                        "{line} in /{name}, written live by {who}, which the switch does not stop"
+                                    )
+                                })),
+                            }
+                        }
+                        if shape.is_empty() {
+                            trees.insert(old, (new, Vec::new()));
+                        }
+                        continue;
+                    }
+                }
+                match sealed {
                     Ok((size, tag)) => {
                         bytes = bytes.checked_add(size).ok_or(BAD)?;
                         trees.insert(old, (new, tag.as_ref().to_vec()));
@@ -457,6 +574,104 @@ mod tests {
         assert!(plan.verify(&old, &new, KEY).is_err());
         put(&old.join("var/lib/lampos-services/new"), b"new");
         assert!(plan.duplicate(&old, &new, KEY).is_err());
+    }
+
+    #[test]
+    fn a_live_read_says_a_store_always_written_and_settles_one_written_once() {
+        let (_tmp, old, _) = roots();
+        put(&old.join("var/lib/lampos-hermes/state.db"), b"agent");
+        put(&old.join("var/lib/lampos-tasks/store/kept"), b"task");
+        let writing = |reads: usize| {
+            WRITING.with(|w| *w.borrow_mut() = vec![("var/lib/lampos-hermes", reads)]);
+        };
+        let fenced = |_: &Path| None;
+        let live = |said: &mut Vec<String>, outside: &dyn Fn(&Path) -> Option<&'static str>| {
+            Plan::inspect_live(
+                &old,
+                &[3; 32],
+                Live {
+                    writing: said,
+                    outside,
+                },
+            )
+        };
+        // Written on every read, only by what the fence stops: said once,
+        // never refused, no seal.
+        writing(LIVE_READS);
+        let mut said = Vec::new();
+        let plan = live(&mut said, &fenced).unwrap();
+        assert_eq!(
+            said,
+            [
+                "live writes in /var/lib/lampos-hermes on 3 reads; the switch seals it again after stopping writers"
+            ]
+        );
+        assert!(plan.trees["var/lib/lampos-hermes"].1.is_empty());
+        assert!(!plan.trees["var/lib/lampos-tasks"].1.is_empty());
+        // Written by a process the fence leaves running: still a refusal,
+        // with the kind of writer, never a promise.
+        writing(LIVE_READS);
+        let mut said = Vec::new();
+        let manager = |_: &Path| Some("the user manager");
+        assert_eq!(
+            live(&mut said, &manager).err().as_deref(),
+            Some(
+                "cannot seal private store (entry changed, Other) in /var/lib/lampos-hermes, written live by the user manager, which the switch does not stop"
+            )
+        );
+        assert!(said.is_empty());
+        // A snapshot that changes is refused as it is.
+        writing(LIVE_READS);
+        let snapshot = |_: &Path| Some("");
+        assert_eq!(
+            live(&mut Vec::new(), &snapshot).err().as_deref(),
+            Some("cannot seal private store (entry changed, Other) in /var/lib/lampos-hermes")
+        );
+        // Written once: the next read seals it, as the switch would, and
+        // who writes is never asked.
+        writing(1);
+        let mut said = Vec::new();
+        let settled = live(&mut said, &manager).unwrap();
+        assert!(said.is_empty(), "{said:?}");
+        let strict = Plan::inspect(&old, &[3; 32]).unwrap();
+        assert_eq!(
+            settled.trees["var/lib/lampos-hermes"],
+            strict.trees["var/lib/lampos-hermes"]
+        );
+        // The switch's own read stays strict: one change is a refusal.
+        writing(1);
+        assert_eq!(
+            Plan::inspect(&old, &[3; 32]).err().as_deref(),
+            Some("cannot seal private store (entry changed, Other) in /var/lib/lampos-hermes")
+        );
+        // A store's own shape is refused live too, on its first read.
+        writing(0);
+        std::os::unix::fs::symlink("/elsewhere", old.join("var/lib/lampos-hermes/x")).unwrap();
+        let mut said = Vec::new();
+        let refused = live(&mut said, &fenced).err();
+        assert!(refused.is_some_and(|why| why.ends_with(" in /var/lib/lampos-hermes")));
+        assert!(said.is_empty());
+        // Both in one read: the shape is refused, never read again, and the
+        // changing entry goes by who writes it.
+        writing(LIVE_READS);
+        let mut said = Vec::new();
+        assert_eq!(
+            live(&mut said, &fenced).err().as_deref(),
+            Some("cannot seal private store (symlink, Other) in /var/lib/lampos-hermes")
+        );
+        assert_eq!(
+            said,
+            [
+                "live writes in /var/lib/lampos-hermes on 1 read; the switch seals it again after stopping writers"
+            ]
+        );
+        writing(LIVE_READS);
+        assert_eq!(
+            live(&mut Vec::new(), &manager).err().as_deref(),
+            Some(
+                "cannot seal private store (symlink, Other) in /var/lib/lampos-hermes\ncannot seal private store (entry changed, Other) in /var/lib/lampos-hermes, written live by the user manager, which the switch does not stop"
+            )
+        );
     }
 
     #[test]

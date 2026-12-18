@@ -109,6 +109,19 @@ impl Fence {
             .extend(super::host::late::UNITS.map(String::from));
     }
 
+    /// Whether this fence stops `unit`, one of the system's manager as a
+    /// process's cgroup names it: one of its units, or a running instance
+    /// of one of its templates.
+    pub(super) fn stops(&self, unit: &str) -> bool {
+        self.units.contains(unit)
+            || unit
+                .strip_suffix(".service")
+                .and_then(|name| name.split_once('@'))
+                .is_some_and(|(stem, instance)| {
+                    !instance.is_empty() && self.units.contains(&format!("{stem}@.service"))
+                })
+    }
+
     pub(super) fn dropin_dirs(&self) -> impl Iterator<Item = String> + '_ {
         self.units.iter().map(|unit| format!("/{DIR}/{unit}.d"))
     }
