@@ -131,7 +131,7 @@ class OldNames(unittest.TestCase):
         self.assertEqual(self.check()[0], 0)
 
     def test_lamp_starts_a_name(self):
-        self.write({"os/tools/gl.c": "glTexParameteri(t, CLAMP_TO_EDGE);\n"})
+        self.write({"os/tools/gl.c": "glTexParameteri(t, CLAMP_TO_EDGE);\n", "os/tools/owner.sh": "export PAI_LAMP_LINES_OWNER=voice\n"})
         self.commit("clamp")
         self.assertEqual(self.check()[0], 0)
         self.write({"os/tools/unit.rs": "let unit = \"[Service]\\nLAMP_BUS=on\\n\";\n"})

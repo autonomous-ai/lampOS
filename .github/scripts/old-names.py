@@ -15,8 +15,8 @@ import re
 import subprocess
 import sys
 
-# `LAMP_` starts a name: not `CLAMP_TO_EDGE`, but yes after a `\n` escape ("\nLAMP_BUS=on").
-OLD = re.compile(r"(?<![A-Za-z0-9])LAMP_|(?<=\\n)LAMP_|lamp_msgs/|/opt/lampOS|/etc/lampOS|/run/lampos-|/var/lib/lampos-|/var/lib/lampOS")
+# `LAMP_` starts a name: not `CLAMP_TO_EDGE` or the renamed `PAI_LAMP_LINES_OWNER`, but yes after a `\n` escape ("\nLAMP_BUS=on").
+OLD = re.compile(r"(?<![A-Za-z0-9_])LAMP_|(?<=\\n)LAMP_|lamp_msgs/|/opt/lampOS|/etc/lampOS|/run/lampos-|/var/lib/lampos-|/var/lib/lampOS")
 # What git grep looks for first; OLD decides what counts.
 GREP = "LAMP_|lamp_msgs/|/opt/lampOS|/etc/lampOS|/run/lampos-|/var/lib/lampos-|/var/lib/lampOS"
 # A Rust file's unit tests: every line from its first `#[cfg(test)]` on.
