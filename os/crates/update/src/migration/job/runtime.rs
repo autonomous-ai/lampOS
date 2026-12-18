@@ -300,14 +300,17 @@ mod tests {
         }
         // Absent, then edited by hand: the check and the way back pass and
         // make no old entry; the new profile is still projected in full.
-        for rules in [None, Some(&b"d /run/lampos-mine 0700 root root -\n"[..])] {
+        for rules in [
+            None,
+            Some(&b"d /var/lib/lampos-mine-test 0700 root root -\n"[..]),
+        ] {
             if let Some(rules) = rules {
                 fs::write(root.join("etc/tmpfiles.d/lampos.conf"), rules).unwrap();
             }
             admit(root, &mut manager).unwrap();
             let legacy = rules.unwrap_or_default();
             apply(root, false, legacy).unwrap();
-            assert!(!root.join("run/lampos-mine").exists());
+            assert!(!root.join("var/lib/lampos-mine-test").exists());
             assert!(!root.join("run/lampos-bus").exists());
             apply(root, true, legacy).unwrap();
             assert!(root.join("run/lampos-bus").is_dir());
