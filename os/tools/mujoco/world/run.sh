@@ -4,14 +4,14 @@
 # program would and plays the recorded nod and greeting and one look at the person stand-in.
 #   run.sh OUT.mp4 [LOOK_YAW LOOK_PITCH]          (defaults 20 30: the stand-in's place, clamped by the body's reach)
 # Env: BIN (pai-sim, pai-body, pai-control, pai-skills; default os/target/debug), VENV (a python venv with
-# ../requirements-build.txt, as the lamp is built if missing; default tools/mujoco/.venv), LAMP_DIR (the lamp folder: short, private, under a private parent;
+# ../requirements-build.txt, as the lamp is built if missing; default tools/mujoco/.venv), PAI_DIR (or the older LAMP_DIR: the lamp folder: short, private, under a private parent;
 # default ~/.lampsim-mujoco/run), PORT (7795), SCREEN_CAMERA (a camera device, e.g. /dev/video0: the screen in front of the
 # desk shows it live; PRIVATE: keep such a video out of the repo and off GitHub). The lamp model is built first if missing.
 set -u
 OUT=$1; YAW=${2:-20}; PITCH=${3:-30}
 HERE=$(cd "$(dirname "$0")" && pwd); TOOLS=$(cd "$HERE/.." && pwd); LAMPOS=$(cd "$TOOLS/../.." && pwd)
 BIN=${BIN:-$LAMPOS/target/debug}; VENV=${VENV:-$TOOLS/.venv}; PY=$VENV/bin/python
-DIR=${LAMP_DIR:-$HOME/.lampsim-mujoco/run}; PORT=${PORT:-7795}; LOGS=$(dirname "$DIR")
+DIR=${PAI_DIR:-${LAMP_DIR:-$HOME/.lampsim-mujoco/run}}; PORT=${PORT:-7795}; LOGS=$(dirname "$DIR")
 for b in pai-sim pai-body pai-control pai-skills; do [ -x "$BIN/$b" ] || { echo "run.sh: no $BIN/$b (cargo build them, or set BIN)"; exit 2; }; done
 [ -x "$PY" ] || { echo "run.sh: no python at $PY: python3 -m venv $VENV && $VENV/bin/pip install -r $TOOLS/requirements-build.txt"; exit 2; }
 if [ ! -f "$TOOLS/lamp/build/lamp.xml" ]; then (cd "$TOOLS/lamp" && "$PY" build_assets.py) || exit 3; fi
