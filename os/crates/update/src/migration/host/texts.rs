@@ -275,6 +275,7 @@ pub(in crate::migration) fn switch(root: &Path, forward: bool) -> Result<Count, 
             }
         }
     }
+    zone_keys(root, forward, &mut count);
     eprintln!(
         "lamp-update: old paths inside moved text files {}: {} rewritten, {} left as they are",
         if forward { "renamed" } else { "put back" },
@@ -282,6 +283,73 @@ pub(in crate::migration) fn switch(root: &Path, forward: bool) -> Result<Count, 
         count.skipped
     );
     Ok(count)
+}
+
+/// The lamp's zone file's keys, by each OS's name (PM's backlog, #11258
+/// c7852196181): `LAMP_ZONE` and `LAMP_UTC_OFFSET_MINUTES` become `PAI_…`
+/// after the move, and back before a return. The new OS's readers take
+/// either name, but the old OS's schedule starts with `--zone
+/// ${LAMP_ZONE}` only: a zone set while the new OS ran (setup writes the
+/// `PAI_` names) would leave it no zone after a return. Only a line that
+/// begins with the key and `=` changes, the rest byte for byte; a key whose
+/// other name is there already is left, so a file never holds both.
+const ZONE_KEYS: [(&str, &str); 2] = [
+    (concat!("LAMP", "_ZONE"), concat!("PAI", "_ZONE")),
+    (
+        concat!("LAMP", "_UTC_OFFSET_MINUTES"),
+        concat!("PAI", "_UTC_OFFSET_MINUTES"),
+    ),
+];
+/// Where the zone file is: the new name, and on a return its old one too
+/// (a cut after the stores went back).
+const ZONE_FILE: [&str; 2] = ["etc/pai/zone.env", "etc/lampOS/zone.env"];
+
+fn renamed_keys(text: &[u8], forward: bool) -> Option<Vec<u8>> {
+    let text = std::str::from_utf8(text).ok()?;
+    let mut out = String::with_capacity(text.len() + 16);
+    let mut changed = false;
+    for line in text.split_inclusive('\n') {
+        let renamed = ZONE_KEYS.iter().find_map(|(old, new)| {
+            let (from, to) = if forward { (old, new) } else { (new, old) };
+            let rest = line.strip_prefix(from)?.strip_prefix('=')?;
+            let there = text
+                .lines()
+                .any(|l| l.strip_prefix(to).is_some_and(|r| r.starts_with('=')));
+            (!there).then(|| format!("{to}={rest}"))
+        });
+        match renamed {
+            Some(line) => {
+                out.push_str(&line);
+                changed = true;
+            }
+            None => out.push_str(line),
+        }
+    }
+    changed.then(|| out.into_bytes())
+}
+
+fn zone_keys(root: &Path, forward: bool, count: &mut Count) {
+    let files = if forward {
+        &ZONE_FILE[..1]
+    } else {
+        &ZONE_FILE[..]
+    };
+    for file in files {
+        let Some((parent, name)) = file.rsplit_once('/') else {
+            continue;
+        };
+        let Some(dir) = open_dir(root, parent) else {
+            continue;
+        };
+        match replace(&dir, name, &|text: &[u8]| renamed_keys(text, forward)) {
+            Ok(true) => count.rewritten += 1,
+            Ok(false) => (),
+            Err(()) => {
+                count.skipped += 1;
+                let _ = rfs::unlinkat(&dir, NEXT, AtFlags::empty());
+            }
+        }
+    }
 }
 
 /// The new OS's own Hermes MCP entry (`mcp_servers.pai-services`, what its
@@ -495,7 +563,20 @@ fn walk(dir: &OwnedFd, at: &Walk, rel: &mut Vec<String>, venv_bin: bool, count: 
 
 /// One file: read, rewrite, replace. Anything odd leaves it as it is.
 fn one(dir: &OwnedFd, name: &str, at: &Walk, mcp: bool, count: &mut Count) {
-    match replace(dir, name, at.rows, at.root, at.forward, mcp) {
+    let edit = |text: &[u8]| {
+        let mut new = rewrite(text, at.rows, at.root, at.forward);
+        // Hermes's MCP entry follows the OS: renamed forward, ours out on a return.
+        let entry = if at.forward {
+            renamed_old_mcp
+        } else {
+            without_our_mcp
+        };
+        if mcp && let Some(out) = entry(new.as_deref().unwrap_or(text)) {
+            new = Some(out);
+        }
+        new
+    };
+    match replace(dir, name, &edit) {
         Ok(true) => count.rewritten += 1,
         Ok(false) => (),
         Err(()) => {
@@ -505,14 +586,7 @@ fn one(dir: &OwnedFd, name: &str, at: &Walk, mcp: bool, count: &mut Count) {
     }
 }
 
-fn replace(
-    dir: &OwnedFd,
-    name: &str,
-    rows: &[Row],
-    root: &Path,
-    forward: bool,
-    mcp: bool,
-) -> Result<bool, ()> {
+fn replace(dir: &OwnedFd, name: &str, edit: &dyn Fn(&[u8]) -> Option<Vec<u8>>) -> Result<bool, ()> {
     let fd = rfs::openat(
         dir,
         name,
@@ -537,17 +611,7 @@ fn replace(
     if text.contains(&0) {
         return Ok(false);
     }
-    let mut new = rewrite(&text, rows, root, forward);
-    // Hermes's MCP entry follows the OS: renamed forward, ours out on a return.
-    let entry = if forward {
-        renamed_old_mcp
-    } else {
-        without_our_mcp
-    };
-    if mcp && let Some(out) = entry(new.as_deref().unwrap_or(&text)) {
-        new = Some(out);
-    }
-    let Some(new) = new else {
+    let Some(new) = edit(&text) else {
         return Ok(false);
     };
     // Another name for the same file would keep the old bytes.
@@ -661,6 +725,61 @@ mod tests {
 
     fn get(root: &Path, rel: &str) -> Vec<u8> {
         fs::read(root.join(rel)).unwrap()
+    }
+
+    /// The zone file's keys follow the OS each way, the rest byte for byte,
+    /// its mode and times kept; a key whose other name is there is left.
+    /// A zone set on the new OS (setup writes the `PAI_` names) reaches the
+    /// old OS's schedule by `LAMP_ZONE` after a return.
+    #[test]
+    fn the_zone_files_keys_follow_the_os_each_way() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let old: &[u8] = b"# The lamp's zone, for schedule and skills.\nLAMP_ZONE=Asia/Ho_Chi_Minh\nLAMP_UTC_OFFSET_MINUTES=420\n";
+        let new: &[u8] = b"# The lamp's zone, for schedule and skills.\nPAI_ZONE=Asia/Ho_Chi_Minh\nPAI_UTC_OFFSET_MINUTES=420\n";
+        put(root, ZONE_FILE[0], old);
+        let file = root.join(ZONE_FILE[0]);
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).unwrap();
+        let mtime = fs::metadata(&file).unwrap().modified().unwrap();
+        for _ in 0..2 {
+            zone_keys(root, true, &mut Count::default());
+            assert_eq!(get(root, ZONE_FILE[0]), new);
+        }
+        let meta = fs::metadata(&file).unwrap();
+        assert_eq!(meta.permissions().mode() & 0o7777, 0o644);
+        assert_eq!(meta.modified().unwrap(), mtime);
+        for _ in 0..2 {
+            zone_keys(root, false, &mut Count::default());
+            assert_eq!(get(root, ZONE_FILE[0]), old);
+        }
+        // Setup on the new OS wrote another zone: the return gives it to
+        // the old OS by its names.
+        put(
+            root,
+            ZONE_FILE[0],
+            b"PAI_ZONE=Europe/Paris\nPAI_UTC_OFFSET_MINUTES=60\n",
+        );
+        zone_keys(root, false, &mut Count::default());
+        assert_eq!(
+            get(root, ZONE_FILE[0]),
+            b"LAMP_ZONE=Europe/Paris\nLAMP_UTC_OFFSET_MINUTES=60\n"
+        );
+        // A cut after the stores went back: the old name is read too.
+        fs::remove_file(&file).unwrap();
+        put(root, ZONE_FILE[1], b"PAI_ZONE=UTC\n");
+        zone_keys(root, false, &mut Count::default());
+        assert_eq!(get(root, ZONE_FILE[1]), b"LAMP_ZONE=UTC\n");
+        // Both names there: neither is touched; and no file is no change.
+        let both = b"LAMP_ZONE=UTC\nPAI_ZONE=Asia/Tokyo\n";
+        assert_eq!(renamed_keys(both, true), None);
+        assert_eq!(renamed_keys(both, false), None);
+        // Only a key at a line's start, with its `=`.
+        assert_eq!(renamed_keys(b"# LAMP_ZONE=UTC\nLAMP_ZONES=x\n", true), None);
+        zone_keys(
+            tmp.path().join("none").as_path(),
+            true,
+            &mut Count::default(),
+        );
     }
 
     /// A lamp after the renames: old paths still inside the moved files.
