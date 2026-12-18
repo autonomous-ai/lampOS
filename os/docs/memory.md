@@ -856,9 +856,20 @@ same conversation among its own, each person's line marked
 `(said in the room)` (`worker::SAID_IN_THE_ROOM`;
 `Thread::recent_with_room_lines`). The same conversation: back from now over
 their exchanges and the room's only, each within 45 s of the next
-(`GOING_ON_FOR`), another person's exchange ending it, and only the room's at
-or after their own first exchange in it; within the chat's window
-(`HISTORY_EXCHANGES`, 12, and `HISTORY_WITHIN`, 600 s). One way only: a
+(`GOING_ON_FOR`), another person's exchange, or a room's line kept for
+another person by the one-face rule, ending it; every room's line of
+it is told, those before their own first exchange in it too (#11506, the
+memory owner's decision on 18 Dec: on lamp-52e6 the owner's face was placed
+on the seventh line of a talk, the history fell from 18 messages to 9, and
+"what was the first question?" lost the six room exchanges before it). A
+room's line of an earlier conversation, or one before another person's
+exchange, stays out. Within the chat's window
+(`HISTORY_EXCHANGES`, 12, and `HISTORY_WITHIN`, 600 s), in RAM only: this
+is the turn's history, and nothing is moved into their saved memory
+unless the voice and face attribution rules move it
+(`thread::tests::room_lines_told_to_a_person_are_their_conversations_only`,
+`worker::recent_turn_tests::a_face_placed_after_six_room_exchanges_is_told_them`,
+`worker::recent_turn_tests::a_room_line_of_an_earlier_conversation_stays_out`). One way only: a
 turn of the room's, or an unplaced voice's (#4196/#4207), is never given a
 person's lines, and a person's turn is never given another person's. The
 thread text, the running summary and talk notes stay each scope's own: the
@@ -1523,7 +1534,13 @@ conversation beyond its exchanges, and for how long:
   leave the chat's view are folded, after the reply and off its path, into
   one note a scope (a person's memory id, or the room's): what is going on
   now, then the facts said. **RAM only**, never on disk; told only to that
-  scope's own turns as background; gone after 10 minutes with no exchange
+  scope's own turns as background. It never takes a turn out of the
+  history: every utterance is still sent the last 12 exchanges of the last
+  10 minutes word for word, whatever the note holds (#11506: on lamp-52e6
+  on 18 Dec, once 7 exchanges were folded into a 61-byte note, "how many
+  questions did I ask?" saw only the newest few;
+  `worker::recent_turn_tests::after_a_fold_the_last_twelve_of_ten_minutes_are_told_word_for_word`).
+  Gone after 10 minutes with no exchange
   of its scope, and at any forget, by voice (`forget`,
   `forget_everything`) or from the app (`memory/forgot`, above): a note
   being made then is never kept. Each fold's job carries today's local day

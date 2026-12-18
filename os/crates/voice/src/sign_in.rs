@@ -1773,7 +1773,7 @@ mod tests {
         thread.person(&text, true, now);
         thread.line_of(1, &text);
         thread.lamp_for(1, "I heard you.", now, None);
-        let recent = thread.recent_for_chat(None, now, Duration::from_secs(600), 12, None, false);
+        let recent = thread.recent_for_chat(None, now, Duration::from_secs(600), 12, false);
         let words = &recent[0].person;
         let clean = !words.contains("synthetic@example.invalid") && !words.contains("58392746");
         *SAID.lock().unwrap() = Said::default();

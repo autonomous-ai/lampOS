@@ -1763,8 +1763,18 @@ quen được đưa cả các lượt trao đổi của căn phòng trong cùng 
 câu của người nói được đánh dấu `(said in the room)`
 (`Thread::recent_with_room_lines`): cùng cuộc trò chuyện là đi ngược từ bây giờ
 qua các lượt của họ và của căn phòng, mỗi lượt cách lượt sau không quá 45 giây,
-dừng ở lượt của người khác, và chỉ tính các lượt của căn phòng từ lượt đầu tiên
-của họ trong đó; trong cửa sổ 12 lượt và 600 giây của cuộc chat. Chỉ một chiều:
+dừng ở lượt của người khác hoặc ở một lượt của căn phòng được giữ cho người khác
+theo quy tắc một khuôn mặt; mọi lượt của căn phòng trong đó đều được đưa, kể cả
+các lượt trước lượt đầu tiên của họ (#11506, quyết định của người phụ trách trí
+nhớ ngày 18/12: trên lamp-52e6 khuôn mặt chủ đèn được nhận ra ở câu thứ bảy, lịch
+sử tụt từ 18 xuống 9 thông điệp, và «câu hỏi đầu tiên là gì?» mất sáu lượt của
+căn phòng trước đó). Lượt của căn phòng thuộc một cuộc trò chuyện trước, hoặc
+trước lượt của một người khác, vẫn bị loại. Trong cửa sổ 12 lượt và 600 giây của
+cuộc chat, chỉ trong RAM: đây là lịch sử của lượt, không có gì được chuyển vào
+ký ức đã lưu của họ trừ khi quy tắc nhận giọng và khuôn mặt hiện có chuyển nó.
+Bản tóm tắt chạy không bao giờ lấy một lượt ra khỏi lịch sử: mỗi câu nói vẫn
+được gửi kèm 12 lượt gần nhất trong 10 phút, nguyên văn, bất kể ghi chú đã gom
+những gì (#11506). Chỉ một chiều:
 lượt của căn phòng hay của một giọng chưa nhận ra (#4196/#4207) không bao giờ
 được đưa câu của một người, và lượt của một người không bao giờ được đưa câu của
 người khác. Bản tóm tắt chạy và ghi chú cuộc trò chuyện vẫn theo từng phạm vi.
