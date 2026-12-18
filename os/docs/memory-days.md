@@ -1418,8 +1418,9 @@ is `pai_msgs::app_fact`; the store's side is `crates/memory/src/app_facts.rs`.
     "forget what the gym coach said" takes them. A fact's words are its
     app's title and its quoted words only, never the `Noted by the app`
     before them or the day: "forget what the app said" takes only a fact
-    that says "app" (#8300). The one-face forget (#5627),
-    with the person alone in view, lists them the same way beside their kept
+    that says "app" (#8300). The one-face forget (#5627, until #10529;
+    today a named forget on such a line runs in their scope, `memory.md`),
+    with the person alone in view, listed them the same way beside their kept
     things, within the same 1.5 s (`tools::ASK_DEADLINE`) as the kept
     listing, so the lookup before the question waits at most 3 s with the
     kept ids: one match is the one it asks about, and their yes forgets it by
@@ -2615,7 +2616,7 @@ answers, as after a forget about. It runs after the forget by id, inside the
 same call's time (no extra wait, no new cap). A line that names nothing
 ("forget that"), an id that was not there, a bare forget and the second
 route taking back its own keep run by the id alone, as before. A forget
-about and the agreed one-face forget (below in `memory.md`, which already
+about and an agreed held forget (`memory.md`; it already
 carries its `about`) are unchanged: their exchanges are asked once.
 
 **Forget marks** (El's option 2 on #5333). Before the above, a topic

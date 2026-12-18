@@ -1501,8 +1501,9 @@ character"), nên đèn không bao giờ nói mình không có vai khi vai vẫn
 nói tên các vai của những khuôn mặt quen đang thấy, bỏ trùng, không kèm tên
 ai, và rằng đèn không biết ai đang nói nên vẫn là Lamp; ghi chú này bị bỏ hẳn
 khi một tên đang được giữ lại (`someone_else_now`). Câu chỉ là của người đó vì
-mặt họ một mình trong khung hình (`PAI_PERSON_SCOPE_ONE_FACE_READS`,
-`forgets_need_mouth`) không đặt hay bỏ vai nào. Một `end_role` mà bộ nhớ
+mặt họ một mình trong khung hình (`PAI_PERSON_SCOPE_ONE_FACE_READS`) đặt
+và bỏ vai của họ như của họ (#10529, 18/12); câu được mang tiếp hay tên mắt
+chỉ giữ thì không (`ScopeLease::changes_refused`). Một `end_role` mà bộ nhớ
 không ghi được thì vai vẫn giữ và đèn nói là chưa bỏ được.
 Voice cũng kiểm tra phiên bản bộ nhớ tạm khi công bố vai sau thao tác đặt,
 bỏ hoặc quên; phản hồi phiên đến muộn không thể khôi phục vai đã quên.
@@ -1959,7 +1960,23 @@ là giọng khác, chỉ thấy mặt thứ hai nói mới cho biết có ngư�
 ghi nhớ là của họ, cái giá là lời được lưu, không bao giờ bị đọc. Có mặt thứ hai, mặt lạ,
 không có mặt nào, hoặc có giọng khác, thì như trước. Một câu được nhận là của
 căn phòng vì không nhận ra ai thì không đổi, nên giọng chưa nhận ra vẫn không
-chạm được ký ức của ai (#4196, #4207). **Việc quên sẽ theo việc ghi
+chạm được ký ức của ai (#4196, #4207).
+
+**Hiện nay (chủ sở hữu, #10529, 18/12; #11578): trên câu là của họ chỉ vì
+mặt họ một mình trong khung hình, lệnh quên, lệnh sửa, quy tắc, vai và lời
+«có» là của họ, không cần thấy miệng.** Lệnh quên nêu tên chạy trong phạm vi
+của họ (`remember::run_scoped_for`), không bao giờ là `forget_last` của căn
+phòng. Một câu «forget that» trần ngay sau lần lưu của chính họ thì quên đúng
+điều đó theo id (`tools::one_face_just_kept`); nếu không thì hỏi điều nào. Lời
+«có» của họ cho một lệnh quên đang giữ chạy nó, trừ khi thấy một mặt khác nói
+lời «có» mà mặt họ thì không. Vẫn bị từ chối (`ScopeLease::changes_refused`):
+câu được mang tiếp (`PAI_CONVERSATION_CARRIED_MEMORY`), tên mắt chỉ giữ
+(`PAI_FACE_STICKY`), điều lưu cho chủ khi vắng (`PAI_OWNER_AWAY_KEEP`) và câu
+bị giữ vì khoảng trống của khuôn mặt. Phần dưới đây, về lệnh quên hỏi một lần
+(#5627) và `PAI_ONE_FACE_FORGETS_ON_YES`, là lịch sử; phần mã còn lại của nó
+được bỏ trong #11600.
+
+**Việc quên sẽ theo việc ghi
 như thế nào** (`remember::run_one_face_forget`, không đường chạy nào gọi tới từ
 #5627; giữ lại cho khi việc quên ở đó được cho phép lại): một `forget` một mục trên câu như vậy xoá khỏi phạm vi của họ điều mà cùng quy tắc
 đã lưu ở đó, và chỉ tìm thêm trong phạm vi của căn phòng khi của họ không có gì
