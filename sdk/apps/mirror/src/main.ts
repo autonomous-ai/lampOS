@@ -3,7 +3,7 @@
 //   the lamp       lamp-school's 3D lamp, posed from body/joint_states, its ring from light/state (lamp.ts)
 //   the camera     the bridge's camera/jpeg channel (foxglove.CompressedImage, a base64 JPEG)
 //   sound          the menu monitors a microphone (mic1/audio, mic2/audio: json+pcm) through WebAudio (listen.ts); captions
-//                  of what the lamp heard and said (voice/heard, voice/said: lamp_msgs/Speech) and what its voice is
+//                  of what the lamp heard and said (voice/heard, voice/said: pai_msgs/Speech) and what its voice is
 //                  doing (voice/state)
 //   topics         every topic with its rate and latest value; a filter; a click opens one
 //   publish, call  a message on any topic, and a call to any of the bridge's services
