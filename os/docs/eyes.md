@@ -3922,24 +3922,26 @@ and it is never said.
   program's CPU goal; always). The mouth's crop from the look's picture
   (`mesh::crop`) and the gaze's from the frame at its own size
   (`mesh::crop_full`, below), 256 x 256 bilinear, turned level: about 1.4
-  and 1.5 points of a core on lamp-9e5f with a face (eyesprof2, 17 Dec,
-  about 5 ms a crop on its small cores). The columns' turned offsets are
+  and 1.5 points of a core on lamp-9e5f with a face (eyesprof2, 17 Dec:
+  about 6 ms a mouth's crop and 7 to 10 ms a gaze's on its small cores). The columns' turned offsets are
   made once a crop, a pixel's weights once for its three colours, and the
   three colours summed side by side, which the compiler runs two to a
   vector and the third alone (checked in the build). Every value is the
   same float operations in the same order, so the crop is the same to the
   bit:
   `mesh::crop_tests` holds both cuts equal through every reader (the
-  picture, the frame at the eyes' scale and at 1, 0.5, 0.25 and a sixth, a
+  picture, the frame at the eyes' scale (0.25 at 1280 x 960, 0.5 at 640 x
+  480) and at 1 and a sixth, a
   region's own pixels and the picture's through it), on seven frame sizes
   and 15 to 17 faces each, at the edges, half and wholly out, one sampled
   exactly on the last pixel, a tenth of a pixel to twice the frame, turned
   every way, and a box at no place (NaN). An
   empty frame now cuts black, where the old cut would have read past it.
-  On the Mac (`examples/crop_cost.rs`, the median of three runs in turn)
-  the gaze's crop took 28 to 37% less (411 to 1,078 us against 653 to
-  1,497) and the mouth's 26 to 29% less (314 to 856 against 442 to 1,153);
-  the lamp's figure is owed (its A/B, `data/eyes-crops-20261218/`) and
+  On the Mac (`examples/crop_cost.rs`, five rounds of main, branch,
+  branch, main) the gaze's crop took 28 to 38% less (175 to 455 us against
+  281 to 635) and the mouth's 26 to 30% less (132 to 363 against 189 to
+  489); an earlier review's runs, not interleaved on a Mac whose speed
+  drifted, gave 1 to 41%. The lamp's figure is owed (its A/B, `data/eyes-crops-20261218/`) and
   comes here before the merge.
 - **The gaze.** On that thread the face is cut again, from the frame at
   its own size (`mesh::crop_full`, about 80 px between the eyes at the desk
@@ -4772,9 +4774,9 @@ with the known face's id the eyes keep beside the known file
     sizes (1280 x 960 to 1 x 1), 68 crops a size for the grey frames and 48
     for each of three decoded regions, at the frame's edges, half and
     wholly out of it, tiny and larger than the frame. On the Mac
-    (`examples/crop_cost.rs`, this thread's CPU time, a made-up frame, the
-    median of three runs in turn) a crop took 45 to 65% less (60 to 116 us
-    against 112 to 247); the lamp's figure is owed, its A/B (lamp-vision-evals
+    (`examples/crop_cost.rs`, this thread's CPU time, a made-up frame; five
+    rounds of main, branch, branch, main) a crop took 48 to 67% less (25 to
+    50 us against 49 to 103); the lamp's figure is owed, its A/B (lamp-vision-evals
     `data/eyes-crops-20261218/`), and comes here before the merge.
   - **The box:** a frame is cropped 5 frames (0.2 s) after it came
     (`LOOKAHEAD_FRAMES`), so its box is the median over the 5 frames before

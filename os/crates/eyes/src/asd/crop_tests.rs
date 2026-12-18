@@ -6,7 +6,7 @@
 //! wholly out of it, tiny and larger than the frame.
 use super::*;
 
-/// The cut as it was before (#11447's base).
+/// The cut as it was before, on main a6ace08c01.
 fn reference(frame: (usize, usize), c: Centre, read: impl Fn(i64, i64) -> i32) -> Option<Vec<u8>> {
     let (r0, r1, c0, c1, bsi) = slice(frame.0, frame.1, c)?;
     let (rh, rw) = ((r1 - r0) as usize, (c1 - c0) as usize);
@@ -248,5 +248,28 @@ fn the_rows_crops_are_the_same_bytes() {
                 );
             }
         }
+    }
+}
+
+/// A half size of 0, below or not a number is no crop, never a panic: a
+/// negative one once clamped to a negative padded size (`slice`).
+#[test]
+fn a_crop_of_no_size_is_none() {
+    let bytes = vec![7u8; 640 * 480];
+    let grey = Grey {
+        width: 640,
+        height: 480,
+        bytes: &bytes,
+    };
+    for s in [0.0, -1.0, -1000.0, f64::NAN] {
+        let c = Centre {
+            s,
+            y: 240.0,
+            x: 320.0,
+        };
+        assert_eq!(crop(&grey, (0, 0), (640, 480), c), None, "{s}");
+        assert_eq!(crop_rows(None, (640, 480), c), None, "{s}");
+        assert_eq!(region(640, 480, c), None, "{s}");
+        assert_eq!(rows_read((640, 480), c), None, "{s}");
     }
 }

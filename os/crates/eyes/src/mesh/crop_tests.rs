@@ -7,7 +7,7 @@
 //! larger than the frame and turned every way.
 use super::*;
 
-/// The cut as it was before the rows (#11447's base): one pixel at a time.
+/// The cut as it was before, on main a6ace08c01: one pixel at a time.
 fn reference(
     face: &Face,
     filled: (usize, usize),
@@ -187,7 +187,7 @@ fn the_picture_and_the_frame_cut_by_rows_are_the_same_floats() {
                 reference(face, picture.filled, at),
                 &format!("picture {width}x{height}, face {n}"),
             );
-            for scale in [fitted, 1.0, 0.5, 0.25, 1.0 / 6.0] {
+            for scale in [fitted, 1.0, 1.0 / 6.0] {
                 let frame = Frame {
                     rgb: rgb.clone(),
                     width,
