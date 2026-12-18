@@ -69,10 +69,6 @@ fn a_known_file_stamped_before_the_first_frame_pairs_once_stamped_now() {
     clean(&path);
 }
 
-/// How long a one-face forget's listing waits, and the marks it leaves
-/// at the wait's start and end ([`FORGET_STALL`]).
-type ForgetStall = (Duration, Arc<Mutex<Vec<Instant>>>);
-
 /// Whom the face cache names before a line, by line ([`NAMED_LINES`]).
 type NamedBy = fn(u64) -> Option<bool>;
 
@@ -126,17 +122,6 @@ thread_local! {
     /// is held unjudged.
     static CUT_FIRST: std::cell::Cell<Option<(&'static str, bool)>> =
         const { std::cell::Cell::new(None) };
-    /// The one kept thing of A's a named forget on a one-face line names
-    /// ([`Engine::targeting_one_face_forgets`]) for the next
-    /// [`lines_known`] on this thread, once: its id and subject, for any
-    /// forget whose line or `about` says "umbrella".
-    static FORGET_TARGET: std::cell::Cell<Option<(u64, &'static str)>> =
-        const { std::cell::Cell::new(None) };
-    /// How long [`FORGET_TARGET`]'s listing waits, as a frozen memory's
-    /// does (up to `tools::ASK_DEADLINE`), and where it marks its start and
-    /// end, for the next [`lines_known`] on this thread, once (#8204).
-    static FORGET_STALL: std::cell::RefCell<Option<ForgetStall>> =
-        const { std::cell::RefCell::new(None) };
     /// `PAI_SESSION_PERSON` ([`Engine::keeping_session_person`]) for the
     /// next [`lines_known`] on this thread, once.
     static SESSION: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -756,27 +741,6 @@ async fn lines_known(
             .scoping_by_sight(seen)
     } else {
         failed_reader(engine, &path, seen)
-    };
-    let stall = FORGET_STALL.with(|stall| stall.borrow_mut().take());
-    let engine = match FORGET_TARGET.with(std::cell::Cell::take) {
-        Some((id, text)) => engine.targeting_one_face_forgets(Arc::new(
-            move |call: &net::ToolCall, said: &str, _: &str, _: &ScopeLease| {
-                if let Some((wait, marks)) = &stall {
-                    let began = Instant::now();
-                    std::thread::sleep(*wait);
-                    marks.lock().unwrap().extend([began, Instant::now()]);
-                }
-                (said.contains("umbrella")
-                    || call.args["about"]
-                        .as_str()
-                        .is_some_and(|about| about.contains("umbrella")))
-                .then(|| (id, text.to_owned()))
-                .ok_or(crate::remember::ForgetNotAsked::NoMatch(
-                    crate::remember::ForgetWant::About("umbrella".to_owned()),
-                ))
-            },
-        )),
-        None => engine,
     };
     let engine = engine
         .undoing_doubted_keeps(doubt_undoes)
@@ -3437,7 +3401,7 @@ async fn a_one_face_forget_reaches_what_its_keep_kept_and_nobody_elses() {
     assert_eq!(got.lease, None, "told and read as the room's");
     assert_eq!(got.told, Message::system("for None"), "no A context");
     // With `PAI_PERSON_SCOPE_ONE_FACE_READS` (#5522): the mouth not read
-    // saying it, the forget reaches nobody's scope (the memory owner, 16:49).
+    // saying it, the forget still reaches A's scope (the owner, #10529).
     let got = one_face_reading(
         "one-face-forget-one-reads",
         FORGET_COFFEE,
@@ -3447,7 +3411,7 @@ async fn a_one_face_forget_reaches_what_its_keep_kept_and_nobody_elses() {
         Voice::One,
     )
     .await;
-    assert!(got.calls.is_empty(), "reads: never run: {:?}", got.calls);
+    assert_eq!(got.calls, [Some(a.clone())], "reads: runs in A's scope");
     for (what, in_view, voice) in [
         (
             "forget-second-face",
@@ -3509,16 +3473,16 @@ async fn forget_everything_on_a_one_face_line_never_runs_in_their_scope() {
     assert!(got.calls.is_empty(), "never run: {:?}", got.calls);
 }
 
-/// A held forget's yes on a line theirs only by their face alone in view
-/// (`ScopeLease::by_one_face`) runs nothing, whatever else the yes passes:
-/// a forget is never relaxed by `PAI_PERSON_SCOPE_ONE_FACE`. The same yes
-/// on a line not so taken runs it.
+/// A held forget's yes on a line theirs by their face alone in view
+/// (`ScopeLease::by_one_face`) runs it, as the same yes on a line not so
+/// taken does: no mouth is asked of it (the owner, #10529, 18 Dec; before,
+/// it ran nothing).
 #[tokio::test]
-async fn a_yes_on_a_line_theirs_by_one_face_alone_runs_no_held_forget() {
+async fn a_yes_on_a_line_theirs_by_one_face_alone_runs_the_held_forget() {
     let script = Arc::new(Script::default());
     let (engine, _, _) = scripted(script);
     let asker = (7, crate::remember::person_id("A"));
-    for (by_one_face, runs) in [(true, false), (false, true)] {
+    for (by_one_face, runs) in [(true, true), (false, true)] {
         let now = Instant::now();
         if let Ok(mut hold) = engine.shared.held_forget.lock() {
             hold.held = Some(HeldForget {
@@ -3544,7 +3508,7 @@ async fn a_yes_on_a_line_theirs_by_one_face_alone_runs_no_held_forget() {
             now,
         );
         match taken {
-            Taken::Runs(..) => assert!(runs, "by one face: no yes"),
+            Taken::Runs(..) => assert!(runs, "{by_one_face}: runs"),
             Taken::Unseen(_) => assert!(!runs, "not by one face: runs"),
             Taken::Nothing
             | Taken::AskAgain
@@ -3977,21 +3941,24 @@ async fn with_reads_a_second_face_an_unknown_face_or_another_voice_is_the_rooms(
     assert!(got.held, "carried: held, no reads (#5508)");
 }
 
-/// With `PAI_PERSON_SCOPE_ONE_FACE_READS` on, a forget on a line A's only
-/// by their face alone in view never runs: not "forget my coffee", which
-/// the keep's rule alone lets reach A's scope (`reached_by_one_face`), not
-/// "forget everything", in A's scope or the room's. Forgetting still needs
-/// the mouth seen speaking (the memory owner, 16:49 on #5385: "tạm thời
-/// chưa cho xóa nếu ko detect đc mở miệng").
+/// With `PAI_PERSON_SCOPE_ONE_FACE_READS` on, a forget on a line A's by
+/// their face alone in view runs in A's scope: "forget my coffee" and
+/// "forget everything" alike. The mouth is no longer asked of it (the
+/// owner, #10529, 18 Dec; before, the memory owner's 16:49 on #5385).
 #[tokio::test]
-async fn with_reads_a_forget_the_mouth_was_not_read_saying_never_runs() {
+async fn with_reads_a_forget_the_mouth_was_not_read_saying_runs() {
+    let a = crate::remember::person_id("A");
     for (what, words, chats) in [
         ("reads-forget-one", FORGET_COFFEE, forget_coffee()),
         ("reads-forget-all", FORGET_ME, forget_everything()),
     ] {
         let got = one_face_reading(what, words, chats, vec![("f1", false)], None, Voice::One).await;
-        assert!(got.calls.is_empty(), "{what}: never run: {:?}", got.calls);
-        assert!(refused_by_one_face(&got), "{what}: told why");
+        // "Forget everything" asks first, so only the single forget is
+        // asked of the memory on this line.
+        if what == "reads-forget-one" {
+            assert_eq!(got.calls, [Some(a.clone())], "{what}: A's");
+        }
+        assert!(!refused_by_one_face(&got), "{what}: runs");
     }
 }
 
@@ -4020,7 +3987,7 @@ async fn with_reads_a_forget_their_mouth_was_read_saying_runs_as_before() {
 /// forget their mouth was read saying still runs in their scope, and drops
 /// nothing here (the memory's own run drops it).
 #[tokio::test]
-async fn a_refused_forget_they_asked_for_drops_the_talk() {
+async fn a_forget_with_their_mouth_unread_runs_and_drops_no_talk() {
     // The global thread and the drop count: no other test of the crate meanwhile.
     let _thread = crate::provider_worker::tests::one_thread();
     use crate::second_provider::REFUSED_FORGET_TALK_DROPS;
@@ -4042,21 +4009,14 @@ async fn a_refused_forget_they_asked_for_drops_the_talk() {
         Voice::One,
     )
     .await;
-    assert!(got.calls.is_empty(), "{what}: never run: {:?}", got.calls);
-    assert!(refused_by_one_face(&got), "{what}: told why");
+    // Their face alone in view, the mouth not read: it runs in A's scope,
+    // no refusal and so no refusal's drop (#10529).
+    assert_eq!(got.calls, [Some(a.clone())], "{what}: runs in A's scope");
+    assert!(!refused_by_one_face(&got), "{what}: not refused");
     assert_eq!(
-        REFUSED_FORGET_TALK_DROPS.load(Ordering::Acquire) - before,
-        1,
-        "{what}"
-    );
-    let told = crate::thread::THREAD
-        .lock()
-        .unwrap()
-        .recall(Instant::now(), 8_000)
-        .unwrap_or_default();
-    assert!(
-        !told.contains("zq10166"),
-        "{what}: the earlier line is gone"
+        REFUSED_FORGET_TALK_DROPS.load(Ordering::Acquire),
+        before,
+        "{what}: nothing dropped by a refusal"
     );
     let before = REFUSED_FORGET_TALK_DROPS.load(Ordering::Acquire);
     let got = one_face_reading(
@@ -4102,270 +4062,9 @@ fn a_refused_forget_drop_needs_their_ask_and_a_late_refusal_waits() {
     assert!(!take_refused_forget_wait(), "taken once");
 }
 
-/// A line said before a #10166 test's turns, kept in the voice's thread
-/// with `mark`, a word no other test says.
-fn said_before(mark: &str) {
-    let mut thread = crate::thread::THREAD.lock().unwrap();
-    thread.person(
-        &format!("My locker number is 4512, {mark}."),
-        true,
-        Instant::now(),
-    );
-    thread.lamp(9_310_167, "Kept.", Instant::now());
-}
-
-/// Whether the voice's thread still holds `mark` ([`said_before`]).
-fn thread_holds(mark: &str) -> bool {
-    crate::thread::THREAD
-        .lock()
-        .unwrap()
-        .recall(Instant::now(), 8_000)
-        .unwrap_or_default()
-        .contains(mark)
-}
-
-/// The refused forgets' talk drops so far
-/// (`second_provider::REFUSED_FORGET_TALK_DROPS`).
-fn talk_drops() -> u64 {
-    crate::second_provider::REFUSED_FORGET_TALK_DROPS.load(std::sync::atomic::Ordering::Acquire)
-}
-
-/// #10166: no drop left waiting by anything before, and a line said before
-/// with `mark`; the drops so far.
-fn drop_ready(mark: &str) -> u64 {
-    let _ = crate::second_provider::take_refused_forget_wait();
-    said_before(mark);
-    talk_drops()
-}
-
-/// Line 1 matched, every later line from a name the eyes hold
-/// (`PAI_FACE_STICKY`).
-fn held_after_line_one(line: u64) -> Option<bool> {
-    Some(line > 1)
-}
-
-/// #10166: "Lamp, forget my umbrella." on a line A's by their face alone in
-/// view, in the private room: asked about once and held for their yes
-/// ([`asked_once_chats`]). Their "Yes." 5 s later comes from a name the
-/// eyes hold (`PAI_FACE_STICKY`), answered by `yes_chats`; then each line
-/// of `after`, answered "Okay.". With `told_thread`, each line's context is
-/// told the voice's thread too ([`TOLD_THREAD`]).
-async fn held_umbrella_then_held_name_yes(
-    what: &str,
-    yes_chats: Vec<Vec<net::Result<ChatEvent>>>,
-    after: &[&str],
-    told_thread: bool,
-) -> Outcome {
-    NAMED_LINES.with(|lines| lines.set(Some(held_after_line_one)));
-    TOLD_THREAD.with(|told| told.set(told_thread));
-    let mut chats = forget_umbrella_then(&[]);
-    chats.extend(yes_chats);
-    let mut lines = vec![
-        line(FORGET_UMBRELLA, vec![("f1", false)], 0),
-        line("Yes.", vec![("f1", false)], 5),
-    ];
-    for said in after {
-        chats.push(vec![text("Okay."), Ok(ChatEvent::Done)]);
-        lines.push(line(said, vec![("f1", false)], 5));
-    }
-    asked_once_chats(what, lines, chats, true, None).await
-}
-
-/// #10166, a held forget's run refused (`run_tool_in_context`): A's
-/// "Lamp, forget my umbrella." is asked about once and held; their plain
-/// "Yes." in the private room runs it before round 1
-/// (`take_held_forget`'s `Taken::Runs`), but that line is from a name the
-/// eyes hold, so the run is refused there, past the round's own check. The
-/// model then calls a recall, so the round ends within the turn. The talk
-/// goes once, the earlier line with it.
-#[tokio::test]
-async fn a_held_forgets_run_refused_on_their_yes_drops_the_talk() {
-    let _thread = crate::provider_worker::tests::one_thread();
-    let mark = "zq10166heldrun";
-    let before = drop_ready(mark);
-    let got = held_umbrella_then_held_name_yes(
-        "drops-held-run",
-        one_call(crate::remember::RECALL, json!({"query": "plans"})),
-        &[],
-        false,
-    )
-    .await;
-    assert!(asked_about_umbrella(&got), "held: {:?}", got.rounds);
-    assert_eq!(forgets_ran(&got), Vec::<Value>::new(), "never run");
-    assert_eq!(talk_drops() - before, 1);
-    assert!(!thread_holds(mark), "the earlier line");
-}
-
-/// #10166 (N4): a turn that ends before its round's end leaves its drop
-/// waiting, and the next line's `answer` takes it before that line's chat
-/// is told anything. As [`a_held_forgets_run_refused_on_their_yes_drops_the_talk`],
-/// but the yes's chat fails (`TurnFailed`: no round's end, no
-/// `TurnComplete`); "What time is it?" comes next. The drop is counted once
-/// by then and that line's chat is never told the earlier line.
-#[tokio::test]
-async fn a_drop_a_failed_turn_left_waiting_goes_before_the_next_chat() {
-    let _thread = crate::provider_worker::tests::one_thread();
-    let mark = "zq10166failed";
-    let before = drop_ready(mark);
-    let got = held_umbrella_then_held_name_yes(
-        "drops-failed-turn",
-        vec![vec![Err(net::Error::Status(400))]],
-        &["What time is it?"],
-        true,
-    )
-    .await;
-    assert!(asked_about_umbrella(&got), "held: {:?}", got.rounds);
-    assert_eq!(forgets_ran(&got), Vec::<Value>::new(), "never run");
-    assert!(
-        got.labels.iter().any(|label| label.starts_with("failed:")),
-        "the yes's turn fails: {:?}",
-        got.labels
-    );
-    assert_eq!(talk_drops() - before, 1);
-    let next = format!("{:?}", got.asked.last().unwrap());
-    assert!(
-        next.contains("for Some("),
-        "the next line's own chat: {next}"
-    );
-    assert!(!next.contains(mark), "told it: {next}");
-}
-
-/// #10166, the memory route's own refusal after its late look (`tools`):
-/// "Lamp, forget my coffee." on a line admitted as the room's, so the
-/// round's own one-face check lets its `forget` go to the voice's own
-/// memory route (`tools::run_call_scoped`). By then the eyes' late look has
-/// taken the line by the one-face rule (`keep_for_one_face_recorded`, as
-/// the late look calls it), and the route refuses the forget, nothing
-/// reaching the memory. The talk goes at the round's end, once.
-#[tokio::test]
-async fn a_forget_the_route_refuses_after_the_late_look_drops_the_talk() {
-    let _thread = crate::provider_worker::tests::one_thread();
-    let a = crate::remember::person_id("A");
-    let mark = "zq10166late";
-    let before = drop_ready(mark);
-    let socket = memory_socket(9_310_161);
-    let stop = Arc::new(AtomicBool::new(false));
-    let (memory, serving) = memory_at(&socket, stop.clone());
-    let route = crate::tools::route(
-        &crate::tools::Settings {
-            memory: Some(socket.clone()),
-            ..Default::default()
-        },
-        crate::remember::REMEMBER,
-    );
-    let answers: Arc<Mutex<Vec<Value>>> = Arc::default();
-    let (seen, person) = (answers.clone(), a.clone());
-    let runner: ScopedToolRunner = Arc::new(
-        move |request, heard, name: String, args: Value, lease: ScopeLease| {
-            // The late look takes the room's line by the one-face rule.
-            assert!(lease.keep_for_one_face_recorded(&person), "a room's line");
-            let call = pai_gemini::ToolCall {
-                id: String::new(),
-                name,
-                args,
-            };
-            let told = crate::tools::run_call_scoped(&route, &call, request, heard, &lease)
-                .1
-                .0;
-            seen.lock().unwrap().push(told.clone());
-            Box::pin(async move { told })
-        },
-    );
-    let script = Arc::new(Script {
-        heard: Mutex::new([Ok(FORGET_COFFEE.to_owned())].into()),
-        chats: Mutex::new(forget_coffee().into()),
-        ..Script::default()
-    });
-    let (engine, _, _) = scripted(script);
-    let mut engine = engine
-        .with_memory_scope(
-            pai_turn_owner::BootId::new([44; 16]).unwrap(),
-            Arc::new(FaceCache::default()),
-            runner,
-            Some(Arc::new(|lease: &ScopeLease| {
-                Told::from(format!("for {:?}", lease.scope().unwrap().person()))
-            })),
-        )
-        .announcing(false);
-    engine.memory_camera(true, 1);
-    engine.submit(start(1));
-    engine.submit(audio(1, 1));
-    tokio::time::sleep(Duration::from_millis(40)).await;
-    engine.submit(end(1));
-    turn(&mut engine).await;
-    stop.store(true, Ordering::Release);
-    serving.join().unwrap();
-    let _ = std::fs::remove_file(&socket);
-    assert_eq!(
-        *answers.lock().unwrap(),
-        [json!({
-            "forgotten": false,
-            "note": crate::second_provider::ONE_FACE_FORGET,
-        })],
-        "refused by the route"
-    );
-    assert!(
-        memory.lock().unwrap().is_empty(),
-        "nothing reached the memory: {:?}",
-        memory.lock().unwrap()
-    );
-    assert_eq!(talk_drops() - before, 1);
-    assert!(!thread_holds(mark), "the earlier line");
-}
-
-/// #10166: both unseen drops of a held forget they asked for
-/// (`take_held_forget`'s `Taken::Unseen`) leave the talk's drop waiting: a
-/// yes on a line theirs by their face alone in view, and, with the eyes
-/// reading speaking, a yes their face was not seen saying.
-#[test]
-fn both_unseen_yeses_to_a_held_forget_leave_the_drop_waiting() {
-    let _thread = crate::provider_worker::tests::one_thread();
-    let script = Arc::new(Script::default());
-    let (engine, _, _) = scripted(script);
-    let eyes = Arc::new(SpeakingFaces::default());
-    let path = known_file("unseen-yes-waits", &eyes);
-    let engine = engine.confirming_forgets_by_sight(eyes, path.clone());
-    let asker = (7, crate::remember::person_id("A"));
-    for by_one_face in [true, false] {
-        let _ = crate::second_provider::take_refused_forget_wait();
-        let now = Instant::now();
-        engine.shared.held_forget.lock().unwrap().held = Some(HeldForget {
-            call: call("f1", crate::remember::FORGET_EVERYTHING, json!({})),
-            request: 1,
-            asker: asker.clone(),
-            at: now,
-            asked: true,
-            line: None,
-            asked_again: false,
-            one_face: false,
-            offered_alone: false,
-            face_yes: false,
-        });
-        let taken = take_held_forget(
-            &engine.shared,
-            2,
-            true,
-            "Yes.",
-            (Some(&asker), Some(&asker)),
-            by_one_face,
-            now,
-        );
-        assert!(
-            matches!(&taken, Taken::Unseen(name) if name == crate::remember::FORGET_EVERYTHING),
-            "{by_one_face}: dropped as unseen"
-        );
-        assert!(
-            crate::second_provider::take_refused_forget_wait(),
-            "{by_one_face}: the drop waits"
-        );
-    }
-    clean(&path);
-}
-
 const FORGET_UMBRELLA: &str = "Lamp, forget my umbrella.";
 const ASKS_UMBRELLA: &str = "Shall I forget that your umbrella is blue?";
-/// The kept thing the one-face forget names ([`FORGET_TARGET`]): its id,
-/// and the subject the lamp asks about in their words.
+/// The kept thing "forget my umbrella" names: its id, and its subject.
 const UMBRELLA: (u64, &str) = (7, "umbrella");
 
 /// "Forget my umbrella" called by its `about`, the lamp's question, then
@@ -4445,7 +4144,6 @@ async fn asked_once_chats(
     going_on: Option<bool>,
 ) -> Outcome {
     ONE_FACE_READS.with(|reads| reads.set(true));
-    FORGET_TARGET.with(|target| target.set(Some(UMBRELLA)));
     crate::person::set_private_room_for_test(Some(room));
     let got = lines_saving(
         what,
@@ -4486,1146 +4184,31 @@ fn asked_about_umbrella(got: &Outcome) -> bool {
     })
 }
 
-/// #5627 (1): A's face alone in view, the mouth not seen saying it: a
-/// named forget is neither refused nor run. Nothing is removed, and the
-/// model is told to ask once, about the subject in their words.
+/// #10529 (the owner, 18 Dec): A's face alone in view, the mouth not
+/// seen saying it: a named forget runs at once, in A's scope. No question
+/// is asked and nothing refuses it (before, #5627 asked once for a yes).
 #[tokio::test]
-async fn a_named_one_face_forget_the_mouth_was_not_seen_saying_asks_once() {
-    let got = asked_once(
-        "ask-once-asks",
-        vec![line(FORGET_UMBRELLA, vec![("f1", false)], 0)],
-        &[],
-        false,
-    )
-    .await;
-    assert_eq!(forgets_ran(&got), Vec::<Value>::new(), "nothing removed");
-    assert!(asked_about_umbrella(&got), "asked once: {:?}", got.rounds);
-    assert!(!refused_by_one_face(&got), "not refused");
-}
-
-/// #8204: a named one-face forget whose listing waits 1.5 s, as a frozen
-/// pai-memory's does (`tools::ASK_DEADLINE`), waits off the worker's
-/// thread: the runtime its control loop shares keeps reading the
-/// coordinator's 20 ms renewals through the wait, none refused as a full
-/// socket, and the forget is still asked about once. On the runtime's own
-/// thread it read none for 1.5 s, the coordinator's sends to the full
-/// socket were refused, and the voice ended.
-#[tokio::test]
-async fn a_one_face_forget_whose_listing_waits_keeps_the_control_loop_reading() {
-    let directory = crate::process::SessionDirectory::create().unwrap();
-    let (parent, worker) = (
-        crate::process::new_boot().unwrap(),
-        crate::process::new_boot().unwrap(),
-    );
-    let mut coordinator =
-        crate::transport::WorkerChannels::bind(&directory.path, "second", parent, worker, false)
-            .unwrap();
-    let mut control =
-        crate::transport::WorkerChannels::bind(&directory.path, "second", parent, worker, true)
-            .unwrap();
-    coordinator
-        .connect(&directory.path, "second", false)
-        .unwrap();
-    control.connect(&directory.path, "second", true).unwrap();
-    let marks: Arc<Mutex<Vec<Instant>>> = Arc::default();
-    FORGET_STALL.with(|stall| {
-        *stall.borrow_mut() = Some((Duration::from_millis(1_500), marks.clone()));
-    });
-    // The coordinator's renewals, every 20 ms, from a thread of its own.
-    let done = Arc::new(AtomicBool::new(false));
-    let renewing = {
-        let done = done.clone();
-        std::thread::spawn(move || {
-            let mut refused = 0u32;
-            let mut renewal = 0u64;
-            while !done.load(Ordering::Acquire) {
-                renewal += 1;
-                if coordinator.control.send(renewal).is_err() {
-                    refused += 1;
-                }
-                std::thread::sleep(Duration::from_millis(20));
-            }
-            refused
-        })
-    };
-    // The worker's control loop: on the runtime the turn runs on.
-    let read: Arc<Mutex<Vec<Instant>>> = Arc::default();
-    let reading = {
-        let read = read.clone();
-        tokio::spawn(async move {
-            loop {
-                while let Ok(Some(_)) = control.control.receive::<u64>() {
-                    read.lock().unwrap().push(Instant::now());
-                }
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-        })
-    };
-    let got = asked_once(
-        "ask-once-listing-waits",
-        vec![line(FORGET_UMBRELLA, vec![("f1", false)], 0)],
-        &[],
-        false,
-    )
-    .await;
-    reading.abort();
-    done.store(true, Ordering::Release);
-    let refused = renewing.join().unwrap();
-    assert!(asked_about_umbrella(&got), "asked once: {:?}", got.rounds);
-    let marks = marks.lock().unwrap().clone();
-    let [began, ended] = marks[..] else {
-        panic!("the listing waited once: {marks:?}");
-    };
-    // Inside the wait, past its first and before its last 100 ms: about 65
-    // renewals read on a free runtime, none on a blocked one.
-    let inside = read
-        .lock()
-        .unwrap()
-        .iter()
-        .filter(|at| **at > began + Duration::from_millis(100))
-        .filter(|at| **at + Duration::from_millis(100) < ended)
-        .count();
-    assert!(
-        inside >= 10,
-        "the control loop read {inside} renewals while the listing waited"
-    );
-    assert_eq!(refused, 0, "no renewal refused as a full socket");
-}
-
-/// #8038: a named one-face forget held for their yes is kept out of the
-/// journal, as a forget the memory ran is: the observation pass never sees
-/// it, so it never keeps "they want the lamp to forget the umbrella".
-/// Decided by the forget call, not by the line's words.
-#[tokio::test]
-async fn a_held_one_face_forget_is_kept_out_of_the_journal() {
-    REQUEST_BASE.with(|base| base.set(9_803_800));
-    let got = asked_once(
-        "ask-once-kept-out",
-        vec![line(FORGET_UMBRELLA, vec![("f1", false)], 0)],
-        &[],
-        false,
-    )
-    .await;
-    assert!(asked_about_umbrella(&got), "held: {:?}", got.rounds);
-    assert!(
-        crate::remember::kept_out(9_803_801),
-        "the held forget's exchange is not journalled"
-    );
-}
-
-/// #8038: a named one-face forget that names nothing kept is told so, and
-/// never given the one-face refusal ("Say it again when only you are in
-/// front of me."): their face was in view. Nothing is run.
-#[tokio::test]
-async fn a_one_face_forget_matching_nothing_is_told_the_real_cause() {
-    let chats = vec![
-        vec![
-            Ok(ChatEvent::ToolCalls(vec![call(
-                "f1",
-                crate::remember::FORGET,
-                json!({"about": "scarf"}),
-            )])),
-            Ok(ChatEvent::Done),
-        ],
-        vec![text("Nothing is kept about a scarf."), Ok(ChatEvent::Done)],
-    ];
-    let got = asked_once_chats(
-        "ask-once-no-match",
-        vec![line("Lamp, forget my scarf.", vec![("f1", false)], 0)],
-        chats,
-        false,
-        None,
-    )
-    .await;
-    assert_eq!(forgets_ran(&got), Vec::<Value>::new(), "nothing removed");
-    assert!(!refused_by_one_face(&got), "not told to face the lamp");
-    assert!(
-        got.rounds
-            .iter()
-            .flatten()
-            .any(|message| format!("{message:?}").contains("nothing kept for them matches")),
-        "told nothing matches: {:?}",
-        got.rounds
-    );
-}
-
-/// #5627 (2): their yes within 30 s, their face seen saying it, runs that
-/// forget by the kept thing's id in A's scope, and nothing else.
-#[tokio::test]
-async fn their_seen_yes_within_thirty_seconds_runs_that_forget_by_id() {
+async fn a_named_one_face_forget_the_mouth_was_not_seen_saying_runs() {
     let a = crate::remember::person_id("A");
-    let got = asked_once_chats(
-        "ask-once-seen-yes",
-        vec![
-            line(FORGET_UMBRELLA, vec![("f1", false)], 0),
-            line("Yes.", vec![("f1", true)], 20),
-        ],
-        forget_umbrella_agreed(),
+    let got = asked_once(
+        "mouth-unread-forget-runs",
+        vec![line(FORGET_UMBRELLA, vec![("f1", false)], 0)],
+        &[],
         false,
-        None,
     )
     .await;
     assert_eq!(
         forgets_ran(&got),
-        [json!({"source_id": UMBRELLA.0, "about": UMBRELLA.1})]
-    );
-    assert_eq!(got.calls, [Some(a)], "in A's scope only");
-}
-
-/// #5627: in the private room their yes on a line theirs by their face
-/// alone in view runs it too; outside it, that unseen yes runs nothing.
-#[tokio::test]
-async fn an_unseen_yes_runs_it_only_in_the_private_room() {
-    let a = crate::remember::person_id("A");
-    for (room, runs) in [(true, true), (false, false)] {
-        let got = asked_once_chats(
-            &format!("ask-once-room-{room}"),
-            vec![
-                line(FORGET_UMBRELLA, vec![("f1", false)], 0),
-                line("Yes.", vec![("f1", false)], 5),
-            ],
-            forget_umbrella_agreed(),
-            room,
-            None,
-        )
-        .await;
-        if runs {
-            assert_eq!(
-                forgets_ran(&got),
-                [json!({"source_id": UMBRELLA.0, "about": UMBRELLA.1})]
-            );
-            assert_eq!(got.calls, [Some(a.clone())], "in A's scope only");
-        } else {
-            assert_eq!(forgets_ran(&got), Vec::<Value>::new(), "kept");
-        }
-    }
-}
-
-/// #7454: a yes to the one-face forget on a line nobody is known on (no
-/// face in view, an unknown face, or a line carried in their conversation
-/// going on) is dropped, and the model's `forget` on it (#7971) is told it
-/// did not count: nothing was forgotten, it is kept, and they may say it
-/// facing the lamp. It never says it is forgotten.
-#[tokio::test]
-async fn a_yes_on_a_line_nobody_is_known_on_tells_the_model_it_is_kept() {
-    for (what, in_view, going_on) in [
-        ("ask-once-nobody-no-face", vec![], None),
-        ("ask-once-nobody-unknown-face", vec![("f2", false)], None),
-        ("ask-once-nobody-carried", vec![], Some(true)),
-    ] {
-        // Only the yes is carried: the forget's line is A's by one face.
-        GOING_ON_FROM.with(|from| from.set(2));
-        let got = asked_once_chats(
-            what,
-            vec![
-                line(FORGET_UMBRELLA, vec![("f1", false)], 0),
-                line("Yes.", in_view, 5),
-            ],
-            forget_umbrella_agreed(),
-            false,
-            going_on,
-        )
-        .await;
-        assert_eq!(forgets_ran(&got), Vec::<Value>::new(), "{what}: kept");
-        let told = Message::tool(
-            "f2",
-            crate::remember::unknown_yes_told(crate::remember::FORGET),
-        );
-        assert!(
-            got.rounds.iter().flatten().any(|message| *message == told),
-            "{what}: told it is kept: {:?}",
-            got.rounds
-        );
-    }
-}
-
-/// Whether any chat round was told a dropped held forget's note.
-fn told_dropped(got: &Outcome) -> bool {
-    got.rounds.iter().flatten().any(|message| {
-        let message = format!("{message:?}");
-        message.contains("did not count") || message.contains("not theirs to give")
-    })
-}
-
-/// The Reviewer-lead's P2 on #7490: a line the model answers with no
-/// `forget`, after the 30 s ("Good morning." 40 s or an hour later, their
-/// own) or
-/// in time from no one known or another person, is told nothing of the
-/// dropped forget, and nothing runs.
-#[tokio::test]
-async fn a_line_the_model_answers_with_no_forget_is_told_nothing() {
-    for (what, said, in_view, after) in [
-        (
-            "ask-once-morning-late",
-            "Good morning.",
-            vec![("f1", true)],
-            40,
-        ),
-        (
-            "ask-once-morning-hour",
-            "Good morning.",
-            vec![("f1", true)],
-            3600,
-        ),
-        ("ask-once-nobody-question", "What time is it?", vec![], 5),
-        (
-            "ask-once-other-question",
-            "What time is it?",
-            vec![("f2", true)],
-            5,
-        ),
-    ] {
-        let got = asked_once(
-            what,
-            vec![
-                line(FORGET_UMBRELLA, vec![("f1", false)], 0),
-                line(said, in_view, after),
-            ],
-            &["Good morning!"],
-            false,
-        )
-        .await;
-        assert_eq!(forgets_ran(&got), Vec::<Value>::new(), "{what}: kept");
-        assert!(!told_dropped(&got), "{what}: told: {:?}", got.rounds);
-    }
-}
-
-/// Leg (e) of #7960's ROW (lamp-06c1, 19 Nov: "Lamp, yes." heard as
-/// "Loan. Yes." was no plain yes, and the forget was lost), the first
-/// builder's ruling: no yes word list. While the one-face forget is held,
-/// the model's `forget` on the next line, naming nothing else, is their
-/// yes: the held forget runs exactly, by its kept id and words, never the
-/// model's raw call.
-#[tokio::test]
-async fn the_models_forget_on_a_misheard_yes_runs_the_held_forget_exactly() {
-    let a = crate::remember::person_id("A");
-    let got = asked_once_chats(
-        "ask-once-loan-yes",
-        vec![
-            line(FORGET_UMBRELLA, vec![("f1", false)], 0),
-            line("Loan. Yes.", vec![("f1", true)], 5),
-        ],
-        forget_umbrella_agreed(),
-        false,
-        None,
-    )
-    .await;
-    assert_eq!(
-        forgets_ran(&got),
-        [json!({"source_id": UMBRELLA.0, "about": UMBRELLA.1})]
-    );
-    assert_eq!(got.calls, [Some(a)], "in A's scope only");
-}
-
-/// The same ruling: a "No." or a line on something else, which the model
-/// answers with no `forget`, runs nothing; the umbrella is kept.
-#[tokio::test]
-async fn a_no_or_an_unrelated_line_the_model_takes_as_no_yes_runs_nothing() {
-    for (what, said) in [
-        ("ask-once-plain-no", "No."),
-        ("ask-once-unrelated", "What time is it?"),
-    ] {
-        let got = asked_once(
-            what,
-            vec![
-                line(FORGET_UMBRELLA, vec![("f1", false)], 0),
-                line(said, vec![("f1", true)], 5),
-            ],
-            &["Okay."],
-            false,
-        )
-        .await;
-        assert_eq!(forgets_ran(&got), Vec::<Value>::new(), "{what}: kept");
-    }
-}
-
-/// The same ruling: a yes line that names another thing to forget is that
-/// other forget, never the held one.
-#[tokio::test]
-async fn a_yes_line_naming_another_thing_does_not_run_the_held_forget() {
-    let mut chats = forget_umbrella_then(&[]);
-    chats.extend(agreed_with(json!({"about": "coffee"}), "Okay."));
-    let got = asked_once_chats(
-        "ask-once-other-thing",
-        vec![
-            line(FORGET_UMBRELLA, vec![("f1", false)], 0),
-            line("Yes, and forget my coffee.", vec![("f1", true)], 5),
-        ],
-        chats,
-        false,
-        None,
-    )
-    .await;
-    assert!(
-        !forgets_ran(&got).contains(&json!({"source_id": UMBRELLA.0, "about": UMBRELLA.1})),
-        "the umbrella is kept: {:?}",
-        forgets_ran(&got)
-    );
-}
-
-/// The first builder on #7490: the lamp asked about the umbrella and got
-/// no answer; an hour later "Lamp, forget my umbrella.", their face seen
-/// saying it, is a new forget that runs as any forget would, never a late
-/// yes to the old question: nothing tells the model it did not count.
-#[tokio::test]
-async fn a_new_forget_an_hour_after_an_unanswered_question_is_a_new_ask() {
-    let a = crate::remember::person_id("A");
-    let mut chats = forget_umbrella_then(&[]);
-    chats.extend(agreed_with(json!({"about": "umbrella"}), "Done."));
-    let got = asked_once_chats(
-        "ask-once-new-ask-hour",
-        vec![
-            line(FORGET_UMBRELLA, vec![("f1", false)], 0),
-            line(FORGET_UMBRELLA, vec![("f1", true)], 3600),
-        ],
-        chats,
-        false,
-        None,
-    )
-    .await;
-    assert!(!told_dropped(&got), "told as a late yes: {:?}", got.rounds);
-    assert!(
-        !forgets_ran(&got).is_empty(),
-        "runs as a new forget: {:?}",
-        got.rounds
+        vec![json!({"about": "umbrella"})],
+        "run as called"
     );
     assert!(
         got.calls.contains(&Some(a)),
         "in A's scope: {:?}",
         got.calls
     );
-}
-
-/// #5627 (3): a no keeps it.
-#[tokio::test]
-async fn a_no_to_the_one_face_forget_keeps_it() {
-    let got = asked_once(
-        "ask-once-no",
-        vec![
-            line(FORGET_UMBRELLA, vec![("f1", false)], 0),
-            line("No.", vec![("f1", true)], 5),
-        ],
-        &["Okay."],
-        false,
-    )
-    .await;
-    assert_eq!(forgets_ran(&got), Vec::<Value>::new(), "kept");
-}
-
-/// Whether the model's forget `f2` was answered with `note`.
-fn forget_told(got: &Outcome, note: &str) -> bool {
-    let told = Message::tool("f2", note.to_owned());
-    got.rounds.iter().flatten().any(|message| *message == told)
-}
-
-/// Whether the lamp said `line` itself.
-fn said_line(got: &Outcome, line: &str) -> bool {
-    got.labels
-        .iter()
-        .filter_map(|label| label.strip_prefix("said:"))
-        .any(|said| said.trim() == line)
-}
-
-/// #8165 (lamp-06c1: "No." to the one-face question, and the model called
-/// forget anyway, so it ran): a no that says more than a no (#8185: one
-/// that is only a no the lamp answers itself), their face seen saying it,
-/// keeps the umbrella whatever the model calls. Its `forget` runs nothing
-/// and is answered that they said no and it is kept.
-#[tokio::test]
-async fn a_no_to_the_one_face_forget_drops_it_whatever_the_model_calls() {
-    for (at, said) in [
-        "No, turn the lights on.",
-        "Yes, but don't forget it.",
-        "No. What time is it?",
-        "No, no, no, please don't forget that, lamp.",
-        "Don't scratch that.",
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        // Someone else may be in view: the note names nothing kept.
-        crate::services::set_alone_for_test(Some(false));
-        let got = asked_once_chats(
-            &format!("ask-once-no-called-{at}"),
-            vec![
-                line(FORGET_UMBRELLA, vec![("f1", false)], 0),
-                line(said, vec![("f1", true)], 5),
-            ],
-            forget_umbrella_agreed(),
-            false,
-            None,
-        )
-        .await;
-        crate::services::set_alone_for_test(None);
-        assert_eq!(forgets_ran(&got), Vec::<Value>::new(), "{said:?}: kept");
-        assert!(
-            forget_told(&got, &crate::remember::said_no_told(None)),
-            "{said:?}: told it is kept: {:?}",
-            got.rounds
-        );
-    }
-}
-
-/// #8165: a line that says forget and takes it back ("No, don't keep it,
-/// forget it. No wait, don't delete it."), which the model takes as a yes,
-/// runs nothing: the model is told to ask once more, and its next line's
-/// yes, seen said, runs it.
-#[tokio::test]
-async fn a_no_and_a_forget_said_together_is_asked_once_more() {
-    let mut chats = forget_umbrella_then(&[]);
-    chats.extend(agreed_with(json!({}), "Should I forget it?"));
-    chats.extend(agreed_with(json!({}), "Done."));
-    let got = asked_once_chats(
-        "ask-once-no-and-forget",
-        vec![
-            line(FORGET_UMBRELLA, vec![("f1", false)], 0),
-            line(
-                "No, don't keep it, forget it. No wait, don't delete it.",
-                vec![("f1", true)],
-                5,
-            ),
-            line("Yes.", vec![("f1", true)], 10),
-        ],
-        chats,
-        false,
-        None,
-    )
-    .await;
-    assert!(
-        forget_told(&got, crate::remember::FORGET_ASKED_AGAIN),
-        "asked once more: {:?}",
-        got.rounds
-    );
-    assert_eq!(
-        forgets_ran(&got),
-        [json!({"source_id": UMBRELLA.0, "about": UMBRELLA.1})],
-        "their yes after runs it, once"
-    );
-}
-
-/// #8165: a yes, a misheard "Lamp, yes.", a pleasantry's no ("No problem,
-/// go ahead.") and a no that forgets ("No, just forget it.") still run the
-/// one-face forget on the model's call.
-#[tokio::test]
-async fn a_yes_and_lamp_yes_still_run_the_one_face_forget() {
-    for (at, said) in [
-        "Yes.",
-        "Lamp, yes.",
-        "No problem, go ahead.",
-        "No, just forget it.",
-        "No, get rid of it.",
-        "No, drop it.",
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let got = asked_once_chats(
-            &format!("ask-once-yes-runs-{at}"),
-            vec![
-                line(FORGET_UMBRELLA, vec![("f1", false)], 0),
-                line(said, vec![("f1", true)], 5),
-            ],
-            forget_umbrella_agreed(),
-            false,
-            None,
-        )
-        .await;
-        assert_eq!(
-            forgets_ran(&got),
-            [json!({"source_id": UMBRELLA.0, "about": UMBRELLA.1})],
-            "{said:?}: runs"
-        );
-    }
-}
-
-/// #8165, Friday's third point: the said-no note names the kept thing only
-/// with no one else in view (the private read-backs' gate); with another
-/// face in view it names nothing. A no that says more, so the model
-/// answers it (#8185).
-#[tokio::test]
-async fn a_no_with_someone_else_in_view_is_told_naming_nothing_kept() {
-    for (alone, in_view, note) in [
-        (
-            false,
-            vec![("f1", true), ("f2", false)],
-            crate::remember::said_no_told(None),
-        ),
-        (
-            true,
-            vec![("f1", true)],
-            crate::remember::said_no_told(Some(UMBRELLA.1)),
-        ),
-    ] {
-        crate::services::set_alone_for_test(Some(alone));
-        let got = asked_once_chats(
-            &format!("ask-once-no-named-{alone}"),
-            vec![
-                line(FORGET_UMBRELLA, vec![("f1", false)], 0),
-                line("No, turn the lights on.", in_view, 5),
-            ],
-            forget_umbrella_agreed(),
-            false,
-            None,
-        )
-        .await;
-        crate::services::set_alone_for_test(None);
-        assert_eq!(
-            forgets_ran(&got),
-            Vec::<Value>::new(),
-            "alone {alone}: kept"
-        );
-        assert!(
-            forget_told(&got, &note),
-            "alone {alone}: told {note:?}: {:?}",
-            got.rounds
-        );
-        let named = got.rounds.iter().flatten().any(|message| {
-            format!("{message:?}").contains("they said no")
-                && format!("{message:?}").contains(UMBRELLA.1)
-        });
-        assert_eq!(named, alone, "alone {alone}: the umbrella named");
-    }
-}
-
-/// #8185 (1): their plain yes, seen saying it, runs the one-face forget
-/// before round 1 though the model calls no forget, and round 1 is told it
-/// ran.
-#[tokio::test]
-async fn a_plain_yes_runs_the_one_face_forget_when_the_model_calls_none() {
-    let a = crate::remember::person_id("A");
-    for (at, said) in ["Yes.", "Yes please.", "Okay lamp, go ahead.", "Sure."]
-        .into_iter()
-        .enumerate()
-    {
-        let got = asked_once(
-            &format!("ask-once-plain-yes-{at}"),
-            vec![
-                line(FORGET_UMBRELLA, vec![("f1", false)], 0),
-                line(said, vec![("f1", true)], 5),
-            ],
-            &["Done, I forgot it."],
-            false,
-        )
-        .await;
-        assert_eq!(
-            forgets_ran(&got),
-            [json!({"source_id": UMBRELLA.0, "about": UMBRELLA.1})],
-            "{said:?}: runs"
-        );
-        assert_eq!(got.calls, [Some(a.clone())], "{said:?}: in A's scope only");
-        assert_eq!(got.rounds.len(), 3, "{said:?}: one round for the yes");
-    }
-}
-
-/// #8185 (1): a plain yes runs the held forget before round 1, and the
-/// model's own `forget` on that line, bare or by the held id, runs nothing
-/// more: it is told the forget ran.
-#[tokio::test]
-async fn a_plain_yes_and_the_models_forget_run_it_once() {
-    for (at, args) in [
-        json!({}),
-        json!({"source_id": UMBRELLA.0}),
-        json!({"source_id": UMBRELLA.0, "about": UMBRELLA.1}),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let mut chats = forget_umbrella_then(&[]);
-        chats.extend(agreed_with(args.clone(), "Done."));
-        let got = asked_once_chats(
-            &format!("ask-once-plain-yes-once-{at}"),
-            vec![
-                line(FORGET_UMBRELLA, vec![("f1", false)], 0),
-                line("Yes.", vec![("f1", true)], 5),
-            ],
-            chats,
-            false,
-            None,
-        )
-        .await;
-        assert_eq!(
-            forgets_ran(&got),
-            [json!({"source_id": UMBRELLA.0, "about": UMBRELLA.1})],
-            "{args}: once"
-        );
-        assert!(
-            forget_told(
-                &got,
-                &json!({"error": crate::remember::HELD_FORGET_RAN}).to_string()
-            ),
-            "{args}: told it ran: {:?}",
-            got.rounds
-        );
-    }
-}
-
-/// #8185 (1): a yes that is not a plain yes ("Sure, forget it.", a
-/// misheard "Loan. Yes.") stays the model's call: with no `forget` from
-/// the model it runs nothing.
-#[tokio::test]
-async fn a_natural_yes_still_waits_for_the_models_call() {
-    for (at, said) in ["Sure, forget it.", "Loan. Yes.", "Yes, what's the weather?"]
-        .into_iter()
-        .enumerate()
-    {
-        let got = asked_once(
-            &format!("ask-once-natural-yes-{at}"),
-            vec![
-                line(FORGET_UMBRELLA, vec![("f1", false)], 0),
-                line(said, vec![("f1", true)], 5),
-            ],
-            &["Okay."],
-            false,
-        )
-        .await;
-        assert_eq!(forgets_ran(&got), Vec::<Value>::new(), "{said:?}: kept");
-    }
-}
-
-/// #8185 (3): a plain yes their face was not seen saying, outside the
-/// private room, runs nothing, whatever the model calls.
-#[tokio::test]
-async fn a_plain_yes_not_seen_saying_it_runs_nothing() {
-    let got = asked_once_chats(
-        "ask-once-plain-yes-unseen",
-        vec![
-            line(FORGET_UMBRELLA, vec![("f1", false)], 0),
-            line("Yes.", vec![("f1", false)], 5),
-        ],
-        forget_umbrella_agreed(),
-        false,
-        None,
-    )
-    .await;
-    assert_eq!(forgets_ran(&got), Vec::<Value>::new(), "kept");
-}
-
-/// #8185 (2): a no that is only a no, their face seen saying it, is
-/// answered "Okay, I'll keep it." by the lamp, with no model round, and
-/// nothing is deleted, though the model would have called forget.
-#[tokio::test]
-async fn a_plain_no_is_answered_okay_ill_keep_it_without_the_model() {
-    for (at, said) in [
-        "No.",
-        "Lamp, no.",
-        "No, keep it.",
-        "No, no, keep it.",
-        "Don't.",
-        "No, don't forget it.",
-        "No, don't get rid of it.",
-        "Don't drop it.",
-        "No, never drop that.",
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let got = asked_once_chats(
-            &format!("ask-once-only-no-{at}"),
-            vec![
-                line(FORGET_UMBRELLA, vec![("f1", false)], 0),
-                line(said, vec![("f1", true)], 5),
-            ],
-            forget_umbrella_agreed(),
-            false,
-            None,
-        )
-        .await;
-        assert_eq!(forgets_ran(&got), Vec::<Value>::new(), "{said:?}: kept");
-        assert!(
-            said_line(&got, crate::remember::KEPT_IT_LINE),
-            "{said:?}: the lamp's line: {:?}",
-            got.labels
-        );
-        assert_eq!(
-            got.rounds.len(),
-            2,
-            "{said:?}: no model round for the no: {:?}",
-            got.rounds
-        );
-        // The lamp's own words, as its other own lines (#8215's P3).
-        assert_eq!(
-            got.labels
-                .iter()
-                .filter(|label| label.starts_with("own_words:"))
-                .count(),
-            1,
-            "{said:?}: {:?}",
-            got.labels
-        );
-    }
-}
-
-/// #8185 (2): a no carrying another request goes to the model, told they
-/// said no, so the request is not lost; nothing is deleted, and the lamp
-/// does not say its own line.
-#[tokio::test]
-async fn a_no_with_another_request_goes_to_the_model() {
-    let got = asked_once_chats(
-        "ask-once-no-and-lights",
-        vec![
-            line(FORGET_UMBRELLA, vec![("f1", false)], 0),
-            line("No, turn the lights on.", vec![("f1", true)], 5),
-        ],
-        forget_umbrella_agreed(),
-        false,
-        None,
-    )
-    .await;
-    assert_eq!(forgets_ran(&got), Vec::<Value>::new(), "kept");
-    assert!(got.rounds.len() > 2, "the model answers: {:?}", got.rounds);
-    assert!(
-        !said_line(&got, crate::remember::KEPT_IT_LINE),
-        "{:?}",
-        got.labels
-    );
-}
-
-/// #8185 (2): "Okay, I'll keep it." in English is said by the voice as the
-/// turn's piece; in the owner's language only from its clip rendered
-/// ahead, which is rendered with `PAI_PERSON_SCOPE_ONE_FACE_READS`. Until
-/// then the model answers the no.
-#[tokio::test]
-async fn the_kept_line_waits_for_its_clip_in_the_owners_language() {
-    use crate::language::Language;
-    let script = Arc::new(Script::default());
-    let (engine, _, _) = scripted(script);
-    assert_eq!(kept_line_clip(&engine.shared), Some(Vec::new()), "English");
-    let script = Arc::new(Script::default());
-    let (engine, _, _) = scripted(script);
-    let engine = engine
-        .in_language(Some(Language::Vietnamese))
-        .reading_by_one_face(true);
-    assert_eq!(
-        crate::language::fixed_in(Some(Language::Vietnamese), crate::remember::KEPT_IT_LINE),
-        "\u{110}\u{1b0}\u{1ee3}c, m\u{ec}nh s\u{1ebd} gi\u{1eef} l\u{1ea1}i."
-    );
-    assert_eq!(kept_line_clip(&engine.shared), None, "not rendered yet");
-    engine.render_lines();
-    tokio::time::timeout(Duration::from_secs(2), async {
-        while kept_line_clip(&engine.shared).is_none() {
-            tokio::task::yield_now().await;
-        }
-    })
-    .await
-    .expect("rendered ahead in the owner's language");
-    assert!(kept_line_clip(&engine.shared).is_some_and(|clip| !clip.is_empty()));
-}
-
-/// #8185 (2), the second read's P3 on #8215: in the owner's language with
-/// the kept line not rendered ahead yet, a no that is only a no goes to the
-/// model, told beside the line that they said no and it is kept, and its
-/// forget call answered the same; nothing is deleted, and the lamp says no
-/// line of its own.
-#[tokio::test]
-async fn a_plain_no_with_its_clip_not_rendered_is_the_models_with_the_note() {
-    let vietnamese = Some(crate::language::Language::Vietnamese);
-    LANGUAGE.with(|language| language.set(vietnamese));
-    // The line is rendered ahead as each line starts: the voice gives it
-    // no sound, so it is never kept.
-    let kept = crate::language::fixed_in(vietnamese, crate::remember::KEPT_IT_LINE);
-    SILENT_ONCE.with(|silent| *silent.borrow_mut() = vec![kept; 8]);
-    crate::services::set_alone_for_test(Some(false));
-    let got = asked_once_chats(
-        "ask-once-only-no-unrendered",
-        vec![
-            line(FORGET_UMBRELLA, vec![("f1", false)], 0),
-            line("No.", vec![("f1", true)], 5),
-        ],
-        forget_umbrella_agreed(),
-        false,
-        None,
-    )
-    .await;
-    crate::services::set_alone_for_test(None);
-    let note = crate::remember::said_no_told(None);
-    assert_eq!(forgets_ran(&got), Vec::<Value>::new(), "kept");
-    assert!(got.rounds.len() > 2, "the model answers: {:?}", got.rounds);
-    assert!(
-        got.rounds
-            .iter()
-            .flatten()
-            .any(|message| *message == Message::system(note.clone())),
-        "told beside the line: {:?}",
-        got.rounds
-    );
-    assert!(forget_told(&got, &note), "on its forget: {:?}", got.rounds);
-    assert!(
-        !got.labels
-            .iter()
-            .any(|label| label.starts_with("own_words:")),
-        "{:?}",
-        got.labels
-    );
-}
-
-/// The forget call, then the lamp's question `asks`, then the model's
-/// "Okay." with no call for the line after it.
-fn forget_umbrella_asked(asks: &'static str) -> Vec<Vec<net::Result<ChatEvent>>> {
-    vec![
-        vec![
-            Ok(ChatEvent::ToolCalls(vec![call(
-                "f1",
-                crate::remember::FORGET,
-                json!({"about": "umbrella"}),
-            )])),
-            Ok(ChatEvent::Done),
-        ],
-        vec![text(asks), Ok(ChatEvent::Done)],
-        vec![text("Okay."), Ok(ChatEvent::Done)],
-    ]
-}
-
-/// The second read's P2 on #8215: a plain yes runs the forget in code only
-/// when the lamp's last question offered it alone. After "…, or keep it?"
-/// or a question after it ("Or shall I set a reminder instead?") "Yes." is
-/// the model's call, and with no forget from the model nothing runs; after
-/// the plain question it runs.
-#[tokio::test]
-async fn a_plain_yes_to_a_question_offering_more_is_the_models_call() {
-    for (at, asks, runs) in [
-        (
-            0,
-            "Shall I forget what you kept about the umbrella, or keep it?",
-            false,
-        ),
-        (
-            1,
-            "Shall I forget what you kept about the umbrella? Or shall I set a reminder instead?",
-            false,
-        ),
-        (2, "Shall I forget what you kept about the umbrella?", true),
-    ] {
-        let got = asked_once_chats(
-            &format!("ask-once-offers-more-{at}"),
-            vec![
-                line(FORGET_UMBRELLA, vec![("f1", false)], 0),
-                line("Yes.", vec![("f1", true)], 5),
-            ],
-            forget_umbrella_asked(asks),
-            false,
-            None,
-        )
-        .await;
-        let want = if runs {
-            vec![json!({"source_id": UMBRELLA.0, "about": UMBRELLA.1})]
-        } else {
-            vec![]
-        };
-        assert_eq!(forgets_ran(&got), want, "{asks:?}");
-    }
-}
-
-/// A held one-face forget of the umbrella (id 7), asked about alone, held
-/// in request 1 for `asker` at `at`.
-fn held_umbrella(engine: &Engine, asker: &HeldAsker, at: Instant) {
-    if let Ok(mut hold) = engine.shared.held_forget.lock() {
-        hold.held = Some(HeldForget {
-            call: call("f1", crate::remember::FORGET, json!({"source_id": 7})),
-            request: 1,
-            asker: asker.clone(),
-            at,
-            asked: true,
-            line: None,
-            asked_again: false,
-            one_face: true,
-            offered_alone: true,
-            face_yes: false,
-        });
-    }
-}
-
-/// The second read's P3 on #8215, (a) and (d): a plain yes from the same
-/// person in a later session runs nothing, and "Yes, but keep the
-/// umbrella." is no plain yes: the model's call. Run through
-/// `take_held_forget` in the private room, on a line theirs by one face.
-#[tokio::test]
-async fn a_plain_yes_from_a_later_session_or_with_a_but_runs_nothing_in_code() {
-    let script = Arc::new(Script::default());
-    let (engine, _, _) = scripted(script);
-    let asker = (7, crate::remember::person_id("A"));
-    let later = (8, crate::remember::person_id("A"));
-    crate::person::set_private_room_for_test(Some(true));
-    let now = Instant::now();
-    held_umbrella(&engine, &asker, now);
-    let taken = take_held_forget(
-        &engine.shared,
-        2,
-        true,
-        "Yes.",
-        (None, Some(&later)),
-        true,
-        now,
-    );
-    assert!(
-        !matches!(taken, Taken::Runs(..) | Taken::Agrees(_)),
-        "a later session runs nothing"
-    );
-    held_umbrella(&engine, &asker, now);
-    let taken = take_held_forget(
-        &engine.shared,
-        2,
-        true,
-        "Yes, but keep the umbrella.",
-        (None, Some(&asker)),
-        true,
-        now,
-    );
-    assert!(matches!(taken, Taken::Agrees(_)), "the model's call");
-    crate::person::set_private_room_for_test(None);
-}
-
-/// The second read's P3 on #8215, (b): a held forget replaced by a new
-/// held call (`hold_forget_as`) is gone: a plain yes after it never runs
-/// the old one, only the new one once the lamp asked about it alone.
-#[tokio::test]
-async fn a_plain_yes_after_the_hold_was_replaced_runs_only_the_new_one() {
-    let script = Arc::new(Script::default());
-    let (engine, _, _) = scripted(script);
-    let asker = (7, crate::remember::person_id("A"));
-    crate::person::set_private_room_for_test(Some(true));
-    let now = Instant::now();
-    held_umbrella(&engine, &asker, now);
-    if let Ok(mut hold) = engine.shared.held_forget.lock() {
-        hold.latest = 2;
-    }
-    let coffee = call("f2", crate::remember::FORGET, json!({"source_id": 9}));
-    assert!(matches!(
-        hold_forget_as(
-            &engine.shared,
-            2,
-            &coffee,
-            asker.clone(),
-            now,
-            (true, false)
-        ),
-        Holding::Held
-    ));
-    // Not yet asked about: a yes runs nothing.
-    let taken = take_held_forget(
-        &engine.shared,
-        3,
-        true,
-        "Yes.",
-        (None, Some(&asker)),
-        true,
-        now,
-    );
-    assert!(!matches!(taken, Taken::Runs(..)), "the old one never runs");
-    // Held again, and asked about alone: the plain yes runs the new one.
-    if let Ok(mut hold) = engine.shared.held_forget.lock() {
-        hold.latest = 4;
-    }
-    assert!(matches!(
-        hold_forget_as(
-            &engine.shared,
-            4,
-            &coffee,
-            asker.clone(),
-            now,
-            (true, false)
-        ),
-        Holding::Held
-    ));
-    settle_held_forget(
-        &engine.shared,
-        4,
-        Some("Shall I forget what you kept about your coffee?"),
-    );
-    match take_held_forget(
-        &engine.shared,
-        5,
-        true,
-        "Yes.",
-        (None, Some(&asker)),
-        true,
-        now,
-    ) {
-        Taken::Runs(call, None, true) => assert_eq!(call.args, json!({"source_id": 9})),
-        _ => panic!("the new one runs"),
-    }
-    crate::person::set_private_room_for_test(None);
-}
-
-/// The second read's P3 on #8215, (c), and the person's ruling on it: the
-/// privacy switch closed and opened again between the question and the
-/// yes drops the held forget (`Engine::privacy`), as it drops a waiting
-/// write, so the same person's plain yes within 30 s runs nothing in code
-/// and goes to the model as any line; the umbrella is kept.
-#[tokio::test]
-async fn a_plain_yes_after_privacy_closed_and_opened_runs_nothing_in_code() {
-    let script = Arc::new(Script::default());
-    let (mut engine, _, _) = scripted(script);
-    let asker = (7, crate::remember::person_id("A"));
-    crate::person::set_private_room_for_test(Some(true));
-    let now = Instant::now();
-    engine.privacy((true, 1, true, 1));
-    held_umbrella(&engine, &asker, now);
-    engine.privacy((false, 2, true, 1));
-    engine.privacy((true, 3, true, 1));
-    let held = engine.shared.held_forget.lock().unwrap().held.is_some();
-    assert!(!held, "a privacy change drops the held forget");
-    let taken = take_held_forget(
-        &engine.shared,
-        2,
-        true,
-        "Yes.",
-        (None, Some(&asker)),
-        true,
-        now,
-    );
-    assert!(matches!(taken, Taken::Nothing), "nothing runs in code");
-    crate::person::set_private_room_for_test(None);
-}
-
-/// #5627 (4): a yes 31 s after the question keeps it, and a yes after that
-/// runs nothing either.
-#[tokio::test]
-async fn a_yes_past_thirty_seconds_keeps_it_and_a_later_yes_does_nothing() {
-    let mut chats = forget_umbrella_agreed();
-    chats.extend(agreed_with(json!({}), "Okay."));
-    let got = asked_once_chats(
-        "ask-once-late",
-        vec![
-            line(FORGET_UMBRELLA, vec![("f1", false)], 0),
-            line("Yes.", vec![("f1", true)], 31),
-            line("Yes.", vec![("f1", true)], 2),
-        ],
-        chats,
-        false,
-        None,
-    )
-    .await;
-    assert_eq!(forgets_ran(&got), Vec::<Value>::new(), "kept");
-}
-
-/// #7478 (1): their own yes to the one-face forget, seen saying it but
-/// past 30 s, runs nothing, and the model is told it did not count, nothing
-/// was forgotten and it is still kept, so it never says it is forgotten.
-/// The model takes the line as their yes and calls `forget` (#7971): that
-/// call runs nothing either.
-#[tokio::test]
-async fn their_late_yes_tells_the_model_it_is_kept() {
-    let got = asked_once_chats(
-        "ask-once-late-told",
-        vec![
-            line(FORGET_UMBRELLA, vec![("f1", false)], 0),
-            line("Yes.", vec![("f1", true)], 31),
-        ],
-        forget_umbrella_agreed(),
-        false,
-        None,
-    )
-    .await;
-    assert_eq!(forgets_ran(&got), Vec::<Value>::new(), "kept");
-    let told = Message::tool(
-        "f2",
-        crate::remember::unknown_yes_told(crate::remember::FORGET),
-    );
-    assert!(
-        got.rounds.iter().flatten().any(|message| *message == told),
-        "told it is kept, on its forget call: {:?}",
-        got.rounds
-    );
+    assert!(!asked_about_umbrella(&got), "not asked: {:?}", got.rounds);
+    assert!(!refused_by_one_face(&got), "not refused");
 }
 
 /// #5627 (5): with two faces in view the line is nobody's by one face: no
@@ -5644,40 +4227,6 @@ async fn with_two_faces_in_view_a_named_forget_is_not_asked_or_run_as_theirs() {
     assert!(!got.calls.contains(&Some(a)), "never A's: {:?}", got.calls);
 }
 
-/// #5627 (6): a yes from another face, seen saying it, runs nothing: the
-/// yes is bound to the person the question was about.
-#[tokio::test]
-async fn a_yes_from_another_person_does_not_run_the_one_face_forget() {
-    for (what, in_view, room) in [
-        ("ask-once-other-seen", vec![("f2", true)], false),
-        ("ask-once-other-room", vec![("f2", true)], true),
-        (
-            "ask-once-other-beside",
-            vec![("f1", false), ("f2", true)],
-            true,
-        ),
-    ] {
-        let got = asked_once_chats(
-            what,
-            vec![
-                line(FORGET_UMBRELLA, vec![("f1", false)], 0),
-                line("Yes.", in_view, 5),
-            ],
-            forget_umbrella_agreed(),
-            room,
-            None,
-        )
-        .await;
-        assert!(
-            !forgets_ran(&got).contains(&json!({"source_id": UMBRELLA.0, "about": UMBRELLA.1})),
-            "{what}: kept: {:?}",
-            forgets_ran(&got)
-        );
-        // The model's forget on it is told nothing was forgotten (#7490).
-        assert!(told_dropped(&got), "{what}: not told: {:?}", got.rounds);
-    }
-}
-
 /// One chat that makes the call `name` with `args`, then answers.
 fn one_call(name: &str, args: Value) -> Vec<Vec<net::Result<ChatEvent>>> {
     vec![
@@ -5689,12 +4238,13 @@ fn one_call(name: &str, args: Value) -> Vec<Vec<net::Result<ChatEvent>>> {
     ]
 }
 
-/// The privacy read's P2 on #5592, with `PAI_PERSON_SCOPE_ONE_FACE_READS`:
-/// A's face silent and alone in view. A `remember` that corrects a kept
-/// thing by id (`replaces`) is refused like a forget, since it retires the
-/// old fact; a plain new keep still lands in A's scope.
+/// With `PAI_PERSON_SCOPE_ONE_FACE_READS`, A's face silent and alone in
+/// view: a `remember` that corrects a kept thing by id (`replaces`) runs in
+/// A's scope, as a plain new keep does. No mouth is asked of it (the owner,
+/// #10529, 18 Dec; before, it was refused, the privacy read's P2 on #5592).
 #[tokio::test]
-async fn with_reads_a_correction_is_refused_and_a_plain_keep_still_writes() {
+async fn with_reads_a_correction_and_a_plain_keep_both_write() {
+    let a = crate::remember::person_id("A");
     let got = one_face_reading(
         "reads-replaces",
         "Lamp, my class is on Thursday now.",
@@ -5707,9 +4257,8 @@ async fn with_reads_a_correction_is_refused_and_a_plain_keep_still_writes() {
         Voice::One,
     )
     .await;
-    assert!(got.calls.is_empty(), "never run: {:?}", got.calls);
-    assert!(refused_by_one_face(&got), "told why");
-    let a = crate::remember::person_id("A");
+    assert_eq!(got.calls, [Some(a.clone())], "a correction: A's");
+    assert!(!refused_by_one_face(&got), "a correction runs");
     let got = one_face_reading(
         "reads-plain-keep",
         TOKYO,
@@ -5728,11 +4277,11 @@ async fn with_reads_a_correction_is_refused_and_a_plain_keep_still_writes() {
     ));
 }
 
-/// The privacy read's P2 on #5592: on a one-face-read line no standing rule
-/// is kept, listed or forgotten. A rule is told to every later session of
-/// theirs, which acts for them beyond saving and recall.
+/// On a one-face-read line a standing rule is kept, listed or forgotten as
+/// theirs: no mouth is asked of it (the owner, #10529, 18 Dec; before, none
+/// ran, the privacy read's P2 on #5592).
 #[tokio::test]
-async fn with_reads_rules_are_never_kept_listed_or_forgotten() {
+async fn with_reads_rules_are_kept_listed_and_forgotten() {
     for (what, name, args) in [
         (
             "reads-keep-rule",
@@ -5755,19 +4304,15 @@ async fn with_reads_rules_are_never_kept_listed_or_forgotten() {
             Voice::One,
         )
         .await;
-        assert!(got.calls.is_empty(), "{what}: never run: {:?}", got.calls);
-        assert!(refused_by_one_face(&got), "{what}: told why");
+        assert!(!refused_by_one_face(&got), "{what}: runs");
     }
 }
 
-/// The privacy read on #5385 (before `PAI_MEMORY_ROLE` went on in the
-/// product): on a one-face-read line no role is set or ended. A guest off
-/// camera, with the owner's face silent and alone in view, saying "Be
-/// yourself again" or "You are Harry Potter now" would end or replace the
-/// owner's standing role, which every later session of theirs is told.
-/// Seen speaking it, the same calls run as theirs.
+/// On a one-face-read line a role is set or ended as theirs, as on a line
+/// they are seen speaking: no mouth is asked of it (the owner, #10529, 18
+/// Dec; before, none ran, the privacy read on #5385).
 #[tokio::test]
-async fn with_reads_a_role_is_never_set_or_ended() {
+async fn with_reads_a_role_is_set_and_ended_as_theirs() {
     let a = crate::remember::person_id("A");
     for (what, words, name, args) in [
         (
@@ -5783,7 +4328,6 @@ async fn with_reads_a_role_is_never_set_or_ended() {
             json!({"name": "Harry Potter"}),
         ),
     ] {
-        assert!(one_face_refuses(name, &args, false), "{what}");
         let got = one_face_reading(
             what,
             words,
@@ -5793,8 +4337,12 @@ async fn with_reads_a_role_is_never_set_or_ended() {
             Voice::One,
         )
         .await;
-        assert!(got.calls.is_empty(), "{what}: never run: {:?}", got.calls);
-        assert!(refused_by_one_face(&got), "{what}: told why");
+        assert_eq!(
+            got.calls,
+            [Some(a.clone())],
+            "{what}: their face alone: A's"
+        );
+        assert!(!refused_by_one_face(&got), "{what}: runs");
         let seen = format!("{what}-seen");
         let got = one_face_reading(
             &seen,
@@ -5810,11 +4358,12 @@ async fn with_reads_a_role_is_never_set_or_ended() {
     }
 }
 
-/// The privacy read's P2 on #5592: a reminder's cancel or snooze on a
-/// one-face-read line is refused, unless `PAI_ONE_FACE_REMINDERS` is on
-/// (its cancel risk accepted by the memory owner on 4 Nov). Listing stays.
+/// A reminder's cancel or snooze on a one-face-read line runs, whatever
+/// `PAI_ONE_FACE_REMINDERS` says: no mouth is asked of it (the owner,
+/// #10529, 18 Dec). The switch still names them as changes a held name's
+/// line may make ([`one_face_refuses`]).
 #[tokio::test]
-async fn with_reads_a_reminders_cancel_or_snooze_is_refused_unless_one_face_reminders() {
+async fn with_reads_a_reminders_cancel_or_snooze_runs() {
     for (what, name) in [
         ("reads-cancel-reminder", "cancel_reminder"),
         ("reads-snooze-reminder", "snooze_reminder"),
@@ -5827,9 +4376,6 @@ async fn with_reads_a_reminders_cancel_or_snooze_is_refused_unless_one_face_remi
             !one_face_refuses(name, &json!({"id": 1}), true),
             "{what}: on"
         );
-        if crate::tools::schedule_whose::one_face_on() {
-            continue;
-        }
         let got = one_face_reading(
             what,
             "Lamp, cancel my reminder.",
@@ -5839,8 +4385,7 @@ async fn with_reads_a_reminders_cancel_or_snooze_is_refused_unless_one_face_remi
             Voice::One,
         )
         .await;
-        assert!(got.calls.is_empty(), "{what}: never run: {:?}", got.calls);
-        assert!(refused_by_one_face(&got), "{what}: told why");
+        assert!(!refused_by_one_face(&got), "{what}: runs");
     }
     assert!(!one_face_refuses("list_reminders", &json!({}), false));
 }
@@ -6923,26 +5468,6 @@ async fn with_carried_memory_cut_words_answered_by_a_held_line_with_words_are_th
     );
 }
 
-/// Thirteen's row on #5627: the refusal of a forget on a one-face line
-/// says why, after the words it said before (old greps still match), and
-/// never with what they asked to forget (the Reviewer-lead's P2 on #6841).
-#[test]
-fn a_one_face_forget_not_asked_says_why_in_the_journal() {
-    let why = crate::remember::ForgetNotAsked::SeveralMatch(
-        crate::remember::ForgetWant::About("umbrella".to_owned()),
-        2,
-    );
-    let line = crate::second_provider::one_face_forget_not_asked(12, &why);
-    assert_eq!(
-        line,
-        "pai-voice second: request 12: a forget on a one-face line names no one kept thing of theirs: not asked: two or more kept things match the words (2) (PAI_PERSON_SCOPE_ONE_FACE_READS)"
-    );
-    assert!(
-        !line.contains("umbrella"),
-        "the about's words are never journaled: {line}"
-    );
-}
-
 /// #9112: after the eyes remove A's name, the same detector id cannot
 /// restore A's conversation, even with a cached admission.
 #[tokio::test]
@@ -7567,11 +6092,12 @@ async fn privacy_on_makes_the_line_the_rooms_either_way() {
 }
 
 /// A forget on a session line their mouth wasn't seen saying, a passer-by in
-/// view: with the switch it is refused, nothing forgotten in anyone's
-/// memory; without, the line is the room's and the forget runs there, as
-/// before.
+/// view: with the switch it runs, not refused, as the session person's
+/// line is theirs and no mouth is asked of it (the owner, #10529, 18 Dec;
+/// before, it was refused); without, the line is the room's and the forget
+/// runs there, as before.
 #[tokio::test]
-async fn a_forget_without_the_session_persons_mouth_is_refused() {
+async fn a_forget_without_the_session_persons_mouth_still_runs() {
     for on in [true, false] {
         let mut chats = session_answers(1);
         chats.push(vec![
@@ -7604,13 +6130,13 @@ async fn a_forget_without_the_session_persons_mouth_is_refused() {
             .filter(|(name, _)| name == crate::remember::FORGET)
             .count();
         if on {
-            assert_eq!(forgets, 0, "refused: {:?}", got.ran);
+            assert_eq!(forgets, 1, "runs: {:?}", got.ran);
             assert!(
-                got.rounds.iter().flatten().any(|message| {
+                !got.rounds.iter().flatten().any(|message| {
                     format!("{message:?}")
                         .contains("Say it again when only you are in front of me.")
                 }),
-                "told why"
+                "not refused"
             );
         } else {
             assert_eq!(forgets, 1, "the room's forget: {:?}", got.ran);
@@ -7803,29 +6329,6 @@ async fn a_bare_forget_right_after_a_one_face_keep_asks_once_and_forgets_on_yes(
     );
 }
 
-/// S1a, named: "forget my umbrella" asked about once; their yes, no face
-/// seen saying it and their face the one face in view, runs that forget by
-/// id outside the private room.
-#[tokio::test]
-async fn a_named_one_face_forget_runs_on_an_unseen_yes_by_their_face() {
-    let a = crate::remember::person_id("A");
-    let got = face_yes_chats(
-        "face-yes-named",
-        vec![
-            line(FORGET_UMBRELLA, vec![("f1", false)], 0),
-            line("Yes.", vec![("f1", false)], 5),
-        ],
-        forget_umbrella_agreed(),
-        true,
-    )
-    .await;
-    assert_eq!(
-        forgets_ran(&got),
-        [json!({"source_id": UMBRELLA.0, "about": UMBRELLA.1})]
-    );
-    assert_eq!(got.calls, [Some(a)], "in A's scope only");
-}
-
 /// S1b: a correction (`remember` with `replaces`) is held, never run on the
 /// asking line, and asked about without the old fact; their yes runs it
 /// exactly, retiring id 7 for the new words.
@@ -7968,13 +6471,12 @@ async fn forget_my_face_on_a_one_face_line_asks_and_runs_on_their_yes() {
     assert_eq!(got.calls, [Some(a)]);
 }
 
-/// The switch off: stock. A forget of everything, of their face and a
-/// correction on their one-face line are refused as the mouth was not seen
-/// ("say it again"), a bare forget after their keep runs nothing, and
-/// their unseen yes to a named forget runs nothing outside the private
-/// room.
+/// The switch off: stock. A forget of everything, of their face, a named
+/// forget and a correction their yes asks for on their one-face line run,
+/// none of them refused: no mouth is asked of them (the owner, #10529, 18
+/// Dec; before, each was refused as the mouth was not seen).
 #[tokio::test]
-async fn with_the_switch_off_the_mouth_still_gates_forgets_and_corrections() {
+async fn with_the_switch_off_forgets_and_corrections_run_with_the_mouth_unread() {
     for (case, words, args, asks) in held_cases() {
         let got = face_yes_chats(
             &format!("face-yes-off-{case}"),
@@ -7991,17 +6493,13 @@ async fn with_the_switch_off_the_mouth_still_gates_forgets_and_corrections() {
         )
         .await;
         assert!(
-            ran_named(&got, held_call(case)).is_empty(),
-            "{case}: never run: {:?}",
+            !ran_named(&got, held_call(case)).is_empty(),
+            "{case}: runs: {:?}",
             got.ran
         );
-        assert!(
-            !held_told(&got, "waits for their yes") || case == "named",
-            "{case}: not held"
-        );
-        if case != "named" {
-            assert!(refused_by_one_face(&got), "{case}: refused as stock");
-        }
+        // A call asked about first may be held for the yes that follows, as
+        // on any line; none is refused or dropped for the mouth.
+        assert!(!refused_by_one_face(&got), "{case}: not refused");
     }
     let _one = KEEP_MARK_TESTS.lock().await;
     KEEP_MARKS.with(|marks| marks.set(Some(92)));
@@ -8021,53 +6519,11 @@ async fn with_the_switch_off_the_mouth_still_gates_forgets_and_corrections() {
         false,
     )
     .await;
-    assert_eq!(
-        ran_named(&got, crate::remember::FORGET),
-        Vec::<Value>::new()
+    assert!(
+        !refused_by_one_face(&got),
+        "off: the bare forget is not refused"
     );
     assert!(!held_told(&got, HELD), "off: nothing held");
-}
-
-/// A second face in view at the yes: seen speaking it, each held call is
-/// dropped and none runs. Silent, the line stays theirs and the held call
-/// runs once (the memory owner's call Q2 of 1 Dec on #8654: two faces,
-/// nobody seen speaking, "Yes, it's mine"); before, it ran nothing. The ask
-/// itself was held.
-#[tokio::test]
-async fn a_second_face_at_the_yes_runs_the_held_call_only_while_it_is_silent() {
-    for (case, words, args, asks) in held_cases() {
-        for (at, in_view, runs) in [
-            ("silent", vec![("f1", false), ("f2", false)], 1),
-            ("speaking", vec![("f1", false), ("f2", true)], 0),
-        ] {
-            let got = face_yes_chats(
-                &format!("face-yes-two-{case}-{at}"),
-                vec![
-                    line(words, vec![("f1", false)], 0),
-                    line("Yes.", in_view, 5),
-                ],
-                if case == "named" {
-                    forget_umbrella_agreed()
-                } else {
-                    asks_then(held_call(case), args.clone(), asks, 1)
-                },
-                true,
-            )
-            .await;
-            let held = if case == "named" {
-                asked_about_umbrella(&got)
-            } else {
-                held_told(&got, "waits for their yes")
-            };
-            assert!(held, "{case} {at}: held first: {:?}", got.rounds);
-            assert_eq!(
-                ran_named(&got, held_call(case)).len(),
-                runs,
-                "{case} {at}: runs {runs}: {:?}",
-                got.ran
-            );
-        }
-    }
 }
 
 /// A carried line (`PAI_CONVERSATION_CARRIED_MEMORY`) with the switch on:
@@ -8187,13 +6643,12 @@ async fn with_no_sight_a_one_face_role_set_or_end_still_runs_on_the_request() {
     }
 }
 
-/// The same calls with a second face seen speaking are never A's; outside
-/// the private room A's one-face line refuses them as before
-/// (`ONE_FACE_FORGET`). A second face in view and silent leaves the line
-/// A's, so they are A's there (the memory owner's call Q2 of 1 Dec on
-/// #8654); before, never A's.
+/// The same calls with a second face seen speaking are never A's. A
+/// second face in view and silent leaves the line A's, so they are A's
+/// there (the memory owner's call Q2 of 1 Dec on #8654), and so they are
+/// outside the private room: no mouth is asked of them (#10529).
 #[tokio::test]
-async fn a_role_beside_a_second_face_or_outside_the_private_room_is_not_theirs() {
+async fn a_role_beside_a_speaking_second_face_is_not_theirs() {
     let a = crate::remember::person_id("A");
     for (case, words, name, args) in role_cases() {
         for (at, in_view, room) in [
@@ -8209,7 +6664,7 @@ async fn a_role_beside_a_second_face_or_outside_the_private_room_is_not_theirs()
                 true,
             )
             .await;
-            if at == "second-face" {
+            if at != "other-speaking" {
                 assert!(
                     got.calls.contains(&Some(a.clone())),
                     "{case} {at}: A's (Q2): {:?}",
@@ -8222,9 +6677,7 @@ async fn a_role_beside_a_second_face_or_outside_the_private_room_is_not_theirs()
                     got.calls
                 );
             }
-            if at == "not-private" {
-                assert!(refused_by_one_face(&got), "{case} {at}: refused");
-            }
+            assert!(!refused_by_one_face(&got), "{case} {at}: not refused");
         }
     }
 }
@@ -8253,9 +6706,10 @@ async fn a_carried_line_sets_or_ends_no_role_with_the_switch() {
 }
 
 /// The switch off: stock, the private room on too. A's one-face role set
-/// and end are refused as the mouth was not seen, and nothing runs.
+/// and end run as A's: no mouth is asked of them (#10529).
 #[tokio::test]
-async fn with_the_switch_off_a_one_face_role_is_refused_as_before() {
+async fn with_the_switch_off_a_one_face_role_runs_as_theirs() {
+    let a = crate::remember::person_id("A");
     for (case, words, name, args) in role_cases() {
         let got = role_on_one_face(
             &format!("role-face-off-{case}"),
@@ -8265,8 +6719,8 @@ async fn with_the_switch_off_a_one_face_role_is_refused_as_before() {
             false,
         )
         .await;
-        assert!(got.calls.is_empty(), "{case}: never run: {:?}", got.calls);
-        assert!(refused_by_one_face(&got), "{case}: refused as stock");
+        assert_eq!(got.calls, [Some(a.clone())], "{case}: A's");
+        assert!(!refused_by_one_face(&got), "{case}: runs");
     }
 }
 
@@ -8319,6 +6773,7 @@ fn held_for_face_yes(
 const IN_VIEW: YesLine = YesLine {
     by_one_face: true,
     in_view: true,
+    carried: false,
 };
 
 /// `take_held_forget` on a call [`held_for_face_yes`], with the switch on.
@@ -8463,6 +6918,7 @@ fn a_sticky_or_gap_line_is_unchanged_with_the_switch() {
             YesLine {
                 by_one_face: false,
                 in_view: false,
+                carried: false,
             },
         ),
     ] {
@@ -8492,64 +6948,55 @@ fn a_sticky_or_gap_line_is_unchanged_with_the_switch() {
     assert!(!matches!(taken, Taken::Runs(..)), "carried: runs nothing");
 }
 
-/// Only the held run's mark lets `forget_everything`, `forget_my_face` or a
-/// correction through the one-face refusal on such a line, with the switch
-/// on: called directly, each is refused; marked, only that call passes.
+/// #10529 (the owner, 18 Dec), the PM's one test each: a forget, or a yes,
+/// said while the person's face is the one in view but their mouth is not
+/// read (`ScopeLease::read_by_one_face`) still runs. Nothing on such a line
+/// is refused by the one-face rule, unmarked by any held run and with
+/// `PAI_ONE_FACE_FORGETS_ON_YES` off; the same calls on a line from a name
+/// the eyes only hold (`PAI_FACE_STICKY`) still are.
 #[test]
-fn the_held_run_alone_passes_one_face_refused() {
-    crate::second_provider::set_one_face_forgets_on_yes_for_test(Some(true));
-    let key = crate::memory_scope::RequestKey {
+fn a_forget_or_a_yes_with_their_mouth_unread_still_runs() {
+    crate::second_provider::set_one_face_forgets_on_yes_for_test(Some(false));
+    let key = |request| crate::memory_scope::RequestKey {
         worker: pai_turn_owner::BootId::new([0x85; 16]).unwrap(),
         session: 1,
-        request: 8_570_001,
+        request,
     };
-    let correction = json!({"text": "Gym is on Ninth Street.", "replaces": 7});
     for (name, args) in [
+        (crate::remember::FORGET, json!({"about": "my umbrella"})),
+        (crate::remember::FORGET, json!({"source_id": 7})),
         (crate::remember::FORGET_EVERYTHING, json!({})),
         (crate::known_faces::FORGET, json!({})),
-        (crate::remember::REMEMBER, correction.clone()),
+        (crate::photo_faces::YES, json!({})),
+        (
+            crate::remember::REMEMBER,
+            json!({"text": "Gym is on Ninth Street.", "replaces": 7}),
+        ),
+        (
+            crate::rules::KEEP_RULE,
+            json!({"rule": "Always call me Captain."}),
+        ),
+        (crate::remember::role::SET_ROLE, json!({"role": "coach"})),
     ] {
         let scope = crate::memory_scope::RequestScope::new(
-            key,
+            key(10_529_001),
             crate::memory_scope::ScopeSnapshot::of("A"),
         );
         let lease = scope.lease();
-        assert!(lease.read_by_one_face());
-        let held = call("h1", name, args.clone());
-        assert!(one_face_refused(Some(&lease), &held), "{name}: unmarked");
-        lease.mark_held_yes(
-            &crate::second_provider::one_face_forget_yes_for_test(),
-            name,
-            &args,
+        assert!(lease.read_by_one_face(), "{name}: their face alone in view");
+        assert!(
+            !one_face_refused(Some(&lease), &call("y1", name, args.clone())),
+            "{name} {args}: runs"
         );
-        assert!(!one_face_refused(Some(&lease), &held), "{name}: marked");
+        let held = crate::memory_scope::RequestScope::new(
+            key(10_529_002),
+            crate::memory_scope::ScopeSnapshot::sticky_of("A"),
+        );
+        assert!(
+            one_face_refused(Some(&held.lease()), &call("y2", name, args.clone())),
+            "{name} {args}: a held name is still refused"
+        );
     }
-    let scope =
-        crate::memory_scope::RequestScope::new(key, crate::memory_scope::ScopeSnapshot::of("A"));
-    let lease = scope.lease();
-    assert!(lease.read_by_one_face());
-    lease.mark_held_yes(
-        &crate::second_provider::one_face_forget_yes_for_test(),
-        crate::remember::REMEMBER,
-        &correction,
-    );
-    let other = call(
-        "h2",
-        crate::remember::REMEMBER,
-        json!({"text": "x", "replaces": 8}),
-    );
-    assert!(one_face_refused(Some(&lease), &other), "another correction");
-    let everything = call("h3", crate::remember::FORGET_EVERYTHING, json!({}));
-    assert!(one_face_refused(Some(&lease), &everything), "not marked");
-    let rule = call(
-        "h4",
-        crate::rules::KEEP_RULE,
-        json!({"rule": "Always call me Captain."}),
-    );
-    assert!(one_face_refused(Some(&lease), &rule), "a rule");
-    crate::second_provider::set_one_face_forgets_on_yes_for_test(Some(false));
-    let held = call("h1", crate::remember::REMEMBER, correction);
-    assert!(one_face_refused(Some(&lease), &held), "switch off: refused");
     crate::second_provider::set_one_face_forgets_on_yes_for_test(None);
 }
 
@@ -9498,42 +7945,6 @@ async fn face_yes_unsighted(
     face_yes_chats(what, lines, chats, true).await
 }
 
-/// A correction, a named forget, `forget_everything` and `forget_my_face`
-/// on their one-face line, the voice's copy off: each is held and asked
-/// once, and their "Yes." by their face alone in view runs it, in A's
-/// scope.
-#[tokio::test]
-async fn with_no_sight_each_held_call_runs_on_their_yes() {
-    let a = crate::remember::person_id("A");
-    for (case, words, args, asks) in held_cases() {
-        let got = face_yes_unsighted(
-            &format!("face-yes-unsighted-{case}"),
-            vec![
-                line(words, vec![("f1", false)], 0),
-                line("Yes.", vec![("f1", false)], 5),
-            ],
-            if case == "named" {
-                forget_umbrella_agreed()
-            } else {
-                asks_then(held_call(case), args.clone(), asks, 1)
-            },
-        )
-        .await;
-        let held = if case == "named" {
-            asked_about_umbrella(&got)
-        } else {
-            held_told(&got, "waits for their yes")
-        };
-        assert!(held, "{case}: held and asked once: {:?}", got.rounds);
-        let ran = ran_named(&got, held_call(case));
-        assert_eq!(ran.len(), 1, "{case}: runs once on the yes: {:?}", got.ran);
-        if case != "named" {
-            assert_eq!(ran[0], args, "{case}: exactly the held call");
-        }
-        assert_eq!(got.calls, [Some(a.clone())], "{case}: in A's scope only");
-    }
-}
-
 /// "Forget that." right after their one-face keep, the voice's copy off:
 /// held as the forget of the kept id, and their "Yes." runs exactly that.
 #[tokio::test]
@@ -9565,41 +7976,6 @@ async fn with_no_sight_a_bare_forget_after_their_keep_runs_on_yes() {
         ran_named(&got, crate::remember::FORGET),
         [json!({"source_id": 96})]
     );
-}
-
-/// The voice's copy off, a second face in view at the yes: seen speaking
-/// it, each held call is dropped and none runs. Silent, the line stays
-/// theirs and the held call runs once (the memory owner's call Q2 of 1 Dec
-/// on #8654: two faces, nobody seen speaking, "Yes, it's mine"); before,
-/// it ran nothing.
-#[tokio::test]
-async fn with_no_sight_a_second_face_at_the_yes_runs_only_while_it_is_silent() {
-    for (case, words, args, asks) in held_cases() {
-        for (at, in_view, runs) in [
-            ("silent", vec![("f1", false), ("f2", false)], 1),
-            ("speaking", vec![("f1", false), ("f2", true)], 0),
-        ] {
-            let got = face_yes_unsighted(
-                &format!("face-yes-unsighted-two-{case}-{at}"),
-                vec![
-                    line(words, vec![("f1", false)], 0),
-                    line("Yes.", in_view, 5),
-                ],
-                if case == "named" {
-                    forget_umbrella_agreed()
-                } else {
-                    asks_then(held_call(case), args.clone(), asks, 1)
-                },
-            )
-            .await;
-            assert_eq!(
-                ran_named(&got, held_call(case)).len(),
-                runs,
-                "{case} {at}: runs {runs}: {:?}",
-                got.ran
-            );
-        }
-    }
 }
 
 /// [`take_face_yes`] with the voice's copy off: no sight held.
@@ -9865,28 +8241,6 @@ async fn simple_a_no_lets_the_held_forget_go() {
     );
 }
 
-/// D4y (30 Nov): a named forget on their one-face line, asked about once;
-/// their "Yes." with their mouth seen saying it runs that forget by id.
-#[tokio::test]
-async fn simple_a_named_forget_runs_on_a_yes_the_mouth_was_seen_saying() {
-    let a = crate::remember::person_id("A");
-    let got = face_yes_unsighted(
-        "simple-d4y",
-        vec![
-            line(FORGET_UMBRELLA, vec![("f1", false)], 0),
-            line("Yes.", vec![("f1", true)], 5),
-        ],
-        forget_umbrella_agreed(),
-    )
-    .await;
-    assert!(asked_about_umbrella(&got), "asked once: {:?}", got.rounds);
-    assert_eq!(
-        forgets_ran(&got),
-        [json!({"source_id": UMBRELLA.0, "about": UMBRELLA.1})]
-    );
-    assert_eq!(got.calls, [Some(a)], "in A's scope");
-}
-
 /// A correction, asked on their one-face line or with two faces and their
 /// mouth seen: held, never run on the asking line; their "Yes." with their
 /// mouth seen runs exactly it.
@@ -9924,32 +8278,6 @@ async fn simple_a_correction_runs_on_a_yes_the_mouth_was_seen_saying() {
             got.ran
         );
         assert_eq!(got.calls, [Some(a.clone())], "{at}: in A's scope");
-    }
-}
-
-/// Each held call (a named forget, `forget_everything`, `forget_my_face`, a
-/// correction) asked on their one-face line: their "Yes." with a second
-/// face in view, their mouth seen saying it, still runs it, once.
-#[tokio::test]
-async fn simple_two_faces_at_the_yes_still_run_the_held_call() {
-    let a = crate::remember::person_id("A");
-    for (case, words, args, asks) in held_cases() {
-        let got = face_yes_unsighted(
-            &format!("simple-two-at-yes-{case}"),
-            vec![
-                line(words, vec![("f1", false)], 0),
-                line("Yes.", two_faces_a_speaking(), 5),
-            ],
-            if case == "named" {
-                forget_umbrella_agreed()
-            } else {
-                asks_then(held_call(case), args.clone(), asks, 1)
-            },
-        )
-        .await;
-        let ran = ran_named(&got, held_call(case));
-        assert_eq!(ran.len(), 1, "{case}: runs once on the yes: {:?}", got.ran);
-        assert_eq!(got.calls, [Some(a.clone())], "{case}: in A's scope only");
     }
 }
 

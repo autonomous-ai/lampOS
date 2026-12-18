@@ -185,7 +185,7 @@ pub(crate) fn taken(
         .map(|thread| thread.names_window(0).this)
         .unwrap_or_default();
     let scope = lease
-        .filter(|lease| !lease.forgets_need_mouth())
+        .filter(|lease| !lease.read_as_one_face())
         .and_then(|lease| lease.scope())
         .filter(|scope| !scope.held())
         .and_then(|scope| scope.person())

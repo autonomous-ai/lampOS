@@ -9544,7 +9544,7 @@ light = { dim = 1 }
         let face_only = RequestScope::new(key, ScopeSnapshot::of("Ann"));
         let lease = face_only.lease();
         assert!(lease.read_by_one_face(), "the one-face rule takes the line");
-        assert!(lease.forgets_need_mouth());
+        assert!(lease.read_as_one_face());
         let sister = (
             Some("also message my sister every night"),
             "and also message my sister every night",

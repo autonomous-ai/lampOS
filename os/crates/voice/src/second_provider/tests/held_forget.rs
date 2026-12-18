@@ -1112,10 +1112,11 @@ async fn a_forget_they_asked_for_just_before_runs_on_the_call() {
 
 /// The reviewer-lead's P2 on #3706: A asks in words, the model asks in
 /// prose, and a yes comes while A's face holds the scope. Where the eyes
-/// read speaking, only A's face seen saying the yes to the hold runs the
-/// wipe; someone else's yes under A's face forgets nothing.
+/// read speaking, someone else's face seen saying the yes under A's face
+/// forgets nothing; with nobody seen saying it, the yes is A's line's and
+/// runs the wipe (no mouth is asked of it, #10529), as A's seen yes does.
 #[tokio::test]
-async fn a_wipe_after_a_prose_question_needs_their_face_seen_saying_yes() {
+async fn a_wipe_after_a_prose_question_runs_on_a_yes_no_other_face_is_seen_saying() {
     let turns: &[Turn] = &[
         (
             "A",
@@ -1135,7 +1136,7 @@ async fn a_wipe_after_a_prose_question_needs_their_face_seen_saying_yes() {
     let cases: &[(&[Sight], usize, &str)] = &[
         // Someone else says each yes while A's face is at the lamp.
         (&[a, (&["B"], true), (&["B"], true)], 0, "B's yes"),
-        (&[a, (&[], true), (&[], true)], 0, "nobody seen"),
+        (&[a, (&[], true), (&[], true)], 1, "nobody seen"),
         // A seen saying the yes to the hold.
         (&[a, (&["B"], true), a], 1, "A's yes to the hold"),
         (&[a, a, a], 1, "A throughout"),
@@ -1329,20 +1330,20 @@ async fn a_held_forget_stands_only_on_a_question_that_names_it() {
 }
 
 /// #2377, the reviewer's P3 1 on #2340: where the eyes read speaking
-/// (`PAI_EYES_SPEAKING=on`), a held forget's yes runs it only when the
-/// held person's face is seen saying it, and no other face. Nobody seen
-/// speaking, another face speaking while A is at the lamp, both, or no
-/// known face beside the known file (a missing reading) runs nothing, and
-/// the model is told once that the yes did not count. A's own face seen
-/// saying it runs exactly the call.
+/// (`PAI_EYES_SPEAKING=on`), a held forget's yes is dropped when another
+/// face is seen saying it: another face speaking while A is at the lamp,
+/// both, or no known face beside the known file (a missing reading) runs
+/// nothing, and the model is told once that the yes did not count. A's own
+/// face seen saying it, or nobody seen saying it (the line A's, no mouth
+/// asked of it, #10529), runs exactly the call.
 #[tokio::test]
-async fn where_the_eyes_read_speaking_only_their_face_saying_yes_runs_it() {
+async fn where_the_eyes_read_speaking_another_face_saying_yes_runs_nothing() {
     let held = ("A", "What's my name?", ASKS, 0);
     let yes = ("A", "Yes.", Lamp::Says("Okay."), 5);
     let quiet: Sight = (&[], true);
     let cases: &[(&[Sight], usize, &str)] = &[
         (&[quiet, (&["A"], true)], 1, "A seen saying it"),
-        (&[quiet, (&[], true)], 0, "nobody seen speaking"),
+        (&[quiet, (&[], true)], 1, "nobody seen speaking"),
         (
             &[quiet, (&["B"], true)],
             0,
@@ -1369,36 +1370,6 @@ async fn where_the_eyes_read_speaking_only_their_face_saying_yes_runs_it() {
         let told_on_yes = ran.asked.last().unwrap().contains(&told);
         assert_eq!(told_on_yes, *runs == 0, "{case}");
     }
-}
-
-/// #2377: after a yes that did not count, the one asked for in words,
-/// "Yes, forget my face.", runs at once (the cost of a missed reading);
-/// a second plain yes runs nothing, with nothing held.
-#[tokio::test]
-async fn after_an_unseen_yes_their_words_run_it_and_a_yes_does_not() {
-    let held = ("A", "What's my name?", ASKS, 0);
-    let unseen = (
-        "A",
-        "Yes.",
-        Lamp::Says("Say \"Yes, forget my face.\" if you want that."),
-        5,
-    );
-    let ran = run_seen(
-        &[
-            held,
-            unseen,
-            ("A", "Yes, forget my face.", Lamp::Calls(FACE, "Done."), 5),
-        ],
-        Some(&[(&[], true), (&[], true), (&[], true)]),
-    )
-    .await;
-    assert_eq!(ran.forgets, [(FACE.to_owned(), json!({"name": "A"}))]);
-    let ran = run_seen(
-        &[held, unseen, ("A", "Yes.", Lamp::Says("Okay."), 5)],
-        Some(&[(&[], true), (&[], true), (&["A"], true)]),
-    )
-    .await;
-    assert_eq!(ran.forgets, []);
 }
 
 /// #2377: without `PAI_EYES_SPEAKING`, #2340's hold is as it was: A's
@@ -2720,55 +2691,4 @@ async fn a_take_back_is_said_before_a_held_live_figure_asks_again() {
 fn one_face_forgets_on_yes_unset_is_off() {
     set_one_face_forgets_on_yes_for_test(None);
     assert!(!one_face_forgets_on_yes());
-}
-
-/// #10166: "Lamp, please forget everything
-/// about me.", A's face seen saying it, is held for their yes; their "Yes."
-/// comes with no face seen speaking it (`PAI_EYES_SPEAKING`), so it is
-/// dropped as unseen (`Taken::Unseen`) and nothing is forgotten. They asked
-/// for it: the talk goes once, by the next line's start at the latest (no
-/// call ends the yes's round), the earlier line with it.
-#[tokio::test]
-async fn an_unseen_yes_to_a_held_wipe_drops_the_talk() {
-    let _thread = crate::provider_worker::tests::one_thread();
-    use crate::second_provider::REFUSED_FORGET_TALK_DROPS;
-    let turns: &[Turn] = &[
-        (
-            "A",
-            "Lamp, please forget everything about me.",
-            Lamp::Calls(EVERYTHING, "Shall I forget everything about you?"),
-            0,
-        ),
-        ("A", "Yes.", Lamp::Says("Okay."), 5),
-        ("A", "What time is it?", Lamp::Says("Noon."), 5),
-    ];
-    let seen: Sight = (&["A"], true);
-    let quiet: Sight = (&[], true);
-    let _ = take_refused_forget_wait();
-    let mark = "zq10166unseen";
-    {
-        let mut thread = crate::thread::THREAD.lock().unwrap();
-        let said = format!("My locker number is 4512, {mark}.");
-        thread.person(&said, true, Instant::now());
-        thread.lamp(9_310_168, "Kept.", Instant::now());
-    }
-    let before = REFUSED_FORGET_TALK_DROPS.load(std::sync::atomic::Ordering::Acquire);
-    let ran = run_seen(turns, Some(&[seen, quiet, seen])).await;
-    assert_eq!(ran.forgets, [], "nothing forgotten");
-    let told = Message::system(crate::remember::unseen_yes_told(EVERYTHING));
-    assert!(
-        ran.asked.iter().any(|asked| asked.contains(&told)),
-        "told the yes did not count: {:?}",
-        ran.asked
-    );
-    assert_eq!(
-        REFUSED_FORGET_TALK_DROPS.load(std::sync::atomic::Ordering::Acquire) - before,
-        1
-    );
-    let kept = crate::thread::THREAD
-        .lock()
-        .unwrap()
-        .recall(Instant::now(), 8_000)
-        .unwrap_or_default();
-    assert!(!kept.contains(mark), "the earlier line");
 }

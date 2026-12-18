@@ -452,7 +452,7 @@ pub fn told(on: bool, placed: Option<&str>, in_view: &[String], withheld: bool) 
 }
 
 /// What the model is told on a line its person's only by their face alone
-/// in view (`ScopeLease::forgets_need_mouth`): no role is set or ended there,
+/// in view (`ScopeLease::read_as_one_face`): no role is set or ended there,
 /// as nothing saw the mouth say it (the privacy read on #5385).
 pub fn one_face_told() -> Value {
     json!({"role_set": false, "note": "The role was not changed: I couldn't see who was talking, so I can't set or end a role for anyone. Ask them to look at me and say it again."})

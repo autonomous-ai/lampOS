@@ -2674,7 +2674,7 @@ pub(crate) fn required_forget_scope(
         && lease.key().request == request
         && lease.is_current()
         && lease.admitted_person() == Some(person)
-        && !lease.forgets_need_mouth()
+        && !lease.reads_carried()
         && lease
             .scope()
             .is_some_and(|scope| scope.person() == Some(person) && !scope.held() && !scope.sticky())

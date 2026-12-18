@@ -909,8 +909,9 @@ struct RequestContext {
     one_face: Mutex<Option<Arc<str>>>,
     /// [`Self::one_face`] taken by `PAI_PERSON_SCOPE_ONE_FACE_READS`
     /// ([`ScopeLease::read_by_one_face`], [`ScopeLease::keep_for_one_face_recorded`]):
-    /// its exchange is journalled in their record, and no forget or yes runs
-    /// on it, as nothing saw the mouth say it ([`ScopeLease::forgets_need_mouth`]).
+    /// its exchange is journalled in their record, and its forgets and yeses
+    /// are theirs: no mouth is asked of it (the owner, #10529, 18 Dec;
+    /// [`ScopeLease::read_as_one_face`]).
     /// Set under `one_face`'s lock; it counts only while `one_face` is held.
     one_face_reads: AtomicBool,
     /// A carried line read and kept as the carried person's, as a lone known
@@ -1094,7 +1095,7 @@ pub fn one_face_record(request: u64) -> Option<String> {
 /// A line admitted from a name the eyes hold ([`ScopeSnapshot::sticky`]) is
 /// taken as its person's by the one-face rule with reads from the start:
 /// read and kept as theirs, and, as nothing matched their face, no forget,
-/// correction, rule or yes runs on it ([`ScopeLease::forgets_need_mouth`],
+/// correction, rule or yes runs on it ([`ScopeLease::read_as_one_face`],
 /// [`ScopeLease::by_one_face`]). Any narrow after makes it the room's.
 fn sticky_one_face(scope: &ScopeSnapshot) -> Option<Arc<str>> {
     scope.person.clone().filter(|_| scope.sticky)
@@ -1404,7 +1405,7 @@ impl ScopeLease {
     /// [`Self::scope`] is theirs, not held: recall, hits, the memory note and
     /// their thread; its `remember` is written in their scope at once
     /// ([`Self::kept_by_one_face`]). No forget of any kind, no correction,
-    /// rule or yes runs on it ([`Self::forgets_need_mouth`]), but for the
+    /// rule or yes runs on it ([`Self::read_as_one_face`]), but for the
     /// held face rename's yes behind `PAI_NAMES_RENAME_YES`, taken only
     /// from its carried person (`second_provider::held_rename`, the memory
     /// owner's OK on #6859, 13 Nov), and it is
@@ -1587,7 +1588,7 @@ impl ScopeLease {
     /// [`Self::keep_for_one_face`] with `PAI_PERSON_SCOPE_ONE_FACE_READS`:
     /// its reads were told the room's already, but its exchange is
     /// journalled in `person`'s record ([`one_face_record`]) and no forget
-    /// or yes runs on it ([`Self::forgets_need_mouth`]).
+    /// or yes runs on it ([`Self::read_as_one_face`]).
     pub fn keep_for_one_face_recorded(&self, person: &str) -> bool {
         self.keep_for_one_face_with(person, true)
     }
@@ -1618,15 +1619,12 @@ impl ScopeLease {
     /// saving and recall, not forgetting; #5522): the line is not narrowed,
     /// so it is told and read as the admitted person's ([`Self::scope`]):
     /// recall, hits, the memory note, their thread and its exchange's
-    /// record. Its keep is theirs ([`Self::kept_by_one_face`]). No forget,
-    /// and no yes to a held one, runs on it at once
-    /// ([`Self::forgets_need_mouth`]): a forget is not undone. With
-    /// `PAI_ONE_FACE_FORGETS_ON_YES` (#8654; off in the product) it is held
-    /// for their plain yes instead, the mouth never used (the memory owner,
-    /// 25 Nov and 27 Nov 14:11, replacing their 16:49 rule); with it off,
-    /// it still needs the mouth seen saying it. The known risk: a guest off camera, the
+    /// record. Its keep is theirs ([`Self::kept_by_one_face`]), and so are
+    /// its forgets and yeses: no mouth is asked of it (the owner, #10529, 18
+    /// Dec; before, they waited for the mouth seen saying it, the memory
+    /// owner's 16:49 on #5385). The known risk: a guest off camera, the
     /// person's face silent and alone in view and no other voice heard, is
-    /// told the person's memory. Any later narrow (another voice) makes it
+    /// told the person's memory and may forget from it. Any later narrow (another voice) makes it
     /// the room's, keeps and all. `false`, and nothing changed, for a
     /// revoked, narrowed, carried or held line, or one admitted as nobody's.
     pub fn read_by_one_face(&self) -> bool {
@@ -1653,15 +1651,12 @@ impl ScopeLease {
     /// Whether this line is someone's by the one-face rule with
     /// `PAI_PERSON_SCOPE_ONE_FACE_READS` ([`Self::read_by_one_face`],
     /// [`Self::keep_for_one_face_recorded`]), while current and no narrow
-    /// came after: nothing saw the mouth say it, so no forget of any kind
-    /// (one thing, everything, a face, a rule) and no yes runs on it at
-    /// once, a single-item forget its keep reaches
-    /// ([`Self::reached_by_one_face`]) among them (the memory owner, 16:49
-    /// on #5385). The name is the old rule's: with
-    /// `PAI_ONE_FACE_FORGETS_ON_YES` (#8654; off in the product) such a
-    /// forget or correction is held for their plain yes and the mouth is
-    /// never used (the memory owner, 25 Nov and 27 Nov 14:11).
-    pub fn forgets_need_mouth(&self) -> bool {
+    /// came after. Only the state: nothing is refused by it (the owner,
+    /// #10529, 18 Dec, removing the mouth gate of the memory owner's 16:49
+    /// on #5385). Attention reads it ([`Self::in_view_by_one_face`]); a
+    /// carried line, which also sets it, is refused by
+    /// [`Self::reads_carried`].
+    pub fn read_as_one_face(&self) -> bool {
         if !self.is_current() {
             return false;
         }
@@ -1674,7 +1669,7 @@ impl ScopeLease {
     }
 
     /// Whether this line is its person's by their own known face alone in
-    /// view, the mouth not seen saying it ([`Self::forgets_need_mouth`]),
+    /// view, the mouth not seen saying it ([`Self::read_as_one_face`]),
     /// and nothing else: not carried in their conversation, not from a name
     /// the eyes hold ([`Self::sticky_held`]), not held by a face's gap, not
     /// narrowed, and not answering words seen said. With
@@ -1682,7 +1677,7 @@ impl ScopeLease {
     /// such a line's forget or correction is held for their yes, and their
     /// yes on such a line runs it (`second_provider::hold_on_face_yes`).
     pub fn in_view_by_one_face(&self) -> bool {
-        self.forgets_need_mouth()
+        self.read_as_one_face()
             && !self.sticky_held()
             && !self.context.narrowed.load(Ordering::Acquire)
             && self.context.carried.get().is_none()
@@ -1709,12 +1704,13 @@ impl ScopeLease {
 
     /// Whether a correction (`replaces`) on this line is refused: it retires
     /// the old fact, as a forget would (the privacy read's P2 on #5592). On a
-    /// line someone's by the one-face rule with its reads
-    /// ([`Self::forgets_need_mouth`]), or kept for the owner away
-    /// ([`Self::kept_for_owner_away`], Seventh's P2 on #9382): nothing saw
-    /// the mouth say it either way.
-    pub fn corrections_need_mouth(&self) -> bool {
-        self.forgets_need_mouth() || self.kept_for_owner_away().is_some()
+    /// line kept for the owner away ([`Self::kept_for_owner_away`],
+    /// Seventh's P2 on #9382), or read as its carried person's
+    /// ([`Self::reads_carried`]): nobody in view is them, or nobody's face
+    /// judged it. A line theirs by their face alone in view is theirs: no
+    /// mouth is asked of it (the owner, #10529, 18 Dec).
+    pub fn corrections_held(&self) -> bool {
+        self.kept_for_owner_away().is_some() || self.reads_carried()
     }
 
     /// Whether this line was admitted from a name the eyes hold, not match
@@ -1783,7 +1779,7 @@ impl ScopeLease {
     /// ([`Self::kept_by_one_face`] stays `None`). A forget naming what or
     /// which reaches their scope only to be refused there, as on a one-face
     /// line, and a correction is refused as a forget is
-    /// ([`Self::corrections_need_mouth`], Seventh's P2 on #9382): nothing saw
+    /// ([`Self::corrections_held`], Seventh's P2 on #9382): nothing saw
     /// the mouth say it. A narrow after it (`narrow_to_room`) makes it the
     /// room's. `false`, and nothing changed, for a revoked, narrowed or
     /// carried line, one admitted as someone's or held, or one a face
@@ -1908,7 +1904,7 @@ impl ScopeLease {
     /// The forget by id `id` that takes back this request's own new keep,
     /// which this request's next round doubted (`PAI_MEMORY_DOUBT_UNDOES`,
     /// C37): run on a line its person's by their face alone in view too
-    /// ([`Self::forgets_need_mouth`]), as it only undoes what the lamp kept
+    /// ([`Self::read_as_one_face`]), as it only undoes what the lamp kept
     /// for them a moment ago. Only the second route makes the
     /// [`crate::second_provider::OwnKeepUndone`] it needs, and only for the
     /// id of the keep it just ran. It lives with the request.
@@ -1933,7 +1929,7 @@ impl ScopeLease {
     /// having asked them once about it on a line theirs only by their face
     /// alone in view (`PAI_PERSON_SCOPE_ONE_FACE_READS`, the PM's cost
     /// ruling on #5627): it runs on this line though it is theirs by one
-    /// face too ([`Self::forgets_need_mouth`]), where the yes was the
+    /// face too ([`Self::read_as_one_face`]), where the yes was the
     /// private room's. Only the second route makes the
     /// [`crate::second_provider::OneFaceForgetYes`] it needs, and only for
     /// the held call's own id and the words it was about (`about`, as the
@@ -1983,7 +1979,7 @@ impl ScopeLease {
     /// or a `set_role` or `end_role` run on the request on such a line (the
     /// memory owner's calls of 27 Nov on #8654):
     /// it runs on this line though it is theirs by one face too
-    /// ([`Self::forgets_need_mouth`]). Only the second route's held run
+    /// ([`Self::read_as_one_face`]). Only the second route's held run
     /// makes the [`crate::second_provider::OneFaceForgetYes`] it needs. With
     /// the memory owner's call of 30 Nov on #8654 a `forget` held as called
     /// is marked too, by its exact arguments. Any other call marks nothing.
@@ -2298,7 +2294,7 @@ mod tests {
         let a_id = crate::remember::person_id("A");
         let scope = RequestScope::new(key, ScopeSnapshot::of("A"));
         let lease = scope.lease();
-        assert!(!lease.forgets_need_mouth());
+        assert!(!lease.read_as_one_face());
         assert!(lease.read_by_one_face());
         assert_eq!(
             lease.scope().unwrap().person(),
@@ -2306,7 +2302,7 @@ mod tests {
             "reads: A's"
         );
         assert_eq!(lease.kept_by_one_face(), Some(a_id.clone()), "keeps: A's");
-        assert!(lease.forgets_need_mouth(), "no forget on it");
+        assert!(lease.read_as_one_face(), "no forget on it");
         lease.narrow_to_room();
         assert_eq!(
             lease.scope().unwrap().person(),
@@ -2314,17 +2310,11 @@ mod tests {
             "narrowed: the room's"
         );
         assert_eq!(lease.kept_by_one_face(), None);
-        assert!(
-            !lease.forgets_need_mouth(),
-            "the room's, as without the rule"
-        );
+        assert!(!lease.read_as_one_face(), "the room's, as without the rule");
         assert!(!lease.read_by_one_face(), "never widened again");
         let off = RequestScope::new(key, ScopeSnapshot::of("A"));
         assert!(off.lease().take_by_one_face());
-        assert!(
-            !off.lease().forgets_need_mouth(),
-            "the switch off: as before"
-        );
+        assert!(!off.lease().read_as_one_face(), "the switch off: as before");
         let carried = RequestScope::new(key, ScopeSnapshot::of("A"));
         assert!(carried.lease().carry_conversation(&a_id));
         assert!(!carried.lease().read_by_one_face(), "carried: no reads");
@@ -2338,7 +2328,7 @@ mod tests {
             None,
             "reads as told"
         );
-        assert!(room.lease().forgets_need_mouth());
+        assert!(room.lease().read_as_one_face());
         let revoked = RequestScope::new(key, ScopeSnapshot::of("A"));
         let lease = revoked.lease();
         revoked.revoke();
@@ -2368,18 +2358,18 @@ mod tests {
         let carried = RequestScope::new(key, ScopeSnapshot::of("A"));
         assert!(carried.lease().carry_conversation(&a_id));
         assert!(carried.lease().read_carried());
-        assert!(carried.lease().forgets_need_mouth());
+        assert!(carried.lease().read_as_one_face());
         assert!(!carried.lease().in_view_by_one_face(), "carried");
         let sticky = RequestScope::new(key, ScopeSnapshot::sticky_of("A"));
         assert!(sticky.lease().read_by_one_face());
-        assert!(sticky.lease().forgets_need_mouth());
+        assert!(sticky.lease().read_as_one_face());
         assert!(!sticky.lease().in_view_by_one_face(), "sticky");
         let held = RequestScope::new(key, ScopeSnapshot::held_of("A"));
         assert!(!held.lease().read_by_one_face());
         assert!(!held.lease().in_view_by_one_face(), "held by a gap");
         let room = RequestScope::new(key, ScopeSnapshot::room());
         assert!(room.lease().keep_for_one_face_recorded(&a_id));
-        assert!(room.lease().forgets_need_mouth());
+        assert!(room.lease().read_as_one_face());
         assert!(
             !room.lease().in_view_by_one_face(),
             "the room's, named late"
@@ -2473,15 +2463,12 @@ mod tests {
         assert_eq!(lease.kept_by_one_face(), None, "no one-face line");
         assert!(!lease.by_one_face());
         assert_eq!(lease.reached_by_one_face(crate::remember::REMEMBER), None);
-        assert!(!lease.forgets_need_mouth(), "no one-face read");
-        assert!(lease.corrections_need_mouth(), "no correction runs");
+        assert!(!lease.read_as_one_face(), "no one-face read");
+        assert!(lease.corrections_held(), "no correction runs");
         lease.narrow_to_room();
         assert_eq!(lease.keeps_for(crate::remember::REMEMBER), None, "narrowed");
         assert_eq!(lease.kept_for_owner_away(), None);
-        assert!(
-            !lease.corrections_need_mouth(),
-            "the room's correction runs"
-        );
+        assert!(!lease.corrections_held(), "the room's correction runs");
         assert_eq!(one_face_record(937_401), None, "nor journalled as theirs");
         let a_id = crate::remember::person_id("Owner Away A");
         let own = RequestScope::new(key(937_402), ScopeSnapshot::of("Owner Away A"));
@@ -2630,7 +2617,7 @@ mod tests {
             let scope = RequestScope::new(key(worker), admitted);
             let lease = scope.lease();
             assert!(!lease.read_carried(), "{worker}: not carried yet");
-            assert!(!lease.forgets_need_mouth(), "{worker}");
+            assert!(!lease.read_as_one_face(), "{worker}");
             assert!(lease.carry_conversation(&a_id));
             assert!(lease.scope().unwrap().held(), "{worker}: held, as before");
             assert!(lease.read_carried(), "{worker}");
@@ -2643,14 +2630,14 @@ mod tests {
                     .as_deref(),
                 Some(a_id.as_str())
             );
-            assert!(lease.forgets_need_mouth(), "{worker}: no forget runs");
+            assert!(lease.read_as_one_face(), "{worker}: no forget runs");
             assert_eq!(lease.carried_for(), Some(a_id.as_str()), "{worker}");
             assert_eq!(lease.saves_carried(), None, "{worker}: nothing held");
             lease.narrow_to_room();
             assert_eq!(lease.scope(), Some(&ScopeSnapshot::room()), "{worker}");
             assert!(!lease.reads_carried(), "{worker}: narrowed");
             assert_eq!(lease.kept_by_one_face(), None, "{worker}: narrowed");
-            assert!(!lease.forgets_need_mouth(), "{worker}: the room's");
+            assert!(!lease.read_as_one_face(), "{worker}: the room's");
         }
         let theirs = RequestScope::new(key(23), b.clone());
         assert!(!theirs.lease().carry_conversation(&a_id));
@@ -4033,10 +4020,7 @@ mod tests {
         // (a) Recall and keep are theirs; (d) no forget, correction or yes.
         assert!(lease.read_by_one_face(), "read as theirs");
         assert_eq!(lease.kept_by_one_face(), Some(a.clone()), "kept as theirs");
-        assert!(
-            lease.sticky_held() && lease.forgets_need_mouth(),
-            "no forget"
-        );
+        assert!(lease.sticky_held() && lease.read_as_one_face(), "no forget");
         // Journalled as theirs: not kept out as a held line.
         assert!(!lease.scope().unwrap().held());
         // 30 s with no face: the room's.
@@ -4123,7 +4107,7 @@ mod tests {
         );
         assert!(!lease.scope().unwrap().held(), "read as theirs");
         assert!(lease.sticky_held());
-        assert!(lease.forgets_need_mouth(), "no forget or yes");
+        assert!(lease.read_as_one_face(), "no forget or yes");
         assert!(
             lease.by_one_face(),
             "a held forget's yes is never one on it"
@@ -4131,7 +4115,7 @@ mod tests {
         assert_eq!(lease.kept_by_one_face(), Some(a.clone()), "kept as theirs");
         assert!(lease.carry_conversation(&a));
         lease.narrow_to_room();
-        assert!(!lease.sticky_held() && !lease.forgets_need_mouth());
+        assert!(!lease.sticky_held() && !lease.read_as_one_face());
         assert_eq!(lease.scope(), Some(&ScopeSnapshot::room()));
         // No face in view, or no view: read and kept as theirs too (the
         // plan's accepted risk), still no forget.
@@ -4150,7 +4134,7 @@ mod tests {
         let scope = off.snapshot(until - Duration::from_millis(1));
         assert_eq!(scope, ScopeSnapshot::of("Ann"));
         let lease = RequestScope::new(key(43), scope).lease();
-        assert!(!lease.sticky_held() && !lease.forgets_need_mouth());
+        assert!(!lease.sticky_held() && !lease.read_as_one_face());
     }
 
     /// S5 (#9389): a name the eyes hold (`PAI_FACE_STICKY`'s held mark) is

@@ -5827,7 +5827,7 @@ pub(crate) fn corrects(name: &str, args: &Value) -> bool {
 }
 
 /// Whether this `remember` correction ([`corrects`]) is refused on this
-/// line ([`crate::memory_scope::ScopeLease::corrections_need_mouth`]),
+/// line ([`crate::memory_scope::ScopeLease::corrections_held`]),
 /// but the one their yes agreed to by their face alone in view
 /// (`PAI_ONE_FACE_FORGETS_ON_YES`). The one guard for the memory dispatch
 /// and [`run_one_face_keep`]'s re-check: a line kept for the owner away
@@ -5839,7 +5839,7 @@ pub(crate) fn correction_refused(
     args: &Value,
 ) -> bool {
     corrects(name, args)
-        && lease.corrections_need_mouth()
+        && lease.corrections_held()
         && !(crate::second_provider::one_face_forgets_on_yes()
             && lease.held_yes_agreed(name, args)
             && !lease.sticky_held())
@@ -7284,7 +7284,7 @@ pub fn run_one_face_keep(
     }
     if correction_refused(lease, &call.name, &call.args) {
         eprintln!(
-            "pai-voice: a correction on a one-face or owner-away keep is not run: nothing saw the mouth say it (PAI_PERSON_SCOPE_ONE_FACE_READS)"
+            "pai-voice: a correction on an owner-away or carried keep is not run (PAI_OWNER_AWAY_KEEP)"
         );
         return (
             json!({"kept": false, "note": crate::second_provider::ONE_FACE_FORGET}),
@@ -16516,7 +16516,7 @@ impl DaysClient {
             && self.remember_once.load(Ordering::Acquire)
             && replaces.is_none()
             && let Some(old) = again
-            && !lease.is_some_and(crate::memory_scope::ScopeLease::forgets_need_mouth)
+            && !lease.is_some_and(crate::memory_scope::ScopeLease::reads_carried)
             && let Ok(context) = self.context.try_lock()
             && let Some(text) = context.text(person, old)
             && context.shown(person).contains(&old)
@@ -16556,15 +16556,15 @@ impl DaysClient {
         // `replaces` out, so bakery and library both stayed current). More
         // than one such thing keeps nothing and asks which; none, or a
         // context busy just now, keeps it plainly, as before.
-        // Never on a line its person's only by their face alone in view
-        // (`PAI_PERSON_SCOPE_ONE_FACE_READS`): a correction retires a kept
+        // Never on a line read as its carried person's
+        // (`PAI_CONVERSATION_CARRIED_MEMORY`): a correction retires a kept
         // thing, so there the keep is kept plainly and nothing is replaced
-        // (the privacy read's P2 on #5592; [`corrects`] refuses a given id).
+        // ([`corrects`] refuses a given id).
         if call.name == REMEMBER
             && self.replaces.load(Ordering::Acquire)
             && replaces.is_none()
             && request.get("replaces").is_none()
-            && !lease.is_some_and(crate::memory_scope::ScopeLease::forgets_need_mouth)
+            && !lease.is_some_and(crate::memory_scope::ScopeLease::reads_carried)
         {
             let heard = asked_in.and_then(|id| {
                 crate::thread::THREAD
@@ -18878,7 +18878,7 @@ impl DaysClient {
     /// lease still current, never a held or carried line. A role asked by
     /// someone not placed is told for this conversation only and never
     /// written. Nor is anything set or ended on a line its person's only by
-    /// their face alone in view (`ScopeLease::forgets_need_mouth`), as the
+    /// their face alone in view (`ScopeLease::read_as_one_face`), as the
     /// runners refuse it too (`ONE_FACE_REFUSED`; the privacy read on
     /// #5385), unless the second route ran it on the request there with
     /// `PAI_ONE_FACE_FORGETS_ON_YES` (`ScopeLease::held_yes_agreed`). A set needs a short name ([`role::name_like`]), heard as one
@@ -18894,17 +18894,11 @@ impl DaysClient {
         if !scope_current(lease) {
             return (gone(), false);
         }
-        // But a set or end the second route ran on the request, their face
-        // alone in view (`PAI_ONE_FACE_FORGETS_ON_YES`, the memory owner's
-        // calls of 27 Nov on #8654, `second_provider::role_on_request`).
-        if lease.is_some_and(|lease| {
-            lease.forgets_need_mouth()
-                && !(crate::second_provider::one_face_forgets_on_yes()
-                    && lease.held_yes_agreed(&call.name, &call.args)
-                    && !lease.sticky_held())
-        }) {
+        // Never on a line read as its carried person's
+        // (`PAI_CONVERSATION_CARRIED_MEMORY`): nobody's face judged it.
+        if lease.is_some_and(crate::memory_scope::ScopeLease::reads_carried) {
             eprintln!(
-                "pai-voice provider: a {} on a line whose mouth was not seen was not run (PAI_MEMORY_ROLE)",
+                "pai-voice provider: a {} on a carried line was not run (PAI_MEMORY_ROLE)",
                 call.name
             );
             return (role::one_face_told(), true);
@@ -47148,10 +47142,11 @@ mod tests {
         std::fs::remove_file(socket).unwrap();
     }
 
-    /// C81: on a line its person's only by their face alone in view,
-    /// `again` is not taken: kept plainly, nothing named.
+    /// C81: on a line its person's by their face alone in view, `again` is
+    /// taken as on their seen line: no mouth is asked of it (the owner,
+    /// #10529, 18 Dec; before, it was kept plainly, nothing named).
     #[test]
-    fn again_is_never_taken_on_a_one_face_line() {
+    fn again_is_taken_on_a_one_face_line() {
         let _one = crate::provider_worker::tests::one_thread();
         let name = "Olivia Again One Face";
         let person = person_id(name);
@@ -47161,7 +47156,7 @@ mod tests {
         );
         let lease = lone.lease();
         assert!(lease.read_by_one_face());
-        assert!(lease.forgets_need_mouth());
+        assert!(lease.read_as_one_face());
         let (socket, served) =
             memory_lines("said-again-one-face", 1, |_| json!({"ok":true,"id":1841}));
         let client = DaysClient::new(socket.clone()).unwrap();
@@ -47183,8 +47178,7 @@ mod tests {
             (Some(&lease), None),
         );
         let sent: Value = serde_json::from_str(&served.join().unwrap()[0]).unwrap();
-        assert_eq!(sent["text"], "Gym locker number is 441.");
-        assert!(sent.get("replaces").is_none(), "{sent}");
+        assert_eq!(sent["replaces"], 1835, "{sent}");
         std::fs::remove_file(&socket).unwrap();
     }
 
@@ -48537,15 +48531,15 @@ mod tests {
         std::fs::remove_file(&socket).unwrap();
     }
 
-    /// The privacy read on #5385: a line its person's only by their face
-    /// alone in view with reads (`ScopeLease::forgets_need_mouth`) sets and
-    /// ends no role, the owner's held one kept as it was, and no request
-    /// reaches the memory; the same words on their seen line still do.
+    /// A line its person's by their face alone in view with reads
+    /// (`ScopeLease::read_as_one_face`) ends and sets their role as their
+    /// seen line does: no mouth is asked of it (the owner, #10529, 18 Dec;
+    /// before, the privacy read on #5385 refused both).
     #[test]
-    fn with_the_role_switch_a_one_face_line_sets_and_ends_no_role() {
+    fn with_the_role_switch_a_one_face_line_sets_and_ends_their_role() {
         let _one = crate::provider_worker::tests::one_thread();
         role::set_on_for_test(true);
-        let (socket, served) = memory("role-one-face", 1, role_memory);
+        let (socket, served) = memory("role-one-face", 2, role_memory);
         let client = DaysClient::new(socket.clone()).unwrap();
         let name = "Olivia Role One Face";
         let person = person_id(name);
@@ -48554,7 +48548,7 @@ mod tests {
         let lone = role_lease(905, crate::memory_scope::ScopeSnapshot::of(name));
         let lone_lease = lone.lease();
         assert!(lone_lease.read_by_one_face());
-        assert!(lone_lease.forgets_need_mouth());
+        assert!(lone_lease.read_as_one_face());
         heard_now("Be yourself again");
         let (told, answered) = client.role_for_guarded(
             &call(role::END_ROLE, json!({})),
@@ -48563,83 +48557,24 @@ mod tests {
             Some(&lone_lease),
         );
         assert!(answered);
-        assert_eq!(told, role::one_face_told());
-        assert_eq!(role::cached(&person).as_deref(), Some("Sherlock"));
+        assert_eq!(told, role::ended_told());
+        assert_eq!(role::cached(&person), None);
         heard_now("You are Harry Potter now");
         let set = call(role::SET_ROLE, json!({"name":"Harry Potter"}));
         let (told, _) = client.role_for_guarded(&set, FIRST_READ, Some(&person), Some(&lone_lease));
-        assert_eq!(told, role::one_face_told());
-        assert_eq!(role::cached(&person).as_deref(), Some("Sherlock"));
-        // Seen speaking: theirs, as before.
-        let seen = role_lease(906, crate::memory_scope::ScopeSnapshot::of(name));
-        let (told, _) =
-            client.role_for_guarded(&set, FIRST_READ, Some(&person), Some(&seen.lease()));
         assert_eq!(told, role::set_told("Harry Potter"));
         assert_eq!(role::cached(&person).as_deref(), Some("Harry Potter"));
+        let ops = served
+            .join()
+            .unwrap()
+            .iter()
+            .map(|asked| (asked["op"].clone(), asked["person"].clone()))
+            .collect::<Vec<_>>();
         assert_eq!(
-            served.join().unwrap(),
+            ops,
             [
-                json!({"op":"role_set_session","person":person,"name":"Harry Potter","session":format!("{}-1", client.prefix),"generation":2})
-            ]
-        );
-        role::forgot(Some(&person));
-        role::set_on_for_test(false);
-        drop(client);
-        std::fs::remove_file(&socket).unwrap();
-    }
-
-    /// The memory owner's calls on #8654, 27 Nov ("yes-alone rule cover this
-    /// too, like forgets and corrections", 17:34; "Run on the request",
-    /// 17:5x): with `PAI_ONE_FACE_FORGETS_ON_YES`, a role set or end the
-    /// second route marked as run on a line theirs by their face alone in
-    /// view (`ScopeLease::mark_held_yes`) is written; one not marked, or with
-    /// the switch off, is refused as before and reaches no memory.
-    #[test]
-    fn with_the_face_switch_a_marked_one_face_role_is_set_and_ended() {
-        let _one = crate::provider_worker::tests::one_thread();
-        role::set_on_for_test(true);
-        let (socket, served) = memory("role-face-yes", 2, role_memory);
-        let client = DaysClient::new(socket.clone()).unwrap();
-        let name = "Olivia Role Face Yes";
-        let person = person_id(name);
-        adopt_role_fixture(&client, &person);
-        let lone = role_lease(907, crate::memory_scope::ScopeSnapshot::of(name));
-        let lease = lone.lease();
-        assert!(lease.read_by_one_face());
-        assert!(lease.forgets_need_mouth());
-        let set = call(role::SET_ROLE, json!({"name":"Harry Potter"}));
-        let end = call(role::END_ROLE, json!({}));
-        let agreed = crate::second_provider::one_face_forget_yes_for_test();
-        crate::second_provider::set_one_face_forgets_on_yes_for_test(Some(true));
-        heard_now("You are Harry Potter now");
-        let (told, _) = client.role_for_guarded(&set, FIRST_READ, Some(&person), Some(&lease));
-        assert_eq!(told, role::one_face_told(), "not marked: refused");
-        lease.mark_held_yes(&agreed, &set.name, &set.args);
-        let (told, _) = client.role_for_guarded(&set, FIRST_READ, Some(&person), Some(&lease));
-        assert_eq!(told, role::set_told("Harry Potter"));
-        assert_eq!(role::cached(&person).as_deref(), Some("Harry Potter"));
-        heard_now("Be yourself again");
-        let (told, _) = client.role_for_guarded(&end, FIRST_READ, Some(&person), Some(&lease));
-        assert_eq!(told, role::one_face_told(), "the set's mark is no end's");
-        lease.mark_held_yes(&agreed, &end.name, &end.args);
-        let (told, _) = client.role_for_guarded(&end, FIRST_READ, Some(&person), Some(&lease));
-        assert_eq!(told, role::ended_told());
-        assert_eq!(role::cached(&person), None);
-        // The switch off: a marked line is refused as stock.
-        crate::second_provider::set_one_face_forgets_on_yes_for_test(Some(false));
-        let off = role_lease(908, crate::memory_scope::ScopeSnapshot::of(name));
-        let off_lease = off.lease();
-        assert!(off_lease.read_by_one_face());
-        off_lease.mark_held_yes(&agreed, &set.name, &set.args);
-        heard_now("You are Harry Potter now");
-        let (told, _) = client.role_for_guarded(&set, FIRST_READ, Some(&person), Some(&off_lease));
-        assert_eq!(told, role::one_face_told(), "off: refused");
-        crate::second_provider::set_one_face_forgets_on_yes_for_test(None);
-        assert_eq!(
-            served.join().unwrap(),
-            [
-                json!({"op":"role_set_session","person":person,"name":"Harry Potter","session":format!("{}-1", client.prefix),"generation":2}),
-                json!({"op":"role_end_session","person":person,"session":format!("{}-1", client.prefix),"generation":2}),
+                (json!("role_end_session"), json!(person)),
+                (json!("role_set_session"), json!(person)),
             ]
         );
         role::forgot(Some(&person));
