@@ -3059,21 +3059,36 @@ Harness commands pai-tasks runs. A `harness logout` run by hand over ssh,
 without them, restarted the held daemon from its own environment, and the
 daemon updated itself within 10 s (lamp-c0a4, 6 Nov). So with the same
 switch, Harness's launcher in its home's bin folder
-(`/var/lib/pai-tasks/.local/bin/harness`, normally `#!/bin/sh` and one
-`exec … cli.js` line) is written in Harness's own pinned shape, the one its
-installer writes with `--no-updates`:
+(`/var/lib/pai-tasks/.local/bin/harness`, normally `#!/bin/sh`, Harness's
+`unset NODE_OPTIONS …` line and one `exec … cli.js` line) is written in
+Harness's own pinned shape, the one its installer writes with `--no-updates`:
 
 ```sh
 #!/bin/sh
 export ADAPTER_UPDATE_DISABLE=true
 export HARNESS_ENV_FILE=/var/lib/pai-tasks/harness-hold.env
 case "${1-}" in update) echo "harness: this lamp keeps Harness at its pinned version and updates it itself; nothing was changed" >&2; exit 1 ;; esac
+export ADAPTER_DATA_DIR=/var/lib/pai-tasks/.harness/cli/data
+unset NODE_OPTIONS NODE_PATH …
 exec … cli.js "$@"
 ```
 
 Every `harness …` run through the launcher (or through `/usr/local/bin/harness`,
 its link) then holds the updates, whoever runs it. Harness's own updates
-rewrite only the `exec` line, so the preamble stays.
+rewrite only the `exec` line and put Harness's `unset NODE_OPTIONS …` line
+back straight before it (below), so the preamble stays.
+
+**Harness's `unset` line stays last before `exec` (#11541).** At every run,
+Harness's cli.js (`ensureLauncherLine`) takes its `unset NODE_OPTIONS …` line
+out and puts it back straight before `exec`, and writes the launcher anew (a
+new file, a new inode) whenever that changes its text. lampOS's lines used to
+go after `unset`, so each pai-tasks start and the first Harness run after it
+rewrote the launcher in turn, and pai-tasks then refused every later Harness
+call (`executable_changed`, the launcher no longer the file it recorded). Both
+lampOS writers now put their lines before `unset`, in the order Harness keeps,
+so neither rewrites it; a launcher in the old order is put in the new one
+once. One function writes the shape for both
+(`pai_msgs::harness_hold::launcher_shaped`).
 
 **`harness update` refused (#5957).** The daemon's hold stops only its own
 self-update. `harness update`, run from a shell as the tasks user (by hand,
@@ -3092,10 +3107,12 @@ both writers, from one text (`pai_msgs::harness_hold::REFUSE_UPDATE`).
   installed before this; and `lamp-update harness-install` right after it
   installs, before it starts pai-tasks again
   (`crates/update/src/harness_install/launcher.rs`).
-- **What is written:** any `export ADAPTER_UPDATE_DISABLE=…` or `export
-  HARNESS_ENV_FILE=…` line, and the refusing line, before the first `exec`
-  line is taken out, and the three lines above are put just before it. The `exec` line and every other
-  line are kept as they are. A launcher already in that shape is not written
+- **What is written:** any `export ADAPTER_UPDATE_DISABLE=…`, `export
+  HARNESS_ENV_FILE=…` or `export ADAPTER_DATA_DIR=…` line, and the refusing
+  line, before the first `exec` line is taken out, and the four lines above
+  are put just before it, or just before Harness's `unset NODE_OPTIONS …`
+  line when there is one, which then stays straight before `exec`. The
+  `exec` line and every other line are kept as they are. A launcher already in that shape is not written
   (byte for byte the same, no second preamble). Otherwise it is written whole,
   through `.harness.lampos-pin` beside it, with its own mode (executable) and
   owner, then renamed over it. lamp-update (root) does this without following
@@ -3174,7 +3191,8 @@ tags, which hash it, stay as they were:
   between Harness 0.6.72's install and the new pai-tasks' start does not
   start the daemon without it;
 - Harness's launcher (`.local/bin/harness`), `export ADAPTER_DATA_DIR=…`
-  just before its `exec` line, held or lifted (the canary), from pai-tasks
+  just before its `exec` line (before Harness's `unset NODE_OPTIONS …` line
+  when there is one, #11541), held or lifted (the canary), from pai-tasks
   at its start and `lamp-update harness-install` after an install, so a
   command run by hand has it;
 - every Harness run of `lamp-update` (`harness service install`, `stop`,

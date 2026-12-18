@@ -5513,7 +5513,9 @@ pane, vốn băm từ giá trị đó, vẫn như cũ:
   chưa có thì không tạo), nên một lần khởi động lại giữa lúc cài Harness
   0.6.72 và lúc pai-tasks mới khởi động không làm daemon khởi động thiếu nó;
 - launcher của Harness (`.local/bin/harness`), `export ADAPTER_DATA_DIR=…`
-  ngay trước dòng `exec`, giữ hay đã gỡ (canary), do pai-tasks ghi lúc khởi
+  ngay trước dòng `exec` (khi có dòng `unset NODE_OPTIONS …` của Harness thì
+  các dòng của lampOS đặt trước dòng đó, và dòng `unset` vẫn nằm ngay trước
+  `exec`, #11541), giữ hay đã gỡ (canary), do pai-tasks ghi lúc khởi
   động và `lamp-update harness-install` ghi sau một lần cài, nên một lệnh chạy
   bằng tay cũng có;
 - mọi lần chạy Harness của `lamp-update` (`harness service install`, `stop`,
