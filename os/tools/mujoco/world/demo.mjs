@@ -1,7 +1,7 @@
 // The MuJoCo virtual lamp's demo script (sim only): through the real pai-control and pai-body of
 // `pai-sim run DIR --mujoco SOCKET`, the lamp plays the recorded nod and greeting, and once the person
 // stand-in has stopped in front of the desk, it makes ONE look toward it and settles (no scan).
-// Usage: node demo.mjs SDK_DIR PAI_DIR BIN_DIR PORT LOOK_YAW LOOK_PITCH
+// Usage: node demo.mjs SDK_DIR LAMP_DIR BIN_DIR PORT LOOK_YAW LOOK_PITCH
 // The pairing code is read here from `pai-sim code` and never printed.
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';

@@ -35,7 +35,7 @@ Do not use `ChatIn` for this baseline. At this stable commit its `Chat::new`
 selects `second.json`'s GPT-4.1-mini, independently of the spoken DeepSeek switch.
 `Written` also represents the lamp's own note, not the person's spoken turn.
 
-Enable `PAI_VOICE_LOOPBACK_SERVICES=on` for the local STT fixture. Its credential
+Enable `LAMP_VOICE_LOOPBACK_SERVICES=on` for the local STT fixture. Its credential
 is a fixed synthetic string; the relay credential goes only to the approved
 staging origin. Retain other unit switches, relocate absolute runtime paths,
 and pin remote service addresses to that origin. Record worker, adapter, fixture
