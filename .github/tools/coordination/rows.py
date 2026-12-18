@@ -14,7 +14,7 @@
 #   none           neither.
 # A ROW, a "lamp row for" or a "no row needed" on a quoted line ("> …") or inside a fenced code block is someone else's
 # text and never counts (markers.py's quoted). Only comments from writers count (markers.py's --writers /
-# LAMP_COORD_WRITERS; none given: none count, and it prints "none"). The heads are reads2.py's: the PR's head and earlier
+# PAI_COORD_WRITERS; none given: none count, and it prints "none"). The heads are reads2.py's: the PR's head and earlier
 # heads with the same patch (lib.sh's coord_same_patch), so a plain rebase keeps a READ-OK's "no row needed".
 #
 # 14 Nov (the readers' P3s on #7034): tighter.

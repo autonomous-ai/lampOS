@@ -2,7 +2,7 @@
 # Run from .github/tools/coordination: python3 tests/test_markers.py
 import contextlib, io, json, os, shutil, subprocess, sys, tempfile, unittest
 # These tests cover counting two different readers, the rule before 7 Dec; one reader is the default now.
-os.environ["LAMP_COORD_READERS_NEEDED"] = "2"
+os.environ["PAI_COORD_READERS_NEEDED"] = "2"
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
@@ -39,7 +39,7 @@ class Accounts(unittest.TestCase):
         self.assertEqual(read_markers([c("writer-a", "READ-OK " + HEAD)], set()), "")
 
     def test_cli_without_writers_prints_nothing(self):
-        env = {k: v for k, v in os.environ.items() if k != "LAMP_COORD_WRITERS"}
+        env = {k: v for k, v in os.environ.items() if k not in ("PAI_COORD_WRITERS", "LAMP_COORD_WRITERS")}
         r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "markers.py")], input=json.dumps(c("writer-a", "READ-OK " + HEAD)) + "\n",
                            capture_output=True, text=True, env=env)
         self.assertEqual(r.stdout.strip(), "")
@@ -503,7 +503,7 @@ class HoldsHanded(unittest.TestCase):
         self.assertEqual(self.read(cs), "HELD", "the signed key names no HOLD here")
 
     def test_the_cli_reads_the_rows_where_the_bot_keeps_them(self):
-        # The bot gives markers.py the PR and exports LAMP_COORD_STATE; $HOLDS_HANDED comes first.
+        # The bot gives markers.py the PR and exports PAI_COORD_STATE; $HOLDS_HANDED comes first.
         state = os.path.join(self.tmp, "state"); os.mkdir(state)
         with open(os.path.join(state, "holds-handed.tsv"), "w") as f:
             f.write(self.ROW)
@@ -511,7 +511,7 @@ class HoldsHanded(unittest.TestCase):
         with open(wf, "w") as f:
             f.write("\n".join(sorted(W)) + "\n")
         env = {k: v for k, v in os.environ.items() if k not in ("HOLDS_LIFTED", "HOLDS_HANDED")}
-        env["LAMP_COORD_STATE"] = state
+        env["PAI_COORD_STATE"] = state
         lines = "".join(json.dumps(x) + "\n" for x in (self.HOLD, self.HANDOVER, self.STANDIN))
         def run(*args, **more):
             return subprocess.run([sys.executable, "-I", os.path.join(HERE, "markers.py"), "--writers", wf, *args],
@@ -986,14 +986,26 @@ class OneReaderTest(unittest.TestCase):
     """7 Dec: by default one READ-OK at the head meets a TWO READS ask."""
 
     def test_one_read_meets_a_two_reads_ask_by_default(self):
-        old = os.environ.pop("LAMP_COORD_READERS_NEEDED")
+        old = os.environ.pop("PAI_COORD_READERS_NEEDED")
         try:
             items = [{"login": "", "body": "TWO READS", "pr_body": True},
                      c("writer-a", "READ-OK " + HEAD + "\n\nReviewer-lead, 15:00")]
             self.assertEqual(two_reads(items, HEAD, W), "met 1")
             self.assertEqual(two_reads(items[:1], HEAD, W), "short 0")
         finally:
-            os.environ["LAMP_COORD_READERS_NEEDED"] = old
+            os.environ["PAI_COORD_READERS_NEEDED"] = old
+
+    def test_the_old_setting_name_still_counts(self):
+        # 18 Dec (the rename, #9961): a runner that still sets LAMP_COORD_READERS_NEEDED keeps its rule.
+        old = os.environ.pop("PAI_COORD_READERS_NEEDED")
+        os.environ["LAMP_COORD_READERS_NEEDED"] = "2"
+        try:
+            items = [{"login": "", "body": "TWO READS", "pr_body": True},
+                     c("writer-a", "READ-OK " + HEAD + "\n\nReviewer-lead, 15:00")]
+            self.assertEqual(two_reads(items, HEAD, W), "short 1")
+        finally:
+            del os.environ["LAMP_COORD_READERS_NEEDED"]
+            os.environ["PAI_COORD_READERS_NEEDED"] = old
 
 
 if __name__ == "__main__":

@@ -4,7 +4,7 @@
 # Run from the repo root: python3 -I -m pytest -q .github/tools/coordination/tests
 import json, os, shutil, subprocess, sys, tempfile, unittest
 # These tests cover counting two different readers, the rule before 7 Dec; one reader is the default now.
-os.environ["LAMP_COORD_READERS_NEEDED"] = "2"
+os.environ["PAI_COORD_READERS_NEEDED"] = "2"
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIB = os.path.join(HERE, "lib.sh")
@@ -24,7 +24,7 @@ class SamePatch(unittest.TestCase):
         self.work = os.path.join(self.tmp, "work")
         self.state = os.path.join(self.tmp, "state")
         os.makedirs(self.state)
-        self.env = dict(os.environ, REPO_DIR=self.work, TOOLS_DIR=HERE, LAMP_COORD_STATE=self.state)
+        self.env = dict(os.environ, REPO_DIR=self.work, TOOLS_DIR=HERE, PAI_COORD_STATE=self.state)
         run(["git", "init", "-q", "--bare", self.origin], self.tmp)
         run(["git", "init", "-q", "-b", "lamp-voice", self.work], self.tmp)
         self.git("config", "user.email", "t@example.invalid")
@@ -172,7 +172,7 @@ class DocsRows(unittest.TestCase):
         self.tmp = tempfile.mkdtemp()
         self.work = os.path.join(self.tmp, "work")
         origin = os.path.join(self.tmp, "origin.git")
-        self.env = dict(os.environ, REPO_DIR=self.work, TOOLS_DIR=HERE, LAMP_COORD_STATE=os.path.join(self.tmp, "state"))
+        self.env = dict(os.environ, REPO_DIR=self.work, TOOLS_DIR=HERE, PAI_COORD_STATE=os.path.join(self.tmp, "state"))
         run(["git", "init", "-q", "--bare", origin], self.tmp)
         run(["git", "init", "-q", "-b", "lamp-voice", self.work], self.tmp)
         for a in (("config", "user.email", "t@example.invalid"), ("config", "user.name", "t"), ("remote", "add", "origin", origin)):

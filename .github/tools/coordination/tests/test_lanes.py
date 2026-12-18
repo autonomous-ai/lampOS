@@ -4,7 +4,7 @@
 # Run from the repo root: python3 -I -m pytest -q .github/tools/coordination/tests
 import json, os, re, shutil, subprocess, tempfile, time, unittest
 # These tests cover counting two different readers, the rule before 7 Dec; one reader is the default now.
-os.environ["LAMP_COORD_READERS_NEEDED"] = "2"
+os.environ["PAI_COORD_READERS_NEEDED"] = "2"
 
 # The Queue issues, read from lib.sh as the bot reads them, so a new Queue issue needs no test change.
 QUEUE = tuple(int(n) for n in re.search(r"^COORD_QUEUE_ISSUES=\(([0-9 ]+)\)", open(os.path.join(os.path.dirname(__file__), "..", "lib.sh")).read(), re.M).group(1).split())
@@ -115,7 +115,7 @@ class Repo(unittest.TestCase):
         self.work = os.path.join(self.tmp, "work")
         self.fake = os.path.join(self.tmp, "fake")
         self.state = os.path.join(self.tmp, "state")
-        self.env = dict(os.environ, REPO_DIR=self.work, TOOLS_DIR=HERE, FAKE_DIR=self.fake, LAMP_COORD_STATE=self.state,
+        self.env = dict(os.environ, REPO_DIR=self.work, TOOLS_DIR=HERE, FAKE_DIR=self.fake, PAI_COORD_STATE=self.state,
                         MWG_POLL="0", PATH=self.fake + os.pathsep + os.environ["PATH"])
         for k in ("DRY", "LV_AT", "NOCRATES_LANE", "WORKTREE", "WORKTREE_NC"):
             self.env.pop(k, None)

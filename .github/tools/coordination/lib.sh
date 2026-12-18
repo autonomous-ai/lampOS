@@ -1,8 +1,8 @@
 # lib.sh (3 Nov 15:4x, for the Reviewer-lead's read of #5068): what train-bot.sh and still-eligible.sh share, sourced
 # by both (zsh). Every fetch writes a file and returns non-zero on an error, so a caller can fail closed: a PR whose
 # comments or body can't be read is not eligible, and nothing is eligible while the Queue or the writers can't be read.
-# Needs TOOLS_DIR; sets defaults for SP ($LAMP_COORD_STATE), REPO and PYTHON.
-SP="${SP:-${LAMP_COORD_STATE:-$HOME/.lamp-coordination}}"; PYTHON="${PYTHON:-python3}"
+# Needs TOOLS_DIR; sets defaults for SP ($PAI_COORD_STATE), REPO and PYTHON.
+SP="${SP:-${PAI_COORD_STATE:-${LAMP_COORD_STATE:-$HOME/.lamp-coordination}}}"; PYTHON="${PYTHON:-python3}"
 
 # Keep local tools on the canonical repository, even when run outside Actions.
 # Local tools run in the checkout they manage. Ignore a parent workflow's
