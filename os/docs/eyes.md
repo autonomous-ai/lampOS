@@ -3353,7 +3353,7 @@ needs the body's points (`humans/bodies/tracked`) faster than the looks.
   (95%); the lamp's own runs and longer desk recordings are the real check.
   **On people no measure had seen (18 Dec,
   `lamp-vision-evals/data/gestures-climb-20261218`, the pre-release
-  `lampos-rows-12000` names each file):** HaGRID's test stills above guided
+  `lampos-rows-11601` names each file):** HaGRID's test stills above guided
   the bar, the net and the chin zone since 15 Dec, so they read high. A
   fresh set was frozen before any model ran on it: HaGRID people with no
   picture in any set used before, one picture each (500 thumbs-ups, 500
