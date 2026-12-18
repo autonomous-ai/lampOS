@@ -615,6 +615,22 @@ mod tests {
             }
             fs::create_dir_all(old.join(from)).unwrap();
         }
+        // The robot profile pair is two files, and moves only as a lamp's
+        // whole profile: an unusable pair is left where it is (#9961).
+        for (name, text) in [
+            (
+                "robot.toml",
+                &include_str!("../../../deploy/robots/lamp/robot.toml")[..],
+            ),
+            (
+                "ROBOT.md",
+                include_str!("../../../deploy/robots/lamp/ROBOT.md"),
+            ),
+        ] {
+            let at = old.join("etc/lampOS").join(name);
+            fs::remove_dir(&at).unwrap();
+            fs::write(at, text).unwrap();
+        }
         for path in [
             "var/lib/lampos-update/state.json",
             "etc/lampOS/update/key.pub",
