@@ -35,9 +35,9 @@ label to the installer and timestamped the output from launch to `found` and
 
 ### 9 December 2026, kit 0.1.87, our own lamp awake: 6.8 s, with the released kit
 
-The same steps on our own lamp (the 8 December lamp), with the kit the start script pinned that day, 0.1.87,
+The same steps on our own lamp (the 8 December lamp), with the PhysicalAI SDK version the start script pinned that day, 0.1.87,
 not the earlier pin. The lamp was awake (`muted: false`) and nobody was in the room for the 10 minutes
-before the run (`room/presence` every 20 s: `someone: false`). The kit was turned on for the run and off
+before the run (`room/presence` every 20 s: `someone: false`). SDK access was turned on for the run and off
 after, and the bridge was `inactive` before and after. One `ubuntu:24.04` container, clean as above, run
 twice; the lamp named on the command line.
 
@@ -77,7 +77,7 @@ The figures are read from the run's own stamped output, kept in
 ### 8 December 2026, kit 0.1.56, our own lamp awake: 12 s on one lamp
 
 - **Clean:** a new `ubuntu:24.04` container each time (not a VM), with a new empty home: no uv, no
-  Python, no uv or pip cache, nothing of the kit's. `curl`, `ca-certificates`, `ip` and `.local`
+  Python, no uv or pip cache, nothing of the PhysicalAI SDK's. `curl`, `ca-certificates`, `ip` and `.local`
   lookup were put in first, not timed. Everything else came over the network inside the timed part.
 - **Clock:** starts as the one command is run; each output line is stamped. The lamp's first move
   falls between `found` and `it nodded.`, so it moved between 9 and 12.2 s on a clean computer.

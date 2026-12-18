@@ -25,7 +25,7 @@ To override a saved robot on macOS or Linux, run `eval "$(pai sim --background)"
 
 ## `--version` · Check your installed kit
 
-Prints the kit's version here, without a robot. `pai doctor` compares it with the robot's.
+Prints the PhysicalAI SDK's version here, without a robot. `pai doctor` compares it with the robot's.
 [Versions](../CHANGELOG.md): which version has what.
 
 ```sh
@@ -124,7 +124,7 @@ topics:
 
 ## `info` · What a topic or service is
 
-Says its type, its fields and an example, from the reference that comes with the kit: no lamp
+Says its type, its fields and an example, from the reference that comes with the PhysicalAI SDK: no lamp
 needed. `--json` prints the whole entry.
 
 ```sh
@@ -629,7 +629,7 @@ It needs a real or simulated lamp; `pai sim` runs no Physical Skills. [Part 2](t
 walks six.
 
 - `check` asks the lamp whether the skill is ready; nothing goes on the lamp.
-- `push` puts it on the lamp. It stays when the kit goes off.
+- `push` puts it on the lamp. It stays when SDK access is turned off.
 - `ls` and `rm` list and remove the skills you pushed, never the robot's own.
 
 Not ready or refused, `check` and `push` say why and exit 1.

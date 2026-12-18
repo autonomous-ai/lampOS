@@ -1,4 +1,4 @@
-"""Execute the exact Markdown programs against the kit's existing fake bridge."""
+"""Execute the exact Markdown programs against the PhysicalAI SDK's existing fake bridge."""
 from __future__ import annotations
 
 import base64

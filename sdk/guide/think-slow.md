@@ -111,7 +111,7 @@ can be recovered from the newest Tasks observation while the watcher is alive.
 Disconnecting the initiating client does not stop a confirmed job or its
 watcher. Bridge shutdown retires its watchers and subscriptions, without
 cancelling durable agent work. Reconnection does not replay events or restore
-watchers. The kit listener starts automatically after setup on the lamp’s
+watchers. The OS starts its SDK listener automatically after setup on the lamp’s
 own network. The owner can disable SDK access in the app. See
 [the fast endpoint](think-fast.md) for the shared setting.
 
