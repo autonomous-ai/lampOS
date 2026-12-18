@@ -176,6 +176,15 @@ fn usage() -> ExitCode {
 // Old oneshots can enter through update/current without going through
 // serve. Recovery (back), dry checks, and self-probes remain available.
 fn waits_for_product(command: &str, root: &Path) -> bool {
+    // An old-OS round's ask to judge a refreshed writer is run: no refresh,
+    // no SDK, only its kept copy removed or renamed back (#11603).
+    if command == "writer-refresh"
+        && pai_update::writer_swap::judgement_asked(
+            &root.join(pai_update::install::RECORDS.trim_start_matches('/')),
+        )
+    {
+        return false;
+    }
     matches!(
         command,
         "region"
@@ -801,6 +810,22 @@ fn writer_refresh(options: &BTreeMap<String, String>) -> Result<(), String> {
     known(options, &[])?;
     let running = pai_update::fixed_copy::own_bytes()?;
     let sdk_dir = pai_update::sdk_tree::directory(Path::new("/"));
+    // Before the product's migration only a judgement gets here
+    // (`waits_for_product`): the writer's op alone, never the SDK.
+    if pai_update::migration::updater_only(Path::new("/")) {
+        let done = pai_update::writer_swap::refresh(
+            Path::new("/"),
+            Path::new(pai_update::install::RECORDS),
+            &running,
+            &pai_update::records::unix_ms,
+            &mut |path: &Path| pai_update::fixed_copy::run_probe(path),
+        )?;
+        println!(
+            "the settings writer is judged before the product's migration: build {} is the writer",
+            &done.build[..done.build.len().min(12)]
+        );
+        return Ok(());
+    }
     let ran = pai_update::writer_swap::unit_run(
         Path::new("/"),
         Path::new(pai_update::install::RECORDS),
