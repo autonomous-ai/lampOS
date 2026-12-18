@@ -127,10 +127,10 @@ fn linked_helper_and_changed_candidate_are_refused() {
     assert!(Helpers::capture(root).is_ok());
     let original = put(root, openclaw_install::WRAPPER, OPEN);
     assert!(Helpers::capture(root).is_ok());
-    // A namespace reached through a link is still never followed.
+    // A namespace reached through a link is parked, never followed.
     let ns = path(root, "/usr/local/lib/lampos/openclaw-ns", true).unwrap();
     symlink(&original, &ns).unwrap();
-    assert!(Helpers::capture(root).is_err());
+    assert!(Helpers::capture(root).is_ok());
     fs::remove_file(ns).unwrap();
     put(root, "/usr/local/lib/lampos/openclaw-ns", NS);
     let saved = Helpers::capture(root).unwrap();
@@ -560,4 +560,60 @@ fn an_unknown_old_script_switches_to_the_builds_own_and_returns_byte_for_byte() 
     }
     assert_eq!(fs::read(&old).unwrap(), hand);
     assert!(!root.join(wrapper::NS.trim_start_matches('/')).exists());
+}
+
+#[test]
+fn an_odd_old_entry_point_is_parked_never_followed_and_the_builds_own_written() {
+    let (tmp, build) = fixture();
+    let root = tmp.path();
+    // A shared wrapper that is a link: renamed aside as it is, never read.
+    let target = root.join("elsewhere");
+    fs::write(&target, b"theirs").unwrap();
+    let codex = path(root, codex_install::WRAPPER, true).unwrap();
+    symlink(&target, &codex).unwrap();
+    // A namespace with another mode, and one with a second name.
+    let ns = put(
+        root,
+        "/usr/local/lib/lampos/agent-ns",
+        b"#!/bin/sh\nexec true\n",
+    );
+    fs::set_permissions(&ns, fs::Permissions::from_mode(0o775)).unwrap();
+    let claude = put(root, "/usr/local/lib/lampos/claude-ns", b"#!/bin/sh\n");
+    fs::hard_link(&claude, root.join("twice")).unwrap();
+    let saved = Helpers::capture(root).unwrap();
+    for _ in 0..2 {
+        saved.install(root, &build).unwrap();
+    }
+    let parked = codex.with_file_name(".codex.pai-original");
+    assert_eq!(fs::read_link(&parked).unwrap(), target);
+    assert_eq!(
+        fs::read(&codex).unwrap(),
+        script("codex", ODD, None).unwrap().as_bytes()
+    );
+    assert_eq!(
+        fs::read(root.join(wrapper::NS.trim_start_matches('/'))).unwrap(),
+        wrapper::ns_text(shipped()).as_bytes()
+    );
+    assert!(
+        root.join(claude_install::NS.trim_start_matches('/'))
+            .exists()
+    );
+    assert_eq!(fs::read(&target).unwrap(), b"theirs");
+    for _ in 0..2 {
+        saved.restore(root, &build).unwrap();
+    }
+    // Each comes back as it was, the link a link.
+    assert_eq!(fs::read_link(&codex).unwrap(), target);
+    assert!(!parked.exists());
+    assert_eq!(
+        fs::metadata(&ns).unwrap().permissions().mode() & 0o7777,
+        0o775
+    );
+    assert_eq!(fs::metadata(&claude).unwrap().nlink(), 2);
+    assert!(!root.join(wrapper::NS.trim_start_matches('/')).exists());
+    assert!(
+        !root
+            .join(claude_install::NS.trim_start_matches('/'))
+            .exists()
+    );
 }
