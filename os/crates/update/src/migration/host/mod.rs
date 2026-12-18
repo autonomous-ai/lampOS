@@ -1,5 +1,6 @@
 //! Host operations for the first switch. The job owns admission, the updater
 //! lock, the durable baseline and writer fence. No test keys or guest paths.
+mod body_v2;
 mod generated;
 pub mod health;
 mod helpers;
