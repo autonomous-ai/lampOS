@@ -663,13 +663,18 @@ the told lines by meaning (#9388; tắt trừ khi đặt đúng `on`; unit pai-v
 của sản phẩm có đặt; của voice, chỉ truyền cho worker second): khi có
 `PAI_MEMORY_HITS_MEANING`, lần tìm dòng đã kể của chính người đó gửi thêm
 `"meant":true`, và pai-memory đánh dấu `"meant":true` cho mỗi mục mà lần tìm
-gộp chỉ tìm thấy theo nghĩa, không theo từ. `remember::journal_told` kể một
-dòng không chung từ nào với câu nghe được chỉ khi nó được đánh dấu như vậy:
+gộp chỉ tìm thấy theo nghĩa, không theo từ. Khi tắt `PAI_MEMORY_HITS_TOLD`,
+`remember::journal_told` kể một dòng không chung từ nào với câu nghe được chỉ
+khi nó được đánh dấu như vậy:
 tối đa 2 dòng (`TOLD_MEANING_MOST`), phía `heard` của dòng, theo thứ tự của
 câu trả lời, và chỉ vào chỗ còn trống mà các dòng chung từ để lại dưới giới
 hạn 3, kể cả của phòng: dòng chung từ của phòng vẫn giữ những chỗ mà dòng
 chung từ của chính người hỏi để lại, như trước, nên dòng được đánh dấu không
-bao giờ chiếm chỗ của một dòng chung từ ở phạm vi nào. Với
+bao giờ chiếm chỗ của một dòng chung từ ở phạm vi nào. Khi bật
+`PAI_MEMORY_HITS_TOLD` (sản phẩm), một dòng không đánh dấu và không chung từ
+nào được kể theo thứ hạng như một dòng chung từ (#10529), nên nó cũng chiếm
+chỗ; dòng được đánh dấu vẫn theo luật chỗ trống, nên còn ít chỗ trống cho nó.
+Với
 `PAI_MEMORY_LOOKUP_FOCUS`, giới hạn là 6 (`FOCUS_JOURNAL`), và một sở thích,
 lời hứa hay mạch chuyện đã ghi nhận chiếm một chỗ như một dòng chung từ (với
 `PAI_MEMORY_NOTICED_IN_RANK`, bật trong sản phẩm, thì ở đúng chỗ theo thứ

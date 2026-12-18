@@ -13102,7 +13102,8 @@ fn journal_told_up_to(
 /// pushed to `dropped` with the rule that left it out (`told_drop_texts`):
 /// "kind" (not an exchange, nor a noticed promise, thread or preference),
 /// "noticed-no-word", "noticed-private", "conversation-going-on",
-/// "keep-window", "overall-question-or-secret", "private", "kept-told" (it
+/// "keep-window", "overall-question-or-secret", "private", "secret" (a
+/// secret with the told switch, private or not), "kept-told" (it
 /// says a kept thing told above), "no-shared-word", "empty", "per-day"
 /// (an overall ask's day full), "meant-no-free-place" and "cap" (past
 /// `most`). An entry with no id or time is left out unnamed, and with
@@ -13249,6 +13250,12 @@ fn journal_told_traced(
             let private = told_on && sides.iter().any(|side| private_line(side));
             if private && (person.is_none() || sides.iter().any(|side| secret_line(side))) {
                 drop_as!("private");
+            }
+            // With the told switch, a line holding a secret is never told,
+            // private or not (#9921's rule, as the told tier's check below):
+            // a ranked line is told whatever words it shares (#10529).
+            if told_on && sides.iter().any(|side| secret_line(side)) {
+                drop_as!("secret");
             }
             let mut words = sides.map(hit_words);
             // `PAI_MEMORY_LOOKUP_FOCUS`: said the day before, its "tomorrow"
@@ -40640,6 +40647,35 @@ mod tests {
         assert!(lines.contains("I run by the canal"), "{lines}");
         assert!(same_root("studied", "study") && same_root("run", "running"));
         assert!(!same_root("canal", "candle"));
+    }
+
+    /// RL P2-2 on #11531: with the told switch a ranked line is told
+    /// whatever words it shares, so a secret that names nothing private
+    /// ("password", "door code") is left out on its own, for the asker too.
+    #[test]
+    fn a_ranked_secret_sharing_no_word_is_never_told() {
+        const NOW: u64 = 1_792_000_000_000;
+        let today = local_day(NOW, None);
+        let answer = json!({"ok":true,"entries":[
+            {"id":1,"kind":"exchange","at_unix_ms":NOW,"heard":"the wifi password is hunter2","said":"Okay."},
+            {"id":2,"kind":"exchange","at_unix_ms":NOW,"heard":"my door code is 4821","said":"Okay."}
+        ]});
+        for person in [Some("p-1"), None] {
+            set_hits_told_for_test(true);
+            let told = journal_told(
+                &answer,
+                "what's for dinner tonight?",
+                person,
+                today,
+                None,
+                &[],
+                &[],
+                HITS_JOURNAL,
+                false,
+            );
+            set_hits_told_for_test(false);
+            assert_eq!(told, None, "{person:?}");
+        }
     }
 
     /// #10529: with the told switch, a line the search ranked is told in its

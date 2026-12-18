@@ -2547,7 +2547,10 @@ theo thứ hạng của nó dù không chung chữ nào với câu hỏi, kể b
 chỉ có đèn nói; chính lần tìm của bộ nhớ (theo gốc từ, gộp với nghĩa và tên) đã tìm ra
 nó bằng chữ, và giọng nói không thêm bước so gốc từ nào của riêng mình (#10529 đã bỏ
 `remember::shares_a_root`, các luật chính tả của nó và `ROOT_VERBS`, ngưỡng của #9921).
-Một dòng bộ nhớ đánh dấu chỉ tìm ra nhờ nghĩa vẫn giữ chỗ told-meaning của nó
+Một dòng bộ nhớ đánh dấu chỉ tìm ra nhờ nghĩa vẫn giữ chỗ told-meaning của nó.
+Một dòng chứa bí mật (`remember::secret_line`) không bao giờ được kể, riêng tư
+hay không, kể cả cho chính người hỏi
+(`remember::tests::a_ranked_secret_sharing_no_word_is_never_told`)
 (`remember::tests::a_ranked_line_is_told_in_its_rank_whatever_words_it_shares`). Tắt thì như trước.
 
 Với `PAI_MEMORY_OVERALL_SPAN=on` (tắt nếu không đặt, bật trong sản phẩm; đi
