@@ -533,3 +533,28 @@ fn forget_writer_that_cannot_remove_the_prev_says_so_and_keeps_the_record() {
     assert!(why.contains("lamp-update-back.prev"), "{why}");
     assert_eq!(left(&lamp), [true, true, true]);
 }
+
+/// Bench M2's guest (#9961 c7855843715): on the old OS before a move only
+/// a round's ask to judge a refreshed writer runs the unit's program
+/// (main's `waits_for_product`); a refresh, an SDK ask, a run by hand
+/// with no round at work, or no ask at all still waits.
+#[test]
+fn only_a_rounds_ask_to_judge_the_writer_runs_before_the_products_migration() {
+    let lamp = lamp();
+    assert!(!judgement_asked(&lamp.records), "no ask, no round");
+    for (asked, judged) in [
+        (Op::Proven, true),
+        (Op::PutBack, true),
+        (Op::Refresh, false),
+        (Op::PutBackForApply, false),
+        (Op::Sdk, false),
+    ] {
+        let held = Records::new(lamp.records.clone()).lock().unwrap();
+        request(&held, b"new", asked, NOW).unwrap();
+        assert_eq!(judgement_asked(&lamp.records), judged, "{asked:?}");
+        drop(held);
+        // The same ask with no round holding the lock: by hand, it waits.
+        assert!(!judgement_asked(&lamp.records), "{asked:?} by hand");
+        fs::remove_file(lamp.records.join(REQUEST)).unwrap();
+    }
+}

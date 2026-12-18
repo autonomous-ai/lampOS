@@ -192,6 +192,25 @@ pub fn request(held: &Lock, running: &[u8], op: Op, now_unix_ms: u64) -> Result<
         .map_err(|error| format!("{REQUEST}: {error}"))
 }
 
+/// Whether a round at work (it holds the records' lock) asked the unit only
+/// to judge a refreshed writer: prove it, or put it back after its `back`
+/// failed. Unlike a refresh, that is allowed before the product's migration
+/// (main's `waits_for_product`): it only removes [`PREV`] or renames it back,
+/// and an old-OS round asks it (#11603). Without it, a writer refreshed while
+/// the new OS ran and then returned stays unproven, and the updater's own
+/// switch waits on it (Bench M2's guest, #9961 c7855843715). The request's
+/// build and age are checked again by [`refresh`].
+pub fn judgement_asked(records: &Path) -> bool {
+    let held = Records::new(records.to_owned()).lock();
+    if !matches!(&held, Err(error) if error.kind() == io::ErrorKind::WouldBlock) {
+        return false;
+    }
+    fs::read(records.join(REQUEST))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Request>(&bytes).ok())
+        .is_some_and(|request| matches!(request.op, Op::Proven | Op::PutBack))
+}
+
 /// Whether the writer was refreshed and has not proved itself yet: its
 /// [`PREV`] is still there, and no switch of lamp-update's own may lean on
 /// it.
