@@ -73,27 +73,27 @@ def kept(unit, at, message):
 with open(base + ".journal", "w") as f:
     for i in range(3):
         w = t + 30 * i
-        f.write(kept("lamp-name", w, "lamp-name: heard its name: score=0.950 began_ms_ago=300"))
+        f.write(kept("pai-name", w, "pai-name: heard its name: score=0.950 began_ms_ago=300"))
         if arm == "B":
-            f.write(kept("lamp-body", w + 0.4, "lamp-body: a name hearing taken as a call 400 ms after it, on the "
-                                               "voice's line (LAMP_BODY_CALL_NEEDS_LINE)"))
-        f.write(kept("lamp-body", w + body, "lamp-body: step 812 gesture called"))
+            f.write(kept("pai-body", w + 0.4, "pai-body: a name hearing taken as a call 400 ms after it, on the "
+                                               "voice's line (PAI_BODY_CALL_NEEDS_LINE)"))
+        f.write(kept("pai-body", w + body, "pai-body: step 812 gesture called"))
         f.write(f"{w + 3:.6f} boot-{'0' * 32} lamp-voice[3]: lamp-voice second: request {i + 1} first answer audio "
                 f"{1500 + 100 * i} ms after the words were heard\n")
-    # Self-started skill runs: A (LAMP_SKILLS_ASK=skip) says a stretch over a talk; B asks the Policy, which holds it.
+    # Self-started skill runs: A (PAI_SKILLS_ASK=skip) says a stretch over a talk; B asks the Policy, which holds it.
     if arm == "A":
-        f.write(kept("lamp-skills", t + 95, "lamp-skills: skill:stretch: say: dropped (the asker stopped)"))
+        f.write(kept("pai-skills", t + 95, "pai-skills: skill:stretch: say: dropped (the asker stopped)"))
     else:
-        f.write(kept("lamp-policy", t + 95, "lamp-policy: moment decision ask=7 about=addon act=unprompted choice=wait "
+        f.write(kept("pai-policy", t + 95, "pai-policy: moment decision ask=7 about=addon act=unprompted choice=wait "
                                              "hold=talking by=rule shadow=false"))
-        f.write(kept("lamp-policy", t + 99, "lamp-policy: moment decision ask=9 about=moment act=reminder choice=wait "
+        f.write(kept("pai-policy", t + 99, "pai-policy: moment decision ask=9 about=moment act=reminder choice=wait "
                                              "hold=talking by=rule shadow=false after 2 alike"))
     if recall:
         if arm == "B":
-            f.write(kept("lamp-voice", t + 120, 'lamp-voice second: request 9: a recall is unanswered 1500 ms after the '
-                                               'line with nothing said; said "Let me check." (LAMP_RECALL_CHECKING_LINE)'))
+            f.write(kept("pai-voice", t + 120, 'pai-voice second: request 9: a recall is unanswered 1500 ms after the '
+                                               'line with nothing said; said "Let me check." (PAI_RECALL_CHECKING_LINE)'))
         for k, at in enumerate((0.0, 2.5) if arm == "B" else (0.0,)):
-            f.write(kept("lamp-voice", t + 121 + at, f"lamp-voice second: request 9 piece {k} handed to the speaker: "
+            f.write(kept("pai-voice", t + 121 + at, f"pai-voice second: request 9 piece {k} handed to the speaker: "
                                                     f"900 ms of audio"))
 # DRY_SPK_MOVE=<label>: the bedtime cap lands inside that block (the speaker on card0 goes to 35%).
 if os.environ.get("DRY_SPK_MOVE") == args.label:

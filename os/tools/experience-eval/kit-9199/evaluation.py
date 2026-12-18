@@ -24,7 +24,8 @@ GRAMMAR = {
 # #10173 (point 6): the body's first move for a call, as journal_counts keeps it, and how long after a call's end.
 BODY_CALLED = re.compile(r"lamp-body: (?:step \d+ )?gesture called$")
 CALL_MOVE_S = 1.0
-# #10173: a held line's rule, kept by journal_counts.held_kept as "held (LAMP_X)" or "held (#N)".
+# #10173: a held line's rule, kept by journal_counts.held_kept as written: "held (PAI_X)" (LAMP_X in older journals)
+# or "held (#N)".
 HELD_BY = re.compile(r"\(((?:PAI|LAMP)_[A-Z0-9_]+|#\d{1,6})\)\s*$")
 STARTS = [
     re.compile(PREFIX + r"request (\d+): a line with no call yet: not said on voice/state \((?:PAI|LAMP)_SIMPLE_CALL, #\d+\)$"),

@@ -17,7 +17,7 @@ def candidate(world=False):
     return {'schema': 'voice-arm/1', 'repo': 'autonomous-ai/physical-ai', 'pr': 9199,
             'artifact_id': 123, 'commit': 'a'*40,
             'base': {'sequence': 17100, 'commit': 'b'*40},
-            'sha256': {'lamp-voice': 'c'*64}, 'switches': dict(arm.SWITCH_SETS[bool(world)])}
+            'sha256': {'pai-voice': 'c'*64}, 'switches': dict(arm.SWITCH_SETS[bool(world)])}
 
 
 def snapshot(current='baseline', world=False, world_active=False):
@@ -27,14 +27,14 @@ def snapshot(current='baseline', world=False, world_active=False):
               'installed_sha256': {n: 'd'*64 for n in arm.NAMES},
               'units': {n: {'installed': True, 'reload_needed': False, 'config_sha256': 'e'*64}
                         for n in arm.NAMES}, 'own': {}, 'running': {},
-              'expected_own': {n: 'f'*64 for n in ('lamp-voice', 'lamp-world') if n == 'lamp-voice' or world}}
+              'expected_own': {n: 'f'*64 for n in ('pai-voice', 'pai-world') if n == 'pai-voice' or world}}
     for i, name in enumerate(arm.NAMES):
-        active = name != 'lamp-world' or world_active or (world and current == 'new')
+        active = name != 'pai-world' or world_active or (world and current == 'new')
         flags = dict.fromkeys(arm.FLAGS, 'unset')
         if current == 'new':
             flags.update({k: v for k, v in value['switches'].items()
-                          if name == ('lamp-world' if k == 'LAMP_WORLD' else 'lamp-voice')})
-        is_candidate = current == 'new' and name == 'lamp-voice'
+                          if name == ('pai-world' if k == 'PAI_WORLD' else 'pai-voice')})
+        is_candidate = current == 'new' and name == 'pai-voice'
         result['running'][name] = {'pid': 100+i if active else 0, 'active': active,
                                    'sha256': ('c'*64 if is_candidate else 'd'*64) if active else None,
                                    'source': ('candidate' if is_candidate else 'installed') if active else 'none',
@@ -58,7 +58,7 @@ def mocked_probe():
     header = bytearray(64)
     header[:7] = b'\x7fELF\x02\x01\x01'
     header[16:20] = b'\x02\x00\xb7\x00'
-    value = candidate(); value['sha256']['lamp-voice'] = hashlib.sha256(header).hexdigest()
+    value = candidate(); value['sha256']['pai-voice'] = hashlib.sha256(header).hexdigest()
     ns = remote_namespace(value)
     files = {ns['staged']: bytes(header)}
     units = {}
@@ -75,7 +75,7 @@ def mocked_probe():
 
     for name in arm.NAMES:
         path = '/usr/lib/systemd/system/'+name+'.service'
-        binary = '/opt/lampOS/'+name.removeprefix('lamp-')+'/current/'+name
+        binary = '/opt/pai/'+name.removeprefix('pai-')+'/current/'+name
         files[path] = ('[Service]\nExecStart='+binary+' --credential %d/key\n').encode()
         files[binary] = b'installed-'+name.encode()
         units[name] = {'LoadState': 'loaded', 'ActiveState': 'active' if processes[name]['active'] else 'inactive',
@@ -119,19 +119,19 @@ class ReceiptTests(unittest.TestCase):
                    lambda v: v['base'].update(sequence=True), lambda v: v['base'].update(commit='b'*39),
                    lambda v: v.update(path='/tmp/arbitrary'),
                    lambda v: v['base'].update(untrusted='PRIVATE_CANARY'),
-                   lambda v: v['sha256'].update({'lamp-world': 'd'*64}),
-                   lambda v: v['sha256'].update({'lamp-voice': 'X'*64})]
+                   lambda v: v['sha256'].update({'pai-world': 'd'*64}),
+                   lambda v: v['sha256'].update({'pai-voice': 'X'*64})]
         for change in changes:
             value = candidate(); change(value)
             with self.subTest(change=change), self.assertRaises(arm.Refusal):
                 arm.receipt(value)
 
     def test_no_extra_switches_or_partial_world_or_shell_values(self):
-        for flags in ({}, {'LAMP_WORLD': 'on'}, {'LAMP_VOICE_WORLD_CONTEXT': 'on'},
-                      {'LAMP_ENDPOINT_CALLED_QUESTION': 'off'},
+        for flags in ({}, {'PAI_WORLD': 'on'}, {'PAI_VOICE_WORLD_CONTEXT': 'on'},
+                      {'PAI_ENDPOINT_CALLED_QUESTION': 'off'},
                       {**arm.SWITCH_SETS[0], **arm.SWITCH_SETS[1]},
-                      {'LAMP_ENDPOINT_CALLED_QUESTION': 'on\nExecStart=/bin/sh'},
-                      {**arm.SWITCH_SETS[0], 'LAMP_VOICE_GOALS': 'on'}, []):
+                      {'PAI_ENDPOINT_CALLED_QUESTION': 'on\nExecStart=/bin/sh'},
+                      {**arm.SWITCH_SETS[0], 'PAI_VOICE_GOALS': 'on'}, []):
             with self.subTest(flags=flags), self.assertRaisesRegex(arm.Refusal, 'unsupported'):
                 arm.receipt({**candidate(), 'switches': flags})
 
@@ -162,8 +162,8 @@ class SnapshotTests(unittest.TestCase):
 
     def test_missing_world_allowed_only_without_world_new_mode(self):
         initial = snapshot(world=True)
-        initial['units']['lamp-world']['installed'] = False
-        initial['installed_sha256']['lamp-world'] = None
+        initial['units']['pai-world']['installed'] = False
+        initial['installed_sha256']['pai-world'] = None
         self.assertEqual(self.check(initial)['status'], 'verified')
         with self.assertRaisesRegex(arm.Refusal, 'installed_unit_or_binary_missing'):
             self.check(initial, world=True, require_candidate=True)
@@ -206,17 +206,17 @@ class SnapshotTests(unittest.TestCase):
         for world in (False, True):
             for flag in candidate(world)['switches']:
                 data = snapshot('new', world)
-                target = 'lamp-world' if flag == 'LAMP_WORLD' else 'lamp-voice'
+                target = 'pai-world' if flag == 'PAI_WORLD' else 'pai-voice'
                 data['running'][target]['flags'][flag] = 'unset'
                 with self.assertRaisesRegex(arm.Refusal, 'process_switches_mismatch'):
                     self.check(data, 'new', world)
         data = snapshot('new')
-        data['running']['lamp-policy']['flags']['LAMP_VOICE_GOALS'] = 'on'
+        data['running']['pai-policy']['flags']['PAI_VOICE_GOALS'] = 'on'
         with self.assertRaisesRegex(arm.Refusal, 'process_switches_mismatch'):
             self.check(data, 'new', initial=snapshot())
 
     def test_baseline_feature_on_is_not_a_comparator(self):
-        data = snapshot(); data['running']['lamp-voice']['flags']['LAMP_ENDPOINT_CALLED_QUESTION'] = 'on'
+        data = snapshot(); data['running']['pai-voice']['flags']['PAI_ENDPOINT_CALLED_QUESTION'] = 'on'
         with self.assertRaisesRegex(arm.Refusal, 'baseline_candidate_switch_enabled'):
             self.check(data)
 
@@ -239,21 +239,21 @@ class SnapshotTests(unittest.TestCase):
             with self.assertRaisesRegex(arm.Refusal, 'foreign_runtime_override'):
                 self.check(data, current)
         for key, value in (('owned', False), ('sha256', '0'*64)):
-            data = snapshot('new'); data['own']['lamp-voice'][key] = value
+            data = snapshot('new'); data['own']['pai-voice'][key] = value
             with self.assertRaisesRegex(arm.Refusal, 'dropin_changed'):
                 self.check(data, 'new')
         data = snapshot(); data['own'] = snapshot('new')['own']
         with self.assertRaisesRegex(arm.Refusal, 'unexpected_voice_arm_dropin'):
             self.check(data)
-        data = snapshot(); data['units']['lamp-policy']['reload_needed'] = True
+        data = snapshot(); data['units']['pai-policy']['reload_needed'] = True
         with self.assertRaisesRegex(arm.Refusal, 'unit_reload_pending'):
             self.check(data)
 
     def test_evidence_does_not_echo_untrusted_payload_or_flag_values(self):
         data = snapshot(); data['private'] = 'PRIVATE_CANARY'
-        data['running']['lamp-voice']['private'] = 'PRIVATE_CANARY'
+        data['running']['pai-voice']['private'] = 'PRIVATE_CANARY'
         self.assertNotIn('PRIVATE_CANARY', json.dumps(self.check(data)))
-        data['running']['lamp-voice']['flags']['LAMP_WORLD'] = 'PRIVATE_CANARY'
+        data['running']['pai-voice']['flags']['PAI_WORLD'] = 'PRIVATE_CANARY'
         with self.assertRaises(arm.Refusal) as caught:
             self.check(data)
         self.assertNotIn('PRIVATE_CANARY', json.dumps(caught.exception.evidence))
@@ -276,7 +276,7 @@ class SessionTests(unittest.TestCase):
         with patch.object(arm.subprocess, 'run') as run:
             session = self.session()
         run.assert_not_called()
-        value = session.candidate; value['sha256']['lamp-voice'] = '0'*64
+        value = session.candidate; value['sha256']['pai-voice'] = '0'*64
         self.assertEqual(session.candidate, candidate())
 
     def test_missing_malformed_duplicate_receipts_do_not_contact_lamp(self):
@@ -298,7 +298,7 @@ class SessionTests(unittest.TestCase):
     def test_initial_transition_refusal_cannot_remove_foreign_dropin(self):
         session = self.session()
         data = snapshot(); data['foreign_runtime'] = True
-        data['own'] = {'lamp-voice': {'owned': False, 'sha256': 'f'*64}}
+        data['own'] = {'pai-voice': {'owned': False, 'sha256': 'f'*64}}
         with patch.object(session, '_remote', return_value=data) as remote:
             with self.assertRaisesRegex(arm.Refusal, 'foreign_runtime'):
                 session.transition('new')
@@ -373,14 +373,14 @@ class RemoteTests(unittest.TestCase):
         ns, files, units = mocked_probe()
         state, contents = ns['snapshot']()
         self.assertTrue(state['staged_arm64'])
-        self.assertEqual(state['staged_sha256'], ns['candidate']['sha256']['lamp-voice'])
+        self.assertEqual(state['staged_sha256'], ns['candidate']['sha256']['pai-voice'])
         self.assertFalse(state['foreign_runtime'])
-        self.assertEqual(set(contents), {'lamp-voice'})
-        self.assertIn(ns['staged']+' --credential %d/key', contents['lamp-voice'])
-        self.assertEqual(contents['lamp-voice'].splitlines(),
+        self.assertEqual(set(contents), {'pai-voice'})
+        self.assertIn(ns['staged']+' --credential %d/key', contents['pai-voice'])
+        self.assertEqual(contents['pai-voice'].splitlines(),
                          ['# voice-arm/1 '+'1'*32, '[Service]', 'ExecStart=',
                           'ExecStart='+ns['staged']+' --credential %d/key',
-                          'Environment=LAMP_ENDPOINT_CALLED_QUESTION=on'])
+                          'Environment=PAI_ENDPOINT_CALLED_QUESTION=on'])
         original = files[ns['staged']]
         for offset, replacement in ((0, b'NOPE'), (4, b'\x01'), (5, b'\x02'), (18, b'\x3e\x00')):
             bad = bytearray(original); bad[offset:offset+len(replacement)] = replacement
@@ -393,12 +393,12 @@ class RemoteTests(unittest.TestCase):
         self.assertFalse(ns['snapshot']()[0]['staged_arm64'])
 
     def test_full_probe_detects_pending_foreign_and_other_session_same_name(self):
-        for path in ('/run/systemd/system/lamp-policy.service.d/unloaded.conf',
-                     '/run/systemd/system/lamp-world.service',
+        for path in ('/run/systemd/system/pai-policy.service.d/unloaded.conf',
+                     '/run/systemd/system/pai-world.service',
                      '/run/systemd/system/service.d/global.conf',
-                     '/run/systemd/system/lamp-.service.d/global.conf',
-                     '/run/systemd/system.control/lamp-name.service.d/override.conf',
-                     '/run/systemd/system/lamp-voice.service.d/zzzz-eval-voice.conf'):
+                     '/run/systemd/system/pai-.service.d/global.conf',
+                     '/run/systemd/system.control/pai-name.service.d/override.conf',
+                     '/run/systemd/system/pai-voice.service.d/zzzz-eval-voice.conf'):
             ns, files, units = mocked_probe(); files[path] = b'# another session\n[Service]\n'
             with self.subTest(path=path): self.assertTrue(ns['snapshot']()[0]['foreign_runtime'])
 
@@ -420,7 +420,7 @@ class RemoteTests(unittest.TestCase):
         def process(name, unit):
             counts[name] = counts.get(name, 0)+1
             item = original(name, unit)
-            if name == 'lamp-voice' and counts[name] > 1: item['starttime'] += 1
+            if name == 'pai-voice' and counts[name] > 1: item['starttime'] += 1
             return item
         ns['process'] = process
         with self.assertRaisesRegex(RuntimeError, 'changed during probe'): ns['snapshot']()
@@ -450,46 +450,46 @@ class RemoteTests(unittest.TestCase):
         stream = ns['os'].fdopen.return_value.__enter__.return_value
         ns['call'] = MagicMock()
         ns['mutate']()
-        ns['own_path'].assert_called_once_with('lamp-voice')
+        ns['own_path'].assert_called_once_with('pai-voice')
         flags = ns['os'].open.call_args.args[1]
         self.assertTrue(flags & real_os.O_EXCL); self.assertTrue(flags & real_os.O_NOFOLLOW)
-        stream.write.assert_called_once_with(contents['lamp-voice'])
+        stream.write.assert_called_once_with(contents['pai-voice'])
         self.assertEqual([c.args for c in ns['call'].call_args_list],
-                         [('systemctl', 'daemon-reload'), ('systemctl', 'restart', 'lamp-voice.service')])
+                         [('systemctl', 'daemon-reload'), ('systemctl', 'restart', 'pai-voice.service')])
 
     def test_exact_execstart_suffix_preserves_credential_specifiers(self):
         ns = remote_namespace()
         suffix = ' serve --key %d/provider --config "a b" ${INVOCATION_ID} $OPTIONS'
-        text = '[Service]\nExecStart=/bin/old\nExecStart=\nExecStart=/opt/lampOS/voice/current/lamp-voice'+suffix+'\n'
+        text = '[Service]\nExecStart=/bin/old\nExecStart=\nExecStart=/opt/pai/voice/current/pai-voice'+suffix+'\n'
         self.assertEqual(ns['executable'](text), ns['staged']+suffix)
-        continuation = '[Service]\nExecStart=/opt/lampOS/voice/current/lamp-voice \\\n --key %d/provider\n'
+        continuation = '[Service]\nExecStart=/opt/pai/voice/current/pai-voice \\\n --key %d/provider\n'
         self.assertEqual(ns['executable'](continuation), ns['staged']+'  --key %d/provider')
         for bad in ('[Service]\nExecStart=/bin/sh -c bad',
-                    '[Unit]\nExecStart=/opt/lampOS/voice/current/lamp-voice',
+                    '[Unit]\nExecStart=/opt/pai/voice/current/pai-voice',
                     text+'ExecStart=/bin/other\n'):
             with self.assertRaises(RuntimeError): ns['executable'](bad)
 
     def test_partial_or_failed_process_does_not_block_owned_cleanup(self):
         ns = remote_namespace(candidate(True)); ns['request'].update(action='restore', world_active=False)
         state = {'foreign_runtime': False,
-                 'own': {'lamp-voice': {'owned': True}, 'lamp-world': {'owned': True}}}
+                 'own': {'pai-voice': {'owned': True}, 'pai-world': {'owned': True}}}
         ns['snapshot'] = MagicMock(return_value=(state, {}))
-        paths = {n: MagicMock() for n in ('lamp-voice', 'lamp-world')}
+        paths = {n: MagicMock() for n in ('pai-voice', 'pai-world')}
         ns['own_path'] = paths.__getitem__; ns['call'] = MagicMock()
         ns['mutate']()
         ns['snapshot'].assert_called_once_with(cleanup=True)
         for path in paths.values(): path.unlink.assert_called_once_with()
         self.assertEqual([c.args for c in ns['call'].call_args_list],
-                         [('systemctl', 'daemon-reload'), ('systemctl', 'stop', 'lamp-world.service'),
-                          ('systemctl', 'restart', 'lamp-voice.service')])
+                         [('systemctl', 'daemon-reload'), ('systemctl', 'stop', 'pai-world.service'),
+                          ('systemctl', 'restart', 'pai-voice.service')])
 
     def test_active_world_restored_without_touching_other_programs(self):
         ns = remote_namespace(candidate(True)); ns['request'].update(action='restore', world_active=True)
         ns['snapshot'] = MagicMock(return_value=({'foreign_runtime': False, 'own': {}}, {}))
         ns['call'] = MagicMock(); ns['mutate']()
         self.assertEqual([c.args for c in ns['call'].call_args_list],
-                         [('systemctl', 'daemon-reload'), ('systemctl', 'restart', 'lamp-world.service'),
-                          ('systemctl', 'restart', 'lamp-voice.service')])
+                         [('systemctl', 'daemon-reload'), ('systemctl', 'restart', 'pai-world.service'),
+                          ('systemctl', 'restart', 'pai-voice.service')])
 
     def test_foreign_overrides_and_preflight_drift_fail_before_any_mutation(self):
         for operation in ('new', 'restore'):
@@ -509,25 +509,25 @@ class RemoteTests(unittest.TestCase):
         proc = MagicMock()
         files = {}
         files['stat'] = SimpleNamespace(read_text=lambda: '100 (voice ) test) '+' '.join(['S']+['0']*18+['789']))
-        files['environ'] = SimpleNamespace(read_bytes=lambda: b'PRIVATE_SECRET=PRIVATE_CANARY\0LAMP_WORLD=on\0LAMP_VOICE_GOALS=PRIVATE_CANARY\0')
+        files['environ'] = SimpleNamespace(read_bytes=lambda: b'PRIVATE_SECRET=PRIVATE_CANARY\0PAI_WORLD=on\0PAI_VOICE_GOALS=PRIVATE_CANARY\0')
         files['exe'] = '/proc/100/exe'
         proc.__truediv__.side_effect = files.__getitem__
         root = MagicMock(); root.__truediv__.return_value = proc
         ns['Path'] = lambda p: root
         ns['sha'] = lambda p: 'd'*64
-        with patch.object(ns['os'], 'readlink', return_value='/opt/lampOS/voice/current/lamp-voice (deleted)'):
-            item = ns['process']('lamp-voice', {'MainPID': '100', 'ActiveState': 'active'})
+        with patch.object(ns['os'], 'readlink', return_value='/opt/pai/voice/current/pai-voice (deleted)'):
+            item = ns['process']('pai-voice', {'MainPID': '100', 'ActiveState': 'active'})
         self.assertEqual(item['source'], 'other')
         self.assertEqual(item['starttime'], 789)
-        self.assertEqual(item['flags']['LAMP_WORLD'], 'on')
-        self.assertEqual(item['flags']['LAMP_VOICE_GOALS'], 'other')
+        self.assertEqual(item['flags']['PAI_WORLD'], 'on')
+        self.assertEqual(item['flags']['PAI_VOICE_GOALS'], 'other')
         self.assertNotIn('PRIVATE_CANARY', json.dumps(item))
 
     def test_optional_absent_world_show_supported_and_other_query_failure_refused(self):
         ns = remote_namespace()
         with patch.object(ns['subprocess'], 'run', return_value=SimpleNamespace(returncode=1, stdout='LoadState=not-found\n')):
-            self.assertEqual(ns['show']('lamp-world')['MainPID'], '0')
-            with self.assertRaises(RuntimeError): ns['show']('lamp-voice')
+            self.assertEqual(ns['show']('pai-world')['MainPID'], '0')
+            with self.assertRaises(RuntimeError): ns['show']('pai-voice')
 
     def test_wrapper_never_prints_error_details(self):
         ns = {'request': {'candidate': candidate(), 'token': '1'*32, 'action': 'probe'}}

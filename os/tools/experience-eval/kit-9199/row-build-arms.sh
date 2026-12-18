@@ -59,9 +59,9 @@ stable_seq() { [[ -n ${DRY:-} ]] && { echo "${DRY_STABLE:-$B_SEQ}"; return; }
   curl -fsS -m 15 https://cdn.autonomous.ai/lampos/stable/lampos-manifest.json | jq -r .manifest | base64 -d | jq -r .sequence; }
 switching() { [[ -n ${DRY:-} ]] && return 1; L 'sudo -n test -e /var/lib/lampos-update/journal.json -o -e /var/lib/lampos-update/self.json'; }   # root-only folder
 # The Lead 15 Dec: the default agent is outside the measure, but both arms must have the same agent state; it is read
-# before each block and logged (non-secret signs only: the agent drop-in's presence and /run/lampos-agent's names).
+# before each block and logged (non-secret signs only: the agent drop-in's presence and /run/pai-agent's names).
 agent_state() { [[ -n ${DRY:-} ]] && { echo "${DRY_AGENT:-dry}"; return; }
-  L 'printf "dropin=%s sockets=%s" "$(test -e /etc/systemd/system/lamp-control.service.d/agent.conf && echo there || echo none)" "$(ls /run/lampos-agent 2>/dev/null | tr "\n" , )"'; }
+  L 'printf "dropin=%s sockets=%s" "$(test -e /etc/systemd/system/pai-control.service.d/agent.conf && echo there || echo none)" "$(ls /run/pai-agent 2>/dev/null | tr "\n" , )"'; }
 installed() { [[ -n ${DRY:-} ]] && { echo "${DRY_SEQ:-$B_SEQ}"; return; }; L 'sudo -n jq -r .installed.sequence /var/lib/lampos-update/state.json'; }
 refused() { [[ -n ${DRY:-} ]] && { [[ " ${DRY_REFUSED:-} " == *" $1 "* ]]; return; }
   L "sudo -n jq -e --argjson s $1 '[.refused[]? | .sequence] | index(\$s) != null' /var/lib/lampos-update/state.json" >/dev/null; }

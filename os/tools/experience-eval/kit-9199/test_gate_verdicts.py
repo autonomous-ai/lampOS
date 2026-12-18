@@ -104,6 +104,16 @@ class GateTests(unittest.TestCase):
         self.assertEqual(r['rows'][0]['identity_scope'],'boot_pid_route_request')
         self.assertNotIn('secret words',json.dumps(r))
 
+    def test_new_os_pai_voice_lines_and_switch_names(self):
+        new=lambda reason:reason.replace('(LAMP_','(PAI_')
+        lines=[log(100,heard(1),unit='pai-voice').replace('lamp-voice second:','pai-voice second:'),
+               log(101,verdict(1,new(WINDOW)),unit='pai-voice').replace('lamp-voice second:','pai-voice second:')]
+        entry={'_SYSTEMD_UNIT':'pai-voice.service','_BOOT_ID':'a'*32,'_PID':'10','__REALTIME_TIMESTAMP':'102000000',
+               'MESSAGE':'pai-voice second: '+verdict(2,new(HELD),True)}
+        r=g.analyze([*lines,json.dumps(entry)])
+        self.assertEqual([(x['request'],x['category']) for x in r['rows']],[(1,'simple_window_20s'),(2,'simple_held')])
+        with self.assertRaises(ValueError):g.analyze(['Dec 01 11:00:00.001 lamp pai-voice[10]: pai-voice second: '+heard(1)])
+
     def test_time_filter_half_open_keeps_selected_verdict_history(self):
         lines=[log(99,heard(1)),log(101,verdict(1)),log(100,heard(2)),log(110,verdict(2)),log(105,heard(3))]
         r=g.analyze(lines,100,105)

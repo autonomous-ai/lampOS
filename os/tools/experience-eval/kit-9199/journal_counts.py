@@ -6,6 +6,8 @@ import re
 import turn_clock
 
 INVALID_METADATA = 'lamp-eval: journal metadata unavailable\n'
+# Kept lines are the saved vocabulary: lamp-* program names and, where a line is rewritten, LAMP_ tags, whatever the
+# lamp wrote. A new-OS lamp's pai-* names are mapped by evaluation.journal_event, and the patterns take PAI_ and LAMP_.
 VOICE = r'lamp-voice(?: second| provider)?: '
 # #9784: a barge-in, a yield, an answer cut, and lamp-body's turn at a name, kept as count/time-only events (each
 # canonical form matches its own pattern, so a kept line sanitizes to itself). The product's lines (origin/main):

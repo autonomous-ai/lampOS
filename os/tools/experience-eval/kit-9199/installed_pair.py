@@ -25,9 +25,9 @@ import run as runner
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE / 'lamp/installed-core-loop.py'
 MANIFEST = HERE / 'installed-core-loop-build.json'
-NAMES = (*guard.NAMES, 'lamp-name')
-ENDPOINT = 'LAMP_ENDPOINT_CALLED_QUESTION'
-FLAGS = {**pair.KEYS, 'lamp-voice': pair.KEYS['lamp-voice'] | {ENDPOINT}, 'lamp-name': set()}
+NAMES = (*guard.NAMES, 'pai-name')
+ENDPOINT = 'PAI_ENDPOINT_CALLED_QUESTION'
+FLAGS = {**pair.KEYS, 'pai-voice': pair.KEYS['pai-voice'] | {ENDPOINT}, 'pai-name': set()}
 LIMIT = 128 * 1024
 
 
@@ -52,8 +52,8 @@ def switches(arm):
         raise guard.Refusal('invalid_installed_loop_arm')
     values = {n: {key: 'on' if arm == 'R' else 'off' for key in pair.KEYS[n]}
               for n in guard.NAMES}
-    values['lamp-voice'].update({pair.SECOND: 'off', pair.SIMPLE: 'on'})
-    values['lamp-skills'][pair.SKILLS] = 'policy' if arm == 'R' else 'skip'
+    values['pai-voice'].update({pair.SECOND: 'off', pair.SIMPLE: 'on'})
+    values['pai-skills'][pair.SKILLS] = 'policy' if arm == 'R' else 'skip'
     return values
 
 
@@ -115,7 +115,7 @@ def verify_snapshot(state, attestation, observed, token, *, initial=None):
         if item['gate_by_rule']:
             raise guard.Refusal('installed_loop_gate_by_rule_conflict')
         active = (observed == 'R' if observed != 'initial' else
-                  initial['running'][name]['active'] if initial else item['active']) if name == 'lamp-world' else True
+                  initial['running'][name]['active'] if initial else item['active']) if name == 'pai-world' else True
         if not active:
             if item != {'pid': 0, 'active': False, 'source': 'none', 'sha256': None,
                         'starttime': None, 'flags': {k: 'unset' for k in FLAGS[name]}, 'gate_by_rule': False}:
@@ -144,7 +144,7 @@ def verify_show(text, state, observed):
         if unit['path'] != pair.INSTALLED[name]:
             raise guard.Refusal('installed_loop_show_not_installed')
         if not proc['active']:
-            if (name != 'lamp-world' or unit['state'] != 'inactive' or unit['values_from'] != 'none'
+            if (name != 'pai-world' or unit['state'] != 'inactive' or unit['values_from'] != 'none'
                     or unit['switches'] != {pair.WORLD: 'not-running'}):
                 raise guard.Refusal('installed_loop_show_world_mismatch')
         elif (unit['state'] != 'active' or unit['values_from'] != 'process'

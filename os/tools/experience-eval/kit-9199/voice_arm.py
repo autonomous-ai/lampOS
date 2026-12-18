@@ -16,12 +16,12 @@ import run as runner
 
 Refusal = build_guard.Refusal
 REPO = build_guard.REPO
-NAMES = ('lamp-voice', 'lamp-policy', 'lamp-skills', 'lamp-world', 'lamp-name')
-FLAGS = ('LAMP_ENDPOINT_CALLED_QUESTION', 'LAMP_WORLD', 'LAMP_VOICE_WORLD_CONTEXT',
-         'LAMP_HEARD_CALL_TAKES_NEXT_LINE', 'LAMP_REMINDER_WAITS_FOR_POLICY',
-         'LAMP_VOICE_ASK_POLICY', 'LAMP_VOICE_GOALS', 'LAMP_SECOND_PREPARED', 'LAMP_SKILLS_ASK')
-SWITCH_SETS = ({'LAMP_ENDPOINT_CALLED_QUESTION': 'on'},
-               {'LAMP_WORLD': 'on', 'LAMP_VOICE_WORLD_CONTEXT': 'on'})
+NAMES = ('pai-voice', 'pai-policy', 'pai-skills', 'pai-world', 'pai-name')
+FLAGS = ('PAI_ENDPOINT_CALLED_QUESTION', 'PAI_WORLD', 'PAI_VOICE_WORLD_CONTEXT',
+         'PAI_HEARD_CALL_TAKES_NEXT_LINE', 'PAI_REMINDER_WAITS_FOR_POLICY',
+         'PAI_VOICE_ASK_POLICY', 'PAI_VOICE_GOALS', 'PAI_SECOND_PREPARED', 'PAI_SKILLS_ASK')
+SWITCH_SETS = ({'PAI_ENDPOINT_CALLED_QUESTION': 'on'},
+               {'PAI_WORLD': 'on', 'PAI_VOICE_WORLD_CONTEXT': 'on'})
 
 
 def receipt(value):
@@ -37,8 +37,8 @@ def receipt(value):
         raise Refusal('invalid_voice_arm_base')
     base = build_guard.build(value['base'])
     hashes = value['sha256']
-    if (not isinstance(hashes, dict) or set(hashes) != {'lamp-voice'}
-            or not build_guard.digest(hashes['lamp-voice'], 64)):
+    if (not isinstance(hashes, dict) or set(hashes) != {'pai-voice'}
+            or not build_guard.digest(hashes['pai-voice'], 64)):
         raise Refusal('one_voice_hash_required')
     if value['switches'] not in SWITCH_SETS:
         raise Refusal('unsupported_voice_arm_switches')
@@ -67,17 +67,17 @@ def _unique_keys(pairs):
 REMOTE = r'''
 import hashlib,json,os,stat,subprocess
 from pathlib import Path
-NAMES = ('lamp-voice','lamp-policy','lamp-skills','lamp-world','lamp-name')
-FLAGS = ('LAMP_ENDPOINT_CALLED_QUESTION','LAMP_WORLD','LAMP_VOICE_WORLD_CONTEXT',
-         'LAMP_HEARD_CALL_TAKES_NEXT_LINE','LAMP_REMINDER_WAITS_FOR_POLICY',
-         'LAMP_VOICE_ASK_POLICY','LAMP_VOICE_GOALS','LAMP_SECOND_PREPARED','LAMP_SKILLS_ASK')
+NAMES = ('pai-voice','pai-policy','pai-skills','pai-world','pai-name')
+FLAGS = ('PAI_ENDPOINT_CALLED_QUESTION','PAI_WORLD','PAI_VOICE_WORLD_CONTEXT',
+         'PAI_HEARD_CALL_TAKES_NEXT_LINE','PAI_REMINDER_WAITS_FOR_POLICY',
+         'PAI_VOICE_ASK_POLICY','PAI_VOICE_GOALS','PAI_SECOND_PREPARED','PAI_SKILLS_ASK')
 ROOT = Path('/run/systemd/system')
 TAG = 'zzzz-eval-voice.conf'
 marker = '# voice-arm/1 '+request['token']+'\n'
 candidate = request['candidate']
-world = 'LAMP_WORLD' in candidate['switches']
-staged = '/var/lib/lampos-eval-voice/'+candidate['sha256']['lamp-voice']+'/lamp-voice'
-own_names = ('lamp-voice','lamp-world') if world else ('lamp-voice',)
+world = 'PAI_WORLD' in candidate['switches']
+staged = '/var/lib/pai-eval-voice/'+candidate['sha256']['pai-voice']+'/pai-voice'
+own_names = ('pai-voice','pai-world') if world else ('pai-voice',)
 def call(*args):
     return subprocess.run(list(args),capture_output=True,text=True,timeout=25,check=True).stdout
 def sha(path):
@@ -94,7 +94,7 @@ def show(name):
     reply=subprocess.run(['systemctl','show',name+'.service',*['--property='+k for k in keys]],
                          capture_output=True,text=True,timeout=25)
     result=dict(line.split('=',1) for line in reply.stdout.splitlines() if '=' in line)
-    if name=='lamp-world' and result.get('LoadState')=='not-found':
+    if name=='pai-world' and result.get('LoadState')=='not-found':
         result={**dict.fromkeys(keys,''),'LoadState':'not-found','ActiveState':'inactive','MainPID':'0',
                 'Transient':'no','NeedDaemonReload':'no',**result}
     elif reply.returncode: raise RuntimeError('unit query failed')
@@ -109,12 +109,12 @@ def disk_runtime(name):
     for root in (ROOT,Path('/run/systemd/system.control')):
         direct=root/(name+'.service')
         if os.path.lexists(direct): paths.add(str(direct))
-        for directory in (root/(name+'.service.d'),root/'lamp-.service.d',root/'service.d'):
+        for directory in (root/(name+'.service.d'),root/'pai-.service.d',root/'service.d'):
             if directory.is_symlink(): paths.add(str(directory))
             if directory.exists(): paths.update(str(p) for p in directory.glob('*.conf'))
     return paths
 def installed_path(name):
-    return '/opt/lampOS/'+name.removeprefix('lamp-')+'/current/'+name
+    return '/opt/pai/'+name.removeprefix('pai-')+'/current/'+name
 def executable(text):
     # Parse just Service/ExecStart, preserving its systemd quoting, variables and
     # credential specifiers. Unknown/ambiguous syntax fails before mutation.
@@ -134,7 +134,7 @@ def executable(text):
     if pending or len(commands)!=1: raise RuntimeError('unsupported ExecStart')
     command=commands[0]
     head=command.split(None,1)[0]
-    if not head.startswith('/opt/lampOS/') or os.path.realpath(head)!=os.path.realpath(installed_path('lamp-voice')):
+    if not head.startswith('/opt/pai/') or os.path.realpath(head)!=os.path.realpath(installed_path('pai-voice')):
         raise RuntimeError('voice ExecStart not installed')
     return staged+command[len(head):]
 def process(name,unit):
@@ -197,11 +197,11 @@ def snapshot(cleanup=False):
     if cleanup: return result,contents
     # Unsupported voice units can still be inspected/restored, but not armed.
     try:
-        voice_exec=executable(baseline_text['lamp-voice'])
-        voice_flags={k:v for k,v in candidate['switches'].items() if k!='LAMP_WORLD'}
-        contents['lamp-voice']=marker+'[Service]\nExecStart=\nExecStart='+voice_exec+'\n'
-        contents['lamp-voice']+=''.join('Environment='+k+'='+v+'\n' for k,v in sorted(voice_flags.items()))
-        if world: contents['lamp-world']=marker+'[Service]\nEnvironment=LAMP_WORLD=on\n'
+        voice_exec=executable(baseline_text['pai-voice'])
+        voice_flags={k:v for k,v in candidate['switches'].items() if k!='PAI_WORLD'}
+        contents['pai-voice']=marker+'[Service]\nExecStart=\nExecStart='+voice_exec+'\n'
+        contents['pai-voice']+=''.join('Environment='+k+'='+v+'\n' for k,v in sorted(voice_flags.items()))
+        if world: contents['pai-world']=marker+'[Service]\nEnvironment=PAI_WORLD=on\n'
         result['expected_own']={n:hashlib.sha256(v.encode()).hexdigest() for n,v in contents.items()}
     except Exception:
         pass
@@ -242,8 +242,8 @@ def mutate():
             with os.fdopen(fd,'w') as f:
                 f.write(contents[name]); f.flush(); os.fsync(f.fileno())
         call('systemctl','daemon-reload')
-        if world: call('systemctl','restart','lamp-world.service')
-        call('systemctl','restart','lamp-voice.service')
+        if world: call('systemctl','restart','pai-world.service')
+        call('systemctl','restart','pai-voice.service')
     else:
         # Do not depend on candidate bytes, receipt validity, or a healthy process
         # for cleanup. Only this session's marker authorizes unlinking its file.
@@ -254,8 +254,8 @@ def mutate():
                 path.unlink()
         call('systemctl','daemon-reload')
         if world:
-            call('systemctl','restart' if request['world_active'] else 'stop','lamp-world.service')
-        call('systemctl','restart','lamp-voice.service')
+            call('systemctl','restart' if request['world_active'] else 'stop','pai-world.service')
+        call('systemctl','restart','pai-voice.service')
 try:
     if request['action']!='probe': mutate()
     result,_=snapshot()
@@ -280,7 +280,7 @@ def verify_snapshot(snapshot, candidate, arm, phase, *, initial=None, own=False,
             raise Refusal('installed_build_does_not_equal_voice_arm_base')
         if snapshot.get('foreign_runtime') is not False:
             raise Refusal('foreign_runtime_override')
-        expected_names = {'lamp-voice', 'lamp-world'} if 'LAMP_WORLD' in candidate['switches'] else {'lamp-voice'}
+        expected_names = {'pai-voice', 'pai-world'} if 'PAI_WORLD' in candidate['switches'] else {'pai-voice'}
         actual_own = snapshot.get('own')
         expected_own = snapshot.get('expected_own')
         if not isinstance(actual_own, dict) or not isinstance(expected_own, dict):
@@ -298,7 +298,7 @@ def verify_snapshot(snapshot, candidate, arm, phase, *, initial=None, own=False,
         if require_candidate or arm == 'new':
             evidence['staged_sha256'] = (snapshot.get('staged_sha256')
                                          if build_guard.digest(snapshot.get('staged_sha256'), 64) else None)
-            if evidence['staged_sha256'] != candidate['sha256']['lamp-voice']:
+            if evidence['staged_sha256'] != candidate['sha256']['pai-voice']:
                 raise Refusal('voice_arm_staged_sha256_mismatch')
             if snapshot.get('staged_arm64') is not True:
                 raise Refusal('voice_arm_artifact_not_arm64_elf')
@@ -317,12 +317,12 @@ def verify_snapshot(snapshot, candidate, arm, phase, *, initial=None, own=False,
                 raise Refusal('running_binaries_unverified')
             if not build_guard.digest(unit.get('config_sha256'), 64):
                 raise Refusal('installed_unit_unverified')
-            if (name == 'lamp-world' and initial is not None
-                    and (arm == 'baseline' or 'LAMP_WORLD' not in candidate['switches'])
+            if (name == 'pai-world' and initial is not None
+                    and (arm == 'baseline' or 'PAI_WORLD' not in candidate['switches'])
                     and item['active'] != initial['running'][name]['active']):
                 raise Refusal('world_baseline_state_changed')
-            inactive_world = name == 'lamp-world' and item['pid'] == 0 and not item['active']
-            need_world = 'LAMP_WORLD' in candidate['switches'] and (arm == 'new' or require_candidate)
+            inactive_world = name == 'pai-world' and item['pid'] == 0 and not item['active']
+            need_world = 'PAI_WORLD' in candidate['switches'] and (arm == 'new' or require_candidate)
             if unit.get('reload_needed') is not False:
                 raise Refusal('unit_reload_pending')
             if not inactive_world or need_world:
@@ -331,7 +331,7 @@ def verify_snapshot(snapshot, candidate, arm, phase, *, initial=None, own=False,
             if initial is not None:
                 if installed_hash != initial['installed_sha256'][name] or unit != initial['units'][name]:
                     raise Refusal('installed_product_changed_during_session')
-            if inactive_world and not (arm == 'new' and 'LAMP_WORLD' in candidate['switches']):
+            if inactive_world and not (arm == 'new' and 'PAI_WORLD' in candidate['switches']):
                 if initial is not None and initial['running'][name]['active']:
                     raise Refusal('world_baseline_state_changed')
                 if item.get('source') != 'none' or item.get('sha256') is not None:
@@ -340,17 +340,17 @@ def verify_snapshot(snapshot, candidate, arm, phase, *, initial=None, own=False,
                 continue
             if item['pid'] <= 0 or not item['active'] or type(item.get('starttime')) is not int:
                 raise Refusal(name+'_not_running')
-            want_source = 'candidate' if arm == 'new' and name == 'lamp-voice' else 'installed'
-            want_hash = candidate['sha256']['lamp-voice'] if want_source == 'candidate' else installed_hash
+            want_source = 'candidate' if arm == 'new' and name == 'pai-voice' else 'installed'
+            want_hash = candidate['sha256']['pai-voice'] if want_source == 'candidate' else installed_hash
             if item.get('source') != want_source:
                 raise Refusal(name+'_running_from_wrong_source')
             if not build_guard.digest(want_hash, 64) or item.get('sha256') != want_hash:
                 raise Refusal(name+'_running_sha256_mismatch')
-            if name == 'lamp-world' and arm == 'baseline' and initial is not None and not initial['running'][name]['active']:
+            if name == 'pai-world' and arm == 'baseline' and initial is not None and not initial['running'][name]['active']:
                 raise Refusal('world_baseline_state_changed')
             expected_flags = dict(initial['running'][name]['flags']) if initial else dict(item['flags'])
             for key in candidate['switches']:
-                target = 'lamp-world' if key == 'LAMP_WORLD' else 'lamp-voice'
+                target = 'pai-world' if key == 'PAI_WORLD' else 'pai-voice'
                 if name != target:
                     continue
                 if arm == 'new':
@@ -409,7 +409,7 @@ class Session:
     def _remote(self, action, *, approved=None):
         request = {'action': action, 'candidate': self.candidate, 'token': self._token,
                    'approved': approved,
-                   'world_active': self._initial['running']['lamp-world']['active'] if self._initial else False}
+                   'world_active': self._initial['running']['pai-world']['active'] if self._initial else False}
         payload = 'request = '+repr(request)+'\n'+REMOTE
         try:
             result = subprocess.run(runner.SSH+['sudo -n python3 -'], input=payload,

@@ -214,7 +214,7 @@ are kept.
 
 The no-call block starts after a 25-second separation, plays 120 seconds of the
 existing synthetic hiking dialogue without the lamp's name, then observes five
-seconds of tail. Every accepted `lamp-name: heard its name` event emitted inside
+seconds of tail. Every accepted `pai-name: heard its name` event emitted inside
 that exposure is a false detector wake. Candidates, suppressed detections,
 stop-word events and summary counters are excluded. Acceptance proves a local
 detector/publication attempt, not bus delivery or voice admission. Events within
@@ -328,8 +328,8 @@ python3 -B build_guard.py \
   --base-commit f6d4899940435e7ead323399007c79089d54d39d
 ```
 
-The artifact directory must directly contain `lamp-voice`, `lamp-policy`,
-`lamp-skills` and `lamp-world` from the same completed integration build. This
+The artifact directory must directly contain `pai-voice`, `pai-policy`,
+`pai-skills` and `pai-world` from the same completed integration build. This
 command hashes those files locally and records the source HEAD; it does not
 build, install, or contact the lamp. The owner attests that these are the
 artifacts of that checkout, not stale files in a target directory. It checks
@@ -376,11 +376,11 @@ its four-binary build guard. The pre-change kit sources and hashes are frozen in
 `repairs/new-voice-arm-20261201/frozen-kit/` and `frozen-manifest.json`.
 
 An explicit `--new-arm-receipt receipts/9216.json` selects one PR's ARM64
-`lamp-voice` artifact against the plain installed product. Its receipt pins the
+`pai-voice` artifact against the plain installed product. Its receipt pins the
 repository, PR number, artifact ID, head commit, installed base sequence/commit,
 binary SHA-256 and named switches. The first supported experiments are exactly
-`LAMP_ENDPOINT_CALLED_QUESTION=on`, or the pair `LAMP_WORLD=on` and
-`LAMP_VOICE_WORLD_CONTEXT=on`. Other switch combinations fail closed.
+`PAI_ENDPOINT_CALLED_QUESTION=on`, or the pair `PAI_WORLD=on` and
+`PAI_VOICE_WORLD_CONTEXT=on`. Other switch combinations fail closed.
 
 Prepare a receipt locally from the downloaded/extracted ARM64 artifact, its
 GitHub artifact metadata, and `gh pr view` metadata containing `number` and
@@ -388,11 +388,11 @@ GitHub artifact metadata, and `gh pr view` metadata containing `number` and
 
 ```sh
 python3 -B make_voice_arm_receipt.py \
-  --binary artifacts/9216/lamp-voice \
+  --binary artifacts/9216/pai-voice \
   --artifact-json artifacts/9216/artifact.json \
   --pr-json artifacts/9216/pr.json \
   --base-sequence BASE_SEQUENCE --base-commit FULL_BASE_COMMIT \
-  --switch LAMP_ENDPOINT_CALLED_QUESTION=on --output receipts/9216.json
+  --switch PAI_ENDPOINT_CALLED_QUESTION=on --output receipts/9216.json
 ```
 
 The writer checks repository metadata, unexpired artifact identity, matching PR
@@ -403,7 +403,7 @@ this is not a cryptographic build attestation. No fetch, staging, SSH, playback
 or device change occurs in the writer or plan mode.
 
 The operator stages that exact binary at
-`/var/lib/lampos-eval-voice/<binary-sha256>/lamp-voice` before the live run. The
+`/var/lib/pai-eval-voice/<binary-sha256>/pai-voice` before the live run. The
 new arm does not download or install artifacts. Its execution command adds only
 the receipt flag to the existing paired command:
 
@@ -474,25 +474,26 @@ No binaries are staged or installed by this mode. A missing/mismatched receipt,
 missing world service, foreign runtime override or unverified process refuses
 before playback.
 
-The environment-only drop-ins reproduce the pinned kit's R0/R contract.
-The historical show script requires the `LAMP_VOICE_ASK_POLICY` field.
-It stays in these receipts for compatibility with that script. Voice builds
+The environment-only drop-ins reproduce the pinned kit's R0/R contract with the
+new-OS switch names. The historical show script requires the voice's ask-policy
+field (`LAMP_VOICE_ASK_POLICY` when it was pinned); it stays in these receipts as
+`PAI_VOICE_ASK_POLICY` for compatibility with that contract. Voice builds
 after the #10173 observer removal ignore it. A matching environment field
 cannot establish that a policy comparison ran.
 
 | Unit / setting | R0 | R |
 |---|---|---|
-| voice: `LAMP_HEARD_CALL_TAKES_NEXT_LINE` | off | on |
-| voice: `LAMP_VOICE_WORLD_CONTEXT`, `LAMP_VOICE_ASK_POLICY`, `LAMP_VOICE_GOALS` | off | on |
-| voice, policy, skills: `LAMP_REMINDER_WAITS_FOR_POLICY` | off | on |
-| skills: `LAMP_SKILLS_ASK` | skip | policy |
-| world: `LAMP_WORLD` / service | off / stopped | on / restarted |
-| voice: `LAMP_SECOND_PREPARED` | off | off |
-| voice: `LAMP_SIMPLE_CALL` | on | on |
+| voice: `PAI_HEARD_CALL_TAKES_NEXT_LINE` | off | on |
+| voice: `PAI_VOICE_WORLD_CONTEXT`, `PAI_VOICE_ASK_POLICY`, `PAI_VOICE_GOALS` | off | on |
+| voice, policy, skills: `PAI_REMINDER_WAITS_FOR_POLICY` | off | on |
+| skills: `PAI_SKILLS_ASK` | skip | policy |
+| world: `PAI_WORLD` / service | off / stopped | on / restarted |
+| voice: `PAI_SECOND_PREPARED` | off | off |
+| voice: `PAI_SIMPLE_CALL` | on | on |
 | policy: `--gate-by-rule` | absent | absent |
 
 The last three rows are fixed controls from the kit, not additional R switches.
-`LAMP_ENDPOINT_CALLED_QUESTION` is preserved and pinned as a covariate. Initial
+`PAI_ENDPOINT_CALLED_QUESTION` is preserved and pinned as a covariate. Initial
 unset values are recorded as unset; arm values above must be explicit. The
 controller never changes ExecStart, permanent configuration or release files.
 It uses token-owned `zzzz-eval-installed-loop.conf` files under each of the four
@@ -501,10 +502,12 @@ contents before replacing/removing them and refuses another session's files.
 
 The pinned `lamp-core-loop.sh` (SHA-256
 `c62258cd50e46ff73625090aa53b4d2b211b2da50696e575a7a1b4d32fb784cf`)
-remains unchanged; only its `show` operation is used in this mode. Each show is
+remains unchanged; only its `show` operation is used in this mode. It was pinned before
+the rename: a new-OS lamp runs `pai-*` units, so this mode needs a new show script
+and pin there. Each show is
 bracketed by complete snapshots, including PID/start time and running executable
 hash. The host checks explicit process switches against the table. The installed
-sequence/commit and all four hashes must equal the receipt; initial lamp-name
+sequence/commit and all four hashes must equal the receipt; initial pai-name
 hash, resolved paths, boot identity and permanent unit configuration are also
 pinned. Stopped world's installed hash is still checked. Loaded and pending
 foreign runtime overrides, shared drop-ins, symlinks and daemon-reload drift

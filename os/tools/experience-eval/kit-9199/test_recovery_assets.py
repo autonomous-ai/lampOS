@@ -106,7 +106,7 @@ class RecoveryAssets(unittest.TestCase):
         self.freeze()
         setup=('HERE='+shlex.quote(str(assets.HERE))+'; RECOVERY_UPLOAD='+shlex.quote(str(self.output))+
                '; SD=/var/lib/ee9784-ab; CONF=zzzz-ee9784-ab.conf; DMU=ee9784-ab-deadman; '
-               'DM_MIN=200; DM_STALE_S=600; DM_RESTORE_S=120; AB0=synthetic; AB_UNITS=lamp-voice; AB_B=(); LAMP=test; LAMP_USER=test\n')
+               'DM_MIN=200; DM_STALE_S=600; DM_RESTORE_S=120; AB0=synthetic; AB_UNITS=pai-voice; AB_B=(); LAMP=test; LAMP_USER=test\n')
         result=subprocess.run(['bash','-c',setup+row.FUNCTIONS+'\nstage_sh'],capture_output=True,text=True,timeout=5)
         self.assertEqual(result.returncode,0,result.stderr)
         code=result.stdout
