@@ -5120,8 +5120,16 @@ generated pair before taking the reverse inventory, leaving both old paths
 absent. A complete legacy pair moves with the private stores. An incomplete,
 linked or invalid pair stops admission.
 
-Before moving stores the job parks the verified `lampos.conf` outside
-the boot-time tmpfiles glob. It publishes `pai.conf` only after Committed,
+Before moving stores the job parks `lampos.conf` outside the boot-time
+tmpfiles glob. The old OS's boot rules and its pinned drop-ins (the exit
+notes, the Store drop-in, developer access and the local agent drop-in) are
+never judged: whatever bytes are there are parked as found, by their digest,
+with one log line when they are not a shipped text, and a return puts them
+back byte for byte. Absent boot rules park nothing and come back absent.
+Developer access is the person's choice either way: a `developer.conf` there
+turns it on in the new product. Only reviewed rules project the old
+profile's `/run` entries on a return; for other rules the old OS's own
+tmpfiles makes them at its next boot. It publishes `pai.conf` only after Committed,
 so a reboot at Switch cannot change the sealed inventory. It withdraws
 `pai.conf` before moving stores
 back. The old state receipt precedes Reversed, but the original rules

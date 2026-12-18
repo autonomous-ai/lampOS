@@ -181,9 +181,43 @@ fn edited_defaults_and_incomplete_candidates_do_not_replace_boot_rules() {
     old.verify_restored(root).unwrap();
     let file = root.join("etc/systemd/system/lamp-control.service.d/developer.conf");
     fs::write(&file, "edited").unwrap();
-    assert!(capture(root, &state).is_err());
+    // An edited old drop-in is the old OS's: parked as found, never refused.
+    capture(root, &state).unwrap();
     assert!(old.restore(root, &build).is_err());
     assert_eq!(fs::read_to_string(file).unwrap(), "edited");
+}
+
+#[test]
+fn old_boot_rules_and_drop_ins_are_parked_as_found_and_come_back() {
+    let (tmp, mut state, build) = fixture();
+    let root = tmp.path();
+    let rules = root.join("etc/tmpfiles.d/lampos.conf");
+    let note = root.join("etc/systemd/system/lamp-body.service.d/exit-note.conf");
+    let hand = b"# edited by hand\nd /run/lampos-bus 2770 root lampos -\n";
+    fs::write(&rules, hand).unwrap();
+    fs::write(&note, b"[Service]\n# edited\n").unwrap();
+    let old = capture(root, &state).unwrap();
+    for _ in 0..2 {
+        old.install(root, &build, &mut state).unwrap();
+        old.legacy_boot(root, true).unwrap();
+    }
+    assert!(!rules.exists() && !note.exists());
+    for _ in 0..2 {
+        old.restore(root, &build).unwrap();
+        old.legacy_boot(root, false).unwrap();
+    }
+    assert_eq!(fs::read(&rules).unwrap(), hand);
+    assert_eq!(fs::read(&note).unwrap(), b"[Service]\n# edited\n");
+    old.verify_restored(root).unwrap();
+    // Absent boot rules: nothing is parked, and nothing comes back.
+    fs::remove_file(&rules).unwrap();
+    let old = capture(root, &state).unwrap();
+    old.install(root, &build, &mut state).unwrap();
+    old.legacy_boot(root, true).unwrap();
+    old.restore(root, &build).unwrap();
+    old.legacy_boot(root, false).unwrap();
+    assert!(!rules.exists());
+    old.verify_restored(root).unwrap();
 }
 
 #[test]

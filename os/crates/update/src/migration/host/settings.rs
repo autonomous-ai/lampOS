@@ -5,7 +5,7 @@ use super::helpers::{clear_partial, path, read, scratch};
 use crate::{
     apply, install,
     manifest::{self, Manifest},
-    migration::transaction::publish,
+    migration::{scope, transaction::publish},
     records::{self, State},
 };
 use serde::{Deserialize, Serialize};
@@ -73,8 +73,12 @@ const OWN_CONTROLS: [(&str, &str); 3] = [
 fn own_controls(root: &Path) -> Result<(BTreeMap<String, String>, Option<String>), String> {
     use crate::hatv2_buttons as v2;
     let mut own = BTreeMap::new();
-    let unit =
-        bytes(root, v2::STAND_IN_PATH).map_err(|why| format!("{why} {}", v2::STAND_IN_PATH))?;
+    // An old unit the updater cannot read is not the kit's stand-in: it
+    // stays in place and keeps BT_3, as an unknown unit does.
+    let unit = bytes(root, v2::STAND_IN_PATH).unwrap_or_else(|why| {
+        scope::skip(v2::STAND_IN_PATH, &why);
+        Some(Vec::new())
+    });
     let free = match &unit {
         Some(unit) => std::str::from_utf8(unit).is_ok_and(v2::is_stand_in),
         None => true,
@@ -242,24 +246,38 @@ impl Settings {
     }
 
     pub(super) fn capture(root: &Path, installs_hook: bool) -> Result<(Self, Vec<u8>), String> {
-        let rules = bytes(root, OLD)?.ok_or("missing legacy boot rules")?;
-        let sha = manifest::sha256_hex(&rules);
-        if !apply::TMPFILES_SHIPPED.contains(&sha.as_str())
-            || bytes(root, &backup(OLD))?.is_some()
+        if bytes(root, &backup(OLD))?.is_some()
             || bytes(root, &format!("{CONTROL}developer.pending"))?.is_some()
         {
             return Err(BAD.into());
         }
-        let mut retired = BTreeMap::from([(OLD.into(), sha)]);
+        // The old OS's boot rules and drop-ins are never judged: whatever
+        // is there is parked as found, because tmpfiles and an alias would
+        // otherwise act on the new product's folders and units.
+        let mut retired = BTreeMap::new();
+        let rules = match bytes(root, OLD)? {
+            Some(rules) => {
+                let sha = manifest::sha256_hex(&rules);
+                if !apply::TMPFILES_SHIPPED.contains(&sha.as_str()) {
+                    scope::skip(OLD, "not a shipped text; parked as found");
+                }
+                retired.insert(OLD.into(), sha);
+                rules
+            }
+            None => {
+                scope::skip(OLD, "absent; nothing to park");
+                Vec::new()
+            }
+        };
         for (name, pin) in overrides() {
             if bytes(root, &backup(&name))?.is_some() {
                 return Err(BAD.into());
             }
             if let Some(actual) = digest(root, &name)? {
                 if actual != pin {
-                    return Err(format!("unknown drop-in {name}"));
+                    scope::skip(&name, "not a shipped text; parked as found");
                 }
-                retired.insert(name, pin);
+                retired.insert(name, actual);
             }
         }
         let build_profile = missing_pair(root, "lampOS")?;
@@ -385,11 +403,10 @@ impl Settings {
         self.controls_match(root, false)?;
         let mut pins = overrides();
         pins.insert(OLD.into(), manifest::sha256_hex(rules));
-        if self.retired.get(OLD) != pins.get(OLD)
-            || self
-                .retired
-                .iter()
-                .any(|(key, pin)| pins.get(key) != Some(pin))
+        // Parked by name, as found: only the boot rules' digest must be
+        // the one this receipt carries. Captured absent, they stay absent.
+        if self.retired.get(OLD).is_some_and(|pin| *pin != pins[OLD])
+            || self.retired.keys().any(|key| !pins.contains_key(key))
             || self.parts
                 != parts(
                     root,
@@ -637,11 +654,11 @@ impl Settings {
 // tmpfiles runs at boot before either product target. A condition on
 // the services cannot prevent it from recreating a withdrawn directory.
 pub(super) fn legacy_boot(root: &Path, rules: &[u8], park: bool) -> Result<(), String> {
-    let pin = manifest::sha256_hex(rules);
-    if !apply::TMPFILES_SHIPPED.contains(&pin.as_str()) {
-        return Err(BAD.into());
+    // Captured absent: nothing was parked, and nothing comes back.
+    if rules.is_empty() {
+        return Ok(());
     }
-    flip(root, OLD, &pin, park)
+    flip(root, OLD, &manifest::sha256_hex(rules), park)
 }
 
 pub(super) fn publish_boot(root: &Path) -> Result<(), String> {

@@ -668,8 +668,16 @@ dẫn cũ vẫn trống. Nếu máy đã có đủ hai tệp, tác vụ chuyển
 kho riêng. Nếu thiếu một tệp, có liên kết tượng trưng hoặc hồ sơ không
 hợp lệ, tác vụ từ chối trước khi chuyển.
 
-Trước khi di chuyển kho, tác vụ đổi tên `lampos.conf` đã kiểm tra để
-tmpfiles không đọc khi khởi động. Khi hoàn tác, tác vụ gỡ `pai.conf` trước
+Trước khi di chuyển kho, tác vụ đổi tên `lampos.conf` để tmpfiles không
+đọc khi khởi động. Quy tắc khởi động và các drop-in đã ghim của hệ điều hành
+cũ (ghi chú thoát, drop-in Store, quyền nhà phát triển và drop-in tác nhân
+cục bộ) không bao giờ bị xét: nội dung nào đang có cũng được cất đi nguyên
+trạng theo mã băm, kèm một dòng nhật ký nếu không phải bản đã phát hành, và
+khi quay về được đặt lại đúng từng byte. Nếu không có quy tắc khởi động thì
+không cất gì và khi quay về vẫn không có. Quyền nhà phát triển luôn là lựa
+chọn của người dùng: có `developer.conf` thì sản phẩm mới bật quyền này. Khi
+quay về, chỉ quy tắc đã duyệt mới tạo các mục `/run` của hồ sơ cũ; với quy
+tắc khác, tmpfiles của hệ điều hành cũ tự tạo ở lần khởi động sau. Khi hoàn tác, tác vụ gỡ `pai.conf` trước
 khi di chuyển kho về. Biên nhận trạng thái cũ được ghi trước Reversed.
 Quy tắc cũ chỉ được khôi phục khi Reversed đã ghi bền vững và rào chắn
 ghi vẫn còn hiệu lực.

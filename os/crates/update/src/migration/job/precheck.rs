@@ -685,10 +685,11 @@ mod tests {
     }
 
     /// The real 21233 image's 51 product drop-ins (Builder 3's inventory of the
-    /// stock disk and both bench controls, #9961 c7810845686). Each kind must
-    /// pass with its shipped bytes and refuse once one byte changes.
+    /// stock disk and both bench controls, #9961 c7810845686). Each kind
+    /// passes with its shipped bytes, and the pinned ones also once one byte
+    /// changes: an old drop-in is the old OS's, parked as found (#9961).
     #[test]
-    fn real_21233_product_dropins_pass_and_each_changed_kind_refuses() {
+    fn real_21233_product_dropins_pass_shipped_or_changed() {
         let dropins = || {
             let mut all: Vec<(String, Vec<u8>)> = crate::install::EXIT_NOTE_UNITS
                 .iter()
@@ -733,12 +734,14 @@ mod tests {
             let before = image(&root);
             let result = precheck(Some(&root), |_| {});
             assert_eq!(before, image(&root));
+            // The image's own Voice drop-in is judged by the graph's
+            // override check, which is not this module's (Builder 4's half).
             match (changed, result) {
-                (None, Ok(())) => {}
-                (Some(path), Err(why)) => {
+                (Some(path @ "lamp-voice.service.d/lamp-fault-keep.conf"), Err(why)) => {
                     let dir = path.split_once('/').unwrap().0;
                     assert!(why.contains(dir), "{path}: {why}");
                 }
+                (_, Ok(())) => {}
                 (changed, other) => panic!("changed={changed:?}: {other:?}"),
             }
         }
