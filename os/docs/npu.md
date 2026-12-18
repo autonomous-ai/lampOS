@@ -375,8 +375,9 @@ beside `--faces-model PATH` it comes by path, for development.
   that folder's README, "The expression".
 - **The ask.** `expression_ask_line()`: `{"op": "expression", "width": 224,
   "height": 224, "layout": "rgb_interleaved", "bytes": 150528}`, then the
-  near face as the eyes cut it for the print (`who::align`, or
-  `who::align_full` from the full frame), enlarged to 224
+  near face as the eyes cut it for this read: the detector's box, square on
+  its longer side (`expression::cut`, or `expression::cut_full` from the
+  full frame), enlarged to 224
   square and sent as red, green and blue bytes interleaved, as the mesh's
   crop is. The model's ImageNet normalisation is a pre-process node inside
   the `.nb`.

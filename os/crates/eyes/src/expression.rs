@@ -10,9 +10,13 @@
 //!   pixels on a side), else from the picture ([`cut`]), and enlarged to
 //!   [`SIDE`] (bilinear) on the seems thread ([`Cut::bytes`]), sent as red,
 //!   green and blue bytes interleaved; the model's own normalisation is
-//!   inside it. Offline, under the friend's judgement, it read sad 5 points
-//!   better than the print's alignment (RAF-DB 262 against 240 of 394,
-//!   AffectNet 84 against 73 of 203), the rest within 2.
+//!   inside it. Held out, under the friend's judgement, against the print's
+//!   alignment: sad 5 to 10 points better (RAF-DB 262 against 240 of 394,
+//!   AffectNet 84 against 73 of 203, CREMA-D 30 against 18 of 124), RAF-DB's
+//!   surprise read calm 6 points worse (149 against 167 of 300) and the desk
+//!   with two people 5 worse (calm 279 against 295 of 336: it names more
+//!   happy there), every other row within 3 (`after-friend-heldout.txt`
+//!   against `after-friend-aligned-heldout.txt`, `lampos-rows-11183`).
 //! - **One read's mood ([`read`]):** a yawn first ([`yawning`]: the jaw open
 //!   and the eyes narrowed, from the movements) is `tired`. Else the model's
 //!   eight shares are grouped as happy (happiness), sad (sadness), stressed
@@ -91,10 +95,11 @@ pub struct Cut {
 impl Cut {
     /// The face for the model as it was trained on faces: the square
     /// enlarged (or shrunk) to [`SIDE`] (bilinear on pixel centres), red,
-    /// green and blue bytes interleaved. Offline it read sad 5 points better
-    /// than the print's alignment (lamp-vision-evals
-    /// `data/mood-five-20261216`, `-expr-box0.0` against `-expr-aligned`; the
-    /// score files in the pre-release `lampos-rows-11183`).
+    /// green and blue bytes interleaved. Held out it read sad 5 to 10 points
+    /// better than the print's alignment and two rows 5 to 6 points worse
+    /// (the module's doc; lamp-vision-evals `data/mood-five-20261216`,
+    /// `-expr-box0.0` against `-expr-aligned`; the score files in the
+    /// pre-release `lampos-rows-11183`).
     pub fn bytes(&self) -> Vec<u8> {
         let size = self.side as f32;
         let step = size / SIDE as f32;
@@ -476,7 +481,7 @@ mod tests {
         assert_eq!(bytes.len(), BYTES);
         assert!(bytes.chunks_exact(3).all(|pixel| pixel == [10, 20, 30]));
         // Square on the longer side: a box 60 tall at the picture's top edge
-        // reaches 10 above it on a 60-square, black there.
+        // stays inside it; one 20 above the top reaches past it, black there.
         let top = box_bytes(&even, &face(100.0, 0.0, 40.0, 60.0)).unwrap();
         assert_eq!(&top[..3], &[10, 20, 30]);
         let above = box_bytes(&even, &face(100.0, -20.0, 40.0, 60.0)).unwrap();

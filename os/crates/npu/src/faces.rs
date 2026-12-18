@@ -87,7 +87,9 @@
 //! `expression` folder) or `--faces-expression-model`, the same socket also
 //! answers `expression` (#1671): HSEmotion's EfficientNet-B0, eight
 //! expressions, int16 inside: [`expression_ask_line`], then the near face
-//! as the eyes cut it for the print, enlarged to [`EXPRESSION_SIDE`] square,
+//! as the eyes cut it for this read (the detector's box, square on its
+//! longer side: the eyes' `expression::cut` or `cut_full`), enlarged to
+//! [`EXPRESSION_SIDE`] square,
 //! red, green and blue bytes interleaved ([`EXPRESSION_BYTES`]); the
 //! model's own normalisation is inside it. The answer is the one tensor,
 //! `[1, 8]`, the eight expressions' scores, read by the eyes. Its own pinned
@@ -567,8 +569,9 @@ pub const GAZE_MESH: Spec = Spec {
     ..MESH
 };
 
-/// HSEmotion's: the eyes' aligned face enlarged to 224 square, interleaved
-/// bytes, as the mesh's crop.
+/// HSEmotion's: the near face's detector box, square on its longer side
+/// (the eyes' `expression::cut` or `cut_full`), enlarged to 224 square,
+/// interleaved bytes, as the mesh's crop.
 pub const EXPRESSION: Spec = Spec {
     op: EXPRESSION_OP,
     line: &[("width", EXPRESSION_SIDE), ("height", EXPRESSION_SIDE)],
