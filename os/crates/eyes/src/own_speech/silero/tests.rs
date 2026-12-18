@@ -335,7 +335,8 @@ fn a_basis_that_is_not_the_windowed_dft_is_refused() {
 }
 
 /// Each sum of products is every product's sum, at any length, for one,
-/// two and four rows sharing their input.
+/// two and four rows sharing their input: through [`dots`] (on aarch64 its
+/// vector instructions) and through the compiler's eight lanes.
 #[test]
 fn the_sums_of_products_take_every_product() {
     for n in (0..40).chain([129, 256]) {
@@ -353,16 +354,25 @@ fn the_sums_of_products_take_every_product() {
             .collect();
         let close =
             |got: f32, want: f64| (f64::from(got) - want).abs() < 1e-5 * (n as f64).max(1.0);
-        let [one] = dots(&shared, [&rows[0]]);
-        assert!(close(one, want[0]), "length {n}");
-        let two = dots(&shared, [&rows[0], &rows[1]]);
-        assert!(
-            close(two[0], want[0]) && close(two[1], want[1]),
-            "length {n}"
-        );
-        let four = dots(&shared, [&rows[0], &rows[1], &rows[2], &rows[3]]);
-        for (r, (got, want)) in four.iter().zip(&want).enumerate() {
-            assert!(close(*got, *want), "length {n}, row {r}");
+        type Dots1 = fn(&[f32], [&[f32]; 1]) -> [f32; 1];
+        type Dots2 = fn(&[f32], [&[f32]; 2]) -> [f32; 2];
+        type Dots4 = fn(&[f32], [&[f32]; 4]) -> [f32; 4];
+        let ways: [(&str, Dots1, Dots2, Dots4); 2] = [
+            ("dots", dots::<1>, dots::<2>, dots::<4>),
+            ("lanes", dots_lanes::<1>, dots_lanes::<2>, dots_lanes::<4>),
+        ];
+        for (way, one, two, four) in ways {
+            let [got] = one(&shared, [&rows[0]]);
+            assert!(close(got, want[0]), "{way}, length {n}");
+            let got = two(&shared, [&rows[0], &rows[1]]);
+            assert!(
+                close(got[0], want[0]) && close(got[1], want[1]),
+                "{way}, length {n}"
+            );
+            let got = four(&shared, [&rows[0], &rows[1], &rows[2], &rows[3]]);
+            for (r, (got, want)) in got.iter().zip(&want).enumerate() {
+                assert!(close(*got, *want), "{way}, length {n}, row {r}");
+            }
         }
     }
 }
