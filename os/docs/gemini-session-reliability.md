@@ -346,8 +346,8 @@ response deadlines are unchanged.
 | `cargo test --locked --offline -p pai-gemini --lib -- --test-threads=1` | 144 passed, 0 failed, 2 existing ignored |
 | `cargo test --locked --offline -p pai-voice --lib failure_notice -- --test-threads=1` | 13 passed, 0 failed |
 | `cargo test --locked --offline -p pai-voice --lib provider_worker -- --test-threads=1` | 62 passed, 0 failed, 2 existing ignored |
-| ARM64 release `lamp-gemini --lib` filtered to `stop_fence` and `a_stop_with` | 7 passed, 0 failed, 0 ignored |
-| ARM64 release build of `lamp-voice` | linked as little-endian AArch64 ELF |
+| ARM64 release `pai-gemini --lib` filtered to `stop_fence` and `a_stop_with` | 7 passed, 0 failed, 0 ignored |
+| ARM64 release build of `pai-voice` | linked as little-endian AArch64 ELF |
 
 This is 219 passing host tests and seven focused emulated ARM tests, not a new
 full-workspace pass or physical Stop measurement. Agent 1's separate
@@ -689,7 +689,7 @@ blocks. The other five have never run.
 
 ### Explicit capture-clock fixtures
 
-The default-off `lamp-gemini` feature `fixture-clock` adds
+The default-off `pai-gemini` feature `fixture-clock` adds
 `testing::CaptureClock`, `pair_with_capture_clock(config, session, capacity, clock)`
 and `connector_with_capture_clock(config, capacity, clock)`. Unit-test builds expose
 the same APIs without that feature, so the normal native test command runs these
@@ -842,11 +842,11 @@ outside the repository, fresh target directory:
 | Formatting | pass |
 | Strict Clippy, workspace, all targets | pass |
 | Workspace tests, serial | 755 passed, 0 failed, 3 ignored |
-| Release build of `lamp-voice` and `pai-voice-eval` | pass |
+| Release build of `pai-voice` and `pai-voice-eval` | pass |
 | Prolonged conversations (ignored by default) | pass: 4 seeds x 400 turns, tallies unchanged |
 | 60 s and 180 s real-time answers (ignored by default) | pass, run in the working tree on the same source |
 
-`lamp-gemini` contributes 99 of those tests (81 unit, 6 setup, 12 codec) and
+`pai-gemini` contributes 99 of those tests (81 unit, 6 setup, 12 codec) and
 the provider worker 36. The count is higher than the 636 recorded for
 `7a556b3ff` because the merge brought in the voice evaluator's suites.
 `crates/gemini/**` is byte-identical to `7a556b3ff`.
@@ -865,8 +865,8 @@ All on merge commit `a09b305bc`:
 | Gate | Result |
 |---|---|
 | Strict Clippy, workspace, all targets, ARM64 target | pass |
-| Release build of `lamp-voice` and `pai-voice-eval` | pass: `lamp-voice` is ELF 64-bit ARM aarch64, dynamically linked |
-| `lamp-gemini` tests, debug and release builds | 99 passed, 0 failed, each |
+| Release build of `pai-voice` and `pai-voice-eval` | pass: `pai-voice` is ELF 64-bit ARM aarch64, dynamically linked |
+| `pai-gemini` tests, debug and release builds | 99 passed, 0 failed, each |
 | Provider worker tests, release build | 36 passed, 0 failed |
 | 60 s real-time answer, release build | pass: playback ended at 70.02 s after a 10.00 s hold; backlog peaked at 30.00 s |
 | Prolonged conversations, 4 seeds x 400 turns, release build | pass in 46 s; every tally identical to the host run |
@@ -1017,7 +1017,7 @@ only ignored tests.
 | `cargo test --locked --offline -p pai-voice --lib follows_output_capacity -- --ignored --nocapture --test-threads=1` | 2 passed in 270 s: the 60 s answer finished playing at 70.03 s, the 180 s answer at 200.05 s |
 | `cargo test --locked --offline -p pai-voice --lib stopped -- --ignored --nocapture --test-threads=7` | 7 passed in 118 s; see [a stopped speaker](#a-stopped-speaker) |
 
-`lamp-gemini` contributes 136 of the 849 (118 unit, 6 setup, 12 codec). The
+`pai-gemini` contributes 136 of the 849 (118 unit, 6 setup, 12 codec). The
 eleven ignored tests are the two prolonged conversations, the 60 s and 180 s
 answers and the seven stopped-playback trials.
 
@@ -1036,8 +1036,8 @@ read-only source-only export. **Not the device.**
 | Gate | Result |
 |---|---|
 | Strict Clippy, workspace, all targets, ARM64 target | pass |
-| Release build of `lamp-voice`, `pai-voice-eval` and the `service_probe` example | pass; ARM aarch64 ELF |
-| `lamp-gemini` tests, release build | 136 passed, 0 failed, 2 ignored |
+| Release build of `pai-voice`, `pai-voice-eval` and the `service_probe` example | pass; ARM aarch64 ELF |
+| `pai-gemini` tests, release build | 136 passed, 0 failed, 2 ignored |
 | Provider worker tests, release build | 44 passed, 0 failed, 2 ignored |
 | Prolonged adversarial conversations, release build | pass; every tally identical to the host run through both interfaces |
 

@@ -557,7 +557,7 @@ keeper's `health` says no more than that.
 - The order at power-up and how long each step takes; whether the eyes
   should wait for the body's start checks; whether the voice should wait
   for the memory once it can.
-- The voice in `lampos-voice.slice`. lamp-52e6's kernel (5.15.147) has no
+- The voice in `pai-voice.slice`. lamp-52e6's kernel (5.15.147) has no
   `CONFIG_RT_GROUP_SCHED`, so its real-time threads should start in any
   slice; lamp-52e6 still runs it in `system.slice`, as lamp-4ace does.
 - The voice's limit of ten starts in ten minutes.

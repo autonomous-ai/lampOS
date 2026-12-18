@@ -273,7 +273,7 @@ giving the model one with everything said was switched off).
   [second-voice.md](second-voice.md), "A look's picture from
   `camera/image`"; the eyes are never asked for a still since #10242, and
   no file of theirs is read). The keeper marks the still with the id (a
-  JPEG comment, `lamp-look ID`) in the voice's own file,
+  JPEG comment, `pai-look ID`) in the voice's own file,
   `/run/pai-voice/look.jpg`, which the worker is given as
   `--eyes-look`. The look then waits until that file holds the still
   with this ask's id, or at most 2.6 s after the lamp said it would look

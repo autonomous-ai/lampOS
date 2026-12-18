@@ -3067,7 +3067,7 @@ the first builder's bounds on #4710). Off unless `PAI_MEMORY_TIERS` is
 owner's call of 27 Nov), with `PAI_MEMORY_SOCKET`, the
 second route's file (`PAI_VOICE_SECOND_CONFIG`) and its relay
 (`deepseek_base_url`, or `PAI_SECOND_DEEPSEEK_BASE_URL`). Then the
-coordinator starts one thread, `lamp-voice-tiers-night`, and says
+coordinator starts one thread, `pai-voice-tiers-night`, and says
 `tiers night on: ...` (or `tiers night off: <why>` once, with the switch
 set). It runs whether or not the second route is the lamp's voice.
 
@@ -4356,7 +4356,7 @@ after a take-over, but now for every turn:
   model's words are never the acting part's English lines. Tests:
   `second_provider::tests::action_claim::*` and `action_claim::tests::*`.
   **A light act told as under way** (always on since 11 Dec 2026, its
-  switch `LAMP_ACTION_CLAIM_DOING` removed; #7285: lamp-52e6 core w2
+  switch `PAI_ACTION_CLAIM_DOING` removed; #7285: lamp-52e6 core w2
   on 13333, 13417 and 13495, "Hold on, hey Lamp, make the light a little
   warmer." answered in three words with `calls=none`): the phrase runs
   read only what was done or promised, and the worded claims (below) are
@@ -8131,7 +8131,7 @@ through another resolver gave N address(es) more, after N ms`), or why it
 failed, never the name. With no address more the request ends at its bound
 as before, and the call says the weather couldn't be reached within its
 6 s.
-**The backup forecast** belongs to the built-in `lamp-weather-skill`
+**The backup forecast** belongs to the built-in `pai-weather-skill`
 library (#10529). The voice supplies the existing HTTPS transport and
 local clock. The skill runs only during a weather request. When
 Open-Meteo's forecast can't be reached (no connection opened, after the
@@ -9285,7 +9285,7 @@ search and the weather, the make force (always on)), through the relay
 standard input, kept only in a 0700 folder the run makes under a name of
 its own (refused if it is there, so no other folder is ever taken or
 removed), removed at the run's end and on a Ctrl-C or TERM. Stand-ins: the
-actions part's catalog is `lamp_actions`' own, no `use_skill`, no linked
+actions part's catalog is `pai_actions`' own, no `use_skill`, no linked
 services (the function count is the probe's first line); a call other than
 `make_skill` is answered `{"ok":true}`, a search with a stand-in result;
 an ask back is answered "Yes." once. A standing ask's misses are named

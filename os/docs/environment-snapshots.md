@@ -1,6 +1,6 @@
 # Environmental snapshot contract
 
-`lamp-environment` is an I/O-free Rust state component, not a sensor driver or
+`pai-environment` is an I/O-free Rust state component, not a sensor driver or
 integrated runtime. It has three fixed source slots and nine fixed fields.
 There is no bus probing, scheduler, recovery loop, lock, queue, heap allocation
 in ingest/snapshot, GPIO access, movement, speech or environmental safety policy.

@@ -2523,7 +2523,7 @@ does not tilt standing does not tilt in a gesture (above), and on lamp-06c1 `bod
 and `headshake` command none of the 189 and 135 counts they ask, so a recording's roll is moved onto head pitch
 and base yaw. `dance_chill`'s base and `dance_groove`'s shoulder swing about the standing pose (the middle of
 the swing eased in and out over 0.6 s, `CENTRED`), and `excited` is its bounce twice (`REPEATS`), as the person
-asked after a second look. `excited`'s shoulder emphasis is 0.75 so that, through `lamp-lean` with V1's model
+asked after a second look. `excited`'s shoulder emphasis is 0.75 so that, through `pai-lean` with V1's model
 (`deploy/lamp-4ace/lean-first-software.json`, lamp-4ace's stand), its centre of mass stays within about 18 mm (23.3 at
 1.0). `surprised` keeps its full head recoil with the shoulder at 0.6, 18.0 mm (25.7 before), and `dance_groove`
 is 8.8: every clip is under V1's 22 mm line (#1072) with a margin. The other clips are as before, byte for byte.
@@ -3176,7 +3176,7 @@ waiting for space in an unread socket.
 The body keeps V1's anti-tip rule (#641, #642 in the first lamp software;
 `src/cog.rs`). It works out how far the lamp's centre of gravity sits off
 its base's axis. The model is V1's own (`robots/lamp/urdf/lamp.urdf`, in
-`lamp-lean`'s form as `deploy/lamp-4ace/lean-first-software.json`, which
+`pai-lean`'s form as `deploy/lamp-4ace/lean-first-software.json`, which
 agrees with V1's `cog_offset_mm` to 0.03 mm). The limits are also V1's:
 
 | V1 | Limit | What the body does |
