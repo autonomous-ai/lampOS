@@ -3556,8 +3556,8 @@ struct Carried {
     /// so a line that cuts these short in turn does not lose them again
     /// (Seventh's P3 on #4916). Empty for any other words.
     earlier: Vec<Part>,
-    /// Its turn ran a call that acts (any but a live fact's lookup,
-    /// [`crate::live_fact::is_lookup`]): a model's, a held call their yes
+    /// Its turn ran a call that acts ([`acts`]: any but a live fact's
+    /// lookup or a read such as a recall): a model's, a held call their yes
     /// ran, a task started in code; marked as the call runs
     /// ([`mark_called`]), so whether its round finished or not, and never
     /// for a call held and not run. Asked again in a joined line it could
@@ -13864,9 +13864,11 @@ async fn spoken(
         }
         _ => None,
     };
-    // A task started in code is a call that acts ([`Carried::called`]).
+    // A task started in code is a call that acts ([`Carried::called`]):
+    // marked at once, so a line that cut it meanwhile finds it so.
     let task_started = taken.is_some();
     if task_started {
+        mark_called(&shared, request);
         eprintln!(
             "pai-voice second: request {request}: a plain yes to the task read back: the yes taken in code, the task started before the chat round (#7027)"
         );
@@ -15077,6 +15079,14 @@ fn put_in_flight(shared: &Shared, mut carried: Carried) {
         carried.rounds_epoch = epoch;
         *in_flight = Some(carried);
     }
+}
+
+/// Whether a call named `name` acts ([`Carried::called`]): any but a live
+/// fact's lookup ([`crate::live_fact::is_lookup`]) or a read
+/// ([`recall_line_read`]: a recall, the desk time, the reminders listed),
+/// which asked again does nothing twice.
+fn acts(name: &str) -> bool {
+    !crate::live_fact::is_lookup(name) && !recall_line_read(name)
 }
 
 /// `request`'s turn is running a call that acts ([`Carried::called`]):
@@ -20652,7 +20662,7 @@ async fn run_tool_in_context(
     // its words are never joined and asked again (the reviews of #10680).
     // Every call that runs comes here (a held call their yes runs, a
     // model's), but an app's tool and a recording's, marked in the round.
-    if !crate::live_fact::is_lookup(&call.name) {
+    if acts(&call.name) {
         mark_called(shared, request);
     }
     // A send runs to its answer even if a newer line cuts the turn, its
@@ -26389,11 +26399,6 @@ async fn answer(
                     scope.mark_everything_asked(&EverythingShown(()));
                 }
                 ran_tool.store(true, Ordering::Relaxed);
-                // About to act: an app's tool and a recording's runner go
-                // past `run_tool_in_context`, which marks the rest.
-                if !crate::live_fact::is_lookup(&call.name) {
-                    mark_called(shared, request);
-                }
                 // A skill made by voice: a wordless cut while it is made
                 // is not asked if someone spoke ([`Shared::quiet_for_a_make`]).
                 if call.name == crate::made_skill::MAKE
@@ -26440,6 +26445,11 @@ async fn answer(
                         || shared.private_now.load(Ordering::SeqCst));
                 let answering = async {
                     if app_tool {
+                        // About to act, unless refused: an app's tool goes
+                        // past `run_tool_in_context`, which marks the rest.
+                        if !app_tool_blocked {
+                            mark_called(shared, request);
+                        }
                         let (function, args) = (call.name.clone(), call.args.clone());
                         let told = tokio::task::spawn_blocking(move || {
                             crate::app_tools::answer(
@@ -26478,6 +26488,11 @@ async fn answer(
                                 .filter(|scope| audio_scope_current(scope, &context))
                             {
                                 Some(scope) => {
+                                    // About to act: a recording's runner
+                                    // goes past `run_tool_in_context` too.
+                                    if acts(&call.name) {
+                                        mark_called(shared, request);
+                                    }
                                     let (attempt, args) =
                                         send_attempt_in_context(shared, call, context_epoch);
                                     let running = runner(
