@@ -192,23 +192,62 @@ pub fn request(held: &Lock, running: &[u8], op: Op, now_unix_ms: u64) -> Result<
         .map_err(|error| format!("{REQUEST}: {error}"))
 }
 
-/// Whether a round at work (it holds the records' lock) asked the unit only
-/// to judge a refreshed writer: prove it, or put it back after its `back`
-/// failed. Unlike a refresh, that is allowed before the product's migration
-/// (main's `waits_for_product`): it only removes [`PREV`] or renames it back,
-/// and an old-OS round asks it (#11603). Without it, a writer refreshed while
-/// the new OS ran and then returned stays unproven, and the updater's own
-/// switch waits on it (Bench M2's guest, #9961 c7855843715). The request's
-/// build and age are checked again by [`refresh`].
+/// Whether a round is at work: it holds the records' lock. Probed on the
+/// lock file as it is, never made (Reviewer 1 on #11618): no folder or file
+/// is created, and a lock that happens to be free is let go at once.
+fn round_at_work(records: &Path) -> bool {
+    fs::File::open(records.join("lock")).is_ok_and(|file| {
+        rustix::fs::flock(&file, rustix::fs::FlockOperation::NonBlockingLockExclusive).is_err()
+    })
+}
+
+/// The ops [`judge`] runs before the product's migration: a refreshed
+/// writer proved, or put back after its `back` failed.
+fn a_judgement(op: Op) -> bool {
+    matches!(op, Op::Proven | Op::PutBack)
+}
+
+/// Whether a round at work asked the writer's unit only to judge a
+/// refreshed writer ([`a_judgement`]): main's `waits_for_product` lets
+/// `writer-refresh` through to [`judge`] then, and only then, before the
+/// product's migration. An early no; [`judge`] decides again.
 pub fn judgement_asked(records: &Path) -> bool {
-    let held = Records::new(records.to_owned()).lock();
-    if !matches!(&held, Err(error) if error.kind() == io::ErrorKind::WouldBlock) {
-        return false;
+    round_at_work(records)
+        && fs::read(records.join(REQUEST))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Request>(&bytes).ok())
+            .is_some_and(|request| a_judgement(request.op))
+}
+
+/// The writer's unit before the product's migration: a round's judgement
+/// alone, never a refresh or the SDK. An old-OS round asks it (#11603), and
+/// without it a writer refreshed while the new OS ran, then returned, stays
+/// unproven, and the updater's own switch waits on it (Bench M2's guest,
+/// #9961 c7855843715). Everything is decided here, under the round's lock,
+/// from the request as it is now (Reviewers 4 and 1 on #11618): no round at
+/// work, or a request that is not fresh, names other bytes, or asks anything
+/// else, is refused, and its [`REQUEST`] left for the round.
+pub fn judge(
+    root: &Path,
+    records: &Path,
+    running: &[u8],
+    clock: &dyn Fn() -> u64,
+) -> Result<Done, String> {
+    if !round_at_work(records) {
+        return Err("before the product's migration the writer is only judged at a round's request, and no round is at work".to_owned());
     }
-    fs::read(records.join(REQUEST))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<Request>(&bytes).ok())
-        .is_some_and(|request| matches!(request.op, Op::Proven | Op::PutBack))
+    let now_unix_ms = clock();
+    let op = requested(records, running, now_unix_ms)?;
+    let done = match op {
+        Op::Proven => prove(root, records),
+        Op::PutBack => put_back(root, now_unix_ms, None),
+        other => {
+            return Err(format!(
+                "before the product's migration the writer is only judged, and the round asked {other:?}"
+            ));
+        }
+    };
+    finish(records, done)
 }
 
 /// Whether the writer was refreshed and has not proved itself yet: its
@@ -314,6 +353,11 @@ pub fn refresh(
         // Taken by [`sdk_write`] before a refresh is tried; never a writer's change.
         Op::Sdk => Err("the round asked for the SDK, not the writer".to_owned()),
     });
+    finish(records, done)
+}
+
+/// The unit's request taken away, then what was done recorded at [`DONE`].
+fn finish(records: &Path, done: Result<Done, String>) -> Result<Done, String> {
     match fs::remove_file(records.join(REQUEST)) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => {
             return Err(format!("{REQUEST}: {error}"));

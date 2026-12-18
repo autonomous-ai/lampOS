@@ -558,3 +558,51 @@ fn only_a_rounds_ask_to_judge_the_writer_runs_before_the_products_migration() {
         fs::remove_file(lamp.records.join(REQUEST)).unwrap();
     }
 }
+
+/// The old OS's entry decides itself, from the request as it is under the
+/// round's lock (Reviewers 4 and 1 on #11618): a gate passed a moment before
+/// never lets a refresh or another op through.
+#[test]
+fn before_the_products_migration_the_unit_only_judges_and_only_for_a_round() {
+    let lamp = lamp();
+    refresh(lamp.root.path(), &lamp.records, b"new", &|| NOW, &mut good).unwrap();
+    note_back(&lamp.records, b"new", NOW + 1).unwrap();
+    let judged = |at: u64| judge(lamp.root.path(), &lamp.records, b"new", &|| at);
+    // No round at work (it ended between the gate and here): nothing.
+    assert!(judged(NOW + 2).is_err());
+    // A round at work asking anything but a judgement: refused, its
+    // request left for it.
+    for asked in [Op::Refresh, Op::PutBackForApply, Op::Sdk] {
+        let held = Records::new(lamp.records.clone()).lock().unwrap();
+        request(&held, b"new", asked, NOW + 2).unwrap();
+        assert!(judged(NOW + 2).is_err(), "{asked:?}");
+        assert!(lamp.records.join(REQUEST).exists(), "{asked:?}");
+        drop(held);
+        fs::remove_file(lamp.records.join(REQUEST)).unwrap();
+    }
+    assert_eq!(writer(&lamp), "new");
+    assert_eq!(prev(&lamp).as_deref(), Some("old"));
+    assert!(unproven(lamp.root.path(), &lamp.records));
+    // A round's ask that is not fresh: refused.
+    let held = Records::new(lamp.records.clone()).lock().unwrap();
+    request(&held, b"new", Op::Proven, NOW + 2).unwrap();
+    assert!(judged(NOW + 2 + FRESH.as_millis() as u64 + 1).is_err());
+    // The round's fresh ask to prove: done, and recorded.
+    let done = judged(NOW + 3).unwrap();
+    drop(held);
+    assert!(done.proven);
+    assert_eq!(prev(&lamp), None);
+    assert_eq!(writer(&lamp), "new");
+    assert!(!lamp.records.join(REQUEST).exists());
+    assert!(!unproven(lamp.root.path(), &lamp.records));
+}
+
+/// The gate's probe makes nothing (Reviewer 1 on #11618): with no records
+/// folder it answers no and leaves none behind.
+#[test]
+fn asking_whether_a_judgement_was_asked_makes_no_records_folder() {
+    let lamp = lamp();
+    let missing = lamp.root.path().join("var/lib/no-records-here");
+    assert!(!judgement_asked(&missing));
+    assert!(!missing.exists());
+}
