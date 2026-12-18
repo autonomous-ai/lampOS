@@ -89,6 +89,80 @@ pub fn data_line(data: &str) -> String {
     format!("{DATA_DIR}={data}\n")
 }
 
+/// The variable Harness's daemon holds its updates by.
+pub const DISABLE: &str = "ADAPTER_UPDATE_DISABLE";
+/// The variable naming the one file Harness loads.
+pub const ENV_FILE: &str = "HARNESS_ENV_FILE";
+
+/// `text`, a Harness launcher, in the one shape both of its lampOS writers
+/// give it, lamp-tasks at its start (crates/tasks/src/hold.rs) and
+/// lamp-update after an install (crates/update/src/harness_install/launcher.rs).
+/// Before its first `exec` line, every `export ADAPTER_UPDATE_DISABLE=`,
+/// `export HARNESS_ENV_FILE=` and `export ADAPTER_DATA_DIR=` line and the
+/// [`REFUSE_UPDATE`] line are taken out. Then, held (`env_file` given),
+/// `export ADAPTER_UPDATE_DISABLE=true`, `export HARNESS_ENV_FILE=<env_file>`
+/// and [`REFUSE_UPDATE`] go back, and in both shapes
+/// `export ADAPTER_DATA_DIR=<data>` (#7906). They go after every other line
+/// but Harness's own `unset NODE_OPTIONS …` line, which stays straight
+/// before `exec` (#11541): Harness's cli.js (`ensureLauncherLine`, at every
+/// run) takes that line out and puts it back just before `exec`, writing the
+/// launcher anew (a new inode) whenever its text changes, so any other order
+/// had the two writers rewrite it in turn. The `exec` line and every other
+/// line are kept as they are, so a launcher already in this shape comes
+/// back byte for byte. The `exec` line is the first starting `exec ` at its
+/// first column, as Harness finds it (`/^exec .*$/m`). `None` when there is
+/// none.
+pub fn launcher_shaped(text: &str, env_file: Option<&str>, data: &str) -> Option<String> {
+    let lines: Vec<&str> = text.split_inclusive('\n').collect();
+    let exec = lines.iter().position(|line| line.starts_with("exec "))?;
+    let mut shaped = String::with_capacity(text.len() + 96);
+    let mut unset = String::new();
+    for line in &lines[..exec] {
+        if harness_unset_line(line) {
+            unset.push_str(line);
+            continue;
+        }
+        let line_text = line.trim();
+        if line_text.starts_with(&format!("export {DISABLE}="))
+            || line_text.starts_with(&format!("export {ENV_FILE}="))
+            || line_text.starts_with(&format!("export {DATA_DIR}="))
+            || line_text == REFUSE_UPDATE
+        {
+            continue;
+        }
+        shaped.push_str(line);
+    }
+    if let Some(env_file) = env_file {
+        shaped.push_str(&format!("export {DISABLE}=true\n"));
+        shaped.push_str(&format!("export {ENV_FILE}={env_file}\n"));
+        shaped.push_str(REFUSE_UPDATE);
+        shaped.push('\n');
+    }
+    shaped.push_str(&format!("export {DATA_DIR}={data}\n"));
+    shaped.push_str(&unset);
+    for line in &lines[exec..] {
+        shaped.push_str(line);
+    }
+    Some(shaped)
+}
+
+/// Whether `line` is Harness's own `unset NODE_OPTIONS …` line, as its
+/// cli.js matches it (`/^unset NODE_OPTIONS( [A-Za-z][A-Za-z0-9_]*)*\n/m`).
+fn harness_unset_line(line: &str) -> bool {
+    let name = |word: &str| {
+        word.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+            && word.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+    };
+    line.strip_suffix('\n')
+        .and_then(|line| line.strip_prefix("unset NODE_OPTIONS"))
+        .is_some_and(|rest| {
+            rest.is_empty()
+                || rest
+                    .strip_prefix(' ')
+                    .is_some_and(|rest| rest.split(' ').all(name))
+        })
+}
+
 /// `text`, an env file's words, with [`data_line`] of `data` last (#7906):
 /// any earlier `ADAPTER_DATA_DIR=` line taken out, every other line kept
 /// as it is, a last line with no newline given one.
