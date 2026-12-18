@@ -287,10 +287,13 @@ pub const NS_FLAGS: [&str; 8] = [
 /// then makes the namespaces ([`NS_FLAGS`]); without it, a call joins the
 /// running gateway's. Taken out of OpenClaw's environment either way.
 pub const GATEWAY_ENV: &str = "PAI_OPENCLAW_GATEWAY";
-/// The same, by the old OS's name (#9961, tests-9674's checker). The round
-/// writes the unit before the install writes [`WRAPPER`], so for one train
-/// the unit sets both, and a wrapper of the build before still finds its
-/// gateway. The wrapper clears both.
+/// The same, by the old OS's name (#9961, tests-9674's checker). For one
+/// train both are kept, so either order of the round's unit and the
+/// install's [`WRAPPER`] finds its gateway: the unit sets both (a wrapper
+/// of the build before reads only this one), and the wrapper reads this one
+/// when the new one is unset (a unit of the build before sets only this
+/// one). Either name only ever gives namespaces of one's own. The wrapper
+/// clears both.
 pub const OLD_GATEWAY_ENV: &str = concat!("LAMP", "_OPENCLAW_GATEWAY");
 /// The hard bound of each of OpenClaw's long steps ([`runs_long_step`]:
 /// a fetch, Node's unpacking, npm's install), past which the step is
@@ -337,7 +340,7 @@ PAI_NS_UID=$(id -u) && PAI_NS_GID=$(id -g) || exit 1
 S=$(cat /var/lib/pai-cloud/search-token 2>/dev/null) || S=
 export PAI_HERMES_TOKEN="$T" PAI_SEARCH_TOKEN="$S" OPENCLAW_STATE_DIR=/var/lib/pai-openclaw/state OPENCLAW_NO_AUTO_UPDATE=1 PATH="/var/lib/pai-openclaw/node/bin:$PATH" PAI_NS_UID PAI_NS_GID
 unset T S
-A=${PAI_OPENCLAW_GATEWAY-}
+A=${PAI_OPENCLAW_GATEWAY-${LAMP_OPENCLAW_GATEWAY-}}
 unset PAI_OPENCLAW_GATEWAY LAMP_OPENCLAW_GATEWAY
 if [ "$A" = on ]; then
   exec /usr/bin/unshare --map-root-user --mount --pid --fork --kill-child --mount-proc --propagation private /usr/local/lib/pai/openclaw-ns "$@"

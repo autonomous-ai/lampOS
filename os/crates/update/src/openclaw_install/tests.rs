@@ -717,7 +717,7 @@ fn the_wrapper_fails_closed_without_the_token_and_runs_only_in_the_namespace() {
         NS_FLAGS.join(" ")
     )));
     assert!(WRAPPER_TEXT.contains(&format!(
-        "A=${{{GATEWAY_ENV}-}}\nunset {GATEWAY_ENV} {OLD_GATEWAY_ENV}\n"
+        "A=${{{GATEWAY_ENV}-${{{OLD_GATEWAY_ENV}-}}}}\nunset {GATEWAY_ENV} {OLD_GATEWAY_ENV}\n"
     )));
     assert!(UNIT_TEXT.contains(&format!(" {GATEWAY_ENV}=on {OLD_GATEWAY_ENV}=on\n")));
     // Every other call: the gateway's namespaces by systemd's MainPID, its
@@ -771,7 +771,7 @@ fn the_wrapper_fails_closed_without_the_token_and_runs_only_in_the_namespace() {
             .replace("/usr/bin/systemctl", &systemctl.to_string_lossy()),
     )
     .unwrap();
-    let ran = |gateway: bool| {
+    let ran_with = |names: &[&str]| {
         let mut command = std::process::Command::new("/bin/sh");
         command
             .arg(&wrapper)
@@ -779,11 +779,18 @@ fn the_wrapper_fails_closed_without_the_token_and_runs_only_in_the_namespace() {
             .env("PATH", "/usr/bin:/bin")
             .env_remove(GATEWAY_ENV)
             .env_remove(OLD_GATEWAY_ENV);
-        if gateway {
-            // As the unit sets them for one train: both cleared.
-            command.env(GATEWAY_ENV, "on").env(OLD_GATEWAY_ENV, "on");
+        for name in names {
+            command.env(name, "on");
         }
         command.output().unwrap()
+    };
+    // As this build's unit sets them for one train: both, both cleared.
+    let ran = |gateway: bool| {
+        ran_with(if gateway {
+            &[GATEWAY_ENV, OLD_GATEWAY_ENV][..]
+        } else {
+            &[][..]
+        })
     };
     fs::write(&main_pid, "0\n").unwrap();
     let refused = ran(true);
@@ -799,6 +806,11 @@ fn the_wrapper_fails_closed_without_the_token_and_runs_only_in_the_namespace() {
     assert!(out.contains(&format!(
         "token=tok_0123456789abcdef search= state={STATE} path={NODE_BIN}:/usr/bin:/bin gateway=unset old=unset\n"
     )));
+    // A unit of the build before sets only the old name: still the gateway,
+    // the same run, the name cleared.
+    let old_unit = ran_with(&[OLD_GATEWAY_ENV]);
+    assert!(old_unit.status.success(), "{old_unit:?}");
+    assert_eq!(old_unit.stdout, good.stdout);
     fs::write(&search, "srch_0123456789\n").unwrap();
     let out = String::from_utf8_lossy(&ran(true).stdout).into_owned();
     assert!(

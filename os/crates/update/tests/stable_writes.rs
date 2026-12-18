@@ -325,6 +325,28 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
             "    \"off\": \"Check whether the owner disabled Connect SDK. For `pose`, check the lamp's NPU service.\",\n",
             1,
         ),
+        // #9961 (tests-9674's checker): OpenClaw's gateway switch is
+        // PAI_OPENCLAW_GATEWAY, with the old name kept on both sides for one
+        // train, so either order of unit and wrapper finds its gateway.
+        name if name.starts_with("skills-") && name.ends_with("/openclaw") => {
+            let old = "A=${LAMP_OPENCLAW_GATEWAY-}\nunset LAMP_OPENCLAW_GATEWAY\n";
+            assert!(text.contains(old), "{name}: old gateway switch missing");
+            text.replacen(
+                old,
+                concat!(
+                    "A=${PAI_OPENCLAW_GATEWAY-${LAMP_OPENCLAW_GATEWAY-}}\n",
+                    "unset PAI_OPENCLAW_GATEWAY LAMP_OPENCLAW_GATEWAY\n",
+                ),
+                1,
+            )
+            .replace("LAMP_OPENCLAW_GATEWAY=on", "PAI_OPENCLAW_GATEWAY=on")
+        }
+        name if name.starts_with("skills-") && name.ends_with("/pai-openclaw-gateway.service") => {
+            let renamed = text.replace("LAMP_OPENCLAW_GATEWAY=on", "PAI_OPENCLAW_GATEWAY=on");
+            let set = " PAI_OPENCLAW_GATEWAY=on\n";
+            assert_eq!(renamed.matches(set).count(), 1, "{name}: gateway switch");
+            renamed.replacen(set, " PAI_OPENCLAW_GATEWAY=on LAMP_OPENCLAW_GATEWAY=on\n", 1)
+        }
         "product/pai-peek.service" => text.replacen("$$LAMP_PEEK", "$${PAI_PEEK-$$LAMP_PEEK}", 1),
         "product/pai-schedule.service" => {
             text.replacen("--zone ${PAI_ZONE}", "--zone environment", 1)
