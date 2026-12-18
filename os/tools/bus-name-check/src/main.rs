@@ -1570,8 +1570,8 @@ mod tests {
     fn historical_voice_names_fail_through_literal_and_constant() {
         let bad = failures(
             r#"const SUBSCRIBER: &str = "second-name-steps";
-        fn on(bus: Bus) {bus.subscribe_typed("name/steps",SUBSCRIBER,"lamp_msgs/NameHeard");}
-        fn bright(bus: Bus) {bus.subscribe_typed("name/steps","voice-name-bright","lamp_msgs/NameHeard");}"#,
+        fn on(bus: Bus) {bus.subscribe_typed("name/steps",SUBSCRIBER,"pai_msgs/NameHeard");}
+        fn bright(bus: Bus) {bus.subscribe_typed("name/steps","voice-name-bright","pai_msgs/NameHeard");}"#,
         );
         assert_eq!(bad.len(), 2);
         assert!(bad.iter().all(|f| f.role == Role::Subscriber));
@@ -1597,7 +1597,7 @@ mod tests {
     fn every_bus_constructor_variant_checks_the_right_argument() {
         let bad = failures(
             r#"fn f(bus: Bus) {
-        bus.subscribe("bad.topic","good");bus.subscribe_typed("good/topic","bad-name","lamp_msgs/Good");
+        bus.subscribe("bad.topic","good");bus.subscribe_typed("good/topic","bad-name","pai_msgs/Good");
         bus.publisher("good/topic",kind,"BadSource");bus.publisher_declared("good/topic",decl,"bad-source");
         bus.publisher_with_cadence_clock("good/topic",kind,"bad-source",clock);
         bus.publisher_declared_with_cadence_clock("good/topic",decl,"bad-source",clock);
@@ -1610,9 +1610,9 @@ mod tests {
         let bad = failures(
             r#"fn f(bus: Bus) {
             let subscribe = |topic, kind| bus.subscribe_typed(topic, "good", kind);
-            subscribe("voice/state", "lamp_msgs/VoiceState");
+            subscribe("voice/state", "pai_msgs/VoiceState");
             declaration("bad.setting");
-            subscribe({bus.latest("nested.bad"); "voice/state"}, "lamp_msgs/Speech");
+            subscribe({bus.latest("nested.bad"); "voice/state"}, "pai_msgs/Speech");
             }"#,
         );
         assert_eq!(bad.len(), 1);
