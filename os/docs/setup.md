@@ -600,7 +600,8 @@ follows the rule agreed on #2060, so a reset is all or nothing:
 
 - **Anything to wipe is a plain absolute path's text in `wipe`**, which every
   build wipes. A newer plan's extra path is wiped here too, and is still
-  checked against what is never wiped (`PROTECTED`).
+  checked against what is never wiped (`PROTECTED`: the software, the
+  updater's home, records and trust key, and the system).
 - **Keeping something back goes only in `keep_back: [...]`.** This build
   knows no `keep_back` entry yet, so each one is dropped with a journal line
   and what it would keep is wiped: the privacy-safe side, a pairing lost at
