@@ -10,6 +10,8 @@ Xem [lệnh vận hành, đường dẫn mô hình và cách kiểm thử](insta
 
 Khi viết phần mềm mới, hãy dùng tên mới. `pai` chỉ phần mềm, `robot` chỉ thiết bị và `lamp` vẫn là tên sản phẩm.
 
+Trong kho mã này, bước kiểm tra `lampOS old names` (`.github/scripts/old-names.py`) báo lỗi một pull request khi một tệp có thêm tên cũ `LAMP_`, `lamp_msgs/`, `/opt/lampOS`, `/etc/lampOS`, `/run/lampos-`, `/var/lib/lampos-` hoặc `/var/lib/lampOS` nhiều hơn số tên cũ mà thay đổi đó gỡ đi. Tên cũ chỉ được giữ ở nơi cần đến chúng: mã chuyển đổi của trình cập nhật, bảng đổi tên cũ sang mới của bus, cơ chế dự phòng của `pai-env`, mã kiểm thử và dữ liệu mẫu, bản ghi lại từ đèn và các dòng lịch sử có ghi ngày trong tài liệu. Trên `main`, bước này báo số tên cũ còn lại ở từng khu vực.
+
 **Trong một phiên bản, bạn vẫn dùng được mọi tên đã công bố trước đây cho các thiết lập, chủ đề, kiểu thông điệp, biến chỉ đường dẫn socket của thư viện hỗ trợ tập lệnh và công cụ của tác nhân AI.** Hãy cập nhật các tích hợp của bạn trong thời gian này. Nếu tập lệnh khởi động dịch vụ hoặc đọc tệp trực tiếp, hãy cập nhật các lệnh và đường dẫn đó khi nâng cấp.
 
 | Ví dụ | Tên cũ | Tên mới |
