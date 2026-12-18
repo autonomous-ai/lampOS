@@ -5,7 +5,7 @@ use super::helpers::{clear_partial, path, read, scratch};
 use crate::{
     apply, install,
     manifest::{self, Manifest},
-    migration::transaction::publish,
+    migration::{scope, transaction::publish},
     records::{self, State},
 };
 use serde::{Deserialize, Serialize};
@@ -73,8 +73,12 @@ const OWN_CONTROLS: [(&str, &str); 3] = [
 fn own_controls(root: &Path) -> Result<(BTreeMap<String, String>, Option<String>), String> {
     use crate::hatv2_buttons as v2;
     let mut own = BTreeMap::new();
-    let unit =
-        bytes(root, v2::STAND_IN_PATH).map_err(|why| format!("{why} {}", v2::STAND_IN_PATH))?;
+    // An old unit the updater cannot read is not the kit's stand-in: it
+    // stays in place and keeps BT_3, as an unknown unit does.
+    let unit = bytes(root, v2::STAND_IN_PATH).unwrap_or_else(|why| {
+        scope::skip(v2::STAND_IN_PATH, &why);
+        Some(Vec::new())
+    });
     let free = match &unit {
         Some(unit) => std::str::from_utf8(unit).is_ok_and(v2::is_stand_in),
         None => true,
@@ -136,6 +140,73 @@ fn controls() -> [(String, &'static str, &'static str); 2] {
     ]
 }
 
+const UNITS_DIR: &str = "/etc/systemd/system";
+
+// An old unit's drop-in folder: the switch makes the old unit an alias of
+// the new one, so whatever is left in it loads into the new product.
+fn old_dropin(name: &str) -> bool {
+    name.strip_prefix(UNITS_DIR)
+        .and_then(|rest| rest.strip_prefix('/'))
+        .and_then(|rest| rest.split_once('/'))
+        .is_some_and(|(dir, file)| {
+            (dir.starts_with("lamp-") || dir.starts_with("lampos"))
+                && dir.ends_with(".d")
+                && file.ends_with(".conf")
+                && !file.contains('/')
+                // A unit the product ships under its own old name (the
+                // updater's, the slices) is no alias: its drop-ins, such as
+                // the CDN feed, are the new OS's own and stay.
+                && !install::PRODUCT
+                    .iter()
+                    .any(|(unit, _)| dir.strip_suffix(".d") == Some(*unit))
+        })
+}
+
+// Every `*.conf` in an old unit's drop-in folder, as the lamp has it,
+// beyond the pinned ones (#9961, tests-9674 on #11515): parked as found,
+// never judged. A link or other non-file is skipped with a line.
+fn found_dropins(root: &Path) -> Result<Vec<String>, String> {
+    let mut found = Vec::new();
+    let units = root.join(UNITS_DIR.trim_start_matches('/'));
+    let entries = match std::fs::read_dir(&units) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(found),
+        Err(_) => return Err(BAD.into()),
+    };
+    for entry in entries {
+        let entry = entry.map_err(|_| BAD)?;
+        let Some(dir) = entry.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        if !entry.file_type().map_err(|_| BAD)?.is_dir() {
+            continue;
+        }
+        let Ok(inner) = std::fs::read_dir(entry.path()) else {
+            scope::skip("drop-in folder", "unreadable; left as found");
+            continue;
+        };
+        for inner in inner {
+            let Ok(inner) = inner else {
+                scope::skip("drop-in folder", "unreadable; left as found");
+                continue;
+            };
+            let Some(file) = inner.file_name().to_str().map(str::to_owned) else {
+                continue;
+            };
+            let name = format!("{UNITS_DIR}/{dir}/{file}");
+            if !old_dropin(&name) {
+                continue;
+            }
+            if inner.file_type().map_err(|_| BAD)?.is_file() {
+                found.push(name);
+            } else {
+                scope::skip("drop-in", "not a regular file; left as found");
+            }
+        }
+    }
+    Ok(found)
+}
+
 fn overrides() -> BTreeMap<String, String> {
     let mut pins = BTreeMap::new();
     for name in install::EXIT_NOTE_UNITS
@@ -169,6 +240,20 @@ const WORDS: &str = include_str!("../../../../../deploy/robots/lamp/ROBOT.md");
 const PAIR: [&str; 2] = [pai_robot_file::WORDS_PATH, pai_robot_file::ROBOT_PATH];
 
 fn missing_pair(root: &Path, folder: &str) -> Result<bool, String> {
+    // An old pair the new OS cannot use is left where it is, out of the
+    // move, and counts as missing: the build's pair is used (#9961).
+    if folder == "lampOS" && !crate::private_stores::robot_pair_usable(root, folder) {
+        let present = ["robot.toml", "ROBOT.md"]
+            .iter()
+            .any(|name| std::fs::symlink_metadata(root.join(format!("etc/lampOS/{name}"))).is_ok());
+        if present {
+            scope::skip(
+                "robot profile pair",
+                "not usable; left as found, the build's pair is used",
+            );
+        }
+        return Ok(true);
+    }
     let mut missing = 0;
     for name in ["robot.toml", "ROBOT.md"] {
         let file = path(root, &format!("/etc/{folder}/{name}"), false)?;
@@ -242,24 +327,50 @@ impl Settings {
     }
 
     pub(super) fn capture(root: &Path, installs_hook: bool) -> Result<(Self, Vec<u8>), String> {
-        let rules = bytes(root, OLD)?.ok_or("missing legacy boot rules")?;
-        let sha = manifest::sha256_hex(&rules);
-        if !apply::TMPFILES_SHIPPED.contains(&sha.as_str())
-            || bytes(root, &backup(OLD))?.is_some()
+        if bytes(root, &backup(OLD))?.is_some()
             || bytes(root, &format!("{CONTROL}developer.pending"))?.is_some()
         {
             return Err(BAD.into());
         }
-        let mut retired = BTreeMap::from([(OLD.into(), sha)]);
+        // The old OS's boot rules and drop-ins are never judged: whatever
+        // is there is parked as found, because tmpfiles and an alias would
+        // otherwise act on the new product's folders and units.
+        let mut retired = BTreeMap::new();
+        let rules = match bytes(root, OLD)? {
+            Some(rules) => {
+                let sha = manifest::sha256_hex(&rules);
+                if !apply::TMPFILES_SHIPPED.contains(&sha.as_str()) {
+                    scope::skip(OLD, "not a shipped text; parked as found");
+                }
+                retired.insert(OLD.into(), sha);
+                rules
+            }
+            None => {
+                scope::skip(OLD, "absent; nothing to park");
+                Vec::new()
+            }
+        };
         for (name, pin) in overrides() {
             if bytes(root, &backup(&name))?.is_some() {
                 return Err(BAD.into());
             }
             if let Some(actual) = digest(root, &name)? {
                 if actual != pin {
-                    return Err(format!("unknown drop-in {name}"));
+                    scope::skip(&name, "not a shipped text; parked as found");
                 }
-                retired.insert(name, pin);
+                retired.insert(name, actual);
+            }
+        }
+        for name in found_dropins(root)? {
+            if retired.contains_key(&name) {
+                continue;
+            }
+            match (bytes(root, &backup(&name)), digest(root, &name)) {
+                (Ok(None), Ok(Some(actual))) => {
+                    scope::skip("drop-in", "not a shipped one; parked as found");
+                    retired.insert(name, actual);
+                }
+                _ => scope::skip("drop-in", "unreadable or already set aside; left as found"),
             }
         }
         let build_profile = missing_pair(root, "lampOS")?;
@@ -385,11 +496,13 @@ impl Settings {
         self.controls_match(root, false)?;
         let mut pins = overrides();
         pins.insert(OLD.into(), manifest::sha256_hex(rules));
-        if self.retired.get(OLD) != pins.get(OLD)
+        // Parked by name, as found: only the boot rules' digest must be
+        // the one this receipt carries. Captured absent, they stay absent.
+        if self.retired.get(OLD).is_some_and(|pin| *pin != pins[OLD])
             || self
                 .retired
-                .iter()
-                .any(|(key, pin)| pins.get(key) != Some(pin))
+                .keys()
+                .any(|key| !pins.contains_key(key) && !old_dropin(key))
             || self.parts
                 != parts(
                     root,
@@ -419,8 +532,12 @@ impl Settings {
         }
         let mut names = self.files()?.into_keys().collect::<BTreeSet<_>>();
         if self.build_profile {
-            if !missing_pair(root, "lampOS")? {
-                return Err("legacy profile appeared".into());
+            // An old pair appearing since the capture stays as found (#9961).
+            if !missing_pair(root, "lampOS").unwrap_or(true) {
+                scope::skip(
+                    "robot profile pair",
+                    "appeared after the capture; left as found, the build's pair is used",
+                );
             }
             names.extend(PAIR.map(String::from));
         }
@@ -571,8 +688,13 @@ impl Settings {
     }
 
     pub(super) fn check_profile(&self, root: &Path) -> Result<(), String> {
-        if self.build_profile && !missing_pair(root, "lampOS")? {
-            return Err("legacy profile appeared".into());
+        // An old pair that appears after the capture is the old OS's: it is
+        // not in the move, so it stays as found and the build's pair stands.
+        if self.build_profile && !missing_pair(root, "lampOS").unwrap_or(true) {
+            scope::skip(
+                "robot profile pair",
+                "appeared after the capture; left as found, the build's pair is used",
+            );
         }
         for (name, text) in self.generated()? {
             let stage = format!("{name}.pai-stage");
@@ -637,11 +759,11 @@ impl Settings {
 // tmpfiles runs at boot before either product target. A condition on
 // the services cannot prevent it from recreating a withdrawn directory.
 pub(super) fn legacy_boot(root: &Path, rules: &[u8], park: bool) -> Result<(), String> {
-    let pin = manifest::sha256_hex(rules);
-    if !apply::TMPFILES_SHIPPED.contains(&pin.as_str()) {
-        return Err(BAD.into());
+    // Captured absent: nothing was parked, and nothing comes back.
+    if rules.is_empty() {
+        return Ok(());
     }
-    flip(root, OLD, &pin, park)
+    flip(root, OLD, &manifest::sha256_hex(rules), park)
 }
 
 pub(super) fn publish_boot(root: &Path) -> Result<(), String> {
@@ -892,16 +1014,18 @@ mod tests {
         let root = tmp.path();
         let facts = root.join("etc/lampOS/robot.toml");
         let words = root.join("etc/lampOS/ROBOT.md");
+        // An old pair the new OS cannot use (half there, unreadable, linked)
+        // is left as found, and the build's pair is used (#9961, 7.3).
         fs::remove_file(&facts).unwrap();
-        assert!(Settings::capture(root, false).is_err());
+        assert!(Settings::capture(root, false).is_ok());
         fs::write(&facts, "bad").unwrap();
-        assert!(Settings::capture(root, false).is_err());
+        assert!(Settings::capture(root, false).is_ok());
         fs::remove_file(&words).unwrap();
         fs::write(&facts, FACTS).unwrap();
-        assert!(Settings::capture(root, false).is_err());
+        assert!(Settings::capture(root, false).is_ok());
         fs::remove_file(&facts).unwrap();
         symlink("absent", &facts).unwrap();
-        assert!(Settings::capture(root, false).is_err());
+        assert!(Settings::capture(root, false).is_ok());
         fs::remove_file(&facts).unwrap();
         let (settings, _) = Settings::capture(root, false).unwrap();
         put(root, PAIR[0], WORDS.as_bytes()).unwrap();
@@ -912,7 +1036,10 @@ mod tests {
         settings.publish_profile(root).unwrap();
         settings.publish_profile(root).unwrap();
         fs::write(&facts, FACTS).unwrap();
-        assert!(settings.check_profile(root).is_err());
+        settings.check_profile(root).unwrap();
+        fs::write(&words, WORDS).unwrap();
+        settings.check_profile(root).unwrap();
+        fs::remove_file(&words).unwrap();
         fs::remove_file(&facts).unwrap();
         settings.withdraw_profile(root).unwrap();
         assert!(missing_pair(root, "pai").unwrap());

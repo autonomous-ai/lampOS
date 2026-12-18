@@ -108,11 +108,15 @@ pub(super) fn admit(root: &Path, manager: &mut dyn crate::world::Systemd) -> Res
 }
 
 pub(super) fn check_paths(root: &Path) -> Result<(), String> {
-    let legacy = regular_file::read(
+    // Absent boot rules project nothing for the old profile.
+    let legacy = match regular_file::read(
         &root.join("etc/tmpfiles.d/lampos.conf"),
         crate::manifest::MOST_SETTINGS_BYTES as u64,
-    )
-    .map_err(|_| BAD)?;
+    ) {
+        Ok(legacy) => legacy,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Vec::new(),
+        Err(_) => return Err(BAD.into()),
+    };
     project(root, false, &legacy, Action::Check)?;
     project(root, true, &legacy, Action::Check)
 }
@@ -134,8 +138,14 @@ fn project(root: &Path, forward: bool, legacy: &[u8], action: Action) -> Result<
     let (user, rules) = if forward {
         ("pai", crate::install::TMPFILES)
     } else {
+        // Only reviewed rules are projected. The old OS's own other rules
+        // are its own: its tmpfiles makes their entries at its next boot.
         if !crate::apply::TMPFILES_SHIPPED.contains(&crate::manifest::sha256_hex(legacy).as_str()) {
-            return Err(BAD.into());
+            crate::migration::scope::skip(
+                "the old profile's /run entries",
+                "its boot rules are not a shipped text",
+            );
+            return Ok(());
         }
         ("lampos", std::str::from_utf8(legacy).map_err(|_| BAD)?)
     };
@@ -276,6 +286,44 @@ mod tests {
         // A conflict arriving after the read-only check still fails under the fence.
         assert!(apply(root, true, OLD).is_err());
         assert_eq!(fs::read(socket.join("keep")).unwrap(), b"untouched");
+    }
+
+    #[test]
+    fn unreviewed_or_absent_old_boot_rules_project_nothing_for_the_old_profile() {
+        use crate::migration::fence::tests::Manager;
+        let tmp = image();
+        let root = tmp.path();
+        fs::create_dir(root.join("etc/tmpfiles.d")).unwrap();
+        let mut manager = Manager::default();
+        for name in ["lampos.target", "lamp-health.service"] {
+            crate::world::Systemd::start_unit(&mut manager, name).unwrap();
+        }
+        // Absent, then edited by hand: the check and the way back pass and
+        // make no old entry; the new profile is still projected in full.
+        for rules in [
+            None,
+            Some(&b"d /var/lib/lampos-mine-test 0700 root root -\n"[..]),
+        ] {
+            if let Some(rules) = rules {
+                fs::write(root.join("etc/tmpfiles.d/lampos.conf"), rules).unwrap();
+            }
+            admit(root, &mut manager).unwrap();
+            let legacy = rules.unwrap_or_default();
+            apply(root, false, legacy).unwrap();
+            assert!(!root.join("var/lib/lampos-mine-test").exists());
+            assert!(!root.join("run/lampos-bus").exists());
+            apply(root, true, legacy).unwrap();
+            assert!(root.join("run/lampos-bus").is_dir());
+            fs::remove_file(root.join("run/pai-bus")).unwrap();
+            for entry in fs::read_dir(root.join("run")).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    fs::remove_dir_all(path).unwrap();
+                } else {
+                    fs::remove_file(path).unwrap();
+                }
+            }
+        }
     }
 
     #[test]

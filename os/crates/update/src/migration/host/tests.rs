@@ -181,9 +181,111 @@ fn edited_defaults_and_incomplete_candidates_do_not_replace_boot_rules() {
     old.verify_restored(root).unwrap();
     let file = root.join("etc/systemd/system/lamp-control.service.d/developer.conf");
     fs::write(&file, "edited").unwrap();
-    assert!(capture(root, &state).is_err());
+    // An edited old drop-in is the old OS's: parked as found, never refused.
+    capture(root, &state).unwrap();
     assert!(old.restore(root, &build).is_err());
     assert_eq!(fs::read_to_string(file).unwrap(), "edited");
+}
+
+#[test]
+fn old_boot_rules_and_drop_ins_are_parked_as_found_and_come_back() {
+    let (tmp, mut state, build) = fixture();
+    let root = tmp.path();
+    let rules = root.join("etc/tmpfiles.d/lampos.conf");
+    let note = root.join("etc/systemd/system/lamp-body.service.d/exit-note.conf");
+    let hand = b"# edited by hand\nd /run/lampos-bus 2770 root lampos -\n";
+    fs::write(&rules, hand).unwrap();
+    fs::write(&note, b"[Service]\n# edited\n").unwrap();
+    let old = capture(root, &state).unwrap();
+    for _ in 0..2 {
+        old.install(root, &build, &mut state).unwrap();
+        old.legacy_boot(root, true).unwrap();
+    }
+    assert!(!rules.exists() && !note.exists());
+    for _ in 0..2 {
+        old.restore(root, &build).unwrap();
+        old.legacy_boot(root, false).unwrap();
+    }
+    assert_eq!(fs::read(&rules).unwrap(), hand);
+    assert_eq!(fs::read(&note).unwrap(), b"[Service]\n# edited\n");
+    old.verify_restored(root).unwrap();
+    // Absent boot rules: nothing is parked, and nothing comes back.
+    fs::remove_file(&rules).unwrap();
+    let old = capture(root, &state).unwrap();
+    old.install(root, &build, &mut state).unwrap();
+    old.legacy_boot(root, true).unwrap();
+    old.restore(root, &build).unwrap();
+    old.legacy_boot(root, false).unwrap();
+    assert!(!rules.exists());
+    old.verify_restored(root).unwrap();
+}
+
+/// The owner's rule (#9961): the way back does not check the old OS. A
+/// restored drop-in or boot rule that differs from the capture is a skip
+/// line, never a refusal.
+/// tests-9674 on #11515: an old unit's drop-in that no build shipped (the
+/// hardware kit's) is parked as found by the switch, so it never loads into
+/// the new product through the alias, and comes back on a return.
+#[test]
+fn an_unshipped_old_drop_in_is_parked_and_comes_back() {
+    let (tmp, mut state, build) = fixture();
+    let root = tmp.path();
+    let dir = root.join("etc/systemd/system/lamp-body.service.d");
+    fs::create_dir_all(&dir).unwrap();
+    // The updater's own unit keeps its name in the new OS: its drop-in (the
+    // CDN feed) is the new OS's own and stays through both ways.
+    let feed_dir = root.join("etc/systemd/system/lamp-update.service.d");
+    fs::create_dir_all(&feed_dir).unwrap();
+    let feed = feed_dir.join("zz-cdn-feed.conf");
+    let feed_text =
+        b"[Service]\nExecStart=\nExecStart=/opt/lampOS/update/current/lamp-update --feed cdn\n";
+    fs::write(&feed, feed_text).unwrap();
+    let kit = dir.join("zz-hw-body-v2.conf");
+    let text = b"[Service]\nExecStart=\nExecStart=/usr/local/bin/lamp-body --body v2\n";
+    fs::write(&kit, text).unwrap();
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
+        fs::set_permissions(&kit, fs::Permissions::from_mode(0o644)).unwrap();
+        fs::set_permissions(&feed_dir, fs::Permissions::from_mode(0o755)).unwrap();
+        fs::set_permissions(&feed, fs::Permissions::from_mode(0o644)).unwrap();
+    }
+    let old = capture(root, &state).unwrap();
+    for _ in 0..2 {
+        old.install(root, &build, &mut state).unwrap();
+    }
+    assert!(!kit.exists());
+    assert_eq!(fs::read(&feed).unwrap(), feed_text);
+    assert_eq!(
+        fs::read(dir.join("zz-hw-body-v2.conf.before-pai")).unwrap(),
+        text
+    );
+    for _ in 0..2 {
+        old.restore(root, &build).unwrap();
+    }
+    assert_eq!(fs::read(&kit).unwrap(), text);
+    assert_eq!(fs::read(&feed).unwrap(), feed_text);
+    assert!(!dir.join("zz-hw-body-v2.conf.before-pai").exists());
+    old.verify_restored(root).unwrap();
+}
+
+#[test]
+fn a_restored_old_os_file_that_differs_is_not_checked() {
+    let (tmp, mut state, build) = fixture();
+    let root = tmp.path();
+    let old = capture(root, &state).unwrap();
+    old.install(root, &build, &mut state).unwrap();
+    old.restore(root, &build).unwrap();
+    old.verify_restored(root).unwrap();
+    fs::write(
+        root.join("etc/tmpfiles.d/lampos.conf"),
+        b"# changed after the return\n",
+    )
+    .unwrap();
+    let unit = root.join("etc/systemd/system/lamp-control.service.d/developer.conf");
+    fs::write(&unit, "changed").unwrap();
+    old.verify_restored(root).unwrap();
+    old.verify_settings(root).unwrap();
 }
 
 #[test]
@@ -510,10 +612,11 @@ fn harness_at_boot_follows_the_account_and_store_both_ways() {
     image_round_trip_with(true, false, None, true);
 }
 
-/// The same leftover, enabled, still needs its live entry points, and a
-/// lamp with no gateway unit is unaffected.
+/// The same leftover, enabled without its live entry points, did not run
+/// on the old OS either: it is carried, never refused, and the new OS's
+/// first round installs what its agent asks for.
 #[test]
-fn only_an_enabled_gateway_needs_its_entry_points() {
+fn an_enabled_gateway_without_its_entry_points_is_carried() {
     let (tmp, state, _) = stock();
     let root = tmp.path().canonicalize().unwrap();
     stock_hook(&root);
@@ -538,11 +641,9 @@ fn only_an_enabled_gateway_needs_its_entry_points() {
         dir.join("multi-user.target.wants/lamp-hermes-gateway.service"),
     )
     .unwrap();
-    assert_eq!(
-        capture(&root, &state).err().as_deref(),
-        Some("gateway lacks approved entry points")
-    );
-    assert!(check(&root));
+    let carried = capture(&root, &state).unwrap();
+    assert_eq!(carried.variants, [generated::Variant::Hermes(false)]);
+    assert!(!check(&root));
 }
 
 fn image_round_trip_with(on: bool, older: bool, leftover: Option<&str>, boot: bool) {

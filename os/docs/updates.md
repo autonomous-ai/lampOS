@@ -4873,8 +4873,13 @@ generators for every flag combination; nothing is picked by hand. An
 OpenClaw namespace from the 12–16 Nov builds reads the same with the one run
 path on and off, so its line ends in `w`. The migration takes that flag from
 the lamp's own OpenClaw wrapper, whose text always tells the two apart. Without
-a recognized wrapper, the namespace stops migration. A script matching none of
-the lines still stops migration ("unrecognized agent script").
+a recognized wrapper, the namespace takes the build's one path. An old script
+is the old OS's, so none stops migration (#9961): one matching none of the
+lines gets the build's own text, for the agents as the product ships them
+(`preinstall::wanted`), with one `skipped old-OS agent script` log line. The
+new OS's first round writes it again for any switch the lamp has turned. A
+return puts the old bytes back. A wrapper without its namespace did not run on
+the old OS either, and is logged, not refused.
 `skill-start` is not on the list. It is replaced by the build's signed
 `pai-tasks`, and the original is kept for return. The three generated
 units (`migration/host/generated.rs`) must match the bytes 21233 and 21434
@@ -4883,7 +4888,12 @@ rewrites the OpenClaw gateway unit while OpenClaw is on, and takes it out once
 OpenClaw is off. No 21233 round writes the Hermes gateway unit, so a lamp keeps
 whatever its last writer left. Builds 17269 to 21434 wrote the recognized text.
 A unit written by a build from 16022 to 17262 (25 Nov to 1 Dec) and never
-rewritten since stops migration ("unrecognized generated unit").
+rewritten since, or any other text, gets the build's own unit for its name,
+still enabled as it was, with one log line; a return puts the old one back. A
+unit that is not a plain text file, or an enablement link naming no carried
+unit, is left in place and not carried. An enabled gateway without its agent's
+entry points did not run on the old OS either: it is carried, logged, and the
+new OS's first round installs what the agent asks for.
 
 ## Signed product waves
 
@@ -5053,7 +5063,11 @@ build before and keeps it in the model store by a link too. A model
 outside a part may be the relative link 21233 writes to its store entry
 (`../…/models/<sha256>`): only that exact text, for that path and the
 signed digest, owned by the updater. The job then reads the entry from
-the store folder without following the link. Each copy has exactly one
+the store folder without following the link. Any other layout at the old
+path (another link, Voice's `current` naming another version, no file) is the
+old OS's own and is never judged (#9961): the job reads the same model from
+the store folder by its signed digest, with one log line. Only bytes that are
+not the signed ones, at both places, refuse. Each copy has exactly one
 link. `migrate --check` reads every legacy model the same way and hashes
 it, writing nothing, so a lamp it passes also gets through the Programs
 step. A refusal names the legacy path.
@@ -5120,8 +5134,16 @@ generated pair before taking the reverse inventory, leaving both old paths
 absent. A complete legacy pair moves with the private stores. An incomplete,
 linked or invalid pair stops admission.
 
-Before moving stores the job parks the verified `lampos.conf` outside
-the boot-time tmpfiles glob. It publishes `pai.conf` only after Committed,
+Before moving stores the job parks `lampos.conf` outside the boot-time
+tmpfiles glob. The old OS's boot rules and its pinned drop-ins (the exit
+notes, the Store drop-in, developer access and the local agent drop-in) are
+never judged: whatever bytes are there are parked as found, by their digest,
+with one log line when they are not a shipped text, and a return puts them
+back byte for byte. Absent boot rules park nothing and come back absent.
+Developer access is the person's choice either way: a `developer.conf` there
+turns it on in the new product. Only reviewed rules project the old
+profile's `/run` entries on a return; for other rules the old OS's own
+tmpfiles makes them at its next boot. It publishes `pai.conf` only after Committed,
 so a reboot at Switch cannot change the sealed inventory. It withdraws
 `pai.conf` before moving stores
 back. The old state receipt precedes Reversed, but the original rules
@@ -5551,6 +5573,22 @@ the store and decision keys, the backend file and the factory drop-ins) are move
 refused: `copy::seal_of` gives each a fixed seal that is the same both ways.
 Every other store holds the person's data and keeps its checks. When it's
 unclear, a store counts as data.
+
+Every `*.conf` in an old unit's drop-in folder (`lamp-*` or `lampos*`, `.d`)
+that no build shipped, such as the hardware kit's, is parked by its digest at
+the switch like a pinned one, with one skip line. The old unit becomes an
+alias of the new one, so a drop-in left there would load into the new
+product. A return puts it back as found. An old robot profile pair the new OS
+cannot use (half there, linked, unreadable, or not a lamp's with every part)
+is left where it is, out of the move, with one skip line, and the build's
+pair is used.
+
+The way back keeps the old OS as it is on the disk and does not check it. On
+a return, a restored unit, generated unit, setting, SDK file or agent helper
+that differs from what the move captured is one line,
+`lamp-update: skipped old-OS restored …: differs from the capture; the way
+back is not checked`, never a refusal or a held return. The person's stores
+keep their own return checks (the tree, people and formats below).
 
 Inside every store, only files and folders are data. Sockets (which the
 engines, Hermes and the Harness CLI daemon, leave in their homes, also after
