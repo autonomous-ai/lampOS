@@ -3,7 +3,9 @@
 //!
 //! A mute request closes live authority before persistence. Before audio opens,
 //! `arm_active` stores a conservative muted recovery record without changing the
-//! live preference. A crash/fault therefore restores muted; only verified clean
+//! live preference. A crash/fault therefore leaves it muted on the disk, and the
+//! next start, its marker naming it, saves the person's own latch back (below,
+//! with `PAI_RESTORED_MUTE=on`); only verified clean
 //! cleanup, or a stop the service was asked for (SIGTERM, an update; #960),
 //! may disarm that guard, writing the live latch as it was. An unacknowledged request before any durable
 //! write cannot be promised to survive arbitrary storage/power failure.
@@ -13,9 +15,10 @@
 //! A restart that finds the record muted and the marker present knows the mute
 //! was restored by the guard after a fault, not chosen.
 //!
-//! A guard from an earlier boot is a power cut, not a fault of this run
-//! (#4332): pulling the plug is how most people turn a lamp off. That restart
-//! starts with the person's own mute only ([`released_after_power_cut`]),
+//! A guard is never restored as a mute (#9961): a crash never mutes, and a
+//! guard from an earlier boot is a power cut (#4332), how most people turn a
+//! lamp off. The restart starts with the person's own mute only
+//! ([`released_after_power_cut`]),
 //! and since #9036 a power cut ends that too, and a sleep
 //! ([`ended_by_power_cut`]): only the privacy switch stays across a replug.
 use pai_bus::{Bus, Kind, Message, Notice, Publisher, Subscriber};
@@ -1050,7 +1053,7 @@ impl HandControls {
             && released_after_power_cut(path, mark_guard, &mut restored)?
         {
             eprintln!(
-                "pai-voice: the restart guard was left by an earlier boot (a power cut), so the lamp starts with its person's own mute: listening"
+                "pai-voice: the restart guard was left by a crash or a power cut; a crash never mutes, so the lamp starts with its person's own mute: listening"
             );
         }
         // A sleep or a mute of an earlier boot ends with the power (#9036).
@@ -2603,22 +2606,23 @@ fn restored_record(path: &Path, clock_id: &str, now_us: u64) -> io::Result<Resto
     })
 }
 
-/// At a start, before the controls are built (#4332): a muted record that is
-/// the restart guard of an earlier boot, its marker naming it as stored, is
-/// a power cut, not a fault of this run. It is saved again as the person
-/// left it, listening, and the marker removed. Whether it was.
+/// At a start, before the controls are built: a muted record that is the
+/// restart guard's, its marker naming it as stored, is saved again as the
+/// person left it, listening, and the marker removed. Whether it was. A
+/// guard of an earlier boot is a power cut (#4332); since #9961 (the Lead's
+/// item 2, the PM's item 4) a guard of this boot, a crash or a voice that
+/// ended before its stop, is released too: a crash never mutes, only the
+/// person does. A request in flight when it crashed is lost, as any unsaved
+/// one is; the privacy switch is read again at every start and stays the
+/// last word.
 ///
 /// The person's own mute is what the guard stood over: [`HandControls::arm_active`]
 /// arms only an unmuted latch, and every mute a person makes after it drops
 /// the marker before it is saved ([`HandControls::mute_chosen`]) and moves
 /// `through_us` on, so a marker that still names the record means no mute
-/// was chosen since. The record's `clock_id` is the boot id
-/// (`pai_controls::runtime::clock_id`), so another clock is another boot; a
-/// marker from a build before this one names its clock the same way. A
-/// guard of this boot (a crash, or a voice that ended before its stop) keeps
-/// its mute: a mute or a privacy change may have been in flight. A press
-/// accepted in the last moment before the power went, before it was saved,
-/// is lost, as any unsaved request is (the module's note).
+/// was chosen since. A press accepted in the last moment before the power
+/// went or the voice crashed, before it was saved, is lost, as any unsaved
+/// request is (the module's note).
 ///
 /// The record is saved first: a fault between the two leaves an unmuted
 /// record beside the marker, which [`HandControls::restore_guard_marker`]
@@ -2633,7 +2637,7 @@ fn released_after_power_cut(
     let Some(stored) = &restored.stored else {
         return Ok(false);
     };
-    if !mark_guard || !record.muted || record.reason.is_some() || stored.0 == record.clock_id {
+    if !mark_guard || !record.muted || record.reason.is_some() {
         return Ok(false);
     }
     let mut name = path.file_name().unwrap_or_default().to_os_string();
