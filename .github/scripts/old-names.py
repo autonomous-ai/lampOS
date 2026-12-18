@@ -4,8 +4,9 @@ On a pull request: in each file outside the kept places, the lines the change
 adds may not hold more old names than the lines it removes (renamed files
 followed). Without --base: the number of old names left, per area.
 
-Kept, where an old name is the point: the updater's migration code, the bus's
-old-to-new table, pai-env's fallback, tests and fixtures, recorded lamp
+Kept, where an old name is the point: the updater's migration code and store
+map, the bus's old-to-new table, pai-env's fallback, tests and fixtures (a Rust file's
+`#[cfg(test)]` part too), recorded lamp
 captures, dated history lines in docs, and the page that maps old names to new.
 """
 import argparse
@@ -14,9 +15,16 @@ import re
 import subprocess
 import sys
 
-OLD = re.compile(r"LAMP_|lamp_msgs/|/opt/lampOS|/etc/lampOS|/run/lampos-|/var/lib/lampos-|/var/lib/lampOS")
+# `LAMP_` starts a name: not `CLAMP_TO_EDGE`, but yes after a `\n` escape ("\nLAMP_BUS=on").
+OLD = re.compile(r"(?<![A-Za-z0-9])LAMP_|(?<=\\n)LAMP_|lamp_msgs/|/opt/lampOS|/etc/lampOS|/run/lampos-|/var/lib/lampos-|/var/lib/lampOS")
+# What git grep looks for first; OLD decides what counts.
+GREP = "LAMP_|lamp_msgs/|/opt/lampOS|/etc/lampOS|/run/lampos-|/var/lib/lampos-|/var/lib/lampOS"
+# A Rust file's unit tests: every line from its first `#[cfg(test)]` on.
+CFG_TEST = r"^[[:space:]]*#\[cfg\(test\)\]"
 KEPT_PREFIXES = (
     "os/crates/update/src/migration/",
+    # The updater's old-to-new store map.
+    "os/crates/update/src/private_stores.rs",
     "os/crates/bus/src/compat.rs",
     "os/crates/pai-env/",
     "os/docs/verification/",
@@ -26,7 +34,7 @@ KEPT_PREFIXES = (
     ".github/scripts/old-names",
 )
 KEPT_PARTS = {"tests", "test", "fixtures", "testdata", "test-data", "__snapshots__"}
-TEST_FILE = re.compile(r"(^test_.*|.*[_.-]tests?\.[A-Za-z0-9]+$|.*\.jsonl$)")
+TEST_FILE = re.compile(r"(test_.*|(.*[_.-])?tests?\.[A-Za-z0-9]+|.*\.jsonl)")
 DATED = re.compile(r"\b(20\d\d-\d\d-\d\d|\d{1,2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\b)")
 
 
@@ -36,9 +44,13 @@ def kept(path):
             or bool(TEST_FILE.fullmatch(parts[-1])))
 
 
-def counted(path, line):
-    """Old names on one line that count: none in kept places or dated doc history."""
+def counted(path, line, number=0, tests=None):
+    """Old names on one line that count: none in kept places, a Rust file's unit
+    tests (`tests` maps a path to its first `#[cfg(test)]` line) or dated doc
+    history."""
     if kept(path) or (path.endswith(".md") and DATED.search(line)):
+        return 0
+    if number and path in (tests or {}) and number >= tests[path]:
         return 0
     return len(OLD.findall(line))
 
@@ -47,38 +59,66 @@ def git(*args):
     return subprocess.run(["git", *args], check=True, capture_output=True).stdout.decode("utf-8", "replace")
 
 
-def growth(diff):
+def unit_tests(rev=None):
+    """{path: line of its first `#[cfg(test)]`} for the Rust files at rev (the work tree without one)."""
+    args = ["grep", "-n", "-E", CFG_TEST] + ([rev] if rev else []) + ["--", "*.rs"]
+    found = subprocess.run(["git", *args], capture_output=True).stdout.decode("utf-8", "replace")
+    first = {}
+    for record in found.splitlines():
+        if rev:
+            record = record[len(rev) + 1:]
+        path, number, _ = record.split(":", 2)
+        first.setdefault(path, int(number))
+    return first
+
+
+HUNK = re.compile(r"@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@")
+
+
+def growth(diff, before=None, after=None):
     """Per file, old names on added lines minus those on removed lines. A file's
     header lines come only between `diff --git` and its first hunk, so a changed
-    line that itself starts with `-- ` or `++ ` is never read as one."""
+    line that itself starts with `-- ` or `++ ` is never read as one. `before`
+    and `after` are unit_tests() of the two sides; a removed line is judged by
+    the old file's path and place, an added one by the new file's."""
     delta = Counter()
-    path, header = None, False
+    path = old = None
+    header = False
+    a = b = 0
     for line in diff.splitlines():
         if line.startswith("diff --git "):
-            path, header = None, True
-        elif header:
-            if line.startswith("+++ "):
+            path = old = None
+            header = True
+        elif header and not line.startswith("@@"):
+            if line.startswith("--- "):
+                old = None if line == "--- /dev/null" else line[4:].removeprefix("a/")
+            elif line.startswith("+++ "):
                 path = None if line == "+++ /dev/null" else line[4:].removeprefix("b/")
-            elif line.startswith("@@"):
-                header = False
         elif line.startswith("@@"):
-            continue
-        elif path and line.startswith("+"):
-            delta[path] += counted(path, line[1:])
-        elif path and line.startswith("-"):
-            delta[path] -= counted(path, line[1:])
+            header = False
+            m = HUNK.match(line)
+            a, b = int(m[1]), int(m[2])
+        elif line.startswith("+"):
+            if path:
+                delta[path] += counted(path, line[1:], b, after)
+            b += 1
+        elif line.startswith("-"):
+            if path or old:
+                delta[path or old] -= counted(old or path, line[1:], a, before)
+            a += 1
     return {p: n for p, n in delta.items() if n > 0}
 
 
 def remaining():
     """Old names left in the tree, per area, outside the kept places."""
-    out = git("grep", "-I", "-n", "-z", "-E", OLD.pattern)
+    out = git("grep", "-I", "-n", "-z", "-E", GREP)
+    tests = unit_tests()
     per = Counter()
     for record in out.split("\n"):
         if not record:
             continue
-        path, _, text = record.split("\0", 2)
-        n = counted(path, text)
+        path, number, text = record.split("\0", 2)
+        n = counted(path, text, int(number), tests)
         if n:
             per["/".join(path.split("/")[:2])] += n
     return per
@@ -89,7 +129,9 @@ def main(argv=None):
     ap.add_argument("--base", help="the pull request's base, e.g. origin/main")
     args = ap.parse_args(argv)
     if args.base:
-        grown = growth(git("diff", "-M", "--unified=0", "--no-color", "--no-ext-diff", f"{args.base}...HEAD"))
+        fork = git("merge-base", args.base, "HEAD").strip()
+        grown = growth(git("diff", "-M", "--unified=0", "--no-color", "--no-ext-diff", f"{fork}..HEAD"),
+                       unit_tests(fork), unit_tests("HEAD"))
         for path, n in sorted(grown.items()):
             print(f"{path}: {n} more old name(s) than this change removes; use the new name "
                   f"(PAI_, pai_msgs/, /opt/pai, /etc/pai, /run/pai-, /var/lib/pai-, /var/lib/pai)")
