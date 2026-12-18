@@ -422,6 +422,18 @@ fn candidate(old: &str) -> String {
 }
 
 impl Before {
+    /// This baseline without Body: neither its unit nor its health part.
+    /// For a return whose one failed check is a Body that was live before
+    /// the switch (PM ruling on case 5 row 2): the rest is confirmed as
+    /// before, and Body is queued.
+    pub fn without_body(&self) -> Self {
+        let mut rest = self.clone();
+        rest.live.remove(crate::round::BODY_UNIT);
+        rest.completed.remove(crate::round::BODY_UNIT);
+        rest.parts.remove("body");
+        rest
+    }
+
     fn required(&self, name: &str) -> bool {
         matches!(name, "pai.target" | "pai-health.service")
             || self
@@ -724,6 +736,22 @@ pub fn verify(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn without_body_keeps_everything_but_body() {
+        let mut before = Before::default();
+        before
+            .live
+            .extend(["lamp-voice.service", crate::round::BODY_UNIT].map(String::from));
+        before.completed.insert(crate::round::BODY_UNIT.into());
+        before.parts.extend(["voice", "body"].map(String::from));
+        let rest = before.without_body();
+        assert_eq!(rest.live, ["lamp-voice.service".to_owned()].into());
+        assert!(rest.completed.is_empty());
+        assert_eq!(rest.parts, ["voice".to_owned()].into());
+        assert!(rest.compare(&["voice".to_owned()].into()).is_ok());
+        assert!(before.compare(&["voice".to_owned()].into()).is_err());
+    }
     use pai_msgs::HealthItem;
 
     const RUN: &str = "Id=pai-body.service\nActiveState=active\nSubState=running\nMainPID=32\nConditionResult=yes\nResult=success\nNRestarts=0";

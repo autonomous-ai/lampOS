@@ -95,11 +95,15 @@ fn remember_ask(records: &Records, release: &str) -> Result<(), String> {
 // A kept switch, a pending updater, or a reversal after the fence stops
 // automatic migration for good. A reversal before the fence waits, then
 // tries again (`switch::retry_allowed`).
-fn blocked(records: &Records, now: std::time::SystemTime) -> bool {
+fn blocked(
+    records: &Records,
+    now: std::time::SystemTime,
+    body_live: &mut dyn FnMut() -> bool,
+) -> bool {
     let present = |name: &str| !super::absent(&records.folder().join(name));
     present("migration-kept.json")
         || present("self.json")
-        || present("migration-reversed.json") && !switch::retry_allowed(records, now)
+        || present("migration-reversed.json") && !switch::retry_allowed(records, now, body_live)
 }
 
 // Do not let an automatic step-up bypass the owner’s update setting. A
@@ -154,7 +158,9 @@ fn advance_once(
     let records = Records::new(config.on(&config.records));
     let lock = records.lock().map_err(|_| "updater busy")?;
     super::admission::settled(&config.root)?;
-    if blocked(&records, std::time::SystemTime::now()) {
+    if blocked(&records, std::time::SystemTime::now(), &mut || {
+        switch::body_running(manager).unwrap_or(false)
+    }) {
         return Err("pending updater or previous migration".into());
     }
     let prior = intent(&records)?;
@@ -322,7 +328,7 @@ mod tests {
         // Each record below is written after `now`, by up to the test's own
         // run time on a busy runner: an hour covers that.
         let later = now + switch::RETRY_AFTER + std::time::Duration::from_secs(3600);
-        assert!(!blocked(&records, now));
+        assert!(!blocked(&records, now, &mut || true));
         let reversed = dir.join("migration-reversed.json");
         for (phase, retries) in [
             ("Programs", true),
@@ -333,20 +339,24 @@ mod tests {
             ("Switch", false),
         ] {
             fs::write(&reversed, format!(r#"{{"phase":"{phase}","release":"r"}}"#)).unwrap();
-            assert!(blocked(&records, now), "{phase}");
-            assert_eq!(blocked(&records, later), !retries, "{phase}");
+            assert!(blocked(&records, now, &mut || true), "{phase}");
+            assert_eq!(blocked(&records, later, &mut || true), !retries, "{phase}");
         }
         fs::write(&reversed, b"older").unwrap();
-        assert!(blocked(&records, later));
+        assert!(blocked(&records, later, &mut || true));
         fs::write(&reversed, r#"{"phase":"Programs"}"#).unwrap();
         for name in ["migration-kept.json", "self.json"] {
             fs::write(dir.join(name), b"{}").unwrap();
-            assert!(blocked(&records, later), "{name}");
+            assert!(blocked(&records, later, &mut || true), "{name}");
             fs::remove_file(dir.join(name)).unwrap();
         }
-        assert!(!blocked(&records, later));
+        assert!(!blocked(&records, later, &mut || true));
         // A clock behind the record's time waits.
-        assert!(blocked(&records, now - std::time::Duration::from_secs(60)));
+        assert!(blocked(
+            &records,
+            now - std::time::Duration::from_secs(60),
+            &mut || true
+        ));
     }
 
     fn config(root: &Path) -> Config {
