@@ -86,3 +86,37 @@ def test_the_key_and_url_never_reach_the_log_the_feed_or_the_transcript(tmp_path
     # panel.html shows only those records and never the model's messages or the env
     html = open(brain.HERE / "panel.html").read()
     assert "BRAIN_" not in html and "Authorization" not in html
+
+
+def panel_state(records):
+    """What panel.html makes of the records: each watch's topics, and each publish's arrow."""
+    watches, arrows = {}, []
+    for r in records:
+        if r["type"] in ("watch_created", "watch_replaced"):
+            watches[r["name"]] = []
+        elif r["type"] == "watch_topics":
+            watches[r["name"]] = r["topics"]
+        elif r["type"] == "publish":
+            arrows.append((r["topic"], ", ".join(r["receivers"]) or "the sim"))
+    return watches, arrows
+
+
+def test_the_transcript_says_the_same_topics_and_receivers_as_the_panel(tmp_path, secrets):
+    import transcript_lib
+    log = brain.Log(str(tmp_path / "events.jsonl"))
+    log("watch_created", name="desk", topics=[])
+    log("watch_topics", name="desk", topics=["room/presence"])
+    log("watch_created", name="slow", topics=[])
+    log("watch_topics", name="slow", topics=["agent/update"])
+    log("publish", source="run", kind="publish", topic="agent/task", summary="{}", receivers=[])
+    log("publish", source="slow brain", kind="publish", topic="agent/update", summary="final", receivers=["slow"])
+    records = list(log.ring)
+    watches, arrows = panel_state(records)
+    lines = transcript_lib.render(str(tmp_path / "events.jsonl")).splitlines()
+    for name, topics in watches.items():
+        assert any(f"watch_topics   name={name}" in l and json.dumps(topics) in l for l in lines), name
+    assert not any("topics=[]" in l for l in lines)
+    pubs = [l for l in lines if " publish " in l]
+    assert len(pubs) == len(arrows)
+    for line, (topic, receivers) in zip(pubs, arrows):
+        assert f"topic={topic}" in line and json.dumps(receivers.split(", ")) in line
