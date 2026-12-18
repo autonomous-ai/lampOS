@@ -2354,8 +2354,8 @@ must already be present. They do not download a binary or pull an image.
 Run them explicitly with the release files:
 
 ```sh
-LAMP_COMPAT_6408=/path/to/release-6408/lamp-update \
-LAMP_COMPAT_6449=/path/to/release-6449/lamp-update \
+PAI_COMPAT_6408=/path/to/release-6408/lamp-update \
+PAI_COMPAT_6449=/path/to/release-6449/lamp-update \
 cargo +1.96.0 test -p pai-update --test release_pair -- --ignored --nocapture --test-threads=1
 ```
 

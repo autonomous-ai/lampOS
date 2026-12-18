@@ -57,7 +57,7 @@ impl Release {
         }
     }
     fn copy(self, root: &Path) -> PathBuf {
-        let variable = format!("LAMP_COMPAT_VOICE_{}", self.number());
+        let variable = format!("PAI_COMPAT_VOICE_{}", self.number());
         let source = std::env::var_os(&variable)
             .unwrap_or_else(|| panic!("manual fixture requires {variable}"));
         let (expected, size, _) = self.pin();
@@ -309,7 +309,7 @@ struct Fixture {
 }
 impl Fixture {
     fn new(writer: Release, reader: Release, cut: Cut) -> Self {
-        let parent = std::env::var_os("LAMP_COMPAT_OUTPUT")
+        let parent = std::env::var_os("PAI_COMPAT_OUTPUT")
             .map(PathBuf::from)
             .unwrap_or_else(std::env::temp_dir);
         assert!(parent.is_absolute() && parent.is_dir());

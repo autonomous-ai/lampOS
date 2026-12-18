@@ -238,11 +238,11 @@ jobs:
             --tmpfs /tmp:rw,exec,nosuid,nodev,size=1536m,mode=0700 \
             --tmpfs /run:rw,noexec,nosuid,nodev,size=16m,mode=0700 \
             --tmpfs /var/lib:rw,noexec,nosuid,nodev,size=256m,mode=0700 \
-            --env LAMP_COMPAT_OUTPUT=/tmp/pair-output \
-            --env LAMP_COMPAT_SKILLS_6408=/tmp/pair-input/lamp-skills-6408 \
-            --env LAMP_COMPAT_SKILLS_6498=/tmp/pair-input/lamp-skills-6498 \
-            --env LAMP_COMPAT_CLOUD_6408=/tmp/pair-input/lamp-cloud-6408 \
-            --env LAMP_COMPAT_CLOUD_6498=/tmp/pair-input/lamp-cloud-6498 \
+            --env PAI_COMPAT_OUTPUT=/tmp/pair-output \
+            --env PAI_COMPAT_SKILLS_6408=/tmp/pair-input/lamp-skills-6408 \
+            --env PAI_COMPAT_SKILLS_6498=/tmp/pair-input/lamp-skills-6498 \
+            --env PAI_COMPAT_CLOUD_6408=/tmp/pair-input/lamp-cloud-6408 \
+            --env PAI_COMPAT_CLOUD_6498=/tmp/pair-input/lamp-cloud-6498 \
             --interactive --entrypoint /bin/bash "$runtime" --noprofile --norc -c "$runtime_script" \
             > "$PAIR_HOST/evidence/container-create.txt"
           docker container inspect "$PAIR_CONTAINER" > "$PAIR_HOST/evidence/container-before.json"

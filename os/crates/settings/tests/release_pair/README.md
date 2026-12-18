@@ -6,9 +6,9 @@ server processes and test-owned bounded JSON framing on a private Unix socket.
 Two ignored cases repeat the same semantics using pinned, distinct released
 6408 and 6498 Linux AArch64 executables in both orders.
 
-The native cases require Linux AArch64, read-only `LAMP_COMPAT_SETTINGS_6408`
-and `LAMP_COMPAT_SETTINGS_6498` inputs, and an existing absolute short
-`LAMP_COMPAT_OUTPUT` directory (for example `/tmp/settings-proof`). Payload size,
+The native cases require Linux AArch64, read-only `PAI_COMPAT_SETTINGS_6408`
+and `PAI_COMPAT_SETTINGS_6498` inputs, and an existing absolute short
+`PAI_COMPAT_OUTPUT` directory (for example `/tmp/settings-proof`). Payload size,
 SHA-256, ELF architecture, original and copied modes/hashes are checked. Private
 executable copies are mode 0555. The private case directory is retained on success
 and failure. Do not publish executable copies with the text receipts.

@@ -2,7 +2,7 @@
 //! The real CLI writes each journal/request and the other release recovers an
 //! actual process kill. Only the host fixture and systemctl responses are fake.
 //! No service, timer, physical power-cut or release-signature claim is made.
-//! Run the two ignored tests with LAMP_COMPAT_6408 and LAMP_COMPAT_6449 naming
+//! Run the two ignored tests with PAI_COMPAT_6408 and PAI_COMPAT_6449 naming
 //! the pinned public artifacts. Docker uses its existing colima-lampos context,
 //! a pinned image, no network, and no host mounts. All output is retained.
 use pai_update::{
@@ -275,8 +275,8 @@ impl Fixture {
         let logs = folder.join("logs");
         fs::create_dir_all(&logs).unwrap();
         fs::create_dir_all(payload.join("out")).unwrap();
-        pin("LAMP_COMPAT_6408", OLD_SHA, &payload.join("6408"));
-        pin("LAMP_COMPAT_6449", CURRENT_SHA, &payload.join("6449"));
+        pin("PAI_COMPAT_6408", OLD_SHA, &payload.join("6408"));
+        pin("PAI_COMPAT_6449", CURRENT_SHA, &payload.join("6449"));
         let root = payload.join("root");
         let key_bytes = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
         let key = Ed25519KeyPair::from_pkcs8(key_bytes.as_ref()).unwrap();
@@ -468,7 +468,7 @@ impl Fixture {
                 "--label",
                 &format!("lamp.compat.owner={}", container.owner),
                 "--env",
-                "LAMP_PAIR_DISPOSABLE=1",
+                "PAI_PAIR_DISPOSABLE=1",
                 "--entrypoint",
                 "/bin/sh",
                 IMAGE,

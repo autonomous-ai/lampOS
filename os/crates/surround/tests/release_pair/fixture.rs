@@ -124,7 +124,7 @@ impl Artifact {
     fn new(root: &Path, release: u64, actual: bool) -> Self {
         let original = if actual {
             PathBuf::from(
-                std::env::var_os(format!("LAMP_COMPAT_SURROUND_{release}"))
+                std::env::var_os(format!("PAI_COMPAT_SURROUND_{release}"))
                     .expect("explicit released artifact"),
             )
         } else {
@@ -451,7 +451,7 @@ impl Case {
                     .skip(1)
                     .all(|l| l.split_whitespace().nth(1) != Some("00000000"))
             );
-            PathBuf::from(std::env::var_os("LAMP_COMPAT_OUTPUT").expect("explicit evidence parent"))
+            PathBuf::from(std::env::var_os("PAI_COMPAT_OUTPUT").expect("explicit evidence parent"))
         } else {
             fs::canonicalize("/tmp").unwrap()
         };

@@ -119,9 +119,9 @@ jobs:
         working-directory: os
         shell: bash
         env:
-          LAMP_COMPAT_OUTPUT: /tmp/settings-pair-output
-          LAMP_COMPAT_SETTINGS_6408: /tmp/settings-pair-artifacts/6408/lamp-settings
-          LAMP_COMPAT_SETTINGS_6498: /tmp/settings-pair-artifacts/6498/lamp-settings
+          PAI_COMPAT_OUTPUT: /tmp/settings-pair-output
+          PAI_COMPAT_SETTINGS_6408: /tmp/settings-pair-artifacts/6408/lamp-settings
+          PAI_COMPAT_SETTINGS_6498: /tmp/settings-pair-artifacts/6498/lamp-settings
         run: |
           set -euo pipefail
           set +e

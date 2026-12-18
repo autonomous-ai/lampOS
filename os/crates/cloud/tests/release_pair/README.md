@@ -42,9 +42,9 @@ created only after all admission checks and removed only after seven exact
 owned child reaps. A failure retains those paths and all partial proof for the
 container's collector; the fixture never cleans an inherited fixed path.
 
-Set `LAMP_COMPAT_SKILLS_6408`, `LAMP_COMPAT_SKILLS_6498`,
-`LAMP_COMPAT_CLOUD_6408`, `LAMP_COMPAT_CLOUD_6498` to absolute artifact paths.
-`LAMP_COMPAT_OUTPUT` must be an existing absolute short private evidence parent
+Set `PAI_COMPAT_SKILLS_6408`, `PAI_COMPAT_SKILLS_6498`,
+`PAI_COMPAT_CLOUD_6408`, `PAI_COMPAT_CLOUD_6498` to absolute artifact paths.
+`PAI_COMPAT_OUTPUT` must be an existing absolute short private evidence parent
 (the runner uses `/tmp/pair-output`). Build the exact test target during the
 runner's preparation phase, then execute its selected binary serially inside
 the isolated runtime:

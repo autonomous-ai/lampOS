@@ -79,7 +79,7 @@ jobs:
       - name: start the virtual lamp
         run: |
           # Silent: nobody listens here, and this run compares timings with a real lamp's recordings (a fresh Phonon would still be downloading).
-          LAMP_SIM_SPEAKER=silent nohup bash os/tools/virtual-lamp-docker.sh --body mujoco --camera=always > "$RUNNER_TEMP/virtual-lamp.log" 2>&1 &
+          PAI_SIM_SPEAKER=silent nohup bash os/tools/virtual-lamp-docker.sh --body mujoco --camera=always > "$RUNNER_TEMP/virtual-lamp.log" 2>&1 &
           python - <<'EOF'
           import sys, time, pai
           for _ in range(120):
