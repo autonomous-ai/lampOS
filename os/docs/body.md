@@ -1231,7 +1231,10 @@ them. That record is the one thing that tells a v2 lamp from any other: the
 product unit and the body are the same, so it takes every update from a
 build that has lamp body v2. A body from before this option says it does not
 read `--body` and stays still, so until the stable build has lamp body v2 a
-v2 lamp stays off updates ([install.md](install.md), "At the factory, once per lamp"). A lamp with
+v2 lamp stays off updates ([install.md](install.md), "At the factory, once per lamp"). A 21233 lamp
+the hardware kit gave lamp body v2 is given this record by the rename, with
+the kit's stand ([updates.md](updates.md), "Private verification for the
+product rename"). A lamp with
 no such record is v1 and behaves as before. `--body` is a fact about the
 hardware, written once with its calibration, not a setting to turn on or
 off. The pitch servo must store limits of its own with the stand inside

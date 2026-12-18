@@ -895,6 +895,11 @@ an unknown option, so it does not start; and such a body has the old pitch
 floor over the low stand anyway. So a v2 lamp never takes, or goes back to, a
 build before lamp body v2: the factory writes it only from a build that has
 it, and a v2 lamp stays off updates until the stable build has it.
+A lamp the hardware kit gave lamp body v2 on 21233 (its drop-in on
+`lamp-body`) takes the rename like any other: the migration recognises the
+kit's files exactly and writes this form into its `lamp.env` with the kit's
+stand ([updates.md](updates.md), "Private verification for the product
+rename").
 Ctrl-C during a stand sends the body SIGTERM, which eases the arm back, and
 stops the steps. Every body run passes `--let-go-at-stop on` (#1776), so the
 lamp is let go once it is down and step 1 can be done again: a lamp that has

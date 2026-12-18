@@ -1,6 +1,7 @@
 //! Closed list of public settings and systemd overrides. Preserve old inodes
 //! outside the *.conf glob, even when a cut interrupts publication. Private
 //! data and the updater's own environment never enter this writer.
+use super::body_v2;
 use super::helpers::{clear_partial, path, read, scratch};
 use crate::{
     apply, install,
@@ -44,6 +45,11 @@ pub(super) struct Settings {
     // switch because the carried pins have Controls read BT_3 itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     stand_in: Option<String>,
+    // Lamp body v2 as the hardware kit put it on (body_v2.rs): its drop-in
+    // set aside at the switch, and the lamp's own lamp.env given the kit's
+    // stand and `--body v2` once the move is committed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    kit_body: Option<body_v2::Carried>,
 }
 
 // The settings a build writes and a lamp keeps as its own, old path then
@@ -378,8 +384,8 @@ impl Settings {
     }
 
     pub(super) fn parks(&self, path: &str) -> bool {
-        self.retired
-            .contains_key(&format!("/etc/systemd/system/{path}"))
+        let full = format!("/etc/systemd/system/{path}");
+        self.retired.contains_key(&full) || self.kit_body.is_some() && full == body_v2::DROP_IN
     }
 
     pub(super) fn capture(root: &Path, installs_hook: bool) -> Result<(Self, Vec<u8>), String> {
@@ -438,6 +444,15 @@ impl Settings {
             return Err(format!("{BAD} {kept}"));
         }
         let (own_controls, stand_in) = own_controls(root)?;
+        for kept in [backup(body_v2::DROP_IN), backup(body_v2::NEW_ENV)] {
+            if bytes(root, &kept)
+                .map_err(|why| format!("{why} {kept}"))?
+                .is_some()
+            {
+                return Err(format!("{BAD} {kept}"));
+            }
+        }
+        let kit_body = body_v2::recognise(root)?;
         let mut this = Self {
             missing: BTreeSet::new(),
             kit_off: !retired.contains_key(&format!("{CONTROL}developer.conf")),
@@ -446,6 +461,7 @@ impl Settings {
             build_profile,
             own_controls,
             stand_in,
+            kit_body,
         };
         for dir in parents(this.files()?) {
             if (dir != crate::agent_ns::BIN || installs_hook) && absent(root, &dir)? {
@@ -588,6 +604,12 @@ impl Settings {
                 return Err(BAD.into());
             }
         }
+        if let Some(kit) = &self.kit_body
+            && (digest(root, body_v2::DROP_IN)?.as_ref() != Some(&kit.drop_in)
+                || bytes(root, &backup(body_v2::DROP_IN))?.is_some())
+        {
+            return Err(BAD.into());
+        }
         let mut names = self.files()?.into_keys().collect::<BTreeSet<_>>();
         if self.build_profile {
             // An old pair appearing since the capture stays as found (#9961).
@@ -727,6 +749,11 @@ impl Settings {
         if let Some(sha) = &self.stand_in {
             flip(root, crate::hatv2_buttons::STAND_IN_PATH, sha, true)?;
         }
+        // Body is stopped. Its old unit loses the kit's start line; the
+        // renamed Body reads the kit's stand from lamp.env after the commit.
+        if let Some(kit) = &self.kit_body {
+            flip(root, body_v2::DROP_IN, &kit.drop_in, true)?;
+        }
         for (name, text) in self.files()? {
             // Until Committed, a reboot must not populate a planned
             // absence or change permissions in the sealed inventory.
@@ -775,12 +802,24 @@ impl Settings {
                 return Err("changed generated robot profile".into());
             }
         }
+        if let Some(kit) = &self.kit_body {
+            let stage = format!("{}.pai-stage", body_v2::NEW_ENV);
+            if bytes(root, body_v2::NEW_ENV)?.as_deref() != Some(kit.converted.as_bytes())
+                || digest(root, &backup(body_v2::NEW_ENV))?.as_ref() != Some(&kit.lamp_env)
+                || bytes(root, &stage)?.is_some()
+            {
+                return Err("changed lamp body v2 poses".into());
+            }
+        }
         Ok(())
     }
 
     pub(super) fn publish_profile(&self, root: &Path) -> Result<(), String> {
         for (name, text) in self.generated()? {
             put(root, name, text.as_bytes())?;
+        }
+        if let Some(kit) = &self.kit_body {
+            kit_poses(root, kit, true)?;
         }
         self.check_profile(root)
     }
@@ -791,6 +830,9 @@ impl Settings {
             if bytes(root, name)?.is_some_and(|b| b != text.as_bytes()) {
                 return Err("changed generated robot profile".into());
             }
+        }
+        if let Some(kit) = &self.kit_body {
+            kit_poses(root, kit, false)?;
         }
         for (name, text) in pair.into_iter().rev() {
             withdraw(root, name, text.as_bytes())?;
@@ -814,6 +856,9 @@ impl Settings {
         }
         if let Some(sha) = &self.stand_in {
             flip(root, crate::hatv2_buttons::STAND_IN_PATH, sha, false)?;
+        }
+        if let Some(kit) = &self.kit_body {
+            flip(root, body_v2::DROP_IN, &kit.drop_in, false)?;
         }
         // rmdir only. A private copy, the SDK or another owner can still
         // need the parent. Never descend into a directory to make it empty.
@@ -862,6 +907,28 @@ fn flip(root: &Path, name: &str, sha: &str, forward: bool) -> Result<(), String>
         _ => Err(BAD.into()),
     }
 }
+// The lamp's own lamp.env, which the committed move put at the new path.
+// Forward: kept beside, by digest, and the kit's stand with `--body v2`
+// put in its place. Back: that withdrawn and the lamp's own put back, the
+// same inode, before the reverse inventory. Either repeats after a cut. A
+// lamp.env changed since is refused, as a changed profile is.
+fn kit_poses(root: &Path, kit: &body_v2::Carried, forward: bool) -> Result<(), String> {
+    let name = body_v2::NEW_ENV;
+    let kept = digest(root, &backup(name))?;
+    if forward {
+        if kept.as_ref() != Some(&kit.lamp_env) {
+            flip(root, name, &kit.lamp_env, true)?;
+        }
+        return put(root, name, kit.converted.as_bytes());
+    }
+    if kept.is_none() && digest(root, name)?.as_ref() == Some(&kit.lamp_env) {
+        return Ok(());
+    }
+    withdraw(root, name, kit.converted.as_bytes())
+        .map_err(|_| "changed lamp body v2 poses".to_owned())?;
+    flip(root, name, &kit.lamp_env, false)
+}
+
 fn put(root: &Path, name: &str, data: &[u8]) -> Result<(), String> {
     let live = path(root, name, true)?;
     if let Some(now) = bytes(root, name)? {
@@ -1041,6 +1108,124 @@ mod tests {
                     .exists()
             );
         }
+    }
+
+    #[test]
+    fn the_kits_body_v2_is_carried_with_its_stand_and_given_back_byte_for_byte() {
+        use crate::migration::{fence::tests::Manager, host, setting_paths};
+        use body_v2::tests::{DROP_IN_9ADF, LAMP_ENV_9ADF, put_kit};
+        let (tmp, mut state, build) = host::tests::stock();
+        let root = tmp.path().canonicalize().unwrap();
+        put_kit(&root);
+        let drop_in = root.join(&body_v2::DROP_IN[1..]);
+        let aside = root.join(format!("{}.before-pai", &body_v2::DROP_IN[1..]));
+        let old_env = root.join("etc/lampOS/body/lamp.env");
+        let new_env = root.join(&body_v2::NEW_ENV[1..]);
+        let kept = root.join(format!("{}.before-pai", &body_v2::NEW_ENV[1..]));
+        let baseline = host::capture(&root, &state).unwrap();
+        // The receipt carries the decision through a restart.
+        let baseline: host::Baseline =
+            serde_json::from_slice(&serde_json::to_vec(&baseline).unwrap()).unwrap();
+        let mut parents = host::Parents::capture(&root).unwrap();
+        let mut manager = Manager::default();
+        let graph = baseline.graph(&root, build.sequence).unwrap();
+        // The kit's drop-in no longer stops the check.
+        baseline.check_dropins(&graph).unwrap();
+        parents.record_units(&root, &graph).unwrap();
+        parents.create(&root).unwrap();
+        graph
+            .prepare(&baseline.originals(&root).unwrap(), 0, &mut manager)
+            .unwrap();
+        baseline.install(&root, &build, &mut state).unwrap();
+        assert!(!drop_in.exists());
+        assert_eq!(fs::read_to_string(&aside).unwrap(), DROP_IN_9ADF);
+        let records = root.join("var/lib/lampos-update");
+        graph
+            .finish_with(true, &mut manager, || {
+                baseline.publish_boot(&root)?;
+                setting_paths::apply(&root, &records, true)
+            })
+            .unwrap();
+        // The renamed Body: this product's body v2 on the kit's stand.
+        let converted = fs::read_to_string(&new_env).unwrap();
+        let poses = "BODY_POSES=\"--home 1989,1955,1988 --folded-arm 2408,2043 --stand 995,1955,1988,2839,2044 --pitch-window 1740,2030 --torque on --gaze 755,555 --body v2\"";
+        assert_eq!(
+            converted
+                .lines()
+                .filter(|l| l.starts_with("BODY_POSES="))
+                .collect::<Vec<_>>(),
+            [poses]
+        );
+        assert_eq!(fs::metadata(&new_env).unwrap().mode() & 0o7777, 0o644);
+        assert_eq!(fs::read_to_string(&kept).unwrap(), LAMP_ENV_9ADF);
+        assert!(!old_env.exists());
+        // Again after a cut: nothing changes.
+        baseline.publish_boot(&root).unwrap();
+        baseline.check_return_controls(&root).unwrap();
+        assert_eq!(fs::read_to_string(&new_env).unwrap(), converted);
+        // A lamp.env changed since the switch: no optional return, and
+        // nothing is withdrawn.
+        fs::write(&new_env, "BODY_POSES=\"--home 1,2,3\"\n").unwrap();
+        assert!(baseline.check_return_controls(&root).is_err());
+        assert!(baseline.withdraw_profile(&root).is_err());
+        assert!(kept.exists());
+        fs::write(&new_env, &converted).unwrap();
+        graph
+            .restore_with_runtime(
+                &mut manager,
+                || Ok(()),
+                Some(&mut || {
+                    baseline.withdraw_profile(&root)?;
+                    baseline.withdraw_profile(&root)?;
+                    setting_paths::apply(&root, &records, false)?;
+                    baseline.withdraw_boot(&root)
+                }),
+                || baseline.restore(&root, &build),
+            )
+            .unwrap();
+        // Back as the kit left it, byte for byte: its start line and the
+        // lamp's own lamp.env.
+        assert_eq!(fs::read_to_string(&drop_in).unwrap(), DROP_IN_9ADF);
+        assert_eq!(fs::read_to_string(&old_env).unwrap(), LAMP_ENV_9ADF);
+        for gone in [&aside, &new_env, &kept] {
+            assert!(!gone.exists(), "{}", gone.display());
+        }
+    }
+
+    #[test]
+    fn beside_the_kits_body_v2_anything_else_is_still_refused() {
+        use crate::migration::host;
+        use body_v2::tests::put_kit;
+        // The kit's drop-in edited: the capture says why.
+        let (tmp, state, _) = host::tests::stock();
+        let root = tmp.path().canonicalize().unwrap();
+        put_kit(&root);
+        let drop_in = root.join(&body_v2::DROP_IN[1..]);
+        let text = fs::read_to_string(&drop_in).unwrap();
+        fs::write(
+            &drop_in,
+            text.replace("REST_LETS_GO=on", "REST_LETS_GO=off"),
+        )
+        .unwrap();
+        let why = host::capture(&root, &state).err().unwrap();
+        assert!(
+            why.contains("lamp body v2 drop-in is not the kit's"),
+            "{why}"
+        );
+        // The kit's, and a person's own beside it: that one is refused.
+        let (tmp, state, build) = host::tests::stock();
+        let root = tmp.path().canonicalize().unwrap();
+        put_kit(&root);
+        let mine = root.join("etc/systemd/system/lamp-body.service.d/zz-mine.conf");
+        fs::write(&mine, "[Service]\nNice=5\n").unwrap();
+        let baseline = host::capture(&root, &state).unwrap();
+        let graph = baseline.graph(&root, build.sequence).unwrap();
+        assert_eq!(
+            baseline.check_dropins(&graph).unwrap_err(),
+            "unreviewed local systemd override in /etc/systemd/system/lamp-body.service.d"
+        );
+        fs::remove_file(&mine).unwrap();
+        baseline.check_dropins(&graph).unwrap();
     }
 
     #[test]
