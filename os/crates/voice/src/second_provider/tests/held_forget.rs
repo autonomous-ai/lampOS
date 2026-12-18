@@ -2692,3 +2692,52 @@ fn one_face_forgets_on_yes_unset_is_off() {
     set_one_face_forgets_on_yes_for_test(None);
     assert!(!one_face_forgets_on_yes());
 }
+
+/// A privacy change drops a held forget: a yes after the switch closed and
+/// opened again answers nothing in code (the person's ruling on #8215,
+/// `Engine::privacy`). Ported from the ask-once test #11578 removed onto a
+/// held wipe, which still exists (Pipeline's HOLD on #11578); without the
+/// change, the same yes runs it.
+#[tokio::test]
+async fn a_privacy_change_drops_a_held_wipe_and_its_yes_runs_nothing() {
+    for privacy_changes in [true, false] {
+        let (mut engine, _, _) = scripted(Arc::new(Script::default()));
+        let asker: HeldAsker = (7, crate::remember::person_id("A"));
+        let now = Instant::now();
+        engine.privacy((true, 1, true, 1));
+        if let Ok(mut hold) = engine.shared.held_forget.lock() {
+            hold.held = Some(HeldForget {
+                call: call("f1", crate::remember::FORGET_EVERYTHING, json!({})),
+                request: 1,
+                asker: asker.clone(),
+                at: now,
+                asked: true,
+                line: None,
+                asked_again: false,
+                one_face: false,
+                offered_alone: false,
+                face_yes: false,
+            });
+        }
+        if privacy_changes {
+            engine.privacy((false, 2, true, 1));
+            engine.privacy((true, 3, true, 1));
+        }
+        let held = engine.shared.held_forget.lock().unwrap().held.is_some();
+        assert_eq!(held, !privacy_changes, "{privacy_changes}: held");
+        let taken = take_held_forget(
+            &engine.shared,
+            2,
+            true,
+            "Yes.",
+            (Some(&asker), Some(&asker)),
+            false,
+            now,
+        );
+        if privacy_changes {
+            assert!(matches!(taken, Taken::Nothing), "nothing runs in code");
+        } else {
+            assert!(matches!(taken, Taken::Runs(..)), "the same yes runs it");
+        }
+    }
+}

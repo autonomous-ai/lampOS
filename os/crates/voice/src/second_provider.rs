@@ -2490,7 +2490,7 @@ struct Shared {
     /// reads the room's. None, off.
     one_face: Option<Arc<AtomicBool>>,
     /// With [`Self::one_face`], a line the one-face rule takes is read as
-    /// its person's, forgets refused (`PAI_PERSON_SCOPE_ONE_FACE_READS`,
+    /// its person's, its forgets theirs (`PAI_PERSON_SCOPE_ONE_FACE_READS`,
     /// [`Engine::reading_by_one_face`]).
     one_face_reads: bool,
     /// With [`Self::scope_seen`], a line narrowed to the room whose known
@@ -6205,11 +6205,11 @@ impl Engine {
     }
 
     /// With [`Self::scoping_by_one_face`], a line its rule takes is told and
-    /// read as its person's, its exchange journalled in their record, and no
-    /// forget or yes runs on it (`PAI_PERSON_SCOPE_ONE_FACE_READS=on`,
+    /// read as its person's, its exchange journalled in their record, and its
+    /// forgets and yeses are theirs (`PAI_PERSON_SCOPE_ONE_FACE_READS=on`,
     /// #5522, `ScopeLease::read_by_one_face`). A line whose known face the
     /// eyes named late keeps its reads the room's, as they were told, but
-    /// its record is theirs and its forgets refused too
+    /// its record is theirs too
     /// (`ScopeLease::keep_for_one_face_recorded`). Off, as before.
     pub fn reading_by_one_face(mut self, on: bool) -> Self {
         let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
@@ -11755,7 +11755,7 @@ async fn spoken(
     {
         // `PAI_PERSON_SCOPE_ONE_FACE_READS` (#5522): the line the one-face
         // rule takes is not narrowed, but told and read as theirs, its
-        // forgets refused; checked again once the line is judged, for its
+        // forgets and yeses theirs (#10529); checked again once the line is judged, for its
         // own voice (below). The chat begun on its early words was told as
         // theirs, and stays.
         if session_theirs && scope.read_by_one_face() {
@@ -20577,7 +20577,7 @@ async fn run_tool_in_context(
     // name the eyes only hold, or a carried one: never run.
     if one_face_refused(scope, call) {
         eprintln!(
-            "pai-voice second: request {request}: {} not run: a held name's or carried line (PAI_FACE_STICKY)",
+            "pai-voice second: request {request}: {} not run: a held name's or carried line (PAI_FACE_STICKY, PAI_CONVERSATION_CARRIED_MEMORY)",
             call.name
         );
         // A held forget their yes ran, refused here: its talk goes (#10166).
@@ -26055,7 +26055,7 @@ async fn answer(
                 role_on_request(request, heard, call, scope.as_ref());
                 if one_face_refused(scope.as_ref(), call) {
                     eprintln!(
-                        "pai-voice second: request {request} chat round {round}: {} not run: a held name's or carried line (PAI_FACE_STICKY)",
+                        "pai-voice second: request {request} chat round {round}: {} not run: a held name's or carried line (PAI_FACE_STICKY, PAI_CONVERSATION_CARRIED_MEMORY)",
                         call.name
                     );
                     if refused_forget_drops(&call.name, forget_may_run) {

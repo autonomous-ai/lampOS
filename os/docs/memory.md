@@ -1269,168 +1269,80 @@ journalled in their record by both journal backends
 (`memory_scope::one_face_record`, `remember::filed_by_one_face`, before
 `hand_on` and `hand_on_days`); a line whose face the late look names by
 the same rule keeps its reads the room's, as they were told, but its record
-is theirs too (`ScopeLease::keep_for_one_face_recorded`). **No forget runs on
-such a line** (`ScopeLease::forgets_need_mouth`): not `forget_everything`,
-`forget_my_face`, `forget_rule`, a yes said as them, nor the single-item
-`forget` the keep's rule alone lets reach their scope
-(`ScopeLease::reached_by_one_face`); the model is told nothing was
-forgotten or changed, and to say it again when only they are in front of the
-lamp. It holds no
-forget for a yes and its ask is no ask just before (`forget_asker`). That is with
-`PAI_ONE_FACE_FORGETS_ON_YES` off (the product until its own row leg); on, a forget
-of any kind or a correction on such a line is held for their yes and runs
-on it, the mouth not used (above).
-**Except a named forget of one kept thing, which is asked about once** (the
-PM's cost ruling on #5627, after 9 of 9 of the owner's own forgets were
-refused on lamp-c0a4): on the second route, a `forget` whose heard line (or
-the id recall gave) names exactly one kept thing of theirs
-(`remember::one_face_forget_target`, with the Days memory) is neither refused
-nor run. Nothing is removed;
-it is held as a forget by that thing's id (`second_provider::ask_once_forget`,
-`HeldForget::one_face`), and the model is told to ask once, naming only the
-subject in their own words, in their language ("Shall I forget what you
-kept about your bike lock code?"). The kept text is never told to the model
-or said: the speaker was not seen (the Reviewer-lead's P2 on #6673). The
-held note tells the model that if they say yes within 30 s it calls
-`forget`, naming nothing else, unless it is told the forget already ran (a
-plain yes runs it before the model is asked, #8185)
-(`remember::one_face_forget_asks`; #8059: it used to say "Do not call forget
-again for their yes", so on stable a yes ran nothing).
-Only their yes on a later line within 30 s
-(`remember::ONE_FACE_FORGET_YES_FOR`), from the same session's same person,
-with their face seen saying it, or in the private room
-(`PAI_PRIVATE_ROOM`) on a line theirs by their face alone in view, or
-with `PAI_ONE_FACE_FORGETS_ON_YES` on a line theirs by their face alone in
-view, no face seen speaking it and the line not carried, runs
-exactly that forget by id in their scope (`ScopeLease::mark_forget_agreed`,
-never `forget_last`). The held forget carries the subject's words
-(`about`); once the by-id forget is confirmed, that person's own exchanges
-about those words go too (`exchanges_forget`,
-`remember::agreed_forget_exchanges`), by the same match as a forget about
-and in their scope alone, never another's or the room's, so recall no longer
-tells the talk about it (C128; lamp-06c1, build 13523). They are asked
-before the app facts the words name, which go last in what is left of the
-call's time; asked and not answered, the model is told
-`history: "not_reached"`, never a plain "forgotten" (#9026). **Whether the line
-is their yes is the model's to judge, with no yes word list** (the owner's
-13 Nov rule; the first builder's ruling on leg (e) of #7960's ROW, where
-"Lamp, yes." heard as "Loan. Yes." was refused by the old list and the
-forget was lost): the model's `forget` on that line, naming nothing else
-(no other `source_id`, and the line naming no thing of its own,
-`remember::named_subject`), is the yes, and the held forget runs in its
-place exactly as held, by its kept id and words, never the model's raw
-call (`second_provider::agree_held_forget`, `Taken::Agrees`). A line the
-model answers with no `forget` runs nothing and the thing stays kept; a
-`forget` naming another thing is that other forget, and the held one is
-kept. **A plain yes runs it before round 1** (#8185, the owner's 21 Nov
-"Yes, build it"): a line that is a yes and nothing else, no question and at
-most six words of *yes, yeah, yep, yup, sure, ok, okay, go ahead, do it,
-please do* with *please, lamp, hey* (`agent_tasks::plain_yes_with`), from the
-same person in time, seen saying it or in the private room, runs the held
-forget by its kept id before the model is asked, but only when the lamp's
-last question offered that forget alone, with no "or" in it
-(`remember::offers_only_forgetting`, `HeldForget::offered_alone`; after
-"…, or keep it?" or "Or shall I set a reminder instead?" the yes is the
-model's call) (`Taken::Runs`), so it runs
-though the model calls no `forget`; round 1 is told it ran
-(`after_forget::context`), and a model `forget` of it on that line is
-answered `remember::HELD_FORGET_RAN` and runs nothing more. Any other yes
-("Sure, forget it.", "Loan. Yes.") stays the model's call as above. **A no
-that is only a no is answered by the lamp itself** (#8185): a refusal
-(below) with no question, at most six words, each a no, a keep word, a
-negated forget word or a word beside them ("No.", "Lamp, no.", "No, keep
-it.", "Don't.", "No, don't forget it.", `known_faces::only_refuses`) drops
-the hold, deletes nothing and is answered "Okay, I'll keep it."
-(`remember::KEPT_IT_LINE`) with no model round. In the owner's language
-the line is said only from its clip rendered ahead as the worker starts
-(`language::FIXED_LINES`); until then the model is told
-`remember::said_no_told` beside the line and answers. A no carrying
-anything else ("No, turn the lights on.") goes to the model with that
-note, so no request is lost. A privacy switch change drops the held
-question, as it drops a waiting write (`Engine::privacy`, the person's
-ruling on #8215): a yes after it runs nothing in code and goes to the
-model as any line. **A no keeps it whatever the model calls** (#8165: on lamp-06c1 "No."
-ran the forget, the model calling it anyway), a keep-side backstop to the
-model's judgment whose words only ever keep (`second_provider::one_face_answer`):
-a no (a no word outside a pleasantry, "No.", "No, keep it.", "Don't.",
-"Lamp, no.", never "No problem, go ahead."; a plain no; or a forget word
-or phrase negated in its clause, "No, don't forget it.", "Don't drop it.",
-"No, don't get rid of it.") with no forget word or phrase that is not
-negated (`known_faces::refuses`, `remember::forgets_read`; "No, just forget
-it.", "No no, delete it.", "No, drop it." and "No, I don't need it." stay
-the model's call) drops the hold, and
-the model's `forget` on that line is answered that they said no, nothing
-was forgotten and it is still kept, and to say only that it kept it
-(`remember::said_no_told`). That note names the thing asked about only in
-the private room or with one face in view (`services::owner_alone`, the
-private read-backs' gate); otherwise it names nothing. A line that says
-forget and takes it back, a forget word negated and one not ("No, don't
-keep it, forget it. No wait, don't delete it."), runs nothing either: its
-`forget` is answered to ask once more, "Should I forget it?"
-(`remember::FORGET_ASKED_AGAIN`), the hold is kept for one more answer,
-judged the same way from then, and such a line again drops it
-(`remember::still_unclear_told`). A yes after its
-30 s is journaled "too late", whoever the line is by then; one not theirs
-says why after "not the same person": "no one known on the line", "theirs,
-in a later session" or "another person" (`second_provider::not_theirs`, ids
-never said; Thirteen's row on #5627, a yes 42 s after the hold read as
-another person's). A yes in time from no one known on the line (no face in
-view, an unknown face, a line carried in their conversation going on) is
-dropped and kept, and, as for an unseen yes, the model is told that it
-did not count, that nothing was forgotten and it is still kept, and that it
-may ask them once to say it facing the lamp (`remember::unknown_yes_told`,
-#7454: on lamp-06c1 the model was told nothing and could say it was
-forgotten). The same note is told for every held forget whose yes is
-dropped as too late, from no one known or as theirs in a later session:
-a one-face forget's next line after its 30 s or an ordinary held forget
-after 60 s (#7478). A yes
-dropped as another known person's is told only that it was not theirs to
-give and nothing was forgotten, with nothing of what was held, since the
-yes is not the person's it belongs to (`remember::not_theirs_told`); a
-late yes is judged by whose it is too, so a late yes from another person
-is told that note. **For a one-face forget, any line takes the hold, so these notes (and
-an unseen yes's) are told only when the model's round on that line calls
-the held forget, naming nothing else**: the same door as `Taken::Agrees`
-(`second_provider::told_on_forget`, `Taken::OnForget`, the Reviewer-lead's
-P2 on #7490). The note is that call's answer and the call runs nothing. A
-line the model answers with no `forget` ("Good morning." an hour later,
-another person's unrelated line, a question from someone unknown within
-the 30 s) is told nothing, and the hold is gone as before. A held forget
-that is not one-face still needs a plain yes first, and its note is told
-before round 1. A late line from no one known names neither the kind of
-thing held nor its call (`remember::unknown_late_told`, #7490).
-A held keep's dropped yes is not told. **A hold has
-a clock of its own:** past its window (30 s one-face, `HELD_FORGET_FOR`
-60 s otherwise) plus `remember::HELD_FORGET_GRACE` (15 s), the next line
-lets it go silently, journaled with its call name and the seconds only:
-nothing runs, the thing stays kept, nothing is told, and the line goes as a
-plain line. So "forget my bike lock code" an hour after an unanswered
-question is a new ask, held and asked or run as any forget, never a late
-yes (the first builder on #7490). Only a line within the window plus the
-grace can be told one of the notes above. If the line is no longer theirs when
-the forget runs (another face or voice came in), nothing is forgotten and
-the model is told it is still kept; it never runs in the room's scope
-(`remember::AGREED_FORGET_NOT_NOW`, Thirteen's P3). A no, any other line,
-silence or 30 s passing keeps it; a yes from another face, or an unseen yes outside the private room,
-runs nothing. A bare forget, several or no matching kept things, two faces
-in view (the line is nobody's by one face) and the Live route are refused or
-run as before. A one-face forget it does not ask about is journaled with why
-("…names no one kept thing of theirs: not asked: two or more kept things
-match the words (2)", or forget-all off, the model named a `source_id` on a
-line that names no subject, listing failed, listing may be cut, no kept
-thing matches; ids and counts only, never the words they asked to
-forget; `remember::ForgetNotAsked`, Thirteen's row on #5627). A TV saying "forget my umbrella" is therefore asked, never run.
+is theirs too (`ScopeLease::keep_for_one_face_recorded`).
+
+**Forgets, corrections, rules, roles and yeses on such a line are theirs**
+(the owner, #10529, 18 Dec: the mouth gate is removed in code, no switch;
+#11578): nothing asks that the mouth be seen saying it.
+- A named `forget` (by `about` or `source_id`), `forget_everything`,
+  `forget_my_face`, `forget_rule`, a correction (`replaces`), a rule, a role
+  and a yes said as them run as on any line of theirs.
+- A named single-item forget runs in their scope alone
+  (`remember::run_scoped_for`), never the room's `forget_last`.
+- A bare "forget that" right after their own keep forgets that keep by its
+  id (`tools::one_face_just_kept`, the keep's `source_id`); otherwise it asks
+  which (`tools::ONE_FACE_BARE_FORGET`).
+- A held forget's yes from them runs with nobody seen saying it. It is
+  dropped only when another face is seen saying the yes and theirs is not
+  (`second_provider::take_held_forget`, the Reviewer-lead's P2 on #3706). A
+  held *keep* still needs their face seen saying it, or their own voice.
+
+**Still refused** (`ScopeLease::changes_refused`, `corrections_held`):
+- a line read as its carried person's (`PAI_CONVERSATION_CARRIED_MEMORY`);
+- a line from a name the eyes only hold (`PAI_FACE_STICKY`);
+- a forget or correction of a keep made for the owner away
+  (`PAI_OWNER_AWAY_KEEP`);
+- a line held only by a known face's gap.
+
+On each of these the model is told nothing was forgotten or changed
+(`second_provider::ONE_FACE_FORGET`), and such a line holds no forget for a
+yes (`forget_asker`). The owner's services and owner link still leave
+one-face lines out (`services::acting_person`, `owner_link`); attention still
+uses the mouth.
+
+*History:*
+- Until #10529, no forget, correction, role or yes ran on a one-face line
+  (`ScopeLease::forgets_need_mouth`; the memory owner's 16:49 on #5385, "no
+  forgetting unless the mouth is seen opening").
+- From the PM's cost ruling on #5627 (9 of 9 of the owner's own forgets
+  refused on lamp-c0a4), a named forget of one kept thing was instead asked
+  about once. It was held by its id (`ask_once_forget`, `HeldForget::one_face`)
+  and ran only on their yes within 30 s, seen saying it or in the private
+  room. It had a plain-yes and plain-no shortcut (#8185, #8165) and notes
+  told on the model's forget call (#7490).
+- `PAI_ONE_FACE_FORGETS_ON_YES` held every forget on such a line for their
+  yes. It was never on in the product.
+- All of this is gone. The code left unreachable is removed in #11600.
+
+**Any held forget** (a wipe or a correction held for their yes):
+- A yes past `HELD_FORGET_FOR` (60 s) is journaled "too late".
+- One not theirs says why after "not the same person": "no one known on the
+  line", "theirs, in a later session" or "another person"
+  (`second_provider::not_theirs`, ids never said; Thirteen's row on #5627).
+- A yes dropped as too late, from no one known, or as theirs in a later
+  session is told that it did not count and nothing was forgotten
+  (`remember::unknown_yes_told`, #7454).
+- One dropped as another known person's is told only that it was not theirs
+  to give (`remember::not_theirs_told`).
+- A privacy switch change drops the hold, as it drops a waiting write
+  (`Engine::privacy`, the person's ruling on #8215;
+  `held_forget::a_privacy_change_drops_a_held_wipe_and_its_yes_runs_nothing`).
+- Past its window plus `remember::HELD_FORGET_GRACE` (15 s), the next line
+  lets it go silently, journaled with its call name and the seconds only.
+  "forget my bike lock code" an hour later is a new ask, never a late yes
+  (the first builder on #7490).
+
 **A forget request is never itself a memory** (#8038, lamp-06c1, 20 Nov: the
 observation pass kept "they want the lamp to forget the kayak paddle" from a
 held forget, and every later forget of it matched two rows). On the second
 route, every `forget` or `forget_everything` the model calls marks its
 request kept out of the journal and counts as a forget for the observation
 pass (`remember::forget_called`), whatever becomes of it: run, held for
-their yes, asked about once, or refused before the memory. Decided by the
+their yes, or refused before the memory. Decided by the
 call, never by the words, as the Live route's dispatch already does. Always on
 (#10166), a forget their
-own words asked for on this line, or a held one, that is refused before the memory (the one-face rule, in
-the round, after the late look or on a held forget's run; their yes to a
+own words asked for on this line, or a held one, that is refused before the memory (a carried line or
+a held name, in the round, after the late look or on a held forget's run; their yes to a
 held forget not seen said; or the never-kept note,
 `PAI_MEMORY_FORGET_NEVER_KEPT`, off in the product) drops the conversation's
 thread and running notes (never the waiting service write) once the round's
@@ -1439,7 +1351,7 @@ request before its chat is told the thread, as a forget the memory answers
 does, so what was said before it is never told to a later turn's chat
 (lamp-9adf, 11 Dec: two forgets that never reached the memory left a code
 said a minute before in the thread, and the code was likely told back from
-it; not proven, the lamp's journal no longer has the run). A forget while it is held, asked about once, or unasked drops nothing. Known gap: a one-face forget asked the turn before and refused on a plain "Yes." drops nothing (no asker on such a line, so `asked_just_before` never holds).
+it; not proven, the lamp's journal no longer has the run). A forget while it is held, or unasked, drops nothing.
 Test: `second_provider::tests::person_scope_seen`
 `with_the_switch_a_refused_forget_they_asked_for_drops_the_talk`.
 In the one-face pick, an observation matching beside exactly one kept thing is no
@@ -1487,15 +1399,17 @@ confirms before the switch goes on. Off,
 the one-face rule is as above, byte for byte. Tests:
 `second_provider::tests::person_scope_seen::a_lone_known_face_never_read_speaking_writes_its_words_in_their_memory_and_record`,
 `with_reads_a_second_face_an_unknown_face_or_another_voice_is_the_rooms`,
-`with_reads_a_forget_the_mouth_was_not_read_saying_never_runs`,
+`with_reads_a_forget_the_mouth_was_not_read_saying_runs`,
 `with_reads_a_forget_their_mouth_was_read_saying_runs_as_before`,
-`with_reads_a_correction_is_refused_and_a_plain_keep_still_writes`,
-`with_reads_rules_are_never_kept_listed_or_forgotten`,
-`with_reads_a_reminders_cancel_or_snooze_is_refused_unless_one_face_reminders`,
+`with_reads_a_correction_and_a_plain_keep_both_write`,
+`with_reads_rules_are_kept_listed_and_forgotten`,
+`with_reads_a_role_is_set_and_ended_as_theirs`,
+`with_reads_a_reminders_cancel_or_snooze_runs`,
 `services::tests::an_off_camera_guests_read_my_mail_with_the_owner_silent_alone_in_view_runs_no_service_read`,
 `remember::tests::a_one_face_lines_exchange_is_journalled_in_their_record_with_the_switch`,
 `remember::tests::room_speaker::with_reads_a_one_face_conversations_observation_never_retires_a_kept_thing`,
-`memory_scope::tests::a_one_face_line_with_reads_is_read_as_its_persons_and_forgets_need_the_mouth`.
+`memory_scope::tests::a_one_face_line_with_reads_is_read_as_its_persons`,
+`tools::tests::on_a_held_name_no_forget_or_correction_reaches_the_memory`.
 A line kept as yours while you were the only face in view can include words
 someone else said out of view.
 
@@ -1663,7 +1577,7 @@ it wins over `PAI_CONVERSATION_CARRIED_SAVES`. It never forgets, retires or
 changes: no forget of any kind, no correction (`replaces`), no rule kept,
 listed or forgotten and no yes runs on it, and the lamp is told nothing was
 forgotten or changed, and to say it again when only they are in front of it
-(`ScopeLease::forgets_need_mouth`,
+(`ScopeLease::reads_carried`, `changes_refused`,
 `second_provider::one_face_refused`); it holds no forget for a yes. One
 exception, with `PAI_NAMES_RENAME_YES`: a face rename asked on it is held
 for P, and P's yes on it runs a rename held for P
@@ -3834,13 +3748,14 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   (an older build's row, or one written around the voice) is never held or
   told. The gate is `remember`'s: written (`role_set_session`, `role_end_session`)
   only in the scope of the line's own placed seen speaker, its lease
-  current, never a held, carried or room line. Nor a line its person's only
-  by their face alone in view with `PAI_PERSON_SCOPE_ONE_FACE_READS`
-  (`ScopeLease::forgets_need_mouth`, the privacy read on #5385): there
-  `set_role` and `end_role` are in `ONE_FACE_REFUSED`, refused by both
-  runners and again by `remember::role_for_guarded`, so a guest off camera
-  with the owner's face silent in view ends or replaces no role; seen
-  speaking, they run as theirs. With `PAI_ONE_FACE_FORGETS_ON_YES`, the memory owner's calls of 27 Nov on #8654 ("yes-alone rule cover this too, like forgets and corrections", 17:34; then "Run on the request", 17:5x): a `set_role` or `end_role` on a spoken line theirs by their own face alone in view, the mouth not seen (`ScopeLease::in_view_by_one_face`: not carried, sticky, narrowed or answering words seen said), the mouth not used, not held by a face's gap, and `PAI_PRIVATE_ROOM` on, runs on the request itself: no hold, no question and no new words (`second_provider::role_on_request`, which marks the lease, `ScopeLease::mark_held_yes`, so that call alone passes `one_face_refused` and `remember::role_for_guarded`). A second face in view, another face seen speaking, a carried line or the private room off: refused as before. Off: byte for byte as before. A role asked by someone not
+  current, never a held, carried or room line. A line its person's only by their face alone in view with
+  `PAI_PERSON_SCOPE_ONE_FACE_READS` sets and ends their role as theirs (the
+  owner, #10529, 18 Dec; `with_reads_a_role_is_set_and_ended_as_theirs`),
+  but a carried line or a held name does not (`ScopeLease::changes_refused`,
+  `remember::role_for_guarded`). Until #10529, such a line was refused
+  (`ScopeLease::forgets_need_mouth`, the privacy read on #5385), and
+  `PAI_ONE_FACE_FORGETS_ON_YES` (never on in the product; the memory owner's
+  calls of 27 Nov on #8654) ran it on the request in the private room. A role asked by someone not
   placed is told for that conversation only and never written; an unplaced
   `end_role` changes no one's kept role. An end the memory did not write
   keeps the role held and tells the model it failed, so it never says

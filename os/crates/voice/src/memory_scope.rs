@@ -917,8 +917,8 @@ struct RequestContext {
     /// A carried line read and kept as the carried person's, as a lone known
     /// face's line is (`PAI_CONVERSATION_CARRIED_MEMORY`,
     /// [`ScopeLease::read_carried`]): their scope, not held. Set once, with
-    /// [`Self::one_face`] and [`Self::one_face_reads`], so no forget, yes or
-    /// correction runs on it. Any narrow after it wins.
+    /// [`Self::one_face`] and [`Self::one_face_reads`]; no forget, yes or
+    /// correction runs on it ([`ScopeLease::reads_carried`]). Any narrow after it wins.
     carried_reads: OnceLock<ScopeSnapshot>,
     /// The owner (a memory id) a room's line with no face named is kept for,
     /// named at the desk within 5 min and no other face seen since
@@ -1405,7 +1405,8 @@ impl ScopeLease {
     /// [`Self::scope`] is theirs, not held: recall, hits, the memory note and
     /// their thread; its `remember` is written in their scope at once
     /// ([`Self::kept_by_one_face`]). No forget of any kind, no correction,
-    /// rule or yes runs on it ([`Self::read_as_one_face`]), but for the
+    /// rule or yes runs on it ([`Self::reads_carried`],
+    /// [`Self::changes_refused`]), but for the
     /// held face rename's yes behind `PAI_NAMES_RENAME_YES`, taken only
     /// from its carried person (`second_provider::held_rename`, the memory
     /// owner's OK on #6859, 13 Nov), and it is
@@ -1587,8 +1588,8 @@ impl ScopeLease {
 
     /// [`Self::keep_for_one_face`] with `PAI_PERSON_SCOPE_ONE_FACE_READS`:
     /// its reads were told the room's already, but its exchange is
-    /// journalled in `person`'s record ([`one_face_record`]) and no forget
-    /// or yes runs on it ([`Self::read_as_one_face`]).
+    /// journalled in `person`'s record ([`one_face_record`]). Its forgets
+    /// and yeses are theirs, as on any one-face line (#10529).
     pub fn keep_for_one_face_recorded(&self, person: &str) -> bool {
         self.keep_for_one_face_with(person, true)
     }
@@ -2296,7 +2297,7 @@ mod tests {
     }
 
     #[test]
-    fn a_one_face_line_with_reads_is_read_as_its_persons_and_forgets_need_the_mouth() {
+    fn a_one_face_line_with_reads_is_read_as_its_persons() {
         let key = RequestKey {
             worker: pai_turn_owner::BootId::new([55; 16]).unwrap(),
             session: 1,
@@ -2313,7 +2314,7 @@ mod tests {
             "reads: A's"
         );
         assert_eq!(lease.kept_by_one_face(), Some(a_id.clone()), "keeps: A's");
-        assert!(lease.read_as_one_face(), "no forget on it");
+        assert!(lease.read_as_one_face(), "read as theirs by one face");
         lease.narrow_to_room();
         assert_eq!(
             lease.scope().unwrap().person(),
@@ -2641,7 +2642,8 @@ mod tests {
                     .as_deref(),
                 Some(a_id.as_str())
             );
-            assert!(lease.read_as_one_face(), "{worker}: no forget runs");
+            assert!(lease.read_as_one_face(), "{worker}: one-face state");
+            assert!(lease.changes_refused(), "{worker}: no forget runs");
             assert_eq!(lease.carried_for(), Some(a_id.as_str()), "{worker}");
             assert_eq!(lease.saves_carried(), None, "{worker}: nothing held");
             lease.narrow_to_room();
