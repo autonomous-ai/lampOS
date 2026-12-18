@@ -11,7 +11,7 @@ TIMING_COMMIT = 'de022871a396a49e148feb1ee935e49df79b87de'
 PROBE = '''import hashlib,json,os,subprocess,time
 from pathlib import Path
 def field(name):
-    return subprocess.run(['systemctl','show','lamp-voice','-p',name,'--value'],capture_output=True,text=True,timeout=10,check=True).stdout.strip()
+    return subprocess.run(['systemctl','show','pai-voice','-p',name,'--value'],capture_output=True,text=True,timeout=10,check=True).stdout.strip()
 def sha(path):
     h=hashlib.sha256()
     with open(path,'rb') as f:
@@ -21,8 +21,8 @@ pid=field('MainPID'); started=field('ExecMainStartTimestampMonotonic')
 boot=Path('/proc/sys/kernel/random/boot_id').read_text().strip().replace('-','')
 installed=json.loads(Path('/var/lib/lampos-update/state.json').read_text())['installed']
 exe='/proc/'+pid+'/exe';target=os.readlink(exe)
-normal='/opt/lampOS/voice/current/lamp-voice'
-integration='/var/lib/lampos-core-loop-1201/voice/lamp-voice'
+normal='/opt/pai/voice/current/pai-voice'
+integration='/var/lib/pai-core-loop-1201/voice/pai-voice'
 source='installed' if target==os.path.realpath(normal) else 'integration' if target==os.path.realpath(integration) else 'other'
 observed=sha(exe);normal_hash=sha(normal)
 active=field('ActiveState')=='active'
@@ -62,7 +62,7 @@ def capture():
             capable=supports(installed['commit'])
         elif data.get('source')=='integration':
             receipt=build_guard.load_receipt(build_guard.MANIFEST,build_guard.REPO)
-            capable=(receipt['base']==installed and data.get('sha256')==receipt['sha256']['lamp-voice']
+            capable=(receipt['base']==installed and data.get('sha256')==receipt['sha256']['pai-voice']
                      and supports(installed['commit']) and supports(receipt['commit']))
         return {'boot':data['boot'],'pid':data['pid'],'started_us':int(data['started_us']),
                 'at':data['at'],'timing_capable':capable}

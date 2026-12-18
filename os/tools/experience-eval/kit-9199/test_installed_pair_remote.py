@@ -47,9 +47,9 @@ class FakeSystem(remote.System):
             self.units[name] = {'LoadState': 'loaded', 'ActiveState': 'inactive', 'MainPID': '0',
                                 'FragmentPath': str(fragment), 'SourcePath': '', 'DropInPaths': '',
                                 'Transient': 'no', 'NeedDaemonReload': 'no'}
-            self.baseline[name] = ({'LAMP_ENDPOINT_CALLED_QUESTION': 'on'}
-                                   if name == 'lamp-voice' else {})
-            if name != 'lamp-world' or world_active:
+            self.baseline[name] = ({'PAI_ENDPOINT_CALLED_QUESTION': 'on'}
+                                   if name == 'pai-voice' else {})
+            if name != 'pai-world' or world_active:
                 self.start(name)
         self.receipt = {'schema': 'installed-core-loop-build/1', 'build': build,
                         'sha256': {n: self.sha(self.installed_path(n)) for n in remote.LOOP_NAMES},
@@ -115,15 +115,15 @@ class FakeSystem(remote.System):
         for name in remote.LOOP_NAMES:
             process, _ = self.process(name, self.units[name])
             flags = {key: process['flags'][key] if process['active'] else 'not-running'
-                     for key in remote.FLAGS[name] if key != 'LAMP_ENDPOINT_CALLED_QUESTION'}
-            executable = '/opt/lampOS/' + name.removeprefix('lamp-') + '/current/' + name
+                     for key in remote.FLAGS[name] if key != 'PAI_ENDPOINT_CALLED_QUESTION'}
+            executable = '/opt/pai/' + name.removeprefix('pai-') + '/current/' + name
             lines.append(name + ': ' + ('active' if process['active'] else 'inactive')
                          + ' pid=' + str(process['pid']) + ' path=' + executable
                          + ' running_sha256=' + (process['sha256'] or '-')
                          + ' values_from=' + ('process' if process['active'] else 'none')
                          + ' ' + ' '.join(key + '=' + value for key, value in sorted(flags.items()))
                          + (' gate-by-rule=' + ('on' if process['gate_by_rule'] else 'off')
-                            if name == 'lamp-policy' else ''))
+                            if name == 'pai-policy' else ''))
         return '\n'.join(lines) + '\n'
 
     def mutations(self):
@@ -162,7 +162,7 @@ class Fixture(unittest.TestCase):
         with self.assertRaisesRegex(remote.Refusal, '^' + code + '$'):
             callback()
 
-    def proc(self, name='lamp-voice'):
+    def proc(self, name='pai-voice'):
         return self.system.path('/proc/' + self.system.units[name]['MainPID'])
 
     def create(self, absolute, data='foreign\n'):
@@ -185,9 +185,9 @@ class HelpersTests(Fixture):
                 self.assertNotIn(b'ExecStart', raw)
                 self.assertNotIn(b'ENDPOINT_CALLED_QUESTION', raw)
                 self.assertEqual(len(lines[2:]), len(remote.arm_flags(arm)[name]))
-            self.assertIn(b'LAMP_SKILLS_ASK=' + (b'policy' if arm == 'R' else b'skip'), values['lamp-skills'])
-            self.assertIn(b'LAMP_SECOND_PREPARED=off\n', values['lamp-voice'])
-            self.assertIn(b'LAMP_SIMPLE_CALL=on\n', values['lamp-voice'])
+            self.assertIn(b'PAI_SKILLS_ASK=' + (b'policy' if arm == 'R' else b'skip'), values['pai-skills'])
+            self.assertIn(b'PAI_SECOND_PREPARED=off\n', values['pai-voice'])
+            self.assertIn(b'PAI_SIMPLE_CALL=on\n', values['pai-voice'])
 
     def test_receipt_strict_shape_and_types(self):
         good = self.system.receipt
@@ -196,16 +196,16 @@ class HelpersTests(Fixture):
                    dict(good, build={'sequence': True, 'commit': 'c' * 40}),
                    dict(good, build={'sequence': 0, 'commit': 'c' * 40}),
                    dict(good, build={'sequence': 1, 'commit': 'C' * 40}),
-                   dict(good, sha256={'lamp-voice': 'a' * 64})]
+                   dict(good, sha256={'pai-voice': 'a' * 64})]
         for value in invalid:
             self.assertRefusal('invalid_receipt', lambda: remote.validate_receipt(value))
 
     def test_duplicate_and_unknown_env_only_safe_summaries(self):
-        raw = b'LAMP_SKILLS_ASK=skip\0LAMP_REMINDER_WAITS_FOR_POLICY=secret-value\0SECRET=not-exposed\0'
-        self.assertEqual(remote.parse_flags('lamp-skills', raw),
-                         {'LAMP_SKILLS_ASK': 'skip', 'LAMP_REMINDER_WAITS_FOR_POLICY': 'other'})
-        self.assertEqual(remote.parse_flags('lamp-skills', raw + b'LAMP_SKILLS_ASK=skip\0')['LAMP_SKILLS_ASK'], 'other')
-        self.assertEqual(remote.parse_flags('lamp-name', raw), {})
+        raw = b'PAI_SKILLS_ASK=skip\0PAI_REMINDER_WAITS_FOR_POLICY=secret-value\0SECRET=not-exposed\0'
+        self.assertEqual(remote.parse_flags('pai-skills', raw),
+                         {'PAI_SKILLS_ASK': 'skip', 'PAI_REMINDER_WAITS_FOR_POLICY': 'other'})
+        self.assertEqual(remote.parse_flags('pai-skills', raw + b'PAI_SKILLS_ASK=skip\0')['PAI_SKILLS_ASK'], 'other')
+        self.assertEqual(remote.parse_flags('pai-name', raw), {})
         self.assertEqual(remote.starttime(FakeSystem.stat_bytes(10, 12345)), 12345)
 
     def test_duplicate_json_keys_and_nonfinite_numbers_refused(self):
@@ -235,9 +235,9 @@ class SnapshotTests(Fixture):
                                          'foreign_runtime', 'own', 'expected_own'})
         self.assertEqual(set(snapshot['units']), set(remote.NAMES))
         self.assertEqual(set(snapshot['installed_sha256']), set(remote.NAMES))
-        self.assertTrue(snapshot['units']['lamp-world']['installed'])
-        self.assertFalse(snapshot['running']['lamp-world']['active'])
-        self.assertEqual(snapshot['running']['lamp-world']['flags'], {'LAMP_WORLD': 'unset'})
+        self.assertTrue(snapshot['units']['pai-world']['installed'])
+        self.assertFalse(snapshot['running']['pai-world']['active'])
+        self.assertEqual(snapshot['running']['pai-world']['flags'], {'PAI_WORLD': 'unset'})
         self.assertNotIn(str(self.system.root), json.dumps(snapshot))
         self.assertNotIn('ExecStart', json.dumps(snapshot))
         self.assertRefusal('update_lock_busy', self.system.acquire_lock)
@@ -279,60 +279,60 @@ class SnapshotTests(Fixture):
 
     def test_pending_loaded_shared_control_and_transient_overrides(self):
         self.begin()
-        for path in ('/run/systemd/system/lamp-world.service',
-                     '/run/systemd/system/lamp-world.service.d/pending.conf',
-                     '/run/systemd/system/lamp-.service.d/shared.conf',
+        for path in ('/run/systemd/system/pai-world.service',
+                     '/run/systemd/system/pai-world.service.d/pending.conf',
+                     '/run/systemd/system/pai-.service.d/shared.conf',
                      '/run/systemd/system/service.d/shared.conf',
                      '/etc/systemd/system/service.d/shared.conf',
-                     '/run/systemd/system.control/lamp-voice.service.d/control.conf',
-                     '/etc/systemd/system.control/lamp-skills.service.d/control.conf',
-                     '/run/systemd/transient/lamp-policy.service'):
+                     '/run/systemd/system.control/pai-voice.service.d/control.conf',
+                     '/etc/systemd/system.control/pai-skills.service.d/control.conf',
+                     '/run/systemd/transient/pai-policy.service'):
             item = self.create(path)
             self.assertRefusal('foreign_runtime_override', self.session.snapshot)
             item.unlink()
         foreign = self.create('/run/elsewhere/loaded.conf')
-        self.system.units['lamp-voice']['DropInPaths'] = str(foreign)
+        self.system.units['pai-voice']['DropInPaths'] = str(foreign)
         self.assertRefusal('foreign_runtime_override', self.session.snapshot)
-        self.system.units['lamp-voice']['DropInPaths'] = ''
-        self.system.units['lamp-name']['Transient'] = 'yes'
+        self.system.units['pai-voice']['DropInPaths'] = ''
+        self.system.units['pai-name']['Transient'] = 'yes'
         self.assertRefusal('foreign_runtime_override', self.session.snapshot)
 
     def test_symlink_dropin_directory_and_file_refused(self):
         self.begin()
         target = self.system.path('/safe-dir')
         target.mkdir()
-        directory = self.system.own_path('lamp-voice').parent
+        directory = self.system.own_path('pai-voice').parent
         directory.symlink_to(target)
         self.assertRefusal('foreign_runtime_override', self.session.snapshot)
         directory.unlink()
         directory.mkdir()
         file = self.create('/safe-file')
-        self.system.own_path('lamp-voice').symlink_to(file)
+        self.system.own_path('pai-voice').symlink_to(file)
         self.assertRefusal('foreign_runtime_override', self.session.snapshot)
         self.assertEqual(file.read_text(), 'foreign\n')
 
     def test_reload_missing_world_and_gate_refused(self):
         self.begin()
-        self.system.units['lamp-world']['NeedDaemonReload'] = 'yes'
+        self.system.units['pai-world']['NeedDaemonReload'] = 'yes'
         self.assertRefusal('unit_reload_pending', self.session.snapshot)
-        self.system.units['lamp-world']['NeedDaemonReload'] = 'no'
-        self.system.units['lamp-world']['LoadState'] = 'not-found'
+        self.system.units['pai-world']['NeedDaemonReload'] = 'no'
+        self.system.units['pai-world']['LoadState'] = 'not-found'
         self.assertRefusal('installed_unit_missing', self.session.snapshot)
-        self.system.units['lamp-world']['LoadState'] = 'loaded'
-        cmdline = self.proc('lamp-policy') / 'cmdline'
-        cmdline.write_bytes(b'lamp-policy\0--gate-by-rule-extra\0')
-        self.assertFalse(self.session.snapshot()['running']['lamp-policy']['gate_by_rule'])
-        cmdline.write_bytes(b'lamp-policy\0--gate-by-rule\0')
+        self.system.units['pai-world']['LoadState'] = 'loaded'
+        cmdline = self.proc('pai-policy') / 'cmdline'
+        cmdline.write_bytes(b'pai-policy\0--gate-by-rule-extra\0')
+        self.assertFalse(self.session.snapshot()['running']['pai-policy']['gate_by_rule'])
+        cmdline.write_bytes(b'pai-policy\0--gate-by-rule\0')
         self.assertRefusal('gate_by_rule_present', self.session.snapshot)
 
     def test_duplicate_process_flags_refused(self):
         self.begin()
-        (self.proc() / 'environ').write_bytes(b'LAMP_SIMPLE_CALL=on\0LAMP_SIMPLE_CALL=on\0')
+        (self.proc() / 'environ').write_bytes(b'PAI_SIMPLE_CALL=on\0PAI_SIMPLE_CALL=on\0')
         self.assertRefusal('process_flags_unverified', self.session.snapshot)
 
     def test_hash_drift_stopped_world_and_build_drift(self):
         self.begin()
-        world = self.system.installed_path('lamp-world')
+        world = self.system.installed_path('pai-world')
         before = world.read_bytes()
         world.write_bytes(b'drift while stopped')
         self.assertRefusal('installed_hash_mismatch', self.session.snapshot)
@@ -369,12 +369,12 @@ class SnapshotTests(Fixture):
         self.system.on_show = lambda: boot.write_bytes(b'new-boot')
         self.assertRefusal('changed_during_show', self.session.reply)
         boot.write_bytes(original)
-        name = self.system.installed_path('lamp-name')
+        name = self.system.installed_path('pai-name')
         original_name = name.read_bytes()
         self.system.on_show = lambda: name.write_bytes(b'different installed name')
         self.assertRefusal('changed_during_show', self.session.reply)
         name.write_bytes(original_name)
-        config = Path(self.system.units['lamp-name']['FragmentPath'])
+        config = Path(self.system.units['pai-name']['FragmentPath'])
         self.system.on_show = lambda: config.write_text('[Service]\nExecStart=changed\n')
         self.assertRefusal('changed_during_show', self.session.reply)
 
@@ -386,19 +386,19 @@ class SnapshotTests(Fixture):
             nonlocal count
             count += 1
             if count == 2:
-                self.create('/run/systemd/system/lamp-policy.service.d/new.conf')
+                self.create('/run/systemd/system/pai-policy.service.d/new.conf')
             return original()
         with mock.patch.object(self.system, 'override_observations', side_effect=observe):
             self.assertRefusal('snapshot_changed', self.session.snapshot)
 
     def test_private_runtime_observation_changed_across_show(self):
         self.begin()
-        self.system.on_show = lambda: self.system.own_path('lamp-voice').parent.mkdir()
+        self.system.on_show = lambda: self.system.own_path('pai-voice').parent.mkdir()
         self.assertRefusal('changed_during_show', self.session.reply)
 
     def test_real_installed_path_changed_with_identical_bytes(self):
         self.begin()
-        path = self.system.installed_path('lamp-world')
+        path = self.system.installed_path('pai-world')
         alternate = self.system.path('/identical-world')
         alternate.write_bytes(path.read_bytes())
         def change_path():
@@ -409,7 +409,7 @@ class SnapshotTests(Fixture):
 
     def test_source_path_content_is_part_of_configuration_fingerprint(self):
         source = self.create('/etc/unit-source', 'first source')
-        self.system.units['lamp-voice']['SourcePath'] = str(source)
+        self.system.units['pai-voice']['SourcePath'] = str(source)
         self.begin()
         self.system.on_show = lambda: source.write_text('different source')
         self.assertRefusal('changed_during_show', self.session.reply)
@@ -420,7 +420,7 @@ class SnapshotTests(Fixture):
         count = 0
         def process(name, unit):
             nonlocal count
-            if name == 'lamp-voice':
+            if name == 'pai-voice':
                 count += 1
                 if count == 2:
                     path = self.proc() / 'environ'
@@ -437,16 +437,16 @@ class MutationTests(Fixture):
             self.system.calls.clear()
             snapshot = self.arm(arm)
             self.assertEqual(self.system.mutations(), [
-                ('systemctl', 'daemon-reload'), ('systemctl', 'restart', 'lamp-policy.service'),
-                ('systemctl', 'restart', 'lamp-skills.service'),
-                ('systemctl', 'restart' if arm == 'R' else 'stop', 'lamp-world.service'),
-                ('systemctl', 'restart', 'lamp-voice.service')])
-            self.assertEqual(snapshot['running']['lamp-world']['active'], arm == 'R')
+                ('systemctl', 'daemon-reload'), ('systemctl', 'restart', 'pai-policy.service'),
+                ('systemctl', 'restart', 'pai-skills.service'),
+                ('systemctl', 'restart' if arm == 'R' else 'stop', 'pai-world.service'),
+                ('systemctl', 'restart', 'pai-voice.service')])
+            self.assertEqual(snapshot['running']['pai-world']['active'], arm == 'R')
             for name in remote.LOOP_NAMES:
                 self.assertEqual(self.system.own_path(name).read_bytes(), remote.contents(TOKEN, arm)[name])
         self.system.calls.clear()
         reply = self.session.restore()
-        self.assertFalse(reply['snapshot']['running']['lamp-world']['active'])
+        self.assertFalse(reply['snapshot']['running']['pai-world']['active'])
         self.session.verify_restored(reply['snapshot'])
         self.assertEqual(reply['snapshot']['units'], initial['units'])
         mutations = list(self.system.mutations())
@@ -456,17 +456,17 @@ class MutationTests(Fixture):
         self.assertTrue(self.session.lock_fd is not None)
 
     def test_restore_initially_active_world(self):
-        self.system.start('lamp-world')
+        self.system.start('pai-world')
         self.begin()
         self.arm('R0')
-        self.assertFalse(self.session.snapshot()['running']['lamp-world']['active'])
+        self.assertFalse(self.session.snapshot()['running']['pai-world']['active'])
         restored = self.session.restore()['snapshot']
-        self.assertTrue(restored['running']['lamp-world']['active'])
-        self.assertEqual(restored['running']['lamp-world']['flags'], {'LAMP_WORLD': 'unset'})
+        self.assertTrue(restored['running']['pai-world']['active'])
+        self.assertEqual(restored['running']['pai-world']['flags'], {'PAI_WORLD': 'unset'})
 
     def test_stale_approved_no_writes_no_restarts(self):
         initial = self.begin()
-        self.system.start('lamp-voice')
+        self.system.start('pai-voice')
         self.assertRefusal('approved_snapshot_changed', lambda: self.session.arm('R', initial))
         self.session.close()
         self.assertEqual(self.system.mutations(), [])
@@ -482,7 +482,7 @@ class MutationTests(Fixture):
     def test_hardlinked_owned_file_is_not_removed(self):
         self.begin()
         self.arm()
-        path = self.system.own_path('lamp-voice')
+        path = self.system.own_path('pai-voice')
         alias = self.system.path('/hardlink-alias')
         os.link(path, alias)
         original = alias.read_bytes()
@@ -497,7 +497,7 @@ class MutationTests(Fixture):
         self.assertEqual(self.system.mutations(), [])
 
     def test_failed_initial_preflight_no_mutation(self):
-        self.system.units['lamp-world']['NeedDaemonReload'] = 'yes'
+        self.system.units['pai-world']['NeedDaemonReload'] = 'yes'
         self.assertRefusal('unit_reload_pending', self.begin)
         self.session.close()
         self.assertEqual(self.system.mutations(), [])
@@ -505,24 +505,24 @@ class MutationTests(Fixture):
 
     def test_foreign_token_or_marker_only_is_never_removed(self):
         self.begin()
-        path = self.system.own_path('lamp-policy')
+        path = self.system.own_path('pai-policy')
         path.parent.mkdir()
-        path.write_bytes(remote.contents('b' * 32, 'R')['lamp-policy'])
+        path.write_bytes(remote.contents('b' * 32, 'R')['pai-policy'])
         self.assertRefusal('foreign_runtime_override', self.session.snapshot)
         self.session.close()
-        self.assertEqual(path.read_bytes(), remote.contents('b' * 32, 'R')['lamp-policy'])
+        self.assertEqual(path.read_bytes(), remote.contents('b' * 32, 'R')['pai-policy'])
         self.assertEqual(self.system.mutations(), [])
 
     def test_drifted_own_file_is_kept_other_own_files_removed(self):
         self.begin()
         self.arm()
-        path = self.system.own_path('lamp-policy')
+        path = self.system.own_path('pai-policy')
         changed = path.read_bytes() + b'Environment=UNREVIEWED=on\n'
         path.write_bytes(changed)
         self.system.calls.clear()
         self.assertRefusal('cleanup_failed', self.session.close)
         self.assertEqual(path.read_bytes(), changed)
-        for name in ('lamp-voice', 'lamp-skills', 'lamp-world'):
+        for name in ('pai-voice', 'pai-skills', 'pai-world'):
             self.assertFalse(self.system.own_path(name).exists())
         self.assertEqual(self.system.mutations(), [])
         self.assertIsNone(self.session.lock_fd)
@@ -531,7 +531,7 @@ class MutationTests(Fixture):
         self.begin()
         write = self.system.write_owned
         def fail_second(path, data, allowed):
-            if path == self.system.own_path('lamp-policy'):
+            if path == self.system.own_path('pai-policy'):
                 raise OSError('mock failure must not cross protocol')
             return write(path, data, allowed)
         with mock.patch.object(self.system, 'write_owned', side_effect=fail_second):
@@ -556,7 +556,7 @@ class MutationTests(Fixture):
         with mock.patch.object(remote.os, 'write', side_effect=short_then_fail):
             with self.assertRaises(OSError):
                 self.arm()
-        path = self.system.own_path('lamp-voice')
+        path = self.system.own_path('pai-voice')
         partial = path.read_bytes()
         self.assertEqual(len(partial), 20)
         self.assertRefusal('cleanup_failed', self.session.close)
@@ -573,16 +573,16 @@ class MutationTests(Fixture):
     def test_cleanup_does_not_require_receipt_or_installed_binary(self):
         self.begin()
         self.arm()
-        self.system.installed_path('lamp-world').unlink()
+        self.system.installed_path('pai-world').unlink()
         self.session.receipt = None
         self.assertRefusal('cleanup_failed', self.session.close)
         self.assertFalse(any(self.system.own_path(n).exists() for n in remote.LOOP_NAMES))
-        self.assertIn(('systemctl', 'stop', 'lamp-world.service'), self.system.mutations())
+        self.assertIn(('systemctl', 'stop', 'pai-world.service'), self.system.mutations())
 
     def test_unexpected_permanent_config_blocks_restarts_but_not_own_removal(self):
         self.begin()
         self.arm()
-        fragment = Path(self.system.units['lamp-policy']['FragmentPath'])
+        fragment = Path(self.system.units['pai-policy']['FragmentPath'])
         fragment.write_text('[Service]\nExecStart=unexpected\n')
         self.system.calls.clear()
         self.assertRefusal('cleanup_failed', self.session.close)
@@ -593,7 +593,7 @@ class MutationTests(Fixture):
     def test_foreign_pending_file_preserved_during_cleanup(self):
         self.begin()
         self.arm()
-        path = self.create('/run/systemd/system/lamp-policy.service.d/other-session.conf')
+        path = self.create('/run/systemd/system/pai-policy.service.d/other-session.conf')
         self.system.calls.clear()
         self.assertRefusal('cleanup_failed', self.session.close)
         self.assertEqual(path.read_text(), 'foreign\n')
@@ -602,11 +602,11 @@ class MutationTests(Fixture):
 
     def test_ownership_safe_replacement_and_symlink_directory(self):
         self.begin()
-        path = self.system.own_path('lamp-voice')
+        path = self.system.own_path('pai-voice')
         path.parent.mkdir()
         path.write_bytes(b'foreign')
         self.assertRefusal('ownership_lost', lambda: self.system.write_owned(
-            path, self.session.canonical['R']['lamp-voice'], self.session.allowed('lamp-voice')))
+            path, self.session.canonical['R']['pai-voice'], self.session.allowed('pai-voice')))
         self.assertEqual(path.read_bytes(), b'foreign')
         path.unlink()
         path.parent.rmdir()
@@ -619,7 +619,7 @@ class MutationTests(Fixture):
 
     def test_created_file_exclusive_race_preserves_foreign(self):
         self.begin()
-        path = self.system.own_path('lamp-voice')
+        path = self.system.own_path('pai-voice')
         original = self.system.owned_bytes
         inserted = False
         def insert(directory, filename):
@@ -631,7 +631,7 @@ class MutationTests(Fixture):
             return original(directory, filename)
         with mock.patch.object(self.system, 'owned_bytes', side_effect=insert):
             with self.assertRaises(FileExistsError):
-                self.system.write_owned(path, self.session.canonical['R']['lamp-voice'], self.session.allowed('lamp-voice'))
+                self.system.write_owned(path, self.session.canonical['R']['pai-voice'], self.session.allowed('pai-voice'))
         self.assertEqual(path.read_bytes(), b'competing session')
 
 
@@ -644,7 +644,7 @@ class HostContractTests(Fixture):
         for world_active in (False, True):
             with self.subTest(initial_world_active=world_active):
                 if world_active:
-                    self.system.start('lamp-world')
+                    self.system.start('pai-world')
                 self.session = remote.Session(self.system)
                 response = self.session.begin(self.request())
                 initial = copy.deepcopy(response['snapshot'])
@@ -660,7 +660,7 @@ class HostContractTests(Fixture):
                     verify(response, arm)
                 response = self.session.restore()
                 verify(response, 'initial')
-                self.assertEqual(response['snapshot']['running']['lamp-world']['active'], world_active)
+                self.assertEqual(response['snapshot']['running']['pai-world']['active'], world_active)
                 self.session.close()
 
 
@@ -694,7 +694,7 @@ class ProtocolTests(Fixture):
         self.assertFalse(any(self.system.own_path(n).exists() for n in remote.LOOP_NAMES))
         self.assertIsNone(self.session.lock_fd)
         self.assertEqual(len(self.system.mutations()), 10)
-        self.assertFalse(self.system.units['lamp-world']['ActiveState'] == 'active')
+        self.assertFalse(self.system.units['pai-world']['ActiveState'] == 'active')
 
     def test_failure_interrupt_and_deadline_cleanup_fixed_codes(self):
         for ending, code in [(ValueError('raw secret'), 'session_failed'),
@@ -731,7 +731,7 @@ class ProtocolTests(Fixture):
 
     def test_cleanup_failure_never_claims_restored(self):
         def tamper():
-            path = self.system.own_path('lamp-voice')
+            path = self.system.own_path('pai-voice')
             path.write_bytes(path.read_bytes() + b'drift')
             return {'action': 'restore'}
         channel = self.channel(tamper)
@@ -752,7 +752,7 @@ class ProtocolTests(Fixture):
         with mock.patch.object(remote.os, 'write', side_effect=interrupted_write):
             self.assertEqual(remote.serve(channel, self.session), 1)
         self.assertEqual(channel.replies[-1], {'ok': False, 'reason': 'cleanup_failed'})
-        self.assertEqual(len(self.system.own_path('lamp-voice').read_bytes()), 20)
+        self.assertEqual(len(self.system.own_path('pai-voice').read_bytes()), 20)
         self.assertEqual(self.system.mutations(), [])
         self.assertIsNone(self.session.lock_fd)
 
@@ -904,7 +904,7 @@ class CommandTests(Fixture):
         proc = self.fake_process()
         with mock.patch.object(remote.subprocess, 'Popen', return_value=proc) as popen, \
                 mock.patch.object(remote.os, 'killpg'):
-            self.assertEqual(remote.System.call(self.system, 'systemctl', 'show', 'lamp-voice.service'), 'properties\n')
+            self.assertEqual(remote.System.call(self.system, 'systemctl', 'show', 'pai-voice.service'), 'properties\n')
         self.assertTrue(popen.call_args.kwargs['start_new_session'])
         self.assertEqual(popen.call_args.kwargs['stdin'], remote.subprocess.DEVNULL)
         self.assertTrue(all(0 < call.kwargs['timeout'] <= 25 for call in proc.wait.call_args_list))

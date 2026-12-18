@@ -10,7 +10,7 @@ import subprocess
 import run as runner
 
 PARTS = ('voice', 'policy', 'skills', 'world')
-NAMES = tuple('lamp-'+p for p in PARTS)
+NAMES = tuple('pai-'+p for p in PARTS)
 MINIMUM_SEQUENCE = 17097
 MINIMUM_COMMIT = '77ca969ffbafaed8368eb557424d69b5eb0f887d'
 BRANCH = 'first/core-loop-int-1201'
@@ -36,7 +36,7 @@ def main_pid(name,command):
     reply=subprocess.run(command,capture_output=True,text=True,timeout=10)
     if reply.returncode:
         load=subprocess.run(['systemctl','show',name,'-p','LoadState','--value'],capture_output=True,text=True,timeout=10)
-        if name=='lamp-world' and load.stdout.strip()=='not-found': return 0
+        if name=='pai-world' and load.stdout.strip()=='not-found': return 0
         raise RuntimeError('unit query failed')
     return int(reply.stdout.strip() or '0')
 result={'installed':None,'staged':{},'installed_sha256':{},'running':{}}
@@ -44,10 +44,10 @@ try:
     before=installed()
     result['installed']=before
     for part in parts:
-        name='lamp-'+part
-        staged='/var/lib/lampos-core-loop-1201/'+part+'/'+name
+        name='pai-'+part
+        staged='/var/lib/pai-core-loop-1201/'+part+'/'+name
         result['staged'][name]=sha(staged) if os.path.isfile(staged) else None
-        path='/opt/lampOS/'+part+'/current/'+name
+        path='/opt/pai/'+part+'/current/'+name
         result['installed_sha256'][name]=sha(path) if os.path.isfile(path) else None
         command=['systemctl','show',name,'-p','MainPID','--value']
         pid=main_pid(name,command)
@@ -165,11 +165,11 @@ def verify_snapshot(snapshot, integration, arm, phase, expected=None):
                          'sha256': item.get('sha256') if digest(item.get('sha256'),64) else None,
                          'source': item.get('source') if item.get('source') in ('installed','integration','none') else 'other'}
                 evidence['running'][name] = clean
-                if arm == 'R0' and name == 'lamp-world':
+                if arm == 'R0' and name == 'pai-world':
                     if clean != {'pid': 0, 'active': False, 'sha256': None, 'source': 'none'}:
-                        raise Refusal('lamp-world_not_stopped')
+                        raise Refusal('pai-world_not_stopped')
                     continue
-                if arm == 'baseline' and name == 'lamp-world' and not clean['active'] and clean['pid'] == 0:
+                if arm == 'baseline' and name == 'pai-world' and not clean['active'] and clean['pid'] == 0:
                     continue
                 if not clean['active'] or clean['pid'] <= 0:
                     raise Refusal(name+'_not_running')

@@ -9,7 +9,9 @@ import re
 import sys
 from wake_score import timestamp
 
-PREFIX = r'lamp-voice(?: (?P<route>second|provider))?: '
+# pai-voice on a new-OS lamp; journal exports from before the rename name the same program lamp-voice.
+VOICES = ('pai-voice', 'lamp-voice')
+PREFIX = r'(?:pai|lamp)-voice(?: (?P<route>second|provider))?: '
 HEARD = re.compile(PREFIX + r'request (?P<request>\d+) heard (?P<words>\d+) words(?:, the last \d+ ms after the line ended)?')
 VERDICT = re.compile(PREFIX + r'request (?P<request>\d+): its answer is (?P<decision>played|held back): (?P<reason>.+)')
 TEXT = re.compile(r'(?P<time>\S+)\s+(?P<host>\S+)\s+(?P<unit>[\w.-]+?)(?:\[(?P<pid>\d+)\])?:\s+(?P<message>.*)')
@@ -59,6 +61,8 @@ SUFFIXES = (
 
 
 def reason_of(raw, decision):
+    # A new-OS lamp names the switch in a reason PAI_; the literals above are the older exports' LAMP_ form.
+    raw = raw.replace('(PAI_', '(LAMP_')
     base = raw
     qualifier = None
     for index, suffix in enumerate(SUFFIXES):
@@ -78,7 +82,7 @@ def events(lines):
             if raw.lstrip().startswith('{'):
                 item=json.loads(raw)
                 if not isinstance(item,dict): raise ValueError()
-                if item.get('_SYSTEMD_UNIT') != 'lamp-voice.service': continue
+                if item.get('_SYSTEMD_UNIT') not in {voice + '.service' for voice in VOICES}: continue
                 message=item.get('MESSAGE')
                 if not isinstance(message,str): raise ValueError()
                 stamp=item.get('__REALTIME_TIMESTAMP')
@@ -87,10 +91,10 @@ def events(lines):
             else:
                 m=TEXT.fullmatch(raw.rstrip('\n'))
                 if not m:
-                    if re.search(r'lamp-voice(?: second| provider)?: request \d+(?: heard |: its answer is )',raw):
+                    if re.search(r'(?:pai|lamp)-voice(?: second| provider)?: request \d+(?: heard |: its answer is )',raw):
                         raise ValueError()
                     continue
-                if m['unit'] != 'lamp-voice': continue
+                if m['unit'] not in VOICES: continue
                 message=m['message']; stamp=m['time'];pid=m['pid'];host=m['host']
                 boot=host[5:] if host.startswith('boot-') else None
             heard=HEARD.fullmatch(message);verdict=VERDICT.fullmatch(message)

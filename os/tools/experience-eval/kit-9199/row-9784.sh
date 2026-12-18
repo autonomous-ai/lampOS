@@ -53,70 +53,70 @@ LOCK_SHA_REPO=a55b878c0665
 #   "<unit> <sha256 of the unit's binary in the artifact, or - for the installed one> [KEY=value ...]"
 # each KEY=value an Environment= line in the unit's /run drop-in. From 8 Dec 23:27 (the Lead): B = #9820 alone, at its
 # fix 0a5ecb456d (6.5 s line window). Pairs 1-2 that night also had the reminder policy (B-full) and are reported apart.
-# No LAMP_HEARD_CALL_TAKES_NEXT_LINE: First's NO until #9697's run. A binary comes from AB_ART_ID (lampos-arm64-<AB_HEAD>, "lampOS on ARM64"
+# No PAI_HEARD_CALL_TAKES_NEXT_LINE: First's NO until #9697's run. A binary comes from AB_ART_ID (lampos-arm64-<AB_HEAD>, "lampOS on ARM64"
 # run AB_RUN, completed/success), its zip digest ART_PIN, read with gh api (read only) and checked by sha.
-# AB_ARM picks the arm (9 Dec, the Lead): 9861 (default) = #9861 alone at 0a3d0f91e7, LAMP_RECALL_CHECKING_LINE on its
-# lamp-voice, with scene F (facts told, asked back) added so a recall turn can happen; 9820 = 8-9 Dec's B-9820 arm.
+# AB_ARM picks the arm (9 Dec, the Lead): 9861 (default) = #9861 alone at 0a3d0f91e7, PAI_RECALL_CHECKING_LINE on its
+# pai-voice, with scene F (facts told, asked back) added so a recall turn can happen; 9820 = 8-9 Dec's B-9820 arm.
 AB_BUILD=18533   # the arm's base build (9941 sets its own); never read from the environment
 case ${AB_ARM:-9861} in
   9820) AB_PR=9820 AB_HEAD=0a5ecb456d03ba62da6cfe9052176ba27eb21313
     AB_RUN=48091592287 AB_ART_ID=16182828610
     ART_PIN=5d0c4a5f372bda893c9a41247fe4207439305fcd82ce83d2d85cc6ee8b9d6abe
-    AB_B=( "lamp-body a26298a90a4e3f3ffe3ef4e605c81a8cbd32756906218c361234dcc87e993a65 LAMP_BODY_CALL_NEEDS_LINE=on" ) ;;
+    AB_B=( "pai-body a26298a90a4e3f3ffe3ef4e605c81a8cbd32756906218c361234dcc87e993a65 PAI_BODY_CALL_NEEDS_LINE=on" ) ;;
   9861) AB_PR=9861 AB_HEAD=0a3d0f91e7bdcad26c58ef2ed5f5eaff061123a9
     AB_RUN=48045781401 AB_ART_ID=16161499441
     ART_PIN=92c084f04e44fb2f9afe45ba91918009f5b012e60ce857f9af687969b4b4a59b
-    AB_B=( "lamp-voice 2d1e5145ea051ab41ec3e417e4d2a0a089000dc0e391bc20e40596130168f2c5 LAMP_RECALL_CHECKING_LINE=on" )
+    AB_B=( "pai-voice 2d1e5145ea051ab41ec3e417e4d2a0a089000dc0e391bc20e40596130168f2c5 PAI_RECALL_CHECKING_LINE=on" )
     [[ -n ${AB:-} ]] && SCENES=${SCENES:-F,A,B,C,D,E} ;;
-  # 9941 (9 Dec, Leo's OK 11:5x): #9941 alone, lamp-voice from its artifact (head ed7a2aa771, base d2b0bddbbc = stable
-  # 18765's train), LAMP_NAME_ALONE_LOOKS=on: a bare name is looked at, not answered; a line within 5 s is the call's.
-  # Its other switch, LAMP_SECOND_NAME_CARRIES=on, is already in the product unit (deploy/product/lamp-voice.service:151).
+  # 9941 (9 Dec, Leo's OK 11:5x): #9941 alone, pai-voice from its artifact (head ed7a2aa771, base d2b0bddbbc = stable
+  # 18765's train), PAI_NAME_ALONE_LOOKS=on: a bare name is looked at, not answered; a line within 5 s is the call's.
+  # Its other switch, PAI_SECOND_NAME_CARRIES=on, is already in the product unit (deploy/product/pai-voice.service:126).
   9941) AB_PR=9941 AB_HEAD=ed7a2aa77137b06b325ec350dec21a0803d1a1d3 AB_BUILD=18765
     AB_RUN=48242661963 AB_ART_ID=16255459334
     ART_PIN=4107002aaa775730798dcb19781df3bf4d532bc20f327f003015fd6cd3c1ebde
-    AB_B=( "lamp-voice 8662aa6dbb874e8f257e4be39449186ac18fab7798a08d6f8bf5f685145e1530 LAMP_NAME_ALONE_LOOKS=on" ) ;;
+    AB_B=( "pai-voice 8662aa6dbb874e8f257e4be39449186ac18fab7798a08d6f8bf5f685145e1530 PAI_NAME_ALONE_LOOKS=on" ) ;;
   # goal2 (10 Dec, the Lead 08:10): #9861 + #9992 + #9991 cherry-picked onto stable 18765's source (d2b0bddbbc), branch
-  # seventh/test-goal2-on-18765, a manual "lampOS on ARM64" run; B = LAMP_RECALL_CHECKING_LINE=on (#10034's row: late
-  # on E4/E5/F) + LAMP_REMINDER_SAID_FIXED=on (#10036's row: the scene-D reminder spoken over talk). Scene F as 9861.
+  # seventh/test-goal2-on-18765, a manual "lampOS on ARM64" run; B = PAI_RECALL_CHECKING_LINE=on (#10034's row: late
+  # on E4/E5/F) + PAI_REMINDER_SAID_FIXED=on (#10036's row: the scene-D reminder spoken over talk). Scene F as 9861.
   goal2) AB_PR=9784 AB_HEAD=575af310102f6e274b09d0f6f619ae9ad02c6ed4 AB_BUILD=18765
     AB_RUN=48446091497 AB_ART_ID=16354892352
     ART_PIN=f53986161dcadde090fbc33846ff4831dd6e067ea152af7e5ae4f3aa87365c57
-    AB_B=( "lamp-voice 11fac62a53f135d2ea2ac831cb5e63c03febd2def10c379b4f107af57585ef15 LAMP_RECALL_CHECKING_LINE=on LAMP_REMINDER_SAID_FIXED=on" )
+    AB_B=( "pai-voice 11fac62a53f135d2ea2ac831cb5e63c03febd2def10c379b4f107af57585ef15 PAI_RECALL_CHECKING_LINE=on PAI_REMINDER_SAID_FIXED=on" )
     [[ -n ${AB:-} ]] && SCENES=${SCENES:-F,A,B,C,D,E} ;;
   # goal2b (10 Dec, the Lead 13:22): goal2's tree + #10049 (an on-time timer alone is said as the fixed line too), branch
-  # seventh/test-goal2b-on-18765; scene D's set_timer reaches LAMP_REMINDER_SAID_FIXED (goal2 had reminder_fixed 0 in 2 of
+  # seventh/test-goal2b-on-18765; scene D's set_timer reaches PAI_REMINDER_SAID_FIXED (goal2 had reminder_fixed 0 in 2 of
   # 2 B blocks). #10036's row: the scene-D timer spoken over talk; run with SCENES=D.
   goal2b) AB_PR=9784 AB_HEAD=f460ab7f2e95e2d4c9c66bf4214f3add01740577 AB_BUILD=18765
     AB_RUN=48486774937 AB_ART_ID=16373972310
     ART_PIN=6da14255d0d119dc89f83ac5af507439bf5c84277bb7cb408176976a8ffe8243
-    AB_B=( "lamp-voice 8a1885e7541086a16d876a8d676526524f5b911f897443f25c8db6371a4ec67c LAMP_RECALL_CHECKING_LINE=on LAMP_REMINDER_SAID_FIXED=on" )
+    AB_B=( "pai-voice 8a1885e7541086a16d876a8d676526524f5b911f897443f25c8db6371a4ec67c PAI_RECALL_CHECKING_LINE=on PAI_REMINDER_SAID_FIXED=on" )
     [[ -n ${AB:-} ]] && SCENES=${SCENES:-F,A,B,C,D,E} ;;
   # 9941b (10 Dec, the Lead 13:4x; re-pinned 16:3x to #9941's 8d2d34ec3f, the called name's line carried): #9941 + #10037 (#9995, Builder 4: a greeted name alone waits for the line after it)
-  # code on stable 19145's source (b202fbac8c), branch seventh/test-9941-10037-on-19145; B = LAMP_NAME_ALONE_LOOKS=on +
-  # LAMP_NAME_ALONE_GREETED=on. #9941's re-ROW: scene B's window O1s; run with SCENES=B.
+  # code on stable 19145's source (b202fbac8c), branch seventh/test-9941-10037-on-19145; B = PAI_NAME_ALONE_LOOKS=on +
+  # PAI_NAME_ALONE_GREETED=on. #9941's re-ROW: scene B's window O1s; run with SCENES=B.
   9941b) AB_PR=9941 AB_HEAD=d58f09412b44275a9fb62788d5b1a4eb017bc636 AB_BUILD=19145
     AB_RUN=48513752575 AB_ART_ID=16388528784
     ART_PIN=b2a21db3067f0905a41c4a8a337f15921b4b38dbbae7f9e8181ba1116a88ad14
-    AB_B=( "lamp-voice 0d828b276ad894c8720e1048e0694918816141d71bc72740c2ee346e98b8f56a LAMP_NAME_ALONE_LOOKS=on LAMP_NAME_ALONE_GREETED=on" ) ;;
-  # 10108b (10 Dec, PM 18:26/18:27; Builder 4): #10108 (80d2ddf826 + its fix e96bae21a2, LAMP_CALLED_NAME_JOINS: a called name's line takes the
+    AB_B=( "pai-voice 0d828b276ad894c8720e1048e0694918816141d71bc72740c2ee346e98b8f56a PAI_NAME_ALONE_LOOKS=on PAI_NAME_ALONE_GREETED=on" ) ;;
+  # 10108b (10 Dec, PM 18:26/18:27; Builder 4): #10108 (80d2ddf826 + its fix e96bae21a2, PAI_CALLED_NAME_JOINS: a called name's line takes the
   # line after it that nothing tells apart, under the simple call) cherry-picked onto stable 19326's source (7e3298cebc),
-  # branch fourth/test-10108-on-19326; B = LAMP_CALLED_NAME_JOINS=on (LAMP_SIMPLE_CALL and LAMP_SECOND_NAME_CARRIES are
+  # branch fourth/test-10108-on-19326; B = PAI_CALLED_NAME_JOINS=on (PAI_SIMPLE_CALL and PAI_SECOND_NAME_CARRIES are
   # already on in the product unit). Scene B: the question after a bare call; scene G: the risk, another voice's room
   # line after a call. Run with SCENES=B,G, PAIRS=2 (about 40 min).
   10108b) AB_PR=10108 AB_HEAD=e6eed50e315e9be0b3abde59f680c5f35c395e3d AB_BUILD=19326
     AB_RUN=48540427359 AB_ART_ID=16405180326
     ART_PIN=5cceceb4f900b42af7d2acabc95823b5b1e85f028e17cce528292a3181a9e163
-    AB_B=( "lamp-voice 00dfc0100cd1406408140fe050f2515dce1948f9614e2a3a27a54d944dfe3969 LAMP_CALLED_NAME_JOINS=on" )
+    AB_B=( "pai-voice 00dfc0100cd1406408140fe050f2515dce1948f9614e2a3a27a54d944dfe3969 PAI_CALLED_NAME_JOINS=on" )
     [[ -n ${AB:-} ]] && SCENES=${SCENES:-B,G} ;;
   # loopb (11 Dec, Core Loop, #10173): the voice lane's fixes on together, on 10108b's own artifact (the same build,
-  # #10108 on stable 19326's source, which already holds #9922 and #9957): LAMP_CALLED_NAME_JOINS (calls not answered:
-  # the question after a bare call), LAMP_GOING_ON_MAY_DECLINE (#9922, the 20 s window chain: room talk after an answer
-  # may be declined) and LAMP_GOING_ON_CUT_IN_MAY_DECLINE (#9957, the same for talk begun over the answer). Every scene,
+  # #10108 on stable 19326's source, which already holds #9922 and #9957): PAI_CALLED_NAME_JOINS (calls not answered:
+  # the question after a bare call), PAI_GOING_ON_MAY_DECLINE (#9922, the 20 s window chain: room talk after an answer
+  # may be declined) and PAI_GOING_ON_CUT_IN_MAY_DECLINE (#9957, the same for talk begun over the answer). Every scene,
   # so every lane's rows are counted in both arms. Run with PAIRS=2 (about 2 h 45 min).
   loopb) AB_PR=10173 AB_HEAD=e6eed50e315e9be0b3abde59f680c5f35c395e3d AB_BUILD=19326
     AB_RUN=48540427359 AB_ART_ID=16405180326
     ART_PIN=5cceceb4f900b42af7d2acabc95823b5b1e85f028e17cce528292a3181a9e163
-    AB_B=( "lamp-voice 00dfc0100cd1406408140fe050f2515dce1948f9614e2a3a27a54d944dfe3969 LAMP_CALLED_NAME_JOINS=on LAMP_GOING_ON_MAY_DECLINE=on LAMP_GOING_ON_CUT_IN_MAY_DECLINE=on" )
+    AB_B=( "pai-voice 00dfc0100cd1406408140fe050f2515dce1948f9614e2a3a27a54d944dfe3969 PAI_CALLED_NAME_JOINS=on PAI_GOING_ON_MAY_DECLINE=on PAI_GOING_ON_CUT_IN_MAY_DECLINE=on" )
     [[ -n ${AB:-} ]] && SCENES=${SCENES:-F,A,B,C,D,E,G} ;;
   # nameb (11 Dec, Core Loop, #10173): Goal 2's name-alone row (the reply to a bare name lands on the question). Build
   # 19590's source (f26a4807b3, which holds #9941's look and #10037's greeted name) + #10108's join, rebased, + a test:
@@ -126,7 +126,7 @@ case ${AB_ARM:-9861} in
   nameb) AB_PR=10173 AB_HEAD=1941b6090958cf5ac1fd79ad0d84a49f28a21e39 AB_BUILD=19590
     AB_RUN=48700419359 AB_ART_ID=16481542686
     ART_PIN=7dce1aede340eaead57aea8a8826219d473d42a264e4793d8252dd034ef99219
-    AB_B=( "lamp-voice 7282f6fa1d65b45f6b44f8147ca755123ad42bb0e31210cbda6d978337007e15 LAMP_NAME_ALONE_LOOKS=on LAMP_NAME_ALONE_GREETED=on LAMP_CALLED_NAME_JOINS=on" )
+    AB_B=( "pai-voice 7282f6fa1d65b45f6b44f8147ca755123ad42bb0e31210cbda6d978337007e15 PAI_NAME_ALONE_LOOKS=on PAI_NAME_ALONE_GREETED=on PAI_CALLED_NAME_JOINS=on" )
     [[ -n ${AB:-} ]] && SCENES=${SCENES:-B,G} ;;
   # coreb (11 Dec, Core Loop, #10173, the PM 11:17): the core loop's fixes on together, on build 19326's source
   # (7e3298cebc) + #9941's look and #10037's greeted name (16 commits from main) + #10108's join + a test: branch
@@ -136,7 +136,7 @@ case ${AB_ARM:-9861} in
   coreb) AB_PR=10173 AB_HEAD=52d29bd383bae08a4814741619321209cdbc0129 AB_BUILD=19326
     AB_RUN=48709285094 AB_ART_ID=16486466339
     ART_PIN=2dc06ca9a9da8e0e8d4452c89c4623e391187ea7e4eaad03cb33c5a2642987f8
-    AB_B=( "lamp-voice 5e0a45ab0e977d6275b9d3b2c6922cab5ff88c286dd9e7ad522d2a644fda613a LAMP_NAME_ALONE_LOOKS=on LAMP_NAME_ALONE_GREETED=on LAMP_CALLED_NAME_JOINS=on LAMP_GOING_ON_MAY_DECLINE=on LAMP_GOING_ON_CUT_IN_MAY_DECLINE=on" )
+    AB_B=( "pai-voice 5e0a45ab0e977d6275b9d3b2c6922cab5ff88c286dd9e7ad522d2a644fda613a PAI_NAME_ALONE_LOOKS=on PAI_NAME_ALONE_GREETED=on PAI_CALLED_NAME_JOINS=on PAI_GOING_ON_MAY_DECLINE=on PAI_GOING_ON_CUT_IN_MAY_DECLINE=on" )
     [[ -n ${AB:-} ]] && SCENES=${SCENES:-F,A,B,C,D,E,G} ;;
   # core19817 (11 Dec, Core Loop, #10173, the PM 22:21 and the helper c7625196473): #10230 alone, on build 19817's source
   # (9db582fbbf) + #10230's 6 commits: branch core-loop/look-joins-on-19817. The look and the called name's join are always
@@ -144,7 +144,7 @@ case ${AB_ARM:-9861} in
   core19817) AB_PR=10230 AB_HEAD=f66cb4de1a81303585fa16f1076782039a2a8ba9 AB_BUILD=19817
     AB_RUN=48814221700 AB_ART_ID=16538287786
     ART_PIN=d784321f97286624ecdbbe98207fafd450d87e965455b84371789528699c23fe
-    AB_B=( "lamp-voice 4051401024741b4feaa49b1a16fa49e0edc9130ab7479051ea71c9d76774e133" )
+    AB_B=( "pai-voice 4051401024741b4feaa49b1a16fa49e0edc9130ab7479051ea71c9d76774e133" )
     [[ -n ${AB:-} ]] && SCENES=${SCENES:-F,A,B,C,D,E,G} ;;
   # core10285 (12 Dec, Core Loop, #10173; Reviewer 1's P3 on #10285, c7626693892): #10230 + #10285 on build 19817's source
   # (9db582fbbf + #10230's 6 commits + #10285's one): branch core-loop/one-face-19817. Both always on (no switch), so B sets
@@ -153,7 +153,7 @@ case ${AB_ARM:-9861} in
   core10285) AB_PR=10285 AB_HEAD=3f53f60ee47e6eaaf77669d78c489412c73503a8 AB_BUILD=19817
     AB_RUN=48845200270 AB_ART_ID=16556886435
     ART_PIN=dcdc41ec82bbbc584c709e9901581ed31b0883cb9d5d7af7014b38340464d801
-    AB_B=( "lamp-voice 29dcd417014609f67385dfb33414f6ede87d9418ca1701f59e9687cd2ebce521" )
+    AB_B=( "pai-voice 29dcd417014609f67385dfb33414f6ede87d9418ca1701f59e9687cd2ebce521" )
     [[ -n ${AB:-} ]] && SCENES=${SCENES:-F,A,B,C,D,E,G} ;;
   # core10141 (12 Dec, Core Loop, #10173; the PM's c7649428148): core10285 + #10141 (a called name held with the look
   # keeps the call's 15 s carry, its 6 commits) on build 19817's source: branch core-loop/one-face-19817-carry. All
@@ -162,7 +162,7 @@ case ${AB_ARM:-9861} in
   core10141) AB_PR=10141 AB_HEAD=8f500405dd736c36a7560d88a3147dd69ba50976 AB_BUILD=19817
     AB_RUN=48959825255 AB_ART_ID=16611111544
     ART_PIN=1831322e89eb9f3cb82aad8e2a3d972680bd0f08927ff9656b7fc5e7bff53b01
-    AB_B=( "lamp-voice 59f8b5e8dbbb15d62bb6e51920641618e687bdfbddb1f7cb676e9c0866d1a9e5" )
+    AB_B=( "pai-voice 59f8b5e8dbbb15d62bb6e51920641618e687bdfbddb1f7cb676e9c0866d1a9e5" )
     [[ -n ${AB:-} ]] && SCENES=${SCENES:-F,A,B,C,D,E,G} ;;
   *) echo "REFUSED: AB_ARM is 9820, 9861, 9941, 9941b, goal2, goal2b, 10108b, loopb, nameb, coreb, core19817, core10285 or core10141, not '${AB_ARM:-}'"; exit 64 ;;
 esac
@@ -224,7 +224,7 @@ if [[ -n $AB ]]; then
   fi
   AB_UNITS= AB_BIN_UNITS=
   for l in "${AB_B[@]}"; do set -- $l; AB_UNITS="$AB_UNITS $1"; [[ $2 == - ]] || AB_BIN_UNITS="$AB_BIN_UNITS $1"
-    [[ $1 =~ ^lamp-[a-z-]+$ && ( $2 == - || $2 =~ ^[0-9a-f]{64}$ ) ]] || { echo "REFUSED: AB_B line '$l': not '<unit> <sha256|-> [KEY=value ...]'"; exit 64; }
+    [[ $1 =~ ^pai-[a-z-]+$ && ( $2 == - || $2 =~ ^[0-9a-f]{64}$ ) ]] || { echo "REFUSED: AB_B line '$l': not '<unit> <sha256|-> [KEY=value ...]'"; exit 64; }
     shift 2; for k in "$@"; do [[ $k =~ ^[A-Z_][A-Z0-9_]*=[A-Za-z0-9._:/-]*$ ]] || { echo "REFUSED: AB_B '$l': '$k' is not KEY=value"; exit 64; }; done; done
   AB_UNITS=${AB_UNITS# }; [[ -n $AB_UNITS && ${#AB_B[@]} == $(tr ' ' '\n' <<<"$AB_UNITS" | sort -u | grep -c .) ]] || { echo "REFUSED: AB_B is empty or names a unit twice"; exit 64; }
   [[ $AB_HEAD =~ ^[0-9a-f]{40}$ && $ART_PIN =~ ^[0-9a-f]{64}$ && $AB_RUN =~ ^[0-9]+$ && $AB_ART_ID =~ ^[0-9]+$ ]] || { echo "REFUSED: AB_HEAD/ART_PIN/AB_RUN/AB_ART_ID not pinned"; exit 64; }
@@ -463,13 +463,13 @@ touch -c -d "@$sampled" $SD/alive
 HEARTBEAT_BODY
 EOF
 }
-# pre (read only): nothing of ours left, lamp-update holdable, each unit started from /opt/lampOS/<part>/current/<unit>
+# pre (read only): nothing of ours left, lamp-update holdable, each unit started from /opt/pai/<part>/current/<unit>
 pre_sh() { local u; echo '# ee9784-ab pre'
   echo "test -e $SD && echo 'PRE-BAD $SD is there'; ls /run/systemd/system/*.service.d/$CONF 2>/dev/null | sed 's/^/PRE-BAD left: /'"
   echo "command -v timeout >/dev/null && command -v flock >/dev/null || echo 'PRE-BAD timeout/flock missing'"
   echo "u=\$(systemctl show -p ActiveState --value lamp-update); case \$u in active|inactive) ;; *) echo 'PRE-BAD updater is not active/inactive';; esac"
   echo "systemctl cat lamp-update.service | grep -E '^ExecStart=.' | tail -n 1 | grep -q -- ' --apply on' || echo 'PRE-BAD lamp-update has no --apply on'"
-  for u in $AB_BIN_UNITS; do echo "c=\$(systemctl cat $u.service | grep -E '^ExecStart=.' | tail -n 1); c=\${c#ExecStart=}; c=\${c%% *}; case \$c in /opt/lampOS/*/current/$u) ;; *) echo \"PRE-BAD $u starts \$c\";; esac"; done
+  for u in $AB_BIN_UNITS; do echo "c=\$(systemctl cat $u.service | grep -E '^ExecStart=.' | tail -n 1); c=\${c#ExecStart=}; c=\${c%% *}; case \$c in /opt/pai/*/current/$u) ;; *) echo \"PRE-BAD $u starts \$c\";; esac"; done
   echo 'echo AB-PRE-DONE'; }
 # read (read only): one line a unit, "<unit> <active> <sha256 of /proc/<MainPID>/exe> KEY=value|KEY=unset ..."
 read_sh() { local l u k; echo '# ee9784-ab read'
@@ -517,7 +517,7 @@ stage_sh() { local l u w k; echo '# ee9784-ab stage'
   for l in "${AB_B[@]}"; do set -- $l; u=$1 w=$2; shift 2
     echo "x=\$(systemctl cat $u.service | grep -E '^ExecStart=.' | tail -n 1); c=\${x#ExecStart=}; c=\${c%% *}; b="
     if [[ $w != - ]]; then
-      echo "case \$c in /opt/lampOS/*/current/$u) ;; *) echo \"STAGE-STOP $u starts \$c\"; exit 3;; esac"
+      echo "case \$c in /opt/pai/*/current/$u) ;; *) echo \"STAGE-STOP $u starts \$c\"; exit 3;; esac"
       echo "install -d -m 0755 $SD/$u; cp -as \"\$(readlink -f \${c%/*})/.\" $SD/$u/; b=$SD/$u/$u"
       echo "test -L \$b || { echo \"STAGE-STOP \$b is not a link\"; exit 3; }; AS=/var/lib/ee9784-aside/\$(date +%s%N)-$u; install -d -m 0700 \$AS; mv -n \$b \$AS/link; install -m 0755 /tmp/ee9784-$u \$b; mv -n /tmp/ee9784-$u \$AS/upload"
       echo "echo \"$w  \$b\" | sha256sum -c --quiet || { echo 'STAGE-STOP the staged $u is not ${w:0:12}'; exit 3; }"; fi
@@ -585,7 +585,7 @@ else guard night "hour $h (the run needs 22:00-07:00: Leo's night slot, nobody a
 "$LOCK" "$LAMP" status >"$OUT/lock-status.txt" 2>&1; rc=$?
 guard lock "$LAMP lock status exit $rc ($(tr '\n' ' ' <"$OUT/lock-status.txt" | cut -c1-160))" "$([[ $rc == 0 ]] && echo pass || echo REFUSE)"
 state >"$OUT/state-before.txt"
-nexe=$(grep -c '^exe lamp-[a-z]* active [0-9a-f]\{64\}$' "$OUT/state-before.txt")
+nexe=$(grep -c '^exe pai-[a-z]* active [0-9a-f]\{64\}$' "$OUT/state-before.txt")
 guard state "$(grep -c . "$OUT/state-before.txt") lines, $(grep '^build ' "$OUT/state-before.txt"), $nexe of 6 units active with an exe sha" \
   "$([[ $(tail -n 1 "$OUT/state-before.txt") == STATE-READ && $nexe == 6 ]] && echo pass || echo REFUSE)"
 if [[ -n ${RECOVERY_TIMER_ARTIFACT:-}${RECOVERY_VOICE_ARTIFACT:-} ]]; then
@@ -618,10 +618,10 @@ if [[ -n $AB ]]; then
   x=$(pre_sh | q 'sudo -n bash -s' 2>&1); guard ab-lamp-files "$(tr '\n' ';' <<<"$x" | cut -c1-200)" "$([[ $x == *AB-PRE-DONE* && $x != *PRE-BAD* ]] && echo pass || echo REFUSE)"
   AB0=$(abread); n=0; for u in $AB_UNITS; do grep -qE "^$u active [0-9a-f]{64}( [A-Z_][A-Z0-9_]*=[^ ]*)*$" <<<"$AB0" && n=$((n + 1)); done
   guard ab-units "as found: $(tr '\n' ';' <<<"${AB0:-unread}")" "$([[ $n == "${#AB_B[@]}" ]] && echo pass || echo REFUSE)"
-  # only when B carries the reminder policy (it needs the product's LAMP_SCHEDULE_SPEAK=skill on lamp-voice)
-  if [[ " ${AB_B[*]} " == *LAMP_REMINDER_WAITS_FOR_POLICY* ]]; then
-    guard ab-schedule-speak "lamp-voice as found: $(grep -o 'LAMP_SCHEDULE_SPEAK=[^ ]*' <<<"$AB0" || echo unread)" \
-      "$(grep -q '^lamp-voice .* LAMP_SCHEDULE_SPEAK=skill\( \|$\)' <<<"$AB0" && echo pass || echo REFUSE)"
+  # only when B carries the reminder policy (it needs the product's PAI_SCHEDULE_SPEAK=skill on pai-voice)
+  if [[ " ${AB_B[*]} " == *PAI_REMINDER_WAITS_FOR_POLICY* ]]; then
+    guard ab-schedule-speak "pai-voice as found: $(grep -o 'PAI_SCHEDULE_SPEAK=[^ ]*' <<<"$AB0" || echo unread)" \
+      "$(grep -q '^pai-voice .* PAI_SCHEDULE_SPEAK=skill\( \|$\)' <<<"$AB0" && echo pass || echo REFUSE)"
   fi
 fi
 guard empty-room "EMPTY_ROOM=${EMPTY_ROOM:-unset}, speaker $LSPEAKER: diagnostics $([[ -n ${EMPTY_ROOM:-} && $LSPEAKER == - ]] && echo run || echo skipped)" NOTE
