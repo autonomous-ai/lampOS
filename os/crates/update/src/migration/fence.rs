@@ -465,6 +465,9 @@ pub(super) mod tests {
         // controller. Queued starts are recorded only when Some.
         pub(crate) broken: BTreeSet<String>,
         pub(crate) queued: Option<Vec<String>>,
+        // Whether this path exists at each restart, in order.
+        pub(crate) watch: Option<std::path::PathBuf>,
+        pub(crate) watched: Vec<bool>,
     }
     impl Systemd for Manager {
         fn service_inventory(&mut self) -> Result<String, String> {
@@ -485,6 +488,9 @@ pub(super) mod tests {
         }
         fn restart(&mut self, unit: &str) -> Result<(), String> {
             self.restarts.push(unit.to_owned());
+            if let Some(path) = &self.watch {
+                self.watched.push(path.exists());
+            }
             if self.fail_restart {
                 return Err("restart failed".into());
             }
