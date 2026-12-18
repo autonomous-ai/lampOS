@@ -597,7 +597,6 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("LAMP_MEMORY_HITS_WITHIN_MS", "400"),
     ("LAMP_MEMORY_LOOKUP_FOCUS", "on"),
     ("LAMP_MEMORY_HITS_MEANING", "on"),
-    ("LAMP_MEMORY_NOTICED_IN_RANK", "on"),
 ];
 
 /// What the voice's environment gets when lamp-memory runs beside the lamp: the product's switches and the socket.

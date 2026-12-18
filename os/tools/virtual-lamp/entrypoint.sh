@@ -321,7 +321,7 @@ if [ "$runsteps" = yes ]; then
   echo "lamp-container: think slow is a stand-in here: no agent runs, every task is answered with one fixed plan after 3 s (no relay key)" >&2
 fi
 # lamp-memory as the product unit starts it, once the lamp's bus folder exists (the voice asks its socket per call): --dir the mounted folder, the tiered store
-# in `shadow`, word searches by match count, a recall fused, the correction pull, about_me's 24 lines and its fact and thread lines on, as the unit has them. Not given here: --forget-socket/--forget-group lampos (the app's narrow forget socket, a group this container has not).
+# in `shadow`, a recall fused, the correction pull, about_me's 24 lines and its fact and thread lines on, as the unit has them. Not given here: --forget-socket/--forget-group lampos (the app's narrow forget socket, a group this container has not).
 if [ -n "${LAMP_SIM_MEMORY_SOCKET:-}" ]; then
   for _ in $(seq 1 100); do [ -d "$dir/bus" ] && break; sleep 0.2; done
   LAMP_MEMORY_TIERS=shadow LAMP_MEMORY_ABOUT_ME_MORE=on LAMP_MEMORY_ABOUT_ME_THREADS=on /usr/local/bin/lamp-memory --dir "$MEM" --socket "$LAMP_SIM_MEMORY_SOCKET" --keep-days 30 --zone system --memory-days --bus-root "$dir/bus" >> "$PRIV/memory.log" 2>&1 &

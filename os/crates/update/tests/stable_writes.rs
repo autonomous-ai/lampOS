@@ -88,7 +88,8 @@ fn compare(name: &str, actual: &[u8]) {
     // from the product unit only; #9774 (#11489) drops LAMP_MEMORY_ABOUT_ME_NARROW
     // and rewords the about-me comment; #10529 g5 (#11513) drops
     // LAMP_MEMORY_OVERALL_SPAN and its comment; #10529 g8 (#11530) drops
-    // LAMP_MEMORY_NOTE_ABOUT_MOST. Pin the 21233 fixture and the reviewed bytes.
+    // LAMP_MEMORY_NOTE_ABOUT_MOST; #10529 g7 (#11528) drops
+    // LAMP_MEMORY_NOTICED_IN_RANK. Pin the 21233 fixture and the reviewed bytes.
     if name == "product/lamp-voice.service" {
         use pai_update::manifest::sha256_hex;
         assert_eq!(
@@ -98,7 +99,23 @@ fn compare(name: &str, actual: &[u8]) {
         );
         let digest = sha256_hex(actual);
         assert_eq!(
-            digest, "9da1c316bbdfd9a4db93ce1cc41e6d23fa691f738905d796b0053381219996dc",
+            digest, "823949fb889339fad0e17e3d5a4191ed23f4509aac07e2b880658552ce516644",
+            "{name}: expected the reviewed bytes, installed {digest}"
+        );
+        return;
+    }
+    // #10529 g7 (#11528) rewords the meaning-search comment (a fused recall
+    // keeps fusion's order). Pin the 21233 fixture and the reviewed bytes.
+    if name == "product/lamp-memory.service" {
+        use pai_update::manifest::sha256_hex;
+        assert_eq!(
+            sha256_hex(&expected),
+            "80339cdf4ee90f1cb43c0f461e6d86c2c95ef27dd8be642e7e415112462f2877",
+            "{name}: changed 21233 fixture"
+        );
+        let digest = sha256_hex(actual);
+        assert_eq!(
+            digest, "972634abb61c8edba5fafdbd44e926c4324d09dc02e646869ac66b9dbc1a6e2a",
             "{name}: expected the reviewed bytes, installed {digest}"
         );
         return;
