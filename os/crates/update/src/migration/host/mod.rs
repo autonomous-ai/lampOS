@@ -361,7 +361,15 @@ impl Baseline {
         }
         // Train 7.2: every old root inside a moved text file follows the
         // stores, each way, before anything starts on that side.
-        texts::switch(root, forward)?;
+        // Never a refusal: what isn't rewritten is said, and the pointers
+        // at the old names cover it.
+        if forward {
+            if let Err(why) = texts::switch(root, true) {
+                eprintln!("lamp-update: old paths inside moved text files not renamed: {why}");
+            }
+        } else {
+            texts::back(root);
+        }
         Ok(())
     }
 
