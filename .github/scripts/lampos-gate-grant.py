@@ -99,13 +99,17 @@ def plan(inputs, start, now, public):
     gate_ids = inputs["gate_ids"].split(",")
     revision = 1
     if any(a["name"] == ASSET for a in release["assets"]):
-        # A later revision of the same build's grant: it widens the gate and keeps every lamp
-        # the live grant admits, so a lamp mid-switch keeps its admission.
+        # A later revision of the same build's grant: it keeps every lamp the live grant
+        # admits, so a lamp mid-switch keeps its admission.
         live = verified_grant(download(tag, ASSET), public)
         require(live["channel"] == "lamp-voice" and live["sequence"] == seq
                 and live["github_envelope_sha256"] == live["cdn_envelope_sha256"] == digest
                 and live["audience"] == "gate", "live grant is for another build")
-        require(set(live["gate_ids"]) < set(gate_ids), "a later grant keeps every lamp and adds one")
+        # Or, once the live grant has expired, renews the same lamps: a move that could not
+        # finish inside its window needs the same admission again, never a narrower one.
+        require(set(live["gate_ids"]) < set(gate_ids)
+                or (set(live["gate_ids"]) == set(gate_ids) and now >= live["expires_at"]),
+                "a later grant keeps every lamp and adds one, or renews an expired one")
         revision = live["revision"] + 1
     m = S["verified"](json.loads(envelope), public)
     require(m["sequence"] == seq and m["commit"] == commit
