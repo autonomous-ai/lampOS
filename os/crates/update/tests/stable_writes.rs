@@ -245,6 +245,20 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
     }
     // Exact compatibility edits applied after the installed-name replay.
     let mut expected = match name {
+        // #9961 (the Lead's rule): the old agent folder's name is one link to
+        // the new folder, never a link to a socket that may not be there.
+        "pai.conf" => {
+            let old = "L+ /run/lampos-agent/agent.sock - - - - /run/pai-agent/agent.sock\n";
+            assert!(text.contains(old), "{name}: old agent socket link missing");
+            text.replacen(
+                old,
+                concat!(
+                    "# The old name points at the new folder (#9961): never dangling, the socket shows through it only while it is on.\n",
+                    "L+ /run/lampos-agent - - - - /run/pai-agent\n",
+                ),
+                1,
+            )
+        }
         "product/pai-app@.service" | "product/pai-app-net@.service" => text.replacen(
             "BindReadOnlyPaths=/run/pai-apps\n",
             concat!(
