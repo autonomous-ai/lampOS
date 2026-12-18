@@ -836,6 +836,7 @@ fn a_leftover_temporary_key_is_removed() {
     let root = Root::new();
     let config = root.config(true);
     let tmp = |path: &std::path::Path| path.with_extension("lamp-setup-tmp");
+    let agents = config.own_keys.with_file_name("agents");
     assert_eq!(
         pai_setup::serve::leftover_temporaries(&config),
         [
@@ -862,6 +863,17 @@ fn a_leftover_temporary_key_is_removed() {
             // Gemini's voice key and voice name (#8754).
             tmp(&config.own_keys.join("gemini_voice.key")),
             tmp(&config.own_keys.join("deepseek.url")),
+            // The reasoning agents' own key beside them (#10758), the same
+            // files in their own folder.
+            tmp(&agents.join("deepseek.key")),
+            tmp(&agents.join("deepgram.key")),
+            tmp(&agents.join("elevenlabs.key")),
+            tmp(&agents.join("openai_compatible.key")),
+            tmp(&agents.join("openrouter.key")),
+            tmp(&agents.join("gemini.key")),
+            tmp(&agents.join("anthropic.key")),
+            tmp(&agents.join("gemini_voice.key")),
+            tmp(&agents.join("deepseek.url")),
         ]
     );
 }
