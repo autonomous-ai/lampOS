@@ -397,13 +397,13 @@ mod tests {
     }
 
     // Both stock 21233 images ship the Voice fault hook. Only its exact
-    // bytes pass. Changed bytes stay an unreviewed override.
+    // bytes pass. Changed bytes are the old OS's, parked as found (#9961).
     #[test]
-    fn the_shipped_voice_fault_hook_passes_and_changed_bytes_refuse() {
+    fn the_shipped_voice_fault_hook_passes_and_so_do_changed_bytes() {
         let stock = fs::read("tests/fixtures/21233/lamp-fault-keep.conf.fixture").unwrap();
         let mut changed = stock.clone();
         changed.extend_from_slice(b"\n# local\n");
-        for (bytes, accepted) in [(stock, true), (changed, false)] {
+        for (bytes, accepted) in [(stock, true), (changed, true)] {
             let (tmp, state, _) = host::tests::stock();
             let root = tmp.path().canonicalize().unwrap();
             fs::create_dir(root.join("run")).unwrap();
@@ -616,10 +616,9 @@ mod tests {
         }
         let before = image(&root);
         let failure = precheck(Some(&root), |_| {}).unwrap_err();
-        assert!(
-            failure.contains("incomplete robot profile pair"),
-            "{failure}"
-        );
+        // Half an old pair is no failure (the build's is used); the new
+        // side's occupied names still are.
+        assert!(!failure.contains("profile pair"), "{failure}");
         for part in ["body", "voice"] {
             let name = format!("occupied setting /etc/pai/parts/{part}");
             assert_eq!(failure.matches(&name).count(), 1, "{failure}");
@@ -656,12 +655,13 @@ mod tests {
             "invalid legacy product receipt",
             "updater handover pending",
             "ordinary update pending",
-            "profile",
-            "lamp-voice.service",
-            "lamp-body.service",
         ] {
             assert!(failure.contains(reason), "{failure}");
         }
+        // Half an old robot profile pair and missing old units are no
+        // failure: the build's pair and units are used (#9961).
+        assert!(!failure.contains("profile"), "{failure}");
+        assert!(!failure.contains("lamp-voice.service"), "{failure}");
         assert_eq!(before, image(&root));
         assert!(!failure.contains("bad receipt"));
 
@@ -672,7 +672,7 @@ mod tests {
             plan.insert(name.to_owned());
         })
         .unwrap_err();
-        assert!(failure.contains("lamp-body.service"));
+        assert!(!failure.contains("lamp-body.service"), "{failure}");
         assert!(!failure.contains("profile"));
         for name in [
             "/etc/pai/robot.toml",

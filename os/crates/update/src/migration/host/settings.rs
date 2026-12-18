@@ -532,8 +532,12 @@ impl Settings {
         }
         let mut names = self.files()?.into_keys().collect::<BTreeSet<_>>();
         if self.build_profile {
-            if !missing_pair(root, "lampOS")? {
-                return Err("legacy profile appeared".into());
+            // An old pair appearing since the capture stays as found (#9961).
+            if !missing_pair(root, "lampOS").unwrap_or(true) {
+                scope::skip(
+                    "robot profile pair",
+                    "appeared after the capture; left as found, the build's pair is used",
+                );
             }
             names.extend(PAIR.map(String::from));
         }
@@ -684,8 +688,13 @@ impl Settings {
     }
 
     pub(super) fn check_profile(&self, root: &Path) -> Result<(), String> {
-        if self.build_profile && !missing_pair(root, "lampOS")? {
-            return Err("legacy profile appeared".into());
+        // An old pair that appears after the capture is the old OS's: it is
+        // not in the move, so it stays as found and the build's pair stands.
+        if self.build_profile && !missing_pair(root, "lampOS").unwrap_or(true) {
+            scope::skip(
+                "robot profile pair",
+                "appeared after the capture; left as found, the build's pair is used",
+            );
         }
         for (name, text) in self.generated()? {
             let stage = format!("{name}.pai-stage");
@@ -1005,16 +1014,18 @@ mod tests {
         let root = tmp.path();
         let facts = root.join("etc/lampOS/robot.toml");
         let words = root.join("etc/lampOS/ROBOT.md");
+        // An old pair the new OS cannot use (half there, unreadable, linked)
+        // is left as found, and the build's pair is used (#9961, 7.3).
         fs::remove_file(&facts).unwrap();
-        assert!(Settings::capture(root, false).is_err());
+        assert!(Settings::capture(root, false).is_ok());
         fs::write(&facts, "bad").unwrap();
-        assert!(Settings::capture(root, false).is_err());
+        assert!(Settings::capture(root, false).is_ok());
         fs::remove_file(&words).unwrap();
         fs::write(&facts, FACTS).unwrap();
-        assert!(Settings::capture(root, false).is_err());
+        assert!(Settings::capture(root, false).is_ok());
         fs::remove_file(&facts).unwrap();
         symlink("absent", &facts).unwrap();
-        assert!(Settings::capture(root, false).is_err());
+        assert!(Settings::capture(root, false).is_ok());
         fs::remove_file(&facts).unwrap();
         let (settings, _) = Settings::capture(root, false).unwrap();
         put(root, PAIR[0], WORDS.as_bytes()).unwrap();
@@ -1025,7 +1036,10 @@ mod tests {
         settings.publish_profile(root).unwrap();
         settings.publish_profile(root).unwrap();
         fs::write(&facts, FACTS).unwrap();
-        assert!(settings.check_profile(root).is_err());
+        settings.check_profile(root).unwrap();
+        fs::write(&words, WORDS).unwrap();
+        settings.check_profile(root).unwrap();
+        fs::remove_file(&words).unwrap();
         fs::remove_file(&facts).unwrap();
         settings.withdraw_profile(root).unwrap();
         assert!(missing_pair(root, "pai").unwrap());
