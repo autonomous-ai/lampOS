@@ -2,3 +2,5 @@ self-hosted-runner:
   # The internal Mac Studio's runners (org group lampos-studio): lamp-voice's ARM64 job on studio-trusted.
   labels:
     - studio-trusted
+    # Mac 3, the team's dedicated build machine (org group lampos-mac3): a train pull request's ARM64 test archive.
+    - lampos-mac3
