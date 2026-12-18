@@ -27,6 +27,7 @@ from here, so what a program runs against is what the library is tested against.
 from __future__ import annotations
 
 import base64
+import hmac
 import itertools
 import json
 import math
@@ -61,6 +62,13 @@ from . import _compat
 from .client import COLOURS, GESTURES, MOVE_JOINTS, SIMULATED_BRIDGE, Lamp
 
 SUBPROTOCOL = "foxglove.websocket.v1"
+# A trusted client of a simulated robot (FakeBridge's ``trust``) says so in this header of its opening: the
+# simulator's own runner and its page. A program never has the token (sim_relay.SECRET_NAMES).
+TRUST_HEADER = "X-PAI-Sim-Trust"
+# What only the simulated robot says, which no client but a trusted one may publish while the bridge has a
+# ``trust``: the light as it is and as drawn (a program asks for a light with light/command), what was said (a
+# program speaks with voice/say), and the simulator's own topics.
+SIM_SAYS = frozenset(("light/state", "light/drawn", "light/mark_drawn", "voice/said"))
 _ORIGIN = re.compile(r"(https?|wss?)://(\[[^\]/?#@ ]+\]|[^:/?#@ \[\]]+)(?::([0-9]{1,5}))?", re.IGNORECASE)
 
 
@@ -141,6 +149,8 @@ class Client:
         self.channels: dict[int, dict[str, Any]] = {}  # client channel id -> its advertisement
         self.refused: set[int] = set()  # client channel ids the bridge would not take
         self.kinds: dict[int, str] = {}  # client channel id -> the kind it publishes as: latest or event
+        self.trusted = True  # whether it opened with the bridge's trust (FakeBridge.trusted)
+        self.refused_said: set[int] = set()  # its channels told once that their publishes are dropped
         self._lock = threading.Lock()
 
     def send(self, message: str | bytes) -> None:
@@ -179,6 +189,7 @@ class FakeBridge:
         unpublished_for: float = 10.0,
         rescan: float = 2.0,
         fast: bool = False,
+        trust: str | None = None,
     ) -> None:
         self.capabilities = list(capabilities)
         self.encodings = list(encodings)
@@ -214,6 +225,13 @@ class FakeBridge:
         self._unpublished: dict[str, float] = {}  # one of those no client publishes on -> since when
         self._closed = threading.Event()
         self.refused_topics: dict[str, str] = {"robot/did": "private activity stays on the robot"}  # topic -> why the bus won't take a publisher there
+        # Who may speak for the room: with ``trust``, a client that does not open with it in TRUST_HEADER is a
+        # program's, and may not publish what the simulated robot says (SIM_SAYS), nor, while a moment a trusted
+        # client started plays, what the room says (``judged_topics``) or work the simulator's own services.
+        # Without ``trust`` every client may, as before.
+        self.trust = trust or None
+        self.judging: Callable[[], bool] = lambda: False  # whether a moment that a trusted client started plays now
+        self.judged_topics: Callable[[], Any] = frozenset  # what the room says in it (sim_scenes.Player)
         self._server = serve(
             self._handle,
             host,  # 127.0.0.1, or ::1 for a bridge reached over IPv6
@@ -397,8 +415,33 @@ class FakeBridge:
             return _html(connection, self.front_page)
         return connection.respond(404, "not here\n")
 
+    def trusted(self, ws: ServerConnection) -> bool:
+        """Whether a client opened with the bridge's ``trust`` (TRUST_HEADER): every client is, without one."""
+        if self.trust is None:
+            return True
+        given = ws.request.headers.get(TRUST_HEADER) or "" if ws.request is not None else ""
+        return hmac.compare_digest(given.encode(), self.trust.encode())
+
+    def refused_publish(self, client: Client, topic: str) -> str | None:
+        """Why this client may not publish on ``topic`` now, or None. A trusted one always may."""
+        if client.trusted:
+            return None
+        if topic in SIM_SAYS or topic.startswith("sim/"):
+            return "only the simulated robot says this: a program reads it (the light: light/command; speech: voice/say)"
+        if self.judging() and topic in self.judged_topics():
+            return "the room says this while a moment is tested: a program reads it and doesn't send it"
+        return None
+
+    def refused_call(self, client: Client, name: str, request: Any) -> str | None:
+        """Why this client may not call the service ``name`` now, or None: the simulator's own (sim/...), past a
+        question (an empty request), while a moment a trusted client started is tested."""
+        if client.trusted or not name.startswith("sim/") or request in (None, {}) or not self.judging():
+            return None
+        return f"{name}: a moment is being tested; try again when it ends"
+
     def _handle(self, ws: ServerConnection) -> None:
         client = Client(ws)
+        client.trusted = self.trusted(ws)
         with self.lock:  # nothing else reaches this client before its hello
             self.clients.append(client)
             if self.hello:
@@ -573,6 +616,12 @@ class FakeBridge:
                 self._violation(client, "a published message that is not JSON")
                 return
             topic = advertised["topic"]
+            why = self.refused_publish(client, topic)
+            if why is not None:  # said once a channel, dropped every time: before the room, the goals or a recorder
+                if channel not in client.refused_said:
+                    client.refused_said.add(channel)
+                    client.json({"op": "status", "level": 2, "message": f"{topic}: {why}"})
+                return
             kind = client.kinds.get(channel, "event")  # latest: a topic it keeps the newest of (#9491)
             with self.lock:
                 if self.camera and self.camera.receive(client, topic, payload):
@@ -604,6 +653,10 @@ class FakeBridge:
             except ValueError:
                 self._violation(client, "a service request that is not JSON")
                 client.json(dict(failure, message="not JSON"))
+                return
+            why = self.refused_call(client, service["name"], request)
+            if why is not None:
+                client.json(dict(failure, message=why))
                 return
             with self.lock:
                 if self.record:

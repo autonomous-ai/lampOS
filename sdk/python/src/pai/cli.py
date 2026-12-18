@@ -1123,6 +1123,26 @@ _SIM_PAGE = """<!doctype html><meta charset="utf-8"><title>Simulated lamp</title
 """
 
 
+def _sim_trust() -> str | None:
+    """The token of this simulator's trusted clients (testing.FakeBridge's trust), or None: every client is.
+    PAI_SIM_TRUST_FILE names a file that holds it, read once and then removed, so that a program running beside the
+    simulator as the same user can't read it in the simulator's environment; PAI_SIM_TRUST holds it itself."""
+    path = os.environ.get("PAI_SIM_TRUST_FILE", "").strip()
+    if path:
+        try:
+            token = Path(path).read_text().strip()
+        except OSError as error:
+            raise _Usage(f"PAI_SIM_TRUST_FILE: {error}") from error
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+        if not token:
+            raise _Usage("PAI_SIM_TRUST_FILE names an empty file")
+        return token
+    return os.environ.get("PAI_SIM_TRUST", "").strip() or None
+
+
 def _sim(args: argparse.Namespace) -> int:
     """The simulated robot, pai.testing's, on this computer until Ctrl-C: the bridge with a robot's
     topics and services, the body (gestures and moves, said on body/gesture; body/limits; the
@@ -1145,15 +1165,16 @@ def _sim(args: argparse.Namespace) -> int:
 
     # It may run for days: nothing kept. A fixed port, so ROBOT stays true from one start to the next.
     port = client.DEFAULT_PORT if args.port is None else args.port
+    trust = _sim_trust()
     try:
-        bridge = testing.lamp_bridge(port=port, record=False, fast=args.fast)
+        bridge = testing.lamp_bridge(port=port, record=False, fast=args.fast, trust=trust)
     except OSError as error:
         if args.port is not None:
             if not args.json:
                 return terminal.problem(FAILED, "Starting your virtual lamp", f"Port {args.port}: {error}", "pai sim")
             return _fail(FAILED, f"no simulated robot on port {args.port}: {error}; "
                          "run pai sim without --port to choose a free port, then copy its ROBOT line", args.json)
-        bridge = testing.lamp_bridge(port=0, record=False, fast=args.fast)
+        bridge = testing.lamp_bridge(port=0, record=False, fast=args.fast, trust=trust)
     if args.mirror and not (Path(args.mirror) / "index.html").is_file():
         raise _Usage(f"no Mirror build in {args.mirror}: it has no index.html")
     if args.drop:  # as a hand holding the robot: the body's why, and its reason (#9484)

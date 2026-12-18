@@ -247,17 +247,28 @@ SIMULATED_BRIDGE = "simulated lamp-bridge"
 Item = tuple[str, str, bytes]
 
 
-def connect(host: str, port: int = DEFAULT_PORT, *, timeout: float = 5.0) -> Lamp:
+def _opening_headers(trust: str | None = None) -> dict[str, str]:
+    """The headers a connection opens with: the current names, and a simulator's trust where it is given or this
+    process holds it (PAI_SIM_TRUST: the simulator's own runner, never a program it runs: testing.TRUST_HEADER)."""
+    headers = {"X-PAI-Names": "robot"}
+    trust = (trust or os.environ.get("PAI_SIM_TRUST", "")).strip()
+    if trust:
+        headers["X-PAI-Sim-Trust"] = trust
+    return headers
+
+
+def connect(host: str, port: int = DEFAULT_PORT, *, timeout: float = 5.0, trust: str | None = None) -> Lamp:
     """Connect to the bridge on the robot at ``host``: ws://host:8765.
 
     ``timeout`` bounds the start: reaching the robot, the WebSocket handshake and the bridge's
     serverInfo. Raises NotConnected when the robot can't be reached or doesn't answer as a bridge,
-    and ValueError for a ``host`` that is no name or address.
+    and ValueError for a ``host`` that is no name or address. ``trust``: a simulator's token, for its
+    own runner (``pai sim`` with PAI_SIM_TRUST), else PAI_SIM_TRUST's.
     """
     if timeout is None:
         raise ValueError("timeout is a number of seconds above 0, not None")
     _check_timeout(timeout)
-    return Lamp(_url(host, port), timeout=timeout)
+    return Lamp(_url(host, port), timeout=timeout, trust=trust)
 
 
 @_this_process_only
@@ -270,7 +281,7 @@ class Lamp:
 
     _ITS_OWN = ("close", "closed")
 
-    def __init__(self, url: str, *, timeout: float = 5.0) -> None:
+    def __init__(self, url: str, *, timeout: float = 5.0, trust: str | None = None) -> None:
         self._pid = os.getpid()  # the process it is used in, checked first at each use (_here)
         self.url = url
         self._cond = threading.Condition()  # guards the state below; notified on every change
@@ -320,7 +331,7 @@ class Lamp:
                 url,
                 sock=sock,
                 subprotocols=[wire.SUBPROTOCOL],
-                additional_headers={"X-PAI-Names": "robot"},
+                additional_headers=_opening_headers(trust),
                 open_timeout=max(0.001, deadline - time.monotonic()),  # what is left of the one deadline
                 close_timeout=2,
                 max_size=_MAX_MESSAGE,
