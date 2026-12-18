@@ -4669,9 +4669,13 @@ with the known face's id the eyes keep beside the known file
       as they do not sleep).
     - **On the fastest cores** (18 Dec, the vision program's CPU goal, the
       owner's yes; always). The speech thread keeps itself on the board's
-      fastest cores, those of the largest `cpu_capacity` among the cores it
-      may run on (`cores::keep_on_fastest`; the cpu frequency when no
-      capacity is given): on the A733, cpu6 and cpu7, its Cortex-A76s. On
+      fastest cores, at its start: those within a tenth of the largest
+      `cpu_capacity` among the cores it may run on, never fewer than two (a
+      board's one prime core takes the next kind with it), the cpu
+      frequency when no capacity is given (`cores::keep_on_fastest`): on
+      the A733, cpu6 and cpu7, its Cortex-A76s. A core taken offline and
+      back after the start is not taken again (Linux drops it from the
+      thread's cores). On
       lamp-9e5f, Silero under tract took 1.71 ms a window on a small core
       and 0.59 on a fast one (18 Dec, `silero_bench`, p50 in the eyes'
       bursts), and with a face at the desk the thread took 8.2 points of a
@@ -4684,11 +4688,22 @@ with the known face's id the eyes keep beside the known file
       Nice=5). Cores all alike or not described, or the call refused: the
       thread runs where the scheduler puts it, and the start line says
       which ("the speech thread runs on the fastest cores, 6,7 (capacity
-      1024 against 385)"). Host tests (`cores::tests`: the A733 picks cpu6
-      and cpu7; only the cores the thread may run on count; the frequency
-      stands in for a missing capacity, an offline core is skipped; cores
-      alike leave the thread where it is; on Linux a thread kept on its
-      fastest core reads it back). Its lamp check comes before the merge:
+      1024 against 385)"; "runs where the scheduler puts it: the cores it
+      may run on are alike", or "...: no core's capacity is known"; "could
+      not be kept on the fastest cores, ..."). There it shares the A76s with
+      pai-name and the voice's turn-end worker, which keeps itself on them
+      at real-time priority for about 148 ms a verdict in every pause, so
+      the minute line now says how late the thread takes each block behind
+      its stamp, at p95 and at most ("blocks taken N ms after their stamp at
+      p95, M at most"), and how many looks read the line and found it open
+      ("the line read by N looks, open for M"). Host tests (`cores::tests`:
+      the A733 picks cpu6 and cpu7; cores within a tenth are one kind, and
+      a pin is never one core; only the cores the thread may run on count;
+      the frequency stands in for a missing capacity, an offline core is
+      skipped; cores alike or unknown leave the thread where it is; on
+      Linux a thread kept on its fastest cores reads them back;
+      `own_speech::cost_tests`: the call is the thread's first act, the
+      lag's p95 and most, the looks counted). Its lamp check comes before the merge:
       base against kept, with the face clip and a voice playing
       (lamp-vision-evals `data/eyes-speech-cores-20261218/`); its figures
       come here then.

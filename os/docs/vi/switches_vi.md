@@ -802,9 +802,13 @@ giữa hai bản build, dùng "read by the model at X ms each".
 
 **Luồng tiếng nói chạy trên các nhân nhanh nhất** (18/12, mục tiêu CPU của
 chương trình thị giác, chủ sản phẩm đã đồng ý; luôn bật, không có công tắc).
-Luồng của bộ dò tiếng nói tự giữ mình trên các nhân nhanh nhất của bo mạch, là
-những nhân có `cpu_capacity` lớn nhất trong số các nhân nó được phép chạy
-(`cores::keep_on_fastest`); trên A733 đó là cpu6 và cpu7, hai nhân Cortex-A76.
+Luồng của bộ dò tiếng nói tự giữ mình trên các nhân nhanh nhất của bo mạch khi
+nó bắt đầu, là những nhân có `cpu_capacity` không kém quá một phần mười so với
+nhân lớn nhất trong số các nhân nó được phép chạy, và không bao giờ ít hơn hai
+nhân (`cores::keep_on_fastest`); trên A733 đó là cpu6 và cpu7, hai nhân
+Cortex-A76. Dòng mỗi phút nay cho biết luồng nhận mỗi khối âm thanh trễ bao lâu
+so với dấu thời gian của nó (p95 và lớn nhất), và bao nhiêu lần nhìn đọc dòng
+nói và thấy nó đang mở.
 Trên lamp-9e5f, Silero dưới tract tốn 1,71 ms mỗi cửa sổ trên nhân nhỏ và
 0,59 ms trên nhân nhanh. Chỉ luồng này được chuyển: luồng nhìn của mắt vẫn để
 bộ lập lịch đặt, vì ngày 9/12 khi giữ nó trên cpu6 và cpu7 camera bị kẹt 19 lần

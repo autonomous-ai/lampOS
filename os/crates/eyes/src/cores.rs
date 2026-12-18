@@ -46,21 +46,44 @@ pub fn capacities(cpu_dir: &Path) -> Vec<(usize, u64)> {
     cores
 }
 
-/// The cores with the largest capacity among those the thread may run on
-/// (`allowed`, all when unknown), when they are faster than the rest of
-/// those; otherwise `None`.
+/// How far under the fastest a core may be and still count as fast, in
+/// tenths: binned cores of one kind report capacities a little apart.
+const FAST_TENTHS: u64 = 9;
+
+/// The fast cores among those the thread may run on (`allowed`, all when
+/// unknown): those within a tenth of the largest capacity, and never fewer
+/// than two (a board with one core faster than the rest, as a prime core
+/// on a three-kind board, takes the next kind too, so the thread never
+/// waits on a single core); `None` when they would be all of them or none
+/// (nothing to choose).
 pub fn fastest(cores: &[(usize, u64)], allowed: Option<&[usize]>) -> Option<Vec<usize>> {
-    let usable: Vec<(usize, u64)> = cores
+    let mut usable: Vec<(usize, u64)> = cores
         .iter()
         .copied()
         .filter(|(cpu, _)| allowed.is_none_or(|allowed| allowed.contains(cpu)))
         .collect();
-    let top = usable.iter().map(|&(_, capacity)| capacity).max()?;
-    let fast: Vec<usize> = usable
+    // Fastest first; among equals, the lower number first.
+    usable.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    let top = usable.first()?.1;
+    let mut bar = top.saturating_mul(FAST_TENTHS) / 10;
+    let within = |bar: u64| {
+        usable
+            .iter()
+            .filter(|&&(_, capacity)| capacity >= bar)
+            .count()
+    };
+    if within(bar) < 2 {
+        // The next kind's capacity: the largest under the bar.
+        if let Some(&(_, next)) = usable.iter().find(|&&(_, capacity)| capacity < bar) {
+            bar = next.saturating_mul(FAST_TENTHS) / 10;
+        }
+    }
+    let mut fast: Vec<usize> = usable
         .iter()
-        .filter(|&&(_, capacity)| capacity == top)
+        .filter(|&&(_, capacity)| capacity >= bar)
         .map(|&(cpu, _)| cpu)
         .collect();
+    fast.sort_unstable();
     (fast.len() < usable.len()).then_some(fast)
 }
 
@@ -103,26 +126,37 @@ pub fn allowed() -> Option<Vec<usize>> {
 
 /// Keeps the calling thread on the fastest cores it may run on
 /// ([`fastest`]), and says what it did, for the journal: the cores and
-/// their capacity, or why it runs where the scheduler puts it (nothing to
-/// choose, or the call refused: never a reason to stop).
+/// their capacity against the slowest it may run on, or why it runs where
+/// the scheduler puts it (no core's capacity known, its cores alike, or
+/// the call refused: never a reason to stop). Once, at the thread's start:
+/// a core taken offline and back afterwards is not taken again (Linux
+/// drops it from the thread's cores).
 pub fn keep_on_fastest(cpu_dir: &Path) -> String {
     let cores = capacities(cpu_dir);
+    if cores.is_empty() {
+        return "runs where the scheduler puts it: no core's capacity is known".to_owned();
+    }
     let allowed = allowed();
     let Some(chosen) = fastest(&cores, allowed.as_deref()) else {
-        return "runs where the scheduler puts it: no core it may run on is faster than the others"
-            .to_owned();
+        return "runs where the scheduler puts it: the cores it may run on are alike".to_owned();
     };
     let list = chosen
         .iter()
         .map(usize::to_string)
         .collect::<Vec<_>>()
         .join(",");
+    let usable = |cpu: &usize| allowed.as_ref().is_none_or(|allowed| allowed.contains(cpu));
     let capacity = |cpu: usize| cores.iter().find(|(c, _)| *c == cpu).map_or(0, |(_, v)| *v);
-    let least = cores.iter().map(|&(_, v)| v).min().unwrap_or(0);
+    let least = cores
+        .iter()
+        .filter(|(cpu, _)| usable(cpu))
+        .map(|&(_, v)| v)
+        .min()
+        .unwrap_or(0);
     match keep_on(&chosen) {
         Ok(()) => format!(
             "runs on the fastest cores, {list} (capacity {} against {least})",
-            capacity(chosen[0])
+            chosen.iter().map(|&cpu| capacity(cpu)).max().unwrap_or(0)
         ),
         Err(error) => format!(
             "could not be kept on the fastest cores, {list} ({error}): runs where the scheduler puts it"

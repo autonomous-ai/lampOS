@@ -524,6 +524,10 @@ pub struct Spans {
     voice_lines: VecDeque<(u64, u64, u64)>,
     /// Spans opened since start, for the journal.
     pub opened: u64,
+    /// Looks that read the line since the minute's journal line
+    /// ([`Shared::speech_at`]), and those of them that found it open.
+    pub looks_read: u64,
+    pub looks_open: u64,
 }
 
 impl Spans {
@@ -789,11 +793,17 @@ impl Shared {
         self.0.lock().ok().and_then(|spans| spans.span_at(at_us))
     }
 
-    /// [`Spans::speech_at`] now.
+    /// [`Spans::speech_at`] now, counted for the minute's journal line
+    /// ([`Spans::looks_read`]).
     pub fn speech_at(&self, at_us: u64) -> bool {
         self.0
             .lock()
-            .map(|spans| spans.speech_at(at_us))
+            .map(|mut spans| {
+                let open = spans.speech_at(at_us);
+                spans.looks_read += 1;
+                spans.looks_open += u64::from(open);
+                open
+            })
             .unwrap_or(false)
     }
 
@@ -1250,6 +1260,32 @@ pub fn reading_words<P: Probability>(feed: &Feed<P>) -> String {
     )
 }
 
+/// The minute line's lag: how long after its stamp (`mic2/audio`'s publish
+/// time) each block was taken by the detector's thread, at p95 and at most,
+/// in ms; `lags` is emptied for the next minute. The thread's own wait for
+/// a core shows here: kept on the fastest cores (`cores`), it shares them
+/// with pai-name and the voice's turn-end worker.
+pub fn lag_words(lags: &mut Vec<u64>) -> String {
+    if lags.is_empty() {
+        return "; no block taken".to_owned();
+    }
+    lags.sort_unstable();
+    let p95 = lags[(lags.len() - 1) * 95 / 100];
+    let most = lags[lags.len() - 1];
+    lags.clear();
+    format!(
+        "; blocks taken {:.1} ms after their stamp at p95, {:.1} at most",
+        p95 as f64 / 1_000.0,
+        most as f64 / 1_000.0
+    )
+}
+
+/// The minute line's looks: how many read the line ([`Shared::speech_at`])
+/// and how many found it open.
+pub fn looks_words(read: u64, open: u64) -> String {
+    format!("; the line read by {read} looks, open for {open}")
+}
+
 /// Starts the detector: loads the model at `model` and subscribes to
 /// [`TOPIC`] before it returns, so a missing model or bus is said at start,
 /// then reads the sound on a thread of its own: only while looks are made
@@ -1297,6 +1333,8 @@ pub fn start(model: &Path, voice_line: bool) -> Result<Shared> {
             let mut last_mark_us = 0u64;
             let mut said = Instant::now();
             let (mut blocks, mut refused, mut unread, mut held) = (0u64, 0u64, 0u64, 0u64);
+            // Each block's lag behind its stamp, for the minute's line.
+            let mut lags: Vec<u64> = Vec::with_capacity(4_000);
             // Light-ASD's sound: made once the read is given
             // ([`Shared::send_mfcc_to`]), none before.
             let mut mfcc: Option<crate::asd::mfcc::Filler> = None;
@@ -1306,6 +1344,7 @@ pub fn start(model: &Path, voice_line: bool) -> Result<Shared> {
                 let now_us = pai_ipc::monotonic_us();
                 match received {
                     Ok(Some(message)) => {
+                        lags.push(now_us.saturating_sub(message.header.at_us));
                         // The detector's sound only: refused otherwise.
                         let sound = pai_msgs::Audio::split(&message.payload)
                             .ok()
@@ -1375,18 +1414,27 @@ pub fn start(model: &Path, voice_line: bool) -> Result<Shared> {
                 }
                 if said.elapsed() >= Duration::from_secs(60) {
                     let opened = spans.with(|spans| spans.opened).unwrap_or(0);
+                    let (looks_read, looks_open) = spans
+                        .with(|spans| {
+                            let counts = (spans.looks_read, spans.looks_open);
+                            (spans.looks_read, spans.looks_open) = (0, 0);
+                            counts
+                        })
+                        .unwrap_or((0, 0));
                     let mean_ms = if feed.windows == 0 {
                         0.0
                     } else {
                         feed.spent.as_secs_f64() * 1_000.0 / feed.windows as f64
                     };
                     eprintln!(
-                        "pai-eyes: {ENVIRONMENT}, last minute: {blocks} blocks read, {held} not (no looks or the lamp speaking), {} windows at {mean_ms:.3} ms each, {opened} spans opened since start, {} breaks, {} holes, {} failed, {refused} refused, {unread} reads failed since start{}",
+                        "pai-eyes: {ENVIRONMENT}, last minute: {blocks} blocks read, {held} not (no looks or the lamp speaking), {} windows at {mean_ms:.3} ms each, {opened} spans opened since start, {} breaks, {} holes, {} failed, {refused} refused, {unread} reads failed since start{}{}{}",
                         feed.windows,
                         feed.breaks,
                         feed.holes,
                         feed.failed,
-                        reading_words(&feed)
+                        reading_words(&feed),
+                        lag_words(&mut lags),
+                        looks_words(looks_read, looks_open)
                     );
                     (blocks, refused, held) = (0, 0, 0);
                     feed.windows = 0;

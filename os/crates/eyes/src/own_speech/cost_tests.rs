@@ -829,3 +829,59 @@ fn the_sweeps_bar_reads_every_window_or_a_softer_one() {
     assert_eq!(unread(Some(f64::NEG_INFINITY), 0), 0);
     assert!(!loud_at(&[], f64::NEG_INFINITY));
 }
+
+/// The minute line's lag: p95 and the most of the blocks' delays behind
+/// their stamps, in ms, the list emptied for the next minute; none taken,
+/// said so.
+#[test]
+fn the_minute_line_says_the_blocks_lag_at_p95_and_at_most() {
+    let mut lags: Vec<u64> = (1..=100).map(|ms| ms * 1_000).collect();
+    lags.reverse();
+    assert_eq!(
+        lag_words(&mut lags),
+        "; blocks taken 95.0 ms after their stamp at p95, 100.0 at most"
+    );
+    assert!(lags.is_empty());
+    assert_eq!(lag_words(&mut lags), "; no block taken");
+    let mut one = vec![2_500];
+    assert_eq!(
+        lag_words(&mut one),
+        "; blocks taken 2.5 ms after their stamp at p95, 2.5 at most"
+    );
+}
+
+/// Each look that reads the line is counted, and those that find it open:
+/// the minute line compares how often looks read it open.
+#[test]
+fn the_looks_that_read_the_line_are_counted() {
+    let shared = Shared::default();
+    assert!(!shared.speech_at(1_000_000));
+    assert!(!shared.speech_at(2_000_000));
+    let counts = shared.with(|spans| (spans.looks_read, spans.looks_open));
+    assert_eq!(counts, Some((2, 0)));
+    assert_eq!(looks_words(2, 0), "; the line read by 2 looks, open for 0");
+}
+
+/// The detector's thread keeps itself on the fastest cores before it reads
+/// anything (`cores`; the owner's yes, 18 Dec): the call is the spawned
+/// thread's first act, and what it did is said once. A thread started
+/// without it would run where the scheduler puts it, on the small cores.
+#[test]
+fn the_speech_thread_keeps_itself_on_the_fastest_cores_first() {
+    let source = include_str!("../own_speech.rs");
+    let spawn = source
+        .find(".name(\"eyes-speech\".into())")
+        .expect("the thread's name");
+    let body = &source[spawn..];
+    let first_act = body
+        .find("let cores = crate::cores::keep_on_fastest(Path::new(crate::cores::CPU_DIR));")
+        .expect("the call in the thread");
+    let feed = body
+        .find("let mut feed = Feed::new(vad);")
+        .expect("the feed");
+    assert!(
+        first_act < feed,
+        "the call comes before the thread reads anything"
+    );
+    assert!(body[first_act..feed].contains("the speech thread {cores}"));
+}

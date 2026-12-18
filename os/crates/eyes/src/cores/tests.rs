@@ -55,17 +55,37 @@ fn the_a733_keeps_the_speech_on_cpu6_and_cpu7() {
     std::fs::remove_dir_all(root).unwrap();
 }
 
-/// Only the cores the thread may run on count: one fast core allowed is
-/// kept; none allowed, or only one kind, leaves nothing to choose.
+/// Only the cores the thread may run on count: both fast ones among more
+/// are kept; one fast core alone is never a pin (it takes the next kind
+/// too, here all of them); only one kind, or none, leaves nothing to choose.
 #[test]
 fn only_the_cores_the_thread_may_run_on_are_chosen_from() {
     let root = sysfs(&a733());
     let cores = capacities(&root);
-    assert_eq!(fastest(&cores, Some(&[0, 1, 7])), Some(vec![7]));
+    assert_eq!(fastest(&cores, Some(&[0, 1, 6, 7])), Some(vec![6, 7]));
+    assert_eq!(fastest(&cores, Some(&[0, 1, 7])), None);
     assert_eq!(fastest(&cores, Some(&[0, 1, 2, 3, 4, 5])), None);
     assert_eq!(fastest(&cores, Some(&[6, 7])), None);
     assert_eq!(fastest(&cores, Some(&[])), None);
     std::fs::remove_dir_all(root).unwrap();
+}
+
+/// Binned cores of one kind, a little apart, are one kind; a board's one
+/// prime core takes the next kind with it, never alone.
+#[test]
+fn cores_within_a_tenth_are_one_kind_and_a_pin_is_never_one_core() {
+    // Two A76s binned 1024 and 1000, six A55s.
+    let binned: Vec<(usize, u64)> = (0..8)
+        .map(|cpu| (cpu, [385, 385, 385, 385, 385, 385, 1024, 1000][cpu]))
+        .collect();
+    assert_eq!(fastest(&binned, None), Some(vec![6, 7]));
+    // A prime core, three big ones and four small ones.
+    let three: Vec<(usize, u64)> = (0..8)
+        .map(|cpu| (cpu, [400, 400, 400, 400, 900, 900, 900, 1024][cpu]))
+        .collect();
+    assert_eq!(fastest(&three, None), Some(vec![4, 5, 6, 7]));
+    // The prime alone allowed with the small ones: nothing to choose.
+    assert_eq!(fastest(&three, Some(&[0, 1, 7])), None);
 }
 
 #[test]
@@ -78,7 +98,8 @@ fn frequency_stands_in_for_a_missing_capacity_and_offline_cores_are_skipped() {
     ]);
     let cores = capacities(&root);
     assert_eq!(cores, [(0, 1_794_000), (1, 1_794_000), (2, 2_002_000)]);
-    assert_eq!(fastest(&cores, None), Some(vec![2]));
+    // One fast core alone is never a pin: it takes the next kind, all.
+    assert_eq!(fastest(&cores, None), None);
     std::fs::remove_dir_all(root).unwrap();
 }
 
@@ -106,28 +127,40 @@ fn equal_or_unknown_cores_leave_the_thread_where_it_is() {
 }
 
 /// On Linux the thread is kept on the cores chosen and says so; here on a
-/// made-up board whose fast core is the first this thread may run on, so
-/// the test narrows only its own fresh thread.
+/// made-up board whose two fast cores are the first two this thread may run
+/// on, so the test narrows only its own fresh thread. A runner with fewer
+/// than three cores has nothing to choose: the thread stays where it is.
 #[cfg(target_os = "linux")]
 #[test]
-fn a_thread_is_kept_on_its_fastest_core_and_says_so() {
+fn a_thread_is_kept_on_its_fastest_cores_and_says_so() {
     std::thread::spawn(|| {
         let mine = allowed().unwrap();
-        let fast = mine[0];
+        let fast: Vec<usize> = mine.iter().copied().take(2).collect();
         let board: Vec<Core> = mine
             .iter()
-            .map(|&cpu| (cpu, Some(if cpu == fast { 1024 } else { 385 }), None, None))
-            .chain((mine.len() == 1).then_some((fast + 1, Some(385), None, None)))
+            .map(|&cpu| {
+                let capacity = if fast.contains(&cpu) { 1024 } else { 385 };
+                (cpu, Some(capacity), None, None)
+            })
             .collect();
         let root = sysfs(&board);
         let said = keep_on_fastest(&root);
-        assert_eq!(allowed().unwrap(), [fast]);
-        assert!(
-            said.starts_with(&format!(
-                "runs on the fastest cores, {fast} (capacity 1024 against 385)"
-            )),
-            "{said}"
-        );
+        if mine.len() < 3 {
+            assert!(
+                said.starts_with("runs where the scheduler puts it"),
+                "{said}"
+            );
+            assert_eq!(allowed().unwrap(), mine);
+        } else {
+            assert_eq!(allowed().unwrap(), fast);
+            let list = fast
+                .iter()
+                .map(usize::to_string)
+                .collect::<Vec<_>>()
+                .join(",");
+            let want = format!("runs on the fastest cores, {list} (capacity 1024 against 385)");
+            assert_eq!(said, want);
+        }
         assert!(keep_on(&[usize::MAX]).is_err());
         std::fs::remove_dir_all(root).unwrap();
     })
