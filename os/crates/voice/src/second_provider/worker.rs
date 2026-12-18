@@ -4249,7 +4249,7 @@ pub fn serve(
                 Some(eyes) => {
                     enrollment_eyes = Some(eyes.clone());
                     eprintln!(
-                        "pai-voice second: a held forget's yes counts only from their face seen saying it (PAI_EYES_SPEAKING)"
+                        "pai-voice second: a held keep's yes counts only from their face seen saying it; a held forget's yes is the line's person's (PAI_EYES_SPEAKING)"
                     );
                     engine = engine.confirming_forgets_by_sight(eyes, known.clone());
                 }
