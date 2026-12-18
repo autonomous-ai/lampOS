@@ -810,7 +810,8 @@ Cortex-A76. Dòng mỗi phút nay cho biết luồng nhận mỗi khối âm tha
 so với dấu thời gian của nó (p95 và lớn nhất), và bao nhiêu lần nhìn đọc dòng
 nói và thấy nó đang mở.
 Trên lamp-9e5f, Silero dưới tract tốn 1,71 ms mỗi cửa sổ trên nhân nhỏ và
-0,59 ms trên nhân nhanh. Chỉ luồng này được chuyển: luồng nhìn của mắt vẫn để
+0,59 ms trên nhân nhanh (tệp `silerobench-1218-0331.txt` trong bản phát hành
+thử `lampos-rows-11495`). Chỉ luồng này được chuyển: luồng nhìn của mắt vẫn để
 bộ lập lịch đặt, vì ngày 9/12 khi giữ nó trên cpu6 và cpu7 camera bị kẹt 19 lần
 trong 8 phút. Nếu các nhân như nhau, không được mô tả, hoặc lệnh bị từ chối,
 luồng chạy ở nơi bộ lập lịch đặt, và dòng khởi động nói rõ điều đó.

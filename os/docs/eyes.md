@@ -4680,9 +4680,11 @@ with the known face's id the eyes keep beside the known file
       cores to all, and the pin is gone until the eyes restart. On
       lamp-9e5f, Silero under tract took 1.71 ms a window on a small core
       and 0.59 on a fast one (18 Dec, `silero_bench`, p50 in the eyes'
-      bursts), and with a face at the desk the thread took 8.2 points of a
-      core, almost all on the small cores (eyesprof2, 17 Dec: 21 of 25
-      samples). Only this thread moves: the look's own thread stays where
+      bursts; `silerobench-1218-0331.txt` in the pre-release
+      `lampos-rows-11495`), and with a face at the desk the thread took 8.2
+      points of a core, almost all on the small cores (eyesprof2, 17 Dec: 21
+      of 25 samples; `eyesprof2-1217-1750-summary.txt` and its
+      `-face-main-threads.tsv` there). Only this thread moves: the look's own thread stays where
       the scheduler puts it, since kept on cpu6 and cpu7 on 9 Dec it stalled
       the camera 19 times in 8 minutes ("Camera reads held off their CPU",
       above). The thread wakes each 128 ms for a burst of 4 windows, about
