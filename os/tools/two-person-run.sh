@@ -8,9 +8,10 @@
 #   LAMP=orangepi@lamp-52e6.local os/tools/two-person-run.sh
 #
 # A and B are the Mac's two voices (VOICE_A, VOICE_B), every line starting
-# "Lamp,". Who is at the lamp is not a camera: the voice is pointed, for the
+# "Lamp,". Who is at the lamp is not a camera: the voice was pointed, for the
 # run only, at a stand-in for the eyes' known file (PAI_EYES_WHO_SOCKET in
-# its own folder; the voice reads `known` beside it), which names A, B or
+# its own folder; the voice read `known` beside it, before #10152: PARKED,
+# below), which names A, B or
 # nobody on the run's timeline and is kept fresh every second. The real eyes
 # go on as they are; nobody need sit at the lamp.
 #
