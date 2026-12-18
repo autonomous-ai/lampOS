@@ -1174,6 +1174,7 @@ fn serve(
     sockets: &Sockets,
     options: &Options,
 ) -> io::Result<()> {
+    eprintln!("{}", look_route(&sockets.gaze));
     let tools = options.tools.as_deref();
     // The tools' folder is kept through a restart for its holds
     // (`RuntimeDirectoryPreserve=restart`, `pai_skills::holds`), and with it
@@ -7695,6 +7696,25 @@ fn gaze_on_bus() -> bool {
     })
 }
 
+/// The journal's line for where a skill's look goes ([`gaze_on_bus`]), said
+/// at the start, so a lamp's journal shows the route taken.
+fn look_route(gaze: &Path) -> String {
+    if gaze_on_bus() {
+        format!(
+            "pai-skills: a skill's look goes on {}",
+            pai_body::gaze::Seen::TOPIC
+        )
+    } else {
+        let writer = pai_body::targets::SKILLS;
+        format!(
+            "pai-skills: a skill's look goes on {} (not run as {} as {})",
+            gaze.display(),
+            writer.unit,
+            writer.user
+        )
+    }
+}
+
 /// [`look`] on `body/gaze_command`, with the command's 250 ms lifespan.
 /// Refused, nothing published, when no body takes it ([`body_subscribed`]),
 /// as a datagram to a gaze socket nobody listened on was.
@@ -8859,14 +8879,27 @@ mod tests {
     }
 
     /// #10709, the reviewer-lead's P2-0: pai-body's writer-checked
-    /// subscription takes a look sent as `pai-skills.service`, and nothing
-    /// from another unit. The kernel's naming is the test seam's here, with
-    /// root for `pai`, as pai-body's own test of its targets does.
+    /// subscription, with pai-body's own list (`pai_body::targets::GAZE`),
+    /// takes a look sent as `pai-skills.service`, and nothing from a unit
+    /// not on it. The kernel's naming is the test seam's here; a test host
+    /// has no `pai` account, so each listed unit is taken as root, as
+    /// pai-body's own test of its targets does. A unit renamed on either
+    /// side fails it.
     #[test]
     fn the_body_takes_a_look_sent_as_pai_skills_and_no_other() {
         use pai_body::gaze::Seen;
+        use pai_body::targets::{GAZE, SKILLS};
         use pai_bus::{Writer, caller::Caller};
-        const WRITERS: &[Writer] = &[Writer::new(pai_body::targets::SKILLS.unit, "root")];
+        assert!(
+            GAZE.contains(&SKILLS),
+            "pai-body takes the look from pai-skills"
+        );
+        let as_root: &'static [Writer] = Box::leak(
+            GAZE.iter()
+                .map(|writer| Writer::new(writer.unit, "root"))
+                .collect::<Vec<_>>()
+                .into_boxed_slice(),
+        );
         let as_unit = |unit: &'static str| -> pai_bus::Namer {
             Box::new(move |_| {
                 Some(Caller {
@@ -8883,12 +8916,12 @@ mod tests {
                 Seen::TOPIC,
                 pai_body::ask::SOURCE,
                 Seen::TYPE,
-                WRITERS,
+                as_root,
                 as_unit(unit),
             )
             .unwrap()
         };
-        let mut skills = subscribe(pai_body::targets::SKILLS.unit);
+        let mut skills = subscribe(SKILLS.unit);
         let mut other = subscribe("pai-tap.service");
         look_on_bus(&bus, (0.25, -0.5, 0.2)).unwrap();
         let taken = skills.recv(Duration::from_secs(2)).unwrap();
@@ -8898,6 +8931,16 @@ mod tests {
         );
         let refused = other.recv(Duration::from_millis(300)).unwrap();
         assert!(refused.is_none(), "one sent as another unit is not");
+    }
+
+    /// #10709: the journal says which way a skill's look goes; a test is
+    /// never pai-skills.service, so here the gaze socket.
+    #[test]
+    fn the_looks_route_is_said() {
+        assert_eq!(
+            look_route(Path::new("/run/pai-body/gaze.sock")),
+            "pai-skills: a skill's look goes on /run/pai-body/gaze.sock (not run as pai-skills.service as pai)"
+        );
     }
 
     /// Sockets where nothing answers, for a run of a skill that may use
