@@ -651,9 +651,12 @@ báo cáo sức khỏe mới.
 
 Khi xét điều kiện chuyển đổi, tác vụ kiểm tra đường dẫn chạy của cả hai
 cấu hình mà không sửa chúng. Tác vụ kiểm tra lại sau bước chuẩn bị và
-trước khi dừng sản phẩm cũ. Nếu có mục không tương thích tại
-`/run/lampos-agent/agent.sock`, tác vụ từ chối chuyển đổi ngay cả khi tác
-nhân tùy chọn đang tắt và giữ nguyên nội dung tại đó.
+trước khi dừng sản phẩm cũ. Thư mục tác nhân cũ `/run/lampos-agent` trở thành
+một liên kết tới `/run/pai-agent` (#9961), chỉ thay thư mục cũ khi trong đó
+chỉ có socket cũ của Control hoặc liên kết `agent.sock` của sản phẩm trước;
+mục khác ở đó khiến tác vụ từ chối chuyển đổi ngay cả khi tác nhân tùy chọn
+đang tắt, và được giữ nguyên. Bước kiểm tra chấp nhận liên kết này, và khi
+quay lại, thư mục của cấu hình cũ được tạo lại.
 
 Lần chuyển đầu tải từng chương trình và gói kỹ năng vào tệp vô danh trên
 phân vùng của trình cập nhật. Linux phải hỗ trợ `O_TMPFILE` trên phân vùng

@@ -2751,7 +2751,9 @@ async fn agent_hello(socket: &mut AgentSocket) -> Value {
     agent_next(socket).await.expect("hello's answer")
 }
 
-/// Exercise the shipped link with a client that knows only the previous name.
+/// Exercise the shipped link with a client that knows only the previous name:
+/// the old folder's name is one link to the new folder (#9961), so the old
+/// socket path reaches the socket whenever it is there.
 #[tokio::test]
 async fn the_old_local_agent_path_reaches_only_the_same_named_user() {
     use std::os::unix::fs::{MetadataExt, symlink};
@@ -2759,7 +2761,14 @@ async fn the_old_local_agent_path_reaches_only_the_same_named_user() {
     let previous = concat!("/run/", "lampos-agent/agent.sock");
     let target = pai_control::agent::SOCKET;
     assert_eq!(target, pai_msgs::local_agent::SOCKET);
-    let rule = format!("L+ {previous} - - - - {target}");
+    let parent = |path: &str| {
+        std::path::Path::new(path)
+            .parent()
+            .unwrap()
+            .display()
+            .to_string()
+    };
+    let rule = format!("L+ {} - - - - {}", parent(previous), parent(target));
     assert!(
         include_str!("../../../deploy/product/pai.conf")
             .lines()
@@ -2770,8 +2779,9 @@ async fn the_old_local_agent_path_reaches_only_the_same_named_user() {
         let lamp = lamp(if allowed { "old-yes" } else { "old-no" }).await;
         let old = lamp.dir.join(&previous[1..]);
         let current = lamp.dir.join(&target[1..]);
-        std::fs::create_dir_all(old.parent().unwrap()).unwrap();
-        symlink(&current, &old).unwrap();
+        std::fs::create_dir_all(current.parent().unwrap()).unwrap();
+        std::fs::create_dir_all(old.parent().unwrap().parent().unwrap()).unwrap();
+        symlink(current.parent().unwrap(), old.parent().unwrap()).unwrap();
         assert!(!old.exists());
         let gid = std::fs::metadata(&lamp.dir).unwrap().gid();
         let listener = pai_control::agent::bind(&current, gid).unwrap();

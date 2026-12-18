@@ -9,7 +9,9 @@ use std::{
 };
 
 const BUS: &str = "/run/lampos-bus";
-const AGENT: &str = "/run/pai-agent/agent.sock";
+const AGENT: &str = "/run/pai-agent";
+// The earlier products' link at the old socket name, inside a real folder.
+const OLD_SOCKET_LINK: &str = "/run/pai-agent/agent.sock";
 const BAD: &str = "unverified product runtime path";
 
 fn account(root: &Path, file: &str, user: &str) -> Result<u32, String> {
@@ -80,13 +82,32 @@ fn alias(path: &Path, target: &str, action: Action, uid: u32) -> Result<(), Stri
             }
             return Ok(());
         }
-        // Control may have left its old socket. Only this L+ entry may
-        // replace it, after Control has stopped. Never unlink other files.
-        Ok(m) if target == AGENT && m.file_type().is_socket() && m.uid() == uid => {
+        // The old OS's folder for the agent's socket: replaced by the link
+        // only when it holds nothing but Control's old socket or an earlier
+        // product's link at the socket's name. Never unlink anything else.
+        Ok(m) if target == AGENT && m.is_dir() => {
+            let entries: Vec<_> = fs::read_dir(path)
+                .and_then(|dir| dir.collect::<io::Result<Vec<_>>>())
+                .map_err(|_| BAD)?;
+            for entry in &entries {
+                let inner = entry.path();
+                let m = fs::symlink_metadata(&inner).map_err(|_| BAD)?;
+                let ours = entry.file_name() == "agent.sock"
+                    && ((m.file_type().is_socket() && m.uid() == uid)
+                        || (m.is_symlink()
+                            && fs::read_link(&inner)
+                                .is_ok_and(|p| p == Path::new(OLD_SOCKET_LINK))));
+                if !ours {
+                    return Err(BAD.into());
+                }
+            }
             if action != Action::Forward {
                 return Ok(());
             }
-            fs::remove_file(path).map_err(|_| BAD)?;
+            for entry in entries {
+                fs::remove_file(entry.path()).map_err(|_| BAD)?;
+            }
+            fs::remove_dir(path).map_err(|_| BAD)?;
         }
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
         // The legacy product does not use the candidate bus name. An
@@ -176,6 +197,18 @@ fn project(root: &Path, forward: bool, legacy: &[u8], action: Action) -> Result<
     // A bind mount can expose a sealed directory under an otherwise
     // legitimate runtime name, even on the same filesystem.
     let mounts = crate::migration::transaction::mounts(&run)?;
+    // The old name of the agent's folder is the new OS's link to the new
+    // one (#9961). A return takes it first, so the old profile's own
+    // folder is made in its place.
+    let agent = run.join("lampos-agent");
+    let agent_link = |path: &Path| {
+        path == agent
+            && fs::symlink_metadata(path).is_ok_and(|m| m.is_symlink())
+            && fs::read_link(path).is_ok_and(|p| p == Path::new(AGENT))
+    };
+    if action == Action::Reverse && agent_link(&agent) {
+        fs::remove_file(&agent).map_err(|_| BAD)?;
+    }
     let prepare = |name: &str, uid, gid, mode| {
         let path = run.join(name);
         if mounts.contains(&path) {
@@ -184,6 +217,7 @@ fn project(root: &Path, forward: bool, legacy: &[u8], action: Action) -> Result<
         if action == Action::Check {
             return match fs::symlink_metadata(&path) {
                 Ok(m) if m.is_dir() => Ok(()),
+                Ok(_) if agent_link(&path) => Ok(()),
                 Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
                 _ => Err(BAD.to_owned()),
             };
@@ -221,10 +255,17 @@ fn project(root: &Path, forward: bool, legacy: &[u8], action: Action) -> Result<
         let gid = resolve(fields.next(), admin.1, ids.1)?;
         prepare(name, uid, gid, mode)?;
     }
-    // The compatibility socket's parent belongs to the legacy profile.
-    // It can be missing after a reboot with only the candidate installed.
-    prepare("lampos-agent", ids.0, ids.1, 0o755)?;
-    alias(&run.join("lampos-agent/agent.sock"), AGENT, action, ids.0)?;
+    // The old folder name is the new OS's link to its own folder. A return
+    // makes the old profile's folder, which can be missing after a reboot
+    // with only the candidate installed.
+    if mounts.contains(&agent) {
+        return Err(BAD.into());
+    }
+    if forward {
+        alias(&agent, AGENT, action, ids.0)?;
+    } else {
+        prepare("lampos-agent", ids.0, ids.1, 0o755)?;
+    }
     alias(&run.join("pai-bus"), BUS, action, ids.0)
 }
 
@@ -354,9 +395,12 @@ mod tests {
                     assert_eq!(m.gid(), if fields[4] == user { 990 } else { 0 });
                 }
             }
-            for (name, target) in [("pai-bus", BUS), ("lampos-agent/agent.sock", AGENT)] {
+            for (name, target) in [("pai-bus", BUS), ("lampos-agent", AGENT)] {
                 if forward {
                     assert_eq!(fs::read_link(run.join(name)).unwrap(), Path::new(target));
+                } else if name == "lampos-agent" {
+                    // The old profile's own folder again.
+                    assert!(run.join(name).symlink_metadata().unwrap().is_dir());
                 } else {
                     assert!(super::super::absent(&run.join(name)));
                 }
@@ -365,6 +409,39 @@ mod tests {
             assert_eq!(store.read_dir().unwrap().count(), 0);
             assert!(!root.join("etc/pulse").exists());
         }
+    }
+
+    /// The Lead's rule (#9961): the old agent folder's name is one link to
+    /// the new folder, never a link to a socket that may not be there. It
+    /// replaces only the old folder holding Control's old socket or an
+    /// earlier product's link at the socket's name; the check accepts the
+    /// link; a return makes the old profile's folder again.
+    #[test]
+    fn the_old_agent_folder_becomes_one_link_to_the_new_until_a_return() {
+        let tmp = image();
+        let root = tmp.path();
+        fs::create_dir(root.join("etc/tmpfiles.d")).unwrap();
+        fs::write(root.join("etc/tmpfiles.d/lampos.conf"), OLD).unwrap();
+        apply(root, false, OLD).unwrap();
+        let old = root.join("run/lampos-agent");
+        assert!(old.symlink_metadata().unwrap().is_dir());
+        symlink(OLD_SOCKET_LINK, old.join("agent.sock")).unwrap();
+        apply(root, true, OLD).unwrap();
+        assert_eq!(fs::read_link(&old).unwrap(), Path::new(AGENT));
+        assert!(
+            root.join("run/pai-agent")
+                .symlink_metadata()
+                .unwrap()
+                .is_dir()
+        );
+        check_paths(root).unwrap();
+        apply(root, true, OLD).unwrap();
+        apply(root, false, OLD).unwrap();
+        assert!(old.symlink_metadata().unwrap().is_dir());
+        // Control's own old socket is replaced too, after Control stopped.
+        let _socket = std::os::unix::net::UnixListener::bind(old.join("agent.sock")).unwrap();
+        apply(root, true, OLD).unwrap();
+        assert_eq!(fs::read_link(&old).unwrap(), Path::new(AGENT));
     }
 
     #[test]

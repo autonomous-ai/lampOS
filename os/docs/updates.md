@@ -5131,8 +5131,12 @@ after staging, before it stops writers. This avoids waking an idle product
 or starting a switch that cannot publish fresh health.
 Admission checks the runtime paths of both profiles without changing them.
 It repeats this check after staging, before stopping the legacy product.
-An incompatible entry at `/run/lampos-agent/agent.sock` blocks the switch
-even when the optional agent is off. Its contents remain untouched.
+The old agent folder `/run/lampos-agent` becomes one link to `/run/pai-agent`
+(#9961), replacing the old folder only when it holds nothing but Control's
+old socket or an earlier product's link at `agent.sock`; any other entry
+there blocks the switch even when the optional agent is off, and stays
+untouched. The check accepts the link, and a return makes the old profile's
+folder again.
 
 For installed Store apps, the move accepts only the installer's
 `<app>/current` and `<app>/.current.new` links to an existing sibling
