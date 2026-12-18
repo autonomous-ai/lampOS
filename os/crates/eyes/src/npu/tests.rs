@@ -2888,3 +2888,31 @@ fn the_expression_answer_is_its_eight_scores() {
         json!({"op": "expression", "width": 224, "height": 224, "layout": "rgb_interleaved", "bytes": 150_528})
     );
 }
+
+/// The activity read's run holds a due look (#10529): only while its ask is
+/// in flight, up to ACTIVITY_LOOK_WAIT past due, never without the read; the
+/// flag clears when the ask ends, whatever its outcome.
+#[test]
+fn a_due_look_waits_only_while_the_activity_run_is_in_flight() {
+    let run = ActivityRun::default();
+    assert!(!activity_look_waits(None, Duration::ZERO));
+    assert!(!activity_look_waits(Some(&run), Duration::ZERO));
+    {
+        let _in_flight = run.begin();
+        assert!(run.running());
+        assert!(activity_look_waits(Some(&run), Duration::ZERO));
+        assert!(activity_look_waits(Some(&run), Duration::from_millis(250)));
+        assert!(!activity_look_waits(Some(&run), ACTIVITY_LOOK_WAIT));
+        assert!(!activity_look_waits(None, Duration::ZERO));
+    }
+    assert!(!run.running());
+    assert!(!activity_look_waits(Some(&run), Duration::ZERO));
+    // A clone shares the flag: the read's thread sets it, the look loop reads it.
+    let worker = run.clone();
+    let in_flight = worker.begin();
+    assert!(run.running());
+    drop(in_flight);
+    assert!(!run.running());
+    // B16's p95 run, begun just after a look, ends within the wait of the next.
+    assert!(Duration::from_millis(447) < Duration::from_millis(250) + ACTIVITY_LOOK_WAIT);
+}

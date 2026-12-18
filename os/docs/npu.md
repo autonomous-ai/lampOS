@@ -451,8 +451,10 @@ same socket answers `activity`. With `--faces-activity-model PATH` beside
   `data/activity-npu-20261216/kit`, `timing`): 435.2 ms at p50 and 447.0 ms
   at p95 (438.2 M cycles; the driver's performance model had put it at
   615.1 M, about 228 ms by Light-ASD's ratio), 3.3 times S16's 132.4 ms. At
-  one run each 5.25 s that is 8.3% of the NPU, at one each 10 s 4.4%. A
-  look that comes while it runs is answered `busy` and made on the CPU
+  one run each 5.25 s that is 8.3% of the NPU, at one each 10 s 4.4%. The
+  eyes hold a due look while their ask is in flight, up to 400 ms past due
+  (eyes.md, "The activity read"), so a run doesn't make a look fall to the
+  CPU; a look that comes anyway is answered `busy` and made on the CPU
   (below). Its embedding agreed with float's there at cosine 0.9981 or more
   on the pack's three frames. Loaded by `vpm_run` alone, the board's
   available memory fell 312 MB (S16's 154 MB), leaving 4,388 MB; a cold
@@ -488,9 +490,10 @@ same socket answers `activity`. With `--faces-activity-model PATH` beside
   loads its 161.9 MB. That first ask may outlast the eyes' 900 ms and count
   one failure on their breaker (it opens at 3). Neither the load (the first
   ask, once the Store's fetch ends, or a retry) nor a run ever makes a
-  look wait: a look that comes while it holds the
+  look wait here: a look that comes while it holds the
   NPU (one run each 5.25 s) is answered `busy` and made on the CPU, as
-  behind Light-ASD. It waits for the NPU there, behind a Light-ASD encoder's run
+  behind Light-ASD. The eyes themselves hold a due look while their ask is
+  in flight, up to 400 ms past due (eyes.md, "The activity read"). It waits for the NPU there, behind a Light-ASD encoder's run
   or the expression read's, within the eyes' 900 ms; the watchdog keeps
   its own clock for it.
 - **Until the Store has it**, the op is answered `unavailable` (the fetch

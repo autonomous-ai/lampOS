@@ -55,7 +55,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::{Duration, Instant},
 };
@@ -638,6 +638,50 @@ impl NextLook {
 /// and with it once [`NextLook::reached`].
 pub fn may_look(next_look: Option<&NextLook>, now: Instant) -> bool {
     next_look.is_none_or(|next| next.reached(now))
+}
+
+/// How long past its due a look waits while the activity read's run holds
+/// the NPU (#10529), as long as a look waits for Light-ASD. B16's run takes
+/// 435 ms at p50 and 447 ms at p95 on lamp-9e5f, begun just after a look,
+/// so the next look, due 250 ms on, waits about 200 ms instead of being
+/// answered `busy` and made on the CPU (lamp-9e5f, 18 Dec: with a person at
+/// the desk, 56 of 823 looks so, about one a read).
+pub const ACTIVITY_LOOK_WAIT: Duration = Duration::from_millis(400);
+
+/// Whether the activity read's ask is in flight: set by its thread around
+/// each ask ([`ActivityRun::begin`]), read by the look loop
+/// ([`activity_look_waits`]).
+#[derive(Clone, Debug, Default)]
+pub struct ActivityRun(Arc<AtomicBool>);
+
+/// An ask in flight; dropped when its answer (or its failure) is in.
+#[derive(Debug)]
+pub struct ActivityRunning(Arc<AtomicBool>);
+
+impl ActivityRun {
+    /// An ask begins: in flight until the returned guard is dropped.
+    pub fn begin(&self) -> ActivityRunning {
+        self.0.store(true, Ordering::Release);
+        ActivityRunning(self.0.clone())
+    }
+
+    /// Whether an ask is in flight now.
+    pub fn running(&self) -> bool {
+        self.0.load(Ordering::Acquire)
+    }
+}
+
+impl Drop for ActivityRunning {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
+/// Whether a look due `past_due` ago waits for the activity read: while its
+/// ask is in flight, up to [`ACTIVITY_LOOK_WAIT`] past due, so its run never
+/// makes a look fall to the CPU; never without the read.
+pub fn activity_look_waits(run: Option<&ActivityRun>, past_due: Duration) -> bool {
+    run.is_some_and(ActivityRun::running) && past_due < ACTIVITY_LOOK_WAIT
 }
 
 /// Whether `PAI_EYES_ASD_LOOK_WAITS` (`asked`) holds a due look for
