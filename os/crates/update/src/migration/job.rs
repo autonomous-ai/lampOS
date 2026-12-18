@@ -4,6 +4,7 @@ mod automatic;
 mod essentials;
 pub mod guard;
 pub use automatic::{advance, continue_stable};
+mod exits;
 mod held;
 mod mounts;
 mod payload;
