@@ -1172,6 +1172,14 @@ phần còn lại nhưng không bao giờ bị niêm phong, xác minh hay từ c
 kho khác chứa dữ liệu của người dùng và giữ nguyên các bước kiểm tra. Khi
 không chắc, kho được tính là dữ liệu.
 
+Đường quay về giữ nguyên hệ điều hành cũ trên đĩa và không kiểm tra nó. Khi
+quay về, unit, unit được sinh ra, cài đặt, tệp SDK hay trình trợ giúp tác nhân
+đã khôi phục mà khác với bản đã ghi lại khi di chuyển chỉ tạo một dòng,
+`lamp-update: skipped old-OS restored …: differs from the capture; the way
+back is not checked`, không bao giờ là từ chối hay giữ lại lần quay về. Các kho
+của người dùng giữ nguyên bước kiểm tra khi quay về (cây thư mục, người dùng và
+định dạng bên dưới).
+
 Trong mọi kho, chỉ tệp và thư mục là dữ liệu. Socket (các engine như Hermes
 và tiến trình nền của Harness CLI để lại trong thư mục nhà, kể cả sau khi
 dừng), pipe và thiết bị được bỏ khỏi niêm phong, kích thước và bản sao; khi

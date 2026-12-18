@@ -220,6 +220,28 @@ fn old_boot_rules_and_drop_ins_are_parked_as_found_and_come_back() {
     old.verify_restored(root).unwrap();
 }
 
+/// The owner's rule (#9961): the way back does not check the old OS. A
+/// restored drop-in or boot rule that differs from the capture is a skip
+/// line, never a refusal.
+#[test]
+fn a_restored_old_os_file_that_differs_is_not_checked() {
+    let (tmp, mut state, build) = fixture();
+    let root = tmp.path();
+    let old = capture(root, &state).unwrap();
+    old.install(root, &build, &mut state).unwrap();
+    old.restore(root, &build).unwrap();
+    old.verify_restored(root).unwrap();
+    fs::write(
+        root.join("etc/tmpfiles.d/lampos.conf"),
+        b"# changed after the return\n",
+    )
+    .unwrap();
+    let unit = root.join("etc/systemd/system/lamp-control.service.d/developer.conf");
+    fs::write(&unit, "changed").unwrap();
+    old.verify_restored(root).unwrap();
+    old.verify_settings(root).unwrap();
+}
+
 #[test]
 fn both_release_gateway_profiles_match_the_pinned_variants() {
     let tmp = tempfile::tempdir().unwrap();

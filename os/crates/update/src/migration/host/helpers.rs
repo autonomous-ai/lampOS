@@ -499,7 +499,8 @@ impl Helpers {
                 Slot::new(root, name, dest, false)?.switch(build, old, self.openclaw(), false)?;
             }
         }
-        self.verify_restored(root)
+        super::unchecked("agent helpers", self.verify_restored(root));
+        Ok(())
     }
     pub fn verify_restored(&self, root: &Path) -> Result<(), String> {
         // Harness at boot is the owner's to turn off or on after the switch:

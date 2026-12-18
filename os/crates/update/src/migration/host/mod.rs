@@ -374,20 +374,36 @@ impl Baseline {
         self.settings.restore(root, &self.rules)
     }
 
+    /// The way back keeps the old OS as it is on the disk and does not
+    /// check it (the owner's rule, #9961): a restored unit, setting, SDK
+    /// file or agent helper that differs from what was captured is one skip
+    /// line, never a refusal. The person's stores keep their own checks
+    /// (the transaction's return).
     pub fn verify_restored(&self, root: &Path) -> Result<(), String> {
-        self.originals(root)?;
+        unchecked("units", self.originals(root).map(drop));
         self.verify_settings(root)
     }
 
     pub(super) fn verify_settings(&self, root: &Path) -> Result<(), String> {
         if let Some(plan) = self.late {
-            plan.verify(root)?;
+            unchecked("generated units", plan.verify(root));
         }
-        self.settings.verify(root, &self.rules)?;
+        unchecked("settings", self.settings.verify(root, &self.rules));
         if let Some(sdk) = self.sdk {
-            sdk.verify_restored(root)?;
+            unchecked("SDK files", sdk.verify_restored(root));
         }
-        self.helpers.verify_restored(root)
+        unchecked("agent helpers", self.helpers.verify_restored(root));
+        Ok(())
+    }
+}
+
+/// One skip line for an old-OS file the way back does not check.
+pub(super) fn unchecked(what: &str, checked: Result<(), String>) {
+    if checked.is_err() {
+        crate::migration::scope::skip(
+            &format!("restored {what}"),
+            "differs from the capture; the way back is not checked",
+        );
     }
 }
 

@@ -5574,6 +5574,13 @@ refused: `copy::seal_of` gives each a fixed seal that is the same both ways.
 Every other store holds the person's data and keeps its checks. When it's
 unclear, a store counts as data.
 
+The way back keeps the old OS as it is on the disk and does not check it. On
+a return, a restored unit, generated unit, setting, SDK file or agent helper
+that differs from what the move captured is one line,
+`lamp-update: skipped old-OS restored …: differs from the capture; the way
+back is not checked`, never a refusal or a held return. The person's stores
+keep their own return checks (the tree, people and formats below).
+
 Inside every store, only files and folders are data. Sockets (which the
 engines, Hermes and the Harness CLI daemon, leave in their homes, also after
 they stop), pipes and devices are left out of the seal, the size and a copy;
