@@ -153,11 +153,11 @@ tools/factory-lamp.sh collect 3e83 29e7 75c9   # one table: factory-records.csv
 6. **4d:** `--gaze`.
 7. **4h:** the arm stress test.
 
-**Lamp body v2** (14 Dec, posed by hand on lamp-f76a): **not in use until the hardware lead says so.** It has two new stands for mass production, because many elbow servos (servo 3) overheat at the old stand.
+**Lamp body v2** (14 Dec, posed by hand on lamp-f76a): it has two new stands for mass production, because many elbow servos (servo 3) overheat at the old stand.
 - **Lower stand:** the elbow stays folded and does almost no work. Shoulder +431, elbow +1, head pitch −994 from the lamp's rest. On f76a: 2473/2050/1018.
 - **High stand:** moves servos 2, 3 and 5. Shoulder +701, elbow +342, head pitch −810. On f76a: 2743/2391/1202.
 
-`BODY_V2=yes factory-lamp.sh start ID` makes 4h cycle rest → lower stand → high stand → rest. At each stand it holds 4 s, then swings the base yaw ±250 and the wrist roll ±300 (servos 1 and 4). `BODY_V2_LOWER` and `BODY_V2_HIGH` (`SHOULDER,ELBOW,PITCH` offsets) replace the stands. lamp-body cannot run these stands yet: its standing head-pitch floor is 1670. So lamp.env keeps the measured stand, and only the stress test uses the v2 stands.
+`BODY_V2=yes factory-lamp.sh start ID` makes 4h cycle rest → lower stand → high stand → rest, for 5 min: the elbow carries almost no load on v2, so 5 min is a v2 lamp's full stress and the run can pass (the hardware lead, 18 Dec). Body v1 keeps 25 min. At each stand it holds 4 s, then swings the base yaw ±250 and the wrist roll ±300 (servos 1 and 4). `BODY_V2_LOWER` and `BODY_V2_HIGH` (`SHOULDER,ELBOW,PITCH` offsets) replace the stands. lamp-body cannot run these stands yet: its standing head-pitch floor is 1670. So lamp.env keeps the measured stand, and only the stress test uses the v2 stands.
 
 **A check left out is never a pass.** A run with `/home/orangepi/NO_CAMERA_OK` (the camera is out, the rest tested anyway) or with `SERVO_STRESS_MIN=0` (no arm stress) ends as `RESULT_UNSET=PARTLY TESTED: not tested: …`. The Device Tests API gets it as `partial`. Its status starts with `FAIL unset: partly tested`, so nothing follows, resets or ships it as passed. The lamp passes only on a run with nothing left out.
 

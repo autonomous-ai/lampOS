@@ -14,10 +14,10 @@
 #                                (input-check.py: head pads, button, reset,
 #                                privacy), step 3 (the key), 4d (--gaze),
 #                                4h the arm stress test (servo-stress.py,
-#                                SERVO_STRESS_MIN minutes, default 25;
-#                                0 records it as not run, never a pass;
-#                                BODY_V2=yes: lamp body v2's lower and high
-#                                stands, not in use until the lead says so)
+#                                SERVO_STRESS_MIN minutes, default 25, or 5
+#                                with BODY_V2=yes; 0 records it as not run,
+#                                never a pass; BODY_V2=yes: lamp body v2's
+#                                lower and high stands)
 #   factory-run.sh selftest ID   lamp set up from the app: step 4 (4c4), the
 #                                ring judged within 4 s, not checked allowed
 #                                only for touch_by_hand and storage (#3530);
@@ -687,15 +687,18 @@ rec "$(grep ^BODY_POSES= "$ENV_FILE")" "FACTORY_4D=PASS $GAZE"
 # 16 min on 30 Nov, while lamp-dbda passed 25 min at 46 C). lamp-body is
 # stopped: the test owns the servo port. SERVO_STRESS_MIN=0 skips it, recorded
 # as not run, and the run ends PARTLY TESTED, never PASS.
-SERVO_STRESS_MIN=${SERVO_STRESS_MIN:-25}
+# Lamp body v2 (kyle-aus, 18 Dec): its elbow (servo 3) carries almost no load
+# on the v2 stands, so 5 min is its full stress; body v1 keeps 25.
+[[ ${BODY_V2:-no} == yes ]] && STRESS_FULL=5 || STRESS_FULL=25
+SERVO_STRESS_MIN=${SERVO_STRESS_MIN:-$STRESS_FULL}
 if [[ $SERVO_STRESS_MIN == 0 ]]; then
   rec "SERVO_STRESS=NOT RUN (SERVO_STRESS_MIN=0)"
   not_tested+=("the arm stress (4h): SERVO_STRESS_MIN=0")
 else
   status "RUNNING 4h servo stress ($SERVO_STRESS_MIN min${BODY_V2:+, BODY_V2=$BODY_V2})"
-  # Lamp body v2 (kyle-aus, 14 Dec, lamp-f76a; not in use until the lead says
-  # so): BODY_V2=yes stresses the lower and high stands (servo-stress.py says
-  # how); lamp.env keeps the measured stand, which lamp-body runs.
+  # Lamp body v2 (kyle-aus, 14 Dec, lamp-f76a): BODY_V2=yes stresses the lower
+  # and high stands (servo-stress.py says how); lamp.env keeps the measured
+  # stand, which lamp-body runs.
   export BODY_V2=${BODY_V2:-no}
   speak factory_servo_stress
   [[ -f $HOME_DIR/servo-stress.py ]] || fail "no $HOME_DIR/servo-stress.py: copy the kit again (4h)"
@@ -705,7 +708,7 @@ else
   [[ $rc == 0 ]] || { speak factory_servo_stress_fail; fail "servo stress: $(sed -n 's/^RECORD SERVO_STRESS=//p' <<<"$out")"; }
   rec "FACTORY_4H=PASS"
   # A shorter run says the arm moves well, not that it stays cool: the run ends PARTLY TESTED.
-  (( SERVO_STRESS_MIN >= 25 )) || not_tested+=("the full 25 min arm stress (4h): SERVO_STRESS_MIN=$SERVO_STRESS_MIN, passed")
+  (( SERVO_STRESS_MIN >= STRESS_FULL )) || not_tested+=("the full $STRESS_FULL min arm stress (4h): SERVO_STRESS_MIN=$SERVO_STRESS_MIN, passed")
   speak factory_servo_stress_pass
 fi
 

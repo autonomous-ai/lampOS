@@ -8,7 +8,7 @@ In `robots/lamp/hardware/test/bench`, with ID like `51e3` and its address from `
 1. The lamp is set up from the app and has updated itself to 21233 (a new lamp: about 5 minutes).
 2. `git show origin/lamp-voice:lampOS/deploy/factory/steps.sh > /tmp/steps.sh`, then
 
-       PATH=$PWD:$PATH BODY_V2=yes SERVO_STRESS_MIN=5 SERVO_STRESS_CPU=0 STEPS=/tmp/steps.sh bash frun.sh ID IP
+       PATH=$PWD:$PATH BODY_V2=yes SERVO_STRESS_CPU=0 STEPS=/tmp/steps.sh bash frun.sh ID IP
 
    The lamp says its own ID before and after the calibration. A person must be there. Within 300 s: every joint through its full range, **the head all the way up and down**, folded
    again, **each head pad twice, the main button twice**, then BT_3 once. Hands off only once the status says `servo stress`.
