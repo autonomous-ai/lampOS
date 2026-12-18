@@ -34,8 +34,14 @@ const MOST: u64 = 8 * 1024 * 1024;
 const DEPTH: usize = 64;
 /// The rewrite's fresh file, beside the original.
 const NEXT: &str = ".pai-migration-text";
-/// What a person said is theirs: memory is never rewritten.
-const KEPT_AS_SAID: [&str; 1] = ["var/lib/pai-memory"];
+/// Never rewritten: what a person said (memory), and the signed product
+/// skills and apps, whose bytes are pinned by digest (a skills put-back
+/// on return keeps a file it finds changed since it wrote it).
+const KEPT_AS_SAID: [&str; 3] = ["var/lib/pai-memory", "var/lib/pai/skills", "opt/pai/apps"];
+/// Folders never walked: packages and version control, where Fifth's
+/// five-lamp sweep (#9961 c7829035215) found no old root, and which are
+/// most of a store's files.
+const NOT_WALKED: [&str; 2] = ["node_modules", ".git"];
 
 /// Characters that continue a path segment: a root followed by one of
 /// these is another name (`lampos-hermes-gateway`, `lampos-tasks.old`).
@@ -170,7 +176,7 @@ pub(in crate::migration) fn switch(root: &Path, forward: bool) -> Result<Count, 
         if walked
             .iter()
             .any(|w| top.strip_prefix(w).is_some_and(|t| t.starts_with('/')))
-            || KEPT_AS_SAID.contains(&top.as_str())
+            || kept(top)
         {
             continue;
         }
@@ -205,6 +211,13 @@ pub(in crate::migration) fn switch(root: &Path, forward: bool) -> Result<Count, 
         count.skipped
     );
     Ok(count)
+}
+
+/// A kept folder, or a store inside one.
+fn kept(top: &str) -> bool {
+    KEPT_AS_SAID
+        .iter()
+        .any(|k| top == *k || top.strip_prefix(k).is_some_and(|t| t.starts_with('/')))
 }
 
 fn dir_flags() -> OFlags {
@@ -260,6 +273,7 @@ fn walk(
         };
         match FileType::from_raw_mode(st.st_mode) {
             // Another filesystem is not the store's.
+            FileType::Directory if NOT_WALKED.contains(&name.as_str()) => (),
             FileType::Directory if st.st_dev == dev => {
                 match rfs::openat(dir, name.as_str(), dir_flags(), Mode::empty()) {
                     Ok(sub) => walk(&sub, dev, depth + 1, rows, root, forward, count),
@@ -375,7 +389,7 @@ pub(in crate::migration) fn left(root: &Path) -> Vec<String> {
     let mut found = Vec::new();
     for (_, new) in crate::private_stores::candidates(root, true).unwrap() {
         let top = root.join(&new);
-        if KEPT_AS_SAID.contains(&new.as_str()) {
+        if kept(&new) {
             continue;
         }
         let mut stack = vec![top];
@@ -384,6 +398,12 @@ pub(in crate::migration) fn left(root: &Path) -> Vec<String> {
                 continue;
             };
             if meta.is_dir() {
+                if path
+                    .file_name()
+                    .is_some_and(|n| NOT_WALKED.iter().any(|w| n == *w))
+                {
+                    continue;
+                }
                 for entry in std::fs::read_dir(&path).unwrap() {
                     stack.push(entry.unwrap().path());
                 }
@@ -458,6 +478,16 @@ mod tests {
         );
         put(
             root,
+            "var/lib/pai/skills/dance/SKILL.md",
+            b"run /var/lib/lampOS/skills/dance/go.sh\n",
+        );
+        put(
+            root,
+            "var/lib/pai-openclaw/npm/node_modules/x/package.json",
+            b"{\"p\":\"/var/lib/lampos-openclaw/npm\"}\n",
+        );
+        put(
+            root,
             "var/lib/pai-memory/everyone/kept.jsonl",
             b"{\"said\":\"my files are in /var/lib/lampos-tasks\"}\n",
         );
@@ -481,6 +511,8 @@ mod tests {
             "var/lib/pai-tasks/.config/systemd/user/harnessd.service",
             "var/lib/pai-tasks/runs.sqlite3",
             "var/lib/pai-memory/everyone/kept.jsonl",
+            "var/lib/pai/skills/dance/SKILL.md",
+            "var/lib/pai-openclaw/npm/node_modules/x/package.json",
         ] {
             before.push((rel, get(root, rel)));
         }
@@ -495,6 +527,11 @@ mod tests {
         );
         // After the move, no text file names an old root.
         assert_eq!(left(root), Vec::<String>::new());
+        assert!(kept("var/lib/pai/skills/store.env") && !kept("var/lib/pai/skills-dev"));
+        assert_eq!(
+            get(root, "var/lib/pai/skills/dance/SKILL.md"),
+            b"run /var/lib/lampOS/skills/dance/go.sh\n"
+        );
         assert_eq!(
             get(root, script),
             b"#!/bin/sh\nexec /var/lib/pai-hermes/.hermes/hermes-agent/venv/bin/hermes \"$@\"\n"
