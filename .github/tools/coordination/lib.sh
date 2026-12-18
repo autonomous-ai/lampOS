@@ -84,15 +84,17 @@ coord_body() {
 }
 
 # coord_switch_on HEAD: prints "on" when the PR's own diff (from its merge base with origin/lamp-voice) adds a line
-# `Environment=LAMP_…=on` to a product unit (os/deploy/product/, a .service or .conf file), else "off"; fails when
+# `Environment=PAI_…=on` (or the old `LAMP_…`) to a product unit (os/deploy/product/, a .service or .conf file), else "off"; fails when
 # the diff can't be read (fail closed). 14 Nov (the readers' P3s on #7034): such a PR needs a real lamp row (rows.py
 # --switch-on), not a reader's "no row needed". A git pathspec's * crosses folders, so units in subfolders count too.
 # 14 Nov (the Reviewer-lead's P3s on #7041): the settings files (os/deploy/product/settings/*.env, lines
-# `LAMP_X=value` with no `Environment=`) count too, and so does any value but off, 0, false or empty, as switches take
+# `PAI_X=value`, or the old `LAMP_X=value`, with no `Environment=`) count too, and so does any value but off, 0, false or empty, as switches take
 # words ("LAMP_NAMES=checked", "LAMP_ATTENTION=busy-near"). A value may be quoted, the assignment too
 # (`Environment="LAMP_X=on"`); a comment line (`#…`) never counts.
 # 14 Nov (the second reader's P3 on #7041): every assignment on an added line is read, not only the first
 # (`Environment=FOO=1 LAMP_X=on`, `Environment="A=1" "LAMP_X=on"`), up to a `#` word.
+# 18 Dec (the rename, #9961): product switches are `PAI_` now (19 of 28 lines in os/deploy/product on main); both
+# prefixes count, since a `PAI_` switch-on read as "off" let a reader's "no row needed" carry it.
 coord_switch_on() {
   local d
   d=$(git diff --no-color --no-ext-diff -U0 origin/${COORD_BASE}...$1 -- 'os/deploy/product/*.service' 'os/deploy/product/*.conf' \
@@ -104,8 +106,8 @@ coord_switch_on() {
              for (i = 1; i <= n; i++) {
                x = t[i]; if (x ~ /^#/) break
                sub(/^Environment=/, "", x); gsub(trim, "", x)
-               if (x !~ /^LAMP_[A-Z0-9_]+=/) continue
-               v = x; sub(/^LAMP_[A-Z0-9_]+=/, "", v); gsub(trim, "", v); v = tolower(v)
+               if (x !~ /^(PAI|LAMP)_[A-Z0-9_]+=/) continue
+               v = x; sub(/^(PAI|LAMP)_[A-Z0-9_]+=/, "", v); gsub(trim, "", v); v = tolower(v)
                if (v != "off" && v != "0" && v != "false" && v != "") on = 1 } }
     END { print (on ? "on" : "off") }' <<< "$d"
 }

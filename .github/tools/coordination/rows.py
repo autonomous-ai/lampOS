@@ -22,7 +22,7 @@
 #   ROW line never counts (fail closed).
 # - A failed row is no row: a ROW or "lamp row for #N" comment whose first 300 characters say FAIL, or VOID, and not
 #   PASS (the words, in capitals) doesn't count.
-# - A switch-on needs a real row: with --switch-on (the bot passes it when the PR's diff turns a LAMP_ switch on in a
+# - A switch-on needs a real row: with --switch-on (the bot passes it when the PR's diff turns a PAI_ (or LAMP_) switch on in a
 #   product unit, lib.sh's coord_switch_on), "no row needed" never carries; only a row does.
 #
 # 14 Nov 15:40 (the lead): "a ROW line names the lamp, the build (seq or commit) and quotes the journal lines that show the
