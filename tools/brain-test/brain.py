@@ -54,7 +54,7 @@ Speech and motion run together when you start the body first with wait=False, or
     lamp.gesture("greeting", wait=False)
     lamp.call("voice/say", {"text": "Welcome back."})
 A run that takes longer than 3 s keeps going as a background job: you get its id, and may stop it with the stop tool. Every run ends by itself after 5 minutes.
-Topics: room/presence {"someone": bool, "nobody_s": int}, voice/heard (event, speech), tasks/status.
+Topics: room/presence {"someone": bool, "nobody_s": int}, voice/heard {"text": str, "finished": bool} (a sentence the person said; act on finished=true), tasks/status.
 On each wake you may run code, add/replace a watch, or do nothing (answer without a tool) to wait. When nobody is at the
 desk, wait with a watch on room/presence rather than speak. Keep code short. Errors reach you as important events."""
 TOOLS = [

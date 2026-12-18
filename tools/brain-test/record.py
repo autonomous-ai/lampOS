@@ -1,6 +1,6 @@
 """Records the panel page (Mirror + wiring) to an mp4: own headless Chrome, screenshots over CDP, ffmpeg.
 Usage: record.py <panel-url> <seconds> <out.mp4>"""
-import base64, json, os, shutil, subprocess, sys, tempfile, time, urllib.request
+import base64, json, os, threading, shutil, subprocess, sys, tempfile, time, urllib.request
 from websockets.sync.client import connect
 
 url, secs, out = sys.argv[1], float(sys.argv[2]), sys.argv[3]
@@ -11,14 +11,28 @@ GL = os.environ.get("RECORD_GL") == "1"  # software WebGL (slow, but Mirror's 3D
 W, H = (1280, 720) if GL else (1600, 900)
 GLFLAGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] if GL else []
 ch = subprocess.Popen(["google-chrome", "--headless=new", "--no-sandbox", f"--remote-debugging-port={port}", f"--user-data-dir={prof}",
-                       f"--window-size={W},{H}", *(["--autoplay-policy=no-user-gesture-required"] if AUDIO else ["--mute-audio"]), *GLFLAGS, "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "about:blank"],
+                       f"--window-size={W},{H}", *(["--autoplay-policy=no-user-gesture-required"] if AUDIO else ["--mute-audio"]), *GLFLAGS, "--disable-renderer-accessibility", "--disable-speech-api", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "about:blank"],
                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                      env={**os.environ, **({"PULSE_SINK": AUDIO} if AUDIO else {})})
+                      env={**os.environ, "NO_AT_BRIDGE": "1", "GTK_A11Y": "none", **({"PULSE_SINK": AUDIO} if AUDIO else {})})  # no a11y bridge: a screen reader on this desktop must not announce the page
 rec = None
 wav = os.path.join(frames, "audio.wav")
 if AUDIO:
     rec = subprocess.Popen(["pw-record", "--target", AUDIO, "-P", "stream.capture.sink=true", wav], stderr=subprocess.DEVNULL)
     t_audio = time.time()
+
+    def only_chrome():
+        """The sink takes ONLY Chrome's stream: the desktop's own audio (a screen reader, notifications, the person's media)
+        may get routed to a new sink as well, so any other link into it is removed, again and again."""
+        while not stop_guard.is_set():
+            cur = None
+            for line in subprocess.run(["pw-link", "-l"], capture_output=True, text=True).stdout.splitlines():
+                if not line.startswith((" ", "\t")):
+                    cur = line.strip()
+                elif "|->" in line and AUDIO + ":playback" in line and cur and not any(k in cur.lower() for k in ("chrom", "paplay", "aplay", "ffplay")):
+                    subprocess.run(["pw-link", "-d", cur, line.split("|->")[1].strip()], capture_output=True)
+            stop_guard.wait(0.3)
+    stop_guard = threading.Event()
+    threading.Thread(target=only_chrome, daemon=True).start()
 try:
     for _ in range(50):
         try:
@@ -67,6 +81,8 @@ try:
                     "-vf", "fps=10,format=yuv420p", out], check=True)
     print("frames", i, "avg fps", round(i / secs, 2), "->", out)
 finally:
+    if AUDIO:
+        stop_guard.set()
     ch.terminate()
     shutil.rmtree(prof, ignore_errors=True)
     shutil.rmtree(frames, ignore_errors=True)
