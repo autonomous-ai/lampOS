@@ -36,8 +36,8 @@ not a blanket future-schema or future-field compatibility promise.
 
 ## Actual released inputs
 
-Set `LAMP_COMPAT_SURROUND_6408`, `LAMP_COMPAT_SURROUND_6498` and
-`LAMP_COMPAT_OUTPUT`. The output parent must already exist, be canonical and short,
+Set `PAI_COMPAT_SURROUND_6408`, `PAI_COMPAT_SURROUND_6498` and
+`PAI_COMPAT_OUTPUT`. The output parent must already exist, be canonical and short,
 and be under `/tmp` or `/private/tmp`. Every case creates a new `sr-<pid>-<counter>`
 private directory and retains partial evidence after failure. It never deletes
 inherited state. Unix socket paths must remain shorter than 103 bytes.

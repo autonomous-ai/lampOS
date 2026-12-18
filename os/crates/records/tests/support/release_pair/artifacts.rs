@@ -125,7 +125,7 @@ impl Pair {
         const CURRENT: &str = "be16c3327524ccef8a1908a3b8ebf40c16efba8a";
         Ok(Self {
             old_records: Artifact::load(
-                "LAMP_PAIR_6408_RECORDS",
+                "PAI_PAIR_6408_RECORDS",
                 6408,
                 "lamp-records",
                 OLD,
@@ -133,7 +133,7 @@ impl Pair {
                 1393272,
             )?,
             current_records: Artifact::load(
-                "LAMP_PAIR_CURRENT_RECORDS",
+                "PAI_PAIR_CURRENT_RECORDS",
                 6449,
                 "lamp-records",
                 CURRENT,
@@ -141,7 +141,7 @@ impl Pair {
                 1406976,
             )?,
             old_voice: Artifact::load(
-                "LAMP_PAIR_6408_VOICE",
+                "PAI_PAIR_6408_VOICE",
                 6408,
                 "lamp-voice",
                 OLD,
@@ -149,7 +149,7 @@ impl Pair {
                 28375944,
             )?,
             current_voice: Artifact::load(
-                "LAMP_PAIR_CURRENT_VOICE",
+                "PAI_PAIR_CURRENT_VOICE",
                 6449,
                 "lamp-voice",
                 CURRENT,

@@ -44,7 +44,7 @@ impl Release {
     }
 
     fn input(self) -> PathBuf {
-        let key = format!("LAMP_COMPAT_ACTIONS_{}", self.number());
+        let key = format!("PAI_COMPAT_ACTIONS_{}", self.number());
         let path = PathBuf::from(std::env::var_os(&key).unwrap_or_else(|| panic!("missing {key}")));
         assert!(path.is_absolute(), "absolute released artifact path");
         path
@@ -151,7 +151,7 @@ impl Case {
     fn new(writer: Release, reader: Release, name: &str) -> Self {
         assert_eq!(std::env::consts::OS, "linux", "explicit native fixture");
         assert_eq!(std::env::consts::ARCH, "aarch64", "explicit native fixture");
-        let parent = std::env::var_os("LAMP_COMPAT_OUTPUT")
+        let parent = std::env::var_os("PAI_COMPAT_OUTPUT")
             .map(PathBuf::from)
             .unwrap_or_else(std::env::temp_dir);
         assert!(parent.is_absolute() && parent.is_dir());

@@ -154,7 +154,7 @@ impl Artifact {
             _ => panic!("unsupported fixed release"),
         };
         let source = PathBuf::from(
-            std::env::var_os(format!("LAMP_COMPAT_{}_{release}", part.to_uppercase()))
+            std::env::var_os(format!("PAI_COMPAT_{}_{release}", part.to_uppercase()))
                 .expect("explicit pinned artifact"),
         );
         assert!(source.is_absolute());

@@ -131,14 +131,14 @@ run_cases() {
   regular "$executable" 134217728
   expected=$(jq -er .sha256 "$EVIDENCE/test-executable.json")
   test "$(hash "$executable")" = "$expected" && test -x "$executable"
-  local envs=(PATH=/usr/bin:/bin LANG=C.UTF-8 LC_ALL=C.UTF-8 "LAMP_PAIR_OUTPUT=$ROOT_OUTPUT")
+  local envs=(PATH=/usr/bin:/bin LANG=C.UTF-8 LC_ALL=C.UTF-8 "PAI_PAIR_OUTPUT=$ROOT_OUTPUT")
   for release in 6408 6449; do
     side=6408; if test "$release" = 6449; then side=CURRENT; fi
     for part in RECORDS VOICE; do
       file="$ARTIFACTS/$release/lamp-${part,,}"
       verify_payload "$release" "lamp-${part,,}" "$file"
       test -x "$file" && test "$(stat -c %a -- "$file")" = 555
-      envs+=("LAMP_PAIR_${side}_${part}=$file")
+      envs+=("PAI_PAIR_${side}_${part}=$file")
     done
   done
   timeout --kill-after=1s 10s "$executable" --list --ignored --format terse > "$EVIDENCE/test-list.txt"

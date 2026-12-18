@@ -7,9 +7,9 @@ consumer under the same UID. The Rust fixture also typechecks on macOS; it
 refuses execution there. The outer runner owns its timeout and cleanup.
 
 ```sh
-LAMP_COMPAT_VOICE_6408=/artifacts/6408/lamp-voice \
-LAMP_COMPAT_VOICE_6498=/artifacts/6498/lamp-voice \
-LAMP_COMPAT_OUTPUT=/tmp/pair-output \
+PAI_COMPAT_VOICE_6408=/artifacts/6408/lamp-voice \
+PAI_COMPAT_VOICE_6498=/artifacts/6498/lamp-voice \
+PAI_COMPAT_OUTPUT=/tmp/pair-output \
 cargo test -p pai-voice --test release_pair -- --ignored --test-threads=1
 ```
 

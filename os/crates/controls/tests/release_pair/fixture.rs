@@ -295,7 +295,7 @@ impl Case {
             assert_eq!(std::env::consts::OS, "linux");
             assert_eq!(std::env::consts::ARCH, "aarch64");
         }
-        let parent = std::env::var_os("LAMP_COMPAT_OUTPUT")
+        let parent = std::env::var_os("PAI_COMPAT_OUTPUT")
             .map(PathBuf::from)
             .unwrap_or_else(std::env::temp_dir);
         assert!(parent.is_absolute() && parent.is_dir());
@@ -322,7 +322,7 @@ impl Case {
         for (index, release) in [6408_u64, 6498].into_iter().enumerate() {
             let input = if actual {
                 PathBuf::from(
-                    std::env::var_os(format!("LAMP_COMPAT_CONTROLS_{release}"))
+                    std::env::var_os(format!("PAI_COMPAT_CONTROLS_{release}"))
                         .expect("explicit pinned Controls input"),
                 )
             } else {

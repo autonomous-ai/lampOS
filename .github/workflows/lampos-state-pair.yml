@@ -80,13 +80,13 @@ jobs:
         working-directory: os
         shell: bash
         env:
-          LAMP_COMPAT_OUTPUT: /tmp/pair-output
-          LAMP_COMPAT_SCHEDULE_6408: /tmp/pair-artifacts/6408/lamp-schedule
-          LAMP_COMPAT_SCHEDULE_6498: /tmp/pair-artifacts/6498/lamp-schedule
-          LAMP_COMPAT_TASKS_6408: /tmp/pair-artifacts/6408/lamp-tasks
-          LAMP_COMPAT_TASKS_6498: /tmp/pair-artifacts/6498/lamp-tasks
-          LAMP_COMPAT_VOICE_6408: /tmp/pair-artifacts/6408/lamp-voice
-          LAMP_COMPAT_VOICE_6498: /tmp/pair-artifacts/6498/lamp-voice
+          PAI_COMPAT_OUTPUT: /tmp/pair-output
+          PAI_COMPAT_SCHEDULE_6408: /tmp/pair-artifacts/6408/lamp-schedule
+          PAI_COMPAT_SCHEDULE_6498: /tmp/pair-artifacts/6498/lamp-schedule
+          PAI_COMPAT_TASKS_6408: /tmp/pair-artifacts/6408/lamp-tasks
+          PAI_COMPAT_TASKS_6498: /tmp/pair-artifacts/6498/lamp-tasks
+          PAI_COMPAT_VOICE_6408: /tmp/pair-artifacts/6408/lamp-voice
+          PAI_COMPAT_VOICE_6498: /tmp/pair-artifacts/6498/lamp-voice
         run: |
           set -euo pipefail
           git -c safe.directory="$GITHUB_WORKSPACE" ls-files -z | sort -z | xargs -0 sha256sum > /tmp/pair-output/source-before.sha256
