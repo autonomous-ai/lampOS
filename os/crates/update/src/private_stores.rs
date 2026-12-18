@@ -242,6 +242,24 @@ pub(crate) fn is_pointer(root: &Path, old: &str, new: &str) -> bool {
         && fs::read_link(&path).is_ok_and(|to| to == text)
 }
 
+const ROBOT_PAIR: [&str; 2] = ["etc/lampOS/robot.toml", "etc/lampOS/ROBOT.md"];
+
+/// Whether the robot profile pair in `/etc/<folder>` is one the new OS can
+/// use: both regular files, and a lamp profile with every part. A pair that
+/// is absent, half there, linked, unreadable or for another robot is not.
+pub(crate) fn robot_pair_usable(root: &Path, folder: &str) -> bool {
+    let at = |name: &str| root.join(format!("etc/{folder}/{name}"));
+    ["robot.toml", "ROBOT.md"]
+        .iter()
+        .all(|name| fs::symlink_metadata(at(name)).is_ok_and(|m| m.is_file()))
+        && pai_robot_file::RobotFile::read(&at("robot.toml")).is_ok_and(|robot| {
+            robot.id == "lamp"
+                && pai_robot_file::Part::ALL
+                    .into_iter()
+                    .all(|part| robot.has(part))
+        })
+}
+
 /// Reset can be interrupted with a partially erased database. Only inspect
 /// path components here, never parse records that are being retired. A
 /// moved store's pointer is not an original.
@@ -258,8 +276,12 @@ pub(crate) fn remaining_originals(root: &Path) -> Result<Vec<String>, String> {
 // DynamicUser exposes a public symlink. Only copy the real private state.
 // The service manager recreates the public alias after the switch.
 pub(crate) fn candidates(root: &Path, renamed: bool) -> Result<Vec<(String, String)>, String> {
+    // An old robot profile pair the new OS cannot use stays where it is:
+    // the build writes its own (#9961, train 7.3).
+    let left = !renamed && !robot_pair_usable(root, "lampOS");
     let mut pairs: Vec<_> = STORES
         .iter()
+        .filter(|(old, _)| !(left && ROBOT_PAIR.contains(old)))
         .map(|&(a, b)| (a.to_owned(), b.to_owned()))
         .collect();
     let dir = root.join("var/lib/private");
@@ -592,6 +614,22 @@ mod tests {
                 }
             }
             fs::create_dir_all(old.join(from)).unwrap();
+        }
+        // The robot profile pair is two files, and moves only as a lamp's
+        // whole profile: an unusable pair is left where it is (#9961).
+        for (name, text) in [
+            (
+                "robot.toml",
+                include_str!("../../../deploy/robots/lamp/robot.toml"),
+            ),
+            (
+                "ROBOT.md",
+                include_str!("../../../deploy/robots/lamp/ROBOT.md"),
+            ),
+        ] {
+            let at = old.join("etc/lampOS").join(name);
+            fs::remove_dir(&at).unwrap();
+            fs::write(at, text).unwrap();
         }
         for path in [
             "var/lib/lampos-update/state.json",

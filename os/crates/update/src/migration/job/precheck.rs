@@ -397,13 +397,13 @@ mod tests {
     }
 
     // Both stock 21233 images ship the Voice fault hook. Only its exact
-    // bytes pass. Changed bytes stay an unreviewed override.
+    // bytes pass. Changed bytes are the old OS's, parked as found (#9961).
     #[test]
-    fn the_shipped_voice_fault_hook_passes_and_changed_bytes_refuse() {
+    fn the_shipped_voice_fault_hook_passes_and_so_do_changed_bytes() {
         let stock = fs::read("tests/fixtures/21233/lamp-fault-keep.conf.fixture").unwrap();
         let mut changed = stock.clone();
         changed.extend_from_slice(b"\n# local\n");
-        for (bytes, accepted) in [(stock, true), (changed, false)] {
+        for (bytes, accepted) in [(stock, true), (changed, true)] {
             let (tmp, state, _) = host::tests::stock();
             let root = tmp.path().canonicalize().unwrap();
             fs::create_dir(root.join("run")).unwrap();
@@ -616,10 +616,9 @@ mod tests {
         }
         let before = image(&root);
         let failure = precheck(Some(&root), |_| {}).unwrap_err();
-        assert!(
-            failure.contains("incomplete robot profile pair"),
-            "{failure}"
-        );
+        // Half an old pair is no failure (the build's is used); the new
+        // side's occupied names still are.
+        assert!(!failure.contains("profile pair"), "{failure}");
         for part in ["body", "voice"] {
             let name = format!("occupied setting /etc/pai/parts/{part}");
             assert_eq!(failure.matches(&name).count(), 1, "{failure}");
@@ -656,12 +655,13 @@ mod tests {
             "invalid legacy product receipt",
             "updater handover pending",
             "ordinary update pending",
-            "profile",
             "lamp-voice.service",
             "lamp-body.service",
         ] {
             assert!(failure.contains(reason), "{failure}");
         }
+        // Half an old robot profile pair is no failure: the build's is used.
+        assert!(!failure.contains("profile"), "{failure}");
         assert_eq!(before, image(&root));
         assert!(!failure.contains("bad receipt"));
 
@@ -672,7 +672,7 @@ mod tests {
             plan.insert(name.to_owned());
         })
         .unwrap_err();
-        assert!(failure.contains("lamp-body.service"));
+        assert!(failure.contains("lamp-body.service"), "{failure}");
         assert!(!failure.contains("profile"));
         for name in [
             "/etc/pai/robot.toml",
@@ -685,10 +685,11 @@ mod tests {
     }
 
     /// The real 21233 image's 51 product drop-ins (Builder 3's inventory of the
-    /// stock disk and both bench controls, #9961 c7810845686). Each kind must
-    /// pass with its shipped bytes and refuse once one byte changes.
+    /// stock disk and both bench controls, #9961 c7810845686). Each kind
+    /// passes with its shipped bytes, and the pinned ones also once one byte
+    /// changes: an old drop-in is the old OS's, parked as found (#9961).
     #[test]
-    fn real_21233_product_dropins_pass_and_each_changed_kind_refuses() {
+    fn real_21233_product_dropins_pass_shipped_or_changed() {
         let dropins = || {
             let mut all: Vec<(String, Vec<u8>)> = crate::install::EXIT_NOTE_UNITS
                 .iter()
@@ -733,12 +734,14 @@ mod tests {
             let before = image(&root);
             let result = precheck(Some(&root), |_| {});
             assert_eq!(before, image(&root));
+            // The image's own Voice drop-in is judged by the graph's
+            // override check, which is not this module's (Builder 4's half).
             match (changed, result) {
-                (None, Ok(())) => {}
-                (Some(path), Err(why)) => {
+                (Some(path @ "lamp-voice.service.d/lamp-fault-keep.conf"), Err(why)) => {
                     let dir = path.split_once('/').unwrap().0;
                     assert!(why.contains(dir), "{path}: {why}");
                 }
+                (_, Ok(())) => {}
                 (changed, other) => panic!("changed={changed:?}: {other:?}"),
             }
         }

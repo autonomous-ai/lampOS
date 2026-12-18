@@ -361,8 +361,13 @@ Tệp namespace của OpenClaw từ các bản dựng 12–16/11 giống hệt n
 hay tắt đường chạy chung, nên dòng của nó kết thúc bằng `w`. Quá trình đổi
 tên lấy cờ đó từ tệp bọc OpenClaw của chính lamp, vì nội dung tệp bọc luôn
 phân biệt được hai trường hợp. Nếu không có tệp bọc được nhận diện, namespace
-đó vẫn dừng quá trình đổi tên. Tệp không khớp dòng nào vẫn dừng quá trình đổi
-tên ("unrecognized agent script"). `skill-start` không nằm trong danh sách: nó được thay bằng
+đó lấy đường chạy chung của bản dựng. Tệp script cũ thuộc hệ điều hành cũ,
+nên không tệp nào dừng quá trình đổi tên (#9961): tệp không khớp dòng nào được
+thay bằng nội dung của chính bản dựng, cho các tác nhân như sản phẩm phát hành
+(`preinstall::wanted`), kèm một dòng nhật ký `skipped old-OS agent script`.
+Vòng cập nhật đầu tiên của hệ điều hành mới ghi lại nó theo các công tắc lamp
+đã đổi. Khi quay về, byte cũ được đặt lại. Tệp bọc thiếu namespace vốn cũng
+không chạy trên hệ điều hành cũ, nên chỉ được ghi nhật ký, không bị từ chối. `skill-start` không nằm trong danh sách: nó được thay bằng
 `pai-tasks` đã ký của bản dựng, bản gốc được giữ để quay lại. Ba unit sinh
 ra (`migration/host/generated.rs`) phải khớp đúng các byte mà 21233 và 21434
 ghi. Không bản dựng đã phát hành nào ghi một unit skill-start khác. Một vòng
@@ -370,8 +375,13 @@ ghi. Không bản dựng đã phát hành nào ghi một unit skill-start khác.
 OpenClaw tắt. Không vòng 21233 nào ghi unit gateway của Hermes, nên lamp giữ
 nguyên nội dung do lần ghi cuối để lại. Các bản dựng từ 17269 đến 21434 ghi
 nội dung được nhận diện. Một unit do bản dựng từ 16022 đến 17262 (25/11 đến
-1/12) ghi và chưa từng được ghi lại thì vẫn dừng quá trình đổi tên
-("unrecognized generated unit").
+1/12) ghi và chưa từng được ghi lại, hay bất kỳ nội dung nào khác, được thay
+bằng unit của chính bản dựng cho tên đó, vẫn bật như trước, kèm một dòng nhật
+ký; khi quay về, unit cũ được đặt lại. Unit không phải tệp văn bản thường,
+hoặc liên kết bật không trỏ tới unit nào được mang theo, được để nguyên và
+không mang theo. Gateway đang bật mà thiếu các điểm vào của tác nhân vốn cũng
+không chạy trên hệ điều hành cũ: nó được mang theo, ghi nhật ký, và vòng cập
+nhật đầu tiên của hệ điều hành mới cài những gì tác nhân cần.
 
 ## Cập nhật theo từng đợt có chữ ký
 
@@ -574,8 +584,12 @@ từ bản dựng trước và cũng giữ nó trong kho mô hình bằng một 
 Mô hình nằm ngoài một phần có thể là liên kết tương đối mà 21233 ghi tới
 mục của nó trong kho (`../…/models/<sha256>`): chỉ đúng nội dung đó, cho
 đúng đường dẫn và mã băm đã ký, do trình cập nhật sở hữu. Khi đó tác vụ
-đọc mục từ thư mục kho mà không đi theo liên kết. Mỗi bản sao có đúng một
-liên kết. `migrate --check` đọc mọi mô hình cũ theo cùng cách và tính mã
+đọc mục từ thư mục kho mà không đi theo liên kết. Mọi cách sắp xếp khác
+ở đường dẫn cũ (liên kết khác, `current` của Voice trỏ tới phiên bản khác,
+không có tệp) thuộc hệ điều hành cũ và không bao giờ bị xét (#9961): tác vụ
+đọc cùng mô hình đó từ thư mục kho theo mã băm đã ký, kèm một dòng nhật ký.
+Chỉ khi byte ở cả hai nơi đều không phải bản đã ký thì mới từ chối. Mỗi bản
+sao có đúng một liên kết. `migrate --check` đọc mọi mô hình cũ theo cùng cách và tính mã
 băm, không ghi gì, nên lamp nó cho qua cũng qua được bước Programs. Lời
 từ chối nêu đường dẫn cũ.
 
@@ -668,8 +682,16 @@ dẫn cũ vẫn trống. Nếu máy đã có đủ hai tệp, tác vụ chuyển
 kho riêng. Nếu thiếu một tệp, có liên kết tượng trưng hoặc hồ sơ không
 hợp lệ, tác vụ từ chối trước khi chuyển.
 
-Trước khi di chuyển kho, tác vụ đổi tên `lampos.conf` đã kiểm tra để
-tmpfiles không đọc khi khởi động. Khi hoàn tác, tác vụ gỡ `pai.conf` trước
+Trước khi di chuyển kho, tác vụ đổi tên `lampos.conf` để tmpfiles không
+đọc khi khởi động. Quy tắc khởi động và các drop-in đã ghim của hệ điều hành
+cũ (ghi chú thoát, drop-in Store, quyền nhà phát triển và drop-in tác nhân
+cục bộ) không bao giờ bị xét: nội dung nào đang có cũng được cất đi nguyên
+trạng theo mã băm, kèm một dòng nhật ký nếu không phải bản đã phát hành, và
+khi quay về được đặt lại đúng từng byte. Nếu không có quy tắc khởi động thì
+không cất gì và khi quay về vẫn không có. Quyền nhà phát triển luôn là lựa
+chọn của người dùng: có `developer.conf` thì sản phẩm mới bật quyền này. Khi
+quay về, chỉ quy tắc đã duyệt mới tạo các mục `/run` của hồ sơ cũ; với quy
+tắc khác, tmpfiles của hệ điều hành cũ tự tạo ở lần khởi động sau. Khi hoàn tác, tác vụ gỡ `pai.conf` trước
 khi di chuyển kho về. Biên nhận trạng thái cũ được ghi trước Reversed.
 Quy tắc cũ chỉ được khôi phục khi Reversed đã ghi bền vững và rào chắn
 ghi vẫn còn hiệu lực.
@@ -1149,6 +1171,23 @@ phần còn lại nhưng không bao giờ bị niêm phong, xác minh hay từ c
 `copy::seal_of` cho mỗi kho một dấu cố định, giống nhau ở cả hai chiều. Mọi
 kho khác chứa dữ liệu của người dùng và giữ nguyên các bước kiểm tra. Khi
 không chắc, kho được tính là dữ liệu.
+
+Mọi tệp `*.conf` trong thư mục drop-in của unit cũ (`lamp-*` hay `lampos*`,
+`.d`) mà không bản dựng nào phát hành, như của bộ phần cứng, được cất theo mã
+băm khi chuyển đổi giống tệp đã ghim, kèm một dòng bỏ qua. Unit cũ trở thành
+bí danh của unit mới, nên drop-in để lại sẽ nạp vào sản phẩm mới. Khi quay về,
+tệp được trả lại như cũ. Cặp hồ sơ robot cũ mà hệ điều hành mới không dùng được
+(thiếu một tệp, là liên kết, không đọc được, hoặc không phải của đèn với đủ các
+phần) được để nguyên tại chỗ, ngoài việc di chuyển, kèm một dòng bỏ qua, và
+cặp của bản dựng được dùng.
+
+Đường quay về giữ nguyên hệ điều hành cũ trên đĩa và không kiểm tra nó. Khi
+quay về, unit, unit được sinh ra, cài đặt, tệp SDK hay trình trợ giúp tác nhân
+đã khôi phục mà khác với bản đã ghi lại khi di chuyển chỉ tạo một dòng,
+`lamp-update: skipped old-OS restored …: differs from the capture; the way
+back is not checked`, không bao giờ là từ chối hay giữ lại lần quay về. Các kho
+của người dùng giữ nguyên bước kiểm tra khi quay về (cây thư mục, người dùng và
+định dạng bên dưới).
 
 Trong mọi kho, chỉ tệp và thư mục là dữ liệu. Socket (các engine như Hermes
 và tiến trình nền của Harness CLI để lại trong thư mục nhà, kể cả sau khi

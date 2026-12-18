@@ -116,15 +116,18 @@ fn wrapper_cut_after_backup_can_resume_or_reverse_with_the_original_inode() {
 }
 
 #[test]
-fn foreign_wrapper_linked_helper_and_changed_candidate_are_refused() {
+fn linked_helper_and_changed_candidate_are_refused() {
     let (tmp, build) = fixture();
     let root = tmp.path();
     assert!(path(root, "/usr/../bin", true).is_err());
     assert!(path(root, "//usr/local/bin", true).is_err());
+    // An old wrapper the updater does not know, or one without its
+    // namespace, is the old OS's: carried, never refused.
     put(root, openclaw_install::WRAPPER, b"local program");
-    assert!(Helpers::capture(root).is_err());
+    assert!(Helpers::capture(root).is_ok());
     let original = put(root, openclaw_install::WRAPPER, OPEN);
-    assert!(Helpers::capture(root).is_err());
+    assert!(Helpers::capture(root).is_ok());
+    // A namespace reached through a link is still never followed.
     let ns = path(root, "/usr/local/lib/lampos/openclaw-ns", true).unwrap();
     symlink(&original, &ns).unwrap();
     assert!(Helpers::capture(root).is_err());
@@ -356,21 +359,22 @@ const FACTORY: [(&str, &str); 4] = [
 ];
 
 #[test]
-fn older_factory_scripts_are_recognized_and_anything_else_refused() {
+fn older_factory_scripts_are_recognized_and_any_other_gets_the_builds_own() {
+    let own = |name| script(name, &"0".repeat(64), None).unwrap();
+    assert_eq!(own("agent-ns"), wrapper::ns_text(shipped()));
     for (name, digest) in FACTORY {
+        assert!(known(name, digest), "{name} {digest}");
         assert!(script(name, digest, None).is_ok(), "{name} {digest}");
         let other = if name == "agent-ns" {
             "openclaw-ns"
         } else {
             "agent-ns"
         };
-        assert!(script(other, digest, None).is_err(), "{other} {digest}");
+        assert!(!known(other, digest), "{other} {digest}");
+        assert_eq!(script(other, digest, None).unwrap(), own(other));
     }
     let changed = format!("0{}", &FACTORY[0].1[1..]);
-    assert_eq!(
-        script("agent-ns", &changed, None).unwrap_err(),
-        "unrecognized agent script agent-ns"
-    );
+    assert_eq!(script("agent-ns", &changed, None).unwrap(), own("agent-ns"));
 }
 
 // The list comes from os/tools/agent-script-history.py. One line per
@@ -474,11 +478,11 @@ fn openclaw_namespace_takes_one_path_from_the_lamps_own_wrapper() {
                 one_path: false
             })
         );
-        // No wrapper, or one the list does not know: refused.
+        // No wrapper, or one the list does not know: the build's one path.
         for wrapper in [None, Some(&"0".repeat(64)[..]), Some(digest)] {
             assert_eq!(
-                script("openclaw-ns", digest, wrapper).unwrap_err(),
-                "openclaw-ns without its OpenClaw wrapper"
+                script("openclaw-ns", digest, wrapper).unwrap(),
+                openclaw_install::ns_text(shown(shipped().one_path))
             );
         }
     }
@@ -504,10 +508,8 @@ fn a_13_nov_openclaw_switches_with_its_wrappers_one_path_and_returns() {
     let (tmp, build) = fixture();
     let root = tmp.path();
     let old_ns = put(root, "/usr/local/lib/lampos/openclaw-ns", NOV_NS);
-    assert_eq!(
-        Helpers::capture(root).err().unwrap(),
-        "openclaw-ns entry point: openclaw-ns without its OpenClaw wrapper"
-    );
+    // Without its wrapper it is carried with the build's one path.
+    assert!(Helpers::capture(root).is_ok());
     let wrapper = put(root, openclaw_install::WRAPPER, NOV_WRAPPER);
     let saved = Helpers::capture(root).unwrap();
     saved.install(root, &build).unwrap();
@@ -535,4 +537,27 @@ fn a_13_nov_openclaw_switches_with_its_wrappers_one_path_and_returns() {
     assert_eq!(fs::read(&wrapper).unwrap(), NOV_WRAPPER);
     assert_eq!(fs::read(&old_ns).unwrap(), NOV_NS);
     assert!(!new_ns.exists());
+}
+
+// An old script this updater does not know is the old OS's: the switch
+// writes the build's own, and a return puts the old bytes back.
+#[test]
+fn an_unknown_old_script_switches_to_the_builds_own_and_returns_byte_for_byte() {
+    let (tmp, build) = fixture();
+    let root = tmp.path();
+    let hand = b"#!/bin/sh\n# edited by hand\nexec true\n";
+    let old = put(root, "/usr/local/lib/lampos/agent-ns", hand);
+    let saved = Helpers::capture(root).unwrap();
+    for _ in 0..2 {
+        saved.install(root, &build).unwrap();
+    }
+    assert_eq!(
+        fs::read(root.join(wrapper::NS.trim_start_matches('/'))).unwrap(),
+        wrapper::ns_text(shipped()).as_bytes()
+    );
+    for _ in 0..2 {
+        saved.restore(root, &build).unwrap();
+    }
+    assert_eq!(fs::read(&old).unwrap(), hand);
+    assert!(!root.join(wrapper::NS.trim_start_matches('/')).exists());
 }
