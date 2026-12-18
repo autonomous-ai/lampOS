@@ -31,6 +31,8 @@ slow rows). Its light is put back afterwards.
   report. `KNOWN` names a row that differs, with why, on pai sim. The container is held to every row but for the
   differences `KNOWN_VIRTUAL` names, each with why; any other difference of such a row still fails `--strict`.
   A row that repeats an action while something lasts (`edge`) may say it once more or fewer in a row.
+  `KNOWN_STALE` names a row whose real recording is of an older program and cannot be recorded again yet, by that
+  recording's digest and why: it is reported STALE with its reason and fails no run. A new recording ends the mark.
 
 A row with no real recording, or one that differs, is reported and does not fail the run. A program
 that ends in an error on the virtual side (and did not on the real lamp), or that changed since it was
