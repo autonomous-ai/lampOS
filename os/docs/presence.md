@@ -356,7 +356,7 @@ out on lamps where nobody has watched it. A test holds the install's skills to e
 
 | | Default | Why |
 |---|---|---|
-| When | `nobody_s` above 599: nobody for 10 minutes | Faces and voices miss someone reading face down or turned to a second screen, which V1's motion caught; a light that goes out on someone still working is the failure that reads as a machine. Ten is between V1's 5-minute dim and its 15-minute off, and under Expression's 15 minutes for sleep. Messages' 5 is its own line on the same signal |
+| When | `nobody_s` above 599: nobody for 10 minutes | Faces and voices miss someone reading face down or turned to a second screen, which V1's motion caught; a light that goes out on someone still working is the failure that reads as a machine. Ten is between V1's 5-minute dim and its 15-minute off, and under Expression's 15 minutes for sleep |
 | How | The light shown, off, asked of the ring over 30 s (`light = { out = true, over = "30s", until = "ends" }`) | The owner's "dims slowly, like falling asleep, never snapping off". Out is the ember |
 | Back | The moment someone is there: the first `someone` (a face at the eyes' next look, at most 600 ms with nobody in view, or a voice heard) ends the skill's ask, and the ring shows the person's own light again, waking over about half a second | The person's light was never touched: the colour and level they chose, kept across a restart with `PAI_LIGHT_KEEP=on` |
 | Once | Once each time the desk is left (`rearm = "ends"`) | It never goes out again until someone came back |
