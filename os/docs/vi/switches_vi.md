@@ -634,7 +634,11 @@ phía `heard` của dòng, theo thứ tự của câu trả lời, vào mọi ch
 các dòng chung từ để lại dưới giới hạn 3 (#10529: không có số đếm riêng; trước
 đây tối đa 2 dòng, `TOLD_MEANING_MOST`), kể cả của phòng: dòng chung từ của phòng vẫn giữ những chỗ mà dòng
 chung từ của chính người hỏi để lại, như trước, nên dòng được đánh dấu không
-bao giờ chiếm chỗ của một dòng chung từ ở phạm vi nào. Với
+bao giờ chiếm chỗ của một dòng chung từ ở phạm vi nào. Khi bật
+`LAMP_MEMORY_HITS_TOLD` (sản phẩm), một dòng không đánh dấu và không chung từ
+nào được kể theo thứ hạng như một dòng chung từ (#10529), nên nó cũng chiếm
+chỗ; dòng được đánh dấu vẫn theo luật chỗ trống, nên còn ít chỗ trống cho nó.
+Với
 `LAMP_MEMORY_LOOKUP_FOCUS`, giới hạn là 6 (`FOCUS_JOURNAL`), và một sở thích,
 lời hứa hay mạch chuyện đã ghi nhận chiếm một chỗ như một dòng chung từ (với
 `LAMP_MEMORY_NOTICED_IN_RANK`, bật trong sản phẩm, thì ở đúng chỗ theo thứ

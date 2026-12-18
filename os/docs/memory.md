@@ -2040,7 +2040,10 @@ order, in every place the lines sharing a word leave free under the cap of
 room's included: the room's lines
 sharing a word keep the places the asker's own lines sharing a word leave,
 as before, so a marked line never takes a place a line sharing a word
-held, in either scope. With `LAMP_MEMORY_LOOKUP_FOCUS` the cap is its 6
+held, in either scope. With `LAMP_MEMORY_HITS_TOLD` on (the product), an
+unmarked line sharing no heard word is told in its rank as a line sharing a
+word does (#10529), so it takes a place too; a marked line keeps the
+free-place rule, so few places are left free for it. With `LAMP_MEMORY_LOOKUP_FOCUS` the cap is its 6
 (`FOCUS_JOURNAL`), and a noticed preference, promise or thread takes a place
 as a line sharing a word does, as does a marked line
 the ranked told lines tells by a root it shares, on the side holding it (#9996 with
@@ -2061,7 +2064,6 @@ lines only meaning found (memory-builder `score-v2/r7a-replay-1209/code-cap6-pro
 before (`remember::tests::told_meaning_tells_marked_lines_in_free_places_only`,
 `told_meaning_asks_marks_on_their_own_fused_search_only`,
 `told_meaning_keeps_the_rooms_places_and_tells_meant_lines_last`,
-`told_meaning_counts_a_root_line_as_sharing_and_keeps_the_ranked_floor`,
 `an_older_memory_refusing_meant_still_tells_their_lines`,
 `told_meaning_counts_noticed_things`,
 `told_meaning_keeps_the_focus_cap_for_their_own_lines`,
