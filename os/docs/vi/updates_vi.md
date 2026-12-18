@@ -146,6 +146,17 @@ quay về từ lần chuyển đã giữ (`chosen_return`), dừng hẳn việc 
 động, để một bản dựng làm hỏng Body không thể lặp mãi. Mọi lỗi khác sau rào
 chắn vẫn như trước.
 
+Khi lần quay về đã xác minh các tệp trở lại (kho dữ liệu, thiết lập và văn
+bản) và đã khởi động các dịch vụ của sản phẩm cũ, việc sản phẩm cũ khởi động
+chậm không bao giờ giữ lần quay về lại (cùng quy tắc như lần chuyển đã giữ,
+#9961). Một phần sức khỏe chưa báo lại trong thời gian chờ, số lần khởi động
+lại lớn hơn không, hoặc một dịch vụ chưa chạy trong thời gian chờ, mỗi điều
+là một dòng (`lamp-update: returned; the old OS did not confirm: ...`), và
+lần quay về kết thúc như đã quay về (`switch::back`): không hoàn tác lần
+hai, không cô lập và không có `migration-held.json`. Chỉ khi sản phẩm mới
+vẫn đang chạy thì mới từ chối ở bước này. Các tệp hoặc kho dữ liệu chưa xác
+minh trở lại, hoặc lần kiểm tra điểm gắn kết, vẫn từ chối trước đó như trên.
+
 Mỗi lần kiểm tra khi áp dụng bản cập nhật, trình cập nhật ghi số phiên
 bản quyền đã xác minh đúng đối tượng trước khi quyết định tiếp tục.
 Lệnh tạm dừng vẫn có hiệu lực khi khởi động lại hoặc đổi máy chủ tải.

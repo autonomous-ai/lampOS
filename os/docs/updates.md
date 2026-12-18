@@ -4691,6 +4691,17 @@ person's own return from a kept switch (`chosen_return`), stops automatic
 migration for good, so a build that kills Body cannot loop. Any other
 failure after the fence stays as it was.
 
+Once a return has proven the files back (the stores, settings and texts)
+and started the old product's units, the old product's own start never
+holds it (the same rule as a kept move, #9961). A health part that has not
+reported again within the wait, a restart count above zero, or a unit not
+started within the wait is one line each (`lamp-update: returned; the old
+OS did not confirm: ...`), and the return finishes as returned
+(`switch::back`): no second reversal, no isolation and no
+`migration-held.json`. Only the new product still running refuses there.
+The files or stores not proven back, or the mounts check, refuse before it,
+as above.
+
 Each applying check records the verified revision for its audience before
 acting on the rollout decision. A pause therefore survives a restart or
 a change of mirror. Only a higher revision can resume that release.
