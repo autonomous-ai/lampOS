@@ -4,9 +4,11 @@
 `room/presence` yet (#1677). Each case's `.jsonl` files were written by a
 script in the format `pai-bus record` writes, as Stuffy air's longer cases
 were: `room/presence` once a second, each message good for 3 s
-(`expires_ms`), as the eyes say it with `PAI_PRESENCE=on`
-(`crates/eyes/src/away.rs`: someone within 20 s of the last face or voice,
-else `nobody_s` from it, or from the start when there was none), and
+(`expires_ms`), as pai-skills reads it with `PAI_PRESENCE=on`
+(`pai_msgs::HeldPresence` over `crates/eyes/src/away.rs`: someone within 20 s
+of the last face or voice, else `nobody_s` from it, or from the start when
+there was none; the eyes may say nobody sooner once their body runs see the
+room empty, and a sure body holds someone longer, #11135), and
 `voice/state` kept until replaced, `resting` unless the case says otherwise,
 half a second off the presence messages so that no two share a time. Each
 `expect.toml` sets the local time of the case's first message (`clock`): the

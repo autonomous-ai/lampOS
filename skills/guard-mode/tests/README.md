@@ -3,8 +3,10 @@
 **How they were made.** Not on a lamp: guard mode has not run on one. Each
 case's `.jsonl` files were written by a script in the format `pai-bus
 record` writes, as Light out's were: `room/presence` once a second, each good
-for 3 s, someone until 20 s after the last face or voice, as the eyes say it
-with `PAI_PRESENCE=on`; `humans/faces/tracked` once a second, half a second
+for 3 s, someone until 20 s after the last face or voice, as pai-skills reads
+it with `PAI_PRESENCE=on` (`pai_msgs::HeldPresence`; since #11135 the eyes
+themselves may say nobody 5 s after the last evidence once their body runs see
+the room empty, and a sure body holds someone longer); `humans/faces/tracked` once a second, half a second
 off, a face 0.2 of the picture's height while someone is near; the person's
 ask on `voice/heard` at 2 s; the ring's word that the mark shows,
 `light/reached`, at 4.35 s, in every case where the mark is asked for but
