@@ -716,8 +716,8 @@ class Lamp:
         # `welcome`): `connect_app`.
         self.app: str | None = hello.get("app") or welcome.get("app")
         self.app_version: str | None = hello.get("version") or welcome.get("version")
-        # Whether the lamp sends this app the model's tool calls (`app.call`): an app socket's `hello` says `tools: true`
-        # only with LAMP_APP_TOOLS on (#8406); False otherwise, and from a lamp built before it.
+        # Whether the lamp sends this app the model's tool calls (`app.call`): an app socket's `hello` always says `tools: true`
+        # (#8406); False from a lamp built before it.
         self.tools: bool = hello.get("tools") is True
         self._waiting: dict[int, asyncio.Future] = {}
         self._done: dict[int, asyncio.Future] = {}

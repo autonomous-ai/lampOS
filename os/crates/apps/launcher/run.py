@@ -35,6 +35,7 @@ name = sys.argv[1] if len(sys.argv) > 1 else setting("APP_NAME", "")
 entry = os.environ.get("ENTRY", "")
 if not NAME.match(name):
     refuse("not an app name")
+# The older names beside the PAI_ ones are a backup for apps built before the rename.
 os.environ["PAI_APP_NAME"] = os.environ["LAMP_APP_NAME"] = name
 os.environ["PAI_APP_SOCKET"] = os.environ["LAMP_APP_SOCKET"] = "/run/pai-apps/apps.sock"
 if len(entry) > 128 or not ENTRY.match(entry):
