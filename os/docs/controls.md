@@ -1892,38 +1892,24 @@ before the latch opens. It never opens the privacy switch, which no software
 clear touches, and the app still can't mute. Journal: "the app's mic.set clears the software mute". Tests:
 `the_apps_mic_set_clears_a_mute_and_a_sleep`, `the_apps_mic_set_wakes_the_buttons_sleep_end_to_end`.
 
-**A clean stop ends the guard's mute** (#4332). On lamp-0c89 on 29 Oct at
-15:22 the app's Restart stopped a voice muted by the guard cleanly, and the
-next start read the guard's mute again: until a tap it was the saved state.
-Now a stop the service was asked for (SIGTERM or SIGINT, the service ending
-cleanly) saves a mute the guard restored as listening, the marker removed
-after (`HandControls::release_restored_on_stop`, trace record
-`guard_mute_ended_on_stop`, one log line). It keeps when the person has chosen
-a mute since (the marker went with it), and when a control is in flight or
-taken unsaved, checked from the look through the save as a release is; a
-press that comes meanwhile puts the guard back. Tests:
-`a_clean_stop_ends_a_mute_the_restart_guard_restored` and
-`a_clean_stop_keeps_a_chosen_mute_and_a_guard_with_a_press_in_flight`.
-A stop that keeps the guard's mute says which gate kept it, in one journal
-line (#7368): "pai-voice: the mute the restart guard restored is kept at this
-stop: <why>", where why is "the run did not end clean", "no stop was asked
-for", "the mute record could not be saved earlier", "a control was in
-flight" or "a control was taken and not yet saved"
-(`HandControls::kept_on_stop_why`, looked at before the release), or
-"a press came as it was saved" when nothing kept it at that look but a press
-during the release's save put the guard back
-(`HandControls::kept_after_release`).
-It is said only for the guard's mute, never a person's, and changes nothing
-the stop does. Test: `a_kept_guard_mute_names_its_gate`.
-**A head tap wakes such a mute, as it wakes sleep** (`Receiver::request_wake_after_fault`):
-on lamp-4ace on 2026-10-16 a crash at 12:20 brought the voice up muted, and
+**No stop releases a guard's mute now** (#9961). From #4332 to #9961 a clean
+stop saved a mute the guard had restored as listening
+(`HandControls::release_restored_on_stop`, with a journal line naming what
+kept it, #7368). Since a crash never mutes, no start restores the guard's
+mute, so that release and its journal line are gone. The press a release
+meets still keeps the next start muted (above). A muted record with no marker
+(a marker that could not be written) stays muted at the next start, as
+before, and a tap or the app clears it.
+**A head tap wakes a mute, as it wakes sleep** (`Receiver::request_wake_after_fault`):
+on lamp-4ace on 2026-10-16 a crash at 12:20 brought the voice up muted (the
+guard's mute of that build, which no start restores now), and
 with no main button and the base strip off nothing at the lamp could open it.
 The tap is checked as a wake is (fresh, begun after the clear fence and the
 mute, released within the event lifetime), and only makes the clear pending
 for the quiescent owner to save. It needs `PAI_HEAD_TOUCH=on` too: there is
 no head receiver without it. Since #9036 a tap clears a person's own mute
 too, and any mute without the switch (`HandControls::head_wake_any`); a hand
-kept a second still wakes only a sleep and the guard's mute. With `PAI_RING_ASLEEP=on` (#1025) the
+kept a second still wakes only a sleep (and a guard's mute an older build saved). With `PAI_RING_ASLEEP=on` (#1025) the
 wait shows the asleep face, not a dark ring.
 
 Saves retain a private `.pending` inode while linking/renaming the replacement

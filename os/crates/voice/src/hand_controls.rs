@@ -1941,8 +1941,8 @@ impl HandControls {
             })
     }
 
-    /// A head tap's wake (#9036): of a sleep or any software mute (the
-    /// restart guard's, an older build's), as a short press wakes them
+    /// A head tap's wake (#9036): of a sleep or any software mute (a
+    /// person's, an older build's), as a short press wakes them
     /// ([`Receiver::request_wake_after_fault`]'s rule, which clears any mute).
     /// Never the privacy switch, which this record does not hold. Whether
     /// it is pending.
