@@ -150,6 +150,13 @@ khoản của bước cài đặt. Phép thử chỉ áp dụng đúng ba thay �
 (`CHANGED`). Khi quay về 21233, đèn khôi phục tệp của bản đó, tệp này lại
 cần tài khoản.
 
+Tập lệnh namespace của Codex và Claude Code cùng wrapper của OpenClaw đọc
+token forwarder riêng của engine mình, `engine-token-<engine>`, trước
+`hermes-token` (#10758 phần 2, docs/cloud.md). Phép thử chỉ thêm đúng lần
+đọc đó vào dòng token của mỗi tệp (`stable_writes.rs`), trước `CHANGED`;
+phần còn lại của mỗi tập lệnh giữ nguyên byte của 21233. Một vòng cập nhật
+ghi lại chúng như mọi entry point đã đổi, không cần cài lại.
+
 Khi cần đổi nội dung, hãy rà soát phần khác
 biệt cùng tác động đến cập nhật và khôi phục, giữ nguyên các mẫu lịch sử.
 Kết quả khớp từng byte chưa chứng minh rằng có thể hạ phiên bản trên đèn.

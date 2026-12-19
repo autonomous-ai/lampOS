@@ -4026,9 +4026,13 @@ adds the key itself (`pai_cloud::hermes_llm`).
   `opencode` and `grok`, made and kept the same way at the forwarder's
   start, each unlike `hermes-token`, `search-token` and every other (one
   made equal is made anew). Each is taken as `hermes-token` is and names
-  the engine whose chat it carries (its own model's route, above). The
-  engines' wrappers do not send them yet: until they do, every engine
-  sends `hermes-token` and routes as before.
+  the engine whose chat it carries (its own model's route, above).
+  Codex's and Claude Code's namespace scripts and OpenClaw's wrapper send
+  their own (docs/install.md), in the same variable as before
+  (`PAI_HERMES_TOKEN`, `ANTHROPIC_AUTH_TOKEN`), falling back to
+  `hermes-token` when theirs is missing or empty (an older pai-cloud), so
+  they route as before there. Hermes always sends `hermes-token`; this
+  build installs no wrapper for `gemini`, `opencode` or `grok`.
 - **Bounds:** at most 16 connections being read at once (one more is
   closed); a request head at most 16 KiB, read within 10 s; at most 4
   requests at once and 60 started in any minute (429 past either), both

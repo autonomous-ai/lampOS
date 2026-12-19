@@ -703,6 +703,10 @@ fn on_with_harness_there_installs_the_pinned_openclaw_as_lampos() {
 fn the_wrapper_fails_closed_without_the_token_and_runs_only_in_the_namespace() {
     assert!(WRAPPER_TEXT.starts_with("#!/bin/sh\n"));
     assert!(WRAPPER_TEXT.contains(&format!("$(cat {TOKEN} 2>/dev/null)")));
+    assert!(WRAPPER_TEXT.contains(&format!(
+        "\nT=$(cat {}openclaw 2>/dev/null) && [ -n \"$T\" ] || T=$(cat {TOKEN} 2>/dev/null) && [ -n \"$T\" ] || {{\n",
+        crate::hermes_install::ENGINE_TOKEN
+    )));
     assert!(WRAPPER_TEXT.contains(&format!("S=$(cat {SEARCH_TOKEN} 2>/dev/null) || S=\n")));
     assert!(WRAPPER_TEXT.contains(&format!(
         "export {TOKEN_ENV}=\"$T\" {SEARCH_TOKEN_ENV}=\"$S\" {STATE_ENV}={STATE} OPENCLAW_NO_AUTO_UPDATE=1 PATH=\"{NODE_BIN}:$PATH\" "
@@ -759,12 +763,17 @@ fn the_wrapper_fails_closed_without_the_token_and_runs_only_in_the_namespace() {
     .unwrap();
     fs::set_permissions(&systemctl, fs::Permissions::from_mode(0o755)).unwrap();
     let token = folder.path().join("hermes-token");
+    let own = folder.path().join("engine-token-openclaw");
     let search = folder.path().join("search-token");
     let wrapper = folder.path().join("openclaw");
     fs::write(
         &wrapper,
         WRAPPER_TEXT
             .replace(TOKEN, &token.to_string_lossy())
+            .replace(
+                crate::hermes_install::ENGINE_TOKEN,
+                &folder.path().join("engine-token-").to_string_lossy(),
+            )
             .replace(SEARCH_TOKEN, &search.to_string_lossy())
             .replace("/usr/bin/unshare", &printer.to_string_lossy())
             .replace("/usr/bin/nsenter", &printer.to_string_lossy())
@@ -811,6 +820,14 @@ fn the_wrapper_fails_closed_without_the_token_and_runs_only_in_the_namespace() {
     let old_unit = ran_with(&[OLD_GATEWAY_ENV]);
     assert!(old_unit.status.success(), "{old_unit:?}");
     assert_eq!(old_unit.stdout, good.stdout);
+    // OpenClaw's own forwarder token (#10758 part 2) when pai-cloud made it,
+    // in the same variable; empty (or missing, above), the shared one.
+    fs::write(&own, "tok_openclaw\n").unwrap();
+    let out = String::from_utf8_lossy(&ran(true).stdout).into_owned();
+    assert!(out.contains("token=tok_openclaw search= state="), "{out}");
+    fs::write(&own, "").unwrap();
+    assert_eq!(ran(true).stdout, good.stdout);
+    fs::remove_file(&own).unwrap();
     fs::write(&search, "srch_0123456789\n").unwrap();
     let out = String::from_utf8_lossy(&ran(true).stdout).into_owned();
     assert!(

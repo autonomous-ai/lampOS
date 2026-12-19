@@ -614,6 +614,26 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
             1,
         );
     }
+    // #10758 part 2: Codex's, Claude Code's and OpenClaw's namespaces read
+    // their engine's own forwarder token first, Hermes's shared one as
+    // before when it is missing or empty. Only the token line changes.
+    let engine = name.rsplit_once('/').and_then(|(_, leaf)| match leaf {
+        "codex-ns" => Some("codex"),
+        "claude-ns" => Some("claude"),
+        "openclaw" => Some("openclaw"),
+        _ => None,
+    });
+    if let Some(engine) = engine {
+        let read = "T=$(cat /var/lib/pai-cloud/hermes-token 2>/dev/null) && [ -n \"$T\" ] || ";
+        assert_eq!(expected.matches(read).count(), 1, "{name}: the token line");
+        expected = expected.replacen(
+            read,
+            &format!(
+                "T=$(cat /var/lib/pai-cloud/engine-token-{engine} 2>/dev/null) && [ -n \"$T\" ] || {read}"
+            ),
+            1,
+        );
+    }
     for (unit, from, to) in CHANGED {
         if name == *unit {
             assert_eq!(
