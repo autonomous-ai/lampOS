@@ -4064,7 +4064,7 @@ fn recall_tool(second: bool) -> Tool {
         "type": "object",
         "properties": {
             "about": {"type": "string", "description": RECALL_ABOUT},
-            "days_ago": {"type": "integer", "description": "Only that day: 0 for today, 1 for yesterday. Leave out for any day."}
+            "days_ago": {"type": "integer", "description": "Only that day: 0 for today, 1 for yesterday; for a weekday, the days_ago of that weekday in the list of the last two weeks, when you are given it (last Monday is the latest Monday before today). Give it, not a span, for one day. Leave out for any day."}
         }
     });
     if second {
@@ -15034,6 +15034,11 @@ impl DaysClient {
         }
         if call.name == RECALL && request["query"].is_string() {
             request["op"] = json!("search");
+        }
+        // #9959: a recall of a day or span asks it spread over the whole of
+        // it, its kept facts first, not only its newest lines.
+        if call.name == RECALL && (request["day"].is_string() || request["day_from"].is_string()) {
+            request["spread"] = json!(true);
         }
         // #9681: only a recall's search asks the memory to rank by keyword,
         // meaning and names together; a turn's hits only with
@@ -28855,9 +28860,36 @@ mod tests {
         let read = served.join().unwrap();
         assert_eq!(
             read[0],
-            json!({"op":"search","query":"coffee","day":"2026-10-12","limit":RECALL_ENTRIES,"max_bytes":RECALL_BYTES,"stem":true,"alias":true})
+            json!({"op":"search","query":"coffee","day":"2026-10-12","limit":RECALL_ENTRIES,"max_bytes":RECALL_BYTES,"spread":true,"stem":true,"alias":true})
         );
         assert_eq!(read[1]["op"], "recall");
+        drop(client);
+        std::fs::remove_file(socket).unwrap();
+    }
+
+    /// #9959, the replays of lamp-52e6 on 18 Dec, given the model's day:
+    /// r138 ("last Thursday", days_ago 1) and r200 ("on Wednesday",
+    /// days_ago 2, no words) each ask that one day with `spread`, so the
+    /// memory gives that day's lines spread over it; r139 ("last Monday",
+    /// days_ago 4) the same. A recall of no day sends no `spread`.
+    #[test]
+    fn a_days_recall_asks_that_day_spread_over_it() {
+        let (socket, served) = memory("day-spread", 4, |_| json!({"ok":true,"entries":[]}));
+        let client = DaysClient::new(socket.clone()).unwrap();
+        let ask = |args| client.run_at(&call(RECALL, args), FIRST_READ, NOW, Some(&EAST), None);
+        for days_ago in [1, 2, 4] {
+            assert!(ask(json!({"days_ago": days_ago})).1);
+        }
+        assert!(ask(json!({})).1);
+        let read = served.join().unwrap();
+        for (line, day) in read.iter().zip(["2026-10-12", "2026-10-11", "2026-10-09"]) {
+            assert_eq!(line["op"], "recall", "{line}");
+            assert_eq!(line["day"], day, "{line}");
+            assert_eq!(line["spread"], true, "{line}");
+            assert!(line.get("day_lines").is_none(), "{line}");
+        }
+        assert!(read[3]["day"].is_null(), "{}", read[3]);
+        assert!(read[3].get("spread").is_none(), "{}", read[3]);
         drop(client);
         std::fs::remove_file(socket).unwrap();
     }
@@ -28956,7 +28988,7 @@ mod tests {
         );
         assert_eq!(
             read[1],
-            json!({"op":"recall","query":null,"day":"2026-10-12","limit":RECALL_ENTRIES,"max_bytes":RECALL_BYTES,"stem":true,"alias":true})
+            json!({"op":"recall","query":null,"day":"2026-10-12","limit":RECALL_ENTRIES,"max_bytes":RECALL_BYTES,"spread":true,"stem":true,"alias":true})
         );
         drop(client);
         std::fs::remove_file(&socket).unwrap();
@@ -29358,19 +29390,19 @@ mod tests {
         let read = served.join().unwrap();
         assert_eq!(
             read[0],
-            json!({"op":"search","query":"drink order","day":null,"day_from":"2026-10-06","day_to":"2026-10-12","limit":RECALL_ENTRIES,"max_bytes":RECALL_BYTES,"recall_v2":true,"stem":true,"alias":true})
+            json!({"op":"search","query":"drink order","day":null,"day_from":"2026-10-06","day_to":"2026-10-12","limit":RECALL_ENTRIES,"max_bytes":RECALL_BYTES,"recall_v2":true,"spread":true,"stem":true,"alias":true})
         );
         assert_eq!(
             read[1],
-            json!({"op":"recall","query":null,"day":null,"day_from":"2026-09-29","day_to":"2026-10-12","limit":RECALL_ENTRIES,"max_bytes":RECALL_BYTES,"recall_v2":true,"stem":true,"alias":true})
+            json!({"op":"recall","query":null,"day":null,"day_from":"2026-09-29","day_to":"2026-10-12","limit":RECALL_ENTRIES,"max_bytes":RECALL_BYTES,"recall_v2":true,"spread":true,"stem":true,"alias":true})
         );
         assert_eq!(
             read[2],
-            json!({"op":"recall","query":null,"day":"2026-10-12","limit":RECALL_ENTRIES,"max_bytes":RECALL_BYTES,"recall_v2":true,"stem":true,"alias":true})
+            json!({"op":"recall","query":null,"day":"2026-10-12","limit":RECALL_ENTRIES,"max_bytes":RECALL_BYTES,"recall_v2":true,"spread":true,"stem":true,"alias":true})
         );
         assert_eq!(
             read[3],
-            json!({"op":"search","query":"tea","day":null,"day_from":"2026-10-10","day_to":"2026-10-13","limit":RECALL_ENTRIES,"max_bytes":RECALL_BYTES,"recall_v2":true,"stem":true,"alias":true})
+            json!({"op":"search","query":"tea","day":null,"day_from":"2026-10-10","day_to":"2026-10-13","limit":RECALL_ENTRIES,"max_bytes":RECALL_BYTES,"recall_v2":true,"spread":true,"stem":true,"alias":true})
         );
         drop(client);
         std::fs::remove_file(&socket).unwrap();
@@ -41504,11 +41536,11 @@ mod tests {
         );
         assert_eq!(
             read[1],
-            json!({"op":"search","query":"best dish","day":"2026-10-12","limit":RECALL_ENTRIES,"max_bytes":RECALL_BYTES,"recall_v2":true,"stem":true,"alias":true})
+            json!({"op":"search","query":"best dish","day":"2026-10-12","limit":RECALL_ENTRIES,"max_bytes":RECALL_BYTES,"recall_v2":true,"spread":true,"stem":true,"alias":true})
         );
         assert_eq!(
             read[2],
-            json!({"op":"recall","query":null,"day":"2026-10-12","limit":RECALL_ENTRIES,"max_bytes":RECALL_BYTES,"recall_v2":true,"stem":true,"alias":true})
+            json!({"op":"recall","query":null,"day":"2026-10-12","limit":RECALL_ENTRIES,"max_bytes":RECALL_BYTES,"recall_v2":true,"spread":true,"stem":true,"alias":true})
         );
     }
 
