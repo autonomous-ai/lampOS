@@ -805,7 +805,12 @@ def _doctor(args: argparse.Namespace) -> int:
     said, fix = thinking
     check(True, said, fix, note=not said.startswith("think fast is on"))
     if theirs is not None:
-        if client._older(__version__, theirs):
+        if client._older(__version__, theirs) and ".dev" in theirs:
+            # A development robot carries main's library, numbered for the next release: PyPI has no
+            # such build, so there's nothing to install, and an older kit here is expected.
+            check(True, f"your robot carries a development build of {DISTRIBUTION}, {theirs}, newer than "
+                  f"{__version__} here: no published build matches it yet", note=True)
+        elif client._older(__version__, theirs):
             upgrade = install_line(theirs)
             check(False, f"{DISTRIBUTION} {__version__} here is older than your robot's {theirs}", upgrade)
             code = FAILED

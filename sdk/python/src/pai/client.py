@@ -2673,7 +2673,7 @@ def lamps_library(metadata: Mapping[str, Any], at: str) -> str | None:
             text = page.read(65536).decode("utf-8", "replace")
     except Exception:  # no such page, an older bridge: it says nothing
         return None
-    wheel = re.search(rf"{DISTRIBUTION.replace('-', '_')}-(\d+(?:\.\d+)*(?:rc\d+)?)-py3-none-any\.whl", text)
+    wheel = re.search(rf"{DISTRIBUTION.replace('-', '_')}-(\d+(?:\.\d+)*(?:rc\d+)?(?:\.dev\d+)?)-py3-none-any\.whl", text)
     return wheel.group(1) if wheel else None
 
 
@@ -2683,13 +2683,15 @@ FORMER_DISTRIBUTIONS = ("lampos-kit", "lampos", "physical-ai")
 
 
 def _older(version: str | None, than: str) -> bool:
-    """Whether ``version`` (as 0.1.23) is older than ``than``; False when either isn't one."""
+    """Whether ``version`` (as 0.1.23, 0.1.113rc8 or 0.1.113rc9.dev0) is older than ``than``, in
+    PEP 440's order (a development build comes before its version); False when either isn't one."""
     def parts(text: str | None) -> tuple[int, ...] | None:
-        match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:rc(\d+))?", text or "") if isinstance(text, str) else None
+        match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:rc(\d+))?(?:\.dev(\d+))?", text or "") if isinstance(text, str) else None
         if not match:
             return None
-        major, minor, patch, rc = match.groups()
-        return int(major), int(minor), int(patch), int(rc is None), int(rc or 0)
+        major, minor, patch, rc, dev = match.groups()
+        stage = (0, int(rc)) if rc else ((-1, 0) if dev else (1, 0))
+        return int(major), int(minor), int(patch), *stage, int(dev is None), int(dev or 0)
 
     mine, theirs = parts(than), parts(version)
     return mine is not None and theirs is not None and theirs < mine
