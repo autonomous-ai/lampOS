@@ -437,7 +437,7 @@ os/tools/played/night_compare.py r1 r2      # two rounds side by side
 | `NIGHT_WAV` | the kit's `wav/` | A folder of the lines' WAVs on this computer, used instead of the tar. |
 | `NIGHT_LEVEL` | `-20` | The loudness in LUFS night.py plays every clip at (one gain, -1 dBTP ceiling), or `off` for the raw WAVs. |
 
-These settings are also read by their names from before the rename (`LAMP_HOST`, `LAMP_SSH_KEY`, `LAMP_USER`, `LAMP_KNOWN_HOSTS`, `LAMP_SAY_RATE`, and `LAMP_PLAY_AT_LUNCH` for the lunch hours), so an older shell's exports keep working; the `PAI_` name wins when both are set.
+These settings are also read by their names from before the rename (`PAI_HOST` as `LAMP_HOST`, `PAI_SSH_KEY` as `LAMP_SSH_KEY`, `PAI_USER` as `LAMP_USER`, `PAI_KNOWN_HOSTS` as `LAMP_KNOWN_HOSTS`, `PAI_SAY_RATE` as `LAMP_SAY_RATE`, and `PAI_PLAY_AT_LUNCH` as `LAMP_PLAY_AT_LUNCH` for the lunch hours), so an older shell's exports keep working; the `PAI_` name wins when both are set.
 
 All ssh goes through `lamp_ssh`, which you can also use yourself:
 `lamp_ssh 'systemctl is-active pai-voice' </dev/null`.
