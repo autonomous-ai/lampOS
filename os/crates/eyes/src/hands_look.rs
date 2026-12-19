@@ -224,13 +224,13 @@ fn percentile(values: &mut [u64], share: f64) -> u64 {
 impl HandsLook {
     /// The hand path, when the NPU is asked (`PAI_EYES_NPU` on or shadow):
     /// without it there are no hands (no CPU fallback). Said on the bus
-    /// with `PAI_BUS=on`.
+    /// with `PAI_BUS=on` (or the old `LAMP_BUS`, as the rest of the eyes).
     pub fn from_environment(npu_on: bool) -> Option<Self> {
         if !npu_on {
             eprintln!("pai-eyes: no hands or gestures: they run only on the NPU (PAI_EYES_NPU)");
             return None;
         }
-        let out = (std::env::var("PAI_BUS").ok().as_deref() == Some("on"))
+        let out = (pai_env::var("PAI_BUS").ok().as_deref() == Some("on"))
             .then(
                 || match Bus::from_environment().and_then(|bus| Self::bus(&bus)) {
                     Ok(out) => Some(out),
