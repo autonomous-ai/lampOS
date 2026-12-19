@@ -638,6 +638,9 @@ mod name_tests {
             serde_json::from_str::<NameAnswer>(r#""editing_cancelled""#).unwrap(),
             NameAnswer::EditingCancelled
         );
-        assert_eq!(serde_json::to_value(NameAnswer::Editing).unwrap(), "editing");
+        assert_eq!(
+            serde_json::to_value(NameAnswer::Editing).unwrap(),
+            "editing"
+        );
     }
 }

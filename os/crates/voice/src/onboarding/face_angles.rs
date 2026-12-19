@@ -71,8 +71,7 @@ pub const NO_FACE: &str = "I can't see your face. Sit facing me, please.";
 /// Said when two or more faces are near (lamp-0c89, 10 Dec: the owner and a
 /// colleague side by side, so no frame was ever taken): only one person's
 /// photos are taken, never the other's.
-pub const TWO_FACES: &str =
-    "I can see two people. Only one of you in front of me, please; the other can step back a little.";
+pub const TWO_FACES: &str = "I can see two people. Only one of you in front of me, please; the other can step back a little.";
 /// Two or more faces near this long at the phase's start: [`TWO_FACES`] said
 /// once, then at most [`ONE_FACE_MOST_MS`] waited for one face.
 pub const TWO_FACES_AFTER_MS: u64 = 2_000;
@@ -546,7 +545,11 @@ impl Flow {
                 self.offered = Some(Offered {
                     capture_id: id.clone(),
                     angle,
-                    attempt: if self.aside.is_some() { 1 } else { self.attempt },
+                    attempt: if self.aside.is_some() {
+                        1
+                    } else {
+                        self.attempt
+                    },
                     angle_index: angle.index(),
                     angles_total: Angle::ALL.len() as u8,
                     decide_by: now_ms + CHOOSE_LINE_MS + DECIDE_MS,
@@ -690,7 +693,9 @@ pub fn capture_answered(capture_id: &str, answer: Option<&Value>) -> Event {
                 (Some(other), _) => Event::SeenInstead(capture_id.to_owned(), other),
                 (None, closest) => match answer.get("hint").and_then(Value::as_str) {
                     Some(hint) => Event::NotSeenShown(capture_id.to_owned(), Some(hint.to_owned())),
-                    None if closest == Some(true) => Event::NotSeenShown(capture_id.to_owned(), None),
+                    None if closest == Some(true) => {
+                        Event::NotSeenShown(capture_id.to_owned(), None)
+                    }
                     None => Event::NotSeen(capture_id.to_owned()),
                 },
             },
@@ -1159,8 +1164,9 @@ pub const BY_PHOTOS: &str = "face_photos";
 
 /// The captures taken in "where you sit" waiting for a name, with the eyes'
 /// socket they are held at.
-static PENDING: std::sync::Mutex<Option<(std::path::PathBuf, Vec<(Angle, String)>)>> =
-    std::sync::Mutex::new(None);
+static PENDING: std::sync::Mutex<Option<Pending>> = std::sync::Mutex::new(None);
+/// The eyes' socket and the captures held there.
+type Pending = (std::path::PathBuf, Vec<(Angle, String)>);
 /// The walk the pending photos were taken in: only that walk's "where you
 /// sit" takes them up again ([`pending_angles`]).
 static PENDING_WALK: std::sync::Mutex<Option<u64>> = std::sync::Mutex::new(None);
@@ -1615,11 +1621,8 @@ fn run(
             eprintln!("pai-voice: face photos: stopped by the app");
             discard_pending(eyes);
             for (_, id) in flow.kept() {
-                let _ = crate::tools::exchange(
-                    eyes,
-                    &drop_line(id),
-                    std::time::Duration::from_secs(2),
-                );
+                let _ =
+                    crate::tools::exchange(eyes, &drop_line(id), std::time::Duration::from_secs(2));
             }
         }
         kept = false;
@@ -1733,7 +1736,11 @@ fn look_back(eyes: &std::path::Path) {
             &json!({"angle_facing": true}),
             left.min(std::time::Duration::from_secs(1)),
         );
-        match answer.as_ref().and_then(|answer| answer.get("facing")).and_then(Value::as_bool) {
+        match answer
+            .as_ref()
+            .and_then(|answer| answer.get("facing"))
+            .and_then(Value::as_bool)
+        {
             Some(true) | None => return,
             Some(false) => {}
         }
@@ -1870,7 +1877,11 @@ mod tests {
         want.push((Angle::Down, down));
         assert_eq!(all, want);
         let beat = flow.heartbeat();
-        assert!(beat.ended.iter().all(|ended| matches!(ended.angle, Angle::Left | Angle::Down)));
+        assert!(
+            beat.ended
+                .iter()
+                .all(|ended| matches!(ended.angle, Angle::Left | Angle::Down))
+        );
         assert_eq!(flow.step(Event::Remembered(true), 3_000).len(), 1);
         let done = flow.heartbeat().done.unwrap();
         assert_eq!(done.len(), 4);
@@ -1892,7 +1903,9 @@ mod tests {
     /// The angles kept pending belong to one walk: another walk's are none.
     #[test]
     fn pending_angles_are_the_walks_own() {
-        let _turn = PENDING_TESTS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _turn = PENDING_TESTS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let eyes = std::path::PathBuf::new();
         let kept = vec![(Angle::Front, "00000000000000cc".to_owned())];
         keep_pending(&eyes, 9, kept, std::time::Instant::now());
@@ -1968,10 +1981,18 @@ mod tests {
         capture(&mut flow, 1_000, false, true);
         assert_eq!(flow.step(Event::Said, 2_000), vec![Action::Say(COUNTDOWN)]);
         let asked = flow.step(Event::Said, 2_000);
-        let Some(Action::Capture { capture_id, angle, also }) = asked.first().cloned() else {
+        let Some(Action::Capture {
+            capture_id,
+            angle,
+            also,
+        }) = asked.first().cloned()
+        else {
             panic!("{asked:?}");
         };
-        assert_eq!((angle, also.clone()), (Angle::Left, vec![Angle::Right, Angle::Down]));
+        assert_eq!(
+            (angle, also.clone()),
+            (Angle::Left, vec![Angle::Right, Angle::Down])
+        );
         // The right side seen instead: kept as the right, the left again.
         let next = flow.step(Event::SeenInstead(capture_id.clone(), Angle::Right), 2_000);
         assert_eq!(next, vec![Action::Say(LEFT)]);
@@ -1979,7 +2000,10 @@ mod tests {
         // The left not seen, turned the other way: its line and the frame.
         assert_eq!(flow.step(Event::Said, 3_000), vec![Action::Say(COUNTDOWN)]);
         let asked = flow.step(Event::Said, 3_000);
-        let Some(Action::Capture { capture_id, also, .. }) = asked.first().cloned() else {
+        let Some(Action::Capture {
+            capture_id, also, ..
+        }) = asked.first().cloned()
+        else {
             panic!("{asked:?}");
         };
         assert_eq!(also, vec![Angle::Down]);
@@ -2000,18 +2024,27 @@ mod tests {
         assert!(flow.heartbeat().offered.is_none());
         // The eyes' answers read as those events.
         assert_eq!(
-            capture_answered("ab", Some(&json!({"error": "not_seen", "other": {"angle": "down"}}))),
+            capture_answered(
+                "ab",
+                Some(&json!({"error": "not_seen", "other": {"angle": "down"}}))
+            ),
             Event::SeenInstead("ab".into(), Angle::Down)
         );
         assert_eq!(
-            capture_answered("ab", Some(&json!({"error": "not_seen", "closest": true, "hint": "turn_more"}))),
+            capture_answered(
+                "ab",
+                Some(&json!({"error": "not_seen", "closest": true, "hint": "turn_more"}))
+            ),
             Event::NotSeenShown("ab".into(), Some("turn_more".into()))
         );
         assert_eq!(
             capture_answered("ab", Some(&json!({"error": "not_seen"}))),
             Event::NotSeen("ab".into())
         );
-        assert_eq!(hint_line(Angle::Down, "turned_while_bowing"), Some(STRAIGHT_DOWN));
+        assert_eq!(
+            hint_line(Angle::Down, "turned_while_bowing"),
+            Some(STRAIGHT_DOWN)
+        );
         assert_eq!(hint_line(Angle::Front, "look_straight"), None);
         assert_eq!(hint_line(Angle::Right, "two_faces"), Some(TWO_FACES));
     }
@@ -2057,7 +2090,9 @@ mod tests {
     /// heartbeat says so (saved false, no longer pending).
     #[test]
     fn pending_photos_are_let_go_after_ten_minutes() {
-        let _turn = PENDING_TESTS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _turn = PENDING_TESTS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut beat = Flow::start(1, 0, Box::new(|| "0000000000000001".into()))
             .0
             .heartbeat();
@@ -2380,7 +2415,11 @@ mod tests {
             json!({"angle_capture": {"capture_id": "f3a9c2d4e5b60718", "angle": "down"}})
         );
         assert_eq!(
-            capture_line("f3a9c2d4e5b60718", Angle::Left, &[Angle::Right, Angle::Down]),
+            capture_line(
+                "f3a9c2d4e5b60718",
+                Angle::Left,
+                &[Angle::Right, Angle::Down]
+            ),
             json!({"angle_capture": {"capture_id": "f3a9c2d4e5b60718", "angle": "left",
                 "also": ["right", "down"]}})
         );

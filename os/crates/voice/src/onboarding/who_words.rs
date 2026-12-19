@@ -119,7 +119,13 @@ pub struct Turns {
 impl Turns {
     /// The walk's answer to the person's `line`, read in `language`;
     /// `yes`/`no` the walk's own reading of it (any language).
-    pub fn answer(&mut self, line: &str, language: Option<Language>, yes: bool, no: bool) -> Answer {
+    pub fn answer(
+        &mut self,
+        line: &str,
+        language: Option<Language>,
+        yes: bool,
+        no: bool,
+    ) -> Answer {
         if let Some(name) = self.said_back.clone() {
             if yes && !no {
                 self.said_back = None;
@@ -165,39 +171,89 @@ impl Turns {
 
 /// What leads a name in a line, lower-cased, per language (English always).
 const LEADS: &[&str] = &[
-    "my name is ", "my name's ", "name is ", "call me ", "i'm ", "i am ", "it's ", "this is ",
+    "my name is ",
+    "my name's ",
+    "name is ",
+    "call me ",
+    "i'm ",
+    "i am ",
+    "it's ",
+    "this is ",
     // Vietnamese
-    "tên mình là ", "mình tên là ", "tôi tên là ", "tên tôi là ", "em tên là ", "tên em là ",
-    "anh tên là ", "chị tên là ", "tên là ", "gọi mình là ", "gọi tôi là ", "gọi em là ",
-    "gọi là ", "mình là ", "tôi là ", "em là ",
+    "tên mình là ",
+    "mình tên là ",
+    "tôi tên là ",
+    "tên tôi là ",
+    "em tên là ",
+    "tên em là ",
+    "anh tên là ",
+    "chị tên là ",
+    "tên là ",
+    "gọi mình là ",
+    "gọi tôi là ",
+    "gọi em là ",
+    "gọi là ",
+    "mình là ",
+    "tôi là ",
+    "em là ",
     // French
-    "je m'appelle ", "je m’appelle ", "appelle-moi ", "appelez-moi ", "moi c'est ", "je suis ",
+    "je m'appelle ",
+    "je m’appelle ",
+    "appelle-moi ",
+    "appelez-moi ",
+    "moi c'est ",
+    "je suis ",
     "c'est ",
     // Danish
-    "jeg hedder ", "mit navn er ", "kald mig ", "jeg er ",
+    "jeg hedder ",
+    "mit navn er ",
+    "kald mig ",
+    "jeg er ",
     // Korean
-    "제 이름은 ", "내 이름은 ", "저는 ", "나는 ",
+    "제 이름은 ",
+    "내 이름은 ",
+    "저는 ",
+    "나는 ",
 ];
 
 /// Leads written with no space after them (Chinese, Japanese).
 const LEADS_JOINED: &[&str] = &[
-    "我的名字是", "我叫", "叫我", "我是", "私の名前は", "名前は", "わたしは", "私は", "僕は", "俺は",
+    "我的名字是",
+    "我叫",
+    "叫我",
+    "我是",
+    "私の名前は",
+    "名前は",
+    "わたしは",
+    "私は",
+    "僕は",
+    "俺は",
 ];
 
 /// What ends a name in those languages.
 const TAILS: &[&str] = &[
-    "と申します", "といいます", "です", "입니다", "이에요", "예요", "이요", "요", "吧", "啊", "呀",
+    "と申します",
+    "といいます",
+    "です",
+    "입니다",
+    "이에요",
+    "예요",
+    "이요",
+    "요",
+    "吧",
+    "啊",
+    "呀",
 ];
 
 /// Words that are never a name by themselves: fillers, yes and no, and the
 /// small words of a sentence (so the room's talk is not read as one).
 const NOT_NAMES: &[&str] = &[
-    "yes", "yeah", "no", "ok", "okay", "um", "uh", "hmm", "hello", "hi", "hey", "what", "the",
-    "a", "it", "is", "and", "so", "well", "please", "thanks", "sorry",
-    "dạ", "vâng", "ừ", "ờ", "à", "ơi", "đúng", "không", "có", "được", "rồi", "luôn", "đây",
-    "đó", "này", "kia", "gì", "sao", "nào", "nhé", "nha", "ạ", "vậy", "thế", "đi", "chưa",
-    "bao", "nhiêu", "ai", "là", "mình", "tôi", "bạn", "em", "anh", "chị", "nó", "cái",
-    "oui", "non", "bonjour", "merci", "ja", "nej", "hej", "tak",
+    "yes", "yeah", "no", "ok", "okay", "um", "uh", "hmm", "hello", "hi", "hey", "what", "the", "a",
+    "it", "is", "and", "so", "well", "please", "thanks", "sorry", "dạ", "vâng", "ừ", "ờ", "à",
+    "ơi", "đúng", "không", "có", "được", "rồi", "luôn", "đây", "đó", "này", "kia", "gì", "sao",
+    "nào", "nhé", "nha", "ạ", "vậy", "thế", "đi", "chưa", "bao", "nhiêu", "ai", "là", "mình",
+    "tôi", "bạn", "em", "anh", "chị", "nó", "cái", "oui", "non", "bonjour", "merci", "ja", "nej",
+    "hej", "tak",
 ];
 
 /// The name in `line`, if one: after a lead ("my name is …", "tên mình là
@@ -229,7 +285,12 @@ pub fn name_in(line: &str, language: Option<Language>) -> Option<String> {
     };
     let clause: String = rest
         .chars()
-        .take_while(|c| !matches!(c, '.' | ',' | '!' | '?' | ';' | '。' | '、' | '，' | '！' | '？'))
+        .take_while(|c| {
+            !matches!(
+                c,
+                '.' | ',' | '!' | '?' | ';' | '。' | '、' | '，' | '！' | '？'
+            )
+        })
         .collect();
     let mut clause = clause.trim().to_owned();
     for tail in TAILS {
@@ -255,7 +316,10 @@ pub fn name_in(line: &str, language: Option<Language>) -> Option<String> {
     {
         return None;
     }
-    if !words.iter().all(|word| word.chars().any(char::is_alphabetic)) {
+    if !words
+        .iter()
+        .all(|word| word.chars().any(char::is_alphabetic))
+    {
         return None;
     }
     Some(
@@ -280,13 +344,31 @@ mod tests {
     fn names_are_read_after_a_lead_or_alone() {
         let vi = Some(Language::Vietnamese);
         assert_eq!(name_in("Mình tên là Lamp", vi).as_deref(), Some("Lamp"));
-        assert_eq!(name_in("Tên tôi là Hoàng Phương.", vi).as_deref(), Some("Hoàng Phương"));
+        assert_eq!(
+            name_in("Tên tôi là Hoàng Phương.", vi).as_deref(),
+            Some("Hoàng Phương")
+        );
         assert_eq!(name_in("phương", vi).as_deref(), Some("Phương"));
-        assert_eq!(name_in("My name is Walter.", None).as_deref(), Some("Walter"));
-        assert_eq!(name_in("Je m'appelle Léa.", Some(Language::French)).as_deref(), Some("Léa"));
-        assert_eq!(name_in("我叫小明", Some(Language::Chinese)).as_deref(), Some("小明"));
-        assert_eq!(name_in("私は田中です", Some(Language::Japanese)).as_deref(), Some("田中"));
-        assert_eq!(name_in("제 이름은 민수입니다", Some(Language::Korean)).as_deref(), Some("민수"));
+        assert_eq!(
+            name_in("My name is Walter.", None).as_deref(),
+            Some("Walter")
+        );
+        assert_eq!(
+            name_in("Je m'appelle Léa.", Some(Language::French)).as_deref(),
+            Some("Léa")
+        );
+        assert_eq!(
+            name_in("我叫小明", Some(Language::Chinese)).as_deref(),
+            Some("小明")
+        );
+        assert_eq!(
+            name_in("私は田中です", Some(Language::Japanese)).as_deref(),
+            Some("田中")
+        );
+        assert_eq!(
+            name_in("제 이름은 민수입니다", Some(Language::Korean)).as_deref(),
+            Some("민수")
+        );
     }
 
     #[test]
@@ -310,8 +392,14 @@ mod tests {
     fn a_name_is_said_back_and_one_yes_ends_it() {
         let vi = Some(Language::Vietnamese);
         let mut turns = Turns::default();
-        assert_eq!(turns.answer("Mình tên là Phương", vi, false, false), Answer::ReadBack("Phương".into()));
-        assert_eq!(turns.answer("Đúng rồi", vi, true, false), Answer::Confirmed("Phương".into()));
+        assert_eq!(
+            turns.answer("Mình tên là Phương", vi, false, false),
+            Answer::ReadBack("Phương".into())
+        );
+        assert_eq!(
+            turns.answer("Đúng rồi", vi, true, false),
+            Answer::Confirmed("Phương".into())
+        );
         assert_eq!(
             line(vi, READ_BACK, "Phương"),
             "Mình gọi bạn là Phương, đúng không?"
@@ -322,26 +410,45 @@ mod tests {
     fn a_no_asks_again_and_three_tries_end_it_later() {
         let vi = Some(Language::Vietnamese);
         let mut turns = Turns::default();
-        assert_eq!(turns.answer("Lamp.", vi, false, false), Answer::ReadBack("Lamp".into()));
+        assert_eq!(
+            turns.answer("Lamp.", vi, false, false),
+            Answer::ReadBack("Lamp".into())
+        );
         assert_eq!(turns.answer("Không phải.", vi, false, true), Answer::Again);
-        assert_eq!(turns.answer("Bao nhiêu đây.", vi, false, false), Answer::Again);
+        assert_eq!(
+            turns.answer("Bao nhiêu đây.", vi, false, false),
+            Answer::Again
+        );
         assert_eq!(turns.answer("New luôn.", vi, false, false), Answer::Later);
         // Begun again after.
-        assert_eq!(turns.answer("Phương", vi, false, false), Answer::ReadBack("Phương".into()));
+        assert_eq!(
+            turns.answer("Phương", vi, false, false),
+            Answer::ReadBack("Phương".into())
+        );
     }
 
     #[test]
     fn a_new_name_after_the_read_back_is_said_back() {
         let mut turns = Turns::default();
-        assert_eq!(turns.answer("Tom", None, false, false), Answer::ReadBack("Tom".into()));
-        assert_eq!(turns.answer("No, my name is Tim", None, false, true), Answer::ReadBack("Tim".into()));
+        assert_eq!(
+            turns.answer("Tom", None, false, false),
+            Answer::ReadBack("Tom".into())
+        );
+        assert_eq!(
+            turns.answer("No, my name is Tim", None, false, true),
+            Answer::ReadBack("Tim".into())
+        );
     }
 
     #[test]
     fn every_line_has_its_six_languages() {
         for (english, words) in LINES {
             for said in words {
-                assert_eq!(english.contains("{name}"), said.contains("{name}"), "{said}");
+                assert_eq!(
+                    english.contains("{name}"),
+                    said.contains("{name}"),
+                    "{said}"
+                );
             }
         }
     }

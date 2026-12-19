@@ -360,10 +360,10 @@ impl Photos {
             // time: a slow app still loads it (lamp-e82d, 10 Dec).
             Some(offered)
                 if (offered.seen == Some(false)
-                        || !capture
-                            .ended
-                            .iter()
-                            .any(|ended| ended.capture_id == offered.capture_id)) =>
+                    || !capture
+                        .ended
+                        .iter()
+                        .any(|ended| ended.capture_id == offered.capture_id)) =>
             {
                 let new = state
                     .offer
@@ -507,10 +507,7 @@ impl Photos {
                         token: token.clone(),
                         answered: false,
                     });
-                    eprintln!(
-                        "pai-cloud: name offered to the app: {}",
-                        offered.offer_id
-                    );
+                    eprintln!("pai-cloud: name offered to the app: {}", offered.offer_id);
                     pushes.push((
                         NAME_KIND,
                         json!({
@@ -911,7 +908,8 @@ fn request_parts(head: &[u8]) -> Option<(&str, &str, &str)> {
     let head = std::str::from_utf8(head).ok()?;
     let mut lines = head.split("\r\n");
     let mut request = lines.next().unwrap_or_default().split(' ');
-    let (Some(method), Some(path), Some(version)) = (request.next(), request.next(), request.next())
+    let (Some(method), Some(path), Some(version)) =
+        (request.next(), request.next(), request.next())
     else {
         return None;
     };
@@ -940,7 +938,11 @@ pub fn is_name_request(head: &[u8]) -> bool {
 fn content_length(head: &[u8]) -> Option<usize> {
     let head = std::str::from_utf8(head).ok()?;
     let mut length = 0;
-    for line in head.split("\r\n").skip(1).take_while(|line| !line.is_empty()) {
+    for line in head
+        .split("\r\n")
+        .skip(1)
+        .take_while(|line| !line.is_empty())
+    {
         if let Some((name, value)) = line.split_once(':')
             && name.trim().eq_ignore_ascii_case("content-length")
         {
@@ -976,7 +978,11 @@ pub fn respond_name(
     else {
         return Response::empty(404);
     };
-    let lock = || shared.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let lock = || {
+        shared
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    };
     {
         let state = lock();
         match state.name.live.as_ref() {
@@ -1354,7 +1360,11 @@ fn answer_one(
     tls.write_all(&response.bytes())?;
     tls.conn.send_close_notify();
     let _ = tls.flush();
-    Ok(Some((request_line(&head), response.status, response.body.len())))
+    Ok(Some((
+        request_line(&head),
+        response.status,
+        response.body.len(),
+    )))
 }
 
 /// The request's method and path for the journal: a photo's capture id or
@@ -1371,12 +1381,7 @@ fn request_line(head: &[u8]) -> String {
     {
         Some(id) if capture_id_ok(id) => format!("/face/{id}.jpg"),
         _ if path == PROBE_PATH => PROBE_PATH.to_owned(),
-        _ if path
-            .strip_prefix(NAME_PATH)
-            .is_some_and(capture_id_ok) =>
-        {
-            path.to_owned()
-        }
+        _ if path.strip_prefix(NAME_PATH).is_some_and(capture_id_ok) => path.to_owned(),
         _ => "(another path)".to_owned(),
     };
     format!("{method} {path}")
@@ -2000,8 +2005,12 @@ mod tests {
         move |said| {
             asked.push(said.clone());
             Ok(match said {
-                NameApp::NameGet { offer_id } if offer_id == ID && !answered => json!({"name": "Lan"}),
-                NameApp::NameAnswer { offer_id, answer, .. } if offer_id == ID && !answered => {
+                NameApp::NameGet { offer_id } if offer_id == ID && !answered => {
+                    json!({"name": "Lan"})
+                }
+                NameApp::NameAnswer {
+                    offer_id, answer, ..
+                } if offer_id == ID && !answered => {
                     answered = true;
                     match answer {
                         NameAnswer::Wrong => json!({"state": "asking_again"}),
@@ -2039,18 +2048,29 @@ mod tests {
         let settled = photos.look_name(Some(WALK), &offers);
         assert_eq!(
             settled,
-            [(NAME_KIND, json!({"state": "confirmed", "by": "app", "at": 9}))]
+            [(
+                NAME_KIND,
+                json!({"state": "confirmed", "by": "app", "at": 9})
+            )]
         );
         assert!(photos.look_name(Some(WALK), &offers).is_empty());
         assert!(!photos.serving());
         assert_eq!(fake.0.lock().unwrap().1, 1);
         let asking = photos.look_name(
             Some(WALK),
-            &[name_offered(NEXT_ID, NameState::AskingAgain, Some("voice"), 11)],
+            &[name_offered(
+                NEXT_ID,
+                NameState::AskingAgain,
+                Some("voice"),
+                11,
+            )],
         );
         assert_eq!(
             asking,
-            [(NAME_KIND, json!({"state": "asking_again", "by": "voice", "at": 11}))]
+            [(
+                NAME_KIND,
+                json!({"state": "asking_again", "by": "voice", "at": 11})
+            )]
         );
         for (_, data) in ready.iter().chain(&settled).chain(&asking) {
             assert!(!data.to_string().contains("Lan"));
@@ -2076,10 +2096,16 @@ mod tests {
         let mut ask = |said: &NameApp| -> Result<Value, String> {
             asked.push(said.clone());
             Ok(match said {
-                NameApp::NameAnswer { answer: NameAnswer::Editing, .. } => {
+                NameApp::NameAnswer {
+                    answer: NameAnswer::Editing,
+                    ..
+                } => {
                     json!({"state": "editing", "decide_in_ms": 60_000})
                 }
-                NameApp::NameAnswer { answer: NameAnswer::EditingCancelled, .. } => {
+                NameApp::NameAnswer {
+                    answer: NameAnswer::EditingCancelled,
+                    ..
+                } => {
                     json!({"state": "ready", "decide_in_ms": 10_000})
                 }
                 _ => json!({"state": "confirmed"}),
@@ -2087,7 +2113,12 @@ mod tests {
         };
         let shared = &photos.shared;
         let mut at = |body: &str| {
-            respond_name(shared, &name_request("POST", ID, Some(&token), body), body.as_bytes(), &mut ask)
+            respond_name(
+                shared,
+                &name_request("POST", ID, Some(&token), body),
+                body.as_bytes(),
+                &mut ask,
+            )
         };
         let editing = at(r#"{"answer":"editing"}"#);
         assert_eq!(editing.status, 200);
@@ -2113,33 +2144,70 @@ mod tests {
         let mut asked = Vec::new();
         let mut ask = voice(&mut asked);
         let shared = &photos.shared;
-        let at = |method: &str, id: &str, token: Option<&str>, body: &str, ask: &mut dyn FnMut(&NameApp) -> Result<Value, String>| {
-            respond_name(shared, &name_request(method, id, token, body), body.as_bytes(), ask)
+        let at = |method: &str,
+                  id: &str,
+                  token: Option<&str>,
+                  body: &str,
+                  ask: &mut dyn FnMut(&NameApp) -> Result<Value, String>| {
+            respond_name(
+                shared,
+                &name_request(method, id, token, body),
+                body.as_bytes(),
+                ask,
+            )
         };
         let got = at("GET", ID, Some(&token), "", &mut ask);
         assert_eq!((got.status, got.json), (200, true));
         assert_eq!(got.body, br#"{"name":"Lan"}"#);
-        assert!(String::from_utf8_lossy(&got.bytes()).contains("Content-Type: application/json\r\n"));
+        assert!(
+            String::from_utf8_lossy(&got.bytes()).contains("Content-Type: application/json\r\n")
+        );
         assert_eq!(at("GET", ID, Some(&token[1..]), "", &mut ask).status, 401);
         assert_eq!(at("GET", ID, None, "", &mut ask).status, 401);
         assert_eq!(at("GET", NEXT_ID, Some(&token), "", &mut ask).status, 404);
         assert_eq!(at("GET", "../etc", Some(&token), "", &mut ask).status, 404);
         assert_eq!(at("POST", ID, Some(&token), "{}", &mut ask).status, 400);
-        assert_eq!(at("POST", ID, Some(&token), r#"{"answer":"maybe"}"#, &mut ask).status, 400);
         assert_eq!(
-            at("POST", ID, Some(&token), r#"{"answer":"typed","name":"  "}"#, &mut ask).status,
+            at("POST", ID, Some(&token), r#"{"answer":"maybe"}"#, &mut ask).status,
             400
         );
         assert_eq!(
-            at("POST", ID, Some(&token), &format!(r#"{{"answer":"typed","name":"{}"}}"#, "a".repeat(65)), &mut ask).status,
+            at(
+                "POST",
+                ID,
+                Some(&token),
+                r#"{"answer":"typed","name":"  "}"#,
+                &mut ask
+            )
+            .status,
+            400
+        );
+        assert_eq!(
+            at(
+                "POST",
+                ID,
+                Some(&token),
+                &format!(r#"{{"answer":"typed","name":"{}"}}"#, "a".repeat(65)),
+                &mut ask
+            )
+            .status,
             400
         );
         assert_eq!(at("DELETE", ID, Some(&token), "", &mut ask).status, 404);
-        let typed = at("POST", ID, Some(&token), r#"{"answer":"typed","name":" Lan Anh "}"#, &mut ask);
+        let typed = at(
+            "POST",
+            ID,
+            Some(&token),
+            r#"{"answer":"typed","name":" Lan Anh "}"#,
+            &mut ask,
+        );
         assert_eq!(typed.status, 200);
         assert_eq!(typed.body, br#"{"state":"confirmed"}"#);
         // Answered: refused before the voice is asked again.
-        assert_eq!(at("POST", ID, Some(&token), r#"{"answer":"wrong"}"#, &mut ask).status, 409);
+        assert_eq!(
+            at("POST", ID, Some(&token), r#"{"answer":"wrong"}"#, &mut ask).status,
+            409
+        );
         assert_eq!(at("GET", ID, Some(&token), "", &mut ask).status, 409);
         drop(ask);
         assert_eq!(asked.len(), 2);
@@ -2160,7 +2228,17 @@ mod tests {
             ],
         );
         let mut none = |_: &NameApp| -> Result<Value, String> { panic!("the voice is not asked") };
-        assert_eq!(at("POST", ID, Some(&token), r#"{"answer":"correct"}"#, &mut none).status, 409);
+        assert_eq!(
+            at(
+                "POST",
+                ID,
+                Some(&token),
+                r#"{"answer":"correct"}"#,
+                &mut none
+            )
+            .status,
+            409
+        );
     }
 
     /// A stale offer: the voice settled or voided it first (a spoken yes,
@@ -2174,22 +2252,37 @@ mod tests {
         let mut stale = |_: &NameApp| -> Result<Value, String> { Ok(json!({"error": "stale"})) };
         let post = name_request("POST", ID, Some(&token), r#"{"answer":"correct"}"#);
         let body = br#"{"answer":"correct"}"#;
-        assert_eq!(respond_name(&photos.shared, &post, body, &mut stale).status, 409);
+        assert_eq!(
+            respond_name(&photos.shared, &post, body, &mut stale).status,
+            409
+        );
         // A voice not there: 503, the answer may come again.
         let mut away = |_: &NameApp| -> Result<Value, String> { Err("away".into()) };
         let fresh = self::photos();
-        let ready = fresh.0.look_name(Some(WALK), &[name_offered(ID, NameState::Ready, None, 7)]);
+        let ready = fresh
+            .0
+            .look_name(Some(WALK), &[name_offered(ID, NameState::Ready, None, 7)]);
         let token = ready[0].1["token"].as_str().unwrap().to_owned();
         let post = name_request("POST", ID, Some(&token), r#"{"answer":"correct"}"#);
-        assert_eq!(respond_name(&fresh.0.shared, &post, body, &mut away).status, 503);
-        let mut taken = |_: &NameApp| -> Result<Value, String> { Ok(json!({"state": "confirmed"})) };
-        assert_eq!(respond_name(&fresh.0.shared, &post, body, &mut taken).status, 200);
+        assert_eq!(
+            respond_name(&fresh.0.shared, &post, body, &mut away).status,
+            503
+        );
+        let mut taken =
+            |_: &NameApp| -> Result<Value, String> { Ok(json!({"state": "confirmed"})) };
+        assert_eq!(
+            respond_name(&fresh.0.shared, &post, body, &mut taken).status,
+            200
+        );
         // Voided: gone from the heartbeat; the listener opened for it closes.
         assert!(fresh.0.serving());
         assert!(fresh.0.look_name(Some(WALK), &[]).is_empty());
         assert!(!fresh.0.serving());
         let get = name_request("GET", ID, Some(&token), "");
-        assert_eq!(respond_name(&fresh.0.shared, &get, b"", &mut taken).status, 409);
+        assert_eq!(
+            respond_name(&fresh.0.shared, &get, b"", &mut taken).status,
+            409
+        );
     }
 
     /// The face phase's end keeps the listener open while a name is

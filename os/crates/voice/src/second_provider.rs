@@ -19728,7 +19728,7 @@ fn photos_name_yes(shared: &Shared, request: u64) {
 /// and `later` after its tries. Each line is logged by counts only.
 fn photos_who_words(shared: &Shared, request: u64, said: &str) -> Option<String> {
     use crate::onboarding::who_words::{self, Answer};
-    if !(crate::onboarding::face_angles::on() && !crate::onboarding::walk_v2::on()) {
+    if !crate::onboarding::face_angles::on() || crate::onboarding::walk_v2::on() {
         return None;
     }
     let file = crate::onboarding::file_from_environment();
@@ -19745,7 +19745,8 @@ fn photos_who_words(shared: &Shared, request: u64, said: &str) -> Option<String>
     // With the app leading and able to reach the lamp, a name said back is
     // offered to it to confirm on the phone (`onboarding::name_offer`); a
     // spoken yes or no settles it, whichever answers first.
-    let answer = crate::onboarding::name_offer::spoken(open, said, language, (yes, no), file.as_deref())?;
+    let answer =
+        crate::onboarding::name_offer::spoken(open, said, language, (yes, no), file.as_deref())?;
     let words = said.split_whitespace().count();
     let (what, line) = match &answer {
         Answer::ReadBack(name) => (
@@ -19761,7 +19762,10 @@ fn photos_who_words(shared: &Shared, request: u64, said: &str) -> Option<String>
                 who_words::line(language, who_words::NICE, name),
             )
         }
-        Answer::Again => ("no name: asked again", who_words::line(language, who_words::AGAIN, "")),
+        Answer::Again => (
+            "no name: asked again",
+            who_words::line(language, who_words::AGAIN, ""),
+        ),
         Answer::Later => {
             if let Some(file) = &file {
                 crate::onboarding::name_not_given(file);

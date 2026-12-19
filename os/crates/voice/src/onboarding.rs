@@ -23,14 +23,15 @@ pub(crate) mod forget;
 pub(crate) mod giving_way;
 pub(crate) mod hardware;
 pub(crate) mod harness_line;
-mod in_language;
+pub(crate) mod in_language;
 pub(crate) mod learn_later;
-pub(crate) mod name_offer;
 #[cfg(test)]
 pub(crate) mod legacy_words;
+pub(crate) mod name_offer;
 pub(crate) mod near;
 pub(crate) mod privacy;
 pub(crate) mod reconcile;
+pub(crate) mod redo_words;
 pub mod required_face;
 pub(crate) mod required_face_flow;
 pub mod skill;
@@ -294,7 +295,9 @@ impl Step {
     /// spoken: lowercased and trimmed, spaces and hyphens as `_`, a leading
     /// "the " and a trailing " step" gone, and a few clear names. On
     /// lamp-06c1 on 18 Nov "where", "sitting", "where you sit" and "who you
-    /// are" were each refused, and the owner said it again and again.
+    /// are" were each refused, and the owner said it again and again. In
+    /// the lamp's other languages a step's own words name it too ("chỗ
+    /// ngồi", "이름", "visage": [`redo_words::step_said`]; lamp-0c89, 9 Dec).
     /// `all` is never taken here: a whole redo stays explicit.
     pub fn spoken(said: &str) -> Option<Self> {
         let lower = said.trim().to_lowercase();
@@ -314,7 +317,8 @@ impl Step {
             "make" | "make_a_skill" | "teach" | "teach_lamp" if walk_v2::on() => {
                 Some(Self::MakeSkill)
             }
-            _ => None,
+            "face" | "my_face" => Some(Self::WhoYouAre),
+            _ => redo_words::step_said(said),
         })
     }
 
@@ -6030,10 +6034,7 @@ impl Onboarding {
     /// stop) ends with how to call the lamp ([`app_leads::CALL_GUIDE`]),
     /// inside its quoted line; never the paused walk's line.
     fn with_call_guide(&self, done: &str) -> String {
-        if !self.app.on
-            || done == app_leads::STOPPED_CLOSED
-            || fixed_words(done).is_none()
-        {
+        if !self.app.on || done == app_leads::STOPPED_CLOSED || fixed_words(done).is_none() {
             return done.to_owned();
         }
         match done.strip_suffix("\")") {
@@ -6152,6 +6153,7 @@ impl Onboarding {
     /// The face photos taken at setup, with "who you are" ended: kept under
     /// the name it confirmed (replacing any face kept for that name or
     /// face), or let go with no name, so nothing unnamed stays.
+    #[allow(clippy::needless_return)]
     fn settle_sit_photos(&mut self, outcome: Outcome) {
         let name = (outcome == Outcome::Done)
             .then(|| self.desired.owner.clone())
@@ -6466,9 +6468,8 @@ impl Onboarding {
         let heard = *self.app.heard_us.get_or_insert(now_us);
         if now_us.saturating_sub(heard) >= app_leads::WAIT_US {
             eprintln!("pai-voice: onboarding: no word from the app that leads: the walk paused");
-            self.records.push(
-                json!({"kind":"onboarding_app","command":"quiet: paused","at_us":now_us}),
-            );
+            self.records
+                .push(json!({"kind":"onboarding_app","command":"quiet: paused","at_us":now_us}));
             self.app_stop(false, now_us);
             return AppGate::Hold;
         }
@@ -8667,9 +8668,10 @@ pub fn tools() -> Vec<Tool> {
         Tool {
             name: REDO.into(),
             description: "Call this when someone asks you to redo a part of your first meeting, or \
-                          the whole of it. Give `all` only when they asked to go through the whole \
-                          setup again. If you are not sure which, ask them first. Then say in a few \
-                          words that you will do it again."
+                          the whole of it. Give step `all`, exactly so, only when they asked to go \
+                          through the whole setup again, whatever language they speak. For one part, \
+                          give step as their words name it. If you are not sure which, ask them \
+                          first. Then say in a few words that you will do it again."
                 .into(),
             parameters: Some(json!({
                 "type": "object",
@@ -8698,7 +8700,14 @@ const PREFERENCES_ANSWER: &str = "That was the last question. Answer in at most 
 /// setup_step calls left "the onboarding answered" and nothing more, so
 /// what held "who you are" for 5 minutes could not be read (#3883).
 pub fn run(file: &Path, call: &ToolCall) -> (Value, bool) {
-    run_in(file, call, installed_order())
+    run_heard(file, call, None)
+}
+
+/// [`run`], with the person's own heard words for the call's request
+/// (`stop_scope::heard_words`), which a `redo_setup` with no step it knows
+/// is read by ([`redo_words`]).
+pub fn run_heard(file: &Path, call: &ToolCall, heard: Option<&str>) -> (Value, bool) {
+    run_in_heard(file, call, installed_order(), heard)
 }
 
 /// The installed skill's `order`, read once per worker as it starts
@@ -8729,8 +8738,18 @@ pub(crate) fn installed_order() -> Option<&'static [Step]> {
 
 /// [`run`], with the walk's `order` given (`None`: unread, the runner refuses
 /// a step out of it on its own).
+#[cfg(test)]
 fn run_in(file: &Path, call: &ToolCall, order: Option<&[Step]>) -> (Value, bool) {
-    let (told, answered) = answer(file, call, order);
+    run_in_heard(file, call, order, None)
+}
+
+fn run_in_heard(
+    file: &Path,
+    call: &ToolCall,
+    order: Option<&[Step]>,
+    heard: Option<&str>,
+) -> (Value, bool) {
+    let (told, answered) = answer(file, call, order, heard);
     let said = |key: &str| call.args.get(key).and_then(Value::as_str).unwrap_or("none");
     eprintln!(
         "pai-voice: onboarding: {} step {} outcome {}: {}",
@@ -8764,11 +8783,15 @@ fn redo_one(step: Step, order: Option<&[Step]>) -> Result<Value, Value> {
 }
 
 /// No step `redo_setup` knows: the step ids in the order named, so a one-step
-/// redo needs no guess (El's P3 on #5521).
+/// redo needs no guess (El's P3 on #5521), and that they are given as they
+/// are, in any language (lamp-0c89, 9 Dec: "chỗ ngồi" in Vietnamese).
 fn refuse_redo(order: Option<&[Step]>) -> (Value, bool) {
     let mut error = "Nothing was redone. Ask them which step to redo, or whether to go through the whole setup again, then call this again with it.".to_owned();
     if let Some(order) = order {
         let ids: Vec<&str> = order.iter().map(|step| step.name()).collect();
+        error.push_str(
+            " Give step as one of the steps below or all, exactly so, whatever language they speak.",
+        );
         error.push_str(&format!(" The steps are: {}.", ids.join(", ")));
     }
     (json!({ "error": error }), true)
@@ -8778,17 +8801,56 @@ fn refuse_redo(order: Option<&[Step]>) -> (Value, bool) {
 /// (`PAI_ONBOARDING_APP_LEADS`): the app decides, the lamp says so.
 pub(crate) const APP_REDO_NOTE: &str = "Setup is redone only from the app: nothing was redone here. The lamp tells them where in the app itself, so say nothing about it.";
 
-fn answer(file: &Path, call: &ToolCall, order: Option<&[Step]>) -> (Value, bool) {
+/// What a `redo_setup` asks for, read from the model's `step` and the
+/// person's own heard words (`heard`, their line in the call's request).
+/// `None`: nothing clear, refused. The model's `all` and a step's exact id
+/// are as before. Anything else, or no step: the person's words decide
+/// when they are clear, in any language the lamp speaks ([`redo_words`]):
+/// the whole walk only when they ask for it and name no step, so "redo the
+/// touch step" never reopens every step (#3754); one step when they name
+/// exactly one. Otherwise the model's own words for one step
+/// ([`Step::spoken`]). Its words for the whole walk with no heard words to
+/// back them are refused, as before: a whole redo stays explicit.
+fn redo_asked(said: Option<&str>, heard: Option<&str>) -> Option<Redo> {
+    let said = said.filter(|said| !said.trim().is_empty());
+    if said == Some(REDO_ALL) {
+        return Some(Redo::All);
+    }
+    if let Some(step) = said.and_then(Step::named) {
+        return Some(Redo::One(step));
+    }
+    let heard_steps = heard.map(redo_words::steps_named).unwrap_or_default();
+    if heard.is_some_and(redo_words::whole_walk) && heard_steps.is_empty() {
+        return Some(Redo::All);
+    }
+    if let Some(step) = said.and_then(Step::spoken) {
+        return Some(Redo::One(step));
+    }
+    match heard_steps.as_slice() {
+        [step] => Some(Redo::One(*step)),
+        _ => None,
+    }
+}
+
+/// What [`redo_asked`] read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Redo {
+    All,
+    One(Step),
+}
+
+fn answer(
+    file: &Path,
+    call: &ToolCall,
+    order: Option<&[Step]>,
+    heard: Option<&str>,
+) -> (Value, bool) {
     // The walk led from the app (`PAI_ONBOARDING_APP_LEADS`): a redo is
     // asked of it, never done here, whoever leads and walk or none.
     if call.name == REDO && app_leads::on() && !walk_v2::on() {
-        let said = call.args.get("step").and_then(Value::as_str);
-        let what = match said {
-            Some(REDO_ALL) => Some(REDO_ALL.to_owned()),
-            Some(said) => Some(
-                Step::spoken(said)
-                    .map_or_else(|| REDO_ALL.to_owned(), |step| step.name().to_owned()),
-            ),
+        let what = match redo_asked(call.args.get("step").and_then(Value::as_str), heard) {
+            Some(Redo::All) => Some(REDO_ALL.to_owned()),
+            Some(Redo::One(step)) => Some(step.name().to_owned()),
             // Unclear which: the whole setup, for the app to offer.
             None => Some(REDO_ALL.to_owned()),
         };
@@ -8810,20 +8872,15 @@ fn answer(file: &Path, call: &ToolCall, order: Option<&[Step]>) -> (Value, bool)
         // One step, or the whole walk only when it was asked for by name:
         // on lamp-06c1 on 28 Oct "redo the touch step" reached a redo with no
         // step, which reopened every step (#3754).
-        REDO => match call.args.get("step").and_then(Value::as_str) {
-            Some(REDO_ALL) => json!({"redo": true}),
-            // The walk Lamp leads by voice (#8871, lamp-9adf at 16443:
-            // "redo the whole setup, from the start" refused twice): words
-            // for the whole walk are the whole walk.
-            Some(said) => match Step::spoken(said) {
-                Some(step) => match redo_one(step, order) {
-                    Ok(line) => line,
-                    Err(error) => return (error, true),
-                },
-                None => return refuse_redo(order),
+        // A step said in the person's language, or none, is read with
+        // their own words (lamp-0c89, 9 Dec: "redo the whole setup" in
+        // Vietnamese, six calls with no step or "chỗ ngồi", each refused).
+        REDO => match redo_asked(call.args.get("step").and_then(Value::as_str), heard) {
+            Some(Redo::All) => json!({"redo": true}),
+            Some(Redo::One(step)) => match redo_one(step, order) {
+                Ok(line) => line,
+                Err(error) => return (error, true),
             },
-            // With the walk Lamp leads by voice, never refused twice in a
-            // row: the second ask with no step is the whole walk.
             None => return refuse_redo(order),
         },
         STEP => {
@@ -10016,6 +10073,153 @@ mod tests {
             );
             assert!(mailbox.is_empty(), "{step}: {mailbox}");
         }
+    }
+
+    /// What one `redo_setup` with `args` told the model, with the person's
+    /// own words `heard`, and what it put in the runner's mailbox.
+    fn redo_heard(name: &str, args: Value, heard: Option<&str>) -> (Value, String) {
+        let walk = file(name);
+        let call = ToolCall {
+            id: "r".into(),
+            name: REDO.into(),
+            args,
+        };
+        let (told, answered) = run_in_heard(&walk, &call, Some(&WALK), heard);
+        assert!(answered);
+        (
+            told,
+            std::fs::read_to_string(mailbox_of(&walk)).unwrap_or_default(),
+        )
+    }
+
+    /// lamp-0c89, 9 Dec 10:35-10:36 (Vietnamese): "redo the whole setup"
+    /// reached `redo_setup` six times with no step or with "chỗ ngồi", each
+    /// refused, and the lamp asked which step again and again. The person's
+    /// own words for the whole walk, naming no step, are the whole walk,
+    /// whatever the model gave.
+    #[test]
+    fn a_redo_heard_as_the_whole_setup_in_vietnamese_redoes_it_all() {
+        for heard in [
+            "Làm lại toàn bộ cài đặt đi.",
+            "Cài đặt lại từ đầu nhé.",
+            "Lamp ơi, làm lại hết.",
+        ] {
+            for args in [
+                json!({}),
+                json!({"step": "chỗ ngồi"}),
+                json!({"step": "toàn bộ"}),
+            ] {
+                let (told, mailbox) = redo_heard("redo-vi-all", args.clone(), Some(heard));
+                assert_eq!(told, json!({"ok": true}), "{heard} {args}: {told}");
+                assert_eq!(
+                    mailbox.trim(),
+                    json!({"redo": true}).to_string(),
+                    "{heard} {args}"
+                );
+            }
+        }
+    }
+
+    /// The same lamp's language: one step named in Vietnamese is that step,
+    /// from the model's words or, with no step given, from the person's.
+    #[test]
+    fn a_redo_of_one_step_said_in_vietnamese_redoes_only_it() {
+        for (args, heard, id) in [
+            (json!({"step": "chỗ ngồi"}), None, "where_you_sit"),
+            (json!({"step": "tên"}), None, "who_you_are"),
+            (json!({"step": "khuôn mặt"}), None, "who_you_are"),
+            (json!({}), Some("Làm lại bước chạm nhé."), "touch"),
+            (json!({}), Some("Làm lại phần tên của tôi."), "who_you_are"),
+            // "From the start" of one step is that step, never every one.
+            (json!({}), Some("Làm lại từ đầu bước chạm."), "touch"),
+        ] {
+            let (told, mailbox) = redo_heard("redo-vi-one", args.clone(), heard);
+            assert_eq!(told, json!({"ok": true}), "{args} {heard:?}: {told}");
+            assert_eq!(
+                mailbox.trim(),
+                json!({ "redo_step": id }).to_string(),
+                "{args} {heard:?}"
+            );
+        }
+    }
+
+    /// Korean, French and Danish alike: their whole-walk words are the
+    /// whole walk, their step words the step.
+    #[test]
+    fn a_redo_is_read_in_the_lamps_other_languages() {
+        for heard in [
+            "처음부터 다시 해 주세요.",
+            "전부 다시 해줘.",
+            "Refais tout depuis le début.",
+            "Lad os tage det hele forfra.",
+            "最初からやり直して",
+            "从头再来",
+        ] {
+            let (told, mailbox) = redo_heard("redo-any-all", json!({}), Some(heard));
+            assert_eq!(told, json!({"ok": true}), "{heard}: {told}");
+            assert_eq!(mailbox.trim(), json!({"redo": true}).to_string(), "{heard}");
+        }
+        for (args, heard, id) in [
+            (json!({"step": "이름"}), None, "who_you_are"),
+            (json!({}), Some("자리 다시 해 주세요."), "where_you_sit"),
+            (json!({"step": "visage"}), None, "who_you_are"),
+            (
+                json!({}),
+                Some("Refais l'étape de la voix."),
+                "how_you_sound",
+            ),
+            (json!({"step": "stemme"}), None, "how_you_sound"),
+            (json!({}), Some("名前をもう一度"), "who_you_are"),
+        ] {
+            let (told, mailbox) = redo_heard("redo-any-one", args.clone(), heard);
+            assert_eq!(told, json!({"ok": true}), "{args} {heard:?}: {told}");
+            assert_eq!(
+                mailbox.trim(),
+                json!({ "redo_step": id }).to_string(),
+                "{args} {heard:?}"
+            );
+        }
+    }
+
+    /// #3754 stays: a redo with no step never reopens every step unless the
+    /// person asked for the whole walk and named no step. Their words for one
+    /// step, for two, or for nothing clear keep it refused or to that step.
+    #[test]
+    fn a_redo_with_no_step_is_the_whole_walk_only_when_heard_so() {
+        for heard in [
+            None,
+            Some("Redo it."),
+            Some("Làm lại đi."),
+            Some("Redo my name and the touch."),
+            Some("다시 해줘"),
+        ] {
+            let (told, mailbox) = redo_heard("redo-no-step", json!({}), heard);
+            assert!(
+                told["error"].as_str().is_some_and(|error| error
+                    .contains("whatever language they speak")
+                    && error.ends_with(
+                        "The steps are: where_you_sit, who_you_are, touch, how_you_sound."
+                    )),
+                "{heard:?}: {told}"
+            );
+            assert!(mailbox.is_empty(), "{heard:?}: {mailbox}");
+        }
+        // lamp-06c1, 28 Oct: "redo the touch step", with no step given.
+        let (told, mailbox) =
+            redo_heard("redo-touch-heard", json!({}), Some("Redo the touch step."));
+        assert_eq!(told, json!({"ok": true}), "{told}");
+        assert_eq!(mailbox.trim(), json!({"redo_step": "touch"}).to_string());
+        // The model's own whole-walk words with nothing heard stay refused.
+        let (told, mailbox) = redo_heard("redo-model-whole", json!({"step": "toàn bộ"}), None);
+        assert!(told["error"].is_string(), "{told}");
+        assert!(mailbox.is_empty());
+        // An exact id is the model's, as before, whatever was heard.
+        let (_, mailbox) = redo_heard(
+            "redo-exact-id",
+            json!({"step": "touch"}),
+            Some("Làm lại toàn bộ."),
+        );
+        assert_eq!(mailbox.trim(), json!({"redo_step": "touch"}).to_string());
     }
 
     /// Ticks every quarter second for `for_us` with what the body says on
@@ -17429,7 +17633,12 @@ mod tests {
             .app_command(Command::Lead { walk_id: 77 }, room.at);
         room.wait(S, Some(SIDE));
         let pending = room.walk.pending();
-        assert!(!pending.walk_steps.iter().any(|step| step == "how_you_sound"));
+        assert!(
+            !pending
+                .walk_steps
+                .iter()
+                .any(|step| step == "how_you_sound")
+        );
         assert!(
             !pending
                 .app_walk
@@ -17501,10 +17710,7 @@ mod tests {
         room.walk.closing = Some(app_leads::STOPPED_SKIPPED.to_owned());
         let stopped = room.walk.closing_line().expect("stop's line");
         assert!(
-            stopped.ends_with(&format!(
-                "any time. {}\")",
-                app_leads::CALL_GUIDE
-            )),
+            stopped.ends_with(&format!("any time. {}\")", app_leads::CALL_GUIDE)),
             "{stopped}"
         );
         assert_eq!(
@@ -17706,7 +17912,12 @@ mod tests {
             .app_command(Command::Lead { walk_id: 50 }, room.at);
         let pending = room.walk.pending();
         assert!(!pending.app_walk.as_ref().is_some_and(|walk| walk.paused));
-        assert!(!pending.steps_ended.iter().any(|end| end.outcome == app_leads::STOPPED));
+        assert!(
+            !pending
+                .steps_ended
+                .iter()
+                .any(|end| end.outcome == app_leads::STOPPED)
+        );
         room.walk.app_command(
             Command::Go {
                 step: Step::WhoYouAre,
@@ -17766,7 +17977,11 @@ mod tests {
         for complete in [true, false] {
             SIT_PHOTOS_FOR_TEST.set(Some(true));
             SIT_PHOTOS_SETTLED.with(|settled| settled.borrow_mut().clear());
-            let mut room = Room::new(if complete { "sit-again-all" } else { "sit-again-some" });
+            let mut room = Room::new(if complete {
+                "sit-again-all"
+            } else {
+                "sit-again-some"
+            });
             room.walk.app.on = true;
             room.walk
                 .app_command(Command::Lead { walk_id: 60 }, room.at);
@@ -17779,8 +17994,7 @@ mod tests {
             assert_eq!(room.wait(4 * S, Some(SIDE)), [SIT_NOTE]);
             room.wait(8 * S, Some(NEAR_MIDDLE));
             assert_eq!(room.walk.sit_photos, SitPhotos::Running);
-            room.walk
-                .app_stop(false, room.at);
+            room.walk.app_stop(false, room.at);
             assert_eq!(room.wait(4 * S, Some(SIDE)), [app_leads::STOPPED_CLOSED]);
             assert_eq!(room.walk.sit_photos, SitPhotos::Idle);
             assert_eq!(room.outcome(Step::WhereYouSit), None);
@@ -17814,7 +18028,11 @@ mod tests {
             } else {
                 assert_eq!(room.outcome(Step::WhereYouSit), None);
                 let notes = room.wait(8 * S, Some(NEAR_MIDDLE));
-                assert_eq!(notes.first().map(String::as_str), Some(SIT_NOTE), "{notes:?}");
+                assert_eq!(
+                    notes.first().map(String::as_str),
+                    Some(SIT_NOTE),
+                    "{notes:?}"
+                );
                 assert_eq!(room.walk.sit_photos, SitPhotos::Running, "they begin again");
             }
             SIT_PHOTOS_COMPLETE_FOR_TEST.set(None);
@@ -17963,8 +18181,9 @@ mod tests {
     #[test]
     fn during_how_you_sound_a_call_is_the_steps_not_a_chat() {
         let mut room = Room::new("call-is-the-steps");
-        room.walk.definition =
-            Arc::new(skill::parse(include_str!("../../../../skills/onboarding/skill.toml")).unwrap());
+        room.walk.definition = Arc::new(
+            skill::parse(include_str!("../../../../skills/onboarding/skill.toml")).unwrap(),
+        );
         room.walk.set_near_available(true);
         assert!(!room.walk.near_waits_for_call(), "not led yet");
         for step in [Step::WhereYouSit, Step::WhoYouAre, Step::Touch] {
@@ -17982,8 +18201,8 @@ mod tests {
         );
         room.walk.led = None;
         assert!(!room.walk.near_waits_for_call());
-        assert!(near::STEP_CALL_SCORE < pai_near_call::SCORE);
-        assert!(near::STEP_CALL_SCORE >= 0.8);
+        const { assert!(near::STEP_CALL_SCORE < pai_near_call::SCORE) };
+        const { assert!(near::STEP_CALL_SCORE >= 0.8) };
     }
 
     /// Ticks for `for_us` with the lamp able to speak or not (`quiet`):
@@ -18232,12 +18451,12 @@ mod tests {
         };
         walk_v2::set_on_for_test(true);
         for step in [Some("touch"), Some("try_skill"), None] {
-            let (answer, _) = answer(&file, &call(step), None);
+            let (answer, _) = answer(&file, &call(step), None, None);
             assert_eq!(answer["error"], walk_v2::SKIP_REFUSED, "{step:?}");
         }
         assert!(!file.exists(), "nothing posted");
         walk_v2::set_on_for_test(false);
-        let (answer, _) = answer(&file, &call(Some("touch")), None);
+        let (answer, _) = answer(&file, &call(Some("touch")), None, None);
         assert!(answer.get("error").is_none(), "{answer}");
         let _ = std::fs::remove_file(file);
     }

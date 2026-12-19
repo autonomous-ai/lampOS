@@ -191,9 +191,7 @@ pub fn distance(angle: Angle, yaw: f32, pitch: f32, front: Option<(f32, f32)>) -
         Angle::Front => turn.abs() + bow.max(0.0),
         Angle::Left => (SIDE_FROM_FRONT_DEG - to_left).max(0.0),
         Angle::Right => (SIDE_FROM_FRONT_DEG + to_left).max(0.0),
-        Angle::Down => {
-            (DOWN_FROM_FRONT_DEG - bow).max(0.0) + (turn.abs() - DOWN_SIDE_DEG).max(0.0)
-        }
+        Angle::Down => (DOWN_FROM_FRONT_DEG - bow).max(0.0) + (turn.abs() - DOWN_SIDE_DEG).max(0.0),
     }
 }
 
@@ -243,8 +241,12 @@ pub struct Capture {
     /// The turn and bow from the front at the nearest look, crop or not.
     nearest_pose: Option<(f32, (f32, f32))>,
     /// The other angles still missing, and the frames seen at each.
-    others: Vec<(Angle, Vec<Shot>, Option<Preview>, Option<u64>)>,
+    others: Vec<Other>,
 }
+
+/// One other angle still missing: its frames, its nearest crop and when
+/// that was seen.
+type Other = (Angle, Vec<Shot>, Option<Preview>, Option<u64>);
 
 /// A head crop for the owner's app: a JPEG of at most
 /// [`PREVIEW_SIDE`] a side.
@@ -309,7 +311,11 @@ impl Capture {
         if self.nearest_pose.is_none_or(|(at, _)| away < at) {
             self.nearest_pose = Some((away, turn_bow));
         }
-        if self.closest.as_ref().is_some_and(|(at, _)| *at <= away + CLOSER_BY_DEG) {
+        if self
+            .closest
+            .as_ref()
+            .is_some_and(|(at, _)| *at <= away + CLOSER_BY_DEG)
+        {
             return;
         }
         if let Some(preview) = preview() {
@@ -362,11 +368,10 @@ impl Capture {
 
     /// The share of its looks with two or more faces near, in percent.
     pub fn crowded_percent(&self) -> u32 {
-        if self.looks == 0 {
-            0
-        } else {
-            self.crowded.saturating_mul(100) / self.looks
-        }
+        self.crowded
+            .saturating_mul(100)
+            .checked_div(self.looks)
+            .unwrap_or(0)
     }
 
     /// The closest head crop, once the angle was not seen; none while it
@@ -433,8 +438,10 @@ impl Capture {
         // A frame at another missing angle, kept aside for it.
         if near == 1
             && let Some(pose) = pose.filter(|pose| *pose != self.angle)
-            && let Some((_, shots, kept_preview, last)) =
-                self.others.iter_mut().find(|(angle, _, _, _)| *angle == pose)
+            && let Some((_, shots, kept_preview, last)) = self
+                .others
+                .iter_mut()
+                .find(|(angle, _, _, _)| *angle == pose)
         {
             if shots.len() < MOST_FRAMES
                 && last.is_none_or(|last| now_us.saturating_sub(last) >= FRAME_GAP_US)
@@ -1044,9 +1051,11 @@ mod tests {
     #[test]
     fn another_missing_angle_seen_instead_is_kept_for_it() {
         let id = "f3a9c2d4e5b60718";
-        let mut capture = Capture::new(id, Angle::Left, 0)
-            .unwrap()
-            .also(vec![Angle::Right, Angle::Down, Angle::Left]);
+        let mut capture = Capture::new(id, Angle::Left, 0).unwrap().also(vec![
+            Angle::Right,
+            Angle::Down,
+            Angle::Left,
+        ]);
         capture.look(1, Some(Angle::Right), Some(shot(1)), 0, crop);
         capture.look(1, Some(Angle::Right), Some(shot(2)), 400_000, crop);
         // An angle not missing (front) is not kept.
@@ -1067,9 +1076,18 @@ mod tests {
         let front = Some((-10.0, 5.0));
         // Turned the person's left 8 degrees, then 12: not yet 15.
         for (yaw, n) in [(-2.0, 1u8), (2.0, 2)] {
-            capture.nearest(1, distance(Angle::Left, yaw, 5.0, front), (yaw + 10.0, 0.0), || {
-                Some(Preview { jpeg: vec![n], width: 1, height: 1 })
-            });
+            capture.nearest(
+                1,
+                distance(Angle::Left, yaw, 5.0, front),
+                (yaw + 10.0, 0.0),
+                || {
+                    Some(Preview {
+                        jpeg: vec![n],
+                        width: 1,
+                        height: 1,
+                    })
+                },
+            );
         }
         assert_eq!(capture.hint(), "turn_more");
         assert_eq!(capture.take_closest().unwrap().jpeg, vec![2]);
@@ -1077,7 +1095,10 @@ mod tests {
         assert_eq!(hint(Angle::Right, Some((-5.0, 0.0))), "turn_more");
         assert_eq!(hint(Angle::Right, Some((20.0, 0.0))), "other_way");
         assert_eq!(hint(Angle::Down, Some((0.0, 4.0))), "bow_more");
-        assert_eq!(hint(Angle::Down, Some((-40.0, 15.0))), "turned_while_bowing");
+        assert_eq!(
+            hint(Angle::Down, Some((-40.0, 15.0))),
+            "turned_while_bowing"
+        );
         assert_eq!(hint(Angle::Front, Some((30.0, 0.0))), "look_straight");
         // Two faces near: not a look of the person's.
         let mut two = Capture::new("f3a9c2d4e5b60718", Angle::Down, 0).unwrap();
@@ -1091,7 +1112,12 @@ mod tests {
     fn mostly_two_faces_near_is_its_own_hint_with_no_picture() {
         let mut capture = Capture::new("f3a9c2d4e5b60718", Angle::Right, 0).unwrap();
         let front = Some((0.0, 0.0));
-        capture.nearest(1, distance(Angle::Right, -5.0, 0.0, front), (-5.0, 0.0), crop);
+        capture.nearest(
+            1,
+            distance(Angle::Right, -5.0, 0.0, front),
+            (-5.0, 0.0),
+            crop,
+        );
         for at in 0..3u64 {
             capture.look(2, Some(Angle::Right), None, at * 1_000_000, crop);
         }
@@ -1100,7 +1126,11 @@ mod tests {
         assert_eq!(capture.hint(), "two_faces");
         assert!(capture.take_closest().is_none());
         assert_eq!(capture.crowded_percent(), 75);
-        assert!(capture.seen_line().contains("75% of 4 looks with two faces or more near"));
+        assert!(
+            capture
+                .seen_line()
+                .contains("75% of 4 looks with two faces or more near")
+        );
         // One look in two crowded is not most: the pose's own hint.
         let mut half = Capture::new("f3a9c2d4e5b60718", Angle::Right, 0).unwrap();
         half.look(2, None, None, 0, crop);

@@ -2213,7 +2213,11 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     Some(Ask::AngleCapture { .. }) if port.is_none() => {
                         serde_json::json!({"error": "eyes_shut"})
                     }
-                    Some(Ask::AngleCapture { capture_id, angle, also }) => {
+                    Some(Ask::AngleCapture {
+                        capture_id,
+                        angle,
+                        also,
+                    }) => {
                         match pai_eyes::angles::Capture::new(
                             &capture_id,
                             angle,
@@ -2348,10 +2352,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                     .as_ref()
                                     .map(|(_, counts)| counts.clone())
                                     .unwrap_or_default();
-                                pai_eyes::who::after_remembering(
-                                    &mut who.looked_for,
-                                    kept.is_ok(),
-                                );
+                                pai_eyes::who::after_remembering(&mut who.looked_for, kept.is_ok());
                                 let mut reply = kept_reply(
                                     kept.map(|(remembered, _)| remembered),
                                     who.visits,
@@ -2526,7 +2527,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 "frames": other.shots.len(),
                                 "preview": other.preview.is_some(),
                             }});
-                            who.angle_held.hold(capture.capture_id.clone(), other, now_us);
+                            who.angle_held
+                                .hold(capture.capture_id.clone(), other, now_us);
                             answer(&mut stream, told);
                         } else if let Some(preview) = closest {
                             who.angle_held.hold(
@@ -2539,9 +2541,15 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 },
                                 now_us,
                             );
-                            answer(&mut stream, serde_json::json!({"error": error, "closest": true, "hint": hint}));
+                            answer(
+                                &mut stream,
+                                serde_json::json!({"error": error, "closest": true, "hint": hint}),
+                            );
                         } else if error == "not_seen" {
-                            answer(&mut stream, serde_json::json!({"error": error, "hint": hint}));
+                            answer(
+                                &mut stream,
+                                serde_json::json!({"error": error, "hint": hint}),
+                            );
                         } else {
                             answer(&mut stream, serde_json::json!({"error": error}));
                         }
@@ -3089,7 +3097,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             let gaze_on = gaze_worker.is_some();
             // A face photo at setup (PAI_FACE_ANGLES) is cut from the frame at its own
             // size too, for the phone.
-            let (decoded, full_frame) = if gaze_on || hands_look.is_some() || who.as_ref().is_some_and(|who| who.angle_taking.is_some()) {
+            let (decoded, full_frame) = if gaze_on
+                || hands_look.is_some()
+                || who.as_ref().is_some_and(|who| who.angle_taking.is_some())
+            {
                 match Picture::from_jpeg_full(&frame[..used]) {
                     // Shared with the gaze's thread, never copied.
                     Ok((picture, full)) => (Ok(picture), Some(std::sync::Arc::new(full))),

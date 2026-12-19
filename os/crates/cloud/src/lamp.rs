@@ -988,7 +988,9 @@ impl Lamp for Real {
         self.latest(pai_msgs::OnboardingPending::TOPIC)
             .filter(|message| !message.expired)
             .and_then(|message| message.parse::<pai_msgs::OnboardingPending>().ok())
-            .map_or((None, Vec::new()), |pending| (pending.walk_id, pending.name_offers))
+            .map_or((None, Vec::new()), |pending| {
+                (pending.walk_id, pending.name_offers)
+            })
     }
 
     fn face_app_said(&mut self, said: &pai_msgs::face_angles::FaceApp) -> Result<(), String> {
@@ -1107,9 +1109,7 @@ impl Lamp for Real {
         let skipped = line == crate::onboarding_page::DONE
             && self.onboarding_app_walk().is_some_and(|walk| walk.skipped);
         if skipped {
-            eprintln!(
-                "pai-cloud: onboarding.page: done after a skipped walk: its line not said"
-            );
+            eprintln!("pai-cloud: onboarding.page: done after a skipped walk: its line not said");
         }
         if !line.is_empty() && !skipped {
             crate::onboarding_page::say(&line, self.language() == "en");

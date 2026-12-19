@@ -484,10 +484,7 @@ mod tests {
         let order = walk_order(&view().order, true);
         assert_eq!(order, [Step::WhereYouSit, Step::WhoYouAre, Step::Touch]);
         assert_eq!(walk_order(&view().order, false), view().order);
-        let no_call = View {
-            order,
-            ..view()
-        };
+        let no_call = View { order, ..view() };
         assert_eq!(
             answer(&json!({"start": {}}), Some(&no_call), 1)["order"],
             json!(["where_you_sit", "who_you_are", "touch"])

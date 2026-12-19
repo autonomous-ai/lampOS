@@ -54,9 +54,10 @@ struct Open {
 impl Open {
     /// When the wait runs out with no answer.
     fn due(&self) -> u64 {
-        self.editing.map_or(self.at.saturating_add(NAME_DECIDE_MS), |since| {
-            since.saturating_add(NAME_EDIT_MS)
-        })
+        self.editing
+            .map_or(self.at.saturating_add(NAME_DECIDE_MS), |since| {
+                since.saturating_add(NAME_EDIT_MS)
+            })
     }
 }
 
@@ -187,9 +188,10 @@ impl Who {
                 // same name heard again, or any while the owner edits it,
                 // keeps it and its wait.
                 if !no
-                    && self.open.as_ref().is_some_and(|open| {
-                        open.editing.is_some() || same_name(&open.name, name)
-                    })
+                    && self
+                        .open
+                        .as_ref()
+                        .is_some_and(|open| open.editing.is_some() || same_name(&open.name, name))
                 {
                     return Some(answer);
                 }
@@ -399,7 +401,12 @@ pub fn answer_line(who: &mut Who, said: &NameApp, now_ms: u64) -> Value {
 /// Whether two heard names are the same name: alike but for case and
 /// spacing.
 fn same_name(one: &str, other: &str) -> bool {
-    let fold = |name: &str| name.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+    let fold = |name: &str| {
+        name.split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    };
     fold(one) == fold(other)
 }
 
@@ -944,7 +951,10 @@ mod tests {
     fn editing_holds_the_wait_and_the_offer() {
         let mut who = reached();
         line(&mut who, "Lan", (false, false), ID, 0);
-        assert_eq!(who.app(ID, NameAnswer::Editing, None, 2_000), Ok(Taken::Editing));
+        assert_eq!(
+            who.app(ID, NameAnswer::Editing, None, 2_000),
+            Ok(Taken::Editing)
+        );
         who.tick(2_000 + NAME_DECIDE_MS);
         assert!(who.offering());
         // Another name heard meanwhile: the offer stays.
