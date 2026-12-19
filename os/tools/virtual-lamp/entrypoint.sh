@@ -19,8 +19,11 @@ zone=/usr/share/zoneinfo/Etc/UTC
 [[ "${TZ:-}" =~ ^[A-Za-z0-9_+/-]+$ ]] && [ -f "/usr/share/zoneinfo/$TZ" ] && zone="/usr/share/zoneinfo/$TZ"
 ln -sfn "$zone" /tmp/lampos-localtime
 if [ "${1:-}" = keys ]; then exec /usr/local/bin/pai-sim "$@"; fi
-DOOR="${LAMP_DOOR_PORT:-7731}"
-PAGE="${LAMP_PAGE_PORT:-8737}"
+DOOR="${PAI_DOOR_PORT:-${LAMP_DOOR_PORT:-7731}}"
+PAGE="${PAI_PAGE_PORT:-${LAMP_PAGE_PORT:-8737}}"
+# The kit switch and Phonon's voice: PAI_ first, then an older launcher's LAMP_.
+KIT_SWITCH="${PAI_KIT:-${LAMP_KIT:-on}}"
+PHONON_VOICE="${PAI_PHONON_VOICE:-${LAMP_PHONON_VOICE:-Freya}}"
 IP="$(hostname -i | awk '{print $1}')"
 [ -n "$IP" ] || { echo "lamp-container: no network address in this container" >&2; exit 2; }
 
@@ -93,7 +96,7 @@ node /opt/lampos/lampOS/tools/virtual-lamp/door-relay.mjs "$IP" "$DOOR" &
 RELAY=$!
 # A developer kit client that subscribes to camera/jpeg gets the SIMULATED head camera, as on a lamp: the bridge writes this file while subscribed and pai-sim
 # opens the head for it. In this container's own private folder; only with the on-demand camera and the kit on.
-if [ "${LAMP_KIT:-on}" = on ] && [ "$camera_on_demand" = yes ]; then export PAI_SIM_CAMERA_WANTED="$PRIV/camera-wanted" PAI_BRIDGE_CAMERA_WANTED="$PRIV/camera-wanted"; fi
+if [ "$KIT_SWITCH" = on ] && [ "$camera_on_demand" = yes ]; then export PAI_SIM_CAMERA_WANTED="$PRIV/camera-wanted" PAI_BRIDGE_CAMERA_WANTED="$PRIV/camera-wanted"; fi
 # Expression (pai-expression, started below): the body takes its moves and the voice tells it what it hears and says only with the product units' own two
 # switches, so they are set before pai-sim starts the body and the voice.
 if [ -x /usr/local/bin/pai-expression ]; then
@@ -105,7 +108,7 @@ fi
 # commit, every file checked against its pinned SHA-256) into /phonon when a folder is mounted there (the launcher mounts ~/.lampos-virtual/phonon), else into a folder of
 # this run. The stand-in voice (a keyless lamp) then says a line through it and the page plays the sound, as the page plays the real voice. Until it
 # serves, and for a line it cannot say, the stand-in speaks as before. As the unit holds it on a lamp: one tensor thread, and a ceiling of 600 MB (MemoryMax): the loop below
-# ends it above that and starts it again (at most five starts, as the unit's StartLimitBurst). LAMP_PHONON_VOICE=Name picks another of its voices (Freya is the default).
+# ends it above that and starts it again (at most five starts, as the unit's StartLimitBurst). PAI_PHONON_VOICE=Name picks another of its voices (Freya is the default).
 phonon=yes
 if [ -s "$RELAY_FILE" ]; then phonon=no; fi
 if [ "${PAI_SIM_SPEAKER:-${LAMP_SIM_SPEAKER:-}}" = silent ]; then phonon=no; export PAI_SIM_SPEAKER=silent; fi
@@ -113,8 +116,8 @@ if [ "$phonon" = yes ]; then
   if [ -x /usr/local/bin/pai-phonon ]; then
     PH="$PRIV/phonon"; mkdir -p -m 700 "$PH/cred"
     PHSTATE="$PH/state"; [ -d /phonon ] && [ -w /phonon ] && PHSTATE=/phonon; mkdir -p -m 700 "$PHSTATE"
-    printf '%s\n' "${LAMP_PHONON_VOICE:-Freya}" > "$PH/cred/own_phonon.voice"; chmod 600 "$PH/cred/own_phonon.voice"
-    export PAI_SIM_PHONON_SOCKET="$PH/phonon.sock" PAI_SIM_PHONON_VOICE="${LAMP_PHONON_VOICE:-Freya}"
+    printf '%s\n' "$PHONON_VOICE" > "$PH/cred/own_phonon.voice"; chmod 600 "$PH/cred/own_phonon.voice"
+    export PAI_SIM_PHONON_SOCKET="$PH/phonon.sock" PAI_SIM_PHONON_VOICE="$PHONON_VOICE"
     echo "lamp-container: Phonon is on: the stand-in voice speaks through pai-phonon once it serves (its first start fetches the model, about 65 MB; log: $PH.log)" >&2
     (
       for _ in 1 2 3 4 5; do
@@ -251,7 +254,7 @@ if [ "${#agent[@]}" -gt 0 ]; then
     sed -i "s/\"token\": *\"[0-9a-f]*\"/\"token\":\"$(cat "$OC/gateway-token")\"/" "$OC/state/openclaw.json"
     # A reused state folder must lose the old paired server even with --no-kit.
     kit_agent=off
-    if [ "${LAMP_KIT:-on}" = on ] && [ -x /usr/local/bin/pai-bridge ]; then kit_agent=on; fi
+    if [ "$KIT_SWITCH" = on ] && [ -x /usr/local/bin/pai-bridge ]; then kit_agent=on; fi
     WORK=/var/lib/pai-tasks/harnesses/pai-tasks/lamp
     mkdir -p -m 700 "$WORK"
     node - "$OC/state/openclaw.json" "$kit_agent" "$WORK/AGENTS.md" <<'JS'
@@ -331,9 +334,9 @@ if [ -n "${PAI_SIM_MEMORY_SOCKET:-}" ]; then
   MEMPID=$!
 fi
 # The developer kit's door (sdk/bridge: `pai` and `import pai`, port 8765), against this lamp's own bus and sockets. A real lamp has it behind the developer
-# switch; this one is your own computer's, so it is ON, and LAMP_KIT=off (the launcher's --no-kit) leaves it out. It asks no pairing, so it listens on this
+# switch; this one is your own computer's, so it is ON, and PAI_KIT=off (the launcher's --no-kit) leaves it out. It asks no pairing, so it listens on this
 # container's loopback only, behind the same relay as the door (the host side of the published port, which the launcher puts on 127.0.0.1).
-if [ "${LAMP_KIT:-on}" = on ] && [ -x /usr/local/bin/pai-bridge ]; then
+if [ "$KIT_SWITCH" = on ] && [ -x /usr/local/bin/pai-bridge ]; then
   for _ in $(seq 1 100); do [ -d "$dir/bus" ] && break; sleep 0.2; done
   # The bridge, and a program written for a lamp, look for each part's socket under /run: links to where this container's parts put theirs.
   KIT="$dir/kit-run"

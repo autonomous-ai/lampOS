@@ -592,7 +592,7 @@ case $1 in
 esac
 EOF
 chmod +x "$T/bin/pai-bus.after"
-LAMP_BUS_BIN=$T/bin/pai-bus.after "$SCRIPT" light-out >"$T/out" 2>&1; check "light-out: a failed after-step" 3 $?
+PAI_BUS_BIN=$T/bin/pai-bus.after "$SCRIPT" light-out >"$T/out" 2>&1; check "light-out: a failed after-step" 3 $?
 has "a failed after-step is said" "$T/out" "FAIL: the after: pai-bus pub room/presence failed"
 has "a failed after-step: PUT BACK FAILED" "$T/out" "PUT BACK FAILED"
 no_dropin "after a failed after-step"
