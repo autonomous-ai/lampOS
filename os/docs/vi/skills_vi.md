@@ -7172,6 +7172,15 @@ của pai-voice (`/pai.slice/pai-voice.slice/pai-voice.service`,
   nói coi nó (P2 của Thirteen trên #6159). Lệnh gọi của chính giọng nói không bị chặn ở
   đây: giọng nói tự giữ các lượt của nó theo quyền riêng tư.
 
+Mỗi `call` từ một bên không phải giọng nói (lệnh `pai-tasks skill call` của
+một brain) được báo trên `brain/calls` sau khi đã trả lời (#10724 bước 4,
+`skill_call`): bên gọi theo unit của nó (`openclaw`, `hermes`, `tasks`,
+`other`), `ok`, `refused` (lệnh gọi bị từ chối, hoặc công cụ đã chạy và trả
+về lỗi), `timeout` hoặc `failed`, số byte vào và ra và số
+mili giây; không bao giờ có tên công cụ, tham số hay câu trả lời. Một hàng đợi
+64 biên nhận và một worker (`pai_ipc::receipts`) giữ việc này ngoài đường đi
+của lệnh gọi: hàng đợi đầy thì bỏ biên nhận, không bao giờ bỏ lệnh gọi.
+
 Danh tính bên gọi chỉ đọc được trên Linux; ở nơi khác không bên nào là giọng
 nói. `PAI_SKILLS_ANY_ASKER=on` trong môi trường của chính pai-skills (không
 unit nào đặt nó) coi mọi bên là giọng nói, chỉ dùng cho các bài kiểm thử.
@@ -8073,7 +8082,10 @@ tool theo thứ tự gọi và thời gian từng chặng, #9211), `brain/events
 thái brain của chủ; kỹ năng có lần chạy giao việc sẽ bị chính nó đánh thức,
 #10724) cùng các bản sao của bộ não `brain/turn`, `brain/reply` và
 `brain/run` (#10724, chính `do.task` của một kỹ năng tạo ra cả ba, nên kỹ
-năng bị chúng kích sẽ bị chính lượt chạy của mình kích) nằm trong `NEVER_READ`
+năng bị chúng kích sẽ bị chính lượt chạy của mình kích), các biên nhận của
+những gì lượt chạy của kỹ năng tạo ra (`brain/calls`: lúc kỹ năng bắt đầu và
+các lần gọi tool của nó, `cloud/model_calls`, `brain/cut`, `tasks/approvals`)
+và `brain/config` (cấu hình của bộ não theo các file của nó) nằm trong `NEVER_READ`
 (#7267): không kỹ năng nào được đọc, và kỹ năng nào ghi một trong các chủ đề
 này trong `[permissions] topics` đều bị từ chối lúc nạp
 (`[permissions] topics: <topic> is never a skill's to read`). Từ #9211 không
