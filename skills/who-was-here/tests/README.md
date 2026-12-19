@@ -3,8 +3,10 @@
 **How they were made.** Not on a lamp: no lamp has said `room/presence`
 yet. The `.jsonl` files are in `pai-bus record`'s shape, written by hand:
 the eyes' `room/presence` every 2 s (each good for 3 s), someone while a face
-is seen and for 20 s after, `nobody_s` counting otherwise, as
-`crates/eyes/src/away.rs` says it. The calls are the model's, as
+is seen and for 20 s after, `nobody_s` counting otherwise, as pai-skills
+reads it through `pai_msgs::HeldPresence` (`crates/eyes/src/away.rs` may say
+nobody sooner once its body runs see the room empty, and a sure body holds
+someone longer, #11135). The calls are the model's, as
 `[[call_tool]]` in `expect.toml`; each note is the whole of what the model
 is told, the record after it.
 

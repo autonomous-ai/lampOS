@@ -2074,8 +2074,9 @@ and a voice heard (`voice/heard`), since V2's eyes find faces, not motion;
 one stage after 10 minutes instead of two, faded over 30 s by the ring
 (`LightRequest::fade_ms`) so it reads as falling asleep; out is the ring's
 ember, never dark. Drop: the announcement. The signal is one topic,
-`room/presence`, said by the eyes for every reader (the light and #1673's
-Messages), never "nobody" while the eyes are not looking. Off unless
+`room/presence`, said by the eyes for every reader (the light; #1673's
+Messages was to read it too and was built without it, [presence.md](presence.md)),
+never "nobody" while the eyes are not looking. Off unless
 `PAI_PRESENCE=on`; not run on a lamp. See [presence.md](presence.md).
 
 ## A dedicated reader of service events (#2789, 2026-10-23)

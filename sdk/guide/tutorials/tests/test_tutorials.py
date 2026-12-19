@@ -63,6 +63,7 @@ def bridge(monkeypatch):
     server.tutorial_camera = True
     server.tutorial_transition_at = None
     server.tutorial_senses = False
+    server.tutorial_rows = None  # room/presence's values in turn, then none, in place of the default
 
     def produce():
         count = 0
@@ -84,7 +85,10 @@ def bridge(monkeypatch):
                     server.emit("camera/jpeg", {"format": "jpeg", "data": base64.b64encode(b"\xff\xd8\xff\xd9").decode()})
                 if "mic2/audio" in server.subscribed():
                     server.emit("mic2/audio", {"audio": {"sample_rate": 16000, "channels": 1, "sample_format": "S16LE"}, "pcm_b64": base64.b64encode(bytes(640)).decode()})
-                if server.tutorial_presence and "room/presence" in server.subscribed():
+                if server.tutorial_rows is not None and "room/presence" in server.subscribed():
+                    if server.tutorial_rows:
+                        server.emit("room/presence", server.tutorial_rows.pop(0))
+                elif server.tutorial_presence and "room/presence" in server.subscribed():
                     # Repeat empty then occupied after startup: code must ignore the kept true.
                     present = len(sent_presence) >= 2
                     sent_presence.append(time.monotonic())
@@ -312,6 +316,16 @@ def test_kept_occupied_presence_alone_does_not_nod(bridge):
         exec(program("05-reflex"), {})
     assert not bridge.calls and not bridge.published
     assert pai._default.closed
+
+
+def test_a_turn_away_is_no_leaving_and_gets_no_nod(bridge):
+    # The eyes end `someone` 3.5 or 5 s after the last sight once they see the room empty; a leaving is
+    # nobody for 20 s, so a person who turns away for 6 s and back is not greeted.
+    bridge.tutorial_rows = [{"someone": True, "nobody_s": 0}, {"someone": True, "nobody_s": 0},
+                            {"someone": False, "nobody_s": 6}, {"someone": True, "nobody_s": 0}]
+    with pytest.raises(pai.Timeout):
+        exec(program("05-reflex"), {})
+    assert not bridge.calls and not bridge.published
 
 
 def test_reflex_dispatch_latency(bridge, record_property):

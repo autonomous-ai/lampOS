@@ -2093,19 +2093,23 @@ fn observe(
         Path::new(FACE_EXPRESSIONS_YES),
         pai_msgs::consent::noticing_by_default(),
     );
-    let made = engine.observe(
+    // `room/presence`'s gaps on the eyes' own clock (`header.at_us`), as
+    // pai-world measures them: a slow read here never ends a held someone.
+    let made = engine.observe_said(
         &message.header.topic,
         now_us,
+        message.header.at_us,
         &payload,
         message.header.expires_ms,
     );
     say_dropped(engine);
     {
         let mut watching = runner.watching.borrow_mut();
-        let outs = watching.watches.observe(
+        let outs = watching.watches.observe_said(
             &message.header.topic,
             &payload,
             now_us,
+            message.header.at_us,
             local_minute(runner),
         );
         watched(outs, &mut watching, out, runner);

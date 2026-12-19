@@ -1,7 +1,8 @@
 # Light out when you leave (#1677; the owner, 19 Oct 07:2x: the light dims and
 # goes out when nobody is there and comes back when you sit down, a core
 # skill). It reads the eyes' room/presence (PAI_PRESENCE=on in pai-eyes),
-# the one signal of someone at the lamp that Messages reads too (#1673), and
+# the one signal of someone at the lamp (#1673's Messages was to read it too,
+# and reads none), held 20 s by pai-skills (pai_msgs::HeldPresence), and
 # asks the ring for the light going out (PAI_LIGHT_REQUESTS=on in the voice
 # and pai-skills): the person's own light is never touched, and it is
 # theirs again, as they kept it (PAI_LIGHT_KEEP), the moment the ask ends.
