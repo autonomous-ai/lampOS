@@ -29,13 +29,13 @@ main() {
         if [ "$arg" = --js ]; then js=1; fi
     done
     version=0.1.113rc8
-    kit=${LAMPOS_KIT:-physical-ai-sdk==$version}
+    kit=${PAI_SDK:-${LAMPOS_KIT:-physical-ai-sdk==$version}}  # a wheel or requirement; the older name still works
     given_path=$PATH
     PATH="$HOME/.local/bin:$PATH"
     checkout=
     case $0 in
         start.sh | */start.sh)
-            if [ -z "${LAMPOS_KIT:-}" ] && [ -f "$0" ]; then
+            if [ -z "${PAI_SDK:-${LAMPOS_KIT:-}}" ] && [ -f "$0" ]; then
                 source=$(cd "$(dirname "$0")" && pwd)/python
                 if grep -qx 'name = "physical-ai-sdk"' "$source/pyproject.toml" 2>/dev/null; then
                     kit=$source
