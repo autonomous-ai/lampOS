@@ -10,6 +10,13 @@
 //! fence change, overflow or age past two seconds. Its results go to the Bus
 //! pump, which checks current authority again before publishing.
 //!
+//! On a lamp with no slide (`PAI_PRIVACY_CONTROLS=no-slide`) it runs only
+//! while the person's yes to room sounds holds on `consent/state`
+//! (`pai_msgs::ConsentState`, from the voice's service alone; [`Start::OnYes`]):
+//! with none, capture's blocks are refused before anything is copied
+//! ([`Intake::admit`]) and no model is loaded; a no drops the window within
+//! [`YES_EVERY_US`] and says `privacy`, and a later yes starts it again.
+//!
 //! The frontend and patch bounds are the offline probe's (Sixth, 19 October),
 //! checked there against an independent NumPy specification.
 use crate::{
@@ -35,58 +42,50 @@ use std::{
 };
 use tract_onnx::{model::ParseResult, prelude::*};
 
-/// Whether the classifier starts, from the privacy route (`PAI_PRIVACY_CONTROLS`) and, on a lamp with no slide,
-/// the person's stored yes to room sounds ([`room_sounds_yes`]).
+/// Whether the classifier starts, from the privacy route (`PAI_PRIVACY_CONTROLS`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Start {
     /// The route is neither `on` (a lamp with a
     /// slide) nor `no-slide`: it never runs, said once.
     NotOnThisRoute,
-    /// On a lamp with no slide, no yes is stored
-    /// (the lead's decision, First on #1722 at 07:33): said once.
-    NoYes,
+    /// On a lamp with no slide it runs only while the person's yes to room
+    /// sounds holds on `consent/state` (the lead's decision, First on #1722
+    /// at 07:33): without one it loads no model and holds no sound, and a
+    /// yes given later starts it with no restart.
+    OnYes,
     /// It starts.
     Start,
 }
 
-/// [`Start`] for `route`; `yes` is asked only on a lamp with no slide.
-pub fn start(route: Option<&str>, yes: impl FnOnce() -> bool) -> Start {
+/// [`Start`] for `route`.
+pub fn start(route: Option<&str>) -> Start {
     if crate::privacy::slide(route) {
         Start::Start
-    } else if route != Some("no-slide") {
-        Start::NotOnThisRoute
-    } else if yes() {
-        Start::Start
+    } else if route == Some("no-slide") {
+        Start::OnYes
     } else {
-        Start::NoYes
+        Start::NotOnThisRoute
     }
 }
 
-/// Where the voice's onboarding keeps the person's yes to room sounds
-/// (Seventh's #2110: `root:lampos` 0640 in a 0750 folder pai-ears can
-/// traverse): `{"room_sounds":"yes", ...}`, present only
-/// while the yes stands; "no", silence, a redo, a forget and the reset
-/// remove it.
-pub const ROOM_SOUNDS_FILE: &str = "/var/lib/pai/consent/room-sounds.json";
-/// How often a running classifier looks at the yes again, so a forget or a
-/// redo of setup stops it within this, not at the next start (Third's P2 on
-/// #2109).
-pub const YES_EVERY_US: u64 = 2_000_000;
+/// pai-ears' subscriber's name on `consent/state` (`pai_msgs::ConsentState`),
+/// where the person's yes to room sounds is taken from, from the voice's
+/// service alone (`pai_msgs::ConsentFollow`): never from the consent folder.
+pub const CONSENT_SUBSCRIBER: &str = "ears_consent";
+/// How often a running classifier asks the yes again, and a waiting one
+/// asks for it: one atomic read, so a no stops it, and a yes starts it,
+/// within this of the topic saying so (Third's P2 on #2109).
+pub const YES_EVERY_US: u64 = 100_000;
 
-/// Whether `path` holds a yes to room sounds (#7767), by
-/// `pai_msgs::consent`'s one rule with `PAI_NOTICING_BY_DEFAULT`'s default
-/// (`consent::noticing_by_default`): a JSON object whose `room_sounds` is
-/// exactly `"yes"` is a yes; exactly `"no"`, unreadable, over 4096 bytes,
-/// not JSON, or anything else is no; `version` and other fields are not
-/// read. A missing file is no with the switch off, and a yes with it on.
-pub fn room_sounds_yes(path: &Path) -> bool {
-    room_sounds_allowed(path, pai_msgs::consent::noticing_by_default())
-}
-
-/// [`room_sounds_yes`] with the default given: a missing file is
-/// `by_default`.
-pub fn room_sounds_allowed(path: &Path, by_default: bool) -> bool {
-    pai_msgs::consent::allowed(path, pai_msgs::consent::ROOM_SOUNDS, by_default)
+/// Why [`serve`] ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ended {
+    /// The stop was asked for.
+    Stopped,
+    /// Capture dropped its [`Handoff`].
+    Disconnected,
+    /// The yes no longer held: the window was dropped and `privacy` said.
+    NoYes,
 }
 
 /// Our own conversion of Google's `yamnet.h5` (#6232,
@@ -165,27 +164,46 @@ impl Drop for Block {
 pub struct Handoff {
     sender: SyncSender<Block>,
     overflowed: Arc<AtomicBool>,
+    admitting: Arc<AtomicBool>,
 }
 
 /// The worker side of the queue.
 pub struct Intake {
     receiver: Receiver<Block>,
     overflowed: Arc<AtomicBool>,
+    /// Whether capture's blocks are taken at all ([`Intake::admit`]): on
+    /// unless the worker says otherwise.
+    admitting: Arc<AtomicBool>,
 }
 
 pub fn handoff() -> (Handoff, Intake) {
     let (sender, receiver) = mpsc::sync_channel(QUEUE);
     let overflowed = Arc::new(AtomicBool::new(false));
+    let admitting = Arc::new(AtomicBool::new(true));
     (
         Handoff {
             sender,
             overflowed: overflowed.clone(),
+            admitting: admitting.clone(),
         },
         Intake {
             receiver,
             overflowed,
+            admitting,
         },
     )
+}
+
+impl Intake {
+    /// Whether capture's blocks are taken from now on: off while a lamp
+    /// with no slide has no yes to room sounds, so no block is copied at
+    /// all. Whatever was offered before is dropped when it goes off.
+    pub fn admit(&self, on: bool) {
+        self.admitting.store(on, Ordering::Release);
+        if !on {
+            while self.receiver.try_recv().is_ok() {}
+        }
+    }
 }
 
 impl Handoff {
@@ -202,7 +220,10 @@ impl Handoff {
         floor_db: Option<f32>,
         now_us: u64,
     ) -> bool {
-        if stamp.captured_at_us > now_us || !gate.allows(stamp.permit, stamp.fence, now_us) {
+        if !self.admitting.load(Ordering::Acquire)
+            || stamp.captured_at_us > now_us
+            || !gate.allows(stamp.permit, stamp.fence, now_us)
+        {
             return false;
         }
         match self.sender.try_send(Block {
@@ -218,6 +239,11 @@ impl Handoff {
             }
             Err(TrySendError::Disconnected(_)) => false,
         }
+    }
+
+    /// Whether the worker takes blocks now ([`Intake::admit`]).
+    pub fn admitting(&self) -> bool {
+        self.admitting.load(Ordering::Acquire)
     }
 }
 
@@ -717,16 +743,16 @@ impl Status {
 /// pins: then no block is retained and the topic says `invalid_model`.
 /// Ends on `stop`, when capture drops its [`Handoff`], or when `yes`, asked
 /// every [`YES_EVERY_US`], no longer holds: then the window is dropped and
-/// the topic says `privacy` before the thread ends.
+/// the topic says `privacy` before it returns, saying why ([`Ended`]).
 pub fn serve(
-    intake: Intake,
+    intake: &Intake,
     gate: &PublicationGate,
     stop: &AtomicBool,
     mut now: impl FnMut() -> u64,
     mut score: Option<impl FnMut(&[f32]) -> Result<SoundScores, String>>,
     mut send: impl FnMut(Classified),
     mut yes: impl FnMut() -> bool,
-) {
+) -> Ended {
     let frontend = Frontend::new();
     let mut window = Window::default();
     let mut status = Status {
@@ -749,7 +775,7 @@ pub fn serve(
                 window.purge();
                 status.reason = SoundUnavailable::Privacy;
                 status.send(at, &mut send);
-                return;
+                return Ended::NoYes;
             }
         }
         match received {
@@ -780,7 +806,7 @@ pub fn serve(
                     }
                 }
             }
-            Err(RecvTimeoutError::Disconnected) => break,
+            Err(RecvTimeoutError::Disconnected) => return Ended::Disconnected,
         }
         if let Some(reason) = window.maintain(gate, at) {
             status.purged(reason, at, &mut send);
@@ -835,6 +861,7 @@ pub fn serve(
         }
         status.idle(now(), &mut send);
     }
+    Ended::Stopped
 }
 
 /// The pinned model at `PAI_EARS_CLASSES_MODEL`, or why there is none.

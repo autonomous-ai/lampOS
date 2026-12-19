@@ -12,14 +12,16 @@
 //! The voice writes one on a spoken yes (`"by":"voice"`), and
 //! root's helper (`pai-setup change`) on the owner's switch in the app
 //! (`"by":"app"`, `consent.set`). One copy of the
-//! names and the file's shape, read by `pai-cloud`, the helper and the
-//! voice. The readers (`pai_eyes::seems`, `pai_ears::classes`,
-//! `pai_seen::opt_in`, [`crate::Faces::for_skills`]) read only `KEY`, all
-//! with one rule, [`allowed`] (#7767): a kept `"yes"` is on, a kept `"no"`
-//! is off, a missing file is on only with [`NOTICING_BY_DEFAULT`] (read in
-//! one place, [`noticing_by_default`]) once [`OLD_NOS_DONE`] is beside it,
-//! and a file that can't be read is off. A file from before `by` is the
-//! voice's.
+//! names and the file's shape, read by `pai-cloud` (for the app), the
+//! helper and the voice. The folder is those writers' own store: the voice
+//! says each yes on `consent/state` ([`crate::ConsentState`]) for the
+//! parts that act on one (the eyes' seems read, pai-ears' classes,
+//! pai-seen's opt-in, pai-skills' faces), which never read it. Each is
+//! read by one rule, [`allowed`] (#7767): a kept `"yes"` is on, a kept
+//! `"no"` is off, a missing file is on only with [`NOTICING_BY_DEFAULT`]
+//! (read in one place, [`noticing_by_default`]) once [`OLD_NOS_DONE`] is
+//! beside it, and a file that can't be read is off. A file from before `by`
+//! is the voice's.
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::io::Read;

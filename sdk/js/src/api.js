@@ -88,6 +88,8 @@ export const topics = Object.freeze({
   chat_in: new Topic("chat/in"),
   /** A piece of the lamp's answer: the `run_id` it answers (none only for task news), the `session_id`, the `ChatPart` (`delta`, `final`, `error`, `task_news`) and its text */
   chat_out: new Topic("chat/out"),
+  /** The lamp's yeses, as their one always-running writer reads the consent folder: `face_expressions`, `room_sounds` and `seen_activity`, each a `Consent` with `allowed` (exactly `pai_msgs::consent::al`… */
+  consent_state: new Topic("consent/state"),
   /** Original release time, duration, source and gesture, with an explicit Stop, SoftwareMute or Pet intent and shadow/enabled status */
   controls_gesture: new Topic("controls/gesture"),
   /** A pet on the head (#3997) */
@@ -240,6 +242,8 @@ export const topics = Object.freeze({
   room_stood_up: new Topic("room/stood_up"),
   /** Counts and, only while enabled and ready, the oldest pending occurrence's identity and timing; no reminder text */
   schedule_due: new Topic("schedule/due"),
+  /** Whether the owner's opt-in to seen activity stands as `pai-seen` holds it (#6543, seen.md): `on`, yes or no, with no name, time or word; no fresh value is no. */
+  seen_opt_in: new Topic("seen/opt_in"),
   /** The voice's answer: what its microphone made of the lamp's own last speaking turn; nothing is played (speaker-check.md) */
   selftest_speaker: new Topic("selftest/speaker"),
   /** pai-selftest asks the voice for its speaker check: an `id` the answer repeats and the `occasion`, `factory` or `on_demand` (speaker-check.md) */

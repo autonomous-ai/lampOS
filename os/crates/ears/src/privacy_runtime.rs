@@ -461,71 +461,132 @@ fn pump(
     }
 }
 
+/// Where the person's yes to room sounds is taken from, on a lamp with no
+/// slide.
+enum RoomSoundsYes {
+    /// `consent/state`, from the voice's service alone
+    /// (`pai_msgs::ConsentFollow`): a lamp's microphone, always. The
+    /// consent folder is never read.
+    Topic(pai_msgs::ConsentFollow),
+    /// The developer's own yes file on a developer's computer
+    /// (`--device bus:mic1` with `PAI_EARS_ROOM_SOUNDS_FILE`, in no product
+    /// unit): the simulator keeps it in its own folder, never under
+    /// `/var/lib`, as no voice there is a service the kernel can name.
+    Developer(std::path::PathBuf),
+}
+
+impl RoomSoundsYes {
+    /// Whether the yes holds now: one atomic read on the topic.
+    fn holds(&self) -> bool {
+        match self {
+            Self::Topic(follow) => follow.allowed(pai_msgs::consent::ROOM_SOUNDS),
+            Self::Developer(path) => pai_msgs::consent::allowed(
+                path,
+                pai_msgs::consent::ROOM_SOUNDS,
+                pai_msgs::consent::noticing_by_default(),
+            ),
+        }
+    }
+
+    /// Where it is taken from, for the journal.
+    fn named(&self) -> String {
+        match self {
+            Self::Topic(_) => pai_msgs::ConsentState::TOPIC.to_owned(),
+            Self::Developer(path) => path.display().to_string(),
+        }
+    }
+}
+
 /// Room sound classes (#1669): model loading and inference run on their own
-/// thread, never on capture or the pump; capture only offers blocks. On a lamp with no slide
-/// (`route`, `PAI_PRIVACY_CONTROLS=no-slide`) only with the person's stored
-/// yes (`room_sounds`, read here and again every `YES_EVERY_US` while it
-/// runs; the lead's decision, First on #1722 at 07:33). Otherwise no thread, no model, no handoff for capture and no
+/// thread, never on capture or the pump; capture only offers blocks. On a
+/// lamp with no slide (`route`, `PAI_PRIVACY_CONTROLS=no-slide`) only while
+/// the person's yes (`yes`, asked every `YES_EVERY_US`) holds (the lead's
+/// decision, First on #1722 at 07:33): with none, the thread loads no model
+/// and capture's blocks are refused before anything is copied; a yes starts
+/// it, the first loading the model, and a no drops its window, says
+/// `privacy` and waits for the next, all with no restart. On no route but
+/// `on` and `no-slide`: no thread, no model, no handoff for capture and no
 /// publisher for the pump.
 fn start_classes(
     route: Option<&str>,
-    room_sounds: &Path,
+    yes: impl FnOnce() -> RoomSoundsYes,
     model: Option<String>,
     shared: &Arc<Shared>,
 ) -> io::Result<(
     Option<pai_ears::classes::Handoff>,
     Option<Receiver<Classified>>,
 )> {
-    match pai_ears::classes::start(route, || pai_ears::classes::room_sounds_yes(room_sounds)) {
+    let yes = match pai_ears::classes::start(route) {
         pai_ears::classes::Start::NotOnThisRoute => {
             log("the sound classes need PAI_PRIVACY_CONTROLS=on or no-slide: no classifier runs");
             return Ok((None, None));
         }
-        pai_ears::classes::Start::NoYes => {
-            log(&format!(
-                "the sound classes on a lamp with no slide: no yes to room sounds in {}, so no classifier runs",
-                room_sounds.display()
-            ));
-            return Ok((None, None));
-        }
-        pai_ears::classes::Start::Start => {}
-    }
+        pai_ears::classes::Start::OnYes => Some(yes()),
+        pai_ears::classes::Start::Start => None,
+    };
     let (handoff, intake) = pai_ears::classes::handoff();
     let (send_classes, receive_classes) = mpsc::sync_channel(4);
     let worker_shared = shared.clone();
-    // On a lamp with no slide the yes is asked again while it runs, so a
-    // forget or a redo of setup stops it (Third's P2 on #2109).
-    let asks_again = route == Some("no-slide");
-    let room_sounds = room_sounds.to_path_buf();
+    if let Some(yes) = &yes {
+        intake.admit(false);
+        log(&format!(
+            "the sound classes on a lamp with no slide: they run only while the yes to room sounds holds on {}",
+            yes.named()
+        ));
+    }
     thread::Builder::new()
         .name("ears-classes".into())
         .spawn(move || {
-            let model = pai_ears::classes::model_from(model.as_deref())
-                .inspect_err(|error| log(&format!("ears/classes says invalid_model: {error}")))
-                .ok();
-            pai_ears::classes::serve(
-                intake,
-                &worker_shared.publication,
-                &worker_shared.stop,
-                pai_ipc::monotonic_us,
-                model
-                    .as_ref()
-                    .map(|model| |features: &[f32]| model.score(features)),
-                |classified| {
-                    // A stalled pump drops results; they would go stale.
-                    let _ = send_classes.try_send(classified);
-                },
-                || {
-                    let yes = !asks_again || pai_ears::classes::room_sounds_yes(&room_sounds);
-                    if !yes {
+            let mut loaded = None;
+            let mut said_yes = None;
+            loop {
+                if worker_shared.stop.load(Ordering::Acquire) {
+                    return;
+                }
+                if let Some(yes) = &yes
+                    && !yes.holds()
+                {
+                    if said_yes != Some(false) {
+                        said_yes = Some(false);
                         log(&format!(
-                            "no yes to room sounds in {} any more: the classifier stops until pai-ears starts again",
-                            room_sounds.display()
+                            "no yes to room sounds on {}: the classifier holds no sound and waits for one",
+                            yes.named()
                         ));
                     }
-                    yes
-                },
-            );
+                    intake.admit(false);
+                    thread::sleep(Duration::from_micros(pai_ears::classes::YES_EVERY_US));
+                    continue;
+                }
+                if yes.is_some() && said_yes != Some(true) {
+                    said_yes = Some(true);
+                    log("a yes to room sounds: the classifier runs");
+                }
+                // Loaded at the first yes, and kept after.
+                let scorer = loaded.get_or_insert_with(|| {
+                    pai_ears::classes::model_from(model.as_deref())
+                        .inspect_err(|error| log(&format!("ears/classes says invalid_model: {error}")))
+                        .ok()
+                });
+                intake.admit(true);
+                let ended = pai_ears::classes::serve(
+                    &intake,
+                    &worker_shared.publication,
+                    &worker_shared.stop,
+                    pai_ipc::monotonic_us,
+                    scorer
+                        .as_ref()
+                        .map(|model| |features: &[f32]| model.score(features)),
+                    |classified| {
+                        // A stalled pump drops results; they would go stale.
+                        let _ = send_classes.try_send(classified);
+                    },
+                    || yes.as_ref().is_none_or(RoomSoundsYes::holds),
+                );
+                intake.admit(yes.is_none());
+                if ended != pai_ears::classes::Ended::NoYes {
+                    return;
+                }
+            }
         })?;
     log(
         "ears/classes scores mic1 locally; at most one patch of one capture era (under 2 s) is held in memory, none written",
@@ -566,21 +627,34 @@ impl Unpermitted {
     }
 }
 
-/// Where the person's yes to room sounds is kept: the lamp's own file, except on a developer's computer (`--device bus:mic1`,
-/// in no product unit), where `PAI_EARS_ROOM_SOUNDS_FILE` names an absolute path of the developer's own (the simulator keeps it
+/// Where the person's yes to room sounds is taken from: `consent/state` on
+/// `bus`, except on a developer's computer (`--device bus:mic1`, in no product
+/// unit), where `PAI_EARS_ROOM_SOUNDS_FILE` names an absolute path of the developer's own (the simulator keeps it
 /// in its own folder, never under `/var/lib`). On a lamp's microphone the variable is not read.
-fn room_sounds_file(device: &str) -> std::path::PathBuf {
-    room_sounds_file_given(device, pai_env::var_os("PAI_EARS_ROOM_SOUNDS_FILE"))
+fn room_sounds_yes(device: &str, bus: &Bus) -> RoomSoundsYes {
+    match room_sounds_file_given(device, pai_env::var_os("PAI_EARS_ROOM_SOUNDS_FILE")) {
+        Some(path) => RoomSoundsYes::Developer(path),
+        None => RoomSoundsYes::Topic(
+            pai_msgs::ConsentFollow::start(bus, pai_ears::classes::CONSENT_SUBSCRIBER)
+                .unwrap_or_else(|error| {
+                    log(&format!(
+                        "{} can't be heard ({error}): no yes to room sounds, so no classifier runs",
+                        pai_msgs::ConsentState::TOPIC
+                    ));
+                    pai_msgs::ConsentFollow::default()
+                }),
+        ),
+    }
 }
 
-fn room_sounds_file_given(device: &str, given: Option<std::ffi::OsString>) -> std::path::PathBuf {
-    let given = given
+/// The developer's own yes file, on a bus microphone only.
+fn room_sounds_file_given(
+    device: &str,
+    given: Option<std::ffi::OsString>,
+) -> Option<std::path::PathBuf> {
+    given
         .map(std::path::PathBuf::from)
-        .filter(|path| path.is_absolute());
-    match given {
-        Some(path) if pai_ears::bus_input::is_bus_device(device) => path,
-        _ => std::path::PathBuf::from(pai_ears::classes::ROOM_SOUNDS_FILE),
-    }
+        .filter(|path| path.is_absolute() && pai_ears::bus_input::is_bus_device(device))
 }
 
 pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
@@ -619,7 +693,7 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
     let (output, receive_output) = mpsc::sync_channel(CAPACITY);
     let (classes, receive_classes) = start_classes(
         pai_env::var("PAI_PRIVACY_CONTROLS").ok().as_deref(),
-        &room_sounds_file(&arguments.device),
+        || room_sounds_yes(&arguments.device, &bus),
         pai_env::var("PAI_EARS_CLASSES_MODEL").ok(),
         &shared,
     )?;
@@ -783,52 +857,135 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
 mod tests {
     use super::*;
 
-    /// On a lamp with no slide (`PAI_PRIVACY_CONTROLS=no-slide`) no
-    /// classifier starts without the person's stored yes (the lead's
-    /// decision, 07:33), nor on any other route but `on`: no thread, no
-    /// handoff, no publisher.
+    /// No classifier on any route but `on` and `no-slide`: no thread, no
+    /// handoff, no publisher, and the yes is never asked for.
     #[test]
-    fn with_no_slide_classes_start_nothing_without_a_yes() {
-        let folder = std::env::temp_dir().join(format!("ears-no-yes-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).unwrap();
-        let no = folder.join("room-sounds.json");
-        std::fs::write(&no, r#"{"room_sounds":"no"}"#).unwrap();
-        let yes = folder.join("yes.json");
-        std::fs::write(&yes, r#"{"room_sounds":"yes"}"#).unwrap();
+    fn classes_start_nothing_off_their_routes() {
         let shared = Arc::new(Shared::new(false));
-        for (route, file) in [
-            (Some("no-slide"), folder.join("missing.json")),
-            (Some("no-slide"), no),
-            (None, yes.clone()),
-            (Some("off"), yes),
-        ] {
-            let (handoff, receiver) = start_classes(route, &file, None, &shared).unwrap();
-            assert!(
-                handoff.is_none() && receiver.is_none(),
-                "{route:?} {file:?}"
-            );
+        for route in [None, Some("off"), Some("ON")] {
+            let (handoff, receiver) =
+                start_classes(route, || panic!("asked for a yes"), None, &shared).unwrap();
+            assert!(handoff.is_none() && receiver.is_none(), "{route:?}");
         }
         assert_eq!(
             Arc::strong_count(&shared),
             1,
             "no thread holds the shared state"
         );
-        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    /// On a lamp with no slide the classifier takes capture's blocks only
+    /// while the yes to room sounds holds on `consent/state`: none with no
+    /// message, one said long ago, or a no; a yes starts it within 2 s and
+    /// a no stops it within 1 s, saying `privacy`, with no restart; and a
+    /// voice that stops saying it stops it within 3 s.
+    #[test]
+    fn with_no_slide_classes_follow_the_yes_on_the_topic() {
+        use pai_msgs::{Consent, ConsentFollow, ConsentState};
+        use std::time::Instant;
+        let root = std::env::temp_dir().join(format!("ears-consent-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = Bus::new(&root).unwrap().boot_id(Some("consent-test"));
+        let follow = ConsentFollow::hear(
+            bus.subscribe_typed(
+                ConsentState::TOPIC,
+                pai_ears::classes::CONSENT_SUBSCRIBER,
+                ConsentState::TYPE,
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let shared = Arc::new(Shared::new(false));
+        let (handoff, receiver) = start_classes(
+            Some("no-slide"),
+            || RoomSoundsYes::Topic(follow),
+            None,
+            &shared,
+        )
+        .unwrap();
+        let (handoff, receiver) = (handoff.unwrap(), receiver.unwrap());
+        thread::sleep(Duration::from_millis(300));
+        assert!(!handoff.admitting(), "no message");
+        let mut out = bus
+            .publisher_declared(ConsentState::TOPIC, &ConsentState::declaration(), "voice")
+            .unwrap();
+        out.stamp_monotonic_clock();
+        let yes = ConsentState {
+            room_sounds: Consent {
+                allowed: true,
+                by: Some(pai_msgs::consent::BY_APP.into()),
+                at_unix_s: Some(1),
+                ..Consent::default()
+            },
+            ..ConsentState::default()
+        };
+        out.publish_json(pai_bus::monotonic_us().saturating_sub(5_000_000), &yes)
+            .unwrap();
+        thread::sleep(Duration::from_millis(300));
+        assert!(!handoff.admitting(), "a stale message");
+        let mut until = |admitting: bool, state: &ConsentState, within: Duration| {
+            let began = Instant::now();
+            while handoff.admitting() != admitting {
+                out.publish_json(pai_bus::monotonic_us(), state).unwrap();
+                assert!(began.elapsed() < within, "{admitting} not followed");
+                thread::sleep(Duration::from_millis(20));
+            }
+            began.elapsed()
+        };
+        let started = until(true, &yes, Duration::from_secs(2));
+        // A kept no to room sounds, with a yes to everything else.
+        let no = ConsentState {
+            room_sounds: Consent {
+                no: true,
+                ..Consent::default()
+            },
+            face_expressions: yes.room_sounds.clone(),
+            seen_activity: yes.room_sounds.clone(),
+        };
+        let stopped = until(false, &no, Duration::from_secs(1));
+        let said: Vec<_> = receiver
+            .try_iter()
+            .map(|classified| classified.classes)
+            .collect();
+        assert!(
+            said.iter().any(|classes| matches!(
+                classes,
+                SoundClasses::Unavailable {
+                    reason: pai_msgs::SoundUnavailable::Privacy
+                }
+            )),
+            "{said:?}"
+        );
+        // A yes again, then the voice says nothing more.
+        until(true, &yes, Duration::from_secs(2));
+        let quiet = Instant::now();
+        while handoff.admitting() {
+            assert!(
+                quiet.elapsed() < Duration::from_millis(3_300),
+                "not run out"
+            );
+            thread::sleep(Duration::from_millis(10));
+        }
+        eprintln!(
+            "ears/classes: a yes followed in {started:?}, a no in {stopped:?}, a stopped voice in {:?}",
+            quiet.elapsed()
+        );
+        shared.stop.store(true, Ordering::Release);
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
-    fn the_yes_file_is_the_lamps_own_unless_the_bus_microphone_names_another() {
-        let own = std::path::PathBuf::from(pai_ears::classes::ROOM_SOUNDS_FILE);
+    fn the_yes_is_the_topics_unless_the_bus_microphone_names_a_developer_file() {
         let given = || Some(std::ffi::OsString::from("/d/consent/room-sounds.json"));
         assert_eq!(
             room_sounds_file_given("bus:mic1", given()),
-            std::path::PathBuf::from("/d/consent/room-sounds.json")
+            Some(std::path::PathBuf::from("/d/consent/room-sounds.json"))
         );
-        assert_eq!(room_sounds_file_given("plug:device_micro1", given()), own);
-        assert_eq!(room_sounds_file_given("bus:mic1", None), own);
+        assert_eq!(room_sounds_file_given("plug:device_micro1", given()), None);
+        assert_eq!(room_sounds_file_given("bus:mic1", None), None);
         assert_eq!(
             room_sounds_file_given("bus:mic1", Some("relative/file".into())),
-            own
+            None
         );
     }
 

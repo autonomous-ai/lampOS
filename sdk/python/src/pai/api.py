@@ -90,6 +90,8 @@ class topics:
     """A text the person sent from the Autonomous app (messages.md): the `run_id` `pai-cloud` acked it with, the app's `session_id` if it gave one, the text, and `speak` (say the reply aloud too; off unle…"""
     chat_out = Topic("chat/out")
     """A piece of the lamp's answer: the `run_id` it answers (none only for task news), the `session_id`, the `ChatPart` (`delta`, `final`, `error`, `task_news`) and its text"""
+    consent_state = Topic("consent/state")
+    """The lamp's yeses, as their one always-running writer reads the consent folder: `face_expressions`, `room_sounds` and `seen_activity`, each a `Consent` with `allowed` (exactly `pai_msgs::consent::al`…"""
     controls_gesture = Topic("controls/gesture")
     """Original release time, duration, source and gesture, with an explicit Stop, SoftwareMute or Pet intent and shadow/enabled status"""
     controls_pet = Topic("controls/pet")
@@ -247,6 +249,8 @@ class topics:
     """Someone at the desk stood up and left (#1678): `sitting_s`, the sitting they left, and `side` (`left` or `right`, the side of the picture they were last seen at; added 2026-10-20, optional, left ou…"""
     schedule_due = Topic("schedule/due")
     """Counts and, only while enabled and ready, the oldest pending occurrence's identity and timing; no reminder text"""
+    seen_opt_in = Topic("seen/opt_in")
+    """Whether the owner's opt-in to seen activity stands as `pai-seen` holds it (#6543, seen.md): `on`, yes or no, with no name, time or word; no fresh value is no."""
     selftest_speaker = Topic("selftest/speaker")
     """The voice's answer: what its microphone made of the lamp's own last speaking turn; nothing is played (speaker-check.md)"""
     selftest_speaker_request = Topic("selftest/speaker/request")

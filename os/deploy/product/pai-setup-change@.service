@@ -3,8 +3,8 @@
 # writers, answers, and after a zone change restarts pai-schedule once the lamp is quiet (45 s,
 # an update's rule) and no update is at work (holding lamp-update's lock), waiting at most 30 minutes;
 # after a new language (#4473) restarts pai-voice once it rests between turns (5 s, at most 45 s),
-# holding the same lock. The owner's two yeses from the app (#5500): written or removed, and after a
-# new room sounds yes pai-ears restarted once no update is at work. The app's restart and shutdown too (#2193, #3697):
+# holding the same lock. The owner's two yeses from the app (#5500): written or removed; nothing restarts, the parts
+# follow them on consent/state, said by pai-voice (#11414). The app's restart and shutdown too (#2193, #3697):
 # answered first, then pai.target restarted (this instance is not part of it) or pai-setup
 # shutdown started.
 [Unit]
@@ -34,7 +34,7 @@ ProtectSystem=strict
 # for the voice's state, read to judge quiet; lamp-update's lock (0700), taken for the app's
 # restart and shutdown (#3697), which then run systemctl and systemd-run; the owner's face expressions
 # and room sounds yeses from the app (#5500, root:lampos 0640 in the 0750 folder pai.conf makes),
-# and after a new room sounds yes pai-ears' try-restart under the same lock; the privacy light's look
+# which pai-voice says on consent/state (#11414); the privacy light's look
 # from the app (#8696, root's 0600 in the 0700 light folder pai.conf makes), only from pai-cloud; the
 # dev monitor's kept turns (#9211, pai-peek's StateDirectory), removed at the owner's Off once pai-peek stopped.
 ReadWritePaths=/etc /run/pai-bus -/var/lib/lampos-update -/var/lib/pai/consent -/var/lib/pai/light -/var/lib/pai-peek

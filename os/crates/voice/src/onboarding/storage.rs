@@ -15,8 +15,7 @@ use std::{
 const MAX_PROGRESS: usize = 16 * 1024;
 const MAX_MAILBOX: usize = 16 * 1024;
 const MAX_LINES: usize = 128;
-/// How often the worker retries a take-back the disk refused, as often as
-/// pai-eyes re-reads its yes.
+/// How often the worker retries a take-back the disk refused.
 const RETRY_TAKE_BACK: Duration = Duration::from_secs(2);
 /// Consent files a take-back failed to remove, each with the bytes it held
 /// then: retried only while it still holds them, so a yes written after

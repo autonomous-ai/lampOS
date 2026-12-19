@@ -112,6 +112,14 @@ account, with a comment saying why, and gets an empty `account` credential
 applies just those three edits (`CHANGED`). Returning to 21233 restores its
 unit, which again needs the account.
 
+The product units `pai-eyes.service` and `pai-seen.service` drop the eyes'
+visits file, deliberately: the eyes' visits follow `seen/opt_in` (seen.md,
+"The opt-in on the bus"). pai-eyes loses the file's comment,
+`Environment=PAI_EYES_VISITS=`, the `EnvironmentFile=` line and
+`$PAI_EYES_VISITS`; pai-seen loses its `ExecStartPre=` and its runtime folder,
+with their comments. The test applies just those edits to the historical
+units, each found once.
+
 For a future intentional change, review the exact difference and
 its effect on updates and recovery. Keep the historical fixtures unchanged.
 A passing comparison alone does not prove a downgrade on a lamp.
@@ -3888,6 +3896,19 @@ started when none will. An older pai-cloud never says a check, and a newer
 lamp-update waits as before. Even when one is taken, the app follows the
 round on `update.status`, not on the check's reply.
 
+The yeses on `consent/state` are another. A reader from before the topic
+(the eyes, pai-ears, pai-seen, pai-skills) still reads the consent
+folder itself, which the voice and root's helper still keep as before, so
+a new voice changes nothing for it; under a new unit, which hides the
+folder, it would read no, the safe side, but the update brings each unit
+with its build. A new reader beside an old voice hears
+no message and takes every yes for no (no face read, no room sounds
+classified, no desk picture, no gaze for skills) until the new voice says
+it, within a second of its start: the safe side. Root's helper no longer
+restarts pai-ears after the app's room sounds yes (pai-ears follows the
+topic); an old pai-ears beside a new helper, which read that yes only at
+its start, takes it at its next start, as the update restarts it.
+
 Dependency order changes which side moves first; it does not remove the
 compatibility rule. The updater reads the managed base service files:
 drop-ins, aliases, symlinked units and dependency paths through external,
@@ -4040,7 +4061,7 @@ the file is never read back.
 | voice | second route's settings, `/etc/pai/voice/second.json` | JSON | none | read past and named, as `provider.json` (`second_config.rs:79`, `319`; line `pai-voice second: …`), a key's field refused by name | `tts_provider` is a string checked against a list (`second_config.rs:338-347`), still refused | as `provider.json`: unreadable or a bad known value refuses to start, naming the file (`second_config.rs:310-336`) |
 | voice | conversation thread, `/run/pai-voice/thread.json` (kept across a restart) | JSON | none | refused (`thread.rs:153`) | n/a | set aside as `.unreadable-<ms>` with a line (`thread.rs:368-372`, `917-940`) |
 | voice | news told, tasks typed, `/var/lib/pai/voice/tasks-told`, `tasks-typed` | text lines | none | n/a | n/a | read as empty, no line (`task_news.rs:419-423`): news may be told again |
-| voice | room sounds yes, `/var/lib/pai/consent/room-sounds.json` (`PAI_ONBOARDING`, no-slide lamps only) | JSON | `version` 1, ignored | ignored | only `"yes"` is yes | pai-ears reads anything else, or no file, as no; the voice removes it at start when its progress holds no yes, unless it is the owner's yes from the app (`"by":"app"`, #5500) given after the step's last redo and any later "no"; never writes it back (`onboarding/storage.rs`). `by` is read by the voice only; a build before it reads an app yes as its own and removes it at start when no `done` is behind it |
+| voice | room sounds yes, `/var/lib/pai/consent/room-sounds.json` (`PAI_ONBOARDING`, no-slide lamps only) | JSON | `version` 1, ignored | ignored | only `"yes"` is yes | the voice reads anything else, or no file, as no, and says so to pai-ears on `consent/state` (a pai-ears from before it read the file itself); the voice removes it at start when its progress holds no yes, unless it is the owner's yes from the app (`"by":"app"`, #5500) given after the step's last redo and any later "no"; never writes it back (`onboarding/storage.rs`). `by` is read by the voice only; a build before it reads an app yes as its own and removes it at start when no `done` is behind it |
 | voice | onboarding progress, `/var/lib/pai/voice/onboarding/progress.json` | JSON | none | ignored | a step name this build doesn't know is read past and kept, the walk goes on with the steps it knows (#2110); an outcome it doesn't know is refused | an unreadable file stops the walk with `onboarding_storage_failed` (`onboarding.rs`, `Progress::check`) |
 | voice | relay key `/etc/pai/voice/credential`; person's name `/etc/pai/person/name` | text | n/a | n/a | n/a | key read raw (`config.rs:400`); an unfit name is no name, with a line (`person.rs`) |
 | voice | sessions and first output, `/var/lib/pai/voice/sessions/…`, `first-output/*.jsonl` | JSONL | first output `schema` 1 | — | — | written only, never read back at start |

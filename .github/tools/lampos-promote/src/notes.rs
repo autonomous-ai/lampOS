@@ -173,32 +173,6 @@ pub fn turned_on(files: &BTreeMap<String, String>) -> BTreeMap<String, String> {
             }
         }
     }
-    // Visits are enabled only when the producer runs before the eyes and
-    // both use the same file. A mixed layout is not a working pair.
-    for (prefix, root, run) in [
-        ("lamp", "/opt/lampOS", "/run/lampos-seen"),
-        ("pai", "/opt/pai", "/run/pai-seen"),
-    ] {
-        let producer = format!("{prefix}-seen.service");
-        let consumer = format!("{prefix}-eyes.service");
-        let before = format!("Before={consumer}");
-        let write = format!("ExecStartPre={root}/seen/current/{prefix}-seen visits --folder {run}");
-        let read = format!("EnvironmentFile=-{run}/eyes-visits.env");
-        if let (Some(seen), Some(eyes)) = (files.get(&producer), files.get(&consumer))
-            && seen.lines().any(|line| line == before)
-            && seen.lines().any(|line| line == write)
-            && eyes.lines().any(|line| line == read)
-            && eyes
-                .lines()
-                .filter_map(|line| line.strip_prefix("ExecStart="))
-                .any(|args| {
-                    let mut words = args.split_whitespace();
-                    words.any(|word| word == "--visits") && words.next() == Some("environment")
-                })
-        {
-            on.insert("--visits".into(), producer);
-        }
-    }
     on
 }
 

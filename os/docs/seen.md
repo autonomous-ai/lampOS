@@ -173,7 +173,7 @@ lamp also says once when the opt-in is turned off.
 
   | Rule | Read from | Closed when |
   |---|---|---|
-  | The opt-in | the opt-in file (below) | no kept yes, or a forget came after it |
+  | The opt-in | `consent/state`'s `seen_activity`, from the voice's service alone (below) | no good message (none yet, the last run out, or one that can't be read), no kept yes, or a forget came after it |
   | The opt-in said back | the said-back record (below) | the on line for the kept yes has not begun (`not_said_yet`), so the ring's first camera mark never comes before the lamp said it would look; the default's yes under `PAI_NOTICING_BY_DEFAULT` needs no line (#7767) |
   | The privacy is open | `voice/privacy` (`MicrophonePrivacy`) | the lease is invalid, is not permitted, or is older than 50 ms. The camera looks exactly while the microphone may listen ([eyes.md](eyes.md#when-the-camera-is-open)) |
   | Someone is at the desk | `room/presence` (`someone`) and `humans/faces/tracked` | nobody, no face in view, or either value stale |
@@ -269,21 +269,27 @@ lamp also says once when the opt-in is turned off.
 
 - **The opt-in** (`opt_in.rs`). It is kept as room sounds and face
   expressions are ([cloud.md](cloud.md), #5500, #5884), in
-  `/var/lib/pai/consent/seen-activity.json` (the folder is
-  `--opt-in-folder`), present only while the yes stands:
+  `/var/lib/pai/consent/seen-activity.json`, present only while the yes
+  stands:
   `{"version":1,"seen_activity":"yes","at_unix_s":N,"by":"voice"|"app"}`,
-  as `pai_msgs::consent::bytes` writes it.
-  - **The read rule.** It is a yes only when `seen_activity` is exactly
-    `"yes"`. Missing, unreadable, over 4096 bytes, not JSON or anything
-    else is no. It is read with `pai_msgs::consent::read`, the rule
-    pai-ears keeps for `room-sounds.json`.
-  - **Read again every 2 s** (`opt_in::READ_EVERY`), as pai-ears asks its
-    yes again. Once the file is gone, the gate closes at the next read.
-  - **`pai-seen` never writes the consent folder.** The voice writes the
-    file (0640 `root:pai`, whole, through a temp file and a rename), as
-    onboarding's storage worker writes `room-sounds.json`; the app's yes
-    takes root's helper, as room sounds' does. Any forget and a redo of
-    setup remove it. `pai-seen` only reads it, in the `pai` group.
+  as `pai_msgs::consent::bytes` writes it. That folder is the voice's and
+  root's helper's own store: `pai-seen` neither reads nor writes it.
+  - **Taken on `consent/state`** (`opt_in::Topic`, subscriber
+    `seen_consent`): `pai_msgs::ConsentState`'s `seen_activity`, from
+    `pai-voice.service` run as root alone, said at each change and every
+    second, each message good for 3 s, as the voice reads the file by the
+    one rule (`pai_msgs::consent::read_or`: exactly `"yes"` is a yes;
+    missing, unreadable, over 4096 bytes, not JSON or anything else is no,
+    the default aside). It carries who kept it (`by`), when
+    (`at_unix_s`) and whether there is a file at all (`gone`), which the
+    line said back and the forget's latch need.
+  - **Asked at every step** (100 ms): a no closes the gate within a second
+    of the voice saying it. No good message (none heard yet, the last run
+    out, or one that can't be read) closes the gate too, but says nothing
+    back: the line said back waits on the last opt-in known, and on a
+    start on the first message, so a voice restarting is no person's off.
+  - `--opt-in-folder`, which units from before pass, is taken and ignored,
+    said once.
 - **The opt-in said back, once each way** (`said_back.rs`, phase 0's
   seventh line with the lead's addition, 1b). When the opt-in turns on, and
   again when it turns off, the lamp says one line, word for word, through
@@ -612,8 +618,8 @@ that one too, aborts a burst under way.
     desk-noticing yes covers them (the owner's call, 23 Nov on #7668,
     "make the desk-noticing yes toggle covers these 4 too"), so
     pai-skills gives `seen-drink`, `seen-eat`, `seen-tired` and
-    `seen-celebrate` the topic while `seen-activity.json` holds the yes,
-    read by `pai_msgs::consent::allowed`'s rule as here, with no
+    `seen-celebrate` the topic while `consent/state` holds the yes, taken
+    as here, with no
     `seen_more` line of their own (`pai_skills::SEEN_PRODUCT`,
     skills.md, "The owner's seen_more yes"). Any other skill still needs
     its own `seen_more` yes. The yes taken back or a forget takes it away.
@@ -682,8 +688,8 @@ Tests: `sitting.rs`, `switch_off_a_stretch_is_a_break`,
   `diagnostics`, and asks for no frame. In the product it reads
   `camera/image` ([The product unit](#the-product-unit)).
 - `pai-seen` no longer reads `humans/familiar` (no stranger check). The
-  product unit still gives the eyes `--visits` with the switch on, as it
-  did ([The product unit](#the-product-unit)).
+  eyes count visits while the opt-in stands, which `pai-seen` says on
+  `seen/opt_in` ([The opt-in on the bus](#the-opt-in-on-the-bus)).
 
 ## Phase 3: posture
 
@@ -1092,7 +1098,7 @@ the future or not valid is ok: full speed.
   burst back to a minute after the last.
 - **Unchanged at every level:** the frames 1.2 s apart within a burst
   (`SPACING_US`, the server's clip), a burst under way (it finishes), the
-  opt-in read every 2 s, and the gate closing on a stop, a forget, the
+  opt-in asked at every 100 ms step, and the gate closing on a stop, a forget, the
   privacy or sleep (`Sink::stopped`). So no yes or stop is ever missed.
 - **The journal:** one line per pace change, for example `pai-seen: board
   hot: bursts every 240 s, posture one a minute` and `pai-seen: board ok:
@@ -1155,6 +1161,58 @@ server's time is from a frame sent to its answer read. The retreat's hold is
 the bursts' own (`backoff::Retreat`): the server's `Retry-After` is not
 read on these sockets.
 
+## The opt-in on the bus
+
+`seen/opt_in` (`pai_msgs::SeenOptIn`, `opt_in_topic.rs`): whether the
+owner's opt-in stands as `pai-seen` holds it, the gate's first rule above
+(`opt_in::OptIn::on`: the kept yes, or with `PAI_NOTICING_BY_DEFAULT` no
+answer yet, and no forget since an explicit yes), as `consent/state` says it
+now: no good message is no (`opt_in::Known::step`'s gate). Only `on`, yes or
+no: no time, no `by`, no name. The yes itself stays in the consent folder,
+the voice's and root's helper's own, which `pai-seen` never reads.
+
+- **When:** at once when it changes, and once a second
+  (`SeenOptIn::EVERY`), each value good for 3 s (`SeenOptIn::LASTS`,
+  `expires_ms`) and stamped with the boot's monotonic clock. A no as
+  `pai-seen` stops, at once. The opt-in comes on `consent/state` and is
+  asked at every 100 ms step, so a yes given or taken back reaches the
+  topic within a second of the voice saying it, a voice that stops is no
+  within 3 s, and a forget (`memory/forgot`) within the 100 ms tick.
+- **Who reads it:** the eyes, for visits (`humans/familiar`, #1670,
+  [eyes.md](eyes.md#how-familiar-a-remembered-person-is-1670)): counted
+  only while it says yes, from the first yes heard, and stopped at the
+  first no, or 3 s after the last yes when nothing more comes (`pai-seen`
+  stopped). They take it from `pai-seen.service` as `pai` alone
+  (`SeenOptIn::WRITERS`, as the kernel names each sender,
+  [bus.md](bus.md#writers-checked)), never from the kept file.
+- **Why a topic** (#10152, the owner's "100% of vision data over bus
+  topics"): it replaced the eyes' visits file. `pai-seen visits --folder
+  /run/pai-seen`, the unit's start step, kept
+  `PAI_EYES_VISITS=--visits on` in `/run/pai-seen/eyes-visits.env`
+  whatever the opt-in said, and `pai-eyes.service` loaded it as an
+  `EnvironmentFile=`: a no reached the eyes only at their next start, and
+  visits were counted on a lamp whose owner had said no. The start step,
+  the file, the unit's `EnvironmentFile=` and `--visits environment`, and
+  `pai-seen`'s runtime folder, which held only that file, are gone;
+  `pai-eyes --visits`, which a unit from before passes, is taken once and
+  ignored. A unit from before no longer starts `pai-seen` (`visits` is
+  refused at the dispatch with the usage), and an update always writes the
+  build's own units with its binaries. A file an older build left stays,
+  read by nothing, until the lamp restarts.
+- **Across an update**, one part at a time: new eyes beside an older
+  `pai-seen` hear no `seen/opt_in` and count no visits until `pai-seen`
+  is updated too; older eyes beside a new `pai-seen` keep the file the
+  older `pai-seen` left, read at their start as before.
+
+Tests: `opt_in_topic.rs` (said first, then each second, a change at once;
+read back as the type, each value expiring), `main.rs`'s
+`the_opt_in_is_said_on_the_bus_as_it_is_given_and_taken_back` (`serve`
+running, the voice's part played on `consent/state`: no first, no for a
+message with no yes, yes within a second of a yes, no within a second of a
+no, yes again, no within 3.5 s once the messages stop, yes again, and no as
+it stops), and the eyes' `visits.rs` (opting
+in and out while they run).
+
 ## The product unit
 
 `deploy/product/pai-seen.service`, installed and enabled on every lamp by
@@ -1175,57 +1233,48 @@ eat/yawn readings while talking), so `humans/doing_more` is not said; `PAI_SEEN_
   other running parts it changes; the round that first adds it starts it
   only after the watch, once the switch is kept (`start_added` in
   `round.rs`), not with the restart. The eyes may restart before it in
-  that round, with no `/run/pai-seen` yet: no folder reads as no file,
-  so they start without a link. So `humans/doing` does not run out for
-  long when it stops.
+  that round: they hear no `seen/opt_in` yet and count no visits until it
+  starts. So `humans/doing` does not run out for long when it stops.
 - **As `pai`**, in `pai-parts.slice`, `Nice=10`. That one user covers
   the three it reaches: the bus (group `pai`), the voice's say socket
   (`PAI_SAY_GROUP=pai`) and `camera/image`'s folder
   (`/run/pai-eyes-image`), the eyes' own user's with no group access,
   which every other part's unit has inaccessible but the voice's, whose
   take a look reads `camera/image` too (#10242). Least privilege:
-  `ProtectSystem=strict` with only the bus writable besides its own two
-  folders, no capabilities, `AF_INET`, `AF_INET6` and `AF_UNIX` only, and
+  `ProtectSystem=strict` with only the bus writable besides its own state
+  folder, no capabilities, `AF_INET`, `AF_INET6` and `AF_UNIX` only, and
   the eyes' files kept as the same user (`/run/pai-eyes`,
   `/var/lib/pai-eyes`, `/run/pai-eyes-kept`, `/run/pai-photos`)
   and pai-control's state made inaccessible.
 - **Its own state**: `/var/lib/pai-seen` (0700, its
   `StateDirectory=`, wiped by the reset plan), for the "said once" record,
-  `said-back.json`, passed as `--state-folder` (also its default), and
-  `/run/pai-seen` (0700, kept across its own stop until the lamp
-  restarts). **The consent folder is only read**, as a member of `pai`
-  (`root:pai` 0750, the file 0640): `ProtectSystem=strict` leaves it
-  read-only, so `pai-seen` never writes it (Fourteen's ruling). The reset
-  plan removes the yes, `seen-activity.json`, beside the other two.
+  `said-back.json`, passed as `--state-folder` (also its default). No
+  runtime folder: `/run/pai-seen` held only the eyes' visits file, gone
+  ([The opt-in on the bus](#the-opt-in-on-the-bus)). **The consent folder is neither read nor written**:
+  the yes comes on `consent/state`, and the unit hides the folder
+  (`InaccessiblePaths=-/var/lib/pai/consent`, #11414). The reset plan
+  removes the yes, `seen-activity.json`, beside the other two.
 - **The account**: setup's `/etc/pai/setup/backend.json` and the
   voice's `/etc/pai/voice/credential`, as `pai-cloud` reads them,
   handed in by `LoadCredential=` and passed as paths (`--account
   %d/account --key %d/key`): the key is read inside the process, never on
   a command line. A lamp without them starts all the same, and sends
   nothing.
-- **No frame link** since #10152: the unit reads `camera/image` (above)
-  and its `ExecStartPre=` is `pai-seen visits --folder /run/pai-seen`
-  (`visits::keep`), which keeps the eyes' visits file below. The eyes'
+- **No frame link** since #10152: the unit reads `camera/image` (above),
+  and has no `ExecStartPre=`. The eyes'
   frame link for it is gone ([eyes.md](eyes.md#the-cameras-frame-link-for-pai-seen-removed)),
   and so are `pai-seen frame-link`, its boots file
   (`/run/pai-seen/frame-link.env`) and `serve --frame-link-file`: a
   unit from before #10393 no longer starts `pai-seen`, and an update
   always writes the build's own units with its binaries. A boots file an
   older unit left stays, read by nothing, until the lamp restarts.
-  Turning the switch on, or off, takes effect for the eyes' visits only at
-  their next start (the lamp's restart, or the target's).
-- **The eyes' visits.** `PAI_EYES_VISITS=--visits on`, kept as
-  `/run/pai-seen/eyes-visits.env` (the one file the eyes' unit loads,
-  `EnvironmentFile=-`, and removed with the switch off). With
-  `--visits environment` the eyes read `PAI_EYES_VISITS` first. For one
-  release they accept the previous name only if the new key is absent.
-  An empty value disables visits. Only the exact pair `--visits on`
-  enables them (the eyes
-  already run with `PAI_BUS=on`), so `humans/familiar` says the level of
-  the one at the lamp, with no name, face or picture. It was for the gate's
-  stranger check (the first builder's yes on #6543), which is gone; the
-  line is kept as it was, and `pai-seen` no longer reads the level. Off,
-  the eyes run without it, as before.
+- **The eyes' visits** follow `seen/opt_in`, said by this unit's
+  `pai-seen serve` ([The opt-in on the bus](#the-opt-in-on-the-bus)):
+  while it says yes, `humans/familiar` says the level of the one at the
+  lamp, with no name, face or picture. Visits were first given to the eyes
+  for the gate's stranger check (the first builder's yes on #6543), which
+  is gone, and `pai-seen` does not read the level. `Before=pai-eyes.service`
+  stays, so the topic is said as the eyes start.
 - **Not in `robot/health`'s expected parts**: off, it says nothing on
   `diagnostics`, so expecting it would mark every lamp stale. It goes in
   with the switch.

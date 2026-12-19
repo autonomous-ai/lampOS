@@ -348,6 +348,16 @@ const OLD_NAMES: &str = concat!(
     "if [ -n \"$K\" ]; then mkdir /var/lib/lampOS && ln -s ../pai/skills /var/lib/lampOS/skills || fail \"old name of $K not shown\"; fi\n",
 );
 
+// `text` with each `(old, new)` made, each `old` found exactly once.
+fn once(name: &str, text: &str, edits: &[(&str, &str)]) -> String {
+    let mut text = text.to_owned();
+    for (old, new) in edits {
+        assert_eq!(text.matches(old).count(), 1, "{name}: {old:?}");
+        text = text.replacen(old, new, 1);
+    }
+    text
+}
+
 fn difference(name: &str, actual: &[u8]) -> Option<String> {
     let stripped;
     let actual = match std::str::from_utf8(actual) {
@@ -536,13 +546,65 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
         "product/pai-schedule.service" => {
             text.replacen("--zone ${PAI_ZONE}", "--zone environment", 1)
         }
-        "product/pai-eyes.service" => text
-            .replacen(
-                "Environment=PAI_EYES_VISITS=\n",
-                "# Leave both keys unset here. An empty new key would override a legacy file.\n",
-                1,
-            )
-            .replacen("$PAI_EYES_VISITS", "--visits environment", 1),
+        // The eyes' visits follow the owner's opt-in on seen/opt_in, deliberately
+        // (docs/seen.md, "The opt-in on the bus"): pai-eyes no longer loads
+        // pai-seen's visits file or passes `--visits`, and pai-seen no longer
+        // keeps the file, nor the runtime folder that held only it. Each exact
+        // edit is found once.
+        "product/pai-eyes.service" => once(
+            name,
+            text,
+            &[
+                (
+                    "# pai-seen reads the camera from camera/image (#10152). Its unit keeps\n\
+                     # eyes-visits.env (`pai-seen visits`), which sets PAI_EYES_VISITS=--visits on:\n\
+                     # humans/familiar, the level of the one at the lamp with no name, face or picture (PAI_BUS=on above; the first\n\
+                     # builder's yes on #6543). \"-\": no file, no visits.\n\
+                     Environment=PAI_EYES_VISITS=\n\
+                     EnvironmentFile=-/run/pai-seen/eyes-visits.env\n",
+                    "# Visits (humans/familiar, the level of the one at the lamp with no name, face or picture) are counted only while\n\
+                     # pai-seen says on seen/opt_in that the owner's opt-in stands, taken from pai-seen.service alone (#10152; eyes.md).\n",
+                ),
+                (
+                    " --photo-dir /run/pai-photos $PAI_EYES_VISITS\n",
+                    " --photo-dir /run/pai-photos\n",
+                ),
+            ],
+        ),
+        "product/pai-seen.service" => once(
+            name,
+            text,
+            &[
+                (
+                    "# After the voice (its say socket says the opt-in back), and before the eyes, so the visits file\n\
+                     # below is there when the eyes start and read it.\n",
+                    "# After the voice (its say socket says the opt-in back), and before the eyes, so seen/opt_in, whose yes the\n\
+                     # eyes count visits by, is said as they start.\n",
+                ),
+                (
+                    "# The eyes' visits file (eyes-visits.env, read by pai-eyes.service), kept at every start.\n\
+                     ExecStartPre=/opt/pai/seen/current/pai-seen visits --folder /run/pai-seen\n",
+                    "",
+                ),
+                (
+                    "# besides the eyes that does.\n",
+                    "# besides the eyes that does. Whether the opt-in stands is said on seen/opt_in (docs/seen.md), which the eyes\n\
+                     # take from this unit alone; it replaced the eyes' visits file this unit kept, so it has no runtime folder.\n",
+                ),
+                (
+                    "# Its own state, private and writable (the said-back record), and the eyes' visits file, kept\n\
+                     # across its own stop and restart.\n\
+                     StateDirectory=pai-seen\n\
+                     StateDirectoryMode=0700\n\
+                     RuntimeDirectory=pai-seen\n\
+                     RuntimeDirectoryMode=0700\n\
+                     RuntimeDirectoryPreserve=yes\n",
+                    "# Its own state, private and writable (the said-back record).\n\
+                     StateDirectory=pai-seen\n\
+                     StateDirectoryMode=0700\n",
+                ),
+            ],
+        ),
         _ => text.clone(),
     };
     // #10797 deliberately turns the eyes' gaze on in the product: pai-eyes and
@@ -620,6 +682,83 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
             );
             expected = expected.replacen(from, to, 1);
         }
+    }
+    // The consent topic deliberately moves pai-seen's and pai-eyes' yes onto
+    // `consent/state`: pai-seen's unit drops `--opt-in-folder` and both units'
+    // comments say where the yes comes from. Keep the original fixtures and allow
+    // only these exact changes.
+    if name == "product/pai-seen.service" {
+        expected = expected
+            .replacen(
+                "# The owner's yes, /var/lib/pai/consent/seen-activity.json, only read here, as a member of lampos\n\
+                 # (the folder is root:lampos 0750, the file 0640 root:lampos, written by the voice and the app's root\n\
+                 # path; any forget removes it). pai-seen never writes the consent folder: under ProtectSystem=strict\n\
+                 # it can't. Its \"said once\" record goes in its own state folder below.\n",
+                "# The owner's yes comes on consent/state, from the voice's service alone (pai_msgs::ConsentState, seen.md):\n\
+                 # pai-seen neither reads nor writes /var/lib/pai/consent, the voice's and root's helper's own store\n\
+                 # (under ProtectSystem=strict it can't write it). Its \"said once\" record goes in its own state folder below.\n",
+                1,
+            )
+            .replacen(
+                " --opt-in-folder /var/lib/pai/consent --state-folder",
+                " --state-folder",
+                1,
+            );
+    }
+    if name == "product/pai-eyes.service" {
+        expected = expected.replacen(
+            "# lamp's kept yes, for everyone it sees, in /var/lib/pai/consent/face-expressions.json (privacy-switch.md). The mesh\n",
+            "# lamp's yes, for everyone it sees, on consent/state, taken from the voice's service alone (privacy-switch.md). The mesh\n",
+            1,
+        );
+    }
+    // Root's helper no longer restarts pai-ears after the app's room sounds
+    // yes: its unit's two comments say so, exactly.
+    if name == "product/pai-setup-change@.service" {
+        expected = once(
+            name,
+            &expected,
+            &[
+                (
+                    "# holding the same lock. The owner's two yeses from the app (#5500): written or removed, and after a\n\
+                     # new room sounds yes pai-ears restarted once no update is at work. The app's restart and shutdown too (#2193, #3697):\n",
+                    "# holding the same lock. The owner's two yeses from the app (#5500): written or removed; nothing restarts, the parts\n\
+                     # follow them on consent/state, said by pai-voice (#11414). The app's restart and shutdown too (#2193, #3697):\n",
+                ),
+                (
+                    "# and after a new room sounds yes pai-ears' try-restart under the same lock; the privacy light's look\n",
+                    "# which pai-voice says on consent/state (#11414); the privacy light's look\n",
+                ),
+            ],
+        );
+    }
+    // And each reader of a yes is kept out of the consent folder, which it
+    // no longer reads: one line after a hide the unit had.
+    let hidden = "# The consent folder is the voice's and root's helper's own: this part takes its yes on consent/state (#11414).\n\
+                  InaccessiblePaths=-/var/lib/pai/consent\n";
+    let after = [
+        ("pai-eyes.service", "InaccessiblePaths=-/run/pai-apps\n"),
+        (
+            "pai-ears.service",
+            "InaccessiblePaths=-/run/pai-eyes-image\n",
+        ),
+        (
+            "pai-seen.service",
+            "InaccessiblePaths=-/run/pai-eyes -%S/pai-eyes -/run/pai-eyes-kept -/run/pai-photos -/var/lib/pai-control\n",
+        ),
+        (
+            "pai-skills.service",
+            "InaccessiblePaths=-/run/pai-eyes-image\n",
+        ),
+    ];
+    // The product's units only: a lamp's own folder (lamp-4ace, lamp-52e6)
+    // keeps its units as they were.
+    if let Some((_, line)) = after
+        .iter()
+        .find(|(unit, _)| name.strip_prefix("product/") == Some(*unit))
+    {
+        assert_eq!(expected.matches(line).count(), 1, "{name}: {line}");
+        expected = expected.replacen(line, &format!("{line}{hidden}"), 1);
     }
     let expected = expected.into_bytes();
     (actual != expected).then(|| {

@@ -62,6 +62,7 @@ pub mod attention;
 pub mod body_ask;
 pub mod body_link;
 pub mod bus_out;
+pub mod consent_out;
 pub mod history_forget;
 pub mod history_privacy;
 mod others_file;

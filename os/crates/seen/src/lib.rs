@@ -9,9 +9,10 @@
 //! - [`gate`]: the "no frames" gate, a pure function of what the bus says
 //!   and the opt-in. No frame is even asked for unless it is open.
 //! - [`opt_in`]: the owner's opt-in, off unless a kept yes says otherwise,
-//!   read every 2 s and never written, and off again after a forget.
-//! - [`visits`]: the eyes' visits file, kept by the unit's start step with
-//!   the switch on and removed with it off.
+//!   taken from `consent/state` and asked at every step, never written, and
+//!   off again after a forget.
+//! - [`opt_in_topic`]: the opt-in said on `seen/opt_in`, once a second and
+//!   at once when it changes; the eyes count visits only while it says yes.
 //! - [`frames`]: the camera's end as this part takes it, by these rules:
 //!   one request at a time, copy before anything else, the frame's privacy
 //!   lineage kept and checked, and everything dropped on a privacy close.
@@ -66,6 +67,7 @@ pub mod image_topic;
 pub mod keep;
 pub mod mark;
 pub mod opt_in;
+pub mod opt_in_topic;
 pub mod outlet;
 pub mod pose;
 pub mod said_back;
@@ -73,7 +75,6 @@ pub mod scale;
 #[cfg(test)]
 pub(crate) mod scene;
 pub mod sitting;
-pub mod visits;
 pub mod watch;
 pub mod wire;
 

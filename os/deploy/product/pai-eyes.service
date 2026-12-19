@@ -34,6 +34,8 @@ StateDirectoryMode=0700
 InaccessiblePaths=-/var/lib/pai-control
 # pai-control's apps socket folder hidden (#7793): no ProtectSystem=strict here, so it could replace apps.sock. "-": made by the tmpfiles.
 InaccessiblePaths=-/run/pai-apps
+# The consent folder is the voice's and root's helper's own: this part takes its yes on consent/state (#11414).
+InaccessiblePaths=-/var/lib/pai/consent
 # Looking is never worth a late word.
 Nice=10
 Environment=PAI_BUS=on
@@ -124,16 +126,12 @@ Environment=PAI_NOTICING_BY_DEFAULT=on
 # read: pai-eyes 47% to 17% of a core with the owner side-on at the desk (lamp-6baf, 8 Dec, the same sitting). Its
 # why and rules are its row in docs/switches.md.
 Environment=PAI_EYES_MESH_SMALL_SKIP=on
-# pai-seen reads the camera from camera/image (#10152). Its unit keeps
-# eyes-visits.env (`pai-seen visits`), which sets PAI_EYES_VISITS=--visits on:
-# humans/familiar, the level of the one at the lamp with no name, face or picture (PAI_BUS=on above; the first
-# builder's yes on #6543). "-": no file, no visits.
-# Leave both keys unset here. An empty new key would override a legacy file.
-EnvironmentFile=-/run/pai-seen/eyes-visits.env
+# Visits (humans/familiar, the level of the one at the lamp with no name, face or picture) are counted only while
+# pai-seen says on seen/opt_in that the owner's opt-in stands, taken from pai-seen.service alone (#10152; eyes.md).
 # How the near face seems, on humans/seems for Mood (#1671, #2799): Google's
 # Blendshape V2 from Face Mesh V2's points, both placed by install (models.json). FER+ (`--seems`)
 # never runs here: its training pictures are for research only. Nothing is read without the
-# lamp's kept yes, for everyone it sees, in /var/lib/pai/consent/face-expressions.json (privacy-switch.md). The mesh
+# lamp's yes, for everyone it sees, on consent/state, taken from the voice's service alone (privacy-switch.md). The mesh
 # runs on the look, one a look, so the speaking read above reads the lips, and the read takes its
 # points on its own thread, off the look (eyes.md).
 # The full look: the camera at 1280x960. "What do you see" is answered from that size's camera/image
@@ -159,7 +157,7 @@ ExecStopPost=-/usr/bin/rm -f /run/pai-eyes-image/camera.jpg /run/pai-eyes-image/
 # outlives the run that wrote it. As lampos, its owner.
 ExecStartPre=-/usr/bin/find /run/pai-eyes -mindepth 1 -delete
 ExecStopPost=-/usr/bin/find /run/pai-eyes -mindepth 1 -delete
-ExecStart=/opt/pai/eyes/current/pai-eyes --lock-directory /run/pai-locks/camera --usb 01da:5875 --model /opt/pai/eyes/models/face_detection_yunet_2023mar.onnx --recogniser /opt/pai/eyes/models/face_recognition_sface_2021dec.onnx --body-socket /run/pai-body/gaze.sock --people /var/lib/pai-eyes/people.json --who-socket /run/pai-eyes/who.sock --known-file /run/pai-eyes/known --mouth-model /opt/pai/eyes/models/face_mesh_v2.onnx --seems-blendshapes /opt/pai/eyes/models/face_blendshapes.onnx --full-look 1280x960 --camera-helper /run/pai-eyes-camera/camera.sock --photo-dir /run/pai-photos --visits environment
+ExecStart=/opt/pai/eyes/current/pai-eyes --lock-directory /run/pai-locks/camera --usb 01da:5875 --model /opt/pai/eyes/models/face_detection_yunet_2023mar.onnx --recogniser /opt/pai/eyes/models/face_recognition_sface_2021dec.onnx --body-socket /run/pai-body/gaze.sock --people /var/lib/pai-eyes/people.json --who-socket /run/pai-eyes/who.sock --known-file /run/pai-eyes/known --mouth-model /opt/pai/eyes/models/face_mesh_v2.onnx --seems-blendshapes /opt/pai/eyes/models/face_blendshapes.onnx --full-look 1280x960 --camera-helper /run/pai-eyes-camera/camera.sock --photo-dir /run/pai-photos
 Restart=on-failure
 RestartSec=5s
 StandardInput=null

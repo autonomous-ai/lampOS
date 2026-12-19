@@ -53,9 +53,10 @@ actions are **services**, one JSON line in and one out on a socket.
 
 Topics a skill can read today: `humans/faces/tracked` (faces, a passing id,
 whether turned to the lamp). For legacy messages, a skill can read
-a face's `pitch` and `looking` only while the face-expressions yes is kept,
-without it, missing or unreadable, `pai-skills` takes both out before any
-skill's trigger, condition or watch sees the faces, `Faces::for_skills`,
+a face's `pitch` and `looking` only while `consent/state` holds the
+face-expressions yes; without it (none heard, run out or a no) `pai-skills`
+takes both out before any skill's trigger, condition or watch sees the faces,
+`Faces::for_skills`,
 #7442. Other topics include `voice/heard`, `voice/said`, `voice/state`,
 `room/state`, `room/presence` (whether anyone is at the lamp, with the
 eyes' `PAI_PRESENCE=on`, [presence.md](presence.md)), `name/heard`,
@@ -63,8 +64,8 @@ eyes' `PAI_PRESENCE=on`, [presence.md](presence.md)), `name/heard`,
 `ears/level`, `ears/sudden`, `air/state`, `schedule/due`, `tasks/status`,
 `body/joint_states`, `body/hand`, `light/state`, `policy/decisions`,
 `robot/pause`, `mood/state` (its `felt`, what the lamp felt, only with the
-face-expressions yes, by the same rule as `pitch` and `looking`: a kept yes,
-or no file on a lamp where noticing is on by default, as the product's is;
+face-expressions yes, by the same rule as `pitch` and `looking`: the yes as
+`consent/state` holds it, none heard, run out or a no being no;
 a smile or someone low starts it, so without the yes `pai-skills` takes
 `felt` out and the skill gets the rest, `MoodState::for_skills`, #1671).
 A skill never reads `humans/seems` or `humans/doing_now` (`NEVER_READ`).
@@ -100,11 +101,13 @@ call, 23 Nov on #7668: "make the desk-noticing yes toggle covers these 4
 too", as the first builder ruled on 18 Nov): `seen-drink`, `seen-eat`,
 `seen-tired` and `seen-celebrate` (`pai_skills::SEEN_PRODUCT`), each
 loaded as core and not pushed, hear the topic as if their names were in
-`seen_more` while the owner's desk-noticing yes stands
-(`/var/lib/pai/consent/seen-activity.json`, `pai_skills::DESK_NOTICING_YES`,
-read by `pai_msgs::consent::allowed`'s rule with
-`PAI_NOTICING_BY_DEFAULT`'s default, as pai-seen reads it), read again
-every 2 s with the off file (`Engine::set_desk_noticing`). pai-seen says
+`seen_more` while the owner's desk-noticing yes stands, taken from
+`consent/state` as pai-seen takes it (`pai_msgs::ConsentState`'s
+`seen_activity`, from `pai-voice.service` run as root alone, subscriber
+`skills_consent`; none heard, run out or a no is off), asked at every turn
+of the main loop (`Engine::set_desk_noticing`). The consent folder is never
+read here; pai-cloud's skills list reads the file for the app
+(`pai_skills::DESK_NOTICING_YES`) by the same rule. pai-seen says
 the topic only once the on line that names tiredness, desk work and
 celebrating has begun for that yes ([seen.md](seen.md)), so nothing
 reaches them before the person heard it. The yes taken back, or a forget

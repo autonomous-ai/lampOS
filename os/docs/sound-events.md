@@ -4,7 +4,7 @@ Status: the first builder accepted this topic and model direction on
 [19 October at 09:02](https://github.com/autonomous-ai/physical-ai/issues/1669#issuecomment-6258073073).
 Third reviewed the typed contract on 19 October. A publisher now exists in
 Ears (in the product since 9 Nov, #5748), and runs only with
-`PAI_PRIVACY_CONTROLS=on`, or `no-slide` with a stored yes (see "The publisher of the room sound classes"
+`PAI_PRIVACY_CONTROLS=on`, or `no-slide` while a yes holds on `consent/state` (see "The publisher of the room sound classes"
 below). Third's privacy read of its two-second retention found no P1 or P2
 (19 October); its scores still need the empty-room and busy-room
 measurement. The product's
@@ -311,12 +311,14 @@ Python half is `tools/yamnet-convert.py`, run with `python -I`):
 
 `pai-ears` with
 `PAI_PRIVACY_CONTROLS=on` publishes `ears/classes`
-(`crates/ears/src/classes.rs`), and with `no-slide` only when the person's
-yes to room sounds is stored (`room_sounds_yes`, read at the start and
-every 2 s while it runs, so a forget stops it;
+(`crates/ears/src/classes.rs`), and with `no-slide` only while the person's
+yes to room sounds holds on `consent/state` (asked every 100 ms,
+`classes::YES_EVERY_US`, so a forget or the app's off stops it within a
+second and a later yes starts it again;
 [privacy-switch.md](privacy-switch.md)). With privacy
-controls off, or `no-slide` without the yes, one journal line says no
-classifier runs, and none does: no queue, thread or model.
+controls off, one journal line says no classifier runs, and none does: no
+queue, thread or model. With `no-slide` and no yes the thread waits: no
+model is loaded and no block is taken (`Intake::admit`).
 
 **Model.** `PAI_EARS_CLASSES_MODEL` is the absolute path to `yamnet.onnx`,
 with `yamnet.data` beside it. Both are pinned in the code by size and

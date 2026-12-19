@@ -233,18 +233,17 @@ impl MoodState {
     pub const FELT: &str = "felt";
 
     /// A message on `topic` as skills may see it: on [`Self::TOPIC`],
-    /// [`Self::FELT`] is taken out unless the face-expressions yes is allowed
-    /// at `yes_file` ([`crate::consent::allowed`]: a kept no or a file that
-    /// can't be read is no yes; a missing file is `by_default`, which callers
-    /// take from [`crate::consent::noticing_by_default`]), as
+    /// [`Self::FELT`] is taken out unless `allowed`, the face-expressions yes
+    /// as `consent/state` holds it now ([`crate::ConsentFollow::allowed`]: no
+    /// message, one run out, a kept no or a file the voice can't read is no
+    /// yes), says so; it is asked only for a state that carries a feeling. As
     /// [`crate::Faces::for_skills`] takes out where a face looks: a skill can
     /// send what it reads off the lamp. Any other topic, a state with no
     /// feeling, or not JSON, is passed as it came.
     pub fn for_skills<'a>(
         topic: &str,
         payload: &'a [u8],
-        yes_file: &std::path::Path,
-        by_default: bool,
+        allowed: impl FnOnce() -> bool,
     ) -> std::borrow::Cow<'a, [u8]> {
         use std::borrow::Cow;
         if topic != Self::TOPIC {
@@ -256,7 +255,7 @@ impl MoodState {
         let had = value
             .as_object_mut()
             .is_some_and(|state| state.remove(Self::FELT).is_some());
-        if !had || crate::consent::allowed(yes_file, crate::consent::FACE_EXPRESSIONS, by_default) {
+        if !had || allowed() {
             return Cow::Borrowed(payload);
         }
         Cow::Owned(serde_json::to_vec(&value).unwrap_or_default())

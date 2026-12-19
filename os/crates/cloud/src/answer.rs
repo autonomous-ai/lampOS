@@ -809,9 +809,10 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
             }
         }
         // The owner's two yeses from the app (#5500): read where they are
-        // kept, and set through root's helper, which answers at once; the
-        // reply is what the files say after it. Room sounds only on a lamp
-        // with no slide, where pai-ears reads it.
+        // kept (the app's view, with each key's revision), and set through
+        // root's helper, which answers at once; the reply is what the files
+        // say after it. Room sounds only on a lamp with no slide, where
+        // pai-ears follows it on `consent/state`.
         kind if crate::consent::KINDS.contains(&kind) && on(lamp, kind) => {
             let place = lamp.consent().ok_or_else(|| not_here(kind))?;
             if kind == crate::consent::KINDS[0] {

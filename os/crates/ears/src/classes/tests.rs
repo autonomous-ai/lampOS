@@ -307,7 +307,7 @@ fn the_worker_publishes_scores_then_unavailable_and_the_pump_rechecks_authority(
         let (gate, stop) = (gate.clone(), stop.clone());
         thread::spawn(move || {
             serve(
-                intake,
+                &intake,
                 &gate,
                 &stop,
                 pai_ipc::monotonic_us,
@@ -374,7 +374,7 @@ fn a_window_the_lamp_spoke_into_is_its_own_and_the_next_is_unknown() {
         let (gate, stop) = (gate.clone(), stop.clone());
         thread::spawn(move || {
             serve(
-                intake,
+                &intake,
                 &gate,
                 &stop,
                 pai_ipc::monotonic_us,
@@ -439,7 +439,7 @@ fn a_patch_near_the_quiet_skips_the_model_and_a_loud_one_runs_it() {
         let counted = runs.clone();
         thread::spawn(move || {
             serve(
-                intake,
+                &intake,
                 &gate,
                 &stop,
                 pai_ipc::monotonic_us,
@@ -557,7 +557,7 @@ fn a_lamp_muted_from_the_start_says_privacy() {
         let (gate, stop) = (gate.clone(), stop.clone());
         thread::spawn(move || {
             serve(
-                intake,
+                &intake,
                 &gate,
                 &stop,
                 pai_ipc::monotonic_us,
@@ -588,123 +588,34 @@ fn a_lamp_muted_from_the_start_says_privacy() {
 
 /// The classifier starts only with its switch exactly `on`: on a lamp with
 /// a slide (`PAI_PRIVACY_CONTROLS=on`) as built, and on a lamp with no
-/// slide only with the person's stored yes (the lead's decision, 07:33),
-/// which is asked for nowhere else. Any other route never runs it, and that
-/// is said; with the switch off there is nothing to say.
+/// slide only while the person's yes holds (the lead's decision, 07:33),
+/// taken from `consent/state` by pai-ears' runtime. Any other route never
+/// runs it, and that is said; with the switch off there is nothing to say.
 #[test]
 fn the_classifier_starts_with_a_slide_or_on_no_slide_with_a_yes() {
-    let count = std::cell::Cell::new(0);
-    let asked = &count;
-    let yes = |answer: bool| {
-        move || {
-            asked.set(asked.get() + 1);
-            answer
-        }
-    };
-    assert_eq!(start(Some("on"), yes(false)), Start::Start);
-    assert_eq!(start(Some("no-slide"), yes(true)), Start::Start);
-    assert_eq!(start(Some("no-slide"), yes(false)), Start::NoYes);
-    assert_eq!(asked.get(), 2, "the yes is read only on no-slide");
+    assert_eq!(start(Some("on")), Start::Start);
+    assert_eq!(start(Some("no-slide")), Start::OnYes);
     for route in [None, Some(""), Some("off"), Some("ON"), Some("NO-SLIDE")] {
-        assert_eq!(start(route, yes(true)), Start::NotOnThisRoute, "{route:?}");
+        assert_eq!(start(route), Start::NotOnThisRoute, "{route:?}");
     }
-    assert_eq!(asked.get(), 2, "nor with the switch off");
 }
 
-/// Seventh's read rule (#1722, 07:41): only a JSON object whose
-/// `room_sounds` is exactly `"yes"` is a yes; anything else is no.
+/// While the worker has not admitted them (no yes on a lamp with no slide),
+/// capture's blocks are refused before anything is copied, and what was
+/// offered before is dropped.
 #[test]
-fn only_a_stored_room_sounds_yes_is_a_yes() {
-    let folder = std::env::temp_dir().join(format!("room-sounds-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
-    let file = folder.join("room-sounds.json");
-    assert!(!room_sounds_yes(&file), "missing");
-    let read = |text: &str| {
-        std::fs::write(&file, text).unwrap();
-        room_sounds_yes(&file)
-    };
-    assert!(read(
-        r#"{"version":1,"room_sounds":"yes","at_unix_s":1792500000}"#
-    ));
-    assert!(
-        read(r#"{"version":2,"room_sounds":"yes","new":true}"#),
-        "one version ahead"
-    );
-    // With who gave it (#5500): the voice's onboarding, and the owner's
-    // switch in the app through `pai-setup change`, byte for byte as
-    // `pai_msgs::consent::bytes` writes them.
-    for by in ["voice", "app"] {
-        assert!(read(&format!(
-            r#"{{"at_unix_s":7,"by":"{by}","room_sounds":"yes","version":1}}"#
-        )));
-    }
-    // With the revision every change keeps (#5500), as
-    // `pai_msgs::consent::bytes_with_rev` writes it: still a yes.
-    assert!(read(
-        r#"{"at_unix_s":7,"by":"app","room_sounds":"yes","rev":"0123456789abcdef0123456789abcdef","version":1}"#
-    ));
-    let padded = format!(r#"{{"room_sounds":"yes","pad":"{}"}}"#, "x".repeat(4096));
-    for text in [
-        r#"{"room_sounds":"no"}"#,
-        r#"{"room_sounds":"Yes"}"#,
-        r#"{"room_sounds":true}"#,
-        r#"{"room_sounds":"yes""#,
-        r#"["yes"]"#,
-        r#""yes""#,
-        "yes",
-        "",
-        &padded,
-    ] {
-        assert!(!read(text), "{text:.40}");
-    }
-    std::fs::remove_dir_all(&folder).unwrap();
-    std::fs::create_dir_all(&file).unwrap();
-    assert!(!room_sounds_yes(&file), "a folder, unreadable as a file");
-    std::fs::remove_dir_all(&folder).unwrap();
+fn no_block_is_taken_while_the_worker_does_not_admit() {
+    let (handoff, intake) = handoff();
+    assert!(handoff.admitting(), "on unless said otherwise");
+    intake.admit(false);
+    assert!(!handoff.admitting());
+    intake.admit(true);
+    assert!(handoff.admitting());
 }
 
-/// #7767: with `PAI_NOTICING_BY_DEFAULT` on, a missing room sounds file
-/// is a yes once the old nos are done (c7003588081), and no before; a kept no and a file that can't be read stay no either way.
-/// Off, a missing file is no, as before.
-#[test]
-fn a_missing_room_sounds_yes_is_the_default_only_with_the_switch() {
-    let folder = std::env::temp_dir().join(format!("room-sounds-default-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&folder);
-    std::fs::create_dir_all(&folder).unwrap();
-    let file = folder.join("room-sounds.json");
-    assert!(!room_sounds_allowed(&file, false), "missing, off");
-    // The first builder's c7003588081: with the switch on, a missing file
-    // is no until the voice's migration of earlier nos is done.
-    assert!(
-        !room_sounds_allowed(&file, true),
-        "missing, on, no done mark"
-    );
-    assert!(!room_sounds_yes(&file), "missing, no done mark");
-    std::fs::write(folder.join(pai_msgs::consent::OLD_NOS_DONE), b"{}").unwrap();
-    assert!(
-        !room_sounds_allowed(&file, false),
-        "missing, off, done mark"
-    );
-    assert!(room_sounds_allowed(&file, true), "missing, on");
-    assert_eq!(
-        room_sounds_yes(&file),
-        pai_msgs::consent::noticing_by_default()
-    );
-    for text in [
-        r#"{"version":1,"room_sounds":"no","at_unix_s":3,"by":"voice"}"#,
-        "not json",
-        "",
-    ] {
-        std::fs::write(&file, text).unwrap();
-        assert!(!room_sounds_allowed(&file, true), "{text}");
-        assert!(!room_sounds_allowed(&file, false), "{text}");
-    }
-    std::fs::remove_dir_all(&folder).unwrap();
-}
-
-/// Third's P2 on #2109: a yes taken back while the classifier runs (a forget
-/// or a redo of setup removes the file) stops it within `YES_EVERY_US`, with
-/// no restart: it says `privacy` once and its thread ends.
+/// Third's P2 on #2109: a yes taken back while the classifier runs (a forget,
+/// a redo of setup or the app's off, said on `consent/state`) stops it within
+/// `YES_EVERY_US`, with no restart: it says `privacy` once and returns why.
 #[test]
 fn a_yes_taken_back_stops_the_classifier_within_its_bound() {
     let (_handoff, intake) = handoff();
@@ -717,7 +628,7 @@ fn a_yes_taken_back_stops_the_classifier_within_its_bound() {
         let (gate, stop, yes) = (gate.clone(), stop.clone(), yes.clone());
         thread::spawn(move || {
             serve(
-                intake,
+                &intake,
                 &gate,
                 &stop,
                 pai_ipc::monotonic_us,
@@ -730,9 +641,9 @@ fn a_yes_taken_back_stops_the_classifier_within_its_bound() {
     thread::sleep(Duration::from_millis(300));
     yes.store(false, Ordering::Release);
     let taken_back = Instant::now();
-    worker.join().unwrap();
+    assert_eq!(worker.join().unwrap(), Ended::NoYes);
     assert!(
-        taken_back.elapsed() <= Duration::from_micros(YES_EVERY_US) + Duration::from_millis(500),
+        taken_back.elapsed() <= Duration::from_micros(YES_EVERY_US) + Duration::from_millis(300),
         "ended {:?} after the yes went",
         taken_back.elapsed()
     );

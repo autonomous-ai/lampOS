@@ -93,11 +93,11 @@ voice/sound voice/state voice/timing voice/turn voice/turn_accounting voice/turn
 """.split())
 PRIVATE_TOPICS = frozenset("""
 body/gaze_command body/mood_command brain/events memory/forget_calls skills/holds skills/tools
-addon/proposal apps/call apps/called apps/context apps/remember apps/said apps/trigger attachments/arrived
+addon/proposal apps/call apps/called apps/context apps/remember apps/said apps/trigger attachments/arrived consent/state
 attention/addressed camera/image camera/jpeg chat/in chat/out devices/answer devices/ask devices/event
 humans/bodies/tracked humans/doing humans/doing_more humans/doing_seen humans/faces/tracked humans/familiar humans/gestures humans/hands/tracked
 humans/hands/wanted humans/posture memory/forgot memory/rules messages/out mic1/audio
-mic2/audio mic2/sleep_audio onboarding/pending policy/decisions room/activity room/stood_up schedule/due
+mic2/audio mic2/sleep_audio onboarding/pending policy/decisions room/activity room/stood_up schedule/due seen/opt_in
 skills/ask skills/tasks speaker/audio speaker1/play tasks/engines tasks/status tasks/step think/slow/events voice/arrival
 voice/decision voice/exchange voice/heard voice/line voice/said voice/tone world/state
 """.split())

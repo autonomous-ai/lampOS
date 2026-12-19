@@ -1430,6 +1430,13 @@ EXAMPLES_OF_TYPES: dict[str, object] = {
     # A read that names a mood is the expression read's (#1671): FER+ never
     # says one.
     "HumanSeems": {"kind": "negative", "confidence": 0.7, "from": "expression", "mood": "sad"},
+    # A yes from the app, a kept no, and no file read as the default's yes: never a yes that is also a kept no
+    # (consent_state.rs, `Consent::check`).
+    "ConsentState": {
+        "face_expressions": {"allowed": True, "by": "app", "at_unix_s": 1765880000},
+        "room_sounds": {"allowed": False, "no": True, "by": "voice", "at_unix_s": 1765880000},
+        "seen_activity": {"allowed": True, "by": "default", "gone": True},
+    },
 }
 
 # What a source says that the code no longer does: per topic, the words in

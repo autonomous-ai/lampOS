@@ -690,8 +690,10 @@ pub const SEEN_MORE_TOPIC: &str = pai_msgs::HumanDoingMore::TOPIC;
 /// stop; any other skill still needs its own `seen_more` yes.
 pub const SEEN_PRODUCT: [&str; 4] = ["seen-celebrate", "seen-drink", "seen-eat", "seen-tired"];
 /// The owner's desk-noticing yes (`pai_msgs::consent::SEEN_ACTIVITY`'s
-/// file), the one `pai-seen` reads before it looks: read by
-/// [`desk_noticing_yes`] with `pai_msgs::consent::allowed`'s rule.
+/// file), the one `pai-seen` takes on `consent/state` before it looks:
+/// read from the file by [`desk_noticing_yes`] with
+/// `pai_msgs::consent::allowed`'s rule only for the app's skills list
+/// (pai-cloud); pai-skills takes it on the topic, as pai-seen does.
 /// `pai-seen` says [`SEEN_MORE_TOPIC`] only once the on line that names
 /// tiredness, desk work and celebrating has begun for this yes, so nothing
 /// reaches [`SEEN_PRODUCT`] before the person heard what the lamp reads.
@@ -699,7 +701,8 @@ pub const DESK_NOTICING_YES: &str = "/var/lib/pai/consent/seen-activity.json";
 
 /// Whether the desk-noticing yes at `path` stands, by
 /// `pai_msgs::consent::allowed`'s rule with `PAI_NOTICING_BY_DEFAULT`'s
-/// default, as `pai-seen` reads it.
+/// default, as the voice reads it for `consent/state`: the app's skills
+/// list's read (pai-cloud).
 pub fn desk_noticing_yes(path: &Path) -> bool {
     pai_msgs::consent::allowed(
         path,
