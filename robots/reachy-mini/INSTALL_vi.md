@@ -61,6 +61,19 @@ tại `/var/lib/pai/voice/mute/record.json`. Ears chỉ thu khi Voice còn cấp
 quyền. Khi tắt micrô hoặc mất bản tin mới, cả hai ngừng thu. Chỉ xem trạng
 thái dịch vụ chưa đủ để xác nhận micrô hoạt động.
 
+Trước khi chạy, kiểm tra Pollen báo `available: true`, `released: false`
+và `no_media: false`. Nếu ứng dụng khác như HAL đã mượn thiết bị, dịch vụ
+bàn giao sẽ không khởi động. Hãy để ứng dụng đó trả thiết bị trước.
+Không ép Pollen lấy lại thiết bị. Giữ các ứng dụng khác đóng trong lúc
+bàn giao vì kiểm tra trạng thái và nhả thiết bị là hai yêu cầu riêng.
+
+Kiểm tra lại trạng thái động cơ sau khi dừng bộ điều khiển cũ. HAL có
+thể trả camera và âm thanh nhưng để động cơ ở trạng thái tắt. Dịch vụ
+thân máy đang chạy chưa đủ để xác nhận chuyển động. Nếu chế độ khác
+`enabled`, tạm dừng thử chuyển động cho đến khi người vận hành dọn
+trống bàn và bật động cơ qua Pollen. Ghi lại và khôi phục chế độ trước
+đó trước khi khởi động lại bộ điều khiển cũ.
+
 Giọng nói và tai dùng bí danh ALSA riêng cho thẻ Audio. Camera và âm thanh
 chờ Pollen xác nhận bàn giao. Để trả thiết bị, chạy
 `sudo systemctl stop pai.target` và kiểm tra `released: false` bằng
