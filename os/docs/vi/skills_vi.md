@@ -8137,8 +8137,9 @@ thái brain của chủ; kỹ năng có lần chạy giao việc sẽ bị chín
 năng bị chúng kích sẽ bị chính lượt chạy của mình kích), các biên nhận của
 những gì lượt chạy của kỹ năng tạo ra (`brain/calls`: lúc kỹ năng bắt đầu và
 các lần gọi tool của nó, `cloud/model_calls`, `brain/cut`, `tasks/approvals`),
-`brain/config` (cấu hình của bộ não theo các file của nó) và `humans/seems` (khuôn mặt gần trông thế nào, chỉ đọc trên đèn
-cho Mood, #1671) nằm trong `NEVER_READ`
+`brain/config` (cấu hình của bộ não theo các file của nó), `humans/seems` (khuôn mặt gần trông thế nào, chỉ đọc trên đèn
+cho Mood, #1671) và `humans/doing_now` (người ở bàn đang làm gì, do mắt của
+chính đèn đọc, ở lại trên đèn, #10529) nằm trong `NEVER_READ`
 (#7267): không kỹ năng nào được đọc, và kỹ năng nào ghi một trong các chủ đề
 này trong `[permissions] topics` đều bị từ chối lúc nạp
 (`[permissions] topics: <topic> is never a skill's to read`). Từ #9211 không

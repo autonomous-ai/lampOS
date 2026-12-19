@@ -27,8 +27,8 @@ use crate::{
 };
 use pai_bus::{Bus, Publisher, Subscriber};
 use pai_msgs::{
-    Bodies, CameraClosed, Diagnostic, Face, Faces, FamiliarLevel, HumanFamiliar, HumanSeems, Level,
-    RoomActivity, RoomPresence, Speech, StoodUp, TurnVerdict, VoiceTurn,
+    Bodies, CameraClosed, Diagnostic, Face, Faces, FamiliarLevel, HumanDoingNow, HumanFamiliar,
+    HumanSeems, Level, RoomActivity, RoomPresence, Speech, StoodUp, TurnVerdict, VoiceTurn,
 };
 use serde::Serialize;
 use std::{io, time::Duration};
@@ -89,6 +89,11 @@ pub struct Ids {
     last: Vec<u32>,
     /// The last look's ids whose mouth read speaking.
     talking: Vec<u32>,
+    /// The last look's message: its faces, and those of them read speaking
+    /// `yes`, whoever's guess (SPAN's from the voice too), as
+    /// `humans/faces/tracked` says them: the activity read's call cue
+    /// (#10529, `crate::activity::CallCue`).
+    said: (usize, usize),
     /// Whether a new id follows the face it replaced ([`Ids::followed`]):
     /// only with `PAI_FACE_KNOWN_HOLD=on` and `PAI_FACE_REFOUND=on`
     /// ([`follows_from_environment`], #4885).
@@ -376,7 +381,18 @@ fn message_observed(
                 facing: turn.map(|degrees| facing::facing(Some(degrees), width_share, from_middle)),
             }
         })
-        .collect();
+        .collect::<Vec<Face>>();
+    ids.said = (
+        faces.len(),
+        faces
+            .iter()
+            .filter(|face| {
+                face.speaking
+                    .as_ref()
+                    .is_some_and(|speaking| speaking.state == pai_msgs::SpeakingState::Yes)
+            })
+            .count(),
+    );
     Faces { faces }
 }
 
@@ -447,6 +463,9 @@ pub struct BusOut {
     /// With `pai-eyes --seems`: how the person at the lamp seems from
     /// their face (#1671).
     seems: Option<Publisher>,
+    /// With `PAI_EYES_NPU`'s `,activity`: what the person at the desk is
+    /// doing, as the activity read names it (#10529).
+    doing_now: Option<Publisher>,
     /// With `PAI_ACTIVITY=on` or `place` (the product's): what the person
     /// at the desk is doing.
     activity: Option<ActivityOut>,
@@ -484,9 +503,11 @@ impl BusOut {
     /// The publisher, if the environment says `on` and the bus can be used.
     /// A bus that cannot is said once and the eyes go on without. With
     /// `familiar` (`--visits on`), how familiar the remembered person at the
-    /// lamp is is said too (#1670), and with `seems` (`--seems`), how the
-    /// person at the lamp seems from their face (#1671).
-    pub fn from_environment(familiar: bool, seems: bool) -> Option<Self> {
+    /// lamp is is said too (#1670), with `seems` (`--seems`), how the
+    /// person at the lamp seems from their face (#1671), and with
+    /// `doing_now` (`PAI_EYES_NPU`'s `,activity`), what the person at the
+    /// desk is doing (#10529).
+    pub fn from_environment(familiar: bool, seems: bool, doing_now: bool) -> Option<Self> {
         if pai_env::var(ENVIRONMENT).ok().as_deref() != Some("on") {
             return None;
         }
@@ -518,6 +539,9 @@ impl BusOut {
         if seems && let Err(error) = out.say_seems(&bus) {
             eprintln!("pai-eyes: how the person at the lamp seems is not said: {error}");
         }
+        if doing_now && let Err(error) = out.say_doing_now(&bus) {
+            eprintln!("pai-eyes: what the person at the desk is doing now is not said: {error}");
+        }
         // What this process says, so a trial can tell a build or a switch
         // that didn't take from a behaviour that didn't come (#1722, 20 Oct
         // 01:11: a pai-eyes without activity said nothing of it).
@@ -543,6 +567,9 @@ impl BusOut {
         }
         if self.seems.is_some() {
             topics.push(HumanSeems::TOPIC);
+        }
+        if self.doing_now.is_some() {
+            topics.push(HumanDoingNow::TOPIC);
         }
         let mut line = format!("said on the bus: {}", topics.join(", "));
         if !off.is_empty() {
@@ -574,6 +601,7 @@ impl BusOut {
             familiar: None,
             activity: None,
             seems: None,
+            doing_now: None,
         })
     }
 
@@ -722,6 +750,29 @@ impl BusOut {
     /// confidence only. Nothing without [`Self::say_seems`].
     pub fn seems(&mut self, read: HumanSeems, now_us: u64) {
         if let Some(out) = self.seems.as_mut() {
+            let _ = out.publish_json(now_us, &read);
+        }
+    }
+
+    /// Also say what the person at the desk is doing, as the activity read
+    /// names it, on `humans/doing_now` (#10529).
+    pub fn say_doing_now(&mut self, bus: &Bus) -> io::Result<()> {
+        let mut out =
+            bus.publisher_declared(HumanDoingNow::TOPIC, &HumanDoingNow::declaration(), SOURCE)?;
+        out.expires_after(Some(HumanDoingNow::LASTS));
+        self.doing_now = Some(out);
+        Ok(())
+    }
+
+    /// Whether `humans/doing_now` is said.
+    pub fn says_doing_now(&self) -> bool {
+        self.doing_now.is_some()
+    }
+
+    /// At each activity read: what the person at the desk is doing, a kind
+    /// and a confidence only. Nothing without [`Self::say_doing_now`].
+    pub fn doing_now(&mut self, read: HumanDoingNow, now_us: u64) {
+        if let Some(out) = self.doing_now.as_mut() {
             let _ = out.publish_json(now_us, &read);
         }
     }
@@ -897,6 +948,13 @@ impl BusOut {
 
     pub fn index_of(&self, id: u32) -> Option<usize> {
         self.ids.index_of(id)
+    }
+
+    /// The last look's faces as said on `humans/faces/tracked`, and how
+    /// many of them read speaking `yes` (none unless speaking is judged):
+    /// the activity read's call cue (#10529).
+    pub fn said_speaking(&self) -> (usize, usize) {
+        self.ids.said
     }
 
     /// The passing id the last look gave the face at `index`.
@@ -2321,6 +2379,44 @@ mod tests {
         assert_eq!(
             said,
             [read(SeemsKind::Negative, 0.7), read(SeemsKind::Unsure, 0.3)]
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// #10529: with the activity read on, each read says a kind and a
+    /// confidence, from the eyes, good for 15 seconds; without it, nothing
+    /// is said, and the journal's line names the topic only when it is.
+    #[test]
+    fn what_the_person_at_the_desk_is_doing_is_said_only_when_switched_on() {
+        use pai_msgs::DoingNow;
+        let root = std::path::PathBuf::from(format!("/tmp/ldn-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut hears = bus
+            .subscribe_typed(HumanDoingNow::TOPIC, "test", HumanDoingNow::TYPE)
+            .unwrap();
+        let mut out = BusOut::on(&bus).unwrap();
+        let read = |doing, confidence| HumanDoingNow { doing, confidence };
+        out.doing_now(read(DoingNow::Reading, 0.9), 1_000_000);
+        assert!(hears.recv(Duration::ZERO).unwrap().is_none());
+        assert!(!out.said().contains(HumanDoingNow::TOPIC));
+        out.say_doing_now(&bus).unwrap();
+        assert!(out.says_doing_now() && out.said().contains(HumanDoingNow::TOPIC));
+        out.doing_now(read(DoingNow::OnACall, 0.6), 2_000_000);
+        out.doing_now(read(DoingNow::None, 0.4), 7_000_000);
+        let mut said = Vec::new();
+        while let Some(message) = hears.recv(Duration::ZERO).unwrap() {
+            assert_eq!(message.header.source, "eyes");
+            assert_eq!(message.header.expires_ms, Some(15_000));
+            let text = String::from_utf8_lossy(&message.payload).into_owned();
+            // A kind and a confidence: nothing else.
+            assert_eq!(text.matches(':').count(), 2, "{text}");
+            said.push(message.parse::<HumanDoingNow>().unwrap());
+        }
+        assert_eq!(
+            said,
+            [read(DoingNow::OnACall, 0.6), read(DoingNow::None, 0.4)]
         );
         std::fs::remove_dir_all(root).unwrap();
     }

@@ -608,6 +608,7 @@ fn the_switch_takes_mesh_only_after_shadow_or_on() {
             asd: false,
             gaze: false,
             expression: false,
+            activity: false,
         })
     );
     assert_eq!(
@@ -619,6 +620,7 @@ fn the_switch_takes_mesh_only_after_shadow_or_on() {
             asd: false,
             gaze: false,
             expression: false,
+            activity: false,
         })
     );
     assert_eq!(
@@ -630,6 +632,7 @@ fn the_switch_takes_mesh_only_after_shadow_or_on() {
             asd: false,
             gaze: false,
             expression: false,
+            activity: false,
         })
     );
     for refused in [
@@ -991,6 +994,7 @@ fn the_switch_takes_print_after_shadow_or_on_in_either_order_with_its_own_mode()
         asd: false,
         gaze: false,
         expression: false,
+        activity: false,
     };
     assert_eq!(
         parse("on,print"),
@@ -1039,6 +1043,7 @@ fn the_switch_takes_asd_for_lamp_npu_and_changes_nothing_else_the_eyes_read() {
             asd: true,
             gaze: false,
             expression: false,
+            activity: false,
         })
     );
     assert_eq!(
@@ -1050,6 +1055,7 @@ fn the_switch_takes_asd_for_lamp_npu_and_changes_nothing_else_the_eyes_read() {
             asd: true,
             gaze: false,
             expression: false,
+            activity: false,
         })
     );
     // `,expression` (#1671): the seems read asks the expression model.
@@ -1062,9 +1068,42 @@ fn the_switch_takes_asd_for_lamp_npu_and_changes_nothing_else_the_eyes_read() {
             asd: true,
             gaze: false,
             expression: true,
+            activity: false,
         })
     );
     for refused in ["expression", "off,expression", "on,expression,expression"] {
+        assert!(parse(refused).is_err(), "{refused}");
+    }
+    // `,activity` (#10529): the look's picture goes to Perception Encoder, and
+    // the product's whole line reads so.
+    assert_eq!(
+        parse("on,mesh,print,asd,gaze,expression,activity"),
+        Ok(Switch {
+            mode: Mode::On,
+            mesh: true,
+            print: Some(Mode::On),
+            asd: true,
+            gaze: true,
+            expression: true,
+            activity: true,
+        })
+    );
+    assert_eq!(
+        parse("shadow,activity"),
+        Ok(Switch {
+            activity: true,
+            ..Switch {
+                mode: Mode::Shadow,
+                ..Switch::OFF
+            }
+        })
+    );
+    for refused in [
+        "activity",
+        "off,activity",
+        "on,activity,activity",
+        "on,activity=on",
+    ] {
         assert!(parse(refused).is_err(), "{refused}");
     }
     for refused in ["asd", "off,asd", "on,asd,asd", "on,asd=on"] {
@@ -1086,6 +1125,7 @@ fn the_switch_takes_gaze_once_after_shadow_or_on() {
             asd: true,
             gaze: true,
             expression: false,
+            activity: false,
         })
     );
     assert_eq!(parse("on,gaze,mesh").map(|switch| switch.gaze), Ok(true));
@@ -1741,7 +1781,7 @@ fn the_breaker_says_when_it_opens_and_closes() {
 fn the_expression_breaker_names_its_stand_in_and_says_a_kept_refusal_once() {
     let start = Instant::now();
     let mut breaker =
-        Breaker::new("expression").standing_in("Blendshape V2's read", EXPRESSION_COOL_OFF);
+        Breaker::new("expression").standing_in("Blendshape V2's read alone", EXPRESSION_COOL_OFF);
     let missing = Failure::Refused("unavailable".to_owned());
     assert_eq!(breaker.answered(Some(&missing), start), None);
     assert_eq!(breaker.answered(Some(&missing), start), None);
@@ -2767,6 +2807,67 @@ fn a_waited_ask_whose_answer_is_not_sane_counts_as_on_the_cpu() {
     let (answered, to_cpu, _, _) = npu.paced.take();
     assert_eq!((answered, to_cpu), (0, 1));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The activity read's breaker (#10529): no CPU model stands in, so with it
+/// open there is no read; 5 minutes for a model pai-npu doesn't have yet,
+/// said once; a heat-budget refusal (`rate`) never counts.
+#[test]
+fn the_activity_breaker_says_no_read_while_open() {
+    let start = Instant::now();
+    let mut breaker = Breaker::new("activity").standing_in("no activity read", ACTIVITY_COOL_OFF);
+    let rate = Failure::Refused("rate".to_owned());
+    for _ in 0..5 {
+        assert_eq!(breaker.answered(Some(&rate), start), None);
+    }
+    assert!(breaker.allows(start));
+    let missing = Failure::Refused("unavailable".to_owned());
+    assert_eq!(breaker.answered(Some(&missing), start), None);
+    assert_eq!(breaker.answered(Some(&missing), start), None);
+    assert_eq!(
+        breaker.answered(Some(&missing), start).unwrap(),
+        "PAI_EYES_NPU activity: 3 failures in a row (unavailable): no activity read for 300 s (breaker open)"
+    );
+    assert!(!breaker.allows(start + ACTIVITY_COOL_OFF - Duration::from_millis(1)));
+    let at = start + ACTIVITY_COOL_OFF;
+    assert!(breaker.allows(at));
+    assert_eq!(breaker.answered(Some(&missing), at), None, "said once");
+    assert_eq!(
+        (ACTIVITY_COOL_OFF, ACTIVITY_WAIT),
+        (Duration::from_secs(300), Duration::from_millis(900))
+    );
+}
+
+/// The activity answer's one tensor, `[1, 384]`, read back through its
+/// quantisation (fl 13, the model's) as its 384 numbers; any other shape is
+/// refused (#10529).
+#[test]
+fn the_activity_answer_is_its_embedding() {
+    let described = json!({"dims": [1, 384], "format": "i16", "quant": {"dfp": 13}});
+    let bytes: Vec<u8> = (0..384i32)
+        .flat_map(|v| ((v - 192) as i16 * 64).to_le_bytes())
+        .collect();
+    let embedding = activity_embedding_of(std::slice::from_ref(&described), &bytes).unwrap();
+    assert_eq!(embedding.len(), 384);
+    assert_eq!(embedding[0], -1.5);
+    assert_eq!(embedding[192], 0.0);
+    assert_eq!(embedding[288], 0.75);
+    let other = json!({"dims": [1, 256], "format": "i16", "quant": {"dfp": 13}});
+    assert!(activity_embedding_of(&[other], &bytes[..512]).is_err());
+    assert!(activity_embedding_of(&[described.clone(), described], &bytes).is_err());
+    assert_eq!(
+        activity_ask_line(),
+        json!({"op": "activity", "width": 256, "height": 256, "layout": "rgb_interleaved", "bytes": 196_608})
+    );
+    // A picture of the wrong size is never sent.
+    assert!(matches!(
+        ask_activity(
+            std::path::Path::new("/nonexistent/faces.sock"),
+            &[0u8; 10],
+            ACTIVITY_WAIT
+        ),
+        Err(Failure::Failed(_))
+    ));
 }
 
 /// The expression answer's one tensor, `[1, 8]` at fl 10, read back as its

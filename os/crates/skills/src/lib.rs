@@ -147,8 +147,10 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// approvals (`tasks/approvals`); and `brain/config`, the brain's setup by
 /// its files, is no skill's business. `humans/seems` is the fifteenth (#1671):
 /// how the near face seems is read on the lamp for Mood, and a skill can send
-/// what it reads off the lamp.
-pub const NEVER_READ: [&str; 15] = [
+/// what it reads off the lamp. `humans/doing_now` is the sixteenth (#10529), for
+/// the same reason: what the person at the desk is doing, as the lamp's own
+/// eyes read it, stays on the lamp.
+pub const NEVER_READ: [&str; 16] = [
     "tasks/step",
     "voice/decision",
     "robot/did",
@@ -164,6 +166,7 @@ pub const NEVER_READ: [&str; 15] = [
     pai_msgs::ModelCall::TOPIC,
     pai_msgs::BrainConfig::TOPIC,
     "humans/seems",
+    "humans/doing_now",
 ];
 
 /// The topics a `[[while]]`'s `broken_by` may name, each with its rule

@@ -415,16 +415,16 @@ mod tests {
                 .any(|line| line == "Environment=PAI_PRESENCE_VOICE=addressed")
         );
         // On in the product (#8964): the eyes' faces, mesh and print on the
-        // NPU, Light-ASD's encoders (#9157) and the gaze model, the same
-        // value in pai-npu's unit, which loads only the models that value
-        // names.
+        // NPU, Light-ASD's encoders (#9157), the gaze model, the expression
+        // read (#1671) and the activity read (#10529), the same value in
+        // pai-npu's unit, which loads only the models that value names.
         let (_, npu) = crate::install::PRODUCT
             .iter()
             .find(|(name, _)| *name == "pai-npu.service")
             .unwrap();
         assert_eq!(
             environment(eyes).get("PAI_EYES_NPU"),
-            Some("on,mesh,print,asd,gaze,expression")
+            Some("on,mesh,print,asd,gaze,expression,activity")
         );
         assert_eq!(
             environment(npu).get("PAI_EYES_NPU"),
