@@ -79,8 +79,16 @@ fn plan(
         }
         .to_owned(),
     );
+    // Sockets (and the start folder) before what they serve; timers last,
+    // after the services they look at. A timer with `Persistent=true` that
+    // missed its hour while the stores moved fires as soon as it starts:
+    // first, it ran lamp-records before the old voice it checks had started
+    // (fifth, Alex's return, #9961 c7861131500: "manager did not provide a
+    // valid invocation ID").
     units.sort_by_key(|name| {
-        if name.ends_with("skill-start-dir.service")
+        if name.ends_with(".timer") {
+            3
+        } else if name.ends_with("skill-start-dir.service")
             || !name.ends_with(".service") && !name.ends_with(".target")
         {
             0
@@ -626,6 +634,30 @@ mod tests {
         assert_eq!(capture(&enabled, &mut manager).unwrap(), prior);
     }
 
+    /// fifth on Alex's return (#9961 c7861131500): the records timer missed
+    /// its hour during the move and fired at its start, before the old voice
+    /// it checks had started. Timers start after every service, both ways.
+    #[test]
+    fn timers_start_after_the_services_they_look_at() {
+        let units: BTreeSet<String> = [
+            "lamp-records.timer",
+            "lamp-voice.service",
+            "lamp-eyes-camera.socket",
+        ]
+        .map(String::from)
+        .into();
+        for forward in [false, true] {
+            let names = plan(&units, &units, forward).unwrap();
+            let at = |end: &str| names.iter().position(|n| n.ends_with(end)).unwrap();
+            assert!(at("-voice.service") < at("-records.timer"), "{names:?}");
+            assert!(
+                at("-eyes-camera.socket") < at("-voice.service"),
+                "{names:?}"
+            );
+            assert_eq!(names.last().map(|n| n.ends_with(".timer")), Some(true));
+        }
+    }
+
     #[test]
     fn both_directions_start_independent_units_without_waking_dormant_setup() {
         let enabled = [
@@ -648,20 +680,20 @@ mod tests {
             plan(&enabled, &prior, true).unwrap(),
             [
                 "pai-eyes-camera.socket",
-                "pai-records.timer",
                 "pai-skill-start-dir.service",
                 "pai.target",
-                "pai-hermes-gateway.service"
+                "pai-hermes-gateway.service",
+                "pai-records.timer"
             ]
         );
         assert_eq!(
             plan(&enabled, &prior, false).unwrap(),
             [
                 "lamp-eyes-camera.socket",
-                "lamp-records.timer",
                 "lamp-skill-start-dir.service",
                 "lampos.target",
-                "lamp-hermes-gateway.service"
+                "lamp-hermes-gateway.service",
+                "lamp-records.timer"
             ]
         );
     }
