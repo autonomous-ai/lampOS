@@ -1278,7 +1278,7 @@ fn an_activity_picture_in_gives_its_embedding_out_on_the_same_socket() {
         ])),
     );
     // A look's preload leaves the activity model to its own thread: its
-    // 47.3 MB load never holds a look.
+    // 161.9 MB load never holds a look.
     assert!(faces.preload(Instant::now()).is_ok());
     assert_eq!(detector.loads.load(Ordering::SeqCst), 1);
     assert_eq!(activity.loads.load(Ordering::SeqCst), 0);
