@@ -278,6 +278,7 @@ fs.writeFileSync(file, JSON.stringify(config, null, 2) + "\n", {mode:0o600});
 if (text || fs.existsSync(guide)) fs.writeFileSync(guide, text, {mode:0o600});
 JS
     # The forwarder keeps its local token in /var/lib/pai-cloud/hermes-token (made at its first start); OpenClaw's lampos provider takes it as PAI_HERMES_TOKEN.
+    # The shared token, not OpenClaw's own engine-token-openclaw (#10758 part 2): a virtual lamp's OpenClaw takes the shared route.
     for _ in $(seq 1 100); do [ -s /var/lib/pai-cloud/hermes-token ] && break; sleep 0.2; done
     # The host's time zone (the launcher's -e TZ): OpenClaw answers "what time is it" in agents.defaults.userTimezone, else in the process's own zone, and `env -i` below
     # drops TZ, so the agent said UTC to a person on +07. Written into its config (a missing or odd name is not written) and passed on the start line.
