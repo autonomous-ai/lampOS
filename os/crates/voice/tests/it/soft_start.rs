@@ -4,7 +4,9 @@
 //! never later than the usual start. A yield's start and a start without the
 //! extra retention are unchanged.
 use pai_voice::activity::{
-    Activity, ObservedAudio, PRE_ROLL_BLOCKS, SOFT_START_LEAD_BLOCKS, START_BLOCKS, TurnDetector,
+    Activity, ObservedAudio, PRE_ROLL_BLOCKS, QUIET_STARTS_AFTER_NAME_US,
+    QUIET_STARTS_AFTER_SPOKE_US, SOFT_START_LEAD_BLOCKS, START_BLOCKS, TurnDetector,
+    quiet_starts_open,
 };
 
 fn frame(sequence: u64) -> ObservedAudio {
@@ -142,3 +144,89 @@ fn expired_soft_speech_cannot_start_a_later_turn() {
         ));
     }
 }
+
+/// Pushes 11 blocks heard with the lamp silent, the odd ones quiet speech
+/// (0.5) and the even ones nothing, quiet openings open as `open` says; the
+/// block a line started on, if any.
+fn sparse_opening(detector: &mut TurnDetector, from: u64, open: bool) -> Option<u64> {
+    let mut started = None;
+    for n in from..from + 11 {
+        detector.lamp_silent(true);
+        detector.quiet_starts(open);
+        let probability = if (n - from) % 2 == 0 { 0.5 } else { 0.0 };
+        if matches!(detector.push(frame(n), probability), Activity::Start(_)) {
+            started = started.or(Some(n));
+        }
+    }
+    started
+}
+
+/// The listening start gate (the PM's 10:59 on #11258, Backend's
+/// c7860297380): with nobody talking with the lamp, quiet speech, gaps or
+/// none, never starts a line; inside a conversation it does, as #10529 made it.
+#[test]
+fn quiet_speech_starts_a_line_only_while_quiet_starts_are_open() {
+    let mut open = TurnDetector::v1_baseline();
+    assert_eq!(sparse_opening(&mut open, 1, true), Some(11));
+    let mut closed = TurnDetector::v1_baseline();
+    assert_eq!(sparse_opening(&mut closed, 1, false), None);
+    // A run of quiet speech, all under the 0.80 bar: never a start.
+    let mut closed = TurnDetector::v1_baseline();
+    for n in 1..=PRE_ROLL_BLOCKS as u64 {
+        detector_quiet(&mut closed, false);
+        assert!(matches!(closed.push(frame(n), 0.7), Activity::Quiet), "block {n}");
+    }
+}
+
+fn detector_quiet(detector: &mut TurnDetector, open: bool) {
+    detector.lamp_silent(true);
+    detector.quiet_starts(open);
+}
+
+/// Closed, a line still starts on six blocks in a row at the 0.80 bar, on
+/// the sixth, as before 20760.
+#[test]
+fn a_clear_opening_starts_a_line_with_quiet_starts_closed() {
+    let mut detector = TurnDetector::v1_baseline();
+    for n in 1..=START_BLOCKS as u64 {
+        detector_quiet(&mut detector, false);
+        let started = matches!(detector.push(frame(n), 0.9), Activity::Start(_));
+        assert_eq!(started, n == START_BLOCKS as u64, "block {n}");
+    }
+}
+
+/// Quiet speech heard while closed is not counted once they open: the
+/// opening must be heard again, all of it, after they open.
+#[test]
+fn quiet_speech_heard_while_closed_does_not_count_once_open() {
+    let mut detector = TurnDetector::v1_baseline();
+    // Five quiet blocks with starts closed, then open: one more quiet block
+    // would make six in the pre-roll had they been counted.
+    for n in 1..=5 {
+        detector_quiet(&mut detector, false);
+        assert!(matches!(detector.push(frame(n), 0.5), Activity::Quiet));
+    }
+    for n in 6..=10 {
+        detector_quiet(&mut detector, true);
+        assert!(matches!(detector.push(frame(n), 0.5), Activity::Quiet), "block {n}");
+    }
+    detector_quiet(&mut detector, true);
+    assert!(matches!(detector.push(frame(11), 0.5), Activity::Start(_)));
+}
+
+/// Open within 20 s of the lamp's last words and 15 s of its name, the
+/// simple rule's own windows; closed past both, and with neither.
+#[test]
+fn quiet_starts_are_open_only_near_the_lamps_words_or_its_name() {
+    assert_eq!(QUIET_STARTS_AFTER_SPOKE_US, 20_000_000);
+    assert_eq!(QUIET_STARTS_AFTER_NAME_US, 15_000_000);
+    let at = 100_000_000;
+    assert!(!quiet_starts_open(at, None, None));
+    assert!(quiet_starts_open(at, Some(at - 20_000_000), None));
+    assert!(!quiet_starts_open(at, Some(at - 20_000_001), None));
+    assert!(quiet_starts_open(at, None, Some(at - 15_000_000)));
+    assert!(!quiet_starts_open(at, None, Some(at - 15_000_001)));
+    assert!(quiet_starts_open(at, Some(at - 60_000_000), Some(at - 2_000_000)));
+    assert!(!quiet_starts_open(at, Some(at - 60_000_000), Some(at - 60_000_000)));
+}
+

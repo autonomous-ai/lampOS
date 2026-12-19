@@ -937,3 +937,14 @@ While the lamp is silent, six 10 ms speech blocks anywhere in the last
 300 ms can start a turn. Each uses the active speech threshold of 0.35.
 Continuous speech can still start in 60 ms. Playback clears this history
 and keeps the stricter echo check. Stops and discarded prefixes clear it too.
+
+Quiet openings start a line only inside a conversation: within 20 s of
+the end of the lamp's last words, or 15 s of its name beginning, the same
+windows in which the simple rule answers a line with no name in it. Outside
+them a line starts only on six blocks in a row at 0.80, as before 20760.
+With the loose rule everywhere, a lamp in a busy room opened a listening
+session every 10 to 13 s all day with nobody talking to it, about four times
+as many a day as before, each empty or other people's talk (Backend on
+#11258, c7860297380; the PM's 10:59). Quiet speech heard while the gate is
+closed is not counted once it opens. `PAI_QUIET_START_GATE=off` lets quiet
+openings start a line at any time again, for an A/B on one build.

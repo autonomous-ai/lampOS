@@ -21,8 +21,53 @@ pub const MIN_END_SILENCE_BLOCKS: u16 = 30;
 pub const MAX_END_SILENCE_BLOCKS: u16 = 200;
 /// Scores below this are a low-activity block for every endpoint policy.
 pub(crate) const SILENCE_PROBABILITY: f32 = 0.35;
-/// Conservative onset for playback overlap and echo recovery.
+/// Conservative onset for playback overlap and echo recovery, and the only
+/// onset while nobody is talking with the lamp ([`quiet_starts_open`]).
 pub(crate) const START_PROBABILITY: f32 = 0.80;
+/// How long after the lamp's last words a quiet opening may still start a
+/// line: the window in which a line is answered as one that follows on
+/// ([`crate::follows_on::WITHIN_US`], 20 s, `PAI_SIMPLE_CALL`).
+pub const QUIET_STARTS_AFTER_SPOKE_US: u64 = crate::follows_on::WITHIN_US;
+/// How long after the lamp's name began a quiet opening may still start a
+/// line: as long as a call carries to the line after it
+/// (`second_provider::worker::CALL_CARRIES_FOR`, 15 s).
+pub const QUIET_STARTS_AFTER_NAME_US: u64 =
+    crate::second_provider::worker::CALL_CARRIES_FOR.as_micros() as u64;
+/// `PAI_QUIET_START_GATE`: `off` lets a quiet opening start a line at any
+/// time, as from 20760 until this gate, for an interleaved A/B on one
+/// build; anything else, or unset, gates it ([`quiet_starts_open`]).
+pub const QUIET_START_GATE_ENVIRONMENT: &str = "PAI_QUIET_START_GATE";
+
+/// Whether the gate is on: not `off` exactly ([`QUIET_START_GATE_ENVIRONMENT`]).
+pub fn quiet_start_gate_from_environment() -> bool {
+    pai_env::var(QUIET_START_GATE_ENVIRONMENT).ok().as_deref() != Some("off")
+}
+
+/// Whether a quiet opening (#10529: [`START_BLOCKS`] blocks at
+/// [`SILENCE_PROBABILITY`] anywhere in the pre-roll) may start a line at
+/// `at_us`: only inside a conversation, the lamp's words having ended within
+/// [`QUIET_STARTS_AFTER_SPOKE_US`], or right after its name, begun within
+/// [`QUIET_STARTS_AFTER_NAME_US`]: the same windows in which the simple
+/// rule answers a line with no name in it, so a quiet line the rule could
+/// answer can still start, and one it would hold need not. Otherwise a
+/// line starts only on [`START_BLOCKS`] blocks in a row at
+/// [`START_PROBABILITY`], as before 20760: with the loose rule a lamp in a
+/// busy room opened a listening session every 10 to 13 s all day with
+/// nobody talking to it, about four times as many a day as before, each
+/// heard as nothing or as other people's talk (Backend on #11258, c7860297380; the PM's 10:59).
+/// Times by the capture's monotonic clock, in us.
+pub fn quiet_starts_open(
+    at_us: u64,
+    last_spoke_us: Option<u64>,
+    name_began_us: Option<u64>,
+) -> bool {
+    let within = |since: Option<u64>, for_us: u64| {
+        since.is_some_and(|since| at_us.saturating_sub(since) <= for_us)
+    };
+    within(last_spoke_us, QUIET_STARTS_AFTER_SPOKE_US)
+        || within(name_began_us, QUIET_STARTS_AFTER_NAME_US)
+}
+
 /// An utterance with no more speech than this when the lamp's name is
 /// heard in it is only the call ("Hey Lamp," / "Lamp,"): `--call-wait-ms`
 /// holds its end for the rest (#782). "Hey Lamp," played at the office's
@@ -225,6 +270,9 @@ pub struct TurnDetector {
     // The silent lamp counts speech anywhere in the retained pre-roll.
     // Clear this history across playback, stops and discarded prefixes.
     opening_speech: u32,
+    /// Whether a quiet opening may start a line ([`Self::quiet_starts`],
+    /// [`quiet_starts_open`]). On unless said: the voice says it each block.
+    quiet_starts: bool,
     // Trigger sequence and first contributing block, for late mask evidence.
     onset: Option<(u64, u64)>,
     start_count: u16,
@@ -287,6 +335,7 @@ impl Default for TurnDetector {
             began_ordinarily: true,
             next_lamp_silent: false,
             opening_speech: 0,
+            quiet_starts: true,
             onset: None,
             start_count: 0,
             silence_count: 0,
@@ -400,6 +449,14 @@ impl TurnDetector {
     /// next block pushed; unsaid, it was not.
     pub fn lamp_silent(&mut self, silent: bool) {
         self.next_lamp_silent = silent;
+    }
+
+    /// Whether a quiet opening may start a line from the next block on
+    /// ([`quiet_starts_open`]); closed, a line starts only on
+    /// [`START_BLOCKS`] blocks in a row at [`START_PROBABILITY`], and the
+    /// quiet speech counted so far is forgotten. Kept until said again.
+    pub fn quiet_starts(&mut self, open: bool) {
+        self.quiet_starts = open;
     }
 
     /// Configured silence window; with confirmation it is the fallback.
@@ -686,7 +743,7 @@ impl TurnDetector {
         // Use the same speech decision as an active turn. A quiet syllable
         // or a gap no longer erases the start. Keep the stricter overlap
         // test while the lamp may be audible.
-        self.opening_speech = if lamp_silent {
+        self.opening_speech = if lamp_silent && self.quiet_starts {
             ((self.opening_speech << 1) | u32::from(probability >= SILENCE_PROBABILITY))
                 & ((1_u32 << PRE_ROLL_BLOCKS) - 1)
         } else {
