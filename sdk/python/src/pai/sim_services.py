@@ -35,6 +35,7 @@ SKILL_NAME_SAID = "name is the skill's: 1 to 64 lowercase letters, digits and hy
 SKILL_MOST_FILES = 512
 SKILL_MOST_BYTES = 1024 * 1024
 
+NEW_RUN, OLD_RUN = "/run/pai-", "/run/lampos-"  # the sockets' folder, and its name before the rename
 SOCKETS = {  # what robot/socket reaches (services.rs Sockets::streams), each the service it carries
     "/run/pai-say/say.sock": "voice/say",
     "/run/pai-actions/call.sock": "actions/call",
@@ -187,8 +188,8 @@ class SimServices:
         path = request.get("path")
         if not isinstance(path, str) or not path.startswith("/"):
             raise RuntimeError("path is the socket's absolute path")
-        if path.startswith("/run/lampos-"):
-            path = "/run/pai-" + path.removeprefix("/run/lampos-")
+        if path.startswith(OLD_RUN):  # a program written for a lamp that has not migrated
+            path = NEW_RUN + path.removeprefix(OLD_RUN)
         if path not in SOCKETS:
             raise RuntimeError(f"{path}: robot/socket reaches only the kit's sockets: {', '.join(SOCKETS)}")
         if "line" not in request:

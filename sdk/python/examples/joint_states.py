@@ -9,7 +9,7 @@ import time
 import pai
 
 
-def show(joints: dict) -> None:  # lamp_msgs/JointState: name, position, velocity, effort, commanded
+def show(joints: dict) -> None:  # pai_msgs/JointState: name, position, velocity, effort, commanded
     print("  ".join(f"{name} {position:+.2f}" for name, position in zip(joints["name"], joints["position"])), flush=True)
 
 
