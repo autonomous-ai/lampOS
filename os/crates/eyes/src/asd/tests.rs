@@ -805,9 +805,8 @@ fn a_line_over_drops_every_crop_so_the_next_second_starts_afresh() {
 
 #[test]
 fn with_no_npu_and_no_sound_the_read_never_blocks_the_eyes_and_says_nothing_yes() {
-    let folder = std::env::temp_dir().join(format!("lamp-eyes-asd-none-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
-    let asd = Asd::start(see_through_head(), folder.join("faces.sock")).unwrap();
+    let nobody = crate::npu::stand_in::StandIn::nobody(pai_msgs::NpuAsd::NAME);
+    let asd = Asd::start(see_through_head(), nobody.link.clone()).unwrap();
     let began = Instant::now();
     for frame in 0..200u64 {
         asd.offer(Job {
@@ -833,11 +832,6 @@ fn with_no_npu_and_no_sound_the_read_never_blocks_the_eyes_and_says_nothing_yes(
         "offers never wait"
     );
     assert!(asd.verdicts.of(1, 1_000_000 + 199 * FRAME_US).is_none());
-    assert_eq!(
-        std::fs::read_dir(&folder).unwrap().count(),
-        0,
-        "nothing written beside the socket"
-    );
 }
 
 #[test]
@@ -2961,9 +2955,8 @@ fn frames_wait_undecoded_no_longer_than_the_hold_and_go_at_a_clear() {
 
 #[test]
 fn the_crop_thread_decodes_nothing_while_no_line_is_heard() {
-    let folder = std::env::temp_dir().join(format!("lamp-eyes-asd-lazy-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
-    let asd = Asd::start(see_through_head(), folder.join("faces.sock")).unwrap();
+    let nobody = crate::npu::stand_in::StandIn::nobody(pai_msgs::NpuAsd::NAME);
+    let asd = Asd::start(see_through_head(), nobody.link.clone()).unwrap();
     // Captured from 30 s on, so none is past the rings' span by the clock
     // however slowly a loaded machine offers them.
     let base = pai_ipc::monotonic_us() + 30_000_000;
@@ -2994,7 +2987,6 @@ fn the_crop_thread_decodes_nothing_while_no_line_is_heard() {
     assert_eq!(counts.frames, 40);
     assert_eq!((counts.decodes, counts.crops, counts.seconds), (0, 0, 0));
     assert!(asd.held() >= 30, "{}", asd.held());
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// The minute line ends with the lazy read's counts.

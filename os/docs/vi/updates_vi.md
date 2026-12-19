@@ -121,8 +121,10 @@ khôi phục hai tệp của bản đó, không có `,gaze`.
 
 Tệp unit của pai-npu không còn `--socket`, và chú thích của pai-control
 nêu `npu/app` của bus thay cho `npu.sock` (#10152: `npu.sock` chuyển sang
-bus). Phép thử chỉ áp dụng đúng những thay đổi này (`stable_writes.rs`,
-`CHANGED`) sau các thay đổi ở trên.
+bus). Tệp unit của pai-npu cũng không còn `--faces-socket`, và chú thích
+của nó cùng của pai-eyes nêu `npu/look` của bus thay cho `faces.sock`
+(#10152: `faces.sock` chuyển sang bus). Phép thử chỉ áp dụng đúng những
+thay đổi này (`stable_writes.rs`, `CHANGED`) sau các thay đổi ở trên.
 
 `pai-cloud.service` chạy được khi không có tài khoản của bước cài đặt
 (#11536, #10751: robot được cài trên mạng nó đang dùng sẽ chỉ chạy bộ

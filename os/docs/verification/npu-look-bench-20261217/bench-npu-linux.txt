@@ -1,0 +1,11 @@
+# tree 9101b12465817779d47b5498d83359f8268589a8 (docs: Light-ASD's stopped thread as the code has it, the VI ), 17 Dec 12:36 +07
+$ cargo test -q --locked --release -p pai-npu --test faces -- --ignored a_looks_round_trip_with_a_fake_npu --nocapture
+build-slot: u4gpu after 1023 s waiting (priority 2)
+
+running 1 test
+[pai-npu] faces model /tmp/b1/.tmpCzmuqV/yunet.nb loaded
+a look's round trip, fake NPU, 2000 looks each: faces.sock p50 1.314 ms p95 1.743 ms max 4.412 ms; npu/look on the bus p50 0.753 ms p95 0.876 ms max 4.288 ms
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 62 filtered out; finished in 4.28s
+
+exit 0

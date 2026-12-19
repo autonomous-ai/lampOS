@@ -66,7 +66,20 @@ public server on a call another build made private. A private
 at start ("NPU bus services: permission denied") and down until a reboot
 cleared `/run` (lamp-9e5f, 17 Dec). So this build never declares
 `npu/infer`, and a released build finds it as it left it; its
-by-reference `pose` is asked on `npu/app` too.
+by-reference `pose` is asked on `npu/app` too. The eyes' calls likewise
+take `npu/look`, never `npu/faces` (#10823's other public call), with
+`npu/asd` and `npu/body` beside it.
+
+Each call is declared on its own (`services::start`): one the bus refuses
+(a server another program still holds on it, a call left by another
+build) is said once ("the bus refused it … tried again every 10 s"),
+tried again on each 10 s tick (`services::Waiting::retry`, "declared on
+the bus now" once it is), and the others serve meanwhile. Only when no
+call can be declared does pai-npu exit ("NPU bus services: …"). The
+tests: `a_released_builds_public_calls_left_on_the_bus_never_stop_this_build`,
+`after_a_rollback_the_released_builds_public_names_are_its_own_again` and
+`a_refused_call_waits_for_its_retry_while_the_others_serve`
+(`crates/npu/tests/faces.rs`).
 The call's body is the ask, and the app's JPEG goes beside it as an
 attachment: a sealed memory file, never base64 and never a path
 (bus.md, "Attachments"). The answer is the call's reply
@@ -108,35 +121,40 @@ pai-control.service run as pai`. `--socket`, which units from before
 ## `faces`: the eyes' face detector (#8964, off unless set)
 
 YuNet (2023mar) on the NPU, for pai-eyes' `PAI_EYES_NPU` (eyes.md, "YuNet
-on the NPU"). `serve` runs it only with `--faces-socket PATH`, in one of two
-ways (`faces::Settings`):
+on the NPU"). `serve` runs it in one of two ways (`faces::Settings`):
 
-- **The product: the socket alone, the models from the Store.** The product
-  unit gives `--faces-socket /run/pai-npu/faces.sock` and no model. Then
-  `faces` runs only while `PAI_EYES_NPU`, read from pai-npu's own
+- **The product: the models from the Store.** The product unit gives no
+  model. Then `faces` runs only while `PAI_EYES_NPU`, read from pai-npu's own
   environment exactly as the eyes read it, is `shadow` or `on`, and `mesh`
   beside it only with `,mesh` (`shadow,mesh`, `on,mesh`). Its models come from
   the Store as `pose`'s does ("When the model is fetched", below). With the
   switch unset, `off` or anything else (said once), nothing of it runs: no
-  second socket, no fetch, no file. The switch is the same line in both
+  call served, no fetch, no file. The switch is the same line in both
   units, `pai-npu.service` and `pai-eyes.service`: `on,mesh,print,asd` in
   both (`on,mesh,print` since #9746, `,asd` since #9157's switch-on; "The
   product unit", below).
 - **Development: the models by path.** `--faces-model PATH` (and
   `--faces-mesh-model PATH` for `mesh`) names files copied by hand, for
   example to `/opt/pai/npu/models/`; then the flags alone decide, as
-  before the Store, whatever the switch. A model without `--faces-socket`, or
-  `--faces-mesh-model` without `--faces-model`, is refused at start.
+  before the Store, whatever the switch. `--faces-mesh-model` without
+  `--faces-model` is refused at start. `--faces-socket`, which units from
+  before #10152 pass, is taken and ignored.
 
-- **A socket of its own.** One frame is 245,760 bytes, which in base64 was
-  past the line the old `npu.sock` took. So `faces` takes raw bytes on its own socket, for
-  example `/run/pai-npu/faces.sock` in the unit's 0700 folder, mode 0600
-  (`crates/npu/src/faces.rs`).
-- **Only pai-eyes.** A connection is taken only from
-  `pai-eyes.service` run as the service's own user (`pai`), as the
-  kernel names the connector (`SO_PEERCRED` and its pid's cgroup, as the
-  eyes' frames socket checks pai-control). Any other is closed unanswered and
-  counted; the journal says the first and each hundredth.
+- **On the bus, its frame attached (#10152).** The eyes ask on the bus's
+  private call `npu/look` (`pai_msgs::NpuLook`, `pai_msgs/NpuLookRequest`
+  and `…Reply`; bus.md, "Private calls"). The ask's line is the call's body
+  and its 245,760 bytes an attachment, a sealed memory file, never a picture
+  in a message and never a path (bus.md, "Attachments"); the answer's
+  tensors come back attached the same way (`crates/npu/src/services.rs`).
+  The request reaches only pai-npu's socket for the call and the reply only
+  the eyes': nothing goes on a topic another part can read. `faces.sock` is
+  gone.
+- **Only pai-eyes asks, only pai-npu answers.** A call is taken only from
+  `pai-eyes.service` run as `pai` (`NpuLook::CALLERS`), as the kernel
+  names the caller (`SCM_CREDENTIALS` and its pid's cgroup); any other is
+  answered `not allowed` by the bus and nothing of it runs. The eyes take
+  the reply only from `pai-npu.service` run as `pai`
+  (`pai_msgs::NPU_SERVER`).
 - **The model, pinned.** The converted model,
   `yunet_2023mar_320x256_int16.nb`, 208,480 bytes, SHA-256
   `b51681db39c65ca83d9ca0539713b66292011e8bac146affe692ed5610cae291`
@@ -161,38 +179,55 @@ ways (`faces::Settings`):
 - **Never while the lamp is private,** read from the bus as `pose` reads it,
   at the ask and again after the run; a run that ends private is answered
   `private` and its outputs dropped.
-- **Bounded.** The socket is served on one thread, one ask at a time, so one
-  frame is in flight at most; the net is held during a run, and an ask that
-  finds it held is `busy`, never queued. An asker has 500 ms for its line and
-  its frame. A run longer than 2 s has hung, and the watchdog ends the
-  process as for `pose`. The model is loaded when the service starts and
-  kept while it runs, so VIPLite's `vip_init` and `vip_destroy` pair on that
-  one thread. Light-ASD's asks and the eyes' body (`pose`, below) are
-  handed to threads of their own, so a look is never read or run behind
-  them.
+- **Bounded.** `npu/look` is served on one thread, one ask at a time, so
+  one frame is in flight at most; the net is held during a run, and an ask
+  that finds it held is `busy`, never queued. An ask carries the eyes' wait
+  (150 ms, its `expires_ms`): one still queued when it is over is passed
+  over unrun, never run late. A run longer than 2 s has hung, and the
+  watchdog ends the process as for `pose`. The model is loaded when the
+  service starts and kept while it runs, so VIPLite's `vip_init` and
+  `vip_destroy` pair on that one thread. Light-ASD's asks (`npu/asd`) and the eyes' body
+  (`npu/body`, `pose`, below) are served on threads of their own, so a look
+  is never read or run behind them.
+- **Against faces.sock, with a fake NPU.** A look's round trip, the same
+  `Faces::ask` behind faces.sock's old stream and behind `npu/look`
+  (`cargo test -p pai-npu --release --test faces -- --ignored
+  a_looks_round_trip --nocapture`, 2,000 looks each, alternating; 17 Dec,
+  #11196; the outputs are in
+  [verification/npu-look-bench-20261217](verification/npu-look-bench-20261217/README.md)).
+  On Linux (x86, a shared build box, `bench-npu-linux.txt`): faces.sock p50
+  1.314 ms, p95 1.743 ms; `npu/look` p50 0.753 ms, p95 0.876 ms. On the
+  development Mac under load (`bench-npu-mac.txt`): faces.sock 0.936 /
+  3.054 ms, `npu/look` 1.113 / 3.010 ms, 0.18 ms slower at p50 and level at
+  p95. The transport alone is in [bus.md](bus.md#attachments): about a
+  quarter of a millisecond more than a stream on Linux. On a lamp, the check
+  is the kit lamp-vision-evals `data/faces-sock-bus-20261220/`: the eyes' own
+  NPU p50 and p95 against the build before, on a lamp-named twin of this
+  change (build 21233's eyes, so no hands, gaze, body or pace wait). Its
+  figures are on #11710.
 
-One ask per connection:
+One ask per call:
 
-- The ask: one line,
+- The ask: the call's body,
   `{"op":"faces","width":320,"height":256,"layout":"bgr_planar","bytes":245760}`,
-  then exactly 245,760 bytes: the eyes' `Picture` planes as bytes. With
+  and exactly 245,760 bytes attached: the eyes' `Picture` planes as bytes. With
   `,asd` in the switch the line also says when the eyes' next look is due,
   `"next_ms":N` from the ask. The service ignores that hint and `shares`.
-- The answer: one line,
+- The answer: the reply's body,
   `{"ok":true,"op":"faces","model":"b51681db39c6","ms":{"input","npu"},
   "tensors":[{"dims":[1,C,H,W],"format":"i16","quant":{"dfp":FL}}…12],"bytes":N}`,
-  then exactly N bytes: the twelve output tensors one after another,
+  and exactly N bytes attached: the twelve output tensors one after another,
   little-endian, in YuNet's order (cls, obj, bbox, kps, each at strides 8, 16
   and 32; C is 1, 1, 4 and 10). A `quant` is `{"dfp":FL}` (`q / 2^FL`),
-  `{"affine":{"scale","zero"}}` or `null`. Or a refusal, one line
-  `{"ok":false,"code","why","retry_ms"?}` and nothing after it, `code` one of
+  `{"affine":{"scale","zero"}}` or `null`. Or a refusal,
+  `{"ok":false,"code","why","retry_ms"?}` with nothing attached, `code` one of
   `private`, `rate`, `busy`, `unavailable`, `bad_request`.
 - **Raw tensors, not faces,** so the eyes decode them with `faces::decode`,
   the function their CPU detector's outputs go through. One decode (YuNet's
   prior cells, score 0.6, NMS 0.3, the sanity checks) serves both paths,
   and the service stays a runner that knows nothing of YuNet. The cost is
-  53,760 bytes back instead of a few hundred, well under a millisecond on a
-  local socket.
+  53,760 bytes back instead of a few hundred: one memory file's write and
+  read.
 
 Measured on lamp-6baf, 4 Dec, by `vpm_run` with the vision builder's pack of
 150 frames from a recorded session (the EVAL is on #8964): VIPLite took the
@@ -208,12 +243,11 @@ landmark drift 0.00 px mean, 0.05 px largest), 7.0 ms p50 against the
 CPU's 67 ms; in `on` it answered every look, 39 to 40 each 10 s, with no
 fallback.
 
-### `mesh`: the eyes' face mesh on the same socket (#8964, off unless set)
+### `mesh`: the eyes' face mesh on the same call (#8964, off unless set)
 
 With `,mesh` in `PAI_EYES_NPU` (the product, its model from the Store's
 `mesh/<board>/` folder, licence `Apache-2.0`), or `--faces-mesh-model PATH`
-beside `--faces-socket` and `--faces-model` (development), the `faces`
-socket also answers `mesh`: Face Mesh V2, the eyes' `--mouth-model`,
+beside `--faces-model` (development), `npu/look` also answers `mesh`: Face Mesh V2, the eyes' `--mouth-model`,
 converted at its 256x256 input.
 
 - **The model, pinned:** `face_mesh_v2_256_int16_hard.nb`, 2,087,360 bytes,
@@ -254,13 +288,12 @@ converted at its 256x256 input.
   faces a minute meshed on the NPU with no fallback, a look 0.08 to 0.15 s
   instead of about 0.2 s, and pai-eyes from about 70 % of one core to 51 %.
 
-### `print`: the eyes' face print on the same socket (#8964, off unless set)
+### `print`: the eyes' face print on the same call (#8964, off unless set)
 
 With `,print` (or `,print=shadow`) in `PAI_EYES_NPU`, its model from the
 Store's `print/` folder as the other two come, or for development with
-`--faces-print-model PATH` (beside `--faces-socket` and `--faces-model`;
-without them it is refused at start), the `faces` socket also answers
-`print`: SFace, the eyes' `--recogniser`, converted at its 112x112 input.
+`--faces-print-model PATH` (beside `--faces-model`; without it it is
+refused at start), `npu/look` also answers `print`: SFace, the eyes' `--recogniser`, converted at its 112x112 input.
 Its Store manifest's head is `sface` (`faces::PRINT_HEAD`).
 
 - **The model, pinned:** `face_recognition_sface_112_int16_f16in.nb`,
@@ -339,7 +372,7 @@ settings, and nobody re-enrols when the NPU print ships.
 little-endian f32 values, as the eyes send them) through `print`'s own path
 (`pai_npu::print_check`): the pinned model's check and load, the values
 checked and made half floats, the NPU's run and the answer's tensor read
-back through its quantisation. All of it but the socket, with no heat
+back through its quantisation. All of it but the call, with no heat
 budget. It writes each print as `<name>.print` (128 f32), the times to
 `prints.tsv` and a summary (the first print with the load, then p50 and p95
 of a print and of the NPU's part) to `summary.txt`. The detector is never
@@ -347,15 +380,17 @@ loaded. `models/training/npu-yunet/run_print_check.sh` runs it over a pack and
 removes the pack's faces after; `compare_print_lamp.py` compares the prints
 with the CPU's (`check:` source).
 
-### `asd_visual` and `asd_audio`: Light-ASD's encoders on the same socket (#9157, on in the product since its switch-on)
+### `asd_visual` and `asd_audio`: Light-ASD's encoders on `npu/asd` (#9157, on in the product since its switch-on)
 
 With `,asd` in `PAI_EYES_NPU` (`on,mesh,print,asd`; the eyes take the same
 line), the two models from the Store as the others come, each in its own
 op's folder (`asd_visual/<board>/`, `asd_audio/<board>/`; manifests' heads
 `light-asd-visual` and `light-asd-audio`), or for development with
 `--faces-asd-visual-model PATH --faces-asd-audio-model PATH` (both, beside
-`--faces-socket` and `--faces-model`; one alone, or either without them, is
-refused at start), the `faces` socket also answers Light-ASD's two encoders.
+`--faces-model`; one alone, or either without it, is refused at start),
+pai-npu also answers Light-ASD's two encoders, on a private call of their
+own, `npu/asd` (`pai_msgs::NpuAsd`; the same callers and attachments as
+`npu/look`, #10152).
 The eyes ask them once a second of a heard line, the visual one for each of
 up to two near faces, and run the model's GRUs and classifier on the CPU
 (the contract between pai-npu, pai-voice and pai-eyes:
@@ -423,9 +458,10 @@ without it once the reads are lost (eyes.md, `asd::READS_LOST_AFTER_US`).
   beside the visual encoder p95 367 ms and max 396 ms). These three have no
   source to check: the probe's output, with the counts it printed, was not
   kept, and they are as #9821's comment of 8 Dec 15:58 quotes them. So:
-  - Light-ASD's asks are read, loaded and run on a thread of their own,
-    at most three waiting (`faces::ASD_QUEUE`; one more is `busy`), their
-    25 MB models checked and loaded there, never on the socket's thread;
+  - Light-ASD's asks are read, loaded and run on `npu/asd`'s own thread,
+    their 25 MB models checked and loaded there, never on `npu/look`'
+    thread; an ask still queued when the eyes' 1.2 s wait is over is passed
+    over unrun (its `expires_ms`);
   - **a visual ask holds the NPU about 0.3 s** (the audio one about 2 ms).
     Meanwhile a look's ask (`faces`, `mesh`, `print`) is answered `busy` at
     once, with `retry_ms` 50 (`Spec::first`, `faces::ASD_BUSY_RETRY`), and the
@@ -481,11 +517,11 @@ without it once the reads are lost (eyes.md, `asd::READS_LOST_AFTER_US`).
   7.4 ms is not in that comment either: it was written here from the run's
   printed last line, so no file or comment holds it.
 
-### `gaze`: the eyes' gaze model on the same socket (#10529, on in the product)
+### `gaze`: the eyes' gaze model on `npu/look` (#10529, on in the product)
 
 With `,gaze` in `PAI_EYES_NPU` (its model from the Store's `gaze/<board>/`
 folder), or `--faces-gaze-model PATH` beside `--faces-model` for
-development, the faces socket also answers `gaze`: ptgaze's ETH-XGaze
+development, `npu/look` also answers `gaze`: ptgaze's ETH-XGaze
 ResNet-18 (trained on ETH-XGaze, CC BY-NC-SA 4.0, used under the product
 owner's direction of 16 Dec to set licences aside for now), for whether a
 face looks at the lamp (eyes.md, "Whether a face looks at the lamp"). The
@@ -500,11 +536,11 @@ model's answer); the model runs only where it is given by path.
   standard deviation on the patch's bytes; its manifest's head is
   `eth-xgaze-resnet18` (`models/training/npu-yunet/gaze/`).
 - **The ask:** `{"op":"gaze","width":224,"height":224,"layout":"rgb_interleaved","bytes":150528}`
-  and the face's patch as `pai_eyes::gaze::patch` cuts it from the frame:
+  and the face's patch attached as `pai_eyes::gaze::patch` cuts it from the frame:
   red, green and blue bytes, interleaved, the face normalised as ETH-XGaze
   takes one (a camera looking straight at its centre, 0.6 m away, focal 960
   on 224). **The answer:** `{"ok":true,"op":"gaze","shape":[1,2],"bytes":8}`
-  and two little-endian f32, the gaze's pitch and yaw in radians in the
+  and two little-endian f32 attached, the gaze's pitch and yaw in radians in the
   patch's own camera, `(0, 0)` straight into it: plain bytes in and two
   numbers out.
 - **The same rules as `faces`:** only pai-eyes, the privacy rule before and
@@ -516,21 +552,21 @@ model's answer); the model runs only where it is given by path.
   its gaze from the mesh alone, never on the CPU.
 - **Loaded beside the looks:** `gaze` and `gaze_mesh` are asked beside the
   looks, not by them (`Spec::aside`), so their models are loaded on a
-  thread of their own (`faces-aside`), as the socket starts and again
+  thread of their own (`faces-aside`, `faces::start_aside`), as `npu/look` starts and again
   whenever an ask finds one not loaded (a Store model fetched later, a
-  load that failed), never on the socket's thread: a load of about a
+  load that failed), never on `npu/look`' thread: a load of about a
   second never holds a look's `faces`, `mesh` or `print`. Until it is
   loaded their asks are `busy` (`retry_ms` 1000) while its load or Store
   fetch is under way or due, which the eyes' breakers never count, so a
   pai-npu restart with a face in view doesn't keep the gaze off; and
   `unavailable` after a load or fetch failed, until it is tried again. Its
-  own watchdog clock ends a load past its deadline as the socket's does.
-  The runs themselves stay on the socket's thread, one ask at a time: on
+  own watchdog clock ends a load past its deadline as `npu/look`' does.
+  The runs themselves stay on `npu/look`' thread, one ask at a time: on
   a thread of their own they would hold the NPU while a look's `faces`
   came, and a look never waits for the NPU (`busy`, the CPU's look). The
   eyes end every gaze ask by 200 ms after its look began instead (eyes.md).
 - **`gaze_mesh`, the gaze's mesh:** with `,gaze` beside `,mesh` (or
-  `--faces-gaze-model` beside `--faces-mesh-model`) the socket also answers
+  `--faces-gaze-model` beside `--faces-mesh-model`) `npu/look` also answers
   `gaze_mesh`: `mesh`'s crop, answer, model and Store folder under its own
   op, for the face the eyes cut from the frame at its own size for the gaze
   (`{"op":"gaze_mesh","width":256,"height":256,"layout":"rgb_interleaved","bytes":196608}`).
@@ -546,9 +582,9 @@ model's answer); the model runs only where it is given by path.
   0.9 degrees at p95 and 6.6 at worst; adding those errors to MPIIFaceGaze's
   reads moved the fused reader's score at the desk from 88.3% to 88.2%.
 
-### `palm` and `hand`: the eyes' hands on the same socket (the gestures goal, on with `faces`)
+### `palm` and `hand`: the eyes' hands on `npu/look` (the gestures goal, on with `faces`)
 
-The `faces` socket also answers `palm` and `hand`: MediaPipe's palm detector
+`npu/look` also answers `palm` and `hand` (#10152): MediaPipe's palm detector
 and hand landmarks (OpenCV Zoo's 2023feb conversions, Apache-2.0; the PM
 cleared these two `.nb` files for the Store on 16 Dec, #8964 c7758865118
 item 3, and their int16 fixed points were calibrated on HaGRID stills, whose
@@ -592,20 +628,31 @@ Store serves them).
   look's frame, and a hand's crop, turned upright from its palm, as
   `hands::HandCrop::input` cuts it. A model of any other input is refused at
   its load.
-- **The asks and the answers:** `{"op":"palm","width":192,"height":192,"layout":"rgb_interleaved","bytes":110592}`
-  then the bytes, answered as `faces` is with its two raw outputs, the 2016
+- **The asks and the answers:** each on `npu/look`, as the look's `faces`
+  is: `{"op":"palm","width":192,"height":192,"layout":"rgb_interleaved","bytes":110592}`
+  as the call's body and the bytes attached, answered as `faces` is with its
+  two raw outputs, attached, the 2016
   anchors' 18 numbers (a box and seven points each, from the anchor;
   `[1, 2016, 18]`, int16, fl 7) and their score logits (`[1, 2016, 1]`, fl
   10); `{"op":"hand","width":224,"height":224,"layout":"rgb_interleaved","bytes":150528}`
-  then the bytes, answered with the 21 points' 63 numbers in the crop's
+  and the bytes attached, answered with the 21 points' 63 numbers in the crop's
   pixels (`[1, 63]`, fl 7), how sure it is of a hand and which hand (each
   `[1, 1]`, fl 15, a probability). The eyes decode both
   (`hands::decode_palms`, `hands::decode_hand`): pai-npu stays a runner.
   Without `faces` served, nothing of them runs; `palm` or `hand` asked of a
-  socket that doesn't serve them is refused `bad_request` ("not served
+  pai-npu that doesn't serve them is refused `bad_request` ("not served
   here").
-- **The same rules as `faces`:** only pai-eyes, the privacy rule before and
-  after the run, one thread and one frame in flight, the watchdog. **Their
+- **On the look's own thread.** The eyes ask them on their look's thread,
+  after the look's faces, so `npu/look`, which serves one ask at a time,
+  takes them there too: never two of the eyes' asks on the NPU at once, and
+  no thread of their own needed (a palm or a hand is a run of a few ms, as a
+  mesh is; Light-ASD and the body have calls of their own because theirs run
+  long).
+- **The same rules as `faces`:** only pai-eyes (`NpuLook::CALLERS`, as the
+  kernel names the caller; the eyes take the answer only from pai-npu's own
+  unit), the privacy rule before and after the run, one thread and one frame
+  in flight, an ask the eyes stopped waiting for passed over unrun (its
+  `expires_ms`), the watchdog. **Their
   own heat budget,** each: two runs each 250 ms at `ok`, 500 ms at `warm`
   and 2 s at `hot` (the eyes look at most four times a second, for at most
   two places and two hands, and only while someone is near). At `hot` that
@@ -621,7 +668,7 @@ doesn't work", for the eyes' side, their breaker and its journal lines). The tab
 
 | What fails | What pai-npu does | What the eyes do | How long |
 |---|---|---|---|
-| pai-npu stopped or `PAI_NPU` off | no socket: systemd removes `/run/pai-npu` as it stops | CPU at once; the breaker opens after 3 failures | nothing a look |
+| pai-npu stopped or `PAI_NPU` off | no server on `npu/look`: its socket on the bus goes as it stops | CPU at once; the breaker opens after 3 failures | nothing a look |
 | pai-npu hung | nothing; its watchdog ends a run or load past its deadline (2 s, `RUN_DEADLINE`), and systemd restarts it (`Restart=on-failure`) | CPU after 150 ms; the breaker opens after 3 | 150 ms on 3 asks, then one each 30 s |
 | a model missing or not the pinned one, or no `/dev/vipcore` | refuses `unavailable` at once, with `retry_ms`; tries the load again each 30 s | CPU; the breaker opens after 3 | nothing a look |
 | the heat budget, a run under way, private | refuses `rate`, `busy` or `private` at once | CPU for that look; no breaker; with `on`, a look's `faces` refused `rate` with a wait of 40 ms or less waits it out and asks once more before the CPU's (`docs/eyes.md`, "Waiting out the pace") | nothing, or that wait |
@@ -629,33 +676,33 @@ doesn't work", for the eyes' side, their breaker and its journal lines). The tab
 | a value off an aligned face (not a number, more than 0.5 past 0 or 255) | refuses `bad_request` before any budget | CPU for that check | nothing |
 | an op it does not serve (no `--faces-mesh-model`, `--faces-print-model`, `--faces-gaze-model` or `--faces-asd-visual-model`, or its token not in the switch; for `palm` and `hand`, faces by path without `--faces-palm-model` and `--faces-hand-model`) | refuses `bad_request` ("not served here") | CPU; the breaker opens after 3; for Light-ASD, the speaking read without it (#9796's rule); for `gaze`, the mesh's gaze alone; for `palm` and `hand`, no hands that look (no CPU path) | nothing |
 | the gaze's model or the gaze's mesh not loaded yet (it loads on its own thread) | refuses `gaze` or `gaze_mesh` `busy` at once, `retry_ms` 1000, while its load or Store fetch is under way or due, nudging the aside thread to load it; `unavailable` after a load or fetch failed, until it is tried again | no gaze that look (`gaze_mesh`), or the mesh's gaze alone (`gaze`); `busy` never counts toward the gaze's own breakers, and 3 `unavailable` open them, never the look's | until loaded |
-| Light-ASD's own thread stopped (it panicked) | refuses its asks `unavailable` at once, with no `retry_ms`, never `busy`; the journal says `[pai-npu] faces: Light-ASD's thread has stopped: N of its ask(s) answered unavailable` at the first and each hundredth (`crates/npu/src/faces.rs`); looks, meshes and prints are served as before | a failed read, counted toward the op's breaker (open after 3); the speaking read without Light-ASD (#9796's rule); with `PAI_EYES_SPEAKING_SPAN`, its reads lost after 30 s | until pai-npu restarts |
+| Light-ASD's own thread stopped (it panicked) | nothing of its own: `npu/asd` goes with its thread, so the call has no server and each later Light-ASD ask finds none at once (`NotConnected`); the journal has only the panic's own line (Rust's `thread … panicked at …`); `npu/look` and `npu/body` serve on as before (`after_light_asds_thread_panics_holding_the_npu_looks_run_and_its_asks_find_no_server`, `crates/npu/tests/faces.rs`) | a failed ask, counted toward the op's breaker (open after 3, then one ask each 30 s); the speaking read without Light-ASD (#9796's rule); with `PAI_EYES_SPEAKING_SPAN`, its reads lost after 30 s | until pai-npu restarts |
 
-### `pose` on the faces socket (the eyes' body in view)
+### `pose` on `npu/body` (the eyes' body in view)
 
-The eyes' faces socket also answers `pose` (`faces::POSE_OP`), for their
-`humans/bodies/tracked` ([eyes.md](eyes.md), "The body in view"): the ask
-line `{"op":"pose","width":192,"height":192,"layout":"rgb_interleaved",
-"bytes":110592}` and then MoveNet's input as the eyes fit it from a frame;
-the answer, one line with `bytes` 0, the service's own `pose` answer
-(`pose`: the person's `score` and 17 `keypoints` in the input's pixels, or
-`null`; `model`; `ms`).
+The eyes' body, for their `humans/bodies/tracked` ([eyes.md](eyes.md),
+"The body in view"), is asked on a private call of its own, `npu/body`
+(`pai_msgs::NpuBody`, #10152; only `pai-eyes.service` as `pai` asks,
+and only `pai-npu.service` as `pai` answers): the call's body
+`{"op":"pose","width":192,"height":192,"layout":"rgb_interleaved",
+"bytes":110592}` and MoveNet's input as the eyes fit it from a frame,
+attached as a sealed memory file; the answer, with `bytes` 0 and nothing
+attached, the service's own `pose` answer (`pose`: the person's `score`
+and 17 `keypoints` in the input's pixels, or `null`; `model`; `ms`).
 
-- **Never on the socket's thread:** its line is checked there (another
-  shape is `bad_request`, a socket served without the service's `pose` is
-  `unavailable`), then the ask is handed to a thread of its own,
-  `faces-pose` (`faces::serve_posing`), which reads its bytes and runs it.
-  One more may wait for that thread (`faces::POSE_QUEUE`); past that it is
-  `busy` at once (`retry_ms` 100), and `unavailable` if the thread has
-  stopped. One that waited 300 ms for the thread (`faces::POSE_STALE`) is
-  dropped unread and unrun when its turn comes, unanswered: the eyes gave
-  up on it at 300 ms, and its run would spend their rate and apps' share
-  for nothing. A body can wait on the service (MoveNet's first load when
-  someone comes, an app's run, a model swap): a look is never read or run
-  behind it (`a_look_is_answered_at_once_while_a_slow_body_runs`: three
-  looks answered under 150 ms while a body takes 800 ms, and the body
-  waiting behind it dropped).
-- **The service's own `pose`:** it is no slot of this socket; the input
+- **Never on `npu/look`' thread:** `npu/body` is served on a thread of
+  its own (`faces::body_answer`), which checks the line (another shape is
+  `bad_request`), reads the input and runs it. With no `npu/body` served
+  (no `pose` in this pai-npu) the eyes' ask finds no server at once. An
+  ask carries the eyes' 300 ms wait (its `expires_ms`): one still queued
+  when that is over is passed over unread and unrun, so a run never spends
+  the eyes' rate and apps' share for nobody. A body can wait on the
+  service (MoveNet's first load when someone comes, an app's run, a model
+  swap): a look is never read or run behind it
+  (`a_look_is_answered_at_once_while_a_slow_body_runs`: three looks
+  answered under 150 ms while a body takes 800 ms, and a body asked meanwhile
+  given up on at 300 ms and never run).
+- **The service's own `pose`:** it is no slot of these calls; the input
   goes to the service's `pose` path (`Service::pose_rgb`, no JPEG to
   decode): the same Store model, privacy check before and after the run,
   watchdog and heat budget as an app's `pose`, as the client `eyes`, so at
@@ -678,9 +725,9 @@ the answer, one line with `bytes` 0, the service's own `pose` answer
   pai-npu's CPU over the presence kit's block went from 1.7% of a core to
   3.8% at the eyes' 2.0 a second (15 Dec, 18:37), about 10 ms of CPU a run,
   so most of it is outside what the example times (the NPU's run and its
-  wait, the socket and the answer); not yet split.
+  wait, the call and the answer); not yet split.
 
-Only pai-eyes may ask, as for every op of the socket.
+Only pai-eyes may ask, as for every op of these calls.
 
 ## Models and heads
 
@@ -761,7 +808,7 @@ The eyes' two models (`faces` and `mesh`, #8964) come the same way, with
 three differences (`crates/npu/src/faces.rs`):
 
 - **When.** At the service's start, while `PAI_EYES_NPU` asks for them and
-  none is kept (above, "`faces`"): each on its own thread, so the socket
+  none is kept (above, "`faces`"): each on its own thread, so `npu/look`
   serves on, an ask meanwhile answered `unavailable` with `retry_ms` 2000,
   and the eyes use the CPU's detector and mesh for those looks. Once kept,
   the next ask loads the model; a restart loads the kept one with no
@@ -792,7 +839,7 @@ bytes, SHA-256
 (Apache-2.0), under the 20 MB bound (`model::most_model_bytes`).
 Whichever lands first, the op joins
 the delivery with no new mechanism: its slot is built with `Origin::Store`
-when `--faces-socket` is given alone and the switch asks for the print
+when no model is given by path and the switch asks for the print
 (`Wanted` read as the eyes read `,print`), or with `Origin::Path` from
 `--faces-print-model PATH`; its pin is its own (`Slot::pin`), the fetch,
 checks, kept folder (`models/print/`) and waits are this section's, and the
@@ -808,8 +855,8 @@ waits for it, starts or stops with it
 fetch that fails, hangs or offers another SHA-256 runs on its own thread
 and leaves no model: each ask meanwhile is refused at once (`unavailable`),
 and the eyes use the CPU for that look. No NPU (no `/dev/vipcore`), a load
-that fails, pai-npu stopped or switched off: no socket or a refusal, and
-the same. The one wait is the eyes' own 150 ms bound on an ask, while
+that fails, pai-npu stopped or switched off: no server on the bus or a
+refusal, and the same. The one wait is the eyes' own 150 ms bound on an ask, while
 pai-npu loads a model it has just fetched (about a second, once).
 
 In the Store, a model is three files under `<base>/<op>/<board>/`:
@@ -896,7 +943,8 @@ and `pose.refused`. None of them holds anything of a person.
 
 `deploy/product/pai-npu.service`: installed and enabled on every lamp, as
 `pai` in `pai-parts.slice`, under the keeper, its state in
-`/var/lib/pai-npu` (0700) and its socket in `/run/pai-npu` (0700),
+`/var/lib/pai-npu` (0700) and its runtime folder `/run/pai-npu` (0700,
+empty since #10152: its calls are on the bus),
 `/dev/vipcore` its only device (`DevicePolicy=closed`). The device is the
 `video` group's, 0660, by the image's udev rule
 (`robots/lamp/rootfs/etc/udev/rules.d/99-lamp-device.rules`), and the unit
@@ -909,21 +957,22 @@ host, `--models-url https://cdn.autonomous.ai/production/skills-store/npu-models
 on `--models-host cdn.autonomous.ai` (Backend3's, 20 Nov): the pose model is
 read from `…/pose/VIP9000NANODI_PID0X1000003B/` (`lamp-model.json`,
 `lamp-model.sig`, `movenet_lightning_i16.nb`). With `PAI_NPU` unset (a
-drop-in that clears it), `serve` idles and touches nothing: no socket, no
-file, no NPU, no network.
+drop-in that clears it), `serve` idles and touches nothing: no call served,
+no file, no NPU, no network.
 
-Since #8964's delivery it also gives `--faces-socket /run/pai-npu/faces.sock`
-and no model by path, and both units set
+Since #8964's delivery it gives no model by path (and, since #10152, no
+socket: `--faces-socket` is gone from the line), and both units set
 `Environment=PAI_EYES_NPU=on,mesh,print,asd,gaze`, the same line (`on,mesh,print`
 since #9746, `,asd` since #9157's switch-on, `,gaze` since #10529's)
 (`the_product_units_turn_the_faces_on_in_both_with_every_model_from_the_store`
 in `crates/npu/tests/faces.rs`): pai-npu fetches the pinned models from the
-Store's `faces/`, `mesh/`, `print/`, `asd_visual/`, `asd_audio/` and `gaze/` folders,
-and `palm/` and `hand/` with `faces` (no token of their own), and serves the
-socket, and the eyes ask it. A drop-in with `PAI_EYES_NPU=off` (or the line cleared) in both
-units turns it off: no second socket, no fetch, no file. Off in pai-eyes
-alone, nobody asks the socket; off in pai-npu alone, the eyes find no socket
-and use the CPU, counted. On a lamp that has never fetched them, or with the
+Store's `faces/`, `mesh/`, `print/`, `asd_visual/`, `asd_audio/` and `gaze/`
+folders, and `palm/` and `hand/` with `faces` (no token of their own), and
+serves `npu/look`, `npu/asd` and `npu/body` on the bus, and the eyes ask
+them. A drop-in with `PAI_EYES_NPU=off` (or the line cleared) in both units
+turns it off: no call served, no fetch, no file. Off in pai-eyes alone,
+nobody asks; off in pai-npu alone, the eyes find no server on the bus and use
+the CPU, counted. On a lamp that has never fetched them, or with the
 Store unreachable, the eyes see with the CPU until each model is fetched
 (lamp-6baf, 8 Dec: all three within 11 s; with the Store unreachable, the
 CPU throughout and each fetch tried again every 30 s, 0 restarts).

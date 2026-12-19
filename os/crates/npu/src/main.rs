@@ -5,20 +5,22 @@
 //! `pai-npu pack`: the Store's side, the three files a model is served as,
 //! signed with the Store's key (as `pai-skills pack --key-file`).
 //!
-//! With `--faces-socket`, `serve` also runs `faces`, the eyes' face
-//! detector, on that second socket for pai-eyes alone (`pai_npu::faces`,
-//! #8964), and the eyes' face mesh (`mesh`) and face print (`print`) on the
-//! same socket: in the product while `PAI_EYES_NPU` in its own environment
-//! is `shadow` or `on` (`,mesh` for the mesh, `,print` for the print,
-//! `,asd` for Light-ASD's two encoders, #9157, `,gaze` for the gaze model), the models fetched from the
-//! Store as `pose`'s is; for development with `--faces-model` (and
+//! `serve` also runs `faces`, the eyes' face detector, for pai-eyes alone
+//! on the bus's private call `npu/look` (`pai_npu::faces`, #8964, #10152),
+//! and the eyes' face mesh (`mesh`), face print (`print`) and gaze (`gaze`,
+//! `gaze_mesh`) on the same call, and Light-ASD's two encoders on `npu/asd`:
+//! in the product while `PAI_EYES_NPU` in its own environment is `shadow` or
+//! `on` (`,mesh` for the mesh, `,print` for the print, `,asd` for Light-ASD's
+//! two encoders, #9157, `,gaze` for the gaze model), the models fetched from
+//! the Store as `pose`'s is; for development with `--faces-model` (and
 //! `--faces-mesh-model`, `--faces-print-model`, `--faces-asd-visual-model`
-//! with `--faces-asd-audio-model`, `--faces-gaze-model`, `--faces-palm-model` with
-//! `--faces-hand-model`), files copied by hand. Without `--faces-socket`, or with it alone and the switch
-//! off, nothing of it runs.
+//! with `--faces-asd-audio-model`, `--faces-gaze-model`, `--faces-palm-model`
+//! with `--faces-hand-model`), files copied by hand. With the switch off and
+//! no model by path, nothing of it runs. `--faces-socket`, which units from
+//! before #10152 pass, is taken and ignored.
 //!
 //! `pai-npu print-check`: aligned faces kept as files through `print`'s own
-//! load, conversion, run and answer, without the socket or a face at the
+//! load, conversion, run and answer, without the bus or a face at the
 //! lamp (`pai_npu::print_check`), for a comparison with the CPU's prints.
 //!
 //! `pai-npu pose`: asks a running service for one JPEG's pose, and
@@ -33,7 +35,6 @@ use pai_npu::{
     vip::{self, Vip},
 };
 use std::{
-    os::unix::{fs::PermissionsExt, net::UnixListener},
     path::PathBuf,
     sync::Arc,
     time::{Duration, Instant},
@@ -42,9 +43,9 @@ use std::{
 const USAGE: &str = "usage: pai-npu serve [--state DIR] [--bus-root DIR] [--board TARGET]\n\
      \x20                     [--models-url https://HOST/PATH --models-host HOST] [--skills DIR] [--store-key FILE]\n\
      \x20                     [--apps DIR] [--library PATH] [--device PATH] [--idle-s N]\n\
-     \x20                     [--faces-socket PATH [--faces-model PATH [--faces-mesh-model PATH] [--faces-print-model PATH]\n\
+     \x20                     [--faces-model PATH [--faces-mesh-model PATH] [--faces-print-model PATH]\n\
      \x20                       [--faces-asd-visual-model PATH --faces-asd-audio-model PATH] [--faces-gaze-model PATH]\n\
-     \x20                       [--faces-palm-model PATH --faces-hand-model PATH]]]\n\
+     \x20                       [--faces-palm-model PATH --faces-hand-model PATH]]\n\
      \x20      pai-npu print-check --model PATH --crops DIR --out DIR [--library PATH] [--device PATH]\n\
      \x20      pai-npu pack --key-file PRIVATE --model FILE --id ID --head HEAD --licence SPDX [--board TARGET] [--op pose|faces|mesh|print|gaze|palm|hand|asd_visual|asd_audio] --out DIR\n\
      \x20      pai-npu pose [--bus-root DIR] JPEG\n\
@@ -162,8 +163,14 @@ fn serve_command(args: &[String]) -> Result<(), String> {
             eprintln!("[pai-npu] {why}");
             faces::Wanted::OFF
         });
+    if flags.contains_key("faces-socket") {
+        eprintln!(
+            "[pai-npu] --faces-socket is no longer used: the eyes ask on the bus's {} and {} (#10152)",
+            pai_msgs::NpuLook::NAME,
+            pai_msgs::NpuAsd::NAME
+        );
+    }
     let faces_settings = faces::Settings::from_flags(
-        flags.get("faces-socket").map(String::as_str),
         flags.get("faces-model").map(String::as_str),
         flags.get("faces-mesh-model").map(String::as_str),
         flags.get("faces-print-model").map(String::as_str),
@@ -242,7 +249,8 @@ fn serve_command(args: &[String]) -> Result<(), String> {
     let bus = pai_bus::Bus::new(bus_root.clone()).map_err(|e| e.to_string())?;
     let conditions: Arc<dyn Fn() -> pai_npu::service::Conditions + Send + Sync> =
         Arc::new(move || serve::conditions(&bus_root));
-    // `faces`, for pai-eyes alone, on its own socket and thread (#8964).
+    // `faces`, for pai-eyes alone, on the bus's npu/look and npu/asd, and
+    // the eyes' body on npu/body, each on its own thread (#8964, #10152).
     let faces = match faces_settings {
         None => None,
         // Its models from the Store with no --models-url: `pose` and the
@@ -254,35 +262,37 @@ fn serve_command(args: &[String]) -> Result<(), String> {
             );
             None
         }
-        Some(settings) => {
-            // The eyes' body (`humans/bodies/tracked`): their input run by
-            // this service's `pose`, its model, rules and heat budget.
-            let posing = service.clone();
-            let pose: faces::Pose = Arc::new(move |rgb, now, conditions| {
-                posing.pose_rgb(
-                    faces::POSE_CLIENT,
-                    rgb,
-                    (faces::POSE_SIDE, faces::POSE_SIDE),
-                    now,
-                    conditions,
-                )
-            });
-            Some(start_faces(
-                &settings,
-                faces_backend,
-                faces_store,
-                conditions.clone(),
-                Some(pose),
-            )?)
-        }
+        Some(settings) => Some(start_faces(&settings, faces_backend, faces_store)?),
     };
-    pai_npu::services::start(bus, service.clone(), faces.clone(), conditions.clone())
-        .map_err(|e| format!("NPU bus services: {e}"))?;
+    // The eyes' body (`humans/bodies/tracked`, `npu/body`): their input run
+    // by this service's `pose`, its model, rules and heat budget.
+    let posing = service.clone();
+    let pose: faces::Pose = Arc::new(move |rgb, now, conditions| {
+        posing.pose_rgb(
+            faces::POSE_CLIENT,
+            rgb,
+            (faces::POSE_SIDE, faces::POSE_SIDE),
+            now,
+            conditions,
+        )
+    });
+    // Each call declared on its own: one the bus refuses is said, the others
+    // serve, and it is tried again on each tick; only none served is an
+    // exit (#10152).
+    let mut waiting = pai_npu::services::start(
+        bus,
+        service.clone(),
+        faces.clone(),
+        faces.is_some().then_some(pose),
+        conditions.clone(),
+    )
+    .map_err(|e| format!("NPU bus services: {e}"))?;
     let ticking = service.clone();
     std::thread::spawn(move || {
         let mut apps_at: Option<Instant> = None;
         loop {
             let now = Instant::now();
+            waiting.retry();
             ticking.tick(now);
             // A newer model the Store offers, at most each 6 h.
             ticking.refresh(now);
@@ -321,15 +331,13 @@ fn serve_command(args: &[String]) -> Result<(), String> {
     }
 }
 
-/// Binds `faces`' socket (mode 0600, in the service's own 0700 folder) and
-/// serves it on a thread of its own, the model loaded first so the eyes'
-/// first look does not wait for it.
+/// `faces` made from `settings`, and said in the journal: its calls are
+/// bound and served by `pai_npu::services::start`, each on its own thread,
+/// its models loaded first there so the eyes' first look does not wait.
 fn start_faces(
     settings: &faces::Settings,
     backend: Vip,
     from_store: Option<faces::FromStore>,
-    conditions: Arc<dyn Fn() -> pai_npu::service::Conditions + Send + Sync>,
-    pose: Option<faces::Pose>,
 ) -> Result<Arc<faces::Faces>, String> {
     let faces = faces::Faces::from_settings(
         faces::Config::default(),
@@ -337,19 +345,19 @@ fn start_faces(
         Box::new(backend),
         from_store,
     )?;
-    let socket = &settings.socket;
-    let _ = std::fs::remove_file(socket);
-    let listener =
-        UnixListener::bind(socket).map_err(|error| format!("{}: {error}", socket.display()))?;
-    std::fs::set_permissions(socket, std::fs::Permissions::from_mode(0o600))
-        .map_err(|error| format!("{}: {error}", socket.display()))?;
     let said = |origin: &faces::Origin| match origin {
         faces::Origin::Path(path) => path.display().to_string(),
         faces::Origin::Store => "from the Store".to_owned(),
     };
     eprintln!(
-        "[pai-npu] faces on {} for {} only (model {}{}{}{}{})",
-        socket.display(),
+        "[pai-npu] faces on the bus's {}{}, and the body on {}, for {} only (model {}{}{}{}{})",
+        pai_msgs::NpuLook::NAME,
+        if settings.asd_models.is_some() {
+            format!(" and {}", pai_msgs::NpuAsd::NAME)
+        } else {
+            String::new()
+        },
+        pai_msgs::NpuBody::NAME,
         faces::EYES_UNIT,
         said(&settings.model),
         settings
@@ -377,12 +385,6 @@ fn start_faces(
                 said(hand)
             ))
     );
-    let may = faces::eyes_only(Some(rustix::process::geteuid().as_raw()));
-    let serving = faces.clone();
-    std::thread::spawn(move || {
-        let _ = serving.preload(Instant::now());
-        faces::serve_posing(listener, serving, conditions, may, faces::WAIT, pose);
-    });
     Ok(faces)
 }
 

@@ -8,7 +8,9 @@ fn both_publishers_follow_the_installed_bus_setting() {
     const CHILD: &str = "EYES_TEST_BUS_EXPECTED";
     if let Ok(expected) = env::var(CHILD) {
         let enabled = expected == "on";
-        let body = Worker::start(env::current_dir().unwrap().join("unused.sock"));
+        // The body's `npu/body` caller on the child's own bus; nothing is asked.
+        let bus = pai_bus::Bus::from_environment().unwrap();
+        let body = Worker::start(pai_eyes::npu::Link::body(&bus));
         let light = LightOut::from_environment();
         assert_eq!((body.is_some(), light.is_some()), (enabled, enabled));
         return;

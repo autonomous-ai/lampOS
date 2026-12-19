@@ -1,10 +1,15 @@
-//! `faces` (#8964) with a stand-in NPU: the socket's contract (the ask's
-//! line and frame in, the twelve raw tensors out), who may ask, the model's
-//! pin, its own heat budget, one frame at a time, and nothing answered
-//! while the lamp is private. Without its socket, or with the switch off
-//! and no model by path, nothing of it runs; from the Store, only the
-//! pinned models are fetched and kept.
+//! `faces` (#8964) with a stand-in NPU: the call's contract on the bus's
+//! `npu/look` and `npu/asd` (#10152: the ask's line and its frame attached
+//! in, the twelve raw tensors attached out), who may ask, the model's pin,
+//! its own heat budget, one frame at a time, and nothing answered while the
+//! lamp is private. With the switch off and no model by path, nothing of it
+//! runs; from the Store, only the pinned models are fetched and kept.
+use pai_bus::{
+    Bus,
+    service::{Caller, Calls, Server, Writer},
+};
 use pai_msgs::HeatLevel;
+use pai_msgs::{NpuApp, NpuAsd, NpuBody, NpuLook};
 use pai_npu::{
     engine::{Backend, Fake, Format, Input, LoadError, Net, Quant, Tensor},
     faces::{self, Config, FRAME_BYTES, Faces, Origin, SWITCH, Settings, Wanted},
@@ -15,8 +20,6 @@ use pai_update::fetch::{Channel, Fetch};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
-    io::{BufRead, BufReader, Read, Write},
-    os::unix::net::{UnixListener, UnixStream},
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
@@ -85,47 +88,138 @@ fn frame() -> Vec<u8> {
     (0..FRAME_BYTES).map(|index| (index % 251) as u8).collect()
 }
 
-/// Asks over `socket`: the answer's line and the bytes after it.
-fn ask(socket: &Path, line: &Value, frame: &[u8]) -> Option<(Value, Vec<u8>)> {
-    ask_on(UnixStream::connect(socket).unwrap(), line, frame)
+/// In tests the eyes and pai-npu are root's units, as the kernel names
+/// them on a lamp (`pai` has no uid on a Mac).
+const EYES: &[Writer] = &[Writer::new("pai-eyes.service", "root")];
+const NPU: &[Writer] = &[Writer::new("pai-npu.service", "root")];
+
+fn unit(name: &str) -> Caller {
+    Caller {
+        pid: 1,
+        uid: 0,
+        unit: Some(name.into()),
+    }
 }
 
-/// [`ask`] on a connection already made.
-fn ask_on(mut stream: UnixStream, line: &Value, frame: &[u8]) -> Option<(Value, Vec<u8>)> {
-    stream
-        .set_read_timeout(Some(Duration::from_secs(5)))
-        .unwrap();
-    let _ = writeln!(stream, "{line}").and_then(|()| stream.write_all(frame));
-    let mut reader = BufReader::new(stream);
-    let mut answer = String::new();
-    if reader.read_line(&mut answer).ok()? == 0 {
-        return None;
-    }
-    let answer: Value = serde_json::from_str(answer.trim_end()).unwrap();
-    let mut bytes = Vec::new();
-    if answer["ok"] == true {
-        bytes.resize(answer["bytes"].as_u64().unwrap() as usize, 0);
-        reader.read_exact(&mut bytes).unwrap();
-    }
-    Some((answer, bytes))
+/// `npu/look`, and `npu/asd` beside it when Light-ASD is served, on a bus
+/// of their own, each on its own thread; the calls to them, as the eyes ask.
+#[derive(Clone)]
+struct Served {
+    _root: Arc<tempfile::TempDir>,
+    faces: Calls,
+    asd: Calls,
+    body: Calls,
 }
 
-/// A served socket in `dir`, with `may` deciding who asks and
-/// `conditions` the lamp's.
+/// The calls to `name` on `bus`, their answers named as pai-npu's.
+fn calls(bus: &Bus, name: &str, type_name: &str) -> Calls {
+    Calls::new_private_from_naming(
+        bus,
+        name,
+        type_name,
+        "eyes",
+        NPU,
+        Arc::new(|| Box::new(|_| Some(unit("pai-npu.service")))),
+    )
+}
+
+/// `faces` served on a bus of its own, its asks named as from `asker`
+/// (the kernel's naming, in a test), with `conditions` the lamp's.
 fn served(
     dir: &Path,
     faces: Arc<Faces>,
     conditions: Arc<dyn Fn() -> Conditions + Send + Sync>,
-    may: faces::May,
-) -> PathBuf {
-    let socket = dir.join("faces.sock");
-    let listener = UnixListener::bind(&socket).unwrap();
-    std::thread::spawn(move || faces::serve(listener, faces, conditions, may));
-    socket
+    asker: &str,
+) -> Served {
+    served_posing(dir, faces, conditions, asker, None)
 }
 
-fn anyone() -> faces::May {
-    Arc::new(|_| true)
+/// [`served`], and with `pose`, `npu/body` beside them on its own thread.
+fn served_posing(
+    _dir: &Path,
+    faces: Arc<Faces>,
+    conditions: Arc<dyn Fn() -> Conditions + Send + Sync>,
+    asker: &str,
+    pose: Option<faces::Pose>,
+) -> Served {
+    let root = tempfile::tempdir_in("/tmp").unwrap();
+    let bus = Bus::new(root.path()).unwrap();
+    let ends = [
+        (NpuLook::NAME, NpuLook::STEM, false),
+        (NpuAsd::NAME, NpuAsd::STEM, true),
+    ];
+    for (name, type_name, asd) in ends {
+        if asd && !faces.serves_asd() {
+            continue;
+        }
+        let server =
+            Server::bind_private_for_test(&bus, name, type_name, "npu", EYES, unit(asker)).unwrap();
+        let (bus, faces, conditions) = (bus.clone(), faces.clone(), conditions.clone());
+        std::thread::spawn(move || {
+            pai_npu::services::serve_faces(bus, server, faces, asd, conditions)
+        });
+    }
+    if let Some(pose) = pose {
+        let server = Server::bind_private_for_test(
+            &bus,
+            NpuBody::NAME,
+            NpuBody::STEM,
+            "npu",
+            EYES,
+            unit(asker),
+        )
+        .unwrap();
+        let (bus, faces, conditions) = (bus.clone(), faces.clone(), conditions.clone());
+        std::thread::spawn(move || {
+            pai_npu::services::serve_body(bus, server, faces, pose, conditions)
+        });
+    }
+    Served {
+        faces: calls(&bus, NpuLook::NAME, NpuLook::STEM),
+        asd: calls(&bus, NpuAsd::NAME, NpuAsd::STEM),
+        body: calls(&bus, NpuBody::NAME, NpuBody::STEM),
+        _root: Arc::new(root),
+    }
+}
+
+/// The eyes' unit: the one that may ask.
+fn anyone() -> &'static str {
+    "pai-eyes.service"
+}
+
+/// Asks on `served`'s `npu/look` (Light-ASD's ops on `npu/asd`), its
+/// frame attached, within `wait`: the answer's line and the bytes attached
+/// to it, or `None` for no answer.
+fn ask_waiting(
+    served: &Served,
+    line: &Value,
+    frame: &[u8],
+    wait: Duration,
+) -> Option<(Value, Vec<u8>)> {
+    use std::sync::atomic::AtomicU64;
+    static ASKED: AtomicU64 = AtomicU64::new(0);
+    let calls = if faces::is_asd(line) {
+        &served.asd
+    } else if line["op"] == faces::POSE_OP {
+        &served.body
+    } else {
+        &served.faces
+    };
+    let call = ASKED.fetch_add(1, Ordering::Relaxed).to_string();
+    let (answer, bytes) = calls
+        .call_attached(&call, line, Some(frame), 1 << 24, wait)
+        .ok()?;
+    Some((answer, bytes.unwrap_or_default()))
+}
+
+/// [`ask_waiting`] with 5 s.
+fn ask(served: &Served, line: &Value, frame: &[u8]) -> Option<(Value, Vec<u8>)> {
+    ask_waiting(served, line, frame, Duration::from_secs(5))
+}
+
+/// [`ask_waiting`] with 2 s: never a test that hangs.
+fn ask_within(served: &Served, line: &Value, frame: &[u8]) -> Option<(Value, Vec<u8>)> {
+    ask_waiting(served, line, frame, Duration::from_secs(2))
 }
 
 const ON: Wanted = Wanted {
@@ -158,37 +252,20 @@ const ALL: Wanted = Wanted {
 };
 
 #[test]
-fn without_its_socket_or_with_the_switch_off_nothing_of_faces_runs() {
-    for wanted in [Wanted::OFF, ON, ON_MESH] {
-        assert_eq!(
-            Settings::from_flags(None, None, None, None, wanted),
-            Ok(None)
-        );
-        // A model without the socket, or the mesh's without the detector's,
-        // is refused.
-        assert!(Settings::from_flags(None, Some("/opt/m.nb"), None, None, wanted).is_err());
-        assert!(Settings::from_flags(None, None, Some("/opt/mesh.nb"), None, wanted).is_err());
-        assert!(
-            Settings::from_flags(
-                Some("/run/x.sock"),
-                None,
-                Some("/opt/mesh.nb"),
-                None,
-                wanted
-            )
-            .is_err()
-        );
-    }
-    // The product's line, the socket alone: nothing with the switch off.
+fn with_the_switch_off_and_no_model_by_path_nothing_of_faces_runs() {
+    // The product's line, no model by path: nothing with the switch off.
     assert_eq!(
-        Settings::from_flags(Some("/run/x.sock"), None, None, None, Wanted::OFF),
+        Settings::from_flags(None, None, None, Wanted::OFF),
         Ok(None)
     );
+    for wanted in [Wanted::OFF, ON, ON_MESH] {
+        // The mesh's model without the detector's is refused.
+        assert!(Settings::from_flags(None, Some("/opt/mesh.nb"), None, wanted).is_err());
+    }
     // With it, the models from the Store; the mesh's only with `,mesh`.
     assert_eq!(
-        Settings::from_flags(Some("/run/x.sock"), None, None, None, ON),
+        Settings::from_flags(None, None, None, ON),
         Ok(Some(Settings {
-            socket: "/run/x.sock".into(),
             model: Origin::Store,
             mesh_model: None,
             print_model: None,
@@ -198,9 +275,8 @@ fn without_its_socket_or_with_the_switch_off_nothing_of_faces_runs() {
         }))
     );
     assert_eq!(
-        Settings::from_flags(Some("/run/x.sock"), None, None, None, ON_MESH),
+        Settings::from_flags(None, None, None, ON_MESH),
         Ok(Some(Settings {
-            socket: "/run/x.sock".into(),
             model: Origin::Store,
             mesh_model: Some(Origin::Store),
             print_model: None,
@@ -212,9 +288,8 @@ fn without_its_socket_or_with_the_switch_off_nothing_of_faces_runs() {
     // Development: files by path, the flags alone deciding, as before.
     for wanted in [Wanted::OFF, ON, ON_MESH] {
         assert_eq!(
-            Settings::from_flags(Some("/run/x.sock"), Some("/opt/m.nb"), None, None, wanted),
+            Settings::from_flags(Some("/opt/m.nb"), None, None, wanted),
             Ok(Some(Settings {
-                socket: "/run/x.sock".into(),
                 model: Origin::Path("/opt/m.nb".into()),
                 mesh_model: None,
                 print_model: None,
@@ -224,15 +299,8 @@ fn without_its_socket_or_with_the_switch_off_nothing_of_faces_runs() {
             }))
         );
         assert_eq!(
-            Settings::from_flags(
-                Some("/run/x.sock"),
-                Some("/opt/m.nb"),
-                Some("/opt/mesh.nb"),
-                None,
-                wanted
-            ),
+            Settings::from_flags(Some("/opt/m.nb"), Some("/opt/mesh.nb"), None, wanted),
             Ok(Some(Settings {
-                socket: "/run/x.sock".into(),
                 model: Origin::Path("/opt/m.nb".into()),
                 mesh_model: Some(Origin::Path("/opt/mesh.nb".into())),
                 print_model: None,
@@ -246,9 +314,8 @@ fn without_its_socket_or_with_the_switch_off_nothing_of_faces_runs() {
 
 #[test]
 fn the_print_model_comes_by_path_or_from_the_store_with_print_in_the_switch() {
-    let socket = Some("/run/x.sock");
     // From the Store: the print's only with `,print`.
-    let store = Settings::from_flags(socket, None, None, None, ALL)
+    let store = Settings::from_flags(None, None, None, ALL)
         .unwrap()
         .unwrap();
     assert_eq!(
@@ -260,31 +327,22 @@ fn the_print_model_comes_by_path_or_from_the_store_with_print_in_the_switch() {
         (Origin::Store, Some(Origin::Store), Some(Origin::Store))
     );
     assert!(store.from_store());
-    let without = Settings::from_flags(socket, None, None, None, ON_MESH)
+    let without = Settings::from_flags(None, None, None, ON_MESH)
         .unwrap()
         .unwrap();
     assert_eq!(without.print_model, None);
     // By path, for development: the flag alone decides, the switch not.
-    let by_path = Settings::from_flags(
-        socket,
-        Some("/opt/m.nb"),
-        None,
-        Some("/opt/print.nb"),
-        Wanted::OFF,
-    )
-    .unwrap()
-    .unwrap();
+    let by_path = Settings::from_flags(Some("/opt/m.nb"), None, Some("/opt/print.nb"), Wanted::OFF)
+        .unwrap()
+        .unwrap();
     assert_eq!(
         by_path.print_model,
         Some(Origin::Path("/opt/print.nb".into()))
     );
     assert!(!by_path.from_store());
-    // The print's model without the detector's, or without the socket: refused.
-    assert!(Settings::from_flags(socket, None, None, Some("/opt/print.nb"), ALL).is_err());
-    assert!(
-        Settings::from_flags(None, Some("/opt/m.nb"), None, Some("/opt/print.nb"), ALL).is_err()
-    );
-    assert!(Settings::from_flags(None, None, None, Some("/opt/print.nb"), Wanted::OFF).is_err());
+    // The print's model without the detector's: refused.
+    assert!(Settings::from_flags(None, None, Some("/opt/print.nb"), ALL).is_err());
+    assert!(Settings::from_flags(None, None, Some("/opt/print.nb"), Wanted::OFF).is_err());
 }
 
 #[test]
@@ -363,9 +421,10 @@ fn the_product_units_turn_the_faces_on_in_both_with_every_model_from_the_store()
     let npu = product_unit("pai-npu.service");
     let eyes = product_unit("pai-eyes.service");
     let words = exec_start(&npu);
-    // The socket alone, at the eyes' own path; no model by path.
-    let socket = flag(&words, "--faces-socket");
-    assert_eq!(socket, Some("/run/pai-npu/faces.sock"));
+    // No socket (the eyes ask on the bus's npu/look, #10152) and no model
+    // by path.
+    assert_eq!(flag(&words, "--faces-socket"), None);
+    assert_eq!(flag(&words, "--socket"), None);
     assert_eq!(flag(&words, "--faces-model"), None);
     assert_eq!(flag(&words, "--faces-mesh-model"), None);
     assert_eq!(flag(&words, "--faces-print-model"), None);
@@ -386,9 +445,8 @@ fn the_product_units_turn_the_faces_on_in_both_with_every_model_from_the_store()
     // The faces, the mesh, the print and Light-ASD's encoders, each from the
     // Store.
     assert_eq!(
-        Settings::from_flags(socket, None, None, None, wanted),
+        Settings::from_flags(None, None, None, wanted),
         Ok(Some(Settings {
-            socket: "/run/pai-npu/faces.sock".into(),
             model: Origin::Store,
             mesh_model: Some(Origin::Store),
             print_model: Some(Origin::Store),
@@ -401,7 +459,7 @@ fn the_product_units_turn_the_faces_on_in_both_with_every_model_from_the_store()
     // is served, nothing fetched.
     for off in [None, Some("off")] {
         assert_eq!(
-            Settings::from_flags(socket, None, None, None, Wanted::parse(off).unwrap()),
+            Settings::from_flags(None, None, None, Wanted::parse(off).unwrap()),
             Ok(None)
         );
     }
@@ -487,8 +545,8 @@ fn a_frame_in_gives_the_twelve_raw_tensors_out_in_order() {
     let (path, config) = model(dir.path());
     let fake = fake();
     let faces = Faces::new(config, path, Box::new(fake.clone()));
-    let socket = served(dir.path(), faces.clone(), Arc::new(|| OPEN), anyone());
-    let (line, bytes) = ask(&socket, &faces::ask_line(), &frame()).unwrap();
+    let npu = served(dir.path(), faces.clone(), Arc::new(|| OPEN), anyone());
+    let (line, bytes) = ask(&npu, &faces::ask_line(), &frame()).unwrap();
     assert_eq!(line["ok"], true, "{line}");
     assert_eq!(line["op"], "faces");
     let tensors = line["tensors"].as_array().unwrap();
@@ -523,23 +581,27 @@ fn an_ask_of_another_shape_is_refused_unrun() {
     let (path, config) = model(dir.path());
     let fake = fake();
     let faces = Faces::new(config, path, Box::new(fake.clone()));
-    let socket = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
+    // A `pose` of a look's shape goes to `npu/body` and is refused there,
+    // never run.
+    let pose: faces::Pose = Arc::new(|_, _, _| unreachable!("a pose of another shape ran"));
+    let npu = served_posing(dir.path(), faces, Arc::new(|| OPEN), anyone(), Some(pose));
     for line in [
         json!({"op": "pose", "width": 320, "height": 256, "layout": "bgr_planar", "bytes": FRAME_BYTES}),
         json!({"op": "faces", "width": 640, "height": 480, "layout": "bgr_planar", "bytes": FRAME_BYTES}),
         json!({"op": "faces", "width": 320, "height": 256, "layout": "rgb_planar", "bytes": FRAME_BYTES}),
         json!({"op": "faces", "width": 320, "height": 256, "layout": "bgr_planar", "bytes": 1000}),
     ] {
-        let (answer, bytes) = ask(&socket, &line, &[]).unwrap();
+        let (answer, bytes) = ask(&npu, &line, &[]).unwrap();
         assert_eq!(answer["code"], "bad_request", "{line} gave {answer}");
         assert!(bytes.is_empty());
     }
     assert_eq!(fake.runs.load(Ordering::SeqCst), 0);
 }
 
-/// The eyes' body (`humans/bodies/tracked`): their 192 by 192 input goes to
-/// the service's `pose` (here a stand-in that keeps what it was given), and
-/// its answer comes back on the line, with no bytes after it.
+/// The eyes' body (`humans/bodies/tracked`): their 192 by 192 input goes,
+/// attached, on `npu/body` to the service's `pose` (here a stand-in that
+/// keeps what it was given), and its answer comes back, with nothing
+/// attached.
 #[test]
 fn the_eyes_body_input_goes_to_the_services_pose_and_its_answer_comes_back() {
     let dir = tempfile::tempdir().unwrap();
@@ -559,21 +621,9 @@ fn the_eyes_body_input_goes_to_the_services_pose_and_its_answer_comes_back() {
             "model": "movenet-lightning-i16-1"}),
         )
     });
-    let socket = dir.path().join("faces.sock");
-    let listener = UnixListener::bind(&socket).unwrap();
-    let serving = faces.clone();
-    std::thread::spawn(move || {
-        faces::serve_posing(
-            listener,
-            serving,
-            Arc::new(|| OPEN),
-            anyone(),
-            faces::WAIT,
-            Some(pose),
-        )
-    });
+    let npu = served_posing(dir.path(), faces, Arc::new(|| OPEN), anyone(), Some(pose));
     let input = vec![7u8; faces::POSE_BYTES];
-    let (line, bytes) = ask(&socket, &faces::pose_ask_line(), &input).unwrap();
+    let (line, bytes) = ask(&npu, &faces::pose_ask_line(), &input).unwrap();
     assert_eq!(line["ok"], true, "{line}");
     assert_eq!(line["op"], "pose");
     assert_eq!(line["bytes"], 0);
@@ -584,17 +634,29 @@ fn the_eyes_body_input_goes_to_the_services_pose_and_its_answer_comes_back() {
     // Another size: refused, the service never asked.
     let mut wrong = faces::pose_ask_line();
     wrong["width"] = json!(256);
-    let (answer, _) = ask(&socket, &wrong, &[]).unwrap();
+    let (answer, _) = ask(&npu, &wrong, &[]).unwrap();
     assert_eq!(answer["code"], "bad_request", "{answer}");
     assert_eq!(given.lock().unwrap().len(), 1);
     // The detector's own net never ran for it.
     assert_eq!(fake.runs.load(Ordering::SeqCst), 0);
+    // A body asked on `npu/look` is refused there: it has its own call.
+    let (answer, _) = ask_waiting(
+        &Served {
+            body: npu.faces.clone(),
+            ..npu.clone()
+        },
+        &faces::pose_ask_line(),
+        &input,
+        Duration::from_secs(5),
+    )
+    .unwrap();
+    assert_eq!(answer["code"], "bad_request", "{answer}");
 }
 
-/// A socket served with a stand-in service `pose` that takes `delay` a run,
-/// the detector loaded: the faces, the detector's fake, the socket and how
+/// Calls served with a stand-in service `pose` that takes `delay` a run,
+/// the detector loaded: the faces, the detector's fake, the calls and how
 /// many bodies ran.
-fn posing(dir: &Path, delay: Duration) -> (Arc<Faces>, Fake, PathBuf, Arc<AtomicUsize>) {
+fn posing(dir: &Path, delay: Duration) -> (Arc<Faces>, Fake, Served, Arc<AtomicUsize>) {
     let (path, config) = model(dir);
     let detector = fake();
     let faces = Faces::new(config, path, Box::new(detector.clone()));
@@ -606,47 +668,47 @@ fn posing(dir: &Path, delay: Duration) -> (Arc<Faces>, Fake, PathBuf, Arc<Atomic
         std::thread::sleep(delay);
         Ok(json!({"ok": true, "pose": null, "model": "movenet-lightning-i16-1"}))
     });
-    let socket = dir.join("faces.sock");
-    let listener = UnixListener::bind(&socket).unwrap();
-    let serving = faces.clone();
-    std::thread::spawn(move || {
-        faces::serve_posing(
-            listener,
-            serving,
-            Arc::new(|| OPEN),
-            anyone(),
-            faces::WAIT,
-            Some(pose),
-        )
-    });
-    (faces, detector, socket, running)
+    let npu = served_posing(dir, faces.clone(), Arc::new(|| OPEN), anyone(), Some(pose));
+    (faces, detector, npu, running)
 }
 
-/// A body's ask, connected here (so the socket takes asks in the order
-/// made) and sent on a thread of its own: its answer, none if it was
-/// dropped.
-fn body_ask(socket: &Path) -> std::thread::JoinHandle<Option<(Value, Vec<u8>)>> {
-    let stream = UnixStream::connect(socket).unwrap();
+/// The eyes' wait for a body's run (`pai_eyes::bodies::WAIT`).
+const BODY_WAIT: Duration = Duration::from_millis(300);
+
+/// A body's ask, sent on a thread of its own with the eyes' wait: its
+/// answer, none if none came within it.
+fn body_ask(npu: &Served) -> std::thread::JoinHandle<Option<(Value, Vec<u8>)>> {
+    let npu = npu.clone();
     std::thread::spawn(move || {
-        ask_on(
-            stream,
+        ask_waiting(
+            &npu,
             &faces::pose_ask_line(),
             &vec![7u8; faces::POSE_BYTES],
+            BODY_WAIT,
         )
     })
 }
 
-/// The body runs on a thread of its own: while one takes 800 ms in the
-/// service (a first load of MoveNet, an app's run, a model swap), a look is
-/// read, run and answered as ever, well under the eyes' 150 ms. One more body
-/// waits for that thread, and the one after it is `busy` at once; the one
-/// that waited is dropped unrun when its turn comes, past the 300 ms the eyes
-/// wait (`POSE_STALE`), so it spends no budget for nobody.
+/// The body runs on a call and thread of its own: while one takes 800 ms in
+/// the service (a first load of MoveNet, an app's run, a model swap), a look
+/// is read, run and answered as ever, well under the eyes' 150 ms. A body
+/// asked meanwhile, which the eyes give up on at 300 ms, is passed over unrun
+/// when its turn comes (its `expires_ms`), so it spends no budget for nobody.
 #[test]
 fn a_look_is_answered_at_once_while_a_slow_body_runs() {
     let dir = tempfile::tempdir().unwrap();
-    let (faces, detector, socket, running) = posing(dir.path(), Duration::from_millis(800));
-    let first = body_ask(&socket);
+    let (_faces, detector, npu, running) = posing(dir.path(), Duration::from_millis(800));
+    let first = std::thread::spawn({
+        let npu = npu.clone();
+        move || {
+            ask_waiting(
+                &npu,
+                &faces::pose_ask_line(),
+                &vec![7u8; faces::POSE_BYTES],
+                Duration::from_secs(5),
+            )
+        }
+    });
     let started = Instant::now();
     while running.load(Ordering::SeqCst) == 0 && started.elapsed() < Duration::from_secs(5) {
         std::thread::sleep(Duration::from_millis(2));
@@ -658,7 +720,7 @@ fn a_look_is_answered_at_once_while_a_slow_body_runs() {
             std::thread::sleep(Duration::from_millis(120));
         }
         let asked = Instant::now();
-        let (look, bytes) = ask(&socket, &faces::ask_line(), &frame()).unwrap();
+        let (look, bytes) = ask(&npu, &faces::ask_line(), &frame()).unwrap();
         let took = asked.elapsed();
         assert_eq!(look["ok"], true, "{look}");
         assert_eq!(bytes.len(), 53_760);
@@ -669,76 +731,331 @@ fn a_look_is_answered_at_once_while_a_slow_body_runs() {
         started.elapsed() < Duration::from_millis(800),
         "the looks were all asked while the body ran"
     );
-    // A second body waits for the thread; a third is told `busy` at once.
-    let second = body_ask(&socket);
-    let asked = Instant::now();
-    let (third, _) = ask(
-        &socket,
-        &faces::pose_ask_line(),
-        &vec![7u8; faces::POSE_BYTES],
-    )
-    .unwrap();
-    assert_eq!(third["code"], "busy", "{third}");
-    assert_eq!(third["retry_ms"], 100, "{third}");
-    assert!(asked.elapsed() < Duration::from_millis(150));
-    assert_eq!(first.join().unwrap().unwrap().0["ok"], true);
-    // The second waited out the first's 800 ms: dropped unrun, unanswered.
+    // A second body, asked as the eyes ask, is given up on at 300 ms.
+    let second = body_ask(&npu);
     assert!(second.join().unwrap().is_none());
+    assert_eq!(first.join().unwrap().unwrap().0["ok"], true);
+    // Its turn came after it had expired: passed over unrun.
+    std::thread::sleep(Duration::from_millis(100));
     assert_eq!(running.load(Ordering::SeqCst), 1);
-    assert_eq!(faces.counts.pose_stale.load(Ordering::SeqCst), 1);
 }
 
-/// A body that waited less than `POSE_STALE` for the thread is run.
+/// A body that waited less than the eyes' wait for the thread is run.
 #[test]
 fn a_body_that_waited_briefly_is_still_run() {
     let dir = tempfile::tempdir().unwrap();
-    let (faces, _, socket, running) = posing(dir.path(), Duration::from_millis(50));
-    let first = body_ask(&socket);
+    let (_, _, npu, running) = posing(dir.path(), Duration::from_millis(50));
+    let first = body_ask(&npu);
     // Asked once the first runs: it waits the rest of the first's 50 ms.
     let started = Instant::now();
     while running.load(Ordering::SeqCst) == 0 && started.elapsed() < Duration::from_secs(5) {
         std::thread::sleep(Duration::from_millis(2));
     }
-    let second = body_ask(&socket);
+    let second = body_ask(&npu);
     assert_eq!(first.join().unwrap().unwrap().0["ok"], true);
     assert_eq!(second.join().unwrap().unwrap().0["ok"], true);
     assert_eq!(running.load(Ordering::SeqCst), 2);
-    assert_eq!(faces.counts.pose_stale.load(Ordering::SeqCst), 0);
 }
 
-/// Without the service's `pose` (a socket served without it), the body's ask
-/// is `unavailable`, not run.
+/// Without the service's `pose` (`npu/body` not served), the body's ask
+/// finds no server: it is never run.
 #[test]
-fn without_the_service_the_body_is_unavailable() {
+fn without_the_service_the_body_finds_no_server() {
     let dir = tempfile::tempdir().unwrap();
     let (path, config) = model(dir.path());
     let faces = Faces::new(config, path, Box::new(fake()));
-    let socket = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
+    let npu = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
     let input = vec![7u8; faces::POSE_BYTES];
-    let (answer, _) = ask(&socket, &faces::pose_ask_line(), &input).unwrap();
-    assert_eq!(answer["code"], "unavailable", "{answer}");
+    let error = npu
+        .body
+        .call_attached(
+            "body",
+            &faces::pose_ask_line(),
+            Some(&input),
+            1 << 20,
+            BODY_WAIT,
+        )
+        .unwrap_err();
+    assert_eq!(error.kind(), std::io::ErrorKind::NotConnected, "{error}");
+}
+
+/// Every op pai-npu answers is reachable on the bus (#10152): each op
+/// `faces.rs` declares is in `faces::OPS` and routes to one of pai-npu's
+/// calls (`services::call_for`); asked there, with its own ask line and
+/// bytes of the size that line says, it reaches its op's own slot: an
+/// answer, or its op's "not served here" where its model is not given,
+/// never the unknown op's or another call's `op:` refusal, nor a size
+/// refused. No source of pai-npu listens on a socket of its own. An op added
+/// on another branch fails here until it is on the bus with an ask line.
+#[test]
+fn every_op_lamp_npu_answers_is_reachable_on_the_bus() {
+    let source = include_str!("../src/faces.rs");
+    let declared: Vec<&str> = source
+        .lines()
+        .filter_map(|line| line.strip_prefix("pub const "))
+        .filter_map(|rest| rest.split_once(": &str = \""))
+        .filter(|(name, _)| *name == "OP" || name.ends_with("_OP"))
+        .filter_map(|(_, value)| value.split('"').next())
+        .collect();
+    assert!(declared.len() >= 6, "{declared:?}");
+    for op in &declared {
+        assert!(faces::OPS.contains(op), "{op}: not in faces::OPS");
+    }
+    for op in faces::OPS {
+        assert!(
+            pai_npu::services::call_for(op).is_some(),
+            "{op}: no bus call"
+        );
+    }
+    assert_eq!(pai_npu::services::call_for("nothing"), None);
+    for name in [
+        "faces.rs",
+        "services.rs",
+        "serve.rs",
+        "main.rs",
+        "service.rs",
+    ] {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("src")
+            .join(name);
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(
+            !text.contains("UnixListener"),
+            "{name}: a socket of its own"
+        );
+    }
+    // Over the bus: every op reaches a call that answers it.
+    let dir = tempfile::tempdir().unwrap();
+    let rig = with_asd(dir.path(), ASD_VISUAL_INPUT, |config| config);
+    let pose: faces::Pose = Arc::new(|_, _, _| Ok(json!({"ok": true, "pose": null, "model": "m"})));
+    let npu = served_posing(
+        dir.path(),
+        rig.faces,
+        Arc::new(|| OPEN),
+        anyone(),
+        Some(pose),
+    );
+    let line_of = |op: &str| -> Value {
+        match op {
+            faces::OP => faces::ask_line(),
+            faces::MESH_OP => faces::mesh_ask_line(),
+            faces::PRINT_OP => faces::print_ask_line(),
+            faces::GAZE_OP => faces::gaze_ask_line(),
+            faces::GAZE_MESH_OP => faces::gaze_mesh_ask_line(),
+            faces::ASD_VISUAL_OP => faces::asd_visual_ask_line(),
+            faces::ASD_AUDIO_OP => faces::asd_audio_ask_line(),
+            faces::POSE_OP => faces::pose_ask_line(),
+            faces::PALM_OP => faces::palm_ask_line(),
+            faces::HAND_OP => faces::hand_ask_line(),
+            other => panic!("{other}: no ask line in this test; give it its own"),
+        }
+    };
+    let calls = [
+        (NpuLook::NAME, &npu.faces),
+        (NpuAsd::NAME, &npu.asd),
+        (NpuBody::NAME, &npu.body),
+    ];
+    for op in faces::OPS {
+        let line = line_of(op);
+        assert_eq!(line["op"], *op);
+        let bytes = vec![0u8; line["bytes"].as_u64().unwrap() as usize];
+        let call = pai_npu::services::call_for(op).unwrap();
+        let (_, asked) = calls
+            .iter()
+            .find(|(name, _)| *name == call)
+            .unwrap_or_else(|| panic!("{op}: {call} is not served here"));
+        let (answer, _) = asked
+            .call_attached(op, &line, Some(&bytes), 1 << 24, Duration::from_secs(5))
+            .expect(op);
+        let why = answer["why"].as_str().unwrap_or("");
+        assert!(
+            answer["ok"] == true || why.starts_with(&format!("{op}: not served here")),
+            "{op} on {call}: {answer}"
+        );
+    }
+}
+
+/// pai-npu's own service, with no model: all `npu/app` needs here.
+fn npu_service(dir: &Path) -> Arc<pai_npu::service::Service> {
+    pai_npu::service::Service::new(
+        pai_npu::service::Config::new("test", None),
+        Box::new(Fake::new(INPUT, vec![])),
+        Store::new(dir.join("models")),
+        Box::new(|| panic!("keys")),
+        Box::new(|| panic!("channel")),
+        Box::new(|_| panic!("job")),
+    )
+}
+
+/// Whether `name` is served on `bus`: an ask from this test, which no call
+/// allows, reaches a server (refused, or passed over where the kernel names
+/// no caller, or not answered), never "nobody there".
+fn reached(bus: &Bus, name: &str, stem: &str, private: bool) -> bool {
+    let open = if private {
+        pai_bus::service::Client::new_private
+    } else {
+        pai_bus::service::Client::new
+    };
+    let mut client = open(bus, name, stem, "test").unwrap();
+    match client.call(
+        "reached",
+        &json!({"op": "status"}),
+        Duration::from_millis(300),
+    ) {
+        Ok(_) => true,
+        Err(error) => error.kind() != std::io::ErrorKind::NotConnected,
+    }
+}
+
+/// Every call this build serves with Light-ASD and the body.
+const EVERY_CALL: [(&str, &str); 4] = [
+    (NpuApp::NAME, NpuApp::STEM),
+    (NpuLook::NAME, NpuLook::STEM),
+    (NpuAsd::NAME, NpuAsd::STEM),
+    (NpuBody::NAME, NpuBody::STEM),
+];
+
+/// A released build's two public calls (#10823), as it declares them.
+fn released(bus: &Bus) -> (Server, Server) {
+    (
+        Server::bind(
+            bus,
+            "npu/infer",
+            "pai_msgs/NpuInfer",
+            "npu",
+            &[Writer::new("pai-control.service", "pai")],
+        )
+        .unwrap(),
+        Server::bind(
+            bus,
+            "npu/faces",
+            "pai_msgs/NpuFaces",
+            "npu",
+            &[Writer::new("pai-eyes.service", "pai")],
+        )
+        .unwrap(),
+    )
+}
+
+/// This build's calls started on `bus` as pai-npu starts them: the looks,
+/// Light-ASD and the body beside `npu/app`.
+fn started(dir: &Path, bus: &Bus) -> pai_npu::services::Waiting {
+    let rig = with_asd(dir, ASD_VISUAL_INPUT, |config| config);
+    let pose: faces::Pose = Arc::new(|_, _, _| Ok(json!({"ok": true, "pose": null, "model": "m"})));
+    pai_npu::services::start(
+        bus.clone(),
+        npu_service(dir),
+        Some(rig.faces),
+        Some(pose),
+        Arc::new(|| OPEN),
+    )
+    .unwrap()
+}
+
+/// A released build's public `npu/infer` and `npu/faces` (#10823), still
+/// served or left behind by one that stopped, never stop this build: its
+/// calls have names of their own, and every one of them serves.
+#[test]
+fn a_released_builds_public_calls_left_on_the_bus_never_stop_this_build() {
+    for keep in [true, false] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir_in("/tmp").unwrap();
+        let bus = Bus::new(root.path()).unwrap();
+        let before = keep.then_some(released(&bus));
+        let waiting = started(dir.path(), &bus);
+        assert!(waiting.names().is_empty(), "{:?}", waiting.names());
+        for (name, stem) in EVERY_CALL {
+            assert!(reached(&bus, name, stem, true), "{name}, kept: {keep}");
+        }
+        drop(before);
+    }
+}
+
+/// After a rollback the released build declares its public `npu/infer`
+/// and `npu/faces` again: this build's private calls never took those
+/// names (a private one refuses a public server, and that build would not
+/// start: lamp-9e5f, 17 Dec). This build's own calls still refuse one.
+#[test]
+fn after_a_rollback_the_released_builds_public_names_are_its_own_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir_in("/tmp").unwrap();
+    let bus = Bus::new(root.path()).unwrap();
+    let _waiting = started(dir.path(), &bus);
+    let after = released(&bus);
+    assert!(reached(&bus, "npu/infer", "pai_msgs/NpuInfer", false));
+    assert!(reached(&bus, "npu/faces", "pai_msgs/NpuFaces", false));
+    for (name, stem) in EVERY_CALL {
+        assert_eq!(
+            Server::bind(&bus, name, stem, "npu", &[])
+                .err()
+                .map(|error| error.kind()),
+            Some(std::io::ErrorKind::PermissionDenied),
+            "{name}"
+        );
+    }
+    drop(after);
+}
+
+/// A call the bus refuses (here `npu/asd`, a server another program still
+/// holds) is said and kept to try again; the other calls serve meanwhile,
+/// and it is declared at the first try after the holder goes. With no call
+/// it can serve, `start` is an error and pai-npu exits.
+#[test]
+fn a_refused_call_waits_for_its_retry_while_the_others_serve() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir_in("/tmp").unwrap();
+    let bus = Bus::new(root.path()).unwrap();
+    let holder =
+        Server::bind_private(&bus, NpuAsd::NAME, NpuAsd::STEM, "holder", NpuAsd::CALLERS).unwrap();
+    let mut waiting = started(dir.path(), &bus);
+    assert_eq!(waiting.names(), vec![NpuAsd::NAME]);
+    for (name, stem) in EVERY_CALL
+        .into_iter()
+        .filter(|(name, _)| *name != NpuAsd::NAME)
+    {
+        assert!(reached(&bus, name, stem, true), "{name}");
+    }
+    waiting.retry();
+    assert_eq!(waiting.names(), vec![NpuAsd::NAME], "still held");
+    drop(holder);
+    waiting.retry();
+    assert!(waiting.names().is_empty(), "{:?}", waiting.names());
+    assert!(reached(&bus, NpuAsd::NAME, NpuAsd::STEM, true));
+    let root = tempfile::tempdir_in("/tmp").unwrap();
+    let bus = Bus::new(root.path()).unwrap();
+    let _holder =
+        Server::bind_private(&bus, NpuApp::NAME, NpuApp::STEM, "holder", NpuApp::CALLERS).unwrap();
+    assert!(
+        pai_npu::services::start(
+            bus.clone(),
+            npu_service(dir.path()),
+            None,
+            None,
+            Arc::new(|| OPEN)
+        )
+        .is_err()
+    );
 }
 
 #[test]
-fn only_the_eyes_may_ask_another_peer_is_closed_unanswered() {
+fn only_the_eyes_may_ask_another_unit_is_refused_unrun() {
     let dir = tempfile::tempdir().unwrap();
     let (path, config) = model(dir.path());
     let fake = fake();
     let faces = Faces::new(config, path, Box::new(fake.clone()));
-    let socket = served(
+    let npu = served(
         dir.path(),
         faces.clone(),
         Arc::new(|| OPEN),
-        Arc::new(|_| false),
+        "pai-skills.service",
     );
-    assert_eq!(ask(&socket, &faces::ask_line(), &frame()), None);
+    assert_eq!(ask(&npu, &faces::ask_line(), &frame()), None);
     assert_eq!(fake.runs.load(Ordering::SeqCst), 0);
-    assert_eq!(faces.counts.peers_refused.load(Ordering::SeqCst), 1);
-    // The real check names the eyes' unit and user, by the kernel: this
-    // test process is neither (and off Linux nobody is named).
-    let (a, _b) = UnixStream::pair().unwrap();
-    let uid = Some(u32::MAX - 1);
-    assert!(!faces::eyes_only(uid)(&a));
+    assert_eq!(faces.counts.answered.load(Ordering::SeqCst), 0);
+    // The product's callers: the eyes' unit run as pai, for the look's
+    // ops and Light-ASD's alike.
+    assert_eq!(NpuLook::CALLERS, &[Writer::new("pai-eyes.service", "pai")]);
+    assert_eq!(NpuAsd::CALLERS, NpuLook::CALLERS);
 }
 
 #[test]
@@ -771,9 +1088,9 @@ fn while_private_nothing_is_run_and_a_run_that_ends_private_is_not_said() {
         .unwrap_err();
     assert_eq!(refused.code, "private");
     assert_eq!(fake.runs.load(Ordering::SeqCst), 1);
-    // Over the socket too.
-    let socket = served(dir.path(), faces, Arc::new(move || private), anyone());
-    let (answer, bytes) = ask(&socket, &faces::ask_line(), &frame()).unwrap();
+    // Over the call too.
+    let npu = served(dir.path(), faces, Arc::new(move || private), anyone());
+    let (answer, bytes) = ask(&npu, &faces::ask_line(), &frame()).unwrap();
     assert_eq!(answer["code"], "private");
     assert!(bytes.is_empty());
 }
@@ -906,34 +1223,57 @@ fn a_model_of_another_input_is_refused() {
 }
 
 #[test]
-fn a_slow_asker_is_let_go_at_the_deadline_and_the_socket_serves_on() {
+fn an_ask_the_eyes_stopped_waiting_for_is_passed_over_unrun_and_the_call_serves_on() {
+    // An ask still waiting when the eyes' wait is over is passed over by
+    // the bus (its `expires_ms`), never run: a burst never makes the NPU run
+    // old frames.
     let dir = tempfile::tempdir().unwrap();
     let (path, config) = model(dir.path());
     let fake = fake();
     let faces = Faces::new(config, path, Box::new(fake.clone()));
-    let socket = dir.path().join("faces.sock");
-    let listener = UnixListener::bind(&socket).unwrap();
+    let root = tempfile::tempdir_in("/tmp").unwrap();
+    let bus = Bus::new(root.path()).unwrap();
+    let server = Server::bind_private_for_test(
+        &bus,
+        NpuLook::NAME,
+        NpuLook::STEM,
+        "npu",
+        EYES,
+        unit(anyone()),
+    )
+    .unwrap();
+    let asking = calls(&bus, NpuLook::NAME, NpuLook::STEM);
+    let late = asking.call_attached(
+        "late",
+        &faces::ask_line(),
+        Some(&frame()),
+        1 << 24,
+        Duration::from_millis(30),
+    );
+    assert_eq!(late.unwrap_err().kind(), std::io::ErrorKind::TimedOut);
+    std::thread::sleep(Duration::from_millis(50));
     {
-        let faces = faces.clone();
+        let (bus, faces) = (bus.clone(), faces.clone());
         std::thread::spawn(move || {
-            faces::serve_within(
-                listener,
-                faces,
-                Arc::new(|| OPEN),
-                anyone(),
-                Duration::from_millis(200),
-            )
+            pai_npu::services::serve_faces(bus, server, faces, false, Arc::new(|| OPEN))
         });
     }
-    // Half a frame, then nothing: dropped at the deadline, unrun.
-    let mut slow = UnixStream::connect(&socket).unwrap();
-    writeln!(slow, "{}", faces::ask_line()).unwrap();
-    slow.write_all(&frame()[..1000]).unwrap();
-    std::thread::sleep(Duration::from_millis(300));
-    let (answer, _) = ask(&socket, &faces::ask_line(), &frame()).unwrap();
+    let (answer, bytes) = asking
+        .call_attached(
+            "now",
+            &faces::ask_line(),
+            Some(&frame()),
+            1 << 24,
+            Duration::from_secs(5),
+        )
+        .unwrap();
     assert_eq!(answer["ok"], true, "{answer}");
-    assert_eq!(fake.runs.load(Ordering::SeqCst), 1);
-    drop(slow);
+    assert!(!bytes.unwrap().is_empty());
+    assert_eq!(
+        fake.runs.load(Ordering::SeqCst),
+        1,
+        "the stale ask never ran"
+    );
 }
 
 /// The mesh's one output as the int16 model gives it: `[1, 1434, 1, 1]`,
@@ -1004,15 +1344,15 @@ fn crop() -> Vec<u8> {
 }
 
 #[test]
-fn a_mesh_crop_in_gives_its_landmarks_out_on_the_same_socket() {
+fn a_mesh_crop_in_gives_its_landmarks_out_on_the_same_call() {
     let dir = tempfile::tempdir().unwrap();
     let (faces, detector, mesh) = both(dir.path(), MESH_INPUT);
-    let socket = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
+    let npu = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
     assert_eq!(
         faces::mesh_ask_line(),
         json!({"op": "mesh", "width": 256, "height": 256, "layout": "rgb_interleaved", "bytes": 196_608})
     );
-    let (line, bytes) = ask(&socket, &faces::mesh_ask_line(), &crop()).unwrap();
+    let (line, bytes) = ask(&npu, &faces::mesh_ask_line(), &crop()).unwrap();
     assert_eq!(line["ok"], true, "{line}");
     assert_eq!(line["op"], "mesh");
     assert_eq!(
@@ -1020,8 +1360,8 @@ fn a_mesh_crop_in_gives_its_landmarks_out_on_the_same_socket() {
         json!([{"dims": [1, 1434, 1, 1], "format": "i16", "quant": {"dfp": 7}}])
     );
     assert_eq!(bytes, mesh_outputs()[0].data);
-    // The detector answers on the same socket, as before.
-    let (line, _) = ask(&socket, &faces::ask_line(), &frame()).unwrap();
+    // The detector answers on the same call, as before.
+    let (line, _) = ask(&npu, &faces::ask_line(), &frame()).unwrap();
     assert_eq!(line["op"], "faces");
     assert_eq!(
         (
@@ -1038,8 +1378,8 @@ fn without_its_model_mesh_is_refused_unrun() {
     let (path, config) = model(dir.path());
     let fake = fake();
     let faces = Faces::new(config, path, Box::new(fake.clone()));
-    let socket = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
-    let (answer, bytes) = ask(&socket, &faces::mesh_ask_line(), &[]).unwrap();
+    let npu = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
+    let (answer, bytes) = ask(&npu, &faces::mesh_ask_line(), &[]).unwrap();
     assert_eq!(answer["code"], "bad_request");
     assert!(
         answer["why"].as_str().unwrap().contains("not served here"),
@@ -1158,7 +1498,6 @@ fn with_gaze_and_mesh(dir: &Path, gaze_load: Duration) -> (Arc<Faces>, Fake, Fak
     );
     let settings = Settings::with_gaze_path(
         Settings::from_flags(
-            Some("/run/unused.sock"),
             Some(path.to_str().unwrap()),
             Some(mesh_path.to_str().unwrap()),
             None,
@@ -1245,10 +1584,10 @@ fn the_gazes_mesh_is_the_mesh_under_its_own_op_and_budget_apart_from_the_mouths(
 }
 
 /// The eyes' own gaze asks (`pai_eyes::npu`), sent as the eyes send them,
-/// are read and answered by this socket: the two sides' lines, sizes and
+/// are read and answered on `npu/look`: the two sides' lines, sizes and
 /// answers can't drift apart (#10797's review).
 #[test]
-fn the_eyes_gaze_asks_are_read_and_answered_by_this_socket() {
+fn the_eyes_gaze_asks_are_read_and_answered_on_npu_look() {
     let dir = tempfile::tempdir().unwrap();
     let (faces, _, _) = with_gaze_and_mesh(dir.path(), Duration::ZERO);
     assert_eq!(pai_eyes::npu::gaze_ask_line(), faces::gaze_ask_line());
@@ -1266,15 +1605,16 @@ fn the_eyes_gaze_asks_are_read_and_answered_by_this_socket() {
             .unwrap(),
         faces::MESH_BYTES
     );
-    let socket = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
+    let npu = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
+    let link = pai_eyes::npu::Link::with_calls(npu.faces.clone());
     let patch = vec![128u8; pai_eyes::gaze::PATCH_BYTES];
     let crop = vec![0.5f32; faces::MESH_BYTES];
-    // The aside thread loads the two models as the socket starts: until
+    // The aside thread loads the two models as `npu/look` starts: until
     // then the asks are `unavailable`.
     let began = Instant::now();
     let (angles, landmarks) = loop {
-        let angles = pai_eyes::npu::ask_gaze(&socket, &patch, Duration::from_secs(5));
-        let landmarks = pai_eyes::npu::ask_gaze_mesh(&socket, &crop, Duration::from_secs(5));
+        let angles = pai_eyes::npu::ask_gaze(&link, &patch, Duration::from_secs(5));
+        let landmarks = pai_eyes::npu::ask_gaze_mesh(&link, &crop, Duration::from_secs(5));
         if let (Ok(angles), Ok(landmarks)) = (angles, landmarks) {
             break (angles, landmarks);
         }
@@ -1292,17 +1632,17 @@ fn the_eyes_gaze_asks_are_read_and_answered_by_this_socket() {
 /// The gaze model's load (about a second on the lamp) is on the aside
 /// thread: a look asked meanwhile is answered at once, and the gaze's asks
 /// are `busy` until it is loaded (never counted against the eyes' breaker),
-/// never waiting on the socket.
+/// never waiting on `npu/look`.
 #[test]
 fn a_gaze_model_loading_never_holds_a_look() {
     let dir = tempfile::tempdir().unwrap();
     let (faces, _, gaze) = with_gaze_and_mesh(dir.path(), Duration::from_millis(1_500));
     faces.preload(Instant::now()).unwrap();
-    let socket = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
+    let npu = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
     let began = Instant::now();
     std::thread::sleep(Duration::from_millis(100));
     let asked = Instant::now();
-    let (line, _) = ask(&socket, &faces::ask_line(), &frame()).unwrap();
+    let (line, _) = ask(&npu, &faces::ask_line(), &frame()).unwrap();
     assert_eq!(line["ok"], true, "{line}");
     assert!(
         asked.elapsed() < Duration::from_millis(500),
@@ -1310,7 +1650,7 @@ fn a_gaze_model_loading_never_holds_a_look() {
         asked.elapsed()
     );
     let asked = Instant::now();
-    let (line, _) = ask(&socket, &faces::gaze_ask_line(), &patch()).unwrap();
+    let (line, _) = ask(&npu, &faces::gaze_ask_line(), &patch()).unwrap();
     assert!(
         asked.elapsed() < Duration::from_millis(500),
         "{:?}",
@@ -1322,7 +1662,7 @@ fn a_gaze_model_loading_never_holds_a_look() {
     // Loaded: the next gaze ask (past its budget's 250 ms) is answered.
     loop {
         std::thread::sleep(Duration::from_millis(260));
-        let (line, _) = ask(&socket, &faces::gaze_ask_line(), &patch()).unwrap();
+        let (line, _) = ask(&npu, &faces::gaze_ask_line(), &patch()).unwrap();
         if line["ok"] == true {
             break;
         }
@@ -1342,10 +1682,10 @@ fn a_gaze_model_that_failed_to_load_is_unavailable_until_its_retry() {
         .lock()
         .unwrap()
         .push_back(LoadError::Failed("no /dev/vipcore".into()));
-    // The load fails on the aside thread, as the socket starts.
+    // The load fails on the aside thread, as `npu/look` starts.
     faces.preload_aside(Instant::now()).unwrap_err();
-    let socket = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
-    let (line, _) = ask(&socket, &faces::gaze_ask_line(), &patch()).unwrap();
+    let npu = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
+    let (line, _) = ask(&npu, &faces::gaze_ask_line(), &patch()).unwrap();
     assert_eq!(line["code"], "unavailable", "{line}");
     assert!(
         line["why"].as_str().unwrap().contains("no /dev/vipcore"),
@@ -1385,17 +1725,17 @@ fn patch() -> Vec<u8> {
 }
 
 #[test]
-fn a_gaze_patch_in_gives_its_two_numbers_out_on_the_same_socket() {
+fn a_gaze_patch_in_gives_its_two_numbers_out_on_the_same_call() {
     let dir = tempfile::tempdir().unwrap();
     let (faces, gaze) = with_gaze(dir.path());
-    // Loaded before the socket is served (the aside thread's work).
+    // Loaded before `npu/look` is served (the aside thread's work).
     faces.preload_aside(Instant::now()).unwrap();
-    let socket = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
+    let npu = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
     assert_eq!(
         faces::gaze_ask_line(),
         json!({"op": "gaze", "width": 224, "height": 224, "layout": "rgb_interleaved", "bytes": 150_528})
     );
-    let (line, bytes) = ask(&socket, &faces::gaze_ask_line(), &patch()).unwrap();
+    let (line, bytes) = ask(&npu, &faces::gaze_ask_line(), &patch()).unwrap();
     assert_eq!(line["ok"], true, "{line}");
     assert_eq!(line["op"], "gaze");
     assert_eq!(line["shape"], json!([1, 2]));
@@ -1515,7 +1855,7 @@ impl Shelf {
 }
 
 impl Channel for Shelf {
-    fn fetch(&mut self, url: &str, most: u64, out: &mut dyn Write) -> Result<u64, Fetch> {
+    fn fetch(&mut self, url: &str, most: u64, out: &mut dyn std::io::Write) -> Result<u64, Fetch> {
         self.asked.lock().unwrap().push(url.to_owned());
         let files = self.files.lock().unwrap();
         let bytes = files.get(url).ok_or(Fetch::Missing)?;
@@ -1606,7 +1946,7 @@ fn from_store_with(
     wanted: Wanted,
     hands: bool,
 ) -> StoreRig {
-    let mut settings = Settings::from_flags(Some("/run/x.sock"), None, None, None, wanted)
+    let mut settings = Settings::from_flags(None, None, None, wanted)
         .unwrap()
         .unwrap();
     if !hands {
@@ -1873,14 +2213,12 @@ fn a_kept_model_changed_on_the_disk_is_removed_never_run_and_fetched_again() {
 
 #[test]
 fn models_from_the_store_need_its_source() {
-    let settings = Settings::from_flags(Some("/run/x.sock"), None, None, None, ON)
-        .unwrap()
-        .unwrap();
+    let settings = Settings::from_flags(None, None, None, ON).unwrap().unwrap();
     assert!(settings.from_store());
     let refused = Faces::from_settings(Config::default(), &settings, Box::new(fake()), None);
     assert!(refused.is_err());
     // By path, none is needed.
-    let by_path = Settings::from_flags(Some("/run/x.sock"), Some("/opt/m.nb"), None, None, ON)
+    let by_path = Settings::from_flags(Some("/opt/m.nb"), None, None, ON)
         .unwrap()
         .unwrap();
     assert!(!by_path.from_store());
@@ -1990,15 +2328,15 @@ fn aligned() -> Vec<u8> {
 }
 
 #[test]
-fn an_aligned_face_in_gives_its_print_out_on_the_same_socket() {
+fn an_aligned_face_in_gives_its_print_out_on_the_same_call() {
     let dir = tempfile::tempdir().unwrap();
     let (faces, print, _, _) = with_print(dir.path(), PRINT_INPUT);
-    let socket = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
+    let npu = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
     assert_eq!(
         faces::print_ask_line(),
         json!({"op": "print", "width": 112, "height": 112, "layout": "rgb_planar_f32", "bytes": 150_528})
     );
-    let (line, bytes) = ask(&socket, &faces::print_ask_line(), &aligned()).unwrap();
+    let (line, bytes) = ask(&npu, &faces::print_ask_line(), &aligned()).unwrap();
     assert_eq!(line["ok"], true, "{line}");
     assert_eq!(line["op"], "print");
     assert_eq!(
@@ -2047,18 +2385,18 @@ fn an_aligned_face_becomes_the_nearest_half_floats_and_a_value_off_0_to_255_is_r
         );
     }
     assert!(faces::half_frame(&[0; 6]).is_err());
-    // Over the socket: refused, never run, and no budget spent on it.
+    // Over the call: refused, never run, and no budget spent on it.
     let dir = tempfile::tempdir().unwrap();
     let (faces, print, _, _) = with_print(dir.path(), PRINT_INPUT);
-    let socket = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
+    let npu = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
     let mut crop = aligned();
     crop[0..4].copy_from_slice(&f32::NAN.to_le_bytes());
-    let (line, _) = ask(&socket, &faces::print_ask_line(), &crop).unwrap();
+    let (line, _) = ask(&npu, &faces::print_ask_line(), &crop).unwrap();
     assert_eq!(
         (line["ok"].clone(), line["code"].clone()),
         (json!(false), json!("bad_request"))
     );
-    let (line, _) = ask(&socket, &faces::print_ask_line(), &aligned()).unwrap();
+    let (line, _) = ask(&npu, &faces::print_ask_line(), &aligned()).unwrap();
     assert_eq!(line["ok"], true, "{line}");
     assert_eq!(print.runs.load(Ordering::SeqCst), 1);
 }
@@ -2069,8 +2407,8 @@ fn without_its_model_print_is_refused_unrun_and_a_print_model_of_bytes_never_run
     let (path, config) = model(dir.path());
     let fake = fake();
     let faces = Faces::with_mesh(config, path, None, Box::new(fake.clone()));
-    let socket = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
-    let (line, _) = ask(&socket, &faces::print_ask_line(), &aligned()).unwrap();
+    let npu = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
+    let (line, _) = ask(&npu, &faces::print_ask_line(), &aligned()).unwrap();
     assert_eq!(line["code"], "bad_request");
     assert!(
         line["why"]
@@ -2088,8 +2426,8 @@ fn without_its_model_print_is_refused_unrun_and_a_print_model_of_bytes_never_run
         ..PRINT_INPUT
     };
     let (faces, print, _, _) = with_print(dir.path(), bytes_input);
-    let socket = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
-    let (line, _) = ask(&socket, &faces::print_ask_line(), &aligned()).unwrap();
+    let npu = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
+    let (line, _) = ask(&npu, &faces::print_ask_line(), &aligned()).unwrap();
     assert_eq!(line["code"], "unavailable", "{line}");
     assert_eq!(print.runs.load(Ordering::SeqCst), 0);
 }
@@ -2236,7 +2574,7 @@ fn print_check_prints_each_kept_face_through_the_same_path_and_writes_each_print
     assert_eq!(print.runs.load(Ordering::SeqCst), 4);
 }
 
-// Light-ASD's two encoders on the same socket (#9157).
+// Light-ASD's two encoders on their own call, `npu/asd` (#9157, #10152).
 
 /// A stand-in net that keeps the bytes each run was given.
 struct Recording {
@@ -2388,16 +2726,16 @@ fn i16s(bytes: &[u8]) -> Vec<i16> {
 }
 
 #[test]
-fn a_seconds_crops_in_give_its_visual_features_out_as_f32_on_the_same_socket() {
+fn a_seconds_crops_in_give_its_visual_features_out_as_f32_on_its_own_call() {
     let dir = tempfile::tempdir().unwrap();
     let rig = with_asd(dir.path(), ASD_VISUAL_INPUT, |config| config);
-    let socket = served(dir.path(), rig.faces, Arc::new(|| OPEN), anyone());
+    let npu = served(dir.path(), rig.faces, Arc::new(|| OPEN), anyone());
     assert_eq!(
         faces::asd_visual_ask_line(),
         json!({"op": "asd_visual", "frames": 25, "width": 112, "height": 112, "layout": "gray_f32", "bytes": 1_254_400})
     );
     let crops = asd_crops();
-    let (line, bytes) = ask(&socket, &faces::asd_visual_ask_line(), &crops).unwrap();
+    let (line, bytes) = ask(&npu, &faces::asd_visual_ask_line(), &crops).unwrap();
     assert_eq!(line["ok"], true, "{line}");
     assert_eq!(line["op"], "asd_visual");
     assert_eq!(line["shape"], json!([25, 128]));
@@ -2423,13 +2761,13 @@ fn a_seconds_crops_in_give_its_visual_features_out_as_f32_on_the_same_socket() {
 fn a_seconds_mfccs_in_give_its_audio_features_out_as_f32_from_the_models_halves() {
     let dir = tempfile::tempdir().unwrap();
     let rig = with_asd(dir.path(), ASD_VISUAL_INPUT, |config| config);
-    let socket = served(dir.path(), rig.faces, Arc::new(|| OPEN), anyone());
+    let npu = served(dir.path(), rig.faces, Arc::new(|| OPEN), anyone());
     assert_eq!(
         faces::asd_audio_ask_line(),
         json!({"op": "asd_audio", "mfcc": 13, "frames": 100, "layout": "f32", "bytes": 5200})
     );
     let mfcc = asd_mfcc();
-    let (line, bytes) = ask(&socket, &faces::asd_audio_ask_line(), &mfcc).unwrap();
+    let (line, bytes) = ask(&npu, &faces::asd_audio_ask_line(), &mfcc).unwrap();
     assert_eq!(line["ok"], true, "{line}");
     assert_eq!(
         (line["op"].clone(), line["shape"].clone()),
@@ -2481,7 +2819,7 @@ fn values_become_int16_fixed_point_rounded_and_clamped_and_a_value_not_a_number_
 fn an_asd_ask_of_other_bytes_or_frames_is_refused_unrun_and_a_value_not_a_number_too() {
     let dir = tempfile::tempdir().unwrap();
     let rig = with_asd(dir.path(), ASD_VISUAL_INPUT, |config| config);
-    let socket = served(dir.path(), rig.faces, Arc::new(|| OPEN), anyone());
+    let npu = served(dir.path(), rig.faces, Arc::new(|| OPEN), anyone());
     let mut wrong_bytes = faces::asd_visual_ask_line();
     wrong_bytes["bytes"] = json!(1000);
     let mut wrong_frames = faces::asd_visual_ask_line();
@@ -2489,13 +2827,13 @@ fn an_asd_ask_of_other_bytes_or_frames_is_refused_unrun_and_a_value_not_a_number
     let mut wrong_mfcc = faces::asd_audio_ask_line();
     wrong_mfcc["mfcc"] = json!(40);
     for line in [wrong_bytes, wrong_frames, wrong_mfcc] {
-        let (answer, _) = ask(&socket, &line, &[]).unwrap();
+        let (answer, _) = ask(&npu, &line, &[]).unwrap();
         assert_eq!(answer["ok"], false, "{answer}");
         assert_eq!(answer["code"], "bad_request", "{answer}");
     }
     let mut mfcc = asd_mfcc();
     mfcc[40..44].copy_from_slice(&f32::NAN.to_le_bytes());
-    let (answer, _) = ask(&socket, &faces::asd_audio_ask_line(), &mfcc).unwrap();
+    let (answer, _) = ask(&npu, &faces::asd_audio_ask_line(), &mfcc).unwrap();
     assert_eq!(answer["code"], "bad_request", "{answer}");
     assert!(rig.visual_given.lock().unwrap().is_empty());
     assert!(rig.audio_given.lock().unwrap().is_empty());
@@ -2503,14 +2841,28 @@ fn an_asd_ask_of_other_bytes_or_frames_is_refused_unrun_and_a_value_not_a_number
 
 #[test]
 fn without_its_models_asd_is_refused_unrun_and_one_of_another_input_never_runs() {
-    // Not served: no ,asd and no paths.
+    // Not served: no ,asd and no paths, so pai-npu serves no `npu/asd`:
+    // the eyes' ask finds nobody, at once, and nothing runs.
     let dir = tempfile::tempdir().unwrap();
     let (path, config) = model(dir.path());
     let faces = Faces::with_asd(config, path, None, Box::new(fake()));
-    let socket = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
-    let (answer, _) = ask(&socket, &faces::asd_visual_ask_line(), &asd_crops()).unwrap();
+    let npu = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
+    let began = Instant::now();
+    assert!(ask(&npu, &faces::asd_visual_ask_line(), &asd_crops()).is_none());
+    assert!(began.elapsed() < Duration::from_secs(1));
+    // Asked on `npu/look` instead, it is refused there, unrun.
+    let line = faces::asd_visual_ask_line();
+    let (answer, _) = npu
+        .faces
+        .call_attached(
+            "asd",
+            &line,
+            Some(&asd_crops()),
+            1 << 24,
+            Duration::from_secs(5),
+        )
+        .unwrap();
     assert_eq!(answer["code"], "bad_request", "{answer}");
-    assert!(answer["why"].as_str().unwrap().contains(",asd"), "{answer}");
     // A visual model whose input is not the pinned shape's fixed point:
     // never run, `unavailable` while its load is refused.
     let other = tempfile::tempdir().unwrap();
@@ -2519,8 +2871,8 @@ fn without_its_models_asd_is_refused_unrun_and_one_of_another_input_never_runs()
         Input::raw(faces::ASD_VISUAL_VALUES, 12),
         |config| config,
     );
-    let socket = served(other.path(), rig.faces, Arc::new(|| OPEN), anyone());
-    let (answer, _) = ask(&socket, &faces::asd_visual_ask_line(), &asd_crops()).unwrap();
+    let npu = served(other.path(), rig.faces, Arc::new(|| OPEN), anyone());
+    let (answer, _) = ask(&npu, &faces::asd_visual_ask_line(), &asd_crops()).unwrap();
     assert_eq!(answer["code"], "unavailable", "{answer}");
     assert!(answer["retry_ms"].as_u64().is_some(), "{answer}");
     assert!(rig.visual_given.lock().unwrap().is_empty());
@@ -2533,15 +2885,15 @@ fn asd_is_unavailable_before_its_model_loads_and_refused_while_private() {
     let dir = tempfile::tempdir().unwrap();
     let rig = with_asd(dir.path(), ASD_VISUAL_INPUT, |config| config);
     std::fs::remove_file(dir.path().join("asd_audio.nb")).unwrap();
-    let socket = served(dir.path(), rig.faces, Arc::new(|| OPEN), anyone());
-    let (answer, _) = ask(&socket, &faces::asd_audio_ask_line(), &asd_mfcc()).unwrap();
+    let npu = served(dir.path(), rig.faces, Arc::new(|| OPEN), anyone());
+    let (answer, _) = ask(&npu, &faces::asd_audio_ask_line(), &asd_mfcc()).unwrap();
     assert_eq!(answer["ok"], false, "{answer}");
     assert_eq!(answer["code"], "unavailable", "{answer}");
     assert!(answer["retry_ms"].as_u64().is_some(), "{answer}");
     // While the lamp is private: refused, nothing run.
     let private = tempfile::tempdir().unwrap();
     let rig = with_asd(private.path(), ASD_VISUAL_INPUT, |config| config);
-    let socket = served(
+    let npu = served(
         private.path(),
         rig.faces,
         Arc::new(|| Conditions {
@@ -2550,7 +2902,7 @@ fn asd_is_unavailable_before_its_model_loads_and_refused_while_private() {
         }),
         anyone(),
     );
-    let (answer, _) = ask(&socket, &faces::asd_visual_ask_line(), &asd_crops()).unwrap();
+    let (answer, _) = ask(&npu, &faces::asd_visual_ask_line(), &asd_crops()).unwrap();
     assert_eq!(answer["code"], "private", "{answer}");
     assert!(rig.visual_given.lock().unwrap().is_empty());
 }
@@ -2562,23 +2914,22 @@ fn asd_has_its_own_heat_budget_and_each_encoder_its_own_clock() {
         asd_each: [Duration::from_secs(60); 3],
         ..config
     });
-    let socket = served(dir.path(), rig.faces, Arc::new(|| OPEN), anyone());
-    let (first, _) = ask(&socket, &faces::asd_visual_ask_line(), &asd_crops()).unwrap();
+    let npu = served(dir.path(), rig.faces, Arc::new(|| OPEN), anyone());
+    let (first, _) = ask(&npu, &faces::asd_visual_ask_line(), &asd_crops()).unwrap();
     assert_eq!(first["ok"], true, "{first}");
     // Two faces' visual asks fit one window; a third is `rate`.
-    let (second, _) = ask(&socket, &faces::asd_visual_ask_line(), &asd_crops()).unwrap();
+    let (second, _) = ask(&npu, &faces::asd_visual_ask_line(), &asd_crops()).unwrap();
     assert_eq!(second["ok"], true, "{second}");
-    let (third, _) = ask(&socket, &faces::asd_visual_ask_line(), &asd_crops()).unwrap();
+    let (third, _) = ask(&npu, &faces::asd_visual_ask_line(), &asd_crops()).unwrap();
     assert_eq!(third["code"], "rate", "{third}");
     // The audio encoder's clock is its own.
-    let (audio, _) = ask(&socket, &faces::asd_audio_ask_line(), &asd_mfcc()).unwrap();
+    let (audio, _) = ask(&npu, &faces::asd_audio_ask_line(), &asd_mfcc()).unwrap();
     assert_eq!(audio["ok"], true, "{audio}");
     assert_eq!(rig.visual_given.lock().unwrap().len(), 2);
 }
 
 #[test]
 fn asd_comes_by_both_paths_or_from_the_store_with_asd_in_the_switch() {
-    let socket = Some("/run/x.sock");
     let with_asd = Wanted { asd: true, ..ALL };
     assert_eq!(Wanted::parse(Some("on,mesh,print,asd")), Ok(with_asd));
     assert_eq!(
@@ -2588,18 +2939,18 @@ fn asd_comes_by_both_paths_or_from_the_store_with_asd_in_the_switch() {
     for refused in ["asd", "off,asd", "on,asd,asd", "on,asd=on"] {
         assert!(Wanted::parse(Some(refused)).is_err(), "{refused}");
     }
-    let store = Settings::from_flags(socket, None, None, None, with_asd)
+    let store = Settings::from_flags(None, None, None, with_asd)
         .unwrap()
         .unwrap();
     assert_eq!(store.asd_models, Some((Origin::Store, Origin::Store)));
     assert!(store.from_store());
-    let without = Settings::from_flags(socket, None, None, None, ALL)
+    let without = Settings::from_flags(None, None, None, ALL)
         .unwrap()
         .unwrap();
     assert_eq!(without.asd_models, None);
     // By path: both, beside the detector's own path.
     let by_path = Settings::with_asd_paths(
-        Settings::from_flags(socket, Some("/opt/m.nb"), None, None, Wanted::OFF).unwrap(),
+        Settings::from_flags(Some("/opt/m.nb"), None, None, Wanted::OFF).unwrap(),
         Some("/opt/v.nb"),
         Some("/opt/a.nb"),
     )
@@ -2614,10 +2965,10 @@ fn asd_comes_by_both_paths_or_from_the_store_with_asd_in_the_switch() {
     );
     assert!(!by_path.from_store());
     // One without the other, or without the detector's path: refused.
-    let dev = || Settings::from_flags(socket, Some("/opt/m.nb"), None, None, Wanted::OFF).unwrap();
+    let dev = || Settings::from_flags(Some("/opt/m.nb"), None, None, Wanted::OFF).unwrap();
     assert!(Settings::with_asd_paths(dev(), Some("/opt/v.nb"), None).is_err());
     assert!(Settings::with_asd_paths(dev(), None, Some("/opt/a.nb")).is_err());
-    let product = Settings::from_flags(socket, None, None, None, with_asd).unwrap();
+    let product = Settings::from_flags(None, None, None, with_asd).unwrap();
     assert!(Settings::with_asd_paths(product, Some("/opt/v.nb"), Some("/opt/a.nb")).is_err());
     assert!(Settings::with_asd_paths(None, Some("/opt/v.nb"), Some("/opt/a.nb")).is_err());
     // Neither: as they were.
@@ -2780,18 +3131,17 @@ fn a_look_is_never_queued_behind_the_visual_encoder_it_is_answered_busy_at_once(
     // look, never against their breaker), and runs again once it is free.
     let dir = tempfile::tempdir().unwrap();
     let (faces, detector, slow) = with_slow_asd(dir.path(), Duration::from_millis(300));
-    let socket = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
-    let asd_socket = socket.clone();
-    let visual = std::thread::spawn(move || {
-        ask(&asd_socket, &faces::asd_visual_ask_line(), &asd_crops()).unwrap()
-    });
+    let npu = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
+    let asd = npu.clone();
+    let visual =
+        std::thread::spawn(move || ask(&asd, &faces::asd_visual_ask_line(), &asd_crops()).unwrap());
     // Wait until the visual run holds the NPU.
     let started = Instant::now();
     while slow.runs.load(Ordering::SeqCst) == 0 && started.elapsed() < Duration::from_secs(5) {
         std::thread::sleep(Duration::from_millis(2));
     }
     let asked = Instant::now();
-    let (look, _) = ask(&socket, &faces::ask_line(), &frame()).unwrap();
+    let (look, _) = ask(&npu, &faces::ask_line(), &frame()).unwrap();
     let took = asked.elapsed();
     assert_eq!(look["code"], "busy", "{look}");
     assert!(
@@ -2805,7 +3155,7 @@ fn a_look_is_never_queued_behind_the_visual_encoder_it_is_answered_busy_at_once(
     assert_eq!(visual["ok"], true, "{visual}");
     assert_eq!(bytes.len(), 12_800);
     // Free again: the look runs on the NPU.
-    let (look, _) = ask(&socket, &faces::ask_line(), &frame()).unwrap();
+    let (look, _) = ask(&npu, &faces::ask_line(), &frame()).unwrap();
     assert_eq!(look["ok"], true, "{look}");
     assert_eq!(detector.runs.load(Ordering::SeqCst), 1);
 }
@@ -2818,12 +3168,12 @@ fn faces_still_answers_while_asd_is_unavailable() {
     let rig = with_asd(dir.path(), ASD_VISUAL_INPUT, |config| config);
     std::fs::remove_file(dir.path().join("asd_visual.nb")).unwrap();
     std::fs::remove_file(dir.path().join("asd_audio.nb")).unwrap();
-    let socket = served(dir.path(), rig.faces, Arc::new(|| OPEN), anyone());
-    let (asd, _) = ask(&socket, &faces::asd_visual_ask_line(), &asd_crops()).unwrap();
+    let npu = served(dir.path(), rig.faces, Arc::new(|| OPEN), anyone());
+    let (asd, _) = ask(&npu, &faces::asd_visual_ask_line(), &asd_crops()).unwrap();
     assert_eq!(asd["code"], "unavailable", "{asd}");
     for _ in 0..3 {
         let asked = Instant::now();
-        let (look, bytes) = ask(&socket, &faces::ask_line(), &frame()).unwrap();
+        let (look, bytes) = ask(&npu, &faces::ask_line(), &frame()).unwrap();
         assert_eq!(look["ok"], true, "{look}");
         assert!(!bytes.is_empty());
         assert!(asked.elapsed() < Duration::from_millis(500));
@@ -2896,7 +3246,7 @@ fn with_asd_in_the_switch_its_two_models_come_from_the_store_and_are_served() {
         ASD_AUDIO_FILE,
     );
     let wanted = Wanted::parse(Some("on,asd")).unwrap();
-    let settings = Settings::from_flags(Some("/run/x.sock"), None, None, None, wanted)
+    let settings = Settings::from_flags(None, None, None, wanted)
         .unwrap()
         .unwrap();
     let models = state.path().join("models");
@@ -3024,32 +3374,7 @@ fn a_manifest_the_visual_encoders_size_is_taken_for_asd_visual_alone_packed_and_
     assert!(huge.check("asd_visual", pai_npu::BOARD).is_err());
 }
 
-// The HOLD on #9821: the socket's thread and Light-ASD's.
-
-/// [`ask`], its write and read each given at most 2 s: `None` for no
-/// answer, from a socket nobody serves too, never a test that hangs.
-fn ask_within(socket: &Path, line: &Value, frame: &[u8]) -> Option<(Value, Vec<u8>)> {
-    let mut stream = UnixStream::connect(socket).ok()?;
-    stream
-        .set_read_timeout(Some(Duration::from_secs(2)))
-        .unwrap();
-    stream
-        .set_write_timeout(Some(Duration::from_secs(2)))
-        .unwrap();
-    let _ = writeln!(stream, "{line}").and_then(|()| stream.write_all(frame));
-    let mut reader = BufReader::new(stream);
-    let mut answer = String::new();
-    if reader.read_line(&mut answer).ok()? == 0 {
-        return None;
-    }
-    let answer: Value = serde_json::from_str(answer.trim_end()).ok()?;
-    let mut bytes = Vec::new();
-    if answer["ok"] == true {
-        bytes.resize(answer["bytes"].as_u64()? as usize, 0);
-        reader.read_exact(&mut bytes).ok()?;
-    }
-    Some((answer, bytes))
-}
+// The HOLD on #9821: `npu/look`' thread and Light-ASD's.
 
 /// A stand-in visual encoder whose run panics: Light-ASD's thread dies
 /// holding the NPU's gate.
@@ -3079,11 +3404,12 @@ impl Backend for PanicsOn {
 }
 
 #[test]
-fn after_light_asds_thread_panics_holding_the_npu_looks_run_and_its_asks_are_unavailable() {
+fn after_light_asds_thread_panics_holding_the_npu_looks_run_and_its_asks_find_no_server() {
     // Nothing on the path can panic today. Were Light-ASD's thread to panic
     // with the NPU's gate held, a look still takes the gate (it guards no
-    // data) and the socket's thread serves on; and Light-ASD's later asks are
-    // told `unavailable`, never a `busy` that says three already wait.
+    // data) and `npu/look`' thread serves on; and `npu/asd` goes with its
+    // thread, so Light-ASD's later asks find no server at once (the eyes'
+    // breaker for them opens), never a wait.
     let dir = tempfile::tempdir().unwrap();
     let (path, base) = model(dir.path());
     let visual = dir.path().join("asd_visual.nb");
@@ -3114,85 +3440,119 @@ fn after_light_asds_thread_panics_holding_the_npu_looks_run_and_its_asks_are_una
             ]),
         )),
     );
-    let socket = served(dir.path(), faces.clone(), Arc::new(|| OPEN), anyone());
+    let npu = served(dir.path(), faces.clone(), Arc::new(|| OPEN), anyone());
     // The visual run panics: no answer, and Light-ASD's thread is gone.
     assert_eq!(
-        ask_within(&socket, &faces::asd_visual_ask_line(), &asd_crops()),
+        ask_within(&npu, &faces::asd_visual_ask_line(), &asd_crops()),
         None
     );
     // A look is answered on the NPU, and the next one too.
     for runs in 1..=2 {
-        let (look, _) =
-            ask_within(&socket, &faces::ask_line(), &frame()).expect("the socket serves on");
+        let (look, _) = ask_within(&npu, &faces::ask_line(), &frame()).expect("npu/look serves on");
         assert_eq!(look["ok"], true, "{look}");
         assert_eq!(detector.runs.load(Ordering::SeqCst), runs);
         std::thread::sleep(Duration::from_millis(110));
     }
-    // Light-ASD's next ask, once its thread has wound down (one handed to
-    // it meanwhile goes with it, unanswered): `unavailable`.
+    // Light-ASD's next ask: no server, at once.
     let started = Instant::now();
-    let answered = loop {
-        let answered = ask_within(&socket, &faces::asd_audio_ask_line(), &asd_mfcc());
-        if let Some((answer, _)) = &answered
-            && answer["code"] != "busy"
-        {
-            break answered;
-        }
-        if started.elapsed() > Duration::from_secs(2) {
-            break answered;
-        }
-        std::thread::sleep(Duration::from_millis(20));
-    };
-    let (answer, _) = answered.expect("an answer");
-    assert_eq!(answer["code"], "unavailable", "{answer}");
-    assert!(
-        answer["why"].as_str().unwrap().contains("stopped"),
-        "{answer}"
-    );
-    assert!(faces.counts.asd_stopped.load(Ordering::SeqCst) >= 1);
+    let error = npu
+        .asd
+        .call_attached(
+            "after",
+            &faces::asd_audio_ask_line(),
+            Some(&asd_mfcc()),
+            1 << 24,
+            Duration::from_secs(2),
+        )
+        .unwrap_err();
+    assert_eq!(error.kind(), std::io::ErrorKind::NotConnected, "{error}");
+    assert!(started.elapsed() < Duration::from_millis(500));
 }
 
+/// p50, p95 and the most of `times`, in ms, by nearest rank.
+fn spread(times: &mut [Duration]) -> (f64, f64, f64) {
+    times.sort();
+    let at = |share: f64| {
+        let rank = ((share * times.len() as f64).ceil() as usize).clamp(1, times.len());
+        times[rank - 1].as_secs_f64() * 1000.0
+    };
+    (at(0.50), at(0.95), at(1.0))
+}
+
+/// The look's round trip with a fake NPU, #10152's latency budget: the same
+/// `Faces::ask` behind faces.sock's transport as it was (a stream per ask, a
+/// line and the frame each way, read on one thread) and behind the bus's
+/// `npu/look` as the eyes now ask it (the frame and the tensors attached),
+/// 2,000 looks each, alternating, the heat budget off.
+/// `cargo test -p pai-npu --release --test faces -- --ignored a_looks_round_trip --nocapture`
 #[test]
-fn a_looks_line_and_frame_share_one_wait_from_its_connection() {
-    // A look's whole ask, its line and its frame, has one `wait` from when
-    // it connects, as before Light-ASD came: a frame past it is never read
-    // or run, however late in the wait its line came.
+#[ignore = "a bench: run by hand, in release"]
+fn a_looks_round_trip_with_a_fake_npu_as_faces_sock_was_and_on_the_bus() {
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::os::unix::net::{UnixListener, UnixStream};
+    const ROUNDS: usize = 2_000;
     let dir = tempfile::tempdir().unwrap();
     let (path, config) = model(dir.path());
-    let fake = fake();
-    let faces = Faces::new(config, path, Box::new(fake.clone()));
-    let socket = dir.path().join("faces.sock");
+    let config = Config {
+        each: [Duration::ZERO; 3],
+        ..config
+    };
+    let faces = Faces::new(config, path, Box::new(fake()));
+    // faces.sock's transport, as `faces::serve` read and answered it.
+    let sockets = tempfile::tempdir_in("/tmp").unwrap();
+    let socket = sockets.path().join("faces.sock");
     let listener = UnixListener::bind(&socket).unwrap();
     {
         let faces = faces.clone();
         std::thread::spawn(move || {
-            faces::serve_within(
-                listener,
-                faces,
-                Arc::new(|| OPEN),
-                anyone(),
-                Duration::from_millis(300),
-            )
+            for stream in listener.incoming() {
+                let stream = stream.unwrap();
+                let mut reader = BufReader::new(&stream);
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                let asked: Value = serde_json::from_str(line.trim_end()).unwrap();
+                let mut frame = vec![0u8; FRAME_BYTES];
+                reader.read_exact(&mut frame).unwrap();
+                let answer = faces.ask(&asked, &frame, Instant::now(), &|| OPEN).unwrap();
+                let mut writer = &stream;
+                writeln!(writer, "{}", answer.line).unwrap();
+                writer.write_all(&answer.bytes).unwrap();
+            }
         });
     }
-    // The line 200 ms in and the frame 200 ms after it: each well within
-    // 300 ms of the one before, the frame past 300 ms of the connection.
-    let mut slow = UnixStream::connect(&socket).unwrap();
-    slow.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
-    slow.set_write_timeout(Some(Duration::from_secs(2)))
-        .unwrap();
-    std::thread::sleep(Duration::from_millis(200));
-    writeln!(slow, "{}", faces::ask_line()).unwrap();
-    std::thread::sleep(Duration::from_millis(200));
-    let _ = slow.write_all(&frame());
-    let mut answer = String::new();
-    let _ = BufReader::new(&slow).read_line(&mut answer);
-    assert_eq!(answer, "", "let go at the deadline, unanswered");
-    assert_eq!(fake.runs.load(Ordering::SeqCst), 0);
-    // The socket serves on.
-    let (answer, _) = ask(&socket, &faces::ask_line(), &frame()).unwrap();
-    assert_eq!(answer["ok"], true, "{answer}");
-    assert_eq!(fake.runs.load(Ordering::SeqCst), 1);
+    let npu = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
+    let (mut before, mut after) = (Vec::new(), Vec::new());
+    let picture = frame();
+    // `npu/look` loads its model on its own thread first, the NPU held
+    // meanwhile: one ask on the bus waits for that before either is timed.
+    assert_eq!(
+        ask(&npu, &faces::ask_line(), &picture).unwrap().0["ok"],
+        true
+    );
+    for _ in 0..ROUNDS {
+        let began = Instant::now();
+        let stream = UnixStream::connect(&socket).unwrap();
+        let mut writer = &stream;
+        writeln!(writer, "{}", faces::ask_line()).unwrap();
+        writer.write_all(&picture).unwrap();
+        let mut reader = BufReader::new(&stream);
+        let mut line = String::new();
+        reader.read_line(&mut line).unwrap();
+        let answer: Value = serde_json::from_str(line.trim_end()).unwrap();
+        let mut bytes = vec![0u8; answer["bytes"].as_u64().unwrap() as usize];
+        reader.read_exact(&mut bytes).unwrap();
+        before.push(began.elapsed());
+        let began = Instant::now();
+        let (answer, bytes) = ask(&npu, &faces::ask_line(), &picture).unwrap();
+        after.push(began.elapsed());
+        assert_eq!(answer["ok"], true, "{answer}");
+        assert_eq!(bytes.len(), answer["bytes"].as_u64().unwrap() as usize);
+    }
+    let (b50, b95, bmax) = spread(&mut before);
+    let (a50, a95, amax) = spread(&mut after);
+    println!(
+        "a look's round trip, fake NPU, {ROUNDS} looks each: faces.sock p50 {b50:.3} ms p95 {b95:.3} ms max {bmax:.3} ms; npu/look on the bus p50 {a50:.3} ms p95 {a95:.3} ms max {amax:.3} ms"
+    );
 }
 
 /// The palm detector's two outputs and the hand landmarks' three, as the
@@ -3296,10 +3656,10 @@ fn with_hands(dir: &Path, palm_input: Input) -> (Arc<Faces>, Fake, Fake) {
 }
 
 #[test]
-fn a_palm_square_and_a_hand_crop_in_give_their_raw_outputs_on_the_same_socket() {
+fn a_palm_square_and_a_hand_crop_in_give_their_raw_outputs_on_npu_look() {
     let dir = tempfile::tempdir().unwrap();
     let (faces, palm, hand) = with_hands(dir.path(), PALM_INPUT);
-    let socket = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
+    let npu = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
     assert_eq!(
         faces::palm_ask_line(),
         json!({"op": "palm", "width": 192, "height": 192, "layout": "rgb_interleaved", "bytes": 110_592})
@@ -3309,7 +3669,7 @@ fn a_palm_square_and_a_hand_crop_in_give_their_raw_outputs_on_the_same_socket() 
         json!({"op": "hand", "width": 224, "height": 224, "layout": "rgb_interleaved", "bytes": 150_528})
     );
     let square = vec![7u8; faces::PALM_BYTES];
-    let (line, bytes) = ask(&socket, &faces::palm_ask_line(), &square).unwrap();
+    let (line, bytes) = ask(&npu, &faces::palm_ask_line(), &square).unwrap();
     assert_eq!(line["ok"], true, "{line}");
     assert_eq!(line["op"], "palm");
     assert_eq!(
@@ -3325,11 +3685,11 @@ fn a_palm_square_and_a_hand_crop_in_give_their_raw_outputs_on_the_same_socket() 
         [palm_outputs[0].data.clone(), palm_outputs[1].data.clone()].concat()
     );
     let crop = vec![9u8; faces::HAND_BYTES];
-    let (line, bytes) = ask(&socket, &faces::hand_ask_line(), &crop).unwrap();
+    let (line, bytes) = ask(&npu, &faces::hand_ask_line(), &crop).unwrap();
     assert_eq!(line["op"], "hand", "{line}");
     assert_eq!(bytes.len(), 2 * (63 + 1 + 1));
-    // The detector answers on the same socket, as before.
-    let (line, _) = ask(&socket, &faces::ask_line(), &frame()).unwrap();
+    // The detector answers on the same call, as before.
+    let (line, _) = ask(&npu, &faces::ask_line(), &frame()).unwrap();
     assert_eq!(line["op"], "faces");
     assert_eq!(
         (
@@ -3347,9 +3707,9 @@ fn without_their_models_palm_and_hand_are_refused_unrun_and_a_palm_model_of_anot
     let (path, config) = model(dir.path());
     let fake = fake();
     let faces = Faces::new(config, path, Box::new(fake.clone()));
-    let socket = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
+    let npu = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
     for line in [faces::palm_ask_line(), faces::hand_ask_line()] {
-        let (answer, bytes) = ask(&socket, &line, &[]).unwrap();
+        let (answer, bytes) = ask(&npu, &line, &[]).unwrap();
         assert_eq!(answer["code"], "bad_request");
         assert!(
             answer["why"].as_str().unwrap().contains("not served here"),
@@ -3425,21 +3785,18 @@ fn the_hands_have_their_own_heat_budget_two_a_window_and_are_refused_while_priva
 
 #[test]
 fn the_hands_come_from_the_store_wherever_faces_does_or_both_by_path() {
-    let socket = Some("/run/x.sock");
     // From the Store with the faces, no token of their own.
-    let store = Settings::from_flags(socket, None, None, None, ON)
-        .unwrap()
-        .unwrap();
+    let store = Settings::from_flags(None, None, None, ON).unwrap().unwrap();
     assert_eq!(store.hands_models, Some((Origin::Store, Origin::Store)));
     // Off: nothing.
     assert_eq!(
-        Settings::from_flags(socket, None, None, None, Wanted::OFF),
+        Settings::from_flags(None, None, None, Wanted::OFF),
         Ok(None)
     );
     // By path, both, beside the Store's faces (a lamp check) or the faces by path.
     for settings in [
-        Settings::from_flags(socket, None, None, None, ON).unwrap(),
-        Settings::from_flags(socket, Some("/opt/m.nb"), None, None, Wanted::OFF).unwrap(),
+        Settings::from_flags(None, None, None, ON).unwrap(),
+        Settings::from_flags(Some("/opt/m.nb"), None, None, Wanted::OFF).unwrap(),
     ] {
         let by_path = Settings::with_hands_paths(settings, Some("/opt/p.nb"), Some("/opt/h.nb"))
             .unwrap()
@@ -3453,7 +3810,7 @@ fn the_hands_come_from_the_store_wherever_faces_does_or_both_by_path() {
         );
     }
     // The faces by path and no hands given: none.
-    let dev = || Settings::from_flags(socket, Some("/opt/m.nb"), None, None, Wanted::OFF).unwrap();
+    let dev = || Settings::from_flags(Some("/opt/m.nb"), None, None, Wanted::OFF).unwrap();
     assert_eq!(dev().unwrap().hands_models, None);
     assert_eq!(
         Settings::with_hands_paths(dev(), None, None).unwrap(),

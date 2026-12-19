@@ -23,8 +23,8 @@
 //! frame in a file the `lampos` group may read and says it on
 //! `camera/image`, where subscribers can find it (#9416). With
 //! `PAI_EYES_NPU=shadow` or `on`, [`npu`] sends each look's 320x256
-//! picture to pai-npu's `faces` socket for YuNet on the NPU, kept by
-//! neither side past the ask (#8964). With `PAI_EYES_SPEECH_OWN=on`,
+//! picture to pai-npu's `faces` on the bus's private call `npu/look` for
+//! YuNet on the NPU, kept by neither side past the ask (#8964, #10152). With `PAI_EYES_SPEECH_OWN=on`,
 //! [`own_speech`] hears for itself, from `mic2/audio`, whether someone is
 //! talking, for the speaking read's line in place of `voice/heard` (#9157).
 //! With the NPU's mesh on and `,gaze`, [`gaze`] reads whether the largest
@@ -32,7 +32,7 @@
 //! the gaze model's patch, on [`gaze_worker`]'s thread after each look, and
 //! the bus says it as that face's `looking`.
 //! With the NPU, [`hands_look`] finds the hands of a person near the lamp
-//! (pai-npu's `palm` and `hand` on the same socket, [`hands`]: crops cut
+//! (pai-npu's `palm` and `hand` on the same call, [`hands`]: crops cut
 //! from the look's frame, kept by neither side past the ask) and
 //! [`gestures`] judges a raised hand from them, said on `humans/gestures`;
 //! never a picture.

@@ -85,8 +85,10 @@ its units without `,gaze`.
 
 pai-npu's unit takes no `--socket` and pai-control's comment names the
 bus's `npu/app` instead of `npu.sock` (#10152: `npu.sock` moved onto the
-bus). The test applies just those edits (`stable_writes.rs`, `CHANGED`)
-after the edits above.
+bus). pai-npu's unit takes no `--faces-socket` either, and its and
+pai-eyes' comments name the bus's `npu/look` instead of `faces.sock`
+(#10152: `faces.sock` moved onto the bus). The test applies just those
+edits (`stable_writes.rs`, `CHANGED`) after the edits above.
 
 `pai-cloud.service` runs without setup's account (#11536, #10751: a robot
 set up on the network it is already on runs the agents' forwarder alone,

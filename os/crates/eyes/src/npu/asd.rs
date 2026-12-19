@@ -1,21 +1,19 @@
-//! Light-ASD's two encoders on pai-npu's faces socket (#9157; the contract,
+//! Light-ASD's two encoders on pai-npu's `npu/asd` call (#9157; the contract,
 //! lamp-vision-evals `data/attention-climb-20261208/ASD-CONTRACT.md` §1):
 //! `asd_visual` takes one second of a face's crops, 25 frames of 112 x 112
 //! grey, already normalised as Light-ASD's visual front end does
 //! ([`crate::asd::normalise`]); `asd_audio` takes the same second's 100
 //! MFCC frames, cepstrum-major (13 x 100). Each answers 25 x 128 little-endian
 //! f32: one embedding a video frame. The ask and its framing are `print`'s
-//! (one JSON line and the raw bytes each way, [`super::exchange`]); the
+//! (one JSON line and the raw bytes attached each way, [`super::exchange`],
+//! on a call of their own, `npu/asd`, so a look never waits behind them); the
 //! answer is `{"ok":true,"shape":[25,128],"bytes":12800}` and the numbers.
 //! Errors are `print`'s too, and count toward their own breaker in
 //! [`crate::asd`].
 
-use super::{Failure, exchange_gated};
+use super::{Failure, Link, exchange_gated};
 use serde_json::{Value, json};
-use std::{
-    path::Path,
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 
 /// Video frames a second: one ask carries one second.
 pub const FRAMES: usize = 25;
@@ -81,7 +79,7 @@ pub struct Embeddings {
 }
 
 fn ask(
-    socket: &Path,
+    link: &Link,
     line: &Value,
     input: &[f32],
     wait: Duration,
@@ -89,9 +87,9 @@ fn ask(
 ) -> Result<Embeddings, Failure> {
     let began = Instant::now();
     // The ask's bytes are built first, so `go_on` is the last thing asked
-    // before the first byte is written.
+    // before the call is sent.
     let bytes = f32_bytes(input);
-    let (answer, bytes) = exchange_gated(socket, line, &bytes, wait, go_on)?;
+    let (answer, bytes) = exchange_gated(link, line, &bytes, wait, go_on)?;
     let numbers = embeddings_of(&answer, &bytes).map_err(Failure::Failed)?;
     Ok(Embeddings {
         numbers,
@@ -99,16 +97,16 @@ fn ask(
     })
 }
 
-/// Asks the socket for one second of one face's crops' embeddings:
+/// Asks `link` for one second of one face's crops' embeddings:
 /// `crops`, 25 x 112 x 112 normalised values.
-pub fn ask_visual(socket: &Path, crops: &[f32], wait: Duration) -> Result<Embeddings, Failure> {
-    ask_visual_gated(socket, crops, wait, &|| true)
+pub fn ask_visual(link: &Link, crops: &[f32], wait: Duration) -> Result<Embeddings, Failure> {
+    ask_visual_gated(link, crops, wait, &|| true)
 }
 
-/// [`ask_visual`], `go_on` asked just before the first byte is written:
-/// `false` sends nothing ([`Failure::Withdrawn`]).
+/// [`ask_visual`], `go_on` asked just before the call is sent: `false`
+/// sends nothing ([`Failure::Withdrawn`]).
 pub fn ask_visual_gated(
-    socket: &Path,
+    link: &Link,
     crops: &[f32],
     wait: Duration,
     go_on: &dyn Fn() -> bool,
@@ -116,18 +114,18 @@ pub fn ask_visual_gated(
     if crops.len() != FRAMES * SIDE * SIDE {
         return Err(Failure::Failed(format!("{} crop values", crops.len())));
     }
-    ask(socket, &visual_ask_line(), crops, wait, go_on)
+    ask(link, &visual_ask_line(), crops, wait, go_on)
 }
 
-/// Asks the socket for one second of sound's embeddings: `mfcc`, 13 x 100,
+/// Asks `link` for one second of sound's embeddings: `mfcc`, 13 x 100,
 /// cepstrum-major.
-pub fn ask_audio(socket: &Path, mfcc: &[f32], wait: Duration) -> Result<Embeddings, Failure> {
-    ask_audio_gated(socket, mfcc, wait, &|| true)
+pub fn ask_audio(link: &Link, mfcc: &[f32], wait: Duration) -> Result<Embeddings, Failure> {
+    ask_audio_gated(link, mfcc, wait, &|| true)
 }
 
-/// [`ask_audio`], `go_on` asked just before the first byte is written.
+/// [`ask_audio`], `go_on` asked just before the call is sent.
 pub fn ask_audio_gated(
-    socket: &Path,
+    link: &Link,
     mfcc: &[f32],
     wait: Duration,
     go_on: &dyn Fn() -> bool,
@@ -135,73 +133,42 @@ pub fn ask_audio_gated(
     if mfcc.len() != MFCC * MFCC_FRAMES {
         return Err(Failure::Failed(format!("{} MFCC values", mfcc.len())));
     }
-    ask(socket, &audio_ask_line(), mfcc, wait, go_on)
+    ask(link, &audio_ask_line(), mfcc, wait, go_on)
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::stand_in::{Reply, StandIn};
     use super::*;
-    use std::{
-        io::{BufRead, BufReader, Read, Write},
-        os::unix::net::UnixListener,
-        path::PathBuf,
-        thread::JoinHandle,
-    };
+    use pai_msgs::NpuAsd;
+    use std::sync::{Arc, Mutex};
 
-    /// A fresh private folder for one test's socket.
-    fn folder() -> PathBuf {
-        // A count beside the time: tests in parallel can read the same
-        // clock (macOS gives microseconds) and bind one socket.
-        static MADE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "ea{}-{}-{}",
-            std::process::id(),
-            MADE.fetch_add(1, std::sync::atomic::Ordering::SeqCst),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .subsec_micros()
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
-    }
+    /// Each ask's line and its bytes' length, as the stand-in kept them.
+    type Asked = Arc<Mutex<Vec<(Value, usize)>>>;
 
-    /// A stand-in pai-npu: answers one ask with `answer` and `numbers`,
-    /// and gives back what it was asked.
-    fn stand_in(
-        answer: Value,
-        numbers: Vec<f32>,
-    ) -> (PathBuf, JoinHandle<(Value, usize)>, PathBuf) {
-        let folder = folder();
-        let socket = folder.join("faces.sock");
-        let listener = UnixListener::bind(&socket).unwrap();
-        let handle = std::thread::spawn(move || {
-            let (stream, _) = listener.accept().unwrap();
-            let mut reader = BufReader::new(&stream);
-            let mut line = String::new();
-            reader.read_line(&mut line).unwrap();
-            let asked: Value = serde_json::from_str(line.trim_end()).unwrap();
-            let mut input = vec![0u8; asked["bytes"].as_u64().unwrap() as usize];
-            reader.read_exact(&mut input).unwrap();
-            let mut writer = &stream;
-            writeln!(writer, "{answer}").unwrap();
-            writer.write_all(&f32_bytes(&numbers)).unwrap();
-            (asked, input.len())
+    /// A stand-in pai-npu on `npu/asd`: answers each ask with `answer` and
+    /// `numbers` attached (none if empty), and keeps what it was asked.
+    fn stand_in(answer: Value, numbers: Vec<f32>) -> (StandIn, Asked) {
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let kept = asked.clone();
+        let stand_in = StandIn::serving(NpuAsd::NAME, move |line, input| {
+            kept.lock().unwrap().push((line.clone(), input.len()));
+            Reply::Answer(answer.clone(), f32_bytes(&numbers))
         });
-        (socket, handle, folder)
+        (stand_in, asked)
     }
 
     #[test]
     fn a_visual_ask_sends_its_second_of_crops_and_reads_25_embeddings() {
         let numbers: Vec<f32> = (0..FRAMES * EMBEDDING).map(|i| i as f32 / 100.0).collect();
-        let (socket, handle, _folder) = stand_in(
+        let (stand_in, asked) = stand_in(
             json!({"ok": true, "shape": [25, 128], "bytes": 12800}),
             numbers.clone(),
         );
         let crops = vec![0.5f32; FRAMES * SIDE * SIDE];
-        let got = ask_visual(&socket, &crops, WAIT).unwrap();
+        let got = ask_visual(&stand_in.link, &crops, WAIT).unwrap();
         assert_eq!(got.numbers, numbers);
-        let (asked, length) = handle.join().unwrap();
+        let (asked, length) = asked.lock().unwrap()[0].clone();
         assert_eq!(asked["op"], "asd_visual");
         assert_eq!(asked["layout"], "gray_f32");
         assert_eq!(length, 4 * FRAMES * SIDE * SIDE);
@@ -210,121 +177,98 @@ mod tests {
     #[test]
     fn an_audio_ask_sends_13_by_100_and_reads_25_embeddings() {
         let numbers = vec![0.25f32; FRAMES * EMBEDDING];
-        let (socket, handle, _folder) = stand_in(
+        let (stand_in, asked) = stand_in(
             json!({"ok": true, "shape": [25, 128], "bytes": 12800}),
             numbers.clone(),
         );
-        let got = ask_audio(&socket, &vec![1.0; MFCC * MFCC_FRAMES], WAIT).unwrap();
+        let got = ask_audio(&stand_in.link, &vec![1.0; MFCC * MFCC_FRAMES], WAIT).unwrap();
         assert_eq!(got.numbers, numbers);
-        let (asked, length) = handle.join().unwrap();
+        let (asked, length) = asked.lock().unwrap()[0].clone();
         assert_eq!(asked["op"], "asd_audio");
         assert_eq!(length, 4 * MFCC * MFCC_FRAMES);
     }
 
     #[test]
-    fn a_refusal_a_wrong_shape_or_no_socket_is_a_failure() {
-        let (socket, handle, _folder) = stand_in(
+    fn a_refusal_a_wrong_shape_or_no_lamp_npu_is_a_failure() {
+        let (refusing, _) = stand_in(
             json!({"ok": false, "code": "unavailable", "why": "not loaded", "retry_ms": 30000}),
             vec![],
         );
         assert_eq!(
-            ask_audio(&socket, &vec![0.0; MFCC * MFCC_FRAMES], WAIT),
+            ask_audio(&refusing.link, &vec![0.0; MFCC * MFCC_FRAMES], WAIT),
             Err(Failure::Refused("unavailable".to_owned()))
         );
-        handle.join().unwrap();
-        let (socket, handle, _folder) = stand_in(
+        let (misshapen, _) = stand_in(
             json!({"ok": true, "shape": [24, 128], "bytes": 12288}),
             vec![0.0; 24 * 128],
         );
         assert!(matches!(
-            ask_audio(&socket, &vec![0.0; MFCC * MFCC_FRAMES], WAIT),
+            ask_audio(&misshapen.link, &vec![0.0; MFCC * MFCC_FRAMES], WAIT),
             Err(Failure::Failed(_))
         ));
-        handle.join().unwrap();
-        let gone = folder();
+        let gone = StandIn::nobody(NpuAsd::NAME);
         assert!(matches!(
-            ask_visual(
-                &gone.join("faces.sock"),
-                &vec![0.0; FRAMES * SIDE * SIDE],
-                WAIT
-            ),
+            ask_visual(&gone.link, &vec![0.0; FRAMES * SIDE * SIDE], WAIT),
             Err(Failure::Failed(_))
         ));
         assert!(matches!(
-            ask_visual(&gone.join("faces.sock"), &[0.0; 3], WAIT),
+            ask_visual(&gone.link, &[0.0; 3], WAIT),
             Err(Failure::Failed(_))
         ));
     }
 
     #[test]
-    fn a_busy_answered_before_the_crops_are_read_is_busy_not_a_failure() {
-        // pai-npu with three of Light-ASD's asks already waiting answers
-        // `busy` from the line alone and closes, the 1.25 MB of crops unread:
-        // the write fails, and the answer is still read, so the ask is `busy`
-        // (never against the breaker), not a failure.
-        let folder = folder();
-        let socket = folder.join("faces.sock");
-        let listener = UnixListener::bind(&socket).unwrap();
-        let handle = std::thread::spawn(move || {
-            let (stream, _) = listener.accept().unwrap();
-            let mut line = String::new();
-            BufReader::new(&stream).read_line(&mut line).unwrap();
-            let mut writer = &stream;
-            writeln!(
-                writer,
-                "{}",
-                json!({"ok": false, "code": "busy", "why": "3 of Light-ASD's asks already wait", "retry_ms": 100})
-            )
-            .unwrap();
-        });
-        let asked = ask_visual(&socket, &vec![0.5; FRAMES * SIDE * SIDE], WAIT);
-        handle.join().unwrap();
+    fn a_busy_answer_is_busy_not_a_failure() {
+        // pai-npu's NPU held by a look: `busy`, never against the breaker.
+        let (stand_in, _) = stand_in(
+            json!({"ok": false, "code": "busy", "why": "a frame is being run", "retry_ms": 10}),
+            vec![],
+        );
+        let asked = ask_visual(&stand_in.link, &vec![0.5; FRAMES * SIDE * SIDE], WAIT);
         assert_eq!(asked, Err(Failure::Refused("busy".to_owned())));
         assert!(!asked.unwrap_err().counts());
-        // A peer that closes with no answer at all is still a failure.
-        let mute = folder.join("mute.sock");
-        let listener = UnixListener::bind(&mute).unwrap();
-        let handle = std::thread::spawn(move || {
-            let (stream, _) = listener.accept().unwrap();
-            let mut line = String::new();
-            BufReader::new(&stream).read_line(&mut line).unwrap();
-        });
-        let asked = ask_visual(&mute, &vec![0.5; FRAMES * SIDE * SIDE], WAIT);
-        handle.join().unwrap();
+        // One that never answers is a failure at the wait.
+        let mute = StandIn::serving(NpuAsd::NAME, |_, _| Reply::Silent);
+        let asked = ask_visual_gated(
+            &mute.link,
+            &vec![0.5; FRAMES * SIDE * SIDE],
+            Duration::from_millis(100),
+            &|| true,
+        );
         assert!(matches!(asked, Err(Failure::Failed(_))), "{asked:?}");
     }
 
     #[test]
-    fn an_ask_withdrawn_after_connecting_writes_not_one_byte() {
-        let folder = folder();
-        let socket = folder.join("faces.sock");
-        let listener = UnixListener::bind(&socket).unwrap();
-        // The stand-in reads to the end and counts what reached it.
-        let handle = std::thread::spawn(move || {
-            let (mut stream, _) = listener.accept().unwrap();
-            let mut got = Vec::new();
-            stream.read_to_end(&mut got).unwrap();
-            got.len()
-        });
+    fn an_ask_withdrawn_before_it_is_sent_sends_nothing() {
+        let (stand_in, reached) = stand_in(
+            json!({"ok": true, "shape": [25, 128], "bytes": 12800}),
+            vec![0.25f32; FRAMES * EMBEDDING],
+        );
         let asked = std::sync::atomic::AtomicUsize::new(0);
         let go_on = || {
             asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             false
         };
         assert_eq!(
-            ask_visual_gated(&socket, &vec![0.5; FRAMES * SIDE * SIDE], WAIT, &go_on),
+            ask_visual_gated(
+                &stand_in.link,
+                &vec![0.5; FRAMES * SIDE * SIDE],
+                WAIT,
+                &go_on
+            ),
             Err(Failure::Withdrawn)
         );
-        assert_eq!(handle.join().unwrap(), 0, "no line and no crops were sent");
         assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
         // Asked to go on, the same gate lets the whole ask through.
-        let numbers = vec![0.25f32; FRAMES * EMBEDDING];
-        let (socket, handle, _folder) = stand_in(
-            json!({"ok": true, "shape": [25, 128], "bytes": 12800}),
-            numbers.clone(),
+        let got = ask_audio_gated(
+            &stand_in.link,
+            &vec![1.0; MFCC * MFCC_FRAMES],
+            WAIT,
+            &|| true,
         );
-        let got = ask_audio_gated(&socket, &vec![1.0; MFCC * MFCC_FRAMES], WAIT, &|| true);
-        assert_eq!(got.unwrap().numbers, numbers);
-        assert_eq!(handle.join().unwrap().1, 4 * MFCC * MFCC_FRAMES);
+        assert_eq!(got.unwrap().numbers, vec![0.25f32; FRAMES * EMBEDDING]);
+        let reached = reached.lock().unwrap();
+        assert_eq!(reached.len(), 1, "the withdrawn ask never reached pai-npu");
+        assert_eq!(reached[0].1, 4 * MFCC * MFCC_FRAMES);
     }
 }

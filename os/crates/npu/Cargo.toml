@@ -47,7 +47,7 @@ libloading = "=0.9.0"
 jpeg-encoder = "=0.7.1"
 ring = "0.17"
 tempfile = "3"
-# The eyes' own asks for the gaze, read by this socket in the tests, so the
+# The eyes' own asks for the gaze, answered on npu/look in the tests, so the
 # two sides can't drift apart.
 pai-eyes = { path = "../eyes" }
 # The bus's calls with their callers named in the kernel's place (tests only).

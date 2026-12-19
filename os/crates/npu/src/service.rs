@@ -571,7 +571,7 @@ impl Service {
     }
 
     /// The eyes' `pose` of a picture they decoded and fitted themselves
-    /// (pai-npu's faces socket, `crate::faces::POSE_OP`): red, green and
+    /// (`npu/body`, `crate::faces::POSE_OP`): red, green and
     /// blue interleaved, `width` by `height`, by the same model, rules and
     /// heat budget as an app's `pose`, with no JPEG to decode.
     pub fn pose_rgb(

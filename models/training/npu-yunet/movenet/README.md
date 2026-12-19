@@ -1,7 +1,7 @@
 # MoveNet SinglePose Lightning for the A733's NPU (`pose`, #7415, #7972)
 
 The record of the model `pai-npu`'s `pose` runs (docs/npu.md, "Models and heads", `movenet`): an app's `pose`,
-and since #10739 the eyes' body in view (`humans/bodies/tracked`, `faces::POSE_OP` on the faces socket, run by the
+and since #10739 the eyes' body in view (`humans/bodies/tracked`, `faces::POSE_OP` on the bus's private call `npu/body`, run by the
 service's own `pose` path with the same model). It is not pinned in `os/crates/`: pai-npu takes it from the Store's
 `pose/VIP9000NANODI_PID0X1000003B/` folder (`lamp-model.json`, `lamp-model.sig`, `movenet_lightning_i16.nb`), and
 the signed manifest names its size and SHA-256 (`os/crates/npu/src/model.rs`).

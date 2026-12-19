@@ -2078,7 +2078,7 @@ pub trait Encoders: Send {
     fn audio(&mut self, mfcc: &[f32]) -> Result<Vec<f32>, Failure>;
 
     /// [`Encoders::visual`], `go_on` asked as late as the encoder can: for
-    /// pai-npu, just before the first byte is written. `false` asks
+    /// pai-npu, just before the call is sent. `false` asks
     /// nothing ([`Failure::Withdrawn`]).
     fn visual_gated(
         &mut self,
@@ -2100,17 +2100,17 @@ pub trait Encoders: Send {
     }
 }
 
-/// pai-npu's faces socket, each op through its own breaker.
+/// pai-npu's `npu/asd` call, each op through its own breaker.
 pub struct Npu {
-    pub socket: PathBuf,
+    pub link: npu::Link,
     pub visual_breaker: Breaker,
     pub audio_breaker: Breaker,
 }
 
 impl Npu {
-    pub fn new(socket: PathBuf) -> Self {
+    pub fn new(link: npu::Link) -> Self {
         Self {
-            socket,
+            link,
             visual_breaker: Breaker::new("asd_visual"),
             audio_breaker: Breaker::new("asd_audio"),
         }
@@ -2133,16 +2133,16 @@ fn through<T>(
 
 impl Encoders for Npu {
     fn visual(&mut self, crops: &[f32]) -> Result<Vec<f32>, Failure> {
-        let socket = self.socket.clone();
+        let link = self.link.clone();
         through(&mut self.visual_breaker, || {
-            npu::asd::ask_visual(&socket, crops, npu::asd::WAIT).map(|e| e.numbers)
+            npu::asd::ask_visual(&link, crops, npu::asd::WAIT).map(|e| e.numbers)
         })
     }
 
     fn audio(&mut self, mfcc: &[f32]) -> Result<Vec<f32>, Failure> {
-        let socket = self.socket.clone();
+        let link = self.link.clone();
         through(&mut self.audio_breaker, || {
-            npu::asd::ask_audio(&socket, mfcc, npu::asd::WAIT).map(|e| e.numbers)
+            npu::asd::ask_audio(&link, mfcc, npu::asd::WAIT).map(|e| e.numbers)
         })
     }
 
@@ -2151,16 +2151,16 @@ impl Encoders for Npu {
         crops: &[f32],
         go_on: &dyn Fn() -> bool,
     ) -> Result<Vec<f32>, Failure> {
-        let socket = self.socket.clone();
+        let link = self.link.clone();
         through(&mut self.visual_breaker, || {
-            npu::asd::ask_visual_gated(&socket, crops, npu::asd::WAIT, go_on).map(|e| e.numbers)
+            npu::asd::ask_visual_gated(&link, crops, npu::asd::WAIT, go_on).map(|e| e.numbers)
         })
     }
 
     fn audio_gated(&mut self, mfcc: &[f32], go_on: &dyn Fn() -> bool) -> Result<Vec<f32>, Failure> {
-        let socket = self.socket.clone();
+        let link = self.link.clone();
         through(&mut self.audio_breaker, || {
-            npu::asd::ask_audio_gated(&socket, mfcc, npu::asd::WAIT, go_on).map(|e| e.numbers)
+            npu::asd::ask_audio_gated(&link, mfcc, npu::asd::WAIT, go_on).map(|e| e.numbers)
         })
     }
 }
@@ -2928,7 +2928,7 @@ impl<E: Encoders> Asker<E> {
             return None;
         }
         // Each encoder asks `go_on` again at its last moment, for pai-npu
-        // just before the first byte goes: a read withdrawn there sends
+        // just before the call is sent: a read withdrawn there sends
         // nothing and says nothing of pai-npu.
         let gate = || go_on().is_ok();
         let withdrawn = |counts: &Arc<Mutex<Counts>>| {
@@ -3245,11 +3245,11 @@ pub struct Asd {
 }
 
 impl Asd {
-    /// Starts the threads with pai-npu's faces socket at `faces_socket`.
+    /// Starts the threads with pai-npu's `npu/asd` call at `link`.
     /// The MFCCs are the eyes' own ([`mfcc`]): the speech detector's thread
     /// fills [`Asd::sound`] once it is given it ([`Asd::mfcc_target`]).
-    pub fn start(head: Head, faces_socket: PathBuf) -> std::io::Result<Self> {
-        Self::start_with(head, Npu::new(faces_socket))
+    pub fn start(head: Head, link: npu::Link) -> std::io::Result<Self> {
+        Self::start_with(head, Npu::new(link))
     }
 
     /// Where the eyes' own MFCCs go: this read's ring and counts, while the

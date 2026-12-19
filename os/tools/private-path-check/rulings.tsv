@@ -8,7 +8,7 @@ c7652827270	/run/pai-controls	own	lamp-controls' own runtime folder for the touc
 c7672489157	/run/pai-voice/look.jpg	own	the voice's still for a look, read only by its own worker; its life bounded by the code: removed after 15 s, when the keeper is dropped, and one left from before at start (the PM, 13 Dec 12:49Z)
 c7672489157	/run/pai-voice/look.jpg.new	own	look.jpg's file written beside it at 0600 and renamed over it (the PM, 13 Dec 12:49Z)
 c7691466550	/run/pai-memory/forget.sock	keep	Private deletion service for the owner and the lampos group (0660), with numeric call events in #10554 (PM ruling #10152 c7691466550)
-c7688637392	/run/pai-npu/faces.sock	keep	a service, not a stream: lamp-npu's per-look ask for lamp-eyes alone (PM ruling #9075 c7688637392)
+c7688637392	/run/pai-npu/faces.sock	keep	a service, not a stream: lamp-npu's per-look ask for lamp-eyes alone (PM ruling #9075 c7688637392); superseded by the owner's no-keep word of 19 Dec: it moved onto the bus's npu/look, npu/asd and npu/body (#10152, #11710), and paths.tsv says moved
 c7722683408	/run/pai-eyes/permit.sock	keep	a service with a caller check, the camera's privacy gate (#10556; PM ruling #9075 c7722683408)
 c7765367041	/run/pai-records	own	the records program's own report folder, renamed into this family with the installed names (PM ruling #10966 c7765367041)
 c7765367041	/run/pai-records/last.json	own	the records program's own last report (PM ruling #10966 c7765367041)
