@@ -857,6 +857,49 @@ fn not_the_default_in(
         .filter(|engine| !engine.eq_ignore_ascii_case(default))
 }
 
+/// Why the unpaired refusal kept [`NO_COMPUTER_PAIRED`]'s offer, for its
+/// journal line (#11694 on lamp-dbda, 19 Dec: the rule-2b branch didn't
+/// fire, and the journal couldn't say why). The heard words by count only,
+/// never the words (#8556): the agent of the lamp's they name for work,
+/// what `who` is, and the lamp's `default`.
+fn unpaired_why(args: &Value, words: Option<&str>, names: &[String], default: &str) -> String {
+    let heard = words.map_or_else(
+        || "no heard words".to_owned(),
+        |words| format!("{} heard words", words.split_whitespace().count()),
+    );
+    let by_the_words = words
+        .and_then(|words| named_for_work_in(words, names, &[]))
+        .map_or_else(
+            || "naming no agent for work".to_owned(),
+            |name| format!("naming {name} for work"),
+        );
+    let who = args
+        .get(WHO)
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|who| !who.is_empty());
+    let who = match who {
+        None => "no who".to_owned(),
+        Some(who) => {
+            let bare = plain(who.trim_start_matches("the "));
+            if let Some(engine) = lamp_engine_called(names, who) {
+                format!("who {}", display_name(engine))
+            } else if let Some(kind) = KINDS
+                .iter()
+                .find(|kind| kind.close.contains(&bare.as_str()))
+            {
+                format!("who {}, a computer's agent", kind.name)
+            } else {
+                format!("who an unknown name of {} bytes", who.len())
+            }
+        }
+    };
+    format!(
+        "{heard}, {by_the_words}, {who}, the lamp's default {}",
+        display_name(default)
+    )
+}
+
 /// Whether a [`START`] call asks for a computer: `where` names one, or
 /// `who` names someone who is neither the lamp nor one of its `engines`
 /// ("Claude Code" on a lamp with Hermes alone). With none paired such a
@@ -5805,7 +5848,8 @@ fn run_for_asked(
                     return (not_available(display_name(&named), reason), true);
                 }
                 eprintln!(
-                    "pai-voice provider: request {request}: a computer was asked for and none is paired: refused, nothing prepared"
+                    "pai-voice provider: request {request}: a computer was asked for and none is paired: refused, nothing prepared ({})",
+                    unpaired_why(&call.args, words.as_deref(), &lamp_names(), &lamp_default())
                 );
                 return (json!({"error": NO_COMPUTER_PAIRED}), true);
             }
@@ -16555,6 +16599,36 @@ pub(crate) mod tests {
         }
         // Past the kept few, the oldest is let go.
         assert!(asked.first(6_547_001));
+    }
+
+    #[test]
+    fn the_unpaired_refusal_says_why_without_the_words() {
+        let names = ["hermes".to_owned(), "openclaw".to_owned()];
+        assert_eq!(
+            unpaired_why(
+                &json!({"who": "computer"}),
+                Some("Ask Open Law to write a poem"),
+                &names,
+                "hermes"
+            ),
+            "7 heard words, naming no agent for work, who an unknown name of 8 bytes, the lamp's default Hermes"
+        );
+        assert_eq!(
+            unpaired_why(&json!({"where": "computer"}), None, &names, "hermes"),
+            "no heard words, naming no agent for work, no who, the lamp's default Hermes"
+        );
+        let why = unpaired_why(
+            &json!({"who": "Codex"}),
+            Some("Ask OpenClaw to write a poem"),
+            &names,
+            "openclaw",
+        );
+        assert_eq!(
+            why,
+            "6 heard words, naming OpenClaw for work, who Codex, a computer's agent, the lamp's default OpenClaw"
+        );
+        // Never the words themselves.
+        assert!(!why.contains("poem"));
     }
 
     #[test]
