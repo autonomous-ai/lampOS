@@ -37,63 +37,67 @@ fn looks(gestures: &mut Gestures, from: u64, looks: u64, hands: &[HandSeen]) -> 
 }
 
 #[test]
-fn a_raised_hand_held_five_looks_is_said_once_and_again_after_it_is_let_go() {
+fn a_raised_hand_held_six_looks_is_said_once_and_again_after_it_is_let_go() {
+    // Six looks, the number itself (#10791's raised hand after 19 Dec):
+    // five say nothing, the sixth says it.
+    assert_eq!(HOLD_LOOKS, 6);
     let mut gestures = Gestures::default();
-    assert!(looks(&mut gestures, 0, 4, &[raised()]).is_empty());
-    let said = gestures.look(4 * LOOK, &[raised()], Some(face()), ASPECT);
+    assert!(looks(&mut gestures, 0, 5, &[raised()]).is_empty());
+    let said = gestures.look(5 * LOOK, &[raised()], Some(face()), ASPECT);
     assert_eq!(said.len(), 1);
     assert_eq!(said[0].kind, Kind::RaisedHand);
-    assert_eq!(said[0].at_us, 4 * LOOK);
+    assert_eq!(said[0].at_us, 5 * LOOK);
     assert_eq!((said[0].x, said[0].y, said[0].size), (0.62, 0.35, 0.06));
     // Held on: not said again, nor after one look that missed the hand.
-    assert!(looks(&mut gestures, 5 * LOOK, 2, &[raised()]).is_empty());
+    assert!(looks(&mut gestures, 6 * LOOK, 2, &[raised()]).is_empty());
     assert!(
         gestures
-            .look(7 * LOOK, &[], Some(face()), ASPECT)
+            .look(8 * LOOK, &[], Some(face()), ASPECT)
             .is_empty()
     );
-    assert!(looks(&mut gestures, 8 * LOOK, 6, &[raised()]).is_empty());
+    assert!(looks(&mut gestures, 9 * LOOK, 7, &[raised()]).is_empty());
     // Seen closed for two looks (a finger misread), then up again: not
     // said twice.
     let closed = [hand(0.62, 0.35, None)];
-    assert!(looks(&mut gestures, 14 * LOOK, 2, &closed).is_empty());
-    assert!(looks(&mut gestures, 16 * LOOK, 6, &[raised()]).is_empty());
-    // Let go three looks, then up again: said again.
-    assert!(looks(&mut gestures, 22 * LOOK, 3, &closed).is_empty());
-    assert_eq!(looks(&mut gestures, 25 * LOOK, 5, &[raised()]).len(), 1);
+    assert!(looks(&mut gestures, 16 * LOOK, 2, &closed).is_empty());
+    assert!(looks(&mut gestures, 18 * LOOK, 7, &[raised()]).is_empty());
+    // Let go three looks, then up again: said again, on the sixth look.
+    assert!(looks(&mut gestures, 25 * LOOK, 3, &closed).is_empty());
+    assert!(looks(&mut gestures, 28 * LOOK, 5, &[raised()]).is_empty());
+    assert_eq!(looks(&mut gestures, 33 * LOOK, 1, &[raised()]).len(), 1);
 }
 
 #[test]
 fn a_look_that_misses_the_hand_between_looks_without_it_does_not_re_arm_it() {
-    // Reviewer 4's sequence on #10791: raised x5, closed x2, missed x1,
-    // closed x1, raised x5. The closed looks are not three in a row, so
+    // Reviewer 4's sequence on #10791: raised x6, closed x2, missed x1,
+    // closed x1, raised x6. The closed looks are not three in a row, so
     // the hand that stayed up is said once in all.
     let mut gestures = Gestures::default();
     let closed = [hand(0.62, 0.35, None)];
-    let mut said = looks(&mut gestures, 0, 5, &[raised()]);
-    said.extend(looks(&mut gestures, 5 * LOOK, 2, &closed));
-    said.extend(gestures.look(7 * LOOK, &[], Some(face()), ASPECT));
-    said.extend(looks(&mut gestures, 8 * LOOK, 1, &closed));
-    said.extend(looks(&mut gestures, 9 * LOOK, 5, &[raised()]));
+    let mut said = looks(&mut gestures, 0, 6, &[raised()]);
+    said.extend(looks(&mut gestures, 6 * LOOK, 2, &closed));
+    said.extend(gestures.look(8 * LOOK, &[], Some(face()), ASPECT));
+    said.extend(looks(&mut gestures, 9 * LOOK, 1, &closed));
+    said.extend(looks(&mut gestures, 10 * LOOK, 6, &[raised()]));
     assert_eq!(said.len(), 1, "{said:?}");
-    assert_eq!(said[0].at_us, 4 * LOOK);
+    assert_eq!(said[0].at_us, 5 * LOOK);
     // Three closed looks in a row after it do re-arm it.
-    assert!(looks(&mut gestures, 14 * LOOK, 3, &closed).is_empty());
-    assert_eq!(looks(&mut gestures, 17 * LOOK, 5, &[raised()]).len(), 1);
+    assert!(looks(&mut gestures, 16 * LOOK, 3, &closed).is_empty());
+    assert_eq!(looks(&mut gestures, 19 * LOOK, 6, &[raised()]).len(), 1);
 }
 
 #[test]
 fn fewer_looks_or_looks_with_a_gap_say_nothing() {
     let mut gestures = Gestures::default();
-    assert!(looks(&mut gestures, 0, 4, &[raised()]).is_empty());
+    assert!(looks(&mut gestures, 0, 5, &[raised()]).is_empty());
     assert!(
         gestures
-            .look(4 * LOOK, &[], Some(face()), ASPECT)
+            .look(5 * LOOK, &[], Some(face()), ASPECT)
             .is_empty()
     );
-    assert!(looks(&mut gestures, 5 * LOOK, 4, &[raised()]).is_empty());
+    assert!(looks(&mut gestures, 6 * LOOK, 5, &[raised()]).is_empty());
     assert_eq!(
-        gestures.look(9 * LOOK, &[raised()], Some(face()), ASPECT)[0].kind,
+        gestures.look(11 * LOOK, &[raised()], Some(face()), ASPECT)[0].kind,
         Kind::RaisedHand
     );
 }
@@ -115,20 +119,33 @@ fn a_hand_that_moves_is_not_holding_a_gesture() {
         })
         .collect();
     assert!(said.is_empty(), "{said:?}");
-    // A little drift (a third of a palm a look) is still held.
-    let mut gestures = Gestures::default();
-    let said: Vec<Said> = (0..5u64)
-        .flat_map(|n| {
-            let x = 0.62 + 0.02 * (n % 2) as f32;
-            gestures.look(
-                n * LOOK,
-                &[hand(x, 0.35, Some(Pose::OpenPalm))],
-                Some(face()),
-                ASPECT,
-            )
-        })
-        .collect();
-    assert_eq!(said.len(), 1);
+}
+
+/// The quarter palm itself (19 Dec): a raised hand drifting a third of its
+/// palm each look (0.02 of the frame, the palm 0.06) is a hand resting
+/// beside the face, never said; one drifting a fifth of it (0.012) is held.
+#[test]
+fn a_raised_hand_is_held_within_a_quarter_of_its_palm_look_to_look() {
+    assert_eq!(RAISED_STILL_PALMS, 0.25);
+    for (step, said_once) in [(0.02, false), (0.012, true)] {
+        let mut gestures = Gestures::default();
+        let said: Vec<Said> = (0..12u64)
+            .flat_map(|n| {
+                let x = 0.62 + step * (n % 2) as f32;
+                gestures.look(
+                    n * LOOK,
+                    &[hand(x, 0.35, Some(Pose::OpenPalm))],
+                    Some(face()),
+                    ASPECT,
+                )
+            })
+            .collect();
+        assert_eq!(
+            said.len(),
+            usize::from(said_once),
+            "{step} a look: {said:?}"
+        );
+    }
 }
 
 #[test]
@@ -165,7 +182,7 @@ fn a_hand_outside_the_near_persons_square_or_with_no_near_face_is_not_judged() {
 fn two_hands_are_followed_apart() {
     let mut gestures = Gestures::default();
     let left = hand(0.36, 0.33, Some(Pose::OpenPalm));
-    let mut said: Vec<f32> = (0..5u64)
+    let mut said: Vec<f32> = (0..6u64)
         .flat_map(|n| {
             // Given in either order.
             let hands = if n % 2 == 0 {
@@ -184,8 +201,8 @@ fn two_hands_are_followed_apart() {
 #[test]
 fn a_hand_gone_long_enough_is_a_new_hand() {
     let mut gestures = Gestures::default();
-    assert_eq!(looks(&mut gestures, 0, 5, &[raised()]).len(), 1);
+    assert_eq!(looks(&mut gestures, 0, 6, &[raised()]).len(), 1);
     // Gone for a second, then back raised: said again.
-    let back = 5 * LOOK + HAND_GONE_US + 300_000;
-    assert_eq!(looks(&mut gestures, back, 5, &[raised()]).len(), 1);
+    let back = 6 * LOOK + HAND_GONE_US + 300_000;
+    assert_eq!(looks(&mut gestures, back, 6, &[raised()]).len(), 1);
 }
