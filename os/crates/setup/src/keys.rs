@@ -1931,7 +1931,10 @@ pub fn publish_then_reply(
     owed_file: &Path,
     out: &mut impl io::Write,
 ) -> (Option<Done>, Published, io::Result<()>) {
-    let published = publish(done.as_ref().filter(|done| done.restart_voice), owed_file);
+    let published = publish(
+        done.as_ref().filter(|done| !Owed::of(done).is_empty()),
+        owed_file,
+    );
     let delivered = writeln!(out, "{reply}").and_then(|()| out.flush());
     (done, published, delivered)
 }

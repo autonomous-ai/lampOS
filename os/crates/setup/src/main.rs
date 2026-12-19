@@ -1029,7 +1029,7 @@ fn own_keys(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::er
     // gives an earlier debt one pass only (`keys::settle_bound`).
     // Nothing to settle only when the file is read and owes nothing: one
     // that can't be read is settled, and tried again, as one that owes.
-    let done = done.filter(|done| done.restart_voice);
+    let done = done.filter(|done| !keys::Owed::of(done).is_empty());
     if done.is_none() && keys::owes_nothing(&owed_file) {
         return Ok(true);
     }

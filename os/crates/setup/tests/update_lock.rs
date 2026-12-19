@@ -2830,6 +2830,49 @@ fn legacy_connect_sdk_on_writes_and_restarts_under_one_lock_before_reply() {
     assert!(records.lock().is_ok());
 }
 
+/// #10758: `agents.model.set` or `remove` owes pai-cloud alone
+/// (`restart_voice: false, restart_cloud: true`). Its restart is published
+/// as owed before the reply and paid by the settle: pai-cloud is
+/// try-restarted, the voice and Phonon never.
+#[test]
+fn a_cloud_only_change_restarts_pai_cloud_alone() {
+    use pai_setup::keys::{self, Done, Owed};
+    let (folder, records) = records_folder("keys-owed-cloud-only");
+    fs::create_dir_all(&folder).unwrap();
+    let owed_file = folder.join("restart-owed");
+    let mut readers = Readers::started_on(folder.join("phonon.voice"));
+    let done = Done {
+        restart_voice: false,
+        restart_cloud: true,
+        restart_phonon: false,
+        said: "the agents' model was set".to_owned(),
+    };
+    let mut out = Vec::new();
+    let (done, published, delivered) =
+        keys::publish_then_reply(&json!({"done": {}}), Some(done), &owed_file, &mut out);
+    assert!(delivered.is_ok() && done.is_some());
+    assert_eq!(published.generation, Some(1));
+    assert_eq!(
+        Owed::read(&owed_file),
+        Owed {
+            voice: false,
+            cloud: true,
+            phonon: false
+        }
+    );
+    let said = keys::settle_restarts_within(
+        published,
+        &owed_file,
+        &mut resting(),
+        &records,
+        &mut readers,
+        keys::settle_bound(true),
+    );
+    assert_eq!(readers.calls, ["try-restart pai-cloud.service"], "{said:?}");
+    assert!(Owed::read(&owed_file).is_empty());
+    let _ = fs::remove_dir_all(folder);
+}
+
 /// Sixth's P3 on #9846: a request that owes nothing itself (`keys.get`)
 /// gives an earlier change's debt one pass and leaves. In a room that never
 /// rests, three page loads each end within `ONE_PASS_MOST`, restart nothing
