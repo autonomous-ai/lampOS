@@ -5549,7 +5549,7 @@ fn made_and_journaled_by(
     // what was asked (#7621) asked again; else the internet's task and the
     // model's cannot as any make's.
     let agents_made = |made: Result<Made, Refused>| {
-        if matches!(&made, Err(Refused(why, _)) if why == made_skill::UNRELATED) {
+        if judged_no(&made) {
             let line = kept_line(&made, false, began.elapsed().as_millis());
             return (made, line);
         }
@@ -5660,7 +5660,7 @@ fn made_and_journaled_by(
     // #10046: DeepSeek's repairs read for #7742's web task too.
     web_task_held.set(net_code && web_judged());
     // Judged not what was asked (#7621): no repair, no agent, asked again.
-    if matches!(&made, Err(Refused(why, _)) if why == made_skill::UNRELATED) {
+    if judged_no(&made) {
         let line = kept_line(&made, false, began.elapsed().as_millis());
         return (made, line);
     }
@@ -5679,6 +5679,13 @@ fn made_and_journaled_by(
     };
     made = deepseek_repaired_at(made, Duration::ZERO, most);
     web_task_held.set(false);
+    // A repair's answer judged not what was asked (#7621, #11340): asked
+    // again too, never the failed watch's, the agent's, the internet's
+    // task or the cannot's: the first draft a check refused comes here.
+    if judged_no(&made) {
+        let line = kept_line(&made, false, began.elapsed().as_millis());
+        return (made, line);
+    }
     // #10046 (the OKR's price watches on a build host): DeepSeek's draft
     // for a watch on the web its shape never showed (no trigger, a spoken number, a
     // grant the lamp lacks, a `cannot:`), still refused after its repairs,
@@ -5855,6 +5862,15 @@ fn made_and_journaled_by(
         }
         None => made,
     };
+    // The agent's answer, or DeepSeek's after the hand-over, judged not
+    // what was asked: asked again, never the internet's task or the
+    // cannot's (#11340). Defensive: today net_made and no_cannot leave such
+    // a refusal as it is (its answer's `kept_by` cleared `needs_net` and
+    // `models_cannot`), so no test can tell it from without it.
+    if judged_no(&made) {
+        let line = kept_line(&made, false, began.elapsed().as_millis());
+        return (made, line);
+    }
     let made = net_made(
         made,
         (&needs_net, &needs_net_watch),
@@ -5892,6 +5908,13 @@ fn made_and_journaled_by(
         (made, _) => made,
     };
     (plain_unless_cannot(made, models_cannot.get()), line)
+}
+
+/// Whether `made` was refused by the judge as not what was asked
+/// ([`made_skill::UNRELATED`], #7621): the make ends there, asked again,
+/// with no repair, hand-over, internet's task or cannot after it.
+fn judged_no(made: &Result<Made, Refused>) -> bool {
+    matches!(made, Err(Refused(why, _)) if why == made_skill::UNRELATED)
 }
 
 /// Whether DeepSeek's failed `made` stays its own, never handed to the
@@ -6480,8 +6503,9 @@ fn kept_line(made: &Result<Made, Refused>, models_cannot: bool, ms: u128) -> Str
 }
 
 /// The longest the judge of a voice make is waited for (#7621): every
-/// voice make in English waits on it since #10680 removed the word-overlap
-/// pass that spared most makes the call. The 1.5 s it was copied the
+/// English voice make that reaches `made_skill::packed_and_kept`'s keep
+/// waits on it since #10680 removed the word-overlap pass that spared most
+/// makes the call. The 1.5 s it was copied the
 /// voice's Live-era tool deadline and cut the very times the judge is to
 /// be measured by; [`crate::make_core_offer::JUDGE_WITHIN`] already allows
 /// 2 s, and a make already says it is making, so the person waits.
@@ -6492,11 +6516,32 @@ pub const JUDGE_WITHIN: Duration = Duration::from_millis(6_000);
 /// The most bytes of the judge's answer read, about 300 tokens.
 const JUDGE_MOST_BYTES: usize = 1_200;
 
-/// The judge's system prompt.
+/// The judge's system prompt. It tells the judge what a watch's parts
+/// mean (#11340, 22385): conditional "tell me if/when" asks were judged
+/// unrelated, the middle form's own clock watch granted `net`
+/// (`make_no_cannot::skill_text_told`) among them, which a judge told only
+/// of colours and times can't read: a `task` step,
+/// a `clock/local` trigger's `known` and its cooldown or one-minute
+/// `during` (on its `days` when it names them), and
+/// [`crate::make_no_cannot::TELL_ONCE`]. It rules on what the skill does
+/// and when, never on its grants or whether the lamp can reach the data:
+/// the lamp's own checks and routes do (#8079's watch, the middle form's
+/// `net`), and a no here would end the make before them.
 const JUDGE_SYSTEM: &str = "You check whether a voice assistant made the skill a person asked \
                             for. The made skill is its name and its skill.toml: judge what it \
                             does and when it runs, however its words differ from the ask (a \
-                            colour as a code, a time as a trigger). Answer yes or no, one word.";
+                            colour as a code, a time as a trigger). A [[do]] task step is the \
+                            lamp's agent doing the task's words each time the skill runs. Do \
+                            not rule on its grants or on whether the lamp can reach the data it \
+                            needs: the lamp's own checks do that. A trigger on clock/local with field known runs on the \
+                            lamp's clock: with a cooldown and no during, every cooldown; with a \
+                            one-minute during, once at that time each day, or only on its days \
+                            when it names them. tell = \
+                            \"once_while_holding\" tells the person once each time what the task \
+                            checks comes to hold. So \"tell me if\" or \"tell me when\" \
+                            something happens asks for a watch: a skill that checks it on the \
+                            clock or on an event and tells when it holds does what was asked. \
+                            Answer yes or no, one word.";
 
 /// The judge's answer to `question` ([`made_skill::judge_ask`]) from the
 /// make's own chat, on a thread of its own, within [`JUDGE_WITHIN`]: yes,
@@ -8222,10 +8267,82 @@ light = { dim = 1 }
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// #11340: the middle form's own clock watch for "Tell me if Avalanche
+    /// goes above seven dollars." (clock, `net`, task, told once, 90 min)
+    /// goes to the judge whole, and the judge is told what its task step, its
+    /// clock trigger (a cooldown, or a one-minute `during` once a day) and
+    /// its told-once mean, that it does not rule on grants or reach (the
+    /// lamp's checks do), and that "tell me if" asks for a watch. Its no
+    /// still refuses.
+    #[test]
+    fn the_judges_prompt_says_what_a_watch_means() {
+        let line = "Tell me if Avalanche goes above seven dollars.";
+        let block = "[permissions]\ntopics = [\"clock/local\"]\n\n[trigger]\ntopic = \
+                     \"clock/local\"\nfield = \"known\"\nequals = true\ncooldown = \"90m\"";
+        let card = crate::make_no_cannot::skill_text_told(
+            "avalanche-price-watch",
+            &["net".to_owned()],
+            block,
+            &crate::make_no_cannot::task_words(line),
+            true,
+        );
+        // Its skill.toml block alone, as `made_skill::files` reads it with
+        // the scripts switch on.
+        let toml = card
+            .split_once("```skill.toml\n")
+            .and_then(|(_, rest)| rest.split_once("\n```"))
+            .unwrap()
+            .0;
+        let made = format!("avalanche-price-watch: {}", toml.trim());
+        let (url, served) = service_sent(vec![(200, "Yes.".to_owned())]);
+        let judged_now = judged(Arc::new(chat_at(url)), made_skill::judge_ask(line, &made));
+        assert_eq!(judged_now, made_skill::Judged::Yes);
+        let sent = served.join().unwrap();
+        assert_eq!(sent.len(), 1, "{sent:?}");
+        let body: Value = serde_json::from_str(&sent[0]).unwrap();
+        let (system, question) = (
+            body["messages"][0]["content"].as_str().unwrap(),
+            body["messages"][1]["content"].as_str().unwrap(),
+        );
+        assert!(question.starts_with(&format!("Asked: {line}")), "{question}");
+        for written in [
+            "task = { task = \"Tell me if Avalanche goes above seven dollars\"",
+            "tell = \"once_while_holding\"",
+            "topic = \"clock/local\"",
+        ] {
+            assert!(question.contains(written), "{written}: {question}");
+        }
+        for meaning in [
+            "task step",
+            crate::make_no_cannot::TELL_ONCE,
+            "once each time",
+            "clock/local",
+            "every cooldown",
+            "once at that time each day",
+            "only on its days",
+            "Do not rule on its grants",
+            "\"tell me if\"",
+            "watch",
+        ] {
+            assert!(system.contains(meaning), "{meaning}: {system}");
+        }
+        // No rule on grants or reach (#11340, round 4): the lamp's checks
+        // and the middle form's net route own them.
+        for rule in ["needs net", "without net", "gmail-read", "granted net"] {
+            assert!(!system.contains(rule), "{rule}: {system}");
+        }
+        // The same card judged no is a no (#7621): the judge still decides.
+        let (url, served) = service_sent(vec![(200, "No.".to_owned())]);
+        let judged_no = judged(Arc::new(chat_at(url)), made_skill::judge_ask(line, &made));
+        assert_eq!(judged_no, made_skill::Judged::No);
+        assert!(judged_no.refuses());
+        assert_eq!(served.join().unwrap().len(), 1);
+    }
+
     /// #7621: what the judge adds to a make, printed: an answer at once
     /// costs one short call; one that never comes is cut at
     /// [`JUDGE_WITHIN`] and read as a timeout. Every English voice make
-    /// waits on it since #10680.
+    /// that reaches `made_skill::keep_asked`'s keep waits on it since #10680.
     #[test]
     fn the_judges_added_latency_is_bounded() {
         let question = made_skill::judge_ask("look up the example page's title", "moon-time");
@@ -8442,7 +8559,7 @@ light = { dim = 1 }
         // This test's scripted replies include the judge's (#7621).
         made_skill::set_english_here(Some(true));
         let (root, keeping) = keeping("one-ask");
-        // Every voice make's judge is asked (#7621, #10680): its yes keeps it.
+        // A make that reaches the keep is judged (#7621, #10680): its yes keeps it.
         let (url, served) = service(vec![(200, good()), (200, "Yes.".to_owned())]);
         let url_gone = url.clone();
         let asked = manage_helper(&keeping.manage);
@@ -17687,6 +17804,241 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         the_clock_watch_kept_at(&copy);
         lamp_c0a4_here(None);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// #11340 (a): DeepSeek's first draft, which pai-skills' check refuses,
+    /// goes to its repair and the middle form, never to the judge: the judge
+    /// is asked once, of the clock watch that would be kept, and its yes
+    /// keeps it. Before, the judge's no on such a first draft ended the make
+    /// before the lamp's own checks saw it (#11340, 22385).
+    #[test]
+    fn a_draft_a_check_refuses_goes_to_its_repair_and_only_the_kept_watch_is_judged() {
+        let (told, sent, _, copy, root) = a_conditional_ask_judged("judged-after-checks-yes", "Yes.");
+        assert_eq!(sent.len(), 4, "{told}");
+        assert!(sent[1].contains(made_skill::REPAIR_MARK), "the draft's repair: {}", sent[1]);
+        assert!(
+            sent[2].contains("You choose, for a lamp, when a skill runs and what it needs"),
+            "the middle form's call: {}",
+            sent[2]
+        );
+        let judged: Vec<&String> = sent
+            .iter()
+            .filter(|body| body.contains("Does the made skill do what was asked?"))
+            .collect();
+        assert_eq!(judged.len(), 1, "{sent:?}");
+        assert!(
+            std::ptr::eq(judged[0], &sent[3])
+                && sent[3].contains("bitcoin-watch")
+                && sent[3].contains(crate::make_no_cannot::TELL_ONCE),
+            "the judge sees the watch that would be kept: {}",
+            sent[3]
+        );
+        assert_eq!(told["made"], "bitcoin-watch", "{told}");
+        the_clock_watch_kept_at(&copy);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// #11340 (b): the same make, its kept clock watch judged no, is
+    /// refused with the ask-again line and nothing kept: the judge still
+    /// decides the card that would be kept (#7621).
+    #[test]
+    fn a_kept_watch_judged_no_is_refused_and_nothing_kept() {
+        let (told, sent, keeping, _, root) = a_conditional_ask_judged("judged-after-checks-no", "No.");
+        assert_eq!(sent.len(), 4, "{told}");
+        assert!(sent[3].contains("Does the made skill do what was asked?"), "{}", sent[3]);
+        assert_eq!(told["error"], made_skill::UNRELATED, "{told}");
+        assert!(told.get("made").is_none(), "{told}");
+        assert!(made_skill::entries(&keeping.directory).is_empty());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// #11340, the pre-review's round 3: DeepSeek's first draft, which
+    /// pai-skills' check refuses, is repaired into a skill that says fixed
+    /// words, not the watch asked for; the judge's no on that repair ends
+    /// the make as on a first answer: asked again, never handed to the
+    /// agent, nothing kept, no internet's task and no cannot after it.
+    #[test]
+    fn a_repair_judged_no_is_asked_again_and_never_handed_to_the_agent() {
+        made_skill::set_english_here(Some(true));
+        lamp_c0a4_here(Some(true));
+        let (root, keeping, _) = keeping_copied_needing_a_trigger("repair-judged-no");
+        let tasks = hermes_answering(None);
+        let agent = crate::make_skill_agent::Agent {
+            within: Duration::from_millis(300),
+            ..tasks.agent()
+        };
+        let watch = presence_web_answer("\"net\", \"speak\"", URLLIB_SAYS);
+        let (url, served) = service_sent(vec![
+            (200, untriggered(&watch)),
+            (200, route_answer(&presence_say(), "sip-at-desk")),
+            (200, "No.".to_owned()),
+        ]);
+        let told = make_with_by(
+            0,
+            Some(BTC_RIGHT_AWAY),
+            BTC_RIGHT_AWAY,
+            &keeping,
+            chat_at(url),
+            NOW,
+            || None,
+            Some(&agent),
+        );
+        let sent = served.join().unwrap();
+        lamp_c0a4_here(None);
+        made_skill::set_english_here(None);
+        assert_eq!((sent.len(), tasks.hand_overs()), (3, 0), "{told}");
+        assert!(sent[1].contains(made_skill::REPAIR_MARK), "the draft's repair: {}", sent[1]);
+        assert!(
+            sent[2].contains("Does the made skill do what was asked?")
+                && sent[2].contains("sip-at-desk"),
+            "the repair's answer judged: {}",
+            sent[2]
+        );
+        assert_eq!(told["error"], made_skill::UNRELATED, "{told}");
+        assert!(told.get("made").is_none(), "{told}");
+        assert!(made_skill::entries(&keeping.directory).is_empty());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// #11340, round 4 (b): DeepSeek's first draft for [`BTC_RIGHT_AWAY`]
+    /// with a trigger, no `net` and no script ("no watch on the web" by
+    /// #8079's check, which runs first,
+    /// in `kept_by`, before `made_skill::keep_asked`). Each judge says
+    /// "Yes.". A task step with no code is refused by the lamp's check
+    /// (`code_matches`), repaired into the web watch, held as its
+    /// `internet:` line and made the middle form's clock watch granted
+    /// `net`, judged once and kept. A constant say ("Time to check the
+    /// Bitcoin price.") passes every check, so the judge's yes keeps it as it
+    /// is, the middle form never asked: the judge does not route a make, and
+    /// with no refusal there is no failed draft for `failed_watch` to take.
+    /// (A say with a number is refused by `made_skill::told_only` and
+    /// repaired, as a task step is.)
+    #[test]
+    fn a_no_net_watch_draft_judged_yes_goes_where_the_lamps_checks_send_it() {
+        let presence = "[trigger]\ntopic = \"room/presence\"\nfield = \"someone\"\nequals = \
+                        true\ncooldown = \"1h\"\n";
+        let draft = |permissions: &str, step: &str| {
+            format!(
+                "```skill.toml\nkind = \"installable\"\nversion = \"1.0.0\"\n\n[permissions]\n\
+                 {permissions}topics = [\"room/presence\"]\n\n{presence}\n[ask]\npolicy = \
+                 \"nudge\"\n\n[[do]]\n{step}\n```\n\n```SKILL.md\n---\nname: bitcoin-alert\n\
+                 description: Tells me when Bitcoin is under ninety thousand dollars.\n---\n\n\
+                 # Bitcoin alert\n```\n"
+            )
+        };
+        let task_draft = draft(
+            "",
+            "task = { task = \"Check the Bitcoin price and tell me if it is under ninety \
+             thousand dollars\", run = \"scripts/main.py\" }",
+        );
+        let say_draft = draft(
+            "speak = true\n",
+            "say = { text = \"Time to check the Bitcoin price.\" }",
+        );
+        let watch = presence_web_answer("\"net\", \"speak\"", URLLIB_SAYS);
+        for (at, replies) in [
+            vec![task_draft, watch, the_watch_answer(), "Yes.".to_owned()],
+            vec![say_draft, "Yes.".to_owned()],
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            made_skill::set_english_here(Some(true));
+            lamp_c0a4_here(Some(true));
+            let (root, keeping, copy) =
+                keeping_copied_needing_a_trigger(&format!("no-net-draft-judged-yes-{at}"));
+            let tasks = hermes_answering(None);
+            let agent = crate::make_skill_agent::Agent {
+                within: Duration::from_millis(300),
+                ..tasks.agent()
+            };
+            let calls = replies.len();
+            let (url, served) =
+                service_sent(replies.into_iter().map(|answer| (200, answer)).collect());
+            let told = make_with_by(
+                0,
+                Some(BTC_RIGHT_AWAY),
+                BTC_RIGHT_AWAY,
+                &keeping,
+                chat_at(url),
+                NOW,
+                || None,
+                Some(&agent),
+            );
+            let sent = served.join().unwrap();
+            lamp_c0a4_here(None);
+            made_skill::set_english_here(None);
+            println!("{at}: {} sent, told {told}", sent.len());
+            assert_eq!((sent.len(), tasks.hand_overs()), (calls, 0), "{at}: {told}");
+            let judged = sent
+                .iter()
+                .filter(|body| body.contains("Does the made skill do what was asked?"))
+                .count();
+            assert_eq!(judged, 1, "{at}: judged once: {sent:?}");
+            let middle_forms = sent
+                .iter()
+                .filter(|body| {
+                    body.contains("You choose, for a lamp, when a skill runs and what it needs")
+                })
+                .count();
+            match at {
+                0 => {
+                    assert!(sent[1].contains(made_skill::REPAIR_MARK), "{}", sent[1]);
+                    assert_eq!(middle_forms, 1, "{sent:?}");
+                    assert_eq!(told["made"], "bitcoin-watch", "{told}");
+                    the_clock_watch_kept_at(&copy);
+                }
+                _ => {
+                    assert_eq!(middle_forms, 0, "{sent:?}");
+                    assert_eq!(told["made"], "bitcoin-alert", "kept as made: {told}");
+                    let kept = std::fs::read_to_string(&copy).unwrap();
+                    assert!(!kept.contains("net"), "no net: {kept}");
+                }
+            }
+            let _ = std::fs::remove_dir_all(&root);
+        }
+    }
+
+    /// [`BTC_RIGHT_AWAY`] made in English with its judge on a Hermes lamp
+    /// with lamp-c0a4's switches: DeepSeek's draft with no trigger
+    /// ([`untriggered`]), its repair the web watch held as its `internet:`
+    /// line, the middle form's clock watch ([`the_watch_answer`]), then the
+    /// judge's `verdict`. What the voice is told, the bodies sent, its
+    /// keeping, the checked watch's copy and the root to remove.
+    fn a_conditional_ask_judged(
+        name: &str,
+        verdict: &str,
+    ) -> (Value, Vec<String>, Keeping, PathBuf, PathBuf) {
+        made_skill::set_english_here(Some(true));
+        lamp_c0a4_here(Some(true));
+        let (root, keeping, copy) = keeping_copied_needing_a_trigger(name);
+        let tasks = hermes_answering(None);
+        let agent = crate::make_skill_agent::Agent {
+            within: Duration::from_millis(300),
+            ..tasks.agent()
+        };
+        let watch = presence_web_answer("\"net\", \"speak\"", URLLIB_SAYS);
+        let (url, served) = service_sent(vec![
+            (200, untriggered(&watch)),
+            (200, watch),
+            (200, the_watch_answer()),
+            (200, verdict.to_owned()),
+        ]);
+        let told = make_with_by(
+            0,
+            Some(BTC_RIGHT_AWAY),
+            BTC_RIGHT_AWAY,
+            &keeping,
+            chat_at(url),
+            NOW,
+            || None,
+            Some(&agent),
+        );
+        let sent = served.join().unwrap();
+        assert_eq!(tasks.hand_overs(), 0, "{told}");
+        lamp_c0a4_here(None);
+        made_skill::set_english_here(None);
+        (told, sent, keeping, copy, root)
     }
 
     /// The guard beside it (Twelve's P2 on #8706): the middle form's own

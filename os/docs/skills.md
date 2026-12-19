@@ -10322,7 +10322,8 @@ voice make's skill is held to the person's own line for it
 (`thread.heard_in_own_line`, never the newest words heard),
 in `made_skill::keep_asked`, before anything is kept, a said start too:
 
-- Every such make is judged in one short call to the make's own DeepSeek
+- A make that reaches the keep, once every check of the lamp's and
+  pai-skills' has passed, is judged in one short call to the make's own DeepSeek
   chat, bound to 6 seconds and about 300 tokens
   (`make_skill_local::JUDGE_WITHIN`, a measuring bound for #10680's ROW,
   to be set to the judge's p90 plus room from the journal line below; the
@@ -10332,7 +10333,25 @@ in `made_skill::keep_asked`, before anything is kept, a said start too:
   whole skill.toml>. Does the made skill do what was asked? Answer yes or
   no.", its system prompt telling it to judge what the skill does and when
   it runs, however its words differ from the ask (a colour as a code, a
-  time as a trigger). A clear no refuses it; a yes or any other answer
+  time as a trigger), and what a watch's parts mean (#11340): a `[[do]]`
+  task step is the lamp's agent doing its words each run; it does not rule
+  on the skill's grants or on whether the lamp can reach the data it needs,
+  which the lamp's own checks and routes decide (#8079's web watch, the
+  middle form's `net`), since its no would end the make before them; a
+  `clock/local` trigger with field
+  `known` runs every cooldown with a cooldown and no `during`, and with a
+  one-minute `during` once at that time each day, or only on its `days`
+  when it names them;
+  `tell = "once_while_holding"` tells the person once each time what the
+  task checks comes to hold; so "tell me if" or "tell me when" something
+  happens asks for a watch. The judge does not route a make: a draft with a
+  trigger, no `net` and no script (#8079's "no watch on the web") whose
+  task step has no code, or whose say has a number, is refused by the
+  lamp's checks and repaired, and a repair that is a web watch becomes the
+  middle form's clock watch granted `net`; a constant say ("Time to check
+  the Bitcoin price.") passes every check and is kept as made on a yes
+  (`make_skill_local::tests::a_no_net_watch_draft_judged_yes_goes_where_the_lamps_checks_send_it`).
+  A clear no refuses it; a yes or any other answer
   keeps it; a timeout or an error keeps it too, whatever the skill does
   (Leo's ruling (b), 17 Dec, #10680, replacing the 18 Nov rule that asked
   again of a skill that runs on its own or moves the body): its say-back
@@ -10346,10 +10365,29 @@ in `made_skill::keep_asked`, before anything is kept, a said start too:
   (timeout, error) from it. So a paraphrase ("remind me to drink water"
   made as `hydration-nudge`) is kept. The person's own line and the whole
   skill.toml go to DeepSeek in this call, which the make's brief (the
-  request alone) does not send. Every answer that reaches the keep is
-  judged, before the checks that send it back for a repair, so a repaired
-  make is judged again, one journal line and at most about 6 seconds (the
-  bound, plus 0.1 s of slack) each.
+  request alone) does not send. The judge runs inside the keep
+  (`made_skill::packed_and_kept`), after pai-skills' check and before the
+  code's try and the index, so a draft any check refuses goes to its
+  repair, the model's cannot or the internet's one task first, and only
+  the card that would be kept is judged, and only when its say-back was
+  said plainly (a `[[while]]` that can't be goes to its repair first): one
+  journal line and at most about 6 seconds (the bound, plus 0.1 s of
+  slack) each; a card whose try fails is judged again after its repair. A
+  make kept by another path (the model's cannot made a task only asked
+  for, `keep_agent_asked`) is not judged. Until #11340 every answer that
+  reached `keep_asked` was judged first, before those checks, and the
+  judge's no ended the make with no repair: a judge no on a first draft
+  ended the make before the lamp's repair and the middle form's watch, so
+  conditional "tell me if/when" asks were refused as unrelated (#11340,
+  22385), the middle form's own clock watch granted `net` among them, which
+  a judge told only of colours and times could not read. The new order
+  alone does not undo that: the kept watch is now judged, so it depends on
+  the prompt
+  (`make_skill_local::tests::a_draft_a_check_refuses_goes_to_its_repair_and_only_the_kept_watch_is_judged`,
+  `a_kept_watch_judged_no_is_refused_and_nothing_kept`,
+  `a_repair_judged_no_is_asked_again_and_never_handed_to_the_agent`,
+  `the_judges_prompt_says_what_a_watch_means`;
+  `made_skill::tests::a_skill_its_say_back_cant_say_goes_to_its_repair_never_to_the_judge`).
 - The word-overlap fast pass that once kept a skill sharing a content word
   with the line uncalled, judged only one sharing none (and only its name
   and step words), and skipped lines of fewer than three content words, was
@@ -10358,7 +10396,9 @@ in `made_skill::keep_asked`, before anything is kept, a said start too:
   warm white." as a morning light sharing none of the line's words, the
   judge saw its name and say words alone, said no, and the person was asked
   again.
-- A refusal is not repaired nor handed to the lamp's agent: the voice
+- A refusal, of a first answer, a repair's or the agent's, is not
+  repaired nor handed to the lamp's agent, nor made the internet's task or
+  the cannot's (`make_skill_local::judged_no`, #11340): the voice
   model is told to say exactly "I didn't catch which skill to make. Could
   you say it again?", never what was nearly made.
 
