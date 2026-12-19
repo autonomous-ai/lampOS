@@ -1093,7 +1093,7 @@ class Lamp:
         A move's name is like a file name: reuse it; changing the frames under the same name
         replaces the move. The body keeps one move a name, and 64 names until it restarts, past
         which it drops each new one: ``name``, unless given, is this program's, the same each run
-        (``program_move_name()``): its app's name on the robot (LAMP_APP), else its folder's when
+        (``program_move_name()``): its app's name on the robot (PAI_APP), else its folder's when
         its file is main.py (moth/main.py: moth), else its file's (peek.py: peek), else "move".
 
         It waits for the body's word on body/gesture and returns it once

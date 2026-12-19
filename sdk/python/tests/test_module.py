@@ -102,6 +102,18 @@ def test_a_program_deployed_to_a_lamp_that_has_not_migrated_connects(bridge, mon
     lamp.close()
 
 
+def test_a_program_given_lamp_and_its_app_name_by_the_new_name_connects(bridge, monkeypatch):
+    """The same as a lamp that has not migrated, with the app's name as PAI_APP: LAMP still names the lamp."""
+    for name in ("ROBOT", "LAMP_APP"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("LAMP", f"127.0.0.1:{bridge.port}")
+    monkeypatch.setenv("PAI_APP", "hello")
+    monkeypatch.setattr("pai.robots.default", lambda: pytest.fail("LAMP names the lamp: nothing else is looked at"))
+    lamp = pai.connect()
+    assert pai.call("voice/say", {"text": "Hello"}) == {"outcome": "spoken"}
+    lamp.close()
+
+
 def test_robot_comes_before_lamp(bridge, monkeypatch):
     monkeypatch.setenv("ROBOT", f"127.0.0.1:{bridge.port}")
     monkeypatch.setenv("LAMP", "127.0.0.1:1")

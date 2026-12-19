@@ -73,6 +73,15 @@ def test_no_key_anywhere(tmp_path):
     assert sim_relay.find({}, tmp_path, tmp_path) == (None, [])
 
 
+def test_the_relay_settings_by_the_lamps_older_names_still_work_and_the_new_ones_win(tmp_path):
+    url = "https://own.invalid/ai"
+    older = sim_relay.find({"LAMP_RELAY_KEY": KEY, "LAMP_RELAY_URL": url}, tmp_path, tmp_path)
+    assert older.relay._key == KEY and older.relay.chat_url.startswith(url)
+    both = sim_relay.find({"PAI_RELAY_KEY": "new" + KEY, "LAMP_RELAY_KEY": KEY}, tmp_path, tmp_path)
+    assert both.relay._key == "new" + KEY
+    assert {"PAI_RELAY_KEY", "LAMP_RELAY_KEY", "PAI_RELAY_URL", "LAMP_RELAY_URL"} <= sim_relay.SECRET_NAMES
+
+
 def test_exported_then_the_folders_then_the_home_one(tmp_path):
     folder, home = tmp_path / "work", tmp_path / "home"
     dotenv(home / ".lampos" / ".env", "PAI_RELAY_KEY=home\n")
