@@ -12126,7 +12126,7 @@ fn journal_told_traced(
         .iter()
         .filter_map(|entry| Some((entry["changed_by"]["id"].as_u64()?, entry["id"].as_u64()?)))
         .collect();
-    let mut found: Vec<Found<'_>> = answer
+    let found: Vec<Found<'_>> = answer
         .get("entries")?
         .as_array()?
         .iter()
