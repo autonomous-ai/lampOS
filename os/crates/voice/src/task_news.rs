@@ -333,6 +333,16 @@ pub(crate) enum Wake {
     /// short, its key (#5198): offered again at once, to be asked at the
     /// next pause, not once [`crate::sign_in::ASK_AGAIN_AFTER`] is past.
     Cut(String),
+    /// A task's news told (`Told` before) whose turn ended or was cut before
+    /// any of its words reached the speaker, its key (#11410): offered once
+    /// more at the next read though kept as told. None of it played the
+    /// second time either, it is let go.
+    Unplayed(String),
+    /// A task's news heard whole or begun on some turn, its key
+    /// ([`TaskNews::heard`], [`TaskNews::begun`]): one offered once more
+    /// ([`Self::Unplayed`]) is told no more, as when it is told again (the
+    /// person asked, and the answer played, #11410).
+    Heard(String),
 }
 
 /// A sign-in by voice followed by the news (#1676), with its switch: the
@@ -460,20 +470,70 @@ fn still_current(status: Option<&TaskStatus>, of: &ProgressOf) -> bool {
     })
 }
 
-/// Where a turn's interrupted sign-in question goes,
-/// kept on the turn, so a turn cancelled anywhere tells it (#5198).
+/// Where a turn's news not heard whole goes, kept on the turn, so a turn
+/// cancelled anywhere tells it (#5198).
 #[derive(Debug, Clone)]
 pub struct NotHeard(pub(crate) Sender<Wake>);
 
 impl NotHeard {
-    /// Ask again only for sign-in questions. Never waits.
-    pub fn not_heard(&self, keys: Vec<String>) {
+    /// A sign-in's question is asked again ([`Wake::Cut`]). With `again`, a
+    /// task's news is offered once more ([`Wake::Unplayed`], #11410): the
+    /// coordinator's say when none of it played (no word of the turn reached
+    /// the speaker) and the turn ended or was cut for a cause
+    /// [`cut_offers_again`] lets through. Kept as told when it was taken,
+    /// news whose turn a noise cut before any audio was lost. News partly
+    /// played is not (the retired retell, #9075). Never waits.
+    pub fn not_heard(&self, keys: Vec<String>, again: bool) {
         for key in keys {
             if crate::sign_in::asked_of(&key).is_some() {
                 let _ = self.0.send(Wake::Cut(key));
+            } else if again && offered_once_more(&key) {
+                let _ = self.0.send(Wake::Unplayed(key));
             }
         }
     }
+}
+
+/// Whether a turn cancelled for `reason` before any of its words played
+/// offers a task's news it was telling once more ([`Wake::Unplayed`],
+/// #11410): only the lamp's own cut for someone speaking over it (often a
+/// noise heard as the person), the provider's interruption, or a gap in
+/// capture. Never the person's stop (hand, head, spoken), a mute, sleep, a
+/// privacy close, a revoked or lapsed speaker, the service stopping, or any
+/// other cause: those were no noise, and the news told again right after
+/// them would be a lamp that did not listen.
+pub(crate) fn cut_offers_again(reason: &str) -> bool {
+    matches!(
+        reason,
+        "user_interrupted" | "provider_interrupted" | crate::receipt_history::CAPTURE_GAP
+    )
+}
+
+/// Whether the news `key` is offered once more when none of it played
+/// ([`Wake::Unplayed`]): a task's settled news or a hand-over's; never
+/// progress (the Policy's to time, and old once missed) nor a sign-in's
+/// news (its question is asked again its own way, [`Wake::Cut`]).
+fn offered_once_more(key: &str) -> bool {
+    !crate::sign_in::is_news(key) && !key.contains(":progress-") && News::task_of(key).is_some()
+}
+
+/// [`Wake::Unplayed`] at the reader: the news `key` is read as not told
+/// (`unplayed`) and offered at the next read, once (`once`); one already
+/// offered once more is let go. Whether a read is due now.
+fn offer_once_more(
+    key: String,
+    once: &mut BTreeSet<String>,
+    offered: &mut BTreeSet<String>,
+    unplayed: &mut BTreeSet<String>,
+) -> bool {
+    if !once.insert(key.clone()) {
+        eprintln!("pai-voice: none of the news ({key}) played a second time: let go");
+        return false;
+    }
+    eprintln!("pai-voice: none of the news ({key}) played: offered once more");
+    offered.remove(&key);
+    unplayed.insert(key);
+    true
 }
 
 pub struct TaskNews {
@@ -1122,9 +1182,12 @@ impl TaskNews {
     /// started is closed (#1390), and a sign-in's question may be answered
     /// in a later request (#1676). News taken to tell but cut short, or not
     /// heard, never comes here. One sent as begun already ([`Self::begun`]) is not
-    /// sent again. Never waits.
+    /// sent again. A task's news offered once more because none of it
+    /// played ([`Wake::Unplayed`]) and heard meanwhile (the person asked) is
+    /// not told again ([`Self::played`], #11410). Never waits.
     pub fn heard(&mut self, request: u64, keys: Vec<String>) {
         for key in keys {
+            self.played(&key);
             if crate::sign_in::asked_of(&key).is_none() && self.begun.contains(&key) {
                 continue;
             }
@@ -1141,9 +1204,12 @@ impl TaskNews {
     /// 71 s after the task went idle. The tasks part closes only an agent idle
     /// with an answer: one waiting for the person or failed stays open. A
     /// sign-in's question is never sent here: its answer waits on it being
-    /// heard whole (#1676). Each key is sent once. Never waits.
+    /// heard whole (#1676). Each key is sent once. Some of it played, a
+    /// task's news offered once more is not told again ([`Self::played`]).
+    /// Never waits.
     pub fn begun(&mut self, request: u64, keys: Vec<String>) {
         for key in keys {
+            self.played(&key);
             if crate::sign_in::asked_of(&key).is_some()
                 || observation_of(&key).is_none()
                 || self.begun.contains(&key)
@@ -1158,9 +1224,20 @@ impl TaskNews {
         }
     }
 
-    /// Report an interrupted sign-in question where
-    /// only the turn is at hand: put on the turn that tells the news, for
-    /// when it is cancelled (#5198).
+    /// Some of a task's news `key` played, on any turn (#11410): one offered
+    /// once more because none of it played ([`Wake::Unplayed`]), and waiting
+    /// still, is let go, and the reader keeps it as told again
+    /// ([`Wake::Heard`]). Other news, never offered once more, is left as
+    /// it was.
+    fn played(&mut self, key: &str) {
+        if offered_once_more(key) {
+            self.waiting.retain(|news| news.key != key);
+            let _ = self.told.send(Wake::Heard(key.to_owned()));
+        }
+    }
+
+    /// [`NotHeard::not_heard`], where only the turn is at hand: put on the
+    /// turn that tells the news, for when it is cancelled (#5198, #11410).
     pub fn not_heard_by(&self) -> NotHeard {
         NotHeard(self.told.clone())
     }
@@ -1582,6 +1659,12 @@ fn read_forever(
             keep_told(told_file, key);
         }
     };
+    // News none of which played, offered once more (#11410): each key
+    // once ever (`once`), and read as not told until it is told again
+    // (`unplayed`).
+    // ponytail: `once` grows by one key a cut news for the voice's life; a
+    // bounded list like `BEGUN_KEPT` if that ever counts.
+    let (mut once, mut unplayed) = (BTreeSet::new(), BTreeSet::new());
     // The first pass reads; with `events_live`, so does a woken one.
     let mut first = true;
     let mut woken = false;
@@ -1591,16 +1674,27 @@ fn read_forever(
         // below.
         while let Ok(wake) = told.try_recv() {
             match wake {
-                Wake::Told(key) => keep(&key, &mut again),
+                Wake::Told(key) => {
+                    keep(&key, &mut again);
+                    unplayed.remove(&key);
+                }
                 Wake::Cut(key) => {
                     again.cut(&key);
                 }
                 Wake::Settled => woken = true,
+                Wake::Unplayed(key) => {
+                    woken |= offer_once_more(key, &mut once, &mut offered, &mut unplayed);
+                }
+                Wake::Heard(key) => {
+                    unplayed.remove(&key);
+                }
             }
         }
         // Read again each time: the provider worker keeps there what the
-        // person asked for and heard.
-        let told_keys = read_told(told_file);
+        // person asked for and heard. News offered once more is not told,
+        // here and for [`TaskNews::waiting`], until it is told again.
+        let mut told_keys = read_told(told_file);
+        told_keys.retain(|key| !unplayed.contains(key));
         if let Ok(mut shared) = shared.lock() {
             shared.clone_from(&told_keys);
         }
@@ -1682,7 +1776,25 @@ fn read_forever(
                 break;
             }
             match told.recv_timeout(left) {
-                Ok(Wake::Told(key)) => keep(&key, &mut again),
+                Ok(Wake::Told(key)) => {
+                    keep(&key, &mut again);
+                    unplayed.remove(&key);
+                }
+                // None of a task's news played (#11410): read now, so it is
+                // offered again by the next pause.
+                Ok(Wake::Unplayed(key)) => {
+                    if offer_once_more(key, &mut once, &mut offered, &mut unplayed) {
+                        woken = true;
+                        next = next.min(read_at + woken_gap);
+                    }
+                }
+                // Heard while offered once more: kept as told again now,
+                // for the voice's waiting news, though nothing is read.
+                Ok(Wake::Heard(key)) => {
+                    if unplayed.remove(&key) {
+                        next = next.min(read_at + woken_gap);
+                    }
+                }
                 Ok(Wake::Settled) => {
                     woken = true;
                     next = next.min(read_at + woken_gap);
@@ -6639,7 +6751,12 @@ mod tests {
         );
         news.begun(4, vec!["s:1:1".into()]);
         assert_eq!(sent.try_iter().collect::<Vec<_>>(), [("s:1:1".into(), 3)]);
-        news.not_heard_by().not_heard(vec!["s:1:1".into()]);
+        // Some of it played: the reader is told so at each telling (#11410).
+        assert_eq!(
+            wakes.try_iter().collect::<Vec<_>>(),
+            ["s:1:1", "s:1:1", "s:4:hand-over", "s:1:1"].map(|key| Wake::Heard(key.into()))
+        );
+        news.not_heard_by().not_heard(vec!["s:1:1".into()], false);
         assert!(wakes.try_recv().is_err());
         offer.send(one).unwrap();
         assert!(news.waiting().is_none());
@@ -6669,32 +6786,90 @@ mod tests {
         assert_eq!(news.begun.front().map(String::as_str), Some("s:5:1"));
     }
 
+    /// #5198, #11410: a sign-in's question not heard whole is asked again,
+    /// played or not; a task's news only with `again` (none of it played,
+    /// for a cause [`cut_offers_again`] lets through), never progress, a
+    /// sign-in's other news or a key of no task.
     #[test]
-    fn only_an_interrupted_sign_in_question_is_offered_again() {
+    fn only_a_sign_in_question_or_unplayed_news_is_offered_again() {
         let (mut news, offer, wakes) = waiting_news();
         news.told_already.lock().unwrap().insert("s:1:1".into());
-        news.not_heard_by().not_heard(vec!["s:1:1".into()]);
+        // Not `again` (some of it played, or the cause lets none through):
+        // not offered again.
+        news.not_heard_by().not_heard(vec!["s:1:1".into()], false);
         assert!(wakes.try_recv().is_err());
         offer.send(plain_news("s:1:1")).unwrap();
         assert!(news.waiting().is_none());
 
-        news.not_heard_by().not_heard(vec![
-            "s:3:progress-1-2".into(),
-            "sign-in-1-asking".into(),
-            "nonsense".into(),
-        ]);
+        for again in [false, true] {
+            news.not_heard_by().not_heard(
+                vec![
+                    "s:3:progress-1-2".into(),
+                    "sign-in-1-asking".into(),
+                    "sign-in-1-done".into(),
+                    "nonsense".into(),
+                ],
+                again,
+            );
+            assert_eq!(
+                wakes.try_recv().unwrap(),
+                Wake::Cut("sign-in-1-asking".into())
+            );
+            assert!(wakes.try_recv().is_err(), "{again}");
+        }
+
+        // None of it played, for a cause that lets it through: offered once
+        // more, a hand-over's too.
+        news.not_heard_by()
+            .not_heard(vec!["s:1:1".into(), "s:4:joined".into()], true);
         assert_eq!(
-            wakes.try_recv().unwrap(),
-            Wake::Cut("sign-in-1-asking".into())
+            wakes.try_iter().collect::<Vec<_>>(),
+            [
+                Wake::Unplayed("s:1:1".into()),
+                Wake::Unplayed("s:4:joined".into())
+            ]
         );
-        assert!(wakes.try_recv().is_err());
+    }
+
+    /// #11410: news offered once more because none of it played, and heard
+    /// or begun meanwhile (the person asked, `check_agent_task`), is not told
+    /// again: let go from the news waiting, and the reader is told so.
+    /// A sign-in's news is left as it was.
+    #[test]
+    fn news_heard_while_offered_once_more_is_not_told_again() {
+        let (mut news, offer, wakes) = waiting_news();
+        let one = plain_news("s:1:1");
+        offer.send(one.clone()).unwrap();
+        offer.send(plain_news("sign-in-1-done")).unwrap();
+        assert_eq!(news.waiting(), Some(&one));
+        news.heard(5, vec!["s:1:1".into(), "sign-in-1-done".into()]);
+        assert_eq!(
+            news.waiting().map(|news| news.key.as_str()),
+            Some("sign-in-1-done")
+        );
+        assert_eq!(
+            wakes.try_iter().collect::<Vec<_>>(),
+            [Wake::Heard("s:1:1".into())]
+        );
+        // Begun on the answer's turn, though cut before heard whole: some of
+        // it played, so it is let go all the same.
+        offer.send(plain_news("s:2:1")).unwrap();
+        news.waiting();
+        news.begun(6, vec!["s:2:1".into()]);
+        assert!(!news.waiting.iter().any(|news| news.key == "s:2:1"));
+        assert_eq!(
+            wakes.try_iter().collect::<Vec<_>>(),
+            [Wake::Heard("s:2:1".into())]
+        );
     }
 
     /// #4342 (c): a task the person handed over that stops to ask them
     /// something is said once, as waiting for them on their computer, the
-    /// same question never again.
+    /// same question never again; and, none of it played (#11410), it is
+    /// offered once more, read as not told until told again, and none of it
+    /// played the second time, let go.
     #[test]
-    fn a_task_waiting_for_the_person_is_said_once() {
+    fn a_task_waiting_for_the_person_is_said_once_and_once_more_if_none_played() {
         let root =
             std::env::temp_dir().join(format!("task-news-needs-input-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
@@ -6708,7 +6883,7 @@ mod tests {
                 let asked: Value = serde_json::from_str(&line).unwrap();
                 let answer = match asked["op"].as_str().unwrap() {
                     "list" => {
-                        json!({"ok":true,"store_id":"s1","items":[{"id":3,"observations":1}]})
+                        json!({"ok":true,"store_id":"s1","items":[{"id":3,"observations":1},{"id":4,"observations":1}]})
                     }
                     "get_task" => task(
                         "claude",
@@ -6725,10 +6900,10 @@ mod tests {
         let (offer, offered) = mpsc::channel();
         let (wake, woken) = mpsc::channel();
         let told_file = root.join("told");
+        let shared = Arc::new(Mutex::new(BTreeSet::new()));
         let reader = {
-            let (directory, told_file) = (root.clone(), told_file.clone());
+            let (directory, told_file, shared) = (root.clone(), told_file.clone(), shared.clone());
             std::thread::spawn(move || {
-                let shared = Mutex::new(BTreeSet::new());
                 read_forever(
                     &directory,
                     &told_file,
@@ -6757,14 +6932,53 @@ mod tests {
             first.note
         );
         assert_eq!(first.until, None);
+        let other = offered.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(other.key, "s1:4:1");
         // Told; the same question is never offered again.
         wake.send(Wake::Told("s1:3:1".into())).unwrap();
-        for _ in 0..2 {
-            std::thread::sleep(Duration::from_millis(40));
-            wake.send(Wake::Settled).unwrap();
-        }
+        wake.send(Wake::Told("s1:4:1".into())).unwrap();
+        let settle = || {
+            for _ in 0..2 {
+                std::thread::sleep(Duration::from_millis(40));
+                wake.send(Wake::Settled).unwrap();
+            }
+        };
+        settle();
         assert!(offered.recv_timeout(Duration::from_millis(150)).is_err());
         assert!(read_told(&told_file).contains("s1:3:1"));
+        let kept = |key: &str| {
+            let by = Instant::now() + Duration::from_secs(5);
+            while !shared.lock().unwrap().contains(key) {
+                assert!(Instant::now() < by, "{key} never kept as told");
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        };
+        kept("s1:3:1");
+        // None of it played: offered once more, and not told meanwhile for
+        // the voice's waiting news.
+        wake.send(Wake::Unplayed("s1:3:1".into())).unwrap();
+        let again = offered.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(again, first);
+        assert!(!shared.lock().unwrap().contains("s1:3:1"));
+        // Told again: kept as told, and offered no more.
+        wake.send(Wake::Told("s1:3:1".into())).unwrap();
+        settle();
+        kept("s1:3:1");
+        assert!(offered.recv_timeout(Duration::from_millis(150)).is_err());
+        // None of it played the second time either: let go.
+        wake.send(Wake::Unplayed("s1:3:1".into())).unwrap();
+        settle();
+        assert!(offered.recv_timeout(Duration::from_millis(150)).is_err());
+        assert!(shared.lock().unwrap().contains("s1:3:1"));
+        // The other, offered once more and heard meanwhile (the person
+        // asked): kept as told again, never offered after.
+        wake.send(Wake::Unplayed("s1:4:1".into())).unwrap();
+        assert_eq!(offered.recv_timeout(Duration::from_secs(5)).unwrap(), other);
+        assert!(!shared.lock().unwrap().contains("s1:4:1"));
+        wake.send(Wake::Heard("s1:4:1".into())).unwrap();
+        kept("s1:4:1");
+        settle();
+        assert!(offered.recv_timeout(Duration::from_millis(150)).is_err());
         drop(wake);
         reader.join().unwrap();
         std::fs::remove_dir_all(root).unwrap();

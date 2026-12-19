@@ -1039,7 +1039,8 @@ struct Reply {
     news: Vec<String>,
     /// Where [`Self::news`] goes if this turn is not heard whole: a
     /// sign-in's question talked over is asked again at the next pause
-    /// (#5198).
+    /// (#5198), a task's news none of which played is offered once more
+    /// (#11410).
     news_not_heard: Option<crate::task_news::NotHeard>,
     /// The second route said its down line for this turn
     /// (`ProviderOutput::DownLineSaid`, #4332): a failure then says no
@@ -1249,12 +1250,14 @@ impl Reply {
     /// heard (the reviewer on #1425). News not heard whole whose telling
     /// began ([`Self::news_begun`]) still has its finished task's harness
     /// closed ([`crate::task_news::begun`], #6530); one never begun keeps it
-    /// open. A sign-in's question is heard on a reminder's proof too
-    /// (#8700): heard through and mostly played ([`Self::mostly_played`]),
-    /// whatever gaps its playback had, since a 10-50 ms underrun at the
-    /// start of a stream otherwise left every telling of it not heard
-    /// whole, and the sign-in could never be answered. Other news on such
-    /// a turn still goes as not heard whole.
+    /// open, and a task's news among it (not progress, nor a sign-in's) told
+    /// unasked is offered once more (`NotHeard::not_heard`, #11410). A
+    /// sign-in's question is heard on a reminder's proof too (#8700): heard
+    /// through and mostly played ([`Self::mostly_played`]), whatever gaps
+    /// its playback had, since a 10-50 ms underrun at the start of a stream
+    /// otherwise left every telling of it not heard whole, and the sign-in
+    /// could never be answered. Other news on such a turn still goes as not
+    /// heard whole.
     fn heard_news(
         &mut self,
         speaker_pending: &Option<PendingSpeaker>,
@@ -1301,7 +1304,7 @@ impl Reply {
             }
         );
         if let Some(not_heard) = &self.news_not_heard {
-            not_heard.not_heard(news);
+            not_heard.not_heard(news, !begun);
         }
         heard
     }
@@ -18844,11 +18847,16 @@ fn record_cancelled_reply(
         );
         // A privacy mute, a privacy gap or the service stopping is no
         // talk-over: its question is not asked again at the next pause
-        // (Jarvis's P3 on #5579).
+        // (Jarvis's P3 on #5579). A task's news none of which played is
+        // offered once more only for the causes `cut_offers_again` lets
+        // through (#11410): never after the person's stop, a mute or sleep.
         if let Some(not_heard) = current.news_not_heard.take()
             && !matches!(reason, "privacy_muted" | "privacy_gap" | "service_stopped")
         {
-            not_heard.not_heard(std::mem::take(&mut current.news));
+            not_heard.not_heard(
+                std::mem::take(&mut current.news),
+                !begun && crate::task_news::cut_offers_again(reason),
+            );
         }
     }
     finish_duplex_yield(trace, cancelled_at_us, reason, None, None)?;
