@@ -74,7 +74,6 @@ pai-bus = { path = "../bus", features = ["test-seam"] }
 tempfile = "3"
 # pai-body's writer-checked look, named by the test seam (main.rs,
 # `the_body_takes_a_look_sent_as_pai_skills_and_no_other`).
-pai-bus = { path = "../bus", features = ["test-seam"] }
 hound.workspace = true
 # The public skill format's schema patterns (tests/it/format.rs); already
 # in the lock through other crates, so nothing new is fetched.
