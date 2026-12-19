@@ -251,9 +251,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // `stay_quiet`) to its SKILL.md and nothing else. (#11135's light-out
         // comment is no longer in the bundle: light-out is one of the five.)
         // Pin both bundles so another edit, even in a comment, still fails.
+        // #11312: faq's knowledge names Ask Grok under Linked accounts.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "56328206965e4bc28ae01b971f597fdf4fe3b846bb935137b628187729221740",
+            "e4f15d987b14b676d1ad2987090698c169aa841155814dc003236a75d67d767f",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -311,9 +312,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
             "14b7924c2d9886eaa51ee15ee3c11f6aa7fc799b1254d45add227d5779c9689c",
             "da9d1a72e05a1a2f8e2841f932f14fe57d3d3da2b8af995c246122e2594a1be5",
         )),
+        // #11312: the Store check's service codes name grokbot.
         "sdk-python/lampos/skillcheck.py" => Some((
             "ea3f70b2f636d6ca44bb60d2c509fc1e90f98a1b3d29c87700c4e4589d6803f0",
-            "ef154e7b416085f3bdc46d2f9d652756ca3f1646afcbbe59171d0729c64a0ca1",
+            "e399b16035913b6d3585a3201474562cb241419901ac279a463673b629f91b77",
         )),
         "sdk-python/lampos/studio.py" => Some((
             "1bd2297088844e109cc1f8fd3aff872cb86debf54aacdcdb4dc29a47bbc06c83",
@@ -322,9 +324,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // The docs' copies of the control schema, the hardware sheet and the
         // model name the new settings, paths and `pai_msgs` (#9961); the
         // gone app tools switch is no longer named. Text only.
+        // #11312: the control schema names the grokbot service.
         "sdk-python/lampos/control.schema.json" => Some((
             "8a0d7c7fe6375518f6d857ca0e36284fb25506da7a539945bc53b9ea76480abb",
-            "ee6a98e601b300b7d3ac0c491f4f146d819daa00cc62e5eab71832a30ab1290a",
+            "af2bd0a8d26a031772f8ee1affe7fffaeb4e56907134d550ee585b983e980a13",
         )),
         "sdk-python/lampos/lamp.hardware.json" => Some((
             "31eb7a476d3914e3785a3a252d5e9ba767f6a293fc63f2d8512c1954e91edae3",
