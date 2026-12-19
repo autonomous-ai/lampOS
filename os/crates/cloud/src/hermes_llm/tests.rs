@@ -717,6 +717,9 @@ fn blank(dir: &Path) {
     for name in handed_in() {
         std::fs::write(dir.join(format!("own_{name}")), "\n").unwrap();
         std::fs::write(dir.join(format!("{AGENTS_PREFIX}{name}")), "\n").unwrap();
+        for engine in own_model::ENGINES {
+            std::fs::write(dir.join(format!("{ENGINE_PREFIX}{engine}_{name}")), "\n").unwrap();
+        }
     }
 }
 
@@ -812,16 +815,25 @@ async fn with_no_agents_model_every_chat_routes_as_before() {
         .unwrap()
         .with_own(&keys);
     assert!(forwarder.own.is_none() && forwarder.agents.is_none());
-    assert!(forwarder.route(false).is_none() && forwarder.route(true).is_none());
-    let (relay_base, mut relayed) = endpoint(vec![(200, WHOLE), (200, WHOLE)]).await;
+    assert!(forwarder.route(false, None).is_none() && forwarder.route(true, None).is_none());
+    let (relay_base, mut relayed) = endpoint(vec![(200, WHOLE), (200, WHOLE), (200, WHOLE)]).await;
     let listener = Forwarder::bind(0).await.unwrap();
     let address = listener.local_addr().unwrap();
+    // Each engine's token too (#10758 part 2): with no engine's model set,
+    // a chat on one routes exactly as on Hermes' token.
     let forwarder = Forwarder::new(&relay_base, KEY, TOKEN)
         .unwrap()
-        .with_own(&keys);
+        .with_own(&keys)
+        .with_engine_tokens(vec![("codex", CODEX_TOKEN.to_owned())]);
+    assert!(forwarder.engines.is_empty());
+    assert!(forwarder.route(false, Some("codex")).is_none());
     tokio::spawn(Arc::new(forwarder).serve(listener));
     let body = r#"{"model":"deepseek-flash","stream":false,"messages":[],"tools":[]}"#;
-    for raw in [chat(Some(TOKEN), body), fast_chat(body)] {
+    for raw in [
+        chat(Some(TOKEN), body),
+        fast_chat(body),
+        chat(Some(CODEX_TOKEN), body),
+    ] {
         let (status, _, _) = ask(address, &raw).await;
         assert_eq!(status, 200);
         let upstream = relayed.recv().await.unwrap().to_ascii_lowercase();
@@ -830,6 +842,157 @@ async fn with_no_agents_model_every_chat_routes_as_before() {
             "{upstream}"
         );
     }
+}
+
+const CODEX_TOKEN: &str = "c0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0de";
+const CLAUDE_TOKEN: &str = "c1a0dec1a0dec1a0dec1a0dec1a0dec1a0dec1a0dec1a0dec1a0dec1a0dec1a0";
+const CODEX_KEY: &str = "codex-own-key-for-the-test";
+
+/// An OpenAI-compatible model handed in under `prefix`, as pai-cloud's unit
+/// hands one in, its check's second line `tools`.
+fn keep_as(dir: &Path, prefix: &str, key: &str, url: &str, model: &str) {
+    for (name, text) in [
+        ("openai_compatible.key", key),
+        ("openai_compatible.url", url),
+        ("openai_compatible.model", model),
+        ("openai_compatible.checked", "works\ntools"),
+    ] {
+        std::fs::write(dir.join(format!("{prefix}{name}")), text).unwrap();
+    }
+}
+
+/// #10758 part 2: a chat on an engine's own token goes to that engine's
+/// own model; an engine with none falls to the agents' own, then the fast
+/// brain's, then the relay; Hermes' shared token takes the agents' route as
+/// before; a think-fast chat keeps the fast route whatever token it holds;
+/// a token none of these is refused. No key in a journal line.
+#[tokio::test]
+async fn an_engines_token_takes_its_own_model_else_the_agents_then_the_fast_brains() {
+    let own = tempfile::tempdir().unwrap();
+    let (fast_url, mut fast_asked) = endpoint(vec![(200, WHOLE), (200, WHOLE)]).await;
+    let (agents_url, mut agents_asked) = endpoint(vec![(200, WHOLE), (200, WHOLE)]).await;
+    let (codex_url, mut codex_asked) = endpoint(vec![(200, WHOLE)]).await;
+    blank(own.path());
+    keep_compatible(own.path(), &fast_url, "fast-model-1", "tools");
+    keep_as(
+        own.path(),
+        AGENTS_PREFIX,
+        AGENTS_KEY,
+        &agents_url,
+        "agents-model-1",
+    );
+    let codex = format!("{ENGINE_PREFIX}codex_");
+    keep_as(own.path(), &codex, CODEX_KEY, &codex_url, "codex-model-1");
+    let keys = OwnKeys::credentials(own.path());
+    let route = keys.level("codex").route().unwrap();
+    assert!(route.whose().contains("codex") && !route.told().contains(CODEX_KEY));
+
+    let listener = Forwarder::bind(0).await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let forwarder = Forwarder::new("http://127.0.0.1:9/v1", KEY, TOKEN)
+        .unwrap()
+        .with_own(&keys)
+        .with_engine_tokens(vec![
+            ("codex", CODEX_TOKEN.to_owned()),
+            ("claude", CLAUDE_TOKEN.to_owned()),
+        ]);
+    tokio::spawn(Arc::new(forwarder).serve(listener));
+    let body = r#"{"model":"deepseek-flash","stream":false,"messages":[],"tools":[]}"#;
+    let (status, _, _) = ask(address, &chat(Some(CODEX_TOKEN), body)).await;
+    assert_eq!(status, 200);
+    let upstream = codex_asked.recv().await.unwrap();
+    assert!(
+        upstream.contains(r#""model":"codex-model-1""#),
+        "{upstream}"
+    );
+    assert!(
+        upstream
+            .to_ascii_lowercase()
+            .contains(&format!("authorization: bearer {CODEX_KEY}"))
+    );
+    // Claude Code has no model of its own, and Hermes' token names no
+    // engine: both the agents' own.
+    for token in [CLAUDE_TOKEN, TOKEN] {
+        let (status, _, _) = ask(address, &chat(Some(token), body)).await;
+        assert_eq!(status, 200);
+        let upstream = agents_asked.recv().await.unwrap();
+        assert!(
+            upstream.contains(r#""model":"agents-model-1""#),
+            "{upstream}"
+        );
+    }
+    // Think-fast on the engine's token: the fast brain's.
+    let raw = String::from_utf8(chat(Some(CODEX_TOKEN), body)).unwrap();
+    let fast = raw.replacen("\r\n", "\r\nx-lamp-think-fast: 1\r\n", 1);
+    let (status, _, _) = ask(address, fast.as_bytes()).await;
+    assert_eq!(status, 200);
+    assert!(
+        fast_asked
+            .recv()
+            .await
+            .unwrap()
+            .contains(r#""model":"fast-model-1""#)
+    );
+    let wrong = "0".repeat(64);
+    let (status, _, _) = ask(address, &chat(Some(&wrong), body)).await;
+    assert_eq!(status, 401);
+
+    // No agents' model: the engine without one falls to the fast brain's.
+    blank(own.path());
+    keep_compatible(own.path(), &fast_url, "fast-model-1", "tools");
+    let forwarder = Forwarder::new("http://127.0.0.1:9/v1", KEY, TOKEN)
+        .unwrap()
+        .with_own(&keys)
+        .with_engine_tokens(vec![("claude", CLAUDE_TOKEN.to_owned())]);
+    let listener = Forwarder::bind(0).await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(Arc::new(forwarder).serve(listener));
+    let (status, _, _) = ask(address, &chat(Some(CLAUDE_TOKEN), body)).await;
+    assert_eq!(status, 200);
+    assert!(
+        fast_asked
+            .recv()
+            .await
+            .unwrap()
+            .contains(r#""model":"fast-model-1""#)
+    );
+}
+
+/// #10758 part 2: each engine's token is made once, 0600, beside Hermes'
+/// and kept across starts; each is unlike Hermes', the search's and every
+/// other engine's; one made equal to another is made anew.
+#[test]
+fn each_engines_token_is_made_private_distinct_and_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let tokens = engine_tokens(dir.path()).unwrap();
+    assert_eq!(
+        tokens.iter().map(|(engine, _)| *engine).collect::<Vec<_>>(),
+        own_model::ENGINES
+    );
+    let mut all: Vec<String> = tokens.iter().map(|(_, token)| token.clone()).collect();
+    all.push(token(dir.path()).unwrap());
+    all.push(search_token(dir.path()).unwrap());
+    let mut distinct = all.clone();
+    distinct.sort();
+    distinct.dedup();
+    assert_eq!(distinct.len(), all.len());
+    for engine in own_model::ENGINES {
+        let mode = std::fs::metadata(dir.path().join(format!("{ENGINE_TOKEN_PREFIX}{engine}")))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+    assert_eq!(engine_tokens(dir.path()).unwrap(), tokens);
+    // Codex's made equal to Hermes': made anew, the others kept.
+    std::fs::write(
+        dir.path().join(format!("{ENGINE_TOKEN_PREFIX}codex")),
+        format!("{}\n", token(dir.path()).unwrap()),
+    )
+    .unwrap();
+    let again = engine_tokens(dir.path()).unwrap();
+    assert!(again[0].1 != token(dir.path()).unwrap() && plain(&again[0].1));
+    assert_eq!(again[1..], tokens[1..]);
 }
 
 /// The forwarder to the relay at `base`, with the person's keys in `own`
@@ -1014,7 +1177,7 @@ fn the_unit_hands_in_only_the_model_keys_each_with_a_blank_fallback() {
     assert_eq!(OWN_FOLDER, pai_setup::keys::FOLDER);
     let unit = include_str!("../../../../deploy/product/pai-cloud.service");
     let lines: Vec<&str> = unit.lines().collect();
-    let (mut loaded, mut agents) = (Vec::new(), Vec::new());
+    let (mut loaded, mut agents, mut engines) = (Vec::new(), Vec::new(), Vec::new());
     for (at, line) in lines.iter().enumerate() {
         let Some(load) = line.strip_prefix("LoadCredential=own") else {
             continue;
@@ -1031,6 +1194,18 @@ fn the_unit_hands_in_only_the_model_keys_each_with_a_blank_fallback() {
             agents.push(file.to_owned());
             continue;
         }
+        // Each engine's own model (#10758 part 2): the same files from its
+        // folder under the agents', as `own_engine_<engine>_<file>`.
+        if let Some(rest) = name.strip_prefix(&ENGINE_PREFIX[3..]) {
+            let (engine, file) = rest.split_once('_').unwrap();
+            assert_eq!(from, format!("{AGENTS_FOLDER}/{engine}/{file}"));
+            assert!(
+                lines[..at].contains(&format!("SetCredential={ENGINE_PREFIX}{rest}:\\n").as_str()),
+                "{rest}'s blank fallback first"
+            );
+            engines.push((engine.to_owned(), file.to_owned()));
+            continue;
+        }
         let file = name
             .strip_prefix('_')
             .expect("own_<file>, never the folder");
@@ -1043,6 +1218,15 @@ fn the_unit_hands_in_only_the_model_keys_each_with_a_blank_fallback() {
     }
     assert_eq!(loaded, handed_in());
     assert_eq!(agents, handed_in());
+    let every: Vec<(String, String)> = own_model::ENGINES
+        .into_iter()
+        .flat_map(|engine| {
+            handed_in()
+                .into_iter()
+                .map(move |file| (engine.to_owned(), file))
+        })
+        .collect();
+    assert_eq!(engines, every);
     assert_eq!(AGENTS_FOLDER, pai_setup::keys::AGENTS_FOLDER);
     assert!(
         !loaded
@@ -1197,7 +1381,7 @@ fn fast_thinking_recognizes_only_deepseek_routes() {
             chat_base: base.into(),
             name: name.into(),
             key: OWN_KEY.into(),
-            agents: false,
+            level: None,
         };
         assert_eq!(route.is_deepseek(COMPANY_DEEPSEEK), expected);
     }

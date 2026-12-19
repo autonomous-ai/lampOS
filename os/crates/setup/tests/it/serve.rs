@@ -875,6 +875,23 @@ fn a_leftover_temporary_key_is_removed() {
             tmp(&agents.join("gemini_voice.key")),
             tmp(&agents.join("deepseek.url")),
         ]
+        .into_iter()
+        // Each engine's own key under theirs (#10758 part 2), the same files.
+        .chain(pai_msgs::own_model::ENGINES.into_iter().flat_map(|engine| {
+            [
+                "deepseek.key",
+                "deepgram.key",
+                "elevenlabs.key",
+                "openai_compatible.key",
+                "openrouter.key",
+                "gemini.key",
+                "anthropic.key",
+                "gemini_voice.key",
+                "deepseek.url",
+            ]
+            .map(|file| tmp(&agents.join(engine).join(file)))
+        }))
+        .collect::<Vec<_>>()
     );
 }
 

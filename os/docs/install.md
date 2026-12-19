@@ -3135,8 +3135,12 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
        needs no CLI call from pai-tasks.
      - Hermes takes the same path ("Hermes on the lamp" above).
    - **The forwarder token:** the wrapper exports `PAI_HERMES_TOKEN` from
-     pai-cloud's `/var/lib/pai-cloud/hermes-token`, as Hermes's does,
-     for the `lampos` provider's `apiKey` (`${PAI_HERMES_TOKEN}`).
+     pai-cloud's `/var/lib/pai-cloud/engine-token-openclaw`, OpenClaw's
+     own (#10758 part 2, docs/cloud.md: the forwarder routes it to
+     OpenClaw's own model when one is set), else from
+     `/var/lib/pai-cloud/hermes-token`, as Hermes's does, when that file
+     is missing or empty (an older pai-cloud), for the `lampos`
+     provider's `apiKey` (`${PAI_HERMES_TOKEN}`).
    - **The search token:** the wrapper also exports `PAI_SEARCH_TOKEN` from
      pai-cloud's `/var/lib/pai-cloud/search-token`, empty when the file
      is not there, for the SearXNG plugin's `baseUrl`
@@ -3441,7 +3445,10 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      the empty folder stays until the next boot.
    - **Model route:** pai-cloud's forwarder,
      `http://127.0.0.1:7741/v1/deepseek`. Each namespace script reads the forwarder's
-     local token (`/var/lib/pai-cloud/hermes-token`) and gives it only in
+     local token for its engine (`/var/lib/pai-cloud/engine-token-codex` or
+     `engine-token-claude`, #10758 part 2, docs/cloud.md; else
+     `/var/lib/pai-cloud/hermes-token` when that file is missing or empty,
+     an older pai-cloud) and gives it only in
      the agent's environment, in its namespace; no file the install
      writes holds it. Codex:
      `home/config.toml` (root's) has one provider, `lampos`, with

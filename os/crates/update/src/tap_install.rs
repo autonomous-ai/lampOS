@@ -30,8 +30,10 @@
 //!   socket in its environment. [`ns_text`] is Hermes's gateway's starting
 //!   text ([`hermes_gateway::base_text`], so pai-skills' and
 //!   pai-control's sockets are shown by the same switches as there) with
-//!   [`ns_edits`]: pai-cloud's forwarder token read before `/var/lib` is
-//!   hidden and given in the agent's environment only
+//!   [`ns_edits`]: pai-cloud's forwarder token (the engine's own,
+//!   [`hermes_install::ENGINE_TOKEN`]`<engine>` (#10758 part 2), else the
+//!   shared [`hermes_install::TOKEN`] when that is missing or empty) read
+//!   before `/var/lib` is hidden and given in the agent's environment only
 //!   ([`Engine::token_env`]), never in a file the install writes; the
 //!   agent's folder ([`Engine::place`]: its npm tree, home and work root)
 //!   and pai-tasks' work folder shown read-only, with one read-write
@@ -472,6 +474,7 @@ fi
 pub fn ns_edits(engine: &Engine) -> [(String, String); 11] {
     let (name, place, home) = (engine.name, engine.place, engine.home);
     let token = hermes_install::TOKEN;
+    let own = hermes_install::ENGINE_TOKEN;
     let token_env = engine.token_env;
     [
         (
@@ -502,7 +505,7 @@ pub fn ns_edits(engine: &Engine) -> [(String, String); 11] {
         (
             "mount -t tmpfs -o size=256m,mode=1777,nosuid,nodev none /tmp || fail \"no /tmp\"\n".to_owned(),
             format!(
-                "T=$(cat {token} 2>/dev/null) && [ -n \"$T\" ] || fail \"no forwarder token at {token}\"\n\
+                "T=$(cat {own}{name} 2>/dev/null) && [ -n \"$T\" ] || T=$(cat {token} 2>/dev/null) && [ -n \"$T\" ] || fail \"no forwarder token at {token}\"\n\
                  {token_env}=$T\n\
                  export {token_env}\n\
                  unset T\n\

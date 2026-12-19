@@ -481,6 +481,13 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
                 "LoadCredential=own_agents_deepseek.checked:/etc/pai/voice/agents/deepseek.checked\n",
             ),
             1,
+        )
+        // #10758 part 2: then each task engine's own model, from its folder
+        // under the agents', each file with its blank fallback.
+        .replacen(
+            "LoadCredential=own_agents_deepseek.checked:/etc/pai/voice/agents/deepseek.checked\n",
+            &engine_credentials(),
+            1,
         ),
         // #10758: the keys helper also writes the agents' folder beside its own.
         "product/pai-setup-keys@.service" => text.replacen(
@@ -522,6 +529,26 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
         expected = expected.replacen(
             "Environment=PAI_EYES_NPU=on,mesh,print,asd\n",
             &format!("{comment}Environment=PAI_EYES_NPU=on,mesh,print,asd,gaze\n"),
+            1,
+        );
+    }
+    // #10758 part 2: Codex's, Claude Code's and OpenClaw's namespaces read
+    // their engine's own forwarder token first, Hermes's shared one as
+    // before when it is missing or empty. Only the token line changes.
+    let engine = name.rsplit_once('/').and_then(|(_, leaf)| match leaf {
+        "codex-ns" => Some("codex"),
+        "claude-ns" => Some("claude"),
+        "openclaw" => Some("openclaw"),
+        _ => None,
+    });
+    if let Some(engine) = engine {
+        let read = "T=$(cat /var/lib/pai-cloud/hermes-token 2>/dev/null) && [ -n \"$T\" ] || ";
+        assert_eq!(expected.matches(read).count(), 1, "{name}: the token line");
+        expected = expected.replacen(
+            read,
+            &format!(
+                "T=$(cat /var/lib/pai-cloud/engine-token-{engine} 2>/dev/null) && [ -n \"$T\" ] || {read}"
+            ),
             1,
         );
     }
@@ -611,4 +638,42 @@ fn the_staged_python_tree_keeps_its_paths_and_bytes() {
             &fs::read(dir.join(name)).unwrap(),
         );
     }
+}
+
+/// The lines #10758 part 2 adds to pai-cloud's unit after the agents'
+/// last: each engine's model files, each with its blank fallback first.
+fn engine_credentials() -> String {
+    let files = [
+        "openai_compatible.key",
+        "openai_compatible.url",
+        "openai_compatible.model",
+        "openai_compatible.checked",
+        "openrouter.key",
+        "openrouter.model",
+        "openrouter.checked",
+        "gemini.key",
+        "gemini.model",
+        "gemini.checked",
+        "anthropic.key",
+        "anthropic.model",
+        "anthropic.checked",
+        "deepseek.key",
+        "deepseek.url",
+        "deepseek.checked",
+    ];
+    let mut lines = String::from(concat!(
+        "LoadCredential=own_agents_deepseek.checked:/etc/pai/voice/agents/deepseek.checked\n",
+        "# Each task engine's own model (#10758 part 2, docs/cloud.md), when the app set one: the same files from the keys\n",
+        "# helper's /etc/pai/voice/agents/<engine>, as own_engine_<engine>_<file>, each with its blank fallback first. One line per file,\n",
+        "# not one directory credential: systemd 252 fails the start on a missing LoadCredential= directory, and an engine's folder\n",
+        "# exists only once the helper kept a key there; a per-file blank fallback keeps pai-cloud starting either way.\n",
+    ));
+    for engine in ["codex", "claude", "openclaw", "gemini", "opencode", "grok"] {
+        for file in files {
+            lines.push_str(&format!(
+                "SetCredential=own_engine_{engine}_{file}:\\n\nLoadCredential=own_engine_{engine}_{file}:/etc/pai/voice/agents/{engine}/{file}\n"
+            ));
+        }
+    }
+    lines
 }

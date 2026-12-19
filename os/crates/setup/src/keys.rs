@@ -2285,12 +2285,10 @@ pub fn answer_speaking(
         );
     }
     let line = line.trim_end_matches(['\n', '\r']);
-    // The reasoning agents' own model (#10758): its own lines, kept apart.
-    if let Some(asked) = parse_agents(line) {
-        return match asked {
-            Ok(asked) => answer_agents(asked, store, check),
-            Err(why) => (refused(&why, "bad_field"), None),
-        };
+    // The reasoning agents' own model (#10758), or one engine's: its own
+    // lines, kept apart.
+    if let Some(answered) = answer_agents_line(line, store, check, Path::new(ENGINE_RECORDS)) {
+        return answered;
     }
     let asked = match parse(line) {
         Ok(asked) => asked,
@@ -2464,10 +2462,26 @@ fn set(given: Given, store: &Store, check: &mut impl Check) -> (Value, Option<Do
 /// in this folder, the keys' folder's sibling ([`Store::agents`]), root's,
 /// 0700, with the same file names as the fast brain's. Outside [`FOLDER`],
 /// which the voice loads whole by `LoadCredential=`, so the voice never
-/// loads it. One level for now, `for: "agents"`, every reasoning agent.
+/// loads it. `for: "agents"` is every reasoning agent's; `for: "<engine>"`
+/// (#10758 part 2, `pai_msgs::own_model::ENGINES`) one task engine's, kept
+/// the same way in its own folder here, `<AGENTS_FOLDER>/<engine>`.
 pub const AGENTS_FOLDER: &str = "/etc/pai/voice/agents";
 
-/// What an `agents.model.*` line asks: pai-cloud's `{"for": "agents", …}`.
+/// lamp-update's records, where each task engine's install record
+/// `<engine>-install.json` says `"install": "installed"` once it is.
+/// Only read here.
+pub const ENGINE_RECORDS: &str = "/var/lib/lampos-update";
+
+/// Whether `engine`'s install record in `records` says it is installed.
+pub fn engine_installed(records: &Path, engine: &str) -> bool {
+    fs::read(records.join(format!("{engine}-install.json")))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+        .is_some_and(|record| record["install"] == "installed")
+}
+
+/// What an `agents.model.*` line asks: pai-cloud's `{"for": "agents", …}`
+/// or `{"for": "<engine>", …}`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AgentsAsked {
     /// A model service's key, as `keys.set`'s, checked before it is kept.
@@ -2478,30 +2492,48 @@ pub enum AgentsAsked {
     Which,
 }
 
-/// An `agents.model.*` line (`{"for": "agents", "set": service, "key",
-/// "base_url"?, "model"?}`, `{"for": "agents", "remove": true}` or `{"for":
-/// "agents", "which": true}`), or `None` for any other line. A set is
+/// An `agents.model.*` line (`{"for": level, "set": service, "key",
+/// "base_url"?, "model"?}`, `{"for": level, "remove": true}` or `{"for":
+/// level, "which": true}`), with its level (`agents` or an engine,
+/// `pai_msgs::own_model::level`), or `None` for any other line. A set is
 /// [`parse`]d as `keys.set`'s, for a model service alone. Never echoes a key.
-pub fn parse_agents(line: &str) -> Option<Result<AgentsAsked, String>> {
+pub fn parse_agents(line: &str) -> Option<Result<(&'static str, AgentsAsked), String>> {
     let Ok(Value::Object(mut object)) = serde_json::from_str::<Value>(line) else {
         return None;
     };
-    let level = object.remove("for")?;
-    if level != "agents" {
-        return Some(Err("only for: agents is taken on this lamp".into()));
-    }
+    let named = object.remove("for")?;
+    let Some(level) = named.as_str().and_then(pai_msgs::own_model::level) else {
+        return Some(Err(
+            "for must be agents or one of the engines taken on this lamp".into(),
+        ));
+    };
     if object.len() == 1 && object.get("remove") == Some(&Value::Bool(true)) {
-        return Some(Ok(AgentsAsked::Remove));
+        return Some(Ok((level, AgentsAsked::Remove)));
     }
     if object.len() == 1 && object.get("which") == Some(&Value::Bool(true)) {
-        return Some(Ok(AgentsAsked::Which));
+        return Some(Ok((level, AgentsAsked::Which)));
     }
     Some(match parse(&Value::Object(object).to_string()) {
         Ok(Asked::Set(given)) if Service::MODELS.contains(&given.service) => {
-            Ok(AgentsAsked::Set(given))
+            Ok((level, AgentsAsked::Set(given)))
         }
         Ok(_) => Err("the agents' model is a model service's key".into()),
         Err(why) => Err(why),
+    })
+}
+
+/// An `agents.model.*` line answered (#10758), as [`answer`] answers it,
+/// with each engine's install record read in `records` ([`ENGINE_RECORDS`]
+/// on a lamp); `None` for any other line.
+pub fn answer_agents_line(
+    line: &str,
+    store: &Store,
+    check: &mut impl Check,
+    records: &Path,
+) -> Option<(Value, Option<Done>)> {
+    Some(match parse_agents(line)? {
+        Ok((level, asked)) => answer_agents(level, asked, store, check, records),
+        Err(why) => (refused(&why, "bad_field"), None),
     })
 }
 
@@ -2510,6 +2542,15 @@ impl Store {
     /// `agents` ([`AGENTS_FOLDER`] beside [`FOLDER`]).
     pub fn agents(&self) -> Store {
         Store(self.0.with_file_name("agents"))
+    }
+
+    /// A level's own model's folder: [`Store::agents`] for `agents`, its
+    /// `<engine>` folder for an engine (#10758 part 2).
+    pub fn level(&self, level: &str) -> Store {
+        match level {
+            "agents" => self.agents(),
+            engine => Store(self.agents().0.join(engine)),
+        }
     }
 
     /// The model service whose key is kept here, in the shared precedence.
@@ -2557,21 +2598,27 @@ fn relay_block() -> Value {
     json!({"uses": "relay", "service": null, "model": DEEPSEEK_MODEL, "host": null})
 }
 
+/// `agents.model.get`'s block for a level's own model kept in `own`, with
+/// `mode: own`; `None` when none is kept there.
+fn own_block(own: &Store) -> Option<Value> {
+    let service = own.model_in_use()?;
+    let mut block = own.model_block();
+    block["mode"] = json!("own");
+    block["auth"] = json!("api_key");
+    block["why"] = json!(own.agent_why(service));
+    Some(block)
+}
+
 /// `agents.model.get`'s answer (#10758): what the fast brain uses, and what
 /// the reasoning agents use, as pai-cloud's forwarder routes them: their own
 /// model when one is kept, else the fast brain's when its tool check
-/// passed, else the relay. Never a key.
-pub fn agent_models(store: &Store) -> Value {
+/// passed, else the relay. `engines`: each task engine, whether its install
+/// record in `records` says installed, and its own model when one is kept,
+/// else the agents' block (`mode: shared`). Never a key.
+pub fn agent_models(store: &Store, records: &Path) -> Value {
     let fast = store.model_block();
-    let agents = store.agents();
-    let block = match agents.model_in_use() {
-        Some(service) => {
-            let mut block = agents.model_block();
-            block["mode"] = json!("own");
-            block["auth"] = json!("api_key");
-            block["why"] = json!(agents.agent_why(service));
-            block
-        }
+    let block = match own_block(&store.agents()) {
+        Some(block) => block,
         None => {
             let why = store
                 .model_in_use()
@@ -2591,7 +2638,20 @@ pub fn agent_models(store: &Store) -> Value {
             block
         }
     };
-    json!({"version": 1, "fast": fast, "agents": block})
+    let engines: Vec<Value> = pai_msgs::own_model::ENGINES
+        .into_iter()
+        .map(|engine| {
+            let mut own = own_block(&store.level(engine)).unwrap_or_else(|| {
+                let mut shared = block.clone();
+                shared["mode"] = json!("shared");
+                shared
+            });
+            own["engine"] = json!(engine);
+            own["installed"] = json!(engine_installed(records, engine));
+            own
+        })
+        .collect();
+    json!({"version": 1, "fast": fast, "agents": block, "engines": engines})
 }
 
 /// A check whose verdict is already known.
@@ -2607,13 +2667,22 @@ impl Check for Checked {
 /// model that made no tool call refused (`no_tool_calls`) and nothing kept;
 /// a remove with nothing kept changes nothing and restarts nothing; each
 /// change restarts pai-cloud alone, whose forwarder reads it at its
-/// start. The voice never reads this folder, so it does not restart.
+/// start. The voice never reads this folder, so it does not restart. An
+/// engine's (#10758 part 2) the same, in its own folder; its set refused
+/// (`engine_not_installed`) before any check while its install record in
+/// `records` does not say installed.
 fn answer_agents(
+    level: &'static str,
     asked: AgentsAsked,
     store: &Store,
     check: &mut impl Check,
+    records: &Path,
 ) -> (Value, Option<Done>) {
-    let agents = store.agents();
+    let agents = store.level(level);
+    let whose = match level {
+        "agents" => "the reasoning agents'".to_owned(),
+        engine => format!("the {engine} agent's"),
+    };
     let done = |said: String| {
         Some(Done {
             restart_voice: false,
@@ -2623,22 +2692,19 @@ fn answer_agents(
         })
     };
     match asked {
-        AgentsAsked::Which => (json!({"done": agent_models(store)}), None),
+        AgentsAsked::Which => (json!({"done": agent_models(store, records)}), None),
         AgentsAsked::Remove => {
             // Every service removed, so `?` before `||`; pai-cloud is owed a
             // restart only when a file was there.
-            match Service::MODELS.into_iter().try_fold(false, |removed, service| {
-                Ok::<_, io::Error>(agents.remove(service)? || removed)
-            }) {
+            match Service::MODELS
+                .into_iter()
+                .try_fold(false, |removed, service| {
+                    Ok::<_, io::Error>(agents.remove(service)? || removed)
+                }) {
                 Ok(removed) => (
-                    json!({"done": {"for": "agents", "mode": "shared"}}),
+                    json!({"done": {"for": level, "mode": "shared"}}),
                     removed
-                        .then(|| {
-                            done(
-                                "the reasoning agents' own model was removed: they share the fast brain's"
-                                    .into(),
-                            )
-                        })
+                        .then(|| done(format!("{whose} own model was removed: shared again")))
                         .flatten(),
                 ),
                 Err(error) => (
@@ -2650,6 +2716,13 @@ fn answer_agents(
                 ),
             }
         }
+        AgentsAsked::Set(_) if level != "agents" && !engine_installed(records, level) => (
+            refused(
+                &format!("{level} is not installed on this lamp; nothing changed"),
+                "engine_not_installed",
+            ),
+            None,
+        ),
         AgentsAsked::Set(given) => {
             let service = given.service;
             let verdict = match check.check(&given) {
@@ -2666,7 +2739,7 @@ fn answer_agents(
             };
             let (verdict, changed) = check_and_keep(&given, &agents, &mut Checked(verdict));
             let said = format!(
-                "the reasoning agents' own {} key: {}",
+                "{whose} own {} key: {}",
                 service.said_name(),
                 match verdict {
                     Verdict::Works => "it works, kept",
@@ -2679,7 +2752,7 @@ fn answer_agents(
                 let block = agents.model_block();
                 (
                     json!({"done": {
-                        "for": "agents",
+                        "for": level,
                         "uses": "own",
                         "auth": "api_key",
                         "service": service.id(),

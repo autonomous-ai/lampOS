@@ -88,6 +88,13 @@ bus's `npu/app` instead of `npu.sock` (#10152: `npu.sock` moved onto the
 bus). The test applies just those edits (`stable_writes.rs`, `CHANGED`)
 after the edits above.
 
+Codex's and Claude Code's namespace scripts and OpenClaw's wrapper read
+their engine's own forwarder token, `engine-token-<engine>`, before
+`hermes-token` (#10758 part 2, docs/cloud.md). The test prefixes just that
+read to each one's token line (`stable_writes.rs`), before `CHANGED`;
+the rest of each script keeps its 21233 bytes. A round rewrites them as
+for any changed entry point, with no reinstall.
+
 For a future intentional change, review the exact difference and
 its effect on updates and recovery. Keep the historical fixtures unchanged.
 A passing comparison alone does not prove a downgrade on a lamp.
