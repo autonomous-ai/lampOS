@@ -1619,7 +1619,7 @@ pub(crate) fn set_agent_services_here(on: Option<bool>) {
 /// catalog code (the first builder's ruling on #6432): its grants are
 /// `<code>-read` and `<code>-write`, as `pai_control::protocol::SERVICE_CODES`
 /// names them (the same list; pai-tasks' grant check follows it).
-pub const SERVICE_GRANT_CODES: [&str; 14] = [
+pub const SERVICE_GRANT_CODES: [&str; 15] = [
     "gmail",
     "google_calendar",
     "google_drive",
@@ -1629,6 +1629,7 @@ pub const SERVICE_GRANT_CODES: [&str; 14] = [
     "asana",
     "ahrefs",
     "facebook",
+    "grokbot",
     "slack",
     "mondaydotcom",
     "hubspot",

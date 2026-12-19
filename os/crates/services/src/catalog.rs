@@ -242,6 +242,20 @@ pub const SERVICES: &[Service] = &[
         writes: &[(Post, "/*/*/feed")],
         mcp: None,
     },
+    // The person's own xAI API key (#11312): one read, a question to Grok
+    // with its web and X searches on (xAI's Responses API,
+    // https://docs.x.ai/docs/guides/tools/search-tools). Not the Grok agent.
+    Service {
+        code: "grokbot",
+        // The app's and the Store's name for it.
+        name: "Ask Grok",
+        hosts: &["api.x.ai"],
+        api: Some("https://api.x.ai"),
+        graphql: false,
+        reads: &[(Post, "/v1/responses")],
+        writes: &[],
+        mcp: None,
+    },
     // V1's MCP connectors. V1 takes each endpoint from the backend's
     // `mcp_url` and has no table of them; the lamp pins each to the
     // service's own hosted MCP server, and takes a fetched `mcp_url` only
@@ -484,6 +498,9 @@ mod tests {
             ("gmail", "www.googleapis.com"),
             ("gmail", "gmail.com"),
             ("facebook", "facebook.com"),
+            ("grokbot", "x.ai"),
+            ("grokbot", "console.x.ai"),
+            ("grokbot", "api.x.ai.evil.test"),
             ("google_drive", "googleapis.com.test"),
             ("nobody", "api.github.com"),
             ("github", ".api.github.com.x"),
@@ -583,6 +600,13 @@ mod tests {
         assert!(!ok("ahrefs", Post, "/v3/site-explorer/overview"));
         assert!(ok("facebook", Get, "/v19.0/123/posts"));
         assert!(!ok("facebook", Post, "/v19.0/123/feed"));
+        // GrokBot: one question to Grok, nothing else of xAI's API.
+        assert!(ok("grokbot", Post, "/v1/responses"));
+        assert!(!ok("grokbot", Get, "/v1/responses"));
+        assert!(!ok("grokbot", Post, "/v1/chat/completions"));
+        assert!(!ok("grokbot", Get, "/v1/api-key"));
+        assert!(!write_allowed("grokbot", Post, "/v1/responses"));
+        assert!(host_allowed("grokbot", "api.x.ai"));
         assert!(ok("gmail", Get, "/gmail/v1/users/me/messages"));
         assert!(ok(
             "gmail",

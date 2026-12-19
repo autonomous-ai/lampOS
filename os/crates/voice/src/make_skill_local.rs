@@ -1484,11 +1484,10 @@ fn services(
             "A skill may read at most one of the person's linked services, and a read only \
              reads it: it never deletes or changes anything already in a service. Sending a \
              mail or adding a calendar event, an issue, a task or a comment is no change: it is \
-             a write, made as the write rules at the end say",
+             a write, made as below",
             "A request to delete or change anything already in a service (a mail or an event \
              already there)",
-            " Sending a mail or adding an event, an issue, a task or a comment is never answered \
-             so: it is a write, made as below.",
+            " Sending or adding, as above, is never answered so: it is a write, made as below.",
         )
     } else {
         (

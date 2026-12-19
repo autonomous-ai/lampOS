@@ -236,6 +236,7 @@ pub const SERVICE_GRANTS: &[&str] = &[
     "asana",
     "ahrefs",
     "facebook",
+    "grokbot",
     "slack",
     "mondaydotcom",
     "hubspot",
@@ -6755,7 +6756,7 @@ mod tests {
             &runner,
         );
         assert_eq!(answer, json!({"ok": true, "id": 5}));
-        assert_eq!(MOST_GRANTS, 13 + 2 * 14 + 1);
+        assert_eq!(MOST_GRANTS, 13 + 2 * 15 + 1);
     }
 
     /// Every service in pai-services' catalog has its grants here, a

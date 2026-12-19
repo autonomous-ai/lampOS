@@ -8534,3 +8534,19 @@ Test: `crates/skills/tests/it/store.rs`
 (`a_store_package_never_takes_a_name_the_developer_kit_pushed`),
 `crates/skills/tests/it/kit.rs` (`a_kit_push_never_takes_a_store_skills_name`,
 `a_kit_remove_racing_a_push_never_leaves_the_yes_behind`).
+
+## Ask Grok (`ask-grok`, #11312)
+
+Một kỹ năng cài thêm từ Skills Store, không nằm trong bản cài của sản phẩm
+(`NOT_PRODUCT_SKILLS`) vì nó cần khoá xAI của chính người dùng, liên kết
+trong ứng dụng là dịch vụ `grokbot` ([services_vi.md](services_vi.md), "Ask
+Grok"). Chỉ chạy khi người dùng hỏi: "what's the AI news today?", "what are
+people on X saying about Tesla?", "ask Grok ...". Tool `ask_grok` của nó, qua
+`use_skill`, trả lời bằng một ghi chú bảo mô hình đọc `grokbot` bằng
+`service_read` của chính giọng nói (lời của người dùng là `query`) và nói hai
+hoặc ba câu, nêu nguồn bằng lời, không bao giờ đọc link. `when` của nó đưa
+tin tức, X và chuyện đang xảy ra tới kỹ năng này, không thành task của
+agent; nghiên cứu dài hoặc viết tài liệu vẫn là task. Không có quyền
+`[permissions] services`: câu hỏi cho Grok là lần đọc dạng tự do, mà bước
+đọc của kỹ năng không bao giờ làm. Bản tin mỗi sáng chưa được làm: kỹ năng
+hẹn giờ nói lời cố định, còn câu hỏi cho Grok cần mô hình.

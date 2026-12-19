@@ -1,0 +1,25 @@
+# Ask Grok (#11312): "what's the AI news today?", "what are people on X
+# saying about Tesla?", "what did @xai just post?", "ask Grok ...". Grok,
+# the X chatbot, asked with the person's own xAI key, linked in the app as
+# the `grokbot` service (docs/services.md, "Ask Grok"). Started by its tool
+# alone, reached through `use_skill`: a person asked; no trigger, so it is
+# never offered on its own. Its note has the model read `grokbot` with the
+# voice's own `service_read`, as an owner's spoken Gmail read is: a skill's
+# read step says fixed words with no model, and a question to Grok is a
+# free-form read (`pai_services::spoken::FREE_FORM`), so no
+# `[permissions] services` grant is listed. The thinking look while it
+# waits is the voice's own (`body_link`'s "thinking").
+needs = ["voice"]
+# From the Skills Store, as "Ask Grok": it needs the person's own key, so
+# it is not in the product's install (`install::NOT_PRODUCT_SKILLS`).
+kind = "installable"
+version = "1.0.0"
+tool = "ask_grok"
+
+# Its note alone: nothing it reads, moves or lights.
+[permissions]
+speak = true
+
+# What the model is told to do once it called the tool.
+[[do]]
+say = "Now call service_read with service grokbot, what ask, and query their whole question in their own words; for a follow-up such as \"tell me more about the second one\", say what it refers to. Answer from what it gives in two or three short spoken sentences, naming the sources as it names them, in words (\"Reuters says\", \"people on X say\"), never a link, a web address or a list. If it says Ask Grok isn't linked, say only: \"Ask Grok isn't linked yet; add your xAI key in the app.\" If it says the link was refused, say only, in one line, that Grok refused the xAI key and to add it again in the app."
