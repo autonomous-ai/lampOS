@@ -786,7 +786,8 @@ the voice's `net::tts`), `fit_voice` takes a name of it or `""`,
 Voice's `onboarding::required_face::proof` re-exports it, preserving that
 controller import path. It depends on `pai-turn-owner::BootId`; it adds no
 bus topic, socket, clock, entropy source or storage. The actual Eyes runtime
-uses the existing `--who-socket` only with `PAI_ONBOARDING_WALK_V2=on`.
+serves it, with `PAI_ONBOARDING_WALK_V2=on`, on the bus's `eyes/who`
+(#10152; the eyes' `--who-socket` is taken and ignored).
 See [the trial and its limits](eyes.md#required-face-setup-trial-8971).
 
 Each request/reply is one JSON line inside `required_face_v1`. Request
@@ -943,11 +944,15 @@ Same-authority storage recovery preserves the original staged proof and
 receipt ID; uncertain authority transitions cannot republish an assumed
 old pair.
 
-`KnownObservation` is a separate local file record, wrapped as
-`{"required_face_known_v2":...}` at `<known-file>-required-face-v2`.
+`KnownObservation` is a separate local record, kept in the eyes' memory
+and given to the voice alone as `v2` (`{observation, age_ms}`) in the eyes'
+answers to the voice on the bus (its waits on `eyes/known`, and
+`{"known":true}` on `eyes/who`) (`pai_msgs::known::KnownV2`,
+[eyes.md](eyes.md#who-is-known-asked-10152); until #10152 a file,
+`{"required_face_known_v2":...}` at `<known-file>-required-face-v2`).
 It contains `person`, optional `display_name`, actual kernel `clock_id`,
-`camera_boot`, `camera_epoch` and original `capture`. A file write or held
-observation must not renew capture time. Eyes additionally fences its local
+`camera_boot`, `camera_epoch` and original `capture`. A rewrite of the
+record or a held observation must not renew capture time. Eyes additionally fences its local
 projection by the original runtime generation and permission hold, so a
 quick revoke/regrant cannot revive it. Consumers must check clock lineage
 and freshness; a missing name is never replaced by the stable ID. This is

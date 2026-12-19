@@ -7,8 +7,9 @@
 # on skills/ask still (the first builder, 30 Oct) by a pai-skills built with #4625: it needs
 # pai-policy --hello --act hello --gate, and without an answer no hello is said. The binary pinned
 # below predates it and still greets without asking until 4ace's pai-skills is replaced.
-# PAI_SKILLS_KNOWN_FILE: the eyes' known file, for the person a hello is asked for (one an hour
-# each), as the product unit; an older binary ignores it.
+# PAI_EYES_WHO_SOCKET: as the product unit gave it (#10686); pai-skills no longer reads it, as it asks the eyes
+# on the bus (#10152), and the binary pinned below never did. The eyes answer pai-skills.service run as
+# pai alone, so here, as orangepi, they would refuse it and nobody is known.
 [Unit]
 Description=lampOS skills (pai-skills)
 ConditionHost=lamp-4ace
@@ -19,7 +20,7 @@ Type=exec
 User=orangepi
 Group=orangepi
 Environment=PAI_SKILLS_ASK=skip
-Environment=PAI_SKILLS_KNOWN_FILE=/run/pai-eyes/known
+Environment=PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock
 # The SHA-256 is the ARM64 run's pai-skills (PR for #938), installed under /opt/pai/skills/.
 # --zone system: a skill's quiet hours in the lamp's own zone (#1384, #820); it had none.
 ExecStart=/opt/pai/skills/229504a0c1cd392c28a326591b2e9c6cf4398b4ddea7f1fe23428c3ee4e068c5/pai-skills --dir /var/lib/pai-skills --bus-root /run/pai-bus --gaze-socket /run/pai-body/gaze.sock --mood-socket /run/pai-body/mood.sock --actions-socket /run/pai-actions/call.sock --say-socket /run/pai-say/say.sock --tools-dir /run/pai-skills --zone system

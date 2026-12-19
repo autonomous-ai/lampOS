@@ -41,7 +41,6 @@ SOCKETS = {  # what robot/socket reaches (services.rs Sockets::streams), each th
     "/run/pai-actions/call.sock": "actions/call",
     "/run/pai-skills/call.sock": "skills/call",
     "/run/pai-schedule/call.sock": "schedule/call",
-    "/run/pai-eyes/who.sock": "eyes/who",
     "/run/pai-tasks/request.sock": "tasks/call",
     "/run/pai-tasks/think.sock": "think/fast",
 }

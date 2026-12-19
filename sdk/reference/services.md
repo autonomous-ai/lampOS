@@ -22,7 +22,7 @@ with pai.connect("lamp-xxxx.local"):                    # your lamp's name or ad
 | [`skills/tools`](#topic-skills-tools) | The installed skills' tools now, from their `tools.json`. | `/run/pai-skills` |
 | [`schedule/call`](#topic-schedule-call) | Ask the schedule (timers and reminders), one line and its answer. | `/run/pai-schedule/call.sock` |
 | [`memory/call`](#topic-memory-call) | Not open to the kit yet: memory's socket is its own user's alone. | `/run/pai-memory/memory.sock` |
-| [`eyes/who`](#topic-eyes-who) | Ask the eyes about faces they know. | `/run/pai-eyes/who.sock` |
+| [`eyes/who`](#topic-eyes-who) | Ask the eyes about faces they know. | the bridge |
 | [`tasks/call`](#topic-tasks-call) | Ask the tasks part (work handed to an agent) on its public socket, one line and its answer: `status`, `targets`, `list`, `get_task`, `get_observation`, `get_progress`, `tasks_now`, `work`, `work_li`… | `/run/pai-tasks/request.sock` |
 | [`think/fast`](#topic-think-fast) | Ask the voice's chat model one question, with the lamp's credential added on the lamp. | `/run/pai-tasks/think.sock` |
 | [`think/slow`](#topic-think-slow) | Hand a job to the lamp's agent (OpenClaw or Hermes), through pai-tasks (`sdk/bridge/src/slow.rs`). | the bridge |
@@ -223,8 +223,6 @@ pai.call("memory/call", {"op": "status"})
 
 Ask the eyes about faces they know. Common requests are below, one operation per call; [Who is there](../../os/docs/eyes.md#who-is-there) describes the full contract, consent and guarded enrollment. The eyes take these four from the kit only while Connect SDK is on, and answer any other request from it `{"error":"authority"}` ([who may ask](../../os/docs/eyes.md#who-is-there)). The eyes may refuse a request because of privacy or enrollment settings, including `speaker_required` for an unguarded remember.
 
-Socket: `/run/pai-eyes/who.sock`
-
 | Request field | Type | Meaning |
 |---|---|---|
 | `remember` | string | Take the face at the lamp as this name (it takes a few seconds). |
@@ -306,7 +304,7 @@ pai.call("think/slow", {"task": "Check tomorrow's weather"})
 
 ## `robot/socket`
 
-One line to one of the kit's own stream sockets, and every line it answers. Those are the sockets the other services call (`voice/say`, `actions/call`, `skills/call`, `schedule/call`, `eyes/who`, `tasks/call`, `think/fast`), named exactly; any other path is refused before anything connects.
+One line to one of the kit's own stream sockets, and every line it answers. Those are the sockets the other services call (`voice/say`, `actions/call`, `skills/call`, `schedule/call`, `tasks/call`, `think/fast`; `eyes/who` is a call on the bus, #10152), named exactly; any other path is refused before anything connects.
 
 | Request field | Type | Meaning |
 |---|---|---|

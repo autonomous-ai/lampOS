@@ -80,8 +80,6 @@ pub struct Sockets {
     pub schedule: PathBuf,
     /// pai-memory's socket: not asked yet ([`MEMORY_CLOSED`]).
     pub memory: PathBuf,
-    /// The eyes' who socket.
-    pub who: PathBuf,
     /// The tasks part's folder: `request.sock`.
     pub tasks: PathBuf,
     /// pai-tasks' think socket, `think/fast`'s.
@@ -105,7 +103,6 @@ impl Sockets {
             skills: run.join("pai-skills"),
             schedule: run.join("pai-schedule/call.sock"),
             memory: run.join("pai-memory/memory.sock"),
-            who: run.join("pai-eyes/who.sock"),
             tasks: run.join("pai-tasks"),
             think_fast: run.join("pai-tasks/think.sock"),
             camera_image: run.join(crate::camera_topic::FOLDER),
@@ -115,16 +112,16 @@ impl Sockets {
 
     /// The stream sockets `robot/socket` may reach: those the kit's own
     /// services call (voice/say, actions/call, skills/call, schedule/call,
-    /// eyes/who, tasks/call, think/fast), each as its line protocol is. No
+    /// tasks/call, think/fast; eyes/who is a call on the bus, #10152), each
+    /// as its line protocol is. No
     /// other socket: the helpers that restart the lamp or change its Wi-Fi,
     /// keys, settings, apps or skills are root's, never the kit's.
-    pub fn streams(&self) -> [PathBuf; 7] {
+    pub fn streams(&self) -> [PathBuf; 6] {
         [
             self.say.clone(),
             self.actions.join("call.sock"),
             self.skills.join("call.sock"),
             self.schedule.clone(),
-            self.who.clone(),
             self.tasks.join("request.sock"),
             self.think_fast.clone(),
         ]
@@ -275,7 +272,7 @@ pub(crate) async fn call(
         // Not for this cut: pai-memory's socket is its own user's alone
         // (0600), and a developer-mode way in comes later.
         Service::MemoryCall => Err(MEMORY_CLOSED.to_owned()),
-        Service::EyesWho => one_line(&sockets.who, &Value::Object(request), LINE_WITHIN).await,
+        Service::EyesWho => eyes_who(shared.config.bus.root(), request, LINE_WITHIN).await,
         Service::TasksCall => {
             one_line(
                 &sockets.tasks.join("request.sock"),
@@ -400,6 +397,34 @@ pub(crate) async fn one_line(
         .await
         .unwrap_or_else(|_| Err(format!("no reply within {} ms", within.as_millis())))
 }
+
+/// `eyes/who`: `request` asked of the eyes on the bus at `root`, as
+/// `pai-bridge.service` (the bus's private `eyes/who`, which takes the kit
+/// while Connect SDK is on; #10152, no longer their who socket), and their
+/// answer, within `within`. On a blocking thread: a call waits on its own
+/// reply socket.
+async fn eyes_who(
+    root: &Path,
+    request: Map<String, Value>,
+    within: Duration,
+) -> Result<Value, String> {
+    let root = root.to_path_buf();
+    let asked = tokio::task::spawn_blocking(move || {
+        pai_ipc::eyes_who::ask(&root, EYES_WHO_SOURCE, &Value::Object(request), within)
+    })
+    .await
+    .map_err(|_| "the ask of the eyes was lost".to_owned())?;
+    asked.map_err(|error| match error.kind() {
+        io::ErrorKind::TimedOut => format!("no reply within {} ms", within.as_millis()),
+        io::ErrorKind::NotConnected
+        | io::ErrorKind::NotFound
+        | io::ErrorKind::ConnectionRefused => "the eyes are not on the bus".to_owned(),
+        _ => format!("asking the eyes on the bus: {error}"),
+    })
+}
+
+/// The bridge's name as it asks the eyes on the bus.
+const EYES_WHO_SOURCE: &str = "bridge";
 
 /// `voice/say`: the caller's fields over `{"skill":"bridge"}`, with the
 /// voice's required `expires_in_ms` when none is given, and `text` said
@@ -635,6 +660,53 @@ mod tests {
         );
     }
 
+    /// `eyes/who` is asked of the eyes on the bus, the request as the
+    /// call's body and their answer as it is; eyes not there, or not
+    /// answering in time, fail the call, said.
+    #[test]
+    fn eyes_who_is_asked_on_the_bus() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let root = pai_ipc::eyes_who::test_root();
+        let eyes = pai_ipc::eyes_who::fake_eyes_by(&root, "pai-bridge.service", 2, |asked| {
+            (asked != &serde_json::json!({"who": true}))
+                .then(|| serde_json::json!({"people": ["Lan"]}))
+        });
+        let mut request = Map::new();
+        request.insert("list".into(), Value::Bool(true));
+        assert_eq!(
+            runtime
+                .block_on(eyes_who(&root, request, Duration::from_secs(2)))
+                .unwrap(),
+            serde_json::json!({"people": ["Lan"]})
+        );
+        // Held, never answered: the call's own bound.
+        let mut request = Map::new();
+        request.insert("who".into(), Value::Bool(true));
+        assert_eq!(
+            runtime.block_on(eyes_who(&root, request.clone(), Duration::from_millis(150))),
+            Err("no reply within 150 ms".to_owned())
+        );
+        assert_eq!(
+            eyes.join().unwrap(),
+            [
+                serde_json::json!({"list": true}),
+                serde_json::json!({"who": true})
+            ]
+        );
+        assert_eq!(
+            runtime.block_on(eyes_who(
+                &root.join("gone"),
+                request,
+                Duration::from_millis(150)
+            )),
+            Err("the eyes are not on the bus".to_owned())
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
     #[test]
     fn old_socket_names_resolve_only_to_the_configured_product_stream() {
         let actual = Path::new("/run/pai-schedule/call.sock");
@@ -667,7 +739,6 @@ mod tests {
         );
         assert_eq!(sockets.schedule, Path::new("/run/pai-schedule/call.sock"));
         assert_eq!(sockets.memory, Path::new("/run/pai-memory/memory.sock"));
-        assert_eq!(sockets.who, Path::new("/run/pai-eyes/who.sock"));
         assert_eq!(
             sockets.tasks.join("request.sock"),
             Path::new("/run/pai-tasks/request.sock")

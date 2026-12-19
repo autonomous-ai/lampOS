@@ -14,7 +14,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const USAGE: &str = "pai-eyes [--usb VENDOR:PRODUCT@TOPOLOGY [--device ABSOLUTE_PATH] | --usb VENDOR:PRODUCT] --lock-directory PRIVATE_ABSOLUTE_DIRECTORY --model ABSOLUTE_PATH --body-socket ABSOLUTE_PATH [--recogniser ABSOLUTE_PATH --people ABSOLUTE_PATH --who-socket ABSOLUTE_PATH [--known-file ABSOLUTE_PATH] [--visits on|off|environment]] [--full-look WIDTHxHEIGHT] [--mouth-model ABSOLUTE_PATH] [--seems ABSOLUTE_PATH] [--seems-blendshapes ABSOLUTE_PATH] [--photo-dir ABSOLUTE_PATH] [--mouth-diagnostics on|off] [--camera-helper ABSOLUTE_PATH] [--record on|off]\n\nOwns the camera at --device (checked against the USB identity given, hex vendor and\nproduct and the port topology, for example 01da:5875@3-1.1.4; without --device, the one\ncamera with those ids at that port, found at each open, never one on another port; with\nVENDOR:PRODUCT alone, the one camera with those ids on any port; none or two refused\nwith a reason) and looks for a face in\nits frames four times a second while there is one and less than twice a second when\nthere is none, with the pinned YuNet model at --model. With --record on, each look's frame is kept as the camera made it,
+const USAGE: &str = "pai-eyes [--usb VENDOR:PRODUCT@TOPOLOGY [--device ABSOLUTE_PATH] | --usb VENDOR:PRODUCT] --lock-directory PRIVATE_ABSOLUTE_DIRECTORY --model ABSOLUTE_PATH --body-socket ABSOLUTE_PATH [--recogniser ABSOLUTE_PATH --people ABSOLUTE_PATH [--visits on|off|environment]] [--full-look WIDTHxHEIGHT] [--mouth-model ABSOLUTE_PATH] [--seems ABSOLUTE_PATH] [--seems-blendshapes ABSOLUTE_PATH] [--mouth-diagnostics on|off] [--camera-helper ABSOLUTE_PATH] [--record on|off]\n\nOwns the camera at --device (checked against the USB identity given, hex vendor and\nproduct and the port topology, for example 01da:5875@3-1.1.4; without --device, the one\ncamera with those ids at that port, found at each open, never one on another port; with\nVENDOR:PRODUCT alone, the one camera with those ids on any port; none or two refused\nwith a reason) and looks for a face in\nits frames four times a second while there is one and less than twice a second when\nthere is none, with the pinned YuNet model at --model. With --record on, each look's frame is kept as the camera made it,
 under /var/lib/pai-eyes/record/START_UNIX_MS/frames (that place only, the one a reset
 wipes; owner-only folders, 0600 files), with one JSON line per look in looks.jsonl: the
 faces' boxes and scores, the near face, a recognition check's likeness to each known
@@ -23,7 +23,7 @@ work and a frame it cannot take is dropped and counted, never waited for; it sto
 90 minutes or 8 GB. For measuring vision (docs/vision-eval.md); a test flag: no unit
 lampOS deploys passes it (off unless given).
 The camera needs --usb unless robot.toml supplies [eyes] usb or driver = \"rpicam\".
-The latter runs rpicam-vid at 1280x720 without USB discovery or reset. Each look\nsends one datagram to --body-socket: {\"face\":{\"x\":..,\"y\":..,\"size\":..,\"turned\":..}} or\n{\"face\":null}. The camera is open only while the voice's yes keeps arriving on the bus's\nvoice/camera_permit (pai_msgs::CameraPermit, allowed), at least every 1.5 s; its no closes it at\nonce; a no with close_receipt N asks for N on eyes/camera_closed (PAI_BUS=on) once the\ncamera is shut, with whether its last stop released the device. Each is taken only from\npai-voice.service run as root, as the kernel names the sender (SCM_CREDENTIALS and its\ncgroup), never from the topic's kept file: any other sender's message is dropped, counted,\nand said once by its unit and uid. --permit-socket, which units from before #10152 pass, is\ntaken once and ignored: the eyes' permit socket is gone. Without\nPAI_BUS=on (camera/image, below) and PAI_EYES_NPU (below) no frame is written anywhere and none\nleaves this process. --sight-file and --sight-from-look, which units from before #10152 pass, are each taken once and ignored:\nthe eyes keep no sight file, and every reader takes the camera's frame from camera/image. With\nPAI_BUS=on the near face's height as a share of the picture's is said on eyes/near after\neach look that finds a face: no picture, only that number. With PAI_BUS=on the mean luma of each\nlook's picture is said on eyes/light, once a second while the camera is open and at once when it changes\nmuch: no picture, only that number. After a look that finds no face in a dark picture (mean luma under\n70), the next look is made from its picture lifted (to 110, at most 8 times), and so on while that finds\na face; one that finds none goes back to the plain picture. Still one detector run a look; a plain look's\nface always keeps the plain picture, and the journal says once a minute what the dark pictures came to. With\n--recogniser (the pinned SFace model), --people and --who-socket, the eyes remember\na face when the voice service asks ({\"remember\":\"NAME\"} on the socket), forget it\n({\"forget\":\"NAME\"}), list the names ({\"list\":true}) and say whose face is at the\nlamp ({\"who\":true}). Each request there is taken only from the part that asks it, as the\nkernel names the caller (pai-voice.service as root; pai-cloud.service, and while Connect SDK\nis on pai-bridge.service, as pai; root in a login session), any other answered\n{\"error\":\"authority\"}. Only the prints of people who asked are kept, in --people\n(mode 0600); no picture. With --known-file, the name of the one known at the lamp is\nkept fresh in that file while they are there, and `tellable` beside it holds the names\nof those who said yes to being named in Who was here ({\"visits_yes\":\"NAME\"} on the\nsocket, taken only from the face at the lamp now; {\"visits_no\":\"NAME\"} takes it back). With --visits on, each remembered person\nhas one familiarity number, rising once a day they are seen and halving every 14 days,\nwith no date or time of a visit kept, and with PAI_BUS=on the level of the one at the\nlamp is said on humans/familiar, with no name (off unless given). With --full-look the camera runs at that\nsize (camera/image's frame, take a look's picture; off unless given). No still is made for a look\n(#10152): --full-look-file and --full-look-movement, which units from before it pass,\nare taken once and ignored.\nWith --mouth-model (the pinned Face Mesh V2), the largest face's mouth is read each look\n(with --mouth-diagnostics on, the journal says how open, each look), and with PAI_EYES_SPEAKING=on that face's speaking reads it\n(off unless given).\nWith PAI_EYES_SPEAKING_HEARD=on (with PAI_BUS=on and PAI_EYES_SPEAKING=on), a face is read\nspeaking only while the voice hears a line, by the look-to-look score or the lips opening and\nshutting; with none heard a `yes` is `no` (off unless set; #9157).\nWith PAI_EYES_SPEECH_OWN=on too, the line is the eyes' own speech spans (Silero VAD on mic2/audio, the pinned\nmodel at /opt/pai/eyes/models/silero_vad_16k_op15.onnx or PAI_EYES_SPEECH_OWN_MODEL) or the voice's own\nspeech parts (voice/activity, each held 0.5 s), in place of voice/heard; without voice/activity, the spans\nalone; the sound is in memory only, at most 160 ms at a time (off unless set; #9157).\nWith PAI_EYES_SPEAKING_ASD=on too (with PAI_EYES_NPU's ,asd and PAI_EYES_SPEECH_OWN in force), while a line is heard each\nnear face's lips are read against the sound by Light-ASD a second at a time (the camera at 25 fps while it is on): its crops,\nkept in memory 2 s at most and none once the camera closes, to pai-npu's asd_visual, the sound's MFCCs to asd_audio, its head here (PAI_EYES_ASD_HEAD);\na face with half its frames over the bar reads speaking, else not; with no verdict, as without it (off unless set; #9157).\nThose MFCCs are the eyes' own, made from mic2/audio on the speech detector's thread while the camera is open and looks\nare made, in memory only.\nWith --seems (the pinned FER+ expression model), how the near face seems is read at\nmost every 2 s, as positive, negative or unsure with a confidence, and with PAI_BUS=on\nsaid on humans/seems, with no name and no picture, and only while the lamp's yes (for everyone it sees) is kept\nin /var/lib/pai/consent/face-expressions.json ({\"face_expressions\":\"yes\"}; none, no\nread: the eyes still look); the journal says only how many reads\nthere were, how long one took and the longest, once a minute (off unless given; #1671).\nWith --seems-blendshapes (the pinned Blendshape V2 model, with --mouth-model), the same is\nread from the mesh's points: the smiles, frowns and sneers of the near face, said and\njournaled the same way and with the same yes, each read naming its reader, so both may run\nside by side (off unless given; #1671). This read then runs on its own thread, from the\npoints of the look's own mesh of that face (or of that thread's mesh of its crop, for another\nface), and no look waits on it.\nWith PAI_FACE_KNOWN_HOLD=on (with --recogniser), faces are remembered and recognised from the\nframe at its own size, and the one known is held through a miss for 4 s after their last\nmatch, unless an unknown face is near; the camera closed lets them go at once (off unless set; #4493). While held, the known file is kept as it was, its time renewed.\nWith PAI_FACE_KNOWN_ON_ID=on (with the hold), a print under 0.30 on the held face's own passing id,\nin every look since their match, holds them too, as no print would (off unless set; #7424).\nWith PAI_FACE_REFOUND=on (with --recogniser and PAI_EYES_SPEAKING), a near face whose passing id\nhas no print read for it yet is recognised at once, and again at most every 0.5 s while\nits alignment or print fails (off unless set; #4486). With both it and PAI_FACE_KNOWN_HOLD on, a new\npassing id that follows the held face's (the one lost id beside it) carries the hold once a\nprint of it passes 0.30 (unprinted, it lets go as any new id), and humans/faces/tracked says\nwhich id it follows (#4885).\nWith PAI_EYES_MOUTH_FULL_LOOK=on (with --full-look and --mouth-model), the mouths are cut\nfrom the frame at its own size and their eye distance counted in its pixels (off unless set; #1711).\nWith --photo-dir (the eyes' own folder, with --recogniser), {\"remember\":\"NAME\",\"photo\":\"FILE\"}\non the who socket takes the one face in that JPEG in the folder and removes the file once\nread (no picture is kept); the face is kept unconfirmed until its person says yes at the\nlamp, and deleted if not (off unless given).\nWith PAI_BUS=on and PAI_EYES_SPEAKING=on, as the voice\nbegins an answer (voice/state on the bus), the one face seen speaking just before is the\none sent to --body-socket until the answer ends; while it is out of view nothing is sent (#1810).\nWith --mouth-diagnostics on (off by default), one numeric journal record per look explains\nthe largest detection's speaking decision. Requires PAI_BUS=on and PAI_EYES_SPEAKING=on;\nnever enables inference and records no IDs, landmarks, images, sound or words.\nWith --camera-helper (the camera's helper's socket, #2892), after three opens in a row that did\nnot open, while seeing is permitted, the helper is asked, on a thread of its own, to re-authorize\nthe camera's USB device, then at most once a minute while they go on failing, and its answer\nis said in the journal (off unless given).\nWith PAI_EYES_CAMERA_IMAGE=on and PAI_BUS=on, while the camera is open its newest frame, as the camera made\nit (never decoded or encoded for this), replaces /run/pai-eyes-image/camera.jpg (0640: the group may read it)\nat most four times a second, written beside it and renamed over it, and each is said on camera/image\n(pai_msgs::ImageRef: the file's path, the frame's width and height, jpeg, and when it was captured);\nthe file is removed when the camera closes (off unless set; #9416).\nWith PAI_EYES_NPU=shadow, each look also sends its 320x256 picture to pai-npu's faces socket\n(/run/pai-npu/faces.sock) for YuNet on the NPU and keeps the CPU's faces, the journal saying\nevery 10 s how the two agreed; with PAI_EYES_NPU=on the NPU's faces are the look's, and the\nCPU's for any look the NPU fails, counted. With ,mesh after either (shadow,mesh or on,mesh), each\nmeshed face whose eyes are 12 px or more apart in the picture is meshed by pai-npu's mesh on\nthe same socket too: compared every minute with the CPU's mesh in shadow, used in on with the\nCPU's for a face it fails; a face under that stays on the CPU. With ,print too (or ,print=shadow,\nits own mode), each recognition check's aligned face is printed by pai-npu's print (SFace) on the\nsame socket: in shadow the CPU's print decides and every minute the journal says how the two\nagreed, naming nobody; in on the NPU's decides, the CPU's when it fails or a likeness it decides by\nis within 0.005 of a bar; a print that may be kept (remembering, or any while a face from a photo\nwaits for its yes) is always the CPU's (off unless set; #8964). With ,asd too (shadow or on\nfirst), pai-npu's socket also answers Light-ASD's two encoders: the looks, meshes and prints are as\nwithout it, a look's op answered busy while an encoder runs made on the CPU, and only\nPAI_EYES_SPEAKING_ASD=on (above) asks the encoders (off unless set; #9157). With ,gaze too (it needs on and ,mesh;\nwithout ,gaze nothing of this runs), after each look has said its faces and told the body, a thread of its own\nhas the largest face meshed again by pai-npu's gaze_mesh (the mesh's model on its own budget), cut from the\nframe at its own size, and its patch read by pai-npu's gaze model: its gaze, voted over its last second, is its\nlooking on humans/faces/tracked from the next look (true at 16 degrees from the camera or less, false above; the\nangle 0.4 of the fused reader's and 0.6 of the mesh's); with no answer from the model, from the mesh alone; no mesh from the NPU, no gaze, never the CPU (#10529). With ,activity too (shadow or on\nfirst, with PAI_BUS=on), while a face is in view and the owner's seen-activity yes is kept\n(/var/lib/pai/consent/seen-activity.json), the square 7 face heights wide around the tallest face in the look's picture\n(the middle square with none, or a face near enough to fill it) goes at most every 5.25 s, on a thread of its own, to pai-npu's activity op\n(Perception Encoder Core B16); the mean of the last 4 embeddings, through a linear head, names what the\nperson at the desk is doing on humans/doing_now, or on_a_call while the one face in view reads speaking for 10 s of\nthe last 20 s and the voice says nothing; no answer, no read. Only those 4 embeddings are kept, in memory, dropped\nafter 30 s with no face or with the yes gone; the journal says only how many reads there were (off unless set;\n#10529). With PAI_EYES_MESH_SMALL_SKIP=on (with\nPAI_EYES_NPU's ,mesh), a face under 12 px between the eyes is not meshed on the look at all\ninstead of on the CPU, counted in the mesh's minute line: the speaking read judges meshed faces\nfrom 16 px, and a Blendshape V2 seems read due on one meshes its crop on its own thread, as for\nany face the look did not mesh (off unless set).\nWith PAI_EYES_NPU on or shadow, while a look finds a near face (or a computer wants a hand followed, humans/hands/wanted),\na 192 square around the face and up to two hands' 224 crops, cut from the look's frame, go to pai-npu's palm and hand on the\nsame socket (kept by neither side past the ask; no CPU path), and a raised hand is said on humans/gestures, and while a hand is\nwanted the hand on humans/hands/tracked: numbers only, never the picture.\n\npai-eyes reauthorize-camera --usb VENDOR:PRODUCT[@TOPOLOGY] is that helper, run as root by its\nsocket for each connection: it checks the device at that port is that camera, or with no port\nfinds the one USB device with those ids on any port (none or two: refused), writes its\nauthorized 0 then 1, as an unplug and a plug would, at most once a minute, answers one line,\nand reads nothing from whoever connected.\n";
+The latter runs rpicam-vid at 1280x720 without USB discovery or reset. Each look\nsends one datagram to --body-socket: {\"face\":{\"x\":..,\"y\":..,\"size\":..,\"turned\":..}} or\n{\"face\":null}. The camera is open only while the voice's yes keeps arriving on the bus's\nvoice/camera_permit (pai_msgs::CameraPermit, allowed), at least every 1.5 s; its no closes it at\nonce; a no with close_receipt N asks for N on eyes/camera_closed (PAI_BUS=on) once the\ncamera is shut, with whether its last stop released the device. Each is taken only from\npai-voice.service run as root, as the kernel names the sender (SCM_CREDENTIALS and its\ncgroup), never from the topic's kept file: any other sender's message is dropped, counted,\nand said once by its unit and uid. --permit-socket, which units from before #10152 pass, is\ntaken once and ignored: the eyes' permit socket is gone. Without\nPAI_BUS=on (camera/image, below) and PAI_EYES_NPU (below) no frame is written anywhere and none\nleaves this process. --sight-file and --sight-from-look, which units from before #10152 pass, are each taken once and ignored:\nthe eyes keep no sight file, and every reader takes the camera's frame from camera/image. With\nPAI_BUS=on the near face's height as a share of the picture's is said on eyes/near after\neach look that finds a face: no picture, only that number. With PAI_BUS=on the mean luma of each\nlook's picture is said on eyes/light, once a second while the camera is open and at once when it changes\nmuch: no picture, only that number. After a look that finds no face in a dark picture (mean luma under\n70), the next look is made from its picture lifted (to 110, at most 8 times), and so on while that finds\na face; one that finds none goes back to the plain picture. Still one detector run a look; a plain look's\nface always keeps the plain picture, and the journal says once a minute what the dark pictures came to. With\n--recogniser (the pinned SFace model) and --people, the eyes remember\na face when the voice service asks ({\"remember\":\"NAME\"} on the bus's eyes/who), forget it\n({\"forget\":\"NAME\"}), list the names ({\"list\":true}) and say whose face is at the\nlamp ({\"who\":true}). Each call there is taken only from the part that asks it, as the\nkernel names the caller (pai-voice.service as root; pai-cloud.service, pai-skills.service,\nand while Connect SDK is on pai-bridge.service, as pai; root in a login session), any other\nanswered {\"error\":\"authority\"}. Only the prints of people who asked are kept, in --people\n(mode 0600); no picture. The one known at the lamp, while they are there, is kept in this\nprocess's memory alone and answered to {\"known\":true} with its age (the voice's in full, the\nskills' the name and its id alone; {\"known_wait\":REV} on eyes/known is answered again at once\non each change, and at least every second), and {\"tellable_check\":[IDS]} answers only whether each is\nsomeone who said yes to being named in Who was here ({\"visits_yes\":\"NAME\"} on the bus,\ntaken only from the face at the lamp now; {\"visits_no\":\"NAME\"} takes it back); nothing of\nthem is written to a file. --known-file and --who-socket, from older units, are each taken once and ignored. With --visits on, each remembered person\nhas one familiarity number, rising once a day they are seen and halving every 14 days,\nwith no date or time of a visit kept, and with PAI_BUS=on the level of the one at the\nlamp is said on humans/familiar, with no name (off unless given). With --full-look the camera runs at that\nsize (camera/image's frame, take a look's picture; off unless given). No still is made for a look\n(#10152): --full-look-file and --full-look-movement, which units from before it pass,\nare taken once and ignored.\nWith --mouth-model (the pinned Face Mesh V2), the largest face's mouth is read each look\n(with --mouth-diagnostics on, the journal says how open, each look), and with PAI_EYES_SPEAKING=on that face's speaking reads it\n(off unless given).\nWith PAI_EYES_SPEAKING_HEARD=on (with PAI_BUS=on and PAI_EYES_SPEAKING=on), a face is read\nspeaking only while the voice hears a line, by the look-to-look score or the lips opening and\nshutting; with none heard a `yes` is `no` (off unless set; #9157).\nWith PAI_EYES_SPEECH_OWN=on too, the line is the eyes' own speech spans (Silero VAD on mic2/audio, the pinned\nmodel at /opt/pai/eyes/models/silero_vad_16k_op15.onnx or PAI_EYES_SPEECH_OWN_MODEL) or the voice's own\nspeech parts (voice/activity, each held 0.5 s), in place of voice/heard; without voice/activity, the spans\nalone; the sound is in memory only, at most 160 ms at a time (off unless set; #9157).\nWith PAI_EYES_SPEAKING_ASD=on too (with PAI_EYES_NPU's ,asd and PAI_EYES_SPEECH_OWN in force), while a line is heard each\nnear face's lips are read against the sound by Light-ASD a second at a time (the camera at 25 fps while it is on): its crops,\nkept in memory 2 s at most and none once the camera closes, to pai-npu's asd_visual, the sound's MFCCs to asd_audio, its head here (PAI_EYES_ASD_HEAD);\na face with half its frames over the bar reads speaking, else not; with no verdict, as without it (off unless set; #9157).\nThose MFCCs are the eyes' own, made from mic2/audio on the speech detector's thread while the camera is open and looks\nare made, in memory only.\nWith --seems (the pinned FER+ expression model), how the near face seems is read at\nmost every 2 s, as positive, negative or unsure with a confidence, and with PAI_BUS=on\nsaid on humans/seems, with no name and no picture, and only while the lamp's yes (for everyone it sees) is kept\nin /var/lib/pai/consent/face-expressions.json ({\"face_expressions\":\"yes\"}; none, no\nread: the eyes still look); the journal says only how many reads\nthere were, how long one took and the longest, once a minute (off unless given; #1671).\nWith --seems-blendshapes (the pinned Blendshape V2 model, with --mouth-model), the same is\nread from the mesh's points: the smiles, frowns and sneers of the near face, said and\njournaled the same way and with the same yes, each read naming its reader, so both may run\nside by side (off unless given; #1671). This read then runs on its own thread, from the\npoints of the look's own mesh of that face (or of that thread's mesh of its crop, for another\nface), and no look waits on it.\nWith PAI_FACE_KNOWN_HOLD=on (with --recogniser), faces are remembered and recognised from the\nframe at its own size, and the one known is held through a miss for 4 s after their last\nmatch, unless an unknown face is near; the camera closed lets them go at once (off unless set; #4493). While held, the one known is kept as they were, renewed.\nWith PAI_FACE_KNOWN_ON_ID=on (with the hold), a print under 0.30 on the held face's own passing id,\nin every look since their match, holds them too, as no print would (off unless set; #7424).\nWith PAI_FACE_REFOUND=on (with --recogniser and PAI_EYES_SPEAKING), a near face whose passing id\nhas no print read for it yet is recognised at once, and again at most every 0.5 s while\nits alignment or print fails (off unless set; #4486). With both it and PAI_FACE_KNOWN_HOLD on, a new\npassing id that follows the held face's (the one lost id beside it) carries the hold once a\nprint of it passes 0.30 (unprinted, it lets go as any new id), and humans/faces/tracked says\nwhich id it follows (#4885).\nWith PAI_EYES_MOUTH_FULL_LOOK=on (with --full-look and --mouth-model), the mouths are cut\nfrom the frame at its own size and their eye distance counted in its pixels (off unless set; #1711).\nWith --recogniser and PAI_BUS=on, pai-cloud alone may send a JPEG in parts on the bus's\neyes/photo ({\"part\":{\"at\":N,\"of\":TOTAL,\"data\":BASE64}}, then {\"remember\":\"NAME\"}): it is held in\nmemory only, one at a time and at most 8 MiB, a half-sent one dropped after 10 s, and its one\nface is kept unconfirmed until its person says yes at the lamp, and deleted if not; no picture\nis kept. --photo-dir, which units from before #10152 pass, is taken once and ignored.\nWith PAI_BUS=on and PAI_EYES_SPEAKING=on, as the voice\nbegins an answer (voice/state on the bus), the one face seen speaking just before is the\none sent to --body-socket until the answer ends; while it is out of view nothing is sent (#1810).\nWith --mouth-diagnostics on (off by default), one numeric journal record per look explains\nthe largest detection's speaking decision. Requires PAI_BUS=on and PAI_EYES_SPEAKING=on;\nnever enables inference and records no IDs, landmarks, images, sound or words.\nWith --camera-helper (the camera's helper's socket, #2892), after three opens in a row that did\nnot open, while seeing is permitted, the helper is asked, on a thread of its own, to re-authorize\nthe camera's USB device, then at most once a minute while they go on failing, and its answer\nis said in the journal (off unless given).\nWith PAI_EYES_CAMERA_IMAGE=on and PAI_BUS=on, while the camera is open its newest frame, as the camera made\nit (never decoded or encoded for this), replaces /run/pai-eyes-image/camera.jpg (0640: the group may read it)\nat most four times a second, written beside it and renamed over it, and each is said on camera/image\n(pai_msgs::ImageRef: the file's path, the frame's width and height, jpeg, and when it was captured);\nthe file is removed when the camera closes (off unless set; #9416).\nWith PAI_EYES_NPU=shadow, each look also sends its 320x256 picture to pai-npu's faces socket\n(/run/pai-npu/faces.sock) for YuNet on the NPU and keeps the CPU's faces, the journal saying\nevery 10 s how the two agreed; with PAI_EYES_NPU=on the NPU's faces are the look's, and the\nCPU's for any look the NPU fails, counted. With ,mesh after either (shadow,mesh or on,mesh), each\nmeshed face whose eyes are 12 px or more apart in the picture is meshed by pai-npu's mesh on\nthe same socket too: compared every minute with the CPU's mesh in shadow, used in on with the\nCPU's for a face it fails; a face under that stays on the CPU. With ,print too (or ,print=shadow,\nits own mode), each recognition check's aligned face is printed by pai-npu's print (SFace) on the\nsame socket: in shadow the CPU's print decides and every minute the journal says how the two\nagreed, naming nobody; in on the NPU's decides, the CPU's when it fails or a likeness it decides by\nis within 0.005 of a bar; a print that may be kept (remembering, or any while a face from a photo\nwaits for its yes) is always the CPU's (off unless set; #8964). With ,asd too (shadow or on\nfirst), pai-npu's socket also answers Light-ASD's two encoders: the looks, meshes and prints are as\nwithout it, a look's op answered busy while an encoder runs made on the CPU, and only\nPAI_EYES_SPEAKING_ASD=on (above) asks the encoders (off unless set; #9157). With ,gaze too (it needs on and ,mesh;\nwithout ,gaze nothing of this runs), after each look has said its faces and told the body, a thread of its own\nhas the largest face meshed again by pai-npu's gaze_mesh (the mesh's model on its own budget), cut from the\nframe at its own size, and its patch read by pai-npu's gaze model: its gaze, voted over its last second, is its\nlooking on humans/faces/tracked from the next look (true at 16 degrees from the camera or less, false above; the\nangle 0.4 of the fused reader's and 0.6 of the mesh's); with no answer from the model, from the mesh alone; no mesh from the NPU, no gaze, never the CPU (#10529). With ,activity too (shadow or on\nfirst, with PAI_BUS=on), while a face is in view and the owner's seen-activity yes is kept\n(/var/lib/pai/consent/seen-activity.json), the square 7 face heights wide around the tallest face in the look's picture\n(the middle square with none, or a face near enough to fill it) goes at most every 5.25 s, on a thread of its own, to pai-npu's activity op\n(Perception Encoder Core B16); the mean of the last 4 embeddings, through a linear head, names what the\nperson at the desk is doing on humans/doing_now, or on_a_call while the one face in view reads speaking for 10 s of\nthe last 20 s and the voice says nothing; no answer, no read. Only those 4 embeddings are kept, in memory, dropped\nafter 30 s with no face or with the yes gone; the journal says only how many reads there were (off unless set;\n#10529). With PAI_EYES_MESH_SMALL_SKIP=on (with\nPAI_EYES_NPU's ,mesh), a face under 12 px between the eyes is not meshed on the look at all\ninstead of on the CPU, counted in the mesh's minute line: the speaking read judges meshed faces\nfrom 16 px, and a Blendshape V2 seems read due on one meshes its crop on its own thread, as for\nany face the look did not mesh (off unless set).\nWith PAI_EYES_NPU on or shadow, while a look finds a near face (or a computer wants a hand followed, humans/hands/wanted),\na 192 square around the face and up to two hands' 224 crops, cut from the look's frame, go to pai-npu's palm and hand on the\nsame socket (kept by neither side past the ask; no CPU path), and a raised hand is said on humans/gestures, and while a hand is\nwanted the hand on humans/hands/tracked: numbers only, never the picture.\n\npai-eyes reauthorize-camera --usb VENDOR:PRODUCT[@TOPOLOGY] is that helper, run as root by its\nsocket for each connection: it checks the device at that port is that camera, or with no port\nfinds the one USB device with those ids on any port (none or two: refused), writes its\nauthorized 0 then 1, as an unplug and a plug would, at most once a minute, answers one line,\nand reads nothing from whoever connected.\n";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct Usb {
@@ -45,11 +45,9 @@ struct Arguments {
     usb: Option<Usb>,
     model: PathBuf,
     body_socket: PathBuf,
-    /// The recogniser, the people's file and the request socket: all three
-    /// or none.
-    who: Option<(PathBuf, PathBuf, PathBuf)>,
-    /// The name of whoever known is at the lamp, kept fresh while they are.
-    known_file: Option<PathBuf>,
+    /// The recogniser and the people's file: both or none. The eyes are
+    /// asked on the bus (`eyes/who`, `eyes/known`, #10152).
+    who: Option<(PathBuf, PathBuf)>,
     /// How often each remembered person comes by is counted, and the level
     /// of the one at the lamp said (`--visits on`, #1670). Off unless set.
     visits: bool,
@@ -61,10 +59,6 @@ struct Arguments {
     /// Face Mesh V2, to measure how open the largest face's mouth is a
     /// look (#720). Nothing without it.
     mouth_model: Option<PathBuf>,
-    /// The eyes' photo folder: a face is remembered from a photo put there
-    /// (`{"remember":NAME,"photo":FILE}`), the file removed once read
-    /// (#1722, faces from a photo). Nothing without it.
-    photo_dir: Option<PathBuf>,
     /// The pinned FER+ model: how the near face seems is read at most every
     /// 2 s and, with PAI_BUS=on, said on `humans/seems` (#1671). Nothing
     /// without it.
@@ -185,7 +179,10 @@ fn parse_for(
     // `--sight-file` and `--sight-from-look`, which units from before the
     // sight file was retired (#10152) still pass: each taken once and ignored.
     let (mut sight_file_given, mut sight_from_look_given) = (false, false);
-    let (mut recogniser, mut people, mut who_socket, mut known_file) = (None, None, None, None);
+    // `--known-file`, which units from before the known ask still pass (#10152): taken once and ignored.
+    let mut known_given = false;
+    let (mut recogniser, mut people) = (None, None);
+    let mut who_socket_given = false;
     // `--full-look-file` and `--full-look-movement`, which units from before
     // #10152's look from `camera/image` still pass: each taken once and ignored.
     let (mut still_file_given, mut still_movement_given) = (false, false);
@@ -194,7 +191,7 @@ fn parse_for(
     let mut record = None;
     let mut mouth_model = None;
     let (mut seems, mut seems_blendshapes) = (None, None);
-    let mut photo_dir = None;
+    let mut photo_dir_given = false;
     let mut mouth_diagnostics = None;
     let mut camera_helper = None;
     while let Some(key) = args.next() {
@@ -208,8 +205,8 @@ fn parse_for(
                 && !sight_file_given
                 && recogniser.is_none()
                 && people.is_none()
-                && who_socket.is_none()
-                && known_file.is_none()
+                && !who_socket_given
+                && !known_given
                 && visits.is_none()
                 && record.is_none()
                 && !still_file_given
@@ -219,7 +216,7 @@ fn parse_for(
                 && mouth_model.is_none()
                 && seems.is_none()
                 && seems_blendshapes.is_none()
-                && photo_dir.is_none()
+                && !photo_dir_given
                 && mouth_diagnostics.is_none()
                 && args.next().is_none();
             return if alone {
@@ -263,8 +260,22 @@ fn parse_for(
             }
             Some("--recogniser") if recogniser.is_none() => recogniser = Some(PathBuf::from(value)),
             Some("--people") if people.is_none() => people = Some(PathBuf::from(value)),
-            Some("--who-socket") if who_socket.is_none() => who_socket = Some(PathBuf::from(value)),
-            Some("--known-file") if known_file.is_none() => known_file = Some(PathBuf::from(value)),
+            Some("--who-socket") if !who_socket_given => {
+                // Units from before #10152's move still pass the who socket:
+                // the eyes must start under them. Taken once; the eyes are
+                // asked on the bus alone.
+                who_socket_given = true;
+                eprintln!(
+                    "pai-eyes: --who-socket is no longer used: the eyes are asked on the bus's eyes/who and eyes/known (#10152)"
+                );
+            }
+            Some("--known-file") if !known_given => {
+                // Units from before the known ask still pass it: the eyes must start under them.
+                known_given = true;
+                eprintln!(
+                    "pai-eyes: --known-file is no longer used: who is known at the lamp is asked on the bus's eyes/who and eyes/known (#10152)"
+                );
+            }
             Some("--visits") if visits.is_none() => {
                 visits = Some(match value.to_str() {
                     Some("on") => true,
@@ -318,7 +329,14 @@ fn parse_for(
                     _ => return Err("--record is on or off"),
                 });
             }
-            Some("--photo-dir") if photo_dir.is_none() => photo_dir = Some(PathBuf::from(value)),
+            Some("--photo-dir") if !photo_dir_given => {
+                // Units from before #10152 still pass the shared photo
+                // folder: the eyes must start under them. Taken once.
+                photo_dir_given = true;
+                eprintln!(
+                    "pai-eyes: --photo-dir is no longer used: a face from a photo comes in parts on the bus's eyes/photo (#10152)"
+                );
+            }
             Some("--camera-helper") if camera_helper.is_none() => {
                 camera_helper = Some(PathBuf::from(value));
             }
@@ -377,19 +395,17 @@ fn parse_for(
         usb,
         model: model.ok_or("--model is required")?,
         body_socket: body_socket.ok_or("--body-socket is required")?,
-        who: match (recogniser, people, who_socket) {
-            (Some(model), Some(people), Some(socket)) => Some((model, people, socket)),
-            (None, None, None) => None,
-            _ => return Err("--recogniser, --people and --who-socket go together"),
+        who: match (recogniser, people) {
+            (Some(model), Some(people)) => Some((model, people)),
+            (None, None) => None,
+            _ => return Err("--recogniser and --people go together"),
         },
-        known_file,
         visits: visits.unwrap_or(false),
         record: record.unwrap_or(false),
         full_look,
         mouth_model,
         seems,
         seems_blendshapes,
-        photo_dir,
         mouth_diagnostics: mouth_diagnostics.unwrap_or(false),
         camera_helper,
     };
@@ -406,14 +422,8 @@ fn parse_for(
             "--usb VENDOR:PRODUCT finds the camera on any port; leave out --device, or name the port",
         );
     }
-    if result.known_file.is_some() && result.who.is_none() {
-        return Err("--known-file needs --recogniser, --people and --who-socket");
-    }
     if result.visits && result.who.is_none() {
-        return Err("--visits needs --recogniser, --people and --who-socket");
-    }
-    if result.photo_dir.is_some() && result.who.is_none() {
-        return Err("--photo-dir needs --recogniser, --people and --who-socket");
+        return Err("--visits needs --recogniser and --people");
     }
     if result.seems_blendshapes.is_some() && result.mouth_model.is_none() {
         return Err("--seems-blendshapes needs --mouth-model");
@@ -425,13 +435,11 @@ fn parse_for(
             result
                 .who
                 .iter()
-                .flat_map(|(model, people, socket)| [model, people, socket]),
+                .flat_map(|(model, people)| [model, people]),
         )
-        .chain(&result.known_file)
         .chain(&result.mouth_model)
         .chain(&result.seems)
         .chain(&result.seems_blendshapes)
-        .chain(&result.photo_dir)
         .chain(&result.camera_helper)
     {
         if !path.is_absolute()
@@ -665,150 +673,6 @@ fn ask_helper(helper: Option<&Path>, failed: u32, asked: &mut Option<u64>) {
     });
 }
 
-/// A legacy request on the who socket from a caller that may not ask it
-/// (`pai_eyes::who_callers`, the kernel's naming of the caller, never the
-/// line's word): the v2 check's `{"error":"authority"}`, counted, its
-/// caller's first refusal said in the journal by unit and numbers only.
-/// `None`: taken. `in_session`: root in no unit with a login session's
-/// cgroup, read when it connected. `kit_on` is read only for the developer
-/// kit's bridge.
-#[cfg(any(target_os = "linux", test))]
-fn legacy_caller_refusal(
-    ask: Option<&pai_eyes::who::Ask>,
-    caller: Option<&pai_ipc::caller::Caller>,
-    in_session: bool,
-    pai_uid: Option<u32>,
-    kit_on: impl FnOnce() -> bool,
-    refusals: &mut pai_eyes::who_callers::Refusals,
-) -> Option<serde_json::Value> {
-    use pai_eyes::who_callers::{asker_of, takes};
-    if takes(asker_of(caller, pai_uid, in_session, kit_on), ask) {
-        return None;
-    }
-    if let Some(said) = refusals.refused(caller, ask) {
-        eprintln!("{said}");
-    }
-    Some(serde_json::json!({"error":"authority"}))
-}
-
-/// A who socket's connector as the kernel names it, read at once when it
-/// connects, while it is surely there (`pai_ipc::caller`'s best effort).
-#[cfg(any(target_os = "linux", test))]
-struct WhoConnector {
-    caller: Option<pai_ipc::caller::Caller>,
-    /// Root in no unit whose cgroup was read and is a login session's
-    /// (`who_callers::in_login_session`): the evidence root by hand needs.
-    in_session: bool,
-}
-
-/// [`WhoConnector`] of a connection, from the kernel.
-#[cfg(any(target_os = "linux", test))]
-fn who_connector_of(stream: &std::os::unix::net::UnixStream) -> WhoConnector {
-    let caller = pai_ipc::caller::of_stream(stream);
-    let in_session = caller
-        .as_ref()
-        .is_some_and(pai_eyes::who_callers::in_login_session);
-    WhoConnector { caller, in_session }
-}
-
-/// What one connection on the who socket asked ([`accept_who`]).
-#[cfg_attr(test, derive(Debug))]
-#[cfg(any(target_os = "linux", test))]
-enum WhoAsked {
-    /// A v2 frame (`pai_msgs::required_face`), for the v2 path and its own
-    /// caller check, unchanged.
-    V2(pai_msgs::required_face::Request),
-    /// A legacy line its caller may send: its request, or `None` for a
-    /// line that is no request (to be answered `not_understood`).
-    Legacy(Option<pai_eyes::who::Ask>),
-    /// Answered here: a line too long for a legacy request
-    /// (`not_understood`), or a legacy line refused for its caller
-    /// (`authority`).
-    Answered,
-}
-
-/// One connection taken from the who socket's `listener`, if one waits:
-/// its connector named by `named` at once, its one line read (up to its
-/// newline, within 200 ms), and a legacy line checked against its caller
-/// ([`legacy_caller_refusal`]) before it is handed on. The only way the
-/// socket's loop takes a request, so no legacy request reaches it
-/// unchecked. With the connection, the caller, for the trial's own check.
-#[cfg(any(target_os = "linux", test))]
-fn accept_who(
-    listener: &std::os::unix::net::UnixListener,
-    named: impl Fn(&std::os::unix::net::UnixStream) -> WhoConnector,
-    pai_uid: Option<u32>,
-    kit_on: impl FnOnce() -> bool,
-    refusals: &mut pai_eyes::who_callers::Refusals,
-) -> Option<(
-    std::os::unix::net::UnixStream,
-    Option<pai_ipc::caller::Caller>,
-    WhoAsked,
-)> {
-    use std::io::{Read, Write};
-    let (mut stream, _) = listener.accept().ok()?;
-    let WhoConnector { caller, in_session } = named(&stream);
-    let _ = stream.set_nonblocking(false);
-    let _ = stream.set_read_timeout(Some(std::time::Duration::from_millis(200)));
-    let _ = stream.set_write_timeout(Some(std::time::Duration::from_millis(200)));
-    // One line, up to its newline or the caller's end.
-    let mut line = Vec::new();
-    let frame_limit = pai_msgs::required_face::MAX_REQUEST_BYTES as u64 + 1;
-    let _ = std::io::BufRead::read_until(
-        &mut std::io::BufReader::new((&mut stream).take(frame_limit)),
-        b'\n',
-        &mut line,
-    );
-    let request_line = line.strip_suffix(b"\n").unwrap_or(&line);
-    if let Ok(request) = pai_msgs::required_face::decode_request(request_line) {
-        return Some((stream, caller, WhoAsked::V2(request)));
-    }
-    // No truncated or malformed v2 frame may fall back to legacy
-    // remember. Legacy frames keep their previous 1024-byte bound.
-    if line.len() > 1024 {
-        // A caller that is gone or slow changes nothing here.
-        let _ = writeln!(stream, "{}", serde_json::json!({"error":"not_understood"}));
-        return Some((stream, caller, WhoAsked::Answered));
-    }
-    let ask = pai_eyes::who::ask_of(line.trim_ascii());
-    // Each legacy request only from the part that asks it, as the kernel
-    // names the caller (`who_callers`), before anything is done with it.
-    if let Some(refused) = legacy_caller_refusal(
-        ask.as_ref(),
-        caller.as_ref(),
-        in_session,
-        pai_uid,
-        kit_on,
-        refusals,
-    ) {
-        let _ = writeln!(stream, "{refused}");
-        return Some((stream, caller, WhoAsked::Answered));
-    }
-    Some((stream, caller, WhoAsked::Legacy(ask)))
-}
-
-/// [`accept_who`] as the lamp runs it: the kernel's naming at accept, and
-/// the lamp's own Connect SDK setting (`pai_msgs::kit::on`, read at each
-/// of the bridge's requests).
-#[cfg(any(target_os = "linux", test))]
-fn accept_who_on_lamp(
-    listener: &std::os::unix::net::UnixListener,
-    pai_uid: Option<u32>,
-    refusals: &mut pai_eyes::who_callers::Refusals,
-) -> Option<(
-    std::os::unix::net::UnixStream,
-    Option<pai_ipc::caller::Caller>,
-    WhoAsked,
-)> {
-    accept_who(
-        listener,
-        who_connector_of,
-        pai_uid,
-        pai_msgs::kit::on,
-        refusals,
-    )
-}
-
 /// A retained frame keeps the same permission hold observed on both sides of
 /// its dequeue. Processing it later must not assign a newly granted hold.
 #[cfg(any(target_os = "linux", test))]
@@ -874,8 +738,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         who::{self, Ask, NEAR_ENOUGH, People, Recogniser, Taking, plain_name},
     };
     use pai_turn_owner::{BootId, MonoTime};
-    use std::io::Write;
-    use std::os::unix::net::{UnixListener, UnixStream};
     use std::{
         num::NonZeroU64,
         os::unix::net::UnixDatagram,
@@ -906,7 +768,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     struct Who {
         recogniser: Recogniser,
         people: People,
-        listener: UnixListener,
         known: Option<(String, f32, Instant)>,
         looked_for: Option<Instant>,
         /// The passing ids a print was read for, the newest
@@ -917,7 +778,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         new_face: pai_eyes::who::NewFace,
         /// `PAI_FACE_REFOUND=on`: a new near id is recognised at once.
         refound: bool,
-        taking: Option<(Taking, UnixStream)>,
+        taking: Option<(Taking, WhoReply)>,
         /// How often each remembered person comes by is counted
         /// (`--visits on`, #1670).
         visits: bool,
@@ -925,8 +786,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         scored_looked: Option<Instant>,
         /// The lamp's zone, for the hour the day's visits are written.
         zone: Option<pai_local_time::LocalTime>,
-        /// With `--photo-dir`: the faces added from photos, unconfirmed
-        /// until their person says yes, in their own file (#1968).
+        /// The faces added from photos (`eyes/photo`), unconfirmed until
+        /// their person says yes, in their own file (#1968).
         unconfirmed: Option<pai_eyes::photo::Unconfirmeds>,
         /// The unconfirmed face at the lamp now and when it was last seen.
         photo_here: Option<(String, Instant)>,
@@ -954,55 +815,199 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         /// when their count was last said.
         refusals: pai_eyes::who_callers::Refusals,
         refusals_said: Instant,
+        /// The one known at the lamp and the names that may be said, as the
+        /// bus's `eyes/who` answers them (`{"known":true}`, `{"tellable_check":…}`,
+        /// #10152): in memory alone, in place of the old known file and its
+        /// siblings.
+        known_now: pai_eyes::known_now::KnownNow,
+
+        /// The bus's `eyes/who` (#10152), with `PAI_BUS=on`: every who ask,
+        /// the bus's call, taken from the parts that ask it as the kernel names
+        /// each call (`services::who_call`), answered here.
+        service: Option<pai_bus::service::Server>,
+        /// The bus's `eyes/known` (#10152): the waits for who is known
+        /// alone, apart from `eyes/who`, so a part's asks never queue behind
+        /// its own wait. None in a recording session.
+        known_service: Option<pai_bus::service::Server>,
+        /// The whole photos from the bus's `eyes/photo`, each to remember
+        /// (#10152): one a turn of the loop.
+        photos: Option<std::sync::mpsc::Receiver<pai_eyes::services::PhotoAsk>>,
+        /// The bus's waits for who is known (`{"known_wait":REV}`) on
+        /// `eyes/known`, each answered at a change or a heartbeat.
+        waiters: pai_eyes::known_now::Waiters<pai_bus::service::Request>,
+        /// Waits refused, as last said in the journal.
+        waiters_said: u64,
     }
-    /// A held check keeps the known file as it was, its time renewed; with
-    /// the hold carried to a followed passing id by its print (`who::Held::carry`,
-    /// #4885), the known face beside it is rewritten to that id.
-    fn keep_held(path: &std::path::Path, who: &Who, carried: bool, near_id: Option<&str>) {
-        // With `PAI_FACE_STICKY`, the held mark first, so no reader takes the
-        // held name for a match (`who::known_held_of`).
-        if who.held.is_sticky() {
-            if let Some((name, ..)) = who.known.as_ref().filter(|_| carried) {
-                pai_eyes::who::keep_known_held(
-                    path,
-                    name,
-                    who.people.id_of(name).as_deref(),
-                    near_id,
+    /// The most calls taken from the bus's `eyes/who` a turn of the loop:
+    /// the voice's and the skills' waits, a few asks, and room to spare.
+    const MOST_WHO_CALLS: usize = 16;
+    /// Where a who ask is answered: its call on the bus (#10152; the who
+    /// socket is gone).
+    enum WhoReply {
+        Bus(pai_bus::service::Request),
+    }
+    /// `value` to whoever asked: the call's reply on the bus. A caller gone
+    /// or slow changes nothing here.
+    fn answer_to(
+        service: &mut Option<pai_bus::service::Server>,
+        to: WhoReply,
+        value: serde_json::Value,
+    ) {
+        let WhoReply::Bus(call) = to;
+        if let Some(service) = service.as_mut() {
+            let _ = service.reply(call, Ok(value));
+        }
+    }
+    /// Who is known, answered to the bus's waits when it changed or was
+    /// renewed, or as their heartbeat (#10152).
+    fn push_known(who: &mut Who) {
+        let now = Instant::now();
+        let known = &mut who.known_service;
+        who.waiters.turn(&who.known_now, now, &mut |call, said| {
+            answer_to(
+                known,
+                WhoReply::Bus(call),
+                serde_json::to_value(said)
+                    .unwrap_or_else(|_| serde_json::json!({"error": "not_understood"})),
+            )
+        });
+    }
+    /// A wait for who is known taken from `eyes/known` (#10152): answered at
+    /// once for a count not the eyes' own, else kept until a change or a
+    /// heartbeat; past the caller's share, busy; from anyone else,
+    /// authority.
+    fn wait_known(
+        who: &mut Who,
+        after: Option<u64>,
+        asker: Option<pai_eyes::who_callers::Asker>,
+        call: pai_bus::service::Request,
+    ) {
+        use pai_eyes::{known_now::Of, who_callers::Asker};
+        let of = match asker {
+            Some(Asker::Voice) => Of::Voice,
+            Some(Asker::Skills) => Of::Skills,
+            Some(Asker::ByHand) => Of::ByHand,
+            _ => {
+                answer_to(
+                    &mut who.known_service,
+                    WhoReply::Bus(call),
+                    serde_json::json!({"error": "authority"}),
                 );
                 return;
             }
-            if !pai_eyes::who::known_unsure_of(path).exists() {
-                pai_eyes::who::mark_held(path);
-                pai_eyes::who::renew_known(path);
+        };
+        let known = &mut who.known_service;
+        if let Err(call) = who.waiters.add(
+            call,
+            of,
+            after,
+            &who.known_now,
+            Instant::now(),
+            &mut |call, said| {
+                answer_to(
+                    known,
+                    WhoReply::Bus(call),
+                    serde_json::to_value(said)
+                        .unwrap_or_else(|_| serde_json::json!({"error": "not_understood"})),
+                )
+            },
+        ) {
+            answer_to(
+                &mut who.known_service,
+                WhoReply::Bus(call),
+                serde_json::json!({"error": "busy"}),
+            );
+        }
+    }
+    /// A face from the app's photo, its bytes whole from `eyes/photo`
+    /// (#10152): its one face printed and kept unconfirmed until its person
+    /// says yes at the lamp (#1968). The bytes are the caller's, freed with
+    /// the answer: no picture is kept.
+    fn remember_photo(
+        who: &mut Who,
+        detector: &Detector,
+        name: &str,
+        bytes: &[u8],
+    ) -> serde_json::Value {
+        let Some(name) = plain_name(name) else {
+            return serde_json::json!({"error": "not_a_name"});
+        };
+        eprintln!("pai-eyes: asked to add a face from a photo");
+        match pai_eyes::photo::print_of(bytes, detector, &who.recogniser) {
+            Err(why) => {
+                eprintln!("pai-eyes: did not add a face from a photo: {}", why.code());
+                serde_json::json!({"error": why.code()})
+            }
+            // Someone who asked already: theirs.
+            Ok(print) => match who.people.who(&print) {
+                Some((known, _)) if known == name => serde_json::json!({"remembered": known}),
+                Some((known, _)) => {
+                    eprintln!(
+                        "pai-eyes: did not add a face from a photo: it is known by another name"
+                    );
+                    serde_json::json!({"error": "known_as", "known_as": known})
+                }
+                None => {
+                    let now_unix_s = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map_or(0, |since| since.as_secs());
+                    match who
+                        .unconfirmed
+                        .as_mut()
+                        .map(|unconfirmed| unconfirmed.add(&name, print, now_unix_s))
+                    {
+                        Some(Ok(())) => {
+                            eprintln!(
+                                "pai-eyes: added a face from a photo, unconfirmed until its person says yes"
+                            );
+                            serde_json::json!({"added": name, "unconfirmed": true})
+                        }
+                        _ => serde_json::json!({"error": "full"}),
+                    }
+                }
+            },
+        }
+    }
+    /// A held check keeps the one known as they were, renewed; with the
+    /// hold carried to a followed passing id by its print (`who::Held::carry`,
+    /// #4885), their face is that id now.
+    fn keep_held(who: &mut Who, carried: bool, near_id: Option<&str>) {
+        // With `PAI_FACE_STICKY`, answered held, so no reader takes the held
+        // name for a match (`KnownNow::mark_held`).
+        if who.held.is_sticky() {
+            if let Some((name, ..)) = who.known.as_ref().filter(|_| carried) {
+                let id = who.people.id_of(name);
+                who.known_now.keep_held(name, id.as_deref(), near_id);
+                return;
+            }
+            if !who.known_now.is_unsure() {
+                who.known_now.mark_held();
+                who.known_now.renew();
                 return;
             }
         }
-        // Held unsure, the known file moved aside (`who::hold_unsure`): this
-        // print keeps them, so it is written again, on the carried id or the
+        // Held unsure, the name moved aside (`KnownNow::hold_unsure`): this
+        // print keeps them, so it is kept again, on the carried id or the
         // one held (#5738).
-        let unsure = pai_eyes::who::known_unsure_of(path).exists();
-        if unsure && let Some((name, ..)) = who.known.as_ref() {
+        if who.known_now.is_unsure()
+            && let Some((name, ..)) = who.known.as_ref()
+        {
             let face = if carried {
                 near_id.map(str::to_owned)
             } else {
-                pai_eyes::who::unsure_face(path)
+                who.known_now.unsure_face()
             };
-            pai_eyes::who::keep_known(
-                path,
-                Some(name),
-                who.people.id_of(name).as_deref(),
-                face.as_deref(),
-            );
+            let id = who.people.id_of(name);
+            who.known_now
+                .keep(Some(name), id.as_deref(), face.as_deref());
             return;
         }
         match who.known.as_ref().filter(|_| carried) {
-            Some((name, ..)) => pai_eyes::who::keep_known(
-                path,
-                Some(name),
-                who.people.id_of(name).as_deref(),
-                near_id,
-            ),
-            None => pai_eyes::who::renew_known(path),
+            Some((name, ..)) => {
+                let id = who.people.id_of(name);
+                who.known_now.keep(Some(name), id.as_deref(), near_id);
+            }
+            None => who.known_now.renew(),
         }
     }
     /// Counts the remembered person recognised at the lamp, at most once in
@@ -1126,31 +1131,14 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             Err(_) => serde_json::json!({"error": "storage"}),
         }
     }
-    fn answer(stream: &mut UnixStream, value: serde_json::Value) {
-        // A caller that is gone or slow changes nothing here.
-        let _ = writeln!(stream, "{value}");
-    }
-
-    fn answer_required(stream: &mut UnixStream, reply: pai_msgs::required_face::Reply) {
-        // Never wait for a client while the camera loop is responsible for
-        // privacy. A partial/nonreading client has an unknown RPC outcome and
-        // must query the same attempt, never guess a rollback.
-        let _ = stream.set_nonblocking(true);
-        if let Ok(bytes) = pai_msgs::required_face::encode_reply(&reply) {
-            let _ = stream.write_all(&bytes);
-            let _ = stream.write_all(b"\n");
-        }
-    }
-
-    // The photo folder (`/run/pai-photos` on a lamp, made at boot by the
-    // product's tmpfiles, docs/cloud.md), before anything is asked of it.
-    // One that can't be made or is open to others stops only photos, never
-    // the camera, presence or recognition: each photo asked checks it again
-    // (Reviewer-lead on #2273).
-    if let Some(dir) = &arguments.photo_dir
-        && let Err(error) = pai_eyes::photo::ready(dir)
-    {
-        eprintln!("pai-eyes: photos are off until the photo folder is ready: {error}");
+    /// `{"known":true}` answered (#10152): in full for the voice and root by
+    /// hand, the name, its id and its age alone for the skills
+    /// (`who_callers::known_in_full`). Never journaled.
+    fn known_reply(known: &pai_eyes::known_now::KnownNow, in_full: bool) -> serde_json::Value {
+        let said = known.answer(Instant::now());
+        let said = if in_full { said } else { said.for_skills() };
+        serde_json::to_value(said)
+            .unwrap_or_else(|_| serde_json::json!({"error": "not_understood"}))
     }
     let detector = Detector::load(&arguments.model)?;
     let load_mesh = || -> Result<_, Box<dyn std::error::Error + Send + Sync>> {
@@ -1529,23 +1517,12 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     // `PAI_FACE_STRICT_MATCH=on`: the stricter match and hold bars.
     let strict = pai_eyes::identity::strict_on();
     let mut who = match &arguments.who {
-        Some((model, people_path, socket)) => {
+        Some((model, people_path)) => {
             let recogniser = Recogniser::load(model)?;
             let people = People::open(people_path.clone())?;
             // Visitor naming permission (#1997): those who said yes, as they are now.
-            if let Some(known) = &arguments.known_file {
-                pai_eyes::who::keep_tellable(
-                    &pai_eyes::who::tellable_of(known),
-                    &people.tellable(),
-                );
-            }
-            match std::fs::remove_file(socket) {
-                Ok(()) => {}
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-                Err(error) => return Err(error.into()),
-            }
-            let listener = UnixListener::bind(socket)?;
-            listener.set_nonblocking(true)?;
+            let mut known_now = pai_eyes::known_now::KnownNow::default();
+            known_now.keep_tellable(&people.tellable());
             eprintln!(
                 "pai-eyes: remembers a face when asked; {} people known",
                 people.names().len()
@@ -1553,7 +1530,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             Some(Who {
                 recogniser,
                 people,
-                listener,
                 known: None,
                 looked_for: None,
                 printed_ids: std::collections::VecDeque::new(),
@@ -1574,11 +1550,12 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         }
                     })
                     .flatten(),
-                unconfirmed: arguments.photo_dir.as_ref().map(|_| {
-                    pai_eyes::photo::Unconfirmeds::open(
-                        pai_eyes::photo::Unconfirmeds::beside(people_path),
-                    )
-                }),
+                // Faces from photos come on the bus (#10152): kept whenever
+                // the eyes remember faces; none is added unless pai-cloud
+                // sends one.
+                unconfirmed: Some(pai_eyes::photo::Unconfirmeds::open(
+                    pai_eyes::photo::Unconfirmeds::beside(people_path),
+                )),
                 photo_here: None,
                 photo_seen: Vec::new(),
                 photos_looked: None,
@@ -1599,6 +1576,12 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 bars: pai_eyes::identity::Bars::of(strict),
                 refusals: pai_eyes::who_callers::Refusals::default(),
                 refusals_said: Instant::now(),
+                known_now,
+                service: None,
+                known_service: None,
+                photos: None,
+                waiters: pai_eyes::known_now::Waiters::default(),
+                waiters_said: 0,
             })
         }
         None => None,
@@ -1914,7 +1897,14 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     let mut epoch = 0u64;
     let mut port: Option<Box<dyn CameraPort>> = None;
     let permit = std::sync::Arc::new(pai_eyes::permit::Permit::hear(permits)?);
-    let mut who_service = pai_eyes::services::start(permit.clone(), who.is_some())?;
+    // The bus's `eyes/who` and `eyes/known`, answered in the who block
+    // below (#10152).
+    let who_services = pai_eyes::services::start(permit.clone(), who.is_some())?;
+    if let Some(who) = who.as_mut() {
+        who.service = who_services.who;
+        who.known_service = who_services.known;
+        who.photos = who_services.photos;
+    }
     // The receipt the voice asked for a close, said once the camera is shut.
     let mut receipt = pai_eyes::permit::CloseReceipt::default();
     let mut retry_at = Instant::now();
@@ -1974,6 +1964,11 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     }
     eprintln!("pai-eyes: ready; the camera stays closed until it is permitted");
     loop {
+        // Who is known, given to the waits on eyes/known as soon as it changed
+        // or was renewed, at each turn, and as their heartbeat (#10152).
+        if let Some(who) = who.as_mut() {
+            push_known(who);
+        }
         // With PAI_EYES_NPU, every 10 s: how the CPU and the NPU agreed,
         // or how often `on` fell back to the CPU.
         if let Some(said) = npu.as_mut().and_then(|npu| npu.report(Instant::now())) {
@@ -2010,7 +2005,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             bus.tick(now);
             // People's records set aside (#1505), counted once a minute: a
             // reset empties the folder, and a person may clear it by hand.
-            if let Some((_, people_path, _)) = &arguments.who
+            if let Some((_, people_path)) = &arguments.who
                 && aside_counted.is_none_or(|at| at.elapsed() >= SET_ASIDE_EVERY)
             {
                 aside = pai_eyes::who::set_aside_count(people_path);
@@ -2136,53 +2131,99 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         // What the voice service asks: one line. Remembering is answered
         // once the prints are taken.
         if let Some(who) = who.as_mut() {
-            if let Some(server) = &mut who_service {
-                pai_eyes::services::poll(server, &permit, who.known.as_ref(), KNOWN_FOR);
-            }
-            for _ in 0..4 {
-                // Each connection read and, a legacy line, checked against
-                // its caller as it is taken (`accept_who`).
-                let Some((mut stream, caller, asked)) =
-                    accept_who_on_lamp(&who.listener, pai_uid, &mut who.refusals)
-                else {
+            // This turn's asks: the bus's calls (#10152), each taken and
+            // checked as a who socket line was (`services::who_call`).
+            let mut asks: Vec<(Option<Ask>, Option<pai_eyes::who_callers::Asker>, WhoReply)> =
+                Vec::new();
+            for _ in 0..MOST_WHO_CALLS {
+                let Some(service) = who.service.as_mut() else {
                     break;
                 };
-                let ask = match asked {
-                    WhoAsked::Answered => continue,
-                    WhoAsked::Legacy(ask) => ask,
-                    // The caller named at accept: one `SO_PEERCRED` a
-                    // request.
-                    WhoAsked::V2(request) => {
-                        if !pai_ipc::caller::is_unit_as(
-                            caller.as_ref(),
-                            Some(0),
-                            "pai-voice.service",
-                        ) {
-                            answer_required(
-                                &mut stream,
-                                pai_eyes::required_face::runtime::unavailable_request(
-                                    &request,
-                                    pai_msgs::required_face::Unavailable::Authority,
-                                ),
-                            );
-                            continue;
-                        }
-                        answer_required(
-                            &mut stream,
-                            pai_eyes::required_face::runtime::unavailable_request(
-                                &request,
-                                pai_msgs::required_face::Unavailable::Disabled,
-                            ),
-                        );
-                        continue;
-                    }
+                let Ok(Some(call)) = service.recv(Duration::ZERO) else {
+                    break;
                 };
+                match pai_eyes::services::who_call(
+                    call,
+                    pai_uid,
+                    pai_msgs::kit::on,
+                    &mut who.refusals,
+                ) {
+                    pai_eyes::services::WhoCall::Answer(call, value) => {
+                        answer_to(&mut who.service, WhoReply::Bus(call), value)
+                    }
+                    pai_eyes::services::WhoCall::Ask(ask, asker, call) => {
+                        asks.push((ask, asker, WhoReply::Bus(call)))
+                    }
+                }
+            }
+            // A whole photo from `eyes/photo`, one a turn: remembered and
+            // answered, its bytes freed with the ask.
+            if let Some(asked) = who
+                .photos
+                .as_ref()
+                .and_then(|photos| photos.try_recv().ok())
+            {
+                let answer = remember_photo(who, &detector, &asked.name, &asked.bytes);
+                drop(asked.bytes);
+                let _ = asked.answer.send(answer);
+                let tellable = who.people.tellable();
+                who.known_now.keep_tellable(&tellable);
+            }
+            // The waits on `eyes/known`, each taken and checked as a call on
+            // `eyes/who` is; anything but a wait there is not understood.
+            for _ in 0..MOST_WHO_CALLS {
+                let Some(known) = who.known_service.as_mut() else {
+                    break;
+                };
+                let Ok(Some(call)) = known.recv(Duration::ZERO) else {
+                    break;
+                };
+                match pai_eyes::services::who_call(
+                    call,
+                    pai_uid,
+                    pai_msgs::kit::on,
+                    &mut who.refusals,
+                ) {
+                    pai_eyes::services::WhoCall::Answer(call, value) => {
+                        answer_to(&mut who.known_service, WhoReply::Bus(call), value)
+                    }
+                    pai_eyes::services::WhoCall::Ask(Some(Ask::KnownWait(after)), asker, call) => {
+                        wait_known(who, after, asker, call)
+                    }
+                    pai_eyes::services::WhoCall::Ask(_, _, call) => answer_to(
+                        &mut who.known_service,
+                        WhoReply::Bus(call),
+                        serde_json::json!({"error": "not_understood"}),
+                    ),
+                }
+            }
+            for (ask, asker, to) in asks {
                 let reply = match ask {
-                    Some(Ask::Who) => pai_eyes::services::identity(who.known.as_ref(), KNOWN_FOR),
+                    // The bus's match only while the camera is permitted, as
+                    // its answer always was.
+                    Some(Ask::Who) => pai_eyes::services::identity_permitted(
+                        who.known.as_ref(),
+                        permit.holds(),
+                        KNOWN_FOR,
+                    ),
+                    // The socket's subscription is gone with it (#10152).
+                    Some(Ask::KnownSubscribe) => serde_json::json!({"error": "not_understood"}),
+                    // The waits are `eyes/known`'s alone (#10152).
+                    Some(Ask::KnownWait(_)) => serde_json::json!({"error": "not_understood"}),
                     Some(Ask::List) => serde_json::json!({"people": who.people.names()}),
+                    // The one known at the lamp (#10152): the voice's in
+                    // full, the skills' the name and its id alone.
+                    Some(Ask::Known) => {
+                        known_reply(&who.known_now, pai_eyes::who_callers::known_in_full(asker))
+                    }
+                    // A yes to being named, as the names are now: a yes or
+                    // no, never a name (#2562, #10152).
+                    Some(Ask::TellableCheck(named)) => {
+                        serde_json::json!({"tellable": who.known_now.tellable_check(&named)})
+                    }
                     // Only pai-cloud's ask, for the owner's page that sent
-                    // them (`face.list`, #2192): with --photo-dir, the faces
-                    // from photos that wait for a yes too.
+                    // them (`face.list`, #2192): the faces from photos that
+                    // wait for a yes too.
                     Some(Ask::ListWaiting) => serde_json::json!({
                         "people": who.people.names(),
                         "waiting": who
@@ -2227,6 +2268,11 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 );
                                 who.known = None;
                                 who.held.let_go();
+                                // Who is known goes with them now, fresh or held
+                                // unsure, for the next ask and the waits on
+                                // eyes/known at this turn, with no camera frame needed (Reviewer
+                                // 3's HOLD on #10686).
+                                who.known_now.keep(None, None, None);
                                 let mut answer = serde_json::json!({"forgot": forgot, "unsearched": unsearched, "name_id_free": name_id_free});
                                 if let Some(id) = id {
                                     answer["id"] = id.into();
@@ -2237,6 +2283,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 eprintln!("pai-eyes: asked to forget a face; forgotten: {forgot}");
                                 who.known = None;
                                 who.held.let_go();
+                                who.known_now.keep(None, None, None);
                                 let mut answer = serde_json::json!({"forgot": forgot, "name_id_free": name_id_free});
                                 if let Some(id) = id {
                                     answer["id"] = id.into();
@@ -2249,66 +2296,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             }
                         }
                     }
-                    // A face from a photo (`--photo-dir`): the file read once and
-                    // removed, its one face printed and kept unconfirmed until its
-                    // person says yes at the lamp (#1968).
-                    Some(Ask::RememberPhoto { name, file }) => {
-                        match (&arguments.photo_dir, plain_name(&name)) {
-                            (None, _) => serde_json::json!({"error": "photos_off"}),
-                            (Some(dir), None) => {
-                                let _ = pai_eyes::photo::take(dir, &file);
-                                serde_json::json!({"error": "not_a_name"})
-                            }
-                            (Some(dir), Some(_)) if pai_eyes::photo::ready(dir).is_err() => {
-                                eprintln!(
-                                    "pai-eyes: did not add a face from a photo: the photo folder isn't ready"
-                                );
-                                serde_json::json!({"error": "photos_off"})
-                            }
-                            (Some(dir), Some(name)) => {
-                                eprintln!("pai-eyes: asked to add a face from a photo");
-                                match pai_eyes::photo::take(dir, &file).and_then(|bytes| {
-                                    pai_eyes::photo::print_of(&bytes, &detector, &who.recogniser)
-                                }) {
-                                    Err(why) => {
-                                        eprintln!(
-                                            "pai-eyes: did not add a face from a photo: {}",
-                                            why.code()
-                                        );
-                                        serde_json::json!({"error": why.code()})
-                                    }
-                                    // Someone who asked already: theirs.
-                                    Ok(print) => match who.people.who(&print) {
-                                        Some((known, _)) if known == name => {
-                                            serde_json::json!({"remembered": known})
-                                        }
-                                        Some((known, _)) => {
-                                            eprintln!(
-                                                "pai-eyes: did not add a face from a photo: it is known by another name"
-                                            );
-                                            serde_json::json!({"error": "known_as", "known_as": known})
-                                        }
-                                        None => {
-                                            let now_unix_s = std::time::SystemTime::now()
-                                                .duration_since(std::time::UNIX_EPOCH)
-                                                .map_or(0, |since| since.as_secs());
-                                            match who.unconfirmed.as_mut().map(|unconfirmed| {
-                                                unconfirmed.add(&name, print, now_unix_s)
-                                            }) {
-                                                Some(Ok(())) => {
-                                                    eprintln!(
-                                                        "pai-eyes: added a face from a photo, unconfirmed until its person says yes"
-                                                    );
-                                                    serde_json::json!({"added": name, "unconfirmed": true})
-                                                }
-                                                _ => serde_json::json!({"error": "full"}),
-                                            }
-                                        }
-                                    },
-                                }
-                            }
-                        }
-                    }
+                    // A face from a photo comes in parts on `eyes/photo` now
+                    // (#10152): no file is read from a folder shared with
+                    // pai-cloud any more.
+                    Some(Ask::RememberPhoto { .. }) => serde_json::json!({"error": "photos_off"}),
                     // With whether that face was asked about: one added again
                     // under the same name is a new face, not asked yet, so the
                     // voice asks it once more (Mobile on #1968, lamp-0c89).
@@ -2394,7 +2385,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     Some(Ask::Remember(name)) => match plain_name(&name) {
                         Some(name) => {
                             eprintln!("pai-eyes: asked to remember a face");
-                            who.taking = Some((Taking::new(name, pai_ipc::monotonic_us()), stream));
+                            who.taking = Some((Taking::new(name, pai_ipc::monotonic_us()), to));
                             continue;
                         }
                         None => serde_json::json!({"error": "not_a_name"}),
@@ -2414,7 +2405,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             taking.one_face = Some(replace);
                             taking.apart = apart;
                             taking.known_only = known_only;
-                            who.taking = Some((taking, stream));
+                            who.taking = Some((taking, to));
                             continue;
                         }
                         None => serde_json::json!({"error": "not_a_name"}),
@@ -2422,11 +2413,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     // Visitor naming permission (#1997): a yes only from the known
                     // face at the lamp now, so nothing elsewhere can say yes for
                     // someone; a no at any time, since it only narrows.
-                    Some(Ask::VisitsYes(_) | Ask::VisitsNo(_))
-                        if arguments.known_file.is_none() =>
-                    {
-                        serde_json::json!({"error": "tellable_off"})
-                    }
                     Some(Ask::VisitsYes(name))
                         if !pai_eyes::photo::is_here(
                             who.known
@@ -2442,14 +2428,20 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     Some(Ask::VisitsNo(name)) => visits_reply(&mut who.people, &name, false),
                     None => serde_json::json!({"error": "not_understood"}),
                 };
-                answer(&mut stream, reply);
+                answer_to(&mut who.service, to, reply);
                 // After a yes, a no, a forget or a rename: the names as they are.
-                if let Some(known) = &arguments.known_file {
-                    pai_eyes::who::keep_tellable(
-                        &pai_eyes::who::tellable_of(known),
-                        &who.people.tellable(),
-                    );
-                }
+                let tellable = who.people.tellable();
+                who.known_now.keep_tellable(&tellable);
+            }
+            // A request may have changed who is known or the names: sent now.
+            push_known(who);
+            // No call is answered again from a kept answer: who is known may
+            // have changed since (#10152). The waits and a remembering stay.
+            for service in [who.service.as_mut(), who.known_service.as_mut()]
+                .into_iter()
+                .flatten()
+            {
+                service.forget_kept();
             }
             // How many were refused for their caller, once a minute while any were.
             if who.refusals_said.elapsed() >= Duration::from_secs(60) {
@@ -2457,9 +2449,18 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 if let Some(said) = who.refusals.take_minute() {
                     eprintln!("{said}");
                 }
+                // The bus's waits refused for want of room, when any were.
+                let refused = who.waiters.refused();
+                if refused != who.waiters_said {
+                    who.waiters_said = refused;
+                    eprintln!(
+                        "pai-eyes: eyes/known: {} known waits; since the eyes started {refused} refused (busy)",
+                        who.waiters.len()
+                    );
+                }
             }
             // Remembering ends with enough prints, or without them in time.
-            if let Some((mut taking, mut stream)) = who.taking.take() {
+            if let Some((mut taking, to)) = who.taking.take() {
                 if let Some(prints) = taking.taken() {
                     let now_unix_s = std::time::SystemTime::now()
                         .duration_since(std::time::UNIX_EPOCH)
@@ -2487,20 +2488,24 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     };
                     pai_eyes::who::after_remembering(&mut who.looked_for, kept.is_ok());
                     let reply = kept_reply(kept, who.visits, who.people.names().len());
-                    answer(&mut stream, reply);
-                    if let Some(known) = &arguments.known_file {
-                        pai_eyes::who::keep_tellable(
-                            &pai_eyes::who::tellable_of(known),
-                            &who.people.tellable(),
-                        );
-                    }
+                    answer_to(&mut who.service, to, reply);
+                    let tellable = who.people.tellable();
+                    who.known_now.keep_tellable(&tellable);
                 } else if let Some(why) = taking.given_up(pai_ipc::monotonic_us()) {
                     eprintln!("pai-eyes: did not remember a face: {}", why.code());
-                    answer(&mut stream, serde_json::json!({"error": why.code()}));
+                    answer_to(
+                        &mut who.service,
+                        to,
+                        serde_json::json!({"error": why.code()}),
+                    );
                 } else if port.is_none() {
-                    answer(&mut stream, serde_json::json!({"error": "eyes_shut"}));
+                    answer_to(
+                        &mut who.service,
+                        to,
+                        serde_json::json!({"error": "eyes_shut"}),
+                    );
                 } else {
-                    who.taking = Some((taking, stream));
+                    who.taking = Some((taking, to));
                 }
             }
         }
@@ -2520,9 +2525,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 && who.known.take().is_some()
             {
                 who.held.let_go();
-                if let Some(path) = &arguments.known_file {
-                    pai_eyes::who::keep_known(path, None, None, None);
-                }
+                who.known_now.keep(None, None, None);
+                push_known(who);
             }
             camera = pai_eyes::bus_out::Camera::Closed;
             // Light-ASD's read keeps nothing of a closed camera.
@@ -3646,12 +3650,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 }
                                 match decision {
                                     pai_eyes::identity::Decision::Printed(printed) => {
-                                        if let Some(path) = &arguments.known_file {
-                                            if printed.path == pai_eyes::identity::Path::Away {
-                                                keep_held(path, who, false, near_id.as_deref());
-                                            } else if printed.held {
-                                                keep_held(path, who, printed.carried, near_id.as_deref());
-                                            }
+                                        if printed.path == pai_eyes::identity::Path::Away {
+                                            keep_held(who, false, near_id.as_deref());
+                                        } else if printed.held {
+                                            keep_held(who, printed.carried, near_id.as_deref());
                                         }
                                         if let Some(gap) = &printed.gap {
                                             eprintln!("{gap}");
@@ -3673,11 +3675,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                                 bus.familiar(level, pai_ipc::monotonic_us());
                                             }
                                         }
-                                        if let Some(path) = arguments.known_file.as_ref().filter(|_| !printed.held) {
+                                        if !printed.held {
                                             let name = who.known.as_ref().map(|known| known.0.as_str());
                                             let id = name.and_then(|name| who.people.id_of(name));
-                                            pai_eyes::who::keep_found(
-                                                path,
+                                            who.known_now.keep_found(
                                                 name,
                                                 id.as_deref(),
                                                 near_id.as_deref(),
@@ -3686,30 +3687,26 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                         }
                                     }
                                     pai_eyes::identity::Decision::Unprinted(unprinted) => {
-                                        if let Some(path) = &arguments.known_file {
-                                            // Unsure: the known file moved aside, so
-                                            // no reader of it sees the name held
-                                            // (`who::hold_unsure`, the Reviewer-lead's
-                                            // P2 on #5743).
-                                            match unprinted {
-                                                pai_eyes::who::Unprinted::Unsure => {
-                                                    pai_eyes::who::hold_unsure(path)
+                                        // Unsure: the name moved aside, so no
+                                        // reader of it sees the name held
+                                        // (`KnownNow::hold_unsure`, the
+                                        // Reviewer-lead's P2 on #5743).
+                                        match unprinted {
+                                            pai_eyes::who::Unprinted::Unsure => {
+                                                who.known_now.hold_unsure()
+                                            }
+                                            _ => {
+                                                // Held, not matched: answered held
+                                                // (`PAI_FACE_STICKY`).
+                                                if who.held.is_sticky() {
+                                                    who.known_now.mark_held();
                                                 }
-                                                _ => {
-                                                    // Held, not matched: the mark first
-                                                    // (`PAI_FACE_STICKY`).
-                                                    if who.held.is_sticky() {
-                                                        pai_eyes::who::mark_held(path);
-                                                    }
-                                                    pai_eyes::who::renew_known(path)
-                                                }
+                                                who.known_now.renew()
                                             }
                                         }
                                     }
                                     pai_eyes::identity::Decision::Cleared => {
-                                        if let Some(path) = &arguments.known_file {
-                                            pai_eyes::who::keep_known(path, None, None, None);
-                                        }
+                                        who.known_now.keep(None, None, None);
                                         if who.visits
                                             && let Some(bus) = bus_out.as_mut()
                                         {
@@ -3717,6 +3714,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                         }
                                     }
                                 }
+                                // The check's word, to the waits now, where
+                                // the known file was once written.
+                                push_known(who);
                             }
                         }
                         // How the near face seems, at most every 2 s and
@@ -4142,248 +4142,76 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    /// One connection to `listener` at `socket`: `line` sent, the eyes'
-    /// `accept_who` with the kernel's naming given as `caller` and
-    /// `in_session`, and what it took and what the client read back ("" for
-    /// nothing: a request handed on is answered later, by the loop).
-    fn take_who(
-        listener: &std::os::unix::net::UnixListener,
-        socket: &std::path::Path,
-        line: &str,
-        caller: Option<&pai_ipc::caller::Caller>,
-        in_session: bool,
-        kit_on: bool,
-        refusals: &mut pai_eyes::who_callers::Refusals,
-    ) -> (WhoAsked, String) {
-        use std::io::{BufRead, BufReader, Write};
-        let mut client = std::os::unix::net::UnixStream::connect(socket).unwrap();
-        client
-            .set_read_timeout(Some(std::time::Duration::from_secs(2)))
-            .unwrap();
-        writeln!(client, "{line}").unwrap();
-        let caller = caller.cloned();
-        let (stream, _, asked) = accept_who(
-            listener,
-            move |_| WhoConnector {
-                caller: caller.clone(),
-                in_session,
-            },
-            Some(990),
-            || kit_on,
-            refusals,
-        )
-        .expect("a connection waits");
-        drop(stream);
-        let mut answer = String::new();
-        BufReader::new(&client).read_line(&mut answer).unwrap();
-        (asked, answer.trim().to_owned())
-    }
-
-    /// Every legacy request kind, as its product caller sends it, through
-    /// the who socket's own accept (`accept_who`): handed on from that
-    /// caller and from root in a login session, and answered
-    /// `{"error":"authority"}` before it is handed on for any other part, a
-    /// transient unit, a login session's `pai`, root with no login
-    /// session's evidence (its cgroup unread, or another scope), the kit's
-    /// bridge with Connect SDK off, or a caller the kernel did not name. Its
-    /// lamp binding (`accept_who_on_lamp`) refuses this host's own peer.
-    /// Host tests supply the kernel's naming; on a lamp it is always
-    /// `who_connector_of`'s.
+    /// The review's P3-3 on 50c007f675: the eyes' loop tells the waits for
+    /// who is known (`push_known`) where it once wrote the known file, at
+    /// that turn: the recognition check's word, before the look's other
+    /// work; the camera's close; after the requests; and each pass's top,
+    /// for the heartbeat.
+    /// The loop runs on Linux only, so its own text is held to it here.
     #[test]
-    fn each_legacy_request_kind_is_checked_as_the_who_socket_takes_it() {
-        use pai_ipc::caller::Caller;
-        use std::os::unix::net::{UnixListener, UnixStream};
-        let named = |uid, unit: Option<&str>| Caller {
-            pid: 7,
-            uid,
-            unit: unit.map(str::to_owned),
+    fn the_loop_pushes_who_is_known_where_the_files_were_written() {
+        let own = include_str!("main.rs");
+        let push = "push_known(who);";
+        let within = |from: &str, to: &str| {
+            let start = own.find(from).expect(from);
+            let end = start + own[start..].find(to).expect(to);
+            own[start..end].contains(push)
         };
-        let voice = named(0, Some("pai-voice.service"));
-        let cloud = named(990, Some("pai-cloud.service"));
-        let kit = named(990, Some("pai-bridge.service"));
-        let root = named(0, None);
-        let strangers = [
-            Some(named(990, Some("pai-skills.service"))),
-            Some(named(990, Some("run-u42.service"))),
-            Some(named(990, None)),
-            Some(named(0, Some("lamp-update.service"))),
-            Some(named(990, Some("pai-voice.service"))),
-            None,
-        ];
-        let cases: [(&str, &Caller); 13] = [
-            (r#"{"remember":"Generated Person"}"#, &voice),
-            (
-                r#"{"remember":"Generated Person","one_face":true,"replace":true}"#,
-                &voice,
-            ),
-            (
-                r#"{"remember":"Generated Person","photo":"app-7.jpg"}"#,
-                &cloud,
-            ),
-            (r#"{"photo_here":true}"#, &voice),
-            (r#"{"photo_asked":"Generated Person"}"#, &voice),
-            (r#"{"photo_yes":"Generated Person"}"#, &voice),
-            (r#"{"photo_no":"Generated Person"}"#, &voice),
-            (r#"{"visits_yes":"Generated Person"}"#, &voice),
-            (r#"{"visits_no":"Generated Person"}"#, &voice),
-            (r#"{"forget":"Generated Person"}"#, &cloud),
-            (r#"{"list":true}"#, &voice),
-            (r#"{"list":true,"waiting":true}"#, &cloud),
-            (r#"{"who":true}"#, &kit),
-        ];
-        let folder = PathBuf::from(format!("/tmp/eyes-who-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(&folder).unwrap();
-        let socket = folder.join("who.sock");
-        let listener = UnixListener::bind(&socket).unwrap();
-        let mut refusals = pai_eyes::who_callers::Refusals::default();
-        let mut refused = 0;
-        for (request, allowed) in cases {
-            let expected = pai_eyes::who::ask_of(request.as_bytes());
-            assert!(expected.is_some(), "{request}");
-            for (caller, in_session, kit_on, taken) in [
-                (Some(allowed), false, true, true),
-                (Some(&root), true, false, true),
-                (Some(&root), false, true, false),
-                (Some(&kit), false, false, false),
-            ]
-            .into_iter()
-            .chain(
-                strangers
-                    .iter()
-                    .map(|caller| (caller.as_ref(), true, true, false)),
-            ) {
-                let (asked, answer) = take_who(
-                    &listener,
-                    &socket,
-                    request,
-                    caller,
-                    in_session,
-                    kit_on,
-                    &mut refusals,
-                );
-                if taken {
-                    assert!(
-                        matches!(&asked, WhoAsked::Legacy(ask) if *ask == expected),
-                        "{request} {caller:?}: {asked:?}"
-                    );
-                    assert_eq!(answer, "", "{request} {caller:?}: handed on unanswered");
-                } else {
-                    refused += 1;
-                    assert!(matches!(asked, WhoAsked::Answered), "{request} {caller:?}");
-                    assert_eq!(answer, r#"{"error":"authority"}"#, "{request} {caller:?}");
-                }
-            }
-        }
-        // Each refusal counted, by its unit.
-        assert_eq!(refusals.all(), refused);
-        assert_eq!(refusals.of("pai-skills.service"), 13);
-        assert_eq!(refusals.of("no system service as uid 990"), 13);
-        assert_eq!(refusals.of("no system service as uid 0"), 13, "no session");
-        assert_eq!(refusals.of("pai-bridge.service"), 13, "the kit off");
-        // A line that is no request: refused from a stranger, handed on (to
-        // be answered not_understood) from an asker.
-        let (asked, answer) = take_who(
-            &listener,
-            &socket,
-            "hello",
-            None,
-            false,
-            true,
-            &mut refusals,
-        );
-        assert!(matches!(asked, WhoAsked::Answered));
-        assert_eq!(answer, r#"{"error":"authority"}"#);
-        let (asked, answer) = take_who(
-            &listener,
-            &socket,
-            "hello",
-            Some(&voice),
-            false,
-            true,
-            &mut refusals,
-        );
-        assert!(matches!(asked, WhoAsked::Legacy(None)), "{asked:?}");
-        assert_eq!(answer, "");
-        // Too long for a legacy line, from anyone: not_understood, as before.
-        let long = format!(r#"{{"forget":"{}"}}"#, "a".repeat(1100));
-        let (asked, answer) = take_who(
-            &listener,
-            &socket,
-            &long,
-            Some(&voice),
-            false,
-            true,
-            &mut refusals,
-        );
-        assert!(matches!(asked, WhoAsked::Answered));
-        assert_eq!(answer, r#"{"error":"not_understood"}"#);
-        // A v2 frame goes to the v2 path and its own check, whoever sent it.
-        let frame = String::from_utf8(
-            pai_msgs::required_face::encode_request(&pai_msgs::required_face::Request::State)
-                .unwrap(),
-        )
-        .unwrap();
-        let (asked, answer) =
-            take_who(&listener, &socket, &frame, None, false, true, &mut refusals);
-        assert!(
-            matches!(asked, WhoAsked::V2(pai_msgs::required_face::Request::State)),
-            "{asked:?}"
-        );
-        assert_eq!(answer, "");
-        // The lamp's own binding, the kernel's naming of this host's peer:
-        // never a lamp part, and root by hand only in a login session.
-        let (one, _other) = UnixStream::pair().unwrap();
-        let here = who_connector_of(&one);
-        let by_hand_here = here.in_session;
-        for request in [
-            r#"{"list":true}"#,
-            r#"{"who":true}"#,
-            r#"{"forget":"Generated Person"}"#,
-        ] {
-            let mut client = UnixStream::connect(&socket).unwrap();
-            client
-                .set_read_timeout(Some(std::time::Duration::from_secs(2)))
-                .unwrap();
-            std::io::Write::write_all(&mut client, format!("{request}\n").as_bytes()).unwrap();
-            let (stream, _, asked) =
-                accept_who_on_lamp(&listener, Some(990), &mut refusals).expect("a connection");
-            drop(stream);
-            let mut answer = String::new();
-            std::io::BufRead::read_line(&mut std::io::BufReader::new(&client), &mut answer)
-                .unwrap();
-            if by_hand_here {
-                assert!(matches!(asked, WhoAsked::Legacy(Some(_))), "{asked:?}");
-            } else {
-                assert!(matches!(asked, WhoAsked::Answered), "{asked:?}");
-                assert_eq!(answer.trim(), r#"{"error":"authority"}"#);
-            }
-        }
-        drop(listener);
-        let _ = std::fs::remove_dir_all(&folder);
-        // The check's cost: the kernel's naming and the check, a request.
-        let list = pai_eyes::who::Ask::List;
-        let started = std::time::Instant::now();
-        const CHECKS: u32 = 1000;
-        for _ in 0..CHECKS {
-            let here = who_connector_of(&one);
-            let refusal = legacy_caller_refusal(
-                Some(&list),
-                here.caller.as_ref(),
-                here.in_session,
-                Some(990),
-                || true,
-                &mut refusals,
-            );
-            assert_eq!(refusal.is_none(), by_hand_here, "{:?}", here.caller);
-        }
-        eprintln!(
-            "who socket caller check, kernel read included: {:.1} us a request ({CHECKS} on this host)",
-            started.elapsed().as_secs_f64() * 1e6 / f64::from(CHECKS)
-        );
+        assert!(within(
+            "pai_eyes::identity::Decision::Cleared => {",
+            "// How the near face seems"
+        ));
+        assert!(within(
+            "// the camera closed lets the one known go at once",
+            "camera = pai_eyes::bus_out::Camera::Closed;"
+        ));
+        assert!(within(
+            "// A request may have changed who is known or the names",
+            "// How many were refused for their caller"
+        ));
+        assert!(within(
+            "as their heartbeat (#10152).",
+            "// With PAI_EYES_NPU, every 10 s"
+        ));
     }
+
+    /// A forget lets go who is known in both its answers, before the answer
+    /// and the waits' answers at that turn, so an ask right after it, or a
+    /// wait on eyes/known, hears nobody without another camera frame (Reviewer 3's
+    /// HOLD on #10686). The loop runs on Linux only: its own text is read, as
+    /// above.
+    #[test]
+    fn a_forget_lets_go_who_is_known_before_it_answers() {
+        let own = include_str!("main.rs");
+        let arm = {
+            let start = own
+                .find("Some(Ask::Forget(name)) => {")
+                .expect("the forget arm");
+            // The arm ends at its own closing brace, at its own indentation.
+            let end = start
+                + own[start..]
+                    .find("\n                    }\n")
+                    .expect("the arm's end");
+            &own[start..end]
+        };
+        let let_go = "who.known_now.keep(None, None, None);";
+        for answered in [
+            "Ok(pai_eyes::who::Forgot { forgot, unsearched }) if unsearched > 0 => {",
+            "Ok(pai_eyes::who::Forgot { forgot, .. }) => {",
+        ] {
+            let start = arm.find(answered).expect(answered);
+            let path = &arm[start
+                ..start
+                    + arm[start..]
+                        .find("\n                            }")
+                        .unwrap()];
+            let cleared = path.find(let_go).expect(answered);
+            assert!(cleared < path.find("let mut answer").unwrap(), "{answered}");
+        }
+        assert!(!arm[arm.find("Err(error) => {").unwrap()..].contains(let_go));
+    }
+
+    use super::*;
 
     #[test]
     fn retained_frame_never_acquires_a_regranted_permission() {
@@ -4514,14 +4342,12 @@ mod tests {
     }
 
     #[test]
-    fn faces_are_remembered_only_with_all_three_paths_and_the_known_file_needs_them() {
+    fn faces_are_remembered_only_with_both_paths_and_the_old_files_are_ignored() {
         let who = [
             "--recogniser",
             "/opt/pai/eyes/face_recognition_sface_2021dec.onnx",
             "--people",
             "/var/lib/pai-eyes/people.json",
-            "--who-socket",
-            "/run/pai-eyes/who.sock",
         ];
         assert_eq!(parse(args(&FULL)).unwrap().unwrap().who, None);
         let value = parse(args(&[&FULL[..], &who[..]].concat()))
@@ -4529,33 +4355,40 @@ mod tests {
             .unwrap();
         assert_eq!(
             value.who,
-            Some((
-                PathBuf::from(who[1]),
-                PathBuf::from(who[3]),
-                PathBuf::from(who[5])
-            ))
+            Some((PathBuf::from(who[1]), PathBuf::from(who[3])))
         );
-        assert_eq!(value.known_file, None);
-        let known = ["--known-file", "/run/pai-eyes/known"];
+        // The who socket is gone (#10152): an older unit's --who-socket is
+        // taken once and ignored, any path, with or without --recogniser and
+        // --people (before, one without the other two was an error); twice
+        // is refused.
+        let socket = ["--who-socket", "/x/who.sock"];
+        assert_eq!(
+            parse(args(&[&FULL[..], &who[..], &socket[..]].concat()))
+                .unwrap()
+                .unwrap()
+                .who,
+            value.who
+        );
+        assert!(parse(args(&[&FULL[..], &socket[..], &socket[..]].concat())).is_err());
+        // Who is known is asked on the bus now (#10152): a unit from
+        // before it still passes --known-file, so it is taken once and
+        // ignored, with or without the rest; twice is refused, as any
+        // option is.
+        let known = ["--known-file", "/run/x/known"];
         assert_eq!(
             parse(args(&[&FULL[..], &who[..], &known[..]].concat()))
                 .unwrap()
                 .unwrap()
-                .known_file,
-            Some(PathBuf::from(known[1]))
+                .who,
+            value.who
         );
-        assert!(parse(args(&[&FULL[..], &known[..]].concat())).is_err());
-        for missing in 0..3 {
+        assert!(parse(args(&[&FULL[..], &known[..]].concat())).is_ok());
+        assert!(parse(args(&[&FULL[..], &known[..], &known[..]].concat())).is_err());
+        for missing in 0..2 {
             let mut some = who.to_vec();
             some.drain(missing * 2..missing * 2 + 2);
             assert!(parse(args(&[&FULL[..], &some[..]].concat())).is_err());
         }
-        assert!(
-            parse(args(
-                &[&FULL[..], &who[..4], &["--who-socket", "who.sock"]].concat()
-            ))
-            .is_err()
-        );
     }
 
     #[test]
@@ -4618,10 +4451,7 @@ mod tests {
         match parse(args(&counting)) {
             Ok(Some(counted)) => assert!(counted.visits && counted.who.is_some()),
             Ok(None) => panic!("not help"),
-            Err(error) => assert_eq!(
-                error,
-                "--visits needs --recogniser, --people and --who-socket"
-            ),
+            Err(error) => assert_eq!(error, "--visits needs --recogniser and --people"),
         }
         assert!(parse(args(&[&FULL[..], &["--visits", "yes"]].concat())).is_err());
         // #1671: no face is read without the model, which is a short
@@ -4666,18 +4496,18 @@ mod tests {
         ];
         assert!(parse(args(&relative.concat())).is_err());
         assert!(parse(args(&[&meshed[..], &blendshapes].concat())).is_err());
-        // Faces from a photo: off unless given, and only with the recogniser.
-        assert!(value.photo_dir.is_none());
-        let photos = [&FULL[..], &["--photo-dir", "/var/lib/pai-eyes/photos"]].concat();
-        match parse(args(&photos)) {
-            Ok(Some(given)) => assert!(given.photo_dir.is_some() && given.who.is_some()),
-            Ok(None) => panic!("not help"),
-            Err(error) => assert_eq!(
-                error,
-                "--photo-dir needs --recogniser, --people and --who-socket"
-            ),
-        }
-        assert!(parse(args(&[&FULL[..], &["--photo-dir", "photos"]].concat())).is_err());
+        // Faces from a photo come on the bus (#10152): an older unit's
+        // --photo-dir is taken once and ignored, any path; twice is refused.
+        let photos = ["--photo-dir", "/run/x/photos"];
+        assert_eq!(
+            parse(args(&[&FULL[..], &photos[..]].concat()))
+                .unwrap()
+                .unwrap()
+                .who,
+            value.who
+        );
+        assert!(parse(args(&[&FULL[..], &["--photo-dir", "photos"]].concat())).is_ok());
+        assert!(parse(args(&[&FULL[..], &photos[..], &photos[..]].concat())).is_err());
         // The camera's helper (#2892): off unless given, an absolute path, once.
         assert!(value.camera_helper.is_none());
         let helper = [

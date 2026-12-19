@@ -135,8 +135,9 @@ an unprivileged user namespace from mounting its private `/proc`.
 
 Bridge's `robot/socket` reaches only the kit's own stream sockets, the ones its
 other services call (`voice/say`, `actions/call`, `skills/call`,
-`schedule/call`, `eyes/who`, `tasks/call`, `think/fast`); any other path is
-refused before it connects. Root's helper sockets (restart, Wi-Fi, own keys,
+`schedule/call`, `tasks/call`, `think/fast`; its `eyes/who` asks the eyes on
+the bus, and their who socket is gone, #10152); any other path is refused
+before it connects. Root's helper sockets (restart, Wi-Fi, own keys,
 settings change and apps manage) are hidden from the unit too, and the updater
 crate's test requires every product socket unit's listening path to be hidden
 or kept for a reason. One is kept: the skills manage helper's
@@ -145,15 +146,16 @@ or kept for a reason. One is kept: the skills manage helper's
 bridge, and only while Connect SDK is on (docs/skills.md, "Skills pushed from
 the developer kit").
 
-The eyes' who socket checks its caller the same way (eyes.md, "Who is
-there", who may ask): it takes the bridge's `eyes/who`, and a `robot/socket`
-line to that socket, from `pai-bridge.service` run as `pai`, only while
-Connect SDK is on (read at each request), and only the four requests the
+The eyes check their caller the same way (eyes.md, "Who is there", who may
+ask): they take the bridge's `eyes/who`, a call on the bus from
+`pai-bridge.service` run as `pai`, only while Connect SDK is on (read at each
+request), and only the four requests the
 kit documents: `remember` (its `one_face` form too, which only narrows how
 the face is kept), `forget`, `list` and `who`. A program the kit
 deploys runs in the bridge's unit and is taken as the bridge is. With the
 kit off, or for any other request (a face from a photo and its questions,
-the waiting names, a visitor's yes), the eyes answer `{"error":"authority"}`.
+the waiting names, a visitor's yes, who is known and a check of a yes to
+being named, #10152), the eyes answer `{"error":"authority"}`.
 The eyes check only that the bridge asks, never who asked the bridge: while
 the kit is on, anyone who reaches the bridge's port (8765, no pairing), or any
 process on the lamp that can, may remember, forget, list and ask who through

@@ -271,12 +271,14 @@ minutes." ([guard-mode.md](guard-mode.md), #1685).
     and the bus hands none older than 10 minutes.
   - **Named only as it goes, on the eyes' word then** (#2562): a text with
     `unnamed` is sent as its `text` only when it goes as it is taken, with
-    the broker there, and the eyes' `tellable` beside their known file
-    (`PAI_CLOUD_KNOWN_FILE`, `/run/pai-eyes/known` in the product
-    unit), read just then (`pai_msgs::known::still_tellable`, the same
-    reading `pai-skills` uses), still has a yes from each one in `named`.
-    Otherwise (a yes taken back, even for one of them, a forget, no known
-    file, or one that can't be read) it goes as its `unnamed` words, so a
+    the broker there, and the eyes, asked just then on the bus (`eyes/who`
+    on pai-cloud's own bus root; one `{"tellable_check":[ids]}` with the
+    ids in `named`, within 1.5 s; `pai_cloud::unasked::still_tellable`,
+    #10152), say each one in
+    `named` still has a yes.
+    Otherwise (a yes taken back, even for one of them, a forget, no eyes
+    on the bus, eyes that refuse the ask, are too old to know it or don't
+    answer in time) it goes as its `unnamed` words, so a
     text that waited on the bus behind a slow call never names anyone who
     took their yes back: `a named text sent as unnamed: the eyes did not
     confirm each yes as it went`. Held because the broker is away, or owed
