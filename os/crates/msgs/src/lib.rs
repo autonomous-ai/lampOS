@@ -87,10 +87,47 @@ mod lamp_did;
 pub use lamp_did::*;
 
 /// The topics whose messages never leave the lamp: a person's body sounds
-/// (#7685) and what the lamp did and why (#7757). A part that carries the
-/// bus off the lamp, the developer kit's bridge to laptops, never lists or
-/// forwards one, whether or not it is switched on.
-pub const STAYS_ON_THE_LAMP: &[&str] = &[BodySound::TOPIC, LampDid::TOPIC];
+/// (#7685), what the lamp did and why (#7757), and how the near face seems
+/// (`humans/seems`, #1671: a mood is read on the lamp and never sent out).
+/// A part that carries the bus off the lamp, the developer kit's bridge to
+/// laptops, never lists or forwards one, whether or not it is switched on.
+pub const STAYS_ON_THE_LAMP: &[&str] = &[BodySound::TOPIC, LampDid::TOPIC, HumanSeems::TOPIC];
+
+/// The fields that never leave the lamp though their topic does: what Mood
+/// felt (`mood/state`'s `felt`), which a face read starts (glad at a smile,
+/// low beside someone low). A part that carries the bus off the lamp sends
+/// each such message as [`leaving_the_lamp`] makes it.
+pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[(MoodState::TOPIC, MoodState::FELT)];
+
+/// A JSON message on `topic` as it may leave the lamp: the fields
+/// [`FIELDS_STAY_ON_THE_LAMP`] names for it taken out, and the payload as it
+/// came when it held none. For such a topic, a payload that is not a JSON
+/// object leaves as `{}`, since what it holds can't be told. Any other topic
+/// is passed as it came.
+pub fn leaving_the_lamp<'a>(topic: &str, payload: &'a [u8]) -> std::borrow::Cow<'a, [u8]> {
+    use std::borrow::Cow;
+    let fields: Vec<&str> = FIELDS_STAY_ON_THE_LAMP
+        .iter()
+        .filter(|(of, _)| *of == topic)
+        .map(|(_, field)| *field)
+        .collect();
+    if fields.is_empty() {
+        return Cow::Borrowed(payload);
+    }
+    let Ok(serde_json::Value::Object(mut object)) =
+        serde_json::from_slice::<serde_json::Value>(payload)
+    else {
+        return Cow::Owned(b"{}".to_vec());
+    };
+    let mut had = false;
+    for field in fields {
+        had |= object.remove(field).is_some();
+    }
+    if !had {
+        return Cow::Borrowed(payload);
+    }
+    Cow::Owned(serde_json::to_vec(&object).unwrap_or_else(|_| b"{}".to_vec()))
+}
 mod sound_classes;
 pub use sound_classes::*;
 mod air;
@@ -3178,11 +3215,35 @@ mod tests {
     }
 
     #[test]
-    fn what_stays_on_the_lamp_is_the_body_sounds_and_what_the_lamp_did() {
+    fn what_stays_on_the_lamp_is_the_body_sounds_what_the_lamp_did_and_how_a_face_seems() {
         assert_eq!(
             super::STAYS_ON_THE_LAMP,
-            [super::BodySound::TOPIC, super::LampDid::TOPIC]
+            [
+                super::BodySound::TOPIC,
+                super::LampDid::TOPIC,
+                super::HumanSeems::TOPIC
+            ]
         );
+        assert_eq!(super::HumanSeems::TOPIC, "humans/seems");
+    }
+
+    /// What Mood felt never leaves the lamp, though the rest of its state
+    /// does (#1671): `felt` is taken out, every other field kept; a state
+    /// with no feeling, and every other topic, leave byte for byte; a state
+    /// that isn't a JSON object leaves as `{}`.
+    #[test]
+    fn what_mood_felt_stays_on_the_lamp_and_the_rest_of_its_state_leaves() {
+        assert_eq!(super::FIELDS_STAY_ON_THE_LAMP, [("mood/state", "felt")]);
+        let felt = br#"{"energy":0.4,"felt":{"kind":"low","until_us":9},"warmth":0.6}"#;
+        let left: Value =
+            serde_json::from_slice(&super::leaving_the_lamp("mood/state", felt)).unwrap();
+        assert_eq!(left, json!({"energy": 0.4, "warmth": 0.6}));
+        let plain = br#"{"warmth":0.6,  "energy":0.4}"#;
+        assert_eq!(&*super::leaving_the_lamp("mood/state", plain), plain);
+        assert_eq!(&*super::leaving_the_lamp("ears/level", felt), felt);
+        for odd in [&b"not json"[..], b"[1,2]", br#""felt""#] {
+            assert_eq!(&*super::leaving_the_lamp("mood/state", odd), b"{}");
+        }
     }
 
     use super::*;
@@ -3498,6 +3559,71 @@ mod tests {
             assert!(!passes(true), "{}", String::from_utf8_lossy(text));
             assert!(!passes(false), "{}", String::from_utf8_lossy(text));
         }
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    /// A skill sees what Mood felt only with the face-expressions yes, as it
+    /// sees where a face looks (#1671): a skill can send what it reads off
+    /// the lamp, and a smile or someone low starts the feeling. Without the
+    /// yes `felt` is taken out and the rest of the state kept; with it, or a
+    /// state with no feeling, or another topic, the message is as it came.
+    #[test]
+    fn skills_see_what_mood_felt_only_with_the_expressions_yes() {
+        let folder = std::env::temp_dir().join(format!("msgs-felt-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        let yes = consent::file_in(&folder, consent::FACE_EXPRESSIONS).unwrap();
+        let felt = br#"{"energy":0.4,"felt":{"kind":"low","until_us":9},"warmth":0.6}"#;
+        let seen = |by_default| {
+            serde_json::from_slice::<Value>(&MoodState::for_skills(
+                MoodState::TOPIC,
+                felt,
+                &yes,
+                by_default,
+            ))
+            .unwrap()
+        };
+        assert_eq!(
+            seen(false),
+            json!({"energy": 0.4, "warmth": 0.6}),
+            "missing"
+        );
+        assert_eq!(
+            seen(true),
+            json!({"energy": 0.4, "warmth": 0.6}),
+            "missing, before the old nos"
+        );
+        std::fs::write(folder.join(consent::OLD_NOS_DONE), b"{}").unwrap();
+        assert!(seen(true).get("felt").is_some(), "missing, on by default");
+        let no = consent::no_bytes(consent::FACE_EXPRESSIONS, 1, consent::BY_VOICE);
+        for text in [no.as_slice(), b"not json"] {
+            std::fs::write(&yes, text).unwrap();
+            assert!(
+                seen(true).get("felt").is_none(),
+                "{}",
+                String::from_utf8_lossy(text)
+            );
+        }
+        std::fs::write(&yes, br#"{"face_expressions":"yes"}"#).unwrap();
+        assert_eq!(
+            &*MoodState::for_skills(MoodState::TOPIC, felt, &yes, false),
+            felt,
+            "a yes: as it came"
+        );
+        std::fs::remove_file(&yes).unwrap();
+        let plain = br#"{"energy":0.4,"warmth":0.6}"#;
+        assert_eq!(
+            &*MoodState::for_skills(MoodState::TOPIC, plain, &yes, false),
+            plain
+        );
+        assert_eq!(
+            &*MoodState::for_skills("room/activity", felt, &yes, false),
+            felt
+        );
+        assert_eq!(
+            &*MoodState::for_skills(MoodState::TOPIC, b"[1]", &yes, false),
+            b"[1]"
+        );
         std::fs::remove_dir_all(&folder).unwrap();
     }
 

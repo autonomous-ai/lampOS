@@ -302,12 +302,13 @@ pub fn scan(bus: &Bus) -> Option<Vec<Found>> {
     )
 }
 
-/// A bus message's payload as the JSON a client is sent: `json` as it is;
-/// `json+pcm` sound as `{"audio": <its header>, "pcm_b64": <the samples>}`;
-/// `none` as `{}`; anything else as `{"enc", "data_b64"}`.
+/// A bus message's payload as the JSON a client is sent: `json` as it is,
+/// but for the fields that stay on the lamp (`pai_msgs::leaving_the_lamp`:
+/// what Mood felt); `json+pcm` sound as `{"audio": <its header>, "pcm_b64":
+/// <the samples>}`; `none` as `{}`; anything else as `{"enc", "data_b64"}`.
 pub fn payload(header: &Header, payload: &[u8]) -> Vec<u8> {
     match header.enc.as_str() {
-        pai_bus::JSON => payload.to_vec(),
+        pai_bus::JSON => pai_msgs::leaving_the_lamp(&header.topic, payload).into_owned(),
         pai_bus::NONE => b"{}".to_vec(),
         enc if enc == pai_msgs::Audio::ENCODING => audio(payload)
             .unwrap_or_else(|| other(enc, payload))
