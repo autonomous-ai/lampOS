@@ -89,11 +89,11 @@ test('a file you name is taken where it is the model, and passed over where it i
   try {
     const mine = join(at.folder, 'mine.glb');
     writeFileSync(mine, BYTES);
-    assert.equal(await place({ target: at.target, model: at.model, env: { ...at.env, LAMP_SCHOOL_GLB: mine }, say: at.say }), 'copied');
+    assert.equal(await place({ target: at.target, model: at.model, env: { ...at.env, PAI_SCHOOL_GLB: mine }, say: at.say }), 'copied');
     assert.equal(at.asked(), 0);
     rmSync(at.target);
     writeFileSync(mine, 'not the model');
-    await assert.rejects(place({ target: at.target, model: at.model, env: { ...at.env, LAMP_SCHOOL_GLB: mine }, say: at.say }), /could not be put there \(it answered 404\)/);
+    await assert.rejects(place({ target: at.target, model: at.model, env: { ...at.env, PAI_SCHOOL_GLB: mine }, say: at.say }), /could not be put there \(it answered 404\)/);
     assert.equal(existsSync(at.target), false);
   } finally { await at.close(); }
 });
@@ -111,8 +111,8 @@ test('what comes is kept only if it is the model', async () => {
 test('told not to fetch, it says where the model is to be had and asks for nothing', async () => {
   const at = await room(BYTES);
   try {
-    await assert.rejects(place({ target: at.target, model: at.model, env: { ...at.env, LAMP_SCHOOL_NO_DOWNLOAD: '1' }, say: at.say }),
-      (error: Error) => error.message.includes('LAMP_SCHOOL_NO_DOWNLOAD is set') && error.message.includes(at.model.url) && error.message.includes(at.model.sha256));
+    await assert.rejects(place({ target: at.target, model: at.model, env: { ...at.env, PAI_SCHOOL_NO_DOWNLOAD: '1' }, say: at.say }),
+      (error: Error) => error.message.includes('PAI_SCHOOL_NO_DOWNLOAD is set') && error.message.includes(at.model.url) && error.message.includes(at.model.sha256));
     assert.equal(at.asked(), 0);
   } finally { await at.close(); }
 });

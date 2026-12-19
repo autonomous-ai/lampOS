@@ -62,8 +62,8 @@ const BONES: Record<Joint, { bone: string; axis: [number, number, number]; from:
 const RAD = Math.PI / 180;
 // The room, in metres: x to the right, y up, z towards whoever looks. The desk's top is y = 0.
 const DESK = { wide: 1.56, deep: 0.76, thick: 0.034, high: 0.73 };
-const LAMP_AT = new THREE.Vector3(-0.42, 0, -0.1);       // on the desk's left part
-const LAMP_FACES = 0.36;                                  // rad the lamp is turned from the desk's length towards whoever looks
+const AT_DESK = new THREE.Vector3(-0.42, 0, -0.1);       // on the desk's left part
+const FACES = 0.36;                                  // rad the lamp is turned from the desk's length towards whoever looks
 const WALL_Z = -DESK.deep / 2 - 0.012;                 // the wall, right behind the desk
 const FOV = 32;                                           // the lens, degrees up and down
 const VIEW = { round: 0.44, down: 1.3 };                 // where the camera stands: rad round from the front, rad down from overhead
@@ -126,7 +126,7 @@ export class LampStage {
 
   // The view
   private room: Room = { left: 0, right: 0, top: 0, bottom: 0 };
-  private look = new THREE.Vector3(LAMP_AT.x + 0.2, 0.165, 0);
+  private look = new THREE.Vector3(AT_DESK.x + 0.2, 0.165, 0);
   private fit = 1.3;                                  // m the camera stands off for the lamp to fit what is free
   private shift = new THREE.Vector2();                // px the picture's middle is moved to the middle of what is free
   private framed = false;
@@ -157,7 +157,7 @@ export class LampStage {
     this.controls.addEventListener('start', () => { this.transition = undefined; });
     if (events.view) this.camera.far = 40;
     if (events.view) events.view.furnish(this.scene, this.renderer, this.camera, grain(), {
-      base: LAMP_AT.clone(), forward: Math.PI / 2 - LAMP_FACES, width: .18, foot: .0035,
+      base: AT_DESK.clone(), forward: Math.PI / 2 - FACES, width: .18, foot: .0035,
     });
     else this.furnish();
     this.contact();
@@ -256,7 +256,7 @@ export class LampStage {
   shot(name: Shot) {
     this.shotName = name;
     const front = this.events.view?.framing.front;
-    this.controls.maxAzimuthAngle = front ? Math.PI / 2 - LAMP_FACES + .85 : VIEW.round + .8;
+    this.controls.maxAzimuthAngle = front ? Math.PI / 2 - FACES + .85 : VIEW.round + .8;
     this.transition = { time: performance.now(), eye: this.camera.position.clone(), target: this.controls.target.clone() };
   }
 
@@ -441,9 +441,9 @@ export class LampStage {
     // (a narrow page looks at the lamp itself; a wide one at the lamp and the desk its light falls on)
     const room = Math.min(1, Math.max(0, (free.wide / free.high - 0.7) / 0.9));
     const front = framing?.front;
-    const round = front ? Math.PI / 2 - LAMP_FACES : VIEW.round;
+    const round = front ? Math.PI / 2 - FACES : VIEW.round;
     const down = front ? Math.PI / 2 - .17 : VIEW.down - .3 * (1 - room);
-    const lookX = front ? LAMP_AT.x : LAMP_AT.x + 0.03 + (framing?.offset ?? 0.2) * room;
+    const lookX = front ? AT_DESK.x : AT_DESK.x + 0.03 + (framing?.offset ?? 0.2) * room;
     const shiftX = (this.room.right - this.room.left) / 2;
     const shiftY = (this.room.bottom - this.room.top) / 2 + (this.shotName === 'visit' ? free.high * 0.065 : 0);
     const first = atOnce || !this.framed || (!!this.events.view && this.still);
@@ -451,7 +451,7 @@ export class LampStage {
     this.fit = first ? fit : toward(this.fit, fit, dt, 0.16);
     this.shift.set(first ? shiftX : toward(this.shift.x, shiftX, dt, 0.16), first ? shiftY : toward(this.shift.y, shiftY, dt, 0.16));
     if (framing) this.look.y = framing.centerY;
-    this.look.z = front ? LAMP_AT.z : 0;
+    this.look.z = front ? AT_DESK.z : 0;
     this.look.x = first ? lookX : toward(this.look.x, lookX, dt, 0.16);
     const shot = this.shotName === 'hero' ? null : SHOTS[this.shotName];
     // The authored shot assumes a clear landscape viewport. Keep its eye and
@@ -604,7 +604,7 @@ export class LampStage {
     const under = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.3), new THREE.MeshBasicMaterial({ map: bloom(), color: '#000000', transparent: true, opacity: 0.62, depthWrite: false,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     under.rotation.x = -Math.PI / 2;
-    under.position.set(LAMP_AT.x, 0.0008, LAMP_AT.z);
+    under.position.set(AT_DESK.x, 0.0008, AT_DESK.z);
     under.renderOrder = 1;
     this.scene.add(under);
   }
@@ -675,12 +675,12 @@ export class LampStage {
     // Which way the lamp faces: out of its shade, as the model was drawn. Turned to look along the desk, and stood on it.
     lamp.updateMatrixWorld(true);
     const out = new THREE.Vector3(0, 1, 0).transformDirection(face.matrixWorld);
-    lamp.rotation.y = Math.atan2(out.z, out.x) - LAMP_FACES;      // (turning by a takes a from a heading measured from x towards z)
+    lamp.rotation.y = Math.atan2(out.z, out.x) - FACES;      // (turning by a takes a from a heading measured from x towards z)
     lamp.updateMatrixWorld(true);
     const base = lamp.getObjectByName('0_base') || lamp;
     const box = new THREE.Box3().setFromObject(base);
     const middle = box.getCenter(new THREE.Vector3());
-    lamp.position.set(LAMP_AT.x - middle.x, -box.min.y, LAMP_AT.z - middle.z);
+    lamp.position.set(AT_DESK.x - middle.x, -box.min.y, AT_DESK.z - middle.z);
     lamp.updateMatrixWorld(true);
     this.scene.add(lamp);
 

@@ -15,7 +15,7 @@ import type { Served } from '../server/index.ts';
 
 const FAKE = String.raw`#!/usr/bin/env node
 const args = process.argv.slice(2);
-const school = () => Object.keys(process.env).filter((name) => name.startsWith('LAMP_SCHOOL_'));
+const school = () => Object.keys(process.env).filter((name) => /^(PAI|LAMP)_SCHOOL_/.test(name));
 if (args[0] === 'auth') {
   // (asked whether it is signed in: what it was given of the backend's own settings is written where the tests say)
   if (process.env.FAKE_SAW) require('node:fs').appendFileSync(process.env.FAKE_SAW, JSON.stringify(school()) + '\n');
@@ -51,13 +51,13 @@ process.stdin.on('end', async () => {
 `;
 const house = mkdtempSync(join(tmpdir(), 'lamp-school-ai-'));
 writeFileSync(join(house, 'claude'), FAKE, { mode: 0o755 });
-process.env.LAMP_SCHOOL_CLAUDE = join(house, 'claude');
+process.env.PAI_SCHOOL_CLAUDE = join(house, 'claude');
 // (what the person signed in to Claude Code with on this computer: theirs on a turn of their own, never on a free one)
 process.env.ANTHROPIC_API_KEY = 'sk-the-persons-own';
 process.env.CLAUDE_CODE_OAUTH_TOKEN = 'the-persons-own-login';
-delete process.env.LAMP_SCHOOL_DEEPSEEK_KEY;
-delete process.env.LAMP_SCHOOL_DEEPSEEK_URL;
-delete process.env.LAMP_SCHOOL_MODEL;
+delete process.env.PAI_SCHOOL_DEEPSEEK_KEY;
+delete process.env.PAI_SCHOOL_DEEPSEEK_URL;
+delete process.env.PAI_SCHOOL_MODEL;
 const { plainly, environment, forgetReady } = await import('../server/agent.ts');
 const { OVER, RELAY, chosen, deepseek, forgetFree, free, offered, usual } = await import('../server/ais.ts');
 const usualAddress = deepseek.url;          // (where the free AI is asked when nothing says otherwise: before the tests' own is set)
@@ -339,14 +339,15 @@ test('what went wrong is said of the AI that was answering, and names the other 
 test('the backend\'s own settings stay in the backend: no Claude Code it runs is given its relay key, on either kind of turn, nor when it is asked whether it is signed in', async () => {
   const SECRET = 'a-relay-key-only-the-backend-holds', saw = join(house, 'saw.txt');
   // (the key set the documented way, in the backend's environment, and another of its settings beside it)
-  process.env.LAMP_SCHOOL_DEEPSEEK_KEY = SECRET;
-  process.env.LAMP_SCHOOL_ANOTHER_SETTING = 'the-backends-own';
+  process.env.PAI_SCHOOL_DEEPSEEK_KEY = SECRET;
+  process.env.PAI_SCHOOL_ANOTHER_SETTING = 'the-backends-own';
+  process.env.LAMP_SCHOOL_AN_OLDER_ONE = 'the-backends-own-too';
   process.env.FAKE_SAW = saw;
   forgetFree();
   try {
     for (const ai of ['deepseek', 'claude:claude-opus-5-5']) {
       const given = environment(chosen(ai), 8810, 'a-pass');
-      assert.deepEqual(Object.keys(given).filter((name) => name.startsWith('LAMP_SCHOOL_')), [], ai);
+      assert.deepEqual(Object.keys(given).filter((name) => /^(PAI|LAMP)_SCHOOL_/.test(name)), [], ai);
       assert.ok(!Object.values(given).includes(SECRET), ai);
       // (and the Claude Code that was run says the same of what it was given)
       const { echo } = await turn(await newChat(), 'hello', ai);
@@ -362,8 +363,9 @@ test('the backend\'s own settings stay in the backend: no Claude Code it runs is
     assert.ok(asked.length >= 1);
     for (const line of asked) assert.deepEqual(JSON.parse(line), []);
   } finally {
-    delete process.env.LAMP_SCHOOL_DEEPSEEK_KEY;
-    delete process.env.LAMP_SCHOOL_ANOTHER_SETTING;
+    delete process.env.PAI_SCHOOL_DEEPSEEK_KEY;
+    delete process.env.PAI_SCHOOL_ANOTHER_SETTING;
+    delete process.env.LAMP_SCHOOL_AN_OLDER_ONE;
     delete process.env.FAKE_SAW;
     forgetFree();
   }
