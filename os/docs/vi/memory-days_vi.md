@@ -1644,6 +1644,28 @@ Ghi chú cuộc trò chuyện vẫn chỉ đến qua `recall`: không ghi chú n
 khi một phiên bắt đầu. `probe-tools ... --recall` đo quy tắc này so với lời
 trước nó trên mô hình thật ([second-voice.md](../second-voice.md)).
 
+## Không có gì của chính họ, chỉ có dòng của căn phòng (#11510)
+
+Khi `recall` của một người đã nhận ra tìm được dòng nhưng không dòng nào của
+chính họ (không mục nào `theirs`, không có bản ghi dịch vụ), câu trả lời có
+thêm `own` (`remember::OWN_NONE`, cả Days lẫn memory cũ): không có gì trong
+trí nhớ của chính họ khớp; các dòng tìm được là của căn phòng (nói gần đèn,
+không biết là của họ); nếu họ hỏi điều chính họ đã nói hay đã làm thì nói rõ
+là không nhớ, không bao giờ nói họ đã không nói, và không bao giờ kể lại các
+dòng ấy như của họ. Các dòng của căn phòng vẫn được giữ và vẫn mang nhãn của
+căn phòng như trước (một dòng của căn phòng vẫn có thể trả lời câu hỏi không
+phải về họ), trong cùng giới hạn byte của một câu trả lời công cụ: dấu này
+được quyết định trên phần còn lại khi câu trả lời bị cắt cho vừa
+(`fit_found`), nên một dòng của họ bị cắt ở cuối (một ghi chú cuộc trò
+chuyện, kể sau các dòng của căn phòng) không bao giờ để các dòng của căn
+phòng được kể mà thiếu nó, và nó bị bỏ khỏi một mục duy nhất mà nó sẽ đẩy
+vượt giới hạn. Đó là lời cho
+mô hình, không phải một quy tắc theo từ của câu hỏi. Trước đây, trên
+lamp-52e6 (PROD 21434, 18/12 lúc 09:11), chủ hỏi hôm trước họ đã nhờ agent
+làm gì; lần tìm của chính họ ra 0, của căn phòng ra 10, và mô hình nói một
+câu trả lời ~15 s dựng từ các dòng của căn phòng. Chi tiết:
+[memory.md](../memory.md).
+
 ## Lời «không biết» tìm trước (luôn bật)
 
 Việc này (nhiệm vụ C57, `crate::dont_know`; đường voice thứ hai với Days)
