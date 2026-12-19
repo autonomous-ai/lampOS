@@ -4997,9 +4997,11 @@ fn a_blank_lamp_runs_every_product_skill_as_the_skill() {
     // Dance's tool reaches the model from pai-skills' own folder, which the
     // voice reads at each session (#1656), not the actions part's.
     assert!(skills.contains("--tools-dir /run/pai-skills"));
-    // The eyes' known file for a watch (#1685), as an `Environment=` line:
-    // an older pai-skills would end at its start on `--known-file` (#2157).
-    assert!(skills.contains("\nEnvironment=PAI_SKILLS_KNOWN_FILE=/run/pai-eyes/known\n"));
+    // The eyes' who socket for a watch and a hello (#1685), asked, never a
+    // known answer (#10152), as an `Environment=` line: an older pai-skills
+    // would end at its start on an unknown flag (#2157).
+    assert!(skills.contains("\nEnvironment=PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock\n"));
+    assert!(!skills.contains("PAI_SKILLS_KNOWN_FILE"));
     let start = skills
         .lines()
         .find(|line| line.starts_with("ExecStart="))

@@ -2964,6 +2964,12 @@ const KEY_REFUSED_AGAIN_WITHIN: Duration = Duration::from_secs(600);
 
 pub fn run_serve(config: &Path, output: &Path, options: SessionOptions) -> Result<()> {
     options.validate_serve()?;
+    // Who the eyes know, asked from the start on this process's one thread
+    // (`eyes_known`, #10152), so a skill's note or a nightly read finds the
+    // eyes' last answer, never a first ask.
+    if let Some(socket) = pai_env::var_os(crate::known_faces::ENVIRONMENT) {
+        crate::eyes_known::watch(Path::new(&socket));
+    }
     // Which route is the voice: refused here, before anything starts (the
     // signal handler, the hand controls, the session folder, any worker),
     // when `PAI_VOICE_ROUTE` is wrong or `second` lacks its configuration,

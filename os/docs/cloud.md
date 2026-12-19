@@ -288,11 +288,16 @@ skill's text whole, as the voice's unasked task news (`crate::unasked`,
 order, one heard again dropped; at most 4 wait while the broker is away and
 go on reconnect, each kept until the broker's ack. A named text (guard mode
 with `PAI_GUARD_NAMES=on`, `MessageOut::unnamed` and `named`, #2562) goes
-named only when it is sent as it is taken and the eyes' `tellable`, read
-just then beside `PAI_CLOUD_KNOWN_FILE` (`pai_msgs::known::still_tellable`),
-still has a yes from each one it names; else, and held or owed, it goes as
-its unnamed words, so a late, held or retried text never names anyone who
-took their yes back. It is also sent unnamed when a send of pai-cloud's own
+named only when it is sent as it is taken and the eyes, asked just then on
+their who socket (`PAI_EYES_WHO_SOCKET`, one `{"tellable_check":[ids]}`
+with the ids it names, within 1.5 s; `pai_cloud::unasked::still_tellable`,
+#10152), say each one it names still said yes; else, and held or owed, it
+goes as its unnamed words, so a late, held or retried text never names
+anyone who took their yes back. Eyes that refuse the ask, are too old to
+know it, don't answer in time or can't be reached, or no who socket, send
+it unnamed too; the journal says each change of how the eyes answer that
+ask, never a name. The names themselves travel only on that checked socket:
+pai-cloud is told a yes or a no, never a name. It is also sent unnamed when a send of pai-cloud's own
 is still not acknowledged, since the MQTT client may hold it behind that one
 (a broker's receive maximum) past the eyes' word. The journal says each
 once: "a named text sent as unnamed: the eyes did not confirm each yes as it
@@ -351,12 +356,13 @@ is the same light. Two differences from V1 the page should know:
 - **The unit** (`deploy/product/pai-cloud.service`) runs it as `pai` and
   hands it those two files and `lamp-update`'s `state.json` (for the build
   until `lamp-update` says one on the bus) through `LoadCredential=`, so no file is widened. It starts only once all
-  three are there and setup is done. It sets
-  `PAI_CLOUD_KNOWN_FILE=/run/pai-eyes/known` (#2562): beside it, the
-  eyes' `tellable`, read as guard mode's named text goes. Read only, as
-  `pai`, under `ProtectSystem=strict` (`/run/pai-eyes` is 0755 and
-  `tellable` the eyes' 0600 file of the same user); missing or unreadable,
-  the text goes unnamed.
+  three are there and setup is done. Its
+  `PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock` (an absolute path only)
+  is also where a named text from an older sender is checked as it goes
+  (#2562, #10152): the eyes take `{"tellable_check":[ids]}` there from
+  `pai-cloud.service` and answer a yes or a no; with no socket, or no yes,
+  the text goes unnamed. There is no known file and no
+  `PAI_CLOUD_KNOWN_FILE` any more.
 - **On in the product (#1815).** The unit itself carries
   `Environment=PAI_CLOUD=on`. V1's `os-server` holds the same client id,
   so the unit stops it as `pai-cloud` really starts:

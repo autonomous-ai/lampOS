@@ -2309,16 +2309,16 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   the reviewer's P3 1 on #2340). Without that, the engine knows only the
   face at the lamp, not who spoke, so anyone in the room could say the
   yes. With `PAI_EYES_SPEAKING=on` in the voice's unit as well as the
-  eyes' (the product's units pin both, #3038; and the bus and the eyes' known file), the voice reads the eyes'
+  eyes' (the product's units pin both, #3038; and the bus and the eyes' who socket), the voice reads the eyes'
   faces on its own thread ([`speaking_faces`](../crates/voice/src/speaking_faces.rs),
   as `PAI_SECOND_SPEAKING_FACE` does). The yes runs the call only when,
   over the yes line's own sound, from its start to its end, the held
-  person's face (the id beside the known file, read with their name) is
+  person's face (the id the eyes give with their name, `{"known":true}`) is
   seen speaking and no other face is (`speaking_faces::seen_saying`). It
   uses that reader's own bar: a face reads speaking in at least half of
   the looks, with at least three looks. Nobody seen speaking, another face
   speaking while they are at the lamp, both speaking, too few looks, or no
-  fresh face beside the known file all count as not seen. That is the safe
+  fresh face in the eyes' answer all count as not seen. That is the safe
   side, and a missed reading costs one "Yes, forget my face." said again.
   Then the hold is dropped and nothing runs. The model is told once that
   the yes did not count and that nothing was forgotten
@@ -3680,7 +3680,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   HELD_BACK note) the room note is left out entirely; an absent person's
   role is never told. An off-camera voice while one known face is alone in
   view gets that face's own role line: the one-face rule of #4090, the same
-  as the known name, unchanged here. The eyes' known file names one known face at
+  as the known name, unchanged here. The eyes name one known face at
   a time, so today the room's note lists at most that one, and a face in
   view whose session has not opened since the voice started has no role held
   yet. Only the name: tools, safety, the voice and what the lamp says was
@@ -4853,8 +4853,8 @@ night away).
 
 When the voice has eyes that remember faces (`PAI_EYES_WHO_SOCKET`, the
 worker's `--who-socket`), it reads who of those people is at the lamp from
-the eyes' known file beside that socket, counted only while it is under
-3 s old ([eyes.md](eyes.md#who-is-there)). Both clients, legacy and Days,
+the eyes' answer to `{"known":true}` on that socket (#10152), counted only while the name is under
+4 s old ([eyes.md](eyes.md#who-is-known-asked-10152)). Both clients, legacy and Days,
 then use that person's scope:
 
 - **The person id** is `p-` and the first 16 hex digits of SHA-256 of the
@@ -4869,10 +4869,10 @@ then use that person's scope:
   is `person_id("B")`, and what they told the lamp as A is left under A's.
   With the switch, the eyes give each person a memory id when first
   remembered and keep it in `people.json` (`id`) through every later
-  remembering and a rename, which carries A's id to B; the known file
-  holds it on the line after the name ([eyes.md](eyes.md#who-is-there)),
+  remembering and a rename, which carries A's id to B; the eyes' answer
+  gives it beside the name (`id`, [eyes.md](eyes.md#who-is-known-asked-10152)),
   and the voice keys their memory on it (`known_faces::person_of`, the
-  one resolver every scope goes through; a file of the name alone is
+  one resolver every scope goes through; a name alone is
   `person_id` of the name, as before). **Nobody's memory moves:** a new
   person's id, and that of anyone remembered before the switch (no `id`
   yet), is exactly `person_id` of their name, written the next time their
@@ -4883,7 +4883,7 @@ then use that person's scope:
   without one given `person_id` of its name or the lowest free `-N`, so a
   record from an older build never takes a later record's id. **One
   switch, the voice follows the eyes:** the voice uses an id only when its
-  own switch is on and the eyes give one (an id line in the known file);
+  own switch is on and the eyes give one (`id` in their answer);
   when the two differ (on here and no id, or an id and off here) it uses
   no ids, `person_id` of the name, and says so once in the journal
   (`pai-voice: ... memory uses no ids`, no name and no id). The eyes'
@@ -4937,7 +4937,7 @@ then use that person's scope:
   theirs: its end sends the moved exchanges with theirs, and the provider
   context's sources for them become theirs.
   - **Only when nobody else could have said them.** The Live route reads
-    the eyes' `humans/faces/tracked` with the known file, twice a second.
+    the eyes' `humans/faces/tracked` with their answer of who is known, twice a second.
     Nothing moves when, from the conversation's first words (a thing kept
     first: the 45 s before it) to that moment, any look had two faces or
     more, more than one face track id was seen, a face had no readable
@@ -4994,8 +4994,8 @@ then use that person's scope:
   theirs with what moved.
   - **Only on a face seen saying it.** The line the face was saved or
     known in moves anything only when exactly one face was seen speaking it
-    and that face is the one the eyes know now as whose it becomes (their
-    known file and the face's passing id beside it, read when the move is
+    and that face is the one the eyes know now as whose it becomes (the
+    name and the face's passing id in their answer, read when the move is
     weighed). Spoken off camera, by two faces, or by a face the eyes don't
     know as that person, nothing moves (`cant_tell`, or `two_faces`): a
     voice off camera while someone else's face is in view, known or just
@@ -5088,8 +5088,8 @@ then use that person's scope:
   the room's. The cost: a short line said right after anyone in view
   talked, the speaker included, stays the room's as it is without the
   switch.
-  - **Only the known person's face** (its passing id is the eyes'
-    `known-face`, and the known name is still the admitted person's): the
+  - **Only the known person's face** (its passing id is the `face` in the
+    eyes' answer, and the known name is still the admitted person's): the
     line stays theirs.
   - **Any other face, alone or with theirs:** the line may be someone
     else's, and its lease narrows to the room (`ScopeLease::narrow_to_room`).
@@ -5222,7 +5222,7 @@ then use that person's scope:
   work or queued audio, and is not evidence of device behavior; see
   [the Second-route boundary](second-voice.md).
   The face asked for is the known person's at the lamp, under the name
-  the eyes keep (their known file), whatever name the model wrote: on the
+  the eyes keep (their answer to `{"known":true}`), whatever name the model wrote: on the
   second route without `PAI_SECOND_FACE_NAME` the model is never told the
   name, and on lamp-c0a4 its guess matched nobody. A line naming nobody
   whose line it is sends nothing. A room's line (no known person's) sends
@@ -5230,19 +5230,19 @@ then use that person's scope:
   eyes judged speaking through it (`PAI_EYES_SPEAKING=on` in the voice's
   own unit as well as the eyes': without it the voice never reads it and
   every room's forget is `NOT_THEIRS`; the product's `pai-voice.service`
-  pins it, #3038), the known file, as fresh when the line was heard,
+  pins it, #3038), the eyes' answer, as fresh when the line was heard,
   named that same person, and their face was the only one seen saying it
   (read at the line's end with its words, `speaking_faces::LineSeen`, and
   only for a line whose words ask to forget; each id with the eyes' boot,
   so a passing id reused after the eyes start again is not theirs: the
-  bare id in `known-face` binds to a boot only when written strictly after
+  bare face id in the eyes' answer binds to a boot only when written strictly after
   its first frame the voice read, and in doubt is refused, #3037 and
   Fourth's P2 on #3038; the eyes' own `known-speaker` file is to replace
   it). The second route only: Live (`PAI_VOICE_ROUTE=gemini`) never
   records who was seen saying a line, so there a room's forget is always
   refused. Then they are asked for under the eyes' name; else, with
   someone else's face speaking while they sit nearest, no face read
-  speaking, a line not judged or a stale known file, the model hears
+  speaking, a line not judged or a stale name from the eyes, the model hears
   `NOT_THEIRS` and the eyes are never asked (the first builder on #2602,
   El's P2 and P3 on #3018). The eyes read a moving mouth, not a living
   face: a photo or a screen showing them is a limit of the eyes. Forgetting everything (`forget_all`) is as before.
@@ -5517,17 +5517,17 @@ session in which they had kept it four minutes earlier
 So, with the same switch (a memory and `PAI_EYES_WHO_SOCKET`), each
 provider session is one person's:
 
-- **Who is at the lamp** is read from the known file every 500 ms
+- **Who is at the lamp** is read from the eyes' last answer every 500 ms
   (`known_faces::Presence`), and once before the first session opens, so
   that session is theirs and the count starts from that reading (#1388:
   opened for the room, it was renewed the moment it was ready, 4 times on
   lamp-52e6 on 15 October). Someone known counts at once when nobody was.
-  A different known name counts only once the file has given it for 10 s
+  A different known name counts only once the eyes have given it for 10 s
   with the person at the lamp unseen (`SOMEONE_ELSE_AFTER`): on lamp-4ace
   on 16 October from 16:06 the eyes flipped the owner between two names
   kept for one face, each flip opened a new session, and the lamp was deaf
-  to them. Nobody counts only after 30 s without a fresh file
-  (`GONE_AFTER`): the eyes renew it within 3 s while they see the face, so
+  to them. Nobody counts only after 30 s without a fresh name
+  (`GONE_AFTER`): the eyes renew it every 2 s while they see the face, so
   looking away for a few seconds is not a change. And a different known
   name counts at once when the one counted was last seen 30 s ago or more,
   read between or not.
@@ -5887,11 +5887,13 @@ long-lived bus filesystem stalls and the real Health unit remain for First.
 ### Request-bound tool scope
 
 Both voice routes bind memory tool calls to an immutable observation at input
-admission. The face file's freshness deadline (`pai_msgs::known::FRESH`, 4 s) is preserved
+admission. The eyes' name's freshness deadline (`pai_msgs::known::FRESH`, 4 s) is preserved
 across cache refreshes. Admission reads a nonblocking cache; a missing, expired,
 or contended observation uses the room scope. It does not fall back to a sticky
 conversation owner or a shadow voice candidate. The Second route refreshes off
-its input loop, with at most one filesystem read outstanding. Its scoped calls
+its input loop, with at most one read outstanding; the eyes' name is the
+voice's copy of their last answer (`eyes_known`, #10152), so it never waits
+on the eyes. Its scoped calls
 run as its plain ones do (`second_provider::worker::run_call`): a web search's
 functions, the search begun from the words, and the journal lines for the
 battery and the room come first, then the lamp's own call within the request's
@@ -5955,8 +5957,8 @@ lease (this switch off, or the Live route) still is, as before. The context is
 still built on the turn's task, so a slow memory service delays that turn's
 first round as before; nothing new is read on the input path.
 A request is admitted for a person only while the authority permits the
-camera (`memory_camera_allowed`): the eyes' known file is otherwise not
-read. With the eyes a process of their own (`PAI_EYES_PERMIT_SOCKET`, no
+camera (`memory_camera_allowed`): the eyes' answer of who is known is
+otherwise not read. With the eyes a process of their own (`PAI_EYES_PERMIT_SOCKET`, no
 camera of the voice's own), they may look exactly while the microphone is
 permitted, and the coordinator says so in the authority
 (`eyes_look_with_the_microphone`; a switch until 11 Dec, now always on); a
@@ -5976,7 +5978,7 @@ house, so the owner's first words begin with "remember my face".
 
 **A keep in a line admitted before the eyes named anyone** (#2807). A
 line's scope is taken from the face cache when the line starts, and the
-cache is filled from the eyes' known file every 200 ms. Right after a voice
+cache is filled from the eyes' last answer (pushed to the voice's `{"known_subscribe":true}`) every 200 ms. Right after a voice
 restart, or just after a face is remembered, a known person's first line can
 start before the cache has their face, so it is admitted as the room's. On
 lamp-c0a4 on 23 October such a first line ("my sister's wedding is this
@@ -5990,35 +5992,35 @@ its end plus 300 ms (`FaceCache::is_cold`; decided at the end,
 The cache goes cold when the voice starts, at each privacy change (the
 camera allowed again or its generation moved), when a face is remembered
 through the voice's own remember-face call (`FaceCache::face_remembered`),
-and when the 200 ms refresh reads a change in the eyes' known file
-(`FaceCache::known_file_read`, `known_faces::KnownMark`), whoever wrote it:
-the eyes' own socket, the app, or the voice. A change is the known file's
-words (the known face at the lamp, or none) or the eyes' `tellable` names
-file rewritten (the eyes rewrite it after every face remembered, forgotten
-or renamed, while anyone has said yes to being named); the known file's
-mtime alone, rewritten each look, is not a change, and the first read after
+and when the 200 ms refresh reads a change in the eyes' answer
+(`FaceCache::known_file_read`, `known_faces::KnownMark`), whoever made it:
+the eyes' own socket, the app, or the voice. A change is the name and id
+the eyes give (the known face at the lamp, or none) or their `names_rev`,
+the count of changes of who said yes to being named (which moves when a
+face remembered, forgotten or renamed changes those names; until #10152 the
+`tellable` file's time); the name's age alone, renewed each look, is not a change, and the first read after
 the start only sets the mark. It stays cold until a refresh begun after
 that names a known face, or until 5 s have passed (`memory_scope::COLD_FOR`);
 a refresh that names nobody inside those 5 s does not end it. 5 s because
 on lamp-c0a4 on 23 October a face remembered through the eyes' own socket
 about 1 s after a voice restart said its first line 1 to 2 s later, which
 at `39a68c91b` (cold only until the first refresh) fell past the window and
-was kept as `everyone`'s; and the known file names a face for 4 s after the
+was kept as `everyone`'s; and the eyes' answer names a face for 4 s after the
 eyes write it (3 s until #7146). Past those 5 s with nobody named, the cache is warm: nobody
 known is in view, so a room's line that starts warm and sees no cold event
 before its end plus 300 ms has no late look, and a known face first cached
 during it never takes its keep (El's P2 on #3108). A cold event mid-line
 arms it: on lamp-c0a4 at 05:13 on 23 October the eyes remembered a face
 about 0.3 to 0.7 s before its line began, the cache was still warm as it
-began, and the refresh read the changed known file only about 1.9 s into
+began, and the refresh read the changed known file (now the eyes' answer) only about 1.9 s into
 the line; the keep went to `everyone`. That person's face was in view, not
-yet known, before the line began. A change in the known file's words is
+yet known, before the line began. A change in the eyes' name is
 also a cold event when a known person walks into view, and the cache can
 be cold for up to 5 s with nobody known named (after a voice start, an
 unmute or a remember). So with the eyes' view, an armed line, whether cold
 as it started or gone cold during it, has a keeper only if the eyes saw
 that person's face in view as the line started: the
-passing id the eyes write beside the known file (`known-face`) must be in
+passing id the eyes give with the name (the answer's `face`) must be in
 a look of `humans/faces/tracked` from 1.2 s before the line was admitted to
 that moment, under the same eyes' boot
 (`speaking_faces::IN_VIEW_BEFORE`,
@@ -6028,9 +6030,9 @@ takes the keep, nor does one who walks in during a line begun while the
 cache is cold (El's and reviewer-three's P2s on #3108). After a restart, a
 known person's face is tracked before their first line, so #2807 stays
 covered. The eyes' view needs `PAI_EYES_SPEAKING=on` and `PAI_BUS=on`
-(the eyes write `known-face` only with both, [eyes.md](eyes.md), and the
+(the eyes give the face only with both, [eyes.md](eyes.md), and the
 voice reads the tracked faces only with `PAI_EYES_SPEAKING=on`, the bus
-and the known file). Without the eyes' view, a cold event mid-line gives
+and the eyes' who socket). Without the eyes' view, a cold event mid-line gives
 no keeper, and a line begun while the cache is cold is kept to a person
 only if they're named within one refresh (200 ms,
 `memory_scope::REFRESH_EVERY`) of its start, not anywhere in the 5 s: a
@@ -6038,7 +6040,7 @@ keep going to the wrong person's memory is the worse failure, and a lost
 keeper only means the keep is the room's (the first builder's 06:50 on
 #3108). Without the view the lamp-c0a4 case at 05:13 is not covered, nor a
 first line after a restart whose face the eyes name later than one
-refresh past its start. The journal says `the eyes' known file changed: the face cache
+refresh past its start. The journal says `whom the eyes know changed: the face cache
 is cold`, with no name. An armed line has its keeper decided at the
 line's end, when its audio ends:
 the known face the cache names by then, waiting at most 300 ms past the end
@@ -6212,7 +6214,7 @@ Off, every such line is the room's, as before.
 ### A known face lost for a moment
 
 A request's scope is the known face fresh as it is admitted, and the eyes'
-known file is fresh for 4 s after they last see the face. So on lamp-4ace on
+name is fresh for 4 s after they last see the face. So on lamp-4ace on
 20 October at 12:13, someone known who was lost for a moment mid-conversation
 had their next line's memory calls go to the room's scope (#2176 row 5b).
 
@@ -6259,7 +6261,7 @@ a gap, only while all of these hold:
   hand-on sends it to the journal, as theirs or anyone's. Its exchange stays
   in the spoken thread, so the conversation carries on when they look back.
 - **Within the gap:** up to 12 s (`GAP`) past the face's last fresh
-  sighting, which is the known file's 4 s freshness, so up to about 16 s
+  sighting, which is the eyes' name's 4 s freshness, so up to about 16 s
   after the eyes last saw it, and up to 12 s past the end of the lamp's last
   answer to them, whichever ends first. Holding never renews it. It was
   8 s until lamp-c0a4, where a person who turned away and asked again took
@@ -6298,8 +6300,8 @@ with `PAI_FACE_STICKY=on` in the voice (on in the product unit;
 `known_faces::sticky_on`), beside the eyes' own switch (eyes.md, "Sticky"):
 
 - **A held name is theirs, with less trust.** The face
-  cache reads the eyes' held mark beside the known file (`known-held`, fresh
-  for 3 s, `known_faces::held_mark`). A line whose scope comes from a name the
+  cache reads the eyes' held mark in their answer (`held`, fresh
+  for 4 s, `known_faces::held_mark`; the file `known-held` until #10152). A line whose scope comes from a name the
   eyes hold, not match, with a face in view or none (the owner's call on #7933, 20 Nov 01:55, which overrules #7814's held-only condition and the first builder's privacy P3),
   is `ScopeSnapshot::sticky`: their
   memory is read and a keep is kept as theirs, as the one-face rule with reads
@@ -6315,7 +6317,7 @@ with `PAI_FACE_STICKY=on` in the voice (on in the product unit;
 - **Never the owner present or alone.** A sticky line, from the mark or the
   no-face hold, has no owner in `services::owner_among`. While the mark is
   fresh, the checks
-  that read the eyes' known file for a private read-back see nobody
+  that read the eyes' name for a private read-back see nobody
   (`known_faces::known_for_owner_checks`, `held_now`): diary, mail and the
   services' sends (`services::owner_sees_alone_now`, `owner_alone`,
   `seen_saying_owner`), a run's written result (`run_write_yes`) and the
@@ -6536,7 +6538,7 @@ read still by the mesh in the line and speaking in none of its looks
 face only and a smaller face's corners hold still while it talks, so a
 larger guest's moving mouth never takes a line the known person may have
 said; and no one but them may be enrolled (`remember::guest::only_enrolled`,
-the eyes' names as last read, about once a minute): the eyes' known file
+the eyes' names as last read, about once a minute): the eyes' answer
 names one person, so another enrolled person whose print fails beside them
 looks a stranger, and their line is never a guest's. So with more than one
 person enrolled, or the names not yet read, no line is marked, and with the

@@ -3336,7 +3336,7 @@ của sản phẩm chỉ mesh khuôn mặt lớn nhất, và khóe miệng của
 đứng yên cả khi đang nói, nên miệng đang động của một vị khách lớn hơn không
 bao giờ lấy mất câu người quen có thể đã nói; và không ai khác ngoài họ được
 đăng ký (`remember::guest::only_enrolled`, tên mà mắt biết, đọc khoảng mỗi
-phút): tệp khuôn mặt quen của mắt chỉ gọi tên một người, nên một người đã đăng
+phút): câu trả lời của mắt chỉ gọi tên một người, nên một người đã đăng
 ký khác mà bản in khuôn mặt không khớp trông như người lạ, và câu của họ không
 bao giờ là của khách. Vì vậy khi có hơn một người đăng ký, hoặc chưa đọc được
 tên, không câu nào được đánh dấu; với mắt của sản phẩm
