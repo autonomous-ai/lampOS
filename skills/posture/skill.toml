@@ -25,11 +25,8 @@
 # The line never gives a number: no minutes, no share. No disease and no
 # condition, never a camera.
 needs = ["eyes", "body", "voice"]
-# Core, in the product's install (`install::PRODUCT_SKILLS`). Says nothing
-# without pai-seen's posture (`PAI_SEEN_POSTURE=on`
-# and the owner's desk-noticing yes): the topic is
-# never said, and no trigger holds. Off in the product units since 30 Nov
-# (the owner), so it is quiet there.
+# Excluded from new installs. Earlier copies still require the owner's
+# consent and a feed the product no longer supplies.
 kind = "core"
 version = "1.0.0"
 

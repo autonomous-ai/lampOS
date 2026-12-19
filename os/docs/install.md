@@ -244,11 +244,11 @@ spoken through the voice's say service; the voice's own hello and its
 **19 October: every behaviour that has a skill runs as the skill** (the
 owner: "everything is a skill"). Install puts every product skill in
 `/var/lib/pai/skills/` (`install::PRODUCT_SKILLS` in `crates/update`),
-and every core skill is a product skill (the owner: core skills are always
-installed, installable ones as apps; `tests/install.rs` holds the two
-equal, Laugh glance parked out of both): thirty-one folders are installed,
-twenty-seven enabled (Bedtime and Morning since #5753, Dusty air since #9608; Comfort break is off by its own file, the five of `PRODUCT_SKILLS_OFF` by install), one of them hidden unless `PAI_UNPLUG=on`, which the product sets (#5747). Welcome back, Reminders, Task news, Onboarding, Stretch
-break, Stuffy air, Dance and Not feeling well keep their enabled defaults.
+with its own enabled default. The 21 included skills are listed in
+`install::PRODUCT_SKILLS`. Trial skills and optional nudges are excluded.
+The product no longer supplies `humans/posture` or `humans/doing_more`,
+so the bundle omits Posture and the four seen reactions. Sit back still
+uses the local leaning-in signal. Earlier installations retain their files.
 Night sleep (#940) is on: when the lamp sleeps at night, moved out of
 Expression ([alive.md](alive.md#night-sleep-is-a-skill)), with Expression's
 built-in sleep as the fallback for one release.
@@ -275,17 +275,13 @@ Light show (#1679), a show of slow-changing colours a person asks for,
 comes with the product since #5745, its `light_show` reached through
 `use_skill`. Light scenes and Point the light (#1679) come with the
 product since #5744, asked for by a person only and reached through
-`use_skill` too. Five core skills are installed disabled
-(`install::PRODUCT_SKILLS_OFF`, each with why): Light out when you leave
-(#1677, [presence.md](presence.md), which must never take the light of
-someone reading face down), Smoky air (#1684), until it is measured for
-false alarms on real traces, Feelings (#3691), which awaits its movement trial, and Room temperature and Room humidity
-(#9608), since the air sensor sits in the lamp's warm base and reads its
-heat ([air.md](air.md)). Dusty air is on since #9608, with V1's numbers. Install
-and a round's bundle write `enabled = false` (`install::OFF_LINE`) above
-each one's own `skill.toml`, so the folder in `skills/`, and a lamp
-run from it, keeps its own default and its cases; each adds no trigger and
-no function, and a trial turns one on on the lamp itself. Each
+`use_skill` too. Fresh installs and signed updates omit five trials.
+Light out could take the light from a reader looking down (#1677).
+Smoky air lacks false alarm measurements (#1684), and Feelings needs
+an observer trial (#3691). The sensor in the warm base cannot represent
+room temperature or humidity (#9608, [air.md](air.md)). Existing files and the person's stop list remain on the lamp.
+Install and updates prune retired names from the core turn-on record
+under #2585. Each included
 folder is installed whole but for its `tests/`. The voice's own paths still
 give way in the product's `pai-voice.service`: it has no hello of its own
 (#2825), and `PAI_SCHEDULE_SPEAK=skill` and
@@ -3793,7 +3789,7 @@ PAI_SUDO=… os/deploy/sync-skills.sh --apply --rev REV --lamp orangepi@lamp-XXX
 
 It writes each skill of `install::PRODUCT_SKILLS` at REV into
 `/var/lib/pai/skills` as install does: every file but the skill's
-`tests/` and hidden files, 0644 in 0755 folders, and the skills of
+`tests/` and hidden files, 0644 in 0755 folders. For older revisions it writes the skills of
 `install::PRODUCT_SKILLS_OFF` with `install::OFF_LINE` above their
 `skill.toml`. A skill the build ships off (that line, or its own
 `enabled = false`, as Comfort break) that the lamp has turned on
