@@ -31,7 +31,7 @@ use pai_eyes::{
 };
 use serde::Deserialize;
 
-const USAGE: &str = "pai-eyes-replay --recording DIR --people FILE --models DIR [--unit FILE] [--gate LIMITS] [--bars BARS] [--cache FILE] [--out DIR]
+const USAGE: &str = "pai-eyes-replay --recording DIR --people FILE --models DIR [--unit FILE] [--gate LIMITS] [--bars BARS] [--cache FILE] [--decode zune|turbo] [--out DIR]
 pai-eyes-replay --asd DIR --visual ONNX --audio ONNX --head BIN [--out DIR] [--lookahead FRAMES] [--interpolate on|off] [--hop-ms MS] [--every N] [--region on|off] [--arrive-fps N] [--jitter-us US]
 
 Runs a recording made with pai-eyes --record on (DIR/looks.jsonl and DIR/frames/) through
@@ -49,7 +49,9 @@ anyeyes=PX and anyturn=DEG (the front it counts, 8 and 45; 0 and 180 count any),
 awayms=MS (a face away from the one held uncounted while they were seen within it, 3000; 0 counts it), each optional. --bars sets other bars than the product's, for tuning: same=L (a match,
 0.363), rematch=L (T7's, 0.30), hold=L (a miss still like them, and the mismatch's bar, 0.30),
 sticky=S (the sticky hold from the held face's last sighting, 30), each optional, over
-PAI_FACE_STRICT_MATCH's when the unit turns that on. --cache FILE
+PAI_FACE_STRICT_MATCH's when the unit turns that on. --decode turbo decodes each frame whole with
+libjpeg-turbo (pai_eyes::look_decode::whole, the look's decode with the gaze on) in place of
+zune-jpeg's (zune, the default). --cache FILE
 keeps each look's faces and the near face's print at a check (owner-only; prints are a
 person's): read when it is there, so detection and recognition run once per recording, written
 when it is not. Writes looks.jsonl, one line per look in the recording's format,
@@ -203,6 +205,8 @@ struct Options {
     bars: Tuning,
     cache: Option<PathBuf>,
     out: Option<PathBuf>,
+    /// `--decode turbo`: libjpeg-turbo's whole frame (`look_decode::whole`).
+    turbo: bool,
 }
 
 /// `--bars`: the bars and the sticky hold, the product's unless set.
@@ -300,7 +304,7 @@ fn gate(text: &str) -> Result<identity::Gate, String> {
 
 fn options(args: &[String]) -> Result<Options, String> {
     let (mut recording, mut people, mut models, mut unit, mut out) = (None, None, None, None, None);
-    let (mut limits, mut bars, mut cache) = (None, Tuning::default(), None);
+    let (mut limits, mut bars, mut cache, mut turbo) = (None, Tuning::default(), None, false);
     let mut rest = args.iter();
     while let Some(key) = rest.next() {
         let value = rest
@@ -316,6 +320,13 @@ fn options(args: &[String]) -> Result<Options, String> {
             "--bars" => bars = tuning(&value?.to_string_lossy())?,
             "--cache" => cache = Some(value?),
             "--out" => out = Some(value?),
+            "--decode" => {
+                turbo = match value?.to_str() {
+                    Some("turbo") => true,
+                    Some("zune") => false,
+                    _ => return Err(format!("--decode is zune or turbo\n\n{USAGE}")),
+                }
+            }
             _ => return Err(format!("{key}: not known\n\n{USAGE}")),
         }
     }
@@ -331,6 +342,7 @@ fn options(args: &[String]) -> Result<Options, String> {
         bars,
         cache,
         out,
+        turbo,
     })
 }
 
@@ -397,6 +409,7 @@ fn run(args: &[String]) -> Result<(), String> {
         eprintln!("pai-eyes-replay: PAI_FACE_MISMATCH_LETS_GO on, {gate:?}");
     }
     let mut replay = Replay::new(switches, gate, tuned, &detector, &recogniser);
+    replay.turbo = options.turbo;
     let cached = match &options.cache {
         Some(path) if path.exists() => Some(read_cache(path)?),
         _ => None,
@@ -578,6 +591,8 @@ struct Replay<'a> {
     start: Option<(u64, Instant)>,
     /// One JSON line per check: the near face's measures, likeness, path.
     checks: Vec<String>,
+    /// Each frame decoded whole by libjpeg-turbo (`--decode turbo`).
+    turbo: bool,
 }
 
 impl<'a> Replay<'a> {
@@ -611,6 +626,7 @@ impl<'a> Replay<'a> {
             mismatch: identity::Mismatch::new(gate),
             start: None,
             checks: Vec::new(),
+            turbo: false,
         }
     }
 
@@ -627,7 +643,11 @@ impl<'a> Replay<'a> {
     fn sight(&self, frame: Option<&[u8]>, check: bool) -> Option<Sight> {
         let full_crop = self.held.on();
         let (picture, full) = frame.and_then(|bytes| {
-            if full_crop {
+            if self.turbo {
+                pai_eyes::look_decode::whole(bytes)
+                    .ok()
+                    .map(|(picture, full, _)| (picture, full_crop.then_some(full)))
+            } else if full_crop {
                 Picture::from_jpeg_full(bytes)
                     .ok()
                     .map(|(picture, full)| (picture, Some(full)))
