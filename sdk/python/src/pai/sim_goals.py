@@ -50,6 +50,10 @@ class Goal:
         topics = g["topic"]
         if topic not in (topics if isinstance(topics, list) else [topics]) or not self.ready:
             return
+        # "first" (with "after"): only the first message on the topic after each "after" is judged, so a state that
+        # comes later cannot stand in for the one at the moment it was sent.
+        if g.get("first"):
+            self.ready = False
         good = matches(data, g.get("is", {}))
         text = str(data.get("text", "")) if isinstance(data, dict) else ""
         if g.get("question") and not text.rstrip().endswith("?"):
