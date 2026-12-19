@@ -370,6 +370,16 @@ impl Baseline {
         } else {
             texts::back(root);
         }
+        // Names goal 3 (#9961): each old program folder leads to its new
+        // home while moved, and is the old folder again on a return.
+        let links = if forward {
+            super::program_links::forward(root)
+        } else {
+            super::program_links::back(root)
+        };
+        for line in links {
+            eprintln!("lamp-update: {line}");
+        }
         Ok(())
     }
 

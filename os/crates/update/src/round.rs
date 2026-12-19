@@ -601,6 +601,13 @@ pub(crate) fn observed_round(
         *result = Some(run.record(&outcome));
         return outcome;
     }
+    // A lamp moved before its old program folders became links (Names
+    // goal 3, #9961) gets them from its own rounds; one already linked has
+    // nothing to do, and nothing is said.
+    for line in crate::migration::program_links::forward(&config.root) {
+        run.say(&line);
+        run.records.log("old-program-folder", &line);
+    }
     let developer = crate::developer::Paths::under(&config.root);
     if developer.installed() && developer.pending.exists() {
         let mut act = |args: &[&str]| match args {
