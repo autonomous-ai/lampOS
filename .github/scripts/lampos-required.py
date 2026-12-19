@@ -101,7 +101,7 @@ def changed(number):
 
 def target(event, data):
     if event == "merge_group":
-        return data["merge_group"]["head_sha"], None
+        return data["merge_group"]["head_sha"], None, False
     if event == "pull_request":
         sha = data["pull_request"]["head"]["sha"]
         numbers = [data["number"]]
@@ -111,7 +111,7 @@ def target(event, data):
             return
         sha = run["head_sha"]
         if run["event"] == "merge_group":
-            return sha, None
+            return sha, None, False
         if run["event"] != "pull_request":
             return
         prs = run["pull_requests"] or api(f"repos/{REPO}/commits/{sha}/pulls")
@@ -119,7 +119,7 @@ def target(event, data):
     for number in numbers:
         pr = api(f"repos/{REPO}/pulls/{number}")
         if pr["state"] == "open" and pr["base"]["ref"] in ("lamp-voice", "main") and pr["head"]["sha"] == sha:
-            return sha, number
+            return sha, number, pr.get("draft", False)
 
 
 def result(workflow, sha, event):
@@ -130,10 +130,14 @@ def result(workflow, sha, event):
         return "pending"
     if run["conclusion"] != "success":
         return "failure"
-    if event == "pull_request" and name == "lampos-arm64.yml":
+    if event == "pull_request":
         # A successful workflow with skipped build jobs is not a tested head.
         jobs = api(f"repos/{REPO}/actions/runs/{run['id']}/jobs?per_page=100")["jobs"]
         built = {j["name"] for j in jobs if j["conclusion"] == "success"}
+        if name == "lampos-clippy.yml":
+            # A skipped draft run can be the latest result on this same SHA
+            # while GitHub queues ready_for_review.
+            return "success" if "lampOS — clippy, every crate and target (x86 Linux)" in built else "pending"
         prefix = "lampOS — build and test on Linux ARM64 "
         if not all(prefix + suffix in built for suffix in ("(build)", "(release)")) or not any(
                 j.startswith(prefix + "(1/") for j in built):
@@ -141,7 +145,7 @@ def result(workflow, sha, event):
     return "success"
 
 
-def evaluate(sha, number):
+def evaluate(sha, number, draft=False):
     files = changed(number) if number else None
     results = {}
     for workflow in WATCHED:
@@ -149,6 +153,8 @@ def evaluate(sha, number):
             patterns = pr_paths(Path(workflow).read_text())
             if patterns is None or not taken(patterns, files):
                 continue
+            if draft:
+                return "pending", "Builds deferred until ready for review"
         results[Path(workflow).stem] = result(workflow, sha, "pull_request" if number else "merge_group")
     state = next((s for s in ("failure", "pending") if s in results.values()), "success")
     return state, ", ".join(f"{k} {v}" for k, v in results.items()) or "Both path filters skipped"
@@ -157,8 +163,8 @@ def evaluate(sha, number):
 if __name__ == "__main__":
     pair = target(os.environ["GITHUB_EVENT_NAME"], json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text()))
     if pair:
-        sha, number = pair
-        state, detail = evaluate(sha, number)
+        sha, number, draft = pair
+        state, detail = evaluate(sha, number, draft)
         print(sha, state, detail)
         subprocess.run(["gh", "api", "--silent", f"repos/{REPO}/statuses/{sha}",
                         "-f", "context=lampOS required checks", "-f", f"state={state}",

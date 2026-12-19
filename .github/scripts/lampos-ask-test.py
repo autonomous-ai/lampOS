@@ -76,6 +76,31 @@ class Request(unittest.TestCase):
         ask["main"]("issue_comment", dict(issue=PR, comment=NOTE))
         self.trigger.assert_not_called()
 
+    def test_pr_changes_during_read_ask_lookup(self):
+        for change in (dict(draft=True), dict(state="closed"), dict(head=dict(sha="2" * 40))):
+            with self.subTest(change=change):
+                self.trigger.reset_mock()
+                live = dict(PR, draft=False)
+
+                def api(path):
+                    if path == "pulls/7":
+                        return live.copy()
+                    if path.startswith("issues/7/comments"):
+                        live.update(change)
+                        return [NOTE]
+                    return self.api(path)
+
+                ask["api"] = api
+                ask["main"]("issue_comment", dict(issue=PR, comment=NOTE))
+                self.assertEqual(live, dict(PR, draft=False) | change)
+                self.trigger.assert_not_called()
+
+    def test_read_ask_cannot_restart_a_draft(self):
+        ask["api"] = Mock(return_value=dict(PR, draft=True))
+        ask["main"]("issue_comment", dict(issue=PR, comment=NOTE))
+        ask["main"]("workflow_run", dict(workflow_run=self.run_info))
+        self.trigger.assert_not_called()
+
     def test_early(self):
         self.run_info["conclusion"] = None
         ask["main"]("issue_comment", dict(issue=dict(number=self.queue), comment=NOTE))

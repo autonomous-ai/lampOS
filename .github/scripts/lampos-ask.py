@@ -43,6 +43,9 @@ def asked(number, sha):
 def start(number, data):
     pr = api(f"pulls/{number}")
     sha = pr["head"]["sha"]
+    # A rerun keeps its original draft payload. Ready-for-review gets a fresh run.
+    if pr.get("draft"):
+        return
     if pr["state"] != "open" or pr["base"]["ref"] not in ("lamp-voice", "main") or pr["head"]["ref"].startswith("first/train-"):
         return
     if "comment" in data and not matches(data["comment"], sha):
@@ -59,7 +62,11 @@ def start(number, data):
     if not any(j["name"] == "lampOS — build and test on Linux ARM64 (build)" and
                j["conclusion"] == "skipped" for j in jobs):
         return
-    if asked(number, sha) and api(f"pulls/{number}")["head"]["sha"] == sha:
+    if not asked(number, sha):
+        return
+    # The PR can close, become a draft or change head while we page through comments.
+    live = api(f"pulls/{number}")
+    if live["state"] == "open" and not live.get("draft") and live["head"]["sha"] == sha:
         subprocess.run(["gh", "api", "-X", "POST", f"repos/{REPO}/actions/runs/{run['id']}/rerun"], check=True)
 
 

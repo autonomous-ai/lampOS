@@ -11,6 +11,7 @@ on:
       - 'os/crates/selftest/**'
       - '.github/workflows/lampos-robot-cts.yml'
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - 'robots/**'
       - 'os/crates/robot-file/**'
@@ -27,6 +28,7 @@ concurrency:
 
 jobs:
   robots:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

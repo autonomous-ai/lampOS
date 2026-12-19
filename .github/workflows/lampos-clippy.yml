@@ -52,6 +52,7 @@ on:
       - '.github/scripts/lampos-source-times.py'
       - '.github/tools/lampos-promote/**'
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: ['lamp-voice', 'main', 'first/voice-cascade-gemini']
     paths:
       - 'os/**'
@@ -96,6 +97,7 @@ concurrency:
 
 jobs:
   clippy:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: lampOS — clippy, every crate and target (x86 Linux)
     runs-on: ubuntu-22.04
     timeout-minutes: 45

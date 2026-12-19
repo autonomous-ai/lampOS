@@ -11,6 +11,7 @@ name: lampOS coordination tools
 # Linux runner failed test_lanes on GNU date).
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [lamp-voice, main]
     paths:
       - '.github/tools/coordination/**'
@@ -31,6 +32,7 @@ concurrency:
 
 jobs:
   tests:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: lampOS coordination — the train bot's tests
     runs-on: macos-15
     timeout-minutes: 30
