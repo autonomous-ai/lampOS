@@ -1269,8 +1269,7 @@ impl Forwarder {
         let engine = self
             .engine_tokens
             .iter()
-            .filter(|(_, token)| holds(token))
-            .last()
+            .rfind(|(_, token)| holds(token))
             .map(|(engine, _)| *engine);
         if !shared && engine.is_none() {
             return Err(Refusal::Unauthorized);
