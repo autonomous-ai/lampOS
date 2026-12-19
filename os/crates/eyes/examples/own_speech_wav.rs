@@ -12,8 +12,8 @@
 //! line: the spans in seconds, when each opened (the end of the block it
 //! opened on: up to 100 ms later than one window at a time), the windows
 //! read, those the gate left unread, the bursts, the seconds of sound and
-//! the seconds the model took (wall time on this thread; tract runs one
-//! thread), for the tuning's check (lamp-vision-evals
+//! the seconds the model took (wall time on this thread, where the network
+//! runs), for the tuning's check (lamp-vision-evals
 //! `data/attention-own-vad-20261209/`, `data/npu-silero-20261211/`) and the
 //! cost on a lamp.
 //!

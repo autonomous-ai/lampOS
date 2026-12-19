@@ -867,6 +867,40 @@ hỏng (một lần nhìn bị panic). Con số "N windows at X ms each" của d
 cả cửa sổ bị bỏ qua, nên giảm khi có cổng; để so thời gian của chính mô hình
 giữa hai bản build, dùng "read by the model at X ms each".
 
+**Mạng Silero được tính ngay trong mắt, không qua tract** (17/12, mục tiêu CPU
+của chương trình thị giác; luôn bật, không có công tắc). Dưới tract, mỗi cửa sổ
+mô hình đọc tốn 1,84 ms trên các nhân nhỏ của lamp-9e5f (eyesprof2, 17/12:
+5,75% một nhân ở 1.875 cửa sổ mỗi phút, có mặt người hay không; tệp
+`eyesprof2-1217-1642-summary.txt` trong bản phát hành thử `lampos-rows-11447`,
+nơi có mọi tệp mà các số liệu của đoạn này lấy ra). Bản port ngày
+15/12 của cùng đồ thị, tính từng khung một, đọc khoảng 2,7 MB trọng số mỗi cửa
+sổ và chỉ tiết kiệm được 11% trên các nhân Cortex-A55 đó, nên có vẻ chi phí nằm
+ở việc đọc trọng số từ bộ nhớ. `own_speech::silero` tự tính đồ thị của tệp đã
+ghim từ chính các trọng số của nó (tract chỉ đọc tệp; việc ghim theo kích thước
+và SHA-256 vẫn như trước; một tệp có các nút không đúng đồ thị đã ghim,
+`silero::GRAPH`, bị từ chối khi nạp): STFT là một FFT 256 điểm (f64) dưới cửa
+sổ của chính tệp, vì 258 hàng cơ sở của tệp là DFT của cửa sổ Hann tuần hoàn,
+sai khác tối đa 7,7e-8 (một cơ sở lệch quá 1e-6, hay có NaN, bị từ chối khi
+nạp); mỗi trọng số của các lớp tích chập và ô LSTM chỉ được đọc một lần mỗi cửa
+sổ. Cùng trọng số; xác suất chỉ khác của tract ở mức làm tròn số thực: trên bốn
+lần chạy giám sát mà micrô của lamp-6baf ghi lại, có 106.005 cửa sổ khi tắt
+cổng (mô hình đọc 94.321 cửa sổ, 11.684 cửa sổ được giữ lại khi đèn nói), rồi
+đọc lại như mắt đọc; chênh lệch lớn nhất 3,9e-5, không cửa sổ nào sang phía bên
+kia của 0,98 hay 0,05, cổng đọc đúng những cửa sổ đó và mọi đoạn nói đều như
+cũ (tệp `compare-out-a55.txt`). Ô LSTM đọc từng hàng một, để 0,5 MB trọng số của nó là một luồng đọc từ bộ
+nhớ (đọc bốn hàng cùng lúc thì các nhân nhỏ không nạp trước kịp, và riêng LSTM
+đã tốn 1,83 ms mỗi cửa sổ với NEON, 1,93 ms với tám làn của trình biên dịch, so
+với 0,36 ms khi đọc từng hàng một; tệp `stages-1218.log`); các tổng tích dùng
+lệnh vector của aarch64.
+Chi phí trên đèn (lamp-9e5f, 18/12 08:27, phép đo nhỏ, CPU p50 mỗi cửa sổ;
+tệp `bench3-1218.log` trong `lampos-rows-11447`): trên
+nhân nhỏ (Cortex-A55) 0,823 ms so với 1,609 ms của tract theo loạt 4 của mắt
+(ít hơn 49%); trên nhân lớn (Cortex-A76) 0,235 ms so với 0,594 ms (ít hơn
+60%). A/B của
+chính mắt, với clip khuôn mặt và giọng nói, vẫn còn nợ và sẽ được điền vào
+trước khi merge. Dòng khởi động kết thúc bằng
+"Silero's network is computed here, not under tract".
+
 Số liệu offline trên micrô của lamp-6baf (lamp-vision-evals
 `data/npu-silero-20261211/`, đủ số trong
 [verification/eyes-speech-cost-20261211](../verification/eyes-speech-cost-20261211/README.md)):
