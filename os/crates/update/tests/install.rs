@@ -3967,9 +3967,9 @@ fn the_product_takes_a_face_from_the_apps_photo_in_all_three_parts() {
     );
     let voice = section(unit("pai-voice.service"), "Service");
     assert!(voice.contains(&"Environment=PAI_PHOTO_FACES=on"));
-    // Set: the voice is given eyes, asked on its bus (#10152); the socket's
-    // path still, for an older voice one build apart.
-    assert!(voice.contains(&"Environment=PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock"));
+    // Set: the voice is given eyes, asked on its bus (#10152). It names the
+    // service, no path: the eyes bind no who socket.
+    assert!(voice.contains(&"Environment=PAI_EYES_WHO_SOCKET=eyes/who"));
     let eyes = section(unit("pai-eyes.service"), "Service");
     let start: Vec<&str> = eyes
         .iter()
@@ -3981,12 +3981,11 @@ fn the_product_takes_a_face_from_the_apps_photo_in_all_three_parts() {
         !words.contains(&"--photo-dir"),
         "pai-eyes.service still passes --photo-dir"
     );
-    // Kept one build (#10152): an older pai-eyes will not start with the
-    // recogniser and no --who-socket; a newer one takes it and ignores it.
+    // Gone a build after the eyes stopped binding it (#10152): the eyes take
+    // an older unit's --who-socket and ignore it, and this one passes none.
     assert!(
-        words
-            .windows(2)
-            .any(|pair| pair == ["--who-socket", "/run/pai-eyes/who.sock"])
+        !words.contains(&"--who-socket"),
+        "pai-eyes.service still passes --who-socket"
     );
     assert!(
         !eyes

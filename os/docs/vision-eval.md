@@ -321,8 +321,9 @@ with the room as it is then: the "Ghosts" row is read from it.
    so the eyes serve the session's `eyes/eval_who` in place of `eyes/who`
    and no `eyes/known`: no part asking the lamp's eyes on the bus, the
    voice included, is told a participant's name (eyes.md "Who is asked on
-   the bus"; the drop-in's `--who-socket /run/pai-eyes/eval-who.sock` is
-   taken and ignored by these eyes, #10152); a `--known-file` an older
+   the bus"; an older unit's `--who-socket`, pointed at
+   `/run/pai-eyes/eval-who.sock` by the drop-in, is taken and ignored by
+   these eyes, and the product's unit passes none, #10152); a `--known-file` an older
    unit still passes is left out. It restarts the eyes and waits for the journal to say they are
    recording (`vision-session-test.sh` checks it with stand-ins).
 3. Run the session as root, so it can reach the folder, and the eyes take

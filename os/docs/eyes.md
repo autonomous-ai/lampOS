@@ -2148,10 +2148,12 @@ on the bus's private service `eyes/who` (`pai_msgs/EyesWho`,
 `PAI_BUS=on` (the product's): the line, as JSON, is the call's body, and
 the answer is the reply's. **The who socket is gone**: every caller asks
 on the bus, and the eyes bind no socket. `--who-socket` is taken once and
-ignored, with one journal line; the product's unit still passes it for one
-build, since an older pai-eyes will not start with the recogniser and
-without it ([updates.md](updates.md)). Its row in `paths.tsv` becomes
-`moved` when the units' words for it go, a build later.
+ignored, with one journal line. The product's unit passed it one build
+more, since an older pai-eyes will not start with the recogniser and
+without it, and no longer does; that change goes up only once these eyes
+are in a promoted build ([updates.md](updates.md)). lamp-4ace's pinned
+units still name the socket, so its row in `paths.tsv` stays `move` until
+that lamp's pins move forward.
 
 - **Who may call.** The bus takes a call only from the parts that ask
   anything here, as the kernel names each call's sender

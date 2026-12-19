@@ -104,11 +104,19 @@ The eyes' who socket is gone (#10152): every caller asks the eyes on the
 bus. `pai-cloud.service` and `pai-skills.service` (the product's) drop
 `PAI_EYES_WHO_SOCKET` and its comment, as nothing reads them now; an
 older pai-cloud or pai-skills on a newer unit knows nobody. pai-eyes'
-`--who-socket` and the voice's `PAI_EYES_WHO_SOCKET` stay for one build:
-an older pai-eyes will not start with the recogniser and without the
-flag, and a newer one takes it once and ignores it; the voice reads the
-variable as its on-switch alone. lamp-4ace's units stay as they are: its
-pinned binaries take them.
+`--who-socket` and the voice's `PAI_EYES_WHO_SOCKET` path stayed one more
+build: an older pai-eyes will not start with the recogniser and without
+the flag, and a newer one takes it once and ignores it. That build's
+successor, which goes up only once the eyes that ignore the flag are in a
+promoted build, drops `--who-socket` from the product's `pai-eyes.service`
+and sets the voice's line to `PAI_EYES_WHO_SOCKET=eyes/who`, its on-switch
+naming the service, no path, as the permit's line names its topic
+(`stable_writes.rs`: an `EDITED` piece for the eyes, the voice's digest
+pin). An older pai-eyes on that unit would not start, and an older voice
+would read `eyes/who` as a socket's path, reach no eyes and know nobody:
+hence the promoted build first. lamp-4ace's units stay as they are: its
+pinned binaries take them, and they still name `/run/pai-eyes/who.sock`,
+so its row in `paths.tsv` stays `move` until that lamp's pins move forward.
 
 The product units `pai-eyes.service` and `pai-npu.service` each add `,gaze`
 to `PAI_EYES_NPU` and a comment (#10797). The test applies just those edits

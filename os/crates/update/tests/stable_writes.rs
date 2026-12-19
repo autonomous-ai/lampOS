@@ -227,9 +227,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // day-lines switches from the product unit; the lamp-4ace unit is
         // unchanged. #10529 group 5 (#11513) drops `PAI_MEMORY_OVERALL_SPAN`,
         // product only.
+        // #10152's last units step sets PAI_EYES_WHO_SOCKET to `eyes/who`, the
+        // service it names, no path, with its comment, product only.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "b23b145500b8f348c795afabe67ea014484875e8e2d754b6e20a80410d506b0a",
+            "4ae0a29307cbb6a14c137f8be7d88a5f9452747a3bc4f7dd79fc631430d5e949",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the
@@ -507,6 +509,15 @@ const EDITED: &[(&str, &str, &str)] = &[
          # the eyes take it from this unit as pai alone (#10152, docs/eyes.md \"Who may ask\"). An Environment=\n\
          # line, as an older pai-skills ignores it.\n\
          Environment=PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock\n",
+        "",
+    ),
+    // A build later, once the eyes that take and ignore it are in a promoted
+    // build (docs/updates.md, "one build apart"): pai-eyes' --who-socket goes
+    // too. The voice's PAI_EYES_WHO_SOCKET becomes `eyes/who`, the service it
+    // names, no path; the voice's unit is pinned by its digest above.
+    (
+        "product/pai-eyes.service",
+        " --who-socket /run/pai-eyes/who.sock",
         "",
     ),
 ];

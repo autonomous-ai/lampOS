@@ -761,7 +761,7 @@ mod tests {
             refused(&["--who-service", "eyes/known"]),
             "--who-service is eyes/who or eyes/eval_who"
         );
-        let why = refused(&["--who-socket", "/run/pai-eyes/who.sock"]);
+        let why = refused(&["--who-socket", "/tmp/who.sock"]);
         assert!(why.starts_with("--who-socket is gone"), "{why}");
     }
 

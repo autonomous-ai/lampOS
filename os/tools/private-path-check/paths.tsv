@@ -49,7 +49,7 @@
 /run/pai-eyes/present	moved	who: eyes/near (#10353)
 /run/pai-eyes/request.sock	moved	who: never served (the eyes answered on who.sock, now on the bus), gone from the code (#10534)
 /run/pai-eyes/sight.jpg	moved	camera: every reader takes camera/image, and the eyes write no sight file; the per-lamp units dropped it too (#10669; the PM's c7719145864)
-/run/pai-eyes/who.sock	move	who
+/run/pai-eyes/who.sock	move	who: the eyes bind it no longer and every caller asks on the bus (#10152); only lamp-4ace's pinned units still name it (its older eyes bind it, its voice and skills ask it), so it is moved when that lamp's pins move forward
 /run/pai-gateway-bin	own	a folder
 /run/pai-gateway-bin/skill-start	own	one program's own
 /run/pai-keeper-restart	own	a folder
