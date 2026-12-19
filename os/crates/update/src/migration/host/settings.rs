@@ -1161,7 +1161,12 @@ mod tests {
         );
         assert_eq!(fs::metadata(&new_env).unwrap().mode() & 0o7777, 0o644);
         assert_eq!(fs::read_to_string(&kept).unwrap(), LAMP_ENV_9ADF);
-        assert!(!old_env.exists());
+        // The old name is the move's link to the new one (#11568), so it
+        // reads the converted file too.
+        assert_eq!(
+            fs::read_link(&old_env).unwrap(),
+            Path::new("../../pai/body/lamp.env")
+        );
         // Again after a cut: nothing changes.
         baseline.publish_boot(&root).unwrap();
         baseline.check_return_controls(&root).unwrap();
