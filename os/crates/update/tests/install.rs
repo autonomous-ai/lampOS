@@ -4835,13 +4835,23 @@ fn every_skill_folder_is_in_the_product_or_says_why_not() {
     }
 }
 
-/// The owner: core skills are always installed, installable ones as apps.
-/// Every folder of `skills` whose `kind` is core is a product skill
-/// (installed off if it is in `PRODUCT_SKILLS_OFF`), and every product
-/// skill is core. Laugh glance is parked (#2524, #1669): out of both.
+/// Trial folders stay available to the development harness only.
+const PARKED: &[&str] = &[
+    "laugh-glance",
+    "posture",
+    "seen-celebrate",
+    "seen-drink",
+    "seen-eat",
+    "seen-tired",
+    "light-out",
+    "smoky-air",
+    "feelings",
+    "room-temperature",
+    "room-humidity",
+];
+
 #[test]
-fn the_product_skills_are_exactly_the_core_skills() {
-    const PARKED: &[&str] = &["laugh-glance"];
+fn the_product_skills_are_exactly_the_unparked_core_skills() {
     let mut core: Vec<String> = fs::read_dir(skills_root())
         .unwrap()
         .flatten()
@@ -4858,9 +4868,34 @@ fn the_product_skills_are_exactly_the_core_skills() {
         .collect();
     product.sort();
     assert_eq!(core, product);
-    for (name, why) in install::PRODUCT_SKILLS_OFF {
-        assert!(install::PRODUCT_SKILLS.contains(name), "{name}");
-        assert!(!why.is_empty(), "{name}");
+}
+
+#[test]
+fn the_bundle_contains_only_enabled_skills_and_no_parked_files() {
+    let bundle = pai_update::product_skills::make(&skills_root(), install::PRODUCT_SKILLS).unwrap();
+    for name in PARKED {
+        assert!(!bundle.skills.iter().any(|skill| skill == name), "{name}");
+        assert!(
+            !bundle
+                .files
+                .iter()
+                .any(|file| file.path.starts_with(&format!("{name}/"))),
+            "{name}"
+        );
+    }
+    for name in install::PRODUCT_SKILLS {
+        let folder = skills_root().join(name);
+        assert!(pai_skills::load(&folder).unwrap().enabled, "{name}");
+        let file = bundle
+            .files
+            .iter()
+            .find(|file| file.path == format!("{name}/skill.toml"))
+            .unwrap();
+        assert_eq!(
+            file.text,
+            fs::read_to_string(folder.join("skill.toml")).unwrap(),
+            "{name}"
+        );
     }
 }
 
@@ -4883,15 +4918,7 @@ fn a_blank_lamp_runs_every_product_skill_as_the_skill() {
         assert!(files.contains(&"SKILL.md".to_owned()), "{skill}");
         for file in files {
             let path = format!("/var/lib/pai/skills/{skill}/{file}");
-            let mut ours = fs::read(folder.join(&file)).unwrap();
-            // Installed disabled: the off line above its own file.
-            if file == "skill.toml"
-                && install::PRODUCT_SKILLS_OFF
-                    .iter()
-                    .any(|(off, _)| off == skill)
-            {
-                ours.splice(0..0, install::OFF_LINE.bytes());
-            }
+            let ours = fs::read(folder.join(&file)).unwrap();
             assert_eq!(fs::read(lamp.on(&path)).unwrap(), ours, "{path}");
             installed.push(path);
         }
@@ -5002,29 +5029,32 @@ fn an_install_puts_a_core_skills_changed_file_back_and_says_so() {
     );
 }
 
-/// A manual turn-on of a disabled core skill survives install and a missing file.
 #[test]
-fn a_disabled_core_skill_turned_on_stays_on_through_an_install() {
+fn reinstall_leaves_an_earlier_local_trial_and_prunes_only_its_core_entry() {
     let mut lamp = Lamp::new(196, &[]);
     lamp.install().unwrap();
-    let state_dir = lamp.on("/var/lib/pai-skills-state");
-    fs::create_dir_all(&state_dir).unwrap();
+    let state = lamp.on("/var/lib/pai-skills-state");
+    fs::create_dir_all(&state).unwrap();
     let folder = lamp.on("/var/lib/pai/skills/smoky-air");
+    assert!(!folder.exists());
+    fs::create_dir(&folder).unwrap();
     let toml = folder.join("skill.toml");
-    let shipped = fs::read_to_string(&toml).unwrap();
-    assert!(!pai_skills::load_with(&folder, false).unwrap().enabled);
-    fs::write(&toml, shipped.replace("enabled = false", "enabled = true")).unwrap();
-
+    let source = skills_root().join("smoky-air");
+    fs::copy(source.join("SKILL.md"), folder.join("SKILL.md")).unwrap();
+    let trial = fs::read(source.join("skill.toml")).unwrap();
+    fs::write(&toml, &trial).unwrap();
+    fs::write(state.join("on"), "dance\nsmoky-air\n").unwrap();
+    fs::write(state.join("off"), "light-out\n").unwrap();
     lamp.install().unwrap();
+    assert_eq!(fs::read(toml).unwrap(), trial);
+    // #2585 drops a retired name from the core turn-on record. The
+    // installed trial remains enabled and the person's stop list survives.
     assert!(pai_skills::load(&folder).unwrap().enabled);
+    assert_eq!(fs::read_to_string(state.join("on")).unwrap(), "dance\n");
     assert_eq!(
-        fs::read_to_string(state_dir.join("on")).unwrap(),
-        "smoky-air\n"
+        fs::read_to_string(state.join("off")).unwrap(),
+        "light-out\n"
     );
-    // The choice is the record's, not only the file's.
-    fs::remove_file(&toml).unwrap();
-    lamp.install().unwrap();
-    assert!(pai_skills::load(&folder).unwrap().enabled);
 }
 
 #[test]
@@ -5036,20 +5066,14 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
         .iter()
         .map(|name| pai_skills::load(&root.join(name)).unwrap())
         .collect();
-    // Eight desk and air nudges are now installed only by choice.
-    assert_eq!(installed.len(), 31);
-    // The four the desk-noticing yes covers (the owner's call, 23 Nov on
-    // #7668) are installed, each core and on.
-    for name in pai_skills::SEEN_PRODUCT {
-        let skill = installed
+    assert_eq!(installed.len(), 21);
+    assert!(
+        installed
             .iter()
-            .find(|skill| skill.name == name)
-            .unwrap_or_else(|| panic!("{name} installed"));
-        assert!(
-            skill.enabled && skill.kind == pai_skills::SkillKind::Core,
-            "{name}"
-        );
-        assert!(install::PRODUCT_SKILLS.contains(&name), "{name}");
+            .any(|skill| skill.name == "sit-back" && skill.enabled)
+    );
+    for name in pai_skills::SEEN_PRODUCT.into_iter().chain(["posture"]) {
+        assert!(!root.join(name).exists(), "{name}");
     }
     let bedtime = installed
         .iter()
@@ -5067,9 +5091,8 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
         }
     );
     assert!(root.join("bedtime-morning/SKILL.md").is_file());
-    // Sit back and Posture still share wellbeing_nudges.
     let inventory = pai_skills::load_each(&root);
-    assert_eq!(inventory.len(), 31);
+    assert_eq!(inventory.len(), 21);
     assert!(inventory.iter().all(|(_, skill)| skill.is_ok()));
     let listed = pai_skills::package::list(&root).unwrap();
     let row = listed
@@ -5087,27 +5110,15 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
             .last()
             .unwrap()
             .starts_with(
-                "The skills here give the model 10 functions (dance, lamp_help, light_scene, light_show, move_lamp, point_light, prepare_to_unplug, seen_remarks, set_pose, wellbeing_nudges)."
+                "The skills here give the model 9 functions (dance, lamp_help, light_scene, light_show, move_lamp, point_light, prepare_to_unplug, set_pose, wellbeing_nudges)."
             ),
         "{listed}"
     );
     let (live, errors) = pai_skills::load_all(&root);
     assert!(errors.is_empty(), "{errors:?}");
-    assert_eq!(live.len(), 26);
+    assert_eq!(live.len(), 21);
     assert!(live.iter().any(|skill| skill.name == bedtime.name));
-    // Each core skill installed off is disabled on the lamp and adds no
-    // function, its tool or not: the 10 above are all a session is told.
-    for (name, _) in install::PRODUCT_SKILLS_OFF {
-        let skill = installed.iter().find(|skill| skill.name == *name).unwrap();
-        assert!(!skill.enabled, "{name}");
-        assert_eq!(skill.kind, pai_skills::SkillKind::Core, "{name}");
-        assert!(live.iter().all(|live| live.name != *name), "{name}");
-        assert_eq!(
-            pai_skills::tools_file(std::slice::from_ref(skill)),
-            serde_json::json!({"tools":[]}),
-            "{name}"
-        );
-    }
+    assert!(installed.iter().all(|skill| skill.enabled));
     assert_eq!(
         pai_skills::tools_file(&installed),
         pai_skills::tools_file(&live)
@@ -5942,16 +5953,11 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
 }
 
 /// A light show a person asks for comes with the product (#5745): Light
-/// show is out of `PRODUCT_SKILLS_OFF` and installed as its own file, on,
+/// show is installed as its own file, on,
 /// with its three shows, so a customer's "do a light show" plays one.
 #[test]
 fn the_product_plays_a_light_show_when_asked() {
     assert!(install::PRODUCT_SKILLS.contains(&"light-show"));
-    assert!(
-        !install::PRODUCT_SKILLS_OFF
-            .iter()
-            .any(|(off, _)| *off == "light-show")
-    );
     let mut lamp = Lamp::new(188, &[]);
     lamp.install().unwrap();
     for file in [
@@ -5974,7 +5980,7 @@ fn the_product_plays_a_light_show_when_asked() {
 }
 
 /// Music sway and watch you leave are core skills on in the product (#2834):
-/// installed on, out of `PRODUCT_SKILLS_OFF`, and the eyes say `room/stood_up`
+/// installed on, and the eyes say `room/stood_up`
 /// (`PAI_ACTIVITY=place`, by place only), which watch you leave reads.
 /// Music sway reads the ears' sound classes, on in the product since #5748
 /// with the pinned YAMNet install places
@@ -5985,12 +5991,6 @@ fn music_sway_and_watch_you_leave_are_on_in_the_product() {
     let skills = ["music-sway", "watch-you-leave"];
     for skill in skills {
         assert!(install::PRODUCT_SKILLS.contains(&skill), "{skill}");
-        assert!(
-            !install::PRODUCT_SKILLS_OFF
-                .iter()
-                .any(|(off, _)| *off == skill),
-            "{skill}"
-        );
         let toml = fs::read_to_string(skills_root().join(skill).join("skill.toml")).unwrap();
         assert!(toml.contains("\n[quiet]"), "{skill} is quiet at night");
     }
@@ -6076,21 +6076,14 @@ fn the_product_ears_score_room_sounds_for_music_sway() {
     }
 }
 
-/// Light scenes and Point the light come with the product (#5744): out of
-/// `PRODUCT_SKILLS_OFF`, installed as their own files, turned on, and
+/// Light scenes and Point the light come with the product (#5744): installed as their own files, turned on, and
 /// reached through `use_skill` (`PAI_USE_SKILL=on`), so their functions
 /// take no product session past its 32.
 #[test]
 fn light_scenes_and_point_light_are_on_in_the_product() {
     let skills = ["light-scenes", "point-light"];
-    let off = |skill: &str| {
-        install::PRODUCT_SKILLS_OFF
-            .iter()
-            .any(|(name, _)| *name == skill)
-    };
     for skill in skills {
         assert!(install::PRODUCT_SKILLS.contains(&skill), "{skill}");
-        assert!(!off(skill), "{skill}");
     }
     let mut lamp = Lamp::new(188, &[]);
     lamp.install().unwrap();

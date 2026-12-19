@@ -9,8 +9,8 @@
 # Written to pai-skills' schema (docs/skills.md); its defaults are in
 # docs/presence.md.
 needs = ["eyes", "light"]
-# A core skill (docs/skills.md, "Core and installable skills"), installed
-# disabled until its lamp check (install::PRODUCT_SKILLS_OFF).
+# A core skill (docs/skills.md, "Core and installable skills"), excluded from
+# the product pending its lamp check (install::NOT_PRODUCT_SKILLS).
 # Without the eyes' room/presence it does nothing.
 kind = "core"
 version = "1.0.0"

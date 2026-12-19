@@ -204,8 +204,7 @@ struct Ask {
     /// by voice): told it is installed but off, never as working.
     off: Option<String>,
     /// A skill the answer speaks of that is not on this lamp: not
-    /// installed, or installed disabled, as `install::PRODUCT_SKILLS_OFF`
-    /// leaves one. Told so, never as working.
+    /// installed, or disabled in its file. Told so, never as working.
     missing: Option<String>,
 }
 
@@ -349,24 +348,22 @@ fn knowledge_is_refused_out_of_its_place() {
     assert!(load(&folder(root.path(), &two_says, Some(both))).is_err());
 }
 
-/// On a product lamp each skill the knowledge names is told as the
-/// product's install leaves it: on, or not on this lamp, whether not one of
-/// `install::PRODUCT_SKILLS` (Guard mode's case) or installed disabled, by
-/// `install::PRODUCT_SKILLS_OFF` or its own `enabled = false` (Comfort
-/// break without `PAI_NUDGES_PRESENT`). So a skill the product installs
-/// off (#5804's light skills) is told as not on, never offered.
+#[test]
+fn nudge_help_keeps_sit_back_and_omits_the_withdrawn_reactions() {
+    let answer = told_of(json!({ "topic": "nudges" }), &["sit-back"], &[]);
+    let text = answer["next"].as_str().unwrap();
+    assert!(text.contains("sit-back is on"));
+    for name in pai_skills::SEEN_PRODUCT.into_iter().chain(["posture"]) {
+        assert!(!text.contains(name), "{name}");
+    }
+}
+
+/// The FAQ must describe what the product installs and flag missing extras.
 #[test]
 fn a_product_lamp_tells_each_named_skill_as_its_install_leaves_it() {
-    use pai_update::install::{PRODUCT_SKILLS, PRODUCT_SKILLS_OFF};
-    let installed_off = |name: &str| PRODUCT_SKILLS_OFF.iter().any(|(off, _)| *off == name);
-    let skills: Vec<pai_skills::Skill> = PRODUCT_SKILLS
+    let skills: Vec<pai_skills::Skill> = pai_update::install::PRODUCT_SKILLS
         .iter()
-        .map(|name| {
-            let mut skill = load(&root().join("../skills").join(name)).unwrap();
-            // As install's `OFF_LINE` above its `skill.toml` leaves it.
-            skill.enabled &= !installed_off(name);
-            skill
-        })
+        .map(|name| load(&root().join("../skills").join(name)).unwrap())
         .collect();
     let on: Vec<String> = skills
         .iter()

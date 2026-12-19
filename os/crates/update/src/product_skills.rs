@@ -102,8 +102,6 @@ const CORE_BRIEF: &str = "scripts/agent.py";
 
 /// The bundle of these skills of `skills` (`skills`): every file of
 /// each folder but its `tests/` and hidden files, sorted. Each must be text.
-/// A skill of `install::PRODUCT_SKILLS_OFF` gets `install::OFF_LINE` above
-/// its `skill.toml`, as install writes it.
 pub fn make(skills: &Path, names: &[&str]) -> io::Result<Bundle> {
     fn walk(folder: &Path, under: &str, files: &mut Vec<SkillFile>) -> io::Result<()> {
         for entry in fs::read_dir(folder)? {
@@ -155,16 +153,6 @@ pub fn make(skills: &Path, names: &[&str]) -> io::Result<Bundle> {
                 path: format!("{name}/{CORE_BRIEF}"),
                 text: (*text).to_owned(),
             });
-        }
-        // Installed disabled, as install writes it (install::OFF_LINE).
-        if crate::install::PRODUCT_SKILLS_OFF
-            .iter()
-            .any(|(off, _)| off == name)
-        {
-            let toml = format!("{name}/skill.toml");
-            for file in files.iter_mut().filter(|file| file.path == toml) {
-                file.text.insert_str(0, crate::install::OFF_LINE);
-            }
         }
     }
     files.sort_by(|a, b| a.path.cmp(&b.path));
@@ -990,7 +978,8 @@ mod tests {
             .keys()
             .filter(|path| path.ends_with(&format!("/{CORE_BRIEF}")))
             .collect();
-        assert_eq!(briefs.len(), 2, "{briefs:?}");
+        assert_eq!(briefs.len(), 1, "{briefs:?}");
+        assert!(briefs[0].ends_with("/sit-back/scripts/agent.py"));
         for path in briefs {
             let name = path.split('/').nth_back(2).unwrap();
             let pilot = pai_skills::core_agent::pilot(name).unwrap();

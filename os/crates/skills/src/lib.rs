@@ -675,8 +675,7 @@ const CARRIED_POSTURE_FROM: &str = "sit-back";
 /// What the owner's [`SEEN_MORE_FILE`] yes gives: tiredness, desk work and
 /// celebrating (`pai_msgs::HumanDoingMore`, `PAI_SEEN_MORE_DOINGS=on`).
 pub const SEEN_MORE_TOPIC: &str = pai_msgs::HumanDoingMore::TOPIC;
-/// The four seen reactions the product installs (`lamp-update`'s
-/// `install::PRODUCT_SKILLS`, #6543). The owner's call (23 Nov on #7668):
+/// The four seen reactions retained on earlier installs (#6543). The owner's call (23 Nov on #7668):
 /// the desk-noticing yes covers them, so a core skill of one of these names,
 /// not pushed, hears [`SEEN_MORE_TOPIC`] while that yes stands
 /// ([`DESK_NOTICING_YES`], [`desk_covers`]), as if its name were in
