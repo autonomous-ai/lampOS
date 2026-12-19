@@ -1632,7 +1632,18 @@ giữ, quan sát hay nằm trong một ghi chú cuộc trò chuyện), cùng câ
 nói với nhau. `recall` nay «không dành cho những gì bạn còn thấy của cuộc
 trò chuyện này» (`remember::RECALL_NOT_FOR`); trước đây là «không dành cho
 cuộc trò chuyện này», khiến mô hình không hỏi phần đầu của một cuộc trò
-chuyện dài, nay đã nằm trong ghi chú cuộc trò chuyện. Lượt nói cũng nói điều
+chuyện dài, nay đã nằm trong ghi chú cuộc trò chuyện. Khi có thể giao việc
+(có khai báo tasks part), mô tả `recall` còn nói chuyện gì đã xảy ra với
+việc giao trước đó là việc của nó: gọi nó cho từng việc được hỏi, kể cả khi
+cuộc trò chuyện này đã kể về những việc khác, và không bao giờ kể một kết
+quả mà không lệnh gọi nào đưa ra
+(`remember::RECALL_TASKS_TOLD`, #10672). Trên Alex ngày 19/12 (ROW của
+#10703), các câu hỏi có gọi `recall` đúng 14 trên 15 lần; khi không gọi, phần
+lớn là giữa cuộc trò chuyện sau khi đã kể các việc khác, 6 việc không làm
+được bị kể là đã xong. Câu này chỉ được thêm trong giới hạn mô tả của tuyến,
+nên giới hạn 1.024 của Live không bao giờ làm mất `recall` vì nó; tuyến thứ
+hai của sản phẩm có 16.384. Danh sách và các câu trả lời «không có» của
+`check_agent_task` cũng để việc trước đó cho `recall` ([tasks_vi.md](tasks_vi.md)). Lượt nói cũng nói điều
 đó, sau các lệnh của bộ nhớ (`worker::RECALL_BEFORE_NOT_KNOWING`): trước khi
 nói không biết hay không nhớ điều gì về đời sống của họ, gọi `recall` trước,
 chỉ nói «tôi không nhớ» khi nó không tìm thấy gì, và chỉ dùng những gì tìm

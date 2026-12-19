@@ -1107,6 +1107,13 @@ fn core_tools_within(settings: &Settings, bound: usize, described: usize) -> Vec
     }
     if let Some(place) = &settings.tasks {
         tools.extend(crate::agent_tasks::tools(place));
+        // What became of earlier work is recall's, each time (#10672).
+        crate::skill_recurring::tell(
+            &mut tools,
+            crate::remember::RECALL,
+            crate::remember::RECALL_TASKS_TOLD,
+            described,
+        );
     }
     // A skill made by the lamp's own model: its function is the voice's
     // own, with or without the tasks part. It goes on as soon as it is
@@ -10544,5 +10551,59 @@ mod tests {
             tools[1].description.len(),
             1_000 + crate::agent_tasks::MAKE_TOLD.len()
         );
+    }
+
+    /// #10672: while work can be handed over, `recall` says what became of
+    /// earlier work is its own, each time, within the route's bound; Live's
+    /// 1,024 never drops recall for it, and with no tasks part it is not said.
+    #[test]
+    fn recall_is_told_earlier_work_only_while_work_can_be_handed_over() {
+        let place = crate::agent_tasks::Place {
+            directory: "/run/pai-tasks".into(),
+            target: "workstation".into(),
+            who: false,
+            lead_in: false,
+            asked: false,
+            needs: None,
+            staff_note: false,
+            named_only: false,
+            correct: false,
+            questions: false,
+            now: false,
+            one_yes: false,
+            reply_named: false,
+            harness_status: false,
+            stop: false,
+            sign_in: false,
+            sign_in_app: false,
+        };
+        let recall = |tasks: bool, described: usize| {
+            let settings = Settings {
+                memory: Some("/run/pai-memory/memory.sock".into()),
+                tasks: tasks.then(|| place.clone()),
+                ..Settings::default()
+            };
+            core_tools_within(&settings, usize::MAX, described)
+                .into_iter()
+                .find(|tool| tool.name == crate::remember::RECALL)
+                .unwrap()
+        };
+        let told = crate::remember::RECALL_TASKS_TOLD;
+        assert!(told.contains("call this for each piece they ask about"));
+        assert!(told.contains("even when this talk already told of others"));
+        assert!(told.contains("never tell an outcome no call gave you"));
+        let second = crate::second_provider::MOST_DESCRIPTION_BYTES;
+        let on_second = recall(true, second);
+        assert!(
+            on_second.description.ends_with(told),
+            "{}",
+            on_second.description
+        );
+        assert_eq!(on_second.description.matches(told.trim()).count(), 1);
+        assert!(on_second.validate_within(second).is_ok());
+        assert!(!recall(false, second).description.contains(told.trim()));
+        // Live: told only within its 1,024, never past it.
+        let live = recall(true, pai_gemini::MOST_DESCRIPTION_BYTES);
+        assert!(live.validate().is_ok(), "{} bytes", live.description.len());
     }
 }
