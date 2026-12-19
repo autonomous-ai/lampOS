@@ -342,7 +342,67 @@ pub const WHATS: &[(&str, &str)] = &[
     ),
     ("ahrefs", "get {path, params}"),
     ("facebook", "page, posts {count}"),
+    ("grokbot", "ask {query}"),
 ];
+
+/// `service_read`'s `query` field for GrokBot, told there as the read's
+/// own description has no room for it.
+pub const GROK_QUERY: &str = "For grokbot ask (Ask Grok: the news, what people say on X, what an account just posted, what is happening), the person's whole question in their own words.";
+
+/// The model GrokBot asks (xAI's docs' own, 17 Dec 2026:
+/// https://docs.x.ai/docs/guides/tools/search-tools).
+pub const GROK_MODEL: &str = "grok-4.7";
+/// How many rounds of searching Grok may take for one question: few, as
+/// the whole call has the read's 15 s ([`crate::net::WITHIN`]); how long
+/// it takes is measured on a lamp (kit-11312).
+pub const GROK_TURNS: u64 = 2;
+/// What Grok is told of how to answer: for a person listening, not reading.
+pub const GROK_INSTRUCTIONS: &str = "You answer for a desk lamp that speaks to a person. Search the web and X for the newest information. Answer in at most three short, plain sentences, newest facts first, naming where each fact comes from in words (Reuters says, people on X say). No links, lists, markdown or citation marks in the text. Say so when something is unconfirmed.";
+/// The most characters of Grok's answer passed on.
+pub const GROK_ANSWER_MOST: usize = 1_200;
+
+/// GrokBot's `ask`: one question to xAI's Responses API with its web and X
+/// searches on, inline citation marks off and nothing stored at xAI.
+fn grok_ask(base: &str, question: &str) -> Result<Plan, String> {
+    Ok(Plan::Http {
+        method: Method::Post,
+        url: url(base, &["v1", "responses"], &[])?,
+        body: Some(json!({
+            "model": GROK_MODEL,
+            "instructions": GROK_INSTRUCTIONS,
+            "input": [{"role": "user", "content": question}],
+            "tools": [{"type": "web_search"}, {"type": "x_search"}],
+            "include": ["no_inline_citations"],
+            "max_turns": GROK_TURNS,
+            "store": false,
+        })),
+    })
+}
+
+/// Grok's answer as one item: its text as `summary` (what the voice keeps
+/// when others may hear, as it is no one's private data), which names its
+/// sources in words ([`GROK_INSTRUCTIONS`]). xAI's `citations` and
+/// annotations list every source its search came across, used or not, so
+/// none is passed on. No item when it gave no text.
+pub fn grok_items(body: &str) -> Vec<Value> {
+    let Ok(answer) = serde_json::from_str::<Value>(body) else {
+        return Vec::new();
+    };
+    let text: Vec<&str> = answer["output"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|item| item["type"] == "message")
+        .flat_map(|item| item["content"].as_array().into_iter().flatten())
+        .filter(|part| part["type"] == "output_text")
+        .filter_map(|part| part["text"].as_str())
+        .collect();
+    let text = mail::tidy(&text.join(" "), GROK_ANSWER_MOST);
+    if text.trim().is_empty() {
+        return Vec::new();
+    }
+    vec![json!({"summary": text})]
+}
 
 /// `service_read`'s `query` field with a calendar search by words: the read's own description has no room
 /// for it within its 1,024 bytes, so Calendar's [`WHATS`] line stays.
@@ -694,6 +754,7 @@ pub fn plan(code: &str, args: &Value, entry: &Entry, now: i64) -> Result<Plan, S
             &[FACEBOOK_VERSION, page_id(entry)],
             &[("fields", "name,about,fan_count,link".into())],
         ),
+        ("grokbot", "ask") => grok_ask(base, words(args, "query", what)?),
         ("facebook", "posts") => get(
             &[FACEBOOK_VERSION, page_id(entry), "posts"],
             &[("fields", "message,created_time".into()), ("limit", n)],

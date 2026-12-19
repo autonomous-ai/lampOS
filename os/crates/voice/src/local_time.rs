@@ -604,12 +604,61 @@ pub fn told_here(clock: bool, places: bool) -> Option<String> {
     }
 }
 
+/// The days the model may be asked about by name (#9959): the last 14
+/// local days up to `today` (days since 1970-01-01), newest first, each
+/// with its weekday, date and how many days ago, and the one rule for
+/// "last <weekday>". The model picks a recall's day itself; on lamp-52e6
+/// on Friday 18 Dec, told only today's date, it asked "last Monday" as the
+/// week before and "Wednesday" as Tuesday 15 Dec.
+pub fn days_told(today: i64) -> String {
+    let days: Vec<String> = (0..14)
+        .map(|back| {
+            let day = today - back;
+            let (_, month, date) = civil(day);
+            let named = format!("{} {date} {}", &weekday(day)[..3], &MONTHS[month - 1][..3]);
+            match back {
+                0 => format!("{named} (today, days_ago 0)"),
+                1 => format!("{named} (yesterday, days_ago 1)"),
+                _ => format!("{named} (days_ago {back})"),
+            }
+        })
+        .collect();
+    format!(
+        "\n\nThe last two weeks\n{}. \"Last <weekday>\" is the latest such day before today. To recall what was said on one day, give that day's days_ago, never a span.",
+        days.join(", ")
+    )
+}
+
+/// [`days_told`] for the lamp's local today at `now`, in the zone of this
+/// compiled zone file.
+fn days_told_at(file: &[u8], now: i64) -> Option<String> {
+    let local = now.checked_add(i64::from(offset_at(file, now)?))?;
+    Some(days_told(local.div_euclid(86_400)))
+}
+
 /// [`told_asked`] for this machine, now, with `clock` (`PAI_CLOCK`);
 /// with `places` (`PAI_TIME_PLACES`), whose time it is and to ask
 /// [`crate::tools::THE_TIME`] for anywhere else ([`told_place`]). Without
 /// `clock`, what a session without it is told ([`told_here`]), as before
 /// (the first builder on #1921).
+///
+/// With `clock` (#9959), the last two weeks by date follow
+/// ([`days_told`], about 520 bytes): not with the clock off or not set,
+/// nor when the zone cannot be read again, where the time line is as
+/// before.
 pub fn told_asked_here(clock: bool, places: bool) -> Option<String> {
+    let told = told_asked_here_alone(clock, places)?;
+    if !clock || unset_here() {
+        return Some(told);
+    }
+    let Some(days) = here().and_then(|(file, now)| days_told_at(&file, now)) else {
+        return Some(told);
+    };
+    Some(told + &days)
+}
+
+/// [`told_asked_here`] without the last two weeks.
+fn told_asked_here_alone(clock: bool, places: bool) -> Option<String> {
     if !clock {
         return told_here(false, false);
     }
@@ -757,6 +806,38 @@ fn here() -> Option<(Vec<u8>, i64)> {
 
 #[cfg(test)]
 mod tests {
+    /// #9959: the last two weeks name each day's own weekday and days_ago,
+    /// across a month's and a year's end, and the rule for "last
+    /// <weekday>".
+    #[test]
+    fn the_last_two_weeks_name_each_days_weekday_across_a_year() {
+        let today = super::day_of("2027-01-02").unwrap();
+        let told = super::days_told(today);
+        for day in [
+            "Sat 2 Jan (today, days_ago 0)",
+            "Fri 1 Jan (yesterday, days_ago 1)",
+            "Thu 31 Dec (days_ago 2)",
+            "Mon 28 Dec (days_ago 5)",
+            "Sun 20 Dec (days_ago 13)",
+        ] {
+            assert!(told.contains(day), "{day}: {told}");
+        }
+        assert!(!told.contains("19 Dec"), "{told}");
+        assert!(told.contains("\"Last <weekday>\" is the latest such day before today."));
+        // Lamp-52e6, Friday 18 Dec 2026: last Thursday is yesterday, last
+        // Monday 4 days ago, Wednesday 2.
+        let told = super::days_told(super::day_of("2026-12-18").unwrap());
+        for day in [
+            "Fri 18 Dec (today, days_ago 0)",
+            "Thu 17 Dec (yesterday, days_ago 1)",
+            "Wed 16 Dec (days_ago 2)",
+            "Mon 14 Dec (days_ago 4)",
+            "Fri 11 Dec (days_ago 7)",
+        ] {
+            assert!(told.contains(day), "{day}: {told}");
+        }
+    }
+
     /// A zone's country from `zone.tab`'s lines, comments and other
     /// zones passed over; a zone it doesn't list has none.
     #[test]

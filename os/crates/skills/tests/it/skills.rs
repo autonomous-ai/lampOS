@@ -574,6 +574,7 @@ fn every_skill_folder_says_its_kind_and_version() {
     assert_eq!(
         named(SkillKind::Installable),
         [
+            "ask-grok",
             "comfort-break",
             "desk-tutor",
             "desk-tutor-marks",

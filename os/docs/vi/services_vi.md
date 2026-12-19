@@ -326,6 +326,7 @@ backend của đèn, không bao giờ đến Google).
 | `asana` | Asana | `app.asana.com` | `me`, `workspaces`, `projects {workspace}`, `tasks {project \| workspace}` | `create_task {project \| workspace, title, text}` |
 | `ahrefs` | Ahrefs | `api.ahrefs.com` | `get {path, params}` (mọi `GET /v3/…`) | không có |
 | `facebook` | Facebook Page | `graph.facebook.com` | `page`, `posts {count}` | `page_post {text}` (cần `page_id` của liên kết) |
+| `grokbot` | Ask Grok | `api.x.ai` | `ask {query}` | không có |
 | `slack` | Slack | `mcp.slack.com` | `tools`, `call {tool, arguments}` (một tool đọc) | `call {tool, arguments}` (một tool ghi) |
 | `mondaydotcom` | monday.com | `mcp.monday.com` | như Slack | như Slack |
 | `hubspot` | HubSpot | `mcp.hubspot.com` | như Slack | như Slack |
@@ -391,6 +392,44 @@ cần email của tài khoản (của một đăng nhập Google thì được �
 `set` khi liên kết không có; của một liên kết `gmail-app` thì phải có sẵn
 trong nó); một lần ghi lên Facebook cần
 `credentials.page_id` (việc đọc thì lùi về `me`).
+
+## Ask Grok: khoá xAI của chính người dùng (#11312)
+
+`grokbot` là Grok, chatbot của X, được hỏi bằng giọng nói với khoá API xAI
+của chính người dùng: người dùng trả tiền cho xAI, không qua relay, không
+dùng khoá của công ty. Đây không phải engine tác tử Grok (nhận việc được
+giao). Ứng dụng liên kết nó như mọi khoá: `connector.set.grokbot` với
+`{"connector": "grokbot", "auth_type": "api_key", "api_key": "<khoá>"}`;
+khoá được giữ như mật khẩu ứng dụng của Gmail, không hết hạn theo thời
+gian, và chỉ được gửi tới `api.x.ai` (dạng `Authorization: Bearer`).
+`connector.remove.grokbot` xoá nó.
+
+Lần đọc duy nhất của nó, `ask {query}` (câu hỏi, một dòng tối đa 300 ký
+tự), là một `POST https://api.x.ai/v1/responses`: model `grok-4.7`, bật
+tool `web_search` và `x_search`, `include: ["no_inline_citations"]`,
+`max_turns` 2 (ít vòng tìm kiếm, vì cả lệnh gọi chỉ có 15 s của lần đọc;
+thời gian thật được đo trên đèn, kit-11312), `store: false`, và chỉ
+dẫn trả lời tối đa ba câu ngắn, rõ, nêu nguồn bằng lời, không có đường
+link (`reads::grok_ask`). Tool tìm kiếm của xAI chỉ có trên Responses API;
+Live Search trên Chat Completions (`search_parameters`) đã bị ngừng
+(https://docs.x.ai/docs/guides/tools/search-tools,
+https://docs.x.ai/developers/tools/x-search,
+https://docs.x.ai/developers/tools/citations). Câu trả lời được chuyển
+tiếp thành một mục, `{"summary": <câu trả lời>}` (`reads::grok_items`):
+`output_text` của `message`, tối đa 1.200 ký tự, tự nêu nguồn bằng lời.
+`citations` và annotation `url_citation` của xAI liệt kê mọi nguồn mà lần
+tìm kiếm gặp, dùng hay không, nên không nguồn nào được chuyển tiếp, và
+không có link nào để đọc to. `summary` là một trong các khoá giọng nói giữ lại khi có
+người khác ở đó: đây là tin tức trên mạng, không phải thư của chủ đèn.
+
+`ask` là lần đọc dạng tự do (`spoken::FREE_FORM`): model viết câu hỏi và
+câu trả lời là bất kỳ văn bản nào trên mạng, nên bước đọc của kỹ năng tự
+tạo không bao giờ đọc nó, và một kỹ năng không thể ghi `grokbot` trong
+`[permissions] services`. Chưa liên kết, lần đọc nói "Ask Grok isn't
+linked to this lamp yet. It can be linked in the app: …"; khoá bị từ chối
+(400 của xAI nêu tên API key, https://docs.x.ai/developers/debugging, hoặc
+401) thì "Ask Grok refused the lamp's link: it may need linking again in
+the app".
 
 ## Gmail: mật khẩu ứng dụng qua IMAP và SMTP, hoặc đăng nhập Google qua API của nó
 
@@ -3001,7 +3040,7 @@ Câu trả lời theo dạng của V1, `{"type":"data","kind":"connector.set.<co
 "the lamp's services are busy: try again in a moment"), chờ 30 s (việc kiểm
 tra Gmail, một lần đăng nhập IMAP hoặc một lần đọc profile, nằm trong đó); kết quả của nó đi ra ở tick kế tiếp và được gửi lại
 nếu kết nối mất trước khi broker ack. Lỗi bằng lời thường: "not a service this
-lamp knows" (một code không nằm trong 15 code, ngay lập tức), "the lamp's
+lamp knows" (một code không nằm trong 17 code, ngay lập tức), "the lamp's
 services are not running", "the lamp's services did not answer in time",
 "fetch privacy data: http <status>" / "backend rejected: …" / "backend
 response missing data block", "connector is required", "auth_type is
@@ -3072,7 +3111,10 @@ riêng của nó trước), rồi đến nhiều câu trọn vẹn nhất có th
 nhận gì ("what, by service: …" cho hàm đọc, "action, by service: …" cho hàm
 ghi), khi mô tả không còn chỗ cho nó, được nói trong mô tả riêng của tham số
 đó thay vào (`list_in_parameter`, trong 4,096 byte của phần tham số), để mô
-hình vẫn biết, chẳng hạn, `create_event` của lịch. Một lệnh gọi chờ tối đa 20 s
+hình vẫn biết, chẳng hạn, `create_event` của lịch. `ask {query}` của Ask
+Grok không có trong danh sách "what, by service" của hàm đọc (không còn chỗ)
+mà được nói trên `query` (`reads::GROK_QUERY`, #11312); `grokbot` và `ask`
+có trong enum của `service` và `what` như mọi dịch vụ khác. Một lệnh gọi chờ tối đa 20 s
 (`DEADLINE`), và đọc đến 16 KB câu trả lời; câu trả lời nào không thể đưa
 trọn cho mô hình thì là "That part of me is not running right now". Ở tuyến
 thứ hai, một lệnh gọi được nghe tại đèn mà chưa trả lời khi đến lúc âm thanh
@@ -3359,7 +3401,7 @@ Code, Codex or another agent is an agent the lamp can run, not a service to
 link: never send the person to the app's accounts for it. Which agent the
 lamp runs now, and where it is chosen in the app, is the lamp_help skill's
 agent topic. A service the lamp can link
-(Gmail, Google Calendar, Google Drive, Figma, GitHub, Linear, Asana, Ahrefs, Facebook Page, Slack, monday.com, HubSpot, Amplitude, Notion) but not in this list isn't linked to this lamp yet. It can be linked
+(Gmail, Google Calendar, Google Drive, Figma, GitHub, Linear, Asana, Ahrefs, Facebook Page, Ask Grok, Slack, monday.com, HubSpot, Amplitude, Notion) but not in this list isn't linked to this lamp yet. It can be linked
 in the app: open this lamp, then Settings, then Linked accounts. Any other
 service the lamp can't link yet: say so. The services it can link are in
 the app: open this lamp, then Settings, then Linked accounts.)"

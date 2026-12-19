@@ -115,6 +115,10 @@ enum Extra {
         /// #10529 group 4; accepted so an older voice is not refused.
         #[serde(default)]
         day_lines: bool,
+        /// #9959: a day or span with no words gives lines spread across
+        /// it (`Wider::spread`). Absent, as before.
+        #[serde(default)]
+        spread: bool,
         /// #9681: a recall's search, ranked by keyword, meaning and names
         /// together when the memory fuses recall (`Wider::fused`).
         /// A turn's hits send it only with the voice's
@@ -211,6 +215,9 @@ enum Extra {
         /// As `search`'s.
         #[serde(default)]
         day_lines: bool,
+        /// As `search`'s.
+        #[serde(default)]
+        spread: bool,
         /// As `search`'s, but a recall answers no `aliases`.
         #[serde(default)]
         alias: bool,
@@ -1201,6 +1208,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             not_ids,
             guest,
             day_lines,
+            spread,
             fused,
             meaning_within_ms,
             meaning_query,
@@ -1235,6 +1243,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 not_ids: &not_ids,
                 guest,
                 day_lines,
+                spread,
                 fused,
                 meaning_within: meaning_within_ms.map(std::time::Duration::from_millis),
                 meaning_query: meaning_query.as_deref(),
@@ -1384,6 +1393,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             not_ids,
             guest,
             day_lines,
+            spread,
             alias,
         } => {
             // `more` is said only for a span of days (#3627); dated kept
@@ -1403,6 +1413,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 not_ids: &not_ids,
                 guest,
                 day_lines,
+                spread,
                 fused: false,
                 meaning_within: None,
                 meaning_query: None,
@@ -2083,6 +2094,7 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
                 "not_ids",
                 "guest",
                 "day_lines",
+                "spread",
                 "alias",
             ]
             .iter()
