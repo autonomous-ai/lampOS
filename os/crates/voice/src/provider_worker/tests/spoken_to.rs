@@ -2154,6 +2154,7 @@ async fn an_agent_task_news_note_reaches_the_service_untagged() {
             quoted: false,
             look_of: None,
             news: true,
+            moment: false,
         })
         .unwrap();
     assert!(matches!(

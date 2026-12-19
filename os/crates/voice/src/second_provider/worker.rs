@@ -19861,6 +19861,7 @@ mod tests {
             quoted: false,
             look_of: None,
             news: true,
+            moment: false,
         };
         written_here(&mut command);
         let ProviderInput::Written { text, .. } = &command else {
