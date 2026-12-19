@@ -33,8 +33,7 @@ lamp-play.service pai-play.service
 lamp-skills.service pai-skills.service
 lamp-skills-manage.socket pai-skills-manage.socket
 lamp-skills-manage@.service pai-skills-manage@.service
-lamp-eyes-camera.socket pai-eyes-camera.socket
-lamp-eyes-camera@.service pai-eyes-camera@.service
+lamp-eyes-camera-helper.service pai-eyes-camera-helper.service
 lamp-records.service pai-records.service
 lamp-records.timer pai-records.timer
 lamp-selftest.service pai-selftest.service

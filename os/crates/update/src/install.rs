@@ -107,11 +107,11 @@ pub const PRODUCT: &[(&str, &str)] = &[
     // kept (#1685, #5977) ask it.
     embedded!("pai-skills-manage.socket"),
     embedded!("pai-skills-manage@.service"),
-    // The eyes' camera helper (#2892): root's, started by its socket for
-    // each ask, so the socket is enabled and the template never is.
-    // lamp-eyes asks it after a camera stops opening.
-    embedded!("pai-eyes-camera.socket"),
-    embedded!("pai-eyes-camera@.service"),
+    // The eyes' camera helper (#2892): root's, resident, answering the
+    // bus's private call camera/reauthorize for pai-eyes alone (#10152: its
+    // socket and the template it started are gone), enabled as a part of
+    // the target. pai-eyes asks it after a camera stops opening.
+    embedded!("pai-eyes-camera-helper.service"),
     embedded!("pai-records.service"),
     embedded!("pai-records.timer"),
     embedded!("lamp-update.service"),
@@ -190,7 +190,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-controls.service",
     "pai-ears.service",
     "pai-expression.service",
-    "pai-eyes-camera@.service",
+    "pai-eyes-camera-helper.service",
     "pai-eyes.service",
     "pai-health.service",
     "pai-keeper-restart@.service",
@@ -1377,7 +1377,6 @@ pub(crate) fn enabled() -> Vec<String> {
             "pai-setup-change.socket",
             "pai-setup-wifi.socket",
             "pai-setup-keys.socket",
-            "pai-eyes-camera.socket",
         ])
         .map(str::to_owned)
         .collect()
@@ -4440,12 +4439,13 @@ mod tests {
         assert!(readme.contains(&count), "README.md does not say {count:?}");
     }
 
-    /// #2892: the eyes' camera helper is installed, its socket enabled and
-    /// its template never, and it names the same camera as the eyes, which
-    /// ask it; #4074: both on any port, since it differs by
-    /// unit (`3-1.1.4` on lamp-4ace, `3-1.3.4` on lamp-a63e).
+    /// #2892: the eyes' camera helper is installed and enabled, and it names
+    /// the same camera as the eyes, which ask it; #4074: both on any port,
+    /// since it differs by unit (`3-1.1.4` on lamp-4ace, `3-1.3.4` on
+    /// lamp-a63e). #10152: it answers the bus's `camera/reauthorize`, so no
+    /// socket of its own and no template are installed or enabled.
     #[test]
-    fn the_eyes_camera_helper_socket_is_enabled_and_names_the_eyes_camera() {
+    fn the_eyes_camera_helper_is_enabled_and_names_the_eyes_camera() {
         let unit = |name: &str| {
             PRODUCT
                 .iter()
@@ -4456,35 +4456,92 @@ mod tests {
         assert!(
             enabled()
                 .iter()
-                .any(|name| name == "pai-eyes-camera.socket")
+                .any(|name| name == "pai-eyes-camera-helper.service")
         );
         assert!(!enabled().iter().any(|name| name.contains('@')));
+        for gone in ["pai-eyes-camera.socket", "pai-eyes-camera@.service"] {
+            assert!(!PRODUCT.iter().any(|(name, _)| *name == gone), "{gone}");
+            assert!(!enabled().iter().any(|name| name == gone), "{gone}");
+        }
+        assert!(
+            !PRODUCT
+                .iter()
+                .any(|(_, text)| text.contains("/camera.sock"))
+        );
         let usb = |text: &str| {
             let at = text.find("--usb ").unwrap() + "--usb ".len();
             text[at..].split_whitespace().next().unwrap().to_owned()
         };
         // The same camera: the helper's ids are the eyes'.
         assert_eq!(
-            usb(unit("pai-eyes-camera@.service")),
+            usb(unit("pai-eyes-camera-helper.service")),
             usb(unit("pai-eyes.service"))
         );
-        assert!(
-            unit("pai-eyes.service").contains("--camera-helper /run/pai-eyes-camera/camera.sock")
-        );
-        assert!(
-            unit("pai-eyes-camera.socket")
-                .contains("ListenStream=/run/pai-eyes-camera/camera.sock")
-        );
-        assert!(unit("pai-eyes-camera@.service").contains("pai-eyes reauthorize-camera --usb"));
+        assert!(unit("pai-eyes.service").contains("--camera-helper on "));
+        let helper = unit("pai-eyes-camera-helper.service");
+        assert!(helper.contains("pai-eyes camera-helper --usb"));
+        // Root for sysfs, group pai for the eyes' reply socket, and the bus
+        // and its kept time writable, with no capability.
+        for line in [
+            "User=root\n",
+            "Group=pai\n",
+            "ReadWritePaths=/run/pai-bus\n",
+            "RuntimeDirectory=pai-eyes-camera\n",
+            "RuntimeDirectoryPreserve=yes\n",
+            "CapabilityBoundingSet=\n",
+            "WantedBy=pai.target\n",
+        ] {
+            assert!(helper.contains(line), "{line}");
+        }
         // #4074: the eyes and their helper name the product's camera by its
         // ids, no port and no node: every pai-eyes since 20 Oct (#2190)
         // finds the one camera with the ids on any port at each open, and
         // every channel's helper since stable 8250 (#4077) does the same.
         assert_eq!(usb(unit("pai-eyes.service")), "01da:5875");
         assert!(!unit("pai-eyes.service").contains("--device"));
-        assert_eq!(usb(unit("pai-eyes-camera@.service")), "01da:5875");
-        for name in ["pai-eyes.service", "pai-eyes-camera@.service"] {
+        assert_eq!(usb(helper), "01da:5875");
+        for name in ["pai-eyes.service", "pai-eyes-camera-helper.service"] {
             assert_eq!(unit(name).matches("--usb ").count(), 1, "{name}");
+        }
+    }
+
+    /// The private calls' writer lists name the units the product ships,
+    /// run as the users their units run as (the Reviewer-lead's P3 on
+    /// #11721): the bus checks a caller's and a server's unit and uid against
+    /// these lists alone, and a unit renamed or a `User=` changed under them
+    /// would refuse every ask on a lamp while every unit test, which binds
+    /// lists of its own, still passed. The camera helper's `camera/reauthorize`
+    /// (#10152) and pai-npu's `npu/app` (#11189).
+    #[test]
+    fn the_private_calls_writers_are_the_product_units_as_their_users() {
+        let calls: [(&str, &[pai_bus::Writer]); 4] = [
+            (
+                "camera/reauthorize callers",
+                pai_msgs::CameraReauthorize::CALLERS,
+            ),
+            (
+                "camera/reauthorize server",
+                pai_msgs::CameraReauthorize::SERVER,
+            ),
+            ("npu/app callers", pai_msgs::NpuApp::CALLERS),
+            ("npu/app server", pai_msgs::NPU_SERVER),
+        ];
+        for (what, writers) in calls {
+            assert!(!writers.is_empty(), "{what}");
+            for writer in writers {
+                let text = PRODUCT
+                    .iter()
+                    .find(|(unit, _)| *unit == writer.unit)
+                    .map(|(_, text)| *text)
+                    .unwrap_or_else(|| panic!("{what}: {} is no product unit", writer.unit));
+                // systemd's default user is root.
+                let user = text
+                    .lines()
+                    .filter_map(|line| line.trim().strip_prefix("User="))
+                    .next_back()
+                    .unwrap_or("root");
+                assert_eq!(user, writer.user, "{what}: {}", writer.unit);
+            }
         }
     }
 

@@ -3,30 +3,35 @@
 //! refusing every open (`DeadlineExceeded` at StreamOn or Controls) until
 //! its USB device was re-authorized by hand. The eyes' own reset
 //! ([`crate::reopen`], `pai_camera::linux::reset_usb`) needs the device's
-//! node under `/dev/bus/usb`, root's (0664), and the eyes run as `lampos`,
+//! node under `/dev/bus/usb`, root's (0664), and the eyes run as `pai`,
 //! so it is refused there.
 //!
-//! So a narrow root helper does the one thing: `pai-eyes
-//! reauthorize-camera --usb VENDOR:PRODUCT[@TOPOLOGY]`, started by its socket
-//! (`pai-eyes-camera.socket`) for each connection, with the id its own
-//! unit names. It checks that the device at that port is that camera, or,
+//! So a narrow root helper does the one thing: `pai-eyes camera-helper
+//! --usb VENDOR:PRODUCT[@TOPOLOGY]`, run by its own unit
+//! (`pai-eyes-camera-helper.service`), with the id that unit names. It answers the
+//! bus's private call `camera/reauthorize` (`pai_msgs::CameraReauthorize`,
+//! #10152: the helper's socket, `camera.sock`, is gone), taking an ask only
+//! from pai-eyes' unit as the kernel names the caller ([`bind`]). For each
+//! ask it checks that the device at that port is that camera, or,
 //! with no port named (#4074: the camera is on `3-1.3.4` on lamp-a63e and
 //! lamp-dbda, `3-1.1.4` on lamp-4ace and lamp-52e6), finds the one USB
 //! device with those ids on any port and refuses none or two
 //! ([`reauthorize_any`]), then
 //! writes its `authorized` 0 then 1, as an unplug and a plug would, at most
-//! once in [`EVERY_S`], and answers one line. Whoever connects says
+//! once in [`EVERY_S`], and answers ([`serve_one`]). Whoever asks says
 //! nothing it reads: it can't be pointed at another device.
 //!
-//! The eyes ask it ([`ask`], `--camera-helper`) from a thread of their own
+//! The eyes ask it ([`ask`], `--camera-helper on`) from a thread of their own
 //! after [`ASK_AFTER`] opens in a row that did not open, then at most once
-//! in [`EVERY_S`] while it stays so, and say each answer once.
+//! in [`EVERY_S`] while it stays so, take its answer only from the helper's
+//! unit, run as root, and say each answer once.
 
-use std::{
-    io::{self, Read},
-    path::Path,
-    time::Duration,
+use pai_bus::{
+    Bus,
+    service::{Client, Server, Writer},
 };
+use pai_msgs::{CameraReauthorize, CameraReauthorized};
+use std::{io, path::Path, time::Duration};
 
 /// The helper re-authorizes the camera at most once in this many seconds,
 /// and the eyes ask it no more often.
@@ -36,8 +41,12 @@ pub const EVERY_S: u64 = 60;
 /// 30 s.
 pub const ASK_AFTER: u32 = 3;
 /// The eyes wait at most this long for the helper's answer, on their
-/// thread for it, never the loop's.
+/// thread for it, never the loop's: none in time is a failed ask, said.
 pub const ANSWER_WITHIN: Duration = Duration::from_secs(5);
+/// The helper's name on the bus, as the publisher of its replies.
+pub const HELPER_SOURCE: &str = "eyes_camera";
+/// The eyes' name on the bus, as the publisher of their asks.
+pub const EYES_SOURCE: &str = "eyes";
 /// Between `authorized` 0 and 1: the kernel lets the device's interfaces go.
 const UNPLUGGED_FOR: Duration = Duration::from_millis(500);
 
@@ -57,17 +66,45 @@ pub enum Outcome {
 }
 
 impl Outcome {
-    /// The helper's one-line answer.
-    pub fn line(&self) -> String {
+    /// The helper's answer, as the bus carries it.
+    pub fn answer(&self) -> CameraReauthorized {
+        let no = |why: &str, ago_s| CameraReauthorized {
+            reauthorized: false,
+            why: Some(why.to_owned()),
+            ago_s,
+        };
         match self {
-            Outcome::Reauthorized => r#"{"reauthorized":true}"#.to_owned(),
-            Outcome::TooSoon(ago) => {
-                format!(r#"{{"reauthorized":false,"why":"too_soon","ago_s":{ago}}}"#)
-            }
-            Outcome::NoDevice => r#"{"reauthorized":false,"why":"no_device"}"#.to_owned(),
-            Outcome::NotTheCamera => r#"{"reauthorized":false,"why":"not_the_camera"}"#.to_owned(),
-            Outcome::Several => r#"{"reauthorized":false,"why":"several"}"#.to_owned(),
+            Outcome::Reauthorized => CameraReauthorized {
+                reauthorized: true,
+                why: None,
+                ago_s: None,
+            },
+            Outcome::TooSoon(ago) => no("too_soon", Some(*ago)),
+            Outcome::NoDevice => no("no_device", None),
+            Outcome::NotTheCamera => no("not_the_camera", None),
+            Outcome::Several => no("several", None),
         }
+    }
+
+    /// The helper's one-line answer, as the journal says it.
+    pub fn line(&self) -> String {
+        said(&self.answer())
+    }
+}
+
+/// An answer as one line: the same keys in the same order as the helper's
+/// socket answered before the bus (#10152), so the journal reads as it did.
+pub fn said(answer: &CameraReauthorized) -> String {
+    serde_json::to_string(answer).unwrap_or_else(|_| r#"{"reauthorized":false}"#.to_owned())
+}
+
+/// The answer to an ask the helper could not carry out (an error writing
+/// sysfs or its time), as the socket's helper said it.
+pub fn failed() -> CameraReauthorized {
+    CameraReauthorized {
+        reauthorized: false,
+        why: Some("error".to_owned()),
+        ago_s: None,
     }
 }
 
@@ -171,15 +208,88 @@ pub fn reauthorize_any(
     }
 }
 
-/// The eyes' ask: connects to the helper's socket, says nothing, and reads
-/// its one line, within [`ANSWER_WITHIN`].
-pub fn ask(socket: &Path) -> io::Result<String> {
-    let stream = std::os::unix::net::UnixStream::connect(socket)?;
-    stream.set_read_timeout(Some(ANSWER_WITHIN))?;
-    stream.shutdown(std::net::Shutdown::Write)?;
-    let mut answer = String::new();
-    stream.take(512).read_to_string(&mut answer)?;
-    Ok(answer.trim().to_owned())
+/// The helper's call on `bus`, a private one, taking asks only from
+/// `callers`: pai-eyes' unit as `pai` in the product
+/// ([`CameraReauthorize::CALLERS`]); anyone else is answered `not allowed`
+/// by the bus, as the kernel names the caller, and nothing is done.
+pub fn bind(bus: &Bus, callers: &[Writer]) -> io::Result<Server> {
+    Server::bind_private(
+        bus,
+        CameraReauthorize::NAME,
+        CameraReauthorize::STEM,
+        HELPER_SOURCE,
+        callers,
+    )
+}
+
+/// The helper's side of one ask, if one comes within `wait`: `act` does the
+/// one thing (re-authorizes, or says why not) and its answer goes back to
+/// the eyes. The ask's body is never read. A refused, expired or malformed
+/// ask is the bus's, answered there or dropped, and does nothing here.
+/// Whether an ask was answered.
+pub fn serve_one(
+    server: &mut Server,
+    wait: Duration,
+    act: &mut dyn FnMut() -> CameraReauthorized,
+) -> io::Result<bool> {
+    let Some(call) = server.recv(wait)? else {
+        return Ok(false);
+    };
+    let answer = act();
+    let body = serde_json::to_value(&answer).map_err(io::Error::other)?;
+    server.reply(call, Ok(body))?;
+    Ok(true)
+}
+
+/// Serves `server` until the process ends, each ask as [`serve_one`]. A
+/// failed receive is said once (`say`) and tried again, never the end.
+pub fn serve(
+    server: &mut Server,
+    act: &mut dyn FnMut() -> CameraReauthorized,
+    say: &mut dyn FnMut(&str),
+) -> ! {
+    let mut said = false;
+    loop {
+        match serve_one(server, Duration::from_secs(60), act) {
+            Ok(_) => said = false,
+            Err(error) => {
+                if !said {
+                    say(&format!(
+                        "an ask could not be received: {error}; trying again"
+                    ));
+                    said = true;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        }
+    }
+}
+
+/// The eyes' ask on `bus`: one private call to `camera/reauthorize`, with
+/// nothing in it, the answer taken only from the helper's unit as root
+/// ([`CameraReauthorize::SERVER`]) and only from a service socket root owns,
+/// within [`ANSWER_WITHIN`]. The answer's line, or why there is none: no
+/// helper on the bus is `NotConnected` at once, none in time `TimedOut`.
+pub fn ask(bus: &Bus) -> io::Result<String> {
+    let mut client = Client::new_private_from(
+        bus,
+        CameraReauthorize::NAME,
+        CameraReauthorize::STEM,
+        EYES_SOURCE,
+        CameraReauthorize::SERVER,
+    )?;
+    ask_with(&mut client, ANSWER_WITHIN)
+}
+
+/// [`ask`] on a caller already made, within `limit`. Each ask has its own
+/// id, so the helper never takes it for a retry of the last one and answers
+/// it afresh.
+pub fn ask_with(client: &mut Client, limit: Duration) -> io::Result<String> {
+    let id = format!("reauthorize_{}", pai_bus::monotonic_us());
+    let body = client.call(&id, &serde_json::json!({}), limit)?;
+    let answer: CameraReauthorized = serde_json::from_value(body)
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+    Ok(said(&answer))
 }
 
 /// When the eyes ask: after the [`ASK_AFTER`]th open in a row that did not
@@ -341,24 +451,158 @@ mod tests {
         );
     }
 
-    /// The eyes' side: connects, says nothing, reads one line; a helper
-    /// that isn't there is an error, said, and the eyes go on.
+    /// In tests both ends are root's units, as the kernel would name them on
+    /// a lamp (`pai` has no uid on a Mac): the eyes' and the helper's.
+    const EYES: &[Writer] = &[Writer::new("pai-eyes.service", "root")];
+    const HELPER: &[Writer] = &[Writer::new("pai-eyes-camera-helper.service", "root")];
+
+    fn caller(unit: &str, uid: u32) -> pai_bus::caller::Caller {
+        pai_bus::caller::Caller {
+            pid: 1,
+            uid,
+            unit: Some(unit.into()),
+        }
+    }
+
+    /// A bus of the test's own under /tmp (its sockets' paths stay short),
+    /// removed after.
+    struct Root(std::path::PathBuf);
+
+    impl Root {
+        fn new(name: &str) -> Self {
+            let root = Path::new("/tmp").join(format!("lch{}-{name}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&root);
+            Self(root)
+        }
+
+        fn bus(&self) -> Bus {
+            Bus::new(&self.0).unwrap().rescan_every(Duration::ZERO)
+        }
+
+        /// The helper's call, every ask named as `asker`'s in the kernel's
+        /// place, taking asks from the eyes alone.
+        fn helper(&self, asker: pai_bus::caller::Caller) -> Server {
+            Server::bind_private_for_test(
+                &self.bus(),
+                CameraReauthorize::NAME,
+                CameraReauthorize::STEM,
+                HELPER_SOURCE,
+                EYES,
+                asker,
+            )
+            .unwrap()
+        }
+
+        /// The eyes' caller, each answer named as the helper's in the
+        /// kernel's place.
+        fn eyes(&self) -> Client {
+            Client::new_private_from_naming(
+                &self.bus(),
+                CameraReauthorize::NAME,
+                CameraReauthorize::STEM,
+                EYES_SOURCE,
+                HELPER,
+                Box::new(|_| Some(caller("pai-eyes-camera-helper.service", 0))),
+            )
+            .unwrap()
+        }
+    }
+
+    impl Drop for Root {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// #10152: the eyes ask on the bus's `camera/reauthorize`, with nothing
+    /// in the ask, and say the helper's answer as the socket's line was;
+    /// each ask is answered afresh, never as a retry of the one before.
     #[test]
-    fn the_eyes_read_the_helpers_one_line() {
-        let dir = folder("ask");
-        let socket = dir.join("camera.sock");
-        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
-        let helper = std::thread::spawn(move || {
-            use std::io::Write;
-            let (mut stream, _) = listener.accept().unwrap();
-            let mut said = Vec::new();
-            stream.read_to_end(&mut said).unwrap();
-            stream.write_all(b"{\"reauthorized\":true}\n").unwrap();
-            said
+    fn the_eyes_ask_on_the_bus_and_say_the_helpers_line() {
+        let root = Root::new("ask");
+        let mut helper = root.helper(caller("pai-eyes.service", 0));
+        let served = std::thread::spawn(move || {
+            let mut answers = vec![Outcome::Reauthorized, Outcome::TooSoon(12)].into_iter();
+            let mut acted = 0;
+            while acted < 2 {
+                let mut act = || {
+                    acted += 1;
+                    answers.next().unwrap().answer()
+                };
+                serve_one(&mut helper, Duration::from_secs(5), &mut act).unwrap();
+            }
+            acted
         });
-        assert_eq!(ask(&socket).unwrap(), r#"{"reauthorized":true}"#);
-        assert!(helper.join().unwrap().is_empty(), "the eyes say nothing");
-        assert!(ask(&dir.join("none.sock")).is_err());
-        std::fs::remove_dir_all(dir).unwrap();
+        let mut eyes = root.eyes();
+        assert_eq!(
+            ask_with(&mut eyes, ANSWER_WITHIN).unwrap(),
+            r#"{"reauthorized":true}"#
+        );
+        assert_eq!(
+            ask_with(&mut eyes, ANSWER_WITHIN).unwrap(),
+            r#"{"reauthorized":false,"why":"too_soon","ago_s":12}"#
+        );
+        assert_eq!(served.join().unwrap(), 2, "each ask acted on once");
+        assert_eq!(said(&failed()), r#"{"reauthorized":false,"why":"error"}"#);
+    }
+
+    /// #10152's caller rule: only pai-eyes' unit, as its own user, may ask.
+    /// Any other unit, or the eyes' unit as another user, is refused by the
+    /// bus (`not allowed`, PermissionDenied at the asker) and the camera is
+    /// never touched.
+    #[test]
+    fn only_the_eyes_may_ask_and_anyone_else_is_refused_with_nothing_done() {
+        for (n, asker) in [
+            caller("pai-skills.service", 0),
+            caller("pai-control.service", 0),
+            caller("pai-eyes.service", 12_345),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let root = Root::new(&format!("refused{n}"));
+            let mut helper = root.helper(asker.clone());
+            let served = std::thread::spawn(move || {
+                let mut acted = 0;
+                let mut act = || {
+                    acted += 1;
+                    Outcome::Reauthorized.answer()
+                };
+                let answered = serve_one(&mut helper, Duration::from_secs(5), &mut act).unwrap();
+                (answered, acted)
+            });
+            let mut eyes = root.eyes();
+            let error = ask_with(&mut eyes, ANSWER_WITHIN).unwrap_err();
+            assert_eq!(
+                error.kind(),
+                io::ErrorKind::PermissionDenied,
+                "{asker:?}: {error}"
+            );
+            assert_eq!(served.join().unwrap(), (false, 0), "{asker:?}");
+        }
+    }
+
+    /// Fail-closed: with no helper on the bus the ask fails at once
+    /// (`NotConnected`), and with one that does not answer in time it fails
+    /// at its deadline (`TimedOut`); either is said by the eyes, which go on.
+    #[test]
+    fn an_ask_with_no_helper_or_no_answer_in_time_fails_and_the_eyes_go_on() {
+        let root = Root::new("none");
+        let mut eyes = root.eyes();
+        let started = std::time::Instant::now();
+        let error = ask_with(&mut eyes, ANSWER_WITHIN).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::NotConnected, "{error}");
+        assert!(started.elapsed() < Duration::from_secs(1));
+        // A helper there that never answers: the ask ends at its deadline.
+        let _helper = root.helper(caller("pai-eyes.service", 0));
+        let limit = Duration::from_millis(300);
+        let started = std::time::Instant::now();
+        let error = ask_with(&mut eyes, limit).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::TimedOut, "{error}");
+        let took = started.elapsed();
+        assert!(
+            took >= limit && took < limit + Duration::from_secs(1),
+            "{took:?}"
+        );
     }
 }

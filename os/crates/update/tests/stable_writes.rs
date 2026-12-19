@@ -92,6 +92,22 @@ const STABLE: &str = "tests/fixtures/21233";
 /// Each 21233 text must be there once, so the rest of the file is held to its
 /// shipped bytes.
 const CHANGED: &[(&str, &str, &str)] = &[
+    // #10152: pai-eyes asks its camera helper on the bus's private call
+    // camera/reauthorize, so it names no helper socket; the helper is
+    // pai-eyes-camera-helper.service (pinned below, `added_digest`).
+    (
+        "product/pai-eyes.service",
+        "# A camera that stops opening (#2892, lamp-52e6 after a voice restart) is re-authorized by\n\
+         # pai-eyes-camera.socket's root helper, asked after three failed opens, at most once a minute.\n",
+        "# A camera that stops opening (#2892, lamp-52e6 after a voice restart) is re-authorized by\n\
+         # pai-eyes-camera-helper.service's root helper, asked after three failed opens, at most once a minute,\n\
+         # on the bus's private call camera/reauthorize (#10152; its socket is gone).\n",
+    ),
+    (
+        "product/pai-eyes.service",
+        " --camera-helper /run/pai-eyes-camera/camera.sock ",
+        " --camera-helper on ",
+    ),
     // #10152: pai-control asks `pose` and `status` on the bus's npu/app, so
     // pai-npu takes no --socket and serves no npu.sock.
     (
@@ -206,6 +222,21 @@ json.dump(files, sys.stdout)
         );
         serde_json::from_slice(&output.stdout).unwrap()
     })
+}
+
+/// Units added since 21233, so with no fixture to compare: each pinned by its
+/// reviewed bytes, so that any later edit, even in a comment, still fails.
+fn added_digest(name: &str) -> Option<&'static str> {
+    match name {
+        // #10152: the eyes' camera helper, resident and answering the bus's
+        // camera/reauthorize for pai-eyes alone, in place of 21233's
+        // lamp-eyes-camera.socket and its template (which no install writes
+        // now and no update removes).
+        "product/pai-eyes-camera-helper.service" => {
+            Some("9bf57fb9d6859d4081587df246d17aaca1417948006de035477daa18f8307523")
+        }
+        _ => None,
+    }
 }
 
 // #11080 and #11125 changed helper logic as well as names. Pin both the
@@ -357,6 +388,15 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
         }
         _ => actual,
     };
+    if let Some(pinned) = added_digest(name) {
+        assert!(
+            !expected_files().contains_key(name),
+            "{name}: added since 21233, yet a fixture has it"
+        );
+        let digest = pai_update::manifest::sha256_hex(actual);
+        return (digest != pinned)
+            .then(|| format!("{name}: expected reviewed bytes {pinned}, installed {digest}"));
+    }
     let text = expected_files()
         .get(name)
         .unwrap_or_else(|| panic!("unexpected installed file {name}"));
@@ -643,7 +683,7 @@ fn compare(name: &str, actual: &[u8]) {
 #[test]
 fn the_installer_and_generated_scripts_keep_their_shipped_bytes() {
     // Both original updater slices survive alongside the renamed product ones.
-    assert_eq!(install::PRODUCT.len(), 67);
+    assert_eq!(install::PRODUCT.len(), 66);
     let mut errors = Vec::new();
     generated(|name, actual| {
         if let Some(message) = difference(name, actual) {
@@ -676,7 +716,7 @@ fn the_published_units_and_installed_skills_keep_their_shipped_bytes() {
             &fs::read(out.path().join(unit.file_name())).unwrap(),
         );
     }
-    assert_eq!(build.units.len(), 83);
+    assert_eq!(build.units.len(), 82);
     compare(
         "lamp-product-skills",
         &fs::read(out.path().join(pai_update::product_skills::BUNDLE)).unwrap(),

@@ -5,6 +5,10 @@ use crate::{
 };
 use std::os::unix::fs::symlink;
 const OLD: &str = "tests/fixtures/21233";
+/// 21233's units the move no longer maps (#10152: the camera helper's socket
+/// and template, whose helper is now on the bus): left as found, both ways.
+pub(in crate::migration) const LEFT_AS_FOUND: [&str; 2] =
+    ["lamp-eyes-camera.socket", "lamp-eyes-camera@.service"];
 pub(in crate::migration) fn fixture() -> (tempfile::TempDir, State, Manifest) {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
@@ -13,8 +17,15 @@ pub(in crate::migration) fn fixture() -> (tempfile::TempDir, State, Manifest) {
         records::write_whole(&file, bytes, 0o644).unwrap();
     };
     let units = root.join("etc/systemd/system");
-    for line in include_str!("../original-units.txt").lines() {
-        let name = line.split_ascii_whitespace().next().unwrap();
+    // 21233's units: each old name the move maps but the one no lamp has
+    // (`catalog::ADDED`), and the camera's socket and template, which it no
+    // longer maps and leaves as found (#10152).
+    for name in include_str!("../original-units.txt")
+        .lines()
+        .filter_map(|line| line.split_ascii_whitespace().next())
+        .filter(|name| !catalog::ADDED.contains(name))
+        .chain(LEFT_AS_FOUND)
+    {
         put(
             &format!("/etc/systemd/system/{name}"),
             &fs::read(format!("{OLD}/product/{name}.fixture")).unwrap(),

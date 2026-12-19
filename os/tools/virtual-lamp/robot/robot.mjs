@@ -41,9 +41,9 @@ function checkUnitConditions() {
   // Evaluate the product's hardware triggers with systemd itself, without
   // running a privileged init. Setup completion is independent of hardware.
   const selected = new Set();
-  for (const name of ['voice', 'name', 'phonon', 'ears', 'eyes', 'eyes-camera.socket', 'eyes-camera@',
+  for (const name of ['voice', 'name', 'phonon', 'ears', 'eyes', 'eyes-camera-helper',
     'seen', 'body', 'body-port', 'waking', 'air', 'air-clock', 'expression', 'controls']) {
-    const unit = 'pai-' + name + (name.endsWith('.socket') ? '' : '.service');
+    const unit = 'pai-' + name + '.service';
     const triggers = read('/opt/product/' + unit).split('\n').filter(line => /^Condition\w+=\|/.test(line));
     assert(triggers.some(line => line.includes('/etc/pai/parts/')), unit);
     const result = spawnSync('systemd-analyze', ['condition', ...triggers], options);

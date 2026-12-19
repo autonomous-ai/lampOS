@@ -1,0 +1,57 @@
+# lampOS eyes' camera helper (lampOS/docs/eyes.md, "The camera's helper"; #2892): the one way pai-eyes,
+# which runs as pai, has a stuck camera's USB device re-authorized, as an unplug and a plug would. Its
+# own reset needs the device's node under /dev/bus/usb, root's, and is refused.
+# It answers the bus's private call camera/reauthorize (#10152, docs/bus.md "Private calls"): an ask is
+# taken only from pai-eyes.service run as pai, as the kernel names the caller, and the eyes take its
+# answer only from this unit run as root. The ask carries nothing it reads: the device is the one named
+# here, the same as pai-eyes.service's --usb, by its ids alone: the one USB device with them on
+# whichever port it is (3-1.1.4 on lamp-4ace and lamp-52e6, 3-1.3.4 on lamp-a63e), none or two refused
+# (#4074). It writes the device's authorized 0 then 1 at most once a minute, by the time it keeps in
+# /run/pai-eyes-camera/last. Resident, since a bus call needs a server bound (the socket that started a
+# helper for each connection is gone): it waits on its call and does nothing else.
+# Named apart from that socket: a lamp updated from an older build keeps pai-eyes-camera.socket and its
+# template (no update removes a unit), and systemd pairs a socket with the service of its own name, or with
+# its template under Accept=yes. That leftover is inert: a connection starts the template, whose
+# `pai-eyes reauthorize-camera` no longer exists, and nothing there names or starts this unit.
+[Unit]
+Description=lampOS eyes' camera helper (pai-eyes camera-helper)
+# A lamp updated before its first robot file still has every part.
+ConditionPathExists=|!/etc/pai/robot.toml
+ConditionPathExists=|/etc/pai/parts/eyes
+PartOf=pai.target
+# Not before setup has finished (#806), as the eyes that ask it.
+ConditionPathExists=/var/lib/pai-setup/done
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+# Root, for the device's authorized file in sysfs; group pai, so it can answer the eyes' reply socket on
+# the bus (0660) with no capability at all (CapabilityBoundingSet= below).
+User=root
+Group=pai
+Slice=pai-parts.slice
+Nice=10
+ExecStart=/opt/pai/eyes/current/pai-eyes camera-helper --usb 01da:5875
+Restart=on-failure
+RestartSec=5s
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=pai-eyes
+NoNewPrivileges=yes
+# The time it keeps, kept across its own restarts, so the minute holds whatever restarts it.
+RuntimeDirectory=pai-eyes-camera
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+# Writable: sysfs (the API file system strict keeps), the time it keeps and the bus.
+ProtectSystem=strict
+ReadWritePaths=/run/pai-bus
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=pai.target

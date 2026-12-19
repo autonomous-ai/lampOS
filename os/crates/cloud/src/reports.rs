@@ -129,7 +129,7 @@ pub const UNITS: &[&str] = &[
     "pai-controls.service",
     "pai-ears.service",
     "pai-expression.service",
-    "pai-eyes-camera@.service",
+    "pai-eyes-camera-helper.service",
     "pai-eyes.service",
     "pai-health.service",
     "pai-keeper-restart@.service",

@@ -46,6 +46,14 @@ khai tên dịch vụ, đơn vị, trạng thái, kích thước dữ liệu và
 bằng micro giây. Cần tin cậy quản trị viên thư mục bus và các tiến trình dùng
 chung tài khoản dịch vụ. Có thể quan sát dịch vụ thông thường.
 
+Máy chủ riêng tư có thể chạy bằng root mà không có quyền đặc biệt nào, như
+trình hỗ trợ camera của mắt với `camera/reauthorize` (#10152). Hãy chạy unit
+của nó trong nhóm của bus (`Group=pai`): kết nối đến socket trả lời của bên
+gọi (0660, thuộc bên gọi) cần quyền ghi của nhóm, mà root không có
+`CAP_DAC_OVERRIDE` chỉ có qua nhóm. Hãy nêu unit đó chạy bằng root trong
+`Client::new_private_from` của bên gọi, để bên gọi chỉ gửi đến socket dịch
+vụ thuộc root và chỉ nhận câu trả lời từ unit đó.
+
 Sau khi xóa ký ức thành công qua bất kỳ kênh nào, gọi `clear_replies()`
 trên máy chủ recall trước khi nhận việc tiếp theo. Hàm xóa kết quả đã lưu
 và vô hiệu hóa yêu cầu đang xử lý. Câu trả lời đã gửi không thể thu hồi.

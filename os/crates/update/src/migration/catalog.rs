@@ -12,6 +12,14 @@ use std::{
 
 const PAIRS: &str = include_str!("original-units.txt");
 const BAD: &str = "unverified product unit inventory";
+/// The old names of product units added after build 21233 (#10152: the eyes'
+/// camera helper, resident on the bus in place of its socket and template).
+/// No lamp has a unit of that name, so the move adds each
+/// ([`super::graph::Graph::adding_unit`]): its file and its link into the
+/// target, both withdrawn by a return. 21233's camera socket and template
+/// have no new unit: the move leaves them as they are, as a round leaves a
+/// unit its build no longer carries.
+pub(super) const ADDED: &[&str] = &["lamp-eyes-camera-helper.service"];
 type Triple = (&'static str, &'static str, &'static str);
 
 pub(super) fn rows() -> Result<Vec<Triple>, String> {
@@ -111,7 +119,9 @@ fn original(dir: &std::os::fd::OwnedFd, name: &str, owner: u32) -> Result<Option
     let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
     let file = match openat(dir, name, flags, Mode::empty()) {
         Ok(fd) => fs::File::from(fd),
-        Err(rustix::io::Errno::NOENT) if matches!(name, "lampos.slice" | "lamp-region.path") => {
+        Err(rustix::io::Errno::NOENT)
+            if matches!(name, "lampos.slice" | "lamp-region.path") || ADDED.contains(&name) =>
+        {
             return Ok(None);
         }
         Err(_) => return Err(invalid()),
@@ -271,9 +281,19 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/21233/product");
         for (from, _, _) in rows().unwrap() {
+            if ADDED.contains(&from) {
+                continue;
+            }
             fs::copy(shipped.join(format!("{from}.fixture")), dir.join(from)).unwrap();
         }
-        assert_eq!(originals(&root).unwrap().len(), 61);
+        // The camera helper's 21233 socket and template are no original:
+        // never read, so never refused or kept (#10152).
+        for left in crate::migration::host::tests::LEFT_AS_FOUND {
+            fs::copy(shipped.join(format!("{left}.fixture")), dir.join(left)).unwrap();
+        }
+        let found = originals(&root).unwrap();
+        assert_eq!(found.len(), 59);
+        assert!(!found.keys().any(|name| name.contains("eyes-camera")));
         use std::os::unix::fs::{PermissionsExt, symlink};
         let name = "lamp-voice.service";
         let path = dir.join(name);

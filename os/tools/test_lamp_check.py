@@ -50,6 +50,30 @@ class Runtime(unittest.TestCase):
                 )
                 self.assertEqual(MAP["unit"][old], new)
 
+    def test_camera_pair_left_as_found_and_its_helper_added(self):
+        # #10152: the move leaves 21233's camera socket and template under
+        # their old names, though the rename table still maps them; the
+        # resident helper it adds is never extra.
+        pair = ["lamp-eyes-camera.socket"]
+        before = {"enabled": ["lampos.target", *pair], "active": ["lampos.target", *pair]}
+        helper = "pai-eyes-camera-helper.service"
+        after = {
+            "enabled": ["pai.target", *pair, helper],
+            "active": ["pai.target", *pair, helper],
+        }
+        self.assertEqual(MAP["unit"]["lamp-eyes-camera.socket"], "pai-eyes-camera.socket")
+        self.assertEqual(rt.compare_units(before, after, MAP), [])
+        renamed = {
+            "enabled": ["pai.target", "pai-eyes-camera.socket", helper],
+            "active": ["pai.target", "pai-eyes-camera.socket", helper],
+        }
+        self.assertEqual(
+            rt.compare_units(before, renamed, MAP),
+            ["enabled missing 1", "enabled extra 1", "active missing 1", "active extra 1"],
+        )
+        without = {"enabled": ["pai.target", *pair], "active": ["pai.target", *pair]}
+        self.assertEqual(rt.compare_units(before, without, MAP), [])
+
     def test_voice_evidence(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

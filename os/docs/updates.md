@@ -103,6 +103,16 @@ bus's `npu/app` instead of `npu.sock` (#10152: `npu.sock` moved onto the
 bus). The test applies just those edits (`stable_writes.rs`, `CHANGED`)
 after the edits above.
 
+The eyes' camera helper moved onto the bus too (#10152): `pai-eyes.service`
+passes `--camera-helper on` in place of the helper's socket, and its comment
+names the bus's `camera/reauthorize`. The test applies just those two edits
+(`CHANGED`). Its helper is a unit 21233 does not have,
+`pai-eyes-camera-helper.service`, resident and in the target; with no
+fixture to compare, the test pins its reviewed bytes by SHA-256
+(`added_digest`). 21233's `pai-eyes-camera.socket` and
+`pai-eyes-camera@.service` are no longer installed (below, "A unit a build
+no longer carries").
+
 `pai-cloud.service` runs without setup's account (#11536, #10751: a robot
 set up on the network it is already on runs the agents' forwarder alone,
 with the voice's key). It loses its `ConditionPathExists` on setup's
@@ -2788,6 +2798,25 @@ development lamp on `deploy/units/lamp-update.service`, pinned with no
 or newer") until it is installed again. The test:
 `an_updater_of_level_eight_climbs_before_it_switches_any_part`.
 
+### A unit a build no longer carries
+
+No round removes a unit, and neither does the move to the new names: a unit
+the lamp has that the build no longer carries is left as it is, enabled or
+not. The first such units are the eyes' camera socket and its template
+(#10152): their helper now answers the bus's `camera/reauthorize` from its
+own resident unit, `pai-eyes-camera-helper.service`, which a round adds as
+any new part ("A part added over the air", below) and the move adds as an
+older lamp's region watch (`catalog::ADDED`, "Preparing and reversing private state" below). A lamp
+updated from an older build therefore keeps `pai-eyes-camera.socket` (or
+21233's `lamp-eyes-camera.socket`) listening, with its template. That
+leftover is inert: the socket has `Accept=yes`, so a connection starts only
+the template, whose command (`pai-eyes reauthorize-camera`) the new eyes
+binary no longer has, and which ends refused, answering nothing and never
+touching the camera. The new eyes never connect there, and nothing in the
+leftover names, starts or hands a socket to the new helper, whose name is its
+own for that reason. A build put back finds the old pair as it left it.
+Retiring such units is an updater step not yet built.
+
 ### A part added over the air (#3689)
 
 From updater level 8 (`manifest::ADDS_UPDATER`) a round adds a product unit
@@ -2922,7 +2951,7 @@ Each is started once with `systemctl start --no-block`, which returns once
 systemd has the job, and each start writes one journal line. A running part
 is never restarted. A failed part, a timer, a timed service, and a unit
 wanted only by another target (the waking face, the Wi-Fi restore,
-recovery, the eyes' camera socket by `sockets.target`) are left for the next start, as `install` leaves them. A lamp whose
+recovery) are left for the next start, as `install` leaves them. A lamp whose
 `pai.target` is not running (not set up) starts none: the target starts
 them. A start that fails is said, and the round stays switched.
 
@@ -4701,8 +4730,8 @@ existing restart rule still accepts a condition skip only when the previous
 unit had the same conditions. Install the profile and units together before
 starting a new robot.
 
-Voice includes name and phonon, eyes includes the camera socket, camera
-service and seen, body includes the motor port, light controls waking,
+Voice includes name and phonon, eyes includes the camera helper and seen,
+body includes the motor port, light controls waking,
 and air includes the sensor clock. Ears, expression and controls each have
 their own marker. Shared services such as actions and policy still run.
 Health reads the same hardware choices when it starts. Install a robot profile
@@ -4870,7 +4899,13 @@ withdrawn private copies and clears the verification key and personal proofs.
 The previous setup program can then reset its original stores on its own.
 A cleanup failure keeps the services stopped for recovery.
 
-The updater maps 61 static unit names in `migration/original-units.txt`.
+The updater maps 60 static unit names in `migration/original-units.txt`.
+One of them, `lamp-eyes-camera-helper.service`, no lamp has: its new unit was
+added after 21233 (#10152), so the move adds it as it adds a region watch an
+older lamp lacks (`catalog::ADDED`, `Graph::adding_unit`): the file and its
+`pai.target` link, both withdrawn by a return. 21233's camera socket and
+template have no row: the move leaves them as they are ("A unit a build no
+longer carries").
 Factory images can carry different versions of the same unit. The job
 reads only regular, root-owned files of 1 to 65,536 bytes that neither
 group nor others can write. It records names and SHA-256 digests in the

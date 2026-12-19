@@ -40,8 +40,8 @@
   // A moved lamp reports pai-* units, one not yet moved to the new OS lamp-*; the
   // updater keeps lamp-update* on both.
   const UNIT_IDS = new Set(['actions', 'addons', 'air-clock', 'air', 'apps-folders', 'apps-manage@',
-    'apps-start', 'body', 'cloud', 'control', 'controls', 'ears', 'expression', 'eyes-camera@',
-    'eyes', 'health', 'keeper-restart@', 'memory', 'mood', 'name', 'npu', 'peek', 'play', 'policy',
+    'apps-start', 'body', 'cloud', 'control', 'controls', 'ears', 'expression', 'eyes-camera-helper',
+    'eyes-camera@', 'eyes', 'health', 'keeper-restart@', 'memory', 'mood', 'name', 'npu', 'peek', 'play', 'policy',
     'records', 'region', 'schedule', 'seen', 'selftest', 'services', 'setup-change@', 'setup-keys@',
     'setup-recover', 'setup-reset', 'setup-wifi-restore', 'setup-wifi@', 'setup', 'skills-manage@',
     'skills', 'tasks', 'update-apply', 'update-back', 'update', 'voice', 'waking']

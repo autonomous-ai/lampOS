@@ -173,12 +173,13 @@ done
 # The product pins Name to cores 6 and 7 of the lamp's eight; a Raspberry Pi 5
 # has four, and systemd refuses the start (status 216/CPUAFFINITY).
 printf '[Service]\nCPUAffinity=\n' | dropin pai-name.service reachy-cpu
-# No Lamp serial driver, UVC reset, NPU, setup AP or Lamp board peripherals.
-for unit in body-port eyes-camera@ npu setup setup-recover setup-wifi-restore \
+# No Lamp serial driver, UVC reset (the eyes' camera helper, resident on the bus since #10152), NPU, setup AP or
+# Lamp board peripherals.
+for unit in body-port eyes-camera-helper npu setup setup-recover setup-wifi-restore \
     setup-wifi@ controls waking air air-clock expression; do
     printf '[Unit]\nConditionPathExists=!%s/pai-reachy-media.service\n' "$units" | dropin "pai-$unit.service"
 done
-for socket in eyes-camera setup-wifi; do
+for socket in setup-wifi; do
     printf '[Unit]\nConditionPathExists=!%s/pai-reachy-media.service\n' "$units" | dropin "pai-$socket.socket"
 done
 systemctl daemon-reload

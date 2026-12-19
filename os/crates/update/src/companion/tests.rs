@@ -57,8 +57,6 @@ fn each_shipped_template_socket_and_timer_belongs_to_its_part_or_none() {
         ("pai-app@.service", current("apps-manage")),
         ("pai-apps-manage.socket", current("apps-manage")),
         ("pai-apps-manage@.service", current("apps-manage")),
-        ("pai-eyes-camera.socket", current("eyes")),
-        ("pai-eyes-camera@.service", current("eyes")),
         ("pai-keeper-restart.socket", None),
         ("pai-keeper-restart@.service", None),
         ("pai-records.timer", current("records")),

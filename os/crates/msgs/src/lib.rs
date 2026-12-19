@@ -167,6 +167,9 @@ mod attachments;
 pub use attachments::*;
 mod npu_calls;
 pub use npu_calls::*;
+// The eyes' camera helper's call (#2892, #10152): `camera/reauthorize`.
+mod camera_calls;
+pub use camera_calls::*;
 mod skill_ask;
 pub use skill_ask::*;
 // The core loop's goals (#9152): quiet hours, focus windows, the nudge budget.
