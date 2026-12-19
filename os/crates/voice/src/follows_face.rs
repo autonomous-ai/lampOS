@@ -150,10 +150,10 @@ pub fn mark(request: u64, print: Option<Vec<f32>>, faces: Vec<String>) {
 /// saved before the last ([`forgot`]).
 pub static FORGETS: AtomicU64 = AtomicU64::new(0);
 
-/// The eyes' known file, read for whose face is known now.
+/// The eyes' known answer, read for whose face is known now.
 static KNOWN: OnceLock<std::path::PathBuf> = OnceLock::new();
 
-/// Read the eyes' known file at `known`, with its face beside it; the first
+/// Read the eyes' known answer at `known`, with its face beside it; the first
 /// setting stands.
 pub fn reading_known(known: std::path::PathBuf) {
     let _ = KNOWN.set(known);
@@ -161,14 +161,14 @@ pub fn reading_known(known: std::path::PathBuf) {
 
 /// The person the eyes know now, as a memory id, and their face's passing
 /// id (`fN`), read together ([`crate::speaking_faces::known_with_face`]);
-/// `None` without the known file, or with it stale, and with
+/// `None` without the known answer, or with it stale, and with
 /// `PAI_FACE_STICKY` while the eyes only hold the name (their held mark
 /// fresh): a held name never anchors a move (Friday's P1 on #7933).
 pub fn known_now() -> Option<(String, String)> {
     known_now_from(KNOWN.get()?, crate::known_faces::sticky_on())
 }
 
-/// [`known_now`] from the known file `known`, with `PAI_FACE_STICKY` as
+/// [`known_now`] from the known answer `known`, with `PAI_FACE_STICKY` as
 /// `sticky`.
 pub fn known_now_from(known: &std::path::Path, sticky: bool) -> Option<(String, String)> {
     if sticky && crate::known_faces::held_mark(known) {
@@ -629,14 +629,14 @@ mod tests {
         let _ = std::fs::remove_dir_all(&directory);
         std::fs::create_dir_all(&directory).unwrap();
         let known = directory.join("known");
-        std::fs::write(&known, "Bramble\n").unwrap();
-        std::fs::write(crate::speaking_faces::known_face_of(&known), "f1").unwrap();
+        crate::eyes_known::name(&known, "Bramble", None);
+        crate::eyes_known::face(&known, Some("f1"));
         let matched = Some((
             crate::known_faces::memory_person("Bramble"),
             "f1".to_owned(),
         ));
         assert_eq!(known_now_from(&known, true), matched, "matched: no mark");
-        std::fs::write(crate::known_faces::known_held_of(&known), b"").unwrap();
+        crate::eyes_known::held(&known, true);
         assert_eq!(known_now_from(&known, true), None, "held: anchors nothing");
         assert_eq!(known_now_from(&known, false), matched, "off: as before");
         std::fs::remove_dir_all(&directory).unwrap();

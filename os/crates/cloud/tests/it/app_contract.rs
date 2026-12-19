@@ -284,30 +284,24 @@ fn each_field_the_apps_page_reads_is_there_with_the_type_it_takes() {
 
 /// The Lamp 2 page's faces (#2192, `face.list` and `face.remove`): what it
 /// reads of each, by name and type, from `pai-cloud`'s own answer to a
-/// stand-in for the eyes' request socket, in V1's envelope. Without
-/// that socket the kinds aren't on this lamp, and the page shows no
-/// row.
+/// stand-in for the eyes on the bus (`eyes/who`), in V1's envelope.
+/// Without the eyes there the kinds aren't on this lamp, and the page
+/// shows no row.
 #[test]
 fn the_faces_page_reads_names_and_removes_one() {
     let root = PathBuf::from(format!("/tmp/lcf-{}", std::process::id()));
     let places = lamp(&root);
-    let socket = root.join("who.sock");
-    let listener = UnixListener::bind(&socket).unwrap();
-    let eyes = std::thread::spawn(move || {
-        let mut asked = Vec::new();
-        for answer in [
+    // The eyes on the bus (`eyes/who`, #10152), as pai-cloud asks them.
+    let who = pai_ipc::eyes_who::test_root();
+    let eyes = pai_ipc::eyes_who::fake_eyes(
+        &who,
+        "pai-cloud.service",
+        vec![
             json!({"people": ["Lan"], "waiting": ["Bo"]}),
             json!({"forgot": true}),
             json!({"forgot": true}),
-        ] {
-            let (stream, _) = listener.accept().unwrap();
-            let mut line = String::new();
-            BufReader::new(&stream).read_line(&mut line).unwrap();
-            asked.push(serde_json::from_str::<Value>(line.trim()).unwrap());
-            writeln!(&stream, "{answer}").unwrap();
-        }
-        asked
-    });
+        ],
+    );
     let mut real = Real {
         places,
         bus: None,
@@ -321,7 +315,7 @@ fn the_faces_page_reads_names_and_removes_one() {
         changes: None,
         photos: None,
         faces: Some(pai_cloud::faces::Eyes {
-            socket,
+            who: who.clone(),
             memory: None,
         }),
         schedule: None,
@@ -577,16 +571,10 @@ fn face_remove_entirely_cancels_the_persons_reminders() {
     const STORE: &str = "0123456789abcdef0123456789abcdef";
     let root = PathBuf::from(format!("/tmp/lcfr-{}", std::process::id()));
     let places = lamp(&root);
-    let who = root.join("who.sock");
-    let listener = UnixListener::bind(&who).unwrap();
-    let eyes = std::thread::spawn(move || {
-        for _ in 0..3 {
-            let (stream, _) = listener.accept().unwrap();
-            let mut line = String::new();
-            BufReader::new(&stream).read_line(&mut line).unwrap();
-            writeln!(&stream, "{}", json!({"forgot": true})).unwrap();
-        }
-    });
+    // The eyes on the bus (`eyes/who`, #10152).
+    let who = pai_ipc::eyes_who::test_root();
+    let eyes =
+        pai_ipc::eyes_who::fake_eyes(&who, "pai-cloud.service", vec![json!({"forgot": true}); 3]);
     let socket = root.join("schedule.sock");
     let serving = schedule(
         &socket,
@@ -614,7 +602,7 @@ fn face_remove_entirely_cancels_the_persons_reminders() {
         changes: None,
         photos: None,
         faces: Some(pai_cloud::faces::Eyes {
-            socket: who,
+            who: who.clone(),
             memory: None,
         }),
         schedule: Some(pai_actions::schedule::Adapter::new(socket.clone()).unwrap()),

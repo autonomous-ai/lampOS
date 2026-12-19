@@ -50,3 +50,17 @@ Sau khi xóa ký ức thành công qua bất kỳ kênh nào, gọi `clear_repli
 trên máy chủ recall trước khi nhận việc tiếp theo. Hàm xóa kết quả đã lưu
 và vô hiệu hóa yêu cầu đang xử lý. Câu trả lời đã gửi không thể thu hồi.
 Giữ nguyên cơ chế chống ghi lặp của remember và forget.
+
+Dịch vụ đọc giữ một số yêu cầu để trả lời sau (chờ một thay đổi) thì gọi
+`forget_kept()`. Hàm xóa kết quả đã lưu nhưng giữ yêu cầu đang chờ còn hiệu
+lực. `eyes/who` của mắt gọi hàm này sau mỗi vòng trả lời.
+
+## Root gõ tay
+
+`Writer::by_hand()` trong danh sách của máy chủ cho phép root trong một phiên
+đăng nhập, tức shell root của một người (`sudo` qua ssh). Nhân cho biết người
+gọi là root, không thuộc đơn vị nào, và cgroup của nó, đọc khi lời gọi đến,
+đúng là `/user.slice/user-N.slice/session-M.scope` (`caller::login_session`).
+Nó dành cho công cụ chạy tay, như `eyes/who` của mắt. Danh sách người ghi của
+một bên đăng ký không bao giờ nhận nó. Bài kiểm tra đặt tên người gọi như vậy
+bằng đơn vị `service::TEST_BY_HAND`.

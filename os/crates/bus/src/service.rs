@@ -542,6 +542,24 @@ struct Pending {
 }
 type Outcome = Result<Value, String>;
 
+/// A test's private caller with no kernel to name it (off Linux): the pid
+/// its reply socket's name gives for `boot`, if exactly one does. Of the
+/// server's bus and replies alone, so a request being read is not borrowed.
+#[cfg(any(test, feature = "test-seam"))]
+fn test_caller_pid(bus: &Bus, replies: &Publisher, boot: &str) -> Option<u32> {
+    let subs = bus.root().join(replies.topic()).join("subs");
+    let suffix = format!(".{boot}.sock");
+    let mut pids = std::fs::read_dir(subs).ok()?.filter_map(|entry| {
+        let name = entry.ok()?.file_name().into_string().ok()?;
+        name.strip_prefix("rpc.")?
+            .strip_suffix(&suffix)?
+            .parse::<u32>()
+            .ok()
+    });
+    let pid = pids.next()?;
+    pids.next().is_none().then_some(pid)
+}
+
 /// A single server per service name. Up to 64 requests can be deferred.
 pub struct Server {
     bus: Bus,
@@ -570,6 +588,21 @@ fn remaining(header: &Header, now: &crate::Now<'_>) -> Option<Duration> {
     };
     limit.checked_sub(age).filter(|left| !left.is_zero())
 }
+
+/// Root by hand ([`Writer::by_hand`]), as the kernel names the caller; a
+/// test's named caller, when the test says so.
+fn by_hand(caller: &Caller) -> bool {
+    #[cfg(any(test, feature = "test-seam"))]
+    if caller.unit.as_deref() == Some(TEST_BY_HAND) {
+        return caller.uid == 0;
+    }
+    caller::in_login_session(caller)
+}
+
+/// The unit a test names its caller to stand for root by hand
+/// (`bind_for_test`): a cgroup can't be faked.
+#[cfg(any(test, feature = "test-seam"))]
+pub const TEST_BY_HAND: &str = "test-login-session";
 
 impl Server {
     pub fn bind(
@@ -683,16 +716,23 @@ impl Server {
         let identity = kernel.as_ref().map(|c| (c.pid, c.uid));
         #[cfg(any(test, feature = "test-seam"))]
         let identity = identity.or_else(|| {
-            self.fixture
-                .as_ref()
-                .map(|_| (std::process::id(), rustix::process::geteuid().as_raw()))
+            self.fixture.as_ref()?;
+            // Off Linux no kernel names the caller: a test's caller in
+            // another process is found by its reply socket's name, which
+            // carries its pid beside the request's boot.
+            let pid = test_caller_pid(&self.bus, &self.replies, &header.boot)
+                .unwrap_or_else(std::process::id);
+            Some((pid, rustix::process::geteuid().as_raw()))
         });
         #[cfg(any(test, feature = "test-seam"))]
         let kernel = self.fixture.clone().or(kernel);
-        let allowed = self
-            .allowed
-            .iter()
-            .any(|(unit, uid)| caller::is_unit_as(kernel.as_ref(), *uid, unit));
+        let allowed = self.allowed.iter().any(|(unit, uid)| {
+            if *unit == crate::writers::BY_HAND {
+                kernel.as_ref().is_some_and(by_hand)
+            } else {
+                caller::is_unit_as(kernel.as_ref(), *uid, unit)
+            }
+        });
         let target = if self.done.is_some() {
             let Some((pid, uid)) = identity else {
                 return Ok(None);
@@ -741,7 +781,11 @@ impl Server {
         }
         let key = Key {
             uid: caller.uid,
-            unit: caller.unit.clone().expect("allowed unit"),
+            // Root by hand has no unit; no unit is named so.
+            unit: caller
+                .unit
+                .clone()
+                .unwrap_or_else(|| crate::writers::BY_HAND.to_owned()),
             id: call_id.clone(),
         };
         // Dropping a request loses the handler's outcome. Don't start a
@@ -791,6 +835,14 @@ impl Server {
     pub fn clear_replies(&mut self) {
         self.kept.clear();
         self.pending.clear();
+    }
+
+    /// Drop the saved replies alone: no retry is answered from them, and the
+    /// requests kept for a later reply stay valid. For a read service that
+    /// answers some calls later (a wait for a change), whose answers a retry
+    /// must never repeat once access may have changed.
+    pub fn forget_kept(&mut self) {
+        self.kept.clear();
     }
 
     fn keep(&mut self, key: Key, result: Outcome) {

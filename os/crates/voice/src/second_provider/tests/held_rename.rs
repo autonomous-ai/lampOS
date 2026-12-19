@@ -6,7 +6,7 @@
 use super::*;
 use crate::known_faces::{REMEMBER, Said};
 use crate::memory_scope::FaceCache;
-use crate::speaking_faces::{SpeakingFaces, known_face_of};
+use crate::speaking_faces::SpeakingFaces;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 /// What the model does on a turn: says a line, or calls the face save
@@ -194,8 +194,8 @@ async fn run_all(
             this: (*said).to_owned(),
             before: before[before.len().saturating_sub(2)..].to_vec(),
         };
-        std::fs::write(&path, "Tove").unwrap();
-        std::fs::write(known_face_of(&path), "f1\n").unwrap();
+        crate::eyes_known::name(&path, "Tove", None);
+        crate::eyes_known::face(&path, Some("f1"));
         cache.replace(
             cache.begin_refresh(),
             crate::known_faces::FaceObservation::read(&path),
@@ -308,8 +308,7 @@ async fn run_all(
         };
         before.push(((*said).to_owned(), lamp_said.to_owned()));
     }
-    let _ = std::fs::remove_file(known_face_of(&path));
-    let _ = std::fs::remove_file(&path);
+    crate::eyes_known::nobody(&path);
     let asked = script.asked.lock().unwrap().clone();
     let sent = sent.lock().unwrap().clone();
     Ran {
@@ -625,8 +624,8 @@ async fn a_rename_the_trigger_asks_is_held_and_a_yes_renames_and_a_no_does_not()
         &pai_msgs::Faces { faces: vec![face] },
     )
     .unwrap();
-    let known = crate::known_faces::known_file_of(&root.join("who.sock"));
-    std::fs::write(&known, "Tove\n").unwrap();
+    let known = crate::known_faces::known_of(&root.join("who.sock"));
+    crate::eyes_known::name(&known, "Tove", None);
     let declared = crate::known_faces::tools_checked(true);
     let chat = crate::second_provider::net::Chat::deepseek(
         "deepseek-chat",

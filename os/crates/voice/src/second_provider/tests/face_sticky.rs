@@ -65,7 +65,7 @@ fn a_held_name_runs_no_forget_correction_or_rule() {
     }
 }
 
-/// A fresh observation of `name`, as the refresh reads the eyes' known file.
+/// A fresh observation of `name`, as the refresh reads the eyes' known answer.
 fn observation(name: &str) -> crate::known_faces::FaceObservation {
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -74,9 +74,9 @@ fn observation(name: &str) -> crate::known_faces::FaceObservation {
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
-    std::fs::write(&path, name).unwrap();
+    crate::eyes_known::text(&path, name);
     let observation = crate::known_faces::FaceObservation::read(&path).unwrap();
-    std::fs::remove_file(path).unwrap();
+    crate::eyes_known::nobody(&path);
     observation
 }
 
@@ -188,11 +188,11 @@ fn a_rematch_written_held_runs_no_forget_and_is_never_the_owner_alone() {
     let _ = std::fs::remove_dir_all(&directory);
     std::fs::create_dir_all(&directory).unwrap();
     let socket = directory.join("who.sock");
-    let known = crate::known_faces::known_file_of(&socket);
+    let known = crate::known_faces::known_of(&socket);
     let owners = [crate::known_faces::memory_person("A")];
     // The eyes' rematch: the name and the mark.
-    std::fs::write(&known, "A\n").unwrap();
-    std::fs::write(crate::known_faces::known_held_of(&known), b"").unwrap();
+    crate::eyes_known::name(&known, "A", None);
+    crate::eyes_known::held(&known, true);
     let held = crate::known_faces::known_for_owner_checks_in(true, Some(&socket));
     assert_eq!(held, None, "held: no known name for the owner's checks");
     let in_view = crate::services::owner_known(held, &owners);
@@ -205,7 +205,7 @@ fn a_rematch_written_held_runs_no_forget_and_is_never_the_owner_alone() {
         &call(crate::remember::FORGET, json!({"about": "the coffee"}))
     ));
     // A real match: the eyes clear the mark; the owner in view, as before.
-    std::fs::remove_file(crate::known_faces::known_held_of(&known)).unwrap();
+    crate::eyes_known::held(&known, false);
     let matched = crate::known_faces::known_for_owner_checks_in(true, Some(&socket));
     assert!(crate::services::owner_known(matched, &owners));
     std::fs::remove_dir_all(&directory).unwrap();

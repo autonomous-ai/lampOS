@@ -800,12 +800,12 @@ mod tests {
         assert_eq!(answer["error"], known_faces::NOT_KEPT_NO_ASK, "{answer}");
         assert!(!asks(&answer), "{answer}");
         assert_eq!(unseen(switches())["error"], NOT_SEEN);
-        // A rename (`replace`), or a face the eyes' known file names at the
+        // A rename (`replace`), or a face the eyes' known answer names at the
         // lamp, keeps its own answer, never a no-ask "not kept" (Heron's and
         // Migrate's HOLDs on #7800).
         let rename = unseen_with(no_ask, json!({"name": "Jay", "replace": true}));
         assert_eq!(rename["error"], NOT_SEEN, "{rename}");
-        std::fs::write(known_faces::known_file_of(&socket), "Walter\n").unwrap();
+        crate::eyes_known::text(&known_faces::known_of(&socket), "Walter\n");
         let known = unseen_with(no_ask, json!({"name": "Jay"}));
         assert_eq!(known["error"], NOT_SEEN, "{known}");
         // Off: kept as before, with no line.

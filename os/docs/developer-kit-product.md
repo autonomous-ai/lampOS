@@ -145,15 +145,17 @@ or kept for a reason. One is kept: the skills manage helper's
 bridge, and only while Connect SDK is on (docs/skills.md, "Skills pushed from
 the developer kit").
 
-The eyes' who socket checks its caller the same way (eyes.md, "Who is
-there", who may ask): it takes the bridge's `eyes/who`, and a `robot/socket`
-line to that socket, from `pai-bridge.service` run as `pai`, only while
+The eyes check their caller the same way (eyes.md, "Who is
+there", who may ask): they take the bridge's `eyes/who`, a call on the bus's
+`eyes/who` (#10152), and a `robot/socket` line to their who socket, from
+`pai-bridge.service` run as `pai`, only while
 Connect SDK is on (read at each request), and only the four requests the
 kit documents: `remember` (its `one_face` form too, which only narrows how
 the face is kept), `forget`, `list` and `who`. A program the kit
 deploys runs in the bridge's unit and is taken as the bridge is. With the
 kit off, or for any other request (a face from a photo and its questions,
-the waiting names, a visitor's yes), the eyes answer `{"error":"authority"}`.
+the waiting names, a visitor's yes, who is known and a check of a yes to
+being named, #10152), the eyes answer `{"error":"authority"}`.
 The eyes check only that the bridge asks, never who asked the bridge: while
 the kit is on, anyone who reaches the bridge's port (8765, no pairing), or any
 process on the lamp that can, may remember, forget, list and ask who through
