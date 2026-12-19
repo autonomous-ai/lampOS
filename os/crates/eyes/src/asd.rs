@@ -526,6 +526,11 @@ fn int(value: f64) -> i64 {
 /// image's coordinates, clamped to it as numpy clamps a slice, and `bsi`.
 fn slice(width: usize, height: usize, c: Centre) -> Option<(i64, i64, i64, i64, i64)> {
     let bs = c.s;
+    // No crop for a half size of 0, below or not a number, before the
+    // clamps: a negative one would clamp to a negative padded size.
+    if bs.is_nan() || bs <= 0.0 {
+        return None;
+    }
     let bsi = int(bs * (1.0 + 2.0 * CROP_SCALE));
     let (my, mx) = (c.y + bsi as f64, c.x + bsi as f64);
     let (ph, pw) = (height as i64 + 2 * bsi, width as i64 + 2 * bsi);
@@ -587,49 +592,127 @@ pub fn crop(
     frame: (usize, usize),
     c: Centre,
 ) -> Option<Vec<u8>> {
-    crop_reading(frame, c, |fy, fx| {
-        // Inside the frame but past the decoded region (a box moved beyond
-        // its margin): the region's nearest edge pixel.
-        if grey.width == 0 || grey.height == 0 {
-            return 110;
-        }
-        let y = (fy - origin.1 as i64).clamp(0, grey.height as i64 - 1) as usize;
-        let x = (fx - origin.0 as i64).clamp(0, grey.width as i64 - 1) as usize;
-        i32::from(grey.bytes[y * grey.width + x])
-    })
+    // Inside the frame but past the decoded region (a box moved beyond its
+    // margin): the region's nearest edge pixel. An empty grey reads 110.
+    let read = (grey.width != 0 && grey.height != 0).then_some(Reading {
+        bytes: grey.bytes,
+        row: move |fy: i64| {
+            (fy - origin.1 as i64).clamp(0, grey.height as i64 - 1) as usize * grey.width
+        },
+        column: move |fx: i64| (fx - origin.0 as i64).clamp(0, grey.width as i64 - 1) as usize,
+    });
+    crop_reading(frame, c, read)
 }
 
-/// [`crop`] with the frame's grey read through `read(fy, fx)`, asked only
-/// for a pixel inside the frame: outside it is Light-ASD's padding.
-fn crop_reading(
+/// How [`crop_reading`] reads the frame's grey, asked only for a pixel
+/// inside the frame: `bytes[row(fy) + column(fx)]`, each axis clamped on
+/// its own as the reader's region asks.
+struct Reading<'a, R, C> {
+    bytes: &'a [u8],
+    row: R,
+    column: C,
+}
+
+// The kept middle of the resize is the crop.
+const _: () = assert!(168 - 56 == SIDE);
+
+/// [`crop`] with the frame's grey read through `read` (none: every pixel
+/// inside the frame is 110, as outside it is Light-ASD's padding).
+///
+/// The resize's two passes as OpenCV's `INTER_LINEAR` makes them for 8-bit
+/// pictures, in integers: across, each kept column's two source pixels by
+/// their weights of 2048; down, two such rows by theirs, rounded and
+/// shifted by 22. Each source row's pass across is made once, for all 112
+/// kept columns, and kept while the next output row reads it too; each
+/// kept column's two source columns are found once a crop. The integers
+/// are the same as one output pixel at a time (`asd::crop_tests`, against
+/// that cut), so the crop is the same bytes.
+fn crop_reading<R, C>(
     frame: (usize, usize),
     c: Centre,
-    read: impl Fn(i64, i64) -> i32,
-) -> Option<Vec<u8>> {
+    read: Option<Reading<'_, R, C>>,
+) -> Option<Vec<u8>>
+where
+    R: Fn(i64) -> usize,
+    C: Fn(i64) -> usize,
+{
     let (r0, r1, c0, c1, bsi) = slice(frame.0, frame.1, c)?;
     let (rh, rw) = ((r1 - r0) as usize, (c1 - c0) as usize);
-    let pixel = |row: usize, column: usize| -> i32 {
-        // In the frame's pixels: outside the frame is Light-ASD's padding.
-        let fy = r0 + row as i64 - bsi;
-        let fx = c0 + column as i64 - bsi;
-        if fy < 0 || fx < 0 || fy >= frame.1 as i64 || fx >= frame.0 as i64 {
-            return 110;
-        }
-        read(fy, fx)
-    };
     let across = taps(rw, 224);
     let down = taps(rh, 224);
-    let horizontal = |row: usize, column: usize| -> i32 {
-        let (s, w0, w1) = across[column];
-        let next = (s + 1).min(rw - 1);
-        pixel(row, s) * w0 + pixel(row, next) * w1
+    let inside_row = |row: usize| {
+        let fy = r0 + row as i64 - bsi;
+        fy >= 0 && fy < frame.1 as i64
+    };
+    // The reading, if the crop reads any pixel at all: one of the frame's
+    // rows among those it takes (else every pixel is padding).
+    let read = read.filter(|_| {
+        down[56..168]
+            .iter()
+            .any(|&(s, _, _)| inside_row(s) || inside_row((s + 1).min(rh - 1)))
+    });
+    // A source column's place in a row: none outside the frame (padding).
+    let column_at = |column: usize| -> Option<usize> {
+        let fx = c0 + column as i64 - bsi;
+        (fx >= 0 && fx < frame.0 as i64).then(|| read.as_ref().map_or(0, |read| (read.column)(fx)))
+    };
+    // Each kept column's two source columns and their weights.
+    let columns: Vec<([Option<usize>; 2], [i32; 2])> = across[56..168]
+        .iter()
+        .map(|&(s, w0, w1)| {
+            let next = (s + 1).min(rw - 1);
+            ([column_at(s), column_at(next)], [w0, w1])
+        })
+        .collect();
+    // One source row's pass across, into `into`.
+    let pass = |row: usize, into: &mut [i32; SIDE]| {
+        let fy = r0 + row as i64 - bsi;
+        let inside = inside_row(row);
+        // The row's first byte, asked only if one of its pixels is read.
+        let start = match &read {
+            Some(read)
+                if inside
+                    && columns
+                        .iter()
+                        .any(|(at, _)| at[0].is_some() || at[1].is_some()) =>
+            {
+                Some((read.row)(fy))
+            }
+            _ => None,
+        };
+        let pixel = |at: Option<usize>| -> i32 {
+            match (inside, at, start, &read) {
+                (true, Some(x), Some(start), Some(read)) => i32::from(read.bytes[start + x]),
+                _ => 110,
+            }
+        };
+        for (value, (at, weights)) in into.iter_mut().zip(&columns) {
+            *value = pixel(at[0]) * weights[0] + pixel(at[1]) * weights[1];
+        }
     };
     let mut out = Vec::with_capacity(SIDE * SIDE);
+    // The two source rows an output row reads, each with its pass.
+    let (mut upper, mut lower) = ((usize::MAX, [0i32; SIDE]), (usize::MAX, [0i32; SIDE]));
     for &(s, b0, b1) in &down[56..168] {
         let next = (s + 1).min(rh - 1);
-        for dx in 56..168 {
-            let value = i64::from(horizontal(s, dx)) * i64::from(b0)
-                + i64::from(horizontal(next, dx)) * i64::from(b1);
+        if upper.0 != s {
+            if lower.0 == s {
+                std::mem::swap(&mut upper, &mut lower);
+            } else {
+                pass(s, &mut upper.1);
+                upper.0 = s;
+            }
+        }
+        if lower.0 != next {
+            if next == s {
+                lower = upper;
+            } else {
+                pass(next, &mut lower.1);
+                lower.0 = next;
+            }
+        }
+        for (top, bottom) in upper.1.iter().zip(&lower.1) {
+            let value = i64::from(*top) * i64::from(b0) + i64::from(*bottom) * i64::from(b1);
             out.push(((value + (1 << 21)) >> 22).clamp(0, 255) as u8);
         }
     }
@@ -778,19 +861,23 @@ pub fn decode_rows_read(
 /// [`crop`] on a frame decoded in its crops' rows ([`decode_rows_read`]):
 /// the same bytes [`crop`] gives on [`decode_for_faces`]'s region.
 pub fn crop_rows(rows: Option<&RowsRead>, frame: (usize, usize), c: Centre) -> Option<Vec<u8>> {
-    crop_reading(frame, c, |fy, fx| {
-        let Some(rows) = rows else {
-            // [`decode_rows_read`] decodes every row a crop reads: none, no
-            // read here.
-            return 110;
-        };
+    // [`decode_rows_read`] decodes every row a crop reads: none, no read
+    // here (every pixel inside the frame reads 110).
+    let read = rows.map(|rows| {
         let decoded = &rows.decoded;
         let (y0, y1) = rows.region_rows;
-        // The row [`crop`] reads on the region, then that row here.
-        let y = (fy.clamp(y0 as i64, y1 as i64 - 1) as usize) - decoded.origin.1;
-        let x = (fx - decoded.origin.0 as i64).clamp(0, decoded.width as i64 - 1) as usize;
-        i32::from(decoded.bytes[y * decoded.width + x])
-    })
+        Reading {
+            bytes: &decoded.bytes[..],
+            // The row [`crop`] reads on the region, then that row here.
+            row: move |fy: i64| {
+                ((fy.clamp(y0 as i64, y1 as i64 - 1) as usize) - decoded.origin.1) * decoded.width
+            },
+            column: move |fx: i64| {
+                (fx - decoded.origin.0 as i64).clamp(0, decoded.width as i64 - 1) as usize
+            },
+        }
+    });
+    crop_reading(frame, c, read)
 }
 
 /// Crops as Light-ASD's visual front end takes them: `(x / 255 - 0.4161) /
@@ -3456,5 +3543,7 @@ pub mod mfcc;
 pub mod replay;
 pub mod rows;
 
+#[cfg(test)]
+mod crop_tests;
 #[cfg(test)]
 mod tests;

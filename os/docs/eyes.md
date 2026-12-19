@@ -4136,6 +4136,37 @@ and it is never said.
   report never waits for an ask. The gaze read comes back by the next look,
   which votes it at its own look's time: a face's first `looking` comes a
   look later than if the look waited for it, and no look waits for it.
+- **The mesh crops, a pixel's colours side by side** (18 Dec, the vision
+  program's CPU goal; always). The mouth's crop from the look's picture
+  (`mesh::crop`) and the gaze's from the frame at its own size
+  (`mesh::crop_full`, below), 256 x 256 bilinear, turned level: about 1.4 and
+  1.5 points of a core on lamp-9e5f with a face (eyesprof2, 17 Dec: about 6 ms
+  a mouth's crop and 7 to 10 ms a gaze's on its small cores;
+  `eyesprof2-1217-1750-face-main-leaf.txt`, `-summary.txt` and
+  `-face-main-lines.txt` in the pre-release `lampos-rows-11481`, with how each
+  time is worked out in its `README.txt`). The columns' turned offsets are
+  made once a crop, a pixel's weights once for its three colours, and the
+  three colours summed side by side, which the compiler runs two to a vector
+  and the third alone (checked in the build). Every value is the same float
+  operations in the same order, so the crop is the same to the bit:
+  `mesh::crop_tests` holds both cuts equal through every reader (the picture,
+  the frame at the eyes' scale (0.25 at 1280 x 960, 0.5 at 640 x 480) and at 1
+  and a sixth, a region's own pixels and the picture's through it), on seven
+  frame sizes and 15 to 17 faces each, at the edges, half and wholly out, one
+  sampled exactly on the last pixel, a tenth of a pixel to twice the frame,
+  turned every way, and a box at no place (NaN). An empty frame now cuts
+  black, where the old cut would have read past it. On the Mac
+  (`examples/crop_cost.rs`, five rounds of main, branch, branch, main;
+  `lampos-rows-11481`'s `crop_cost-abba/`) the gaze's crop took 28 to 38% less
+  (175 to 455 us against 281 to 635) and the mouth's 26 to 30% less (132 to
+  363 against 189 to 489); an earlier review's runs, not interleaved on a Mac
+  whose speed drifted, gave 1 to 41%. On the lamp (lamp-9e5f, 18 Dec
+  16:32, main's eyes against these, four face blocks ABBA with the face
+  clip, n = 2 a side; `lamp-ab/eyes-crops-11481.log` in
+  `lampos-rows-11481`): the gaze's thread 2.15 to 1.56 points of a core
+  pooled, the crops' own functions 4.93 to 3.09 points (leafprof, the
+  three crops), lamp-eyes 33.08 to 31.02, the looks, frames and faces
+  alike: PASS, 5 of 5 bars.
 - **The gaze.** On that thread the face is cut again, from the frame at
   its own size (`mesh::crop_full`, about 80 px between the eyes at the desk
   where the picture has 20), and meshed by pai-npu's `gaze_mesh` alone:
@@ -5099,6 +5130,27 @@ with the known face's id the eyes keep beside the known file
     read, no read lands between two lines to reset it: two failed seconds 30
     s or more apart, one in each line, mark the reads lost, and SPAN reads as
     without it until the next read lands, about a second into a line.
+  - **The crop's resize, a source row at a time** (18 Dec, the vision
+    program's CPU goal; always). OpenCV's bilinear in integers, its two passes
+    kept apart (`asd::crop_reading`): each source row's pass across is made
+    once for all 112 kept columns, and kept while the next output row reads it
+    too; each kept column's two source columns are found once a crop. The
+    pixel at a time it replaced ran both passes for every output pixel through
+    closures and clamps: 2.1 points of a core on lamp-9e5f with a face
+    (eyesprof2, 17 Dec, about 1 ms a crop on its small cores;
+    `lampos-rows-11481`'s eyesprof2 files). The integers are the same, so the
+    crop is the same bytes: `asd::crop_tests` holds both cuts equal from a
+    whole grey frame, a region of it, an empty one and a partial decode's
+    rows, on seven frame sizes (1280 x 960 to 1 x 1), 68 crops a size for the
+    grey frames and 48 for each of three decoded regions, at the frame's
+    edges, half and wholly out of it, tiny and larger than the frame. On the
+    Mac (`examples/crop_cost.rs`, this thread's CPU time, a made-up frame;
+    five rounds of main, branch, branch, main; `lampos-rows-11481`'s
+    `crop_cost-abba/`) a crop took 48 to 67% less (25 to 50 us against 49 to
+    103). On the lamp (lamp-9e5f, 18 Dec 16:32, the A/B above;
+    `lamp-ab/eyes-crops-11481.log` in `lampos-rows-11481`) the asd thread
+    took 4.48 to 3.23 points of a core pooled, lower in each pair (4.52 to
+    3.15, 4.43 to 3.31).
   - **The box:** a frame is cropped 5 frames (0.2 s) after it came
     (`LOOKAHEAD_FRAMES`), so its box is the median over the 5 frames before
     and after it, and a box held between two looks moves on the straight line
