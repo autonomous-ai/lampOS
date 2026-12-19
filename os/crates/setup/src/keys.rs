@@ -1546,9 +1546,9 @@ pub const CLOUD_AFTER_REPLY: std::time::Duration = std::time::Duration::from_sec
 /// it starts, so a removed choice stops it; the voice, restarted after it,
 /// says what Phonon can't until it is ready. A lamp without the unit says so
 /// here and the voice still restarts. `pai-cloud`, when `done.restart_cloud`, restarts
-/// [`CLOUD_AFTER_REPLY`] (5 s) after the voice's restart returns (or after the
-/// reply alone, for the agents' model, #10758), with no
-/// rest waited for, so its reply is relayed first while the link is up. With
+/// [`CLOUD_AFTER_REPLY`] (5 s) after the voice's restart returns (with no
+/// voice owed, the agents' model of #10758, 5 s after the quiet wait and the
+/// lock), with no further rest waited for, so its reply is relayed first while the link is up. With
 /// the link down at the change, the reply held in pai-cloud's memory is lost
 /// at its restart; the key is kept and `keys.get` says so. The journal's
 /// lines.
