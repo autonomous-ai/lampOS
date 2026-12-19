@@ -446,6 +446,10 @@ impl Placing {
     }
 }
 
+/// The build a round last started the settings writer for the old
+/// settings names, in the records: once per installed build.
+const SETTINGS_LINKS_TRIED: &str = "settings-links-tried";
+
 /// One round. What goes wrong in the world is the outcome, never a panic.
 pub fn round(config: &Config, world: &mut World) -> Outcome {
     round_with_result(config, world, &mut None)
@@ -613,10 +617,26 @@ pub(crate) fn observed_round(
     // /etc: a switch that writes settings has it make them, and while they
     // wait with no such switch, the round starts it with nothing asked
     // (Reviewer 1 on #11655). Never over a staged request.
+    // At most once per installed build (Reviewers 1 and 4 on #11657): a
+    // writer copy a build behind, or a name that can't be made, would
+    // otherwise start it again every round.
+    let tried = run.records.folder().join(SETTINGS_LINKS_TRIED);
+    let installed = run
+        .records
+        .peek_state()
+        .installed
+        .map(|build| format!("{} {}", build.sequence, build.commit));
     if crate::migration::job::return_gone(config)
         && !crate::apply::asked(run.records.folder())
+        && installed.is_some()
+        && fs::read_to_string(&tried).ok() != installed
         && crate::migration::settings_links::pending(&config.root)
     {
+        if let Some(installed) = &installed
+            && let Err(error) = crate::records::write_whole(&tried, installed.as_bytes(), 0o644)
+        {
+            run.say(&format!("{}: {error}", tried.display()));
+        }
         let started = crate::apply::writer(&config.root, run.world.systemd).and_then(|writer| {
             run.world
                 .systemd
