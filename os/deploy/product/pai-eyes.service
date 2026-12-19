@@ -77,8 +77,8 @@ Environment=PAI_EYES_ASD_CARRY=on
 Environment=PAI_EYES_ASD_LOOK_WAITS=on
 Environment=PAI_EYES_CAMERA_READ_RT=21
 LimitRTPRIO=21
-# PAI_EYES_NPU (#8964): YuNet, the face mesh and the face print on the NPU, asked of pai-npu's
-# /run/pai-npu/faces.sock, the CPU's for any look, face or check the NPU fails; on, the same line here and in
+# PAI_EYES_NPU (#8964): YuNet, the face mesh and the face print on the NPU, asked of pai-npu on the bus's private
+# call npu/look (#10152), the CPU's for any look, face or check the NPU fails; on, the same line here and in
 # pai-npu.service, which fetches the models from the Store. Soak B on lamp-6baf: 38 h, 0 looks back on the CPU.
 # Its why and rules are its row in docs/switches.md. `,asd`: Light-ASD's two encoders too (#9821, #9157).
 # `,gaze`: the largest face's gaze from its mesh and the NPU's gaze model, said as `looking` on

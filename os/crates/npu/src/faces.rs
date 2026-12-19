@@ -2,9 +2,10 @@
 //!
 //! YuNet (2023mar) converted for the A733's NPU at the eyes' fixed input,
 //! 320x256, B, G, R in planes, as `pai_eyes::picture` makes it, int16
-//! dynamic fixed point inside, u8 in (`docs/npu.md`, "faces"). It runs on a
-//! socket of its own (`--faces-socket`), never the JSON-line one: one frame
-//! is 245,760 bytes, past that socket's line in base64. Its model is pinned
+//! dynamic fixed point inside, u8 in (`docs/npu.md`, "faces"). It is asked
+//! on the bus's private call `npu/look` (`pai_msgs::NpuLook`, #10152), its
+//! frame attached as a sealed memory file (`docs/bus.md`, "Attachments"):
+//! one frame is 245,760 bytes, past any message. Its model is pinned
 //! here by its size and SHA-256 and checked at each load. In the product
 //! it comes from the Store as `pose`'s does ([`Origin::Store`]: the same
 //! host, signature and keys, kept in `<state>/models/faces/`), fetched
@@ -12,26 +13,27 @@
 //! development, a file given by path (`--faces-model`). No crop: the eyes'
 //! own planes go in as they are.
 //!
-//! One ask per connection:
+//! One ask per call:
 //!
-//! - the ask: one JSON line, [`ask_line`], then exactly [`FRAME_BYTES`]
-//!   bytes;
-//! - the answer: one JSON line, `{"ok":true,"op":"faces","model",
+//! - the ask: the call's body, [`ask_line`], and exactly [`FRAME_BYTES`]
+//!   bytes attached;
+//! - the answer: the reply's body, `{"ok":true,"op":"faces","model",
 //!   "ms":{"input","npu"},"tensors":[{"dims","format","quant"}…12],
-//!   "bytes":N}`, then exactly N bytes, the twelve raw output tensors one
-//!   after another in that order (YuNet's own: cls, obj, bbox and kps at
-//!   strides 8, 16 and 32), each `[1, C, H, W]` and little-endian; or one
-//!   line `{"ok":false,"code","why","retry_ms"?}` and nothing after it,
-//!   `code` one of `private`, `rate`, `busy`, `unavailable`, `bad_request`.
+//!   "bytes":N}`, and exactly N bytes attached, the twelve raw output
+//!   tensors one after another in that order (YuNet's own: cls, obj, bbox
+//!   and kps at strides 8, 16 and 32), each `[1, C, H, W]` and
+//!   little-endian; or `{"ok":false,"code","why","retry_ms"?}` with nothing
+//!   attached, `code` one of `private`, `rate`, `busy`, `unavailable`,
+//!   `bad_request`.
 //!
 //! The raw tensors go back, not faces: the eyes decode them with
 //! `pai_eyes::faces::decode`, the same function their CPU detector's
 //! outputs go through, so one decode (prior cells, score 0.6, NMS 0.3, the
 //! sanity checks) serves both and can never drift apart; the NPU service
 //! stays a runner that knows no YuNet. The cost is 53,760 bytes back
-//! instead of a few hundred, well under a millisecond on a local socket.
+//! instead of a few hundred, one memory file's write and read.
 //!
-//! With `--faces-mesh-model` the same socket also answers `mesh` (#8964):
+//! With `--faces-mesh-model` the same call also answers `mesh` (#8964):
 //! Face Mesh V2 (the eyes' `--mouth-model`), converted at its 256x256
 //! input, int16 inside, u8 in: [`mesh_ask_line`], then the crop's
 //! [`MESH_BYTES`] bytes as `pai_eyes::mesh::crop` cuts it (red, green,
@@ -40,10 +42,10 @@
 //! crop's pixels, which the eyes read as the CPU's mesh gives them. Its own
 //! pinned file (from the Store's `mesh` folder with `,mesh` in the switch,
 //! or by path) and its own heat budget (`Config::mesh_each`); the same
-//! peer check, privacy rule, framing and thread as `faces`.
+//! caller check, privacy rule, framing and thread as `faces`.
 //!
 //! With `,print` in the switch (its model from the Store's `print` folder)
-//! or `--faces-print-model`, the same socket also answers `print` (#8964):
+//! or `--faces-print-model`, the same call also answers `print` (#8964):
 //! SFace (the eyes' `--recogniser`), int16 inside, its input half floats:
 //! [`print_ask_line`], then the aligned face's [`PRINT_BYTES`] bytes as
 //! `pai_eyes::who::align` gives them, 37,632 little-endian f32 values,
@@ -54,22 +56,23 @@
 //! and that rounding alone moves a likeness by up to 0.04 (`docs/npu.md`,
 //! "print"). The answer is the one tensor, `fc1`, `[1, 128]`: the print
 //! before it is made of length one, which the eyes do as for the CPU's. Its
-//! own pinned file and heat budget (`Config::print_each`); the same peer
-//! check, privacy rule, framing and thread as `faces`.
+//! own pinned file and heat budget (`Config::print_each`); the same caller
+//! check, privacy rule, framing and thread as `faces`. Light-ASD's two
+//! encoders are asked on a call of their own, `npu/asd`, served on a thread
+//! of its own, so a look is never read or run behind them.
 //!
-//! With the service's `pose` given ([`serve_posing`]), the same socket also
-//! answers [`POSE_OP`], the eyes' body: [`pose_ask_line`], then the
+//! The eyes' body, [`POSE_OP`], is asked on a private call of its own,
+//! `npu/body` (`pai_msgs::NpuBody`): [`pose_ask_line`] and the
 //! [`POSE_BYTES`] of a look's picture fitted into MoveNet's 192 by 192 (red,
-//! green, blue interleaved); the answer is the service's `pose` answer on
-//! the line, with no bytes after it. Run by the service (`Service::pose_rgb`:
-//! its Store model, privacy rule and heat budget, apps' `all` share among
-//! them, as the client [`POSE_CLIENT`]), on a thread of its own: its line is
-//! checked here, then it waits for that thread ([`POSE_QUEUE`], `busy` past
-//! it), never on the socket's thread, so a look is never read or run behind
-//! a body.
+//! green, blue interleaved) attached; the answer is the service's `pose`
+//! answer, with nothing attached ([`body_answer`]). Run by the service
+//! (`Service::pose_rgb`: its Store model, privacy rule and heat budget,
+//! apps' `all` share among them, as the client [`POSE_CLIENT`]) on that
+//! call's own thread, so a look is never read or run behind a body; an ask
+//! the eyes stopped waiting for is passed over unrun (its `expires_ms`).
 //!
 //! With `,gaze` in the switch (its model from the Store's `gaze` folder) or
-//! `--faces-gaze-model`, the same socket also answers `gaze`: an ETH-XGaze
+//! `--faces-gaze-model`, `npu/look` also answers `gaze`: an ETH-XGaze
 //! ResNet-18 (trained on ETH-XGaze, CC BY-NC-SA 4.0: licences set aside by
 //! the product owner on 16 Dec 2026), uint8 inside, u8 in: [`gaze_ask_line`], then the face's
 //! [`GAZE_BYTES`] bytes as `pai_eyes::gaze::patch` cuts it from the frame
@@ -77,20 +80,30 @@
 //! ETH-XGaze takes it). The answer is two little-endian f32, the gaze's
 //! pitch and yaw in radians in the patch's own camera, `(0, 0)` straight
 //! into it. Its own pinned file and heat budget (`Config::gaze_each`); the
-//! same peer check, privacy rule, framing and thread as `faces`. Beside it,
+//! same callers, privacy rule and call as `faces`, its model loaded on a
+//! thread of its own ([`start_aside`]) so a load never holds a look. Beside it,
 //! `gaze_mesh` is `mesh` on the face cut from the frame at its own size for
 //! the gaze ([`gaze_mesh_ask_line`]): the mesh's model and Store folder, its
 //! own net and budget (`Config::gaze_mesh_each`), so the gaze never spends
 //! the mouth's.
 //!
-//! Only `pai-eyes.service` run as `lampos` may ask, as the kernel names
-//! the connector (`SO_PEERCRED` and its cgroup); any other is closed
-//! unanswered and counted. Its own heat budget (`Config::each`), apart from
-//! apps' `pose`; refused while the lamp is private, read at the ask and
-//! again after the run, as `pose` is. Bounded: the socket is served on one
-//! thread, one ask at a time, so one frame is in flight at most; an ask has
-//! [`WAIT`] for all its bytes; a run past [`RUN_DEADLINE`] has hung and the
-//! watchdog ends the process, as for `pose`.
+//! With `faces` from the Store (no switch of their own), or with
+//! `--faces-palm-model` and `--faces-hand-model`, `npu/look` also answers the
+//! hands' [`PALM_OP`] and [`HAND_OP`] (the gestures goal): the palm
+//! detector's 192 square and each hand's 224 crop attached, their raw
+//! tensors back attached, each with its own pinned file and heat budget
+//! (`Config::palm_each`, `Config::hand_each`), on the look's thread as a
+//! look's ops are, since the eyes ask them on theirs.
+//!
+//! Only `pai-eyes.service` run as `pai` may ask (`NpuLook::CALLERS`),
+//! as the kernel names the caller; any other is answered `not allowed` by
+//! the bus and nothing of it runs. Its own heat budget (`Config::each`),
+//! apart from apps' `pose`; refused while the lamp is private, read at the
+//! ask and again after the run, as `pose` is. Bounded: each call is served
+//! on one thread, one ask at a time, so one frame is in flight at most; an
+//! ask the eyes have stopped waiting for is passed over unrun (its
+//! `expires_ms`); a run past [`RUN_DEADLINE`] has hung and the watchdog
+//! ends the process, as for `pose`.
 use crate::{
     engine::{Backend, Format, Input, LoadError, Net, Quant, Tensor},
     model::{ModelManifest, Source, Store},
@@ -101,13 +114,12 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
     collections::VecDeque,
-    io::{BufRead, BufReader, Read, Write},
-    os::unix::net::{UnixListener, UnixStream},
+    io::{self, Read},
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex, PoisonError, TryLockError,
         atomic::{AtomicU64, Ordering},
-        mpsc::{SyncSender, TrySendError},
+        mpsc::SyncSender,
     },
     time::{Duration, Instant},
 };
@@ -129,10 +141,7 @@ pub const LAYOUT: &str = "bgr_planar";
 pub const OUTPUTS: usize = 12;
 /// The one unit that may ask, run as `lampos`.
 pub const EYES_UNIT: &str = "pai-eyes.service";
-/// The longest ask line read.
-pub const MOST_LINE_BYTES: u64 = 1024;
-/// How long one asker has for its whole ask, line and frame.
-pub const WAIT: Duration = Duration::from_millis(500);
+
 /// A run longer than this has hung (one takes about 2 ms on lamp-6baf):
 /// the watchdog ends the process.
 pub const RUN_DEADLINE: Duration = Duration::from_secs(2);
@@ -207,10 +216,29 @@ pub const ASD_ANSWER_SHAPE: [usize; 2] = [ASD_FRAMES, ASD_FEATURES];
 
 /// The body's op (`humans/bodies/tracked`, the eyes' `bodies`): MoveNet,
 /// `pose`'s own model, run by the service's `pose` path on the eyes' input
-/// (`Service::pose_rgb`), not by a slot of this socket: the same Store model,
+/// (`Service::pose_rgb`), not by a slot of these calls: the same Store model,
 /// rules and heat budget as an app's, as the client [`POSE_CLIENT`], on the
-/// body's own thread ([`serve_posing`]).
+/// body's own call and thread, `npu/body` ([`body_answer`]).
 pub const POSE_OP: &str = "pose";
+/// Every op the eyes ask pai-npu (#10152): each is answered on the bus,
+/// `npu/look`, `npu/asd` or `npu/body` (`crate::services::call_for`), and a
+/// test holds every `*_OP` this file declares to this list, so a new op can't
+/// stay off the bus. An op that runs on a thread of its own (a body, Light-ASD)
+/// has a call of its own; every other is answered on `npu/look` (the gaze's
+/// two among them, their models loaded aside: [`start_aside`]; and the
+/// hands' `palm` and `hand`, asked on the look's own thread).
+pub const OPS: &[&str] = &[
+    OP,
+    MESH_OP,
+    PRINT_OP,
+    ASD_VISUAL_OP,
+    ASD_AUDIO_OP,
+    POSE_OP,
+    GAZE_OP,
+    GAZE_MESH_OP,
+    PALM_OP,
+    HAND_OP,
+];
 /// MoveNet Lightning's input: 192 by 192, red, green and blue interleaved,
 /// as `pai_eyes::bodies::input` fits a frame into it.
 pub const POSE_SIDE: usize = 192;
@@ -218,7 +246,7 @@ pub const POSE_BYTES: usize = 3 * POSE_SIDE * POSE_SIDE;
 pub const POSE_LAYOUT: &str = "rgb_interleaved";
 /// The `pose` client the eyes' body runs are admitted as.
 pub const POSE_CLIENT: &str = "eyes";
-/// The service's `pose` of one input, as the socket runs it.
+/// The service's `pose` of one input, as `npu/body` runs it.
 pub type Pose =
     Arc<dyn Fn(&[u8], Instant, &dyn Fn() -> Conditions) -> Result<Value, Refused> + Send + Sync>;
 
@@ -245,11 +273,12 @@ pub const GAZE_MESH_OP: &str = "gaze_mesh";
 
 /// The palm detector's op (the gestures goal, `docs/npu.md`, "`palm` and
 /// `hand`"): MediaPipe's palm detector (OpenCV Zoo's 2023feb), converted at
-/// its 192x192 input, int16 inside, u8 in: [`palm_ask_line`], then
-/// [`PALM_BYTES`] bytes as `pai_eyes::hands::palm_input` cuts them (red,
-/// green, blue interleaved, 0 to 255); the answer is its two raw outputs,
-/// the 2016 anchors' 18 numbers and their scores, which the eyes decode
-/// (`hands::decode_palms`). Asked only while a person is near the lamp.
+/// its 192x192 input, int16 inside, u8 in: [`palm_ask_line`] on `npu/look`,
+/// and [`PALM_BYTES`] bytes attached as `pai_eyes::hands::palm_input` cuts
+/// them (red, green, blue interleaved, 0 to 255); the answer is its two raw
+/// outputs, attached, the 2016 anchors' 18 numbers and their scores, which
+/// the eyes decode (`hands::decode_palms`). Asked only while a person is
+/// near the lamp.
 pub const PALM_OP: &str = "palm";
 pub const PALM_MODEL_FILE: &str = "palm_detection_mediapipe_2023feb_192_int16.nb";
 pub const PALM_MODEL_BYTES: u64 = 1_751_616;
@@ -261,11 +290,12 @@ pub const PALM_LAYOUT: &str = "rgb_interleaved";
 pub const PALM_OUTPUTS: usize = 2;
 
 /// The hand landmarks' op: MediaPipe's hand landmarks (OpenCV Zoo's
-/// 2023feb), at its 224x224 input, int16 inside, u8 in: [`hand_ask_line`],
-/// then [`HAND_BYTES`] bytes as `pai_eyes::hands::HandCrop::input` cuts
-/// them; the answer is its raw outputs, the 21 points' 63 numbers, how sure
-/// it is of a hand and which hand, read by `hands::decode_hand`. Asked
-/// only for a palm the detector found.
+/// 2023feb), at its 224x224 input, int16 inside, u8 in: [`hand_ask_line`]
+/// on `npu/look`, and [`HAND_BYTES`] bytes attached as
+/// `pai_eyes::hands::HandCrop::input` cuts them; the answer is its raw
+/// outputs, attached, the 21 points' 63 numbers, how sure it is of a hand
+/// and which hand, read by `hands::decode_hand`. Asked only for a palm the
+/// detector found.
 pub const HAND_OP: &str = "hand";
 pub const HAND_MODEL_FILE: &str = "handpose_estimation_mediapipe_2023feb_224_int16.nb";
 pub const HAND_MODEL_BYTES: u64 = 1_858_400;
@@ -397,11 +427,12 @@ pub fn asd_visual_ask_line() -> Value {
     json!({"op": ASD_VISUAL_OP, "frames": ASD_FRAMES, "width": ASD_SIDE, "height": ASD_SIDE, "layout": ASD_VISUAL_LAYOUT, "bytes": ASD_VISUAL_BYTES})
 }
 
-/// The ask's line for one second's MFCCs, [`ASD_AUDIO_BYTES`].
+/// The body's ask line: MoveNet's input of [`POSE_BYTES`].
 pub fn pose_ask_line() -> Value {
     json!({"op": POSE_OP, "width": POSE_SIDE, "height": POSE_SIDE, "layout": POSE_LAYOUT, "bytes": POSE_BYTES})
 }
 
+/// The ask's line for one second's MFCCs, [`ASD_AUDIO_BYTES`].
 pub fn asd_audio_ask_line() -> Value {
     json!({"op": ASD_AUDIO_OP, "mfcc": ASD_MFCC, "frames": ASD_MFCC_FRAMES, "layout": ASD_AUDIO_LAYOUT, "bytes": ASD_AUDIO_BYTES})
 }
@@ -416,7 +447,7 @@ pub fn hand_ask_line() -> Value {
     json!({"op": HAND_OP, "width": HAND_SIDE, "height": HAND_SIDE, "layout": HAND_LAYOUT, "bytes": HAND_BYTES})
 }
 
-/// One op the socket answers: its line's fields, the input its model must
+/// One op the calls answer: its line's fields, the input its model must
 /// take, how the asked bytes become that input, how many outputs it gives
 /// and how they go back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -433,7 +464,7 @@ pub struct Spec {
     pub outputs: usize,
     /// How the outputs go back.
     pub answer: Answered,
-    /// A look's op (`faces`, `mesh`, `print`): served on the socket's own
+    /// A look's op (`faces`, `mesh`, `print`): served on `npu/look`' own
     /// thread and never queued for the NPU behind Light-ASD. The NPU runs
     /// one network at a time (on lamp-6baf a YuNet run asked during the
     /// visual encoder's waited for it, up to 0.4 s), so while an encoder
@@ -447,7 +478,7 @@ pub struct Spec {
     pub per_window: usize,
     /// An op asked beside the looks, not by them (`gaze`, `gaze_mesh`): its
     /// model is loaded on a thread of its own ([`Faces::preload_aside`]),
-    /// never on the socket's, so its load (about a second) never holds a
+    /// never on `npu/look`' own, so its load (about a second) never holds a
     /// look; until then its asks are `unavailable`.
     pub aside: bool,
 }
@@ -857,19 +888,19 @@ impl Default for Config {
 
 /// The settings `pai-npu serve` takes for `faces`.
 ///
-/// - No `--faces-socket`: no second socket, nothing of this runs.
-/// - The product: `--faces-socket` alone. `faces` runs only while
-///   [`SWITCH`] asks for it (`shadow` or `on`), its model from the Store,
-///   `mesh` beside it with `,mesh` and `print` with `,print`; with the
-///   switch off nothing of this runs (no socket, no fetch, no file).
-/// - Development: `--faces-socket` with `--faces-model PATH` (and
-///   `--faces-mesh-model PATH` for `mesh`, `--faces-print-model PATH` for
-///   `print`), files copied by hand; the flags alone decide, as before the
-///   Store. `--faces-mesh-model` or `--faces-print-model` without
-///   `--faces-model`, or any without `--faces-socket`, is refused.
+/// - The product: no model given. `faces` runs only while [`SWITCH`] asks
+///   for it (`shadow` or `on`), its model from the Store, `mesh` beside it
+///   with `,mesh` and `print` with `,print`; with the switch off nothing of
+///   this runs (no call served, no fetch, no file).
+/// - Development: `--faces-model PATH` (and `--faces-mesh-model PATH` for
+///   `mesh`, `--faces-print-model PATH` for `print`), files copied by hand;
+///   the flags alone decide, as before the Store. `--faces-mesh-model` or
+///   `--faces-print-model` without `--faces-model` is refused.
+///
+/// `--faces-socket`, which units from before #10152 pass, is taken and
+/// ignored: `faces` is asked on the bus's `npu/look`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
-    pub socket: PathBuf,
     pub model: Origin,
     pub mesh_model: Option<Origin>,
     pub print_model: Option<Origin>,
@@ -887,21 +918,14 @@ pub struct Settings {
 
 impl Settings {
     pub fn from_flags(
-        socket: Option<&str>,
         model: Option<&str>,
         mesh_model: Option<&str>,
         print_model: Option<&str>,
         wanted: Wanted,
     ) -> Result<Option<Self>, String> {
         let by_path = |path: Option<&str>| path.map(|path| Origin::Path(path.into()));
-        match (socket, model) {
-            (None, None) if mesh_model.is_none() && print_model.is_none() => Ok(None),
-            (None, _) => Err(
-                "--faces-model, --faces-mesh-model and --faces-print-model need --faces-socket"
-                    .to_owned(),
-            ),
-            (Some(socket), Some(model)) => Ok(Some(Self {
-                socket: socket.into(),
+        match model {
+            Some(model) => Ok(Some(Self {
                 model: Origin::Path(model.into()),
                 mesh_model: by_path(mesh_model),
                 print_model: by_path(print_model),
@@ -909,12 +933,11 @@ impl Settings {
                 gaze_model: None,
                 hands_models: None,
             })),
-            (Some(_), None) if mesh_model.is_some() || print_model.is_some() => Err(
+            None if mesh_model.is_some() || print_model.is_some() => Err(
                 "--faces-mesh-model and --faces-print-model need --faces-model (from the Store, give none)"
                     .to_owned(),
             ),
-            (Some(socket), None) => Ok(wanted.faces.then(|| Self {
-                socket: socket.into(),
+            None => Ok(wanted.faces.then(|| Self {
                 model: Origin::Store,
                 mesh_model: wanted.mesh.then_some(Origin::Store),
                 print_model: wanted.print.then_some(Origin::Store),
@@ -938,20 +961,16 @@ impl Settings {
             (None, None) => Ok(settings),
             (Some(visual), Some(audio)) => match settings {
                 Some(mut settings) if matches!(settings.model, Origin::Path(_)) => {
-                    settings.asd_models = Some((
-                        Origin::Path(visual.into()),
-                        Origin::Path(audio.into()),
-                    ));
+                    settings.asd_models =
+                        Some((Origin::Path(visual.into()), Origin::Path(audio.into())));
                     Ok(Some(settings))
                 }
                 _ => Err(
-                    "--faces-asd-visual-model and --faces-asd-audio-model need --faces-socket and --faces-model"
+                    "--faces-asd-visual-model and --faces-asd-audio-model need --faces-model"
                         .to_owned(),
                 ),
             },
-            _ => Err(
-                "--faces-asd-visual-model and --faces-asd-audio-model go together".to_owned(),
-            ),
+            _ => Err("--faces-asd-visual-model and --faces-asd-audio-model go together".to_owned()),
         }
     }
 
@@ -968,9 +987,7 @@ impl Settings {
                 settings.gaze_model = Some(Origin::Path(gaze.into()));
                 Ok(Some(settings))
             }
-            (Some(_), _) => {
-                Err("--faces-gaze-model needs --faces-socket and --faces-model".to_owned())
-            }
+            (Some(_), _) => Err("--faces-gaze-model needs --faces-model".to_owned()),
         }
     }
 
@@ -993,7 +1010,7 @@ impl Settings {
                     Ok(Some(settings))
                 }
                 None => Err(
-                    "--faces-palm-model and --faces-hand-model need faces served (--faces-socket, with --faces-model or the switch on)"
+                    "--faces-palm-model and --faces-hand-model need faces served (--faces-model, or the switch on)"
                         .to_owned(),
                 ),
             },
@@ -1093,19 +1110,9 @@ pub struct Answer {
 pub struct Counts {
     pub answered: AtomicU64,
     pub refused: AtomicU64,
-    /// Light-ASD's asks answered `unavailable` because its thread has
-    /// stopped.
-    pub asd_stopped: AtomicU64,
-    /// The eyes' body asks answered `unavailable` because its thread has
-    /// stopped.
-    pub pose_stopped: AtomicU64,
-    /// The eyes' body asks dropped unrun, having waited [`POSE_STALE`] for
-    /// the body's thread.
-    pub pose_stale: AtomicU64,
-    pub peers_refused: AtomicU64,
 }
 
-/// One model the socket runs: its op, where its file comes from and its
+/// One model the calls run: its op, where its file comes from and its
 /// pin, its budget, and its net, loaded on the serving thread and kept
 /// while the process runs.
 struct Slot {
@@ -1119,7 +1126,7 @@ struct Slot {
     /// The one net: a run holds this lock, and an ask that finds it held
     /// is `busy`, never queued. Kept while the process runs, and let go
     /// only with it, so each net's `vip_init` and `vip_destroy` pair on the
-    /// thread that serves its op (`vip_lite.h`): the socket's own for a
+    /// thread that serves its op (`vip_lite.h`): `npu/look`' for a
     /// look's ops, Light-ASD's for its two; the eyes ask at least twice a
     /// second while the camera is open.
     net: Mutex<Option<Box<dyn Net>>>,
@@ -1176,7 +1183,7 @@ pub struct Faces {
     /// free (`busy` at once otherwise), Light-ASD's wait for it
     /// ([`Spec::first`]).
     npu: Mutex<()>,
-    /// The run or load under way on the socket's own thread, by the real
+    /// The run or load under way on `npu/look`' thread, by the real
     /// clock, and its deadline; and the one on Light-ASD's thread.
     running: Mutex<Option<(Instant, Duration)>>,
     asd_running: Mutex<Option<(Instant, Duration)>>,
@@ -1424,9 +1431,9 @@ impl Faces {
     /// Loads the models now, if they are not, so the first look does not
     /// wait for them. What failed first, if anything did.
     /// A look's models (`faces`, `mesh`, `print`, and the hands' `palm` and
-    /// `hand`, about 2 MB each), on the socket's own thread; Light-ASD's are
+    /// `hand`, about 2 MB each), on `npu/look`' own thread; Light-ASD's are
     /// [`Faces::preload_asd`], on theirs, and the gaze's
-    /// [`Faces::preload_aside`], on theirs.
+    /// [`Faces::preload_aside`], on theirs ([`start_aside`]).
     pub fn preload(&self, now: Instant) -> Result<(), Refused> {
         let (palm, hand) = match &self.hands {
             Some((palm, hand)) => (Some(palm), Some(hand)),
@@ -1578,7 +1585,7 @@ impl Faces {
     /// is started on its own thread. Meanwhile `unavailable`, with when to
     /// ask again; no thread reads the folder while a fetch writes it, since
     /// a fetch is started only under the slot's `fetching` lock, after the
-    /// read, and the next read waits for its end (the socket's thread, and
+    /// read, and the next read waits for its end (`npu/look`' thread, and
     /// the aside thread for the gaze's mesh, which is the mesh's model).
     fn kept_or_fetched(&self, slot: &Slot, now: Instant) -> Result<PathBuf, Refused> {
         let op = slot.spec.op;
@@ -1799,7 +1806,7 @@ impl Faces {
                 }
                 // The gate guards no data, only the NPU's turn: one left by
                 // a thread that panicked holding it is free, and taken as
-                // is, never a panic on the socket's thread.
+                // is, never a panic on `npu/look`' thread.
                 Err(TryLockError::Poisoned(poisoned)) => Some(poisoned.into_inner()),
             }
         } else {
@@ -1982,20 +1989,6 @@ pub const ASIDE_RETRY: Duration = Duration::from_secs(1);
 
 /// How long a look told `busy` behind Light-ASD's encoder is told to wait.
 pub const ASD_BUSY_RETRY: Duration = Duration::from_millis(50);
-/// How many of Light-ASD's asks wait for its thread; one more is `busy`
-/// (a second's worth: two faces' visual asks and the audio one).
-pub const ASD_QUEUE: usize = 3;
-/// How many of the eyes' body asks wait for the body's thread while one
-/// runs; one more is `busy`. The eyes ask one at a time, so a second waits
-/// only behind one they gave up on (a first load, an app's run).
-pub const POSE_QUEUE: usize = 1;
-/// How long a body ask told `busy` is told to wait.
-pub const POSE_BUSY_RETRY: Duration = Duration::from_millis(100);
-/// A body ask that waited this long for the body's thread is dropped there,
-/// unread and unrun: the eyes give up on a run at 300 ms
-/// (`pai_eyes::bodies::WAIT`), and one run for nobody would still spend
-/// their rate and apps' share of the NPU.
-pub const POSE_STALE: Duration = Duration::from_millis(300);
 
 fn private() -> Refused {
     Refused::new("private", "the lamp is private", None)
@@ -2091,394 +2084,126 @@ pub fn encode(tensors: &[Tensor]) -> (Vec<Value>, Vec<u8>) {
     (described, bytes)
 }
 
-/// Whether a connection's peer may ask, from the kernel's naming of it.
-pub type May = Arc<dyn Fn(&UnixStream) -> bool + Send + Sync>;
-
-/// Only `pai-eyes.service` run as `uid`, as the kernel names the
-/// connector by `SO_PEERCRED` and its cgroup; none named (off Linux) is
-/// never it.
-pub fn eyes_only(uid: Option<u32>) -> May {
-    Arc::new(move |stream| {
-        pai_ipc::caller::is_unit_as(pai_ipc::caller::of_stream(stream).as_ref(), uid, EYES_UNIT)
-    })
+/// Whether `asked` is one of Light-ASD's encoders' asks, which go on the
+/// bus's `npu/asd` and its own thread; every other op goes on `npu/look`.
+pub fn is_asd(asked: &Value) -> bool {
+    matches!(asked["op"].as_str(), Some(ASD_VISUAL_OP | ASD_AUDIO_OP))
 }
 
-/// Serves `listener` on this thread until the process ends, one ask at a
-/// time.
-pub fn serve(
-    listener: UnixListener,
-    faces: Arc<Faces>,
-    conditions: Arc<dyn Fn() -> Conditions + Send + Sync>,
-    may: May,
-) {
-    serve_within(listener, faces, conditions, may, WAIT);
-}
-
-/// [`serve`], with `wait` for [`WAIT`]. With Light-ASD served, its two
-/// ops go to a thread of their own (their models loaded there), at most
-/// [`ASD_QUEUE`] waiting, so a look's ask is never read or run behind them.
-pub fn serve_within(
-    listener: UnixListener,
-    faces: Arc<Faces>,
-    conditions: Arc<dyn Fn() -> Conditions + Send + Sync>,
-    may: May,
-    wait: Duration,
-) {
-    serve_posing(listener, faces, conditions, may, wait, None);
-}
-
-/// [`serve_within`], and with `pose`, [`POSE_OP`] too: the eyes' body
-/// input, its line checked on this socket's thread, then handed to a thread
-/// of its own (`faces-pose`, at most [`POSE_QUEUE`] waiting, `busy` past
-/// that) that reads its bytes and runs it by the service's `pose`; one that
-/// waited [`POSE_STALE`] for it is dropped unrun. A body's
-/// run can wait on the service (a first load of MoveNet, an app's run, a
-/// model swap): a look's ask is never read or run behind it.
-pub fn serve_posing(
-    listener: UnixListener,
-    faces: Arc<Faces>,
-    conditions: Arc<dyn Fn() -> Conditions + Send + Sync>,
-    may: May,
-    wait: Duration,
-    pose: Option<Pose>,
-) {
-    // The models asked beside the looks load on a thread of their own, at
-    // once and again whenever an ask finds one not loaded.
-    if faces.serves_aside() {
-        let (nudge, nudged) = std::sync::mpsc::sync_channel::<()>(1);
-        *faces.aside.lock().expect("aside") = Some(nudge);
-        let worker = faces.clone();
-        std::thread::Builder::new()
-            .name("faces-aside".to_owned())
-            .spawn(move || {
-                let _ = worker.preload_aside(Instant::now());
-                for () in nudged {
-                    let _ = worker.preload_aside(Instant::now());
+impl Faces {
+    /// The answer to one call's ask on `npu/look` (`asd` false) or
+    /// `npu/asd` (`asd` true): its line, and its tensors' bytes to attach
+    /// (none for a refusal). `bytes` reads the call's attachment, given the
+    /// most the ask's op takes, so an attachment past it is never read.
+    /// Counted, as the journal says.
+    pub fn answer(
+        &self,
+        asked: &Value,
+        asd: bool,
+        bytes: impl FnOnce(usize) -> io::Result<Option<Vec<u8>>>,
+        conditions: &dyn Fn() -> Conditions,
+    ) -> (Value, Option<Vec<u8>>) {
+        let answered = if is_asd(asked) != asd {
+            Err(Refused::new(
+                "bad_request",
+                if asd {
+                    "op: asd_visual or asd_audio on npu/asd"
+                } else {
+                    "op: Light-ASD's are asked on npu/asd"
+                },
+                None,
+            ))
+        } else {
+            self.frame_bytes(asked).and_then(|want| match bytes(want) {
+                Ok(Some(frame)) if frame.len() == want => {
+                    self.ask(asked, &frame, Instant::now(), conditions)
                 }
+                _ => Err(Refused::new(
+                    "bad_request",
+                    format!("the ask's bytes: {want} attached"),
+                    None,
+                )),
             })
-            .expect("the aside thread");
-    }
-    let asd = faces.serves_asd().then(|| {
-        let (send, receive) = std::sync::mpsc::sync_channel::<Pending>(ASD_QUEUE);
-        let (worker, worker_conditions) = (faces.clone(), conditions.clone());
-        std::thread::Builder::new()
-            .name("faces-asd".to_owned())
-            .spawn(move || {
-                let _ = worker.preload_asd(Instant::now());
-                for pending in receive {
-                    // Its frame's wait starts now, after the asks before it.
-                    let until = Instant::now() + pending.wait;
-                    pending.finish(&worker, worker_conditions.as_ref(), until);
-                }
-            })
-            .expect("Light-ASD's thread");
-        send
-    });
-    let posing = pose.map(|pose| {
-        let (send, receive) = std::sync::mpsc::sync_channel::<Pending>(POSE_QUEUE);
-        let (worker, worker_conditions) = (faces.clone(), conditions.clone());
-        std::thread::Builder::new()
-            .name("faces-pose".to_owned())
-            .spawn(move || {
-                for pending in receive {
-                    // One the eyes have given up on is never run.
-                    if pending.began.elapsed() >= POSE_STALE {
-                        let stale = worker.counts.pose_stale.fetch_add(1, Ordering::Relaxed) + 1;
-                        // The first, then each hundredth.
-                        if stale == 1 || stale.is_multiple_of(100) {
-                            eprintln!(
-                                "[pai-npu] faces: {stale} body ask(s) dropped unrun, each waited {} ms for the body's thread",
-                                POSE_STALE.as_millis()
-                            );
-                        }
-                        continue;
-                    }
-                    // Its bytes' wait starts now, after the ask before it.
-                    let until = Instant::now() + pending.wait;
-                    if let Some(answered) =
-                        pose_run(&pending, &pose, worker_conditions.as_ref(), until)
-                    {
-                        answer(&pending.stream, &worker, answered);
-                    }
-                }
-            })
-            .expect("the body's thread");
-        send
-    });
-    for stream in listener.incoming() {
-        let Ok(stream) = stream else { continue };
-        if !may(&stream) {
-            let refused = faces.counts.peers_refused.fetch_add(1, Ordering::Relaxed) + 1;
-            // The first, then each hundredth: a local process can't fill
-            // the journal.
-            if refused == 1 || refused.is_multiple_of(100) {
-                eprintln!(
-                    "[pai-npu] faces: {refused} connection(s) refused: only {EYES_UNIT} may ask"
-                );
+        };
+        match answered {
+            Ok(answer) => {
+                self.counts.answered.fetch_add(1, Ordering::Relaxed);
+                (answer.line, Some(answer.bytes))
             }
-            let _ = stream.shutdown(std::net::Shutdown::Both);
-            continue;
+            Err(refused) => {
+                self.counts.refused.fetch_add(1, Ordering::Relaxed);
+                (refused.json(), None)
+            }
         }
-        one(
-            stream,
-            &faces,
-            conditions.as_ref(),
-            wait,
-            asd.as_ref(),
-            posing.as_ref(),
-        );
     }
 }
 
-/// A stream read until one deadline, however its bytes come.
-struct Within<'a> {
-    stream: &'a UnixStream,
-    until: Instant,
-}
-
-impl Read for Within<'_> {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        let left = self.until.saturating_duration_since(Instant::now());
-        if left.is_zero() {
-            return Err(std::io::ErrorKind::TimedOut.into());
-        }
-        self.stream.set_read_timeout(Some(left))?;
-        let mut stream = self.stream;
-        stream.read(buf)
-    }
-}
-
-/// One ask on `stream`: its line read here; a look's frame read, run and
-/// answered here, Light-ASD's handed to its thread (`busy` if
-/// [`ASD_QUEUE`] already wait) and a body's to its own (`busy` if
-/// [`POSE_QUEUE`] already wait).
-fn one(
-    stream: UnixStream,
-    faces: &Faces,
-    conditions: &dyn Fn() -> Conditions,
-    wait: Duration,
-    asd: Option<&SyncSender<Pending>>,
-    pose: Option<&SyncSender<Pending>>,
-) {
-    let _ = stream.set_write_timeout(Some(wait));
-    // A look's whole ask, its line and its frame, has `wait` from now.
-    let began = Instant::now();
-    let until = began + wait;
-    let (line, leftover) = {
-        let mut reader = BufReader::new(Within {
-            stream: &stream,
-            until,
-        });
-        let mut line = String::new();
-        if (&mut reader)
-            .take(MOST_LINE_BYTES)
-            .read_line(&mut line)
-            .is_err()
-            || !line.ends_with('\n')
-        {
-            return;
-        }
-        // What the reader took past the line is the frame's first bytes.
-        (line, reader.buffer().to_vec())
-    };
-    let asked = match serde_json::from_str::<Value>(line.trim_end()) {
-        Ok(asked) => asked,
-        Err(_) => {
-            answer(
-                &stream,
-                faces,
-                Err(Refused::new("bad_request", "not one JSON object", None)),
-            );
-            return;
-        }
-    };
-    let pending = Pending {
-        stream,
-        asked,
-        leftover,
-        wait,
-        began,
-    };
-    if pending.asked["op"].as_str() == Some(POSE_OP) {
-        pose_handed(pending, faces, pose);
+/// Starts the thread the models asked beside the looks load on
+/// ([`Spec::aside`]: `gaze` and `gaze_mesh`), if any is served: at once, and
+/// again whenever an ask finds one not loaded (that ask is `unavailable`
+/// meanwhile), so a load of one never holds a look's call.
+pub fn start_aside(faces: &Arc<Faces>) {
+    if !faces.serves_aside() {
         return;
     }
-    match (asd, pending.asked["op"].as_str()) {
-        (Some(asd), Some(ASD_VISUAL_OP | ASD_AUDIO_OP)) => {
-            match asd.try_send(pending) {
-                Ok(()) => {}
-                Err(TrySendError::Full(pending)) => answer(
-                    &pending.stream,
-                    faces,
-                    Err(Refused::new(
-                        "busy",
-                        format!("{ASD_QUEUE} of Light-ASD's asks already wait"),
-                        Some(Duration::from_millis(100)),
-                    )),
-                ),
-                // Its thread has stopped (it panicked): nothing will run
-                // Light-ASD again until pai-npu restarts, so its asks are
-                // `unavailable`, never a `busy` that says they wait.
-                Err(TrySendError::Disconnected(pending)) => {
-                    let stopped = faces.counts.asd_stopped.fetch_add(1, Ordering::Relaxed) + 1;
-                    // The first, then each hundredth.
-                    if stopped == 1 || stopped.is_multiple_of(100) {
-                        eprintln!(
-                            "[pai-npu] faces: Light-ASD's thread has stopped: {stopped} of its ask(s) answered unavailable"
-                        );
-                    }
-                    answer(
-                        &pending.stream,
-                        faces,
-                        Err(Refused::new(
-                            "unavailable",
-                            "Light-ASD's thread has stopped",
-                            None,
-                        )),
-                    );
-                }
+    let (nudge, nudged) = std::sync::mpsc::sync_channel::<()>(1);
+    *faces.aside.lock().expect("aside") = Some(nudge);
+    let worker = faces.clone();
+    std::thread::Builder::new()
+        .name("faces-aside".to_owned())
+        .spawn(move || {
+            let _ = worker.preload_aside(Instant::now());
+            for () in nudged {
+                let _ = worker.preload_aside(Instant::now());
             }
-        }
-        _ => pending.finish(faces, conditions, until),
-    }
+        })
+        .expect("the aside thread");
 }
 
-/// The eyes' body ask, its line read: refused from the line alone (another
-/// shape, no `pose` served here), or handed to the body's thread, `busy` if
-/// [`POSE_QUEUE`] already wait. Never read or run on this thread.
-fn pose_handed(pending: Pending, faces: &Faces, pose: Option<&SyncSender<Pending>>) {
-    let asked = &pending.asked;
-    if asked["width"].as_u64() != Some(POSE_SIDE as u64)
+/// The answer to the eyes' body ask on `npu/body`: its line checked, its
+/// input read from the call's attachment, at most [`POSE_BYTES`], and run by
+/// the service's `pose`; the service's answer, `op` and `bytes: 0` added
+/// (nothing is attached to it), or a refusal. Counted.
+pub fn body_answer(
+    faces: &Faces,
+    pose: &Pose,
+    asked: &Value,
+    bytes: impl FnOnce(usize) -> io::Result<Option<Vec<u8>>>,
+    conditions: &dyn Fn() -> Conditions,
+) -> Value {
+    let answered = if asked["op"].as_str() != Some(POSE_OP)
+        || asked["width"].as_u64() != Some(POSE_SIDE as u64)
         || asked["height"].as_u64() != Some(POSE_SIDE as u64)
         || asked["layout"].as_str() != Some(POSE_LAYOUT)
         || asked["bytes"].as_u64() != Some(POSE_BYTES as u64)
     {
-        answer(
-            &pending.stream,
-            faces,
-            Err(Refused::new(
+        Err(Refused::new(
+            "bad_request",
+            format!("pose: {POSE_SIDE}x{POSE_SIDE} {POSE_LAYOUT}, {POSE_BYTES} bytes"),
+            None,
+        ))
+    } else {
+        match bytes(POSE_BYTES) {
+            Ok(Some(input)) if input.len() == POSE_BYTES => {
+                pose(&input, Instant::now(), conditions)
+            }
+            _ => Err(Refused::new(
                 "bad_request",
-                format!("pose: {POSE_SIDE}x{POSE_SIDE} {POSE_LAYOUT}, {POSE_BYTES} bytes"),
+                format!("the ask's bytes: {POSE_BYTES} attached"),
                 None,
             )),
-        );
-        return;
-    }
-    let Some(pose) = pose else {
-        answer(
-            &pending.stream,
-            faces,
-            Err(Refused::new("unavailable", "pose is not served here", None)),
-        );
-        return;
+        }
     };
-    match pose.try_send(pending) {
-        Ok(()) => {}
-        Err(TrySendError::Full(pending)) => answer(
-            &pending.stream,
-            faces,
-            Err(Refused::new(
-                "busy",
-                format!("{POSE_QUEUE} body ask(s) already wait"),
-                Some(POSE_BUSY_RETRY),
-            )),
-        ),
-        // Its thread has stopped (it panicked): nothing runs a body again
-        // until pai-npu restarts.
-        Err(TrySendError::Disconnected(pending)) => {
-            let stopped = faces.counts.pose_stopped.fetch_add(1, Ordering::Relaxed) + 1;
-            // The first, then each hundredth.
-            if stopped == 1 || stopped.is_multiple_of(100) {
-                eprintln!(
-                    "[pai-npu] faces: the body's thread has stopped: {stopped} of its ask(s) answered unavailable"
-                );
-            }
-            answer(
-                &pending.stream,
-                faces,
-                Err(Refused::new(
-                    "unavailable",
-                    "the body's thread has stopped",
-                    None,
-                )),
-            );
-        }
-    }
-}
-
-/// On the body's thread: its bytes read by `until`, run by the service's
-/// `pose`; `None` when its bytes did not come (nothing is answered, as for
-/// a frame cut short).
-fn pose_run(
-    pending: &Pending,
-    pose: &Pose,
-    conditions: &dyn Fn() -> Conditions,
-    until: Instant,
-) -> Option<Result<Answer, Refused>> {
-    let mut frame = vec![0u8; POSE_BYTES];
-    let mut reader = std::io::Cursor::new(pending.leftover.clone()).chain(Within {
-        stream: &pending.stream,
-        until,
-    });
-    reader.read_exact(&mut frame).ok()?;
-    Some(pose(&frame, Instant::now(), conditions).map(|mut value| {
-        value["op"] = json!(POSE_OP);
-        value["bytes"] = json!(0);
-        Answer {
-            line: value,
-            bytes: Vec::new(),
-        }
-    }))
-}
-
-/// An ask whose line is read: its frame still to read, then run and
-/// answered.
-struct Pending {
-    stream: UnixStream,
-    asked: Value,
-    /// The frame's bytes already read with the line.
-    leftover: Vec<u8>,
-    /// How long a Light-ASD or body asker has for the rest of its bytes,
-    /// from when its thread takes it (after the asks before it); a look's
-    /// frame has what is left of its line's.
-    wait: Duration,
-    /// When its connection was taken.
-    began: Instant,
-}
-
-impl Pending {
-    /// Its frame read by `until`, then run and answered.
-    fn finish(self, faces: &Faces, conditions: &dyn Fn() -> Conditions, until: Instant) {
-        let answered = match faces.frame_bytes(&self.asked) {
-            Err(refused) => Err(refused),
-            Ok(bytes) => {
-                let mut frame = vec![0u8; bytes];
-                let mut reader = std::io::Cursor::new(self.leftover).chain(Within {
-                    stream: &self.stream,
-                    until,
-                });
-                if reader.read_exact(&mut frame).is_err() {
-                    return;
-                }
-                faces.ask(&self.asked, &frame, Instant::now(), conditions)
-            }
-        };
-        answer(&self.stream, faces, answered);
-    }
-}
-
-/// An answer written, and counted.
-fn answer(stream: &UnixStream, faces: &Faces, answered: Result<Answer, Refused>) {
-    let mut writer = stream;
     match answered {
-        Ok(answer) => {
+        Ok(mut value) => {
             faces.counts.answered.fetch_add(1, Ordering::Relaxed);
-            let _ =
-                writeln!(writer, "{}", answer.line).and_then(|()| writer.write_all(&answer.bytes));
+            value["op"] = json!(POSE_OP);
+            value["bytes"] = json!(0);
+            value
         }
         Err(refused) => {
             faces.counts.refused.fetch_add(1, Ordering::Relaxed);
-            let _ = writeln!(writer, "{}", refused.json());
+            refused.json()
         }
     }
 }

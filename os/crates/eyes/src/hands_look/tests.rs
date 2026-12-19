@@ -1,8 +1,9 @@
 use super::*;
+use crate::npu::stand_in::{Reply, StandIn};
+use pai_msgs::NpuLook;
 use serde_json::json;
 use std::{
-    io::{BufRead, BufReader, Read, Write},
-    os::unix::net::UnixListener,
+    path::Path,
     sync::{
         Arc,
         atomic::{AtomicUsize, Ordering},
@@ -71,43 +72,28 @@ fn hand_answer() -> (Value, Vec<u8>) {
     )
 }
 
-/// A stand-in for pai-npu's faces socket that answers `palm` and `hand`
-/// as above, counting the asks.
-fn stand_in(folder: &Path) -> (PathBuf, Arc<AtomicUsize>) {
-    let socket = folder.join("faces.sock");
-    let listener = UnixListener::bind(&socket).unwrap();
+/// A stand-in pai-npu on `npu/look` that answers `palm` and `hand` as
+/// above, counting the asks.
+fn stand_in() -> (StandIn, Arc<AtomicUsize>) {
     let asks = Arc::new(AtomicUsize::new(0));
     let counted = asks.clone();
     let (palm, hand) = (palm_answer(), hand_answer());
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(stream) = stream else { break };
-            let mut reader = BufReader::new(&stream);
-            let mut line = String::new();
-            if reader.read_line(&mut line).is_err() {
-                continue;
+    let stand_in = StandIn::serving(NpuLook::NAME, move |asked, frame| {
+        counted.fetch_add(1, Ordering::SeqCst);
+        let (answer, bytes) = match asked["op"].as_str() {
+            Some("palm") => {
+                assert_eq!(frame.len(), hands::PALM_BYTES);
+                palm.clone()
             }
-            let asked: Value = serde_json::from_str(line.trim_end()).unwrap();
-            let mut frame = vec![0u8; asked["bytes"].as_u64().unwrap() as usize];
-            reader.read_exact(&mut frame).unwrap();
-            counted.fetch_add(1, Ordering::SeqCst);
-            let (answer, bytes) = match asked["op"].as_str() {
-                Some("palm") => {
-                    assert_eq!(frame.len(), hands::PALM_BYTES);
-                    palm.clone()
-                }
-                Some("hand") => {
-                    assert_eq!(frame.len(), hands::HAND_BYTES);
-                    hand.clone()
-                }
-                other => panic!("asked {other:?}"),
-            };
-            let mut writer = &stream;
-            writeln!(writer, "{answer}").unwrap();
-            writer.write_all(&bytes).unwrap();
-        }
+            Some("hand") => {
+                assert_eq!(frame.len(), hands::HAND_BYTES);
+                hand.clone()
+            }
+            other => panic!("asked {other:?}"),
+        };
+        Reply::Answer(answer, bytes)
     });
-    (socket, asks)
+    (stand_in, asks)
 }
 
 fn grey_frame() -> Frame {
@@ -177,11 +163,8 @@ fn a_gesture_is_said_in_shares() {
 
 #[test]
 fn nobody_near_asks_nothing_and_a_near_raised_hand_is_said_on_its_sixth_look() {
-    let folder = std::env::temp_dir().join(format!("hands-look-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&folder);
-    std::fs::create_dir_all(&folder).unwrap();
-    let (socket, asks) = stand_in(&folder);
-    let mut look = HandsLook::on_socket(socket, Duration::from_secs(5));
+    let (npu, asks) = stand_in();
+    let mut look = HandsLook::on_link(npu.link.clone(), Duration::from_secs(5));
     let frame = grey_frame();
     // No face, no hand wanted: nothing asked.
     for n in 0..3u64 {
@@ -217,15 +200,12 @@ fn nobody_near_asks_nothing_and_a_near_raised_hand_is_said_on_its_sixth_look() {
         "{line}"
     );
     assert!(line.contains("raised_hand 1"), "{line}");
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
 fn a_lamp_npu_that_is_not_there_is_no_hands_and_its_breaker_opens() {
-    let mut look = HandsLook::on_socket(
-        PathBuf::from("/nonexistent/faces.sock"),
-        Duration::from_secs(5),
-    );
+    let nobody = StandIn::nobody(NpuLook::NAME);
+    let mut look = HandsLook::on_link(nobody.link.clone(), Duration::from_secs(5));
     let frame = grey_frame();
     let faces = [near_face()];
     for n in 0..5u64 {
@@ -241,11 +221,8 @@ fn a_lamp_npu_that_is_not_there_is_no_hands_and_its_breaker_opens() {
 
 #[test]
 fn the_hand_is_said_on_hands_tracked_only_while_a_hand_is_wanted() {
-    let folder = std::env::temp_dir().join(format!("hands-tracked-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&folder);
-    std::fs::create_dir_all(&folder).unwrap();
-    let (socket, _) = stand_in(&folder);
-    let mut look = HandsLook::on_socket(socket, Duration::from_secs(5));
+    let (npu, _) = stand_in();
+    let mut look = HandsLook::on_link(npu.link.clone(), Duration::from_secs(5));
     let frame = grey_frame();
     let faces = [near_face()];
     // A hand seen, none wanted: nothing said, and the looks keep their pace.
@@ -264,7 +241,6 @@ fn the_hand_is_said_on_hands_tracked_only_while_a_hand_is_wanted() {
     look.tracked = None;
     look.look(Some(&frame), &[], None, 0.25, 500_000);
     assert!(look.tracked.is_some());
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// A sender named in the kernel's place: on Linux only a datagram the kernel
@@ -302,9 +278,10 @@ fn wanted_from(unit: &'static str, uid: u32, folder: &Path) -> (HandsLook, Publi
     let control = bus
         .publisher_declared(HandsWanted::TOPIC, &HandsWanted::declaration(), "control")
         .unwrap();
+    // No pai-npu on this bus: an ask finds nobody at once.
     let look = HandsLook {
         wait: Duration::from_millis(50),
-        ..HandsLook::new(folder.join("none.sock"), Some(out))
+        ..HandsLook::new(npu::Link::faces(&bus), Some(out))
     };
     (look, control)
 }
@@ -355,31 +332,16 @@ fn a_hand_is_wanted_only_when_lamp_control_says_so() {
 
 #[test]
 fn a_lamp_npu_that_never_answers_holds_a_look_for_one_wait_in_all() {
-    let folder = std::env::temp_dir().join(format!("hands-hung-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&folder);
-    std::fs::create_dir_all(&folder).unwrap();
-    // A socket that takes each connection, reads all of the ask and never
-    // answers: a pai-npu hung after it took the ask. One that never read at
-    // all would fill macOS's 8 KB socket buffers, and the 110 KB palm write
-    // would then wait on its own (a write timeout's partial write, then a
-    // second); on the lamp, Linux's 208 KB buffer holds a whole palm or hand
-    // ask, so only the answer is waited for.
-    let socket = folder.join("faces.sock");
-    let listener = UnixListener::bind(&socket).unwrap();
+    // A pai-npu that takes each ask whole and never answers: hung after it
+    // took the ask.
     let asks = Arc::new(AtomicUsize::new(0));
     let counted = asks.clone();
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(mut stream) = stream else { break };
-            counted.fetch_add(1, Ordering::SeqCst);
-            // Read until the asker gives up and closes; never answer.
-            std::thread::spawn(move || {
-                let _ = std::io::copy(&mut stream, &mut std::io::sink());
-            });
-        }
+    let hung = StandIn::serving(NpuLook::NAME, move |_, _| {
+        counted.fetch_add(1, Ordering::SeqCst);
+        Reply::Silent
     });
     let wait = Duration::from_millis(200);
-    let mut look = HandsLook::on_socket(socket, wait);
+    let mut look = HandsLook::on_link(hung.link.clone(), wait);
     // A hand wanted and a face near: two squares, two palm asks, before this
     // each waited for in full (two waits); now the look's one wait for both.
     look.set_wanted(true);
@@ -395,5 +357,4 @@ fn a_lamp_npu_that_never_answers_holds_a_look_for_one_wait_in_all() {
     let line = look.report(Instant::now() + REPORT_EVERY).unwrap();
     assert!(line.contains("palm out of time 1"), "{line}");
     assert!(took < wait + wait / 2, "{took:?}");
-    let _ = std::fs::remove_dir_all(&folder);
 }

@@ -33,8 +33,8 @@ One exception, the PM's alone: a new `keep` or `own` entry passes when its
 reason cites `ruled c<comment id>` and `rulings.tsv` lists that comment for
 that path and that kind. By the same rule a `move` entry may become `keep`
 (never `own`): a service the PM ruled stays a direct ask and answer on its
-own socket, as docs/bus.md's three patterns say (pai-npu's `faces.sock`,
-c7688637392). A row goes onto `rulings.tsv` only with the PM's
+own socket, as docs/bus.md's three patterns say (pai-npu's `faces.sock` was
+one, c7688637392, until #10152 moved it onto the bus). A row goes onto `rulings.tsv` only with the PM's
 ruling, read in the pull request that adds it (#10303, the PM's
 c7648232790).
 

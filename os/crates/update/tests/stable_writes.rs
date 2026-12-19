@@ -139,6 +139,30 @@ const CHANGED: &[(&str, &str, &str)] = &[
          # No account (#10751): an empty one, which pai-cloud reads as none.\n\
          SetCredential=account:\\n\n",
     ),
+    // #10152: pai-eyes asks pai-npu on the bus's npu/look and npu/asd, so
+    // pai-npu takes no --faces-socket and serves no faces.sock.
+    (
+        "product/pai-npu.service",
+        "# PAI_EYES_NPU: #8964, the eyes' YuNet, face mesh and face print on the NPU, for pai-eyes alone on --faces-socket\n\
+         # below; on, the same line here and in pai-eyes.service (its why and rules are its row in docs/switches.md). Unset,\n\
+         # --faces-socket does nothing: no second socket, no fetch, no file. On, the models come from the same Store as\n",
+        "# PAI_EYES_NPU: #8964, the eyes' YuNet, face mesh and face print on the NPU, for pai-eyes alone on the bus's private\n\
+         # calls npu/look, npu/asd and npu/body (#10152, each input attached as a sealed memory file); on, the same line here\n\
+         # and in pai-eyes.service (its why and rules are its row in docs/switches.md). Unset, nothing of it runs: no call\n\
+         # served, no fetch, no file. On, the models come from the same Store as\n",
+    ),
+    (
+        "product/pai-npu.service",
+        " --models-host cdn.autonomous.ai --faces-socket /run/pai-npu/faces.sock\n",
+        " --models-host cdn.autonomous.ai\n",
+    ),
+    (
+        "product/pai-eyes.service",
+        "# PAI_EYES_NPU (#8964): YuNet, the face mesh and the face print on the NPU, asked of pai-npu's\n\
+         # /run/pai-npu/faces.sock, the CPU's for any look, face or check the NPU fails; on, the same line here and in\n",
+        "# PAI_EYES_NPU (#8964): YuNet, the face mesh and the face print on the NPU, asked of pai-npu on the bus's private\n\
+         # call npu/look (#10152), the CPU's for any look, face or check the NPU fails; on, the same line here and in\n",
+    ),
 ];
 
 // Replay the reviewed name map on the historical inputs only. The updater

@@ -1,12 +1,12 @@
 //! Hands in view, on the NPU: MediaPipe's palm detector (192 square) and
 //! hand landmarks (224 square), OpenCV Zoo's 2023feb conversions made int16
 //! for the A733's NPU and run by pai-npu's `palm` and `hand` ops on the
-//! faces socket (`docs/npu.md`, "`palm` and `hand`"). This module holds what
-//! the eyes do around those two runs, on the CPU: the palm detector's input
-//! cut from the look's own decoded frame, its outputs decoded into palms
-//! (anchors, scores, the overlap rule), the hand's crop turned upright from
-//! the palm, its 21 landmarks mapped back onto the frame, and what the
-//! fingers say (`gestures` judges the gestures from it).
+//! bus's private call `npu/look` (`docs/npu.md`, "`palm` and `hand`"). This
+//! module holds what the eyes do around those two runs, on the CPU: the palm
+//! detector's input cut from the look's own decoded frame, its outputs
+//! decoded into palms (anchors, scores, the overlap rule), the hand's crop
+//! turned upright from the palm, its 21 landmarks mapped back onto the
+//! frame, and what the fingers say (`gestures` judges the gestures from it).
 //!
 //! The math follows OpenCV Zoo's `mp_palmdet.py` and `mp_handpose.py`
 //! (Apache-2.0), as `lamp-vision-evals/tools/gestures/hands.py` runs them for

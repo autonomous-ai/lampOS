@@ -91,7 +91,8 @@ robot. See [the capture contract](camera-runtime.md) for lifetime and faults.
 - No frame is written anywhere other than the camera stream's file ("The
   camera stream" below), kept between looks or sent anywhere, but for one:
   with `PAI_EYES_NPU=shadow` or `on`, each
-  look's 320 by 256 picture goes to pai-npu's `faces` socket for the
+  look's 320 by 256 picture goes to pai-npu's `faces` on the bus's
+  private call `npu/look`, attached as a sealed memory file, for the
   detector's run (with `,mesh` a meshed face's crop, with `,print` a
   checked face's aligned crop) and is kept by neither side past the ask
   ("YuNet on the NPU", below). The sight file the eyes kept until #10152
@@ -939,7 +940,8 @@ lamp](#whether-a-face-looks-at-the-lamp-gaze-10529)):
   the look calls the detector as it did).
 - **shadow:** each look runs the CPU detector as before, and its faces are
   the look's: the body, the bus and recognition see only them. The same
-  picture is also sent to pai-npu's `faces` socket and the answer compared.
+  picture is also sent to pai-npu's `faces` (on `npu/look`) and the
+  answer compared.
   Every 10 s the journal says, in one line: the looks compared; the faces
   each found; the faces both found, those the NPU missed and its extras
   (paired one to one, best overlap first, at an IoU of 0.5 or more); the
@@ -947,17 +949,30 @@ lamp](#whether-a-face-looks-at-the-lamp-gaze-10529)):
   picture's pixels; each path's p50 and p95 time; and the NPU's failures by
   why. Nothing is said for 10 s without a look.
 - **on:** the NPU's faces are the look's. A look the NPU gives none for (no
-  socket, a refusal such as `private`, `rate`, `busy` or `unavailable`, an
-  answer later than 150 ms, cut short or of the wrong shape) is the CPU
-  detector's instead; a `faces` `rate` with 40 ms or less to wait is waited
-  out first ("Waiting out the pace", below). Every 10 s the journal says how many looks each
+  pai-npu on the bus, a refusal such as `private`, `rate`, `busy` or
+  `unavailable`, an answer later than 150 ms, cut short or of the wrong
+  shape) is the CPU detector's instead; a `faces` `rate` with 40 ms or less
+  to wait is waited out first ("Waiting out the pace", below). Every 10 s the journal says how many looks each
   answered and why the NPU failed.
 
 What goes and what comes back (`crates/eyes/src/npu.rs`):
 
+- **On the bus (#10152).** Each ask is a private call (bus.md, "Private
+  calls"): `npu/look` for the look's `faces`, `mesh` and `print` (and the
+  gaze's `gaze` and `gaze_mesh`, and the hands' `palm` and `hand`, "Gestures"
+  below), `npu/asd` for Light-ASD's encoders and `npu/body` for the body, so
+  a look never waits behind them (`pai_eyes::npu::Link`). The ask's JSON line is the call's body and its
+  bytes an attachment, a sealed memory file (bus.md, "Attachments"); the
+  answer comes back the same way. pai-npu takes a call only from
+  `pai-eyes.service` run as `pai`, and the eyes take an answer only from
+  `pai-npu.service` run as `pai`, each as the kernel names the sender
+  (`pai_msgs::NpuLook`, `NpuAsd`, `NPU_SERVER`). Nothing goes on a topic
+  another part can read, no file is written and no socket of pai-npu's own
+  is used: `faces.sock` is gone, and `--faces-socket`, which units from
+  before pass to pai-npu, is taken and ignored.
 - **The picture as it is.** The picture's planes, 320 by 256, blue, green
-  and red, each value 0 to 255 (`picture.rs`), go as 245,760 bytes, after
-  one JSON line naming them. Nothing else of the look goes, and nothing is
+  and red, each value 0 to 255 (`picture.rs`), go as 245,760 bytes beside
+  the JSON line naming them. Nothing else of the look goes, and nothing is
   kept.
 - **YuNet's raw outputs back.** pai-npu answers with the model's twelve
   output tensors, not faces (npu.md, "faces"). They are read through their
@@ -966,16 +981,21 @@ What goes and what comes back (`crates/eyes/src/npu.rs`):
   the CPU's outputs go through, with the same 0.6 score, 0.3 overlap and
   sanity checks. One decode serves both, so the two paths can't be judged by
   different rules.
-- **Bounded.** One ask at a time on the look's thread, connected, written and
-  answered within 150 ms; in `shadow` the CPU still runs, so a look is the
-  CPU's time plus the NPU's (about 3 ms).
+- **Bounded, never waited past.** One ask at a time on the look's thread,
+  sent and answered within 150 ms (`npu::WAIT`). Past it the look goes on
+  on the CPU; the ask carries that deadline (`expires_ms`), so pai-npu
+  passes it over unrun if it is still queued, and an answer that comes late
+  is passed over unread at the next ask (addressed to the ask before). Each
+  thread that asks has a caller of its own (`pai_bus::service::Calls`), so
+  one thread's ask never waits for another's. In `shadow` the CPU still
+  runs, so a look is the CPU's time plus the NPU's (about 3 ms).
 - With `,asd`, the eyes still send `next_ms` and `shares` for compatibility
   with older NPU services. The current service ignores them and the eyes
   keep their normal cadence and existing encoder wait.
 
 **The face mesh too (`,mesh`).** With `shadow,mesh` or `on,mesh` (`,mesh`
 after `off`, or alone, is off and said), the mesh of the largest face is also asked of
-pai-npu's `mesh` on the same socket (npu.md, "`mesh`"): its crop as
+pai-npu's `mesh` on the same call (npu.md, "`mesh`"): its crop as
 `mesh::crop_of` cuts it, as bytes (each value times 255, rounded), and its
 1434 landmark numbers back, the same numbers in the same order as the CPU's
 mesh gives them, so `mouth_open`, the speaking read, Blendshape V2's points
@@ -1028,7 +1048,7 @@ and everything after them take them unchanged.
   (0.0075), both paths' p50 and p95, the faces under
   `MESH_LEAST_EYES_PX` kept on the CPU, and the NPU's failures by why.
 - **`on,mesh`:** the NPU's landmarks are used; a face the NPU gives none for
-  (a refusal, no socket, an answer later than 150 ms or of the wrong shape)
+  (a refusal, no pai-npu on the bus, an answer later than 150 ms or of the wrong shape)
   is meshed by the CPU instead, and every minute the journal says how many
   faces each meshed and why the NPU failed.
 - **What stays on the CPU:** the crop (the turn to the eye line and the
@@ -1075,7 +1095,7 @@ one core to 51 %.
 (`on,mesh,print`, `shadow,print`), or `,print=shadow` for the print's own
 mode while the rest is `on` (`on,mesh,print=shadow`), each recognition
 check's aligned face (`who::align`, or `align_full`) is also asked of
-pai-npu's `print` on the same socket (npu.md, "`print`"): the face's f32
+pai-npu's `print` on the same call (npu.md, "`print`"): the face's f32
 values, and back its print (SFace's 128 numbers), made of length one as the
 CPU's is. `print` alone, after `off`, twice, or any other word is off and
 said.
@@ -1101,7 +1121,7 @@ said.
   - the NPU's failures, by why.
 - **`print=on`:** the NPU's print decides, with two exceptions, each
   counted every minute.
-  - **A failure:** a refusal, no socket, or an answer later than 150 ms or
+  - **A failure:** a refusal, no pai-npu on the bus, or an answer later than 150 ms or
     of the wrong shape. The CPU prints that check.
   - **A likeness at a bar:** the CPU prints that check too, and its print
     decides, when any likeness the check decides by is within
@@ -1127,9 +1147,9 @@ said.
     on the CPU.
 
 **Light-ASD's encoders (`,asd`, #9157).** `,asd` after `shadow` or `on`
-(the same line in both units) is pai-npu's: its `faces` socket then also
-answers Light-ASD's `asd_visual` and `asd_audio` (npu.md, "`asd_visual` and
-`asd_audio`"). The looks, meshes and prints above are asked and used as
+(the same line in both units) is pai-npu's: it then also answers
+Light-ASD's `asd_visual` and `asd_audio` on the bus's `npu/asd` (npu.md,
+"`asd_visual` and `asd_audio`"), on a thread of its own. The looks, meshes and prints above are asked and used as
 without it, save that a look's op pai-npu answers `busy` while an encoder
 runs is made on the CPU (never against the breaker). In the eyes `,asd` is
 one of what `PAI_EYES_SPEAKING_ASD` needs ("Light-ASD while a line is
@@ -1149,13 +1169,9 @@ op also has its own breaker (`npu::Breaker`):
 - **Trying again:** then one ask tries the NPU. An answer closes the
   breaker; a failure opens it for another 30 s.
 - **What counts:** a refusal that shows pai-npu alive (`rate`, `busy`,
-  `private`) falls back but does not count. A refusal pai-npu gives from
-  the ask's line alone, before it reads the bytes (three of Light-ASD's
-  asks already waiting: `busy`), and then closes under the eyes' write is
-  still read once the write fails, and counts as its code, not as a failed
-  ask (`npu::exchange_gated`).
-- **Connecting:** the eyes connect without waiting (`npu::connect_now`), so
-  a pai-npu whose queue is full fails at once.
+  `private`) falls back but does not count.
+- **No pai-npu:** with nobody serving `npu/look` the call fails at once
+  (the bus finds no server's socket), never a wait.
 - **Waiting out the pace** (`on` only). pai-npu's heat budget lets one
   look through each 250 ms when the board is warm, counted from the ask it
   last took, and a look's jitter meets that a few ms early.
@@ -1201,9 +1217,9 @@ op also has its own breaker (`npu::Breaker`):
 
 | What fails | What the eyes do | How long it costs | Journal |
 |---|---|---|---|
-| pai-npu stopped, not installed, or its socket gone | CPU at once (no socket); the breaker opens after 3 | nothing a look; back on the NPU at the first ask after it answers again, within 30 s | `PAI_EYES_NPU faces: 3 failures in a row (failed): the CPU's alone for 30 s (breaker open)`, then each 30 s `the NPU failed again (failed)`, then `the NPU answered again after N s: back on the NPU (breaker closed)`; the 10 s line counts `breaker open N, failed N` |
+| pai-npu stopped, not installed, or not serving `npu/look` | CPU at once (no server on the bus); the breaker opens after 3 | nothing a look; back on the NPU at the first ask after it answers again, within 30 s | `PAI_EYES_NPU faces: 3 failures in a row (failed): the CPU's alone for 30 s (breaker open)`, then each 30 s `the NPU failed again (failed)`, then `the NPU answered again after N s: back on the NPU (breaker closed)`; the 10 s line counts `breaker open N, failed N` |
 | pai-npu hung (stopped by a signal, a stuck driver): it takes the ask and never answers | CPU after the wait; the breaker opens after 3 | 150 ms (`WAIT`) on each of the first 3 asks per op, then nothing, then one 150 ms ask each 30 s; its watchdog ends a run past 2 s and systemd restarts it | the same lines, `failed` |
-| pai-npu's queue full | CPU at once (`connect_now`) | nothing | `failed` |
+| an answer from another unit than `pai-npu.service` as `pai` | passed over unread (the bus says its unit once); CPU after the wait | 150 ms, as a hung pai-npu | `failed`, and `pai-bus: npu/look/reply: a message from … refused` |
 | a model missing, not the pinned one, or no `/dev/vipcore` | pai-npu refuses `unavailable` at once and tries the load again each 30 s; CPU; the breaker opens after 3 | nothing a look; back within about 30 s of the load working, plus the cool-off | `unavailable N`, the breaker's lines |
 | the heat budget (`rate`), with `on`, a look's `faces`, a wait of 40 ms or less (`retry_ms` 39 or less) and 25 ms of the 150 ms left after it | waits it out and asks once more: the NPU's; the next look comes as much later; the breaker stays closed | that wait, at most 40 ms | `N asks waited out pai-npu's pace (M ms in all, the longest K ms), A then answered by it, C then on the CPU` in the 10 s line |
 | the same, refused again after the wait, or under 25 ms left once it is slept | CPU for that look; the breaker stays closed | the wait (at most 40 ms) and the CPU's run | `rate N`, and `C then on the CPU` |
@@ -3410,7 +3426,9 @@ desk video below, the thumbs-up's rules said 1.1 an hour and the point's 6.8
   no input cut, no ask.
 - **On the NPU, never the CPU.** pai-npu's `palm` (MediaPipe's palm
   detector, 192 square) and `hand` (its 21 hand landmarks, 224 square) on
-  the faces socket (npu.md, "`palm` and `hand`"). The palm detector looks at
+  the bus's private call `npu/look`, each input attached as a sealed memory
+  file and the raw outputs back the same way (npu.md, "`palm` and `hand`";
+  #10152). The palm detector looks at
   a square 5.5 face widths across around the near face (from above the head
   to the chest), cut from the look's own decoded frame at its full size: a
   hand at the desk is three to five times larger in it than in the whole
@@ -4195,13 +4213,14 @@ face is out of view: standing at the desk, a back turned) and the gestures
   place is free (`busy`, cleared as the thread takes the one there), so a
   look that would be dropped copies nothing. pai-npu runs it on a thread
   of its own too, so a look's own faces ask is never read or run behind a
-  body ([npu.md](npu.md), "`pose` on the faces socket").
+  body ([npu.md](npu.md), "`pose` on `npu/body`").
 - **MoveNet's input made there:** the picture fitted, bilinear, into 192 by
   192 centred on black (`bodies::fit`).
-- **Run on the NPU:** pai-npu's `pose` op on the eyes' own faces socket
-  (`npu::ask_pose`): the service's MoveNet, the Store's `pose` model, its
-  privacy check and heat budget as an app's, as the client `eyes`
-  ([npu.md](npu.md), "`pose` on the faces socket"). Its keypoints come back
+- **Run on the NPU:** pai-npu's `pose` op on the bus's private call
+  `npu/body` (`npu::ask_pose`, `npu::Link::body`, the input attached as a
+  sealed memory file, #10152): the service's MoveNet, the Store's `pose`
+  model, its privacy check and heat budget as an app's, as the client
+  `eyes` ([npu.md](npu.md), "`pose` on `npu/body`"). Its keypoints come back
   in the input's pixels and are taken back to shares of the frame here
   (`Input::back`). A run's ask has 300 ms; a refusal or a failure says
   nothing for that picture, and nothing more is offered for as long as
@@ -4214,9 +4233,9 @@ face is out of view: standing at the desk, a back turned) and the gestures
   `preparing` waits 1 s, not 512 s. A look already waiting for the thread
   when a run fails was offered before that wait was set: it is dropped
   unrun, as is any taken before the wait ends, unless its frame is from a
-  new camera (a clock gone back) (`bodies::waits`). pai-npu drops unrun a
-  body ask that waited 300 ms for its thread (`faces::POSE_STALE`): the
-  eyes have given up on it by then.
+  new camera (a clock gone back) (`bodies::waits`). pai-npu passes over
+  unrun a body ask still queued past the eyes' 300 ms (its `expires_ms`):
+  the eyes have given up on it by then.
 - **On** wherever the eyes ask the NPU for their faces (`PAI_EYES_NPU=on`,
   the product's) and say `room/presence` (`PAI_PRESENCE=on`) on the bus:
   no switch of its own. A minute line in the journal counts runs, said,
@@ -4265,7 +4284,7 @@ and it is never said.
   its look began (each waits only the time left, the model's taken again
   once its patch is cut, and the model is not asked, nor its patch cut,
   with under 10 ms left or its breaker open: the mesh's gaze then,
-  counted), so the gaze's asks are off pai-npu's socket
+  counted), so the gaze's asks are off `npu/look`
   before the next look's, which begins 250 ms after this one did, however
   long this look's own work took. Until the model has answered (since the
   eyes began, or since pai-npu last said it `unavailable`: a product
@@ -5447,12 +5466,11 @@ with the known face's id the eyes keep beside the known file
     empties the queue at once, not after the ask at pai-npu ends
     (`asd::AskQueue`). Before each of its two asks the NPU's thread checks
     again that no clear came since the second was read and that its oldest
-    crop is not past 2 s (`asd::may_ask`), and checks once more after
-    connecting to pai-npu, its bytes already built, just before the first
-    byte is written (`npu::Failure::Withdrawn`, which leaves the breaker as
-    it was): a close while `asd_audio` is asked sends none of that second's
+    crop is not past 2 s (`asd::may_ask`), and checks once more with its
+    bytes already built, just before the call is sent
+    (`npu::Failure::Withdrawn`, which leaves the breaker as it was): a close while `asd_audio` is asked sends none of that second's
     crops to `asd_visual` after it. What is left: a clear that lands between
-    that last check and the write (a few microseconds) still sends that one
+    that last check and the send (a few microseconds) still sends that one
     ask, and a second already at pai-npu keeps its crops until pai-npu
     answers, at most its 1.2 s wait (`npu::asd::WAIT`) past the last check,
     so a crop at pai-npu is held at most about 3.2 s, none waiting more than

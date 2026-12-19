@@ -32,9 +32,10 @@ Slice=pai-parts.slice
 Nice=10
 # The models' source: the Store's own host (#7415, Backend3's, 20 Nov), pinned; under it each op's folder by the
 # board's NPU, `pose/VIP9000NANODI_PID0X1000003B/{lamp-model.json,lamp-model.sig,<model>}` (docs/npu.md).
-# PAI_EYES_NPU: #8964, the eyes' YuNet, face mesh and face print on the NPU, for pai-eyes alone on --faces-socket
-# below; on, the same line here and in pai-eyes.service (its why and rules are its row in docs/switches.md). Unset,
-# --faces-socket does nothing: no second socket, no fetch, no file. On, the models come from the same Store as
+# PAI_EYES_NPU: #8964, the eyes' YuNet, face mesh and face print on the NPU, for pai-eyes alone on the bus's private
+# calls npu/look, npu/asd and npu/body (#10152, each input attached as a sealed memory file); on, the same line here
+# and in pai-eyes.service (its why and rules are its row in docs/switches.md). Unset, nothing of it runs: no call
+# served, no fetch, no file. On, the models come from the same Store as
 # `pose`'s, its `faces/`, `mesh/` and `print/` folders, each fetched once, checked by the Store's signature and this
 # build's pinned SHA-256, and kept in /var/lib/pai-npu/models/ (docs/npu.md, "faces").
 # `,asd`: Light-ASD's two encoders, from the Store's asd_visual/ and asd_audio/ folders (#9821, #9157).
@@ -44,7 +45,7 @@ Environment=PAI_EYES_NPU=on,mesh,print,asd,gaze
 ReadOnlyPaths=-/run/pai-eyes-image
 # pai-control asks `pose` and `status` on the bus's private call npu/app, an app's JPEG attached (#10152,
 # docs/npu.md): no socket of its own.
-ExecStart=/opt/pai/npu/current/pai-npu serve --state /var/lib/pai-npu --bus-root /run/pai-bus --apps /opt/pai/apps --models-url https://cdn.autonomous.ai/production/skills-store/npu-models --models-host cdn.autonomous.ai --faces-socket /run/pai-npu/faces.sock
+ExecStart=/opt/pai/npu/current/pai-npu serve --state /var/lib/pai-npu --bus-root /run/pai-bus --apps /opt/pai/apps --models-url https://cdn.autonomous.ai/production/skills-store/npu-models --models-host cdn.autonomous.ai
 Restart=on-failure
 RestartSec=5s
 StandardInput=null

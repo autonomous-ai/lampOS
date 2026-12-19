@@ -1,5 +1,6 @@
 //! The hands' part of a look (the gestures goal): when to look for hands,
-//! the two NPU asks (pai-npu's `palm` and `hand` on the faces socket), the
+//! the two NPU asks (pai-npu's `palm` and `hand` on the bus's private call
+//! `npu/look`, each input attached as a sealed memory file, #10152), the
 //! gestures judged ([`crate::gestures`]) and what is said on the bus:
 //! `humans/gestures` (`pai_msgs::HumanGesture`) for everyone, and
 //! `humans/hands/tracked` (`pai_msgs::HandTrack`) while a computer wants a
@@ -29,7 +30,6 @@ use pai_msgs::{HandTrack, HandsWanted, HumanGesture, HumanGestureFrom, HumanGest
 use serde_json::Value;
 use std::{
     collections::BTreeMap,
-    path::{Path, PathBuf},
     time::{Duration, Instant},
 };
 
@@ -66,7 +66,8 @@ struct Counts {
 }
 
 pub struct HandsLook {
-    socket: PathBuf,
+    /// `npu/look`, asked on the look's own thread, as its faces are.
+    link: npu::Link,
     /// A look's whole wait for all its asks ([`npu::WAIT`], 150 ms).
     wait: Duration,
     palm_breaker: Breaker,
@@ -149,15 +150,16 @@ pub fn hand_outputs(outputs: &[Vec<f32>]) -> Result<(&[f32], f32), String> {
     Ok((landmarks, presence))
 }
 
-/// Asks `socket` for one palm detector input's palms in `square`.
+/// Asks `link` (`npu/look`) for one palm detector input's palms in
+/// `square`, the input attached.
 pub fn ask_palms(
-    socket: &Path,
+    link: &npu::Link,
     input: &[u8],
     square: Square,
     anchors: &[(f32, f32)],
     wait: Duration,
 ) -> Result<Vec<Palm>, Failure> {
-    let (answer, bytes) = npu::exchange(socket, &palm_ask_line(), input, wait)?;
+    let (answer, bytes) = npu::exchange(link, &palm_ask_line(), input, wait)?;
     let tensors = answer["tensors"]
         .as_array()
         .ok_or_else(|| Failure::Failed("an answer without tensors".to_owned()))?;
@@ -168,14 +170,15 @@ pub fn ask_palms(
         .map_err(Failure::Failed)
 }
 
-/// Asks `socket` for one hand crop's landmarks.
+/// Asks `link` (`npu/look`) for one hand crop's landmarks, the crop
+/// attached.
 pub fn ask_hand(
-    socket: &Path,
+    link: &npu::Link,
     input: &[u8],
     crop: HandCrop,
     wait: Duration,
 ) -> Result<Option<Hand>, Failure> {
-    let (answer, bytes) = npu::exchange(socket, &hand_ask_line(), input, wait)?;
+    let (answer, bytes) = npu::exchange(link, &hand_ask_line(), input, wait)?;
     let tensors = answer["tensors"]
         .as_array()
         .ok_or_else(|| Failure::Failed("an answer without tensors".to_owned()))?;
@@ -230,20 +233,28 @@ impl HandsLook {
             eprintln!("pai-eyes: no hands or gestures: they run only on the NPU (PAI_EYES_NPU)");
             return None;
         }
+        // The asks go on the bus's `npu/look` whatever PAI_BUS says, as the
+        // look's faces do; the gestures are said on it only with PAI_BUS=on.
+        let bus = match Bus::from_environment() {
+            Ok(bus) => bus,
+            Err(error) => {
+                eprintln!("pai-eyes: no hands or gestures: the bus: {error}");
+                return None;
+            }
+        };
         let out = (pai_env::var("PAI_BUS").ok().as_deref() == Some("on"))
-            .then(
-                || match Bus::from_environment().and_then(|bus| Self::bus(&bus)) {
-                    Ok(out) => Some(out),
-                    Err(error) => {
-                        eprintln!("pai-eyes: gestures are not said on the bus: {error}");
-                        None
-                    }
-                },
-            )
+            .then(|| match Self::bus(&bus) {
+                Ok(out) => Some(out),
+                Err(error) => {
+                    eprintln!("pai-eyes: gestures are not said on the bus: {error}");
+                    None
+                }
+            })
             .flatten();
+        let link = npu::Link::faces(&bus);
         eprintln!(
-            "pai-eyes: hands looked for on the NPU (pai-npu's palm and hand at {}) while a near face is seen or a hand is wanted; gestures {}; a raised hand after {} looks held within {} of its palm",
-            npu::SOCKET,
+            "pai-eyes: hands looked for on the NPU (pai-npu's palm and hand on the bus's {}) while a near face is seen or a hand is wanted; gestures {}; a raised hand after {} looks held within {} of its palm",
+            link.name(),
             if out.is_some() {
                 "said on humans/gestures"
             } else {
@@ -252,7 +263,7 @@ impl HandsLook {
             gestures::HOLD_LOOKS,
             gestures::RAISED_STILL_PALMS,
         );
-        Some(Self::new(PathBuf::from(npu::SOCKET), out))
+        Some(Self::new(link, out))
     }
 
     fn bus(bus: &Bus) -> std::io::Result<HandsBus> {
@@ -288,9 +299,9 @@ impl HandsLook {
         })
     }
 
-    fn new(socket: PathBuf, out: Option<HandsBus>) -> Self {
+    fn new(link: npu::Link, out: Option<HandsBus>) -> Self {
         Self {
-            socket,
+            link,
             wait: npu::WAIT,
             palm_breaker: Breaker::new("palm"),
             hand_breaker: Breaker::new("hand"),
@@ -304,12 +315,12 @@ impl HandsLook {
         }
     }
 
-    /// For tests: the path on a socket of their own, without the bus, a
-    /// look's asks waited for `wait` in all.
-    pub fn on_socket(socket: PathBuf, wait: Duration) -> Self {
+    /// For tests: the asks on `link` (a stand-in pai-npu's), nothing said
+    /// on the bus, a look's asks waited for `wait` in all.
+    pub fn on_link(link: npu::Link, wait: Duration) -> Self {
         Self {
             wait,
-            ..Self::new(socket, None)
+            ..Self::new(link, None)
         }
     }
 
@@ -436,7 +447,7 @@ impl HandsLook {
                 self.count_out_of_time("palm");
                 break;
             }
-            let answer = ask_palms(&self.socket, &input, square, &self.anchors, left);
+            let answer = ask_palms(&self.link, &input, square, &self.anchors, left);
             asks += asked.elapsed();
             if let Some(line) = self
                 .palm_breaker
@@ -482,7 +493,7 @@ impl HandsLook {
                 self.count_out_of_time("hand");
                 break;
             }
-            let answer = ask_hand(&self.socket, &input, crop, left);
+            let answer = ask_hand(&self.link, &input, crop, left);
             asks += asked.elapsed();
             if let Some(line) = self
                 .hand_breaker
