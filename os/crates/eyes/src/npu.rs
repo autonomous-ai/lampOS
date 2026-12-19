@@ -238,7 +238,7 @@ impl Mode {
 /// encoders (`,asd`, #9157; the speaking read asks them only with
 /// `PAI_EYES_SPEAKING_ASD`, [`crate::asd`]), whether the seems read
 /// asks the expression model (`,expression`, #1671), and whether the
-/// activity read asks Perception Encoder Core S16 (`,activity`, #10529).
+/// activity read asks Perception Encoder Core B16 (`,activity`, #10529).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Switch {
     pub mode: Mode,
@@ -638,6 +638,174 @@ impl NextLook {
 /// and with it once [`NextLook::reached`].
 pub fn may_look(next_look: Option<&NextLook>, now: Instant) -> bool {
     next_look.is_none_or(|next| next.reached(now))
+}
+
+/// How long past its due a look waits for Light-ASD's read at most
+/// (`PAI_EYES_ASD_LOOK_WAITS`, development, #9157; [`look_hold`]).
+pub const ASD_LOOK_WAIT: Duration = Duration::from_millis(400);
+
+/// How long past its due a look waits for the activity read's run at most
+/// (#10529; [`look_hold`]), as long as for Light-ASD's.
+pub const ACTIVITY_LOOK_WAIT: Duration = Duration::from_millis(400);
+
+/// How long the activity read's ask is expected to hold the NPU from its
+/// start: B16's run at p95 on lamp-9e5f (447 ms, 16 Dec, `vpm_run`) and the
+/// ask's own transfer. A due look is held for it only until then
+/// ([`look_hold`]): an ask still in flight after it is waiting behind other
+/// work on the NPU, and a look held longer would fall to the CPU all the
+/// same.
+pub const ACTIVITY_RUN_EXPECTED: Duration = Duration::from_millis(470);
+
+/// When the activity read's ask began, while it is in flight: set by its
+/// thread around each ask ([`ask_activity_marked`]), read by the look loop
+/// ([`look_hold`]). Never set without the read.
+#[derive(Clone, Debug, Default)]
+pub struct ActivityRun(Arc<Mutex<Option<Instant>>>);
+
+/// An ask in flight; dropped when its answer (or its failure) is in.
+#[derive(Debug)]
+pub struct ActivityRunning(Arc<Mutex<Option<Instant>>>);
+
+impl ActivityRun {
+    /// An ask begins now: in flight until the returned guard is dropped.
+    pub fn begin(&self) -> ActivityRunning {
+        *self
+            .0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(Instant::now());
+        ActivityRunning(self.0.clone())
+    }
+
+    /// How long the ask in flight has been, at `now`; none when none is.
+    pub fn in_flight_for(&self, now: Instant) -> Option<Duration> {
+        self.0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .map(|began| now.saturating_duration_since(began))
+    }
+}
+
+impl Drop for ActivityRunning {
+    fn drop(&mut self) {
+        *self
+            .0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+    }
+}
+
+/// [`ask_activity`], `run` saying the ask is in flight from just before it
+/// connects until it ends, however it ends (the activity read's thread).
+pub fn ask_activity_marked(
+    run: &ActivityRun,
+    socket: &Path,
+    picture: &[u8],
+    wait: Duration,
+) -> Result<Vec<f32>, Failure> {
+    let _in_flight = run.begin();
+    ask_activity(socket, picture, wait)
+}
+
+/// What holds a due look, if anything ([`look_hold`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hold {
+    /// The look begins now.
+    None,
+    /// Light-ASD's read is asking pai-npu (`PAI_EYES_ASD_LOOK_WAITS`).
+    Asd,
+    /// The activity read's run holds the NPU (#10529).
+    Activity,
+}
+
+/// What the look loop knows of the NPU when a look is due.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct LookGate {
+    /// How long past its due the look is.
+    pub past_due: Duration,
+    /// Whether `PAI_EYES_ASD_LOOK_WAITS` holds a look now
+    /// ([`asd_look_waits`]).
+    pub asd_waits: bool,
+    /// Whether Light-ASD's read is asking pai-npu now.
+    pub asd_asking: bool,
+    /// How long the activity read's ask has been in flight, if it is
+    /// ([`ActivityRun::in_flight_for`]).
+    pub activity_for: Option<Duration>,
+    /// Whether the looks go to the NPU now: `on`, not `shadow` (whose looks
+    /// are the CPU's), and the faces breaker closed.
+    pub looks_on_npu: bool,
+}
+
+/// Whether a due look waits, and for what (frames keep being read):
+/// - for Light-ASD's read while it asks, up to [`ASD_LOOK_WAIT`] past due,
+///   with `PAI_EYES_ASD_LOOK_WAITS` (as before);
+/// - for the activity read's run (#10529): only while the looks go to the
+///   NPU, Light-ASD is not asking (the activity run would then be queued
+///   behind its read or ahead of it, and the NPU busy past the hold), and
+///   the run is expected to end within the wait left: the ask in flight
+///   under [`ACTIVITY_RUN_EXPECTED`], and what is left of that no more than
+///   what is left of [`ACTIVITY_LOOK_WAIT`] past due. An ask begun too
+///   close to the look's due (under about 70 ms before it) is not waited
+///   for, as the look would wait the whole 400 ms and still find the run
+///   going. So a look waits about 230 ms once a read (B16's run begun just
+///   after the look before) instead of being answered `busy` and made on
+///   the CPU, and is held only for a run expected to end within the wait.
+pub fn look_hold(gate: LookGate) -> Hold {
+    if gate.asd_waits && gate.asd_asking && gate.past_due < ASD_LOOK_WAIT {
+        Hold::Asd
+    } else if gate.looks_on_npu
+        && !gate.asd_asking
+        && gate.past_due < ACTIVITY_LOOK_WAIT
+        && gate.activity_for.is_some_and(|in_flight| {
+            in_flight < ACTIVITY_RUN_EXPECTED
+                && ACTIVITY_RUN_EXPECTED - in_flight <= ACTIVITY_LOOK_WAIT - gate.past_due
+        })
+    {
+        Hold::Activity
+    } else {
+        Hold::None
+    }
+}
+
+/// The looks held for the activity read's run, for the minute line: how
+/// many, and the longest the hold kept one past due.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct HeldLooks {
+    pub looks: u32,
+    pub longest: Duration,
+    /// The look now due was held: how far past due at its last held turn
+    /// (counted once, when it begins).
+    holding: Option<Duration>,
+}
+
+impl HeldLooks {
+    /// A turn of the look loop held the due look, `past_due` past due, for
+    /// the activity run.
+    pub fn held(&mut self, past_due: Duration) {
+        self.holding = Some(self.holding.map_or(past_due, |was| was.max(past_due)));
+    }
+
+    /// The due look begins: counted if it was held, with how long the hold
+    /// itself kept it (to the loop's turn), not any wait after it (pai-npu's
+    /// legacy `may_look`).
+    pub fn began(&mut self) {
+        if let Some(past_due) = self.holding.take() {
+            self.looks += 1;
+            self.longest = self.longest.max(past_due);
+        }
+    }
+
+    /// The camera closed: a look held before it is not the next open's
+    /// first look, and is not counted.
+    pub fn forget(&mut self) {
+        self.holding = None;
+    }
+
+    /// The minute's counts, and a new minute (a look held now stays held).
+    pub fn take(&mut self) -> (u32, Duration) {
+        let said = (self.looks, self.longest);
+        (self.looks, self.longest) = (0, Duration::ZERO);
+        said
+    }
 }
 
 /// Whether `PAI_EYES_ASD_LOOK_WAITS` (`asked`) holds a due look for
@@ -1398,8 +1566,9 @@ pub fn expression_scores_of(tensors: &[Value], bytes: &[u8]) -> Result<Vec<f32>,
 /// How long the seems thread waits for pai-npu's expression answer: off
 /// the look, so longer than a look's [`WAIT`], and time to wait behind one
 /// Light-ASD encoder run (`asd_visual`: 354 ms at p50 and 397 ms at most,
-/// npu.md) before its own run, with room to spare. Other reads that may
-/// one day hold the NPU first are not timed here.
+/// npu.md) and, once the activity read is on (#10814), one of its runs
+/// (B16's 435 ms at p50, 447 ms at p95 on lamp-9e5f), before its own run:
+/// about 850 ms at the worst.
 pub const EXPRESSION_WAIT: Duration = Duration::from_millis(900);
 /// How long the expression read's breaker stays open: pai-npu answers
 /// `unavailable` until the Store has the model, which comes once, so a
@@ -1424,8 +1593,8 @@ pub fn activity_ask_line() -> Value {
     json!({"op": "activity", "width": crate::doing_now::SIDE, "height": crate::doing_now::SIDE, "layout": "rgb_interleaved", "bytes": crate::doing_now::BYTES})
 }
 
-/// The embedding tensor an answer describes: `[1, 384]`, its numbers read
-/// back through its quantisation (Perception Encoder Core S16's int16).
+/// The embedding tensor an answer describes: `[1, 768]`, its numbers read
+/// back through its quantisation (Perception Encoder Core B16's int16).
 pub fn activity_embedding_of(tensors: &[Value], bytes: &[u8]) -> Result<Vec<f32>, String> {
     let [described] = tensors else {
         return Err(format!("{} tensors, not 1", tensors.len()));
@@ -1447,7 +1616,7 @@ pub fn activity_embedding_of(tensors: &[Value], bytes: &[u8]) -> Result<Vec<f32>
 }
 
 /// How long the activity thread waits for pai-npu's answer: off the look,
-/// so longer than a look's [`WAIT`]. A run takes 132 ms at p50 and 145 ms at
+/// so longer than a look's [`WAIT`]. A run takes 435 ms at p50 and 447 ms at
 /// p95 on lamp-9e5f (`vpm_run`, 200 runs, 16 Dec), and it may wait on the
 /// NPU behind a Light-ASD visual run (354 ms at p50, 397 ms at most on
 /// lamp-6baf) and the expression read: 900 ms leaves room for all three,
@@ -1907,6 +2076,13 @@ impl Npu {
             next_look: None,
             paced: Arc::default(),
         }
+    }
+
+    /// Whether the looks go to the NPU at `now`: `on` (not `shadow`, whose
+    /// looks are the CPU's) and the faces breaker closed. A look is held for
+    /// the activity run only then ([`LookGate::looks_on_npu`]).
+    pub fn looks_on_npu(&self, now: Instant) -> bool {
+        self.mode == Mode::On && !self.breaker.is_open(now)
     }
 
     /// With `,gaze` in the switch ([`Npu::reads_gaze`]).

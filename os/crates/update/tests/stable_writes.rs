@@ -593,11 +593,11 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
     // only this exact change.
     let activity = match name {
         "product/pai-eyes.service" => Some(
-            "# `,activity`: with the seen-activity yes and a face in view, the look's picture every 5.25 s to Perception Encoder Core S16 on the NPU,\n\
+            "# `,activity`: with the seen-activity yes and a face in view, the look's picture every 5.25 s to Perception Encoder Core B16 on the NPU,\n\
              # for what the person at the desk is doing on humans/doing_now, which stays on the lamp; no answer, no read (#10529).\n",
         ),
         "product/pai-npu.service" => Some(
-            "# `,activity`: the activity read's model (Perception Encoder Core S16's image tower), from the Store's activity/ folder (#10529);\n\
+            "# `,activity`: the activity read's model (Perception Encoder Core B16's image tower), from the Store's activity/ folder (#10529);\n\
              # until the Store has it, the op is refused `unavailable` and the eyes make no activity read.\n",
         ),
         _ => None,

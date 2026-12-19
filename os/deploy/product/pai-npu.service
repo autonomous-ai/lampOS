@@ -41,7 +41,7 @@ Nice=10
 # `,gaze`: the gaze model (ETH-XGaze ResNet-18), from the Store's gaze/ folder: whether a face looks at the lamp.
 # `,expression`: the expression read's model, from the Store's expression/ folder (#1671); until the Store has it, the
 # op is refused `unavailable` and the eyes' seems read is Blendshape V2's alone.
-# `,activity`: the activity read's model (Perception Encoder Core S16's image tower), from the Store's activity/ folder (#10529);
+# `,activity`: the activity read's model (Perception Encoder Core B16's image tower), from the Store's activity/ folder (#10529);
 # until the Store has it, the op is refused `unavailable` and the eyes make no activity read.
 Environment=PAI_EYES_NPU=on,mesh,print,asd,gaze,expression,activity
 # camera/image's folder: only the units that read the camera see it (#10152).

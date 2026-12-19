@@ -1,6 +1,6 @@
 //! What the person at the desk is doing now, as the lamp's own eyes read it
 //! (`humans/doing_now`, #10529, `docs/eyes.md`, "The activity read"): one
-//! of seven kinds and a confidence, from Perception Encoder Core S16 on the lamp's NPU
+//! of seven kinds and a confidence, from Perception Encoder Core B16 on the lamp's NPU
 //! and a linear head in pai-eyes. No name, no face, no picture; the topic
 //! stays on the lamp (`crate::STAYS_ON_THE_LAMP`). Apart from
 //! `humans/doing` (#6543), which pai-seen says from frames labelled off the

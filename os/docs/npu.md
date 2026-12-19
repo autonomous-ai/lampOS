@@ -416,55 +416,60 @@ model comes from the Store's `activity/` folder as the others come, and the
 same socket answers `activity`. With `--faces-activity-model PATH` beside
 `--faces-model PATH` it comes by path, for development.
 
-- **The model.** Meta's Perception Encoder Core S16 image tower
-  (`facebook/PE-Core-S16-384`, its weights Apache-2.0: the model card's
-  licence and facebookresearch/perception_models' `LICENSE.PE`; trained by
-  Meta on web image-text pairs and synthetic video captions), at 256
-  square, converted with ACUITY for the A733's NPU, int16 dynamic fixed
-  point inside: `pe_core_s16_image_256_b0split_int16.nb`, 47,276,976
-  bytes, SHA-256 `1209c0b1c4b21acad5b621a631b31f459cde16a0d3139b83eb3d836c5b3692c0` (`faces::ACTIVITY_MODEL_SHA256`), its manifest's head
-  `pe-core-s16-image`. The conversion: `models/training/npu-yunet/convert_pe.sh`
-  on the model with its first block rewritten (`pe_block0_split.py`,
-  below), and `pe_variant.sh` for the export; its record, with the `.nb`
-  file's hash, size and tensors, is `models/training/npu-yunet/pe/README.md`,
-  and the commands are that folder's README, "The activity read's encoder". Its 23.4 M parameters at
-  int16 are more than the 20 MiB other ops keep, so `activity` alone may
-  keep up to 46 MiB (`model::MOST_ACTIVITY_MODEL_BYTES`), as
-  Light-ASD's visual encoder may keep 32 MiB.
-- **Its first block, rewritten for int16.** In the first attention block
-  one head attends one-hot with query-key products up to about 150,000,
-  while the other five heads' products sit on large offsets and differ by
-  1 to 20 within a row. All six shared one tensor, so int16 gave it one
-  step of 8 and erased those five heads' attention: the first conversion's
-  embedding agreed with float's at cosine p50 0.977 (min 0.920) on 476
-  held-out frames. The rewrite changes nothing in float (largest
-  difference 6e-6 of the output): each head's keys less their mean
-  (softmax ignores a constant added to a row), and the product and softmax
-  per head, so each gets its own step. Now p50 0.9997, min 0.9991 (the
-  `.nb` on Vivante's simulator: p50 0.9996, min 0.9991), and on 3,082 frames
-  of the activity read's wider test set p50 0.9997, min 0.9969. All 1,109
-  operations run on the NPU (NT 605, SP 358, NN 113, GEMM 31, SH 2: the
-  pre-process and the keys' subtraction).
+- **The model.** Meta's Perception Encoder Core B16 image tower
+  (`facebook/PE-Core-B16-224`, made at 256; its weights Apache-2.0: the
+  model card's licence and facebookresearch/perception_models'
+  `LICENSE.PE`; trained by Meta on web image-text pairs and synthetic video
+  captions), at 256 square, converted with ACUITY for the A733's NPU, int16
+  dynamic fixed point inside: `pe_core_b16_image_256_b0split_int16.nb`,
+  161,861,088 bytes, SHA-256 `657f54a5dd2a28556de72a7eef83768f50f61e2838f899afec14ae808cb6df7d` (`faces::ACTIVITY_MODEL_SHA256`), its manifest's head
+  `pe-core-b16-image`. The conversion: `models/training/npu-yunet/export_pe.py`,
+  `convert_pe.sh` on the model with its first block rewritten
+  (`pe_block0_split.py`, below), and `pe_variant.sh` for the export; its
+  record, with the `.nb` file's hash, size and tensors, is
+  `models/training/npu-yunet/pe-b16/README.md`. It replaced Core S16
+  (`pe/README.md`, 47.3 MB), which read 564 of the 712 unseen items where
+  B16 reads 642 (eyes.md, "The activity read"). Its 93 M parameters at
+  int16 are far more than the 20 MiB other ops keep, so `activity` alone
+  may keep up to 155 MiB (`model::MOST_ACTIVITY_MODEL_BYTES`), what the
+  161.9 MB `.nb` needs, as Light-ASD's visual encoder may keep 32 MiB.
+- **Its first block, rewritten for int16.** As first found in S16: in the
+  first attention block the heads' query-key products sit on large
+  per-row offsets (in S16 one head attended one-hot with products up to
+  about 150,000), and one int16 tensor held all the heads, so its step came
+  from the largest and erased the others' attention: S16's first
+  conversion agreed with float at cosine p50 0.977 (min 0.920). The
+  rewrite changes nothing in float (largest difference 3.0e-6 of B16's
+  output): each head's keys less their mean (softmax ignores a constant
+  added to a row), and the product and softmax per head, so each gets its
+  own step. B16's int16 agrees with float at p50 0.9994, min 0.9953 on 476
+  check frames, and p50 0.9992, min 0.9941 on the activity read's test
+  fold (1,557 frames), where its reads equal float's on 785 of 795 items.
+  All 1,151 operations run on the NPU (NT 611, SP 388, NN 113, GEMM 37,
+  SH 2: the pre-process and the keys' subtraction).
 - **Its run.** On lamp-9e5f (16 Dec, `vpm_run`, 200 runs; lamp-vision-evals
-  `data/activity-npu-20261216/kit`, `timing`): 132.4 ms at p50 and 145.3 ms
-  at p95, as the first conversion's 132.1 ms; the driver's performance
-  model had put it at 118.9 M cycles, about 44 ms by Light-ASD's ratio,
-  where it ran 133.2 M cycles. At one run each 5.25 s that is 2.5% of the
-  NPU, over the 2% (105 ms) first set for it; a look that comes while it
-  runs is made on the CPU, counted `busy`. Its embedding agreed with
-  float's there at cosine 0.9995 or more on the pack's three frames (the
-  first conversion's 0.9439 at least). In the live check (the 30 clips on a
-  display, 40 minutes) pai-npu answered a read in 90% or more of the
-  windows, its breaker never opened, and its VmHWM was 61.5 MB with all
-  seven models; the board's available memory fell 154 MB while `vpm_run`
-  held this model alone (the first conversion's 56 MB).
+  `data/activity-npu-20261216/kit`, `timing`): 435.2 ms at p50 and 447.0 ms
+  at p95 (438.2 M cycles; the driver's performance model had put it at
+  615.1 M, about 228 ms by Light-ASD's ratio), 3.3 times S16's 132.4 ms. At
+  one run each 5.25 s that is 8.3% of the NPU, at one each 10 s 4.4%. The
+  eyes hold a due look for the run while their ask is in flight, only
+  when the run is expected to end (470 ms from the ask's start) within
+  400 ms of the look's due
+  (eyes.md, "The activity read"), so a run doesn't make a look fall to the
+  CPU; a look that comes anyway is answered `busy` and made on the CPU
+  (below). Its embedding agreed with float's there at cosine 0.9981 or more
+  on the pack's three frames. Loaded by `vpm_run` alone, the board's
+  available memory fell 312 MB (S16's 154 MB), leaving 4,388 MB; a cold
+  load and first run took 832 ms (413 ms of it the load), within the eyes'
+  900 ms first ask.
 - **Its memory.** The network is made from the file by the NPU's driver
   (`CREATE_FROM_FILE`), so its weights live in the driver's memory, about
-  the file's size, 47.3 MB, while it is loaded, with its working buffers
-  under 2 MB more (257 tokens of 384 numbers). pai-npu reads the whole
+  the file's size, 161.9 MB, while it is loaded, with its working buffers
+  a few MB more (257 tokens of 768 numbers). pai-npu reads the whole
   file into its own memory at each load and each retry, twice one after
   the other (the Store's check of the kept file, then the pin's), so about
-  47 MB more for those moments, never held.
+  162 MB more for those moments, never held. The lamp check measures the
+  board's free memory with it loaded (FAIL under 300 MB).
 - **The ask.** `activity_ask_line()`: `{"op": "activity", "width": 256,
   "height": 256, "layout": "rgb_interleaved", "bytes": 196608}`, then the
   picture as the eyes make it: the square 7 face heights wide around the
@@ -472,7 +477,7 @@ same socket answers `activity`. With `--faces-activity-model PATH` beside
   (bilinear, as Pillow scales it), red, green and blue bytes interleaved
   (u8 `[1, 256, 256, 3]`; eyes.md, "The activity read"). The model's own
   `(v / 255 - 0.5) / 0.5` is a pre-process node inside the `.nb`.
-- **The answer.** The one tensor, `[1, 384]`, int16 at fl 13, sent raw with
+- **The answer.** The one tensor, `[1, 768]`, int16 at fl 12, sent raw with
   its quantisation as the other ops' (`Answered::Tensors`): the picture's
   embedding, not yet of length one, which the eyes make of length one and
   read with their own linear head (eyes.md, "The activity read").
@@ -484,12 +489,15 @@ same socket answers `activity`. With `--faces-activity-model PATH` beside
   `ACTIVITY_QUEUE`, 1, waiting; one more is `busy`), where its model is
   checked and loaded at the first ask, not at the start: the eyes ask only
   with the owner's seen-activity yes, so a lamp whose owner said no never
-  loads its 47.3 MB. That first ask may outlast the eyes' 900 ms and count
+  loads its 161.9 MB. That first ask may outlast the eyes' 900 ms and count
   one failure on their breaker (it opens at 3). Neither the load (the first
   ask, once the Store's fetch ends, or a retry) nor a run ever makes a
-  look wait: a look that comes while it holds the
+  look wait here: a look that comes while it holds the
   NPU (one run each 5.25 s) is answered `busy` and made on the CPU, as
-  behind Light-ASD. It waits for the NPU there, behind a Light-ASD encoder's run
+  behind Light-ASD. The eyes themselves hold a due look for the run while
+  their ask is in flight, only when the run is expected to end (470 ms
+  from the ask's start) within 400 ms of the look's due, and never while
+  Light-ASD asks (eyes.md, "The activity read"). It waits for the NPU there, behind a Light-ASD encoder's run
   or the expression read's, within the eyes' 900 ms; the watchdog keeps
   its own clock for it.
 - **Until the Store has it**, the op is answered `unavailable` (the fetch
@@ -997,7 +1005,7 @@ In order, and nothing is written before the last step
 3. The manifest is checked: this op, a head this build reads for it
    (`model::heads_for`), this board, a plain file name, at most 20 MiB, or
    32 MiB for Light-ASD's visual encoder, whose `.nb` is 24.6 MB, or
-   46 MiB for the activity read's, whose `.nb` is 47.3 MB
+   155 MiB for the activity read's, whose `.nb` is 161.9 MB
    (`model::most_model_bytes`).
 4. The file is fetched into memory, at most its manifest's size, and its
    size and SHA-256 checked.

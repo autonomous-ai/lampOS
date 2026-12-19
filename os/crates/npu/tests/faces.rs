@@ -1218,14 +1218,14 @@ fn an_expression_face_in_gives_its_eight_scores_out_on_the_same_socket() {
     assert_eq!(lone.runs.load(Ordering::SeqCst), 0);
 }
 
-/// The activity read's one output as the int16 model gives it: `[1, 384]`,
-/// fixed point at fl 13.
+/// The activity read's one output as the int16 model gives it: `[1, 768]`,
+/// fixed point at fl 12.
 fn activity_outputs() -> Vec<Tensor> {
     vec![Tensor {
-        dims: vec![1, 384],
+        dims: vec![1, 768],
         format: Format::I16,
-        quant: Quant::Dfp { pos: 13 },
-        data: (0..384i16)
+        quant: Quant::Dfp { pos: 12 },
+        data: (0..768i16)
             .flat_map(|value| (value * 37 - 9_000).to_le_bytes())
             .collect(),
     }]
@@ -1278,7 +1278,7 @@ fn an_activity_picture_in_gives_its_embedding_out_on_the_same_socket() {
         ])),
     );
     // A look's preload leaves the activity model to its own thread: its
-    // 47.3 MB load never holds a look.
+    // 161.9 MB load never holds a look.
     assert!(faces.preload(Instant::now()).is_ok());
     assert_eq!(detector.loads.load(Ordering::SeqCst), 1);
     assert_eq!(activity.loads.load(Ordering::SeqCst), 0);
@@ -1296,7 +1296,7 @@ fn an_activity_picture_in_gives_its_embedding_out_on_the_same_socket() {
     assert_eq!(line["op"], "activity");
     assert_eq!(
         line["tensors"],
-        json!([{"dims": [1, 384], "format": "i16", "quant": {"dfp": 13}}])
+        json!([{"dims": [1, 768], "format": "i16", "quant": {"dfp": 12}}])
     );
     assert_eq!(answer, activity_outputs()[0].data);
     assert_eq!(activity.runs.load(Ordering::SeqCst), 1);
@@ -2189,7 +2189,7 @@ fn the_store_manifests_heads_are_read_by_op() {
     assert_eq!(model::heads_for("print"), ["sface"]);
     assert_eq!(model::heads_for("pose"), pai_npu::head::HEADS);
     assert!(model::heads_for("sface").is_empty());
-    assert_eq!(model::heads_for("activity"), ["pe-core-s16-image"]);
+    assert_eq!(model::heads_for("activity"), ["pe-core-b16-image"]);
     let manifest = |op: &str, head: &str| {
         model::manifest_for("m.nb", b"bytes", "id-1", op, head, pai_npu::BOARD, "MIT")
     };
@@ -3311,7 +3311,7 @@ fn a_manifest_the_visual_encoders_size_is_taken_for_asd_visual_alone_packed_and_
     assert!(pose.check("pose", pai_npu::BOARD).is_err());
     assert_eq!(model::most_model_bytes("asd_visual"), 32 * 1024 * 1024);
     // The activity read's, alone, may keep its larger model (#10529).
-    assert_eq!(model::most_model_bytes("activity"), 46 * 1024 * 1024);
+    assert_eq!(model::most_model_bytes("activity"), 155 * 1024 * 1024);
     assert!(model::most_model_bytes("activity") >= faces::ACTIVITY_MODEL_BYTES);
     assert_eq!(model::most_model_bytes("expression"), 20 * 1024 * 1024);
     assert_eq!(

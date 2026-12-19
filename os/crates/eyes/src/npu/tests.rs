@@ -2838,21 +2838,21 @@ fn the_activity_breaker_says_no_read_while_open() {
     );
 }
 
-/// The activity answer's one tensor, `[1, 384]`, read back through its
-/// quantisation (fl 13, the model's) as its 384 numbers; any other shape is
+/// The activity answer's one tensor, `[1, 768]`, read back through its
+/// quantisation (fl 12, the model's) as its 768 numbers; any other shape is
 /// refused (#10529).
 #[test]
 fn the_activity_answer_is_its_embedding() {
-    let described = json!({"dims": [1, 384], "format": "i16", "quant": {"dfp": 13}});
-    let bytes: Vec<u8> = (0..384i32)
-        .flat_map(|v| ((v - 192) as i16 * 64).to_le_bytes())
+    let described = json!({"dims": [1, 768], "format": "i16", "quant": {"dfp": 12}});
+    let bytes: Vec<u8> = (0..768i32)
+        .flat_map(|v| ((v - 192) as i16 * 32).to_le_bytes())
         .collect();
     let embedding = activity_embedding_of(std::slice::from_ref(&described), &bytes).unwrap();
-    assert_eq!(embedding.len(), 384);
+    assert_eq!(embedding.len(), 768);
     assert_eq!(embedding[0], -1.5);
     assert_eq!(embedding[192], 0.0);
     assert_eq!(embedding[288], 0.75);
-    let other = json!({"dims": [1, 256], "format": "i16", "quant": {"dfp": 13}});
+    let other = json!({"dims": [1, 256], "format": "i16", "quant": {"dfp": 12}});
     assert!(activity_embedding_of(&[other], &bytes[..512]).is_err());
     assert!(activity_embedding_of(&[described.clone(), described], &bytes).is_err());
     assert_eq!(
@@ -2887,4 +2887,276 @@ fn the_expression_answer_is_its_eight_scores() {
         expression_ask_line(),
         json!({"op": "expression", "width": 224, "height": 224, "layout": "rgb_interleaved", "bytes": 150_528})
     );
+}
+
+/// A due look, `past_due` past due, with only the activity read's ask in
+/// flight for `in_flight` and the looks on the NPU.
+fn activity_gate(past_due_ms: u64, in_flight_ms: Option<u64>) -> LookGate {
+    LookGate {
+        past_due: Duration::from_millis(past_due_ms),
+        activity_for: in_flight_ms.map(Duration::from_millis),
+        looks_on_npu: true,
+        ..LookGate::default()
+    }
+}
+
+/// The look's gate (#10529): the activity read's run holds a due look only
+/// while its ask is in flight within its expected run, the looks go to the
+/// NPU and Light-ASD is not asking, up to ACTIVITY_LOOK_WAIT past due;
+/// Light-ASD's own hold is as before and comes first.
+#[test]
+fn a_due_look_is_held_for_the_activity_run_only_while_it_can_get_past_it() {
+    // Nothing in flight: the look begins.
+    assert_eq!(look_hold(activity_gate(0, None)), Hold::None);
+    assert_eq!(look_hold(LookGate::default()), Hold::None);
+    // B16's run begun just after the look before: the next look, due 250 ms
+    // on, is held until the ask ends or 470 ms after it began.
+    assert_eq!(look_hold(activity_gate(0, Some(240))), Hold::Activity);
+    assert_eq!(look_hold(activity_gate(225, Some(465))), Hold::Activity);
+    assert_eq!(
+        look_hold(activity_gate(
+            230,
+            Some(ACTIVITY_RUN_EXPECTED.as_millis() as u64)
+        )),
+        Hold::None
+    );
+    // An ask in flight longer than a run (queued behind other work, or the
+    // first ask's load): never held for, as the NPU stays busy past it.
+    assert_eq!(look_hold(activity_gate(0, Some(600))), Hold::None);
+    // Held only when the run is expected to end within the wait left: an ask
+    // begun under 70 ms before the look's due would outlast the 400 ms, and
+    // the look would still fall to the CPU.
+    assert_eq!(look_hold(activity_gate(0, Some(60))), Hold::None);
+    assert_eq!(look_hold(activity_gate(0, Some(69))), Hold::None);
+    assert_eq!(look_hold(activity_gate(0, Some(70))), Hold::Activity);
+    assert_eq!(look_hold(activity_gate(100, Some(160))), Hold::None);
+    assert_eq!(look_hold(activity_gate(100, Some(170))), Hold::Activity);
+    // Once held, the run's end and the wait's end draw nearer together: the
+    // hold goes on to the run's expected end, inside the wait.
+    for step in [0, 50, 100, 200, 229] {
+        assert_eq!(
+            look_hold(activity_gate(step, Some(240 + step))),
+            Hold::Activity,
+            "{step}"
+        );
+    }
+    assert_eq!(look_hold(activity_gate(230, Some(470))), Hold::None);
+    // Never past ACTIVITY_LOOK_WAIT, whatever the ask.
+    assert_eq!(
+        look_hold(activity_gate(
+            ACTIVITY_LOOK_WAIT.as_millis() as u64,
+            Some(10)
+        )),
+        Hold::None
+    );
+    // The looks not on the NPU (`shadow`, the faces breaker open, no NPU):
+    // never held, as the look is the CPU's anyway.
+    let mut gate = activity_gate(0, Some(240));
+    gate.looks_on_npu = false;
+    assert_eq!(look_hold(gate), Hold::None);
+    // Light-ASD asking: the activity run is queued behind its read or ahead
+    // of it, so no activity hold; with PAI_EYES_ASD_LOOK_WAITS, Light-ASD's
+    // own hold, as before, up to ASD_LOOK_WAIT.
+    let mut gate = activity_gate(0, Some(240));
+    gate.asd_asking = true;
+    assert_eq!(look_hold(gate), Hold::None);
+    gate.asd_waits = true;
+    assert_eq!(look_hold(gate), Hold::Asd);
+    gate.past_due = ASD_LOOK_WAIT;
+    assert_eq!(look_hold(gate), Hold::None);
+    // Light-ASD's hold without the activity read: exactly as before.
+    let asd = LookGate {
+        past_due: Duration::from_millis(100),
+        asd_waits: true,
+        asd_asking: true,
+        ..LookGate::default()
+    };
+    assert_eq!(look_hold(asd), Hold::Asd);
+    assert_eq!(
+        look_hold(LookGate {
+            asd_asking: false,
+            ..asd
+        }),
+        Hold::None
+    );
+    assert_eq!(
+        look_hold(LookGate {
+            asd_waits: false,
+            ..asd
+        }),
+        Hold::None
+    );
+    // B16's p95 run, begun just after a look, ends within the hold of the
+    // next.
+    assert!(Duration::from_millis(447) < ACTIVITY_RUN_EXPECTED);
+    assert!(ACTIVITY_RUN_EXPECTED < Duration::from_millis(250) + ACTIVITY_LOOK_WAIT);
+}
+
+/// The minute line's counts: a look held over several turns counts once,
+/// with how long the hold kept it past due (not any wait after it); the
+/// longest kept; a new minute after; a camera close forgets a held look.
+#[test]
+fn the_looks_held_are_counted_once_each_with_the_longest_delay() {
+    let ms = Duration::from_millis;
+    let mut held = HeldLooks::default();
+    held.began();
+    assert_eq!(held.take(), (0, Duration::ZERO));
+    held.held(ms(0));
+    held.held(ms(120));
+    held.held(ms(228));
+    held.began();
+    held.began();
+    held.held(ms(190));
+    held.began();
+    assert_eq!(held.take(), (2, ms(228)));
+    assert_eq!(held.take(), (0, Duration::ZERO));
+    // A look held when the minute turns is counted in the next.
+    held.held(ms(100));
+    assert_eq!(held.take(), (0, Duration::ZERO));
+    held.began();
+    assert_eq!(held.take(), (1, ms(100)));
+    // The camera closes while a look is held: the first look after the
+    // open is not counted, nor its long wait.
+    held.held(ms(150));
+    held.forget();
+    held.began();
+    assert_eq!(held.take(), (0, Duration::ZERO));
+}
+
+/// The looks go to the NPU only with `on` and the faces breaker closed: a
+/// look is held for the activity run only then.
+#[test]
+fn the_looks_go_to_the_npu_only_on_with_the_breaker_closed() {
+    let t0 = Instant::now();
+    assert!(Npu::new(Mode::On, Box::new(|_| unreachable!()), t0).looks_on_npu(t0));
+    assert!(!Npu::new(Mode::Shadow, Box::new(|_| unreachable!()), t0).looks_on_npu(t0));
+    let mut npu = Npu::new(Mode::On, Box::new(|_| unreachable!()), t0);
+    for _ in 0..BREAK_AFTER {
+        npu.breaker
+            .answered(Some(&Failure::Failed("a stand-in failure".to_owned())), t0);
+    }
+    assert!(npu.breaker.is_open(t0));
+    assert!(!npu.looks_on_npu(t0));
+    let after = npu.breaker.open_until().unwrap();
+    assert!(npu.looks_on_npu(after));
+}
+
+/// The activity read's thread through a slow stand-in for pai-npu: its ask
+/// is in flight (and a due look held for it) while pai-npu runs, and no
+/// longer once the answer is in, or the ask has failed.
+#[test]
+fn the_activity_ask_is_in_flight_while_pai_npu_runs_it() {
+    let dir = tempfile_dir();
+    let socket = dir.join("faces.sock");
+    let listener = UnixListener::bind(&socket).unwrap();
+    std::thread::spawn(move || {
+        for (index, stream) in listener.incoming().enumerate() {
+            let stream = stream.unwrap();
+            let mut reader = BufReader::new(&stream);
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            let asked: Value = serde_json::from_str(line.trim_end()).unwrap();
+            assert_eq!(asked, activity_ask_line());
+            let mut picture = vec![0u8; crate::doing_now::BYTES];
+            reader.read_exact(&mut picture).unwrap();
+            // B16's run, slowed: 300 ms.
+            std::thread::sleep(Duration::from_millis(300));
+            if index == 0 {
+                let bytes: Vec<u8> = (0..768i16).flat_map(|_| 4096i16.to_le_bytes()).collect();
+                let line = json!({
+                    "ok": true,
+                    "bytes": bytes.len(),
+                    "tensors": [{"dims": [1, 768], "format": "i16", "quant": {"dfp": 12}}],
+                });
+                let mut writer = &stream;
+                writeln!(writer, "{line}").unwrap();
+                writer.write_all(&bytes).unwrap();
+            }
+            // The second ask: closed with no answer.
+        }
+    });
+    let run = ActivityRun::default();
+    let picture = vec![0u8; crate::doing_now::BYTES];
+    for answered in [true, false] {
+        assert_eq!(run.in_flight_for(Instant::now()), None);
+        let asking = run.clone();
+        let (socket, picture) = (socket.clone(), picture.clone());
+        let ask = std::thread::spawn(move || {
+            ask_activity_marked(&asking, &socket, &picture, ACTIVITY_WAIT)
+        });
+        // In flight, and 80 ms into the 300 ms run: a look then due would see
+        // it end within the wait.
+        let until = Instant::now() + Duration::from_secs(2);
+        let in_flight = loop {
+            if let Some(for_now) = run
+                .in_flight_for(Instant::now())
+                .filter(|for_now| *for_now >= Duration::from_millis(80))
+            {
+                break for_now;
+            }
+            assert!(
+                Instant::now() < until,
+                "the ask never said it was in flight"
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        assert!(in_flight < Duration::from_millis(300));
+        // The look loop at that moment: a due look is held.
+        let gate = LookGate {
+            activity_for: run.in_flight_for(Instant::now()),
+            looks_on_npu: true,
+            ..LookGate::default()
+        };
+        assert_eq!(look_hold(gate), Hold::Activity);
+        let answer = ask.join().unwrap();
+        assert_eq!(answer.is_ok(), answered, "{answer:?}");
+        if let Ok(embedding) = answer {
+            assert_eq!(embedding, vec![1.0; 768]);
+        }
+        // Answered or failed, the ask is no longer in flight: no look held.
+        assert_eq!(run.in_flight_for(Instant::now()), None);
+        let gate = LookGate {
+            activity_for: run.in_flight_for(Instant::now()),
+            looks_on_npu: true,
+            ..LookGate::default()
+        };
+        assert_eq!(look_hold(gate), Hold::None);
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// pai-npu never answering (a stand-in that takes the ask and stays silent):
+/// the ask fails at its wait, and is in flight until then and not after.
+#[test]
+fn an_activity_ask_never_answered_is_in_flight_until_its_wait() {
+    let dir = tempfile_dir();
+    let socket = dir.join("faces.sock");
+    let listener = UnixListener::bind(&socket).unwrap();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let stream = stream.unwrap();
+            let mut reader = BufReader::new(&stream);
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            let mut picture = vec![0u8; crate::doing_now::BYTES];
+            reader.read_exact(&mut picture).unwrap();
+            // Silent, the connection held open well past the wait.
+            std::thread::sleep(Duration::from_secs(3));
+        }
+    });
+    let run = ActivityRun::default();
+    let asking = run.clone();
+    let wait = Duration::from_millis(300);
+    let began = Instant::now();
+    let ask = std::thread::spawn(move || {
+        ask_activity_marked(&asking, &socket, &vec![0u8; crate::doing_now::BYTES], wait)
+    });
+    std::thread::sleep(Duration::from_millis(150));
+    assert!(run.in_flight_for(Instant::now()).is_some());
+    let answer = ask.join().unwrap();
+    let took = began.elapsed();
+    assert!(answer.is_err(), "{answer:?}");
+    assert!(took >= wait && took < Duration::from_secs(2), "{took:?}");
+    assert_eq!(run.in_flight_for(Instant::now()), None);
+    let _ = std::fs::remove_dir_all(dir);
 }
