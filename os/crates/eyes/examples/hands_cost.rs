@@ -95,8 +95,9 @@ fn main() {
                     pose,
                     signs,
                     presence: hand.presence,
+                    open: hands::open(&hand),
+                    lean: hands::lean(&hand),
                 });
-                let _ = hands::open(&hand);
             }
         }
         let said = gestures.look(look as u64 * 250_000, &seen, Some(face), 4.0 / 3.0);

@@ -1,10 +1,10 @@
 //! Gestures (the vision goal "95% of waves and gestures seen"): a raised
-//! hand, a thumbs-up and an index finger held up, judged from the hands
-//! each look finds ([`crate::hands`], on the NPU; the thumbs-up and the
-//! index up by [`crate::hands::pose_net`] on the CPU), and said once on
+//! hand, a thumbs-up, an index finger held up and a wave, judged from the
+//! hands each look finds ([`crate::hands`], on the NPU; the thumbs-up and
+//! the index up by [`crate::hands::pose_net`] on the CPU), and said once on
 //! `humans/gestures` (`pai_msgs::HumanGesture`). This module is the
 //! judging alone, numbers in and gestures out; the eyes' look feeds it
-//! ([`crate::hands_look`]). The wave (from the body's points) comes later.
+//! ([`crate::hands_look`]).
 //!
 //! - **Held, and still.** A gesture is said when the same hand holds it
 //!   [`Kind::hold_looks`] looks in a row (a raised hand [`HOLD_LOOKS`], a
@@ -28,10 +28,33 @@
 //! - **Only a near person's.** Hands are judged only in a look that found
 //!   a near face, and only inside the square they were looked for in around
 //!   it ([`Face::reaches`], `hands::Square::around_face`).
+//! - **A wave swings.** The same hand's lean (`hands::lean`: the wrist to
+//!   the middle finger's root, against up) swings side to side: one way,
+//!   then back by [`WAVE_SWING_DEGREES`] or more from its furthest (a
+//!   turn), [`WAVE_TURNS`] turns (one way, back, and back again), each
+//!   within [`WAVE_HALF_US`] of the one before and all within
+//!   [`WAVE_WITHIN_US`]: 0.75 s at four looks a second, at the soonest.
+//!   The hand is open (`hands::open`) on [`WAVE_OPEN_SHARE`] of its looks
+//!   since its swing began, up by the face on every one of them (under
+//!   [`WAVE_DOWN`] below the face's middle, under [`WAVE_UP`] above it),
+//!   and beside the face or the head, not over it ([`WAVE_OVER_FACE`]), on
+//!   more than [`WAVE_OVER_SHARE`] of them: hands talking at the chest, a
+//!   swipe one way, a hand turning a cup, a hand in the hair or at the
+//!   mouth, are not one. No model: a rule over the points the look already
+//!   has. Said once; again only after the hand has not turned for
+//!   [`WAVE_REST_US`], or is gone, and never within [`WAVE_COOL_US`] of the
+//!   last turn of a hand whose wave was said: the same waving, its hand
+//!   lost for a moment and found again, is one wave. A raised hand is not
+//!   said of a hand that is waving: a wave said counts as its raised hand,
+//!   and a raised hand waits while its hand's lean swung within
+//!   [`WAVE_HALF_US`] (a slow wave's first turn comes after a raised
+//!   hand's hold).
 //!
 //! The numbers were set on HaGRID's dev split and half the desk's
 //! nobody-gesturing video (`lamp-vision-evals/tools/gestures`, whose
-//! `lamp_rules.py` runs this same judging; `docs/eyes.md`, "Gestures").
+//! `lamp_rules.py` runs this same judging; `docs/eyes.md`, "Gestures"); the
+//! wave's on Jester's dev clips (its train list) and the desk video
+//! (`lamp-vision-evals/tools/wave/wave_rule.py` runs the same steps).
 use crate::hands::Pose;
 
 /// A raised hand is said after this many looks of it in a row.
@@ -72,6 +95,46 @@ pub const RAISED_BESIDE: f32 = 0.8;
 pub const HAND_GONE_US: u64 = 700_000;
 /// A hand in the next look is the same hand within this many palms.
 pub const SAME_HAND_PALMS: f32 = 2.5;
+/// A wave's turn: the hand's lean swung back this many degrees or more
+/// from the furthest it leaned since the last turn. Smaller, a still hand's
+/// jitter and hands talking turned too often on the desk video; larger,
+/// Jester's waves were missed.
+pub const WAVE_SWING_DEGREES: f32 = 7.0;
+/// A wave is this many turns: one way, back, and back again.
+pub const WAVE_TURNS: usize = 2;
+/// A turn of a wave comes at most this long after the one before (a swing
+/// of 0.5 Hz or faster); a slower one starts the count again.
+pub const WAVE_HALF_US: u64 = 1_000_000;
+/// A wave's turns all fall within this long.
+pub const WAVE_WITHIN_US: u64 = 2_500_000;
+/// A waving hand is open (`hands::open`) on at least this share of its
+/// looks since its swing began (a turn's [`WAVE_HALF_US`] before its
+/// first).
+pub const WAVE_OPEN_SHARE: f32 = 0.75;
+/// A waving hand's centre is less than this many face widths below the
+/// face's middle on each of those looks: up by the face, about the chin
+/// or higher, not talking at the chest.
+pub const WAVE_DOWN: f32 = 0.75;
+/// A waving hand's centre is less than this many face widths above the
+/// face's middle on each of those looks: up by the face, not reaching
+/// higher (Jester's waves of its train list reached 1.28 at most).
+pub const WAVE_UP: f32 = 1.5;
+/// A look's hand less than this many face widths across from the face's
+/// middle is over the face or the head (the eyes, the mouth, the hair).
+pub const WAVE_OVER_FACE: f32 = 0.3;
+/// A wave's hand is over the face or the head ([`WAVE_OVER_FACE`]) on less
+/// than this share of its looks. With it, no wave was said on the desk
+/// video (3 before), for 8 of 365 of Jester's dev waves.
+pub const WAVE_OVER_SHARE: f32 = 0.5;
+/// A wave said is said again only after the hand has not turned this long
+/// (or is gone).
+pub const WAVE_REST_US: u64 = 1_500_000;
+/// No wave is said within this of the last turn of a hand whose wave was
+/// said: the same waving, its hand lost ([`HAND_GONE_US`]) and found again
+/// as a new hand, is one wave; a hand that stopped rests [`WAVE_REST_US`].
+/// Longer, separate waves are lost: 10 s from the wave said cut the hi/bye
+/// set's waves from 22.6% to 12.8%.
+pub const WAVE_COOL_US: u64 = WAVE_REST_US + HAND_GONE_US;
 
 /// A gesture.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -81,6 +144,8 @@ pub enum Kind {
     /// something).
     IndexUp,
     RaisedHand,
+    /// An open hand up by the face, swinging side to side.
+    Wave,
 }
 
 impl Kind {
@@ -90,22 +155,27 @@ impl Kind {
             Self::ThumbsUp => "thumbs_up",
             Self::IndexUp => "index_up",
             Self::RaisedHand => "raised_hand",
+            Self::Wave => "wave",
         }
     }
 
-    /// The looks in a row it is held before it is said.
+    /// The looks in a row a still gesture is held before it is said; a
+    /// wave is said after its [`WAVE_TURNS`] turns instead.
     pub fn hold_looks(self) -> u32 {
         match self {
             Self::ThumbsUp | Self::IndexUp => HAND_SIGN_HOLD_LOOKS,
             Self::RaisedHand => HOLD_LOOKS,
+            Self::Wave => WAVE_TURNS as u32,
         }
     }
 
-    /// The looks without it before it is said again.
+    /// The looks without a still gesture before it is said again; a wave
+    /// is said again after [`WAVE_REST_US`] without a turn instead.
     pub fn re_arm_looks(self) -> u32 {
         match self {
             Self::ThumbsUp | Self::IndexUp => HAND_SIGN_RE_ARM_LOOKS,
             Self::RaisedHand => RE_ARM_LOOKS,
+            Self::Wave => 0,
         }
     }
 }
@@ -113,8 +183,9 @@ impl Kind {
 /// One hand a look found, in shares of the frame: its centre, its palm's
 /// length (the wrist to the middle finger's root) as a share of the
 /// frame's width, its still gesture, the pose net's chances of a
-/// thumbs-up and of an index up (`hands::read`), and how sure the model is
-/// it is a hand.
+/// thumbs-up and of an index up (`hands::read`), how sure the model is it
+/// is a hand, whether it is open (`hands::open`) and its lean in degrees
+/// (`hands::lean`), the wave's two.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct HandSeen {
     pub x: f32,
@@ -123,6 +194,8 @@ pub struct HandSeen {
     pub pose: Option<Pose>,
     pub signs: [f32; 2],
     pub presence: f32,
+    pub open: bool,
+    pub lean: f32,
 }
 
 /// The near person's face, as the look found it: its box in shares of the
@@ -181,6 +254,128 @@ pub struct Said {
 
 const STILL: [Kind; 3] = [Kind::ThumbsUp, Kind::IndexUp, Kind::RaisedHand];
 
+/// A hand's swing, for the wave: its lean's zigzag (the way it is
+/// swinging, and the least and most it leaned since its last turn), its
+/// turns' times, its looks within [`WAVE_WITHIN_US`] (when, open, up by
+/// the face, over the face), whether a wave was said, its last turn, and
+/// when its lean last swung (it began a way, or turned).
+#[derive(Clone, Debug, Default)]
+struct Swing {
+    way: i8,
+    least: Option<f32>,
+    most: Option<f32>,
+    turns: Vec<u64>,
+    looks: Vec<(u64, bool, bool, bool)>,
+    said: bool,
+    last_turn: Option<u64>,
+    moved_at: Option<u64>,
+}
+
+impl Swing {
+    /// Whether the lean `lean` turned the swing: moved back
+    /// [`WAVE_SWING_DEGREES`] or more from the furthest since the last
+    /// turn.
+    fn turned(&mut self, lean: f32) -> bool {
+        match self.way {
+            0 => {
+                let least = self.least.map_or(lean, |least| least.min(lean));
+                let most = self.most.map_or(lean, |most| most.max(lean));
+                (self.least, self.most) = (Some(least), Some(most));
+                if most - lean >= WAVE_SWING_DEGREES {
+                    (self.way, self.least) = (-1, Some(lean));
+                } else if lean - least >= WAVE_SWING_DEGREES {
+                    (self.way, self.most) = (1, Some(lean));
+                }
+                false
+            }
+            1 => {
+                let most = self.most.unwrap_or(lean);
+                if lean > most {
+                    self.most = Some(lean);
+                    false
+                } else if most - lean >= WAVE_SWING_DEGREES {
+                    (self.way, self.least) = (-1, Some(lean));
+                    true
+                } else {
+                    false
+                }
+            }
+            _ => {
+                let least = self.least.unwrap_or(lean);
+                if lean < least {
+                    self.least = Some(lean);
+                    false
+                } else if lean - least >= WAVE_SWING_DEGREES {
+                    (self.way, self.most) = (1, Some(lean));
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+    }
+
+    /// One look of the hand at `now_us`: its lean, whether it is open, up
+    /// by the face and over it. Whether this look completes a wave: only a
+    /// look that turns does.
+    fn look(&mut self, now_us: u64, lean: f32, open: bool, up: bool, over: bool) -> bool {
+        self.looks.push((now_us, open, up, over));
+        self.looks
+            .retain(|(at, _, _, _)| now_us.saturating_sub(*at) <= WAVE_WITHIN_US);
+        // A lean that is not a number turns nothing.
+        let way = self.way;
+        let turned = lean.is_finite() && self.turned(lean);
+        if turned || way != self.way {
+            self.moved_at = Some(now_us);
+        }
+        if turned {
+            if self
+                .turns
+                .last()
+                .is_some_and(|last| now_us.saturating_sub(*last) > WAVE_HALF_US)
+            {
+                self.turns.clear();
+            }
+            self.turns.push(now_us);
+            self.last_turn = Some(now_us);
+        }
+        self.turns
+            .retain(|at| now_us.saturating_sub(*at) <= WAVE_WITHIN_US);
+        if self.said
+            && self
+                .last_turn
+                .is_none_or(|at| now_us.saturating_sub(at) >= WAVE_REST_US)
+        {
+            self.said = false;
+        }
+        if !turned || self.said || self.turns.len() < WAVE_TURNS {
+            return false;
+        }
+        let since = self.turns[0].saturating_sub(WAVE_HALF_US);
+        let (mut looks, mut opened, mut over_face, mut up_all) = (0u32, 0u32, 0u32, true);
+        for &(at, open, up, over) in &self.looks {
+            if at >= since {
+                looks += 1;
+                opened += u32::from(open);
+                over_face += u32::from(over);
+                up_all &= up;
+            }
+        }
+        let beside = (over_face as f32) < WAVE_OVER_SHARE * looks as f32;
+        if looks > 0 && opened as f32 >= WAVE_OPEN_SHARE * looks as f32 && up_all && beside {
+            self.said = true;
+        }
+        self.said
+    }
+
+    /// Whether the hand's lean swung (began a way, or turned) within
+    /// [`WAVE_HALF_US`] of `now_us`: it may be waving.
+    fn swinging(&self, now_us: u64) -> bool {
+        self.moved_at
+            .is_some_and(|at| now_us.saturating_sub(at) <= WAVE_HALF_US)
+    }
+}
+
 /// One hand followed from look to look.
 #[derive(Clone, Debug)]
 struct Track {
@@ -193,12 +388,15 @@ struct Track {
     runs: [u32; 3],
     said: [bool; 3],
     without: [u32; 3],
+    swing: Swing,
 }
 
-/// The judging's state: the hands followed.
+/// The judging's state: the hands followed, and the last turn of a hand
+/// whose wave was said ([`WAVE_COOL_US`]).
 #[derive(Clone, Debug, Default)]
 pub struct Gestures {
     tracks: Vec<Track>,
+    waved_at: Option<u64>,
 }
 
 impl Gestures {
@@ -253,6 +451,7 @@ impl Gestures {
                         runs: [0; 3],
                         said: [false; 3],
                         without: [0; 3],
+                        swing: Swing::default(),
                     });
                     taken.push(false);
                     self.tracks.len() - 1
@@ -279,6 +478,38 @@ impl Gestures {
                 let (across, down) = face.from_middle(hand.x, hand.y, aspect);
                 across.abs() < CHIN_ACROSS && down > -CHIN_UP && down < CHIN_DOWN
             });
+            // The wave first: a hand waving is not also a raised hand held.
+            let (across, down) = face.map_or((0.0, f32::INFINITY), |face| {
+                face.from_middle(hand.x, hand.y, aspect)
+            });
+            let up = down < WAVE_DOWN && down > -WAVE_UP;
+            let over = across.abs() < WAVE_OVER_FACE;
+            let completed = track.swing.look(now_us, hand.lean, hand.open, up, over);
+            // The same waving, its hand lost a moment and found again as a
+            // new one, is one wave: none within WAVE_COOL_US of the last
+            // turn of a hand whose wave was said.
+            let cool = self
+                .waved_at
+                .is_some_and(|at| now_us.saturating_sub(at) < WAVE_COOL_US);
+            if completed {
+                track.said[2] = true;
+                if !cool {
+                    said.push(Said {
+                        kind: Kind::Wave,
+                        x: hand.x,
+                        y: hand.y,
+                        size: hand.palm,
+                        confidence: hand.presence,
+                        at_us: now_us,
+                    });
+                }
+            }
+            if track.swing.said && track.swing.last_turn == Some(now_us) {
+                self.waved_at = Some(now_us);
+            }
+            // A hand whose lean swung lately may be waving: its raised hand
+            // waits (a slow wave's turns come after a raised hand's hold).
+            let swinging = track.swing.swinging(now_us);
             let now = [
                 hand.pose == Some(Pose::ThumbsUp) && !at_chin,
                 hand.pose == Some(Pose::IndexUp) && !at_chin,
@@ -306,7 +537,8 @@ impl Gestures {
                 }
                 track.without[k] = 0;
                 track.runs[k] += 1;
-                if track.runs[k] >= STILL[k].hold_looks() && !track.said[k] {
+                let waits = STILL[k] == Kind::RaisedHand && swinging;
+                if track.runs[k] >= STILL[k].hold_looks() && !track.said[k] && !waits {
                     track.said[k] = true;
                     said.push(Said {
                         kind: STILL[k],

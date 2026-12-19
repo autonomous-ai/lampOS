@@ -575,6 +575,17 @@ pub fn pose(hand: &Hand) -> Option<Pose> {
     read(hand).0
 }
 
+/// Which way the hand leans, in degrees: the wrist to the middle finger's
+/// root against up on the picture, positive to the picture's right (the
+/// wave's swing, `gestures`). Not a number for a hand with no palm.
+pub fn lean(hand: &Hand) -> f32 {
+    let (dx, dy) = sub(hand.points[9], hand.points[0]);
+    if dx == 0.0 && dy == 0.0 {
+        return f32::NAN;
+    }
+    dx.atan2(-dy).to_degrees()
+}
+
 /// The hand's [`pose`], and the pose net's chances of a thumbs-up and of
 /// an index up (0 when it could not read the hand): `gestures` lets a
 /// thumbs-up or an index up it said go only when its chance falls well

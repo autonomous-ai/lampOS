@@ -3217,10 +3217,10 @@ off nothing is declared, written or said. Code:
 
 ### Gestures: `humans/gestures` and `humans/hands/tracked` (the hands on the NPU)
 
-A person near the lamp who raises a hand to it, shows it a thumbs-up or
-holds an index finger up is said on `humans/gestures`
-(`pai_msgs::HumanGesture`: the kind, `raised_hand`, `thumbs_up` or
-`index_up`, where the hand is and how large, how sure, never the picture or
+A person near the lamp who raises a hand to it, shows it a thumbs-up,
+holds an index finger up or waves is said on `humans/gestures`
+(`pai_msgs::HumanGesture`: the kind, `raised_hand`, `thumbs_up`, `index_up` or
+`wave`, where the hand is and how large, how sure, never the picture or
 who), for the parts that answer it (the body, skills, attention). The eyes
 only say what they saw. Code: `crates/eyes/src/hands.rs` (the models'
 inputs and outputs, the fingers' rules), `hands/pose_net.rs` (the
@@ -3228,8 +3228,8 @@ thumbs-up and the index up), `gestures.rs` (the judging) and
 `hands_look.rs` (when, the asks, the bus). No switch: it runs wherever the
 NPU runs the faces (`PAI_EYES_NPU`, on in the product). The index up is a
 finger raised (HaGRID's `one`), not a point at something: a point at the
-lamp, the finger toward the camera, comes later, as does the wave, which
-needs the body's points (`humans/bodies/tracked`) faster than the looks.
+lamp, the finger toward the camera, comes later. The wave is read from the
+same hand's points from look to look, with no model of its own.
 
 - **Only while someone is near.** A look searches for hands only when it
   found a near face (`who::NEAR_ENOUGH`, a face a tenth of the picture tall
@@ -3300,8 +3300,42 @@ needs the body's points (`humans/bodies/tracked`) faster than the looks.
   palm a look for 10 s: said twice 0 of 287, 0 of 288 and 1 of 288 times,
   against 2, 6 and 9 without this, `tools/gestures/jitter_hold.py`). A hand outside the square
   around the near face is not theirs. At four looks a second a raised hand
-  is said 1 to 1.25 s after the hand is first seen raised, a thumbs-up or an
-  index up 0.75 to 1 s after it is first seen.
+  is said 1 to 1.25 s after the hand is first seen raised (up to 1 s later
+  for a hand whose lean swung 7 degrees or more while it was lifted: it
+  waits in case it is waving, below; not measured on a lamp), a thumbs-up or
+  an index up 0.75 to 1 s after it is first seen.
+- **The wave** (`gestures::Gestures`, the same hands followed): an open hand
+  (`hands::open`: three of the four fingers out, within 60 degrees of
+  upright) up by the face, swinging side to side. Each look gives the hand's
+  lean (`hands::lean`: the wrist to the middle finger's root against up,
+  in degrees); a turn is the lean swinging back by 7 degrees or more from
+  the furthest it leaned since the last turn (`WAVE_SWING_DEGREES`). A wave
+  is two turns (one way, back, and back again, `WAVE_TURNS`), each within
+  1 s of the one before (0.5 Hz or faster, `WAVE_HALF_US`) and both within
+  2.5 s (`WAVE_WITHIN_US`), the hand open on three quarters of its looks
+  since the swing began (`WAVE_OPEN_SHARE`) and up by the face on all of
+  them: its centre less than 0.75 face widths below the face's middle,
+  about the chin or higher (`WAVE_DOWN`), and less than 1.5 above it
+  (`WAVE_UP`; Jester's waves reached 1.28). It is beside the face or the
+  head, not over it, on more than half of them: a look whose hand is under
+  0.3 face widths across from the face's middle is over the eyes, the mouth
+  or the hair (`WAVE_OVER_FACE`, `WAVE_OVER_SHARE`). Hands talking at the
+  chest, a swipe one way, a fist or a hand turning a cup, a hand in the
+  hair or at the mouth are not one. Said once, again only after the hand
+  has not turned for 1.5 s (`WAVE_REST_US`) or is gone, and never within
+  2.2 s of the last turn of a hand whose wave was said (`WAVE_COOL_US`, the
+  rest and the 0.7 s a hand takes to be lost): the same waving, its hand
+  lost and found again, is one wave. A wave said counts as the hand's
+  raised hand, and a raised hand waits while its hand's lean swung within
+  the last second (began a way or turned): a waving palm beside the head is
+  not said as raised too, even a slow wave's whose second turn comes after
+  the raised hand's 1 s hold. At four looks a second it is
+  said 0.75 s after the swing's first look at the soonest; no model and no
+  ask of its own, only the points the look already has (its cost below).
+  Only the lean is read, not the hand's place: a swing of the
+  forearm from the elbow or of the hand from the wrist both lean it, and on
+  the desk video below the place's swings came as often from hands
+  talking.
 - **`humans/hands/tracked`** (`pai_msgs::HandTrack`, the hand a computer's
   `look` at `hand` follows, control.md): one a look while a hand is wanted
   and one is seen, the hand with the widest palm: its palm's centre (the
@@ -3347,14 +3381,49 @@ needs the body's points (`humans/bodies/tracked`) faster than the looks.
   half of HMDB's clips 29, half of the lamp's recordings 53), no thumbs-up,
   no index up, no raised hand. The 0.95 was chosen on that same half, and so
   few hours bound little: with none seen, the true rate is under 1.3 an hour
-  (95%); the lamp's own runs and longer desk recordings are the real check. The CPU around the asks
+  (95%); the lamp's own runs and longer desk recordings are the real check.
+  The wave (`lamp-vision-evals/tools/wave`: `wave_rule.py` takes the same
+  steps, and said the same 132 waves at the same looks as this code on
+  4,258 clips; the score files are in the pre-release `lampos-rows-11195`,
+  whose pull request's body names which file each number comes from): on
+  the 20BN Jester set's held-out "Shaking Hand" clips
+  (people at a webcam, 12 frames a second, 176 by 100), 528 clips each
+  looked at four times a second from three phases, it was said on 317 of
+  1,584 (20.0%; 21.6% of those with a near face), p50 1.75 s after the clip
+  began; on 11,190 of Jester's other 26 gestures (swipes, a hand turned or
+  rolled, drumming fingers, other things), 63 (0.6%); on HMDB51's 104 wave
+  clips (the gestures kit's), 14 of 312 (4.5%); on HMDB51's 103 clips of
+  people brushing their hair and 162 of hands reached out to shake (24
+  minutes), none. On 17 people waving "hi" and "bye" at a 640 by 480
+  webcam, seated (arXiv 2408.08035's continuous videos, its labelled
+  segments placed in them by numbers; a hand found in 96% of its labelled
+  segments' waving frames, against Jester's 46%), 127 of 585 (21.7%), and
+  2 of 2,235 of its other gestures (swipes,
+  an open or closed hand, thumbs) said as a wave: a rule over the lean
+  catches about a quarter of real waves, and loosened it says far more where
+  nobody waves (`tools/wave`, `hibye/diag.txt`). Its numbers were set on
+  Jester's dev clips (from Jester's train list; Jester's licence allows
+  research use only, and only these few constants come from it, no weights
+  or data; whether the PM's rule for models trained on such data, #8964
+  c7758865118, reaches constants chosen on it is not yet ruled) and the
+  desk video. So the desk video is its tuning set, not held out: on
+  its 5.3 hours no wave is said (3 before the limit over the face, 0.56 an
+  hour), which bounds little (with none seen, under 0.56 an hour at 95% on
+  those same hours); the held-out desk rate is the lamp's own runs' false
+  waves an hour at its desk. These clips are small and short,
+  and a hand is found in under half of a waving hand's frames: the look rate
+  matters (Jester's waves at two and three looks a second: 2.8%, 14.5%;
+  looks up to 80 ms late at four: 17.3%), and the lamp check says what a
+  person waving at the lamp gets. The CPU around the asks
   (`examples/hands_cost.rs`: the inputs cut, the outputs decoded, the rules)
   took 1.0 ms a searching look at the median (1.4 ms at p99) on the office
   Mac before the net (`lampos-rows-10791`), about 0.4% of a core at four
   looks a second; nothing with nobody near. The net adds 6,208
   multiply-adds a hand, which would take a few µs on one of the A733's
   little cores: under 0.01% of a core at two hands a look and four looks a
-  second (from the count; `examples/pose_net_cost.rs` times it). While the hands are on,
+  second (from the count; `examples/pose_net_cost.rs` times it). The
+  wave adds no ask: each hand's lean and open and the wave's judging are a
+  few dozen arithmetic steps a look (from the code; not timed apart). While the hands are on,
   each look decodes its frame at its full size (`Picture::from_jpeg_full`),
   as the gaze already does: the product's eyes have the gaze on
   (`PAI_EYES_NPU=on,mesh,print,asd,gaze`), so the hands add nothing there,
@@ -4024,7 +4093,8 @@ face is out of view: standing at the desk, a back turned) and the gestures
   cost the frame's whole entropy decode at a quarter of its size
   (`asd::decode_rgb_scaled`): 1.6 ms of the Mac's CPU at 74 KB a frame and
   more for larger ones, so ten a second would be 3 to 5% of a core on the
-  lamp. The gestures' wave, which needs 8 to 10 a second, is its own case.
+  lamp. The gestures' wave is read at the looks' usual 2 to 4 a second
+  ("Gestures"); a wave read from a burst of 8 to 10 a second is a later case.
   On the lamp, the presence kit's `bodies.sh` measures both parts' CPU and
   a look's time at each arrival, the first being MoveNet's first load. Its
   run on lamp-6baf (15 Dec, 18:37, the build before the review's fixes,

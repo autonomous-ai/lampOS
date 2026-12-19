@@ -175,6 +175,47 @@ fn a_gesture_is_said_in_shares() {
     assert!(message.check().is_ok());
 }
 
+/// The look gives the judging each hand's lean and openness as `hands`
+/// reads them: a hand turned 30 degrees leans 30 degrees more than upright.
+#[test]
+fn each_hand_is_judged_with_its_own_lean_and_openness() {
+    let upright = crate::hands::tests::made_hand("out", [true; 4], 0.0);
+    let turned = crate::hands::tests::made_hand("out", [true; 4], 30.0);
+    let (a, b) = (
+        seen_of(&upright, 1000.0, 1000.0),
+        seen_of(&turned, 1000.0, 1000.0),
+    );
+    assert_eq!(a.lean, hands::lean(&upright));
+    assert!(
+        (b.lean - a.lean - 30.0).abs() < 1e-3,
+        "{} against {}",
+        b.lean,
+        a.lean
+    );
+    assert_eq!(
+        (a.open, b.open),
+        (hands::open(&upright), hands::open(&turned))
+    );
+    assert!(a.open);
+    let closed = crate::hands::tests::made_hand("in", [false; 4], 0.0);
+    assert!(!seen_of(&closed, 1000.0, 1000.0).open);
+}
+
+#[test]
+fn a_wave_is_said_as_a_wave() {
+    let said = Said {
+        kind: Kind::Wave,
+        x: 0.4,
+        y: 0.3,
+        size: 0.06,
+        confidence: 0.9,
+        at_us: 0,
+    };
+    let message = message(&said);
+    assert_eq!(message.kind, HumanGestureKind::Wave);
+    assert!(message.check().is_ok());
+}
+
 #[test]
 fn nobody_near_asks_nothing_and_a_near_raised_hand_is_said_on_its_fifth_look() {
     let folder = std::env::temp_dir().join(format!("hands-look-{}", std::process::id()));

@@ -334,6 +334,27 @@ fn the_fingers_say_an_open_palm_upright_and_the_net_the_rest() {
     }
 }
 
+/// The wave's lean (`lean`): the wrist to the middle finger's root against
+/// up, in degrees, positive to the picture's right; not a number for a hand
+/// with no palm.
+#[test]
+fn a_hands_lean_is_its_palm_against_up_positive_to_the_right() {
+    let mut upright = made_hand("in", [true; 4], 0.0);
+    upright.points[9] = (upright.points[0].0, upright.points[0].1 - 80.0, 0.0);
+    assert!(lean(&upright).abs() < 1e-4, "{}", lean(&upright));
+    let straight = lean(&made_hand("in", [true; 4], 0.0));
+    for turn in [-30.0f32, 15.0, 45.0] {
+        let turned = lean(&made_hand("in", [true; 4], turn));
+        assert!(
+            (turned - straight - turn).abs() < 1e-3,
+            "{turn}: {turned} against {straight}"
+        );
+    }
+    let mut flat = made_hand("in", [true; 4], 0.0);
+    flat.points[9] = flat.points[0];
+    assert!(lean(&flat).is_nan());
+}
+
 /// A hand the net cannot read is no thumbs-up and no index up: one with no
 /// palm length (the wrist on the middle finger's root, or either not a
 /// number), or with any point not a number, has no features, so no
@@ -483,6 +504,8 @@ fn a_held_thumbs_up_or_index_up_whose_landmarks_jitter_is_said_once() {
                 pose,
                 signs,
                 presence: 0.9,
+                open: open(&moved),
+                lean: lean(&moved),
             };
             said.extend(
                 gestures

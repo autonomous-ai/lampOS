@@ -28,7 +28,37 @@ fn hand(x: f32, y: f32, pose: Option<Pose>) -> HandSeen {
         pose,
         signs,
         presence: 0.9,
+        open: pose == Some(Pose::OpenPalm),
+        lean: 0.0,
     }
+}
+
+/// An open hand at `(x, y)` leaning `lean` degrees (right positive): a
+/// wave's look. Not an upright open palm (no pose): a raised hand is not
+/// in question.
+fn leaning(x: f32, y: f32, lean: f32) -> HandSeen {
+    HandSeen {
+        open: true,
+        lean,
+        ..hand(x, y, None)
+    }
+}
+
+/// A hand at `(x, y)` swinging between `-swing` and `swing` degrees, a
+/// turn a look from its second, `looks` looks from `from`: the gestures
+/// said.
+fn wave(gestures: &mut Gestures, from: u64, looks: u64, x: f32, y: f32, swing: f32) -> Vec<Said> {
+    (0..looks)
+        .flat_map(|n| {
+            let lean = if n % 2 == 0 { -swing } else { swing };
+            gestures.look(
+                from + n * LOOK,
+                &[leaning(x, y, lean)],
+                Some(face()),
+                ASPECT,
+            )
+        })
+        .collect()
 }
 
 /// A hand the pose net gives an index up `chance` of, under its bar: no
@@ -329,4 +359,245 @@ fn a_hand_gone_long_enough_is_a_new_hand() {
     // Gone for a second, then back raised: said again.
     let back = 5 * LOOK + HAND_GONE_US + 300_000;
     assert_eq!(looks(&mut gestures, back, 5, &[raised()]).len(), 1);
+}
+
+#[test]
+fn an_open_hand_swinging_by_the_face_is_a_wave_said_once() {
+    let mut gestures = Gestures::default();
+    // Left, then right (its way), left (a turn) and right (the second
+    // turn): said on the fourth look, 0.75 s after the first.
+    assert!(wave(&mut gestures, 0, 3, 0.62, 0.35, 15.0).is_empty());
+    let said = gestures.look(3 * LOOK, &[leaning(0.62, 0.35, 15.0)], Some(face()), ASPECT);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0].kind, Kind::Wave);
+    assert_eq!(said[0].kind.word(), "wave");
+    assert_eq!((said[0].x, said[0].y, said[0].size), (0.62, 0.35, 0.06));
+    assert_eq!(said[0].at_us, 3 * LOOK);
+    // Waving on: said once.
+    let on = wave(&mut gestures, 4 * LOOK, 12, 0.62, 0.35, 15.0);
+    assert!(on.is_empty(), "{on:?}");
+    // Held still (no turn) WAVE_REST_US, then waving again: said again.
+    let rest = 16 * LOOK;
+    let still = (0..(WAVE_REST_US / LOOK) + 1)
+        .flat_map(|n| {
+            gestures.look(
+                rest + n * LOOK,
+                &[leaning(0.62, 0.35, 0.0)],
+                Some(face()),
+                ASPECT,
+            )
+        })
+        .count();
+    assert_eq!(still, 0);
+    let again = rest + (WAVE_REST_US / LOOK + 1) * LOOK;
+    let said = wave(&mut gestures, again, 4, 0.62, 0.35, 15.0);
+    assert_eq!(
+        said.iter().map(|said| said.kind).collect::<Vec<_>>(),
+        [Kind::Wave]
+    );
+}
+
+#[test]
+fn a_wave_is_said_beside_the_head_and_at_the_chin_line_never_over_the_face_or_the_hair() {
+    // Beside the head, above it, just under the chin line: waves.
+    let chin = 0.385 + (WAVE_DOWN - 0.05) * 0.1 * ASPECT;
+    let high = 0.385 - (WAVE_UP - 0.1) * 0.1 * ASPECT;
+    for (x, y) in [(0.36, 0.3), (0.6, chin), (0.65, high)] {
+        let mut gestures = Gestures::default();
+        let said = wave(&mut gestures, 0, 6, x, y, 15.0);
+        assert_eq!(said.len(), 1, "at {x}, {y}: {said:?}");
+        assert_eq!(said[0].kind, Kind::Wave);
+    }
+    // Over the face, in the hair (under WAVE_OVER_FACE across from the
+    // face's middle), and higher than WAVE_UP above it: none.
+    let hair = 0.385 - 1.0 * 0.1 * ASPECT;
+    let above = 0.385 - (WAVE_UP + 0.1) * 0.1 * ASPECT;
+    for (x, y) in [(0.5, 0.33), (0.52, hair), (0.65, above)] {
+        let mut gestures = Gestures::default();
+        let said = wave(&mut gestures, 0, 12, x, y, 15.0);
+        assert!(said.is_empty(), "at {x}, {y}: {said:?}");
+    }
+    // A hand that crosses the face on one look in four still waves.
+    let mut gestures = Gestures::default();
+    let said: Vec<Said> = (0..8u64)
+        .flat_map(|n| {
+            let x = if n % 4 == 3 { 0.52 } else { 0.62 };
+            let lean = if n % 2 == 0 { -15.0 } else { 15.0 };
+            gestures.look(n * LOOK, &[leaning(x, 0.35, lean)], Some(face()), ASPECT)
+        })
+        .collect();
+    assert_eq!(
+        said.iter().map(|said| said.kind).collect::<Vec<_>>(),
+        [Kind::Wave]
+    );
+}
+
+#[test]
+fn a_swing_too_small_too_slow_too_low_or_of_a_closed_hand_is_no_wave() {
+    // Under WAVE_SWING_DEGREES: a hand's jitter.
+    let mut gestures = Gestures::default();
+    let small = WAVE_SWING_DEGREES / 2.0 - 0.2;
+    assert!(wave(&mut gestures, 0, 12, 0.62, 0.35, small).is_empty());
+    // At the chest, under WAVE_DOWN face widths below the face's middle:
+    // hands talking.
+    let mut gestures = Gestures::default();
+    let low = 0.385 + (WAVE_DOWN + 0.1) * 0.1 * ASPECT;
+    assert!(wave(&mut gestures, 0, 12, 0.62, low, 15.0).is_empty());
+    // A closed hand (a fist or a cup turned): never open.
+    let mut gestures = Gestures::default();
+    let said: Vec<Said> = (0..12u64)
+        .flat_map(|n| {
+            let seen = HandSeen {
+                open: false,
+                lean: if n % 2 == 0 { -15.0 } else { 15.0 },
+                ..hand(0.62, 0.35, None)
+            };
+            gestures.look(n * LOOK, &[seen], Some(face()), ASPECT)
+        })
+        .collect();
+    assert!(said.is_empty(), "{said:?}");
+    // Turns more than WAVE_HALF_US apart (a slow sway, a turn every five
+    // looks): each starts the count again.
+    let mut gestures = Gestures::default();
+    let said: Vec<Said> = (0..30u64)
+        .flat_map(|n| {
+            let lean = if (n / 5) % 2 == 0 { -15.0 } else { 15.0 };
+            gestures.look(n * LOOK, &[leaning(0.62, 0.35, lean)], Some(face()), ASPECT)
+        })
+        .collect();
+    assert!(said.is_empty(), "{said:?}");
+}
+
+#[test]
+fn a_hand_leaning_one_way_and_back_once_is_no_wave() {
+    // One turn (a swipe, or a hand put down and lifted): not two.
+    let mut gestures = Gestures::default();
+    let said: Vec<Said> = [0.0, -20.0, -30.0, -10.0, 10.0, 15.0, 15.0, 15.0]
+        .iter()
+        .enumerate()
+        .flat_map(|(n, &lean)| {
+            gestures.look(
+                n as u64 * LOOK,
+                &[leaning(0.62, 0.35, lean)],
+                Some(face()),
+                ASPECT,
+            )
+        })
+        .collect();
+    assert!(said.is_empty(), "{said:?}");
+}
+
+#[test]
+fn a_wave_with_a_missed_look_is_still_a_wave_and_a_lean_not_a_number_turns_nothing() {
+    let mut gestures = Gestures::default();
+    let mut said = Vec::new();
+    // A look without the hand between two turns.
+    for (n, lean) in [(0u64, -15.0), (1, 15.0), (3, -15.0), (4, 15.0)] {
+        said.extend(gestures.look(n * LOOK, &[leaning(0.62, 0.35, lean)], Some(face()), ASPECT));
+    }
+    assert_eq!(
+        said.iter().map(|said| said.kind).collect::<Vec<_>>(),
+        [Kind::Wave]
+    );
+    let mut gestures = Gestures::default();
+    let said: Vec<Said> = (0..8u64)
+        .flat_map(|n| {
+            let lean = if n % 2 == 0 { f32::NAN } else { 15.0 };
+            gestures.look(n * LOOK, &[leaning(0.62, 0.35, lean)], Some(face()), ASPECT)
+        })
+        .collect();
+    assert!(said.is_empty(), "{said:?}");
+}
+
+#[test]
+fn a_raised_hand_held_still_then_waved_is_each_once() {
+    let mut gestures = Gestures::default();
+    // Held still five looks, its lean never swinging: a raised hand.
+    let mut said = looks(&mut gestures, 0, 5, &[raised()]);
+    // Then waved where it is: a wave, once.
+    said.extend(wave(&mut gestures, 5 * LOOK, 8, 0.62, 0.35, 15.0));
+    assert_eq!(
+        said.iter().map(|said| said.kind).collect::<Vec<_>>(),
+        [Kind::RaisedHand, Kind::Wave]
+    );
+}
+
+#[test]
+fn a_slow_wave_beside_the_head_is_a_wave_and_no_raised_hand_before_it() {
+    // An upright open palm beside the head, its lean swinging a way every
+    // three looks: its first turn (look 6) comes after a raised hand's
+    // HOLD_LOOKS, its second at look 9 (2.25 s). The raised hand waits
+    // while the lean swung within WAVE_HALF_US, and the wave is its raised
+    // hand.
+    let mut gestures = Gestures::default();
+    let said: Vec<Said> = (0..16u64)
+        .flat_map(|n| {
+            let seen = HandSeen {
+                lean: if (n / 3) % 2 == 0 { -15.0 } else { 15.0 },
+                ..raised()
+            };
+            gestures.look(n * LOOK, &[seen], Some(face()), ASPECT)
+        })
+        .collect();
+    assert_eq!(
+        said.iter()
+            .map(|said| (said.kind, said.at_us))
+            .collect::<Vec<_>>(),
+        [(Kind::Wave, 9 * LOOK)]
+    );
+}
+
+#[test]
+fn a_wave_whose_hand_is_lost_and_found_again_is_said_once() {
+    let mut gestures = Gestures::default();
+    // Waved, said on its fourth look; waving on to look 7.
+    let said = wave(&mut gestures, 0, 8, 0.62, 0.35, 15.0);
+    assert_eq!(said.len(), 1, "{said:?}");
+    // The hand unseen past HAND_GONE_US, then found again waving: a new
+    // hand, the same waving, within WAVE_COOL_US of the last turn.
+    let back = 7 * LOOK + HAND_GONE_US + LOOK;
+    assert!(back + 3 * LOOK - 7 * LOOK < WAVE_COOL_US);
+    let again = wave(&mut gestures, back, 8, 0.62, 0.35, 15.0);
+    assert!(again.is_empty(), "{again:?}");
+    // Held still past WAVE_COOL_US (its turns kept the cool-down), then
+    // waved again: a new wave.
+    let still_from = back + 8 * LOOK;
+    let still_looks = WAVE_COOL_US / LOOK + 1;
+    let still = looks(
+        &mut gestures,
+        still_from,
+        still_looks,
+        &[leaning(0.62, 0.35, 0.0)],
+    );
+    assert!(still.is_empty(), "{still:?}");
+    let later = wave(
+        &mut gestures,
+        still_from + still_looks * LOOK,
+        4,
+        0.62,
+        0.35,
+        15.0,
+    );
+    assert_eq!(
+        later.iter().map(|said| said.kind).collect::<Vec<_>>(),
+        [Kind::Wave]
+    );
+}
+
+#[test]
+fn an_upright_open_palm_waving_beside_the_head_is_a_wave_not_also_a_raised_hand() {
+    let mut gestures = Gestures::default();
+    let said: Vec<Said> = (0..16u64)
+        .flat_map(|n| {
+            let seen = HandSeen {
+                lean: if n % 2 == 0 { -15.0 } else { 15.0 },
+                ..raised()
+            };
+            gestures.look(n * LOOK, &[seen], Some(face()), ASPECT)
+        })
+        .collect();
+    assert_eq!(
+        said.iter().map(|said| said.kind).collect::<Vec<_>>(),
+        [Kind::Wave]
+    );
 }

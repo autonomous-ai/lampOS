@@ -735,7 +735,7 @@ export type HumanDoingMore = { tired_s_ago: number; tired_seen: number; drank_se
 /** The remembered person the eyes recognise at the lamp now, as a level, or `None`: nobody near, someone not remembered, or not recognised. */
 export type HumanFamiliar = { level?: FamiliarLevel | null };
 
-/** A gesture seen (`humans/gestures`): a person near the lamp raised a hand, showed a thumbs-up or held an index finger up. */
+/** A gesture seen (`humans/gestures`): a person near the lamp raised a hand, showed a thumbs-up, held an index finger up or waved. */
 export type HumanGesture = { kind: HumanGestureKind; x: number; y: number; size: number; confidence: number; from: HumanGestureFrom };
 
 /** What a gesture was seen by: a hand's landmarks, or the body's points. */
