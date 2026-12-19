@@ -419,6 +419,72 @@ fn the_lockfiles_pin_each_package_by_its_integrity() {
     assert_eq!(claude_install::VERSION, "2.1.337");
 }
 
+/// Each engine's namespace sends its own forwarder token (#10758 part 2)
+/// when pai-cloud made it, else Hermes's shared one as before (an older
+/// pai-cloud, or the file empty); with neither it fails. Only that line
+/// reads a token.
+#[test]
+fn each_engine_sends_its_own_token_else_the_shared_one() {
+    let folder = tempfile::tempdir().unwrap();
+    let dir = folder.path();
+    let (own_at, shared_at) = (hermes_install::ENGINE_TOKEN, hermes_install::TOKEN);
+    assert_eq!(
+        own_at.rsplit_once('/').unwrap().0,
+        shared_at.rsplit_once('/').unwrap().0,
+        "beside the shared token"
+    );
+    for engine in ENGINES {
+        let name = engine.name;
+        let text = ns_text(engine, Shown::default());
+        let reads: Vec<&str> = text
+            .lines()
+            .filter(|line| line.contains("-token"))
+            .collect();
+        assert_eq!(
+            reads,
+            [format!(
+                "T=$(cat {own_at}{name} 2>/dev/null) && [ -n \"$T\" ] || T=$(cat {shared_at} 2>/dev/null) && [ -n \"$T\" ] || fail \"no forwarder token at {shared_at}\""
+            )],
+            "{name}"
+        );
+        let script = format!(
+            "fail() {{ echo \"$1\" >&2; exit 1; }}\n{}\nprintf %s \"$T\"\n",
+            reads[0].replace("/var/lib/pai-cloud", &dir.to_string_lossy())
+        );
+        let sent = || {
+            let out = std::process::Command::new("/bin/sh")
+                .arg("-c")
+                .arg(&script)
+                .output()
+                .unwrap();
+            out.status
+                .success()
+                .then(|| String::from_utf8(out.stdout).unwrap())
+        };
+        let (own, shared) = (
+            dir.join(format!("engine-token-{name}")),
+            dir.join("hermes-token"),
+        );
+        assert_eq!(sent(), None, "{name}: no token, no run");
+        fs::write(&shared, "tok_shared\n").unwrap();
+        assert_eq!(
+            sent().as_deref(),
+            Some("tok_shared"),
+            "{name}: an older pai-cloud"
+        );
+        fs::write(&own, "").unwrap();
+        assert_eq!(
+            sent().as_deref(),
+            Some("tok_shared"),
+            "{name}: its own empty"
+        );
+        fs::write(&own, format!("tok_{name}\n")).unwrap();
+        assert_eq!(sent(), Some(format!("tok_{name}")), "{name}: its own");
+        fs::remove_file(&own).unwrap();
+        fs::remove_file(&shared).unwrap();
+    }
+}
+
 /// The model route: the lamp's forwarder, with the token only in the
 /// wrapper's environment, never in a file the install writes; npm runs as
 /// `lampos` with no install scripts, by OpenClaw's Node, bounded as a long
