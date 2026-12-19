@@ -6787,7 +6787,37 @@ fn a_skills_move_plays_as_a_kept_move_does_and_one_past_v1s_line_is_refused() {
     assert_eq!(skills.gestures, 1, "{skills:?}");
     assert_eq!(skills.tipping, Tipping::default());
     let goals = |steps: &[Step]| -> Vec<_> { steps.iter().map(|s| (s.0, s.2, s.3)).collect() };
-    assert_eq!(goals(&skills_steps), goals(&kept_steps));
+    // A move kept from a file (`--moves`) is a move as well, so it is led the same: its steps are the skill's, goal for goal.
+    let kept_move: &'static Clip = Box::leak(Box::new(Clip {
+        name: "nod-kept",
+        step_ms: nod.step_ms,
+        // A copy of its own: a move is known by where its frames are, and the built-in nod's must stay not one (the registry is
+        // shared by every test of the process).
+        frames: Box::leak(nod.frames.to_vec().into_boxed_slice()),
+    }));
+    crate::moves::kept_for_test(kept_move);
+    let (_, _, move_steps) = gesture_run(kept_move, Duration::from_secs(8), 12, |_| {});
+    assert_eq!(
+        skills_steps.iter().map(|s| (s.2, s.3)).collect::<Vec<_>>(),
+        move_steps.iter().map(|s| (s.2, s.3)).collect::<Vec<_>>(),
+        "a skill's move and the same move from a file are led alike"
+    );
+    // The built-in nod is not a move and is not led: the move's arm goals are its goals plus the lead, at most its cap more (and it did lead).
+    assert_eq!(goals(&skills_steps).len(), goals(&kept_steps).len());
+    let mut led = false;
+    for (a, b) in skills_steps.iter().zip(&kept_steps) {
+        led |= a.3 != b.3;
+        // The simulated servo's time moves a few microseconds with the arm's goals, so only the head's goals are held equal.
+        assert_eq!(a.2, b.2);
+        for (index, cap) in crate::lead::CAP.iter().enumerate() {
+            assert!(
+                f32::from(a.3[index]) >= f32::from(b.3[index])
+                    && f32::from(a.3[index]) - f32::from(b.3[index]) <= *cap,
+                "{a:?} {b:?}"
+            );
+        }
+    }
+    assert!(led, "the move was never led");
     assert_eq!(kept.gestures, 1);
     assert!(skills_steps.iter().any(|s| s.1 == Some("nod-again")));
     // Past the line: refused whole, named, and nothing of it played.
@@ -7211,13 +7241,23 @@ fn standing_with_nothing_to_do_it_shifts_rarely_and_irregularly() {
     waits.sort();
     waits.dedup();
     assert_eq!(waits.len(), shifts.len() - 1, "{shifts:?}");
-    // Each move is played whole, as recorded.
+    // Each move is played whole, at one of its variants' paces, and a repeat
+    // of it never at the pace of its last play.
+    let mut last = std::collections::BTreeMap::new();
     for (from, to, name) in &shifts {
-        let clip = idle::MOVES
+        let clip = *idle::MOVES
             .iter()
             .find(|shift| shift.name == *name)
             .unwrap();
-        assert!((*to - *from).abs_diff(Duration::from_micros(clip.duration_us())) <= TICK * 2);
+        let long = |variant| {
+            let one = crate::vary::made(clip, &crate::vary::SHIFTS, variant);
+            Duration::from_micros(one.duration_us())
+        };
+        let played = *to - *from;
+        let variant = (0..4)
+            .find(|variant| played.abs_diff(long(*variant)) <= TICK * 2)
+            .unwrap_or_else(|| panic!("{name} played {played:?}"));
+        assert_ne!(last.insert(*name, variant), Some(variant), "{shifts:?}");
     }
     assert!(report.retreats.is_empty());
     // Not asked to, it stands still.
@@ -7669,13 +7709,14 @@ fn no_shift_starts_within_thirty_seconds_of_a_drift() {
     let mut seen_early = 0;
     for (from, _, name) in &shifts {
         let since_drift = from.as_secs_f32() % 50.0;
-        // A drift is seen by the average a couple of seconds into it: a
-        // shift begun before then plays on (the two overlap as one move).
+        // A drift is seen by the average a few seconds into it: a shift
+        // begun before then plays on (the two overlap as one move), and
+        // none can begin once it is seen.
         assert!(
-            !(3.0..30.0).contains(&since_drift),
+            !(4.0..30.0).contains(&since_drift),
             "{name} at {from:?}: {since_drift} s after a drift"
         );
-        seen_early += usize::from(since_drift < 3.0);
+        seen_early += usize::from(since_drift < 4.0);
     }
     assert!(seen_early * 3 < shifts.len(), "{shifts:?}");
     // The breath alone holds off nothing.
@@ -11276,6 +11317,49 @@ fn gesture_limits() -> Limits {
         servo_acceleration: 60,
     })
     .unwrap()
+}
+
+/// Under the energy level, as the product runs, a move asked again does not
+/// play as it just did (`crate::vary`).
+#[test]
+fn a_nod_asked_twice_does_not_play_the_same_way_twice() {
+    let mut asked = [false; 2];
+    let (report, fates, steps) = skill_run(
+        30,
+        standing(100, 90),
+        Limits {
+            energy: true,
+            ..gesture_limits()
+        },
+        |_| {},
+        || Some((Mood::Resting, 0)),
+        move |now| {
+            let mut due = false;
+            for (at, asked) in [1, 15].into_iter().zip(&mut asked) {
+                let this = !*asked && now >= Duration::from_secs(at);
+                *asked |= this;
+                due |= this;
+            }
+            Asked {
+                gesture: due.then_some(&crate::clips::NOD),
+                ..Asked::default()
+            }
+        },
+    );
+    assert_eq!(report.gestures, 2, "{report:?} {fates:?}");
+    let played = |from: u64, until: u64| {
+        let at: Vec<Duration> = steps
+            .iter()
+            .filter(|(now, _, gesture)| {
+                (Duration::from_secs(from)..Duration::from_secs(until)).contains(now)
+                    && *gesture == Some("nod")
+            })
+            .map(|(now, _, _)| *now)
+            .collect();
+        *at.last().unwrap() - at[0]
+    };
+    let (first, second) = (played(1, 15), played(15, 30));
+    assert!(first.abs_diff(second) >= TICK * 4, "{first:?} {second:?}");
 }
 
 /// A nod asked at 1 s of a folded lamp at rest, with the wire silent over
@@ -19307,6 +19391,251 @@ fn a_replace_ends_a_skill_motion_playing_and_the_hand_over_is_rate_limited() {
     }
 }
 
+/// One step of [`win_run`]: when, the gesture made, the head's goals, the
+/// arm's, and the stand (0 folded, 1 up).
+type Won = (Duration, Option<&'static str>, [u16; 3], [u16; 2], f32);
+
+/// A standing lamp that is stopped at `stop_at`, with `asks` over its
+/// gesture, and `flags` (held, limp, asleep) at each moment. Steps and
+/// fates are the run's.
+fn win_run(
+    stop_at: Duration,
+    asks: Vec<ReplaceAsk>,
+    flags: fn(Duration) -> Asked,
+) -> (BodyReport, Fated, Vec<Won>) {
+    let (mut lamp, mut clock) = folded(stop_at);
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    lamp.may_take_hold = true;
+    let time = clock.time.clone();
+    let seen_at = clock.time.clone();
+    let mut asks = VecDeque::from(asks);
+    let (mut fates, mut seen) = (Vec::new(), Vec::new());
+    let report = run_told(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            arbitration: true,
+            ..gesture_limits()
+        },
+        Some(HOME),
+        Some(standing(100, 60)),
+        None,
+        || Some((Mood::Reading, 60)),
+        move || {
+            let base = flags(time.get());
+            match asks.front() {
+                Some((at, clip, by, replace)) if time.get() >= *at => {
+                    let asked = Asked {
+                        gesture: Some(*clip),
+                        replace: replace.is_some(),
+                        lively: false,
+                        ..base
+                    };
+                    let told = (asked, *by, replace.and_then(Source::new));
+                    asks.pop_front();
+                    told
+                }
+                _ => (base, Priority::Conversation, None),
+            }
+        },
+        |glimpse| {
+            fates.extend(glimpse.gesture_fates);
+            seen.push((
+                seen_at.get(),
+                glimpse.gesture,
+                glimpse.goals,
+                glimpse.arm_goals,
+                glimpse.stand,
+            ));
+        },
+    );
+    (report, fates, seen)
+}
+
+/// No goal of any joint moves more than a gesture's step (and two counts of
+/// the pose under it) in one step, from `from` on.
+fn assert_no_jump(seen: &[Won], from: Duration, why: &str) {
+    for pair in seen.windows(2).filter(|pair| pair[1].0 >= from) {
+        let (before, after) = (&pair[0], &pair[1]);
+        for (joint, step) in GESTURE_STEP.iter().take(3).enumerate() {
+            let by = f32::from(after.2[joint].abs_diff(before.2[joint]));
+            assert!(by <= step.ceil() + 2.0, "{why} {joint} {pair:?}");
+        }
+        for joint in 0..2 {
+            let by = f32::from(after.3[joint].abs_diff(before.3[joint]));
+            assert!(
+                by <= GESTURE_STEP[3 + joint].ceil() + 2.0,
+                "{why} arm {joint} {pair:?}"
+            );
+        }
+    }
+}
+
+/// Stop wins over a gesture playing and over a replace asked just before,
+/// at, or after it: the gesture ends in the step the stop is seen, its
+/// offsets ease out at the gesture's step (the arm's 21 counts a step, 300
+/// counts in under `EASE_OUT`'s 700 ms), a replace asked from then on is
+/// dropped "it is stopping" and none begins, and the lamp is home in
+/// `LEAVE` plus twice the stand's seconds. PASSES today.
+#[test]
+fn stop_wins_over_a_playing_and_a_just_replaced_gesture() {
+    let ms = Duration::from_millis;
+    let stop = ms(11_200);
+    // Stretching plays at its widest then; a replace 40 ms and 20 ms before
+    // the stop, in its step, 20 ms after and 400 ms after.
+    for replace in [None, Some(-40i64), Some(-20), Some(0), Some(20), Some(400)] {
+        let mut asks = vec![(ms(8_000), &crate::clips::STRETCHING, Priority::Skill, None)];
+        if let Some(by) = replace {
+            let at = ms(u64::try_from(11_200 + by).unwrap());
+            asks.push((at, &crate::clips::NOD, Priority::Skill, Some("control:c_1")));
+        }
+        let (report, fates, seen) = win_run(stop, asks, |_| Asked::default());
+        let why = format!("{replace:?}");
+        assert_eq!(report.stop, Stop::Cancelled, "{why} {report:?}");
+        assert_eq!(fates[0], ("stretching", "taken: it plays"), "{why}");
+        // Nothing plays two steps after the stop was seen, and nothing from
+        // outside begins after it.
+        let after = |from: Duration| seen.iter().filter(move |step| step.0 >= from);
+        assert!(after(stop + TICK * 2).all(|step| step.1.is_none()), "{why}");
+        if replace.is_none_or(|by| by >= 0) {
+            let dropped = replace.map(|_| ("nod", "dropped: it is stopping"));
+            assert_eq!(fates[1..], dropped.into_iter().collect::<Vec<_>>(), "{why}");
+        }
+        // Eased out at the gesture's step, never a jump.
+        assert_no_jump(&seen, ms(7_900), &why);
+        // The gesture's reach is gone within its ease (the arm's 300 counts at
+        // 21 a step, 15 steps) and a margin: the arm's goals are at the stand
+        // pose or below it, the fold under way.
+        let eased = after(stop + ms(700)).next().unwrap();
+        assert!(
+            eased.3[0] <= 2_605 + 8 && eased.3[1] <= 2_540 + 8,
+            "{why} {eased:?}"
+        );
+        // Home within the leave's bound.
+        let last = seen.last().unwrap();
+        assert!(last.4 < 0.01, "{why} {last:?}");
+        assert!(
+            last.0 <= stop + Duration::from_secs(3 + 8),
+            "{why} {last:?}"
+        );
+    }
+}
+
+/// Lease let-go (`held` going false) does NOT end a gesture playing: the
+/// body's map says the lease ends through `limp_base`, `awake_until` and a
+/// gesture asked being dropped, never a kill of `playing`, and that is what
+/// the code does. Stretching, begun under the lease, plays on to its own
+/// end (6.46 s after it began) as it does with the lease kept, through a
+/// let-go and through a limp base taken back; a replace asked after the
+/// let-go is taken as before (a paired computer's does not need the lease).
+/// No goal jumps. PASSES today, as a statement of what the code does; "the
+/// let-go ends it at once" is NOT what it does, and does not hold today.
+#[test]
+fn a_lease_let_go_wins_over_a_playing_and_a_just_replaced_gesture() {
+    let ms = Duration::from_millis;
+    let ends = |seen: &[Won]| {
+        seen.iter()
+            .rfind(|step| step.1 == Some("stretching"))
+            .unwrap()
+            .0
+    };
+    let stretching = || vec![(ms(8_000), &crate::clips::STRETCHING, Priority::Skill, None)];
+    let kept = |_| Asked {
+        held: true,
+        ..Asked::default()
+    };
+    let (_, _, seen) = win_run(ms(30_000), stretching(), kept);
+    let end = ends(&seen);
+    assert!(end > ms(14_000), "{end:?}");
+    // Let go at 10 s with the gesture at its widest; and the base let go limp
+    // from 10 s to 11.2 s under a lease kept: neither ends it.
+    let let_go: fn(Duration) -> Asked = |at| Asked {
+        held: at < Duration::from_millis(10_000),
+        ..Asked::default()
+    };
+    let limp: fn(Duration) -> Asked = |at| Asked {
+        held: true,
+        limp: (Duration::from_millis(10_000)..Duration::from_millis(11_200)).contains(&at),
+        ..Asked::default()
+    };
+    for (name, flag) in [("let go", let_go), ("limp", limp)] {
+        let (_, fates, seen) = win_run(ms(30_000), stretching(), flag);
+        assert_eq!(fates, [("stretching", "taken: it plays")], "{name}");
+        assert_eq!(ends(&seen), end, "{name}: it plays to its own end");
+        assert_no_jump(&seen, ms(7_900), name);
+    }
+    // A replace right after the let-go: the stretching ends, the nod plays.
+    let asks = vec![
+        (ms(8_000), &crate::clips::STRETCHING, Priority::Skill, None),
+        (
+            ms(10_040),
+            &crate::clips::NOD,
+            Priority::Skill,
+            Some("control:c_1"),
+        ),
+    ];
+    let (_, fates, seen) = win_run(ms(30_000), asks, let_go);
+    assert_eq!(
+        fates,
+        [
+            ("stretching", "taken: it plays"),
+            ("stretching", crate::moves::REPLACED),
+            ("nod", "taken: it plays"),
+        ]
+    );
+    assert!(ends(&seen) < ms(10_400), "{:?}", ends(&seen));
+    assert_no_jump(&seen, ms(7_900), "let go, replaced");
+}
+
+/// Sleep (`asleep`) over a gesture playing: the lamp does NOT fold at once;
+/// `awake_until` is held to the end of a gesture from outside that already
+/// plays ("once a gesture that already plays has ended"), so it folds only
+/// after the clip's own end, not before it (stretching, 6.46 s). A gesture
+/// asked over it, a replace too, is dropped "asleep" and the one playing
+/// goes on, not replaced. Once it has ended, the stand eases down with no
+/// jump. PASSES today as a statement of what the code does; "it folds
+/// without waiting out the clip" is NOT what it does.
+#[test]
+fn sleep_wins_over_a_playing_and_a_just_replaced_gesture() {
+    let ms = Duration::from_millis;
+    for replace in [false, true] {
+        let mut asks = vec![(ms(8_000), &crate::clips::STRETCHING, Priority::Skill, None)];
+        if replace {
+            let nod = (
+                ms(11_240),
+                &crate::clips::NOD,
+                Priority::Skill,
+                Some("control:c_1"),
+            );
+            asks.push(nod);
+        }
+        let flags = |at| Asked {
+            asleep: at >= Duration::from_millis(11_200),
+            ..Asked::default()
+        };
+        let (report, fates, seen) = win_run(ms(40_000), asks, flags);
+        assert_eq!(report.stop, Stop::Cancelled, "{replace} {report:?}");
+        let mut want = vec![("stretching", "taken: it plays")];
+        if replace {
+            want.push(("nod", "dropped: asleep"));
+        }
+        assert_eq!(fates, want, "{replace}");
+        let end = seen
+            .iter()
+            .rfind(|step| step.1 == Some("stretching"))
+            .unwrap()
+            .0;
+        assert!(end > ms(14_000), "{replace} {end:?}: it plays to its end");
+        // Up (1.0) while it plays, folded only after, and never nodding.
+        let playing = seen.iter().filter(|s| s.0 >= ms(8_000) && s.0 <= end);
+        assert!(playing.clone().all(|s| s.4 > 0.99), "{replace}");
+        assert!(seen.iter().all(|step| step.1 != Some("nod")), "{replace}");
+        assert!(seen.last().unwrap().4 < 0.01, "{replace}");
+        assert_no_jump(&seen, ms(7_900), "asleep");
+    }
+}
+
 /// A replace never ends the conversation's or the person's motion: it is
 /// refused with why "the person is using the lamp", with or without
 /// arbitration, and what plays plays on.
@@ -24433,4 +24762,2141 @@ fn a_gesture_asked_in_the_middle_of_a_settle_takes_the_arm_over_without_a_step()
         stood,
         "and it is back on its stand"
     );
+}
+
+/// A move of 4 s, 100 ms a frame, whose pitch rises to `peak` in 1.5 s,
+/// stays 0.5 s and comes home in 2 s; its way home begins at 2 s.
+fn handed_clip(name: &'static str, peak: i16) -> &'static Clip {
+    let frames: Vec<[i16; 5]> = (0..=40)
+        .map(|k: i16| {
+            let x = match k {
+                0..=15 => f32::from(k) / 15.0,
+                16..=20 => 1.0,
+                _ => 1.0 - (f32::from(k) - 20.0) / 20.0,
+            };
+            let eased = x * x * (3.0 - 2.0 * x);
+            [(f32::from(peak) * eased) as i16, 0, 0, 0, 0]
+        })
+        .collect();
+    let clip: &'static Clip = Box::leak(Box::new(Clip {
+        name,
+        step_ms: 100,
+        frames: Box::leak(frames.into_boxed_slice()),
+    }));
+    crate::blend::register(clip, 2_000);
+    clip
+}
+
+/// A gesture asked once the one playing is on its way home (its
+/// `hand_over_at_ms` reached) is taken at once and laid over the pose the
+/// lamp has: the lamp does not ease home between them, no goal jumps, and
+/// the first is said to be handed on.
+#[test]
+fn a_gesture_asked_on_the_way_home_is_laid_over_the_pose_and_not_eased_to_home() {
+    let ms = Duration::from_millis;
+    let (first, second) = (handed_clip("hand-a", 100), handed_clip("hand-b", -60));
+    for arbitration in [true, false] {
+        let asks = vec![
+            (ms(8_000), first, Priority::Skill, None),
+            (ms(10_400), second, Priority::Skill, None),
+        ];
+        let (report, fates, seen, _) = replace_run(arbitration, asks, 18);
+        assert_eq!(report.gestures, 2, "{arbitration} {fates:?}");
+        assert_eq!(
+            fates,
+            [
+                ("hand-a", "taken: it plays"),
+                ("hand-a", crate::moves::HANDED_ON),
+                ("hand-b", "taken: it plays"),
+            ],
+            "{arbitration}"
+        );
+        let at = |t: Duration| seen.iter().find(|step| step.0 >= t).unwrap().2[0];
+        let (asked, soon) = (at(ms(10_400)), at(ms(10_700)));
+        // Eased to home it would be a third of the way there by now; laid
+        // over, it is still most of the way out.
+        let home = at(ms(7_900));
+        let (out, left) = (asked.abs_diff(home), soon.abs_diff(home));
+        assert!(
+            f32::from(left) > 0.75 * f32::from(out),
+            "{arbitration}: {home} then {asked} then {soon}"
+        );
+        let won: Vec<Won> = seen
+            .iter()
+            .map(|step| (step.0, step.1, step.2, step.3, 1.0))
+            .collect();
+        assert_no_jump(&won, ms(8_000), "blend");
+    }
+}
+
+/// A move that says no way home plays on as before: asked over without
+/// `replace`, a second one is dropped.
+#[test]
+fn a_gesture_without_a_hand_over_point_is_not_taken_while_another_plays() {
+    let ms = Duration::from_millis;
+    let frames: &'static [[i16; 5]] = Box::leak(
+        (0..=40)
+            .map(|k| [(k.min(40 - k) * 4) as i16, 0, 0, 0, 0])
+            .collect::<Vec<_>>()
+            .into_boxed_slice(),
+    );
+    let plain: &'static Clip = Box::leak(Box::new(Clip {
+        name: "plain-a",
+        step_ms: 100,
+        frames,
+    }));
+    let asks = vec![
+        (ms(8_000), plain, Priority::Skill, None),
+        (ms(10_400), handed_clip("hand-c", 60), Priority::Skill, None),
+    ];
+    let (_, fates, _, _) = replace_run(false, asks, 16);
+    assert!(
+        fates.contains(&("hand-c", "dropped: another gesture plays")),
+        "{fates:?}"
+    );
+}
+
+/// The mood while the lamp reads, then is called by its name at 11.2 s (the blend is taken by 10.9).
+fn called_at_11_2(at: Duration) -> Mood {
+    if at >= Duration::from_millis(11_200) {
+        Mood::Listening
+    } else {
+        Mood::Reading
+    }
+}
+
+/// The held pose moves under a blend (the mood leaves reading for rest at
+/// 10.8 s, as the lamp's head came up in sim-1's run on the lamp): the blend
+/// goes on over the pose as it is each step, never the one it began on, so
+/// when it is over the head is where a run with no gestures at all has it,
+/// not where it was when the blend began.
+#[test]
+fn a_blend_lies_over_the_held_pose_as_it_is_each_step() {
+    let ms = Duration::from_millis;
+    let (first, second) = (handed_clip("fresh-a", 100), handed_clip("fresh-b", -60));
+    let mood: fn(Duration) -> Mood = |at| {
+        if at < Duration::from_millis(10_800) {
+            Mood::Reading
+        } else {
+            Mood::Resting
+        }
+    };
+    let asks = vec![
+        (ms(8_000), first, Priority::Skill, None),
+        (ms(10_400), second, Priority::Skill, None),
+    ];
+    let (_, fates, moved, _) = replace_run_in(true, false, mood, asks, 20);
+    assert!(fates.contains(&("fresh-b", "taken: it plays")), "{fates:?}");
+    let (_, _, calm, _) = replace_run_in(true, false, mood, Vec::new(), 20);
+    let at = |seen: &[Step], t: u64| seen.iter().find(|step| step.0 >= ms(t)).unwrap().2[0];
+    let (before, after) = (at(&calm, 10_300), at(&calm, 17_000));
+    assert!(
+        before.abs_diff(after) > 20,
+        "the mood moves the head: {before} {after}"
+    );
+    let (a, b) = (at(&moved, 17_000), at(&calm, 17_000));
+    assert!(a.abs_diff(b) < 8, "{a} against {b} (began at {before})");
+}
+
+/// A name call wins over a blend: a gesture handed over or laid over
+/// another ends when the lamp is called, eased out, said `ended` for the
+/// conversation, not paused (`gesture_pause` is on); no goal jumps.
+#[test]
+fn a_name_call_ends_a_blended_gesture() {
+    let ms = Duration::from_millis;
+    let (first, second) = (handed_clip("call-a", 100), handed_clip("call-b", -60));
+    let asks = vec![
+        (ms(8_000), first, Priority::Skill, None),
+        (ms(10_400), second, Priority::Skill, None),
+    ];
+    let (_, fates, seen, _) = replace_run_in(true, true, called_at_11_2, asks, 18);
+    assert!(
+        fates.contains(&("call-b", crate::moves::ended(Priority::Conversation))),
+        "{fates:?}"
+    );
+    let won: Vec<Won> = seen
+        .iter()
+        .map(|step| (step.0, step.1, step.2, step.3, 1.0))
+        .collect();
+    assert_no_jump(&won, ms(10_000), "call");
+}
+
+/// What [`blend_steps`] sees each step: when, the gesture playing, the head's
+/// goals, the arm's, the stand and whether a hand is said.
+type Beat = (
+    Duration,
+    Option<&'static str>,
+    [u16; 3],
+    [u16; 2],
+    f32,
+    bool,
+);
+
+/// A standing lamp at energy `level`, stopped at `stop_at`, with `asks` over
+/// its gesture (one per step, as the body is told them) and the flags `flags`
+/// gives at each moment (held, limp, a hand, reads to miss).
+fn blend_steps(
+    limits: Limits,
+    level: u8,
+    stop_at: Duration,
+    asks: Vec<ReplaceAsk>,
+    flags: impl FnMut(Duration) -> Asked,
+) -> (BodyReport, Fated, Vec<Beat>) {
+    blend_steps_called(limits, level, stop_at, asks, flags, None)
+}
+
+/// As [`blend_steps`], with the lamp hearing its name (it is listening) from
+/// `call_at` on.
+fn blend_steps_called(
+    limits: Limits,
+    level: u8,
+    stop_at: Duration,
+    asks: Vec<ReplaceAsk>,
+    mut flags: impl FnMut(Duration) -> Asked,
+    call_at: Option<Duration>,
+) -> (BodyReport, Fated, Vec<Beat>) {
+    let (mut lamp, mut clock) = folded(stop_at);
+    let mood_time = clock.time.clone();
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    lamp.may_take_hold = true;
+    let time = clock.time.clone();
+    let seen_at = clock.time.clone();
+    let mut asks = VecDeque::from(asks);
+    let (mut fates, mut seen) = (Vec::new(), Vec::new());
+    let report = run_told(
+        &mut lamp,
+        &mut clock,
+        limits,
+        Some(HOME),
+        Some(standing(100, 60)),
+        None,
+        move || {
+            let called = call_at.is_some_and(|at| mood_time.get() >= at);
+            Some((
+                if called {
+                    Mood::Listening
+                } else {
+                    Mood::Reading
+                },
+                60,
+            ))
+        },
+        move || {
+            let base = Asked {
+                energy: level,
+                ..flags(time.get())
+            };
+            match asks.front() {
+                Some((at, clip, by, replace)) if time.get() >= *at => {
+                    let asked = Asked {
+                        gesture: Some(*clip),
+                        replace: replace.is_some(),
+                        lively: false,
+                        ..base
+                    };
+                    let told = (asked, *by, replace.and_then(Source::new));
+                    asks.pop_front();
+                    told
+                }
+                _ => (base, Priority::Conversation, None),
+            }
+        },
+        |glimpse| {
+            fates.extend(glimpse.gesture_fates);
+            seen.push((
+                seen_at.get(),
+                glimpse.gesture,
+                glimpse.goals,
+                glimpse.arm_goals,
+                glimpse.stand,
+                glimpse.hand,
+            ));
+        },
+    );
+    (report, fates, seen)
+}
+
+/// The steps as [`assert_no_jump`] takes them.
+fn won(seen: &[Beat]) -> Vec<Won> {
+    seen.iter()
+        .map(|step| (step.0, step.1, step.2, step.3, step.4))
+        .collect()
+}
+
+/// When `name` first plays in `seen`.
+fn began(seen: &[Beat], name: &str) -> Duration {
+    seen.iter().find(|step| step.1 == Some(name)).unwrap().0
+}
+
+/// The limits of a blend test: arbitration on, and the energy stretch to
+/// `ceiling` counts a second when one is given.
+fn blend_limits(ceiling: Option<u16>) -> Limits {
+    Limits {
+        arbitration: true,
+        energy: ceiling.is_some(),
+        servo_speed: ceiling.unwrap_or(1_000),
+        ..gesture_limits()
+    }
+}
+
+/// POINT 1, two gestures asked at one moment while the first is on its way
+/// home. The body is told one ask a step, so "the same step" is two
+/// consecutive ones: the first (B) is looked at ahead while A plays on, the
+/// second (C) comes before the look is done and takes its place (the newest
+/// ask wins, as a plain one waiting does): B is dropped, C is blended once,
+/// blends.taken == 1, no fall back, no goal jumps.
+#[test]
+fn two_gestures_asked_at_once_on_the_way_home_take_the_newest_and_drop_the_first() {
+    let ms = Duration::from_millis;
+    let (a, b, c) = (
+        handed_clip("same-a", 100),
+        handed_clip("same-b", -60),
+        handed_clip("same-c", 80),
+    );
+    for arbitration in [true, false] {
+        let asks = vec![
+            (ms(8_000), a, Priority::Skill, None),
+            (ms(10_400), b, Priority::Skill, None),
+            (ms(10_400), c, Priority::Skill, None),
+        ];
+        let (report, fates, seen, _) = replace_run(arbitration, asks, 20);
+        assert_eq!(
+            (
+                report.blends.taken,
+                report.blends.fell_back,
+                report.blends.cut
+            ),
+            (1, 0, 0),
+            "{arbitration} {:?}",
+            report.blends
+        );
+        assert!(fates.contains(&("same-c", "taken: it plays")), "{fates:?}");
+        let dropped = fates
+            .iter()
+            .any(|fate| fate.0 == "same-b" && fate.1.starts_with("dropped"));
+        assert!(dropped, "{arbitration} {fates:?}");
+        assert!(seen.iter().all(|step| step.1 != Some("same-b")));
+        let won: Vec<Won> = seen
+            .iter()
+            .map(|step| (step.0, step.1, step.2, step.3, 1.0))
+            .collect();
+        assert_no_jump(&won, ms(8_000), "same step");
+    }
+}
+
+/// POINT 2, one clock. `hand_over_real` is the clip's own `hand_over_at_ms`
+/// as it is played: 2000 ms with no stretch, and longer in proportion to the
+/// clip's stretched duration with a ceiling.
+#[test]
+fn the_hand_over_point_is_in_real_time_at_the_stretch() {
+    let clip = handed_clip("real-time", 140);
+    assert_eq!(
+        crate::blend::hand_over_real(clip, None),
+        Some(Duration::from_millis(2_000))
+    );
+    let ceiling = Some(50.0);
+    let (own, played) = (clip.duration_us(), clip.duration_within_us(ceiling));
+    assert!(
+        played > own * 3 / 2,
+        "the fixture must stretch: {own} {played}"
+    );
+    let want = Duration::from_millis(2_000).mul_f64(played as f64 / own as f64);
+    assert_eq!(crate::blend::hand_over_real(clip, ceiling), Some(want));
+    assert!(crate::blend::past_hand_over(clip, ceiling, want));
+    assert!(!crate::blend::past_hand_over(
+        clip,
+        ceiling,
+        want - Duration::from_millis(1)
+    ));
+    // A move that said none has none.
+    let bare: &'static Clip = Box::leak(Box::new(Clip {
+        name: "real-time-bare",
+        step_ms: 100,
+        frames: Box::leak(vec![[0; 5]; 3].into_boxed_slice()),
+    }));
+    assert_eq!(crate::blend::hand_over_real(bare, ceiling), None);
+}
+
+/// POINT 2, the body takes the same clock under the energy stretch at each
+/// level: a gesture asked 0.1 s after `hand_over_real` of the one playing is
+/// blended (the first is `handed on`), and one asked 0.3 s before it is not,
+/// but dropped as before.
+#[test]
+fn a_hand_over_is_taken_by_the_stretched_clock_at_every_energy_level() {
+    let ms = Duration::from_millis;
+    for level in 1..=3u8 {
+        for ceiling in [50u16, 100] {
+            let limits = blend_limits(Some(ceiling));
+            let (a, b) = (handed_clip("clock-a", 140), handed_clip("clock-b", -90));
+            let probe = vec![(ms(8_000), a, Priority::Skill, None)];
+            let (_, _, alone) = blend_steps(limits, level, ms(40_000), probe, |_| Asked::default());
+            let start = began(&alone, "clock-a");
+            let real = crate::blend::hand_over_real(a, Some(f32::from(ceiling))).unwrap();
+            assert!(real > ms(2_000), "{level} {ceiling}: {real:?}");
+            for (shift, handed) in [(100i64, true), (-300, false)] {
+                let at = if handed {
+                    start + real + ms(100)
+                } else {
+                    start + real - ms(300)
+                };
+                let asks = vec![
+                    (ms(8_000), a, Priority::Skill, None),
+                    (at, b, Priority::Skill, None),
+                ];
+                let (report, fates, seen) =
+                    blend_steps(limits, level, ms(40_000), asks, |_| Asked::default());
+                let why = format!("level {level} ceiling {ceiling} shift {shift}");
+                assert_eq!(
+                    fates.contains(&("clock-a", crate::moves::HANDED_ON)),
+                    handed,
+                    "{why} {fates:?}"
+                );
+                if handed {
+                    assert!(fates.contains(&("clock-b", "taken: it plays")), "{why}");
+                    assert_eq!(report.blends.taken, 1, "{why} {:?}", report.blends);
+                    assert_no_jump(&won(&seen), ms(8_000), &why);
+                } else {
+                    let dropped = fates
+                        .iter()
+                        .any(|fate| fate.0 == "clock-b" && fate.1.starts_with("dropped"));
+                    assert!(dropped, "{why} {fates:?}");
+                    assert_eq!(report.blends.taken, 0, "{why}");
+                }
+            }
+        }
+    }
+}
+
+/// A blend begun over A, B asked 0.1 s after A's way home began; the flags
+/// are the test's.
+fn blended_steps(
+    limits: Limits,
+    asks_b_at: Duration,
+    stop_at: Duration,
+    flags: impl FnMut(Duration) -> Asked,
+) -> (BodyReport, Fated, Vec<Beat>) {
+    let (a, b) = (handed_clip("blend-a", 100), handed_clip("blend-b", -60));
+    let asks = vec![
+        (Duration::from_secs(8), a, Priority::Skill, None),
+        (asks_b_at, b, Priority::Skill, None),
+    ];
+    blend_steps(limits, 1, stop_at, asks, flags)
+}
+
+/// When B is asked in [`blended_steps`]: 0.1 s after A's way home began.
+fn asked_b_at(limits: Limits) -> Duration {
+    let a = handed_clip("blend-a", 100);
+    let probe = vec![(Duration::from_secs(8), a, Priority::Skill, None)];
+    let (_, _, alone) = blend_steps(limits, 1, Duration::from_secs(30), probe, |_| {
+        Asked::default()
+    });
+    began(&alone, "blend-a") + Duration::from_millis(2_100)
+}
+
+/// POINT 3a, blind while a blend plays: three reads missed on purpose 0.6 s
+/// into B stand the carry and the clip still together (both clocks), so no
+/// goal jumps, B ends in the same step, the blind steps later in time, and the
+/// goals of each step after it are the run's with no miss, step for step.
+#[test]
+fn a_miss_in_the_middle_of_a_blend_holds_the_carry_and_the_clip_together() {
+    let limits = blend_limits(None);
+    let ask = asked_b_at(limits);
+    let miss = ask + Duration::from_millis(600);
+    let (_, _, clean) = blended_steps(limits, ask, Duration::from_secs(30), |_| Asked::default());
+    let mut asked = false;
+    let (report, fates, missed) = blended_steps(limits, ask, Duration::from_secs(30), move |now| {
+        let due = !asked && now >= miss;
+        asked |= due;
+        Asked {
+            missed_by_test: if due { 3 } else { 0 },
+            ..Asked::default()
+        }
+    });
+    assert_eq!(report.missed_reads, 3, "{report:?}");
+    assert_eq!(report.blends.taken, 1, "{:?}", report.blends);
+    assert_eq!(report.gestures_dropped, 0);
+    assert!(fates.contains(&("blend-b", "taken: it plays")), "{fates:?}");
+    assert!(
+        !fates.iter().any(|fate| fate.1.contains("missed")),
+        "{fates:?}"
+    );
+    assert_no_jump(&won(&missed), Duration::from_secs(8), "blind in a blend");
+    let last = |seen: &[Beat]| seen.iter().rposition(|s| s.1 == Some("blend-b")).unwrap();
+    // The clock the clip and the carry share stood still while blind: the same
+    // step ends it, the wall time of that step is the blind steps later.
+    let late = missed[last(&missed)].0 - clean[last(&clean)].0;
+    assert_eq!(last(&missed), last(&clean), "the same step ends it");
+    assert!(late >= TICK * 2 && late <= TICK * 4, "ended {late:?} late");
+    // Past the miss, the goals of each step are the clean run's, step for step.
+    let from = missed.iter().position(|s| s.0 >= miss).unwrap();
+    for index in from..last(&clean) + 5 {
+        let (now, then) = (missed[index].2, clean[index].2);
+        for joint in 0..3 {
+            assert!(
+                now[joint].abs_diff(then[joint]) <= 6,
+                "{index} {joint}: {now:?} against {then:?}"
+            );
+        }
+    }
+}
+
+/// B asked in [`blended_steps`] with one read missed in the step before.
+fn blended_with_a_blind_ask() -> (BodyReport, Fated, Vec<Beat>) {
+    let limits = blend_limits(None);
+    let ask = asked_b_at(limits);
+    let miss = ask - Duration::from_millis(20);
+    let mut asked = false;
+    blended_steps(limits, ask, Duration::from_secs(30), move |now| {
+        let due = !asked && now >= miss;
+        asked |= due;
+        Asked {
+            missed_by_test: u8::from(due),
+            ..Asked::default()
+        }
+    })
+}
+
+/// POINT 3b, a gesture asked while a read is missed does not begin as a
+/// blend: no blend is taken, the ease plays with no jump (a step or more with
+/// nothing playing), then B plays.
+#[test]
+fn a_gesture_asked_while_a_read_is_missed_is_eased_to_and_not_blended() {
+    let (report, fates, seen) = blended_with_a_blind_ask();
+    assert_eq!(report.missed_reads, 1, "{report:?}");
+    assert_eq!(report.blends.taken, 0, "{:?}", report.blends);
+    assert!(
+        fates.contains(&("blend-a", crate::moves::HANDED_ON)),
+        "{fates:?}"
+    );
+    assert!(fates.contains(&("blend-b", "taken: it plays")), "{fates:?}");
+    assert_no_jump(&won(&seen), Duration::from_secs(8), "blind ask");
+    let (a, b) = (
+        seen.iter().rposition(|s| s.1 == Some("blend-a")).unwrap(),
+        seen.iter().position(|s| s.1 == Some("blend-b")).unwrap(),
+    );
+    assert!(b > a + 1, "{a} {b}");
+    assert!(seen[a + 1..b].iter().all(|s| s.1.is_none()));
+}
+
+/// POINT 3b, as the blend code says it: a blend asked blind is counted
+/// `fell_back` and said `a motor reading was missed`.
+#[test]
+fn a_gesture_asked_while_a_read_is_missed_is_counted_as_fallen_back() {
+    let (report, _, _) = blended_with_a_blind_ask();
+    assert_eq!(
+        (report.blends.taken, report.blends.fell_back),
+        (0, 1),
+        "{:?}",
+        report.blends
+    );
+    assert_eq!(
+        report.blends.last,
+        Some(("blend-b", "a motor reading was missed"))
+    );
+}
+
+/// Runs the same event twice, once with B alone and once with B laid over A
+/// on its way home, the event 0.6 s after B began: `(event, plain, blended)`,
+/// each `(fates, steps)`.
+#[allow(clippy::type_complexity)]
+fn same_event_twice(
+    limits: Limits,
+    flags_for: impl Fn(Duration) -> Box<dyn FnMut(Duration) -> Asked>,
+) -> (Duration, (Fated, Vec<Beat>), (Fated, Vec<Beat>)) {
+    let ask = asked_b_at(limits);
+    let event = ask + Duration::from_millis(600);
+    let stop_at = Duration::from_secs(30);
+    let (a, b) = (handed_clip("blend-a", 100), handed_clip("blend-b", -60));
+    let plain = vec![(ask, b, Priority::Skill, None)];
+    let both = vec![
+        (Duration::from_secs(8), a, Priority::Skill, None),
+        (ask, b, Priority::Skill, None),
+    ];
+    let (_, plain_fates, plain_seen) = blend_steps(limits, 1, stop_at, plain, flags_for(event));
+    let (report, fates, seen) = blend_steps(limits, 1, stop_at, both, flags_for(event));
+    assert_eq!(report.blends.taken, 1, "{:?}", report.blends);
+    // The look-ahead takes a few steps while the old gesture plays on: the
+    // blended one begins a little after the plain one, never before.
+    let (plain_at, blend_at) = (began(&plain_seen, "blend-b"), began(&seen, "blend-b"));
+    assert!(
+        blend_at >= plain_at && blend_at <= plain_at + TICK * 20,
+        "{plain_at:?} {blend_at:?}"
+    );
+    (event, (plain_fates, plain_seen), (fates, seen))
+}
+
+/// The fates said of B, which the two runs must say alike.
+fn of_b(fates: &Fated) -> Fated {
+    fates
+        .iter()
+        .filter(|fate| fate.0 == "blend-b")
+        .copied()
+        .collect()
+}
+
+/// The first step from `event` on with no gesture playing.
+fn gone_at(seen: &[Beat], event: Duration) -> usize {
+    seen.iter()
+        .position(|s| s.0 >= event && s.1.is_none())
+        .unwrap()
+}
+
+/// POINT 4, stop 0.6 s into B: a plain gesture and a blended one end in the
+/// same step (nothing plays two steps after the stop is seen), with the same
+/// fates for B, and no goal jumps.
+#[test]
+fn stop_in_the_middle_of_a_blend_acts_as_on_a_plain_gesture() {
+    let limits = blend_limits(None);
+    let ask = asked_b_at(limits);
+    let event = ask + Duration::from_millis(600);
+    let stop = |ev: Duration| -> (Duration, (Fated, Vec<Beat>)) {
+        let (a, b) = (handed_clip("blend-a", 100), handed_clip("blend-b", -60));
+        let asks = vec![
+            (Duration::from_secs(8), a, Priority::Skill, None),
+            (ask, b, Priority::Skill, None),
+        ];
+        let (report, fates, seen) = blend_steps(limits, 1, ev, asks, |_| Asked::default());
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        assert_eq!(report.blends.taken, 1, "{:?}", report.blends);
+        (ev, (fates, seen))
+    };
+    let (_, (fates, seen)) = stop(event);
+    let plain = vec![(ask, handed_clip("blend-b", -60), Priority::Skill, None)];
+    let (report, plain_fates, plain_seen) =
+        blend_steps(limits, 1, event, plain, |_| Asked::default());
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    // The look-ahead takes a few steps while the old gesture plays on: the
+    // blended one begins a little after the plain one, never before.
+    let (plain_at, blend_at) = (began(&plain_seen, "blend-b"), began(&seen, "blend-b"));
+    assert!(
+        blend_at >= plain_at && blend_at <= plain_at + TICK * 20,
+        "{plain_at:?} {blend_at:?}"
+    );
+    let (here, there) = (gone_at(&seen, event), gone_at(&plain_seen, event));
+    assert_eq!(here, there, "the step it is gone in");
+    assert!(seen[here].0 <= event + TICK * 2, "{:?}", seen[here]);
+    assert!(seen[here..].iter().all(|s| s.1.is_none()));
+    assert_eq!(of_b(&fates), of_b(&plain_fates));
+    assert_no_jump(&won(&seen), Duration::from_secs(8), "stop in a blend");
+    assert_no_jump(&won(&plain_seen), Duration::from_secs(8), "stop, plain");
+}
+
+/// POINT 4, a hand (the test input's, `held_by_test`) 0.6 s into B: a plain
+/// gesture and a blended one end by it in the same step, `ended: by a hand`,
+/// eased out with no jump.
+#[test]
+fn a_hand_in_the_middle_of_a_blend_acts_as_on_a_plain_gesture() {
+    let limits = Limits {
+        give_way: Some(GiveWay::Return),
+        ..blend_limits(None)
+    };
+    let hand = |event: Duration| -> Box<dyn FnMut(Duration) -> Asked> {
+        Box::new(move |now| Asked {
+            held_by_test: now >= event && now < event + Duration::from_secs(4),
+            ..Asked::default()
+        })
+    };
+    let (event, (plain_fates, plain), (fates, seen)) = same_event_twice(limits, hand);
+    let (here, there) = (gone_at(&seen, event), gone_at(&plain, event));
+    assert_eq!(here, there, "the step it is gone in");
+    assert!(seen[here..].iter().all(|s| s.1.is_none()));
+    assert_eq!(of_b(&fates), of_b(&plain_fates));
+    assert!(
+        fates.contains(&("blend-b", crate::moves::ENDED_BY_HAND)),
+        "{fates:?}"
+    );
+    assert_no_jump(&won(&seen), Duration::from_secs(8), "hand in a blend");
+    assert_no_jump(&won(&plain), Duration::from_secs(8), "hand, plain");
+    assert_eq!(
+        seen.iter().map(|s| s.5).collect::<Vec<_>>(),
+        plain.iter().map(|s| s.5).collect::<Vec<_>>(),
+        "the hand is said in the same steps"
+    );
+}
+
+/// POINT 4, a lease let go (and a limp base) 0.6 s into B: as on a plain
+/// gesture, and as the existing statement of the code has it, neither ends
+/// it; B plays on to its end in the same step in both, no goal jumps.
+#[test]
+fn a_lease_let_go_in_the_middle_of_a_blend_acts_as_on_a_plain_gesture() {
+    let limits = blend_limits(None);
+    type Flags = Box<dyn FnMut(Duration) -> Asked>;
+    let let_go = |event: Duration| -> Flags {
+        Box::new(move |now| Asked {
+            held: now < event,
+            ..Asked::default()
+        })
+    };
+    let limp = |event: Duration| -> Flags {
+        Box::new(move |now| Asked {
+            held: true,
+            limp: (event..event + Duration::from_millis(1_200)).contains(&now),
+            ..Asked::default()
+        })
+    };
+    let kept = |_: Duration| -> Flags {
+        Box::new(|_| Asked {
+            held: true,
+            ..Asked::default()
+        })
+    };
+    let end = |seen: &[Beat]| seen.iter().rposition(|s| s.1 == Some("blend-b")).unwrap();
+    let (_, (_, kept_plain), (kept_fates, kept_seen)) = same_event_twice(limits, kept);
+    for (name, flags) in [("let go", let_go as fn(Duration) -> Flags), ("limp", limp)] {
+        let (event, (plain_fates, plain), (fates, seen)) = same_event_twice(limits, flags);
+        // The blended one begins a few steps after the plain one (the look-ahead), and ends as many after.
+        assert!(
+            end(&seen) >= end(&plain) && end(&seen) <= end(&plain) + 20,
+            "{name}: the step it ends in"
+        );
+        assert_eq!(
+            end(&seen),
+            end(&kept_seen),
+            "{name}: as with the lease kept"
+        );
+        assert_eq!(end(&plain), end(&kept_plain), "{name}");
+        assert!(
+            seen[end(&seen)].0 > event + Duration::from_secs(1),
+            "{name}"
+        );
+        assert_eq!(of_b(&fates), of_b(&plain_fates), "{name}");
+        assert_eq!(of_b(&fates), of_b(&kept_fates), "{name}");
+        assert_no_jump(&won(&seen), Duration::from_secs(8), name);
+    }
+}
+/// A clip that raises the shoulder 40 and the elbow 80 counts over 1.5 s, holds 1 s and lowers them over 1.5 s.
+static ARM_RISE: crate::clips::Clip = crate::clips::Clip {
+    name: "arm-rise",
+    step_ms: 500,
+    frames: &[
+        [0, 0, 0, 0, 0],
+        [0, 0, 0, 20, 40],
+        [0, 0, 0, 40, 80],
+        [0, 0, 0, 40, 80],
+        [0, 0, 0, 20, 40],
+        [0, 0, 0, 0, 0],
+    ],
+};
+
+/// One step of `arm_rise_run`: (time, gesture, stand, arm goals, glimpse stalls of the elbow).
+type RiseStep = (Duration, Option<&'static str>, f32, [u16; 2], u16, [f32; 2]);
+
+/// `ARM_RISE` asked of a standing lamp at 10 s: every step's (time, gesture, stand, arm goals, glimpse stalls of the elbow).
+#[allow(clippy::type_complexity)]
+fn arm_rise_run(prepare: impl FnOnce(&mut Lamp)) -> Vec<RiseStep> {
+    arm_run(ARM_RISE, prepare)
+}
+
+/// `clip` asked of a standing lamp at 10 s, as `arm_rise_run` does.
+#[allow(clippy::type_complexity)]
+fn arm_run(clip: crate::clips::Clip, prepare: impl FnOnce(&mut Lamp)) -> Vec<RiseStep> {
+    arm_scene(clip, standing(100, 60), |_| false, prepare).1
+}
+
+/// `arm_run` on any `stand`, and `asleep(time)` asks the lamp to stand no more (a fold) from the first time it says so: the report and every step.
+#[allow(clippy::type_complexity)]
+fn arm_scene(
+    clip: crate::clips::Clip,
+    stand: Standing,
+    mut asleep: impl FnMut(Duration) -> bool + 'static,
+    prepare: impl FnOnce(&mut Lamp),
+) -> (BodyReport, Vec<RiseStep>) {
+    // A move is a leaked clip kept by `moves`: the one asked here is made one.
+    let rise: &'static crate::clips::Clip = Box::leak(Box::new(clip));
+    crate::moves::kept_for_test(rise);
+    let (mut lamp, mut clock) = folded(Duration::from_secs(20));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    prepare(&mut lamp);
+    let time = clock.time.clone();
+    let seen_at = clock.time.clone();
+    let mut asked = false;
+    let mut seen = Vec::new();
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            give_way: Some(GiveWay::Return),
+            ..gesture_limits()
+        },
+        Some(HOME),
+        Some(stand),
+        None,
+        || Some((Mood::Resting, 0)),
+        move || {
+            let due = !asked && time.get() >= Duration::from_secs(10);
+            asked |= due;
+            Asked {
+                gesture: due.then_some(rise),
+                stand_share: asleep(time.get()).then_some(0.0),
+                ..Asked::default()
+            }
+        },
+        |glimpse| {
+            seen.push((
+                seen_at.get(),
+                glimpse.gesture,
+                glimpse.stand,
+                glimpse.arm_goals,
+                glimpse.stalls[4],
+                glimpse.arm_led,
+            ))
+        },
+    );
+    (report, seen)
+}
+
+/// The lead (`crate::lead`): a rising clip's shoulder and elbow goals go past the clip by the sag, at most 25 and 40 counts, and
+/// are back on the stand's own goals once the clip is over.
+#[test]
+fn a_rising_arm_clip_is_led_by_the_sag_and_the_lead_eases_out_when_it_ends() {
+    let seen = arm_rise_run(|_| {});
+    let (shoulder, elbow) = (2_650u16, 2_600u16);
+    let played: Vec<_> = seen.iter().filter(|s| s.1 == Some("arm-rise")).collect();
+    assert!(!played.is_empty(), "the clip never played");
+    let most = |index: usize, rest: u16| {
+        played
+            .iter()
+            .map(|s| s.3[index].saturating_sub(rest))
+            .max()
+            .unwrap()
+    };
+    assert_eq!(most(0, shoulder), 40 + 25, "shoulder");
+    assert_eq!(most(1, elbow), 80 + 40, "elbow");
+    // Over: the first step after the clip, still standing and with the arm back, is on the stand's goals; later ones stay there.
+    let over = seen
+        .iter()
+        .skip_while(|s| s.1 != Some("arm-rise"))
+        .skip_while(|s| s.1 == Some("arm-rise"))
+        .find(|s| s.2 >= 1.0 && s.3[1] <= elbow + 2)
+        .expect("the arm never came back");
+    assert!(over.3[0] <= shoulder + 2, "{over:?}");
+    // Eased: no step moves an arm goal by more than the clip's own step plus the lead's.
+    let largest = seen
+        .windows(2)
+        .filter(|w| w[0].2 >= 1.0 && w[1].2 >= 1.0)
+        .map(|w| w[0].3[1].abs_diff(w[1].3[1]))
+        .max()
+        .unwrap();
+    assert!(largest <= ARM_GOAL_STEP, "{largest}");
+}
+
+/// One missed reading while the clip holds its peak: the lead is held, not dropped (40 counts in one 20 ms step would be a jerk).
+#[test]
+fn a_missed_reading_holds_the_lead_and_does_not_drop_it() {
+    let ms = Duration::from_millis;
+    let baseline = arm_rise_run(|_| {});
+    let first = baseline
+        .iter()
+        .find(|s| s.1 == Some("arm-rise"))
+        .expect("the clip never played")
+        .0;
+    // 1.2 s into the clip: the rise is over (peak from 1.0 s), the lead is at its cap, the clip holds.
+    let (from, until) = (first + ms(1_200), first + ms(1_240));
+    let seen = arm_rise_run(|lamp| {
+        lamp.silent_from = Some(from);
+        lamp.silent_until = Some(until);
+    });
+    let at =
+        |run: &[RiseStep], time: Duration| run.iter().find(|s| s.0 >= time).map(|s| s.3).unwrap();
+    for offset in [0u64, 20, 40, 60, 100, 200, 300] {
+        let time = from + ms(offset);
+        let (without, with) = (at(&baseline, time), at(&seen, time));
+        assert!(
+            with[1] + 3 >= without[1] && with[0] + 3 >= without[0],
+            "{offset} ms after the miss: {with:?} against {without:?} without it"
+        );
+    }
+    // And it is a miss that was read as one: the clip's own steps plus the lead's rate are all that moves a goal.
+    let step = |run: &[RiseStep]| {
+        run.windows(2)
+            .filter(|w| w[0].2 >= 1.0 && w[1].2 >= 1.0)
+            .map(|w| w[0].3[1].abs_diff(w[1].3[1]))
+            .max()
+            .unwrap()
+    };
+    assert!(
+        step(&seen) <= step(&baseline) + 1,
+        "{} against {}",
+        step(&seen),
+        step(&baseline)
+    );
+}
+
+/// A gentle hand on the elbow (under the lead's own hand load) while the clip rises: the stall rule's hold, 1.5 s later, is kept, no lead is
+/// added after it begins, and no goal steps more than a step.
+#[test]
+fn a_gentle_hand_on_the_elbow_has_the_lead_gone_when_its_hold_begins() {
+    let ms = Duration::from_millis;
+    // 0.2 s into the clip, as the same run without a hand has it: where the elbow's goal is, and when.
+    let baseline = arm_rise_run(|_| {});
+    let first = baseline
+        .iter()
+        .find(|s| s.1 == Some("arm-rise"))
+        .expect("the clip never played")
+        .0;
+    let (from, until) = (first + ms(200), first + ms(3_500));
+    let at = baseline
+        .iter()
+        .find(|s| s.0 >= from)
+        .map(|s| f32::from(s.3[1]))
+        .unwrap();
+    let seen = arm_rise_run(|lamp| {
+        lamp.hand = Some((from, until, 2, at + 20.0));
+        lamp.strains = vec![(from, until, 2, 200)];
+    });
+    let begun = seen
+        .iter()
+        .position(|s| s.4 >= 1)
+        .expect("the hand was never taken as a hold");
+    let held = seen[begun].3[1];
+    // The hold is made of the pose without the lead: it stays for as long as the hand does, not one step.
+    assert!(
+        seen[begun..]
+            .iter()
+            .take_while(|s| s.0 < until)
+            .all(|s| s.3[1] <= held),
+        "{:?}",
+        &seen[begun..begun + 8]
+    );
+    assert_eq!(
+        seen[begun].1,
+        Some("arm-rise"),
+        "the hold must begin while the clip plays"
+    );
+    assert!(
+        seen.windows(2)
+            .all(|w| w[0].3[1].abs_diff(w[1].3[1]) <= ARM_GOAL_STEP)
+    );
+}
+
+/// A hand pushing the elbow hard while the clip rises: the lead is gone on the next step, not after the stall rule's 1.5 s, so the lamp
+/// does not push on into the hand; and the hold the stall rule makes later is on the pose without the lead, so it stays.
+#[test]
+fn a_hard_hand_on_the_elbow_takes_the_lead_off_on_the_next_step_and_its_hold_stays() {
+    let ms = Duration::from_millis;
+    let elbow = 2_600u16;
+    let baseline = arm_rise_run(|_| {});
+    let first = baseline
+        .iter()
+        .find(|s| s.1 == Some("arm-rise"))
+        .expect("the clip never played")
+        .0;
+    // With the lead the goal reaches the clip's 80 plus the lead's 40 by 1.4 s.
+    let peak = |run: &[RiseStep], from: Duration| {
+        run.iter()
+            .filter(|s| s.0 >= from && s.0 <= from + ms(300))
+            .map(|s| s.3[1])
+            .max()
+            .unwrap()
+    };
+    let led = peak(&baseline, first + ms(1_200));
+    assert!(led >= elbow + 80 + 30, "the lead never came: {led}");
+    let (from, until) = (first + ms(200), first + ms(3_500));
+    let at = baseline
+        .iter()
+        .find(|s| s.0 >= from)
+        .map(|s| f32::from(s.3[1]))
+        .unwrap();
+    let seen = arm_rise_run(|lamp| {
+        lamp.hand = Some((from, until, 2, at + 20.0));
+        lamp.strains = vec![(from, until, 2, 600)];
+    });
+    // Within 1.4 s of the clip's start (long before the stall rule's 1.5 s) the goal is the clip's own, no lead on it.
+    let gone = peak(&seen, first + ms(1_000));
+    assert!(
+        gone <= elbow + 80 + 3,
+        "the lead went on into the hand: {gone}"
+    );
+    // The hold the stall rule makes after that is kept: no goal rises past it while the hand stays.
+    let begun = seen
+        .iter()
+        .position(|s| s.4 >= 1)
+        .expect("the hand was never taken as a hold");
+    let held = seen[begun].3[1];
+    let kept = seen[begun..]
+        .iter()
+        .take_while(|s| s.0 < until)
+        .all(|s| s.3[1] <= held + 3);
+    assert!(kept, "the hold was dropped: {:?}", &seen[begun..begun + 20]);
+}
+
+/// A clip that raises the shoulder 40 and the elbow 80 counts over 1 s and holds there for 8 s: the lead stays at its cap.
+static ARM_PLATEAU: crate::clips::Clip = crate::clips::Clip {
+    name: "arm-plateau",
+    step_ms: 500,
+    frames: &[
+        [0, 0, 0, 0, 0],
+        [0, 0, 0, 20, 40],
+        [0, 0, 0, 40, 80],
+        [0, 0, 0, 40, 80],
+        [0, 0, 0, 40, 80],
+        [0, 0, 0, 40, 80],
+        [0, 0, 0, 40, 80],
+        [0, 0, 0, 40, 80],
+        [0, 0, 0, 40, 80],
+        [0, 0, 0, 40, 80],
+        [0, 0, 0, 40, 80],
+        [0, 0, 0, 40, 80],
+        [0, 0, 0, 20, 40],
+        [0, 0, 0, 0, 0],
+    ],
+};
+
+/// A gentle hand (a load under the lead's own hand load) arrives on the elbow with the lead at its cap: the stall rule makes its hold
+/// 1.5 s later, of the pose without the lead, so the hold is kept for as long as the hand stays, not dropped the next step.
+#[test]
+fn a_hold_made_under_a_gentle_hand_is_of_the_pose_without_the_lead_and_stays() {
+    let ms = Duration::from_millis;
+    let elbow = 2_600u16;
+    let baseline = arm_run(ARM_PLATEAU, |_| {});
+    let first = baseline
+        .iter()
+        .find(|s| s.1 == Some("arm-plateau"))
+        .expect("the clip never played")
+        .0;
+    let (from, until) = (first + ms(1_500), first + ms(5_500));
+    let at = baseline
+        .iter()
+        .find(|s| s.0 >= from)
+        .map(|s| f32::from(s.3[1]))
+        .unwrap();
+    assert!(
+        at >= f32::from(elbow) + 80.0 + 30.0,
+        "the lead was not at its cap: {at}"
+    );
+    let seen = arm_run(ARM_PLATEAU, |lamp| {
+        lamp.hand = Some((from, until, 2, at + 20.0));
+        lamp.strains = vec![(from, until, 2, 200)];
+    });
+    let begun = seen
+        .iter()
+        .position(|s| s.4 >= 1)
+        .expect("the hand was never taken as a hold");
+    let held = seen[begun].3[1];
+    assert!(
+        seen[begun..]
+            .iter()
+            .take_while(|s| s.0 < until)
+            .all(|s| s.3[1] <= held + 3),
+        "{:?}",
+        &seen[begun..begun + 8]
+    );
+}
+
+/// A clip that raises the arm the other way round (counts down from the pose), over 1 s, and holds 8 s: for a lamp whose "up" is the smaller count.
+static ARM_PLATEAU_DOWN: crate::clips::Clip = crate::clips::Clip {
+    name: "arm-plateau-down",
+    step_ms: 500,
+    frames: &[
+        [0, 0, 0, 0, 0],
+        [0, 0, 0, -20, -40],
+        [0, 0, 0, -40, -80],
+        [0, 0, 0, -40, -80],
+        [0, 0, 0, -40, -80],
+        [0, 0, 0, -40, -80],
+        [0, 0, 0, -40, -80],
+        [0, 0, 0, -40, -80],
+        [0, 0, 0, -40, -80],
+        [0, 0, 0, -40, -80],
+        [0, 0, 0, -20, -40],
+        [0, 0, 0, 0, 0],
+    ],
+};
+
+/// The most the lead added to the shoulder and the elbow, as the steps saw it (the larger magnitude, with its sign).
+fn most_led(seen: &[RiseStep]) -> [f32; 2] {
+    [0, 1].map(|index| {
+        seen.iter().map(|s| s.5[index]).fold(0.0f32, |most, led| {
+            if led.abs() > most.abs() { led } else { most }
+        })
+    })
+}
+
+/// "Up" is the smaller count on a lamp whose stand is below its fold: the lead goes that way (negative as written), at the same caps.
+#[test]
+fn a_lamp_whose_up_is_the_smaller_count_is_led_down_the_counts() {
+    let down = Standing::new(
+        [2_050, 2_047],
+        [1_900, 2_044, 2_015, 1_450, 1_400],
+        100,
+        4,
+        60,
+        [950, 950],
+    )
+    .unwrap();
+    let (_, seen) = arm_scene(ARM_PLATEAU_DOWN, down, |_| false, |_| {});
+    let played: Vec<_> = seen
+        .iter()
+        .filter(|s| s.1 == Some("arm-plateau-down"))
+        .collect();
+    assert!(!played.is_empty(), "the clip never played");
+    assert_eq!(
+        most_led(&seen),
+        [-crate::lead::CAP[0], -crate::lead::CAP[1]]
+    );
+    // The goal went past the clip's own 40 and 80 counts, down.
+    let (shoulder, elbow) = (1_450u16, 1_400u16);
+    assert_eq!(
+        played.iter().map(|s| s.3[1]).min().unwrap(),
+        elbow - 80 - 40
+    );
+    assert_eq!(
+        played.iter().map(|s| s.3[0]).min().unwrap(),
+        shoulder - 40 - 25
+    );
+}
+
+/// A fold (put to sleep) with the lead at its cap: the lead is gone on the very next step, not eased out.
+#[test]
+fn a_fold_takes_the_lead_off_at_once_whatever_it_had_reached() {
+    let ms = Duration::from_millis;
+    let baseline = arm_run(ARM_PLATEAU, |_| {});
+    let first = baseline
+        .iter()
+        .find(|s| s.1 == Some("arm-plateau"))
+        .expect("the clip never played")
+        .0;
+    assert!(
+        baseline
+            .iter()
+            .any(|s| s.0 >= first + ms(2_500) && s.5[1] >= crate::lead::CAP[1]),
+        "the lead never reached its cap"
+    );
+    let sleep_at = first + ms(2_500);
+    let (_, seen) = arm_scene(
+        ARM_PLATEAU,
+        standing(100, 60),
+        move |now| now >= sleep_at,
+        |_| {},
+    );
+    let begun = seen
+        .iter()
+        .position(|s| s.0 >= sleep_at)
+        .expect("never slept");
+    let before = seen[begun - 1].5[1];
+    assert!(
+        before >= crate::lead::CAP[1],
+        "no lead to take off: {before}"
+    );
+    assert!(
+        seen[begun + 1..begun + 6].iter().all(|s| s.5 == [0.0; 2]),
+        "{:?}",
+        &seen[begun..begun + 6]
+    );
+}
+
+/// A clip that raises the shoulder 10 counts "up" (down the counts) and holds for 4 s, on a lamp whose up is the smaller count and
+/// whose stand is 0.5 mm inside V1's 22 mm back-lean line.
+static ARM_NEAR_THE_LINE: crate::clips::Clip = crate::clips::Clip {
+    name: "arm-near-the-line",
+    step_ms: 500,
+    frames: &[
+        [0, 0, 0, 0, 0],
+        [0, 0, 0, -10, 0],
+        [0, 0, 0, -10, 0],
+        [0, 0, 0, -10, 0],
+        [0, 0, 0, -10, 0],
+        [0, 0, 0, -10, 0],
+        [0, 0, 0, -10, 0],
+        [0, 0, 0, -10, 0],
+        [0, 0, 0, -10, 0],
+        [0, 0, 0, 0, 0],
+    ],
+};
+
+/// The anti-tip rule judges the goal as it is written, led: a clip that stays inside V1's 22 mm back-lean line by itself, but not once the
+/// lead's 25 counts are on its shoulder, has its steps cut short.
+#[test]
+fn the_anti_tip_rule_judges_the_led_goal_and_cuts_it() {
+    let back =
+        |shoulder: f32| crate::cog::lean_back_mm([2_015.0, shoulder, 1_800.0, 2_044.0, 1_900.0]);
+    // The premises: the clip alone is inside the line, led it would not be.
+    let (unled, led) = (
+        back(1_700.0 - 10.0),
+        back(1_700.0 - 10.0 - crate::lead::CAP[0]),
+    );
+    assert!(unled < 22.0 && led > 22.0, "{unled} {led}");
+    let stand = Standing::new(
+        [2_050, 2_047],
+        [1_900, 2_044, 2_015, 1_700, 1_800],
+        100,
+        4,
+        60,
+        [950, 950],
+    )
+    .unwrap();
+    let (report, seen) = arm_scene(ARM_NEAR_THE_LINE, stand, |_| false, |_| {});
+    assert_eq!(
+        most_led(&seen)[0],
+        -crate::lead::CAP[0],
+        "{:?}",
+        most_led(&seen)
+    );
+    assert!(report.tipping.cuts >= 1, "{:?}", report.tipping);
+    assert_eq!(report.tipping.refused, 0, "{:?}", report.tipping);
+}
+
+/// The look-ahead takes steps, not a long one: the old gesture plays on
+/// while the sum is looked at, and the new one begins within a few steps.
+#[test]
+fn the_old_gesture_plays_on_while_the_blend_is_looked_at() {
+    let limits = blend_limits(None);
+    let ask = asked_b_at(limits);
+    let (a, b) = (handed_clip("blend-a", 100), handed_clip("blend-b", -60));
+    let asks = vec![
+        (Duration::from_secs(8), a, Priority::Skill, None),
+        (ask, b, Priority::Skill, None),
+    ];
+    let (report, _, seen) = blend_steps(limits, 1, Duration::from_secs(30), asks, |_| {
+        Asked::default()
+    });
+    assert_eq!(report.blends.taken, 1, "{:?}", report.blends);
+    let began_b = began(&seen, "blend-b");
+    let between: Vec<_> = seen
+        .iter()
+        .filter(|s| s.0 >= ask && s.0 < began_b)
+        .collect();
+    assert!(
+        !between.is_empty(),
+        "the blend began at the ask: no look-ahead steps"
+    );
+    assert!(
+        between.iter().all(|s| s.1 == Some("blend-a")),
+        "the old gesture plays on meanwhile: {between:?}"
+    );
+    assert!(began_b <= ask + TICK * 20, "{began_b:?} {ask:?}");
+    assert_no_jump(&won(&seen), Duration::from_secs(8), "look-ahead");
+}
+
+/// A move of 10 s, 100 ms a frame, whose pitch rises to `peak` in 1.5 s, stays
+/// until 2 s and comes home by 10 s, so the sum is looked at over 500 ticks.
+fn long_clip(name: &'static str, peak: i16) -> &'static Clip {
+    let frames: Vec<[i16; 5]> = (0..=100)
+        .map(|k: i16| {
+            let x = match k {
+                0..=15 => f32::from(k) / 15.0,
+                16..=20 => 1.0,
+                _ => 1.0 - (f32::from(k) - 20.0) / 80.0,
+            };
+            let eased = x * x * (3.0 - 2.0 * x);
+            [(f32::from(peak) * eased) as i16, 0, 0, 0, 0]
+        })
+        .collect();
+    let clip: &'static Clip = Box::leak(Box::new(Clip {
+        name,
+        step_ms: 100,
+        frames: Box::leak(frames.into_boxed_slice()),
+    }));
+    crate::blend::register(clip, 8_000);
+    clip
+}
+
+/// Eighth's third read, 1: a long clip's look takes many steps, and the old
+/// gesture (on its way home at 75 counts a second) moves all the while. The
+/// carry is made from where it is when the look ends and judged as it is: the
+/// blend is taken, with no goal jumping, not thrown away for having moved.
+#[test]
+fn a_long_clip_is_blended_over_an_old_gesture_that_is_still_moving() {
+    let limits = blend_limits(None);
+    let ask = asked_b_at(limits);
+    let (a, b) = (handed_clip("blend-a", 150), long_clip("blend-long", -60));
+    let asks = vec![
+        (Duration::from_secs(8), a, Priority::Skill, None),
+        (ask, b, Priority::Skill, None),
+    ];
+    let (report, _, seen) = blend_steps(limits, 1, Duration::from_secs(30), asks, |_| {
+        Asked::default()
+    });
+    assert_eq!(
+        (report.blends.taken, report.blends.fell_back),
+        (1, 0),
+        "{:?}",
+        report.blends
+    );
+    let between = seen
+        .iter()
+        .filter(|s| s.0 >= ask && s.1 == Some("blend-a"))
+        .count();
+    assert!(
+        between > 10,
+        "the look took {between} steps: not a long one"
+    );
+    assert_no_jump(&won(&seen), Duration::from_secs(8), "long look");
+}
+
+/// Eighth's 2: a look whose old gesture ended on its own first is counted and
+/// said, and a replace is charged at that moment.
+#[test]
+fn a_look_outlived_by_its_gesture_is_counted_as_fallen_back() {
+    let limits = blend_limits(None);
+    let ask = asked_b_at(limits);
+    // The old one ends 1.9 s after its hand-over; the ask comes at 2.1 s... so
+    // ask later in its way home: the last of the 4 s, where the look cannot
+    // finish before the end of the old clip.
+    let late = ask + Duration::from_millis(1_650);
+    let (a, b) = (handed_clip("blend-a", 100), long_clip("blend-long", -60));
+    let asks = vec![
+        (Duration::from_secs(8), a, Priority::Skill, None),
+        (late, b, Priority::Skill, None),
+    ];
+    let (report, _, seen) = blend_steps(limits, 1, Duration::from_secs(30), asks, |_| {
+        Asked::default()
+    });
+    assert_eq!(report.blends.taken, 0, "{:?}", report.blends);
+    assert_eq!(report.blends.fell_back, 1, "{:?}", report.blends);
+    assert_eq!(
+        report.blends.last,
+        Some(("blend-long", "the old one ended first"))
+    );
+    assert_no_jump(&won(&seen), Duration::from_secs(8), "old one ended first");
+}
+
+/// Eighth's 5 and 6: a hand, or a pause, coming while the sum is looked at
+/// ends the look; the new ask is dropped with its own fate, the old gesture is
+/// not said replaced or handed on (it is left to the hand's or the pause's own
+/// rule), and the blend is not begun over the hand.
+#[test]
+fn a_hand_or_a_pause_while_the_blend_is_looked_at_has_its_own_fate() {
+    let limits = blend_limits(None);
+    let ask = asked_b_at(limits);
+    let hand_at = ask + Duration::from_millis(100);
+    for pause in [false, true] {
+        let (a, b) = (handed_clip("blend-a", 100), long_clip("blend-long", -60));
+        let asks = vec![
+            (Duration::from_secs(8), a, Priority::Skill, None),
+            (ask, b, Priority::Skill, None),
+        ];
+        let (report, fates, seen) =
+            blend_steps(limits, 1, Duration::from_secs(30), asks, move |now| {
+                let on = now >= hand_at && now < hand_at + Duration::from_millis(40);
+                Asked {
+                    held_by_test: on && !pause,
+                    paused: on && pause,
+                    ..Asked::default()
+                }
+            });
+        assert_eq!(report.blends.taken, 0, "{pause} {:?}", report.blends);
+        assert!(report.blends.fell_back <= 1, "{pause} {:?}", report.blends);
+        assert!(
+            !fates.iter().any(|f| f.0 == "blend-a"
+                && (f.1 == crate::moves::HANDED_ON || f.1 == crate::moves::REPLACED)),
+            "{pause} {fates:?}"
+        );
+        assert!(
+            fates
+                .iter()
+                .any(|f| f.0 == "blend-long" && f.1.starts_with("dropped:")),
+            "{pause} {fates:?}"
+        );
+        assert_no_jump(&won(&seen), Duration::from_secs(8), "hand in a look");
+    }
+}
+
+/// Eighth's 5: a name call during the look is not the old one's end (it ran
+/// out), and the replace is charged once, as without the call.
+#[test]
+fn a_name_call_during_the_look_neither_ends_the_old_one_nor_counts_as_its_end() {
+    let limits = blend_limits(None);
+    let ask = asked_b_at(limits);
+    // The call at each step through the look and just after it.
+    for after_ms in (20..=500).step_by(20) {
+        let (a, b) = (handed_clip("blend-a", 100), long_clip("blend-long", -60));
+        let asks = vec![
+            (Duration::from_secs(8), a, Priority::Skill, None),
+            (ask, b, Priority::Skill, Some("control:test")),
+        ];
+        let call_at = ask + Duration::from_millis(after_ms);
+        let (report, fates, _) =
+            blend_steps(limits, 1, Duration::from_secs(30), asks, move |now| Asked {
+                called: now >= call_at,
+                ..Asked::default()
+            });
+        // A name call is not an end of the old one ("ended first" is for a
+        // clip that ran out), and the look goes on: the blend is taken, and
+        // the old one is told replaced exactly once.
+        assert_ne!(
+            report.blends.last.map(|l| l.1),
+            Some("the old one ended first"),
+            "{after_ms} {report:?}"
+        );
+        assert_eq!(report.blends.fell_back, 0, "{after_ms} {report:?}");
+        assert_eq!(
+            fates
+                .iter()
+                .filter(|f| f.0 == "blend-a" && f.1 == crate::moves::REPLACED)
+                .count(),
+            1,
+            "{after_ms} {fates:?}"
+        );
+    }
+}
+
+/// The lead's must: a name call during the look still wins. The call is
+/// heard at each step from the ask on through the look and after it. Either
+/// the old gesture ends by the conversation (the look is dropped), or the
+/// blend began and the call ends that; either way no more than 2 steps from
+/// the call, as a plain gesture, and nothing of the pair plays on.
+#[test]
+fn a_name_call_during_the_look_ends_the_old_gesture_within_two_steps() {
+    let limits = blend_limits(None);
+    let ask = asked_b_at(limits);
+    let mut worst = 0;
+    for after_ms in (0..=600).step_by(20) {
+        let (a, b) = (handed_clip("blend-a", 100), long_clip("blend-long", -60));
+        let asks = vec![
+            (Duration::from_secs(8), a, Priority::Skill, None),
+            (ask, b, Priority::Skill, Some("control:test")),
+        ];
+        let call = ask + Duration::from_millis(after_ms);
+        let (report, fates, seen) = blend_steps_called(
+            limits,
+            1,
+            Duration::from_secs(30),
+            asks,
+            |_| Asked::default(),
+            Some(call),
+        );
+        // Either the call ends the old one in the look, or the blend began and
+        // the call ends that.
+        let by_call = crate::moves::ended(Priority::Conversation);
+        assert!(
+            fates.contains(&("blend-a", by_call)) || fates.contains(&("blend-long", by_call)),
+            "{after_ms} {fates:?} {:?}",
+            report.blends
+        );
+        // Steps from the call until neither gesture of the pair is the one
+        // playing, a blended one included.
+        let over = seen
+            .iter()
+            .position(|step| {
+                step.0 >= call && step.1 != Some("blend-a") && step.1 != Some("blend-long")
+            })
+            .expect("the pair is still playing");
+        let first = seen.iter().position(|step| step.0 >= call).unwrap();
+        let steps = over - first;
+        worst = worst.max(steps);
+        eprintln!(
+            "call_after {after_ms} ms: {steps} steps, {:?}",
+            report.blends
+        );
+    }
+    assert!(worst <= 2, "the call took {worst} steps to end the gesture");
+}
+
+/// Is the gesture late to its word? From the ask to the first step the new
+/// one plays, a blend (looked at ahead while the old plays on) against
+/// today's way (the old one eased home first), same clips, same ask.
+#[test]
+fn a_blend_begins_no_later_than_the_ease_it_replaces() {
+    let limits = blend_limits(None);
+    let ask = asked_b_at(limits);
+    let one = |old: &'static Clip, new: &'static Clip| {
+        let asks = vec![
+            (Duration::from_secs(8), old, Priority::Skill, None),
+            (ask, new, Priority::Skill, Some("control:test")),
+        ];
+        let (report, _, seen) = blend_steps(limits, 1, Duration::from_secs(30), asks, |_| {
+            Asked::default()
+        });
+        (report, began(&seen, new.name).saturating_sub(ask))
+    };
+    // The same clips with no hand-over point: the old way.
+    let plain_old = {
+        let frames: Vec<[i16; 5]> = handed_clip("p-a", 100).frames.to_vec();
+        Box::leak(Box::new(Clip {
+            name: "p-a",
+            step_ms: 100,
+            frames: Box::leak(frames.into_boxed_slice()),
+        })) as &'static Clip
+    };
+    let (blended, late) = one(handed_clip("l-a", 100), long_clip("l-long", -60));
+    let (eased, today) = one(plain_old, long_clip("l-long2", -60));
+    eprintln!("ask_to_first_move blended {late:?} today {today:?}");
+    assert_eq!(blended.blends.taken, 1, "{:?}", blended.blends);
+    assert_eq!(eased.blends.taken, 0, "{:?}", eased.blends);
+    assert!(late <= today, "blended {late:?} against today {today:?}");
+}
+
+/// Only a skill's ask is laid over a gesture on its way home. The
+/// conversation's ask over the same gesture, past the same point, takes the
+/// old way: with arbitration it ends the gesture as any higher ask does and
+/// waits for the ease, without it is dropped. Nothing is blended or said
+/// handed on.
+#[test]
+fn a_conversations_ask_on_the_way_home_is_not_blended() {
+    let ms = Duration::from_millis;
+    for arbitration in [true, false] {
+        let (first, second) = (handed_clip("conv-a", 100), handed_clip("conv-b", -60));
+        let asks = vec![
+            (ms(8_000), first, Priority::Skill, None),
+            (ms(10_400), second, Priority::Conversation, None),
+        ];
+        let (report, fates, _, _) = replace_run(arbitration, asks, 20);
+        assert_eq!(report.blends.taken, 0, "{arbitration} {fates:?}");
+        assert_eq!(report.blends.fell_back, 0, "{arbitration} {fates:?}");
+        let expected: Fated = if arbitration {
+            vec![
+                ("conv-a", "taken: it plays"),
+                ("conv-a", crate::moves::ended(Priority::Conversation)),
+                ("conv-b", "taken: it plays"),
+            ]
+        } else {
+            vec![
+                ("conv-a", "taken: it plays"),
+                ("conv-b", "dropped: another gesture plays"),
+            ]
+        };
+        assert_eq!(fates, expected, "{arbitration}");
+    }
+}
+
+/// The anti-tip check at the step a blended gesture begins judges it on the
+/// pose without the old gesture, as the look did. The old one leans the arm
+/// out by `lean`, the new one leans it out by `lean` too, but only after the
+/// fade is over: each is inside the line, and the new one laid on the goals
+/// as written (the old offset still in them) would be past it.
+#[test]
+fn a_blended_gesture_is_not_refused_for_the_lean_of_the_one_it_is_laid_over() {
+    let ms = Duration::from_millis;
+    let stand = [1_900, 2_044, 2_015, 2_650, 2_600];
+    let mm = |lean: i16| crate::cog::worst_frame(stand, &[[0, 0, 0, lean, -lean]]).1;
+    let lean = (1..=360i16)
+        .rev()
+        .find(|lean| mm(*lean) < 0.75 * crate::cog::CLIP_MM)
+        .unwrap();
+    assert!(mm(2 * lean - lean / 8) > crate::cog::CLIP_MM, "{lean}");
+    let make = |name: &'static str, frames: usize, share: &dyn Fn(f32) -> f32| {
+        let frames: Vec<[i16; 5]> = (0..=frames)
+            .map(|k| {
+                let x = share(k as f32 / 10.0).clamp(0.0, 1.0);
+                let at = (f32::from(lean) * x * x * (3.0 - 2.0 * x)) as i16;
+                [0, 0, 0, at, -at]
+            })
+            .collect();
+        let clip: &'static Clip = Box::leak(Box::new(Clip {
+            name,
+            step_ms: 100,
+            frames: Box::leak(frames.into_boxed_slice()),
+        }));
+        clip
+    };
+    // Out in 2 s, held to 4 s, home by 7 s; its way home may be handed over from 3 s.
+    let first = make("lean-a", 70, &|t| (t / 2.0).min((7.0 - t) / 3.0));
+    crate::blend::register(first, 3_000);
+    // Still for 3 s (the fade is 2.4 s), out by 5.5 s, home by 8.5 s.
+    let second = make("lean-b", 85, &|t| ((t - 3.0) / 2.5).min((8.5 - t) / 2.5));
+    let asks = vec![
+        (ms(8_000), first, Priority::Skill, None),
+        (ms(11_100), second, Priority::Skill, None),
+    ];
+    let (report, fates, _, _) = replace_run(true, asks, 24);
+    assert_eq!(report.blends.taken, 1, "{:?} {fates:?}", report.blends);
+    assert_eq!(report.tipping.refused, 0, "{:?} {fates:?}", report.tipping);
+    assert_eq!(
+        fates,
+        [
+            ("lean-a", "taken: it plays"),
+            ("lean-a", crate::moves::HANDED_ON),
+            ("lean-b", "taken: it plays"),
+        ]
+    );
+}
+
+/// A long dance's two asks, as pai-skills sends them: the dance, and the same
+/// dance again just after the first began, from the same skill.
+fn long_dance(
+    clip: &'static Clip,
+    level: u8,
+    stop_at: Duration,
+    flags: impl FnMut(Duration) -> Asked,
+) -> (BodyReport, Fated, Vec<Beat>) {
+    // As the product hears them: the skill's name, no priority of its own.
+    long_dance_as(clip, level, Priority::Conversation, false, stop_at, flags)
+}
+
+thread_local! {
+    /// A test's own limits for a long dance's run, over the product's.
+    #[allow(clippy::type_complexity)]
+    static DANCE_LIMITS: std::cell::Cell<Option<fn(Limits) -> Limits>> =
+        const { std::cell::Cell::new(None) };
+    /// Only the first of the two asks: the same dance alone.
+    static DANCE_ONCE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The reach map a long dance's run holds, when a test gives it one.
+    static DANCE_MAP: std::cell::Cell<Option<&'static crate::reach_map::ReachMap>> =
+        const { std::cell::Cell::new(None) };
+    /// What `body/gesture` says of a long dance's run, with the step it is
+    /// said at: the body's real glimpses through [`crate::bus_out::GestureSaid`].
+    static DANCE_NEWS: std::cell::RefCell<Vec<(u64, &'static str, pai_msgs::GestureState)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+fn long_dance_as(
+    clip: &'static Clip,
+    level: u8,
+    by: Priority,
+    lively: bool,
+    stop_at: Duration,
+    flags: impl FnMut(Duration) -> Asked,
+) -> (BodyReport, Fated, Vec<Beat>) {
+    let ms = Duration::from_millis;
+    // As the product's body runs: without `--arbitration`.
+    let map = DANCE_MAP.with(std::cell::Cell::get);
+    let mut limits = Limits {
+        arbitration: false,
+        reach_map: map,
+        reach_refuse: map.is_some(),
+        ..blend_limits((level > 0).then_some(1_000))
+    };
+    if let Some(with) = DANCE_LIMITS.with(std::cell::Cell::get) {
+        limits = with(limits);
+    }
+    let mut asks: Vec<_> = [8_000, 9_200]
+        .map(|at| (ms(at), clip, by, Some("skill:dance"), false))
+        .into();
+    if DANCE_ONCE.with(std::cell::Cell::get) {
+        asks.truncate(1);
+    }
+    asks.extend(ALSO.with(std::cell::RefCell::take));
+    // `Some(source)` marks a replace in this helper's asks, so the source is
+    // set and the flag cleared here.
+    let (mut lamp, mut clock) = folded(stop_at);
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    lamp.may_take_hold = true;
+    let time = clock.time.clone();
+    let seen_at = clock.time.clone();
+    let mood_at = clock.time.clone();
+    let mut asks = VecDeque::from(asks);
+    let mut flags = flags;
+    let (mut fates, mut seen) = (Vec::new(), Vec::new());
+    let mut said = crate::bus_out::GestureSaid::default();
+    DANCE_NEWS.with(|news| news.borrow_mut().clear());
+    let report = run_told(
+        &mut lamp,
+        &mut clock,
+        limits,
+        Some(HOME),
+        Some(standing(100, 60)),
+        None,
+        move || {
+            let talking = TALK_FROM.with(std::cell::Cell::get);
+            if talking.is_some_and(|from| mood_at.get() >= from) {
+                Some((Mood::Listening, 60))
+            } else {
+                Some((Mood::Reading, 60))
+            }
+        },
+        move || {
+            let base = Asked {
+                energy: level,
+                ..flags(time.get())
+            };
+            match asks.front() {
+                Some((at, clip, by, source, replace)) if time.get() >= *at => {
+                    let asked = Asked {
+                        gesture: Some(*clip),
+                        replace: *replace,
+                        lively,
+                        ..base
+                    };
+                    let told = (asked, *by, source.and_then(Source::new));
+                    asks.pop_front();
+                    told
+                }
+                _ => (base, Priority::Conversation, None),
+            }
+        },
+        |glimpse| {
+            fates.extend(glimpse.gesture_fates);
+            DANCE_NEWS.with(|news| {
+                news.borrow_mut().extend(
+                    said.step(glimpse)
+                        .into_iter()
+                        .map(|(name, state, _)| (glimpse.step, name, state)),
+                );
+            });
+            seen.push((
+                seen_at.get(),
+                glimpse.gesture,
+                glimpse.goals,
+                glimpse.arm_goals,
+                glimpse.stand,
+                glimpse.hand,
+            ));
+        },
+    );
+    (report, fates, seen)
+}
+
+/// What `body/gesture` says when a long dance's second is laid over its
+/// first, from the body's real steps (arbitration off, as the product): the
+/// first `dropped` and the second `began` in the SAME step under one name,
+/// and one `over`, the second's. pai-skills' wait for the clip after the
+/// dance reads exactly this; hand-written news would assume it.
+#[test]
+fn a_taken_long_dance_blend_says_dropped_and_began_in_one_step_and_one_over() {
+    use pai_msgs::GestureState::{Began, Dropped, Over};
+    for (name, _) in crate::blend::REPEAT_TAILS {
+        let clip = crate::clips::named(name).unwrap();
+        let (report, _, _) = long_dance(clip, 0, Duration::from_secs(40), |_| Asked::default());
+        assert_eq!(report.blends.taken, 1, "{name} {:?}", report.blends);
+        let news = DANCE_NEWS.with(|news| news.borrow().clone());
+        let states: Vec<_> = news.iter().map(|(_, who, state)| (*who, *state)).collect();
+        assert_eq!(
+            states,
+            [
+                (clip.name, Began),
+                (clip.name, Dropped),
+                (clip.name, Began),
+                (clip.name, Over)
+            ],
+            "{name}: {news:?}"
+        );
+        assert_eq!(news[1].0, news[2].0, "{name}: one step: {news:?}");
+    }
+}
+
+#[test]
+fn a_long_dance_lays_its_second_dance_over_the_first_once() {
+    for (name, _) in crate::blend::REPEAT_TAILS {
+        let clip = crate::clips::named(name).unwrap();
+        let (report, fates, _) = long_dance(clip, 0, Duration::from_secs(34), |_| Asked::default());
+        assert_eq!(
+            report.blends.taken, 1,
+            "{name} {:?} {fates:?}",
+            report.blends
+        );
+        assert_eq!(
+            report.blends.fell_back, 0,
+            "{name} {:?} {fates:?}",
+            report.blends
+        );
+        assert_eq!(report.gestures, 2, "{name} {fates:?}");
+        assert_eq!(
+            fates,
+            [
+                (name, "taken: it plays"),
+                (name, crate::moves::HANDED_ON),
+                (name, "taken: it plays"),
+            ],
+            "{name}"
+        );
+    }
+}
+
+/// A hot lamp's clock: a step walks four ticks of a look, so a look takes
+/// seconds, far more than the 75 steps between a dance's point and its end.
+/// The look is made while the second dance waits for the point (17 Dec, on
+/// the lamp: `the old one ended first (looked 76 steps)`).
+#[test]
+fn a_long_dance_blends_on_a_slow_clock() {
+    let name = "dance_hype";
+    let clip = crate::clips::named(name).unwrap();
+    crate::blend::set_test_look_ticks(4);
+    let (report, fates, _) = long_dance(clip, 0, Duration::from_secs(60), |_| Asked::default());
+    crate::blend::set_test_look_ticks(usize::MAX);
+    assert_eq!(
+        (report.blends.taken, report.blends.fell_back),
+        (1, 0),
+        "{:?} {fates:?}",
+        report.blends
+    );
+    assert_eq!(report.gestures, 2, "{fates:?}");
+}
+
+/// The hype dance leaves the lamp's reach map by itself where its head dips
+/// most; the map holds those steps as it plays. A look that asked the whole
+/// second dance to be inside the map could never pass (17 Dec, on the lamp:
+/// `the old one ended first (looked 76 steps)`, hype only; the waltz, whose
+/// head barely dips, blended).
+#[test]
+fn a_long_dance_that_leaves_the_reach_map_by_itself_still_blends() {
+    let clip = crate::clips::named("dance_hype").unwrap();
+    let (_, _, seen) = long_dance(clip, 0, Duration::from_secs(34), |_| Asked::default());
+    let rest = seen
+        .iter()
+        .rfind(|beat| beat.0 < Duration::from_millis(7_900))
+        .map(|beat| beat.2[0])
+        .unwrap();
+    // The map's run ends so that only dips past 165 counts are outside it,
+    // 48 counts in from its end.
+    let map = flat_map((1_500.0, f64::from(rest) + 165.0 + 48.0));
+    DANCE_MAP.with(|set| set.set(Some(map)));
+    crate::blend::set_test_look_ticks(3);
+    let (report, fates, seen) = long_dance(clip, 0, Duration::from_secs(60), |_| Asked::default());
+    crate::blend::set_test_look_ticks(usize::MAX);
+    DANCE_MAP.with(|set| set.set(None));
+    let lowest = seen.iter().map(|beat| beat.2[0]).max().unwrap();
+    assert!(
+        lowest <= rest + 170 && lowest >= rest + 150,
+        "the map did not hold the head at its edge: {lowest} from {rest}"
+    );
+    assert_eq!(
+        (
+            report.blends.taken,
+            report.blends.fell_back,
+            report.blends.cut
+        ),
+        (1, 0, 0),
+        "{:?} {fates:?}",
+        report.blends
+    );
+    assert_eq!(report.gestures, 2, "{fates:?}");
+}
+
+/// The look asks the map only while the fade lasts, and that takes nothing
+/// from what the map does: once the fade is over, every goal of the blended
+/// second dance is the goal of the same dance played alone under the same
+/// map, its held steps among them.
+#[test]
+fn after_its_fade_a_blended_dance_is_held_by_the_map_as_the_dance_alone_is() {
+    let clip = crate::clips::named("dance_hype").unwrap();
+    let (_, _, free) = long_dance(clip, 0, Duration::from_secs(34), |_| Asked::default());
+    let rest = free
+        .iter()
+        .rfind(|beat| beat.0 < Duration::from_millis(7_900))
+        .map(|beat| beat.2[0])
+        .unwrap();
+    let goals = |seen: &[Beat]| -> Vec<([u16; 3], [u16; 2])> {
+        seen.iter().map(|beat| (beat.2, beat.3)).collect()
+    };
+    DANCE_MAP.with(|set| set.set(Some(flat_map((1_500.0, f64::from(rest) + 165.0 + 48.0)))));
+    DANCE_ONCE.with(|set| set.set(true));
+    let (_, _, alone) = long_dance(clip, 0, Duration::from_secs(34), |_| Asked::default());
+    DANCE_ONCE.with(|set| set.set(false));
+    let (report, fates, twice) = long_dance(clip, 0, Duration::from_secs(60), |_| Asked::default());
+    DANCE_MAP.with(|set| set.set(None));
+    assert_eq!(
+        (
+            report.blends.taken,
+            report.blends.fell_back,
+            report.blends.cut
+        ),
+        (1, 0, 0),
+        "{:?} {fates:?}",
+        report.blends
+    );
+
+    let first = alone
+        .iter()
+        .position(|beat| beat.0 >= Duration::from_millis(8_000))
+        .unwrap();
+    let (alone, twice) = (goals(&alone), goals(&twice));
+    let ticks = (clip.duration_us() / 20_000) as usize;
+    // From just past the longest fade there is (2.4 s) to the clip's end,
+    // where the map holds the head more than once.
+    let (from, to) = (125, ticks - 5);
+    let want = &alone[first + from..first + to];
+    let unmapped = goals(&free);
+    assert_ne!(
+        want,
+        &unmapped[first + from..first + to],
+        "the map holds nothing in the compared stretch"
+    );
+    assert!(want.iter().all(|(head, _)| head[0] <= rest + 167));
+    // The second dance begins a clip less its tail after the first.
+    let second = (first + ticks / 2..twice.len() - to)
+        .find(|start| twice[start + from..start + to] == *want);
+    assert!(
+        second.is_some(),
+        "no stretch of the blended run is goal for goal the dance alone"
+    );
+}
+
+/// When the second cannot be laid over the first (here the hype dance with
+/// its point 2.5 s out, where the sum is too fast), the first eases out and
+/// the second plays after it: it still dances twice.
+#[test]
+fn a_long_dance_that_cannot_blend_still_dances_twice() {
+    let clip = crate::clips::named("dance_hype").unwrap();
+    crate::blend::TEST_TAIL.with(|tail| tail.set(Some(2_500)));
+    let (report, fates, _) = long_dance(clip, 0, Duration::from_secs(34), |_| Asked::default());
+    crate::blend::TEST_TAIL.with(|tail| tail.set(None));
+    assert_eq!(report.blends.taken, 0, "{:?} {fates:?}", report.blends);
+    assert_eq!(report.blends.fell_back, 1, "{:?} {fates:?}", report.blends);
+    assert_eq!(report.gestures, 2, "{fates:?}");
+    assert_eq!(
+        fates,
+        [
+            ("dance_hype", "taken: it plays"),
+            ("dance_hype", crate::moves::HANDED_ON),
+            ("dance_hype", "taken: it plays"),
+        ]
+    );
+}
+
+/// The first dance ended by something else (a pause by the person) takes the
+/// waiting second with it: nothing dances on by itself afterwards.
+#[test]
+fn a_long_dance_ended_before_its_point_does_not_dance_again() {
+    let clip = crate::clips::named("dance_groove").unwrap();
+    let (report, fates, _) = long_dance(clip, 0, Duration::from_secs(34), |at| Asked {
+        paused: at >= Duration::from_millis(11_000) && at < Duration::from_millis(14_000),
+        ..Asked::default()
+    });
+    assert_eq!(report.blends.taken, 0, "{:?} {fates:?}", report.blends);
+    assert!(report.gestures <= 1, "{fates:?}");
+}
+
+/// Only the skill that asked for the dance, at the priority it asked at,
+/// asks its repeat: the same dance from another skill, or from the same one
+/// at another priority, is dropped while the first plays.
+#[test]
+fn another_skills_ask_for_the_same_dance_is_not_the_repeat() {
+    let ms = Duration::from_millis;
+    let clip = crate::clips::named("dance_groove").unwrap();
+    for (source, by) in [
+        ("skill:other", Priority::Conversation),
+        ("skill:dance", Priority::Skill),
+    ] {
+        DANCE_ONCE.with(|set| set.set(true));
+        ALSO.with(|also| {
+            also.borrow_mut()
+                .push((ms(9_200), clip, by, Some(source), false));
+        });
+        let (report, fates, _) = long_dance(clip, 0, Duration::from_secs(40), |_| Asked::default());
+        DANCE_ONCE.with(|set| set.set(false));
+        assert_eq!(report.blends.taken, 0, "{source} {fates:?}");
+        assert_eq!(report.gestures, 1, "{source} {fates:?}");
+        assert!(
+            fates.contains(&("dance_groove", "dropped: another gesture plays")),
+            "{source} {fates:?}"
+        );
+    }
+}
+
+/// However the first dance is ended before its point, the waiting second is
+/// not danced: by the stop, a hand, the lamp's name, or a gesture the
+/// conversation has the body take.
+#[test]
+fn a_long_dance_ended_by_a_stop_a_hand_a_call_or_another_gesture_does_not_dance_again() {
+    let ms = Duration::from_millis;
+    let name = "dance_groove";
+    let clip = crate::clips::named(name).unwrap();
+    let event = ms(11_000);
+    for case in ["stop", "hand", "name", "gesture"] {
+        let limits: fn(Limits) -> Limits = match case {
+            "hand" => |limits| Limits {
+                give_way: Some(GiveWay::Return),
+                ..limits
+            },
+            "name" => |limits| Limits {
+                arbitration: true,
+                gesture_pause: true,
+                ..limits
+            },
+            "gesture" => |limits| Limits {
+                arbitration: true,
+                ..limits
+            },
+            _ => |limits| limits,
+        };
+        DANCE_LIMITS.with(|set| set.set(Some(limits)));
+        if case == "name" {
+            TALK_FROM.with(|set| set.set(Some(event)));
+        }
+        if case == "gesture" {
+            ALSO.with(|also| {
+                also.borrow_mut().push((
+                    event,
+                    &crate::clips::NOD,
+                    Priority::Conversation,
+                    None,
+                    false,
+                ));
+            });
+        }
+        let stop_at = if case == "stop" {
+            event
+        } else {
+            Duration::from_secs(60)
+        };
+        let (report, fates, _) =
+            long_dance_as(clip, 0, Priority::Skill, false, stop_at, move |at| Asked {
+                held_by_test: case == "hand" && at >= event && at < event + ms(4_000),
+                ..Asked::default()
+            });
+        DANCE_LIMITS.with(|set| set.set(None));
+        TALK_FROM.with(|set| set.set(None));
+        assert_eq!(report.blends.taken, 0, "{case} {fates:?}");
+        let danced = fates
+            .iter()
+            .filter(|fate| **fate == (name, "taken: it plays"))
+            .count();
+        assert_eq!(danced, 1, "{case} {fates:?}");
+        if case != "stop" {
+            assert!(
+                fates
+                    .iter()
+                    .any(|(clip, why)| *clip == name && why.starts_with("ended")),
+                "{case}: the first was not ended {fates:?}"
+            );
+        }
+    }
+}
+
+/// Each dance's point, at every energy level (which changes its size, its
+/// pace and at 5 its length): it dances twice, and the second is never begun
+/// over the first and then cut short, which would be worse than easing home
+/// between them. Where the sum does not fit it is not laid over at all.
+#[test]
+fn a_long_dance_dances_twice_and_is_never_cut_at_any_energy_level() {
+    let mut laid_over = 0;
+    for (name, _) in crate::blend::REPEAT_TAILS {
+        let clip = crate::clips::named(name).unwrap();
+        for level in 1..=5 {
+            let (report, fates, _) =
+                long_dance(clip, level, Duration::from_secs(60), |_| Asked::default());
+            assert_eq!(report.gestures, 2, "{name} {level} {fates:?}");
+            assert_eq!(report.blends.cut, 0, "{name} {level} {fates:?}");
+            assert_eq!(
+                report.blends.taken + report.blends.fell_back,
+                1,
+                "{name} {level} {:?}",
+                report.blends
+            );
+            laid_over += report.blends.taken;
+        }
+    }
+    assert!(laid_over >= 20, "{laid_over}");
+}
+
+/// With `PAI_BODY_REQUESTS` on the two asks are a skill's: the same.
+#[test]
+fn a_long_dance_asked_at_a_skills_priority_blends_too() {
+    let clip = crate::clips::named("dance_groove").unwrap();
+    let (report, fates, _) = long_dance_as(
+        clip,
+        0,
+        Priority::Skill,
+        false,
+        Duration::from_secs(34),
+        |_| Asked::default(),
+    );
+    assert_eq!(report.blends.taken, 1, "{:?} {fates:?}", report.blends);
+    assert_eq!(report.gestures, 2, "{fates:?}");
+}
+
+/// The repeat is as lively as it was asked: one that waited while a paired
+/// computer took the body is dropped, as a lively gesture asked then is.
+#[test]
+fn a_lively_long_dances_repeat_is_still_lively_when_it_is_taken() {
+    let clip = crate::clips::named("dance_groove").unwrap();
+    let (report, fates, _) = long_dance_as(
+        clip,
+        0,
+        Priority::Conversation,
+        true,
+        Duration::from_secs(34),
+        |at| Asked {
+            held: at >= Duration::from_millis(11_000),
+            ..Asked::default()
+        },
+    );
+    assert_eq!(report.blends.taken, 0, "{fates:?}");
+    assert!(
+        fates.contains(&("dance_groove", "dropped: pai-control holds it")),
+        "{fates:?}"
+    );
+}
+
+thread_local! {
+    /// When someone starts talking with the lamp in `long_dance`'s run.
+    static TALK_FROM: std::cell::Cell<Option<Duration>> = const { std::cell::Cell::new(None) };
+}
+
+/// A long dance keeps the priority a short one has in the product (its asks
+/// carry none), so someone talking during the first dance ends neither.
+#[test]
+fn talk_during_a_long_dances_first_dance_does_not_end_it() {
+    let clip = crate::clips::named("dance_groove").unwrap();
+    TALK_FROM.with(|from| from.set(Some(Duration::from_millis(11_000))));
+    let (report, fates, _) = long_dance(clip, 0, Duration::from_secs(34), |_| Asked::default());
+    TALK_FROM.with(|from| from.set(None));
+    assert_eq!(report.gestures, 2, "{:?} {fates:?}", report.blends);
+    assert!(
+        fates
+            .iter()
+            .all(|(_, fate)| *fate == "taken: it plays" || *fate == crate::moves::HANDED_ON),
+        "{fates:?}"
+    );
+}
+
+type Also = (
+    Duration,
+    &'static Clip,
+    Priority,
+    Option<&'static str>,
+    bool,
+);
+
+thread_local! {
+    /// What else is asked in `long_dance`'s next run, after its two dances,
+    /// in time order: when, the clip, at what priority, by whom, `replace`.
+    static ALSO: std::cell::RefCell<Vec<Also>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The reply to "do a long dance" brings the voice's own fills while the
+/// first dance plays. The body drops each, and the second dance still comes.
+#[test]
+fn the_voices_fills_during_a_long_dance_do_not_cost_its_second_dance() {
+    let ms = Duration::from_millis;
+    let clip = crate::clips::named("dance_groove").unwrap();
+    for fill in FILLS {
+        let Some(asked) = crate::clips::named(fill) else {
+            continue;
+        };
+        ALSO.with(|also| {
+            *also.borrow_mut() = [10_500, 12_500]
+                .map(|at| (ms(at), asked, Priority::Conversation, None, false))
+                .into();
+        });
+        let (report, fates, _) = long_dance(clip, 0, Duration::from_secs(34), |_| Asked::default());
+        assert_eq!(
+            fates,
+            [
+                ("dance_groove", "taken: it plays"),
+                (fill, "dropped: another gesture plays"),
+                (fill, "dropped: another gesture plays"),
+                ("dance_groove", crate::moves::HANDED_ON),
+                ("dance_groove", "taken: it plays"),
+            ],
+            "{fill} {:?}",
+            report.blends
+        );
+        assert_eq!(report.blends.taken, 1, "{fill}");
+    }
+}
+
+/// An ask the body does take (a paired computer's `replace`, over a skill's
+/// dance) has the lamp: the waiting second dance is dropped, and said.
+#[test]
+fn a_gesture_that_plays_instead_of_a_long_dance_takes_its_second_dance_too() {
+    let clip = crate::clips::named("dance_groove").unwrap();
+    ALSO.with(|also| {
+        *also.borrow_mut() = vec![(
+            Duration::from_millis(11_000),
+            &crate::clips::NOD,
+            Priority::Skill,
+            Some("control:c_1"),
+            true,
+        )];
+    });
+    let (report, fates, _) = long_dance_as(
+        clip,
+        0,
+        Priority::Skill,
+        false,
+        Duration::from_secs(34),
+        |_| Asked::default(),
+    );
+    assert!(
+        fates.contains(&("dance_groove", "dropped: another was asked after it")),
+        "{fates:?}"
+    );
+    assert!(fates.contains(&("nod", "taken: it plays")), "{fates:?}");
+    assert_eq!(report.blends.taken, 0, "{fates:?}");
+    assert_eq!(report.gestures, 2, "{fates:?}");
 }

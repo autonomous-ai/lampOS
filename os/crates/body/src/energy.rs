@@ -266,18 +266,27 @@ fn how_far_and_fast(frames: &[[i16; 5]], step_ms: u16, joint: usize) -> (i32, f3
 /// pace asked about 11,200 and the base rang (#8153, row-8155b).
 pub const BASE_BEND: f32 = 7_690.0;
 
-/// The longest a built-in clip plays at any level, each step stretched
-/// under the servo's top speed (`Tuning::SERVO_SPEED_CAP`, the product
-/// unit's `--servo-speed`), or as recorded: how long one asking for it
-/// waits for its end (#8153: level 5 plays a cut clip for all of its
-/// recording, longer than level 1).
-pub fn longest_us(clip: &'static Clip) -> u64 {
+/// How long `clip` plays, each step stretched under the servo's top speed
+/// (`Tuning::SERVO_SPEED_CAP`, the product unit's `--servo-speed`).
+fn plays_us(clip: &Clip) -> u64 {
     let ceiling = f32::from(crate::body::Tuning::SERVO_SPEED_CAP);
+    clip.duration_within_us(Some(ceiling))
+        .max(clip.timeout_us(ceiling))
+}
+
+/// The longest a built-in clip plays at any level and in any of the
+/// variants a clip asked for may take (`vary::ASKED`, the slowest 0.8 times
+/// its pace: 1.25 times as long), each step stretched under the servo's top
+/// speed, or as recorded: how long one asking for it waits for its end
+/// (#8153: level 5 plays a cut clip for all of its recording, longer than
+/// level 1).
+pub fn longest_us(clip: &'static Clip) -> u64 {
     (1..=5)
-        .map(|level| {
-            let clip = livelier(clip, level);
-            clip.duration_within_us(Some(ceiling))
-                .max(clip.timeout_us(ceiling))
+        .flat_map(|level| {
+            let played = livelier(clip, level);
+            (0..crate::vary::ASKED.len()).map(move |variant| {
+                plays_us(crate::vary::made(played, &crate::vary::ASKED, variant))
+            })
         })
         .fold(clip.duration_us(), u64::max)
 }
@@ -391,6 +400,21 @@ fn span_frames(whole: &crate::clips::Whole, first: usize, last: usize) -> Vec<[i
 pub fn sized(clip: &Clip, size: f32, pace: f32) -> Clip {
     let gain = gain(clip.frames, 0..=clip.frames.len() - 1, clip, size, true);
     played(clip, gain, pace)
+}
+
+/// A move's variant (`crate::vary`): `clip` `size` times as far and `pace`
+/// times as quick, held as [`sized`] holds it, and slower than the clip
+/// where `pace` is under 1. Its frames are kept for good.
+pub fn varied(clip: &Clip, size: f32, pace: f32) -> Clip {
+    let gain = gain(clip.frames, 0..=clip.frames.len() - 1, clip, size, true);
+    let frames = made(clip.frames, gain);
+    let step_ms =
+        ((f32::from(clip.step_ms) / pace).ceil() as u16).max(quickest(&frames).min(clip.step_ms));
+    Clip {
+        name: clip.name,
+        step_ms,
+        frames: frames.leak(),
+    }
 }
 
 /// Each joint's gain for `frames` (`clip` as some level plays it) at
@@ -611,7 +635,7 @@ pub fn lively_rearm(rearm: bool, level: u8) -> bool {
 
 #[cfg(test)]
 mod tests {
-    /// The skill timeout allows for every energy level and the margin for starting at rest.
+    /// The skill timeout allows for every energy level, every variant and the margin for starting at rest.
     #[test]
     fn the_skill_timeout_covers_every_level() {
         let ceiling = f32::from(crate::body::Tuning::SERVO_SPEED_CAP);
@@ -619,16 +643,21 @@ mod tests {
             let longest = longest_us(clip);
             for level in 1..=5 {
                 let played = livelier(clip, level);
-                assert!(
-                    longest >= played.duration_within_us(Some(ceiling)),
-                    "{} {level}",
-                    clip.name
-                );
-                assert!(
-                    longest >= played.timeout_us(ceiling),
-                    "{} {level}",
-                    clip.name
-                );
+                // As the body plays it, in each variant a clip asked for may
+                // take (the slowest at 0.8 the pace).
+                for variant in 0..crate::vary::ASKED.len() {
+                    let played = crate::vary::made(played, &crate::vary::ASKED, variant);
+                    assert!(
+                        longest >= played.duration_within_us(Some(ceiling)),
+                        "{} {level} variant {variant}",
+                        clip.name
+                    );
+                    assert!(
+                        longest >= played.timeout_us(ceiling),
+                        "{} {level} variant {variant}",
+                        clip.name
+                    );
+                }
             }
         }
     }
