@@ -817,6 +817,31 @@ pub const NONE_PAIRED: &str = " No computer is paired: never say work goes to on
 /// (#6547, V2's P1 on 12587): nothing was started, and the person decides.
 pub const NO_COMPUTER_PAIRED: &str = "Nothing was started: no computer is paired with the lamp. Tell the person so, and ask whether the lamp's own agent should do it here instead.";
 
+/// The lamp's agent named for the work that is not its `default` (rule 2,
+/// 25 Nov), by the person's heard `words` first ([`named_for_work_in`]:
+/// "Ask OpenClaw to …"), else by `who`: one of the lamp's `names`
+/// ([`lamp_names`]), as its id. With no computer paired, such an ask is
+/// answered by rule 2b ([`not_available`]), never with
+/// [`NO_COMPUTER_PAIRED`]'s offer of the lamp's own agent.
+fn not_the_default_in(
+    args: &Value,
+    words: Option<&str>,
+    names: &[String],
+    default: &str,
+) -> Option<String> {
+    let by_the_words = words
+        .and_then(|words| named_for_work_in(words, names, &[]))
+        .and_then(|name| lamp_engine_called(names, &name).cloned());
+    let by_who = || {
+        args.get(WHO)
+            .and_then(Value::as_str)
+            .and_then(|who| lamp_engine_called(names, who).cloned())
+    };
+    by_the_words
+        .or_else(by_who)
+        .filter(|engine| !engine.eq_ignore_ascii_case(default))
+}
+
 /// Whether a [`START`] call asks for a computer: `where` names one, or
 /// `who` names someone who is neither the lamp nor one of its `engines`
 /// ("Claude Code" on a lamp with Hermes alone). With none paired such a
@@ -5750,6 +5775,20 @@ fn run_for_asked(
             // prepared, never quietly the lamp's. Without the lamp's target
             // it goes to the configured target as before.
             if unpaired && there && asks_a_computer(&call.args, &lamp_names()) {
+                // An agent of the lamp's named that is not its default (rule
+                // 2b, 25 Nov): said not available, never offered the lamp's
+                // own agent instead (lamp-dbda, 19 Dec: "Ask OpenClaw …",
+                // then a yes to that offer went to Hermes).
+                let words = heard_words(request, heard);
+                if let Some(named) =
+                    not_the_default_in(&call.args, words.as_deref(), &lamp_names(), &lamp_default())
+                    && let Err(reason) = computer_with(staff, &named)
+                {
+                    eprintln!(
+                        "pai-voice provider: request {request}: a computer was asked for, none is paired, and an agent not the lamp's default was named ({reason}): nothing prepared, nothing offered"
+                    );
+                    return (not_available(display_name(&named), reason), true);
+                }
                 eprintln!(
                     "pai-voice provider: request {request}: a computer was asked for and none is paired: refused, nothing prepared"
                 );
@@ -16486,6 +16525,51 @@ pub(crate) mod tests {
         }
         // Past the kept few, the oldest is let go.
         assert!(asked.first(6_547_001));
+    }
+
+    #[test]
+    fn with_none_paired_an_agent_not_the_default_is_never_offered_the_lamps() {
+        // lamp-dbda, 19 Dec (#9961): "Ask OpenClaw to write a poem" on a
+        // Hermes lamp with no computer paired was offered Hermes instead,
+        // and a yes took it. Rule 2b: said not available, nothing offered.
+        let names = ["hermes".to_owned(), "openclaw".to_owned()];
+        let none = json!({});
+        let say = |words: &str, args: &Value, default: &str| {
+            not_the_default_in(args, Some(words), &names, default)
+        };
+        assert_eq!(
+            say(
+                "Ask OpenClaw to write a two line poem about the morning.",
+                &none,
+                "hermes"
+            )
+            .as_deref(),
+            Some("openclaw")
+        );
+        assert_eq!(
+            say("Open Claw, make a file called tea.md", &none, "hermes").as_deref(),
+            Some("openclaw")
+        );
+        // By `who` when the words name none.
+        assert_eq!(
+            say("write a poem", &json!({"who": "OpenClaw"}), "hermes").as_deref(),
+            Some("openclaw")
+        );
+        assert_eq!(
+            not_the_default_in(&json!({"who": "the Hermes"}), None, &names, "openclaw").as_deref(),
+            Some("hermes")
+        );
+        // The default named, a computer's agent, a mention, or none: the
+        // offer as before.
+        for (words, args) in [
+            ("Ask Hermes to write a poem.", none.clone()),
+            ("Ask Codex to fix my repo.", none.clone()),
+            ("What is OpenClaw?", none.clone()),
+            ("write a poem on my computer", json!({"where": "computer"})),
+            ("write a poem", json!({"who": "Claude Code"})),
+        ] {
+            assert_eq!(say(words, &args, "hermes"), None, "{words}");
+        }
     }
 
     /// #7023: a name called first in the line, as speech to text hears it:
