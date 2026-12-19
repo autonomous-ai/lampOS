@@ -85,6 +85,9 @@ fn wanted(rel: &[String], name: &str, venv_bin: bool) -> bool {
         ["installs", _] => name == "facts.json",
         ["source-checks"] => name.ends_with(".json"),
         ["cache"] => name == "tool_discovery_cache.json",
+        // Hermes's index of the web pages it extracted names each one's
+        // file by its full path (tests-9674 on lamp-dbda, #9961).
+        ["cache", "web"] => name == "extract-index.json",
         _ => false,
     }
 }
@@ -995,6 +998,25 @@ mod tests {
                 .join(NEXT)
                 .exists()
         );
+    }
+
+    /// tests-9674 on lamp-dbda (#9961): Hermes's web cache index still
+    /// named `/var/lib/lampos-hermes` after the move. It is Hermes's own
+    /// file, so the move renames the root in it, and the return puts it back.
+    #[test]
+    fn hermess_web_cache_index_follows_the_move_and_the_return() {
+        let tmp = moved();
+        let root = &tmp.path().canonicalize().unwrap();
+        let index = "var/lib/pai-hermes/.hermes/cache/web/extract-index.json";
+        let old = b"{\"a\":\"/var/lib/lampos-hermes/.hermes/cache/web/a.md\"}\n";
+        put(root, index, old);
+        switch(root, true).unwrap();
+        assert_eq!(
+            get(root, index),
+            b"{\"a\":\"/var/lib/pai-hermes/.hermes/cache/web/a.md\"}\n"
+        );
+        switch(root, false).unwrap();
+        assert_eq!(get(root, index), old);
     }
 
     #[test]
