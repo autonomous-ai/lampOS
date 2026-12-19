@@ -17,7 +17,7 @@ tmp=(--tmpfs "/lamp:rw,mode=0700,uid=$uid,gid=$gid,size=128m" --tmpfs "/run/pai-
 fail() { echo "smoke: FAIL: $*" >&2; docker logs "$NAME" 2>&1 | tail -n 25 >&2; exit 1; }
 trap 'docker rm -f "$NAME" >/dev/null 2>&1; rm -rf "$FOLDER"' EXIT
 chmod 700 "$FOLDER"
-docker run -d --init --name "$NAME" ${user[@]+"${user[@]}"} "${tmp[@]}" -e "LAMP_DOOR_PORT=$DOOR" -e "LAMP_PAGE_PORT=$PAGE" -e LAMPOS_VOICE_RELAY_KEY=not-a-key -e LAMPOS_VOICE_RELAY_URL=https://relay.invalid/ai -p "127.0.0.1:$DOOR:$DOOR" -p "127.0.0.1:$PAGE:$PAGE" -p "127.0.0.1:$KIT:8765" "$IMAGE" >/dev/null || fail "docker run"
+docker run -d --init --name "$NAME" ${user[@]+"${user[@]}"} "${tmp[@]}" -e "PAI_DOOR_PORT=$DOOR" -e "PAI_PAGE_PORT=$PAGE" -e LAMPOS_VOICE_RELAY_KEY=not-a-key -e LAMPOS_VOICE_RELAY_URL=https://relay.invalid/ai -p "127.0.0.1:$DOOR:$DOOR" -p "127.0.0.1:$PAGE:$PAGE" -p "127.0.0.1:$KIT:8765" "$IMAGE" >/dev/null || fail "docker run"
 for _ in $(seq 1 150); do docker logs "$NAME" 2>&1 | grep -q 'Open this on this computer' && break; sleep 0.5; done
 url=$(docker logs "$NAME" 2>&1 | grep -oE 'http://localhost:'$PAGE'/[^ ]*' | head -n 1)
 [ "$url" = "http://localhost:$PAGE/" ] || fail "the page address printed was not the plain http://localhost:$PAGE/ (got: $url)"

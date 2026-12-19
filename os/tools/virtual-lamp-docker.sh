@@ -126,7 +126,7 @@ if [ "$kit" = on ]; then
   kitarg=(-p "127.0.0.1:$kitport:8765")
   echo "virtual-lamp-docker: the developer kit (pai, import pai): export ROBOT=127.0.0.1:$kitport   (no pairing; this computer only; --no-kit leaves it out)" >&2
 else
-  kitarg=(-e LAMP_KIT=off)
+  kitarg=(-e PAI_KIT=off -e LAMP_KIT=off)
 fi
 # The host's time zone (an IANA name), so "what time is it" is the person's local time and not UTC: $TZ if set, else /etc/localtime's link
 # (macOS: /var/db/timezone/zoneinfo/Asia/Bangkok; Linux: /usr/share/zoneinfo/...), else /etc/timezone, else timedatectl. Odd characters: none passed.
@@ -150,7 +150,7 @@ fi
 phononarg=()
 if [ "$phonon" = yes ]; then
   mkdir -p "$folder/phonon" && chmod 700 "$folder/phonon"
-  phononarg=(-v "$folder/phonon:/phonon"); [ -z "${LAMPOS_PHONON_VOICE:-}" ] || phononarg+=(-e "LAMP_PHONON_VOICE=$LAMPOS_PHONON_VOICE")
+  phononarg=(-v "$folder/phonon:/phonon"); voice="${PAI_PHONON_VOICE:-${LAMPOS_PHONON_VOICE:-}}"; [ -z "$voice" ] || phononarg+=(-e "PAI_PHONON_VOICE=$voice" -e "LAMP_PHONON_VOICE=$voice")
   # An image from before Phonon says nothing: ask the image for the binary and say so here (exit 1 = no binary; any other failure is the run's to report).
   has=0; docker run --rm --entrypoint test "$image" -x "/usr/local/bin/$program-phonon" >/dev/null || has=$?
   if [ "$has" = 1 ]; then
@@ -163,7 +163,7 @@ fi
 # The voice's same-voice check (docs/simulator-lamp.md): its model (about 30 MB, the product's pinned release, checked by size and SHA-256) is kept in $LAMPOS_VIRTUAL_HOME/models, so only the first start with a key fetches it.
 mkdir -p "$folder/models" && chmod 700 "$folder/models"
 docker run --rm --init --name "$name" ${user[@]+"${user[@]}"} "${tmp[@]}" ${phononarg[@]+"${phononarg[@]}"} ${speakerarg[@]+"${speakerarg[@]}"} -v "$folder/models:/models" ${tzarg[@]+"${tzarg[@]}"} \
-  -e "LAMP_DOOR_PORT=$door" -e "LAMP_PAGE_PORT=$page" -p "127.0.0.1:$door:$door" -p "127.0.0.1:$page:$page" "${kitarg[@]}" \
+  -e "PAI_DOOR_PORT=$door" -e "PAI_PAGE_PORT=$page" -e "LAMP_DOOR_PORT=$door" -e "LAMP_PAGE_PORT=$page" -p "127.0.0.1:$door:$door" -p "127.0.0.1:$page:$page" "${kitarg[@]}" \
   -v "$folder/keys:/home/lamp/.config/lampos" -v "$folder/memory:/memory" \
   -v "$folder/memory/openclaw-state:/var/lib/$runtime-openclaw/state" -v "$folder/memory/tasks:/var/lib/$runtime-tasks" "$image" "$@" &
 lamp=$!
