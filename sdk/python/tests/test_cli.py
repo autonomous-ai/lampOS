@@ -873,6 +873,25 @@ def test_doctor_says_to_use_the_address_when_the_name_is_slow_to_look_up(capsys,
     assert f"  export ROBOT=127.0.0.1:{bridge.port}, and open Mirror at http://127.0.0.1:{bridge.port}/\n" in out
 
 
+def test_doctor_notes_a_development_robot_without_a_missing_install(capsys):
+    # A development robot carries main's library, numbered for the next release (0.1.999rc1.dev0):
+    # PyPI has no such build, so doctor notes it and doesn't fail on an install line that can't work.
+    dev = FakeBridge(fast=True, metadata={"lamp_library": "0.1.999rc1.dev0"})
+    try:
+        code, out, _ = run_cli(capsys, "doctor", "--robot", f"127.0.0.1:{dev.port}")
+    finally:
+        dev.close()
+    assert code == 0, out
+    assert f"your robot carries a development build of physical-ai-sdk, 0.1.999rc1.dev0, newer than {pai.__version__} here" in out
+    assert "pip install physical-ai-sdk==0.1.999rc1.dev0" not in out
+
+
+def test_versions_order_as_pep_440_with_development_builds_first():
+    order = ["0.1.113rc8", "0.1.113rc9.dev0", "0.1.113rc9.dev1", "0.1.113rc9", "0.1.113", "0.1.114.dev0", "0.1.114rc1"]
+    for older, newer in zip(order, order[1:]):
+        assert pai.client._older(older, newer) and not pai.client._older(newer, older), (older, newer)
+    assert not pai.client._older("0.1.113rc9.dev0", "0.1.113rc9.dev0")
+
 def test_doctor_reads_the_library_version_the_bridge_says(capsys):
     # The Reviewer-lead's P3 (#9468): the bridge's serverInfo metadata says "library" and
     # "library_version" (sdk/bridge/src/version.rs, and GET /version), not "lamp_library".

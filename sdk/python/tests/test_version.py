@@ -1,24 +1,33 @@
 """The library's version moves with it (FT-5, the first-timer's run on 2 Dec: the start page's own
 install command kept an old copy, as the version never changed, and the new first program failed).
 
-Every change to a build's files takes the next version, in src/pai/_version.py and pyproject.toml
-(where the robot's bridge reads it), and this BUILD renewed: the test says what to write.
+A published build's files never change. The first change after a release takes the next version's
+development number (0.1.113rc9.dev0 after 0.1.113rc8) in src/pai/_version.py and pyproject.toml
+(where the robot's bridge reads it), and in ../js/package.json in npm's spelling
+(0.1.113-rc.9.dev.0); later changes keep it, so no feature change edits a line here and two of them
+never conflict on one (the laptop team's lead, 19 Dec).
+
+A release commit drops `.dev0` in those three files, names the version in ../CHANGELOG.md, and
+records RELEASED = (its version, its files' digest) below, all in that one commit: the test says what
+to write.
 """
 
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from pathlib import Path
 
 import pytest
 
 import pai
-from pai import _version
+from pai import _version, client
 
 HERE = Path(__file__).resolve().parents[1]
-# This build: its version, and the digest of its files.
-BUILD = ("0.1.113rc8", "1c9f1094e8b43e1e")
+# The last published build: its version, and the digest of its files at its release. Only a release
+# commit writes this line.
+RELEASED = ("0.1.113rc8", "69420ac4569e9224")
 
 
 def build_files() -> list[Path]:
@@ -47,23 +56,46 @@ def digest() -> str:
     return whole.hexdigest()[:16]
 
 
-def following(version: str) -> str:
-    major, minor, build = version.split(".")
-    return f"{major}.{minor}.{int(build.split('rc')[0]) + 1}"
+def development(released: str) -> str:
+    """The version a change after ``released`` takes: the next candidate's, or the next build's."""
+    major, minor, build = released.split(".")
+    if "rc" in build:
+        build, candidate = build.split("rc")
+        return f"{major}.{minor}.{build}rc{int(candidate) + 1}.dev0"
+    return f"{major}.{minor}.{int(build) + 1}.dev0"
 
 
-def test_each_change_to_the_library_takes_the_next_version():
-    version, recorded = BUILD
-    now = digest()
-    if now == recorded and pai.__version__ == version:
+def npm(version: str) -> str:
+    """A PEP 440 version in npm's spelling: 0.1.113rc9.dev0 is 0.1.113-rc.9.dev.0."""
+    match = re.fullmatch(r"(\d+\.\d+\.\d+)(?:rc(\d+))?(?:\.dev(\d+))?", version)
+    base, candidate, dev = match.groups()
+    tags = ([f"rc.{candidate}"] if candidate else []) + ([f"dev.{dev}"] if dev else [])
+    return base + ("-" + ".".join(tags) if tags else "")
+
+
+def test_each_change_after_a_release_takes_the_development_version():
+    released, recorded = RELEASED
+    version, now = pai.__version__, digest()
+    if version == released:
+        if now != recorded:  # the published build's files changed; its version didn't
+            nxt = development(released)
+            pytest.fail(
+                f"the library changed since {released} was released: set __version__ = {nxt!r} in "
+                f"src/pai/_version.py, version = {nxt!r} in pyproject.toml and \"version\": {npm(nxt)!r} "
+                f"in ../js/package.json, and head ../CHANGELOG.md's newest section '## {nxt} · not released'"
+            )
         return
-    if pai.__version__ == version:  # the files changed; the version didn't
-        nxt = following(version)
-        pytest.fail(
-            f"the library changed since {version}: set __version__ = {nxt!r} in src/pai/_version.py and "
-            f"version = {nxt!r} in pyproject.toml, and BUILD = ({nxt!r}, {now!r}) in tests/test_version.py"
-        )
-    pytest.fail(f"record this build in tests/test_version.py: BUILD = ({pai.__version__!r}, {now!r})")
+    if ".dev" not in version:  # a release commit, without its record
+        pytest.fail(f"record this release in tests/test_version.py: RELEASED = ({version!r}, {now!r})")
+    assert client._older(released, version), f"{version} must come after the last release, {released}"
+
+
+def test_the_development_numbers_and_npm_spellings():
+    assert development("0.1.113rc8") == "0.1.113rc9.dev0"
+    assert development("0.1.113") == "0.1.114.dev0"
+    assert [npm(v) for v in ("0.1.113", "0.1.113rc8", "0.1.113rc9.dev0", "0.1.114.dev0")] == [
+        "0.1.113", "0.1.113-rc.8", "0.1.113-rc.9.dev.0", "0.1.114-dev.0"]
+    assert npm(pai.__version__) == json.loads((HERE.parent / "js" / "package.json").read_text())["version"]
 
 
 def test_pyproject_says_the_same_version_and_the_bridges_name_for_it():
@@ -71,7 +103,7 @@ def test_pyproject_says_the_same_version_and_the_bridges_name_for_it():
     section = project.split("[project]", 1)[1].split("\n[", 1)[0]
     assert re.search(rf'^version = "{re.escape(pai.__version__)}"$', section, re.M), "pyproject.toml's version differs"
     assert re.search(rf'^name = "{_version.DISTRIBUTION}"$', section, re.M)
-    assert re.fullmatch(r"0\.1\.\d+(?:rc\d+)?", pai.__version__)
+    assert re.fullmatch(r"0\.1\.\d+(?:rc\d+)?(?:\.dev\d+)?", pai.__version__)
 
 
 def test_the_install_line_pins_the_robot_version_on_pypi():

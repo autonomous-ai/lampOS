@@ -169,7 +169,6 @@ def kit_dev(name, text):
 
 
 import os
-import hashlib
 
 GUIDES = "concepts.md cli.md models.md python-setup.md think-fast.md think-slow.md ship.md start-timing.md ideas.md tutorials".split()
 SDK = {
@@ -262,25 +261,10 @@ def developer_paths(before, name, text):
 
 
 def renew():
-    # Follow test_version.py, including Mirror's source path in the digest.
-    root = Path("sdk/python")
-    test = root / "tests/test_version.py"
-    recorded = test.read_text()
-    version, previous = re.search(r'BUILD = \("([^"]+)", "([0-9a-f]+)"\)', recorded).groups()
-    package = root / "src" / ("pai" if (root / "src/pai").is_dir() else "lamp")
-    # This is still the same unpublished release candidate. Preserve both
-    # package versions and the install pins while recording the new paths.
-    sources = [root / "pyproject.toml", root / "setup.py"]
-    for folder in (package, root / "vendor", Path("sdk/apps/mirror/dist")):
-        sources.extend(p for p in folder.rglob("*") if p.is_file() and p.name != "_version.py"
-                       and "__pycache__" not in p.parts and not p.name.startswith("."))
-    digest = hashlib.sha256()
-    for path in sorted(sources):
-        digest.update(path.relative_to("sdk").as_posix().encode() + b"\0")
-        digest.update(path.read_bytes().replace(b"\r\n", b"\n") + b"\0")
-    test.write_text(recorded.replace(f'BUILD = ("{version}", "{previous}")',
-                                     f'BUILD = ("{version}", "{digest.hexdigest()[:16]}")'))
-    return [str(test)]
+    # sdk/python/tests/test_version.py records a digest only for a release (RELEASED), written by the
+    # release commit; a layout move between releases changes the development build, which records
+    # nothing, so there is no line to renew.
+    return []
 
 
 
