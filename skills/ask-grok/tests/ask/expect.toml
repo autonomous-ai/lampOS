@@ -1,0 +1,9 @@
+# "What's the AI news today?": the call, and the note that has the model
+# read Ask Grok with the person's words.
+[[call_tool]]
+name = "ask_grok"
+at = "0s"
+
+[[expect]]
+call = "say"
+args = { note = "Now call service_read with service grokbot, what ask, and query their whole question in their own words; for a follow-up such as \"tell me more about the second one\", say what it refers to. Answer from what it gives in two or three short spoken sentences, naming the sources as it names them, in words (\"Reuters says\", \"people on X say\"), never a link, a web address or a list. If it says Ask Grok isn't linked, say only: \"Ask Grok isn't linked yet; add your xAI key in the app.\" If it says the link was refused, say only, in one line, that Grok refused the xAI key and to add it again in the app." }

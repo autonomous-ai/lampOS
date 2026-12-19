@@ -1526,10 +1526,12 @@ impl<H: Http, M: Mail> Services<H, M> {
         write: bool,
     ) -> Result<String, String> {
         let name = service.name;
-        // Gmail's error status to the journal, which the words below may
+        // Gmail's and Ask Grok's error status to the journal, which the words below may
         // not tell (any other is "answered with an error"); nothing of its
         // body.
-        if service.code.starts_with("gmail") && !(200..=299).contains(&reply.status) {
+        if (service.code.starts_with("gmail") || service.code == "grokbot")
+            && !(200..=299).contains(&reply.status)
+        {
             eprintln!(
                 "pai-services: {} answered HTTP {}",
                 service.code, reply.status
@@ -1548,6 +1550,7 @@ impl<H: Http, M: Mail> Services<H, M> {
             }
             403 => return Err(forbidden(name, &reply.body)),
             401 => return Err(relink(name)),
+            400 if key_refused(service.code, reply) => return Err(relink(name)),
             404 => return Err(format!("{name} has no such item")),
             429 => return Err(format!("{name} is busy: try again in a while")),
             _ => return Err(format!("{name} answered with an error")),
@@ -1936,7 +1939,11 @@ impl<H: Http, M: Mail> Services<H, M> {
                 let text = self
                     .call(service, entry, method, url, body.map(Body::Json), false)
                     .await?;
-                Ok(reads::quoted(service.name, reads::items(&text)))
+                let items = match service.code {
+                    "grokbot" => reads::grok_items(&text),
+                    _ => reads::items(&text),
+                };
+                Ok(reads::quoted(service.name, items))
             }
         }
     }
@@ -2293,6 +2300,17 @@ pub const LINK_CHANGED: &str =
 /// few, nor a 403.
 fn link_refused(reply: &net::Reply) -> bool {
     reply.status == 401 && !writes::scope_refused(&reply.body)
+}
+
+/// xAI's refusal of a wrong or revoked key: a 400 whose error names the
+/// API key ("Incorrect API key provided",
+/// https://docs.x.ai/developers/debugging), not a 401.
+fn key_refused(code: &str, reply: &net::Reply) -> bool {
+    code == "grokbot"
+        && reply.status == 400
+        && String::from_utf8_lossy(&reply.body)
+            .to_ascii_lowercase()
+            .contains("api key")
 }
 
 /// A skill run's read `result`, cut so its answer line fits
@@ -5054,6 +5072,130 @@ mod tests {
         // Made once.
         assert_eq!(run(on.tool(&send))["ok"], false);
         assert_eq!(on.http.calls.lock().unwrap().len(), 1);
+    }
+
+    /// GrokBot (#11312): the person's own xAI key, linked, listed and
+    /// removed as any key; a question is one call to xAI's Responses API
+    /// with its web and X searches on, the key only in its header, and the
+    /// answer passed on as a short summary alone, never a link. A made skill
+    /// never asks it. The key here is a made-up one, never a real key.
+    #[test]
+    fn a_grokbot_question_is_one_search_call_with_the_persons_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let answer = json!({
+            "output": [
+                {"type": "web_search_call", "status": "completed"},
+                {"type": "message", "content": [{
+                    "type": "output_text",
+                    "text": "Rain is coming to Hanoi tonight.\n\nPeople on X are sharing photos of the clouds.",
+                    "annotations": [
+                        {"type": "url_citation", "url": "https://x.com/i/status/1"},
+                        {"type": "url_citation", "url": "https://www.news.example.test/rain"},
+                        {"type": "url_citation", "url": "https://x.com/i/status/1"}
+                    ]
+                }]}
+            ]
+        });
+        let on = services(dir.path(), &answer.to_string());
+        let ask =
+            read_line(json!({"service":"grokbot","what":"ask","query":"What's the news today?"}));
+        let unlinked = run(on.tool(&ask)).to_string();
+        assert!(
+            unlinked.contains(&format!("Ask Grok {NOT_LINKED}")),
+            "{unlinked}"
+        );
+        let (set, said) = run(on.admin(&set_line(
+            "grokbot",
+            json!({"connector":"grokbot","auth_type":"api_key","api_key":"planted-grok-11312"}),
+        )));
+        assert_eq!(set["ok"], true, "{set}");
+        assert!(!said.contains("planted") && !set.to_string().contains("planted"));
+        let (list, _) = run(on.admin(r#"{"op":"list"}"#));
+        assert_eq!(list["connected"][0]["code"], "grokbot", "{list}");
+        assert_eq!(list["connected"][0]["expired"], false);
+        assert!(!list.to_string().contains("planted"));
+
+        let read = run(on.tool(&ask));
+        let quoted = &read["result"]["quoted"];
+        assert_eq!(
+            quoted[0]["summary"],
+            "Rain is coming to Hanoi tonight.\n\nPeople on X are sharing photos of the clouds.",
+            "{read}"
+        );
+        assert_eq!(quoted[0].as_object().unwrap().len(), 1, "{read}");
+        let calls = on.http.calls.lock().unwrap().clone();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].method, Method::Post);
+        assert_eq!(calls[0].url, "https://api.x.ai/v1/responses");
+        assert!(
+            calls[0]
+                .headers
+                .contains(&("authorization".into(), "Bearer planted-grok-11312".into()))
+        );
+        let body: Value = serde_json::from_slice(calls[0].body.as_ref().unwrap()).unwrap();
+        assert_eq!(body["model"], reads::GROK_MODEL);
+        assert_eq!(
+            body["tools"],
+            json!([{"type": "web_search"}, {"type": "x_search"}])
+        );
+        assert_eq!(body["input"][0]["content"], "What's the news today?");
+        assert_eq!(body["store"], false);
+        assert!(!body.to_string().contains("planted"));
+
+        // A question is needed; a made skill never asks Grok.
+        let none = run(on.tool(&read_line(json!({"service":"grokbot","what":"ask"}))));
+        assert_eq!(none["ok"], false, "{none}");
+        assert_eq!(run(on.skill_tool(&ask))["ok"], false);
+        assert_eq!(on.http.calls.lock().unwrap().len(), 1);
+
+        let (removed, _) = run(on.admin(r#"{"op":"remove","code":"grokbot"}"#));
+        assert_eq!(removed, json!({"ok": true}));
+        assert!(!dir.path().join("s/grokbot.json").exists());
+        assert!(run(on.tool(&ask)).to_string().contains(NOT_LINKED));
+    }
+
+    /// xAI refuses a wrong key with a 400 that names the API key, not a
+    /// 401 (https://docs.x.ai/developers/debugging): told as a refused link
+    /// in one line, the key in no answer. A key is no OAuth link, so it is
+    /// not kept as expired (`Entry::end_unknown`). Any other 400 is only an
+    /// error.
+    #[test]
+    fn a_wrong_xai_key_is_a_refused_link() {
+        let read = |status: u16, body: &str| {
+            let dir = tempfile::tempdir().unwrap();
+            let on = Services::new(
+                Store(dir.path().join("s")),
+                FakeHttp {
+                    body: body.into(),
+                    status,
+                    ..FakeHttp::default()
+                },
+                FakeMail::default(),
+                None,
+            );
+            run(on.admin(&set_line(
+                "grokbot",
+                json!({"auth_type":"api_key","api_key":"planted-wrong-11312"}),
+            )));
+            let answer = run(on.tool(&read_line(
+                json!({"service":"grokbot","what":"ask","query":"What's new on X?"}),
+            )));
+            let (list, _) = run(on.admin(r#"{"op":"list"}"#));
+            (answer, list["connected"][0]["expired"].clone())
+        };
+        let (answer, expired) = read(
+            400,
+            r#"{"code":"Client specified an invalid argument","error":"Incorrect API key provided: pl***11312. You can obtain an API key from https://console.x.ai."}"#,
+        );
+        assert_eq!(answer, json!({"ok": false, "error": relink("Ask Grok")}),);
+        assert_eq!(expired, false);
+        assert!(!answer.to_string().contains("planted"));
+        let (answer, expired) = read(400, r#"{"error":"max_turns is out of range"}"#);
+        assert_eq!(
+            answer,
+            json!({"ok": false, "error": "Ask Grok answered with an error"})
+        );
+        assert_eq!(expired, false);
     }
 
     /// Gmail's REST API for a Google sign-in: a profile, an inbox of two

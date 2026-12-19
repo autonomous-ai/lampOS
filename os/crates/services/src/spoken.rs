@@ -6,8 +6,8 @@
 //!
 //! - **Which services**: every one in [`catalog::SERVICES`] with a read of
 //!   a fixed shape, and none that [`reads::never_read`] refuses
-//!   (`gmail-app`, which only sends). The MCP services and Ahrefs have only
-//!   free-form reads, so none yet.
+//!   (`gmail-app`, which only sends). The MCP services, Ahrefs and GrokBot
+//!   have only free-form reads, so none yet.
 //! - **Never a whole text**: a read that gives one item's whole text (a
 //!   mail, a file's text, a page's blocks, comments) is never a skill's
 //!   ([`WHOLE_TEXTS`]).
@@ -49,9 +49,10 @@ pub const SPOKEN: &[(&str, Option<&str>, Spoken)] = &[
 ];
 
 /// Reads whose shape the asker writes, never a made skill's: a GraphQL
-/// query (GitHub, Linear), any path on the allow-list (`get`, Ahrefs) and
-/// an MCP tool's call.
-pub const FREE_FORM: &[&str] = &["query", "get", "call"];
+/// query (GitHub, Linear), any path on the allow-list (`get`, Ahrefs), an
+/// MCP tool's call and a question to Grok (`ask`, GrokBot), whose answer is
+/// any text from the web.
+pub const FREE_FORM: &[&str] = &["query", "get", "call", "ask"];
 
 /// Reads that give an item's whole text, never a made skill's: a mail, a
 /// mail's attachment, a Drive file's text, Figma's comments.
