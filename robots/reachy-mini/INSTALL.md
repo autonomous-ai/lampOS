@@ -6,6 +6,22 @@ Keep Pollen's Debian 13 arm64 system, NetworkManager, daemon and motor control.
 Never flash the robot. This installer runs locally as root. It does not install
 v1 or change Pollen's Python environment. See [Tiếng Việt](INSTALL_vi.md).
 
+## Record the starting state
+
+From this directory on a trusted workstation, use an already verified SSH
+host alias. Save the result locally before installing or borrowing devices.
+
+```sh
+ssh -o BatchMode=yes "$REACHY" 'python3 -I -B -' < reachy/inventory.py > before.json
+```
+
+The check reads system and daemon status without opening media streams or
+moving motors. A null means unknown. A video node alone cannot prove the
+camera works. Stop if free space is below 2048 MiB, the daemon is down,
+or media is unavailable or already released. Confirm who owns the devices
+before changing their state. Repeat into a separate file after the trial
+to compare against the original state.
+
 ## Prepare a build
 
 Use a trusted checkout with the Reachy `robot.toml`, `ROBOT.md`, `body/main.py` and
