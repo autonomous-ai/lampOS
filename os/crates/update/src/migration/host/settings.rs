@@ -1,6 +1,7 @@
 //! Closed list of public settings and systemd overrides. Preserve old inodes
 //! outside the *.conf glob, even when a cut interrupts publication. Private
 //! data and the updater's own environment never enter this writer.
+use super::body_v2;
 use super::helpers::{clear_partial, path, read, scratch};
 use crate::{
     apply, install,
@@ -44,6 +45,12 @@ pub(super) struct Settings {
     // switch because the carried pins have Controls read BT_3 itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     stand_in: Option<String>,
+    // Lamp body v2 exactly as the hardware kit put it on (body_v2.rs): its
+    // drop-in is set aside with the others on lamp-body (`retired`), and the
+    // lamp's own lamp.env is given the kit's stand and `--body v2` once the
+    // move is committed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    kit_body: Option<body_v2::Carried>,
 }
 
 // The settings a build writes and a lamp keeps as its own, old path then
@@ -438,6 +445,23 @@ impl Settings {
             return Err(format!("{BAD} {kept}"));
         }
         let (own_controls, stand_in) = own_controls(root)?;
+        for kept in [backup(body_v2::DROP_IN), backup(body_v2::NEW_ENV)] {
+            if bytes(root, &kept)
+                .map_err(|why| format!("{why} {kept}"))?
+                .is_some()
+            {
+                return Err(format!("{BAD} {kept}"));
+            }
+        }
+        // Every drop-in on lamp-body, the kit's included, is parked above as
+        // found (`found_dropins`). Only an exact kit is carried (body_v2.rs).
+        let kit_body = body_v2::recognise(root);
+        if kit_body
+            .as_ref()
+            .is_some_and(|kit| retired.get(body_v2::DROP_IN) != Some(&kit.drop_in))
+        {
+            return Err(format!("{BAD} {}", body_v2::DROP_IN));
+        }
         let mut this = Self {
             missing: BTreeSet::new(),
             kit_off: !retired.contains_key(&format!("{CONTROL}developer.conf")),
@@ -446,6 +470,7 @@ impl Settings {
             build_profile,
             own_controls,
             stand_in,
+            kit_body,
         };
         for dir in parents(this.files()?) {
             if (dir != crate::agent_ns::BIN || installs_hook) && absent(root, &dir)? {
@@ -556,6 +581,10 @@ impl Settings {
                 .retired
                 .keys()
                 .any(|key| !pins.contains_key(key) && !old_dropin(key))
+            || self
+                .kit_body
+                .as_ref()
+                .is_some_and(|kit| self.retired.get(body_v2::DROP_IN) != Some(&kit.drop_in))
             || self.parts
                 != parts(
                     root,
@@ -713,6 +742,9 @@ impl Settings {
         {
             return Err("candidate settings differ from signed updater".into());
         }
+        // Body is stopped. Every drop-in on its old unit is among these, the
+        // kit's included: lamp-body becomes pai-body's alias, and the renamed
+        // Body reads an exact kit's stand from lamp.env after the commit.
         for (name, sha) in &self.retired {
             // An old note parked in its own place already (a switch run
             // again): its place holds the new note now.
@@ -775,12 +807,24 @@ impl Settings {
                 return Err("changed generated robot profile".into());
             }
         }
+        if let Some(kit) = &self.kit_body {
+            let stage = format!("{}.pai-stage", body_v2::NEW_ENV);
+            if bytes(root, body_v2::NEW_ENV)?.as_deref() != Some(kit.converted.as_bytes())
+                || digest(root, &backup(body_v2::NEW_ENV))?.as_ref() != Some(&kit.lamp_env)
+                || bytes(root, &stage)?.is_some()
+            {
+                return Err("changed lamp body v2 poses".into());
+            }
+        }
         Ok(())
     }
 
     pub(super) fn publish_profile(&self, root: &Path) -> Result<(), String> {
         for (name, text) in self.generated()? {
             put(root, name, text.as_bytes())?;
+        }
+        if let Some(kit) = &self.kit_body {
+            kit_poses(root, kit, true)?;
         }
         self.check_profile(root)
     }
@@ -791,6 +835,9 @@ impl Settings {
             if bytes(root, name)?.is_some_and(|b| b != text.as_bytes()) {
                 return Err("changed generated robot profile".into());
             }
+        }
+        if let Some(kit) = &self.kit_body {
+            kit_poses(root, kit, false)?;
         }
         for (name, text) in pair.into_iter().rev() {
             withdraw(root, name, text.as_bytes())?;
@@ -862,6 +909,28 @@ fn flip(root: &Path, name: &str, sha: &str, forward: bool) -> Result<(), String>
         _ => Err(BAD.into()),
     }
 }
+// The lamp's own lamp.env, which the committed move put at the new path.
+// Forward: kept beside, by digest, and the kit's stand with `--body v2`
+// put in its place. Back: that withdrawn and the lamp's own put back, the
+// same inode, before the reverse inventory. Either repeats after a cut. A
+// lamp.env changed since is refused, as a changed profile is.
+fn kit_poses(root: &Path, kit: &body_v2::Carried, forward: bool) -> Result<(), String> {
+    let name = body_v2::NEW_ENV;
+    let kept = digest(root, &backup(name))?;
+    if forward {
+        if kept.as_ref() != Some(&kit.lamp_env) {
+            flip(root, name, &kit.lamp_env, true)?;
+        }
+        return put(root, name, kit.converted.as_bytes());
+    }
+    if kept.is_none() && digest(root, name)?.as_ref() == Some(&kit.lamp_env) {
+        return Ok(());
+    }
+    withdraw(root, name, kit.converted.as_bytes())
+        .map_err(|_| "changed lamp body v2 poses".to_owned())?;
+    flip(root, name, &kit.lamp_env, false)
+}
+
 fn put(root: &Path, name: &str, data: &[u8]) -> Result<(), String> {
     let live = path(root, name, true)?;
     if let Some(now) = bytes(root, name)? {
@@ -1041,6 +1110,222 @@ mod tests {
                     .exists()
             );
         }
+    }
+
+    #[test]
+    fn the_kits_body_v2_is_carried_with_its_stand_and_given_back_byte_for_byte() {
+        use crate::migration::{fence::tests::Manager, host, setting_paths};
+        use body_v2::tests::{DROP_IN_9ADF, LAMP_ENV_9ADF, put_kit};
+        use std::os::unix::fs::PermissionsExt;
+        let (tmp, mut state, build) = host::tests::stock();
+        let root = tmp.path().canonicalize().unwrap();
+        put_kit(&root);
+        let drop_in = root.join(&body_v2::DROP_IN[1..]);
+        let aside = root.join(format!("{}.before-pai", &body_v2::DROP_IN[1..]));
+        let old_env = root.join("etc/lampOS/body/lamp.env");
+        let new_env = root.join(&body_v2::NEW_ENV[1..]);
+        let kept = root.join(format!("{}.before-pai", &body_v2::NEW_ENV[1..]));
+        let baseline = host::capture(&root, &state).unwrap();
+        // The receipt carries the decision through a restart.
+        let baseline: host::Baseline =
+            serde_json::from_slice(&serde_json::to_vec(&baseline).unwrap()).unwrap();
+        let mut parents = host::Parents::capture(&root).unwrap();
+        let mut manager = Manager::default();
+        let graph = baseline.graph(&root, build.sequence).unwrap();
+        // The kit's drop-in no longer stops the check.
+        baseline.check_dropins(&graph).unwrap();
+        parents.record_units(&root, &graph).unwrap();
+        parents.create(&root).unwrap();
+        graph
+            .prepare(&baseline.originals(&root).unwrap(), 0, &mut manager)
+            .unwrap();
+        baseline.install(&root, &build, &mut state).unwrap();
+        assert!(!drop_in.exists());
+        assert_eq!(fs::read_to_string(&aside).unwrap(), DROP_IN_9ADF);
+        let records = root.join("var/lib/lampos-update");
+        graph
+            .finish_with(true, &mut manager, || {
+                baseline.publish_boot(&root)?;
+                setting_paths::apply(&root, &records, true)
+            })
+            .unwrap();
+        // The renamed Body: this product's body v2 on the kit's stand.
+        let converted = fs::read_to_string(&new_env).unwrap();
+        let poses = "BODY_POSES=\"--home 1989,1955,1988 --folded-arm 2408,2043 --stand 995,1955,1988,2839,2044 --pitch-window 1740,2030 --torque on --gaze 755,555 --body v2\"";
+        assert_eq!(
+            converted
+                .lines()
+                .filter(|l| l.starts_with("BODY_POSES="))
+                .collect::<Vec<_>>(),
+            [poses]
+        );
+        assert_eq!(fs::metadata(&new_env).unwrap().mode() & 0o7777, 0o644);
+        assert_eq!(fs::read_to_string(&kept).unwrap(), LAMP_ENV_9ADF);
+        // The old name is the move's link to the new one (#11568), so it
+        // reads the converted file too.
+        assert_eq!(
+            fs::read_link(&old_env).unwrap(),
+            Path::new("../../pai/body/lamp.env")
+        );
+        // Again after a cut: nothing changes.
+        baseline.publish_boot(&root).unwrap();
+        baseline.check_return_controls(&root).unwrap();
+        assert_eq!(fs::read_to_string(&new_env).unwrap(), converted);
+        // A cut after the lamp's own lamp.env went beside and before the
+        // kit's stand was put in its place, with the new text staged: the
+        // check finds it, and the next publish finishes it.
+        fs::remove_file(&new_env).unwrap();
+        let staged = root.join(format!("{}.pai-stage", &body_v2::NEW_ENV[1..]));
+        fs::write(&staged, &converted).unwrap();
+        fs::set_permissions(&staged, fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(baseline.settings.check_profile(&root).is_err());
+        baseline.publish_boot(&root).unwrap();
+        assert_eq!(fs::read_to_string(&new_env).unwrap(), converted);
+        assert_eq!(fs::read_to_string(&kept).unwrap(), LAMP_ENV_9ADF);
+        assert!(!staged.exists());
+        baseline.settings.check_profile(&root).unwrap();
+        // A lamp.env changed since the switch: no optional return, and
+        // nothing is withdrawn.
+        fs::write(&new_env, "BODY_POSES=\"--home 1,2,3\"\n").unwrap();
+        assert!(baseline.check_return_controls(&root).is_err());
+        assert!(baseline.withdraw_profile(&root).is_err());
+        assert!(kept.exists());
+        fs::write(&new_env, &converted).unwrap();
+        graph
+            .restore_with_runtime(
+                &mut manager,
+                || Ok(()),
+                Some(&mut || {
+                    baseline.withdraw_profile(&root)?;
+                    baseline.withdraw_profile(&root)?;
+                    setting_paths::apply(&root, &records, false)?;
+                    baseline.withdraw_boot(&root)
+                }),
+                || baseline.restore(&root, &build),
+            )
+            .unwrap();
+        // Back as the kit left it, byte for byte: its start line and the
+        // lamp's own lamp.env.
+        assert_eq!(fs::read_to_string(&drop_in).unwrap(), DROP_IN_9ADF);
+        assert_eq!(fs::read_to_string(&old_env).unwrap(), LAMP_ENV_9ADF);
+        for gone in [&aside, &new_env, &kept] {
+            assert!(!gone.exists(), "{}", gone.display());
+        }
+    }
+
+    #[test]
+    fn any_other_body_dropin_is_parked_as_found_and_not_carried() {
+        use crate::migration::{fence::tests::Manager, host, setting_paths};
+        use body_v2::tests::{DROP_IN_9ADF, LAMP_ENV_9ADF, put_kit};
+        use std::os::unix::fs::PermissionsExt;
+        let (tmp, mut state, build) = host::tests::stock();
+        let root = tmp.path().canonicalize().unwrap();
+        put_kit(&root);
+        // The kit's drop-in edited (a near-match), and a person's own beside
+        // it: both are parked by their actual digest, neither is refused,
+        // and nothing is carried, so this Body runs the lamp's own poses.
+        let folder = root.join("etc/systemd/system/lamp-body.service.d");
+        let drop_in = root.join(&body_v2::DROP_IN[1..]);
+        let near = DROP_IN_9ADF.replace("the lower stand", "the low stand");
+        fs::write(&drop_in, &near).unwrap();
+        let mine = folder.join("zz-mine.conf");
+        fs::write(&mine, "[Service]\nNice=5\n").unwrap();
+        fs::set_permissions(&mine, fs::Permissions::from_mode(0o644)).unwrap();
+        let old_env = root.join("etc/lampOS/body/lamp.env");
+        let new_env = root.join(&body_v2::NEW_ENV[1..]);
+        let kept = root.join(format!("{}.before-pai", &body_v2::NEW_ENV[1..]));
+        let baseline = host::capture(&root, &state).unwrap();
+        let baseline: host::Baseline =
+            serde_json::from_slice(&serde_json::to_vec(&baseline).unwrap()).unwrap();
+        assert_eq!(baseline.settings.kit_body, None);
+        let mut parents = host::Parents::capture(&root).unwrap();
+        let mut manager = Manager::default();
+        let graph = baseline.graph(&root, build.sequence).unwrap();
+        baseline.check_dropins(&graph).unwrap();
+        parents.record_units(&root, &graph).unwrap();
+        parents.create(&root).unwrap();
+        graph
+            .prepare(&baseline.originals(&root).unwrap(), 0, &mut manager)
+            .unwrap();
+        baseline.install(&root, &build, &mut state).unwrap();
+        // Nothing stays live on the old Body, its unit pai-body's alias, but
+        // the switch's own fence while the move runs.
+        let live = |folder: &Path| {
+            fs::read_dir(folder)
+                .unwrap()
+                .map(|e| e.unwrap().file_name().into_string().unwrap())
+                .filter(|n| n.ends_with(".conf"))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(live(&folder), [crate::migration::fence::DROP]);
+        assert_eq!(
+            fs::read_to_string(folder.join("zz-hw-body-v2.conf.before-pai")).unwrap(),
+            near
+        );
+        assert_eq!(
+            fs::read_to_string(folder.join("zz-mine.conf.before-pai")).unwrap(),
+            "[Service]\nNice=5\n"
+        );
+        let records = root.join("var/lib/lampos-update");
+        graph
+            .finish_with(true, &mut manager, || {
+                baseline.publish_boot(&root)?;
+                setting_paths::apply(&root, &records, true)
+            })
+            .unwrap();
+        assert_eq!(live(&folder), Vec::<String>::new());
+        // Not carried: the lamp's own lamp.env, moved as it is.
+        assert_eq!(fs::read_to_string(&new_env).unwrap(), LAMP_ENV_9ADF);
+        assert!(!kept.exists());
+        baseline.check_return_controls(&root).unwrap();
+        graph
+            .restore_with_runtime(
+                &mut manager,
+                || Ok(()),
+                Some(&mut || {
+                    baseline.withdraw_profile(&root)?;
+                    setting_paths::apply(&root, &records, false)?;
+                    baseline.withdraw_boot(&root)
+                }),
+                || baseline.restore(&root, &build),
+            )
+            .unwrap();
+        // Both given back byte for byte, and nothing else left there.
+        assert_eq!(fs::read_to_string(&drop_in).unwrap(), near);
+        assert_eq!(fs::read_to_string(&mine).unwrap(), "[Service]\nNice=5\n");
+        assert_eq!(fs::read_to_string(&old_env).unwrap(), LAMP_ENV_9ADF);
+        let mut left = live(&folder);
+        left.sort();
+        assert_eq!(
+            left,
+            ["exit-note.conf", "zz-hw-body-v2.conf", "zz-mine.conf"]
+        );
+        assert!(fs::read_dir(&folder).unwrap().all(|e| {
+            !e.unwrap()
+                .file_name()
+                .to_string_lossy()
+                .ends_with(".before-pai")
+        }));
+    }
+
+    #[test]
+    fn the_kits_dropin_already_set_aside_stops_the_capture_by_name() {
+        use crate::migration::host;
+        use body_v2::tests::put_kit;
+        // The updater's own name for the kit's drop-in is taken: the capture
+        // says which. Any other drop-in so found is left as found
+        // (`found_dropins`, #11562), as on every old unit.
+        let (tmp, state, _) = host::tests::stock();
+        let root = tmp.path().canonicalize().unwrap();
+        put_kit(&root);
+        let drop_in = root.join(&body_v2::DROP_IN[1..]);
+        fs::copy(
+            &drop_in,
+            drop_in.with_file_name("zz-hw-body-v2.conf.before-pai"),
+        )
+        .unwrap();
+        let why = host::capture(&root, &state).err().unwrap();
+        assert!(why.ends_with("zz-hw-body-v2.conf.before-pai"), "{why}");
     }
 
     #[test]
