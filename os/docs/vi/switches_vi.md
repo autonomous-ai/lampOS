@@ -767,10 +767,9 @@ nào được kể theo thứ hạng như một dòng chung từ (#10529), nên 
 chỗ; dòng được đánh dấu vẫn theo luật chỗ trống, nên còn ít chỗ trống cho nó.
 Với
 `PAI_MEMORY_LOOKUP_FOCUS`, giới hạn là 6 (`FOCUS_JOURNAL`), và một sở thích,
-lời hứa hay mạch chuyện đã ghi nhận chiếm một chỗ như một dòng chung từ (với
-`PAI_MEMORY_NOTICED_IN_RANK`, bật trong sản phẩm, thì ở đúng chỗ theo thứ
-hạng: điều xếp hạng quá giới hạn là điều bị bỏ ra, dù nó vẫn được tính khi
-đếm chỗ trống); các
+lời hứa hay mạch chuyện đã ghi nhận chiếm một chỗ như một dòng chung từ (ở đúng chỗ theo
+thứ hạng, #10529: điều xếp hạng quá giới hạn là điều bị bỏ ra, dù nó vẫn được
+tính khi đếm chỗ trống); các
 dòng của một câu hỏi tổng quát (`PAI_MEMORY_OVERALL_SPAN`) đều được kể, không
 bao giờ bị bỏ vì thiếu chỗ, và một câu hỏi tổng quát không bao giờ được gộp,
 nên lần recall của nó không bao giờ được đánh dấu (#9996 cùng #9972 và
@@ -1056,8 +1055,8 @@ của #10087 (`hits_first_places`). Lần tìm những gì chính người hỏi
 (`remember::hits_with_journal_told`, cả lượt nói lẫn lưới "không biết") hỏi
 `remember::HITS_PLACES_ASKED` (20) mục trong `remember::HITS_PLACES_BYTES`
 (8.192 byte) khi `PAI_MEMORY_HITS_TOLD` bật (chỉ journal 7 ngày, tức tắt told,
-thì vẫn 8, 10 với the stemmed recall, trong 4.096 như trước); lần tìm của căn phòng vẫn như trước (8, 10 với the stemmed recall,
-trong 4.096), và lần `recall` của một câu hỏi tổng quát giữ 50 chỗ của nó. Các
+thì vẫn 8 trong 4.096 như trước); lần tìm của căn phòng vẫn như trước (8 trong
+4.096), và lần `recall` của một câu hỏi tổng quát giữ 50 chỗ của nó. Các
 dòng được kể theo thứ hạng của bộ nhớ trong một lượt: một dòng của họ mà bộ nhớ
 không đánh dấu chỉ tìm thấy theo nghĩa (chung từ, hoặc khi bật told là mọi dòng
 được xếp hạng) ở bất kỳ chỗ nào trong 20 chỗ đều lấy chỗ trước dòng của căn
@@ -1070,7 +1069,7 @@ tối đa 16.384) giữ nguyên. Chi phí của 20 chỗ cùng dòng kế tiếp
 lúc nào chưa được đo; ROW đo nó trước khi lên train. Kiểm bằng
 `remember::tests::their_own_told_search_asks_its_size_bound_and_tells_in_rank`,
 `an_overall_asks_recall_keeps_its_own_size` và
-`an_overall_asks_noticed_line_is_told_first`.
+`an_overall_asks_noticed_line_keeps_its_place`.
 
 ## Cái nhìn bị tiếng ồn chen ngang (#9684, #9756, #9896, `PAI_LOOK_OUTLASTS_WORDLESS`, `PAI_LOOK_CARRIES_STILL`, `PAI_LOOK_ANSWER_OUTLASTS`)
 
