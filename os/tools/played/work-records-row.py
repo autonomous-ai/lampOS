@@ -1009,14 +1009,19 @@ class Row:
                 self.lock.stopped.set()
 
 
+def setting(name):
+    """PAI_<name>, or the older LAMP_<name> while a runner still sets that."""
+    return os.environ.get('PAI_' + name) or os.environ.get('LAMP_' + name)
+
+
 def main(argv):
     if not argv or argv[0].startswith('-'):
         sys.exit(__doc__)
     label, rest = argv[0], argv[1:]
     options = {'tasks_bin': None, 'voice_bin': None, 'clips': None, 'put_back': False,
                'l4_spoken': False, 'only': None, 'langs': 'en,vi', 'running_cap': 150,
-               'lock_name': 'lamp-c0a4', 'lock_holder': os.environ.get('LAMP_LOCK_HOLDER'),
-               'lock_session': os.environ.get('LAMP_LOCK_SESSION'), 'lock_renew': 180,
+               'lock_name': 'lamp-c0a4', 'lock_holder': setting('LOCK_HOLDER'),
+               'lock_session': setting('LOCK_SESSION'), 'lock_renew': 180,
                'poll': 2.0, 'cap': 240, 'readback_wait': 25, 'how_wait': 30,
                'reply_wait': 20, 'gap': 60, 'how_clip': 'how'}
     flags = {'--tasks-bin': 'tasks_bin', '--voice-bin': 'voice_bin', '--clips': 'clips', '--poll': 'poll',
@@ -1040,9 +1045,9 @@ def main(argv):
     if not re.fullmatch(r'[A-Za-z0-9_.-]+', label):
         sys.exit('work-records-row.py: LABEL is letters, digits and ._- only')
     # The lock's holder and session are the runner's own, never a default: --lock-holder and --lock-session,
-    # or LAMP_LOCK_HOLDER and LAMP_LOCK_SESSION.
-    for key, flag, env in (('lock_holder', '--lock-holder', 'LAMP_LOCK_HOLDER'),
-                           ('lock_session', '--lock-session', 'LAMP_LOCK_SESSION')):
+    # or PAI_LOCK_HOLDER and PAI_LOCK_SESSION (the older LAMP_ names still work).
+    for key, flag, env in (('lock_holder', '--lock-holder', 'PAI_LOCK_HOLDER'),
+                           ('lock_session', '--lock-session', 'PAI_LOCK_SESSION')):
         if not options[key]:
             sys.exit(f'work-records-row.py: {flag} (or {env}) is required: the lamp lock\'s {key[5:]}')
     # --langs en,vi (both by default): the languages L4 and L4s play and score, in that order.
