@@ -10919,9 +10919,6 @@ pub(crate) fn set_hits_within_for_test(value: Option<&str>) {
     HITS_WITHIN_FOR_TEST.with(|cell| cell.set(value.map(|value| hits_within_from(Some(value)))));
 }
 
-/// The most lines only meaning found told on a turn (told meaning).
-pub const TOLD_MEANING_MOST: usize = 2;
-
 /// At most this many things told on a turn, each cut to [`HIT_CHARS`].
 pub const HITS: usize = 3;
 pub const HIT_CHARS: usize = 160;
@@ -11350,63 +11347,26 @@ pub const HITS_JOURNAL_DAYS: i64 = 7;
 const HITS_JOURNAL_ASKED: usize = 8;
 const HITS_JOURNAL_BYTES: usize = 4_096;
 
-/// Only the exact value `on` (#9388, 1208j replay S2): the person's own
-/// told search ([`hits_with_journal_told`]) asks [`HITS_PLACES_ASKED`]
-/// entries in [`HITS_PLACES_BYTES`], not the 10 (8 unstemmed) in 4,096
-/// bytes, so a line ranked 9 to 20 (11 to 20 stemmed) can still be told.
-/// Never an overall
-/// ask's recall. The extra places are told last, in tiers: the first
-/// places' lines decide the room's places, and then their own told places
-/// with told meaning's free places, exactly as without the
-/// switch; the extra places' lines fill only the told places all of that
-/// leaves ([`journal_told_up_to`]). The first places are the ones 8
-/// places (10 stemmed) in 4,096 bytes would hold ([`hits_first_places`]).
-/// So no line told without the switch, theirs or the room's, is pushed
-/// out, as long as three things hold: the memory ranks the same first
-/// places in the wider answer; pai-memory's correction pull's scan for later
-/// corrections, which starts at the answer's oldest line and reads at most
-/// 200 exchanges, still reaches the changes the narrower scan reached, and
-/// puts no pulled change in the first places that the narrower answer did
-/// not hold there: a change of a line its bytes left out, or of a later
-/// found line moved up among them (up to 2 a line, unmarked); and the wider
-/// search
-/// answers within its bound (one cut there loses all their own lines,
-/// counted in `journal_cut` as any cut search is). The memory marks every
-/// observation it answers as used, so observations at the extra places,
-/// told or not, fade later (30 days unused for an opt-in observation, 90
-/// for an episode, feeling or pattern). The room's search is never
-/// widened. Off, byte for byte as before. Read once.
-pub const HITS_PLACES_20_ENVIRONMENT: &str = "PAI_MEMORY_HITS_PLACES_20";
-static HITS_PLACES_20_SWITCH: OnceLock<bool> = OnceLock::new();
-/// The person's own told search with [`HITS_PLACES_20_ENVIRONMENT`].
+/// The size of the person's own told search ([`hits_with_journal_told`],
+/// never an overall ask's recall, which has [`OVERALL_ASKED`]): at most this
+/// many entries in this many bytes. A hard bound on the memory's work and
+/// answer per turn, not a choice of lines: each
+/// entry found also has its next line and its newest change looked up
+/// (`follow_ms`, `changes`), and the told lines are cut to `most` lines of
+/// [`HIT_CHARS`] characters after it, in the memory's rank order (#10529:
+/// the first-places tiers of `PAI_MEMORY_HITS_PLACES_20`, #9388/#10087, are
+/// gone). Asked only with [`HITS_TOLD_ENVIRONMENT`]: the journal's week
+/// alone (the told switch off) and the room's search ask
+/// [`HITS_JOURNAL_ASKED`] ([`RECALL_STEM_ENTRIES`] stemmed) in
+/// [`HITS_JOURNAL_BYTES`].
 const HITS_PLACES_ASKED: usize = 20;
 const HITS_PLACES_BYTES: usize = 8_192;
-#[cfg(test)]
-thread_local! {
-    /// [`HITS_PLACES_20_ENVIRONMENT`] for one test's own thread.
-    static HITS_PLACES_20_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
 
-/// Whether [`HITS_PLACES_20_ENVIRONMENT`] is on in this process.
-pub fn hits_places_20_on() -> bool {
-    #[cfg(test)]
-    if HITS_PLACES_20_FOR_TEST.with(std::cell::Cell::get) {
-        return true;
-    }
-    *HITS_PLACES_20_SWITCH
-        .get_or_init(|| pai_env::var(HITS_PLACES_20_ENVIRONMENT).ok().as_deref() == Some("on"))
-}
-
-/// [`hits_places_20_on`] on or off for the calling test's thread alone.
-#[cfg(test)]
-pub(crate) fn set_hits_places_20_for_test(on: bool) {
-    HITS_PLACES_20_FOR_TEST.with(|cell| cell.set(on));
-}
-
-/// A next line follows a told one when said at most this long after it.
-pub const FOLLOW_WITHIN_MS: u64 = 5 * 60_000;
-/// The most lines (next lines and changes) one turn's own told lines gain.
-pub const FOLLOW_MOST: usize = 2;
+/// The told next lines' `follow_ms`: any time after the found line (#10529:
+/// no 5-minute window). The next line is told with the day it was said, and
+/// the model judges whether it goes on from the found one; what bounds it is
+/// the told lines' size and the memory's `max_bytes`, no count.
+pub const FOLLOW_ANY_MS: u64 = u64::MAX;
 /// The told tier (#10743, on with [`HITS_TOLD_ENVIRONMENT`]): after the
 /// told lines and their linked lines, at most this many more of their lines
 /// the told rules kept and only the cap cut, never one with a change, in the
@@ -11420,33 +11380,6 @@ pub const TOLD_TIER: usize = 3;
 /// (indices from 0 below it): ranks 1 to 16.
 pub const TOLD_TIER_PLACES: usize = 16;
 
-/// The places a told search held before [`HITS_PLACES_20_ENVIRONMENT`],
-/// counted in `entries`, the wider answer's: up to [`HITS_JOURNAL_ASKED`],
-/// or [`RECALL_STEM_ENTRIES`] with stemmed recall ([`stem_fields`]),
-/// and only while they fit [`HITS_JOURNAL_BYTES`] as the memory cuts an
-/// answer (an entry's heard, said and text bytes; the first that does not
-/// fit ends it, `Days::search`). So an 8- or 10-place answer its bytes cut
-/// short has the same first places here (#10087 pre-review P2), unless
-/// the correction pull put a short pulled change among them (before
-/// or after the line it changes): pulled lines are not marked, so one can
-/// be counted here as a first place (see [`HITS_PLACES_20_ENVIRONMENT`]).
-fn hits_first_places(entries: &[Value]) -> usize {
-    let places = HITS_JOURNAL_ASKED.max(RECALL_STEM_ENTRIES as usize);
-    let mut room = HITS_JOURNAL_BYTES;
-    entries
-        .iter()
-        .take(places)
-        .take_while(|entry| {
-            let bytes: usize = ["heard", "said", "text"]
-                .iter()
-                .map(|field| entry[*field].as_str().map_or(0, str::len))
-                .sum();
-            let fits = bytes <= room;
-            room = room.saturating_sub(bytes);
-            fits
-        })
-        .count()
-}
 /// Said before the journal lines.
 /// It says the lines are a few of the last [`HITS_JOURNAL_DAYS`] days, not
 /// all talk, and sends older days, a miss and a "try harder" to `recall`:
@@ -11491,9 +11424,10 @@ fn set_hits_journal_for_test(on: bool) {
 /// kept list. At dd42456622 the turn's lookup asked only `kept` and the
 /// store answered from kept things and observations: 4341 real lookups told
 /// no exchange, and 70% of answers with no `recall` call were don't-knows.
-/// With it, the lookup also asks the memory's `search` over the whole keep
-/// window ([`HITS_TOLD_DAYS`]; no span, as the store holds a span to 14
-/// days), the turn's own scope and then, for someone known, the room's (as
+/// With it, the lookup also asks the memory's `search` over all it keeps
+/// (no span, as the store holds a span to 14 days, and no window of days of
+/// its own, #10529: the store's keep window decides), the turn's own
+/// scope and then, for someone known, the room's (as
 /// `recall` reads both, [`recall_both`]); the lines go after the kept
 /// things under [`HITS_TOLD_NOTE`], each "said earlier on" its day. It
 /// takes the place of [`HITS_JOURNAL_ENVIRONMENT`]'s week when both are on.
@@ -11504,9 +11438,6 @@ fn set_hits_journal_for_test(on: bool) {
 /// byte for byte as before. Read once.
 pub const HITS_TOLD_ENVIRONMENT: &str = "PAI_MEMORY_HITS_TOLD";
 static HITS_TOLD_SWITCH: OnceLock<bool> = OnceLock::new();
-/// The days the told lines may be of, today counted: the memory's keep
-/// window (`keep_days`, 30), past which exchanges are gone.
-pub const HITS_TOLD_DAYS: i64 = 30;
 /// Said before the told lines, as [`HITS_JOURNAL_NOTE`] is before the
 /// week's, without a week: they may be of any day the memory keeps.
 /// A partial look, not memory's answer (#9390 nudge): with "if none
@@ -12825,7 +12756,6 @@ fn hits_with_journal_told(
     let mut cut = 0;
     // Their own search cut at its bound: told as memory slow (#11006).
     let mut own_cut = false;
-    let places_20 = hits_places_20_on() && overall.is_none();
     let journal = if person.is_none() {
         None
     } else {
@@ -12844,10 +12774,11 @@ fn hits_with_journal_told(
                 crate::second_provider::past_the_name_heard_as(heard, false).unwrap_or(heard)
             );
         }
-        // [`HITS_PLACES_20_ENVIRONMENT`]: theirs only (the room's below asks
-        // `search` as it is), and never an overall ask's recall, which has
-        // its own [`OVERALL_ASKED`] (art 1208m).
-        if places_20 {
+        // Their search's size bound ([`HITS_PLACES_ASKED`]): with the told
+        // switch only (the journal's week alone asks as before), theirs only
+        // (the room's below asks `search` as it is), and never an overall
+        // ask's recall, which has its own [`OVERALL_ASKED`] (art 1208m).
+        if told_on && overall.is_none() {
             own["limit"] = json!(HITS_PLACES_ASKED);
             own["max_bytes"] = json!(HITS_PLACES_BYTES);
         }
@@ -12859,7 +12790,7 @@ fn hits_with_journal_told(
         // the told next lines: each found line's next one of theirs,
         // theirs only (the room's below asks `search` as it is).
         if told_on && overall.is_none() {
-            own["follow_ms"] = json!(FOLLOW_WITHIN_MS);
+            own["follow_ms"] = json!(FOLLOW_ANY_MS);
             own["changes"] = json!(true);
         }
         let (answer, late) = timed(&own, &(person.map(str::to_owned), thread.to_vec()));
@@ -12884,21 +12815,11 @@ fn hits_with_journal_told(
         kept: kept_ids,
         dropped: vec![],
     };
-    // [`HITS_PLACES_20_ENVIRONMENT`]: their answer's first places alone,
-    // which decide the room's places as without the switch.
-    let first_places = journal.as_ref().filter(|_| places_20).map(|answer| {
-        let mut answer = answer.clone();
-        if let Some(entries) = answer["entries"].as_array_mut() {
-            let first = hits_first_places(entries);
-            entries.truncate(first);
-        }
-        answer
-    });
     // What the last pass over their answer left out, and why: the last
     // pass is the one whose lines are told.
     let own_dropped = std::cell::RefCell::new(vec![]);
-    let own_told_in = |journal: Option<&Value>, most, meant| {
-        journal.and_then(|answer| {
+    let own_told = |most, meant| {
+        journal.as_ref().and_then(|answer| {
             let mut dropped = own_dropped.borrow_mut();
             dropped.clear();
             journal_told_traced(
@@ -12916,13 +12837,9 @@ fn hits_with_journal_told(
             )
         })
     };
-    let own_told = |most, meant| own_told_in(journal.as_ref(), most, meant);
     // Their lines sharing a word first: the room's get the places they
-    // leave, as before told meaning. With
-    // [`HITS_PLACES_20_ENVIRONMENT`], their first places' lines alone: the
-    // extra places fill only what the room's leave (below), so a room's
-    // line told without the switch is still told.
-    let mut lines = own_told_in(first_places.as_ref().or(journal.as_ref()), most, 0);
+    // leave, as before told meaning.
+    let mut lines = own_told(most, false);
     // Their lines' ids, and the places they take: never the lines only
     // the told next lines added, so the room's lines keep theirs.
     let own_ids = lines.as_ref().map_or(0, |(_, count, _)| count.told);
@@ -12970,13 +12887,12 @@ fn hits_with_journal_told(
             room_lines = Some((more, more_count));
         }
     }
-    // told meaning: their lines only meaning found, only
-    // in places both scopes' lines sharing a word leave free. With
-    // [`HITS_PLACES_20_ENVIRONMENT`], their extra places' lines in what is
-    // left after that ([`journal_told_up_to`]).
+    // told meaning: their lines only meaning found, in their rank, in every
+    // place both scopes' lines sharing a word leave free (#10529: no count
+    // of their own).
     if person.is_some() {
         let room_told = room_lines.as_ref().map_or(0, |(_, count)| count.told);
-        lines = own_told(most.saturating_sub(room_told), TOLD_MEANING_MOST);
+        lines = own_told(most.saturating_sub(room_told), true);
         let room_ids = ids.journal.split_off(own_ids);
         ids.journal = lines.as_ref().map_or(vec![], |(_, _, told)| told.clone());
         ids.journal.extend(room_ids);
@@ -13033,7 +12949,7 @@ fn hits_with_journal_told(
 
 /// The journal lines of a `search` answer for what was `heard` (#9390):
 /// its exchanges in the memory's order, of the last [`HITS_JOURNAL_DAYS`]
-/// days ([`HITS_TOLD_DAYS`] with [`HITS_TOLD_ENVIRONMENT`]), none of
+/// days (with [`HITS_TOLD_ENVIRONMENT`], of any day the memory keeps), none of
 /// `thread` (the conversation going on), with [`HITS_TOLD_ENVIRONMENT`]
 /// none naming health, medicine or money ([`private_line`], as the
 /// memory's nightly pass keeps none: told back only to an asked `recall`),
@@ -13068,23 +12984,13 @@ fn journal_told(
     every: bool,
 ) -> Option<(String, HitsCount, Vec<u64>)> {
     journal_told_up_to(
-        answer,
-        heard,
-        person,
-        today,
-        zone,
-        thread,
-        kept,
-        most,
-        every,
-        TOLD_MEANING_MOST,
+        answer, heard, person, today, zone, thread, kept, most, every, true,
     )
 }
 
-/// [`journal_told`], telling at most `meant` of a `person`'s lines marked
-/// found only by meaning, in places the lines sharing a word leave free
-/// under `most`; with the meaning fill, more of them in
-/// the places still free after all of that.
+/// [`journal_told`], telling a `person`'s lines marked found only by
+/// meaning, when `meant`, in their rank in the places the lines sharing a
+/// word leave free under `most`; without `meant`, none of them.
 #[allow(clippy::too_many_arguments)]
 fn journal_told_up_to(
     answer: &Value,
@@ -13096,7 +13002,7 @@ fn journal_told_up_to(
     kept: &[String],
     most: usize,
     every: bool,
-    meant: usize,
+    meant: bool,
 ) -> Option<(String, HitsCount, Vec<u64>)> {
     journal_told_traced(
         answer,
@@ -13117,13 +13023,12 @@ fn journal_told_up_to(
 /// pushed to `dropped` with the rule that left it out (`told_drop_texts`):
 /// "kind" (not an exchange, nor a noticed promise, thread or preference),
 /// "noticed-no-word", "noticed-private", "conversation-going-on",
-/// "keep-window", "overall-question-or-secret", "private", "secret" (a
-/// secret with the told switch, private or not), "kept-told" (it
+/// "keep-window" (past the journal's week, only without
+/// [`HITS_TOLD_ENVIRONMENT`]), "overall-question-or-secret", "private",
+/// "secret" (a secret with the told switch, private or not), "kept-told" (it
 /// says a kept thing told above), "no-shared-word", "empty", "per-day"
 /// (an overall ask's day full), "meant-no-free-place" and "cap" (past
-/// `most`). An entry with no id or time is left out unnamed, and with
-/// [`HITS_PLACES_20_ENVIRONMENT`] on a pass over only the first places
-/// ([`hits_first_places`]) names none of the places past them. Nothing is
+/// `most`). An entry with no id or time is left out unnamed. Nothing is
 /// pushed unless [`told_trace_on`]; an id this pass tells after all is
 /// never left in `dropped`.
 #[allow(clippy::too_many_arguments)]
@@ -13137,7 +13042,7 @@ fn journal_told_traced(
     kept: &[String],
     most: usize,
     every: bool,
-    meant: usize,
+    meant: bool,
     dropped: &mut Vec<(u64, &'static str)>,
 ) -> Option<(String, HitsCount, Vec<u64>)> {
     if answer.get("ok") != Some(&json!(true)) {
@@ -13145,11 +13050,10 @@ fn journal_told_traced(
     }
     let trace = told_trace_on();
     let told_on = hits_told_on();
-    let window = if told_on {
-        HITS_TOLD_DAYS
-    } else {
-        HITS_JOURNAL_DAYS
-    };
+    // The journal's week without the told switch; with it, no window of
+    // days: the memory's own keep window decides (#10529).
+    let window = (!told_on).then_some(HITS_JOURNAL_DAYS);
+    let past_window = |day: i64| window.is_some_and(|days| today - day >= days);
     let focus = told_on && lookup_focus_on();
     let focused = focus
         .then(|| focus_words(heard, focus_span(heard, today).is_some()).join(" "))
@@ -13174,11 +13078,11 @@ fn journal_told_traced(
         .map(|text| (hit_words(text), says_no(text)))
         .filter(|(words, _)| !words.is_empty())
         .collect();
-    let meant_on = person.is_some() && meant > 0;
+    let meant_on = person.is_some() && meant;
     let mut count = HitsCount::default();
     let mut ids = vec![];
     // The tuple ends with the found line's place in the answer, first
-    // place 0 (`PAI_MEMORY_HITS_PLACES_20`).
+    // place 0 (the told tier's [`TOLD_TIER_PLACES`]).
     type Found<'a> = (bool, u64, String, &'a str, i64, bool, bool, usize);
     // the told next lines: every entry, for a change's older line
     // and a told line's next.
@@ -13216,7 +13120,6 @@ fn journal_told_traced(
                     entry["category"].as_str(),
                     Some("promise" | "thread" | "preference")
                 )
-                && today - day < window
             {
                 let text = entry["text"].as_str()?.trim();
                 let shared = hit_words(text).iter().any(|word| {
@@ -13250,7 +13153,7 @@ fn journal_told_traced(
             if thread.contains(&id) {
                 drop_as!("conversation-going-on");
             }
-            if today - day >= window {
+            if past_window(day) {
                 drop_as!("keep-window");
             }
             let sides = ["heard", "said"].map(|side| entry[side].as_str().unwrap_or("").trim());
@@ -13344,7 +13247,7 @@ fn journal_told_traced(
         let mut days = vec![];
         // The tuple ends with the line's privacy (`TOLD_OWN_PRIVATE`),
         // whether it shares a word (`TOLD_MEANING`) and its place
-        // (`HITS_PLACES_20`): the day is before them.
+        // (the told tier's): the day is before them.
         found.retain(|(_, id, .., day, _, _, _)| {
             let told = days.iter().filter(|told| *told == day).count();
             days.push(*day);
@@ -13361,26 +13264,6 @@ fn journal_told_traced(
         .filter(|line| line.6 && !line.0)
         .map(|line| line.1)
         .collect();
-    // told meaning: a meant line only in a place the lines
-    // sharing a word leave free under `most`; noticed things count as
-    // sharing, and an overall ask's lines all share, so none is dropped.
-    fn placed<'a>(found: Vec<Found<'a>>, most: usize, meant: usize) -> Vec<Found<'a>> {
-        let sharing = found.iter().filter(|line| line.6).count();
-        let mut free = meant.min(most.saturating_sub(sharing));
-        found
-            .into_iter()
-            .filter(|line| {
-                let place = line.6 || free > 0;
-                free -= usize::from(!line.6 && place);
-                place
-            })
-            .take(most)
-            .collect()
-    }
-    // [`HITS_PLACES_20_ENVIRONMENT`], never an overall ask's recall (its
-    // own [`OVERALL_ASKED`] places): the first places' lines are told
-    // first, free places and all, exactly as without the switch; the extra
-    // places' lines, by the same rule, only in what that leaves.
     // Each line found, and whether it shares a word, for what the places
     // below leave out.
     let placing: Vec<(u64, bool)> = if trace {
@@ -13388,11 +13271,6 @@ fn journal_told_traced(
     } else {
         vec![]
     };
-    let first = (hits_places_20_on() && !every)
-        .then(|| hits_first_places(answer["entries"].as_array().map_or(&[], Vec::as_slice)));
-    // the meaning fill: the lines only meaning found, in
-    // the answer's order, for the places left free below.
-    let unshared: Vec<Found<'_>> = found.iter().filter(|line| !line.6).cloned().collect();
     // the told tier: the lines the rules above kept as sharing (the cap's
     // own check, no new one) in the first [`TOLD_TIER_PLACES`], for the
     // bytes the told lines leave (below).
@@ -13401,29 +13279,24 @@ fn journal_told_traced(
         .filter(|line| line.6 && line.7 < TOLD_TIER_PLACES)
         .cloned()
         .collect();
-    let (found, extra): (Vec<_>, Vec<_>) = found
+    // told meaning: a meant line, in its rank, in a place the lines
+    // sharing a word leave free under `most` (#10529: no count of their
+    // own); noticed things count as sharing, and an overall ask's lines all
+    // share, so none is dropped.
+    let mut free = if meant {
+        most.saturating_sub(found.iter().filter(|line| line.6).count())
+    } else {
+        0
+    };
+    let mut found: Vec<Found<'_>> = found
         .into_iter()
-        .partition(|line| first.is_none_or(|first| line.7 < first));
-    let mut found = placed(found, most, meant);
-    let meant_told = found.iter().filter(|line| !line.6).count();
-    found.extend(placed(
-        extra,
-        most.saturating_sub(found.len()),
-        meant.saturating_sub(meant_told),
-    ));
-    // the meaning fill: after every line told without it,
-    // the places still free under `most` take the next of them.
-    let left = most.saturating_sub(found.len());
-    let more: Vec<Found<'_>> = unshared
-        .into_iter()
-        .filter(|line| !found.iter().any(|told| told.1 == line.1))
-        .take(left)
+        .filter(|line| {
+            let place = line.6 || free > 0;
+            free -= usize::from(!line.6 && place);
+            place
+        })
+        .take(most)
         .collect();
-    // Their ids: the told next lines below never moves one nor
-    // counts its bytes, so a line the fill told is told as with the fill
-    // alone.
-    let filled: Vec<u64> = more.iter().map(|line| line.1).collect();
-    found.extend(more);
     for (id, shares) in placing {
         if !found.iter().any(|line| line.1 == id) {
             dropped.push((id, if shares { "cap" } else { "meant-no-free-place" }));
@@ -13436,12 +13309,10 @@ fn journal_told_traced(
     // theirs sharing a word brings its newest change (`changed_by`) just
     // before it, marked as what holds now ([`TOLD_CURRENT_MARK`]; a change
     // already told below it moves up), and its `next` (their line said just
-    // after it) right after it; at most [`FOLLOW_MOST`] lines added, each
-    // only while the told lines' text stays within `most` lines of
-    // [`HIT_CHARS`] characters; it is added after the lines told without
-    // the switch, never in place of one. A line
-    // the meaning fill told is never moved and its characters
-    // are not counted: it is told as with the fill alone.
+    // after it, said any time later: [`FOLLOW_ANY_MS`]) right after it;
+    // each only while the told lines' text stays within `most` lines of
+    // [`HIT_CHARS`] characters, no count (#10529); it is added after the
+    // lines told without the switch, never in place of one.
     let mut current: Vec<u64> = vec![];
     // The lines added there, counted apart (`HitsCount::linked`).
     let mut added_ids: Vec<u64> = vec![];
@@ -13459,7 +13330,7 @@ fn journal_told_traced(
             if line["kind"] != "exchange"
                 || told.contains(&id)
                 || thread.contains(&id)
-                || today - day >= window
+                || past_window(day)
                 || span.is_some_and(|(from, to)| day < from || day > to)
             {
                 return None;
@@ -13480,9 +13351,7 @@ fn journal_told_traced(
             let text = dates::told_text(&text, dates::told_on(), at, zone).into_owned();
             (!text.is_empty()).then_some((id, text, day, private))
         };
-        // A change already told after its older line moves just before it;
-        // never a line the fill told, either side, nor is a filled change
-        // marked: it is told as with the fill alone.
+        // A change already told after its older line moves just before it.
         for (newer, older) in &changes {
             let (Some(at_newer), Some(at_older)) = (
                 found.iter().position(|line| line.1 == *newer),
@@ -13490,29 +13359,22 @@ fn journal_told_traced(
             ) else {
                 continue;
             };
-            if at_newer > at_older && !filled.contains(newer) && !filled.contains(older) {
+            if at_newer > at_older {
                 let line = found.remove(at_newer);
                 found.insert(at_older, line);
             }
-            if !filled.contains(newer) {
-                current.push(*newer);
-            }
+            current.push(*newer);
         }
         // Characters, as `HIT_CHARS` counts them: a line in Vietnamese
         // takes no more of the bound than one in English.
         let room = most * HIT_CHARS;
-        let mut chars: usize = found
-            .iter()
-            .filter(|line| !filled.contains(&line.1))
-            .map(|line| line.2.chars().count())
-            .sum();
+        let mut chars: usize = found.iter().map(|line| line.2.chars().count()).sum();
         let mut told: Vec<u64> = found.iter().map(|line| line.1).collect();
-        let mut added = 0;
         // A change of a line sharing a word that the cap cut goes after
         // the told lines; chosen first, so next lines never crowd it out.
         let mut cut: Vec<Found<'_>> = vec![];
         for (_, older) in &changes {
-            if added >= FOLLOW_MOST || !sharing.contains(older) || told.contains(older) {
+            if !sharing.contains(older) || told.contains(older) {
                 continue;
             }
             let Some(place) = all
@@ -13528,21 +13390,19 @@ fn journal_told_traced(
             if chars + length > room {
                 continue;
             }
-            added += 1;
             chars += length;
             told.push(id);
             current.push(id);
             added_ids.push(id);
             cut.push((false, id, text, "they said", day, private, true, place));
         }
-        let mut with: Vec<Found<'_>> = Vec::with_capacity(found.len() + FOLLOW_MOST);
+        let mut with: Vec<Found<'_>> = Vec::with_capacity(found.len());
         for line in found {
             let entry = (line.6 && !line.0).then(|| entry_of(line.1)).flatten();
-            let mut take = |link: &str, told: &mut Vec<u64>, chars: &mut usize| {
+            let take = |link: &str, told: &mut Vec<u64>, chars: &mut usize| {
                 let (id, text, day, private) = link_line(&entry?[link], told)?;
                 let length = text.chars().count();
-                (added < FOLLOW_MOST && *chars + length <= room).then(|| {
-                    added += 1;
+                (*chars + length <= room).then(|| {
                     *chars += length;
                     told.push(id);
                     (false, id, text, "they said", day, private, true, line.7)
@@ -35779,7 +35639,8 @@ mod tests {
     /// The told lines' drops (`told_drop_texts`): none recorded with
     /// the debug switch off; with it, a line their own search left out
     /// (here the conversation going on) but the room's lines then told is
-    /// no drop.
+    /// no drop; 15 is left out as no exchange (#10529: no window of days,
+    /// and a ranked line needs no shared word).
     #[test]
     fn a_line_told_after_all_is_never_named_dropped() {
         const NOW: u64 = 1_792_000_000_000;
@@ -35791,7 +35652,7 @@ mod tests {
                         _ => json!({"ok":true,"entries":[
                             {"id":12,"kind":"exchange","at_unix_ms":NOW,
                                 "heard":"The wedding cake was lemon.","said":"Okay."},
-                            {"id":15,"kind":"exchange","at_unix_ms":NOW - 40 * 86_400_000,
+                            {"id":15,"kind":"kept","at_unix_ms":NOW,
                                 "heard":"It rained all day.","said":"Okay."}
                         ]}),
                     }
@@ -35816,7 +35677,7 @@ mod tests {
         let ids = told(true);
         // 12 is theirs in the conversation going on, then the room's.
         assert_eq!(ids.journal, vec![12]);
-        assert_eq!(ids.dropped, vec![(15, "keep-window")]);
+        assert_eq!(ids.dropped, vec![(15, "kind")]);
         assert!(told(false).dropped.is_empty());
     }
 
@@ -36790,15 +36651,15 @@ mod tests {
     }
 
     /// #9390 F1 (`PAI_MEMORY_HITS_TOLD`): a known person's turn reads what
-    /// they told over the keep window, not a week, with no day span (the
-    /// store holds a span to 14 days), then the room's in what is left of
-    /// the three lines, as recall reads both. Each line says it was said
-    /// earlier and on which day; none of either scope's conversation going
-    /// on, none older than the keep window. Their own lines close with
+    /// they told on any day the memory keeps, not a week, with no day span
+    /// (the store holds a span to 14 days) and no window of days of its own
+    /// (#10529), then the room's in what is left of the three lines, as
+    /// recall reads both. Each line says it was said earlier and on which
+    /// day; none of either scope's conversation going on. Their own lines close with
     /// their own note, the room's after it with the room's: never told as
     /// the asker's (Fifth's HOLD on #9623). Made-up names only.
     #[test]
-    fn told_lines_reach_the_keep_window_theirs_then_the_rooms() {
+    fn told_lines_reach_all_the_memory_keeps_theirs_then_the_rooms() {
         const NOW: u64 = 1_792_000_000_000;
         const DAY: u64 = 86_400_000;
         let (socket, served) = memory("hits-told", 3, |request| {
@@ -36829,14 +36690,14 @@ mod tests {
         assert_eq!(
             note.unwrap().0,
             format!(
-                "{HITS_NOTE}\n{told_note}\n- My sister's wedding is in Hue. (they said earlier on Thursday 24 September)\n{HITS_OWN_NOTE}\n- The wedding cake is lemon. (someone here said earlier on Monday 12 October)\n{HITS_ROOM_NOT_ASKER_NOTE}"
+                "{HITS_NOTE}\n{told_note}\n- My sister's wedding is in Hue. (they said earlier on Thursday 24 September)\n- The wedding was moved. (they said earlier on Sunday 13 September)\n{HITS_OWN_NOTE}\n- The wedding cake is lemon. (someone here said earlier on Monday 12 October)\n{HITS_ROOM_NOT_ASKER_NOTE}"
             )
         );
         assert_eq!(
             journal,
             HitsCount {
-                told: 2,
-                bytes: 30 + 26,
+                told: 3,
+                bytes: 30 + 22 + 26,
                 cut: 0,
                 linked: 0,
             }
@@ -36844,9 +36705,9 @@ mod tests {
         let asked = served.join().unwrap();
         assert_eq!(
             asked[1],
-            json!({"op":"search","query":heard,"limit":RECALL_STEM_ENTRIES,
-                "max_bytes":HITS_JOURNAL_BYTES,"person":"p-1","stem":true,
-                "not_ids":[11],"follow_ms":FOLLOW_WITHIN_MS,"changes":true})
+            json!({"op":"search","query":heard,"limit":HITS_PLACES_ASKED,
+                "max_bytes":HITS_PLACES_BYTES,"person":"p-1","stem":true,
+                "not_ids":[11],"follow_ms":FOLLOW_ANY_MS,"changes":true})
         );
         assert_eq!(
             asked[2],
@@ -36878,10 +36739,10 @@ mod tests {
         let asked = served.join().unwrap();
         assert_eq!(
             asked[1],
-            json!({"op":"search","query":heard,"limit":RECALL_STEM_ENTRIES,
-                "max_bytes":HITS_JOURNAL_BYTES,"person":"p-1",
+            json!({"op":"search","query":heard,"limit":HITS_PLACES_ASKED,
+                "max_bytes":HITS_PLACES_BYTES,"person":"p-1",
                 "fused":true,"meaning_within_ms":250,"meant":true,"meaning_query":heard,
-                "stem":true,"not_ids":[11],"follow_ms":FOLLOW_WITHIN_MS,"changes":true})
+                "stem":true,"not_ids":[11],"follow_ms":FOLLOW_ANY_MS,"changes":true})
         );
         assert_eq!(
             asked[2],
@@ -36955,9 +36816,10 @@ mod tests {
     /// #9388: the asker's own lines marked found only by meaning are told on
     /// their heard side, only in places the lines sharing a word leave free,
     /// in the answer's order, their own private one marked as theirs alone;
-    /// an unmarked line is told in its rank (#10529); the window, the
-    /// conversation going on and the told-kept-thing dedupe still hold; the
-    /// room's lines take no mark and never the private one.
+    /// an unmarked line is told in its rank (#10529); a line said 31 days
+    /// ago is told (#10529: no window of days); the conversation going on
+    /// and the told-kept-thing dedupe still hold; the room's lines take no
+    /// mark and never the private one.
     #[test]
     fn told_meaning_tells_marked_lines_in_free_places_only() {
         const NOW: u64 = 1_792_000_000_000;
@@ -36994,10 +36856,11 @@ mod tests {
         set_hits_told_for_test(true);
         let ids = |told: Option<(String, HitsCount, Vec<u64>)>| told.map(|(_, _, ids)| ids);
         // Nothing marked: with the told switch every ranked line is told in
-        // its rank, sharing a word or not (#10529), then the told tier.
+        // its rank, sharing a word or not, the line said 31 days ago too
+        // (#10529), then the told tier.
         assert_eq!(
             ids(told(&plain, Some("p-1"), HITS_JOURNAL)),
-            Some(vec![6, 12, 2, 1, 3, 4]),
+            Some(vec![6, 8, 12, 2, 1, 3]),
             "nothing marked"
         );
         // The room's search is never fused: a marked line is none of its own.
@@ -37008,7 +36871,7 @@ mod tests {
         );
         assert_eq!(ids(told(&marked, None, 10)), Some(vec![1]));
         let (lines, count, told_ids) = told(&marked, Some("p-1"), HITS_JOURNAL).unwrap();
-        assert_eq!(told_ids, [6, 2, 1]);
+        assert_eq!(told_ids, [6, 8, 1]);
         assert_eq!(count.told, 3);
         let doctor = lines.lines().next().unwrap();
         assert!(
@@ -37018,7 +36881,7 @@ mod tests {
         );
         assert_eq!(
             ids(told(&marked, Some("p-1"), 10)),
-            Some(vec![6, 2, 1, 3, 4]),
+            Some(vec![6, 8, 2, 1, 3, 4]),
             "the free places take the rest"
         );
         let mut full = marked.clone();
@@ -37044,14 +36907,14 @@ mod tests {
         set_hits_told_for_test(false);
     }
 
-    /// Alias, follow, the meaning fill, places 20, noticed in rank, dated day
-    /// and the drop trace together: the next line and the filled line are
-    /// both told. The follow's byte room never counts a filled line's bytes
-    /// (here 5 lines of 150 bytes and a 150-byte next line fit 6 lines of
-    /// `HIT_CHARS` only without the filled line's), and no told line is
-    /// traced as dropped. Made-up names only.
+    /// Alias, follow, told meaning, noticed in rank, dated day and the drop
+    /// trace together (#10529): the lines only meaning found fill the free
+    /// places in rank; the follow's room counts every told line's characters
+    /// (6 lines of 150 bytes leave 60 of 6 lines of `HIT_CHARS`, so the
+    /// 150-byte next line is not told), and no told line is traced as
+    /// dropped. Made-up names only.
     #[test]
-    fn the_next_and_filled_lines_are_both_told_and_neither_dropped() {
+    fn the_follow_room_counts_every_told_line_and_none_is_dropped() {
         const NOW: u64 = 1_792_000_000_000;
         const DAY: u64 = 86_400_000;
         let today = local_day(NOW, None);
@@ -37083,9 +36946,8 @@ mod tests {
             entries.push(entry);
         }
         let answer = json!({"ok":true,"aliases":["Lorcan"],"entries":entries});
-        let ons: [fn(bool); 5] = [
+        let ons: [fn(bool); 4] = [
             set_hits_told_for_test,
-            set_hits_places_20_for_test,
             set_noticed_in_rank_for_test,
             set_told_trace_for_test,
             dates::set_told_for_test,
@@ -37102,25 +36964,24 @@ mod tests {
             &[],
             6,
             false,
-            TOLD_MEANING_MOST,
+            true,
             &mut dropped,
         )
         .map(|(_, _, ids)| ids)
         .unwrap();
         ons.iter().for_each(|on| on(false));
-        assert_eq!(ids, vec![1, 20, 2, 3, 4, 5, 6]);
+        assert_eq!(ids, vec![1, 2, 3, 4, 5, 6]);
         let dropped: Vec<u64> = dropped.iter().map(|(id, _)| *id).collect();
         assert_eq!(dropped, vec![7, 8]);
         assert!(dropped.iter().all(|id| !ids.contains(id)));
     }
 
-    /// A change the meaning fill told (`changed_by` of a line sharing a
-    /// word, itself a line only meaning found, past `TOLD_MEANING_MOST`)
-    /// is never moved before the line it changes, nor marked as what holds
-    /// now.
+    /// A change only meaning found (`changed_by` of a line sharing a word)
+    /// is told in a free place as any such line (#10529: no count of them),
+    /// moved just before the line it changes and marked as what holds now.
     /// Made-up names only.
     #[test]
-    fn a_change_the_meaning_fill_told_is_neither_moved_nor_marked() {
+    fn a_change_only_meaning_found_is_moved_and_marked() {
         const NOW: u64 = 1_792_000_000_000;
         const DAY: u64 = 86_400_000;
         let today = local_day(NOW, None);
@@ -37143,8 +37004,8 @@ mod tests {
         let (note, _, ids) =
             journal_told(&answer, heard, Some("p-1"), today, None, &[], &[], 6, false).unwrap();
         set_hits_told_for_test(false);
-        assert_eq!(ids, vec![1, 4, 5, 21], "21 is filled, not moved");
-        assert!(!note.contains(TOLD_CURRENT_MARK), "{note}");
+        assert_eq!(ids, vec![21, 1, 4, 5], "21 moved before 1");
+        assert!(note.contains(TOLD_CURRENT_MARK), "{note}");
     }
 
     /// `PAI_MEMORY_ABOUT_ME_NARROW`'s note and their search together: a
@@ -37166,11 +37027,10 @@ mod tests {
         assert_eq!(ids.dropped, vec![(8, "cap")]);
     }
 
-    /// The places still free after the lines sharing a word and the first
-    /// lines only meaning found take the next ones, in the answer's order,
-    /// after those lines; a line sharing a word at an extra place
-    /// (`PAI_MEMORY_HITS_PLACES_20`) keeps its place; the room's lines take
-    /// none of them and a full cap is never passed.
+    /// The places the lines sharing a word leave free take the lines only
+    /// meaning found, in the answer's order (#10529: no count of them); a
+    /// line sharing a word keeps its place however low it ranks; the room's
+    /// lines take none of them and a full cap is never passed.
     #[test]
     fn told_meaning_tells_more_marked_lines_only_in_places_left() {
         const NOW: u64 = 1_792_000_000_000;
@@ -37217,8 +37077,7 @@ mod tests {
             Some(vec![1]),
             "the room's"
         );
-        // An extra place's line sharing a word is told before them.
-        set_hits_places_20_for_test(true);
+        // A low-ranked line sharing a word keeps its place.
         let mut wide = json!({"ok":true,"entries":[
             line(2, "We booked the old mill by the river", true),
             line(3, "Aunt Rose is flying in for it", true),
@@ -37234,8 +37093,7 @@ mod tests {
         }
         entries.push(line(1, "The wedding is in June", false));
         assert_eq!(told(&wide, Some("p-1"), 3), Some(vec![2, 3, 1]));
-        assert_eq!(told(&wide, Some("p-1"), 4), Some(vec![2, 3, 1, 4]));
-        set_hits_places_20_for_test(false);
+        assert_eq!(told(&wide, Some("p-1"), 4), Some(vec![2, 3, 4, 1]));
         set_hits_told_for_test(false);
     }
 
@@ -37259,7 +37117,7 @@ mod tests {
             }
             entry
         };
-        let told = |answer: &Value, most: usize, every: bool, meant: usize| {
+        let told = |answer: &Value, most: usize, every: bool, meant: bool| {
             journal_told_up_to(
                 answer,
                 "the wedding",
@@ -37284,12 +37142,12 @@ mod tests {
             line(2, 2, "Our wedding song is old", false)
         ]});
         assert_eq!(
-            told(&noticed, 3, false, TOLD_MEANING_MOST),
+            told(&noticed, 3, false, true),
             Some(vec![9, 1, 2]),
             "the noticed thing takes the third place"
         );
         assert_eq!(
-            told(&noticed, 4, false, TOLD_MEANING_MOST),
+            told(&noticed, 4, false, true),
             Some(vec![9, 3, 1, 2]),
             "one place left: the marked line"
         );
@@ -37300,15 +37158,12 @@ mod tests {
             line(4, 2, "The cake is lemon", true)
         ]});
         assert_eq!(
-            told(&span, 6, true, TOLD_MEANING_MOST),
+            told(&span, 6, true, true),
             Some(vec![1, 2, 4]),
             "every line, two a day"
         );
-        assert_eq!(
-            told(&span, 6, true, 0),
-            told(&span, 6, true, TOLD_MEANING_MOST)
-        );
-        assert_eq!(told(&span, 2, true, TOLD_MEANING_MOST), Some(vec![1, 2]));
+        assert_eq!(told(&span, 6, true, false), told(&span, 6, true, true));
+        assert_eq!(told(&span, 2, true, true), Some(vec![1, 2]));
         // `journal_told` passes `every` on.
         assert_eq!(
             journal_told(
@@ -37456,10 +37311,11 @@ mod tests {
         );
     }
 
-    /// The meaning fill across scopes
-    /// (`hits_with_journal_told`): the room's line keeps its place, and the
-    /// fill takes only the places their own lines and the room's leave, after
-    /// both; with no room line it takes the free place.
+    /// Told meaning across scopes (`hits_with_journal_told`; #10529: no
+    /// meaning fill pass of its own): the room's line sharing a word keeps
+    /// its place, and their lines only meaning found take only the places
+    /// their own lines and the room's leave; with no room line they take
+    /// the free place.
     #[test]
     fn told_meaning_fill_keeps_the_rooms_places() {
         const NOW: u64 = 1_792_000_000_000;
@@ -38495,9 +38351,9 @@ mod tests {
         let asked = served.join().unwrap();
         assert_eq!(
             asked[1],
-            json!({"op":"search","query":"week","limit":RECALL_STEM_ENTRIES,
-                "max_bytes":HITS_JOURNAL_BYTES,"recall_v2":true,"person":"p-1","stem":true,
-                "alias":true,"follow_ms":FOLLOW_WITHIN_MS,"changes":true})
+            json!({"op":"search","query":"week","limit":HITS_PLACES_ASKED,
+                "max_bytes":HITS_PLACES_BYTES,"recall_v2":true,"person":"p-1","stem":true,
+                "alias":true,"follow_ms":FOLLOW_ANY_MS,"changes":true})
         );
         assert_eq!(asked.len(), 3);
         // On: kept, then the span's recall; no room's search.
@@ -38809,9 +38665,9 @@ mod tests {
         let _ = std::fs::remove_file(&socket);
         assert_eq!(
             served.join().unwrap()[1],
-            json!({"op":"search","query":heard,"limit":RECALL_STEM_ENTRIES,
-                "max_bytes":HITS_JOURNAL_BYTES,"person":"p-1","stem":true,
-                "follow_ms":FOLLOW_WITHIN_MS,"changes":true})
+            json!({"op":"search","query":heard,"limit":HITS_PLACES_ASKED,
+                "max_bytes":HITS_PLACES_BYTES,"person":"p-1","stem":true,
+                "follow_ms":FOLLOW_ANY_MS,"changes":true})
         );
     }
 
@@ -38859,9 +38715,9 @@ mod tests {
         let asked = served.join().unwrap();
         assert_eq!(
             asked[1],
-            json!({"op":"search","query":"tonight tomorrow","limit":RECALL_STEM_ENTRIES,
-                "max_bytes":HITS_JOURNAL_BYTES,"recall_v2":true,"person":"p-1","stem":true,
-                "alias":true,"follow_ms":FOLLOW_WITHIN_MS,"changes":true})
+            json!({"op":"search","query":"tonight tomorrow","limit":HITS_PLACES_ASKED,
+                "max_bytes":HITS_PLACES_BYTES,"recall_v2":true,"person":"p-1","stem":true,
+                "alias":true,"follow_ms":FOLLOW_ANY_MS,"changes":true})
         );
         let _ = std::fs::remove_file(&socket);
     }
@@ -39009,7 +38865,7 @@ mod tests {
         assert_eq!(ids, vec![71, 72, 73, 74, 75, 76, 77]);
         assert!(note.contains("he's terrified of thunder"), "{note}");
         assert!(!note.contains("4419"), "{note}");
-        assert_eq!(asked["follow_ms"], FOLLOW_WITHIN_MS, "{asked}");
+        assert_eq!(asked["follow_ms"], FOLLOW_ANY_MS, "{asked}");
     }
 
     /// U2 (night 1211, oswin-a11): a change of an earlier found line
@@ -39162,17 +39018,17 @@ mod tests {
         set_lookup_focus_for_test(true);
         let today = local_day(FOLLOW_NOW, None);
         let told = journal_told_up_to(
-            answer, heard, person, today, None, thread, kept, most, every, 0,
+            answer, heard, person, today, None, thread, kept, most, every, false,
         );
         set_lookup_focus_for_test(false);
         set_hits_told_for_test(false);
         told.map(|(note, _, ids)| (ids, note)).unwrap_or_default()
     }
 
-    /// #10404 pre-review P3-1: at most `FOLLOW_MOST` lines are added a turn,
-    /// and none past the told lines' bound (`most` lines of `HIT_CHARS`).
+    /// #10404 pre-review P3-1, #10529: lines are added while they fit, none
+    /// past the told lines' bound (`most` lines of `HIT_CHARS`), no count.
     #[test]
-    fn follow_lines_stop_at_follow_most_and_at_the_byte_bound() {
+    fn follow_lines_stop_at_the_byte_bound() {
         let entries: Vec<Value> = (1..=3)
             .map(|id| {
                 let mut line = follow_line(id, 10 * id, &format!("the kayak trip number {id}"));
@@ -39183,7 +39039,7 @@ mod tests {
             .collect();
         let answer = json!({"ok":true,"entries":entries});
         let (ids, _) = follow_told(&answer, "kayak", Some("p-1"), &[], &[], 6, false);
-        assert_eq!(ids, vec![1, 11, 2, 12, 3]);
+        assert_eq!(ids, vec![1, 11, 2, 12, 3, 13]);
         // Three lines of 157 bytes under three places' 480: a next line of
         // 28 bytes does not fit.
         let entries: Vec<Value> = (1..=3)
@@ -39197,6 +39053,62 @@ mod tests {
         let answer = json!({"ok":true,"entries":entries});
         let (ids, _) = follow_told(&answer, "kayak", Some("p-1"), &[], &[], 3, false);
         assert_eq!(ids, vec![1, 2, 3]);
+    }
+
+    /// #10529 group 2: the told lines are bounded by size alone (`most`
+    /// lines of [`HIT_CHARS`] characters), never by a window of days nor a
+    /// count of lines picked: a line said 45 days ago is told with its day,
+    /// their search asks for a next line said any time after its found line
+    /// ([`FOLLOW_ANY_MS`]; the voice reads no time of a next line), every
+    /// next line that fits is told, and each line only meaning found keeps its
+    /// rank in the places the lines sharing a word leave.
+    #[test]
+    fn told_lines_have_no_day_window_and_no_line_counts() {
+        let mut old = follow_line(1, 10, "the kayak trip to the lake");
+        old["at_unix_ms"] = json!(FOLLOW_NOW - 45 * 86_400_000);
+        let answer = json!({"ok":true,"entries":[old]});
+        let (ids, note) = follow_told(&answer, "kayak", Some("p-1"), &[], &[], 6, false);
+        assert_eq!(ids, vec![1], "a line older than 30 days is told");
+        assert!(note.contains("earlier on"), "{note}");
+        // Each next line said an hour after its found line.
+        let entries: Vec<Value> = (1..=3)
+            .map(|id| {
+                let mut line = follow_line(id, 100 * id, &format!("the kayak trip number {id}"));
+                line["next"] =
+                    follow_line(10 + id, 100 * id - 60, &format!("it rained all day {id}"));
+                line
+            })
+            .collect();
+        let answer = json!({"ok":true,"entries":entries});
+        let (ids, _) = follow_told(&answer, "kayak", Some("p-1"), &[], &[], 6, false);
+        assert_eq!(ids, vec![1, 11, 2, 12, 3, 13], "every next line that fits");
+        // Three lines only meaning found before one sharing a word: all
+        // told in rank order.
+        let meant = |id: u64, heard: &str| {
+            let mut line = follow_line(id, id, heard);
+            line["meant"] = json!(true);
+            line
+        };
+        let answer = json!({"ok":true,"entries":[
+            meant(1, "we paddled to the island"),
+            meant(2, "the boat leaked a little"),
+            meant(3, "we had lunch on the shore"),
+            follow_line(4, 4, "the kayak was red"),
+        ]});
+        set_hits_told_for_test(true);
+        let told = journal_told(
+            &answer,
+            "kayak",
+            Some("p-1"),
+            local_day(FOLLOW_NOW, None),
+            None,
+            &[],
+            &[],
+            6,
+            false,
+        );
+        set_hits_told_for_test(false);
+        assert_eq!(told.unwrap().2, vec![1, 2, 3, 4]);
     }
 
     /// #10743: a line of theirs ranked 10th (index 9) is told in the told
@@ -39238,7 +39150,7 @@ mod tests {
                 &[],
                 FOCUS_JOURNAL,
                 false,
-                0,
+                false,
             );
             set_lookup_focus_for_test(false);
             set_hits_told_for_test(false);
@@ -39267,8 +39179,8 @@ mod tests {
 
     /// #10743: the told tier takes only lines the main told loop would have
     /// told but for the cap: never one with a change (a superseded line,
-    /// ranked 10th here; its change is told, marked), nor one of the
-    /// conversation going on, past the window, a kept thing told above, a
+    /// ranked 9th here; its change is told, marked), nor one of the
+    /// conversation going on, a kept thing told above, a
     /// private line holding a secret, nor any for the room's search (no
     /// `person`); an own private line is told marked, as in the cap. Without
     /// the told switch (no `changes` asked) there is no tier.
@@ -39284,19 +39196,15 @@ mod tests {
         entries.push(filler);
         // Ranked 8th: the conversation going on.
         entries.push(follow_line(8, 8, "the kayak is red"));
-        // Ranked 9th: past the told window.
-        let mut old = follow_line(9, 9, "the kayak was blue");
-        old["at_unix_ms"] = json!(FOLLOW_NOW - (HITS_TOLD_DAYS as u64 + 5) * 86_400_000);
-        entries.push(old);
-        // Ranked 10th: changed later.
+        // Ranked 9th: changed later.
         let mut changed = follow_line(10, 10, "the kayak goes on the lake");
         changed["changed_by"] = follow_line(30, 1, "scratch the lake, the kayak goes on the river");
         entries.push(changed);
-        // Ranked 11th: a kept thing told above.
+        // Ranked 10th: a kept thing told above.
         entries.push(follow_line(11, 11, "the kayak paddles are wet"));
-        // Ranked 12th: private and a secret.
+        // Ranked 11th: private and a secret.
         entries.push(follow_line(12, 12, "my kayak insulin PIN is 4821"));
-        // Ranked 13th and 14th: an own private line, and a plain one.
+        // Ranked 12th and 13th: an own private line, and a plain one.
         entries.push(follow_line(13, 13, "my insulin pump came on the kayak"));
         entries.push(follow_line(14, 14, "the kayak roof rack is broken"));
         let answer = json!({"ok":true,"entries":entries});
@@ -39320,7 +39228,7 @@ mod tests {
             &kept,
             HITS_JOURNAL,
             false,
-            0,
+            false,
         );
         // (30: the cut line's change, as before the tier.)
         assert_eq!(legacy.unwrap().2, vec![1, 2, 3, 30]);
@@ -39351,7 +39259,7 @@ mod tests {
     }
 
     /// #10404 pre-review P3-1, P3-6: a linked line keeps a found line's
-    /// rules: not one of the conversation going on, not past the window, not
+    /// rules: not one of the conversation going on, not
     /// outside a focus span asked, not a kept thing told above said again, an
     /// own private line marked as theirs alone, never the room's, and never a
     /// secret one.
@@ -39378,12 +39286,12 @@ mod tests {
             follow_told(&rained, "kayak", Some("p-1"), &[], &kept, 6, false).0,
             vec![1]
         );
-        // Past the told window.
+        // Said 40 days ago: no window of days (#10529).
         let mut old = follow_line(11, 8, "it rained the whole time");
-        old["at_unix_ms"] = json!(FOLLOW_NOW - (HITS_TOLD_DAYS as u64 + 5) * 86_400_000);
+        old["at_unix_ms"] = json!(FOLLOW_NOW - 40 * 86_400_000);
         assert_eq!(
             follow_told(&with_next(old), "kayak", Some("p-1"), &[], &[], 6, false).0,
-            vec![1]
+            vec![1, 11]
         );
         // Outside the span asked ("yesterday"): said today.
         let mut today = follow_line(11, 8, "it rained the whole time");
@@ -39465,7 +39373,7 @@ mod tests {
             served.join().unwrap().remove(1)
         };
         let plain = asked(true, "what did I say about the kayak?");
-        assert_eq!(plain["follow_ms"], FOLLOW_WITHIN_MS, "{plain}");
+        assert_eq!(plain["follow_ms"], FOLLOW_ANY_MS, "{plain}");
         assert_eq!(plain["changes"], true, "{plain}");
         let untold = asked(false, "what did I say about the kayak?");
         assert_eq!(untold.get("follow_ms"), None, "{untold}");
@@ -39482,7 +39390,7 @@ mod tests {
     fn a_search_with_follow_an_older_memory_refuses_is_asked_again_without_it() {
         let sent = std::cell::RefCell::new(vec![]);
         let line = json!({"op":"search","query":"kayak","person":"p-1",
-            "follow_ms":FOLLOW_WITHIN_MS,"changes":true});
+            "follow_ms":FOLLOW_ANY_MS,"changes":true});
         let answer = send_with_stem(&line, &(None, vec![]), |line| {
             sent.borrow_mut().push(line.clone());
             Some(
@@ -39611,10 +39519,10 @@ mod tests {
         assert_eq!(ids, vec![1, 22]);
     }
 
-    /// Pre-review round 3 on the told-batch: the changes of lines the cap cut
-    /// stop at `FOLLOW_MOST` too, though a third would fit the bound.
+    /// Pre-review round 3 on the told-batch, #10529: the changes of lines the
+    /// cap cut are told while they fit the bound, no count.
     #[test]
-    fn the_changes_of_cut_lines_stop_at_follow_most() {
+    fn the_changes_of_cut_lines_are_told_while_they_fit() {
         let mut entries = vec![follow_line(1, 10, "the kayak trip")];
         for id in 2..=4 {
             let mut cut = follow_line(id, 10 * id, &format!("the kayak plan {id}"));
@@ -39623,7 +39531,7 @@ mod tests {
         }
         let answer = json!({"ok":true,"entries":entries});
         let (ids, _) = follow_told(&answer, "kayak", Some("p-1"), &[], &[], 1, false);
-        assert_eq!(ids, vec![1, 22, 23]);
+        assert_eq!(ids, vec![1, 22, 23, 24]);
     }
 
     /// Pre-review round 3 on the told-batch: a change the search already
@@ -39661,7 +39569,7 @@ mod tests {
             &[],
             6,
             false,
-            TOLD_MEANING_MOST,
+            true,
         );
         set_lookup_focus_for_test(false);
         set_hits_told_for_test(false);
@@ -39763,17 +39671,17 @@ mod tests {
         };
         assert_eq!(
             request(false),
-            json!({"op":"search","query":heard,"limit":RECALL_STEM_ENTRIES,
-                "max_bytes":HITS_JOURNAL_BYTES,"person":"p-1","stem":true,
-                "follow_ms":FOLLOW_WITHIN_MS,"changes":true})
+            json!({"op":"search","query":heard,"limit":HITS_PLACES_ASKED,
+                "max_bytes":HITS_PLACES_BYTES,"person":"p-1","stem":true,
+                "follow_ms":FOLLOW_ANY_MS,"changes":true})
         );
         let yesterday = day_name(local_day(NOW, None) - 1);
         assert_eq!(
             request(true),
-            json!({"op":"search","query":"kayak","limit":RECALL_STEM_ENTRIES,
-                "max_bytes":HITS_JOURNAL_BYTES,"recall_v2":true,
+            json!({"op":"search","query":"kayak","limit":HITS_PLACES_ASKED,
+                "max_bytes":HITS_PLACES_BYTES,"recall_v2":true,
                 "day_from":yesterday,"day_to":yesterday,"person":"p-1","stem":true,
-                "alias":true,"follow_ms":FOLLOW_WITHIN_MS,"changes":true})
+                "alias":true,"follow_ms":FOLLOW_ANY_MS,"changes":true})
         );
     }
 
@@ -39960,7 +39868,7 @@ mod tests {
                 &[],
                 FOCUS_JOURNAL,
                 true,
-                0,
+                false,
             );
             set_noticed_in_rank_for_test(false);
             set_lookup_focus_for_test(false);
@@ -40004,7 +39912,7 @@ mod tests {
                 &[],
                 most,
                 false,
-                TOLD_MEANING_MOST,
+                true,
             );
             set_noticed_in_rank_for_test(false);
             set_lookup_focus_for_test(false);
@@ -40034,62 +39942,12 @@ mod tests {
         assert_eq!(told(&past, 4, true), Some(vec![1, 2, 4, 5, 9]));
     }
 
-    /// `PAI_MEMORY_HITS_PLACES_20` (#9388): places past the first ones only
-    /// fill told places left free. A line at place 7 stays told when places
-    /// 11 to 16 hold noticed lines; a noticed line at place 10 is still one
-    /// of the first. Off, the noticed lines first, as before.
+    /// #10529 (was `PAI_MEMORY_HITS_PLACES_20`, #9388): their own told
+    /// search asks [`HITS_PLACES_ASKED`] entries in [`HITS_PLACES_BYTES`],
+    /// its size bound, and a line at place 15 is told in its rank; the
+    /// room's search is asked as before.
     #[test]
-    fn the_places_20_switch_tells_the_extra_places_only_in_free_ones() {
-        const NOW: u64 = 1_792_000_000_000;
-        let today = local_day(NOW, None);
-        let entries: Vec<Value> = (0..20u64)
-            .map(|place| match place {
-                // Place 7: the line asked about.
-                6 => json!({"id":6,"kind":"exchange","at_unix_ms":NOW - 60_000,
-                    "heard":"the kayak trip is on Sunday","said":"Okay."}),
-                9..=15 => json!({"id":place,"kind":"observation",
-                    "at_unix_ms":NOW - place * 60_000,"active":true,
-                    "category":"preference","text":format!("Likes kayak spot {place}.")}),
-                // Filler left out as no exchange (#10529: every ranked
-                // exchange is told).
-                _ => json!({"id":place,"kind":"kept","at_unix_ms":NOW - place * 60_000,
-                    "heard":"the weather is fine","said":"Okay."}),
-            })
-            .collect();
-        let answer = json!({"ok":true,"entries":entries});
-        let told = |places: bool| {
-            set_hits_told_for_test(true);
-            set_lookup_focus_for_test(true);
-            set_hits_places_20_for_test(places);
-            let told = journal_told(
-                &answer,
-                "kayak",
-                Some("p-1"),
-                today,
-                None,
-                &[],
-                &[],
-                FOCUS_JOURNAL,
-                false,
-            );
-            set_hits_places_20_for_test(false);
-            set_lookup_focus_for_test(false);
-            set_hits_told_for_test(false);
-            told.unwrap().2
-        };
-        assert_eq!(
-            told(false),
-            [9, 10, 11, 12, 13, 14, 15, 6],
-            "off: noticed first, then the told tier (#10743)"
-        );
-        assert_eq!(told(true), [9, 6, 10, 11, 12, 13, 14, 15]);
-    }
-
-    /// `PAI_MEMORY_HITS_PLACES_20` (#9388): their own told search asks 20
-    /// places in 8,192 bytes, so a line at place 15 fills a free told place;
-    /// the room's search is asked as before. Off, byte for byte as before.
-    #[test]
-    fn the_places_20_switch_widens_their_own_told_search_only() {
+    fn their_own_told_search_asks_its_size_bound_and_tells_in_rank() {
         const NOW: u64 = 1_792_000_000_000;
         fn answer(request: &Value) -> Value {
             if request["op"] != "search" || request["person"] != "p-1" {
@@ -40116,233 +39974,33 @@ mod tests {
             json!({"ok":true,"entries":entries})
         }
         let heard = "Where is my kayak?";
-        let run = |places: bool| {
-            let (socket, served) = memory(
-                if places {
-                    "places-20-on"
-                } else {
-                    "places-20-off"
-                },
-                3,
-                answer,
-            );
-            set_hits_told_for_test(true);
-            set_hits_places_20_for_test(places);
-            let (_, _, ids) =
-                hits_with_journal_told(&socket, Some("p-1"), heard, NOW, None, &[], Some(&[30]));
-            set_hits_places_20_for_test(false);
-            set_hits_told_for_test(false);
-            let _ = std::fs::remove_file(&socket);
-            (ids.journal, served.join().unwrap())
-        };
-        let room = json!({"op":"search","query":heard,"limit":RECALL_STEM_ENTRIES,
-            "max_bytes":HITS_JOURNAL_BYTES,"stem":true,"not_ids":[30]});
-        let (off, asked) = run(false);
-        assert_eq!(off, [1]);
-        assert_eq!(
-            asked[1],
-            json!({"op":"search","query":heard,"limit":RECALL_STEM_ENTRIES,
-                "max_bytes":HITS_JOURNAL_BYTES,"person":"p-1","stem":true,
-                "follow_ms":FOLLOW_WITHIN_MS,"changes":true})
-        );
-        assert_eq!(asked[2], room);
-        let (on, asked) = run(true);
-        assert_eq!(on, [1, 15]);
+        let (socket, served) = memory("own-search-size", 3, answer);
+        set_hits_told_for_test(true);
+        let (_, _, ids) =
+            hits_with_journal_told(&socket, Some("p-1"), heard, NOW, None, &[], Some(&[30]));
+        set_hits_told_for_test(false);
+        let _ = std::fs::remove_file(&socket);
+        let asked = served.join().unwrap();
+        assert_eq!(ids.journal, [1, 15]);
         assert_eq!(
             asked[1],
             json!({"op":"search","query":heard,"limit":HITS_PLACES_ASKED,
                 "max_bytes":HITS_PLACES_BYTES,"person":"p-1","stem":true,
-                "follow_ms":FOLLOW_WITHIN_MS,"changes":true})
+                "follow_ms":FOLLOW_ANY_MS,"changes":true})
         );
-        assert_eq!(asked[2], room, "the room's search is never widened");
-    }
-
-    /// `PAI_MEMORY_HITS_PLACES_20` (#9388 pre-review P1): the extra places'
-    /// lines sharing a word never take a free place from a line only meaning
-    /// found in the first places. The meant line at index 1 (indices from 0)
-    /// is told as without the switch; four sharing lines at indices 10 to 13
-    /// fill only the three places left.
-    #[test]
-    fn the_places_20_switch_keeps_a_meant_first_place_line_told() {
-        const NOW: u64 = 1_792_000_000_000;
-        let today = local_day(NOW, None);
-        let entries: Vec<Value> = (0..14u64)
-            .map(|place| {
-                let heard = match place {
-                    0 | 2 | 10..=13 => format!("the kayak trip {place} is on Sunday"),
-                    1 => "We booked the river day".to_owned(),
-                    _ => "the weather is fine".to_owned(),
-                };
-                // Filler left out as no exchange (#10529).
-                let kind = if heard == "the weather is fine" {
-                    "kept"
-                } else {
-                    "exchange"
-                };
-                json!({"id":place + 1,"kind":kind,"at_unix_ms":NOW - place * 60_000,
-                    "heard":heard,"said":"Okay.","meant":place == 1})
-            })
-            .collect();
-        // Off, the search asks the first 10 places alone.
-        let told = |places: bool| {
-            let asked = if places { 14 } else { 10 };
-            let answer = json!({"ok":true,"entries":entries[..asked]});
-            set_hits_told_for_test(true);
-            set_lookup_focus_for_test(true);
-            set_hits_places_20_for_test(places);
-            let told = journal_told_up_to(
-                &answer,
-                "kayak",
-                Some("p-1"),
-                today,
-                None,
-                &[],
-                &[],
-                FOCUS_JOURNAL,
-                false,
-                TOLD_MEANING_MOST,
-            );
-            set_hits_places_20_for_test(false);
-            set_lookup_focus_for_test(false);
-            set_hits_told_for_test(false);
-            told.unwrap().2
-        };
-        assert_eq!(told(false), [1, 2, 3], "off: the first places only");
         assert_eq!(
-            told(true),
-            [1, 2, 3, 11, 12, 13, 14],
-            "the meant line 2 kept"
+            asked[2],
+            json!({"op":"search","query":heard,"limit":RECALL_STEM_ENTRIES,
+                "max_bytes":HITS_JOURNAL_BYTES,"stem":true,"not_ids":[30]}),
+            "the room's search is never widened"
         );
     }
 
-    /// `PAI_MEMORY_HITS_PLACES_20` on the product's path, with
-    /// `PAI_MEMORY_NOTICED_IN_RANK` (first places 10): four noticed lines at
-    /// indices 10 to 13 (from 0) never push out the meant line at index 1.
+    /// #9388 pre-review P3: an overall ask's recall (`every`, up to
+    /// [`OVERALL_ASKED`] places) tells a noticed line at index 11 (from 0)
+    /// first.
     #[test]
-    fn the_places_20_switch_keeps_a_meant_line_with_noticed_in_rank() {
-        const NOW: u64 = 1_792_000_000_000;
-        let today = local_day(NOW, None);
-        let entries: Vec<Value> = (0..14u64)
-            .map(|place| match place {
-                10..=13 => json!({"id":place + 1,"kind":"observation",
-                    "at_unix_ms":NOW - place * 60_000,"active":true,
-                    "category":"preference","text":format!("Likes kayak spot {place}.")}),
-                _ => {
-                    let heard = match place {
-                        0 | 2 => format!("the kayak trip {place} is on Sunday"),
-                        1 => "We booked the river day".to_owned(),
-                        _ => "the weather is fine".to_owned(),
-                    };
-                    // Filler left out as no exchange (#10529).
-                    let kind = if heard == "the weather is fine" {
-                        "kept"
-                    } else {
-                        "exchange"
-                    };
-                    json!({"id":place + 1,"kind":kind,"at_unix_ms":NOW - place * 60_000,
-                        "heard":heard,"said":"Okay.","meant":place == 1})
-                }
-            })
-            .collect();
-        // Off, the search asks the first 10 places alone.
-        let told = |places: bool| {
-            let asked = if places { 14 } else { 10 };
-            let answer = json!({"ok":true,"entries":entries[..asked]});
-            set_hits_told_for_test(true);
-            set_lookup_focus_for_test(true);
-            set_noticed_in_rank_for_test(true);
-            set_hits_places_20_for_test(places);
-            let told = journal_told(
-                &answer,
-                "kayak",
-                Some("p-1"),
-                today,
-                None,
-                &[],
-                &[],
-                FOCUS_JOURNAL,
-                false,
-            );
-            set_hits_places_20_for_test(false);
-            set_noticed_in_rank_for_test(false);
-            set_lookup_focus_for_test(false);
-            set_hits_told_for_test(false);
-            told.unwrap().2
-        };
-        assert_eq!(told(false), [1, 2, 3], "off: the first places only");
-        assert_eq!(
-            told(true),
-            [11, 12, 13, 1, 2, 3, 14],
-            "the meant line 2 kept, noticed first after the cut"
-        );
-    }
-
-    /// `PAI_MEMORY_HITS_PLACES_20` (#9388 pre-review P2): their extra
-    /// places fill only what the room's lines leave, so a room's line told
-    /// without the switch is still told. Their own line at index 0 (from 0)
-    /// and three at indices 10 to 12 share a word; the room's one line does too.
-    #[test]
-    fn the_places_20_switch_keeps_the_rooms_line_told() {
-        const NOW: u64 = 1_792_000_000_000;
-        fn answer(request: &Value) -> Value {
-            if request["op"] != "search" {
-                return json!({"ok":true,"entries":[]});
-            }
-            if request["person"] != "p-1" {
-                return json!({"ok":true,"entries":[{"id":40,"kind":"exchange",
-                    "at_unix_ms":NOW - 60_000,"heard":"the kayak is at the lake",
-                    "said":"Okay."}]});
-            }
-            let limit = request["limit"].as_u64().unwrap();
-            let entries: Vec<Value> = (0..limit.min(20))
-                .map(|place| {
-                    let heard = match place {
-                        0 | 10..=12 => format!("the kayak trip {place} is on Sunday"),
-                        _ => "the weather is fine".to_owned(),
-                    };
-                    // Filler left out as no exchange (#10529).
-                    let kind = if heard == "the weather is fine" {
-                        "kept"
-                    } else {
-                        "exchange"
-                    };
-                    json!({"id":place + 1,"kind":kind,"at_unix_ms":NOW - place * 60_000,
-                        "heard":heard,"said":"Okay."})
-                })
-                .collect();
-            json!({"ok":true,"entries":entries})
-        }
-        let heard = "Where is my kayak?";
-        let run = |places: bool| {
-            let (socket, served) = memory_within(
-                if places {
-                    "places-20-room-on"
-                } else {
-                    "places-20-room-off"
-                },
-                3,
-                answer,
-            );
-            set_hits_told_for_test(true);
-            set_hits_places_20_for_test(places);
-            let (_, journal, ids) =
-                hits_with_journal_told(&socket, Some("p-1"), heard, NOW, None, &[], Some(&[30]));
-            set_hits_places_20_for_test(false);
-            set_hits_told_for_test(false);
-            let _ = served.join();
-            let _ = std::fs::remove_file(&socket);
-            assert_eq!(journal.told, ids.journal.len());
-            ids.journal
-        };
-        assert_eq!(run(false), [1, 40], "off: theirs, then the room's");
-        assert_eq!(run(true), [1, 11, 12, 13, 40], "the room's line 40 kept");
-    }
-
-    /// `PAI_MEMORY_HITS_PLACES_20` (#9388 pre-review P3): an overall ask's
-    /// recall (`every`, up to [`OVERALL_ASKED`] places) is told as without
-    /// the switch: a noticed line at index 11 (from 0) still comes first.
-    #[test]
-    fn the_places_20_switch_leaves_an_overall_ask_as_it_is() {
+    fn an_overall_asks_noticed_line_is_told_first() {
         const NOW: u64 = 1_792_000_000_000;
         const DAY: u64 = 86_400_000;
         let today = local_day(NOW, None);
@@ -40358,69 +40016,38 @@ mod tests {
             })
             .collect();
         let answer = json!({"ok":true,"entries":entries});
-        let told = |places: bool| {
-            set_hits_told_for_test(true);
-            set_lookup_focus_for_test(true);
-            set_hits_places_20_for_test(places);
-            let told = journal_told_up_to(
-                &answer,
-                "the wedding",
-                Some("p-1"),
-                today,
-                None,
-                &[],
-                &[],
-                FOCUS_JOURNAL,
-                true,
-                0,
-            );
-            set_hits_places_20_for_test(false);
-            set_lookup_focus_for_test(false);
-            set_hits_told_for_test(false);
-            told.unwrap().2
-        };
-        assert_eq!(told(false), [99, 1, 2, 3, 4, 5]);
-        assert_eq!(told(true), told(false));
+        set_hits_told_for_test(true);
+        set_lookup_focus_for_test(true);
+        let told = journal_told_up_to(
+            &answer,
+            "the wedding",
+            Some("p-1"),
+            today,
+            None,
+            &[],
+            &[],
+            FOCUS_JOURNAL,
+            true,
+            false,
+        );
+        set_lookup_focus_for_test(false);
+        set_hits_told_for_test(false);
+        assert_eq!(told.unwrap().2, [99, 1, 2, 3, 4, 5]);
     }
 
-    /// `PAI_MEMORY_HITS_PLACES_20` (#10087 pre-review P2): the first places
-    /// are the ones 10 places in 4,096 bytes would hold, so lines a byte-cut
-    /// answer never had are extra places, never first ones.
+    /// #10087 pre-review P3: an overall ask's recall is sent with its own
+    /// [`OVERALL_ASKED`] places in [`OVERALL_BYTES`], never their own told
+    /// search's [`HITS_PLACES_ASKED`] in [`HITS_PLACES_BYTES`].
     #[test]
-    fn the_places_20_first_places_stop_where_the_bytes_would() {
-        let entries = |bytes: usize| -> Vec<Value> {
-            (0..20u64)
-                .map(|id| json!({"id":id,"kind":"exchange","heard":"x".repeat(bytes),"said":""}))
-                .collect()
-        };
-        assert_eq!(
-            hits_first_places(&entries(100)),
-            RECALL_STEM_ENTRIES as usize
-        );
-        assert_eq!(
-            hits_first_places(&entries(1_000)),
-            4,
-            "4,000 of 4,096 bytes"
-        );
-        assert_eq!(hits_first_places(&entries(HITS_JOURNAL_BYTES)), 1);
-        assert_eq!(hits_first_places(&entries(HITS_JOURNAL_BYTES + 1)), 0);
-    }
-
-    /// `PAI_MEMORY_HITS_PLACES_20` (#10087 pre-review P3): an overall ask's
-    /// recall is sent with its own [`OVERALL_ASKED`] places in
-    /// [`OVERALL_BYTES`], never the switch's 20 in 8,192.
-    #[test]
-    fn the_places_20_switch_never_widens_an_overall_asks_recall() {
+    fn an_overall_asks_recall_keeps_its_own_size() {
         const NOW: u64 = 1_792_000_000_000;
         let heard = "Hey Lamp, how has my week been?";
         let (socket, served) =
-            memory_within("overall-places-20", 2, |_| json!({"ok":true,"entries":[]}));
+            memory_within("overall-own-size", 2, |_| json!({"ok":true,"entries":[]}));
         set_hits_told_for_test(true);
         set_lookup_focus_for_test(true);
         set_overall_span_for_test(true);
-        set_hits_places_20_for_test(true);
         hits_with_journal_told(&socket, Some("p-1"), heard, NOW, None, &[], Some(&[30]));
-        set_hits_places_20_for_test(false);
         set_overall_span_for_test(false);
         set_lookup_focus_for_test(false);
         set_hits_told_for_test(false);

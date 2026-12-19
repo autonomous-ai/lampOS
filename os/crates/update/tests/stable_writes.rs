@@ -162,9 +162,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // lamp-4ace's comment on it), the restart guard's switch, which no
         // start reads since a crash never mutes. Pin both mapped 21233 units
         // and their replacements.
+        // #10529 (#11329) also drops the PAI_MEMORY_HITS_PLACES_20 line and its
+        // comment from the product unit only; the lamp-4ace unit never had it.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "13765882c26541f111689627e5bba923a34b3f95f72acb9a29c92c91a4f7e2d5",
+            "233b6b13c34ec420f815f72341ab548006fa37ba7f642124dbe0c6625ba54c63",
         )),
         "lamp-4ace/pai-voice.service" => Some((
             "8fb512a48975ebf68ff943838fe0cd02b1409e0a488b29f8d89e3d011fb04ebe",
