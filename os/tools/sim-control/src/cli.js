@@ -2,12 +2,12 @@
 // `lamp`: pair this computer with a lamp, find lamps, and check a pairing.
 //   lamp find
 //   lamp pair 12345678 --pin <64 hex> [--host lamp-75c9.local] [--name "Dev's laptop"]
-//   lamp hello [LAMP_ID]
-//   lamp unpair [LAMP_ID]
+//   lamp hello [ID]
+//   lamp unpair [ID]
 //   lamp fake [--every 10] [--cycles N] [--everything] [--hands]
 //   lamp speaker FILE.wav|- [--rate 16000|24000]
-//   lamp skill push FOLDER [LAMP_ID] | lamp skill list [LAMP_ID] | lamp skill remove NAME [LAMP_ID]
-//   lamp app push APP.tar [LAMP_ID] | lamp app list [LAMP_ID] | lamp app remove NAME [LAMP_ID]
+//   lamp skill push FOLDER [ID] | lamp skill list [ID] | lamp skill remove NAME [ID]
+//   lamp app push APP.tar [ID] | lamp app list [ID] | lamp app remove NAME [ID]
 import { parseArgs } from 'node:util';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -20,12 +20,12 @@ import { fake } from './fake.js';
 
 const USAGE = `usage: lamp find
        lamp pair CODE --pin PIN [--host HOST] [--port PORT] [--name NAME]
-       lamp hello [LAMP_ID]
-       lamp unpair [LAMP_ID]
+       lamp hello [ID]
+       lamp unpair [ID]
        lamp fake [--every S] [--cycles N] [--everything] [--hands]
-       lamp speaker FILE.wav|- [LAMP_ID] [--rate N]
-       lamp skill push FOLDER [LAMP_ID] | list [LAMP_ID] | remove NAME [LAMP_ID]
-       lamp app push APP.tar [LAMP_ID] | list [LAMP_ID] | remove NAME [LAMP_ID]
+       lamp speaker FILE.wav|- [ID] [--rate N]
+       lamp skill push FOLDER [ID] | list [ID] | remove NAME [ID]
+       lamp app push APP.tar [ID] | list [ID] | remove NAME [ID]
 
   find    lamps on this network
   pair    pair this computer with a lamp, with the owner's code

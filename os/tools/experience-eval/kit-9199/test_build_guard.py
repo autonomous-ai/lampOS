@@ -61,9 +61,9 @@ class GuardTests(unittest.TestCase):
                     guard.verify_snapshot(data,manifest(),'new','before_playback')
 
     def test_receipt_requires_all_four_hashes_and_current_base(self):
-        mutations=[lambda m:m['sha256'].pop('lamp-skills'),lambda m:m.update(branch='wrong'),
+        mutations=[lambda m:m['sha256'].pop('pai-skills'),lambda m:m.update(branch='wrong'),
                    lambda m:m['base'].update(sequence=17096),lambda m:m['base'].update(sequence=True),
-                   lambda m:m.update(commit='77ca969'),lambda m:m['sha256'].update({'lamp-world':'PRIVATE_CANARY'})]
+                   lambda m:m.update(commit='77ca969'),lambda m:m['sha256'].update({'pai-world':'PRIVATE_CANARY'})]
         for mutate in mutations:
             value=manifest();mutate(value)
             with self.assertRaises(guard.Refusal):guard.receipt(value)
@@ -76,15 +76,15 @@ class GuardTests(unittest.TestCase):
 
     def test_baseline_accepts_absent_world_but_never_integration_running(self):
         data=snapshot('baseline')
-        data['running']['lamp-world']={'pid':0,'active':False,'sha256':None,'source':'none'}
+        data['running']['pai-world']={'pid':0,'active':False,'sha256':None,'source':'none'}
         self.assertEqual(guard.verify_snapshot(data,manifest(),'baseline','before_playback')['status'],'verified')
-        data['running']['lamp-voice']['source']='integration'
+        data['running']['pai-voice']['source']='integration'
         with self.assertRaisesRegex(guard.Refusal,'wrong_source'):
             guard.verify_snapshot(data,manifest(),'baseline','before_playback')
 
     def test_verified_evidence_excludes_untrusted_extra_strings(self):
         data=snapshot();data['private']='PRIVATE_CANARY'
-        data['running']['lamp-voice']['private']='PRIVATE_CANARY'
+        data['running']['pai-voice']['private']='PRIVATE_CANARY'
         result=guard.verify_snapshot(data,manifest(),'new','before_playback')
         self.assertNotIn('PRIVATE_CANARY',json.dumps(result))
 
@@ -152,7 +152,7 @@ class GuardTests(unittest.TestCase):
             with patch.object(guard.subprocess,'run',side_effect=fake_git):
                 output=root/'receipt.json'
                 receipt=guard.write_receipt(root,root,17097,'a'*40,output)
-                self.assertEqual(receipt['sha256']['lamp-world'],hashlib.sha256(b'lamp-world').hexdigest())
+                self.assertEqual(receipt['sha256']['pai-world'],hashlib.sha256(b'pai-world').hexdigest())
                 original=output.read_bytes()
                 with self.assertRaises(FileExistsError):guard.write_receipt(root,root,17097,'a'*40,output)
                 self.assertEqual(output.read_bytes(),original)
@@ -237,7 +237,7 @@ class InterleaveGuardTests(unittest.TestCase):
              patch('sys.stdout',io.StringIO()):
             clock.now.return_value=SimpleNamespace(hour=23)
             good=guard.verify_snapshot(snapshot(),manifest(),'new','before_transition')
-            evidence={**good,'status':'refused','reason':'lamp-world_running_sha256_mismatch'}
+            evidence={**good,'status':'refused','reason':'pai-world_running_sha256_mismatch'}
             with patch.object(guard,'verify',side_effect=[good,guard.Refusal(evidence['reason'],evidence)]):
                 value=interleave.run_blocks([{'block':0,'pair':0,'arm':'new'}],0,'test',Path(directory)/'out.json')
             self.assertEqual(value['comparison']['reason'],'mixed_build')

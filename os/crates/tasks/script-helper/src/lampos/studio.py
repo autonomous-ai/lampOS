@@ -240,7 +240,7 @@ const b64=file=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r
 let tar=null,checked=null,signedIn=false;
 function canSubmit(){$('submit').disabled=!(tar&&checked&&checked.ok&&signedIn)}
 async function me(){const a=await api('me');const m=a.data;$('where').textContent='Store: '+m.store;signedIn=m.signed_in;
- $('who').innerHTML=m.signed_in?'Signed in'+(m.email?' as <b>'+esc(m.email)+'</b>':' (a token from LAMP_STORE_TOKEN)')+' <button id="out">Sign out</button>':'';
+ $('who').innerHTML=m.signed_in?'Signed in'+(m.email?' as <b>'+esc(m.email)+'</b>':' (a token from PAI_STORE_TOKEN)')+' <button id="out">Sign out</button>':'';
  $('signin').hidden=m.signed_in;if(m.signed_in){$('out').onclick=async()=>{await api('logout',{});me()};apps()}canSubmit()}
 $('send').onclick=async()=>{const a=await api('login/code',{email:$('email').value});$('accountmsg').innerHTML=a.ok?'<span class="ok">A code is on its way to that email.</span>':'<span class="err">'+esc(a.error)+'</span>';if(a.ok)$('codebox').hidden=false};
 $('verify').onclick=async()=>{const a=await api('login',{email:$('email').value,code:$('code').value});$('accountmsg').innerHTML=a.ok?'':'<span class="err">'+esc(a.error)+'</span>';me()};

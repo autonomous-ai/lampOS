@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The work records ROW (#7930 part 1), run from the Mac against one lamp, in one command:
 
-  work-records-row.py LABEL --tasks-bin LAMP_TASKS --voice-bin LAMP_VOICE [--clips DIR]
+  work-records-row.py LABEL --tasks-bin PAI_TASKS --voice-bin PAI_VOICE [--clips DIR]
   work-records-row.py LABEL --put-back        # only the put-back, from the lamp's own state file
 
 --only L4,L4s runs those legs alone (L0 and the put-back always; the rest SKIP (--only)); it takes L1,L2,L4,L4s,HW.
@@ -231,7 +231,7 @@ def held_during_put_back(signum, _frame):
 class Lamp:
     def __init__(self):
         self.ssh = [os.environ.get('WORK_SSH') or os.path.join(HERE, 'lamp_ssh')]
-        self.env = dict(os.environ, LAMP_SSH_TIMEOUT=os.environ.get('LAMP_SSH_TIMEOUT', '8'))
+        self.env = dict(os.environ, PAI_SSH_TIMEOUT=os.environ.get('PAI_SSH_TIMEOUT') or os.environ.get('LAMP_SSH_TIMEOUT', '8'))
 
     def run(self, command, timeout=40, check=True):
         done = subprocess.run(self.ssh + [command], capture_output=True, text=True, timeout=timeout,
@@ -1009,14 +1009,19 @@ class Row:
                 self.lock.stopped.set()
 
 
+def setting(name):
+    """PAI_<name>, or the older LAMP_<name> while a runner still sets that."""
+    return os.environ.get('PAI_' + name) or os.environ.get('LAMP_' + name)
+
+
 def main(argv):
     if not argv or argv[0].startswith('-'):
         sys.exit(__doc__)
     label, rest = argv[0], argv[1:]
     options = {'tasks_bin': None, 'voice_bin': None, 'clips': None, 'put_back': False,
                'l4_spoken': False, 'only': None, 'langs': 'en,vi', 'running_cap': 150,
-               'lock_name': 'lamp-c0a4', 'lock_holder': os.environ.get('LAMP_LOCK_HOLDER'),
-               'lock_session': os.environ.get('LAMP_LOCK_SESSION'), 'lock_renew': 180,
+               'lock_name': 'lamp-c0a4', 'lock_holder': setting('LOCK_HOLDER'),
+               'lock_session': setting('LOCK_SESSION'), 'lock_renew': 180,
                'poll': 2.0, 'cap': 240, 'readback_wait': 25, 'how_wait': 30,
                'reply_wait': 20, 'gap': 60, 'how_clip': 'how'}
     flags = {'--tasks-bin': 'tasks_bin', '--voice-bin': 'voice_bin', '--clips': 'clips', '--poll': 'poll',
@@ -1040,9 +1045,9 @@ def main(argv):
     if not re.fullmatch(r'[A-Za-z0-9_.-]+', label):
         sys.exit('work-records-row.py: LABEL is letters, digits and ._- only')
     # The lock's holder and session are the runner's own, never a default: --lock-holder and --lock-session,
-    # or LAMP_LOCK_HOLDER and LAMP_LOCK_SESSION.
-    for key, flag, env in (('lock_holder', '--lock-holder', 'LAMP_LOCK_HOLDER'),
-                           ('lock_session', '--lock-session', 'LAMP_LOCK_SESSION')):
+    # or PAI_LOCK_HOLDER and PAI_LOCK_SESSION (the older LAMP_ names still work).
+    for key, flag, env in (('lock_holder', '--lock-holder', 'PAI_LOCK_HOLDER'),
+                           ('lock_session', '--lock-session', 'PAI_LOCK_SESSION')):
         if not options[key]:
             sys.exit(f'work-records-row.py: {flag} (or {env}) is required: the lamp lock\'s {key[5:]}')
     # --langs en,vi (both by default): the languages L4 and L4s play and score, in that order.

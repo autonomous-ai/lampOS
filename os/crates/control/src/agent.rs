@@ -7,7 +7,7 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 
 /// Where it listens unless `--agent-socket` says another place: a folder of
-/// its own (0755, made by tmpfiles along with the previous socket link),
+/// its own (0755, made by tmpfiles, its old name a link to it),
 /// since pai-control's own
 /// runtime folder is 0700 and no other user could walk into it.
 pub const SOCKET: &str = "/run/pai-agent/agent.sock";
@@ -72,7 +72,7 @@ pub fn bind(path: &Path, gid: u32) -> std::io::Result<tokio::net::UnixListener> 
 mod tests {
     use super::*;
 
-    const PASSWD: &str = "root:x:0:0:root:/root:/bin/bash\npai:x:994:994::/var/lib/lampos:/usr/sbin/nologin\nagent:x:1001:1001::/home/agent:/bin/bash\n";
+    const PASSWD: &str = "root:x:0:0:root:/root:/bin/bash\npai:x:994:994::/nonexistent:/usr/sbin/nologin\nagent:x:1001:1001::/home/agent:/bin/bash\n";
     const GROUPS: &str = "root:x:0:\npai:x:994:\nlamp-agents:x:995:pai,agent\n";
 
     /// A stale socket file after the owner's switch is turned off (the lead's run on lamp-75c9, 13 Nov): pai-control cannot

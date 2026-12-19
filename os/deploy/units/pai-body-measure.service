@@ -18,8 +18,8 @@ Before=pai-body.service
 Type=oneshot
 RemainAfterExit=yes
 # Never root: the servo port's owner refuses a process that could bypass its lock.
-User=@LAMP_USER@
-Group=@LAMP_USER@
+User=@PAI_USER@
+Group=@PAI_USER@
 SupplementaryGroups=dialout
 Slice=pai-parts.slice
 WorkingDirectory=/

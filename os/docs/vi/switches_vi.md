@@ -239,6 +239,73 @@ mỗi lần giải mã từ 3,25 còn 1,30 ms, pai-eyes từ 38,5% còn 32,4% c�
 lõi. Chi
 tiết: `docs/eyes.md`, mục "The frame" và "Only the rows the crops read".
 
+## Light-ASD chỉ giải mã và đọc khi có một câu nói (#10784)
+
+Không có công tắc. Với `PAI_EYES_SPEAKING_SPAN`, mọi khung hình có khuôn
+mặt ở gần đều được gửi tới luồng cắt mặt của Light-ASD, và trước đây luồng
+này giải mã mỗi khung hình và đọc mỗi giây, dù có ai nói hay không. Nhưng
+quyền phủ quyết của SPAN và CARRY chỉ dùng các lần đọc có giây kết thúc sau
+khi câu nói bắt đầu (`asd::Verdicts::running_mean`, `evidence`). Nay mỗi
+khung hình mang theo câu nói mà mắt biết khi khung hình đến (`asd::Job::line`:
+lúc bắt đầu của đoạn nói bao trùm khung hình, `own_speech::Shared::span_at`,
+cũng là đoạn mà SPAN của mỗi lần nhìn đọc). Hộp khuôn mặt vẫn được chốt như
+trước, 5 khung hình sau; rồi, khi chưa có câu nói nào cần, khung hình được
+giữ nguyên như camera tạo ra và bị bỏ mà không giải mã khi đã cũ hơn khung
+hình mới nhất đến luồng cắt mặt 1,5 giây (`asd::LAZY_HOLD_US`); khi không có
+khung hình nào đến (camera ngừng), tuổi 2 giây của ảnh cắt mặt (`RING_US`,
+kiểm tra mỗi 200 ms) sẽ bỏ nó. Một giây của một khuôn mặt chỉ được đọc khi có câu nói
+bắt đầu trước lúc giây đó kết thúc, và khung hình mới nhất đi kèm câu nói đó
+cách lúc kết thúc tối đa một giây (`asd::LINE_TAIL_US`). Khi đó các khung
+hình của giây đó mới được giải mã, theo thứ tự, giống như khi mỗi khung hình
+được giải mã lúc cắt mặt. Giây nào đến hạn trước khi mắt biết câu nói (đoạn
+nói của mắt được tìm ra sau khi bắt đầu 224 ms, p50, tối đa 272 ms, trên
+`mic2.wav` của ba lần chạy màn hình) thì được đọc muộn, ngay khi biết câu nói
+(`asd::Cropper::line`). Giây nào mà khung hình đã bị bỏ thì không được đọc,
+thay vì đọc khi thiếu khung hình, và được đếm. Không có SPAN, khung hình chỉ
+đến khi có câu nói và mọi giây được đọc như trước. Bản phát lại và bộ đọc
+một luồng của các bài kiểm thử (`asd::Reader`) vẫn đọc mọi giây.
+
+Mọi giây được đọc giống từng byte với khi không có thay đổi này (25 ảnh cắt
+và 100 khung MFCC), và không bỏ sót giây nào mà một câu nói cần
+(`docs/verification/eyes-asd-lazy-20261215/`). Các giây không câu nói nào
+đọc, cùng khung hình của chúng, không bao giờ được giải mã. Dòng mỗi phút kết
+thúc bằng `N frames not decoded for no line, N seconds read late as their
+line began, N let go, the longest catch-up N frames in N ms` (lần đọc bù dài
+nhất trong phút: số khung hình đã giải mã và thời gian). Trên lamp-9e5f
+(16/12, pai-eyes của main 7feece2914 so với bản này, hai cặp khối 5 phút với
+đoạn phim khuôn mặt tắt tiếng; các tệp của lần chạy được đính kèm PR dưới
+dạng bản phát hành thử `lampos-rows-10784`, tệp cho từng số liệu có trong
+README của `docs/verification/eyes-asd-lazy-20261215/`): lần 1 đạt 8/8 tiêu
+chí, pai-eyes giảm 3,6 điểm của một lõi (36,5 xuống 32,9, trung vị của 60
+mẫu của mỗi bản, gộp cả hai khối; theo cặp 36,1 xuống 31,4 và 37,5 xuống
+34,2, trung bình của hai cặp giảm 4,0), 6.099 trên 11.838 khung hình (52%)
+không được giải mã. Lần 2, trên bản có các sửa của lần duyệt: đạt 8/8,
+pai-eyes giảm 5,4 điểm (30,1 xuống 24,7; theo cặp 30,9 xuống 24,9 và 29,4
+xuống 24,6), 10.843 trên 11.854 khung hình (91%) không được giải mã. Không
+giây nào bị bỏ, không giây nào được đọc muộn, không khung hình nào bị bỏ
+qua hàng đợi ở cả hai lần. Thời gian đọc bù đã được đo trên đèn ở lần 2: lần
+đọc bù dài nhất là 20 khung hình trong 60,3 ms, 3,0 ms mỗi khung hình, khoảng
+gấp đôi thời gian giải mã ước tính (1,27 ms); với tốc độ đó, câu nói tệ nhất
+của các khung hình đã ghi (muộn 2 khung hình, giải mã 28) mất khoảng 165 ms.
+Con số đó vượt hàng đợi 4 khung hình của luồng cắt mặt (160 ms,
+`asd::QUEUE`), nên trong một câu như vậy một khung hình camera có thể bị bỏ
+khi đang đọc bù, được đếm trong `dropped` của dòng mỗi phút, không bao giờ
+phải chờ; cả hai lần chạy trên đèn đếm 0. Việc đọc bù chạy trên luồng cắt
+mặt, không bao giờ trên vòng nhìn của mắt hay trên giọng nói. Số `seconds
+read` của Light-ASD mỗi phút nay chỉ đếm các giây của câu nói, nên giảm khi không ai
+nói. Quy tắc mất kết quả đọc (`asd::READS_LOST_AFTER_US`) vẫn đếm qua các
+câu nói như trước; vì các giây giữa hai câu không còn được đọc, hai giây đọc
+lỗi cách nhau từ 30 s trở lên, mỗi giây ở một câu, sẽ đánh dấu mất kết quả
+đọc, và SPAN đọc như khi không có nó cho đến khi có lần đọc tiếp theo, khoảng
+một giây sau khi câu bắt đầu. Khung hình đang chờ là cả khung hình JPEG màu
+của camera, chỉ trong bộ nhớ: 5 khung hình chờ cắt mặt, và khi không có câu
+nói thì thêm những khung hình trong 1,5 giây tính từ khung hình mới nhất đến
+luồng cắt mặt (khoảng 37); khi camera ngừng gửi khung hình, chúng bị bỏ theo
+tuổi 2 giây (`RING_US`) như ảnh cắt mặt, và bị bỏ ngay khi xoá. Khoảng 42
+khung hình là khoảng 5,7 MB với kích thước trung vị 136 KB mỗi khung hình
+(ước tính từ các bản ghi của mắt, chưa đo trên đèn). Chi
+tiết: `docs/eyes.md`, mục "Only for a line".
+
 ## Các công tắc đã bỏ ngày 11/12/2026
 
 Ngày 11/12, chủ sản phẩm quyết định: công tắc nào đã bật sẵn trong sản phẩm
@@ -347,6 +414,42 @@ mỗi công tắc được xoá cùng mã, kiểm thử và dòng của nó (#91
   (`/run/pai-eyes/frames.sock`, `--frames-socket` của pai-eyes và
   pai-control) cũng bị bỏ cùng nó (control.md, "The camera"; quy tắc
   topic, #10152; #10547).
+
+## Các công tắc đã bỏ ngày 17/12/2026
+
+Cả ba (bật trong sản phẩm) bị bỏ theo nhóm 4 của #10529 và mục tiêu "Không
+thêm quy tắc mới trong code" (Leo và PM, 15/12): không đoạn code nào chọn
+điều mô hình thấy bằng cách so từ, đếm hay hẹn giờ; mô hình tự quyết qua
+lời nhắc và định nghĩa công cụ (các tham số ngày và khoảng ngày của recall).
+
+- `PAI_MEMORY_HITS_JOURNAL`: bỏ tuần 7 ngày của nhật ký (tối đa 3 dòng của 7
+  ngày gần nhất sau những điều đã nhớ, `HITS_JOURNAL`, `HITS_JOURNAL_DAYS`,
+  `HITS_JOURNAL_NOTE`). Các dòng đã kể của một lượt nói chỉ còn đến từ
+  `PAI_MEMORY_HITS_TOLD`, và chốt chặn người hỏi không xác định của #4196
+  giữ nguyên chỉ với công tắc đó.
+- `PAI_MEMORY_LOOKUP_FOCUS`: bỏ các quy tắc theo từ của nó. Lần tìm dòng đã
+  kể không còn bỏ từ gọi, từ nhắc lại hay từ chỉ thời gian khỏi câu nghe
+  được, không cụm thời gian nào («yesterday», «last night», «last week»)
+  thành khoảng ngày của lần tìm, và câu hỏi về hôm nay không còn tìm thêm
+  «tomorrow» hay đọc «tomorrow» nói hôm trước thành tối nay. Những gì sản
+  phẩm đã chạy cùng nó vẫn giữ, không cần công tắc: `alias` ở mọi lần recall
+  và ở lần tìm dòng đã kể của chính người hỏi, ghi chú dòng đã kể về từ khác
+  và tên nghe nhầm, điều đã nhận thấy được kể trước, danh sách đã nhớ khớp
+  theo gốc từ, và mô tả `about` của recall (`RECALL_ABOUT`). Không còn con số dòng
+  nào: mọi dòng lần tìm trả lời mà các luật dòng đã kể giữ lại đều có thể
+  được kể, mỗi dòng cắt còn `HIT_CHARS` (160 ký tự), chỉ bị giới hạn bởi
+  giới hạn của từng yêu cầu (20 mục trong 8.192 byte cho người hỏi và
+  8 mục trong 4.096 byte cho phòng). Dòng nối dùng chung giới hạn ký tự
+  với các mục trả về. Một điều đã nhận thấy được kể ở đúng chỗ theo thứ hạng,
+  không bao giờ lên trước (#10529 nhóm 7).
+- `PAI_MEMORY_DAY_LINES_NO_WORD`: không cụm thời gian nào trong `about` của
+  recall được đọc thành khoảng ngày, và giọng nói không gửi `day_lines`. Mô
+  hình đưa ngày qua `days_ago` của recall (hoặc `days_ago_from` và
+  `days_ago_to`); `about` giờ nói "Never a day or time: give that as
+  days_ago", và rằng có `days_ago` thì chỉ tìm các câu của ngày đó có chung
+  từ với nó (không có câu nào chung từ thì không có gì; bỏ `about` để nghe
+  cả ngày). pai-memory vẫn nhận `day_lines` (giao thức không đổi), nhưng
+  không giọng nói nào gửi nó nữa.
 
 ## Các công tắc đã bỏ ngày 15/12/2026
 
@@ -467,6 +570,30 @@ mới trong 500 ms, chuỗi kết thúc. Lệnh dừng vẫn có thời gian ch�
 `PAI_SIMPLE_CALL`, mô hình không được dùng `not_for_me` để từ chối câu
 đã được chấp nhận, kể cả khi người dùng chen lời hoặc nói tiếp câu bị ngắt.
 Việc kiểm tra giọng người gọi trong cửa sổ 20 giây vẫn hoạt động.
+
+## Nối lời bị cắt với quy tắc gọi đơn giản (#10680)
+
+Khi bật cả `PAI_SIMPLE_CALL` và `PAI_JOIN_CUT_WORDS`, việc nối lời bị cắt
+chỉ chạy trong phòng riêng (`PAI_PRIVATE_ROOM=on`); ở nơi khác lời bị cắt
+không được nối, như trước. Việc nối không đọc khuôn mặt, giọng hay phòng, và
+không mở camera cho việc này: trong phòng riêng, ai nói cũng là người dùng
+(quan điểm của chủ sản phẩm ngày 9/11). Câu được nhận cắt ngang một câu đã
+được nhận mà chưa phát phần trả lời nào thì được hỏi cùng lời của câu đó,
+trong cùng giới hạn 3 giây, 60 từ và 20 giây như trước. Phần trả lời chưa phát
+của các câu được nối bị xoá khỏi lịch sử hội thoại, nên mô hình không coi đó là
+lời đèn đã nói. Lời của câu bị giữ không bao giờ được hỏi: chỉ lời bị cắt được
+trả lời thay cho nó, như trước. Câu bị cắt trước khi có phán quyết không được
+nối. “Stop” hay “never mind” vẫn bỏ lời bị cắt. Ở mọi chế độ, lượt đã gửi một
+lệnh gọi công cụ có tác động (ví dụ đặt hẹn giờ), dù lệnh đã xong hay còn đang
+chạy lúc bị cắt, không bao giờ được nối, vì hỏi lại sẽ chạy lệnh đó lần thứ hai.
+Dấu “đã gửi lệnh” được đặt trước khi lệnh chạy và luôn đi theo lời bị cắt, không
+bỏ sót lần cắt nào.
+Điều này gồm cả lệnh do mô hình gọi, lệnh đang chờ được chạy nhờ câu “có” của
+người dùng, việc được bắt đầu ngay trong mã nhờ câu “có”, và công cụ của ứng
+dụng; lệnh bị giữ lại hoặc bị từ chối và không chạy thì không tính. Lệnh chỉ tra
+cứu thông tin (tìm kiếm, đọc trang, thời tiết) hoặc chỉ đọc (nhớ lại, giờ ở bàn,
+danh sách lời nhắc) không tính, kể cả khi đã xong: “What's the weather like” có kết quả tìm kiếm rồi vẫn được nối với
+“in Saigon this weekend?”.
 
 ## Thay đổi kỹ năng và báo tiến độ (#10529)
 
@@ -598,13 +725,11 @@ thêm gì và lần tìm không bao giờ lỗi.
 
 `PAI_MEMORY_HITS_MEANING` (#9771; tắt trừ khi đặt đúng `on`; unit pai-voice
 của sản phẩm có đặt cùng the told lines by meaning (#9388), chỉ có tác dụng
-khi unit đó cũng đặt `PAI_MEMORY_HITS_TOLD` (hoặc `PAI_MEMORY_HITS_JOURNAL`) và
+khi unit đó cũng đặt `PAI_MEMORY_HITS_TOLD` và
 `PAI_MEMORY_HITS_WITHIN_MS=400` (#9933); của voice, chỉ truyền cho worker second): lần tìm của chính
 người đã biết trong gợi ý một lượt cũng gửi `"fused":true` và
 `"meaning_within_ms":N` (`PAI_MEMORY_HITS_MEANING_MS`, 20 đến 1.000, ngoài
-ra 250). Lần tìm của căn phòng không bao giờ gửi chúng, và từ #9972 lần
-`recall` của một câu hỏi tổng quát (`PAI_MEMORY_OVERALL_SPAN`) cũng không,
-vì `recall` của trí nhớ từ chối chúng. Trí nhớ chờ nhúng câu hỏi tối đa N ms trên một luồng riêng; quá hạn
+ra 250). Lần tìm của căn phòng không bao giờ gửi chúng. Trí nhớ chờ nhúng câu hỏi tối đa N ms trên một luồng riêng; quá hạn
 thì chỉ trả kết quả theo từ và ghi `pai-memory: hits meaning cut at N ms,
 keywords told`. Đặt `PAI_MEMORY_HITS_WITHIN_MS` lớn hơn N. Lý do:
 memory-builder `score-v2/C-MISSES-1209.md`:112-122: 33 trên 87 lần trượt là dòng không chung
@@ -624,13 +749,14 @@ pai-voice của sản phẩm có đặt; của voice, chỉ truyền cho worker 
 có tác dụng cùng `PAI_MEMORY_HITS_MEANING`: lần tìm gộp của chính người đó
 trong gợi ý một lượt gửi thêm câu nghe được, bỏ tên đèn ở đầu, làm
 `"meaning_query"`, và pai-memory hỏi tìm theo nghĩa bằng câu đó thay cho
-`query` (chỉ gồm các từ trọng tâm); danh sách theo từ và theo tên vẫn đọc
+`query` (là cả câu nghe được như nó là; với `recall_v2` trí nhớ bỏ các từ
+thông dụng của nó; từ #10529 nhóm 4 không còn chọn từ trọng tâm); danh sách theo từ và theo tên vẫn đọc
 `query`. Vẫn chỉ một lần nhúng mỗi lượt, trong cùng giới hạn
 `PAI_MEMORY_HITS_MEANING_MS`; bị cắt thì chỉ có các kết quả theo từ, như trước. Trí nhớ từ chối
 trường này thì được hỏi lại không có nó (`remember::send_with_stem`). Lần tìm của
-căn phòng và lần recall của câu hỏi tổng quát không bao giờ được gộp, nên không
-bao giờ mang trường này. Lý do: câu nói khác chữ gần với cả câu
-hỏi hơn là với vài từ trọng tâm. Tên đèn chỉ được bỏ khi câu mở đầu bằng
+căn phòng không bao giờ được gộp, nên không
+bao giờ mang trường này. Lý do (#9633, khi `query` chỉ gồm các từ trọng
+tâm): câu nói khác chữ gần với cả câu hỏi hơn là với vài từ trọng tâm. Tên đèn chỉ được bỏ khi câu mở đầu bằng
 "Lamp" hoặc "Lamb" có dấu phẩy hoặc dấu chấm theo sau, sau tối đa một lời chào
 (`second_provider::name_call_rest`); câu khác được gửi nguyên, chỉ làm nhúng kém
 hơn chứ không ảnh hưởng riêng tư (đó là câu của chính người đó, gửi tới trí nhớ
@@ -663,75 +789,36 @@ the told lines by meaning (#9388; tắt trừ khi đặt đúng `on`; unit pai-v
 của sản phẩm có đặt; của voice, chỉ truyền cho worker second): khi có
 `PAI_MEMORY_HITS_MEANING`, lần tìm dòng đã kể của chính người đó gửi thêm
 `"meant":true`, và pai-memory đánh dấu `"meant":true` cho mỗi mục mà lần tìm
-gộp chỉ tìm thấy theo nghĩa, không theo từ. `remember::journal_told` kể một
-dòng không chung từ nào với câu nghe được chỉ khi nó được đánh dấu như vậy:
-tối đa 2 dòng (`TOLD_MEANING_MOST`), phía `heard` của dòng, theo thứ tự của
-câu trả lời, và chỉ vào chỗ còn trống mà các dòng chung từ để lại dưới giới
-hạn 3, kể cả của phòng: dòng chung từ của phòng vẫn giữ những chỗ mà dòng
-chung từ của chính người hỏi để lại, như trước, nên dòng được đánh dấu không
-bao giờ chiếm chỗ của một dòng chung từ ở phạm vi nào. Với
-`PAI_MEMORY_LOOKUP_FOCUS`, giới hạn là 6 (`FOCUS_JOURNAL`), và một sở thích,
-lời hứa hay mạch chuyện đã ghi nhận chiếm một chỗ như một dòng chung từ (với
-`PAI_MEMORY_NOTICED_IN_RANK`, bật trong sản phẩm, thì ở đúng chỗ theo thứ
-hạng: điều xếp hạng quá giới hạn là điều bị bỏ ra, dù nó vẫn được tính khi
-đếm chỗ trống), và
-một dòng được đánh dấu mà the ranked told lines kể nhờ một gốc từ chung
-cũng vậy, ở phía chứa gốc đó; các
-dòng của một câu hỏi tổng quát (`PAI_MEMORY_OVERALL_SPAN`) đều được kể, không
-bao giờ bị bỏ vì thiếu chỗ, và một câu hỏi tổng quát không bao giờ được gộp,
-nên lần recall của nó không bao giờ được đánh dấu (#9996 cùng #9972 và
-#9921). Cửa sổ ngày, cuộc
+gộp chỉ tìm thấy theo nghĩa, không theo từ. Khi bật `PAI_MEMORY_HITS_TOLD`,
+giới hạn là tổng số mục hai lần tìm trả về. Dòng chỉ tìm thấy theo nghĩa
+dùng chỗ còn lại sau các dòng khác, kể cả dòng của phòng. Một sở thích,
+lời hứa hay mạch chuyện đã ghi nhận chiếm một chỗ như một dòng chung từ (ở đúng chỗ
+theo thứ hạng, #10529: điều xếp hạng quá giới hạn là điều bị bỏ ra, dù nó
+vẫn được tính khi đếm chỗ trống) (#9996 cùng #9921). Cuộc
 trò chuyện đang diễn ra, `private_line` và việc bỏ dòng trùng điều đã giữ vẫn
 áp dụng như mọi dòng; lần tìm của phòng không bao giờ gộp, nên dòng của phòng
-không bao giờ được đánh dấu. Nó có tác dụng với `PAI_MEMORY_HITS_TOLD` hoặc
-`PAI_MEMORY_HITS_JOURNAL`, và lưới "không biết" (`remember::dont_know_note`)
+không bao giờ được đánh dấu. Nó có tác dụng với
+`PAI_MEMORY_HITS_TOLD`, và lưới "không biết" (`remember::dont_know_note`)
 cũng nhận các dòng này. Cần pai-memory cùng bản build: bản cũ hơn từ chối
 `meant` (`bad_request`), và giọng nói gửi lại lần tìm một lần nữa không có nó
 (`remember::send_with_stem`). Lý do: memory-builder `score-v2/C-MISSES-1208j-partial.md`
 R7a: ở nhánh ON 1208j, lần tìm của chính lượt xếp dòng được hỏi ở hạng 1-5 mà
 không chung từ trong 17 trên 97 câu hỏi của chủ, và 16 câu không bao giờ được
-kể. Phát lại trên các journal đó ở giới hạn 6 của sản phẩm (`PAI_MEMORY_LOOKUP_FOCUS`)
+kể. Phát lại trên các journal đó ở giới hạn 6 của sản phẩm khi đó (`FOCUS_JOURNAL`, bỏ ở #10529 nhóm 4)
 kể được dòng được hỏi ở 5 trên 7 lần trượt như vậy, không đẩy ra dòng chung từ
 nào ở phạm vi nào; trong 2 lần còn lại, 1 lần đã đầy chỗ và 1 lần có 2 chỗ
 đánh dấu bị các dòng chỉ tìm theo nghĩa đứng trước lấy mất (memory-builder `score-v2/r7a-replay-1209/code-cap6-prod0.jsonl`). Tắt thì yêu cầu và các dòng
 được kể như trước, từng byte.
 
-the meaning fill (tắt trừ khi đặt đúng `on`; unit pai-voice
-của sản phẩm có đặt; của voice, chỉ truyền cho worker second) chỉ có tác dụng
-cùng the told lines by meaning. Các dòng của chính người hỏi vẫn được xếp y
-như trên: dòng chung từ, tối đa 2 dòng được đánh dấu vào chỗ chúng để lại, rồi
-với `PAI_MEMORY_HITS_PLACES_20` là dòng ở chỗ thêm. Những chỗ còn trống dưới
-giới hạn sau tất cả việc đó (6 với `PAI_MEMORY_LOOKUP_FOCUS`, trừ đi số dòng
-của phòng đã kể) nhận các dòng được đánh dấu tiếp theo, theo thứ tự của câu trả
-lời, xếp cuối cùng: sau mọi dòng đã xếp của cả hai phạm vi
-(`remember::journal_told_up_to`). Không dòng nào được
-kể khi tắt bị bỏ ra hay đổi chỗ, của người hỏi hay của phòng; lần tìm của phòng
-không bao giờ được gộp, nên dòng của phòng không bao giờ được đánh dấu; các dòng
-của một câu hỏi tổng quát đều được tính là có chung từ, nên ở đó công tắc không
-thêm dòng nào. Lý do: trên bench
-offline (memory-builder `bench-offline`, không gọi mô hình), có câu hỏi của chủ
-có dòng được hỏi trong lần tìm của chính lượt, còn chỗ trống, mà vẫn không được
-kể, vì đứng sau 2 dòng được đánh dấu đã kể ("what do I feed my lizard?" với "he
-only eats crickets": hạng 6, chỉ kể 2 dòng); công tắc kể thêm 4 câu như vậy với
-13 chủ của đêm 1211 (U) và 6 câu với 16 chủ của 1208m (V)
-(`bench-offline/fill/scores-1213.txt`). Khi bật, trên
-Mac Studio (số của bench, không phải phần cứng đèn; `bench-offline/fill/`, mọi
-chủ ở cả hai nhánh, mỗi nhánh chạy hai lần), dòng được hỏi được kể ở 204 → 208
-trên n = 276 câu (1211) và 236 → 242 trên n = 317 câu (1208m); 4 trên 4 câu
-tăng (U) và 6 trên 6 câu tăng (V) đều chỉ nối thêm vào sau, không mất câu nào; hai lần chạy khớp nhau ở cả
-n = 302 (U) và n = 350 (V) lượt; trên n = 302 / 350 lượt, số dòng kể mỗi lượt 4,92 → 5,75 / 5,77, số byte dòng kể mỗi lượt trung bình 303 → 347 /
-304 → 350, p90 422 → 426 / 419 → 429, tối đa không đổi (683 / 517). Khi bật cùng
-the told next lines, phần follow chạy sau phần lấp chỗ: dòng được lấp
-không bao giờ bị dời chỗ khi một lời đổi ý được đưa lên, cũng không bị đánh dấu
-là lời đổi ý, và ký tự của nó không
-tính vào chỗ của follow (`most` dòng `HIT_CHARS` ký tự), nên mọi dòng mà từng công tắc
-kể khi bật một mình vẫn được kể khi bật cả hai, cùng thứ tự
-(`remember::tests::every_told_switch_on_leaves_out_and_moves_no_line_one_switch_tells`);
-dấu vết dòng bị bỏ lấy sau phần lấp chỗ, nên dòng
-được lấp không bao giờ bị ghi là bị bỏ. Chưa chạy trên đèn, chưa có bước model
-(word/strict): một ROW trên bản art có nó quyết định nó có được giữ bật không;
-nếu không giúp được, dòng của nó trong unit bị bỏ. Tắt thì các dòng được kể như
-trước, từng byte.
+the meaning fill không còn nữa (#10529): khi không còn số đếm dòng được đánh
+dấu, những chỗ mà các dòng chung từ để lại (trừ
+đi số dòng của phòng đã kể) đã nhận mọi dòng được đánh dấu, theo thứ tự của câu
+trả lời (`remember::journal_told_up_to`), nên lượt lấp chỗ riêng, vốn kể thêm
+các dòng đó ở cuối, không còn việc gì để làm. Một dòng được đánh dấu giờ tính vào
+chỗ ký tự của the told next lines như mọi dòng được kể, và một lời đổi ý chỉ tìm
+thấy theo nghĩa được đưa lên ngay trước dòng nó đổi và được đánh dấu là điều
+đang đúng (`remember::tests::a_change_only_meaning_found_is_moved_and_marked`,
+`the_follow_room_counts_every_told_line_and_none_is_dropped`).
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [memory.md](../memory.md).
 
@@ -799,6 +886,40 @@ số loạt, tổng thời gian, và số cửa sổ không đưa được vào 
 hỏng (một lần nhìn bị panic). Con số "N windows at X ms each" của dòng đó tính
 cả cửa sổ bị bỏ qua, nên giảm khi có cổng; để so thời gian của chính mô hình
 giữa hai bản build, dùng "read by the model at X ms each".
+
+**Mạng Silero được tính ngay trong mắt, không qua tract** (17/12, mục tiêu CPU
+của chương trình thị giác; luôn bật, không có công tắc). Dưới tract, mỗi cửa sổ
+mô hình đọc tốn 1,84 ms trên các nhân nhỏ của lamp-9e5f (eyesprof2, 17/12:
+5,75% một nhân ở 1.875 cửa sổ mỗi phút, có mặt người hay không; tệp
+`eyesprof2-1217-1642-summary.txt` trong bản phát hành thử `lampos-rows-11447`,
+nơi có mọi tệp mà các số liệu của đoạn này lấy ra). Bản port ngày
+15/12 của cùng đồ thị, tính từng khung một, đọc khoảng 2,7 MB trọng số mỗi cửa
+sổ và chỉ tiết kiệm được 11% trên các nhân Cortex-A55 đó, nên có vẻ chi phí nằm
+ở việc đọc trọng số từ bộ nhớ. `own_speech::silero` tự tính đồ thị của tệp đã
+ghim từ chính các trọng số của nó (tract chỉ đọc tệp; việc ghim theo kích thước
+và SHA-256 vẫn như trước; một tệp có các nút không đúng đồ thị đã ghim,
+`silero::GRAPH`, bị từ chối khi nạp): STFT là một FFT 256 điểm (f64) dưới cửa
+sổ của chính tệp, vì 258 hàng cơ sở của tệp là DFT của cửa sổ Hann tuần hoàn,
+sai khác tối đa 7,7e-8 (một cơ sở lệch quá 1e-6, hay có NaN, bị từ chối khi
+nạp); mỗi trọng số của các lớp tích chập và ô LSTM chỉ được đọc một lần mỗi cửa
+sổ. Cùng trọng số; xác suất chỉ khác của tract ở mức làm tròn số thực: trên bốn
+lần chạy giám sát mà micrô của lamp-6baf ghi lại, có 106.005 cửa sổ khi tắt
+cổng (mô hình đọc 94.321 cửa sổ, 11.684 cửa sổ được giữ lại khi đèn nói), rồi
+đọc lại như mắt đọc; chênh lệch lớn nhất 3,9e-5, không cửa sổ nào sang phía bên
+kia của 0,98 hay 0,05, cổng đọc đúng những cửa sổ đó và mọi đoạn nói đều như
+cũ (tệp `compare-out-a55.txt`). Ô LSTM đọc từng hàng một, để 0,5 MB trọng số của nó là một luồng đọc từ bộ
+nhớ (đọc bốn hàng cùng lúc thì các nhân nhỏ không nạp trước kịp, và riêng LSTM
+đã tốn 1,83 ms mỗi cửa sổ với NEON, 1,93 ms với tám làn của trình biên dịch, so
+với 0,36 ms khi đọc từng hàng một; tệp `stages-1218.log`); các tổng tích dùng
+lệnh vector của aarch64.
+Chi phí trên đèn (lamp-9e5f, 18/12 08:27, phép đo nhỏ, CPU p50 mỗi cửa sổ;
+tệp `bench3-1218.log` trong `lampos-rows-11447`): trên
+nhân nhỏ (Cortex-A55) 0,823 ms so với 1,609 ms của tract theo loạt 4 của mắt
+(ít hơn 49%); trên nhân lớn (Cortex-A76) 0,235 ms so với 0,594 ms (ít hơn
+60%). A/B của
+chính mắt, với clip khuôn mặt và giọng nói, vẫn còn nợ và sẽ được điền vào
+trước khi merge. Dòng khởi động kết thúc bằng
+"Silero's network is computed here, not under tract".
 
 Số liệu offline trên micrô của lamp-6baf (lamp-vision-evals
 `data/npu-silero-20261211/`, đủ số trong
@@ -948,46 +1069,25 @@ trước, cũ 2 giờ 55 phút, và cổng trước khi khởi động lại gi�
 `hand_controls::tests::voice_mute_is_said_with_a_durable_mute_and_head_touch_off`.
 Trong unit sản phẩm (bật chạm đầu) không có gì đổi.
 
-## Hai mươi chỗ cho lần tìm của chính họ (#9388, `PAI_MEMORY_HITS_PLACES_20`)
+## Kích thước lần tìm của chính họ (#10529; trước là `PAI_MEMORY_HITS_PLACES_20`, #9388)
 
-Tắt trừ khi đặt đúng `on`; bật trong unit sản phẩm (`pai-voice.service`,
-hàng ON của art 1208m), nhưng chỉ có tác dụng khi `PAI_MEMORY_HITS_TOLD` hoặc
-`PAI_MEMORY_HITS_JOURNAL` bật (unit đó chưa đặt cái nào); điều phối chỉ chuyển
-nó cho worker của tuyến thứ hai. Khi bật cùng `PAI_MEMORY_HITS_TOLD` hoặc
-`PAI_MEMORY_HITS_JOURNAL`, lần tìm những gì chính người hỏi đã kể
-(`remember::hits_with_journal_told`, cả lượt nói lẫn lưới "không biết") hỏi 20
-mục trong 8.192 byte thay cho 8 (10 với the stemmed recall) trong 4.096;
-không bao giờ đổi lần `recall` của một câu hỏi tổng quát (giữ 50 chỗ của nó).
-Các chỗ thêm được kể theo tầng (`remember::journal_told_up_to`): riêng các dòng ở
-những chỗ đầu của họ quyết định chỗ của căn phòng, rồi các chỗ kể của chính họ
-cùng các chỗ trống của the told lines by meaning, y như khi tắt; dòng ở chỗ thêm
-chỉ lấp những chỗ kể còn lại sau tất cả những thứ đó. Nên không dòng nào được kể
-khi tắt, của họ hay của căn phòng, bị đẩy ra, miễn là đủ ba điều: bộ nhớ xếp cùng
-những chỗ đầu trong câu trả lời rộng hơn; với the correction pull của
-pai-memory (bật trong sản phẩm), lần quét lời sửa về sau, bắt đầu từ dòng cũ nhất
-của câu trả lời và đọc tối đa 200 lượt trao đổi, vẫn tới được những thay đổi mà lần
-quét hẹp hơn tới được, và không đặt vào những chỗ đầu một lời sửa được kéo vào mà
-câu trả lời hẹp hơn không có ở đó: lời sửa của một dòng mà byte của câu trả lời hẹp
-hơn đã bỏ ra, hay của một dòng tìm thấy về sau được đẩy lên giữa chúng (tối đa 2 cho
-mỗi dòng, không được đánh dấu, `PULL_PER_LINE`); và lần tìm rộng hơn trả lời kịp trong giới hạn của nó (bị
-cắt thì mất hết các dòng của chính họ, được đếm trong `journal_cut` như mọi lần tìm
-bị cắt). Những chỗ đầu là những chỗ mà 8 chỗ (10 với the stemmed recall)
-trong 4.096 byte sẽ giữ (`remember::hits_first_places`). Bộ nhớ đánh dấu đã dùng
-mọi quan sát nó trả về, nên các quan sát ở những chỗ thêm, dù có được kể hay không,
-phai muộn hơn (30 ngày không dùng với một quan sát tự chọn, `UNUSED_DAYS`; 90
-với một sự kiện, cảm xúc hay khuôn mẫu, `FADE_DAYS`). Lần tìm của căn phòng vẫn như trước.
-Tắt thì từng byte như trước.
-
-Replay 1208j (memory-builder `score-v2/REPLAY-ABOUTME-CROWD-1208j.md:120-121`,
-`MISS-BUCKETS-1208j.md:211`): kiểm được 0 trên 340 câu hỏi của chủ đèn đổi kết
-quả, trần là 5 trên 340, vì các chỗ sau chỗ thứ 10 chưa từng được ghi log. Chi
-phí chưa đo: khoảng 12 mục đọc thêm (20 chỗ thay cho 8) và tới 4 KB câu trả lời. Trên 1208j lần tìm
-hiện nay có p90 341 ms (`REPLAY-ABOUTME-CROWD-1208j.md:112`) dưới giới hạn 400 ms
-của kit (`PAI_MEMORY_HITS_WITHIN_MS=400`, `ON-VS-PROD-1208j.md:4`); unit sản phẩm
-đặt cùng `PAI_MEMORY_HITS_WITHIN_MS=400` (#9674), và 20 chỗ có vừa trong
-đó không thì chưa đo. Giữ bật
-khi hàng corpus (tắt so với bật) cho thấy word và strict tăng, không mất dòng nào
-đang được kể, và p90 của lần tìm vẫn trong giới hạn của nó.
+Công tắc `PAI_MEMORY_HITS_PLACES_20` đã bị gỡ (#10529), cùng các tầng chỗ đầu
+của #10087 (`hits_first_places`). Lần tìm những gì chính người hỏi đã kể
+(`remember::hits_with_journal_told`, cả lượt nói lẫn lưới "không biết") hỏi
+`remember::HITS_PLACES_ASKED` (20) mục trong `remember::HITS_PLACES_BYTES`
+(8.192 byte) khi bật `PAI_MEMORY_HITS_TOLD`. Lần tìm của phòng vẫn hỏi 8 mục
+trong 4.096. Các
+dòng được kể theo thứ hạng của bộ nhớ trong một lượt: một dòng của họ mà bộ nhớ
+không đánh dấu chỉ tìm thấy theo nghĩa (chung từ, hoặc khi bật told là mọi dòng
+được xếp hạng) ở bất kỳ chỗ nào trong 20 chỗ đều lấy chỗ trước dòng của căn
+phòng, còn dòng chỉ tìm thấy theo nghĩa chỉ lấy chỗ các dòng ấy để lại, theo thứ
+hạng của nó. 20 mục và 8.192 byte được giữ như một giới hạn cứng về
+công việc và câu trả lời của bộ nhớ mỗi lượt, không phải một cách chọn dòng: với mỗi mục tìm được, bộ nhớ còn tra dòng kế tiếp và lời đổi ý mới nhất
+(`follow_ms`, `changes`, tới 200 dòng sau mỗi mục), và phần kể bị cắt ở `most`
+dòng 160 ký tự sau đó; giới hạn riêng của bộ nhớ (`limit` tối đa 50, `max_bytes`
+tối đa 16.384) giữ nguyên. Chi phí của 20 chỗ cùng dòng kế tiếp nói vào bất cứ
+lúc nào chưa được đo; ROW đo nó trước khi lên train. Kiểm bằng
+`remember::tests::their_own_told_search_asks_its_size_bound_and_tells_in_rank`.
 
 ## Cái nhìn bị tiếng ồn chen ngang (#9684, #9756, #9896, `PAI_LOOK_OUTLASTS_WORDLESS`, `PAI_LOOK_CARRIES_STILL`, `PAI_LOOK_ANSWER_OUTLASTS`)
 
@@ -1073,7 +1173,10 @@ như trước. Chi tiết ở [danh mục tiếng Anh](../switches.md).
   một từ thời tiết, phần trăm hay điểm cạnh một từ thị trường, tỷ số…) mà
   không có lần tra cứu nào trong lượt xác nhận thì không được nói ra. Nếu vòng
   đó chưa gọi gì, mô hình được hỏi lại một lần với việc tra cứu bắt buộc
-  (`weather` hoặc `web_search`); không được nữa thì đèn nói "Sorry, I couldn't
+  (`weather` hoặc `web_search`), và được dặn nói lại trọn vẹn mọi phần khác
+  của câu trả lời bị giữ (#10680: lời nhắc lại của một skill vừa làm, bị giữ
+  cùng một cái giá, đã mất trong câu trả lời hỏi lại nên lời «có» không được
+  nhận); không được nữa thì đèn nói "Sorry, I couldn't
   look that up just now." (`live_fact::COULD_NOT_LINE`).
 - `PAI_LOOK_FIGURES_SEEN`: tắt trừ khi đặt đúng `on`, và chỉ có tác dụng cùng
   `PAI_LIVE_FACT_CHECKED=on` (không có thì worker báo và không đổi gì); chỉ
@@ -1478,69 +1581,96 @@ về true, và không gì đọc biến đó nữa.
   có phần tasks, giọng nói luôn truyền `--tasks-one-yes` cho worker:
   `start_agent_task` được gọi trước khi đọc lại việc.
 - **Kỹ năng tạo ra phải khớp lời đã nghe** (trước là
-  `PAI_MADE_UNRELATED_REFUSED`, #7621): khi đèn dùng tiếng Anh, kỹ năng tạo
-  bằng giọng nói không có từ nội dung nào chung với câu của người dùng và yêu
-  cầu thì được xét bằng một lời gọi ngắn; câu trả lời "không" rõ ràng sẽ từ
-  chối nó và hỏi lại người dùng.
+  `PAI_MADE_UNRELATED_REFUSED`, #7621): khi đèn dùng tiếng Anh, kỹ năng
+  tạo bằng giọng nói mà `keep_asked` sẽ giữ được xét bằng một lời gọi ngắn
+  từ tên và toàn bộ skill.toml, sau khi các bước kiểm tra của chính đèn đã
+  qua (#11340; không còn bước đối chiếu từ từ #10680); câu trả lời "không" rõ
+  ràng sẽ từ chối nó và hỏi lại người dùng; hết giờ hay lỗi thì giữ nó và câu
+  nói lại cho biết nó chạy khi nào và cử động gì (phán quyết (b) của Leo,
+  17/12, #10680).
 - **Sổ đếm trong ngày** (trước là `PAI_VOICE_DAY_TALLY`, #7347): giọng nói và
   worker thứ hai đếm, chỉ bằng con số, chi phí suy nghĩ, nghe và nói trong
   ngày, ở `/var/lib/pai/voice/day-tally/tally.json`. Bản build để chạy
   kiểm thử không bao giờ ghi tệp này.
 
-## Hỏi về chính mình (#9774, `PAI_MEMORY_ABOUT_ME_TOLD`)
+## Hỏi về chính mình, thành từng trang của recall (#9774, `PAI_MEMORY_ABOUT_ME_TOLD`)
 
 Tắt trừ khi đặt đúng `on`; bật trong sản phẩm (#9774); điều phối chỉ chuyển nó
-cho worker của tuyến thứ hai. Khi bật (cùng `PAI_SECOND_MEMORY_HITS`), một
-lượt nói của người đã được nhận ra mà hỏi về chính họ (khung câu hỏi
-có/không "có … không" được bỏ trước: "bạn có biết gì về tôi không?" như "bạn
-biết gì về tôi") ("about me", "who am
-I", "sum me up", "what do you know about me", "describe me", "bạn biết gì về
-tôi", "tôi là người thế nào", hoặc không còn từ nội dung nào ngoài tên của
-họ) được kể, thay cho lần tìm, bản tóm tắt hằng đêm hiện tại của chính họ và
-tối đa 6 điều họ đã giữ, sở thích và dòng hồ sơ (24 với
-`PAI_MEMORY_ABOUT_ME_MORE`, bật trong sản phẩm, khi số byte còn đủ), mới nhất trước, rồi tối đa 24 dòng fact và 12
-dòng thread với `PAI_MEMORY_ABOUT_ME_THREADS` của pai-memory, bật trong sản phẩm
-(mỗi loại mới nhất trước, các dòng thread bị cắt trước, rồi tới fact); một dòng
-fact, sở thích hay hồ sơ được kể không kèm lúc nói (nó lâu dài, dù dòng nói gì: không từ nào của dòng được xét; điều đã giữ
-và dòng thread vẫn kèm), vì ở câu "what do you know about me?" của cor17y8, phần
-lúc nói của 24 dòng hồ sơ (khoảng 40 byte mỗi dòng) làm ghi chú bị cắt ngay
-giữa các fact, không dòng thread nào được kể, kể cả lời tự giới thiệu
-(kit-corpus17f out-rowbatch-2132451536 request 51); trong 4.096
-byte, dưới lời dẫn `remember::ABOUT_ME_NOTE` (bảo mô hình kể tên các điều cụ
-thể: công việc, gia đình, thú nuôi, thú vui, kèm tên riêng, không bao giờ tóm
-tắt mơ hồ hay đọc danh sách; 357 byte, trước là 216: với lời dẫn cũ "use what
-fits, never list them", mô hình bỏ qua điều được hỏi ở cả hai câu của ROW
-te1211e: của priscilla không nói nghề, cũng không nói con mèo Clementine dù ghi
-chú có; của rafael kể gia đình mà không nói môn hoá, nữ hộ sinh hay bass), từ một yêu cầu bộ nhớ (`about_me`); một bản tóm tắt chiếm hết 4.096
-byte thì không còn chỗ cho các dòng. Không bao giờ của căn phòng hay của người
-khác; lượt không ai được nhận ra thì như trước. Tắt
-thì như trước, từng byte. Các điều đã giữ trong đó được tính là đã cho xem, như
-các điều đã giữ của lượt, để một lời sửa hay một lời "quên cái đó" sau đó gọi
-được một dòng; dòng sở thích hay hồ sơ thì không bao giờ, vì bộ nhớ chỉ thay
-một điều đã giữ. Ngày 8/12 (30 ngày, lượt 2), trong 21 tham chiếu của chủ đèn
+cho worker của tuyến thứ hai. Khi bật, `recall` nhận thêm hai tham số (nằm
+trên tham số, nên phần mô tả của recall giữ nguyên): `whole`
+(`remember::ABOUT_ME_WHOLE_PARAMETER`: true khi họ hỏi đèn biết gì về họ, họ
+là ai, hay tóm tắt về họ) và `page` (`remember::ABOUT_ME_PAGE_PARAMETER`: 1,
+mặc định, cho các dòng mới nhất, 2 cho các dòng cũ hơn sau đó; `whole` là
+true hay "true", `page` là một số, "2" hay 2.0, nên lời gọi gõ lỏng vẫn được đọc
+đúng ý). Một lần recall với `whole` từ người đã được nhận ra đọc `about_me`
+trong phạm vi riêng của họ, mỗi yêu cầu một đợt của mỗi loại (đợt 0 không kèm
+`run`, nên pai-memory cũ vẫn trả nó), và được kể bản tóm tắt hằng đêm hiện tại của chính họ, các điều họ
+đã giữ, sở thích và dòng hồ sơ (tối đa 24 với `PAI_MEMORY_ABOUT_ME_MORE`, bên
+dưới), rồi tối đa 24 dòng fact và 12 dòng thread với
+`PAI_MEMORY_ABOUT_ME_THREADS` của pai-memory, mới nhất trước; một dòng fact,
+sở thích hay hồ sơ được kể không kèm lúc nói (nó lâu dài, dù dòng nói gì:
+không từ nào của dòng được xét; điều đã giữ và dòng thread vẫn kèm), dưới lời
+dẫn `remember::ABOUT_ME_NOTE` (bảo mô hình kể tên các điều cụ thể: công việc,
+gia đình, thú nuôi, thú vui, kèm tên riêng, không bao giờ tóm tắt mơ hồ hay đọc
+danh sách), dạng `{"about_them":…,"page":n}` (`remember::about_me_read`). Một
+trang là số dòng vừa một câu trả lời công cụ (`tools::sendable`, 4.096 byte
+như mọi câu trả lời công cụ; bản tóm tắt dài quá một trang thì bị cắt cho
+vừa); mỗi trang bắt đầu đúng chỗ trang trước dừng, và mỗi đợt của pai-memory
+bắt đầu một trang riêng: đợt 0 (bản tóm tắt, tối đa 24 dòng đã giữ, sở thích và
+hồ sơ, 24 fact và 12 thread, khoảng 60 dòng) có thể chiếm hơn một trang (một
+trang vừa khoảng 45 dòng khoảng 70 byte), nên các dòng đã giữ và hồ sơ cũ hơn
+của đợt 1 bắt đầu ở trang 3 với người như vậy (`remember::about_me_read`: các
+trang của đợt 0, rồi của đợt 1 khi bộ nhớ nói `more`, cứ thế, mỗi yêu cầu một
+đợt, nên không câu trả lời bộ nhớ nào lớn dần theo trang, và không dòng nào mất
+vì số byte của một trang hay bị kể ở hai trang); trang còn dòng phía sau (một
+trang sau của đợt đó, hoặc `more` của pai-memory: một loại còn dòng sau đợt
+đó) thì có
+`more` kèm `remember::ABOUT_ME_MORE_NOTE`; trang quá trang cuối là
+`{"found":[],"page":n}`. Mô hình tự quyết khi nào hỏi và có hỏi trang sau hay
+không: không từ nào của câu nói được xét.
+
+Trước thay đổi này, các dòng tìm của lượt được kể ghi chú về chính mình khi câu
+nghe được khớp `ABOUT_ME_PHRASES` ("about me", "who am I", "sum me up", "what
+do you know about me", "describe me", "bạn biết gì về tôi", "tôi là người thế
+nào", sau khi bỏ khung có/không "có … không") hoặc không còn từ nội dung nào,
+và với `PAI_MEMORY_ABOUT_ME_NARROW` chỉ khi không có từ nào khác
+(`asks_about_me`, `asks_about_me_whole`, `without_yes_no_frame`), trong 4.096
+byte (`ABOUT_ME_BYTES`), cùng với lần tìm: một luật theo từ (#10529, "định
+tuyến asks_about_me*/ABOUT_ME_*"), nay bỏ, không có gì thay vào. Ở nhánh ON
+của đêm mục tiêu 17-18/12 (art 02012d3020), nó không kể ghi chú cho "what have
+you learned about me so far?" (viktor-a41.p2, request 151) và cho "Hey Lamp,
+what do you know about me?" nghe thêm một từ (caspian-a41.p1, request 209),
+dù kho có cả hai điều được hỏi (Garra là fact 1088, mới thứ 10; Chorizo là
+preference 162 và profile 166, đều mới nhất). Ở saoirse-a41.p3 (request 110)
+ghi chú kể 48 dòng và dòng nữ hộ sinh, profile 59 (thứ 29 trên 33) và fact 58
+(thứ 176 trên 186), không nằm ở dòng nào: dòng profile đó ở đợt 1 nếu không quá 19 dòng đã giữ hay
+sở thích mới hơn xếp trước nó (các đợt đếm chung dòng đã giữ, sở thích và hồ sơ,
+mới nhất trước; chưa đối chiếu với kho đó), và với người như vậy đợt 1 bắt đầu ở
+trang 3 (một trang chứa khoảng 45 dòng như thế, mỗi dòng khoảng 70 byte, và đợt
+0 tới 60), nên sẽ cần ba lượt recall.
+
+Không bao giờ của căn phòng hay của người khác; recall với `whole` mà không ai
+được nhận ra là một lần recall thường (không hỏi `about_me`; với
+`PAI_MEMORY_UNPLACED_SOLE_OWNER`, tắt trong sản phẩm, người hỏi không được
+nhận ra trong phòng chỉ có một chủ đã đăng ký là chủ đó). Các điều đã giữ
+trong đó được tính là đã cho xem, như các điều đã giữ của lượt, chỉ khi trang được
+kể (trang quá thời gian của lệnh gọi thì không điều nào), và khi một lượt trao đổi
+chỉ liên kết những gì lượt đó dùng (`remember::link_used_on`) thì mỗi điều được
+liên kết theo chính các từ của nó (`remember::tests::a_whole_recall_page_not_told_shows_none_of_its_kept_things`,
+`a_whole_recall_page_links_each_kept_thing_by_its_own_words`), để một lời sửa
+hay một lời "quên cái đó" sau đó gọi được một dòng; dòng sở thích hay hồ sơ thì
+không bao giờ, vì bộ nhớ chỉ thay một điều đã giữ. Độ trễ: không lượt nào gửi
+thêm yêu cầu (các dòng tìm của lượt không còn hỏi `about_me`); một câu trả lời
+về chính mình tốn một lần gọi recall của mô hình, và mỗi trang sau thêm một
+lượt mô hình và một lần gọi recall; một trang hỏi `about_me` một lần cho mỗi đợt
+tới đợt của nó (trang 3 của người có đợt 0 chiếm hai trang: đợt 0 và 1), mỗi
+câu trả lời một đợt (tối đa 60 dòng), trong thời gian của lần gọi. Chưa đo trên
+đèn. Tắt thì recall như trước, từng byte. Chưa phủ: một trang mà các đợt trước
+nó không đọc kịp trong thời gian của lần gọi (mỗi đợt một yêu cầu); mô hình không hỏi (khi đó lần tìm của lượt trả lời, như mọi
+câu hỏi khác). Ngày 8/12 (30 ngày, lượt 2), trong 21 tham chiếu của chủ đèn
 không nằm trong lần tìm nào, 3 đến từ một câu "what do you know about me?" không
 tìm gì vì không còn từ nội dung, và 3 từ một câu "sum me up" chỉ tìm "sum"
-(memory-builder `score-v2/NOT-FOUND-1208.md:14-15`). ROW của đêm 1211
-(bật so với tắt) quyết định có giữ bật hay không.
-
-### Thu hẹp, và đi cùng lần tìm (`PAI_MEMORY_ABOUT_ME_NARROW`)
-
-Tắt trừ khi đặt đúng `on`; bật trong sản phẩm (#9774); điều phối chỉ chuyển nó
-cho worker của tuyến thứ hai. Khi bật cùng `PAI_MEMORY_ABOUT_ME_TOLD`, ghi
-chú về chính mình chỉ được kể khi câu hỏi là về cả con người họ
-(`remember::asks_about_me_whole`): câu nhắc tới họ (một cụm của
-`ABOUT_ME_PHRASES` nguyên từ, "myself", hoặc tên của họ) và không còn từ nội
-dung nào ngoài những từ đó. "Hey Lamp, are you there?" không nhắc tới ai nên
-không tính; "who am I crewing for on Saturday?" có từ riêng nên vẫn tìm như
-thường. Và ghi chú được kể cùng với lần tìm của lượt đó, đứng trước ghi chú
-của lần tìm, không bao giờ thay cho nó; một điều đã giữ có ở cả hai thì chỉ kể
-một lần, của lần tìm. Nó hỏi `about_me` rồi mới tìm, mỗi lần trong giới hạn
-của lần tìm, nên lượt đó có thể chờ gấp đôi giới hạn ấy (120 ms với 60 ms của
-sản phẩm) trước khi hỏi mô hình. Trên các lượt ON của corpus 1208f, ghi chú
-này bật ở mọi câu "Hey Lamp, are you there?" (10 đến 39 lượt mỗi lần chạy;
-memory-builder `score-v2/BOUNDS-AUDIT-1208.md:25`). Tắt thì như
-`PAI_MEMORY_ABOUT_ME_TOLD` trước đây, từng byte. ROW của đêm 1211 (bật so với
-tắt) quyết định có giữ bật hay không.
+(memory-builder `score-v2/NOT-FOUND-1208.md:14-15`).
 
 ## Tới 24 dòng về chính mình (#9388, `PAI_MEMORY_ABOUT_ME_MORE`)
 
@@ -1549,8 +1679,8 @@ ON của art 1208m), chỉ được kể khi `PAI_MEMORY_ABOUT_ME_TOLD` của gi
 (ở đó đang bật); pai-memory tự đọc từ môi trường của nó lúc khởi động (`about_me_more=on` trong journal), giọng nói
 không chuyển gì. `about_me` trả tối đa 24 dòng (`summaries::ABOUT_ME_MORE_LINES`)
 thay cho 6, cùng thứ tự mới nhất trước, nên 6 dòng đầu giống hệt khi tắt. Giọng
-nói kể các dòng còn vừa 4.096 byte (`remember::ABOUT_ME_BYTES`), nên chỉ phần
-đuôi bị cắt. Mới nhất trước thì những điều người ta kể về mình đầu tiên (nghề,
+nói kể chúng theo từng trang vừa một câu trả lời công cụ
+(`remember::about_me_read`), phần còn lại ở `page` kế tiếp của recall. Mới nhất trước thì những điều người ta kể về mình đầu tiên (nghề,
 gia đình, sở thích) nằm cuối: trên ba bản dump kho corpus 1208k một người có 11
 tới 21 dòng như vậy, các dòng kể đầu tiên nằm ở hạng 4/5, 8, 9/10, 15/16 và 17
 (memory-builder `score-v2/ABOUTME-FIX.md:46-47`); 12 dòng không bao giờ tới được
@@ -1558,8 +1688,8 @@ tới 21 dòng như vậy, các dòng kể đầu tiên nằm ở hạng 4/5, 8,
 thể) từng chứa khoảng 17 dòng 160 ký tự kèm lúc nói (nay chỉ điều đã giữ và dòng
 thread còn kèm lúc nói, nên vừa nhiều dòng hơn), và
 khoảng 9 dòng bên cạnh một bản tóm tắt 1.748 byte (cỡ bản tóm tắt trên bản dump
-1114, memory-builder `score-v2/FIX-9395.md:53`), nên 24 dòng chỉ tới phần đuôi
-khi các dòng của người đó ngắn. Tắt thì 6 dòng, từng byte như trước.
+1114, memory-builder `score-v2/FIX-9395.md:53`), nên trang đầu chỉ tới hết 24 dòng
+khi các dòng của người đó ngắn; phần còn lại ở trang kế tiếp. Tắt thì 6 dòng, từng byte như trước.
 
 ## Cả các dòng fact và chuyện đang diễn ra (#9774, `PAI_MEMORY_ABOUT_ME_THREADS`)
 
@@ -1576,8 +1706,8 @@ giới hạn 24, nên một fact ban đêm xếp `said` mà đọc ra "might mov
 đúng tới một ngày;
 kind `fact`, giọng nói kể không kèm lúc nói), rồi tối đa 12
 (`summaries::ABOUT_ME_THREAD_LINES`) quan sát loại `thread` còn hiệu lực của
-họ, mỗi loại mới nhất trước, sau các dòng khác, nên phần cắt 4.096 byte của
-giọng nói cắt các dòng thread trước, rồi tới các dòng fact; không bao giờ là đích của một lời sửa (chỉ điều đã
+họ, mỗi loại mới nhất trước, sau các dòng khác, nên các dòng thread đến cuối, ở trang sau khi một trang
+đã đầy; không bao giờ là đích của một lời sửa (chỉ điều đã
 giữ được tính là đã cho xem). Ban đêm xếp nhiều điều người ta kể về mình (nghề,
 con vật nuôi, việc làm thêm) vào `thread`, không vào `profile`, nên trước đây
 `about_me` không bao giờ kể được: trên 13 câu hỏi về chính mình của các hàng ON

@@ -1049,7 +1049,11 @@ readers apart by their marker, or else by the one role a verdict signs in its
 first two lines, in a signature's place only (a line of its own, or after
 `(`, `, ` or `. `, ending the line or before `,`, `)`, `.` or `;`); a HOLD
 whose writer it can't tell apart is lifted only by the PM. A verdict is a
-comment's first line only.
+comment's first nonblank line only. On an open pull request, start at
+column one with `READ-OK`, `HOLD`, `PM-LIFT` or `PM-HOLD-STANDS`. The gate
+also checks comments starting with whitespace, `*` or `Pipeline:` so it
+can recognize formatted verdicts. Editing away or deleting a verdict
+triggers a recheck. `READ ASK` starts deferred tests separately.
 
 **A silent reader's HOLD is handed, never lifted for it** (the lead, 1 Dec,
 #7570 c7297436629):
@@ -1161,8 +1165,10 @@ days, and posts on the Queue only where one of these is missed.
 All of them are plain pull request comments, never GitHub reviews: the
 train bot counts only comments (until #5212 lands).
 
-- `READ ASK <sha>`: the builder asks for a read and names the reader. A
-  reader who hasn't answered a `READ ASK` on the current head with a
+- `READ ASK <sha>`: the builder asks for a read and names the reader.
+  To start deferred ARM64 tests, put this marker first on the pull request
+  or on Queue #11258. The workflow also checks earlier requests on #10592.
+  A reader who hasn't answered a `READ ASK` on the current head with a
   `READ-OK` or a `HOLD` within one hour is replaced (the lead's rule, 10
   Nov). The Reviewer-lead takes the read, saying "standing in for
   <role>", or hands it to a free reader, and the PM assigns reads the same

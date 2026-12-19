@@ -1,4 +1,4 @@
-"""An installed app's socket (#7415), to nine's messages (piece 3): `Lamp.connect_app()` reads LAMP_APP_SOCKET, needs no
+"""An installed app's socket (#7415), to nine's messages (piece 3): `Lamp.connect_app()` reads PAI_APP_SOCKET, needs no
 pairing, key or token, and gets the manifest's grants; `listen_for`, `took`, `settings` and `panel` are its ops, and
 `app.trigger`, `app.settings` and `phrase.heard` its events. The fake lamp serves the same."""
 
@@ -421,7 +421,7 @@ def test_a_clear_with_for_ms_is_a_bad_request():
     run(go())
 
 
-# An app's tools (#8406, LAMP_APP_TOOLS): the model's call comes as `app.call`, the app answers with `app.answer`.
+# An app's tools (#8406): the model's call comes as `app.call`, the app answers with `app.answer`.
 
 
 def test_app_call_events_are_known_and_hello_says_tools():

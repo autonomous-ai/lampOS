@@ -92,9 +92,9 @@ jobs:
         working-directory: os
         shell: bash
         env:
-          LAMP_COMPAT_OUTPUT: /tmp/pair-output
-          LAMP_COMPAT_ACTIONS_6408: /tmp/pair-artifacts/6408/lamp-actions
-          LAMP_COMPAT_ACTIONS_6498: /tmp/pair-artifacts/6498/lamp-actions
+          PAI_COMPAT_OUTPUT: /tmp/pair-output
+          PAI_COMPAT_ACTIONS_6408: /tmp/pair-artifacts/6408/lamp-actions
+          PAI_COMPAT_ACTIONS_6498: /tmp/pair-artifacts/6498/lamp-actions
         run: |
           set -euo pipefail
           set +e

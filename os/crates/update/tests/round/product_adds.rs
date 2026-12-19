@@ -1287,3 +1287,400 @@ pub(super) fn walk_candidate() -> Lamp {
     publish_with_eyes(&mut lamp, manifest::ADDS_UPDATER, "eyes 2", "mood 1");
     lamp
 }
+
+// A signed round whose updater is the actual process running this test.
+// The path and slice are deliberately absent from the manifest.
+fn image_lamp(eyes: &str) -> Lamp {
+    let mut lamp = product_lamp();
+    let dir = lamp.root.join("etc/systemd/system");
+    for &(name, text) in pai_update::install::PRODUCT {
+        if matches!(
+            name,
+            "pai-region.service" | "pai-setup-done.path" | "pai-voice.slice" | "pai-parts.slice"
+        ) {
+            fs::write(dir.join(name), text).unwrap();
+        }
+    }
+    lamp.systemd.units.insert(
+        "pai.slice".into(),
+        Running {
+            active: "active".into(),
+            sub: "active".into(),
+            ..Running::default()
+        },
+    );
+    let mut build = lamp.manifest(2, &[("pai-eyes", eyes), ("lamp-update", "update 1")], &[]);
+    let exe = fs::read(std::env::current_exe().unwrap()).unwrap();
+    let updater = build
+        .files
+        .iter_mut()
+        .find(|file| file.name == "lamp-update")
+        .unwrap();
+    updater.size = exe.len() as u64;
+    updater.sha256 = sha256_hex(&exe);
+    build.rollout_bps = Some(pai_update::rollout::FIRST_WAVE);
+    needing(&mut lamp, build, manifest::ADDS_UPDATER);
+    lamp
+}
+
+#[test]
+fn image_units_arrive_without_any_program_change() {
+    let mut lamp = image_lamp("eyes 1");
+    assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
+    for name in ["pai.slice", "pai-region.path"] {
+        let expected = pai_update::install::PRODUCT
+            .iter()
+            .find(|(n, _)| *n == name)
+            .unwrap()
+            .1;
+        assert_eq!(lamp.read(&format!("/etc/systemd/system/{name}")), expected);
+    }
+    assert_eq!(
+        link(
+            &lamp,
+            "/etc/systemd/system/multi-user.target.wants/pai-region.path"
+        )
+        .as_deref(),
+        Some("/etc/systemd/system/pai-region.path")
+    );
+    assert!(
+        lamp.calls()
+            .contains(&"start --no-block pai-region.path".to_owned()),
+        "{:?}",
+        lamp.calls()
+    );
+    assert!(!lamp.calls().iter().any(|call| call.ends_with(" pai.slice")));
+}
+
+#[test]
+fn image_rollback_leaves_the_implicit_slice_and_inherited_enablement() {
+    let mut lamp = image_lamp("eyes 2 which crashes");
+    let dir = lamp.root.join("etc/systemd/system/multi-user.target.wants");
+    fs::create_dir_all(&dir).unwrap();
+    std::os::unix::fs::symlink("../pai-region.path", dir.join("pai-region.path")).unwrap();
+    use std::os::unix::fs::MetadataExt;
+    let inode = fs::symlink_metadata(dir.join("pai-region.path"))
+        .unwrap()
+        .ino();
+    assert!(
+        matches!(lamp.round(), Outcome::RolledBack { after: Ok(()), .. }),
+        "{:?}",
+        lamp.said
+    );
+    assert!(!lamp.exists("/etc/systemd/system/pai.slice"));
+    assert!(!lamp.exists("/etc/systemd/system/pai-region.path"));
+    assert_eq!(
+        fs::symlink_metadata(dir.join("pai-region.path"))
+            .unwrap()
+            .ino(),
+        inode
+    );
+    assert_eq!(
+        fs::read_link(dir.join("pai-region.path")).unwrap(),
+        Path::new("../pai-region.path")
+    );
+    assert!(!lamp.calls().iter().any(|call| call.ends_with(" pai.slice")));
+}
+
+#[test]
+fn image_cut_replays_only_journal_owned_entries() {
+    use pai_update::records::{Journal, Records};
+    let mut lamp = product_lamp();
+    let dir = lamp.root.join("etc/systemd/system");
+    let wants = dir.join("multi-user.target.wants");
+    fs::create_dir_all(&wants).unwrap();
+    std::os::unix::fs::symlink("../pai-region.path", wants.join("pai-region.path")).unwrap();
+    let records = Records::new(lamp.records());
+    fs::create_dir_all(lamp.records()).unwrap();
+    let mut journal:Journal=serde_json::from_value(serde_json::json!({
+        "build":{"sequence":2,"commit":"2".repeat(40)},
+        "units":[{"unit":"pai.slice","was_active":false,"added":{"image_stage":".lamp-update-image-111111111111"}},{"unit":"pai-region.path","was_active":false,"added":{"image_stage":".lamp-update-image-222222222222"}}],
+        "rollback_order":["pai.slice","pai-region.path"]
+    })).unwrap();
+    for invalid in [
+        "other.path",
+        "pai-unknown.slice",
+        "lampos.slice",
+        "lamp-update.service",
+        "pai.slice",
+    ] {
+        journal.units[1].unit = invalid.into();
+        journal.rollback_order.as_mut().unwrap()[1] = invalid.into();
+        assert!(records.save_journal(&journal).is_err());
+    }
+    journal.units[1].unit = "pai-region.path".into();
+    assert!(records.save_journal(&journal).is_err());
+    journal.rollback_order.as_mut().unwrap()[1] = "pai-region.path".into();
+    records.save_journal(&journal).unwrap();
+    assert_eq!(records.journal().unwrap(), Some(journal));
+    let stage = dir.join(".lamp-update-image-111111111111");
+    fs::create_dir(&stage).unwrap();
+    fs::write(
+        dir.join("pai.slice"),
+        include_str!("../../../../deploy/product/pai.slice"),
+    )
+    .unwrap();
+    fs::hard_link(dir.join("pai.slice"), stage.join("unit")).unwrap();
+    assert!(
+        matches!(lamp.round(), Outcome::RolledBack { after: Ok(()), .. }),
+        "{:?}",
+        lamp.said
+    );
+    assert!(records.journal().unwrap().is_none());
+    assert!(!dir.join("pai.slice").exists());
+    assert!(wants.join("pai-region.path").is_symlink());
+    assert!(!lamp.calls().contains(&"stop pai.slice".to_owned()));
+}
+
+#[test]
+fn image_handover_completes_the_current_build_once_without_losing_history() {
+    use pai_update::records::{Build, Records, State};
+    let mut lamp = image_lamp("eyes 1");
+    let records = Records::new(lamp.records());
+    let previous = Build {
+        sequence: 1,
+        commit: "1".repeat(40),
+    };
+    records
+        .save_state(&State {
+            installed: Some(Build {
+                sequence: 2,
+                commit: format!("{:040}", 2),
+            }),
+            previous: Some(previous.clone()),
+            ..State::default()
+        })
+        .unwrap();
+    records
+        .keep_previous(&[("pai-eyes.service".into(), "old unit".into())])
+        .unwrap();
+    assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
+    assert!(lamp.exists("/etc/systemd/system/pai-region.path"));
+    assert_eq!(lamp.round(), Outcome::UpToDate(2));
+    assert_eq!(records.peek_state().previous, Some(previous));
+    assert_eq!(records.previous("pai-eyes.service").unwrap(), "old unit");
+}
+
+#[test]
+fn image_current_files_and_masks_belong_to_the_lamp() {
+    let mut lamp = image_lamp("eyes 1");
+    let dir = lamp.root.join("etc/systemd/system");
+    fs::write(dir.join("pai.slice"), "local").unwrap();
+    std::os::unix::fs::symlink("/dev/null", dir.join("pai-region.path")).unwrap();
+    assert_eq!(lamp.round(), Outcome::UpToDate(2), "{:?}", lamp.said);
+    assert_eq!(lamp.read("/etc/systemd/system/pai.slice"), "local");
+    assert_eq!(
+        fs::read_link(dir.join("pai-region.path")).unwrap(),
+        Path::new("/dev/null")
+    );
+}
+
+#[test]
+fn image_quiet_wait_cannot_claim_a_local_file_or_link() {
+    for item in ["pai.slice", "multi-user.target.wants/pai-region.path"] {
+        let mut lamp = image_lamp("eyes 1");
+        let path = lamp.root.join("etc/systemd/system").join(item);
+        let local = path.clone();
+        lamp.systemd.units.insert(
+            "pai-voice.service".into(),
+            Running {
+                active: "active".into(),
+                sub: "running".into(),
+                ..Running::default()
+            },
+        );
+        lamp.talking = Some(Box::new(move |_| {
+            if fs::symlink_metadata(&local).is_err() {
+                fs::create_dir_all(local.parent().unwrap()).unwrap();
+                if item.ends_with(".path") {
+                    std::os::unix::fs::symlink("../pai-region.path", &local).unwrap();
+                } else {
+                    fs::write(&local, "local").unwrap();
+                }
+            }
+            false
+        }));
+        assert!(
+            matches!(lamp.round(), Outcome::Failed(ref why) if why.contains("changed while waiting")),
+            "{:?}",
+            lamp.said
+        );
+        assert!(fs::symlink_metadata(path).is_ok());
+        assert!(!lamp.exists("/etc/systemd/system/pai-region.path"));
+        assert!(
+            pai_update::records::Records::new(lamp.records())
+                .journal()
+                .unwrap()
+                .is_none()
+        );
+    }
+}
+
+#[test]
+fn image_different_updater_cannot_supply_its_table() {
+    let mut lamp = product_lamp();
+    publish(
+        &mut lamp,
+        manifest::ADDS_UPDATER,
+        &[("pai-eyes", "eyes 1")],
+        &[],
+    );
+    assert_eq!(lamp.round(), Outcome::UpToDate(2), "{:?}", lamp.said);
+    assert!(!lamp.exists("/etc/systemd/system/pai.slice"));
+}
+
+#[test]
+fn image_cut_after_enablement_removes_only_the_link_it_made() {
+    use pai_update::records::{Journal, Records};
+    for replaced in [false, true] {
+        let mut lamp = product_lamp();
+        let dir = lamp.root.join("etc/systemd/system");
+        let link = "/etc/systemd/system/multi-user.target.wants/pai-region.path";
+        let path = lamp.root.join(link.trim_start_matches('/'));
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let dest = if replaced {
+            "/dev/null"
+        } else {
+            "/etc/systemd/system/pai-region.path"
+        };
+        let stage = dir.join(".lamp-update-image-123456789abc");
+        fs::create_dir(&stage).unwrap();
+        std::os::unix::fs::symlink("/etc/systemd/system/pai-region.path", stage.join("0")).unwrap();
+        if replaced {
+            std::os::unix::fs::symlink(dest, &path).unwrap();
+        } else {
+            rustix::fs::linkat(
+                rustix::fs::CWD,
+                stage.join("0"),
+                rustix::fs::CWD,
+                &path,
+                rustix::fs::AtFlags::empty(),
+            )
+            .unwrap();
+        }
+        if replaced {
+            fs::write(dir.join("pai-region.path"), "local").unwrap();
+        }
+        let records = Records::new(lamp.records());
+        fs::create_dir_all(lamp.records()).unwrap();
+        let journal: Journal = serde_json::from_value(serde_json::json!({
+            "build":{"sequence":2,"commit":"2".repeat(40)},
+            "units":[{"unit":"pai-region.path","was_active":false,"added":{"wants":[link],"image_stage":".lamp-update-image-123456789abc"}}],
+            "rollback_order":["pai-region.path"]
+        }))
+        .unwrap();
+        records.save_journal(&journal).unwrap();
+        assert!(
+            matches!(lamp.round(), Outcome::RolledBack { after: Ok(()), .. }),
+            "{:?}",
+            lamp.said
+        );
+        assert!(!lamp.calls().contains(&"stop pai-region.path".to_owned()));
+        assert_eq!(path.is_symlink(), replaced);
+        if replaced {
+            assert_eq!(fs::read_link(path).unwrap(), Path::new(dest));
+            assert_eq!(lamp.read("/etc/systemd/system/pai-region.path"), "local");
+        }
+    }
+}
+
+#[test]
+fn image_identical_local_winners_survive_rollback_and_reopen() {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    for link in [false, true] {
+        for cut in [false, true] {
+            let mut lamp = image_lamp("eyes 1");
+            let dir = lamp.root.join("etc/systemd/system");
+            let path = dir.join(if link {
+                "multi-user.target.wants/pai-region.path"
+            } else {
+                "pai.slice"
+            });
+            let mut inode = None;
+            let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                lamp.round_observing(&mut |line| {
+                    if line
+                        == if link {
+                            "adding pai-region.path"
+                        } else {
+                            "adding pai.slice"
+                        }
+                    {
+                        if link {
+                            fs::create_dir_all(path.parent().unwrap()).unwrap();
+                            std::os::unix::fs::symlink(
+                                "/etc/systemd/system/pai-region.path",
+                                &path,
+                            )
+                            .unwrap();
+                        } else {
+                            fs::write(&path, include_str!("../../../../deploy/product/pai.slice"))
+                                .unwrap();
+                            fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+                        }
+                        inode = Some(fs::symlink_metadata(&path).unwrap().ino());
+                    }
+                    if cut && line.contains("cannot be added") {
+                        panic!("power cut after EEXIST");
+                    }
+                })
+            }));
+            let result = if cut {
+                assert!(outcome.is_err(), "{outcome:?}");
+                lamp.round()
+            } else {
+                outcome.unwrap()
+            };
+            assert!(
+                matches!(result, Outcome::RolledBack { after: Ok(()), .. }),
+                "{result:?} {:?}",
+                lamp.said
+            );
+            assert_eq!(fs::symlink_metadata(&path).unwrap().ino(), inode.unwrap());
+            assert!(!dir.read_dir().unwrap().flatten().any(|e| {
+                e.file_name()
+                    .to_string_lossy()
+                    .starts_with(".lamp-update-image-")
+            }));
+        }
+    }
+}
+
+#[test]
+fn image_reopen_after_publication_preserves_identical_replacements() {
+    use std::os::unix::fs::MetadataExt;
+    for replace in [false, true] {
+        let mut lamp = image_lamp("eyes 1");
+        lamp.systemd.cut_at_reload = true;
+        let cut = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| lamp.round()));
+        assert!(cut.is_err());
+        let dir = lamp.root.join("etc/systemd/system");
+        let slice = dir.join("pai.slice");
+        let link = dir.join("multi-user.target.wants/pai-region.path");
+        let bytes = fs::read(&slice).unwrap();
+        let dest = fs::read_link(&link).unwrap();
+        if replace {
+            fs::remove_file(&slice).unwrap();
+            fs::write(&slice, bytes).unwrap();
+            fs::remove_file(&link).unwrap();
+            std::os::unix::fs::symlink(dest, &link).unwrap();
+        }
+        let identity = |path: &Path| fs::symlink_metadata(path).ok().map(|m| m.ino());
+        let before = (identity(&slice), identity(&link));
+        assert!(
+            matches!(lamp.round(), Outcome::RolledBack { after: Ok(()), .. }),
+            "{:?}",
+            lamp.said
+        );
+        assert_eq!(
+            (identity(&slice), identity(&link)),
+            if replace { before } else { (None, None) }
+        );
+        assert!(!dir.join("pai-region.path").exists());
+        assert!(!dir.read_dir().unwrap().flatten().any(|e| {
+            e.file_name()
+                .to_string_lossy()
+                .starts_with(".lamp-update-image-")
+        }));
+    }
+}

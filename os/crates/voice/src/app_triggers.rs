@@ -197,7 +197,10 @@ impl Apps for AppTaker {
             |trigger| {
                 // Held for the one publish, never across the wait.
                 if let Ok(mut publisher) = self.publisher.lock() {
-                    let _ = publisher.publish_json(pai_ipc::monotonic_us(), &trigger);
+                    crate::bus_out::loud(
+                        publisher.publish_json(pai_ipc::monotonic_us(), &trigger),
+                        publisher.topic(),
+                    );
                 }
             },
             &took,

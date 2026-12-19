@@ -35,9 +35,8 @@ Environment=PAI_MEMORY_SEMANTIC_TOKENIZER_SHA256=be50c3628f2bf5bb5e3a7f17b1f7461
 # Meaning search (#9388; docs/memory-days.md "Meaning search", each switch's row in docs/switches.md): a known person's
 # own kept things found by meaning too, by the on-lamp MiniLM model that PAI_MEMORY_SEMANTIC_MODEL and its two SHA-256s
 # name (#9776); without them, or with a file that doesn't match, it is said and memory serves on by words. Their own said
-# lines join a fused recall's meaning list too (the `semantic` op stays kept things only), and the 2nd and 4th places of a
-# fused, match-ranked recall go to its 2 best lines only meaning found, when its fused list holds one (else fusion's order
-# stands). On until a memory corpus row on this code says whether it stays.
+# lines join a fused recall's meaning list too (the `semantic` op stays kept things only), and a fused recall keeps
+# fusion's order (#10529). On until a memory corpus row on this code says whether it stays.
 Environment=PAI_MEMORY_SEMANTIC=on
 InaccessiblePaths=-/run/pai-eyes-image
 # PAI_MEMORY_ABOUT_ME_MORE: about_me answers up to 24 lines, the first 6 as before (#9388); its row in docs/switches.md.

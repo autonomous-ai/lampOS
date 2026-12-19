@@ -1,6 +1,7 @@
 //! Closed list of public settings and systemd overrides. Preserve old inodes
 //! outside the *.conf glob, even when a cut interrupts publication. Private
 //! data and the updater's own environment never enter this writer.
+use super::body_v2;
 use super::helpers::{clear_partial, path, read, scratch};
 use crate::{
     apply, install,
@@ -44,6 +45,12 @@ pub(super) struct Settings {
     // switch because the carried pins have Controls read BT_3 itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     stand_in: Option<String>,
+    // Lamp body v2 exactly as the hardware kit put it on (body_v2.rs): its
+    // drop-in is set aside with the others on lamp-body (`retired`), and the
+    // lamp's own lamp.env is given the kit's stand and `--body v2` once the
+    // move is committed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    kit_body: Option<body_v2::Carried>,
 }
 
 // The settings a build writes and a lamp keeps as its own, old path then
@@ -123,7 +130,27 @@ fn backup(name: &str) -> String {
     format!("{name}.before-pai")
 }
 fn digest(root: &Path, name: &str) -> Result<Option<String>, String> {
+    if old_dropin(name.strip_suffix(".before-pai").unwrap_or(name)) {
+        return found_digest(root, name);
+    }
     Ok(bytes(root, name)?.map(|b| manifest::sha256_hex(&b)))
+}
+/// An old unit's drop-in, at its name or parked, whatever its mode, owner
+/// or links (the PM's (a), #9961 c7841077557): read as root for its
+/// digest, bounded, never through a link. It is parked by rename, so its
+/// bytes, mode and owner come back as found on a return. Nothing old stays
+/// live in a new unit, and nothing old stops the move.
+fn found_digest(root: &Path, name: &str) -> Result<Option<String>, String> {
+    let file = path(root, name, false)?;
+    match std::fs::symlink_metadata(&file) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Ok(m) if m.is_file() => {
+            crate::regular_file::read(&file, manifest::MOST_SETTINGS_BYTES as u64)
+                .map(|b| Some(manifest::sha256_hex(&b)))
+                .map_err(|_| BAD.into())
+        }
+        _ => Err(BAD.into()),
+    }
 }
 fn controls() -> [(String, &'static str, &'static str); 2] {
     [
@@ -197,6 +224,12 @@ fn found_dropins(root: &Path) -> Result<Vec<String>, String> {
             if !old_dropin(&name) {
                 continue;
             }
+            // The move carries it as a store (`private_stores` `stores!`):
+            // parked here too, the move would find it gone and Settings
+            // would find neither name (tests-9674 on #11562).
+            if crate::private_stores::renamed_store(name.trim_start_matches('/')).is_some() {
+                continue;
+            }
             if inner.file_type().map_err(|_| BAD)?.is_file() {
                 found.push(name);
             } else {
@@ -205,6 +238,19 @@ fn found_dropins(root: &Path) -> Result<Vec<String>, String> {
         }
     }
     Ok(found)
+}
+
+// The exit notes of the units the product ships under their old names
+// (the updater's three, #9961 c7846419962): the old OS's note and the
+// new one share a path, so the old is parked beside it as `.before-pai`
+// while the new OS runs, and a return puts it back. Left as it was, the
+// updater's stops would run the old OS's `lamp-cloud`, lost without a
+// word once that program is gone.
+fn same_place_notes() -> impl Iterator<Item = String> {
+    install::EXIT_NOTE_UNITS
+        .iter()
+        .filter(|n| !n.starts_with("pai-"))
+        .map(|n| format!("{}{n}.d/exit-note.conf", install::UNITS))
 }
 
 fn overrides() -> BTreeMap<String, String> {
@@ -217,6 +263,9 @@ fn overrides() -> BTreeMap<String, String> {
             format!("{}lamp-{name}.d/exit-note.conf", install::UNITS),
             EXIT.into(),
         );
+    }
+    for name in same_place_notes() {
+        pins.insert(name, EXIT.into());
     }
     pins.insert(
         "/etc/systemd/system/lamp-skills-manage@.service.d/store.conf".into(),
@@ -243,9 +292,12 @@ fn missing_pair(root: &Path, folder: &str) -> Result<bool, String> {
     // An old pair the new OS cannot use is left where it is, out of the
     // move, and counts as missing: the build's pair is used (#9961).
     if folder == "lampOS" && !crate::private_stores::robot_pair_usable(root, folder) {
-        let present = ["robot.toml", "ROBOT.md"]
-            .iter()
-            .any(|name| std::fs::symlink_metadata(root.join(format!("etc/lampOS/{name}"))).is_ok());
+        // The move's own links to the moved pair are not a pair left.
+        let present = ["robot.toml", "ROBOT.md"].iter().any(|name| {
+            let old = format!("etc/lampOS/{name}");
+            std::fs::symlink_metadata(root.join(&old)).is_ok()
+                && !crate::private_stores::moved_to_new(root, &old)
+        });
         if present {
             scope::skip(
                 "robot profile pair",
@@ -317,6 +369,17 @@ fn absent(root: &Path, dir: &str) -> Result<bool, String> {
 }
 impl Settings {
     /// Whether the switch sets the HAT v2 kit's reset stand-in aside.
+    /// For an old note sharing its place with the new one
+    /// ([`same_place_notes`]): `back`, the old one is in its place;
+    /// else, it is parked beside it already.
+    fn in_place(&self, root: &Path, name: &str, sha: &str, back: bool) -> Result<bool, String> {
+        if !same_place_notes().any(|n| n == name) {
+            return Ok(false);
+        }
+        let at = if back { name.to_owned() } else { backup(name) };
+        Ok(digest(root, &at)?.as_deref() == Some(sha))
+    }
+
     pub(super) fn stand_in_aside(&self) -> bool {
         self.stand_in.is_some()
     }
@@ -365,7 +428,7 @@ impl Settings {
             if retired.contains_key(&name) {
                 continue;
             }
-            match (bytes(root, &backup(&name)), digest(root, &name)) {
+            match (digest(root, &backup(&name)), digest(root, &name)) {
                 (Ok(None), Ok(Some(actual))) => {
                     scope::skip("drop-in", "not a shipped one; parked as found");
                     retired.insert(name, actual);
@@ -382,6 +445,23 @@ impl Settings {
             return Err(format!("{BAD} {kept}"));
         }
         let (own_controls, stand_in) = own_controls(root)?;
+        for kept in [backup(body_v2::DROP_IN), backup(body_v2::NEW_ENV)] {
+            if bytes(root, &kept)
+                .map_err(|why| format!("{why} {kept}"))?
+                .is_some()
+            {
+                return Err(format!("{BAD} {kept}"));
+            }
+        }
+        // Every drop-in on lamp-body, the kit's included, is parked above as
+        // found (`found_dropins`). Only an exact kit is carried (body_v2.rs).
+        let kit_body = body_v2::recognise(root);
+        if kit_body
+            .as_ref()
+            .is_some_and(|kit| retired.get(body_v2::DROP_IN) != Some(&kit.drop_in))
+        {
+            return Err(format!("{BAD} {}", body_v2::DROP_IN));
+        }
         let mut this = Self {
             missing: BTreeSet::new(),
             kit_off: !retired.contains_key(&format!("{CONTROL}developer.conf")),
@@ -390,6 +470,7 @@ impl Settings {
             build_profile,
             own_controls,
             stand_in,
+            kit_body,
         };
         for dir in parents(this.files()?) {
             if (dir != crate::agent_ns::BIN || installs_hook) && absent(root, &dir)? {
@@ -437,10 +518,7 @@ impl Settings {
                 files.insert(name.into(), text.into());
             }
         }
-        for name in install::EXIT_NOTE_UNITS
-            .iter()
-            .filter(|n| n.starts_with("pai-"))
-        {
+        for name in install::EXIT_NOTE_UNITS {
             files.insert(
                 format!("{}{name}.d/exit-note.conf", install::UNITS),
                 install::EXIT_NOTE.into(),
@@ -503,6 +581,10 @@ impl Settings {
                 .retired
                 .keys()
                 .any(|key| !pins.contains_key(key) && !old_dropin(key))
+            || self
+                .kit_body
+                .as_ref()
+                .is_some_and(|kit| self.retired.get(body_v2::DROP_IN) != Some(&kit.drop_in))
             || self.parts
                 != parts(
                     root,
@@ -516,8 +598,13 @@ impl Settings {
         {
             return Err(BAD.into());
         }
+        let same_place: BTreeSet<String> = same_place_notes().collect();
         for name in pins.keys().filter(|n| !self.retired.contains_key(*n)) {
-            if bytes(root, name)?.is_some() || bytes(root, &backup(name))?.is_some() {
+            // A note in an old note's own place is this move's while the
+            // new OS runs (absent old one: none parked).
+            let ours = same_place.contains(name)
+                && bytes(root, name)?.is_none_or(|b| b == install::EXIT_NOTE.as_bytes());
+            if (!ours && bytes(root, name)?.is_some()) || bytes(root, &backup(name))?.is_some() {
                 return Err(BAD.into());
             }
         }
@@ -526,7 +613,7 @@ impl Settings {
     pub(super) fn verify(&self, root: &Path, rules: &[u8]) -> Result<(), String> {
         self.validate(root, rules)?;
         for (name, sha) in &self.retired {
-            if digest(root, name)?.as_ref() != Some(sha) || bytes(root, &backup(name))?.is_some() {
+            if digest(root, name)?.as_ref() != Some(sha) || digest(root, &backup(name))?.is_some() {
                 return Err(BAD.into());
             }
         }
@@ -543,7 +630,9 @@ impl Settings {
         }
         Self::include_controls(&mut names);
         for name in names {
-            Self::vacant(root, &name)?;
+            // The old OS's note in the same place: it is what was parked
+            // (checked above, by digest), only its stage must be free.
+            Self::vacant_beside(root, &name, self.retired.contains_key(&name))?;
         }
         Ok(())
     }
@@ -555,7 +644,9 @@ impl Settings {
 
     // No file can be adopted here, even if its bytes match the build.
     // Check the slot without opening it, including wrong-mode files.
-    fn vacant(root: &Path, name: &str) -> Result<(), String> {
+    // `parked`: the file there is the old OS's, parked by the move in
+    // place (an updater's exit note): only its stage must be free.
+    fn vacant_beside(root: &Path, name: &str, parked: bool) -> Result<(), String> {
         let file = path(root, name, false).map_err(|_| format!("unsafe setting path {name}"))?;
         let stage = file.with_file_name(format!(
             "{}.pai-stage",
@@ -563,6 +654,7 @@ impl Settings {
         ));
         if [&file, &stage, &scratch(&stage)]
             .into_iter()
+            .skip(usize::from(parked))
             .all(|p| crate::migration::job::absent(p))
         {
             Ok(())
@@ -586,10 +678,11 @@ impl Settings {
         }
         planned.extend(names.iter().cloned());
         Self::include_controls(&mut names);
+        let same_place: BTreeSet<String> = same_place_notes().collect();
         errors.extend(
-            names
-                .iter()
-                .filter_map(|name| Self::vacant(root, name).err()),
+            names.iter().filter_map(|name| {
+                Self::vacant_beside(root, name, same_place.contains(name)).err()
+            }),
         );
         Ok(())
     }
@@ -649,7 +742,15 @@ impl Settings {
         {
             return Err("candidate settings differ from signed updater".into());
         }
+        // Body is stopped. Every drop-in on its old unit is among these, the
+        // kit's included: lamp-body becomes pai-body's alias, and the renamed
+        // Body reads an exact kit's stand from lamp.env after the commit.
         for (name, sha) in &self.retired {
+            // An old note parked in its own place already (a switch run
+            // again): its place holds the new note now.
+            if self.in_place(root, name, sha, false)? {
+                continue;
+            }
             flip(root, name, sha, true)?
         }
         // The caller stopped the stand-in. Its unit is kept beside, by
@@ -706,12 +807,24 @@ impl Settings {
                 return Err("changed generated robot profile".into());
             }
         }
+        if let Some(kit) = &self.kit_body {
+            let stage = format!("{}.pai-stage", body_v2::NEW_ENV);
+            if bytes(root, body_v2::NEW_ENV)?.as_deref() != Some(kit.converted.as_bytes())
+                || digest(root, &backup(body_v2::NEW_ENV))?.as_ref() != Some(&kit.lamp_env)
+                || bytes(root, &stage)?.is_some()
+            {
+                return Err("changed lamp body v2 poses".into());
+            }
+        }
         Ok(())
     }
 
     pub(super) fn publish_profile(&self, root: &Path) -> Result<(), String> {
         for (name, text) in self.generated()? {
             put(root, name, text.as_bytes())?;
+        }
+        if let Some(kit) = &self.kit_body {
+            kit_poses(root, kit, true)?;
         }
         self.check_profile(root)
     }
@@ -723,6 +836,9 @@ impl Settings {
                 return Err("changed generated robot profile".into());
             }
         }
+        if let Some(kit) = &self.kit_body {
+            kit_poses(root, kit, false)?;
+        }
         for (name, text) in pair.into_iter().rev() {
             withdraw(root, name, text.as_bytes())?;
         }
@@ -732,7 +848,13 @@ impl Settings {
     pub(super) fn restore(&self, root: &Path, rules: &[u8]) -> Result<(), String> {
         self.validate(root, rules)?;
         for (name, text) in self.files()? {
-            withdraw(root, &name, text.as_bytes())?
+            // An old note still (or again) in its own place, never parked
+            // or already back: it is the old OS's, only a stage is cleared.
+            let old_there = match self.retired.get(&name) {
+                Some(sha) => self.in_place(root, &name, sha, true)?,
+                None => false,
+            };
+            withdraw_from(root, &name, text.as_bytes(), !old_there)?
         }
         for (name, sha) in &self.retired {
             flip(root, name, sha, false)?
@@ -787,6 +909,28 @@ fn flip(root: &Path, name: &str, sha: &str, forward: bool) -> Result<(), String>
         _ => Err(BAD.into()),
     }
 }
+// The lamp's own lamp.env, which the committed move put at the new path.
+// Forward: kept beside, by digest, and the kit's stand with `--body v2`
+// put in its place. Back: that withdrawn and the lamp's own put back, the
+// same inode, before the reverse inventory. Either repeats after a cut. A
+// lamp.env changed since is refused, as a changed profile is.
+fn kit_poses(root: &Path, kit: &body_v2::Carried, forward: bool) -> Result<(), String> {
+    let name = body_v2::NEW_ENV;
+    let kept = digest(root, &backup(name))?;
+    if forward {
+        if kept.as_ref() != Some(&kit.lamp_env) {
+            flip(root, name, &kit.lamp_env, true)?;
+        }
+        return put(root, name, kit.converted.as_bytes());
+    }
+    if kept.is_none() && digest(root, name)?.as_ref() == Some(&kit.lamp_env) {
+        return Ok(());
+    }
+    withdraw(root, name, kit.converted.as_bytes())
+        .map_err(|_| "changed lamp body v2 poses".to_owned())?;
+    flip(root, name, &kit.lamp_env, false)
+}
+
 fn put(root: &Path, name: &str, data: &[u8]) -> Result<(), String> {
     let live = path(root, name, true)?;
     if let Some(now) = bytes(root, name)? {
@@ -803,9 +947,18 @@ fn put(root: &Path, name: &str, data: &[u8]) -> Result<(), String> {
     publish(&stage, &live)
 }
 fn withdraw(root: &Path, name: &str, data: &[u8]) -> Result<(), String> {
+    withdraw_from(root, name, data, true)
+}
+// `live`: the file in its place too, else only its stage.
+fn withdraw_from(root: &Path, name: &str, data: &[u8], live: bool) -> Result<(), String> {
     let tmp = format!("{name}.pai-stage");
     clear_partial(root, &path(root, &tmp, false)?, data, 0o644)?;
-    for item in [name.to_string(), tmp] {
+    let items = if live {
+        vec![name.to_string(), tmp]
+    } else {
+        vec![tmp]
+    };
+    for item in items {
         if let Some(actual) = bytes(root, &item)? {
             if actual != data {
                 return Err(format!("changed setting {name}"));
@@ -822,10 +975,35 @@ fn withdraw(root: &Path, name: &str, data: &[u8]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// tests-9674 on #11562: a drop-in the move carries as a store is the
+    /// move's, never parked; a drop-in of the person's own still is.
+    #[test]
+    fn a_dropin_the_move_carries_is_never_found_to_park() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let units = root.join(UNITS_DIR.trim_start_matches('/'));
+        for name in [
+            "lamp-cmedia-speaker.service.d/zz-factory-speaker.conf",
+            "lamp-cmedia-speaker.service.d/zzz-loudness-boost.conf",
+            "lamp-peek.service.d/monitor.conf",
+            "lamp-peek.service.d/mine.conf",
+        ] {
+            std::fs::create_dir_all(units.join(name).parent().unwrap()).unwrap();
+            std::fs::write(units.join(name), b"[Service]\n").unwrap();
+        }
+        assert_eq!(
+            found_dropins(root).unwrap(),
+            [format!("{UNITS_DIR}/lamp-peek.service.d/mine.conf")]
+        );
+    }
     use std::{
         fs,
         os::unix::fs::{MetadataExt, symlink},
     };
+
+    /// The old OS's own robot.toml, as 21233 shipped it (`/etc/lampOS` paths).
+    const OLD_FACTS: &str = include_str!("../../../tests/fixtures/21233/robot.toml.fixture");
 
     #[test]
     fn own_controls_are_carried_and_the_kit_stand_in_hands_bt3_over() {
@@ -935,6 +1113,222 @@ mod tests {
     }
 
     #[test]
+    fn the_kits_body_v2_is_carried_with_its_stand_and_given_back_byte_for_byte() {
+        use crate::migration::{fence::tests::Manager, host, setting_paths};
+        use body_v2::tests::{DROP_IN_9ADF, LAMP_ENV_9ADF, put_kit};
+        use std::os::unix::fs::PermissionsExt;
+        let (tmp, mut state, build) = host::tests::stock();
+        let root = tmp.path().canonicalize().unwrap();
+        put_kit(&root);
+        let drop_in = root.join(&body_v2::DROP_IN[1..]);
+        let aside = root.join(format!("{}.before-pai", &body_v2::DROP_IN[1..]));
+        let old_env = root.join("etc/lampOS/body/lamp.env");
+        let new_env = root.join(&body_v2::NEW_ENV[1..]);
+        let kept = root.join(format!("{}.before-pai", &body_v2::NEW_ENV[1..]));
+        let baseline = host::capture(&root, &state).unwrap();
+        // The receipt carries the decision through a restart.
+        let baseline: host::Baseline =
+            serde_json::from_slice(&serde_json::to_vec(&baseline).unwrap()).unwrap();
+        let mut parents = host::Parents::capture(&root).unwrap();
+        let mut manager = Manager::default();
+        let graph = baseline.graph(&root, build.sequence).unwrap();
+        // The kit's drop-in no longer stops the check.
+        baseline.check_dropins(&graph).unwrap();
+        parents.record_units(&root, &graph).unwrap();
+        parents.create(&root).unwrap();
+        graph
+            .prepare(&baseline.originals(&root).unwrap(), 0, &mut manager)
+            .unwrap();
+        baseline.install(&root, &build, &mut state).unwrap();
+        assert!(!drop_in.exists());
+        assert_eq!(fs::read_to_string(&aside).unwrap(), DROP_IN_9ADF);
+        let records = root.join("var/lib/lampos-update");
+        graph
+            .finish_with(true, &mut manager, || {
+                baseline.publish_boot(&root)?;
+                setting_paths::apply(&root, &records, true)
+            })
+            .unwrap();
+        // The renamed Body: this product's body v2 on the kit's stand.
+        let converted = fs::read_to_string(&new_env).unwrap();
+        let poses = "BODY_POSES=\"--home 1989,1955,1988 --folded-arm 2408,2043 --stand 995,1955,1988,2839,2044 --pitch-window 1740,2030 --torque on --gaze 755,555 --body v2\"";
+        assert_eq!(
+            converted
+                .lines()
+                .filter(|l| l.starts_with("BODY_POSES="))
+                .collect::<Vec<_>>(),
+            [poses]
+        );
+        assert_eq!(fs::metadata(&new_env).unwrap().mode() & 0o7777, 0o644);
+        assert_eq!(fs::read_to_string(&kept).unwrap(), LAMP_ENV_9ADF);
+        // The old name is the move's link to the new one (#11568), so it
+        // reads the converted file too.
+        assert_eq!(
+            fs::read_link(&old_env).unwrap(),
+            Path::new("../../pai/body/lamp.env")
+        );
+        // Again after a cut: nothing changes.
+        baseline.publish_boot(&root).unwrap();
+        baseline.check_return_controls(&root).unwrap();
+        assert_eq!(fs::read_to_string(&new_env).unwrap(), converted);
+        // A cut after the lamp's own lamp.env went beside and before the
+        // kit's stand was put in its place, with the new text staged: the
+        // check finds it, and the next publish finishes it.
+        fs::remove_file(&new_env).unwrap();
+        let staged = root.join(format!("{}.pai-stage", &body_v2::NEW_ENV[1..]));
+        fs::write(&staged, &converted).unwrap();
+        fs::set_permissions(&staged, fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(baseline.settings.check_profile(&root).is_err());
+        baseline.publish_boot(&root).unwrap();
+        assert_eq!(fs::read_to_string(&new_env).unwrap(), converted);
+        assert_eq!(fs::read_to_string(&kept).unwrap(), LAMP_ENV_9ADF);
+        assert!(!staged.exists());
+        baseline.settings.check_profile(&root).unwrap();
+        // A lamp.env changed since the switch: no optional return, and
+        // nothing is withdrawn.
+        fs::write(&new_env, "BODY_POSES=\"--home 1,2,3\"\n").unwrap();
+        assert!(baseline.check_return_controls(&root).is_err());
+        assert!(baseline.withdraw_profile(&root).is_err());
+        assert!(kept.exists());
+        fs::write(&new_env, &converted).unwrap();
+        graph
+            .restore_with_runtime(
+                &mut manager,
+                || Ok(()),
+                Some(&mut || {
+                    baseline.withdraw_profile(&root)?;
+                    baseline.withdraw_profile(&root)?;
+                    setting_paths::apply(&root, &records, false)?;
+                    baseline.withdraw_boot(&root)
+                }),
+                || baseline.restore(&root, &build),
+            )
+            .unwrap();
+        // Back as the kit left it, byte for byte: its start line and the
+        // lamp's own lamp.env.
+        assert_eq!(fs::read_to_string(&drop_in).unwrap(), DROP_IN_9ADF);
+        assert_eq!(fs::read_to_string(&old_env).unwrap(), LAMP_ENV_9ADF);
+        for gone in [&aside, &new_env, &kept] {
+            assert!(!gone.exists(), "{}", gone.display());
+        }
+    }
+
+    #[test]
+    fn any_other_body_dropin_is_parked_as_found_and_not_carried() {
+        use crate::migration::{fence::tests::Manager, host, setting_paths};
+        use body_v2::tests::{DROP_IN_9ADF, LAMP_ENV_9ADF, put_kit};
+        use std::os::unix::fs::PermissionsExt;
+        let (tmp, mut state, build) = host::tests::stock();
+        let root = tmp.path().canonicalize().unwrap();
+        put_kit(&root);
+        // The kit's drop-in edited (a near-match), and a person's own beside
+        // it: both are parked by their actual digest, neither is refused,
+        // and nothing is carried, so this Body runs the lamp's own poses.
+        let folder = root.join("etc/systemd/system/lamp-body.service.d");
+        let drop_in = root.join(&body_v2::DROP_IN[1..]);
+        let near = DROP_IN_9ADF.replace("the lower stand", "the low stand");
+        fs::write(&drop_in, &near).unwrap();
+        let mine = folder.join("zz-mine.conf");
+        fs::write(&mine, "[Service]\nNice=5\n").unwrap();
+        fs::set_permissions(&mine, fs::Permissions::from_mode(0o644)).unwrap();
+        let old_env = root.join("etc/lampOS/body/lamp.env");
+        let new_env = root.join(&body_v2::NEW_ENV[1..]);
+        let kept = root.join(format!("{}.before-pai", &body_v2::NEW_ENV[1..]));
+        let baseline = host::capture(&root, &state).unwrap();
+        let baseline: host::Baseline =
+            serde_json::from_slice(&serde_json::to_vec(&baseline).unwrap()).unwrap();
+        assert_eq!(baseline.settings.kit_body, None);
+        let mut parents = host::Parents::capture(&root).unwrap();
+        let mut manager = Manager::default();
+        let graph = baseline.graph(&root, build.sequence).unwrap();
+        baseline.check_dropins(&graph).unwrap();
+        parents.record_units(&root, &graph).unwrap();
+        parents.create(&root).unwrap();
+        graph
+            .prepare(&baseline.originals(&root).unwrap(), 0, &mut manager)
+            .unwrap();
+        baseline.install(&root, &build, &mut state).unwrap();
+        // Nothing stays live on the old Body, its unit pai-body's alias, but
+        // the switch's own fence while the move runs.
+        let live = |folder: &Path| {
+            fs::read_dir(folder)
+                .unwrap()
+                .map(|e| e.unwrap().file_name().into_string().unwrap())
+                .filter(|n| n.ends_with(".conf"))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(live(&folder), [crate::migration::fence::DROP]);
+        assert_eq!(
+            fs::read_to_string(folder.join("zz-hw-body-v2.conf.before-pai")).unwrap(),
+            near
+        );
+        assert_eq!(
+            fs::read_to_string(folder.join("zz-mine.conf.before-pai")).unwrap(),
+            "[Service]\nNice=5\n"
+        );
+        let records = root.join("var/lib/lampos-update");
+        graph
+            .finish_with(true, &mut manager, || {
+                baseline.publish_boot(&root)?;
+                setting_paths::apply(&root, &records, true)
+            })
+            .unwrap();
+        assert_eq!(live(&folder), Vec::<String>::new());
+        // Not carried: the lamp's own lamp.env, moved as it is.
+        assert_eq!(fs::read_to_string(&new_env).unwrap(), LAMP_ENV_9ADF);
+        assert!(!kept.exists());
+        baseline.check_return_controls(&root).unwrap();
+        graph
+            .restore_with_runtime(
+                &mut manager,
+                || Ok(()),
+                Some(&mut || {
+                    baseline.withdraw_profile(&root)?;
+                    setting_paths::apply(&root, &records, false)?;
+                    baseline.withdraw_boot(&root)
+                }),
+                || baseline.restore(&root, &build),
+            )
+            .unwrap();
+        // Both given back byte for byte, and nothing else left there.
+        assert_eq!(fs::read_to_string(&drop_in).unwrap(), near);
+        assert_eq!(fs::read_to_string(&mine).unwrap(), "[Service]\nNice=5\n");
+        assert_eq!(fs::read_to_string(&old_env).unwrap(), LAMP_ENV_9ADF);
+        let mut left = live(&folder);
+        left.sort();
+        assert_eq!(
+            left,
+            ["exit-note.conf", "zz-hw-body-v2.conf", "zz-mine.conf"]
+        );
+        assert!(fs::read_dir(&folder).unwrap().all(|e| {
+            !e.unwrap()
+                .file_name()
+                .to_string_lossy()
+                .ends_with(".before-pai")
+        }));
+    }
+
+    #[test]
+    fn the_kits_dropin_already_set_aside_stops_the_capture_by_name() {
+        use crate::migration::host;
+        use body_v2::tests::put_kit;
+        // The updater's own name for the kit's drop-in is taken: the capture
+        // says which. Any other drop-in so found is left as found
+        // (`found_dropins`, #11562), as on every old unit.
+        let (tmp, state, _) = host::tests::stock();
+        let root = tmp.path().canonicalize().unwrap();
+        put_kit(&root);
+        let drop_in = root.join(&body_v2::DROP_IN[1..]);
+        fs::copy(
+            &drop_in,
+            drop_in.with_file_name("zz-hw-body-v2.conf.before-pai"),
+        )
+        .unwrap();
+        let why = host::capture(&root, &state).err().unwrap();
+        assert!(why.ends_with("zz-hw-body-v2.conf.before-pai"), "{why}");
+    }
+
+    #[test]
     fn absent_profile_is_installed_after_commit_and_never_moves_back() {
         use crate::migration::{fence::tests::Manager, host, setting_paths};
         for (sequence, commit) in [
@@ -1008,6 +1402,51 @@ mod tests {
         }
     }
 
+    /// The PM's (a) (#9961 c7841077557): an old unit's drop-in is parked
+    /// whatever its mode, and a return puts it back with the same bytes and
+    /// mode. Before, only a 0644 one was, and the rest stayed live in the
+    /// `pai-*` unit their old name now aliases.
+    #[test]
+    fn an_old_dropin_is_parked_whatever_its_mode_and_comes_back_as_found() {
+        use std::os::unix::fs::PermissionsExt;
+        let (tmp, _, _) = super::super::tests::stock();
+        let root = tmp.path();
+        let dir = root.join("etc/systemd/system/lamp-voice.service.d");
+        fs::create_dir_all(&dir).unwrap();
+        let mut found = vec![];
+        for (file, mode) in [
+            ("own.conf", 0o600),
+            ("group.conf", 0o640),
+            ("wide.conf", 0o664),
+        ] {
+            let live = dir.join(file);
+            fs::write(&live, format!("[Service]\n# {file}\n")).unwrap();
+            fs::set_permissions(&live, fs::Permissions::from_mode(mode)).unwrap();
+            found.push((file, live, mode));
+        }
+        let (settings, _) = Settings::capture(root, false).unwrap();
+        for (file, live, mode) in found {
+            let name = format!("{UNITS_DIR}/lamp-voice.service.d/{file}");
+            assert!(
+                settings.parks(&format!("lamp-voice.service.d/{file}")),
+                "{name}"
+            );
+            let sha = &settings.retired[&name];
+            flip(root, &name, sha, true).unwrap();
+            let parked = dir.join(format!("{file}.before-pai"));
+            assert!(!live.exists(), "{name} stays live");
+            assert_eq!(fs::metadata(&parked).unwrap().mode() & 0o7777, mode);
+            assert!(digest(root, &backup(&name)).unwrap().is_some());
+            flip(root, &name, sha, false).unwrap();
+            assert!(!parked.exists());
+            assert_eq!(fs::metadata(&live).unwrap().mode() & 0o7777, mode);
+            assert_eq!(
+                fs::read_to_string(&live).unwrap(),
+                format!("[Service]\n# {file}\n")
+            );
+        }
+    }
+
     #[test]
     fn partial_profiles_are_never_filled_and_generated_files_replay_after_a_cut() {
         let (tmp, _, _) = super::super::tests::profiled_stock();
@@ -1021,7 +1460,7 @@ mod tests {
         fs::write(&facts, "bad").unwrap();
         assert!(Settings::capture(root, false).is_ok());
         fs::remove_file(&words).unwrap();
-        fs::write(&facts, FACTS).unwrap();
+        fs::write(&facts, OLD_FACTS).unwrap();
         assert!(Settings::capture(root, false).is_ok());
         fs::remove_file(&facts).unwrap();
         symlink("absent", &facts).unwrap();
@@ -1035,7 +1474,7 @@ mod tests {
         assert!(missing_pair(root, "pai").unwrap());
         settings.publish_profile(root).unwrap();
         settings.publish_profile(root).unwrap();
-        fs::write(&facts, FACTS).unwrap();
+        fs::write(&facts, OLD_FACTS).unwrap();
         settings.check_profile(root).unwrap();
         fs::write(&words, WORDS).unwrap();
         settings.check_profile(root).unwrap();

@@ -30,7 +30,7 @@ On the Mac with Rust 1.96.0:
 - `CARGO_TARGET_DIR=../.harness/bench-target CARGO_BUILD_JOBS=2 cargo test -q -p pai-memory-bench`: 32 passed, zero failed.
 - `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_BUILD_JOBS=2 cargo build -q --workspace`: pass on the final source tree. Those profile options bounded local disk use; only this task's target cache was cleaned with Cargo when free space fell below the Queue threshold.
 - Two independent version-2 generations are byte-identical and the committed fixture validates.
-- `target/debug/lamp-memory-bench smoke ../.harness/tiers-smoke-target/debug/lamp-memory-tiers-arm tiers df9af5447f20bb1560ee0c71f0470285122388f4 ../.harness/tiers-v2-smoke-1`: pass, twelve operations, zero model calls, no scores or missed recall/snapshot deadlines. The Tiers source-only copy was built with `--features bench` and that full revision in `LAMP_MEMORY_TIERS_REVISION`.
+- `target/debug/pai-memory-bench smoke ../.harness/tiers-smoke-target/debug/pai-memory-tiers-arm tiers df9af5447f20bb1560ee0c71f0470285122388f4 ../.harness/tiers-v2-smoke-1`: pass, twelve operations, zero model calls, no scores or missed recall/snapshot deadlines. The Tiers source-only copy was built with `--features bench` and that full revision in `PAI_MEMORY_TIERS_REVISION`.
 
 The ingestion-prefix regression demonstrably failed before its fix. Other
 new tests cover blocked writes, incomplete/duplicate replies, late recall,

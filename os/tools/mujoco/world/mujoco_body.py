@@ -213,7 +213,7 @@ class World:
         mujoco.mj_forward(self.model, self.data)
 
     def ask(self, goals, torque=None):
-        """lamp-sim's goals and, when given, its torque per servo (the reviewer's P2 on #9270: torque off was ignored)."""
+        """pai-sim's goals and, when given, its torque per servo (the reviewer's P2 on #9270: torque off was ignored)."""
         self.lamp.set_counts(list(goals))
         for i, on in enumerate(torque or []):
             if bool(on) != self.torque[i]:
@@ -711,7 +711,7 @@ def serve(world, link_path, dir_, stream, eyes, seconds=0.0):
     while True:
         conn, _ = srv.accept()
         reader = conn.makefile("r")
-        print("mujoco-body: lamp-sim connected", flush=True)
+        print("mujoco-body: pai-sim connected", flush=True)
         last = time.monotonic()
         while seconds <= 0 or world.t < seconds:
             try:
@@ -719,10 +719,10 @@ def serve(world, link_path, dir_, stream, eyes, seconds=0.0):
             except OSError:
                 line = ""
             if not line:
-                print("mujoco-body: lamp-sim closed the link", flush=True)
+                print("mujoco-body: pai-sim closed the link", flush=True)
                 break
             if not line.endswith("\n"):
-                print(f"mujoco-body: a line over {MOST_LINE} bytes: not lamp-sim's; the link is dropped", flush=True)
+                print(f"mujoco-body: a line over {MOST_LINE} bytes: not pai-sim's; the link is dropped", flush=True)
                 break
             asked = json.loads(line)
             # Once for this world. All zeros is pai-sim's link before its servos said anything.
@@ -738,7 +738,7 @@ def serve(world, link_path, dir_, stream, eyes, seconds=0.0):
             try:
                 conn.sendall((json.dumps(world.answer()) + "\n").encode())
             except OSError:
-                print("mujoco-body: lamp-sim dropped the link", flush=True)
+                print("mujoco-body: pai-sim dropped the link", flush=True)
                 break
             lines += 1
             eyes.offer(bool(asked.get("camera")))
@@ -758,7 +758,7 @@ def serve(world, link_path, dir_, stream, eyes, seconds=0.0):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--dir", required=True, help="lamp-sim's lamp folder: world.sock, sight.jpg, people, world-stream.sock")
+    ap.add_argument("--dir", required=True, help="pai-sim's lamp folder: world.sock, sight.jpg, people, world-stream.sock")
     ap.add_argument("--lamp-xml", default=str(LAMP_DIR / "build" / "lamp.xml"))
     ap.add_argument("--stand-in", action="store_true",
                     help="the person stand-in walks in (off by default: nobody comes, DIR/people stays 0)")

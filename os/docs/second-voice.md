@@ -1161,6 +1161,18 @@ order is kept. A written turn is the same from the chat on.
   time right after the character. A text's request is unchanged. Each turn's
   journal says how much the cache held (above): the A/B is the played check
   both ways, by H and by the first event's time.
+- **A spoken ask's chat, while no hand-over is in it, gets the cold-start
+  example right after the system message** (#10766 C1, always on;
+  `second_provider::cold_start_example`). One fixed exchange, before the
+  exchanges: a note that it is an example and nothing of it waits, a
+  look-up-and-file ask, a `start_agent_task` call with no field, its
+  `TASK_PREPARED`, and the read-back. It goes only in the request sent
+  (`chat_for`), never in the thread, the prompt log or its byte count, so
+  it stays the same from one request to the next and the prefix the cache
+  holds is unchanged by it until a real start is in the messages, when it
+  is gone. A written turn, a reminder, a quoted line and the round past
+  the cap never get it. Details: [tasks.md](tasks.md), "A cold start is
+  shown one hand-over".
 - **With `PAI_SECOND_SAID_ONCE=on` words said before a call are not said
   again after it** (off unless set; the first builder at 06:56 on #1722). On
   lamp-4ace "Set a timer for one minute." got "A minute, starting now. One
@@ -1681,7 +1693,10 @@ order is kept. A written turn is the same from the chat on.
   on the say clips measured (s05, s13, f33, w03;
   `kit-10046-report/gap-1211-jade-art.md:39`), which a confident verdict
   ends at 400 ms, so round 1 and the make saw only the act; with
-  `PAI_SIMPLE_CALL` the cut words are not joined back. That the 1.3 s
+  `PAI_SIMPLE_CALL` the cut words were not joined back (since #10680 they
+  are, in the private room, when the line let out cuts a part already asked
+  whose answer never played and whose turn sent no call that acts, within the join's 3 s;
+  never a part cut before its verdict). That the 1.3 s
   bound covers the pause with room to spare is not measured on a lamp, and
   the kit's clips are a TTS voice (ElevenLabs, kit-10046/clips/render.sh): a
   person's pause may differ. The 1.06–1.26 s "began N ms after them" in the
@@ -2086,7 +2101,11 @@ order is kept. A written turn is the same from the chat on.
   events kept, with nothing said and no tool run. When the words are final
   it's kept only if all three hold:
   - the words are the early ones, as letters, digits and spaces in any case;
-  - the turn's system message and history are as they were;
+  - the turn's system message and history are as they were (the
+    cold-start example, when due, is added only to the request as it is
+    sent, never to what this check compares; a round begun
+    early with it and refused as malformed is asked again without it,
+    see [tasks.md](tasks.md));
   - no note goes beside the words, but the name note on words that name the
     lamp, which tells nothing new.
 
@@ -2285,13 +2304,39 @@ order is kept. A written turn is the same from the chat on.
   at 11913 on 11 Nov, with each earlier write told as words alone, its
   read-back and its "Added", the second create, move and mail of one
   conversation were read back by the model itself with no call, the mail
-  word for word as the services' own. At most 8 calls an exchange, each
+  word for word as the services' own. A hand-over's `start_agent_task`
+  (`kept_start`, #10766) is kept only when it was asked with a task and
+  prepared the task or handed it over; never a session opened with no
+  work (#6274), work already waiting, or a refusal. It keeps only its `who`
+  and `where`, each only when it is on the function's own list
+  (`START_KEPT_FIELDS`), never its `task` or `session`. The code's own
+  hand-over (`handed-<request>`, the heard words as its task) is kept with
+  `who` the agent those words named, and not at all without one: never
+  bare. A model's own start keeps only the `who` and `where` it gave, so
+  it can be told bare; the result's "a new ask needs its own
+  start_agent_task with the whole ask" is the guard against a task-less
+  call copied from it. Its `tool` message says "(done earlier: prepared,
+  nothing started; the read-back the lamp said next came from this call
+  and waited for a yes. The rest of its result was not kept. A new ask
+  needs its own start_agent_task with the whole ask.)" (`TASK_PREPARED`);
+  `TASK_HANDED_OVER` when the start handed the task over; the plain kept
+  result when the person's yes came in the same turn and the model was
+  told to confirm it. Before, each earlier hand-over was told as the ask,
+  the lamp's read-back in words and the answer, with no call, and the
+  model copied it: round 1 read the next task back in words and called
+  nothing. At most 8 calls an exchange, each
   name with the same arguments and status once. With
   `PAI_CONVERSATION_ROOM_LINES_TOLD` on, a room exchange's calls reach a
   person's history with its words. A chat that refuses round 1 (a status
   not 429 or 5xx) with kept calls in the history is asked once more
   without them, in words only (`without_kept_calls`, the Reviewer-lead's
-  P2 on #5018). Off, the history is as before, byte for byte.
+  P2 on #5018). Off, the history is as before, byte for byte. While no
+  start is in the history or the turn's rounds, a spoken ask's request
+  also gets one fixed hand-over before the exchanges, built by
+  `kept_start` as a kept start is but with no field at all (the
+  cold-start example, #10766 C1, `cold_start_example`); it is never kept
+  or told as a turn, and a round 1 sent with it and refused with a 400 or
+  422 is asked once more without it. Details: [tasks.md](tasks.md).
   The system message also carries the scope's thread text, its exchanges
   of the last ten minutes as "Person: …"/"You: …" lines after a note
   ("A moment ago…", `Thread::recall_for`), so without more each exchange
@@ -2300,7 +2345,7 @@ order is kept. A written turn is the same from the chat on.
   unit, C131) the thread
   text leaves out every exchange the history of the same request tells,
   matched by its place in the thread as the history picked it
-  (`Thread::recent_picks_for`, `Thread::recent_picks_with_room_lines`,
+  (`Thread::recent_picks_for`, `Thread::recent_picks_told`,
   `Thread::recall_for_leaving_out`): only the scope's exchanges the
   history did not take stay, after the note for its newest exchange, and
   with none left there is no thread text; the running summary is still
@@ -2309,25 +2354,24 @@ order is kept. A written turn is the same from the chat on.
   (`PAI_CONVERSATION_ROOM_LINES_TOLD`) take some of the history's
   places. Scopes, the withheld name and the byte budget are as with it
   off; off, the thread text is told whole, byte for byte as before.
-- **What a stored running note holds is not told again as history**
-  (`PAI_HISTORY_AFTER_NOTE=on`, on in the product unit; #6218, C131). With
+- **What a stored running note holds is not told again as thread lines**
+  (#6218, C131; `PAI_HISTORY_AFTER_NOTE` is retired, read by no code: this
+  is always on with the running summary). With
   `PAI_CONVERSATION_SUMMARY` on, a turn's system message tells its scope's
   running note ("Earlier in this conversation"), then the thread's lines,
-  and the chat is given the newest exchanges as history; off, the
-  exchanges the note was made from are still in both. With the switch,
-  those exchanges are left out of the thread's lines and the history,
-  their kept calls with them, but only once the job that gave them had its
-  note kept (`Thread::folded`), and only while that note (its lineage, at
-  the version they were folded into or a later one) is the one told: a dropped, failed, empty or forgotten job, or no note told,
-  leaves every exchange told as before. The same newest exchanges are
-  chosen, then the folded leave; the room's lines told to a person stay;
-  a withheld name is taken out as before. The mark is RAM only, as the
-  note is: after a restart everything is told in full
-  ([conversation-thread.md](conversation-thread.md)). Off, the system
-  message and history are as before, byte for byte. With
-  `PAI_HISTORY_SAID_ONCE` on too, the history is the same, and the
-  thread's lines leave out both the folded exchanges and those the history
-  tells (the history's picks, the folded already out of them).
+  and the chat is given the newest exchanges as history. The exchanges the note holds are left out of the thread's lines, but
+  only once the job that gave them had its note kept (`Thread::folded`),
+  and only while that note (its lineage, at the version they were folded
+  into or a later one) is the one told: a dropped, failed, empty or
+  forgotten job, or no note told, leaves every exchange told as before.
+  The history is never shortened by the note (#11506): every utterance
+  carries the last 12 exchanges of the last 10 minutes word for word,
+  their kept calls with them, whatever the note holds; the room's lines
+  told to a person stay; a withheld name is taken out as before. The mark
+  is RAM only, as the note is: after a restart everything is told in full
+  ([conversation-thread.md](conversation-thread.md)). With
+  `PAI_HISTORY_SAID_ONCE` on too, the thread's lines leave out both the
+  folded exchanges and those the history tells.
 - **A tool call knows whether it was heard.** The engine passes `heard`
   to the tool runner: true in a spoken turn, false in a written one, as the
   Live route does, so a yes to prepared work cannot come in a turn the lamp
@@ -2997,7 +3041,12 @@ When the coordinator switches (below):
   (`process.rs`).
 - **The known person's name** (#2539, `PAI_SECOND_FACE_NAME=on`, off by
   default, on in the product beside `PAI_PERSON_SCOPE_SEEN`): a turn whose person is the face the eyes know now is told
-  "(The person at the lamp now is X: you know their face.)", as the Live
+  "(The person at the lamp now is X, the lamp's owner: you know their
+  face.)" for the owner's face (`person::owner_ids`), "(… is X, someone the
+  lamp knows, not its owner: …)" for another, and no role while no owner
+  is known; in the private room (`PAI_PRIVATE_ROOM=on`), where the services
+  act for whoever speaks as the owner, only the owner's own face is told a
+  role and anyone else none, as the Live
   route tells it (`known_faces::note`), after the memory note
   (`worker::known_name_told`). Whose name is chosen in one place,
   `worker::known_person_for`, from the turn's own lease: only a turn told by
@@ -3067,7 +3116,7 @@ the first builder's bounds on #4710). Off unless `PAI_MEMORY_TIERS` is
 owner's call of 27 Nov), with `PAI_MEMORY_SOCKET`, the
 second route's file (`PAI_VOICE_SECOND_CONFIG`) and its relay
 (`deepseek_base_url`, or `PAI_SECOND_DEEPSEEK_BASE_URL`). Then the
-coordinator starts one thread, `lamp-voice-tiers-night`, and says
+coordinator starts one thread, `pai-voice-tiers-night`, and says
 `tiers night on: ...` (or `tiers night off: <why>` once, with the switch
 set). It runs whether or not the second route is the lamp's voice.
 
@@ -3856,7 +3905,9 @@ after a take-over, but now for every turn:
   the time then, exactly and with the words a person says it in, "It is
   7:49 in the evening, Monday 19 October 2026. Said aloud: seven
   forty-nine in the evening.", and to answer the time, the date and "how long
-  until" from it. A Live session is told the time it opened and to call
+  until" from it; for their own timers or reminders, to call
+  `list_reminders` first and count from when each is due (#10681: "how long
+  until the timer goes off?" made no call on 9 of 10 runs of kit-10682 1e7e60846cc8 on build 21434, ~/lamp-rows/skill-builder/kit-10682). A Live session is told the time it opened and to call
   `the_time` first, which on this route cost a round: on lamp-4ace on
   19 Oct "what time is it?" called it, and that round's first event came
   2100 ms later. So `the_time` is here only for another
@@ -4354,7 +4405,7 @@ after a take-over, but now for every turn:
   model's words are never the acting part's English lines. Tests:
   `second_provider::tests::action_claim::*` and `action_claim::tests::*`.
   **A light act told as under way** (always on since 11 Dec 2026, its
-  switch `LAMP_ACTION_CLAIM_DOING` removed; #7285: lamp-52e6 core w2
+  switch `PAI_ACTION_CLAIM_DOING` removed; #7285: lamp-52e6 core w2
   on 13333, 13417 and 13495, "Hold on, hey Lamp, make the light a little
   warmer." answered in three words with `calls=none`): the phrase runs
   read only what was done or promised, and the worded claims (below) are
@@ -4462,7 +4513,10 @@ after a take-over, but now for every turn:
   (`Hold::said`), before its audio. With no call, the model is asked
   once with `live_fact::note`, whose round must call the lookup it names
   (`live_fact::force`, `tool_choice`; `weather` when the held words speak
-  of weather and it is declared, else `web_search`); a second such reply,
+  of weather and it is declared, else `web_search`) and that then says
+  again in full everything else the held reply said, as none of it was
+  heard (#10680 f18: a made skill's say-back held beside a price was lost
+  to the reply asked again, so its yes was never taken); a second such reply,
   the last round, or no lookup declared is said as
   `live_fact::COULD_NOT_LINE`. Beside other calls those run and the next
   round gets the note, told last, after the make line's ask again
@@ -5239,6 +5293,35 @@ after a take-over, but now for every turn:
     own words after them. Otherwise the journal says why: `request M: not joined with
     request N's words, cut short by it: WHY (PAI_JOIN_CUT_WORDS)`, with
     the gap, the cosine, which line has no print, or no one face seen.
+    With `PAI_SIMPLE_CALL` (#10680) the join reads no face, voice or
+    room, and the eyes are not opened for it: only in the private room
+    (`PAI_PRIVATE_ROOM=on`, `person::private_room`), where whoever speaks
+    is the person (the owner's stance of 9 Nov), every link is one
+    person's (`worker::ONE_PERSON`) and only the bounds above, a call
+    already run and a stop let the words go; elsewhere cut words are not
+    joined, as before. A line let out is asked with words cut short from a
+    line the one rule let out, none of whose answer played (lamp-4ace on
+    17 Dec, build 21434: a make's "yes" was cut by a one-word line whose
+    name, heard only in the room's sound, counted for nothing alone, and
+    which was let out only because it began within 20 s of the end of the
+    lamp's last words; the yes was lost). A held new line's own words are
+    never asked: the cut words alone are answered in its place, as without
+    the join. A line cut before its verdict is never chained: the one rule
+    never let it out.
+    In any room, a turn that already sent a call that acts is never
+    joined, its round finished or still under way when the cut came: a
+    model's call, a held call their yes ran before round 1, or a task
+    their yes started in code (`Carried::called`, marked as the call runs,
+    never for a call held or refused and not run, on the words in
+    flight or, a cut having just taken them, on the cut's; the cut moves
+    them under both locks, so no mark is missed). A live fact's
+    lookup (`live_fact::is_lookup`: the search, a page fetch, the weather)
+    or a read (`recall_line_read`: a recall, the desk time, the reminders
+    listed) is no such call, so "What's the weather like" whose search came back
+    still joins "in Saigon this weekend?". The joined line goes out with
+    none of that round, so asked again it would act twice (a second
+    timer): `request M: not joined with request N's words, cut short by
+    it: its turn already sent a call, which asked again would run twice`.
     The former `PAI_MAKE_NO_ASKS` fallback for uncertain speakers
     no longer passes cut words into the next model request (#10573).
     One person
@@ -5997,8 +6080,9 @@ after a take-over, but now for every turn:
       through `second_provider::unless_simple`: the second look, the name
       note, the room's facts, the cut-in notes and wordless asks, the other
       language, and talk over the lamp's own line; in code, the decline in
-      words, the cut ask, the cut-word joins, the first seconds' quiet, and
-      the busy room's floor hold. Every short utterance goes to the worker in
+      words, the cut ask, the first seconds' quiet, and the busy room's
+      floor hold. The cut-word join stays, in the private room only, judged
+      by its stance alone (#10680, "The same person going on" above). Every short utterance goes to the worker in
       any room for the rule to judge. The
       coordinator reads the switch on either route (the floor hold, short
       sounds, talk over the lamp's own line); the rule itself is the second
@@ -6950,7 +7034,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   Known risk, accepted by the memory owner on 4 Nov: a voice not seen saying
   it, with the person's face alone in view, hears their reminders and may
   cancel or snooze them ([schedule.md](schedule.md), [switches.md](switches.md)).
-- **A one-face line is read as its person's; its forgets need the mouth only with `PAI_ONE_FACE_FORGETS_ON_YES` off**
+- **A one-face line is read as its person's; its forgets need the mouth**
   (`PAI_PERSON_SCOPE_ONE_FACE_READS=on`, on in the product since 10 Nov, #5522; with
   `PAI_PERSON_SCOPE_ONE_FACE` acted on, `Engine::reading_by_one_face`). A
   line the one-face rule takes is not narrowed at admission
@@ -6969,10 +7053,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   the subject in their words, never the kept text (the Reviewer-lead's P2
   on #6673). Their
   yes on a later line within 30 s, the same session's same person
-  (`keep_asker`), seen saying it or in the private room on a one-face line
-  (or, with `PAI_ONE_FACE_FORGETS_ON_YES`, on a line theirs by their face
-  alone in view, `ScopeLease::in_view_by_one_face`, no face seen speaking
-  it),
+  (`keep_asker`), seen saying it or in the private room on a one-face line,
   judged by the model with no yes word list (its `forget` on that line,
   naming nothing else, `agree_held_forget`; the first builder's ruling on
   leg (e) of #7960's ROW) runs that forget by id, exactly as held, in
@@ -6992,79 +7073,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   round, in the owner's language only from its clip rendered ahead
   (`kept_line_clip`), else the model is told it is kept (#8185). A
   privacy switch change drops the held question (`Engine::privacy`).
-  With `PAI_ONE_FACE_FORGETS_ON_YES` (the memory owner's call of 30 Nov
-  15:2x on #8654, "keep it simple, single user experience"), any forget or
-  correction on any line its known person's (`ScopeLease::theirs_for_a_yes`:
-  by sight or by one face, any number of faces in view) is held for their
-  yes and runs on their plain yes, with no face count and no mouth check;
-  off a one-face line it is held as called (`memory.md`). The one-face
-  line's part, below, is as before.
-  With `PAI_ONE_FACE_FORGETS_ON_YES` (#8570, #8654, the memory owner's call of 27 Nov 14:11 that the mouth is
-  not used for a forget or a correction; off in the product until the memory
-  corpus gain), before
-  `ask_once_forget`, `hold_on_face_yes` holds for one yes, on a line theirs
-  by their face alone in view (`ScopeLease::in_view_by_one_face`), with or
-  without the voice's own copy of the eyes' speaking (`forget_sight`, off
-  in the product since #8791): `forget_everything` (unless these words ask for
-  less), `forget_my_face`, a correction (`remember` with `replaces`) and a
-  bare forget after their one-face keep, on a later line of theirs in the
-  session within 60 s, as the forget of the kept id
-  (`face_kept_id`: the memory route's `ONE_FACE_KEPT` mark, or else the
-  second route's own, `HeldForgets::kept`, set by `mark_kept_by_face` from a
-  plain keep's told id on a line by their face alone in view and ended by
-  any memory call but a bare forget, the keep's own request included, as
-  the memory route's mark is; row 8654 L2 at 2c7cdd0d21). A
-  forget is bare with no `source_id` and either no `about` or one bare as
-  `ask_once_forget` reads it (`bare_forget`,
-  `remember::pick_forget`: an `about` of `""`, `[]` or a guess not heard is
-  bare; row 8654 L2 at 6c76c3257f). With the switch on, a forget of any kind
-  or a correction not held journals which check let it go, in machine words
-  only (`face-hold: refused: no_scope | not_heard | gap_held |
-  not_theirs | named | not_bare | everything_refused | no_mark |
-  other_person | not_later | too_old | no_id | one_waits | stale (<call>)`),
-  `face-hold: own_mark` when the own mark held it, `face-hold: ran: no_ask
-  (<call>)` when a hold whose answer, said whole, asked nothing runs anyway
-  at the turn's end (the memory owner's call Q1 of 1 Dec on #8654, "Run it
-  anyway": `settle_held_forget` hands it to `run_held_call`, the same
-  guards as the held yes's run; the model does not hear its result in that
-  turn), `face-hold: dropped: no_ask_line_held | no_ask_write_taken |
-  no_ask_gone (<call>)` when one of those guards stops it,
-  `face-hold: dropped: needs_yes (<call>)` for a held `forget_everything`
-  or `forget_my_face` whose answer asks nothing (never run anyway, only
-  their yes runs it: Fifth's HOLD, P2, on #9329, `runs_anyway`),
-  `face-hold: dropped: asked_other (<call>)` when its answer asks them
-  anything else, a `?` or `？` in it ("Which one do you mean?": never run
-  on the model's guess before they reply, the Reviewer-lead's P2 on #8654),
-  and `face-hold: dropped: unfinished (<call>)` when its answer did not finish,
-  and `face-hold: dropped: unfinished | on_line
-  (<call>)` when a later line drops it in `take_held_forget`, `unfinished`
-  for one never asked (its turn cut before the ask). Each is told the held notes in use or
-  `remember::HELD_CORRECTION_ASKS` (`HeldForget::face_yes`); a held
-  correction's round drops the quiet note and its ask is said
-  (`Quiet::held_keep`). A bare forget called on a line that is only a yes
-  (`remember::heard::only_a_yes`), a line after the keep's next one, theirs
-  by their face alone in view, runs at once as the forget of the kept id,
-  marked agreed, and is not asked again (`agreed_on_face_yes`), only when
-  the lamp's last answer after the keep asked about forgetting
-  (`remember::asks_about_forgetting`, `Shared::lamp_said`), the line it
-  answered named nothing (`HeldForgets::prior`, `remember::named_subject`)
-  and no request between the keep and the yes called anything
-  (`HeldForgets::called`); otherwise it is held and asked. In
-  `take_held_forget` (`YesLine`), their plain yes within 60 s on such a
-  line, no other face seen speaking it, runs it with no `forget_sight`
-  needed, its person the line's own
-  (`keep_asker`); a carried, sticky or gap-held yes line drops it as unseen,
-  and `PAI_KEEP_QUIETLY_ONE_FACE`'s carried keep yes never lets it go. The
-  held run marks it (`ScopeLease::mark_held_yes`, `mark_forget_agreed`), so
-  that call alone passes `one_face_refused` and the memory route's
-  correction check. A `set_role` or `end_role` on such a line, the mouth
-  not used, not gap-held and `PAI_PRIVATE_ROOM` on, runs on the
-  request with no hold, no question and no new words: `role_on_request`
-  marks the lease (`ScopeLease::mark_held_yes`) before `one_face_refused`,
-  and `remember::role_for_guarded` lets that call by (the memory owner's
-  calls of 27 Nov on #8654: "yes-alone rule cover this too, like forgets
-  and corrections", 17:34; "Run on the request", 17:5x). Otherwise
-  refused, as before: a correction (`remember` with `replaces`),
+  Refused on such a line, as before: a correction (`remember` with `replaces`),
   `keep_rule`, `list_rules`, `set_role` and `end_role` (the privacy read
   on #5385, also in `remember::role_for_guarded`), and
   `cancel_reminder` / `snooze_reminder` unless `PAI_ONE_FACE_REMINDERS` is
@@ -8129,7 +8138,7 @@ through another resolver gave N address(es) more, after N ms`), or why it
 failed, never the name. With no address more the request ends at its bound
 as before, and the call says the weather couldn't be reached within its
 6 s.
-**The backup forecast** belongs to the built-in `lamp-weather-skill`
+**The backup forecast** belongs to the built-in `pai-weather-skill`
 library (#10529). The voice supplies the existing HTTPS transport and
 local clock. The skill runs only during a weather request. When
 Open-Meteo's forecast can't be reached (no connection opened, after the
@@ -9283,7 +9292,7 @@ search and the weather, the make force (always on)), through the relay
 standard input, kept only in a 0700 folder the run makes under a name of
 its own (refused if it is there, so no other folder is ever taken or
 removed), removed at the run's end and on a Ctrl-C or TERM. Stand-ins: the
-actions part's catalog is `lamp_actions`' own, no `use_skill`, no linked
+actions part's catalog is `pai_actions`' own, no `use_skill`, no linked
 services (the function count is the probe's first line); a call other than
 `make_skill` is answered `{"ok":true}`, a search with a stand-in result;
 an ask back is answered "Yes." once. A standing ask's misses are named

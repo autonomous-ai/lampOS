@@ -41,7 +41,7 @@
 # or TERM every call is killed at once. Either way the timeline is built.
 #
 # HARNESS_BIN names the harness binary (default `harness`): the lamp runs it
-# as user lampos, with HOME=/var/lib/lampos-tasks, so no path under $HOME is
+# as user pai, with HOME=/var/lib/pai-tasks, so no path under $HOME is
 # assumed here. jq, when present, gives the timeline its summaries (state,
 # tool count, error); without it the timeline shows what the line says of
 # them. Works with macOS's bash 3.2 and Linux's bash 5.

@@ -18,6 +18,9 @@ test("the package is the wheel's version", () => {
     const log = readFileSync(new URL("../../CHANGELOG.md", import.meta.url), "utf8");
     assert.ok(log.includes(`## ${wheel} · not released`));
   }
-  // PEP 440 spells a release candidate 1.2.3rc1, npm spells it 1.2.3-rc.1.
-  assert.equal(pkg.version, wheel.replace(/rc(\d+)$/, "-rc.$1"));
+  // PEP 440 spells a release candidate 1.2.3rc1, npm spells it 1.2.3-rc.1; a development build
+  // 1.2.3rc2.dev0 is 1.2.3-rc.2.dev.0 (1.2.4.dev0 is 1.2.4-dev.0).
+  const [, base, rc, dev] = /^(\d+\.\d+\.\d+)(?:rc(\d+))?(?:\.dev(\d+))?$/.exec(wheel);
+  const tags = [...(rc === undefined ? [] : [`rc.${rc}`]), ...(dev === undefined ? [] : [`dev.${dev}`])];
+  assert.equal(pkg.version, base + (tags.length ? "-" + tags.join(".") : ""));
 });

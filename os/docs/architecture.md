@@ -690,7 +690,7 @@ flowchart LR
 | **the window** | The 20 s after the lamp's last words, when a follow-up needs no name. Each answer renews it. |
 | **the slide** | The privacy slide on the lamp. Closed, the microphones and the camera are off at the source. |
 | **the private room** | `PAI_PRIVATE_ROOM=on`: whoever speaks to the lamp is taken as its owner. |
-| **switch** | A `LAMP_…` setting in a product unit that turns one behaviour on or off. Each has its row in [switches.md](switches.md). |
+| **switch** | A `PAI_…` setting in a product unit that turns one behaviour on or off. Each has its row in [switches.md](switches.md). |
 | **skill** | A folder in the open `SKILL.md` format plus `skill.toml`: triggers on topics, and steps that call services. pai-skills runs it ([skills.md](skills.md)). |
 | **app** | A program a developer writes with the SDK, from the Skills Store, running as its own unprivileged unit (`pai-app@<name>`) with the grants the owner gave it. It gives Lamp's model tools ([apps.md](apps.md)). |
 | **task** | A long job handed to an agent through pai-tasks. The lamp says the result when it's done ([tasks.md](tasks.md)). |

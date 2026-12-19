@@ -233,7 +233,7 @@
       }
     },
     "present": {
-      "description": "The values that stand in for the file's own, each key whole, with LAMP_NUDGES_PRESENT=on in lamp-skills (#5207); read, checked and ignored without it. When and how often the skill starts itself and what it does, never what it may read or use.",
+      "description": "The values that stand in for the file's own, each key whole, with PAI_NUDGES_PRESENT=on in pai-skills (#5207); read, checked and ignored without it. When and how often the skill starts itself and what it does, never what it may read or use.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -382,7 +382,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 200,
-          "description": "When to call the stop function and when not, in short (#6218): the tools file's when with LAMP_USE_SKILL_SUMMARY on."
+          "description": "When to call the stop function and when not, in short (#6218): the tools file's when, told in the skill's description's place."
         },
         "group": {
           "type": "string",
@@ -865,7 +865,7 @@
           }
         },
         "services": {
-          "description": "The owner's linked services a read step may read, each as \"read\" (a skill never writes): every service with a fixed read: not the send-only gmail-app, the MCP services or Ahrefs. Read only with LAMP_SKILL_READS=on.",
+          "description": "The owner's linked services a read step may read, each as \"read\" (a skill never writes): every service with a fixed read: not the send-only gmail-app, the MCP services or Ahrefs. Read only with PAI_SKILL_READS=on.",
           "type": "object",
           "additionalProperties": false,
           "properties": {
@@ -1077,7 +1077,7 @@
           }
         },
         "sooner": {
-          "description": "A shorter `for` while another topic's field is above a line (#3709); kept only with LAMP_YAWN_SOONER=on. The trigger needs a `for`, and sooner's `for` is shorter.",
+          "description": "A shorter `for` while another topic's field is above a line (#3709). The trigger needs a `for`, and sooner's `for` is shorter.",
           "type": "object",
           "additionalProperties": false,
           "required": [

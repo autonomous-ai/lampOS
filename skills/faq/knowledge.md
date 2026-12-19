@@ -75,12 +75,10 @@ The app's page for me lists your timers and reminders too, and you can cancel on
 <!-- the app's reminder list: pai-cloud's schedule.list and schedule.cancel, always answered -->
 
 ## nudges
-I may suggest sitting back when you lean in (`sit-back`) or say a word when desk noticing detects poor posture for a minute (`posture`).
+I may suggest sitting back when you lean in (`sit-back`). I give at most one wellbeing nudge an hour and six a day.
 If installed, I suggest a stretch after about 50 minutes at the desk. Water, resting your eyes, standing up, taking a break, winding down, and stuffy or dusty air reminders are optional skills. They only run if installed separately.
-My posture nudges and the words on what I see below share one pace, at most one an hour, the same one again included, and at most 6 a day.
 <!-- PAI_NUDGES_PRESENT: on in the product -->
 To stop one, say "not today" or "stop the sit-back nudges": I snooze it until tomorrow morning, or turn it off until you ask again. "Stop all the nudges" stops every one.
-If you've said yes to me noticing more at the desk, I may also say a word when I see you have a drink or something to eat (`seen-drink`, `seen-eat`), yawn or stretch (`seen-tired`), or celebrate (`seen-celebrate`): once a meal, a drink at most once in 15 minutes, a yawn, a stretch or a celebration at most once in 20 minutes, within that pace of one an hour, at night too, and never with the privacy slide closed. "Stop commenting on what you see" snoozes or turns them off.
 Quiet focus (`quiet-focus`) is an extra skill, not yet on every lamp. Where it's on, after about 45 minutes head down, when you look up I say a short "nicely done", and "stop the nudges" stops it too.
 
 ## guard_mode

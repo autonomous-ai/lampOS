@@ -29,11 +29,15 @@ fn the_unit_reads_the_account_where_the_products_setup_writes_it() {
             .any(|line| line == format!("LoadCredential=account:{backend}")),
         "the unit's account is not setup's {backend}"
     );
+    // Without it the unit still starts, for the agents' forwarder alone
+    // (#10751): an empty account in its place, never a skipped unit.
     assert!(
-        UNIT.lines()
+        !UNIT
+            .lines()
             .any(|line| line == format!("ConditionPathExists={backend}")),
-        "the unit does not wait for setup's {backend}"
+        "the unit waits for setup's {backend}, so a robot's agents have no forwarder"
     );
+    assert!(UNIT.lines().any(|line| line == "SetCredential=account:\\n"));
     let marker = setup.marker.display().to_string();
     assert!(
         UNIT.lines()

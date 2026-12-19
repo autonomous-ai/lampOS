@@ -19,8 +19,8 @@ These cases qualify the artifacts that shipped, not an implementation change.
 
 ## Explicit native execution
 
-Set `LAMP_COMPAT_ACTIONS_6408` and `LAMP_COMPAT_ACTIONS_6498` to the pinned
-artifacts. Set `LAMP_COMPAT_OUTPUT` to an existing short absolute directory,
+Set `PAI_COMPAT_ACTIONS_6408` and `PAI_COMPAT_ACTIONS_6498` to the pinned
+artifacts. Set `PAI_COMPAT_OUTPUT` to an existing short absolute directory,
 such as `/tmp/pair-output`, with mode 0700. The system temporary directory is
 used if it is omitted. Each case retains a unique private `cp-*` directory;
 its full path must be at most 45 bytes so Unix socket paths remain bounded.

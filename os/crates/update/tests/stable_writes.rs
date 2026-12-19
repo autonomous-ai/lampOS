@@ -86,6 +86,61 @@ fn generated(mut check: impl FnMut(&str, &[u8])) {
 
 const STABLE: &str = "tests/fixtures/21233";
 
+/// Deliberate, reviewed edits to installed units since 21233 (docs/updates.md):
+/// the fixture, the exact 21233 text after the installed-name replay, and what
+/// replaces it, applied in order after the compatibility edits below.
+/// Each 21233 text must be there once, so the rest of the file is held to its
+/// shipped bytes.
+const CHANGED: &[(&str, &str, &str)] = &[
+    // #10152: pai-control asks `pose` and `status` on the bus's npu/app, so
+    // pai-npu takes no --socket and serves no npu.sock.
+    (
+        "product/pai-npu.service",
+        "ExecStart=/opt/pai/npu/current/pai-npu serve --socket /run/pai-npu/npu.sock --state",
+        "# pai-control asks `pose` and `status` on the bus's private call npu/app, an app's JPEG attached (#10152,\n\
+         # docs/npu.md): no socket of its own.\n\
+         ExecStart=/opt/pai/npu/current/pai-npu serve --state",
+    ),
+    (
+        "product/pai-control.service",
+        "# `pose` (#7415, docs/npu.md): forwarded to pai-npu's /run/pai-npu/npu.sock (lampos's, 0700).\n\
+         # Connecting needs no\n\
+         # ReadWritePaths= (as the body's and the voice's sockets).\n",
+        "# `pose` (#7415, docs/npu.md): asked of pai-npu on the bus's private call npu/app (#10152), the app's JPEG\n\
+         # attached as a sealed memory file; the bus root is already writable here (--bus-root).\n",
+    ),
+    // #11536 (#10751): with no setup account (a robot set up on the network it
+    // is already on), pai-cloud runs the agents' forwarder alone with the
+    // voice's key: no account condition, an empty account credential, and
+    // os-server stopped only when setup's account is there.
+    (
+        "product/pai-cloud.service",
+        "# Not before setup has finished (#806), and only with setup's account, the voice's key and\n\
+         # lamp-update's state to hand in: without them it has nothing to say who the lamp is.\n\
+         ConditionPathExists=/var/lib/pai-setup/done\n\
+         ConditionPathExists=/etc/pai/setup/backend.json\n",
+        "# Not before setup has finished (#806), and only with the voice's key and lamp-update's state\n\
+         # to hand in. Without setup's account (a robot set up on the network it is already on, #10751)\n\
+         # it runs the agents' forwarder alone, with the voice's key, so Hermes and OpenClaw reach the\n\
+         # model as on a lamp, with no Backend pairing; nothing that needs the account runs.\n\
+         ConditionPathExists=/var/lib/pai-setup/done\n",
+    ),
+    (
+        "product/pai-cloud.service",
+        "ExecStartPre=-+/usr/bin/systemctl stop os-server.service\n",
+        "# Only with setup's account: without it pai-cloud is the forwarder alone and never on the broker,\n\
+         # so it must not stop os-server (#1418).\n\
+         ExecStartPre=-+/bin/sh -c 'test -e /etc/pai/setup/backend.json || exit 0; exec /usr/bin/systemctl stop os-server.service'\n",
+    ),
+    (
+        "product/pai-cloud.service",
+        "# the voice's key (the ping's bearer) and lamp-update's state (the build, for `version`).\n",
+        "# the voice's key (the ping's bearer) and lamp-update's state (the build, for `version`).\n\
+         # No account (#10751): an empty one, which pai-cloud reads as none.\n\
+         SetCredential=account:\\n\n",
+    ),
+];
+
 // Replay the reviewed name map on the historical inputs only. The updater
 // switches and recovery slices stay literal. Build all six agent layouts once.
 fn expected_files() -> &'static BTreeMap<String, String> {
@@ -158,27 +213,54 @@ json.dump(files, sys.stdout)
 fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
     match name {
         // #10529 removes the speaker self-test and stall switches and the
-        // adjacent stall comments. Pin both mapped 21233 units and their replacements.
+        // adjacent stall comments; #11589 removes `PAI_RESTORED_MUTE` (and
+        // lamp-4ace's comment on it), the restart guard's switch, which no
+        // start reads since a crash never mutes. Pin both mapped 21233 units
+        // and their replacements.
+        // #10529 (#11329) also drops the PAI_MEMORY_HITS_PLACES_20 line and its
+        // comment from the product unit only; the lamp-4ace unit never had it.
+        // #9774 (#11489) also folds the about-me switch lines into one, in the
+        // product unit only; the lamp-4ace unit never had them. #10529 group 8
+        // (#11530) drops the PAI_MEMORY_NOTE_ABOUT_MOST line, product only.
+        // #10529 group 7 (#11528) drops `PAI_MEMORY_NOTICED_IN_RANK`, product
+        // only. #10529 group 4 (#11352) drops the journal, lookup focus and
+        // day-lines switches from the product unit; the lamp-4ace unit is
+        // unchanged. #10529 group 5 (#11513) drops `PAI_MEMORY_OVERALL_SPAN`,
+        // product only.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "c75d304cfe1d11d3caf23a239a8fc137dcd40182db6f298bd0269c79e15f2cbf",
+            "32738faa5c239ff1278aaf7c13baaa6131c3f831be3e11054c5f055f2fcf6227",
+        )),
+        // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
+        // recall keeps fusion's order. Pin the mapped 21233 unit and its
+        // replacement.
+        "product/pai-memory.service" => Some((
+            "4154624237f75c48190be71e36c5e065ed90178b132a976f4212988d13bc8881",
+            "8bcb6193ae0945d1a8b2b75e68bd9b9f1310a0cb5ed595099a47b68588c24bea",
         )),
         "lamp-4ace/pai-voice.service" => Some((
             "8fb512a48975ebf68ff943838fe0cd02b1409e0a488b29f8d89e3d011fb04ebe",
-            "60c205a151074d59d1ad2e190e4220ee9911cf8f7fb164cfebd18fa810b28931",
+            "dd0f0154a30e4dfe5fedb498f49692466482341ab356aa787fe38f661492247e",
         )),
         // #11137 and the FAQ rename change 46 of 84 bundled skill files.
-        // #10682 changes only the FAQ when line in that installed bundle.
+        // #10682 changes only the FAQ when line in that installed bundle, and
+        // #11298 the when line of ten wellbeing skills (snooze vs off).
+        // #11243 removes 13 files of five disabled trials. All 71 retained files match.
+        // #11244 removes 12 more files and changes only faq/knowledge.md.
+        // #10683 adds welcome-back's moment sentence (the model may call
+        // `stay_quiet`) to its SKILL.md and nothing else. (#11135's light-out
+        // comment is no longer in the bundle: light-out is one of the five.)
         // Pin both bundles so another edit, even in a comment, still fails.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "5858227ec8df1a60ff29ce166bc35c06aa208ad66aa6164aacf2d6b60d5109f3",
+            "56328206965e4bc28ae01b971f597fdf4fe3b846bb935137b628187729221740",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
+        // #11606: comments only; the gone app-tools switch is no longer named.
         "sdk-python/lampos/client.py" => Some((
             "f446ebd9ad0dbe0bf970d17ee3c677d444e576eddf3ce378bc8ea9c515e447f7",
-            "14987d80bd70a1f52fb029ea2d6e7556f8a23ba2c533b479209a61a714acc481",
+            "cde7e851158f6bfe337dd658ee8fa3abcf27035e3fd93af28f013d2045e6ed74",
         )),
         // Prefer PAI_LOG.
         "sdk-python/lampos/debug.py" => Some((
@@ -195,16 +277,62 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
             "fc539b0aabe4d4c15cdbda4cdf1d2296189d25b9b1416e88a9119ef5ca437a2d",
             "0f5fa3e077ad3022fb4fc76e3b2fe14d744ca9dfc1043f8f4d23db323cfd973c",
         )),
+        // #10971 synchronized the title across the three schema copies, and #11606
+        // names the settings its descriptions give by their new names, with the
+        // gone summary and sooner switches no longer named. Text only.
+        "sdk-python/lampos/skill-format.schema.json" => Some((
+            "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
+            "88c0426492d8bd7aada7c8b818d952b17d5164cab3baae064290f3551b887ef3",
+        )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).
+        // #11606: comments only; pai-control and pai_msgs named, the gone app-tools switch not.
         "sdk-python/lampos/testing.py" => Some((
             "d31cc3e84643974a284de97934d808750bb3f50ac0fd1709f894cddc23b4d04f",
-            "bb4586cb09bf8c363d242f63cfb6d379ba2ad5f56af96a2ef7f593a78e93f364",
+            "d5bdc9138616053fd1a1bc07b2ed7e270c78c6b52dee14f46295555ba1048a3a",
         )),
         // Prefer PAI account, store and token settings.
         "sdk-python/lampos/store.py" => Some((
             "6ae5028553340b6c6126045ca93816db8742f03ff6dbbe286a8afaf7fd47473d",
-            "87323cdbf1e9dc836d6ff95f7f2fd64ac797b37cbcc91704a0a129e2cfa76d15",
+            "7f889115b473095551b725c6ab51269b10a76e0c65b748a748827ff6569dcb48",
+        )),
+        // #11596 names the new settings, paths and `pai_msgs` in these five
+        // files' messages, help and comments; `client.py`, `store.py` and
+        // `testing.py` above moved with it. Text only.
+        "sdk-python/lampos/app.py" => Some((
+            "5e9a11c7eed9bf31a48a268d8bca595c8d77c1a1ba82378fbd32a7daa09bed4b",
+            "b99fd41e19656905f9c712b02142eea355d0d9f9f1429a33b100474289571f97",
+        )),
+        "sdk-python/lampos/cli.py" => Some((
+            "df10a4e74c075f76e80bb463868830c6143ee8865a3040e4f4ddff28b94aaa21",
+            "ee854296284b5b7fedf814921e927f9a13d9e7608a791ea1afaeabbd3fd87ead",
+        )),
+        "sdk-python/lampos/moves.py" => Some((
+            "14b7924c2d9886eaa51ee15ee3c11f6aa7fc799b1254d45add227d5779c9689c",
+            "da9d1a72e05a1a2f8e2841f932f14fe57d3d3da2b8af995c246122e2594a1be5",
+        )),
+        "sdk-python/lampos/skillcheck.py" => Some((
+            "ea3f70b2f636d6ca44bb60d2c509fc1e90f98a1b3d29c87700c4e4589d6803f0",
+            "ef154e7b416085f3bdc46d2f9d652756ca3f1646afcbbe59171d0729c64a0ca1",
+        )),
+        "sdk-python/lampos/studio.py" => Some((
+            "1bd2297088844e109cc1f8fd3aff872cb86debf54aacdcdb4dc29a47bbc06c83",
+            "7cf717acb1bca530be8e44131f9a2a5c805b5481304b32a9dd67b095a3f25b90",
+        )),
+        // The docs' copies of the control schema, the hardware sheet and the
+        // model name the new settings, paths and `pai_msgs` (#9961); the
+        // gone app tools switch is no longer named. Text only.
+        "sdk-python/lampos/control.schema.json" => Some((
+            "8a0d7c7fe6375518f6d857ca0e36284fb25506da7a539945bc53b9ea76480abb",
+            "ee6a98e601b300b7d3ac0c491f4f146d819daa00cc62e5eab71832a30ab1290a",
+        )),
+        "sdk-python/lampos/lamp.hardware.json" => Some((
+            "31eb7a476d3914e3785a3a252d5e9ba767f6a293fc63f2d8512c1954e91edae3",
+            "7aec927cf78d12a0f6445906594c5974494dc0bf65fba7c9ddc56f57dd028869",
+        )),
+        "sdk-python/lampos/lamp.model.json" => Some((
+            "4e69d219efd4dc5a32d60ebe8159a44806288759b92c82985d4ca4ed0d91641b",
+            "e0f6370e7006899e2389f0e0a34e5b7ae06d51e6000cddb973d21c85470bdb05",
         )),
         _ => None,
     }
@@ -245,6 +373,20 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
     }
     // Exact compatibility edits applied after the installed-name replay.
     let mut expected = match name {
+        // #9961 (the Lead's rule): the old agent folder's name is one link to
+        // the new folder, never a link to a socket that may not be there.
+        "pai.conf" => {
+            let old = "L+ /run/lampos-agent/agent.sock - - - - /run/pai-agent/agent.sock\n";
+            assert!(text.contains(old), "{name}: old agent socket link missing");
+            text.replacen(
+                old,
+                concat!(
+                    "# The old name points at the new folder (#9961): never dangling, the socket shows through it only while it is on.\n",
+                    "L+ /run/lampos-agent - - - - /run/pai-agent\n",
+                ),
+                1,
+            )
+        }
         "product/pai-app@.service" | "product/pai-app-net@.service" => text.replacen(
             "BindReadOnlyPaths=/run/pai-apps\n",
             concat!(
@@ -308,6 +450,88 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
             "    \"off\": \"Check whether the owner disabled Connect SDK. For `pose`, check the lamp's NPU service.\",\n",
             1,
         ),
+        // #9961 (tests-9674's checker): OpenClaw's gateway switch is
+        // PAI_OPENCLAW_GATEWAY, with the old name kept on both sides for one
+        // train, so either order of unit and wrapper finds its gateway.
+        name if name.starts_with("skills-") && name.ends_with("/openclaw") => {
+            let old = "A=${LAMP_OPENCLAW_GATEWAY-}\nunset LAMP_OPENCLAW_GATEWAY\n";
+            assert!(text.contains(old), "{name}: old gateway switch missing");
+            text.replacen(
+                old,
+                concat!(
+                    "A=${PAI_OPENCLAW_GATEWAY-${LAMP_OPENCLAW_GATEWAY-}}\n",
+                    "unset PAI_OPENCLAW_GATEWAY LAMP_OPENCLAW_GATEWAY\n",
+                ),
+                1,
+            )
+            .replace("LAMP_OPENCLAW_GATEWAY=on", "PAI_OPENCLAW_GATEWAY=on")
+        }
+        name if name.starts_with("skills-") && name.ends_with("/pai-openclaw-gateway.service") => {
+            let renamed = text.replace("LAMP_OPENCLAW_GATEWAY=on", "PAI_OPENCLAW_GATEWAY=on");
+            let set = " PAI_OPENCLAW_GATEWAY=on\n";
+            assert_eq!(renamed.matches(set).count(), 1, "{name}: gateway switch");
+            renamed.replacen(set, " PAI_OPENCLAW_GATEWAY=on LAMP_OPENCLAW_GATEWAY=on\n", 1)
+        }
+        // #10758 hands pai-cloud the reasoning agents' own model key, each file
+        // with its blank fallback, after the fast brain's.
+        "product/pai-cloud.service" => text.replacen(
+            "LoadCredential=own_deepseek.checked:/etc/pai/voice/own/deepseek.checked\n",
+            concat!(
+                "LoadCredential=own_deepseek.checked:/etc/pai/voice/own/deepseek.checked\n",
+                "# The reasoning agents' own model (#10758, docs/cloud.md), when the app set one: the same files from the keys\n",
+                "# helper's /etc/pai/voice/agents (beside its own/, never in it), as own_agents_<file>, each with its blank fallback first. The fast brain's above.\n",
+                "SetCredential=own_agents_openai_compatible.key:\\n\n",
+                "LoadCredential=own_agents_openai_compatible.key:/etc/pai/voice/agents/openai_compatible.key\n",
+                "SetCredential=own_agents_openai_compatible.url:\\n\n",
+                "LoadCredential=own_agents_openai_compatible.url:/etc/pai/voice/agents/openai_compatible.url\n",
+                "SetCredential=own_agents_openai_compatible.model:\\n\n",
+                "LoadCredential=own_agents_openai_compatible.model:/etc/pai/voice/agents/openai_compatible.model\n",
+                "SetCredential=own_agents_openai_compatible.checked:\\n\n",
+                "LoadCredential=own_agents_openai_compatible.checked:/etc/pai/voice/agents/openai_compatible.checked\n",
+                "SetCredential=own_agents_openrouter.key:\\n\n",
+                "LoadCredential=own_agents_openrouter.key:/etc/pai/voice/agents/openrouter.key\n",
+                "SetCredential=own_agents_openrouter.model:\\n\n",
+                "LoadCredential=own_agents_openrouter.model:/etc/pai/voice/agents/openrouter.model\n",
+                "SetCredential=own_agents_openrouter.checked:\\n\n",
+                "LoadCredential=own_agents_openrouter.checked:/etc/pai/voice/agents/openrouter.checked\n",
+                "SetCredential=own_agents_gemini.key:\\n\n",
+                "LoadCredential=own_agents_gemini.key:/etc/pai/voice/agents/gemini.key\n",
+                "SetCredential=own_agents_gemini.model:\\n\n",
+                "LoadCredential=own_agents_gemini.model:/etc/pai/voice/agents/gemini.model\n",
+                "SetCredential=own_agents_gemini.checked:\\n\n",
+                "LoadCredential=own_agents_gemini.checked:/etc/pai/voice/agents/gemini.checked\n",
+                "SetCredential=own_agents_anthropic.key:\\n\n",
+                "LoadCredential=own_agents_anthropic.key:/etc/pai/voice/agents/anthropic.key\n",
+                "SetCredential=own_agents_anthropic.model:\\n\n",
+                "LoadCredential=own_agents_anthropic.model:/etc/pai/voice/agents/anthropic.model\n",
+                "SetCredential=own_agents_anthropic.checked:\\n\n",
+                "LoadCredential=own_agents_anthropic.checked:/etc/pai/voice/agents/anthropic.checked\n",
+                "SetCredential=own_agents_deepseek.key:\\n\n",
+                "LoadCredential=own_agents_deepseek.key:/etc/pai/voice/agents/deepseek.key\n",
+                "SetCredential=own_agents_deepseek.url:\\n\n",
+                "LoadCredential=own_agents_deepseek.url:/etc/pai/voice/agents/deepseek.url\n",
+                "SetCredential=own_agents_deepseek.checked:\\n\n",
+                "LoadCredential=own_agents_deepseek.checked:/etc/pai/voice/agents/deepseek.checked\n",
+            ),
+            1,
+        )
+        // #10758 part 2: then each task engine's own model, from its folder
+        // under the agents', each file with its blank fallback.
+        .replacen(
+            "LoadCredential=own_agents_deepseek.checked:/etc/pai/voice/agents/deepseek.checked\n",
+            &engine_credentials(),
+            1,
+        ),
+        // #10758: the keys helper also writes the agents' folder beside its own.
+        "product/pai-setup-keys@.service" => text.replacen(
+            "ConfigurationDirectory=pai/voice/own\n",
+            concat!(
+                "ConfigurationDirectory=pai/voice/own\n",
+                "# The reasoning agents' own model (#10758), beside the voice's folder, never in it.\n",
+                "ConfigurationDirectory=pai/voice/agents\n",
+            ),
+            1,
+        ),
         "product/pai-peek.service" => text.replacen("$$LAMP_PEEK", "$${PAI_PEEK-$$LAMP_PEEK}", 1),
         "product/pai-schedule.service" => {
             text.replacen("--zone ${PAI_ZONE}", "--zone environment", 1)
@@ -319,12 +543,6 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
                 1,
             )
             .replacen("$PAI_EYES_VISITS", "--visits environment", 1),
-        // #10971 deliberately synchronized the title across the three schema copies.
-        "sdk-python/lampos/skill-format.schema.json" => text.replacen(
-            r#""title": "lampOS skill.toml, format 1""#,
-            r#""title": "PhysicalAI skill.toml, format 1""#,
-            1,
-        ),
         _ => text.clone(),
     };
     // #10797 deliberately turns the eyes' gaze on in the product: pai-eyes and
@@ -346,6 +564,16 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
             &format!("{comment}Environment=PAI_EYES_NPU=on,mesh,print,asd,gaze\n"),
             1,
         );
+    }
+    for (unit, from, to) in CHANGED {
+        if name == *unit {
+            assert_eq!(
+                expected.matches(from).count(),
+                1,
+                "{name}: a reviewed edit's 21233 text"
+            );
+            expected = expected.replacen(from, to, 1);
+        }
     }
     let expected = expected.into_bytes();
     (actual != expected).then(|| {
@@ -423,4 +651,42 @@ fn the_staged_python_tree_keeps_its_paths_and_bytes() {
             &fs::read(dir.join(name)).unwrap(),
         );
     }
+}
+
+/// The lines #10758 part 2 adds to pai-cloud's unit after the agents'
+/// last: each engine's model files, each with its blank fallback first.
+fn engine_credentials() -> String {
+    let files = [
+        "openai_compatible.key",
+        "openai_compatible.url",
+        "openai_compatible.model",
+        "openai_compatible.checked",
+        "openrouter.key",
+        "openrouter.model",
+        "openrouter.checked",
+        "gemini.key",
+        "gemini.model",
+        "gemini.checked",
+        "anthropic.key",
+        "anthropic.model",
+        "anthropic.checked",
+        "deepseek.key",
+        "deepseek.url",
+        "deepseek.checked",
+    ];
+    let mut lines = String::from(concat!(
+        "LoadCredential=own_agents_deepseek.checked:/etc/pai/voice/agents/deepseek.checked\n",
+        "# Each task engine's own model (#10758 part 2, docs/cloud.md), when the app set one: the same files from the keys\n",
+        "# helper's /etc/pai/voice/agents/<engine>, as own_engine_<engine>_<file>, each with its blank fallback first. One line per file,\n",
+        "# not one directory credential: systemd 252 fails the start on a missing LoadCredential= directory, and an engine's folder\n",
+        "# exists only once the helper kept a key there; a per-file blank fallback keeps pai-cloud starting either way.\n",
+    ));
+    for engine in ["codex", "claude", "openclaw", "gemini", "opencode", "grok"] {
+        for file in files {
+            lines.push_str(&format!(
+                "SetCredential=own_engine_{engine}_{file}:\\n\nLoadCredential=own_engine_{engine}_{file}:/etc/pai/voice/agents/{engine}/{file}\n"
+            ));
+        }
+    }
+    lines
 }

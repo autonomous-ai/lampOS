@@ -330,7 +330,7 @@ pub struct Publisher {
 
 /// Sixteen hex characters no other publisher instance is likely to have:
 /// the process, the time and a count, stirred. Not a secret.
-fn boot() -> String {
+pub(crate) fn boot() -> String {
     static MADE: AtomicU64 = AtomicU64::new(0);
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -454,7 +454,10 @@ impl Publisher {
             bus.directory_mode,
         )
         .map_err(named)?;
-        publisher.header.type_name = Some(declaration.type_name.clone());
+        publisher.header.type_name = Some(crate::compat::header_type(
+            &bus.root,
+            &declaration.type_name,
+        ));
         publisher.header.expires_ms = declaration.lifespan_ms;
         publisher.declaration = Some(declaration.clone());
         publisher.show((publisher.cadence_now)()).map_err(named)?;
@@ -1167,6 +1170,36 @@ mod tests {
                     .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
             );
         }
+    }
+
+    #[test]
+    fn on_a_root_shared_with_a_release_old_type_names_go_out_and_new_readers_take_them() {
+        let root = std::env::temp_dir().join(format!("pai-release-shared-{}", process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        crate::compat::share_with_releases_for_test(&root);
+        let bus = Bus::new(&root).unwrap().rescan_every(Duration::ZERO);
+        let mut reader = bus
+            .subscribe_typed("body/gesture", "new", "pai_msgs/BodyGesture")
+            .unwrap();
+        let declaration = Declaration::new("pai_msgs/BodyGesture", 1, wire::Kind::Event);
+        let mut publisher = bus
+            .publisher_declared("body/gesture", &declaration, "test")
+            .unwrap();
+        assert_eq!(
+            publisher.header.type_name.as_deref(),
+            Some("lamp_msgs/BodyGesture")
+        );
+        let disk = std::fs::read_to_string(root.join("body/gesture/declaration")).unwrap();
+        assert!(disk.contains("\"lamp_msgs/BodyGesture\""), "{disk}");
+        publisher
+            .publish_json(1, &serde_json::json!({"name": "stretching"}))
+            .unwrap();
+        let taken = reader.recv(Duration::from_secs(2)).unwrap().expect("taken");
+        assert_eq!(
+            taken.header.type_name.as_deref(),
+            Some("pai_msgs/BodyGesture")
+        );
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
 

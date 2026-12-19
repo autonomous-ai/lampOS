@@ -144,6 +144,103 @@ fn a_region_reads_exactly_what_the_whole_frame_gives() {
     assert!(cut_rows >= 6, "{cut_rows} regions began below the top");
 }
 
+/// With the gaze on, the look's whole frame is libjpeg-turbo's, and its
+/// picture shrunk from that same frame; zune-jpeg's, which it replaces,
+/// differs by rounding only.
+#[test]
+fn the_whole_frame_is_libjpeg_turbos_and_the_picture_is_shrunk_from_it() {
+    let jpeg = camera_frame();
+    let (picture, frame, turbo) = super::whole(&jpeg).unwrap();
+    assert!(turbo);
+    let want = whole(&jpeg);
+    assert_eq!((frame.width, frame.height), (1280, 960));
+    assert_eq!(frame.rgb, want.rgb);
+    assert_eq!(frame.scale, fit_scale(1280, 960));
+    assert_eq!(
+        picture,
+        Picture::from_rgb(&frame.rgb, frame.width, frame.height).unwrap()
+    );
+    let (zune_picture, zune) = Picture::from_jpeg_full(&jpeg).unwrap();
+    assert_eq!((zune.width, zune.height), (frame.width, frame.height));
+    assert_eq!(zune_picture.filled, picture.filled);
+    let most = frame
+        .rgb
+        .iter()
+        .zip(&zune.rgb)
+        .map(|(a, b)| a.abs_diff(*b))
+        .max()
+        .unwrap();
+    let mean = frame
+        .rgb
+        .iter()
+        .zip(&zune.rgb)
+        .map(|(a, b)| f64::from(a.abs_diff(*b)))
+        .sum::<f64>()
+        / frame.rgb.len() as f64;
+    assert!(most <= 12 && mean < 0.2, "at most {most}, mean {mean}");
+}
+
+/// A frame libjpeg-turbo warns on but zune-jpeg reads is zune-jpeg's whole
+/// frame, as the look read every frame before, and said so (the ten-second
+/// line counts it); one neither reads, cut short or not a JPEG, gives
+/// nothing.
+#[test]
+fn a_whole_frame_libjpeg_refuses_is_zunes_and_said_so() {
+    let jpeg = camera_frame();
+    // One byte of the scan changed, mid-frame: libjpeg-turbo finds the
+    // corrupt data and warns (refused); zune-jpeg reads on.
+    let scan = jpeg.windows(2).position(|w| w == [0xFF, 0xDA]).unwrap();
+    let flipped = (scan + (jpeg.len() - scan) / 2..jpeg.len() - 2)
+        .filter(|&at| jpeg[at] != 0xFF && jpeg[at - 1] != 0xFF && jpeg[at] ^ 0x5A != 0xFF)
+        .take(400)
+        .map(|at| {
+            let mut bad = jpeg.clone();
+            bad[at] ^= 0x5A;
+            bad
+        })
+        .find(|bad| {
+            catch(|| turbo::decode(bad, |_, _| (1, None))).is_err()
+                && Picture::from_jpeg_full(bad).is_ok()
+        })
+        .expect("a byte libjpeg-turbo warns on and zune-jpeg reads");
+    let (picture, frame, turbo) = super::whole(&flipped).unwrap();
+    assert!(!turbo, "a frame libjpeg-turbo warned on said to be its");
+    let (zune_picture, zune) = Picture::from_jpeg_full(&flipped).unwrap();
+    assert_eq!(picture, zune_picture);
+    assert_eq!(
+        (frame.rgb, frame.width, frame.height, frame.scale),
+        (zune.rgb, zune.width, zune.height, zune.scale)
+    );
+    // Neither reads these.
+    assert!(super::whole(b"not a jpeg").is_err());
+    assert!(super::whole(&jpeg[..jpeg.len() / 3]).is_err());
+}
+
+/// A frame wider or taller than any decoded is refused before libjpeg-turbo
+/// decodes a pixel of it: the refusal is zune-jpeg's, as before, not the
+/// picture's after a whole decode. One at the bound is libjpeg-turbo's.
+#[test]
+fn a_frame_larger_than_any_decoded_is_never_decoded_by_libjpeg() {
+    let made = |width: u16| {
+        let mut out = Vec::new();
+        jpeg_encoder::Encoder::new(&mut out, 80)
+            .encode(
+                &vec![90u8; usize::from(width) * 8 * 3],
+                width,
+                8,
+                jpeg_encoder::ColorType::Rgb,
+            )
+            .unwrap();
+        out
+    };
+    let wide = made(4_097);
+    let Err(refused) = super::whole(&wide) else {
+        panic!("a frame 4,097 wide decoded");
+    };
+    assert!(refused.starts_with("jpeg: "), "refused by: {refused}");
+    assert!(super::whole(&made(4_096)).unwrap().2);
+}
+
 /// A second need outside the first's region decodes the two together once,
 /// and a need inside it decodes nothing more.
 #[test]

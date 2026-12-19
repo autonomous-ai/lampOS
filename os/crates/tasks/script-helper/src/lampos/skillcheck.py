@@ -37,12 +37,12 @@ SCRIPTS = {".py", ".sh", ".js", ".mjs", ".ts", ".rb", ".pl", ".lua", ".exe", ".b
 # The files the lamp reads, never through a link (`O_NOFOLLOW`, lamp-skills).
 READ_ON_THE_LAMP = ("SKILL.md", "skill.toml", "moves", "sounds", "lights", "shows")
 # A `do.task`, as lamp-skills holds it (crates/skills task.rs: `MOST_TASK_BYTES`, `run_ok`, `grants_of`;
-# lamp_voice::skill_task_yes::GRANTS and NEVER).
+# pai_voice::skill_task_yes::GRANTS and NEVER).
 TASK_SCRIPTS = "scripts"
 TASK_MOST_BYTES = 500
 TASK_GRANTS = ("body", "light", "speak", "look", "hear", "sound", "air", "device", "camera", "microphone", "notes", "speech", "volume")
 # A linked service's grants (`gmail-read`, `github-write`): a Store or made skill's task may name them with
-# `LAMP_AGENT_SERVICES=on` (lamp_voice::made_skill SERVICE_GRANT_CODES, service_grant); a push from a computer is
+# `PAI_AGENT_SERVICES=on` (pai_voice::made_skill SERVICE_GRANT_CODES, service_grant); a push from a computer is
 # always refused for one (package.rs, #6432), by `asks_beyond`. The check itself only warns: the folder is a valid
 # skill, only not one a computer may push.
 SERVICE_CODES = (
@@ -462,7 +462,7 @@ def _task(folder: Path, rules: dict[str, Any], report: Report) -> bool:
                 if grant in seen:
                     report.errors.append(f"skill.toml: grants: {grant!r} is listed twice")
                 else:
-                    report.warnings.append(f"skill.toml: grants: {grant!r} is a linked service's grant (a skill run's alone): a push from a computer is refused for it, only a Store or made skill carries one, and then only with LAMP_AGENT_SERVICES on")
+                    report.warnings.append(f"skill.toml: grants: {grant!r} is a linked service's grant (a skill run's alone): a push from a computer is refused for it, only a Store or made skill carries one, and then only with PAI_AGENT_SERVICES on")
             elif grant not in TASK_GRANTS:
                 report.errors.append(f"skill.toml: grants: {str(grant)[:32]!r} is not a grant: one of {list(TASK_GRANTS)}")
             elif grant in seen:

@@ -319,7 +319,7 @@ asks the same, so a move or a cancel reads the event's time back as
 
 **A read-back says a time as the lamp says one** (`writes::Clock`): an
 event's create, move and cancel read-backs never carry RFC 3339. Each time
-is told in the lamp's own zone (the system zone, `lamp_local_time`) at that
+is told in the lamp's own zone (the system zone, `pai_local_time`) at that
 time's own instant's offset, so an April event read in November says its own
 hour across a daylight-saving change, on a 12-hour clock, against today: "today at
 10:00 pm", "tomorrow at 9:00 am", "yesterday at …", a weekday within the

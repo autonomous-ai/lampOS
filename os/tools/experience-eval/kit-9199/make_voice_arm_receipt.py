@@ -31,7 +31,7 @@ def write_receipt(binary,artifact_json,pr_json,base_sequence,base_commit,switche
         value=voice_arm.receipt({'schema':'voice-arm/1','repo':'autonomous-ai/physical-ai',
             'pr':number,'artifact_id':ident,'commit':commit,
             'base':{'sequence':base_sequence,'commit':base_commit},
-            'sha256':{'lamp-voice':digest},'switches':switches})
+            'sha256':{'pai-voice':digest},'switches':switches})
         checked=subprocess.run(['git','-C',str(repo),'merge-base','--is-ancestor',base_commit,commit],
                                stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=15)
         if checked.returncode:

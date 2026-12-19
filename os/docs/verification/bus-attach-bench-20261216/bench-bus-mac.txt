@@ -1,0 +1,10 @@
+$ cargo test -q --locked --release -p pai-bus --lib -- --ignored a_looks_round_trip --nocapture
+build-slot: slot1 after 588 s waiting (priority 2)
+
+running 1 test
+look round trip, 2000 asks of 245760 bytes, answers of 53760: stream (faces.sock) p50 0.376 ms p95 2.054 ms max 26.316 ms; bus call with attachments p50 7.025 ms p95 27.416 ms max 81.118 ms
+  of which: the call with nothing attached p50 0.196 ms p95 0.284 ms max 1.115 ms; the two files alone, made, sealed and read, p50 3.705 ms p95 10.198 ms max 26.754 ms
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 145 filtered out; finished in 28.79s
+
+exit 0

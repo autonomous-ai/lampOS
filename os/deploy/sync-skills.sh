@@ -4,32 +4,38 @@
 # A hand install swaps binaries but not skill folders, so a lamp lacks every product skill
 # added since its install (06c1 had no startle, 4ace no reminders). This puts each skill of
 # lamp-update's install::PRODUCT_SKILLS, as the build REV has it, into the lamp's
-# /var/lib/lampOS/skills, the way install does: every file but the skill's tests/ and hidden
-# files, 0644 in 0755 folders, and the skills of install::PRODUCT_SKILLS_OFF with
+# /var/lib/pai/skills, the way install does: every file but the skill's tests/ and hidden
+# files, 0644 in 0755 folders, with older builds retaining install::PRODUCT_SKILLS_OFF and
 # install::OFF_LINE above their skill.toml. A skill the build ships off (the off line, or its
 # own `enabled = false`, as Bedtime and Morning) that the lamp has turned on stays on, as a
 # round keeps it (product_skills::keep_turned_on): when the lamp's skill.toml turns it on, or
-# lamp-skills' state names it in `on` and the lamp's file is missing or still the build's. It
+# pai-skills' state names it in `on` and the lamp's file is missing or still the build's. It
 # is then written as the build's file turned on. A file the lamp turned off again (off, and not
 # the build's) wins over `on`: it is left as it is, and said.
 #
 # Dry-run unless --apply: it lists each file it would add or change. It never deletes: a folder
 # the build doesn't name (a skill the person installed) is never read or written, and a file
-# in a product folder that the build lacks is left and listed. It never writes lamp-skills'
-# state. Each file goes in by a rename, so lamp-skills, which reloads the folder by itself,
+# in a product folder that the build lacks is left and listed. It never writes pai-skills'
+# state. Each file goes in by a rename, so pai-skills, which reloads the folder by itself,
 # never reads half a file; a changed file keeps its owner.
 #
 # Usage: sync-skills.sh [--apply] [--rev REV] [--lamp SSH_TARGET] [--dir DIR] [--state-dir DIR]
 #   --rev REV         the build the lamp's parts run (default HEAD of this checkout)
 #   --lamp TARGET     on that lamp over ssh; with --apply, sudo there: its password from
-#                     LAMP_SUDO given at run time, or none if sudo needs none. Without it,
-#                     here (the lamp's own shell). LAMP_SSH replaces the ssh command, which is
-#                     `ssh -o BatchMode=yes` (key only): `LAMP_SSH="sshpass -e ssh"` with SSHPASS
-#                     for a lamp reached by password
-#   --dir DIR         the skills folder (default /var/lib/lampOS/skills; another for a test)
-#   --state-dir DIR   lamp-skills' --state-dir, where `on` is (default /var/lib/lampos-skills-state)
-# After --apply, restart the parts that read the folders at start (lamp-voice, lamp-expression;
-# lamp-skills reloads by itself) and check their journals for "skill.toml: No such file".
+#                     PAI_SUDO given at run time, or none if sudo needs none. Without it,
+#                     here (the lamp's own shell). PAI_SSH replaces the ssh command, which is
+#                     `ssh -o BatchMode=yes` (key only): `PAI_SSH="sshpass -e ssh"` with SSHPASS
+#                     for a lamp reached by password. The old names, LAMP_SUDO and LAMP_SSH,
+#                     are read only when the new ones are unset
+#   --dir DIR         the skills folder. Default: /var/lib/pai/skills on a lamp moved to the new
+#                     names (that folder is there), else the old OS's /var/lib/lampOS/skills
+#   --state-dir DIR   pai-skills' --state-dir, where `on` is. Default: /var/lib/pai-skills-state,
+#                     or the old OS's /var/lib/lampos-skills-state, by the same test
+#   The skills folder is never made here: a --dir that isn't a folder writes nothing. On a lamp
+#   not yet moved, a /var/lib/pai/skills made by hand would stop its move (the move refuses a
+#   store whose new name is already there: Reviewer 4 on #11593).
+# After --apply, restart the parts that read the folders at start (pai-voice, pai-expression;
+# pai-skills reloads by itself) and check their journals for "skill.toml: No such file".
 # Runs on bash 3.2 (a Mac's) as well; the lamp's side needs only POSIX sh and its own tools.
 set -euo pipefail
 # A Mac's tar packs an AppleDouble `._name` beside each file with extended attributes, and its
@@ -37,7 +43,7 @@ set -euo pipefail
 export COPYFILE_DISABLE=1
 
 usage="usage: sync-skills.sh [--apply] [--rev REV] [--lamp SSH_TARGET] [--dir DIR] [--state-dir DIR]"
-apply=0 rev=HEAD lamp= dir=/var/lib/lampOS/skills state=/var/lib/lampos-skills-state
+apply=0 rev=HEAD lamp= dir= state=
 while [[ $# -gt 0 ]]; do
   case $1 in
     --apply) apply=1 ;;
@@ -50,7 +56,11 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 plain_path='^/[A-Za-z0-9/._-]*$'
-[[ $dir =~ $plain_path && $state =~ $plain_path ]] || { echo "sync-skills: --dir and --state-dir are absolute paths of letters, digits and /._-" >&2; exit 2; }
+# SYNC_SKILLS_ROOT: tests only, a folder standing for the lamp's / in the defaults below.
+root=${SYNC_SKILLS_ROOT:-}
+for path in "$dir" "$state" "$root"; do
+  [[ -z $path || $path =~ $plain_path ]] || { echo "sync-skills: --dir and --state-dir are absolute paths of letters, digits and /._-" >&2; exit 2; }
+done
 
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(git -C "$here" rev-parse --show-toplevel)
@@ -69,10 +79,10 @@ if ! git -C "$repo" cat-file -e "$commit:$workspace/crates/update/src/install.rs
   workspace=lampOS
 fi
 source_dir=skills
-if git -C "$repo" cat-file -e "$commit:$workspace/skills"; then source_dir=$workspace/skills; fi
+if git -C "$repo" cat-file -e "$commit:$workspace/skills" 2>/dev/null; then source_dir=$workspace/skills; fi
 install_path=$workspace/crates/update/src/install.rs
 git -C "$repo" archive "$commit" "$source_dir" "$install_path" \
-  ':(exclude,glob)**/._*' ':(exclude,glob)**/.DS_Store' | tar -x -C "$work"
+  ":(exclude,glob)$source_dir/*/tests/**" ':(exclude,glob)**/._*' ':(exclude,glob)**/.DS_Store' | tar -x -C "$work"
 install_rs=$work/$install_path
 block() {  # the lines of install.rs's `pub const $1: …` list
   awk -v list="pub const $1:" 'index($0, list) == 1 { on = 1; next } on && /^\];/ { exit } on' "$install_rs"
@@ -85,21 +95,26 @@ while IFS= read -r name; do product+=("$name"); done < <(names PRODUCT_SKILLS)
 while IFS= read -r name; do off+=("$name"); done < <(names PRODUCT_SKILLS_OFF)
 # Every quoted name in PRODUCT_SKILLS was read (none two to a line), and every off skill is one.
 quoted=$(block PRODUCT_SKILLS | grep -v '^ *//' | grep -o '"[^"]*"' | wc -l | tr -d ' ')
-[[ ${#product[@]} -gt 0 && ${#off[@]} -gt 0 && $quoted -eq ${#product[@]} ]] || { echo "sync-skills: install.rs at ${commit:0:9}: PRODUCT_SKILLS read as ${#product[@]} names of $quoted quoted, PRODUCT_SKILLS_OFF as ${#off[@]}" >&2; exit 1; }
+[[ ${#product[@]} -gt 0 && $quoted -eq ${#product[@]} ]] || { echo "sync-skills: install.rs at ${commit:0:9}: PRODUCT_SKILLS read as ${#product[@]} names of $quoted quoted, PRODUCT_SKILLS_OFF as ${#off[@]}" >&2; exit 1; }
 listed() {  # whether $1 is one of the names after it
   local name=$1 each; shift
   for each in "$@"; do [[ $each == "$name" ]] && return 0; done
   return 1
 }
-for name in "${off[@]}"; do
-  listed "$name" "${product[@]}" || { echo "sync-skills: $name is in PRODUCT_SKILLS_OFF but not PRODUCT_SKILLS at ${commit:0:9}" >&2; exit 1; }
-done
-off_line=$(grep -o '"# Installed off until its lamp check[^"]*"' "$install_rs" | head -n 1)
-[[ -n $off_line ]] || { echo "sync-skills: install.rs at ${commit:0:9} has no OFF_LINE as read here" >&2; exit 1; }
-off_line=${off_line#\"}; off_line=${off_line%\"}
-printf '%b' "$off_line" >"$work/off-line"
+# Only older revisions have an off list. Fail closed if a legacy list
+# exists but its names or prefix cannot be parsed.
+if grep -q '^pub const PRODUCT_SKILLS_OFF:' "$install_rs"; then
+  [[ ${#off[@]} -gt 0 ]] || { echo "sync-skills: unreadable PRODUCT_SKILLS_OFF" >&2; exit 1; }
+  for name in "${off[@]}"; do
+    listed "$name" "${product[@]}" || { echo "sync-skills: $name is in PRODUCT_SKILLS_OFF but not PRODUCT_SKILLS at ${commit:0:9}" >&2; exit 1; }
+  done
+  off_line=$(grep -o '"# Installed off until its lamp check[^"]*"' "$install_rs" | head -n 1)
+  [[ -n $off_line ]] || { echo "sync-skills: install.rs at ${commit:0:9} has no OFF_LINE as read here" >&2; exit 1; }
+  off_line=${off_line#\"}; off_line=${off_line%\"}
+  printf '%b' "$off_line" >"$work/off-line"
+fi
 
-# skill.toml's top-level `enabled`, as lamp-skills reads it (on when absent); and the file turned on.
+# skill.toml's top-level `enabled`, as pai-skills reads it (on when absent); and the file turned on.
 says_on() {
   awk '{ line = $0; sub(/^[ \t]+/, "", line) } line ~ /^\[/ { exit }
     index(line, "=") { key = substr(line, 1, index(line, "=") - 1); gsub(/[ \t]/, "", key)
@@ -114,10 +129,27 @@ turned_on() {  # $1 the build's own file (no off line): a top-level `enabled = f
 }
 
 # The lamp's side: its files now by sha256, `on`, and the skill.toml of each skill shipped off.
-ssh_cmd=${LAMP_SSH:-ssh -o BatchMode=yes}
+ssh_cmd=${PAI_SSH:-${LAMP_SSH:-ssh -o BatchMode=yes}}
+sudo_password=${PAI_SUDO:-${LAMP_SUDO:-}}
 on_lamp() {
   if [[ -n $lamp ]]; then $ssh_cmd "$lamp" "$1"; else sh -c "$1"; fi
 }
+# The defaults follow the lamp's layout: the new folders once it has moved, else the old OS's.
+if [[ -z $dir || -z $state ]]; then
+  found=$(on_lamp "if test -d $root/var/lib/pai/skills; then echo moved; elif test -d $root/var/lib/lampOS/skills; then echo old; fi" || true)
+  case $found in
+    moved)
+      layout="moved to the new names"
+      : "${dir:=$root/var/lib/pai/skills}" "${state:=$root/var/lib/pai-skills-state}" ;;
+    old)
+      layout="not yet moved: the old OS's folders"
+      : "${dir:=$root/var/lib/lampOS/skills}" "${state:=$root/var/lib/lampos-skills-state}" ;;
+    *)
+      echo "sync-skills: no skills folder found${lamp:+ on $lamp} (neither the new nor the old OS's): give --dir and --state-dir" >&2
+      exit 1 ;;
+  esac
+  echo "this lamp is $layout: skills in $dir, on in $state/on"
+fi
 lamp_sums=$(on_lamp "cd $dir 2>/dev/null && find . -type f -exec sh -c 'if command -v sha256sum >/dev/null; then sha256sum \"\$@\"; else shasum -a 256 \"\$@\"; fi' sh {} +" || true)
 turned_on_list=$(on_lamp "cat $state/on 2>/dev/null" || true)
 lamp_sum_of() {  # the lamp's sha256 of $1 (a path under the folder), or nothing
@@ -135,11 +167,11 @@ for skill in "${product[@]}"; do
     mkdir -p "$(dirname "$stage/$skill/$file")"
     cp "$from/$file" "$stage/$skill/$file"
   done
-  if listed "$skill" "${off[@]}"; then
+  if [[ ${#off[@]} -gt 0 ]] && listed "$skill" "${off[@]}"; then
     cat "$work/off-line" "$from/skill.toml" >"$stage/$skill/skill.toml"
   fi
   says_on "$stage/$skill/skill.toml" && continue
-  # Shipped off: kept on if the lamp's file turns it on, or if lamp-skills' `on` names it and
+  # Shipped off: kept on if the lamp's file turns it on, or if pai-skills' `on` names it and
   # the lamp's file is missing or still the build's own. A file the lamp turned off again
   # (off, and not the build's) is the person's last choice, over `on` (keep_turned_on): it is
   # left as it is, not written, and said.
@@ -164,6 +196,14 @@ for skill in "${product[@]}"; do
     echo "kept on: $skill ($why; written as the build's file turned on)"
   fi
 done
+
+# The installer embeds these from outside the skill folders. Use REV's
+# declarations and bytes so a hand sync also satisfies each agent.toml.
+while IFS= read -r skill; do
+  listed "$skill" "${product[@]}" || { echo "sync-skills: unlisted brief $skill" >&2; exit 1; }
+  mkdir -p "$stage/$skill/scripts"
+  git -C "$repo" show "$commit:$workspace/crates/skills/src/core_agent/briefs/$skill.py" >"$stage/$skill/scripts/agent.py"
+done < <(sed -n 's/^ *core_brief!("\([a-z0-9-]*\)"),$/\1/p' "$install_rs")
 
 # What changes.
 adds=0 changes=0 same=0
@@ -192,7 +232,7 @@ echo "build ${commit:0:9}: ${#product[@]} product skills; $adds to add, $changes
 # POSIX sh, given the folder, the archive and the folder's parent; no single quotes in it.
 put='umask 022
 dir=$1 archive=$2 parent=$3
-mkdir -p "$dir" || exit 1
+[ -d "$dir" ] || { echo "sync-skills: $dir is not a folder: nothing written (the skills folder is never made here)" >&2; exit 1; }
 in=$(mktemp -d "$parent/.sync-skills.XXXXXX") || exit 1
 s=0
 if tar -x --no-same-owner --no-same-permissions -C "$in" -f "$archive"; then
@@ -219,12 +259,12 @@ if [[ -n $lamp ]]; then
   on_lamp "cat > $remote" <"$work/write.tar"
   # The copy sent over is removed outside sudo, so a refused sudo leaves nothing behind.
   run="sh -c '$put' sh $dir $remote $parent; s=\$?; rm -f $remote; exit \$s"
-  if [[ -n ${LAMP_SUDO:-} ]]; then
-    printf '%s\n' "$LAMP_SUDO" | on_lamp "sudo -S -p '' $run"
+  if [[ -n $sudo_password ]]; then
+    printf '%s\n' "$sudo_password" | on_lamp "sudo -S -p '' $run"
   else
     on_lamp "sudo -n $run"
   fi
 else
   sh -c "$put" sh "$dir" "$work/write.tar" "$parent"
 fi
-echo "written: $((adds + changes)) files. Restart lamp-voice and lamp-expression, then check their journals for \"skill.toml: No such file\"."
+echo "written: $((adds + changes)) files. Restart pai-voice and pai-expression, then check their journals for \"skill.toml: No such file\"."

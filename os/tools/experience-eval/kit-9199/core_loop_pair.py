@@ -21,17 +21,17 @@ SHOW_SCRIPT_SHA256 = 'c62258cd50e46ff73625090aa53b4d2b211b2da50696e575a7a1b4d32f
 ARMS = {'baseline': 'R0', 'new': 'R'}
 PHASES = {'before_transition', 'after_transition', 'before_playback',
           'before_diagnostics', 'after_block'}
-VOICE = ('LAMP_HEARD_CALL_TAKES_NEXT_LINE', 'LAMP_REMINDER_WAITS_FOR_POLICY',
-         'LAMP_VOICE_WORLD_CONTEXT', 'LAMP_VOICE_ASK_POLICY', 'LAMP_VOICE_GOALS')
-REMINDER = 'LAMP_REMINDER_WAITS_FOR_POLICY'
-SECOND = 'LAMP_SECOND_PREPARED'
-SIMPLE = 'LAMP_SIMPLE_CALL'
-SKILLS = 'LAMP_SKILLS_ASK'
-WORLD = 'LAMP_WORLD'
-KEYS = {'lamp-voice': set(VOICE) | {SECOND, SIMPLE}, 'lamp-policy': {REMINDER},
-        'lamp-skills': {REMINDER, SKILLS}, 'lamp-world': {WORLD}}
-PATHS = {n: '/var/lib/lampos-core-loop-1201/'+n[5:]+'/'+n for n in guard.NAMES}
-INSTALLED = {n: '/opt/lampOS/'+n[5:]+'/current/'+n for n in guard.NAMES}
+VOICE = ('PAI_HEARD_CALL_TAKES_NEXT_LINE', 'PAI_REMINDER_WAITS_FOR_POLICY',
+         'PAI_VOICE_WORLD_CONTEXT', 'PAI_VOICE_ASK_POLICY', 'PAI_VOICE_GOALS')
+REMINDER = 'PAI_REMINDER_WAITS_FOR_POLICY'
+SECOND = 'PAI_SECOND_PREPARED'
+SIMPLE = 'PAI_SIMPLE_CALL'
+SKILLS = 'PAI_SKILLS_ASK'
+WORLD = 'PAI_WORLD'
+KEYS = {'pai-voice': set(VOICE) | {SECOND, SIMPLE}, 'pai-policy': {REMINDER},
+        'pai-skills': {REMINDER, SKILLS}, 'pai-world': {WORLD}}
+PATHS = {n: '/var/lib/pai-core-loop-1201/'+n[4:]+'/'+n for n in guard.NAMES}
+INSTALLED = {n: '/opt/pai/'+n[4:]+'/current/'+n for n in guard.NAMES}
 
 
 def parse_show(text):
@@ -55,7 +55,7 @@ def parse_show(text):
             raise guard.Refusal('core_loop_show_invalid_state')
         fields = {}
         required = {'pid', 'path', 'running_sha256', 'values_from'} | KEYS[name]
-        if name == 'lamp-policy':
+        if name == 'pai-policy':
             required.add('gate-by-rule')
         for token in tokens[2:]:
             key, sep, value = token.partition('=')
@@ -101,7 +101,7 @@ def verify_show(show, proof, arm):
         running = proof['running'][name]
         if unit['pid'] != running['pid'] or unit['running_sha256'] != running['sha256']:
             raise guard.Refusal('core_loop_show_process_mismatch')
-        if name == 'lamp-world' and not on:
+        if name == 'pai-world' and not on:
             if (unit['state'] not in ('inactive', 'unknown') or running['active']
                     or running['pid'] != 0 or unit['values_from'] != 'none'):
                 raise guard.Refusal('core_loop_show_world_not_stopped')
@@ -112,10 +112,10 @@ def verify_show(show, proof, arm):
                 or unit['values_from'] != 'process'):
             raise guard.Refusal('core_loop_show_running_state_mismatch')
         wanted = {k: 'on' if on else 'off' for k in KEYS[name]}
-        if name == 'lamp-voice':
+        if name == 'pai-voice':
             wanted[SECOND] = 'off'
             wanted[SIMPLE] = 'on'
-        if name == 'lamp-skills':
+        if name == 'pai-skills':
             wanted[SKILLS] = 'policy' if on else 'skip'
         if 'unset' in unit['switches'].values():
             raise guard.Refusal('core_loop_show_defaults_unverified')

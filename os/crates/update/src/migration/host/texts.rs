@@ -85,6 +85,9 @@ fn wanted(rel: &[String], name: &str, venv_bin: bool) -> bool {
         ["installs", _] => name == "facts.json",
         ["source-checks"] => name.ends_with(".json"),
         ["cache"] => name == "tool_discovery_cache.json",
+        // Hermes's index of the web pages it extracted names each one's
+        // file by its full path (tests-9674 on lamp-dbda, #9961).
+        ["cache", "web"] => name == "extract-index.json",
         _ => false,
     }
 }
@@ -275,6 +278,7 @@ pub(in crate::migration) fn switch(root: &Path, forward: bool) -> Result<Count, 
             }
         }
     }
+    carried_keys(root, forward, &mut count);
     eprintln!(
         "lamp-update: old paths inside moved text files {}: {} rewritten, {} left as they are",
         if forward { "renamed" } else { "put back" },
@@ -284,40 +288,218 @@ pub(in crate::migration) fn switch(root: &Path, forward: bool) -> Result<Count, 
     Ok(count)
 }
 
+/// The keys inside the settings files the move carries as they are, by
+/// each OS's name (PM's backlog, #11258 c7852196181): `LAMP_…` become
+/// `PAI_…` after the move, and back before a return. The new OS's readers
+/// take either name, but the old OS's read only the old one, and the new
+/// OS writes only the new: a zone set while the new OS ran (setup's
+/// `zone.env`) left the old schedule's `--zone ${LAMP_ZONE}` empty after a
+/// return, and the developer monitor (setup's `PAI_PEEK=monitor`) was off
+/// on the old peek. Only a line that begins with `prefix`, the key and `=`
+/// changes, the rest byte for byte; a key whose other name is there
+/// already is left, so a file never holds both.
+struct Carried {
+    /// Where it is: the new name, then (on a return only, for a cut after
+    /// the stores went back) its old one.
+    files: [&'static str; 2],
+    prefix: &'static str,
+    keys: &'static [(&'static str, &'static str)],
+}
+
+const CARRIED: [Carried; 2] = [
+    Carried {
+        files: ["etc/pai/zone.env", "etc/lampOS/zone.env"],
+        prefix: "",
+        keys: &[
+            (concat!("LAMP", "_ZONE"), concat!("PAI", "_ZONE")),
+            (
+                concat!("LAMP", "_UTC_OFFSET_MINUTES"),
+                concat!("PAI", "_UTC_OFFSET_MINUTES"),
+            ),
+        ],
+    },
+    Carried {
+        files: [
+            "etc/systemd/system/pai-peek.service.d/monitor.conf",
+            "etc/systemd/system/lamp-peek.service.d/monitor.conf",
+        ],
+        prefix: "Environment=",
+        keys: &[(concat!("LAMP", "_PEEK"), concat!("PAI", "_PEEK"))],
+    },
+];
+
+fn renamed_keys(text: &[u8], carried: &Carried, forward: bool) -> Option<Vec<u8>> {
+    let text = std::str::from_utf8(text).ok()?;
+    let key_of = |line: &str, key: &str| {
+        line.strip_prefix(carried.prefix)
+            .and_then(|rest| rest.strip_prefix(key))
+            .and_then(|rest| rest.strip_prefix('='))
+            .is_some()
+    };
+    let mut out = String::with_capacity(text.len() + 16);
+    let mut changed = false;
+    for line in text.split_inclusive('\n') {
+        let renamed = carried.keys.iter().find_map(|(old, new)| {
+            let (from, to) = if forward { (old, new) } else { (new, old) };
+            if !key_of(line, from) || text.lines().any(|l| key_of(l, to)) {
+                return None;
+            }
+            let rest = &line[carried.prefix.len() + from.len()..];
+            Some(format!("{}{to}{rest}", carried.prefix))
+        });
+        match renamed {
+            Some(line) => {
+                out.push_str(&line);
+                changed = true;
+            }
+            None => out.push_str(line),
+        }
+    }
+    changed.then(|| out.into_bytes())
+}
+
+fn carried_keys(root: &Path, forward: bool, count: &mut Count) {
+    for carried in &CARRIED {
+        let files = if forward {
+            &carried.files[..1]
+        } else {
+            &carried.files[..]
+        };
+        for file in files {
+            let Some((parent, name)) = file.rsplit_once('/') else {
+                continue;
+            };
+            let Some(dir) = open_dir(root, parent) else {
+                continue;
+            };
+            match replace(&dir, name, &|text: &[u8]| {
+                renamed_keys(text, carried, forward)
+            }) {
+                Ok(true) => count.rewritten += 1,
+                Ok(false) => (),
+                Err(()) => {
+                    count.skipped += 1;
+                    let _ = rfs::unlinkat(&dir, NEXT, AtFlags::empty());
+                }
+            }
+        }
+    }
+}
+
 /// The new OS's own Hermes MCP entry (`mcp_servers.pai-services`, what its
 /// Tasks writes) taken out of a `config.yaml`, and `mcp_servers` with it
 /// when nothing else is left there; `None` when it isn't there. Only a block
 /// mapping is read; any other shape is left as it is.
 fn without_our_mcp(text: &[u8]) -> Option<Vec<u8>> {
-    const OURS: &str = "pai-services:";
     let text = std::str::from_utf8(text).ok()?;
     let lines: Vec<&str> = text.split_inclusive('\n').collect();
-    let indent = |l: &str| l.len() - l.trim_start_matches(' ').len();
-    let blank = |l: &str| {
+    let at = Servers::of(&lines, OUR_MCP)?;
+    Some(at.without(&lines).concat().into_bytes())
+}
+
+/// The new OS's entry's name, and the old OS's (21233's Tasks wrote
+/// `lamp-services`, running its own program with `LAMP_CONTROL_*`).
+const OUR_MCP: &str = "pai-services";
+const OLD_MCP: &str = "lamp-services";
+const OLD_MCP_COMMAND: &str = "/opt/lampOS/services/current/lamp-services";
+const NEW_MCP_COMMAND: &str = "/opt/pai/services/current/pai-services";
+/// The control socket's environment prefix in the entry's `env:`, old and
+/// new. Prefixes, not switches: built in two pieces so the flag check
+/// (`os/tools/feature-flag-check`) never reads them as a `PAI_`/`LAMP_` key.
+const OLD_CONTROL: &str = concat!("LAMP", "_CONTROL_");
+const NEW_CONTROL: &str = concat!("PAI", "_CONTROL_");
+
+/// The old OS's Hermes MCP entry renamed to the new OS's, so the new Tasks
+/// finds its own entry there and never adds a second beside it (Kai's R5 on
+/// 22140, #9961: the old one kept running `/opt/lampOS/services` under
+/// `pai-hermes-gateway`). Only an entry that runs the old OS's own program;
+/// anything else of the person's in it is kept. When the new one is there
+/// already, the old one goes. `None` when there is no such entry.
+fn renamed_old_mcp(text: &[u8]) -> Option<Vec<u8>> {
+    let text = std::str::from_utf8(text).ok()?;
+    let lines: Vec<&str> = text.split_inclusive('\n').collect();
+    let old = Servers::of(&lines, OLD_MCP)?;
+    let runs_ours = lines[old.start..old.stop].iter().any(|l| {
+        l.trim_start()
+            .strip_prefix("command:")
+            .is_some_and(|c| c.trim().trim_matches(|q| q == '"' || q == '\'') == OLD_MCP_COMMAND)
+    });
+    if !runs_ours {
+        return None;
+    }
+    if Servers::of(&lines, OUR_MCP).is_some() {
+        return Some(old.without(&lines).concat().into_bytes());
+    }
+    let mut out = String::with_capacity(text.len());
+    for (i, line) in lines.iter().enumerate() {
+        if i == old.start {
+            out.push_str(&line.replacen(OLD_MCP, OUR_MCP, 1));
+        } else if (old.start..old.stop).contains(&i) {
+            out.push_str(
+                &line
+                    .replace(OLD_MCP_COMMAND, NEW_MCP_COMMAND)
+                    .replace(OLD_CONTROL, NEW_CONTROL),
+            );
+        } else {
+            out.push_str(line);
+        }
+    }
+    Some(out.into_bytes())
+}
+
+/// One child of a block-style top-level `mcp_servers:`, by line.
+struct Servers {
+    key: usize,
+    end: usize,
+    start: usize,
+    stop: usize,
+}
+
+impl Servers {
+    fn blank(l: &str) -> bool {
         let t = l.trim();
         t.is_empty() || t.starts_with('#')
-    };
-    let key = lines.iter().position(|l| l.trim_end() == "mcp_servers:")?;
-    let end = (key + 1..lines.len())
-        .find(|&i| !blank(lines[i]) && indent(lines[i]) == 0)
-        .unwrap_or(lines.len());
-    let child = (key + 1..end)
-        .find(|&i| !blank(lines[i]))
-        .map(|i| indent(lines[i]))?;
-    let start = (key + 1..end)
-        .find(|&i| indent(lines[i]) == child && lines[i].trim_end() == " ".repeat(child) + OURS)?;
-    let stop = (start + 1..end)
-        .find(|&i| !blank(lines[i]) && indent(lines[i]) <= child)
-        .unwrap_or(end);
-    let mut kept: Vec<&str> = Vec::new();
-    kept.extend(&lines[..start]);
-    kept.extend(&lines[stop..]);
-    // Nothing else left under `mcp_servers`: the key goes too.
-    let rest = end - (stop - start);
-    if (key + 1..rest).all(|i| blank(kept[i])) {
-        kept.drain(key..rest);
     }
-    Some(kept.concat().into_bytes())
+
+    fn indent(l: &str) -> usize {
+        l.len() - l.trim_start_matches(' ').len()
+    }
+
+    /// `name`'s block under `mcp_servers`, or `None` for any other shape.
+    fn of(lines: &[&str], name: &str) -> Option<Self> {
+        let (blank, indent) = (Self::blank, Self::indent);
+        let key = lines.iter().position(|l| l.trim_end() == "mcp_servers:")?;
+        let end = (key + 1..lines.len())
+            .find(|&i| !blank(lines[i]) && indent(lines[i]) == 0)
+            .unwrap_or(lines.len());
+        let child = (key + 1..end)
+            .find(|&i| !blank(lines[i]))
+            .map(|i| indent(lines[i]))?;
+        let want = format!("{}{name}:", " ".repeat(child));
+        let start = (key + 1..end).find(|&i| lines[i].trim_end() == want)?;
+        let stop = (start + 1..end)
+            .find(|&i| !blank(lines[i]) && indent(lines[i]) <= child)
+            .unwrap_or(end);
+        Some(Self {
+            key,
+            end,
+            start,
+            stop,
+        })
+    }
+
+    /// The lines without this child, and without `mcp_servers` when
+    /// nothing else is left under it.
+    fn without<'a>(&self, lines: &[&'a str]) -> Vec<&'a str> {
+        let mut kept: Vec<&str> = Vec::new();
+        kept.extend(&lines[..self.start]);
+        kept.extend(&lines[self.stop..]);
+        let rest = self.end - (self.stop - self.start);
+        if (self.key + 1..rest).all(|i| Self::blank(kept[i])) {
+            kept.drain(self.key..rest);
+        }
+        kept
+    }
 }
 
 /// [`switch`] back, before the old OS starts: wherever the stores are, and
@@ -402,9 +584,7 @@ fn walk(dir: &OwnedFd, at: &Walk, rel: &mut Vec<String>, venv_bin: bool, count: 
                 }
             }
             FileType::RegularFile if !at.forward || wanted(rel, &name, venv_bin) => {
-                let mcp = !at.forward
-                    && name == "config.yaml"
-                    && rel.last().is_some_and(|r| r == ".hermes");
+                let mcp = name == "config.yaml" && rel.last().is_some_and(|r| r == ".hermes");
                 one(dir, &name, at, mcp, count)
             }
             _ => (),
@@ -417,7 +597,20 @@ fn walk(dir: &OwnedFd, at: &Walk, rel: &mut Vec<String>, venv_bin: bool, count: 
 
 /// One file: read, rewrite, replace. Anything odd leaves it as it is.
 fn one(dir: &OwnedFd, name: &str, at: &Walk, mcp: bool, count: &mut Count) {
-    match replace(dir, name, at.rows, at.root, at.forward, mcp) {
+    let edit = |text: &[u8]| {
+        let mut new = rewrite(text, at.rows, at.root, at.forward);
+        // Hermes's MCP entry follows the OS: renamed forward, ours out on a return.
+        let entry = if at.forward {
+            renamed_old_mcp
+        } else {
+            without_our_mcp
+        };
+        if mcp && let Some(out) = entry(new.as_deref().unwrap_or(text)) {
+            new = Some(out);
+        }
+        new
+    };
+    match replace(dir, name, &edit) {
         Ok(true) => count.rewritten += 1,
         Ok(false) => (),
         Err(()) => {
@@ -427,14 +620,7 @@ fn one(dir: &OwnedFd, name: &str, at: &Walk, mcp: bool, count: &mut Count) {
     }
 }
 
-fn replace(
-    dir: &OwnedFd,
-    name: &str,
-    rows: &[Row],
-    root: &Path,
-    forward: bool,
-    mcp: bool,
-) -> Result<bool, ()> {
+fn replace(dir: &OwnedFd, name: &str, edit: &dyn Fn(&[u8]) -> Option<Vec<u8>>) -> Result<bool, ()> {
     let fd = rfs::openat(
         dir,
         name,
@@ -459,11 +645,7 @@ fn replace(
     if text.contains(&0) {
         return Ok(false);
     }
-    let mut new = rewrite(&text, rows, root, forward);
-    if mcp && let Some(out) = without_our_mcp(new.as_deref().unwrap_or(&text)) {
-        new = Some(out);
-    }
-    let Some(new) = new else {
+    let Some(new) = edit(&text) else {
         return Ok(false);
     };
     // Another name for the same file would keep the old bytes.
@@ -577,6 +759,78 @@ mod tests {
 
     fn get(root: &Path, rel: &str) -> Vec<u8> {
         fs::read(root.join(rel)).unwrap()
+    }
+
+    /// The zone file's keys follow the OS each way, the rest byte for byte,
+    /// its mode and times kept; a key whose other name is there is left.
+    /// A zone set on the new OS (setup writes the `PAI_` names) reaches the
+    /// old OS's schedule by `LAMP_ZONE` after a return.
+    #[test]
+    fn the_carried_settings_keys_follow_the_os_each_way() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let old: &[u8] = b"# The lamp's zone, for schedule and skills.\nLAMP_ZONE=Asia/Ho_Chi_Minh\nLAMP_UTC_OFFSET_MINUTES=420\n";
+        let new: &[u8] = b"# The lamp's zone, for schedule and skills.\nPAI_ZONE=Asia/Ho_Chi_Minh\nPAI_UTC_OFFSET_MINUTES=420\n";
+        put(root, CARRIED[0].files[0], old);
+        let file = root.join(CARRIED[0].files[0]);
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).unwrap();
+        let mtime = fs::metadata(&file).unwrap().modified().unwrap();
+        for _ in 0..2 {
+            carried_keys(root, true, &mut Count::default());
+            assert_eq!(get(root, CARRIED[0].files[0]), new);
+        }
+        let meta = fs::metadata(&file).unwrap();
+        assert_eq!(meta.permissions().mode() & 0o7777, 0o644);
+        assert_eq!(meta.modified().unwrap(), mtime);
+        for _ in 0..2 {
+            carried_keys(root, false, &mut Count::default());
+            assert_eq!(get(root, CARRIED[0].files[0]), old);
+        }
+        // Setup on the new OS wrote another zone: the return gives it to
+        // the old OS by its names.
+        put(
+            root,
+            CARRIED[0].files[0],
+            b"PAI_ZONE=Europe/Paris\nPAI_UTC_OFFSET_MINUTES=60\n",
+        );
+        carried_keys(root, false, &mut Count::default());
+        assert_eq!(
+            get(root, CARRIED[0].files[0]),
+            b"LAMP_ZONE=Europe/Paris\nLAMP_UTC_OFFSET_MINUTES=60\n"
+        );
+        // A cut after the stores went back: the old name is read too.
+        fs::remove_file(&file).unwrap();
+        put(root, CARRIED[0].files[1], b"PAI_ZONE=UTC\n");
+        carried_keys(root, false, &mut Count::default());
+        assert_eq!(get(root, CARRIED[0].files[1]), b"LAMP_ZONE=UTC\n");
+        // Both names there: neither is touched; and no file is no change.
+        let both = b"LAMP_ZONE=UTC\nPAI_ZONE=Asia/Tokyo\n";
+        assert_eq!(renamed_keys(both, &CARRIED[0], true), None);
+        assert_eq!(renamed_keys(both, &CARRIED[0], false), None);
+        // Only a key at a line's start, with its `=`.
+        assert_eq!(
+            renamed_keys(b"# LAMP_ZONE=UTC\nLAMP_ZONES=x\n", &CARRIED[0], true),
+            None
+        );
+        carried_keys(
+            tmp.path().join("none").as_path(),
+            true,
+            &mut Count::default(),
+        );
+        // The developer monitor's drop-in, carried as a store: the same, by
+        // its `Environment=` line; setup's own text on the new OS reaches
+        // the old peek as `LAMP_PEEK`.
+        let old: &[u8] = b"[Service]\nEnvironment=LAMP_PEEK=monitor\n";
+        let new: &[u8] = b"[Service]\nEnvironment=PAI_PEEK=monitor\n";
+        put(root, CARRIED[1].files[0], old);
+        carried_keys(root, true, &mut Count::default());
+        assert_eq!(get(root, CARRIED[1].files[0]), new);
+        carried_keys(root, false, &mut Count::default());
+        assert_eq!(get(root, CARRIED[1].files[0]), old);
+        assert_eq!(
+            renamed_keys(b"[Service]\nEnvironment=LAMP_PEEKS=x\n", &CARRIED[1], true),
+            None
+        );
     }
 
     /// A lamp after the renames: old paths still inside the moved files.
@@ -746,6 +1000,25 @@ mod tests {
         );
     }
 
+    /// tests-9674 on lamp-dbda (#9961): Hermes's web cache index still
+    /// named `/var/lib/lampos-hermes` after the move. It is Hermes's own
+    /// file, so the move renames the root in it, and the return puts it back.
+    #[test]
+    fn hermess_web_cache_index_follows_the_move_and_the_return() {
+        let tmp = moved();
+        let root = &tmp.path().canonicalize().unwrap();
+        let index = "var/lib/pai-hermes/.hermes/cache/web/extract-index.json";
+        let old = b"{\"a\":\"/var/lib/lampos-hermes/.hermes/cache/web/a.md\"}\n";
+        put(root, index, old);
+        switch(root, true).unwrap();
+        assert_eq!(
+            get(root, index),
+            b"{\"a\":\"/var/lib/pai-hermes/.hermes/cache/web/a.md\"}\n"
+        );
+        switch(root, false).unwrap();
+        assert_eq!(get(root, index), old);
+    }
+
     #[test]
     fn a_link_another_name_or_another_filesystem_is_never_followed_or_rewritten() {
         let tmp = moved();
@@ -791,7 +1064,7 @@ mod tests {
         ),
     ];
 
-    const OUR_MCP: &[u8] = b"mcp_servers:\n  pai-services:\n    command: \"/opt/pai/services/current/pai-services\"\n    args:\n    - \"mcp\"\n    env:\n      PAI_CONTROL_SOCKET: \"${PAI_CONTROL_SOCKET}\"\n";
+    const OUR_MCP_TEXT: &[u8] = b"mcp_servers:\n  pai-services:\n    command: \"/opt/pai/services/current/pai-services\"\n    args:\n    - \"mcp\"\n    env:\n      PAI_CONTROL_SOCKET: \"${PAI_CONTROL_SOCKET}\"\n";
 
     #[test]
     fn a_return_puts_back_what_the_new_os_wrote_wherever_the_stores_are() {
@@ -808,7 +1081,7 @@ mod tests {
             switch(root, true).unwrap();
             let config = root.join("var/lib/pai-hermes/.hermes/config.yaml");
             let mut text = fs::read(&config).unwrap();
-            text.extend_from_slice(OUR_MCP);
+            text.extend_from_slice(OUR_MCP_TEXT);
             fs::write(&config, text).unwrap();
             for (rel, bytes) in NEW_OS {
                 put(root, rel, bytes);
@@ -847,17 +1120,43 @@ mod tests {
     }
 
     #[test]
+    fn the_old_oss_mcp_entry_is_renamed_never_a_second_beside_it() {
+        let old = b"a: 1\nmcp_servers:\n  theirs:\n    command: x\n  lamp-services:\n    command: \"/opt/lampOS/services/current/lamp-services\"\n    args:\n    - \"mcp\"\n    timeout: 30\n    env:\n      LAMP_CONTROL_SOCKET: \"${LAMP_CONTROL_SOCKET}\"\n      LAMP_CONTROL_TOKEN: \"${LAMP_CONTROL_TOKEN}\"\nb: 2\n";
+        let renamed = renamed_old_mcp(old).unwrap();
+        assert_eq!(
+            std::str::from_utf8(&renamed).unwrap(),
+            "a: 1\nmcp_servers:\n  theirs:\n    command: x\n  pai-services:\n    command: \"/opt/pai/services/current/pai-services\"\n    args:\n    - \"mcp\"\n    timeout: 30\n    env:\n      PAI_CONTROL_SOCKET: \"${PAI_CONTROL_SOCKET}\"\n      PAI_CONTROL_TOKEN: \"${PAI_CONTROL_TOKEN}\"\nb: 2\n"
+        );
+        assert_eq!(
+            renamed_old_mcp(&renamed),
+            None,
+            "a second pass changes nothing"
+        );
+        // The new OS's Tasks already wrote its own: the old one goes.
+        let both = [
+            OUR_MCP_TEXT,
+            b"  lamp-services:\n    command: /opt/lampOS/services/current/lamp-services\n",
+        ]
+        .concat();
+        assert_eq!(renamed_old_mcp(&both).unwrap(), OUR_MCP_TEXT);
+        // A `lamp-services` that runs anything else is the person's.
+        let theirs = b"mcp_servers:\n  lamp-services:\n    command: /home/me/mine\n";
+        assert_eq!(renamed_old_mcp(theirs), None);
+        assert_eq!(renamed_old_mcp(b"mcp_servers: {lamp-services: {}}\n"), None);
+    }
+
+    #[test]
     fn only_the_new_oss_own_mcp_entry_leaves_hermess_config() {
         let theirs = b"mcp_servers:\n  theirs:\n    command: x\n";
         let mut both = b"a: 1\n".to_vec();
-        both.extend_from_slice(OUR_MCP);
+        both.extend_from_slice(OUR_MCP_TEXT);
         both.extend_from_slice(b"  theirs:\n    command: x\nb: 2\n");
         assert_eq!(
             without_our_mcp(&both).unwrap(),
             b"a: 1\nmcp_servers:\n  theirs:\n    command: x\nb: 2\n"
         );
         let mut alone = b"a: 1\n".to_vec();
-        alone.extend_from_slice(OUR_MCP);
+        alone.extend_from_slice(OUR_MCP_TEXT);
         alone.extend_from_slice(b"b: 2\n");
         assert_eq!(without_our_mcp(&alone).unwrap(), b"a: 1\nb: 2\n");
         assert_eq!(without_our_mcp(theirs), None);

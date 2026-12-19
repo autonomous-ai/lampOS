@@ -17,7 +17,7 @@ tmp=(--tmpfs "/lamp:rw,mode=0700,uid=$uid,gid=$gid,size=128m" --tmpfs "/run/pai-
 fail() { echo "smoke: FAIL: $*" >&2; docker logs "$NAME" 2>&1 | tail -n 25 >&2; exit 1; }
 trap 'docker rm -f "$NAME" >/dev/null 2>&1; rm -rf "$FOLDER"' EXIT
 chmod 700 "$FOLDER"
-docker run -d --init --name "$NAME" ${user[@]+"${user[@]}"} "${tmp[@]}" -e "LAMP_DOOR_PORT=$DOOR" -e "LAMP_PAGE_PORT=$PAGE" -e LAMPOS_VOICE_RELAY_KEY=not-a-key -e LAMPOS_VOICE_RELAY_URL=https://relay.invalid/ai -p "127.0.0.1:$DOOR:$DOOR" -p "127.0.0.1:$PAGE:$PAGE" -p "127.0.0.1:$KIT:8765" "$IMAGE" >/dev/null || fail "docker run"
+docker run -d --init --name "$NAME" ${user[@]+"${user[@]}"} "${tmp[@]}" -e "PAI_DOOR_PORT=$DOOR" -e "PAI_PAGE_PORT=$PAGE" -e LAMPOS_VOICE_RELAY_KEY=not-a-key -e LAMPOS_VOICE_RELAY_URL=https://relay.invalid/ai -p "127.0.0.1:$DOOR:$DOOR" -p "127.0.0.1:$PAGE:$PAGE" -p "127.0.0.1:$KIT:8765" "$IMAGE" >/dev/null || fail "docker run"
 for _ in $(seq 1 150); do docker logs "$NAME" 2>&1 | grep -q 'Open this on this computer' && break; sleep 0.5; done
 url=$(docker logs "$NAME" 2>&1 | grep -oE 'http://localhost:'$PAGE'/[^ ]*' | head -n 1)
 [ "$url" = "http://localhost:$PAGE/" ] || fail "the page address printed was not the plain http://localhost:$PAGE/ (got: $url)"
@@ -30,7 +30,7 @@ other=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: localhost:$PAGE" -H "Or
 # systemctl stand-in are in the image, and pai-sim started the voice on the second route (the voice's own line about its model/speech).
 voice_up=""
 for _ in $(seq 1 60); do docker logs "$NAME" 2>&1 | grep -q '^pai-voice second: the voice is ' && { voice_up=1; break; }; sleep 1; done
-[ -n "$voice_up" ] || fail "lamp-voice did not start on the second route (it is in the image, with lamp-controls and a systemctl stand-in)"
+[ -n "$voice_up" ] || fail "pai-voice did not start on the second route (it is in the image, with pai-controls and a systemctl stand-in)"
 # And it stays up: the first try holds (a try that ended would say "did not start": the mic publisher's rescan once made every try end).
 sleep 12
 ! docker logs "$NAME" 2>&1 | grep -q 'the real voice did not start' || fail "the real voice ended after it started"
@@ -47,7 +47,7 @@ topics=$(pai ls --topics 2>&1) || fail "pai ls: $topics"
 count=$(printf '%s\n' "$topics" | grep -c .)
 [ "$count" -ge 10 ] || fail "pai ls lists only $count topics"
 pai echo light/state --once --timeout 20 >/dev/null || fail "pai echo light/state: no message"
-pai echo expression/state --once --timeout 20 >/dev/null || fail "pai echo expression/state: lamp-expression says nothing"
+pai echo expression/state --once --timeout 20 >/dev/null || fail "pai echo expression/state: pai-expression says nothing"
 same=$(pai call robot/socket '{"path":"/run/pai-eyes/who.sock","line":{"who":true}}' 2>&1) && case "$same" in *null*) ;; *) false;; esac || fail "pai call robot/socket on a lamp's own path: $same"
 if out=$(pai fast 'Give me one short desk-break tip.' 2>&1); then fail "think fast answered on a virtual lamp that holds a (dummy) key: $out"; fi
 if out=$(pai slow --timeout 20 "Check tomorrow's weather." 2>&1); then fail "think slow answered on a virtual lamp that holds a (dummy) key: $out"; fi
@@ -77,7 +77,7 @@ process.exit(0);
 " || fail "the host SDK could not drive the lamp"
 # With NO key the same lamp takes a program of yours (a second container, the kit's door only).
 docker rm -f "$NAME" >/dev/null 2>&1
-docker run -d --init --name "$NAME" ${user[@]+"${user[@]}"} "${tmp[@]}" -e LAMP_SIM_SPEAKER=silent -p "127.0.0.1:$KIT:8765" "$IMAGE" >/dev/null || fail "docker run (no key)"
+docker run -d --init --name "$NAME" ${user[@]+"${user[@]}"} "${tmp[@]}" -e PAI_SIM_SPEAKER=silent -p "127.0.0.1:$KIT:8765" "$IMAGE" >/dev/null || fail "docker run (no key)"
 for _ in $(seq 1 90); do pai ls --topics >/dev/null 2>&1 && break; sleep 1; done
 program=$(printf 'import pai\nprint("hi")\n' | base64) || fail "could not encode the test program"
 out=$(pai call apps/deploy "{\"name\":\"hi\",\"files\":{\"main.py\":\"$program\"}}" 2>&1) || fail "apps/deploy on a keyless lamp: $out"

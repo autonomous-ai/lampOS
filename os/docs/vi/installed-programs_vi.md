@@ -38,7 +38,7 @@ sim="$bundle/pai-sim"
 "$sim" code ~/.lampsim/native
 ```
 
-Sau khi ghép đôi, chạy `first.py` mà không đặt `LAMPOS_HOME`.
+Sau khi ghép đôi, chạy `first.py` mà không đặt `PAI_HOME`.
 Dùng `"$sim" people 1 ~/.lampsim/native` để mô phỏng một người bước vào phòng
 và `"$sim" hear "good night lamp" ~/.lampsim/native` để mô phỏng lời nói.
 

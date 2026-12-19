@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Our own conversion of Google's YAMNet to the yamnet.onnx and yamnet.data
-# lamp-ears loads (#6232; sound-events.md, "Where the weights come from"), so
+# pai-ears loads (#6232; sound-events.md, "Where the weights come from"), so
 # the files we release are reproducible from the licensed source. Every input
 # is pinned here; run on a Mac or Linux host with Python 3.11, git and curl:
 #

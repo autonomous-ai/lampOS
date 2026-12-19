@@ -3704,10 +3704,16 @@ fn news_is_told_once_at_the_next_quiet_moment_on_the_second_route_as_on_live() {
         } else {
             &run.seen.live
         };
+        // The note as the worker gives it on (#10672: the coordinator tags
+        // what became of a task, and the worker takes the tag off).
         let notes: Vec<u64> = sent
             .iter()
             .filter_map(|input| match input {
-                ProviderInput::Written { request, text, .. } if text == NOTE => Some(*request),
+                ProviderInput::Written { request, text, .. }
+                    if crate::task_news::kept_here(*request, text.clone()) == NOTE =>
+                {
+                    Some(*request)
+                }
                 _ => None,
             })
             .collect();
@@ -4538,6 +4544,39 @@ fn a_skills_say_is_said_and_answered_spoken_on_the_second_route_as_on_live() {
         if only {
             assert!(run.seen.live.is_empty(), "{:?}", run.seen.live);
         }
+    }
+}
+
+/// #10683 (Reviewer-lead's P2-1 on #10981): through the loop, a skill's
+/// note marked `moment` reaches the route as a `Written` marked `moment`;
+/// the same note unmarked does not. Its text is the plain note either way.
+#[test]
+fn a_marked_note_reaches_the_route_marked_and_an_unmarked_one_does_not() {
+    let _one = super::pilot_faults::one_session();
+    const NOTE: &str = "Remind the person to stretch.";
+    for marked in [false, true] {
+        let (says, _answered) =
+            crate::say::Says::note_for_test("stretch", NOTE, crate::say::URGENT_FROM);
+        let says = if marked { says.marked_for_test() } else { says };
+        TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
+        let run = run(Script {
+            second: false,
+            only: true,
+            written: Written::Said(12),
+            mute_at_frame: Some(800),
+            ..Script::question(Live::Answer(12))
+        });
+        TEST_SAYS.with(|given| given.borrow_mut().take());
+        let moments: Vec<bool> = run
+            .seen
+            .second
+            .iter()
+            .filter_map(|input| match input {
+                ProviderInput::Written { text, moment, .. } if text == NOTE => Some(*moment),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(moments, [marked], "marked {marked}: {}", run.summary());
     }
 }
 
@@ -5643,6 +5682,7 @@ fn a_computers_end_and_the_persons_stop_close_the_conversation() {
 #[test]
 fn only_the_lamps_own_words_queued_count_as_it_speaking() {
     let written = ProviderInput::Written {
+        moment: false,
         request: 1,
         session: 1,
         privacy_generation: 1,

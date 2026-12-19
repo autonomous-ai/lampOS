@@ -167,7 +167,8 @@ class FakeStore:
 
 @pytest.fixture
 def fake(tmp_path, monkeypatch):
-    monkeypatch.setenv("LAMPOS_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("LAMPOS_HOME", raising=False)
+    monkeypatch.setenv("PAI_HOME", str(tmp_path / "home"))
     monkeypatch.delenv("LAMP_STORE_TOKEN", raising=False)
     monkeypatch.delenv("LAMP_STORE_URL", raising=False)
     monkeypatch.delenv("LAMP_ACCOUNT_URL", raising=False)
@@ -494,3 +495,48 @@ def test_login_with_no_one_to_type_the_email_asks_nothing_of_the_store(fake, cap
     assert main(["login", *fake.args()]) == 2
     assert "--email" in capsys.readouterr().err
     assert not fake.requests
+
+
+@pytest.mark.parametrize(("new", "old"), [("PAI_STORE_URL", "LAMP_STORE_URL"), ("PAI_ACCOUNT_URL", "LAMP_ACCOUNT_URL")])
+def test_the_new_setting_names_win_and_the_older_ones_still_work(monkeypatch, new, old):
+    from pai.store import client
+
+    for name in ("PAI_STORE_URL", "LAMP_STORE_URL", "PAI_ACCOUNT_URL", "LAMP_ACCOUNT_URL"):
+        monkeypatch.delenv(name, raising=False)
+    field = "store" if "STORE" in new else "account"
+    monkeypatch.setenv(old, "https://old.example.test")
+    assert getattr(client.endpoints(), field) == "https://old.example.test"
+    monkeypatch.setenv(new, "https://new.example.test")
+    assert getattr(client.endpoints(), field) == "https://new.example.test"
+
+
+def test_the_token_by_its_new_name_wins_over_the_older_one(monkeypatch):
+    from pai.store import client
+
+    monkeypatch.setenv("LAMP_STORE_TOKEN", "old")
+    assert client.kept_token(client.endpoints())[0] == "old"
+    monkeypatch.setenv("PAI_STORE_TOKEN", "new")
+    assert client.kept_token(client.endpoints())[0] == "new"
+
+
+def test_a_new_setting_name_that_is_set_but_empty_is_the_one_chosen(monkeypatch):
+    from pai.store import client
+
+    monkeypatch.setenv("LAMP_STORE_TOKEN", "old")
+    monkeypatch.setenv("PAI_STORE_TOKEN", "")
+    assert client.kept_token(client.endpoints())[0] != "old"
+    monkeypatch.setenv("LAMP_STORE_URL", "https://old.example.test")
+    monkeypatch.setenv("PAI_STORE_URL", "")
+    assert client.endpoints().store == client.PRODUCTION.store
+
+def test_the_sdk_folder_by_its_new_name_or_the_older_one(monkeypatch, tmp_path):
+    from pai.store import client
+
+    for name in ("PAI_HOME", "LAMPOS_HOME"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("LAMPOS_HOME", str(tmp_path / "old"))  # the older name alone still works
+    assert client.home() == tmp_path / "old"
+    monkeypatch.setenv("PAI_HOME", str(tmp_path / "new"))  # the new one wins
+    assert client.home() == tmp_path / "new"
+    monkeypatch.setenv("PAI_HOME", "")  # set but empty is chosen: the usual folder, not the older name's
+    assert client.home() == Path.home() / ".config" / "lampos"

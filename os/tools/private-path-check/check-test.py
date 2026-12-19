@@ -260,7 +260,7 @@ class Brain(unittest.TestCase):
         self.assertTrue(any("Status::TOPIC" in l for l in self.bus(self.GOOD, "bus.publisher_declared(Other::TOPIC")))
         self.assertTrue(any("Status::TOPIC" in l for l in self.bus(
             self.GOOD, "bus.publisher_declared(Other::TOPIC, 1);\nbus.subscribe(Status::TOPIC);")))
-        self.assertEqual(self.bus(self.GOOD, "bus.publisher_declared(lamp_msgs::Status::TOPIC, 1)"), [])
+        self.assertEqual(self.bus(self.GOOD, "bus.publisher_declared(pai_msgs::Status::TOPIC, 1)"), [])
         self.assertTrue(any("Status::TOPIC" in l
                             for l in self.bus(self.GOOD, "bus.publisher_declared(Status::TOPIC_X")))
         self.assertTrue(any("not in an impl" in l for l in self.bus('const TOPIC: &str = "tasks/status";')))

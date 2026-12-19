@@ -137,14 +137,30 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// on the bus), shown by the owner's dev monitor only. `brain/events` and
 /// `tasks/engines` are the fifth and sixth (#10724): a task handed to a
 /// brain and the engines' readiness are the owner's brain state, and a skill
-/// whose run hands work to a brain would be woken by its own hand-over.
-pub const NEVER_READ: [&str; 6] = [
+/// whose run hands work to a brain would be woken by its own hand-over. The
+/// brain's mirrors (#10724) are the rest: `brain/turn`, `brain/reply` and
+/// `brain/run` (a run's phases and its tools' names, the same kind of data as
+/// `tasks/step`), and a skill's own `do.task` publishes all three, so a skill
+/// triggered by them would be triggered by its own runs. So are the receipts
+/// of what a skill's runs make: its start and its tool calls (`brain/calls`),
+/// its brain's model calls (`cloud/model_calls`), stops (`brain/cut`) and
+/// approvals (`tasks/approvals`); and `brain/config`, the brain's setup by
+/// its files, is no skill's business.
+pub const NEVER_READ: [&str; 14] = [
     "tasks/step",
     "voice/decision",
     "robot/did",
     "voice/exchange",
     "brain/events",
     "tasks/engines",
+    pai_msgs::BrainTurn::TOPIC,
+    pai_msgs::BrainReply::TOPIC,
+    pai_msgs::BrainRun::TOPIC,
+    pai_msgs::BrainCall::TOPIC,
+    pai_msgs::BrainCut::TOPIC,
+    pai_msgs::TaskApproval::TOPIC,
+    pai_msgs::ModelCall::TOPIC,
+    pai_msgs::BrainConfig::TOPIC,
 ];
 
 /// The topics a `[[while]]`'s `broken_by` may name, each with its rule
@@ -195,7 +211,8 @@ pub const LOCAL_CLOCK_TOPIC: &str = "clock/local";
 /// A gesture's or a move's datagram for the body's mood socket. With
 /// `skill`, it says who asks, `skill:<name>` at `skill` priority, as a body
 /// with `--arbitration on` weighs it (#940); with its switch off, a body
-/// with #1239 ignores the two fields, and only an older one refuses them.
+/// with #1239 ignores the two fields (except a `skill:` source on one of the
+/// five long dances, which it keeps), and only an older one refuses them.
 pub fn body_ask(mut ask: Value, skill: Option<&str>) -> String {
     if let Some(skill) = skill {
         ask["source"] = json!(format!("skill:{skill}"));
@@ -658,8 +675,7 @@ const CARRIED_POSTURE_FROM: &str = "sit-back";
 /// What the owner's [`SEEN_MORE_FILE`] yes gives: tiredness, desk work and
 /// celebrating (`pai_msgs::HumanDoingMore`, `PAI_SEEN_MORE_DOINGS=on`).
 pub const SEEN_MORE_TOPIC: &str = pai_msgs::HumanDoingMore::TOPIC;
-/// The four seen reactions the product installs (`lamp-update`'s
-/// `install::PRODUCT_SKILLS`, #6543). The owner's call (23 Nov on #7668):
+/// The four seen reactions retained on earlier installs (#6543). The owner's call (23 Nov on #7668):
 /// the desk-noticing yes covers them, so a core skill of one of these names,
 /// not pushed, hears [`SEEN_MORE_TOPIC`] while that yes stands
 /// ([`DESK_NOTICING_YES`], [`desk_covers`]), as if its name were in
@@ -3470,7 +3486,8 @@ fn enabled_by_default() -> bool {
 pub enum Call {
     /// The body folds and proves it is safe before the skill says ready.
     PrepareUnplug,
-    /// To the body's gaze socket, as the eyes send a face: its centre from
+    /// To the body, in the form pai-eyes sends a face on the gaze socket
+    /// (`body/gaze_command` on a lamp, the gaze socket elsewhere, #10709): its centre from
     /// the middle of the picture (-1 to 1) and its height as a share of it.
     /// Before a run it names no face.
     Gaze {
@@ -7858,6 +7875,10 @@ pub struct Engine {
     /// The newest thing heard on `voice/heard`, its pieces joined as the
     /// voice joins them. An event topic: the bus keeps no latest of it.
     heard: Heard,
+    /// `room/presence` as a reader that acts on a leaving reads it: held
+    /// 20 s, so a made skill's `rearm = "ends"`, Light out and Who was here
+    /// never take a turn away for a leaving (`pai_msgs::HeldPresence`).
+    presence_held: pai_msgs::HeldPresence,
     skip_ask: bool,
     ask_policy: bool,
     /// The local time: minutes east of UTC, and one moment on both clocks.
@@ -8254,6 +8275,7 @@ impl Engine {
             holding: HashMap::new(),
             tool_ran: HashMap::new(),
             heard: Heard::default(),
+            presence_held: pai_msgs::HeldPresence::default(),
             skip_ask,
             ask_policy: false,
             clock: None,
@@ -10510,6 +10532,24 @@ impl Engine {
         payload: &[u8],
         expires_ms: Option<u64>,
     ) -> Vec<Run> {
+        self.observe_said(topic, now_us, now_us, payload, expires_ms)
+    }
+
+    /// As [`Engine::observe`], the message said at `said_us` (its header's
+    /// `at_us`): `room/presence`'s gaps are measured on the eyes' own times,
+    /// so a slow read never ends a held someone.
+    pub fn observe_said(
+        &mut self,
+        topic: &str,
+        now_us: u64,
+        said_us: u64,
+        payload: &[u8],
+        expires_ms: Option<u64>,
+    ) -> Vec<Run> {
+        // `room/presence`'s someone held 20 s, as every skill read it before
+        // the eyes could see the room empty (`pai_msgs::HeldPresence`).
+        let held = self.presence_held.payload(topic, payload, said_us);
+        let payload = held.as_deref().unwrap_or(payload);
         let Ok(value) = serde_json::from_slice::<Value>(payload) else {
             return Vec::new();
         };
@@ -16372,5 +16412,53 @@ not a name!
             ),
             "{lines:?}"
         );
+    }
+
+    /// Who was here's spells read `room/presence` held 20 s
+    /// (`pai_msgs::HeldPresence`): a 6 s turn away, the room seen empty for
+    /// 2 s of it, ends no spell, so the record says one visit, not two; gone
+    /// for 20 s ends it, back at the last evidence (#11135's review).
+    #[test]
+    fn a_turn_away_ends_no_spell_of_who_was_here() {
+        const S: u64 = 1_000_000;
+        let mut engine = Engine::new(Vec::new(), true);
+        let say = |engine: &mut Engine, second: u64, someone: bool, nobody_s: u64| {
+            let message = format!(
+                r#"{{"someone":{someone},"someone_now":{someone},"nobody_s":{nobody_s},"by":"face"}}"#
+            );
+            let message = if someone {
+                message
+            } else {
+                message.replace(r#","by":"face""#, "")
+            };
+            engine.observe("room/presence", second * S, message.as_bytes(), None);
+        };
+        let spells = |engine: &Engine, now_us: u64| {
+            let words = visits::Words::built_in();
+            engine
+                .visits
+                .told(now_us, 3_600 * S, visits::ago(now_us, &words), &words)
+                .lines()
+                .filter(|line| line.starts_with("- someone"))
+                .count()
+        };
+        // At the desk, said each second; turned away from 10 s, the room
+        // seen empty at 15 and 16 s; back at 17 s.
+        for second in 0..=14 {
+            say(&mut engine, second, true, 0);
+        }
+        say(&mut engine, 15, false, 5);
+        say(&mut engine, 16, false, 6);
+        for second in 17..=20 {
+            say(&mut engine, second, true, 0);
+        }
+        assert_eq!(spells(&engine, 20 * S), 1);
+        // Gone for good from 21 s: nobody for 20 s at 40 s ends the one
+        // spell, and the next arrival is a second.
+        for second in 21..=40 {
+            say(&mut engine, second, false, second - 20);
+        }
+        say(&mut engine, 41, true, 0);
+        assert_eq!(spells(&engine, 41 * S), 2);
     }
 }

@@ -12,14 +12,14 @@ args=sys.argv[1:]
 if args[0]=='is-active':raise SystemExit(0)
 u=args[1]; field=args[args.index('-p')+1]
 if field=='ExecStart':
- part=u.removeprefix('lamp-')
- root='/opt/lampOS/'+part+'/current' if os.environ['TEST_ARM']=='baseline' or u=='lamp-name' else '/var/lib/lampos-core-loop-1201/'+part
+ part=u.removeprefix('pai-')
+ root='/opt/pai/'+part+'/current' if os.environ['TEST_ARM']=='baseline' or u=='pai-name' else '/var/lib/pai-core-loop-1201/'+part
  print('{ path='+root+'/'+u+' ; argv[]=fixed ; }')
 elif field=='DropInPaths':
  if os.environ.get('TEST_EXTRA')=='1': print('/run/systemd/system/'+u+'.service.d/extra.conf')
- elif os.environ['TEST_ARM']=='new' and u!='lamp-name':print('/run/systemd/system/'+u+'.service.d/zzz-core-loop.conf')
+ elif os.environ['TEST_ARM']=='new' and u!='pai-name':print('/run/systemd/system/'+u+'.service.d/zzz-core-loop.conf')
 else:
- print('LAMP_HEARD_CALL_TAKES_NEXT_LINE=on LAMP_REMINDER_WAITS_FOR_POLICY=on LAMP_VOICE_WORLD_CONTEXT=on LAMP_VOICE_ASK_POLICY=on LAMP_VOICE_GOALS=on LAMP_SKILLS_ASK=policy')
+ print('PAI_HEARD_CALL_TAKES_NEXT_LINE=on PAI_REMINDER_WAITS_FOR_POLICY=on PAI_VOICE_WORLD_CONTEXT=on PAI_VOICE_ASK_POLICY=on PAI_VOICE_GOALS=on PAI_SKILLS_ASK=policy')
 '''
 
 
@@ -44,7 +44,7 @@ class ArmScriptTests(unittest.TestCase):
             subprocess.run(['bash',str(ROOT/'lamp/baseline-core-loop.sh')],env=env,check=True,capture_output=True)
             commands=[json.loads(s) for s in calls.read_text().splitlines()]
             removed=[c[-1] for c in commands if c[1]=='rm']
-            self.assertEqual(set(removed),{f'/run/systemd/system/{u}.service.d/zzz-core-loop.conf' for u in ('lamp-voice','lamp-policy','lamp-skills')}|{'/run/systemd/system/lamp-world.service'})
+            self.assertEqual(set(removed),{f'/run/systemd/system/{u}.service.d/zzz-core-loop.conf' for u in ('pai-voice','pai-policy','pai-skills')}|{'/run/systemd/system/pai-world.service'})
             self.assertFalse(any('-rf' in c for c in commands))
 
 

@@ -10,7 +10,10 @@ const here = fileURLToPath(new URL("..", import.meta.url));
 const pai = join(here, "..", "python", "src", "pai");
 const version = readFileSync(join(pai, "_version.py"), "utf8").match(/^__version__ = "([^"]+)"$/m)[1];
 const pkg = JSON.parse(readFileSync(join(here, "package.json"), "utf8"));
-if (pkg.version !== version.replace(/rc(\d+)$/, "-rc.$1")) {
+// PEP 440's 1.2.3rc1 is npm's 1.2.3-rc.1, and a development build's 1.2.3rc2.dev0 is 1.2.3-rc.2.dev.0.
+const [, base, rc, dev] = /^(\d+\.\d+\.\d+)(?:rc(\d+))?(?:\.dev(\d+))?$/.exec(version);
+const tags = [...(rc === undefined ? [] : [`rc.${rc}`]), ...(dev === undefined ? [] : [`dev.${dev}`])];
+if (pkg.version !== base + (tags.length ? "-" + tags.join(".") : "")) {
   throw new Error(`package.json says ${pkg.version} and pai says ${version}: one version for both`);
 }
 const websockets = join(here, "..", "python", "vendor", "websockets");

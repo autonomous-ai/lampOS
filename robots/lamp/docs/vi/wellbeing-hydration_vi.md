@@ -130,7 +130,7 @@ Nhớ trả ngưỡng production sau khi test.
 ```bash
 # Timeline hôm nay (cần admin auth)
 curl -s -H "Authorization: Bearer <admin-token>" \
-  "http://<LAMP_IP>:5000/api/agent/wellbeing-history?user=<name>&last=50"
+  "http://<lamp-ip>:5000/api/agent/wellbeing-history?user=<name>&last=50"
 
 # Trên thiết bị
 cat /root/local/users/<name>/wellbeing/$(date +%Y-%m-%d).jsonl

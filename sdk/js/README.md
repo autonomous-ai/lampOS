@@ -17,7 +17,7 @@ Install it with the following command.
 npm install ./autonomous-ai-physical-ai-0.1.113-rc.8.tgz
 ```
 
-Once the release candidate is on **npm**, you can install it by name.
+The release candidate is on **npm** under the `rc` tag. `latest` still points at an older candidate, so name the version:
 
 ```sh
 npm install @autonomous-ai/physical-ai@0.1.113-rc.8

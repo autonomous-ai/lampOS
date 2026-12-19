@@ -230,13 +230,8 @@ pub const EXIT_NOTE: &str = include_str!("../../../deploy/product/exit-note.conf
 
 /// The skills every lamp receives: each a folder of `skills/`, put in
 /// `/var/lib/lampOS/skills/` whole but for its `tests/` ([`SETTINGS`]).
-/// Every core skill is one (the owner: core skills are always installed;
-/// `tests/install.rs` holds the two lists equal). Skills with no entry in
-/// [`PRODUCT_SKILLS_OFF`] use their own defaults. The eight optional desk
-/// and air nudges are absent from both install and the signed bundle.
-/// The skills in
-/// [`PRODUCT_SKILLS_OFF`] are installed disabled until their lamp checks,
-/// so none of their functions reach a session.
+/// Each ships enabled, with its own defaults. Trial skills and optional
+/// nudges stay outside both install and the signed bundle.
 /// Every behaviour that has a skill runs as the skill (the owner, 19 Oct):
 /// the voice's own hello is off in `lamp-voice.service`, and its reminders
 /// and task news wait for the skill's ask (`LAMP_SCHEDULE_SPEAK=skill`,
@@ -270,24 +265,6 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     // skill since its played check with a person on lamp-9adf (4 Nov). It
     // shares the wellbeing nudges' function, in no budget.
     "sit-back",
-    // Posture (#6543, the owner's call of 23 Nov, split from Sit back): V1's
-    // posture reminder from the cloud's posture reading (`humans/posture`,
-    // lamp-seen's with `LAMP_SEEN_POSTURE=on`, off in the product units since
-    // 30 Nov, the owner, so it is quiet), a word naming the region.
-    // It shares the wellbeing nudges' function, not their hour (#8377).
-    "posture",
-    // The seen reactions (#6543): a line at a drink, eating, tiredness or
-    // celebrating that lamp-seen saw, product skills by the owner's call
-    // (c6957458843). Silent without the owner's yes: they read only
-    // `humans/doing_more`, said with `LAMP_SEEN_MORE_DOINGS=on` (off in the
-    // product units since 30 Nov, the owner and the boss, so they are quiet), and hear it
-    // under the owner's desk-noticing yes, which covers them (the owner's
-    // call, 23 Nov on #7668; `pai_skills::SEEN_PRODUCT`). Their one function, `seen_remarks` (their
-    // `[stop]`), is reached through `use_skill`.
-    "seen-celebrate",
-    "seen-drink",
-    "seen-eat",
-    "seen-tired",
     // A pet on the head (#3997, Part of #4133): Head pat's line, now and
     // then, and its wiggle at every pet, on `controls/pet`, which the
     // product's lamp-controls says; the design owner's
@@ -310,73 +287,57 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     // person, never on their own, reached through `use_skill`.
     "light-scenes",
     "point-light",
-    // Installed disabled ([`PRODUCT_SKILLS_OFF`]).
-    "light-out",
-    "smoky-air",
-    "feelings",
-    "room-temperature",
-    "room-humidity",
 ];
 
-/// The product skills installed disabled, each with why: install and a
-/// round's bundle write [`OFF_LINE`] above the folder's own `skill.toml`,
-/// so the folder in `skills/` (and a lamp run from it) keeps its own
-/// default and its cases. A skill leaves this list once its lamp check has
-/// passed; until then a person or a trial turns it on on the lamp itself.
-pub const PRODUCT_SKILLS_OFF: &[(&str, &str)] = &[
-    (
-        "light-out",
-        "not yet seen on a lamp (#1677): the eyes say `room/presence` in the product since \
-         `LAMP_PRESENCE=on` (#4955), but the light going out and coming back waits for its own \
-         lamp check: someone reading face down at the desk must never lose their light",
-    ),
-    // #1679's three core skills come with the product: Light show since
-    // #5745, Light scenes and Point the light since #5744.
-    // #1684's Smoky air, merged off (the first builder, #1722): a trial puts
-    // it on by hand. It comes with the product once the four real traces
-    // are recorded on a lamp with an air sensor and its provisional numbers
-    // are set again from them. Dusty air came on with V1's numbers (#9608).
-    (
-        "smoky-air",
-        "not measured for false alarms yet (#1684): its numbers wait for real traces of kettle \
-         steam, toast, a candle blown out and a match, recorded on a lamp with an air sensor and \
-         replayed",
-    ),
-    // #3691's core skill, built and not yet seen on a lamp.
-    (
-        "feelings",
-        "not yet seen on a lamp (#3691): each feeling's move and light wait for an observer's verdict with the video face",
-    ),
-    // #9608's two core skills, V1's temperature and humidity lines, built
-    // off until the sensor reads the room.
-    (
-        "room-temperature",
-        "the air sensor sits inside the lamp's base and reads the lamp's own heat (#9608, \
-         docs/air.md: 33 to 44 degrees Celsius): on V1's lines it would tell every room it is \
-         warm",
-    ),
-    (
-        "room-humidity",
-        "the air sensor sits inside the lamp's base and reads the lamp's own heat (#9608, \
-         docs/air.md: the humidity falls as the base warms): on V1's lines it would tell every \
-         room it is dry",
-    ),
-];
-
-/// The line written above the `skill.toml` of each of
-/// [`PRODUCT_SKILLS_OFF`] on a lamp: top-level, so before any table.
-macro_rules! off_line {
-    () => {
-        "# Installed off until its lamp check (lamp-update's install::PRODUCT_SKILLS_OFF).\nenabled = false\n"
-    };
-}
-pub const OFF_LINE: &str = off_line!();
+/// Prefix in older signed bundles. Keep recognizing it when preserving
+/// a person's explicit turn-on through an update or rollback.
+pub const OFF_LINE: &str = "# Installed off until its lamp check (lamp-update's install::PRODUCT_SKILLS_OFF).\nenabled = false\n";
 
 /// The skills of `skills/` a lamp does not get yet, each with why.
 /// A product session's functions are 31 of the 32 it takes
 /// (`tests/functions.rs`): the two tools of Desk tutor and its marks would
 /// put the last of them past it, left out without a word.
 pub const NOT_PRODUCT_SKILLS: &[(&str, &str)] = &[
+    (
+        "posture",
+        "The product stopped publishing humans/posture. Sit back uses local activity.",
+    ),
+    (
+        "seen-celebrate",
+        "The product stopped publishing humans/doing_more.",
+    ),
+    (
+        "seen-drink",
+        "The product stopped publishing humans/doing_more.",
+    ),
+    (
+        "seen-eat",
+        "The product stopped publishing humans/doing_more.",
+    ),
+    (
+        "seen-tired",
+        "The product stopped publishing humans/doing_more.",
+    ),
+    (
+        "light-out",
+        "A reader looking down could lose the light (#1677).",
+    ),
+    (
+        "smoky-air",
+        "Uncalibrated against steam, toast, candles and matches (#1684).",
+    ),
+    (
+        "feelings",
+        "Movement and light still need an observer trial (#3691).",
+    ),
+    (
+        "room-temperature",
+        "The sensor reads base heat at 33–44 °C (#9608).",
+    ),
+    (
+        "room-humidity",
+        "Base heating depresses relative humidity (#9608).",
+    ),
     (
         "comfort-break",
         "optional nudge, installed by choice (#10573)",
@@ -492,19 +453,6 @@ macro_rules! core_brief {
         )
     };
 }
-/// A [`PRODUCT_SKILLS_OFF`] skill's `skill.toml`, with [`OFF_LINE`] above it.
-macro_rules! skill_file_off {
-    ($skill:literal) => {
-        (
-            concat!("/var/lib/pai/skills/", $skill, "/skill.toml"),
-            concat!(
-                off_line!(),
-                include_str!(concat!("../../../../skills/", $skill, "/skill.toml"))
-            ),
-        )
-    };
-}
-
 /// The product's settings that no build carries, and where each goes:
 /// in `/etc/lampOS/<part>/`, readable by the parts' user (docs/install.md),
 /// and the product skills' files.
@@ -553,9 +501,6 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("prepare-unplug", "SKILL.md"),
     skill_file!("startle", "skill.toml"),
     skill_file!("startle", "SKILL.md"),
-    // Installed disabled (PRODUCT_SKILLS_OFF).
-    skill_file_off!("light-out"),
-    skill_file!("light-out", "SKILL.md"),
     skill_file!("watch-you-leave", "skill.toml"),
     skill_file!("watch-you-leave", "SKILL.md"),
     skill_file!("watch-you-leave", "moves/watch-left.json"),
@@ -564,18 +509,6 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("sit-back", "SKILL.md"),
     skill_file!("sit-back", "agent.toml"),
     core_brief!("sit-back"),
-    skill_file!("posture", "skill.toml"),
-    skill_file!("posture", "SKILL.md"),
-    skill_file!("posture", "agent.toml"),
-    core_brief!("posture"),
-    skill_file!("seen-celebrate", "skill.toml"),
-    skill_file!("seen-celebrate", "SKILL.md"),
-    skill_file!("seen-drink", "skill.toml"),
-    skill_file!("seen-drink", "SKILL.md"),
-    skill_file!("seen-eat", "skill.toml"),
-    skill_file!("seen-eat", "SKILL.md"),
-    skill_file!("seen-tired", "skill.toml"),
-    skill_file!("seen-tired", "SKILL.md"),
     skill_file!("head-pat", "skill.toml"),
     skill_file!("head-pat", "SKILL.md"),
     skill_file!("head-pat", "README.md"),
@@ -606,17 +539,6 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("move", "moves/turn-right.json"),
     skill_file!("move", "moves/head-up.json"),
     skill_file!("move", "moves/head-down.json"),
-    skill_file_off!("smoky-air"),
-    skill_file!("smoky-air", "SKILL.md"),
-    skill_file_off!("feelings"),
-    skill_file!("feelings", "SKILL.md"),
-    skill_file!("feelings", "moves/glad-lift.json"),
-    skill_file!("feelings", "moves/perk.json"),
-    skill_file!("feelings", "moves/low-droop.json"),
-    skill_file_off!("room-temperature"),
-    skill_file!("room-temperature", "SKILL.md"),
-    skill_file_off!("room-humidity"),
-    skill_file!("room-humidity", "SKILL.md"),
 ];
 
 /// Setup's own page (docs/setup.md, "On a lamp"), written only with
@@ -641,6 +563,7 @@ pub const RESET_PLAN: &str = include_str!("../../setup/fixtures/reset-plan-produ
 /// build's is written over it. Add the new one first whenever the fixture
 /// changes; never remove one.
 pub const RESET_PLAN_SHIPPED: &[&str] = &[
+    "e58b9d1e819132883b31b43cd2c7a2ed4c28ae0882972de1122b577bdf3f8b78", // #10758: the reasoning agents' own model key, /etc/pai/voice/agents
     "709ce2c6200ed65c16f4d76355aa00d2a6be81991de0a0535c095d7a40b9c578",
     "c601cfee399fdb338d145cea3d296cb2cbdfa56c367fee6ca74dcf951e72e333", // #10966 renamed product
     "6cc18ba4887a3023b061c141ea3e4babf884f61dfd315a9290ab4812b275505b", // the owner's quiet hours from the app

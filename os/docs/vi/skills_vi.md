@@ -2990,8 +2990,10 @@ thay đổi: không đọc từ nào của câu nói. Sau đó, trong code
   To turn it off, turn it on or remove it, call make_skill with turn_off,
   turn_on or remove and that name; to use or run it, call it as for any
   skill, by its own function, by use_skill with that name, or by make_skill
-  with run and that name, never a second make of it. Never list their
-  skills for it. If more than one fits and their line doesn't say which,
+  with run and that name, never a second make of it. A line that is a
+  skill's own start words, even short ones that sound said to you ("calm
+  down") or a heard word close to them, asks to run it: run it, never answer them in
+  words alone. Never list their skills for it. If more than one fits and their line doesn't say which,
   ask once, short, naming only those that fit so one word answers it, as in
   "The water one or the stretch one?", and call nothing. If none of these fits, the line is about another of theirs or something else: call make_skill with what they said, as for any skill, and never say from this note that they have no skill like that. A line about anything else, the
   light, music or a timer, is answered as it is: no question about skills,
@@ -4052,7 +4054,17 @@ cả hai người viết.
   việc lấy dữ liệu theo câu người nói); gọi make_skill ngay, không remember,
   không tìm một lần, không trả lời ngay thay cho nó. Lời nói với người vào
   một giờ hay mỗi ngày ("every day at nine, say good morning") vẫn là nhắc
-  việc (`REMINDER_TOLD`). Yêu cầu mà một skill có sẵn làm cũng là make
+  việc (`REMINDER_TOLD`). Ánh sáng vào một giờ ("every morning at seven,
+  turn the light warm") được nêu là make trong cả `STANDING_TOLD` lẫn
+  `REMINDER_TOLD`, và `REMINDER_TOLD` nói không bao giờ là nhắc việc hay đổi
+  đèn ngay (#10680: trên 21434, đèn Hermes đặt nhắc việc 07:00 và đổi đèn
+  ấm ngay cho "Every morning at seven, turn the light on warm.", không tạo
+  skill; `repeat_reminder` sau khi được nói thêm vẫn trong 1.024 byte của
+  Live, 1.023). Luật tạo skill cũng nói quyền của tiếng ngân là `speak`,
+  không bao giờ là `sound`, và `asks` là danh sách chuỗi, dòng của nó không
+  bao giờ nằm dưới bảng (#10680: trên 21434, đèn Codex, DeepSeek viết "When I say
+  calm down, hum a soft tune." với `sound = true`, rồi asks thành bảng, và
+  việc tạo chuyển sang agent). Yêu cầu mà một skill có sẵn làm cũng là make
   (skill chào, Welcome back, được nêu tên kèm cách hoàn tác khi đang bật;
   skill có sẵn khác thì được bật khi đang tắt),
   và `make_core_offer::before_make` quyết định (`PAI_MAKE_CORE_OFFER`):
@@ -6157,33 +6169,84 @@ lại thành `moon-time`, một câu nói khi nghe "moon time", và thành
 `morning-skip`, một điệu nhảy lúc 04:15, và cả hai đều được giữ và bật).
 Khi ngôn ngữ của đèn là tiếng Anh, kỹ năng tạo bằng giọng
 nói được đối chiếu với chính câu của người dùng (`thread.heard_in_own_line`,
-không bao giờ lấy lời mới nhất nghe được) và request, trong
+không bao giờ lấy lời mới nhất nghe được), trong
 `made_skill::keep_asked`, trước khi giữ bất cứ gì, kể cả kỹ năng bắt đầu
 bằng lời nói:
 
-- Bước nhanh, không tốn gì: nếu tên, asks và lời của các bước (lời nói, cử
-  chỉ, việc; không tính loại bước, trigger, giờ hay quyền) chung một từ
-  nội dung với câu thì kỹ năng được giữ như trước. Request chỉ được tính
-  khi câu có ít hơn ba từ nội dung: request mà mô hình giọng nói lấy từ
-  một yêu cầu cũ sẽ chung từ với chính kỹ năng tạo từ nó. Từ nội dung
-  là từ viết thường từ ba chữ cái trở lên, bỏ `s` ở cuối, không tính từ
-  nhỏ và từ chỉ thời điểm chạy (day, morning, every, các số, chữ số) và động từ yêu cầu nào cũng có (look, find, get, show, see, keep, want, need), mỗi
-  từ đếm một lần; hai từ là một khi từ ngắn hơn có từ năm chữ cái và chung
-  toàn bộ trừ chữ cuối (`stretch` và `stretching`; `good` không phải
-  `goodnight`). Câu và request có ít hơn ba từ nội dung khác nhau thì không
-  kiểm tra.
-- Không chung từ nào: một lần gọi ngắn tới chính chat DeepSeek của lần tạo,
-  giới hạn 1,5 giây và khoảng 300 token (`make_skill_local::JUDGE_WITHIN`):
-  "Asked: <câu>. Made: <tên và lời các bước>. Does the made skill do what
-  was asked? Answer yes or no." Một câu "no" rõ ràng thì từ chối; yes hay
-  câu khác thì giữ; hết giờ hay lỗi cũng giữ, theo
-  `made_skill::on_judge_lost` (theo phán quyết của First: giữ khi kỹ năng chỉ chạy lúc được gọi và không cử động thân; hỏi lại khi nó tự chạy, theo trigger hay giờ, hoặc cử động thân), ghi nhật ký
-  `judge=yes|no|unclear|timeout|error` chỉ với số đếm, không ghi lời. Vì
-  vậy kỹ năng diễn đạt lại ("remind me to drink water" thành
-  `hydration-nudge`) vẫn được giữ. Tối đa 1,5 giây chỉ cộng thêm trên nhánh
-  không chung từ này. Lần gọi này gửi chính câu của người dùng tới
-  DeepSeek, điều mà phần brief của lần tạo (chỉ có request) không gửi.
-- Bị từ chối thì không sửa lại và không chuyển cho agent của đèn: mô hình
+- Lần tạo tới được bước giữ, sau khi mọi bước kiểm tra của đèn và của
+  pai-skills đã qua, được xét bằng một lần gọi ngắn tới chính chat
+  DeepSeek của lần tạo, giới hạn 6 giây và khoảng 300 token
+  (`make_skill_local::JUDGE_WITHIN`, giới hạn để đo cho ROW của #10680, sẽ
+  đặt bằng p90 của judge cộng khoảng dư, lấy từ dòng nhật ký bên dưới; mức
+  1,5 s cũ chép từ hạn chót tool thời Live và cắt mất chính các thời gian
+  cần đo, `make_core_offer::JUDGE_WITHIN` đã cho 2 s, và lần tạo đã nói là
+  đang tạo): "Asked: <câu>. Made: <tên>: <toàn bộ skill.toml>. Does the
+  made skill do what was asked? Answer yes or no.", system prompt bảo nó
+  xét kỹ năng làm gì và chạy khi nào, dù lời khác với yêu cầu (màu viết
+  bằng mã, giờ viết thành trigger), và các phần của một việc theo dõi
+  nghĩa là gì (#11340): bước task `[[do]]` là agent của đèn làm theo lời
+  của nó mỗi lần chạy; nó không phán về quyền của kỹ năng hay đèn có tới
+  được dữ liệu cần không, việc các bước kiểm tra và đường đi của chính đèn
+  quyết định (việc theo dõi trên web của #8079, `net` của dạng giữa), vì câu
+  no của nó sẽ kết thúc lần tạo trước chúng; trigger `clock/local` với
+  field `known` chạy mỗi cooldown khi có cooldown và không có `during`, và
+  khi có `during` một phút thì chạy một lần vào giờ đó mỗi ngày, hoặc chỉ
+  vào các ngày `days` nếu nó ghi các ngày;
+  `tell = "once_while_holding"` báo người dùng một lần mỗi khi điều task
+  kiểm tra trở nên đúng; nên "tell me if" hay "tell me when" là yêu cầu một
+  việc theo dõi. Judge không định tuyến lần tạo: bản nháp có trigger, không
+  `net`, không script ("no watch on the web" của #8079) mà bước task không
+  có code, hoặc câu nói có con số, bị các bước kiểm tra của đèn từ chối và
+  đi sửa, và bản sửa là việc theo dõi trên web thành việc theo dõi trên đồng
+  hồ có `net` của dạng giữa; câu nói cố định ("Time to check the Bitcoin
+  price.") qua mọi bước kiểm tra và được giữ như đã tạo khi judge nói yes
+  (`make_skill_local::tests::a_no_net_watch_draft_judged_yes_goes_where_the_lamps_checks_send_it`).
+  Một câu "no" rõ ràng thì từ chối; yes
+  hay câu khác thì giữ; hết giờ hay lỗi cũng giữ, dù kỹ năng làm gì (phán
+  quyết (b) của Leo, 17/12, #10680, thay luật 18/11 hỏi lại khi kỹ năng tự
+  chạy hoặc cử động thân): câu nói lại (`made_skill::on_line`, như mọi kỹ
+  năng được giữ) cho biết đã tạo gì, chạy khi nào và cử động gì ("It starts
+  on its own …", "its head and arm"), để người dùng gỡ nó bằng một câu nói
+  thường. Ghi nhật ký một dòng cho mỗi câu trả lời được xét, kèm thời gian của lời gọi
+  tính bằng ms, có trả lời hay mất (`pai-voice: a made skill judged in <ms> ms: judge=yes|no|unclear|timeout|error: kept`,
+  hoặc, với câu "no", `: asked again, nothing kept or put on`), chỉ số đếm,
+  không ghi lời; ROW báo p50/p90 của judge và tỉ lệ mất (timeout, error) từ
+  dòng này. Vì vậy kỹ năng diễn đạt lại ("remind me to drink water" thành
+  `hydration-nudge`) vẫn được giữ. Lần gọi này gửi chính câu của người dùng
+  và toàn bộ skill.toml tới DeepSeek, điều mà phần brief của lần tạo (chỉ có
+  request) không gửi. Judge chạy bên trong bước giữ
+  (`made_skill::packed_and_kept`), sau bước kiểm tra của pai-skills và trước
+  lần chạy thử code và chỉ mục, nên bản nháp bị bất kỳ bước kiểm tra nào từ
+  chối sẽ đi sửa, đi đường cannot của model hay một task internet trước, và
+  chỉ thẻ sẽ được giữ mới được xét, và chỉ khi câu nói lại của nó nói được
+  bằng lời thường (một `[[while]]` không nói được sẽ đi sửa trước): mỗi lần
+  một dòng nhật ký và tối đa khoảng 6 giây (giới hạn, cộng 0,1 giây dư);
+  thẻ chạy thử hỏng sẽ được xét lại sau khi sửa. Lần tạo được giữ theo
+  đường khác (cannot của model thành một task chỉ khi được hỏi,
+  `keep_agent_asked`) không được xét. Trước #11340 mọi câu trả lời tới
+  `keep_asked` đều được xét trước các bước kiểm tra đó, và câu no của judge
+  kết thúc lần tạo, không sửa: câu no của judge với bản nháp đầu kết thúc
+  lần tạo trước khi đèn kịp sửa và trước việc theo dõi của dạng giữa, nên
+  các yêu cầu có điều kiện "tell me if/when" bị từ chối là không liên quan
+  (#11340, 22385), kể cả việc theo dõi trên đồng hồ có `net` của chính dạng
+  giữa, mà judge chỉ được dạy về màu và giờ không đọc được. Riêng thứ tự mới
+  không sửa được điều đó: việc theo dõi được giữ giờ bị xét, nên nó phụ
+  thuộc vào prompt
+  (`make_skill_local::tests::a_draft_a_check_refuses_goes_to_its_repair_and_only_the_kept_watch_is_judged`,
+  `a_kept_watch_judged_no_is_refused_and_nothing_kept`,
+  `a_repair_judged_no_is_asked_again_and_never_handed_to_the_agent`,
+  `the_judges_prompt_says_what_a_watch_means`;
+  `made_skill::tests::a_skill_its_say_back_cant_say_goes_to_its_repair_never_to_the_judge`).
+- Bước nhanh đối chiếu từ (giữ ngay kỹ năng chung một từ nội dung với câu,
+  chỉ xét kỹ năng không chung từ nào và chỉ với tên và lời các bước, bỏ qua
+  câu ít hơn ba từ nội dung) đã bị gỡ (#10680, luật của nhóm không thêm luật
+  so khớp từ hay đếm trong code): trên 21434, đèn OpenClaw tạo "Every
+  morning at seven, turn the light warm white." thành một đèn buổi sáng
+  không chung từ nào với câu, bước phán xét chỉ thấy tên và lời nói, trả
+  lời no, và người dùng bị hỏi lại.
+- Bị từ chối, dù là câu trả lời đầu, của một lần sửa hay của agent, thì
+  không sửa lại, không chuyển cho agent của đèn, cũng không thành task
+  internet hay đường cannot (`make_skill_local::judged_no`, #11340): mô hình
   giọng nói được bảo nói đúng câu "I didn't catch which skill to make.
   Could you say it again?", không bao giờ nói kỹ năng suýt được tạo.
 
@@ -6843,6 +6906,7 @@ Kiểm thử (`crates/skills/tests/it/group_day.rs`): `a_groups_day_caps_its_run
 | Khóa | Bắt buộc | Ý nghĩa |
 |------|----------|---------|
 | `say = { note = "…", may_end_unsaid = true }` | không | Chỉ đi với `note` (`true` hoặc `false`; với `text` nói nguyên văn hay một giá trị khác, kỹ năng bị từ chối khi nạp). Giọng nói có thể bỏ câu đó, không nói, khi thời điểm đã qua trước lúc nó bắt đầu câu: từ lúc được hỏi, có người nói (`someone started talking`) hoặc khuôn mặt ở đèn rời khỏi tầm nhìn ít nhất một giây (`the person turned away`; không có ai lúc hỏi, khuôn mặt chỉ đến sau lúc hỏi, hoặc `eyes/near` của mắt chưa nói hay đã hết hạn thì không phải là rời đi) (`pai_voice::say::moment_passed`, [speaking-first.md](../speaking-first.md)). Dịch vụ say trả lời `{"outcome":"unsaid","why":"…"}`; `done` của lần chạy ghi `say: unsaid (…)`, không bước nào của lần chạy được làm, và những gì lần bắt đầu đã tiêu được trả lại như với một lần ghi đang chờ lời đồng ý của chủ (`Engine::unwritten`): chỗ trong giờ và `gap` của nhóm `[budget]`, `cooldown` của trigger, lượt đếm `most_a_day` trong ngày và lượt theo dõi `[rest]`; nó đến lại lần sau trigger giữ. Nhật ký ghi `SKILL's note ended unsaid: its group's hour, cooldown, day's count and rest are given back`. Chọn thêm: kỹ năng không có khóa này gửi giọng nói đúng dòng như trước và được nói hoặc hết hạn như trước; không kỹ năng nào đi kèm sản phẩm dùng nó. Lần chạy kết thúc theo cách khác (đã nói, hết hạn) giữ lại lần bắt đầu của nó (`Engine::kept`), nên một lần kết thúc không nói sau đó không trả lại gì của nó. Kiểm thử: `a_note_ended_unsaid_gives_its_run_back`, `a_spoken_note_keeps_its_start`, `a_says_may_end_unsaid_needs_a_note_and_no_shipped_skill_has_it`, và phía giọng nói `say::tests::through_the_socket_a_note_that_may_end_unsaid_is_let_go`, `speak_up::tests::a_face_left_since_an_ask_only_once_gone_a_second` |
+| Ghi chú của chính kỹ năng là một khoảnh khắc (#10683) | — | Ghi chú của một lần chạy do trigger của kỹ năng tự bắt đầu (không phải lần chạy người hỏi bằng giọng nói hay qua tool, và không bao giờ là câu của kỹ năng tự làm) được gửi kèm `"moment": true` (chỉ với `note`; dịch vụ say từ chối nó với thứ khác). Chỉ tuyến thứ hai mới đóng khung lượt đó là một khoảnh khắc (`pai_voice::say::moment_turn`) và cho mô hình hàm `stay_quiet` ở lượt đó; tuyến Live và tuyến agent nói ghi chú như mọi ghi chú. Mô hình tự xét theo cuộc trò chuyện, căn phòng và giờ xem lúc này có hợp không; chính lời gọi `stay_quiet`, không bao giờ là chữ trong câu trả lời, kết thúc lượt sau vòng của nó (một cái liếc gọi kèm vẫn chạy). Không chữ nào đã phát ra thì dịch vụ say trả lời `unsaid` với `the brain chose to stay quiet`, `done` của lần chạy ghi `say: unsaid (the brain chose to stay quiet)`; lần chạy đã bắt đầu nên lần bắt đầu vẫn bị tiêu và không hỏi lại (`Engine::kept`; kiểm thử `a_begun_note_left_unsaid_keeps_its_start`). Câu của việc làm kỹ năng (`app-make`, `voice-make`), câu đọc lại của task, câu của add-on và lời nguyên văn không mang dấu này và không phải khoảnh khắc. Lời nhắc (`from`) cũng không mang dấu, nhưng tuyến thứ hai biến lượt của mọi lời nhắc đến hạn thành một khoảnh khắc riêng (`pai_voice::say::reminder_moment_turn`): mô hình nói ngay hoặc gọi `stay_quiet`. Lời nhắc chưa nói bị tạm bỏ qua để các mục đến hạn sau vẫn được đưa ra, và được đưa lại cho mô hình khi cuộc nói chuyện tạm dừng, có người đến hoặc người đang ở đó rời đi, hoặc ở cơ hội cuối trước mốc hai giờ của Schedule; Schedule vẫn bỏ lời nhắc không bao giờ được nói. Hẹn giờ (timer) không bao giờ là khoảnh khắc ([schedule.md](../schedule.md), "The model picks the moment") ([speaking-first.md](../speaking-first.md)). Kiểm thử: `only_a_skills_own_note_is_asked_as_a_moment`, `say::tests::only_a_note_marked_moment_by_its_skill_is_a_moment`, `second_provider::tests::a_moment_the_model_leaves_unsaid_ends_unsaid`, `coordinator::tests::say::a_moment_the_model_left_unsaid_by_its_call_is_unsaid` |
 
 Bảng đầy đủ các khóa `do.say` ở [skills.md](../skills.md).
 
@@ -7159,6 +7223,15 @@ của pai-voice (`/pai.slice/pai-voice.slice/pai-voice.service`,
   reading is not known") được coi là riêng tư, không phải mở, như chính giọng
   nói coi nó (P2 của Thirteen trên #6159). Lệnh gọi của chính giọng nói không bị chặn ở
   đây: giọng nói tự giữ các lượt của nó theo quyền riêng tư.
+
+Mỗi `call` từ một bên không phải giọng nói (lệnh `pai-tasks skill call` của
+một brain) được báo trên `brain/calls` sau khi đã trả lời (#10724 bước 4,
+`skill_call`): bên gọi theo unit của nó (`openclaw`, `hermes`, `tasks`,
+`other`), `ok`, `refused` (lệnh gọi bị từ chối, hoặc công cụ đã chạy và trả
+về lỗi), `timeout` hoặc `failed`, số byte vào và ra và số
+mili giây; không bao giờ có tên công cụ, tham số hay câu trả lời. Một hàng đợi
+64 biên nhận và một worker (`pai_ipc::receipts`) giữ việc này ngoài đường đi
+của lệnh gọi: hàng đợi đầy thì bỏ biên nhận, không bao giờ bỏ lệnh gọi.
 
 Danh tính bên gọi chỉ đọc được trên Linux; ở nơi khác không bên nào là giọng
 nói. `PAI_SKILLS_ANY_ASKER=on` trong môi trường của chính pai-skills (không
@@ -8059,8 +8132,13 @@ và vì sao, #7757) và `voice/exchange` (trao đổi của một lượt với 
 tool theo thứ tự gọi và thời gian từng chặng, #9211), `brain/events` và
 `tasks/engines` (việc giao cho brain và độ sẵn sàng của các engine, trạng
 thái brain của chủ; kỹ năng có lần chạy giao việc sẽ bị chính nó đánh thức,
-#10724) nằm trong `NEVER_READ`
-(#7267): không kỹ năng nào được đọc, và kỹ năng nào ghi một trong sáu chủ đề
+#10724) cùng các bản sao của bộ não `brain/turn`, `brain/reply` và
+`brain/run` (#10724, chính `do.task` của một kỹ năng tạo ra cả ba, nên kỹ
+năng bị chúng kích sẽ bị chính lượt chạy của mình kích), các biên nhận của
+những gì lượt chạy của kỹ năng tạo ra (`brain/calls`: lúc kỹ năng bắt đầu và
+các lần gọi tool của nó, `cloud/model_calls`, `brain/cut`, `tasks/approvals`)
+và `brain/config` (cấu hình của bộ não theo các file của nó) nằm trong `NEVER_READ`
+(#7267): không kỹ năng nào được đọc, và kỹ năng nào ghi một trong các chủ đề
 này trong `[permissions] topics` đều bị từ chối lúc nạp
 (`[permissions] topics: <topic> is never a skill's to read`). Từ #9211 không
 chủ đề nào trong số đó mang lời trên bus: lời của một bước và của một trao
@@ -8228,10 +8306,9 @@ cho hàm chung duy nhất của nhóm wellbeing, `wellbeing_nudges`, cách thứ
 `just_drank`, mà mô hình được dặn nghĩa là "they say they already had a
 drink (water, tea, anything), not a question or plan ("not yet", "later"):
 no water nudge for 30 minutes, the others as before". `when` chung
-của các kỹ năng wellbeing, điều mô hình thấy trước tiên, cũng nêu nó: "When asked to snooze, turn off or on
-again the lamp's wellbeing nudges (water, eyes, stand up, a break, a meal,
-sit back, wind down), or told they just had a drink. Not for reminders:
-cancel_reminder." Khi được gọi như vậy, Uống ngụm nước không tự bắt đầu gì
+của các kỹ năng wellbeing, điều mô hình thấy trước tiên, phân biệt tạm hoãn (nghỉ
+lúc này hoặc hôm nay) với tắt (hẳn) (#10682: "a break from the posture hints
+today" bị tắt hẳn): "When asked to snooze a wellbeing nudge (a break for now or today), turn it off (for good) or on again, or told they already did what it suggested. Use cancel_reminder for their own reminders." Khi được gọi như vậy, Uống ngụm nước không tự bắt đầu gì
 trong 30 phút, một lần tạm hoãn như của `snooze`, trong bộ nhớ, được giữ qua
 một lần khởi động lại ngắn bên cạnh các lần giữ và quên khi khởi động lại
 máy. Một cơ hội đến trong lúc nghỉ được giữ lại, như trong giờ yên lặng,

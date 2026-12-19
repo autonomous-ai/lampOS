@@ -34,13 +34,13 @@ struct Release {
 }
 const OLD: Release = Release {
     number: 6408,
-    variable: "LAMP_COMPAT_TASKS_6408",
+    variable: "PAI_COMPAT_TASKS_6408",
     sha: "7286dde761ab03155d0f867c3c8965759a010c5434e52df7d16756b32bbea003",
     bytes: 4_723_536,
 };
 const NEW: Release = Release {
     number: 6498,
-    variable: "LAMP_COMPAT_TASKS_6498",
+    variable: "PAI_COMPAT_TASKS_6498",
     sha: "385d06c433a474ded979fc5953a8e6cc4aec254f37f7ebe32eb86b3bf027a371",
     bytes: 4_728_024,
 };
@@ -833,7 +833,7 @@ pub(super) fn run(old_first: bool) {
     let _turn = TURN.lock().unwrap_or_else(|poison| poison.into_inner());
     let _subreaper = Subreaper::enter();
     let (writer_release, reader_release) = if old_first { (OLD, NEW) } else { (NEW, OLD) };
-    let output = std::env::var_os("LAMP_COMPAT_OUTPUT")
+    let output = std::env::var_os("PAI_COMPAT_OUTPUT")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/tmp"));
     assert!(output.is_absolute());

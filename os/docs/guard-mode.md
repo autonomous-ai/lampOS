@@ -91,7 +91,10 @@ product's `pai-cloud.service` sets it since 9 Nov (#5752).
   been empty since you asked (`room/presence` says nobody). A visit is
   someone at the lamp: from when `room/presence` says someone (or a face at
   least 0.10 of the picture's height is seen) until it says nobody again,
-  which the eyes say 20 s after the last face or voice.
+  read through `pai_msgs::HeldPresence`: 20 s after the last face, voice or
+  sure body in view, which holds someone a face or a voice showed for at
+  most 10 minutes past it ([presence.md](presence.md)). A turn away of a
+  few seconds, the room seen empty, ends no visit.
 - **Arrivals by sound** (#2562). The ears'
   room sound classes (`ears/classes`, `pai_msgs::SoundClasses`, from
   `pai-ears`) now score a door and footsteps too
@@ -120,8 +123,9 @@ product's `pai-cloud.service` sets it since 9 Nov (#5752).
   reading at all is not. `clear`, from an older or later producer, is
   taken as before.
 - **The head turns once** (#2562, rule 8). As a visit's first face is
-  seen, one gaze to the largest face in view, on the body's gaze socket as
-  a skill's look at a face sends it, then the body rests. No patrol, no
+  seen, one gaze to the largest face in view, as a skill's look at a face
+  goes (on `body/gaze_command` on a lamp, the body's gaze socket in the
+  simulator, #10709), then the body rests. No patrol, no
   scan, and no turn again within 2 minutes of the last, whoever comes. The
   ears give no direction, so an arrival heard but with no face turns
   nothing. A person coming back to the desk is turned to as well, before
@@ -232,7 +236,9 @@ would end at its start on it (#2157), where it ignores the line. Without the
 file, the watch knows no face, says "someone I don't know" or "someone", and
 ends only when you say stop. Arrivals by sound need the room sound classes
 in `pai-ears`. The
-turn of the head needs the body's gaze socket (`--gaze-socket`), and "I'm
+turn of the head needs a body with a measured gaze, which takes the look on
+`body/gaze_command` on a lamp and on its gaze socket (`--gaze-socket`)
+elsewhere (#10709), and "I'm
 off guard" the voice's say service (`PAI_SAY=on`).
 
 ## Tests

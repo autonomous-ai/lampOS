@@ -95,7 +95,7 @@ struct Fixture {
 }
 impl Fixture {
     fn new(first: &str, second: &str, changed: bool, last: &str) -> Self {
-        let base = std::env::var_os("LAMP_COMPAT_OUTPUT")
+        let base = std::env::var_os("PAI_COMPAT_OUTPUT")
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("/tmp"));
         assert!(
@@ -123,7 +123,7 @@ impl Fixture {
         })).unwrap()).unwrap();
         let mut binaries = Vec::new();
         for release in ["6408", "6498"] {
-            let input = std::env::var_os(format!("LAMP_COMPAT_SCHEDULE_{release}"))
+            let input = std::env::var_os(format!("PAI_COMPAT_SCHEDULE_{release}"))
                 .expect("supply both released Schedule binary paths");
             let expected = RELEASE_SHA;
             let size = fs::metadata(&input).unwrap();

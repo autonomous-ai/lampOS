@@ -1,7 +1,7 @@
 //! Opt-in requests, plus the unchanged legacy response shapes. Model payloads
 //! are data for an offline caller; no request here invokes inference.
 use crate::{
-    days::{Days, Error, Result, Wider},
+    days::{AgentAsk, Days, Error, Result, Wider},
     protocol::{self, Request, Response, Who},
     store::{Ask, Day, Entry, Person},
     strength::Strength,
@@ -38,6 +38,25 @@ enum Extra {
         keeper: Option<String>,
         #[serde(default)]
         keeper_ids: Vec<u64>,
+        /// #10672: `agent_task` ([`pai_msgs::known::AGENT_TASK`]) on the
+        /// lamp's news of work handed to the person's agent, so the night
+        /// reads it in a known person's own scope; any other value is
+        /// `bad_request`. Absent, as before.
+        #[serde(default)]
+        category: Option<String>,
+        /// With `category`, one for each task the news tells: the task as
+        /// the lamp named it ("<agent>: <task>"), `handoff_id`, their
+        /// exchange they asked it in, and `state`, how the task engine says
+        /// it ended (1 to 32 of `a-z`, `-`, `_`). The night is given each
+        /// hand-off's own words and that state, never the news line. At
+        /// least one with `category`, at most 8, none without it. #10738:
+        /// each may say which agent did it, `engine` (a word as `state`),
+        /// and how it can be asked again: `machine` and `agent_id` for a
+        /// Harness hand-off to a computer, `engine_session` for the
+        /// engine's own resume id (each at most 128 printable ASCII
+        /// characters, no space); absent or '' when not known.
+        #[serde(default)]
+        asks: Vec<AgentAsk>,
     },
     /// #2849 (the first builder's yes, 23 Oct 09:37): the room's lines
     /// `speaker` said, and what was made only from them, removed
@@ -91,8 +110,9 @@ enum Extra {
         /// before.
         #[serde(default)]
         guest: bool,
-        /// The voice's `PAI_MEMORY_DAY_LINES_NO_WORD`: a day whose lines
-        /// share no word gives them (`Wider::day_lines`). Absent, as before.
+        /// #9706: a day whose lines share no word gives them
+        /// (`Wider::day_lines`). Absent, as before. No voice sends it since
+        /// #10529 group 4; accepted so an older voice is not refused.
         #[serde(default)]
         day_lines: bool,
         /// #9681: a recall's search, ranked by keyword, meaning and names
@@ -107,13 +127,13 @@ enum Extra {
         #[serde(default)]
         meaning_within_ms: Option<u64>,
         /// With `fused`, the voice's the sentence meaning question:
-        /// the meaning search's question in place of `query` (the words
-        /// heard, where `query` holds only the words that name something;
-        /// `Wider::meaning_query`). Keywords and names still read `query`.
+        /// the meaning search's question in place of `query` (the line
+        /// heard past the lamp's name; `Wider::meaning_query`). Keywords and names still read `query`.
         /// Absent or blank, `query` as before.
         #[serde(default)]
         meaning_query: Option<String>,
-        /// The voice's `PAI_MEMORY_LOOKUP_FOCUS`: a role the query names
+        /// #9390 (the voice sends it on every recall and its own told
+        /// search): a role the query names
         /// ("brother") also asks for the name the person gave it ("my
         /// brother Soren", `Wider::alias`). A `search` with it also answers
         /// those names as `aliases` (the voice's the role-name alias
@@ -130,8 +150,9 @@ enum Extra {
         meant: bool,
         /// #9773 (the voice's the recall's other words): other words for
         /// the query, each searched alike and merged into one list
-        /// (`Days::search_wider_more`), the first [`ALSO_MOST`] non-empty
-        /// ones. Absent or empty, as before.
+        /// (`Days::search_wider_more`), every non-empty one (#10529: no
+        /// count; the request line's own bound, [`protocol::MOST_LINE_BYTES`],
+        /// bounds them). Absent or empty, as before.
         #[serde(default)]
         also: Vec<String>,
         /// The voice's the told next lines: each exchange found also
@@ -246,12 +267,6 @@ enum Extra {
         /// refuses the field.
         #[serde(default)]
         nightly_summary: bool,
-        /// The voice's `PAI_MEMORY_NOTE_ABOUT_MOST` (off unless set, 640
-        /// in the product, #9674): with `nightly_summary`, `"about"` is cut to at most this
-        /// many bytes (`Days::session_open_about`). Absent, as before; an
-        /// older memory refuses the field.
-        #[serde(default)]
-        about_most: Option<u64>,
     },
     /// Legacy unfenced role set, retained only for an explicit refusal.
     RoleSet {
@@ -442,6 +457,10 @@ enum Extra {
     AboutMe {
         #[serde(default)]
         person: Who,
+        /// #9774: the voice's recall pages read one run of each kind at a
+        /// time, 0 (the default) for the newest.
+        #[serde(default)]
+        run: Option<usize>,
     },
     /// A forget a known person asked that may reach nothing kept (the
     /// voice's `forget {about}`): their exchanges of today said before it
@@ -724,15 +743,12 @@ fn span(
         _ => Err(bad()),
     }
 }
-/// The most other words a search takes (#9773), as the voice sends.
-const ALSO_MOST: usize = 3;
-/// A search's `also`: its non-empty words, trimmed, the first
-/// [`ALSO_MOST`].
+/// A search's `also` (#9773): its non-empty words, trimmed, every one
+/// the model gave (#10529: no count).
 fn also_words(also: Vec<String>) -> Vec<String> {
     also.into_iter()
         .map(|word| word.trim().to_owned())
         .filter(|word| !word.is_empty())
-        .take(ALSO_MOST)
         .collect()
 }
 /// A search with `also`'s journal line (#9773): counts only, never a
@@ -772,6 +788,36 @@ fn said_by_guest(entry: &mut Value, guests: &std::collections::BTreeSet<u64>, id
     }
 }
 
+/// An agent task's `state` or `engine` as the memory takes it (#10672):
+/// 1 to 32 of `a-z`, `-`, `_`.
+fn state_word(word: &str) -> bool {
+    (1..=32).contains(&word.len())
+        && word
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b == b'-' || b == b'_')
+}
+
+/// #10738: an agent's task news line, in a recall's or search's answer,
+/// with the tasks it tells (`agent_tasks`, [`Days::agent_tasks`]): what was
+/// asked, how it ended, and the Harness agent it can be asked again by.
+/// Counted in the request's `max_bytes` (`room`, what the records left), as
+/// `changed_by` and `next` are: tasks that do not fit are left out.
+fn with_agent_tasks(
+    entry: &mut Value,
+    tasks: &std::collections::HashMap<u64, Vec<Value>>,
+    id: u64,
+    room: &mut usize,
+) {
+    if let Some(tasks) = tasks.get(&id) {
+        let tasks = json!(tasks);
+        let bytes = tasks.to_string().len();
+        if bytes <= *room {
+            *room -= bytes;
+            entry["agent_tasks"] = tasks;
+        }
+    }
+}
+
 /// A recall's answer, each kept entry with the day it is about (`on`) as
 /// `kept` and `search` give it (#3987): the voice tells it apart from the
 /// day it was said. Older readers ignore it.
@@ -782,6 +828,7 @@ fn recalled_with_days(
     person: &Person,
     entries: &[Entry],
     strength: bool,
+    max_bytes: usize,
 ) -> Result<Value> {
     let mut answer = value(Response::Recalled {
         entries: entries.to_vec(),
@@ -789,9 +836,12 @@ fn recalled_with_days(
     let days = store.event_days(person)?;
     let said = store.last_said(person)?;
     let guests = store.guest_ids(person)?;
+    let tasks = store.agent_tasks(person)?;
+    let mut room = max_bytes.saturating_sub(entries.iter().map(Entry::bytes).sum());
     if let Some(told) = answer["entries"].as_array_mut() {
         for (told, entry) in told.iter_mut().zip(entries) {
             said_by_guest(told, &guests, entry.id());
+            with_agent_tasks(told, &tasks, entry.id(), &mut room);
             if let (Entry::Kept(_), Some(day)) = (entry, days.get(&entry.id())) {
                 told["on"] = json!(day);
             }
@@ -1050,11 +1100,9 @@ fn legacy(store: &mut Days, request: Request) -> Result<Value> {
             max_bytes,
         } => {
             let person = one(person)?;
-            let entries = store.recall(
-                &person,
-                &ask(query.as_deref(), day.as_deref(), limit, max_bytes)?,
-            )?;
-            recalled_with_days(store, &person, &entries, false)?
+            let asked = ask(query.as_deref(), day.as_deref(), limit, max_bytes)?;
+            let entries = store.recall(&person, &asked)?;
+            recalled_with_days(store, &person, &entries, false, asked.max_bytes)?
         }
         Request::ForgetLast { person, kind } => value(Response::Forgot {
             removed: store.forget_last(&one(person)?, kind)?,
@@ -1094,7 +1142,30 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             speaker,
             keeper,
             keeper_ids,
+            category,
+            asks,
         } => {
+            if category
+                .as_deref()
+                .is_some_and(|category| category != pai_msgs::known::AGENT_TASK)
+                || category.is_some() == asks.is_empty()
+                || asks.len() > 8
+                || asks.iter().any(|ask| {
+                    !state_word(&ask.state)
+                        || !(ask.engine.is_empty() || state_word(&ask.engine))
+                        || ![&ask.machine, &ask.agent_id, &ask.engine_session]
+                            .iter()
+                            .all(|handle| {
+                                handle.len() <= 128 && handle.bytes().all(|b| b.is_ascii_graphic())
+                            })
+                })
+            {
+                return Err(Error::new(
+                    "bad_request",
+                    "an exchange's category is agent_task with 1 to 8 asks, each with its state, or none without any",
+                ));
+            }
+            let agent_task = category.map(|_| asks.as_slice());
             if keeper.is_none() && !keeper_ids.is_empty() {
                 return Err(Error::new(
                     "bad_request",
@@ -1102,7 +1173,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 ));
             }
             let keeper = keeper.as_deref().map(|keeper| (keeper, &keeper_ids[..]));
-            json!({"ok":true,"id":store.append_keeper(&one(person)?,at_unix_ms,(&heard,&said),&source_ids,&rule_ids,speaker.as_deref(),keeper)?})
+            json!({"ok":true,"id":store.append_keeper(&one(person)?,at_unix_ms,(&heard,&said),&source_ids,&rule_ids,speaker.as_deref(),keeper,agent_task)?})
         }
         Extra::ForgetSaid { person, speaker } => {
             if one(person)?.as_str() != Person::EVERYONE {
@@ -1190,6 +1261,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             // last said (#4753); `at_unix_ms` stays when it was kept.
             let said = store.last_said(&person)?;
             let guests = store.guest_ids(&person)?;
+            let tasks = store.agent_tasks(&person)?;
             if let Some(entries) = entries.as_array_mut() {
                 for (entry, record) in entries.iter_mut().zip(&records) {
                     said_by_guest(entry, &guests, record.id);
@@ -1225,6 +1297,9 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                         entry["next"] =
                             serde_json::to_value(&next).expect("records are JSON values only");
                     }
+                    // #10738: its tasks, from what the records and the
+                    // lines above left.
+                    with_agent_tasks(entry, &tasks, record.id, &mut link_room);
                     if let Some(day) = store.event_day(&person, record.id)? {
                         entry["on"] = json!(day);
                     }
@@ -1334,12 +1409,10 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 alias,
                 aliases: None,
             };
-            let (entries, more) = store.recall_wider_more(
-                &person,
-                &ask(query.as_deref(), day.as_deref(), limit, max_bytes)?,
-                wider,
-            )?;
-            let mut recalled = recalled_with_days(store, &person, &entries, strength)?;
+            let asked = ask(query.as_deref(), day.as_deref(), limit, max_bytes)?;
+            let (entries, more) = store.recall_wider_more(&person, &asked, wider)?;
+            let mut recalled =
+                recalled_with_days(store, &person, &entries, strength, asked.max_bytes)?;
             // `newer_first`: as search. A recall's entries stay in time
             // order, so only the flag says it.
             if newer_first && let Some(told) = recalled["entries"].as_array_mut() {
@@ -1381,7 +1454,6 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             rich,
             habits,
             nightly_summary,
-            about_most,
         } => {
             let person = one(person)?;
             let asked = match max_bytes {
@@ -1397,7 +1469,6 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 profile,
                 rich,
                 nightly_summary,
-                about_most.map(|most| usize::try_from(most).unwrap_or(usize::MAX)),
                 habits,
             )?;
             let mut answer = if strength {
@@ -1651,7 +1722,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             proposal,
         } => store.summary_apply(&one(person)?, &job, &proposal)?,
         Extra::Summary { person } => json!({"ok":true,"summary":store.summary(&one(person)?)?}),
-        Extra::AboutMe { person } => store.about_me(&one(person)?)?,
+        Extra::AboutMe { person, run } => store.about_me(&one(person)?, run.unwrap_or(0))?,
         Extra::ForgetMark { person } => {
             store.forget_mark(&one(person)?)?;
             json!({"ok":true})
@@ -2890,6 +2961,53 @@ mod tests {
             "pai-memory: recall also: 2 other phrasings, 3 terms, 3 entries, search in 12 ms"
         );
         assert!(!line.contains("porridge") && !line.contains("breakfast"));
+    }
+
+    /// #10529: every `also` word is searched, however many and however long:
+    /// a 4th word and one over 60 bytes each find the line only they match
+    /// (no count of 3, no byte cut).
+    #[test]
+    fn every_other_word_is_searched_whatever_its_count_or_length() {
+        let (_scratch, mut store) = Scratch::new("search-also-all");
+        let person = "p-0123456789abcdef";
+        let send = |store: &mut Days, request: Value| -> Value {
+            serde_json::from_str(&answer(store, request.to_string().as_bytes(), NOW).line).unwrap()
+        };
+        let long = "the marmalade jar on the very top shelf of the old pantry cupboard";
+        assert!(long.len() > 60);
+        let mut ids = vec![];
+        for (n, text) in [
+            "I have porridge every morning",
+            "The oats are in the cupboard",
+            "Muesli is for Sundays",
+            "Toast with butter on weekdays",
+            "We keep the marmalade jar there",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let kept = send(
+                &mut store,
+                json!({"op":"remember","person":person,"at_unix_ms":NOW + n as u64,"text":text}),
+            );
+            ids.push(kept["id"].as_u64().unwrap());
+        }
+        let found = send(
+            &mut store,
+            json!({"op":"search","person":person,"query":"breakfast",
+                "also":["porridge", "oats", "muesli", "toast", long],
+                "limit":10,"max_bytes":4096}),
+        );
+        assert_eq!(found["ok"], true, "{found}");
+        let mut got: Vec<u64> = found["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| entry["id"].as_u64().unwrap())
+            .collect();
+        got.sort_unstable();
+        ids.sort_unstable();
+        assert_eq!(got, ids, "{found}");
     }
 
     /// #9773: a search's `also` finds what only another word for it

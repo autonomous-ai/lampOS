@@ -21,6 +21,21 @@ const DIRS: &[(&str, u32)] = &[
     ("/etc/pai/setup", 0o755),
     ("/etc/pai/skills", 0o755),
 ];
+// A unit drop-in the move carries as a store (private_stores `stores!`)
+// lands in its new unit's folder. The fence makes that folder only for units
+// in its graph, and the image's speaker unit isn't one: a lamp with a factory
+// speaker drop-in failed with "invalid migration parent" (Jade, 22140,
+// #9961). Made, like the parents above, only when the old one is there.
+const UNIT_PARENTS: &[(&str, &str)] = &[
+    (
+        "/etc/systemd/system/lamp-cmedia-speaker.service.d",
+        "/etc/systemd/system/pai-cmedia-speaker.service.d",
+    ),
+    (
+        "/etc/systemd/system/lamp-peek.service.d",
+        "/etc/systemd/system/pai-peek.service.d",
+    ),
+];
 // Program staging creates this parent. It can be retired only after the
 // authenticated program inventory has been withdrawn.
 const PROGRAMS: &str = "/opt/pai";
@@ -50,6 +65,11 @@ impl Parents {
         if missing(root, PROGRAMS)? {
             absent.insert(PROGRAMS.into());
         }
+        for &(old, new) in UNIT_PARENTS {
+            if !missing(root, old)? && missing(root, new)? {
+                absent.insert(new.into());
+            }
+        }
         Ok(Self(absent))
     }
 
@@ -64,6 +84,18 @@ impl Parents {
                     .mode(mode)
                     .create(&folder)
                     .and_then(|()| fs::set_permissions(&folder, fs::Permissions::from_mode(mode)))
+                    .and_then(|()| records::sync_parent(&folder))
+                    .map_err(|_| format!("cannot create {dir}"))?;
+            }
+        }
+        for &(_, dir) in UNIT_PARENTS {
+            // The fence may have made it already, for a unit in its graph.
+            if self.0.contains(dir) && missing(root, dir)? {
+                let folder = path(root, dir, false)?;
+                fs::DirBuilder::new()
+                    .mode(0o755)
+                    .create(&folder)
+                    .and_then(|()| fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)))
                     .and_then(|()| records::sync_parent(&folder))
                     .map_err(|_| format!("cannot create {dir}"))?;
             }
@@ -97,7 +129,11 @@ impl Parents {
 
     pub(in crate::migration) fn undo(&self, root: &Path) -> Result<(), String> {
         // Only compiled paths, never a path supplied by the receipt.
-        for dir in DIRS.iter().rev().map(|&(dir, _)| dir).chain([PROGRAMS]) {
+        let units = UNIT_PARENTS.iter().map(|&(_, dir)| dir);
+        for dir in units
+            .chain(DIRS.iter().rev().map(|&(dir, _)| dir))
+            .chain([PROGRAMS])
+        {
             self.remove_empty(root, dir)?;
         }
         Ok(())
@@ -131,14 +167,18 @@ mod tests {
             "var/lib/lampos-update",
             "var/lib/lampOS/skills",
             "etc/lampOS/body",
+            "etc/systemd/system/lamp-cmedia-speaker.service.d",
         ] {
             fs::create_dir_all(root.join(name)).unwrap();
         }
         fs::write(root.join("var/lib/lampos-setup/done"), b"done").unwrap();
         fs::write(root.join("etc/lampOS/body/lamp.env"), b"poses").unwrap();
+        // Jade (22140): a factory speaker drop-in, whose unit isn't fenced.
+        let speaker = "systemd/system/lamp-cmedia-speaker.service.d/zzz-loudness-boost.conf";
+        fs::write(root.join("etc").join(speaker), b"boost").unwrap();
         assert_eq!(
             transaction::prepare(&root, 17, 0).unwrap_err(),
-            "invalid migration parent"
+            "invalid migration parent /etc/pai (missing)"
         );
         for _ in 0..2 {
             let parents = Parents::capture(&root).unwrap();
@@ -153,6 +193,8 @@ mod tests {
                 fs::read(root.join("etc/pai/body/lamp.env")).unwrap(),
                 b"poses"
             );
+            let moved = speaker.replace("lamp-cmedia", "pai-cmedia");
+            assert_eq!(fs::read(root.join("etc").join(&moved)).unwrap(), b"boost");
             transaction::put_back(&root, 17).unwrap();
             transaction::retire::withdrawn(&root, 17).unwrap();
             parents.undo(&root).unwrap();
@@ -160,6 +202,12 @@ mod tests {
             for &(dir, _) in DIRS {
                 assert!(missing(&root, dir).unwrap());
             }
+            assert!(missing(&root, UNIT_PARENTS[0].1).unwrap());
+            assert!(!missing(&root, UNIT_PARENTS[0].0).unwrap());
+            assert!(
+                missing(&root, UNIT_PARENTS[1].1).unwrap(),
+                "no peek drop-in, none made"
+            );
         }
     }
 

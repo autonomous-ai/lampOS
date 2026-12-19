@@ -304,8 +304,8 @@ with `--enable --dir /var/lib/pai-schedule/store --socket
 
 ```sh
 pai-schedule serve --enable \
-  --dir /home/lamp/.local/state/lampOS/schedule \
-  --socket /home/lamp/.local/state/lampOS/schedule-socket/call.sock \
+  --dir /home/lamp/.local/state/pai/schedule \
+  --socket /home/lamp/.local/state/pai/schedule-socket/call.sock \
   --bus-root /run/user/1000/pai-bus \
   --zone Asia/Ho_Chi_Minh
 ```
@@ -851,7 +851,7 @@ one status line. This is an operator convenience, not a runtime dependency:
 
 ```sh
 printf '%s\n' '{"op":"status"}' | \
-  nc -w 2 -U /home/lamp/.local/state/lampOS/schedule-socket/call.sock
+  nc -w 2 -U /home/lamp/.local/state/pai/schedule-socket/call.sock
 ```
 
 Every mutation needs a `Guard` containing the current `store_id`, its current
@@ -1603,6 +1603,10 @@ is asked to say them all together, once, in one short line ("While you were
 away: …", `reminder_policy::JOINED`), and the one completion proof
 completes each, each acknowledged on its own. A retirement retries each; an
 abandon offers each once more, and a second abandon of one holds it (below).
+A late timer is never joined to a reminder's line, on every route (#10683):
+the consumer keeps that rule itself, so on the Live and agent routes too a
+late timer and a late reminder come as two lines, the timer's next. A
+line a late timer leads still joins the late reminders after it.
 One the ledger already holds, or that can't be read or
 prepared, is said on its own, as before. A late line also waits for a pause
 in the talk (`TalkPause`): nobody's line heard for `TALK_PAUSE_US` (20 s),
@@ -1811,6 +1815,54 @@ overdue one is said in the first quiet second after the lamp answers, and the
 new one is not behind it when it comes due. Only an item set without
 speaking (from an app, or an agent's `schedule` call) can wait behind an
 overdue one while nobody is seen or heard (Nine and the reviewer on #1103).
+
+**The model picks the moment (#10683).** On the second route a due
+reminder's turn is a moment, as a skill's own note is
+(`say::reminder_moment_turn`): the model reads the conversation and what it
+knows of the room now (`world_told`'s line in the same request: who is in
+view, whether people talk to each other or to it) and either says the
+reminder or calls `stay_quiet`, which only that turn and a moment's are
+offered. A timer is never a moment (`Asker::Reminder`'s `moment` is false
+for a line a timer leads, and a late timer is never joined to a reminder's
+line): it is said when due, as before, since a timer
+late means nothing. With none of its words out the turn ends unsaid: the
+skill's say is answered `unsaid` (`the brain chose to stay quiet`), and the
+attempt is dropped as a quiet abandon (`Abandon { quiet: true }`). The
+consumer never counts it toward a hold and passes that one item over
+(`not said: the model chose a later moment, passed over until the voice offers it again`),
+so a later due item is still offered meanwhile. The voice tells it to offer
+the item again (`ToWorker::QuietOver`) once something the model chose on
+has changed (`reminders::ChosenQuiet`, `coordinator::offer_quiet_one_again`),
+by events already kept, never a timer of its own. The choice is kept as the
+quiet `Abandon` goes out, so one settled while the privacy wait polls, before
+the voice loop looks, is still offered again (test
+`a_reminder_left_quiet_and_settled_in_the_privacy_wait_is_offered_again`).
+What changes it:
+
+- the talk's pause: no line for `TALK_PAUSE_US` (20 s) after the last one,
+  when that pause ends after the choice (so also when the talk had already
+  stopped as the model chose);
+- someone came to the lamp (`eyes/near`, a face there `THERE_FOR_US`);
+- the face there when it chose has stayed gone (`Presence::left_since`,
+  `LEFT_FOR_US`: a flicker is no leaving);
+- its last chance: `LAST_CHANCE_BEFORE_MS` (10 min, Schedule's
+  `SAID_LATE_MS`) before Schedule's cut for a reminder never said,
+  `REMINDER_TOO_LATE_MS` (two hours past due). Only when its lateness was
+  known and that moment had not passed when the model chose.
+
+Each change offers it once; the model may stay quiet again. It is not kept
+for ever: Schedule still drops a reminder never said two hours past due, or
+due on an earlier day in the lamp's zone, and the model's turn says so. An
+empty room with none of these changes keeps it until the cut. The journal
+says
+`pai-voice: the model chose to stay quiet on the reminder due: it is passed over until the talk pauses, someone comes or goes, or its last chance`
+and, when it is offered again,
+`pai-voice: the reminder the model stayed quiet on is offered to it again: the talk paused`
+(or `someone came to the lamp`, `the person at the lamp left`,
+`its last chance before Schedule drops it`). The agent route and the Live
+route ask the model no moment and say a reminder as before; only the rule
+above that a late timer never joins a reminder's line is the consumer's on
+every route.
 
 **Due while the microphones are off (#1545).** A muted lamp opens no
 session (`service_waiting_for_privacy`), so a reminder that comes due while

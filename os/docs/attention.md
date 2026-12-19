@@ -779,7 +779,7 @@ name was heard in a busy room and nobody is turned to the lamp" gives the
 rise over the request's sound so far, when the name is heard, or "no rise
 of the room microphone read". Nothing the lamp does changes.
 
-**This home's bar, measured at setup (#753, `lamp-near-call`, nothing
+**This home's bar, measured at setup (#753, `pai-near-call`, nothing
 reads it yet).** 18 dB is one evening's guess at one desk. Setup asks the
 person to say the lamp's name from their own chair, and each answer is
 one try (`near_try`):
@@ -818,7 +818,7 @@ bar is 19.4 dB over the room's quiet (this home's, measured at setup)", or
 "(the default: no measurement that fits)". The switch goes to the two
 routes' workers alone (`process.rs`). The reset wipes the file
 (`reset-plan-product.json`, and lamp-06c1's plan). `NEAR_SCORE` and
-`NEAR_RISE_DB` are `lamp-near-call`'s own, so setup and the rule share one
+`NEAR_RISE_DB` are `pai-near-call`'s own, so setup and the rule share one
 bar.
 
 What each costs. 5: in a busy room a question put to the lamp without

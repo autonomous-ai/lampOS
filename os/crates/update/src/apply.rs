@@ -256,6 +256,7 @@ pub const TMPFILES_SHIPPED: &[&str] = &[
     "de8912cc45870125fb29c97165fbd28b091b12a0d41fd37dc1366b09d54e41fb",
     "648dea5e235a787621ad40f6b7ad96956e0fb970dc7a791cd56feedb652a5ee8",
     "6ae21dd9f62113adc56bb1ec936634fe92b00692e8c38dcdd533e8ad0f757b49",
+    "93580b70252c388ce5cb420c3292a4166cf92ae2790af784a40b8a837e09cf46",
 ];
 
 /// Whether `sha` at `path` is the build's before: its record, the one
@@ -734,7 +735,19 @@ pub fn run(
         return Ok(());
     };
     match request.op {
-        Op::Apply => apply(root, &folder, records, key, &request, &mut guarded, say),
+        Op::Apply => {
+            apply(root, &folder, records, key, &request, &mut guarded, say)?;
+            // Once no return can run, the old settings names lead to the
+            // new ones (Names goal 3, the PM's ruling, #9961 c7860464150):
+            // here, as only this writer may write /etc; the round's
+            // sandbox can't (tests-9674 on lamp-dbda, c7861888364).
+            if crate::migration::job::return_gone_at(records, key) {
+                for line in crate::migration::settings_links::forward(root) {
+                    say(&line);
+                }
+            }
+            Ok(())
+        }
         Op::Back => back(root, &folder, request.sequence, &mut guarded, say),
     }
 }

@@ -37,12 +37,15 @@
   const DISPLAY_UNITS = new Set(['', '%', 'ms', 's', '°C', 'dBm', 'count', 'bytes', 'MiB',
     'GiB', 'Hz', 'fps', 'rpm', 'V', 'mA', 'counts', 'load', 'rad']);
   const FEEDS = new Set(['lamp-voice', 'stable', 'unknown']);
+  // A moved lamp reports pai-* units, one not yet moved to the new OS lamp-*; the
+  // updater keeps lamp-update* on both.
   const UNIT_IDS = new Set(['actions', 'addons', 'air-clock', 'air', 'apps-folders', 'apps-manage@',
     'apps-start', 'body', 'cloud', 'control', 'controls', 'ears', 'expression', 'eyes-camera@',
     'eyes', 'health', 'keeper-restart@', 'memory', 'mood', 'name', 'npu', 'peek', 'play', 'policy',
     'records', 'region', 'schedule', 'seen', 'selftest', 'services', 'setup-change@', 'setup-keys@',
     'setup-recover', 'setup-reset', 'setup-wifi-restore', 'setup-wifi@', 'setup', 'skills-manage@',
-    'skills', 'tasks', 'update-apply', 'update-back', 'update', 'voice', 'waking'].map(name=>`lamp-${name}.service`));
+    'skills', 'tasks', 'update-apply', 'update-back', 'update', 'voice', 'waking']
+    .flatMap(name=>name.startsWith('update') ? [`lamp-${name}.service`] : [`pai-${name}.service`, `lamp-${name}.service`]));
   const ACTIVE_STATES = new Set(['active', 'reloading', 'inactive', 'failed', 'activating', 'deactivating', 'maintenance']);
   const SUB_STATES = new Set(['running', 'exited', 'dead', 'failed', 'start', 'start-pre', 'start-post',
     'auto-restart', 'stop', 'stop-sigterm', 'final-sigterm', 'listening', 'waiting']);

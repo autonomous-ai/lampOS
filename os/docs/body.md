@@ -1126,7 +1126,19 @@ the shoulder (servo 2) and the elbow (servo 3):
   round head's own, so nothing is seen from outside and only the camera's
   picture rolls, by about nine degrees. The
   head's pitch is never asked for less than 1,670, just above that servo's
-  own limit, whatever a mood, the eyes and a gesture add up to.
+  own limit, whatever a mood, the eyes and a gesture add up to. A `--stand`
+  whose own pitch is under 1,670 brings that floor down with it, to the
+  head's reach up from the stand and never nearer the pitch servo's own
+  stored limit than 20 counts (`stand_floor`). That servo's limits are then
+  read at start, and the run is refused, with nothing written, if it stores
+  none (0 to 4,095) or the stand is not inside them. Before, the floor stayed
+  above such a stand, the head's bounds crossed partway up and the body
+  panicked.
+- On such a low stand nothing the arm makes (a gesture, a lean) asks the
+  shoulder or the elbow under its fold, where it lies on its stops, since it
+  leaves the elbow on its fold: on lamp-f76a (14 Dec 2026) the greeting asked
+  the elbow under its stop, it pushed to load 600 and the lamp sat down for a
+  strain.
 - The goals of all five joints go out in one sync write.
 - An overload flag (`0x20`) latched on the shoulder or the elbow before the
   run leaves that servo holding with a fraction of its torque. Such a joint
@@ -1206,6 +1218,52 @@ not move, in two long rests' tries: the lamp stays folded until it is
 started again, and the arm may need looking at" (`Glimpse::cannot_lift`).
 The voice doesn't say this line; it shows on the lamp's health. A sit-down
 of an arm that did lift is as before: nothing let go, no count.
+
+### The low stand (lamp body v2)
+
+Lamp body v2 stands lower than lamp-4ace: from this lamp's own rest, the
+shoulder 431 counts up, the elbow 1 and the head's pitch 994 under home, with
+its own roll and yaw. The hardware lead posed it on lamp-f76a on 14 Dec 2026.
+`pai-body-measure --low-stand` writes it into this lamp's `lamp.env` with
+`--body v2`, what this lamp's body is, and the factory does it with
+`steps.sh --low-stand`, which keeps these numbers once it saw the arm reach
+them. That record is the one thing that tells a v2 lamp from any other: the
+product unit and the body are the same, so it takes every update from a
+build that has lamp body v2. A body from before this option says it does not
+read `--body` and stays still, so until the stable build has lamp body v2 a
+v2 lamp stays off updates ([install.md](install.md), "At the factory, once per lamp"). A 21233 lamp
+the hardware kit gave lamp body v2 is given this record by the rename, with
+the kit's stand ([updates.md](updates.md), "Private verification for the
+product rename"). A lamp with
+no such record is v1 and behaves as before. `--body` is a fact about the
+hardware, written once with its calibration, not a setting to turn on or
+off. The pitch servo must store limits of its own with the stand inside
+them, less 20 counts (the V1 calibration writes them), or the measure
+refuses it, as the body would.
+
+### Let go at rest (lamp body v2)
+
+A v2 body (`--body v2`, only with a `--stand`) lets go at rest; no product
+unit passes it, a v2 lamp's `lamp.env` does. A lamp folded for two
+seconds (`REST_LET_GO_STEPS`) with nothing asked of it has torque off on all
+five servos, so that they cool (the hardware lead, 15 Dec 2026: "rest mode
+always release servo to reduce heat"). From a second on Expression's breath
+and glances are not followed, so the head is home and still first, and it
+does not breathe while let go. Only a lamp that lies on its stops is let go:
+the arm within `LET_GO_NEAR` (20) of folded and the head's pitch of its home;
+else it holds, and the journal says so once. Not while a program holds it
+(pai-control's lease), while it prepares to be unplugged or while it talks.
+
+Let go, every joint is one left as it is (`Bus::left`): read and watched
+every step, its heat and the seat's cooling counted as before, and written
+nothing, since a goal would turn its torque back on. A mood, its name,
+somebody in front of it, a tap, a gesture or a lease takes it up again
+(`take_hold`: each goal where the joint lies, then torque on, read back after
+100 ms), and it goes on from there; the ask is not lost. Moved by a hand
+meanwhile (the arm more than 20 from folded, the base or the head more than
+`REST_MOVED`, 60, from where it lay), it starts again from where it lies, as
+after a power cut: it folds first, wakes, and stands if it was asked up. A
+stop leaves it let go. The report counts each (`rest_releases`).
 
 ### A stand the arm can't reach is eased (#7289)
 
@@ -1727,9 +1785,12 @@ the voice, Expression and pai-skills (each with `energy_in::EnergyIn`, the body'
 
   The time is under V1's by level 5's 1.5 pace, or less where the base holds the step (dance_hype at
   its own); the moves are all of V1's, no joint past V1's swing. A skill waits for a
-  gesture's end as long as the longest level plays it (`energy::longest_us`). A longer clip holds
+  gesture's end as long as the longest level plays it in the slowest variant a clip asked for may take
+  (0.8 times the pace, 1.25 times as long), `energy::longest_us`, and 3 s more. A longer clip holds
   a new energy level until it ends; a fill or a matched cue asked while it plays is dropped
-  ("dropped: another gesture plays", as for any gesture: `--arbitration` is off in the product).
+  ("dropped: another gesture plays", as for any gesture: `--arbitration` is off in the product;
+  only a skill's ask on the way home of a move with `hand_over_at_ms` and a long dance's second
+  dance are laid over it instead, "A gesture laid over the one before it").
   A fill (nod, acknowledge, curious, the called look) gives way to any other gesture asked while
   it plays: it ends and the asked one plays, so a dance a person asked for is never dropped for a
   fill (#8640); a fill never takes the body from another gesture, nor from one waiting for a fill
@@ -1812,7 +1873,7 @@ The declarations are
 
 | Topic and type | Example | Effect |
 |---|---|---|
-| `body/gaze_command` · `pai_msgs/BodyGazeCommand` | `{"face":{"x":0.25,"y":-0.5,"size":0.2,"turned":0.0}}` | One observation for the existing gaze filter. Send `{"face":null}` for no face. Subscribed only with the gaze socket configured. |
+| `body/gaze_command` · `pai_msgs/BodyGazeCommand` | `{"face":{"x":0.25,"y":-0.5,"size":0.2,"turned":0.0}}` | One observation for the existing gaze filter. Send `{"face":null}` for no face. Subscribed only with the gaze socket configured; pai-skills sends a skill's `look_at` here when it runs as `pai-skills.service` as `pai` (the one sender pai-body can name; on the gaze socket elsewhere), and reads pai-body's own live subscriber (socket named `body`, `pai_body::ask::SOURCE`) as a measured gaze; a tap, a recording or the bridge does not count (#10709). |
 | `body/mood_command` · `pai_msgs/BodyMoodCommand` | `{"mood":"reading","level":0,"toward":-0.5}` | `resting`, `listening`, `thinking`, `speaking` or `reading`, level 0–255. Only reading uses an optional horizontal target in −1 to 1. |
 
 The body checks each datagram's kernel credentials against both the systemd
@@ -1826,8 +1887,10 @@ credential check leaves the command sockets working. Checked subscriptions
 never read retained files.
 
 Each 20 ms step
-takes the newest valid target from each bounded drain (up to 32 messages
-and a 500 µs deadline per topic), then reads the sockets. The socket wins
+takes the newest valid target from each bounded drain (up to 32 messages per
+topic: what is already queued is read whatever the clock says, so a preempted
+step does not act on an older target, and a 500 µs deadline bounds only the
+look for what arrived meanwhile), then reads the sockets. The socket wins
 a same-step tie and reading retains its usual priority. A topic failure
 leaves the other inputs available. Gestures, whole moves and quiet holds
 remain socket commands. The body lease remains a separate lock. All
@@ -1842,7 +1905,9 @@ and a simulated camera.
 With `--gaze-socket PATH` and `--gaze YAW,PITCH` the body takes where a face
 is from `pai-eyes` ([eyes.md](eyes.md)) on that socket: one datagram a look,
 `{"face":{"x":..,"y":..,"size":..,"turned":..}}` or `{"face":null}`. Anything
-else is ignored, and only the newest waiting counts.
+else is ignored, and only the newest waiting counts. With that socket it also
+takes `body/gaze_command` (pai-eyes, pai-skills or pai-bridge, named by the
+kernel), where a skill's look comes on a lamp (#10709).
 
 The eyes normally send the largest near face. During an answer they send
 the one face seen asking, if the speaking evidence identifies exactly one.
@@ -1867,9 +1932,17 @@ The camera is in the head, so turning toward a face moves the picture too.
 The gaze (`src/gaze.rs`) therefore works in small corrections with stillness
 between them:
 
-- A sight counts only if no joint has been asked to move for 0.4 s, the lamp
-  is listening or speaking, and it is not folded or folding. A picture taken
-  while the head moved shows where the face was.
+- A sight counts only if no joint has been asked to move for 0.4 s and the
+  lamp is not folded or folding. A picture taken while the head moved shows
+  where the face was.
+- The head turns only while the lamp is listening or speaking. Sights are
+  also taken while it rests or thinks, so when it begins to listen it turns
+  at once from what it already saw, with the listening pose, if the newest
+  sight is no older than 1.5 s. Until 2026-12-15 it took three new sights
+  after the pose had settled. Not yet run on a lamp.
+- It lets go 2.5 s after the lamp last listened, thought or spoke, even with
+  the face still in view: the offset goes back at 60 counts a second, so a
+  person who sits there quietly is not stared at. Not yet run on a lamp.
 - After three such sights in a row with a face in them it takes the middle
   one, across and down separately (their mean until 2026-10-13, when one
   stray face at the corner of a picture moved lamp-4ace's head).
@@ -2115,7 +2188,8 @@ mood socket, and says it again at least once every 1.5 s
   Held while `reading` with it is said; a `reading` without it, or the pose
   let go, takes it away at the same speed. Nothing without `--gaze`, which
   alone says how far a place in the picture is (so Skills refuses such a
-  call aloud when nothing listens on the gaze socket, skills.md), and nothing in any other
+  call aloud when no body takes its look, skills.md: no pai-body subscriber on
+  `body/gaze_command` on a lamp, nothing on the gaze socket elsewhere), and nothing in any other
   mood or paused. A `toward` past -1 to 1 turns nothing. The place is the
   model's, from the voice's look at the desk (Point the light,
   `skills/point-light`): the eyes find faces only. A body before this
@@ -2330,8 +2404,9 @@ A glance does not begin until 2.5 s after the last talk, call or arrival (2026-1
 - **Led from below.** A head lifting from rest has its goal 40 counts
   ahead (`GLANCE_LIFT_LEAD`), never past its bounds: from below,
   lamp-52e6's head did not start for a goal 30 ahead. So is a head coming
-  back up after a glance dipped it, for as long as it reads more than 6
-  counts below its way back: unled, lamp-52e6's stopped 26 short of where
+  back up after a glance dipped it, once it has read more than 6 counts
+  below its way for 12 steps in a row (240 ms, `GLANCE_LEAD_DEBOUNCE`) and
+  until it is within 3 (`GLANCE_LEAD_KEEP`): unled, lamp-52e6's stopped 26 short of where
   it rested and rested there, and the factory's `head_move` failed (#2818).
   Led without coming a count closer for 1 s (`GLANCE_LEAD_STILL_STEPS`),
   it is led no more until it is back: a glance is judged as a gesture, so
@@ -2340,7 +2415,16 @@ A glance does not begin until 2.5 s after the last talk, call or arrival (2026-1
   lamp-52e6's rested 15 to 19 low. The journal says when a lead starts and
   ends, and why (`glance lead starts` / `ends: arrived` / `ends: no
   progress for 1 s` / `ends: the glance is over`), with the head, its way
-  and its goal.
+  and its goal. The 40 counts come on over 250 ms and go off over 250 ms
+  (`GLANCE_LEAD_RAMP`): switched in one step, two steps asked up between
+  gestures flicked the head. So a lift from below starts about 0.4 s after
+  the head reads low (12 steps and the ramp; a head Expression asks up, 0.2
+  s), where it started at once. What a gesture lays over the head is not
+  counted as its lag. With one line and no ramp a head that lagged across it
+  was led on and off every 6 to 13 steps and shivered: in the host test the
+  goal turns round 7 times on the way back on main, 3 with only the ramp,
+  once now; the debounce is what does it (6 steps: 3 turns; 12 and 25: 1),
+  the 3 or 6 the lead is kept to makes no difference there.
 - **Judged as a gesture.** While it glances and for half a second after,
   a head that lags or strains is let go as in a gesture, and the run goes
   on. The load, warmth and wire checks stay.
@@ -2414,6 +2498,20 @@ and 800 counts a second:
 | `stretching` | 6.5 s | shoulder up 296, elbow 339 |
 | `idle` | 10.0 s | shoulder and elbow sway about 40 either way, the head lifts 47 |
 
+A built-in clip asked for, and a shift at rest, does not play the same way
+twice in a row (`src/vary.rs`). The first play is as recorded; each repeat is
+one of the other three variants of size and pace: a clip asked for at 0.75 to
+1.2 times its size and 0.8 to 1.2 times its pace (six clips that would tip
+never grow), a shift at rest at 0.85 to 1 times its size and 0.7 to 1.25 times
+its pace. The journal says which for a clip asked for
+(`pai-body: nod plays variant 2`), and nothing for a shift. A move from a file
+plays as written, a skill's own `moves/NAME.json` too. A built-in clip a skill
+asks for by name varies like any other, except any of the five long dances
+(`dance_chill`, `dance_waltz`, `dance_groove`, `dance_hype`, `dance_jazz`):
+asked by a skill (a `skill:` source), it plays as recorded
+(`vary::as_recorded`), because where the second of two in a row is laid over
+the first was checked on the recordings.
+
 Added on 2026-10-16 (the V1 moves judged on lamp-4ace, `docs/skills.md`, "V1's moves and emotions: what we take"):
 each is the most active stretch of its recording of the length given, begun at its stillest frame nearby, scaled
 into the reach the test below allows (at most 80% of the recording), ended at nothing over its last half second and
@@ -2458,7 +2556,7 @@ does not tilt standing does not tilt in a gesture (above), and on lamp-06c1 `bod
 and `headshake` command none of the 189 and 135 counts they ask, so a recording's roll is moved onto head pitch
 and base yaw. `dance_chill`'s base and `dance_groove`'s shoulder swing about the standing pose (the middle of
 the swing eased in and out over 0.6 s, `CENTRED`), and `excited` is its bounce twice (`REPEATS`), as the person
-asked after a second look. `excited`'s shoulder emphasis is 0.75 so that, through `lamp-lean` with V1's model
+asked after a second look. `excited`'s shoulder emphasis is 0.75 so that, through `pai-lean` with V1's model
 (`deploy/lamp-4ace/lean-first-software.json`, lamp-4ace's stand), its centre of mass stays within about 18 mm (23.3 at
 1.0). `surprised` keeps its full head recoil with the shoulder at 0.6, 18.0 mm (25.7 before), and `dance_groove`
 is 8.8: every clip is under V1's 22 mm line (#1072) with a margin. The other clips are as before, byte for byte.
@@ -2522,8 +2620,11 @@ What the body does with the request:
   overload or a hand and lies where it slumped (until a mood or somebody
   in front of it stands it up), and one that may not stand. A gesture
   asked while another plays is dropped too, or, under `--arbitration on`,
-  weighed by who asks ("Who may ask over whom" below). The one exception is
-  pai-control's `replace` (a paired computer's motion, docs/control.md): it
+  weighed by who asks ("Who may ask over whom" below). The exceptions are two
+  asks laid over the one before it, not dropped: a skill's ask on the way home
+  of a move with `hand_over_at_ms`, and a long dance's second dance ("A
+  gesture laid over the one before it"); and pai-control's `replace` (a
+  paired computer's motion, docs/control.md): it
   ends a skill's or idle gesture playing, eased out, and plays after it, but
   never while someone is talking with the lamp (listening, thinking or
   speaking) or over a gesture paused for that talk, when it is dropped as
@@ -2631,6 +2732,9 @@ only two to choose from that would be strict turns, a pattern of its own.
 | `dip` | 3.2 s | the head lowers 40, a breath let out |
 | `settle` | 6.0 s | only under presence: the shoulder 45 and the elbow 30 toward the fold, the head lifting 20 so the light stays on the desk; eased out 2 s, held 1.5 s, back 2.5 s; not while a hand holds the arm. On a lamp with no `--stand-roll` the moves are then `idle`, `settle`, `look_up` and `dip`, half of them the arm's |
 
+A gesture asked in the middle of a shift at rest begins at once, and the offset the shift left (a settle holds the arm up to
+54 counts low) eases out under it over `EASE_OUT`: it is never unwound at `GESTURE_STEP`, which read as a jerk.
+
 Under presence the arm only sags in every shift, `idle`'s
 sway too: each arm offset goes toward the fold, scaled by the level's
 idle size, and stays between the fold and the stand (`idle::sag`).
@@ -2677,6 +2781,68 @@ The gestures need the servos' own speed bound out of the way:
 `--servo-speed 1000`. The shoulder's and the elbow's are written as 800 or
 more for a lamp that stands.
 
+### A gesture laid over the one before it
+
+A move file may say where its way home begins, `"hand_over_at_ms"` (whole
+steps, more than 0, at most its length; absent means its end). A gesture asked
+from there on by a skill or a paired computer (priority `skill`, over a gesture
+of `skill` or lower) is taken at once, with or without `replace`, and the
+first one's fate is `ended: handed on to the next motion`. A gesture asked at
+the conversation's level (the voice's) is never laid over one: it is dropped
+while one plays or ends it and waits for the ease, as before,
+and built-in clips have no hand-over point, with one exception: a long dance
+(below). The new clip plays from its own
+first frame, laid over the pose and speed the lamp has (`src/blend.rs`): that
+pose fades to nothing over 2.4 s (a quintic that starts with its position and
+speed and ends still, so no goal jumps). Before it begins the sum of the two is
+looked at: a joint past the lamp's reach, the reach map, a speed over 85% of
+the limit (or 1.1 times the clip alone), an acceleration over 6000 counts a
+second squared (or 1.25 times the clip alone), or a centre of gravity past 85%
+of the anti-tip limit makes the fade shorter (down to 0.6 s); if none fits, the
+old way plays (the first eases to nothing, then the new one begins). The look
+is spread over a few steps, each held to 0.5 ms by the clock, and the old
+gesture plays on meanwhile, so the new one may begin a few steps after the ask; the carry is then judged from the pose and speed the lamp has when
+the look ends. Reach is checked every step of the sum, to the clip's end; the
+anti-tip share every 200 ms (every 100 ms when settling the fade) and on the
+last step; the reach map at the same spacing, but only while the fade lasts.
+After the fade the sum is the clip alone, which the body's map holds step by
+step as for any gesture. The speed share and the body's own anti-tip check
+every step are the backstop. A hand or a pause that comes during the look drops the ask (said
+`dropped`), and the old gesture is untouched. The journal says `blend X over
+the pose it has, fade N s`, `blend X fell back to the ease: <why> (looked N
+steps)` or `blend X ended early, the pose under it moved: <why>`, and the
+body's report counts taken, fell back and cut. A hand, the stop, a pause and the strain guard end the
+blended gesture as they end any other (a hand or talk does not end the product's
+own dances, which are asked at the conversation's priority; they play on, as
+before the blend), and so does the lamp's name heard (a
+conversation beginning), for a gesture that is not at the conversation's priority (a
+skill's or idle's, as `PAI_BODY_REQUESTS=on` stamps it, and only while its carry
+lasts): one handed over or blended is ended and eased out, never paused. The
+product's own dances are asked at the conversation's priority, so neither a hand
+nor a call ends them. The held pose is taken fresh every step, and when it has
+moved more than 20 counts under a blend the sum is looked at again; if it no
+longer fits the reach or the anti-tip share the gesture ends, eased out, said
+`ended early: the pose under it moved and it no longer fits`. A lease let go and sleep do not: a
+playing gesture, blended or not, plays to its end first.
+
+A long dance is what uses this today, and the one case laid over at the
+conversation's level. `pai-skills` sends the second dance as soon as the body
+says the first began. Both asks carry the skill's name (`"source":"skill:dance"`,
+with or without `PAI_BODY_REQUESTS`) and, without that switch, no `priority`,
+so a long dance plays on through talk as a short one does. The body keeps that
+name on one of the five dances even without `--arbitration on`. An ask for the
+dance that is playing, from the same skill at the same priority, is held until
+that dance's point (`blend::REPEAT_TAILS`, 1.0 to 1.5 s before its end) and then
+laid over the first as above; if the sum does not fit, the first eases out and
+the second plays after it. The look for that sum is begun while the second is
+held: on a hot lamp a look takes longer than the dance has left at its point.
+One that was quick (`blend::QUICK_LOOK_STEPS`) is made again at the point, from
+the pose the lamp has there. Because the map is asked only while the fade
+lasts, a dance that leaves the map by itself (hype, where its head dips most)
+still blends. The held one is dropped if the first is ended by anything else
+or the body takes another gesture. An ask the body drops (the voice's nod
+during its reply) leaves it waiting.
+
 ### Energy: gestures under the servo's speed, an S-curve follower (the energy level, #6893)
 
 Off unless exactly `on`; on in the product (row-6893h on lamp-52e6, 15 Nov, level 5 PASS, #6893); off, nothing here changes. On (`Limits::energy`):
@@ -2709,6 +2875,9 @@ the mood socket as they are (`{"gesture":"wiggle"}`) and played exactly as a
 gesture: only on a standing lamp, with the same bounds, drop rules and
 report counts. It is held to what the generator promises the clips:
 
+- an optional `"hand_over_at_ms"` (whole steps, more than 0, at most the
+  move's length): where its way home begins, from which a newer gesture of a
+  skill may take over ("A gesture laid over the one before it");
 - a name of 1 to 32 of `a-z`, `0-9`, `-` and `_`, not one of the body's
   own gestures (nor `called`), and not another file's (the first file in
   name order keeps it);
@@ -2823,7 +2992,9 @@ Any other priority, or any other field, is not read and is dropped as `not
 a mood or a gesture this body has`. Callers may stamp always; each body
 decides by its own switch: only with `--arbitration on` (off unless given)
 is who asks weighed, and off, `source` and `priority` (even `null`) are
-read and not weighed, so a stamped gesture plays as an unstamped one; off,
+read and not weighed, so a stamped gesture plays as an unstamped one (except a
+`skill:` source on one of the five long dances, which the body keeps to know a
+dance's second: "A gesture laid over the one before it"); off,
 `priority` is kept only for an unprompted gesture to give way (below).
 So the callers' stamping and every lamp's switch need not flip together.
 `pai-skills` stamps `skill:<name>` at `skill` with `PAI_BODY_REQUESTS=on`
@@ -2844,7 +3015,10 @@ so they are the conversation's.
   its widest: the shoulder 1, 2, 2, 4 … 13 … 3, 2, 1 counts a step). Never
   more than the gesture's own step (24, 34, 26, 21 and 21 counts), the arm's
   through the same guarded write as every arm goal; the new one begins once
-  they are back at nothing. Ended mid-swing, it carries on past the
+  they are back at nothing, except the two asks laid over the one before it
+  (a skill's ask on the way home of a move with `hand_over_at_ms`, and a long
+  dance's second dance: "A gesture laid over the one before it"), which do not
+  wait for the ease. Ended mid-swing, it carries on past the
   gesture's own farthest before it turns, as anything moving does: over
   every frame of every built-in clip, by up to 50 counts of the head's
   roll (headshake), 32 of the shoulder (laugh), 28 of the elbow (nod), 18
@@ -2855,14 +3029,18 @@ so they are the conversation's.
   a lamp: it is, on lamp-52e6, a headshake ended mid-swing among it,
   before the switch goes on. Asked at the same priority or
   lower, it is dropped, naming who holds the body (`dropped: busy,
-  conversation`). The body's own turn to a call is the conversation's.
+  conversation`), except those same two asks, which are laid over the one
+  playing and not dropped ("A gesture laid over the one before it"). The
+  body's own turn to a call is the conversation's.
 - Of several gestures read in one step (the socket is read up to 32
   datagrams a step), the body is handed the highest priority, the newest
   on a tie, and each other one is said `pai-body: gesture NAME dropped:
   busy, person` (who holds it). Off, the newest, as before.
 - The same holds for one waiting for the lamp to stand: a gesture asked
   lower than the one waiting is dropped; one asked as high or higher takes
-  its place, as before.
+  its place, as before. (A long dance's second dance does not wait in this
+  place: it waits in its own slot for the dance's point, "A gesture laid over
+  the one before it".)
 - A shift at rest (`--idle`) never starts while a gesture plays or waits,
   as before, and any gesture asked ends one.
 - An unprompted gesture, asked at `skill` or `idle`, is an invitation: it
@@ -2902,7 +3080,9 @@ so they are the conversation's.
 
 The journal line says who asked, when the datagram said (`(asked by
 skill:stretch-break)`). Without the switch, a gesture asked while another
-plays is dropped whoever asks, as before.
+plays is dropped whoever asks, as before, except a skill's ask on the way home
+of a move with `hand_over_at_ms` and a long dance's second dance, which are
+laid over the one playing ("A gesture laid over the one before it").
 
 #### Held by pai-control: `--lease-socket` (#3504, phase 0)
 
@@ -3106,12 +3286,34 @@ write before reading its peer. It checks the line cutoff, the 4 KiB read
 budget, and that every remaining queued byte is drained before EOF, without
 waiting for space in an unread socket.
 
+## The arm's lead (goal 7, our test lamp, 15 Dec)
+
+A standing shoulder or elbow follows its goal with a play: after a rise it sits short of the goal (up to 35 counts of elbow, 20 of
+shoulder, loaded 0.15 to 0.20) and holds there while the goal goes on, after a fall it sits at the goal (recordings of `scene-final2`
+three times; the head and the base have a small symmetric play of 17 to 24 counts that no lead can cancel). While a
+**move** (a skill's or a computer's, not a built-in gesture or an idle shift) plays over an arm that stands at full height, `lead.rs`
+adds to the shoulder and elbow goals the sag, only while the joint's offset last went up: at most 25 and 40 counts, moved at most 100
+counts a second, eased in on a rise, eased out on a fall and once the move ends, and no hunting between rise and fall on a reversal
+under 8 counts. It is laid on the goals where the clip's offsets are, before the anti-tip rule and the reach map judge them, so both see
+the goal as written; it is never past the clip's own reach, never on the stand goal (the stand ease of #7289 stays as it is: it protects
+the motor), and it is gone at once for a hand, a stop, a let-go, a fold or a rise. A hand is seen on the next step: the signal that ends a gesture for a hand (the head or the base held), or a shoulder or elbow reading `LEAD_HAND_LOAD` (450) or more (our test lamp's elbow peaked at 300 to 316 in 12 runs, with and without the lead, so 450 is 134 above the highest; a hand stopping the arm reads hundreds more); the stall rule's 1.5 s would be too late. A hold the stall rule then makes is made of the pose without the lead. One missed reading does not drop it: the
+lead is held where it is for that step (`Lead::hold`; it still eases down if the clip's reach closes), because 40 counts gone in one 20 ms
+step would be a jerk of the body's own making.
+
+"Up" is the direction from the folded count toward the stand count, as the stand ease reads it (`stand goal > folded`), not always the
+larger count: `lead::direction` gives +1 or -1 for each joint, the clip's offsets are read and the lead is added in that direction, and
+the room left is measured to the stored limit on that side. `Lead::added()` is what the lead added to each arm goal, signed as written; a stall's hold is made of the pose without it,
+the blend takes it off the held pose (`blend::base_pose`), and the blend's look-ahead allows the most the lead may add (25 shoulder, 40 elbow,
+either sign). The amounts (25 and 40 counts, 100 a second, 30 inside a stored limit) are measured on our test lamp at its load only: a lamp
+with a different sag is led by the same amounts until it is measured. A move taking over a move in the same step keeps the lead's state
+and its rate: it never jumps. A built-in gesture that replaces a move eases the lead out within 0.4 s (the sag returns under it).
+
 ## Not tipping over (V1's anti-tip rule)
 
 The body keeps V1's anti-tip rule (#641, #642 in the first lamp software;
 `src/cog.rs`). It works out how far the lamp's centre of gravity sits off
 its base's axis. The model is V1's own (`robots/lamp/urdf/lamp.urdf`, in
-`lamp-lean`'s form as `deploy/lamp-4ace/lean-first-software.json`, which
+`pai-lean`'s form as `deploy/lamp-4ace/lean-first-software.json`, which
 agrees with V1's `cog_offset_mm` to 0.03 mm). The limits are also V1's:
 
 | V1 | Limit | What the body does |
@@ -3187,7 +3389,8 @@ four rows, "Without it" is what `off` leaves.
 | `--speed N` | fastest the commanded pose moves, counts a second | 50 | 300 |
 | `--servo-speed N` | goal speed written to the three servos | 150 | 1,000 |
 | `--servo-acceleration N` | acceleration written to them; each joint runs at the lower of this and its servo's own EEPROM cap (register 85, #7946), or of this and 50 when the cap can't be read, said once a start | 50 | 150 |
-| `--stand P,R,Y,S,E` with `--folded-arm S,E` | the pose it stands in and the arm's folded one, in counts | never stands | shoulder and elbow each at most 1,400 from folded |
+| `--stand P,R,Y,S,E` with `--folded-arm S,E` | the pose it stands in and the arm's folded one, in counts | never stands | shoulder and elbow each at most 1,400 from folded; a pitch under 1,670 must be inside the head pitch servo's own limits less 20 |
+| `--body v2` with `--stand` | the lamp's body is v2: folded for two seconds with nothing asked of it, all five servos are let go so that they cool, and taken up again when something is asked ("Let go at rest") | v1: it holds its fold, torque on | `v1` or `v2` |
 | `--stand-share N` | how much of the way up it goes, percent | 100 | 1 to 100 |
 | `--stand-seconds N` | fastest the whole way is travelled | 5 | 2 to 20 |
 | `--awake-seconds N` | how long it stays up after the last mood that was not rest | 90 | 5 to 3,600 |
@@ -3205,7 +3408,7 @@ four rows, "Without it" is what `off` leaves.
 | `--gaze-reach Y,P` | the farthest the gaze takes yaw and pitch; the yaw may be wider than `--reach`'s | 250,120 | 500, 200 |
 | `--look-at-name on` (default) | the lamp's name heard on the bus taken as being spoken to for two seconds, and with nobody in view one small glance once it stands (see "Turning to a call") | a call is not taken | on or off |
 | `--idle on` (default) | a standing lamp at rest shifts a little now and then | off | on or off |
-| `--arbitration on` | a gesture or a move may say who asks (`source`, `priority`), and one asked higher ends the one playing (see "Who may ask over whom") | as before: `source` and `priority` are ignored, and a gesture asked while another plays is dropped, except pai-control's `replace`, which ends one at `skill` or lower (see "Gestures") | on or off |
+| `--arbitration on` | a gesture or a move may say who asks (`source`, `priority`), and one asked higher ends the one playing (see "Who may ask over whom") | as before: `source` and `priority` are ignored, and a gesture asked while another plays is dropped, except pai-control's `replace`, which ends one at `skill` or lower (see "Gestures"), (a) a skill's ask on the way home of a move with `hand_over_at_ms`, and (b) a long dance's second dance, known by the skill's `source` on a dance, both laid over the one playing (see "A gesture laid over the one before it") | on or off |
 | `--lease-socket ABSOLUTE_PATH` | pai-control may hold the body for up to 30 s at a time, renewed, while the lamp's own life stands back (see "Held by pai-control") | no lease: nobody can ask the lamp's own life to stand back | a short absolute path |
 | `--lease-holder-uid N` | with `--lease-socket`: a caller running as user id N (above 0) may hold the body too, whatever its unit; for the virtual lamp only | only `pai-control.service` as `pai`, or root | a user id above 0, given once, and only with `--lease-socket` |
 | `--hold-from ABSOLUTE_FILE` | a test input, for tests on a lamp only: while the file's first word is `held`, the head's pitch is taken as held by a hand (see "Test input: --hold-from" under "Giving way to a hand") | off: only a joint that gave way is a hand. No product unit passes it | an absolute file; `held`, or anything else for no hand |
@@ -3506,7 +3709,7 @@ before.
 | `body/joint_states` | `pai_msgs/JointState` | every fourth step: 12.5 a second | Where each joint is, how fast it is turning, how hard its servo is working, and where it was last asked to be |
 | `diagnostics` | `pai_msgs/Diagnostic` | once a second, and once more when it stops; let go for its pose, once per change and the same again every 2 s | How the body is, under the name `body` |
 | `body/hand` | `pai_msgs/Hand` | with every step passed on | Whether a hand pushes it (below, "A hand on the bus") |
-| `body/gesture` | `pai_msgs/BodyGesture` | an event, each time, whatever the step | What became of a gesture: `{"name", "state"}`, `began` when the body begins it, `over` when it ends (played out, let go as it played, replaced by another, whose `began` follows its `over`, or ended by the run stopping: a goal refused, a surprise, asked to), `dropped` when one asked is dropped before it began (paused, a hand, held by a hand or busy under arbitration, another playing or asked after it, slumped, stale, refused whole by the anti-tip rule as `dropped: it would tip`) or one playing is ended for a higher ask (`ended: by WHO`, #1239) or by pai-control's `replace` (`ended: replaced by a newer motion`) or by reads that failed five steps in a row (`ended: 5 servo reads in a row were missed`, #8266), which no `over` follows. A gesture still waiting to begin when the run stops is not in the body's last step, so nothing is said of it. Several in one step are each said. Said where the journal says `gesture NAME`, `gesture over` and `gesture NAME dropped: ...` (one `GestureSaid` reads both), so the two never differ, but for the journal saying a repeated drop once in five seconds. The publisher looks for listeners with every message, so one that subscribed before it asked gets the `began`. Read-only: it asks nothing and changes no motion. A gesture let go as it played (a joint could not keep up) began, so it says `over`, not `dropped`, though its journal line says `dropped: a joint could not keep up with it`. One the publishing thread has no room for is let go and counted apart from the steps (`gestures_let_go`); pai-body's last line says both counts. Under `--arbitration on` (#940), a `dropped` also says whose it was, why and who holds the body, so the asker that lost is told: `source`, the name its datagram gave (kept only up to 64 printable bytes, inline, so the motor loop never allocates; a longer one is not kept); `why`, the journal's own reason (`dropped: busy, skill`, `ended: by conversation`); and `by`, the holder's name, only when a skill or the conversation that named itself holds the body, never for a hand, a pause or a lamp that doesn't stand. The body carries each name with its priority (`playing_by`, `pending_by`), and who wins, and every goal it writes, is as without them. Of two asks read in the same step, the one dropped as it is read (`kept_of`) is told on `body/gesture` too, with its asker and the one that keeps the body as `by` (the reviewer on #1473: two skills asking at once). Each is left out when not known, and with the switch off the message is byte for byte `{"name", "state"}` |
+| `body/gesture` | `pai_msgs/BodyGesture` | an event, each time, whatever the step | What became of a gesture: `{"name", "state"}`, `began` when the body begins it, `over` when it ends (played out, let go as it played, replaced by another, whose `began` follows its `over`, or ended by the run stopping: a goal refused, a surprise, asked to), `dropped` when one asked is dropped before it began (paused, a hand, held by a hand or busy under arbitration, another playing or asked after it, slumped, stale, refused whole by the anti-tip rule as `dropped: it would tip`) or one playing is ended for a higher ask (`ended: by WHO`, #1239) or by pai-control's `replace` (`ended: replaced by a newer motion`) or by reads that failed five steps in a row (`ended: 5 servo reads in a row were missed`, #8266), which no `over` follows. A long dance's second laid over its first (`ended: handed on to the next motion`) says the first `dropped` and, in the same step, `began` for the second under the same name: no `over` is said for the first, and the second's `over` is the dance's only one. A gesture still waiting to begin when the run stops is not in the body's last step, so nothing is said of it. Several in one step are each said. Said where the journal says `gesture NAME`, `gesture over` and `gesture NAME dropped: ...` (one `GestureSaid` reads both), so the two never differ, but for the journal saying a repeated drop once in five seconds. The publisher looks for listeners with every message, so one that subscribed before it asked gets the `began`. Read-only: it asks nothing and changes no motion. A gesture let go as it played (a joint could not keep up) began, so it says `over`, not `dropped`, though its journal line says `dropped: a joint could not keep up with it`. One the publishing thread has no room for is let go and counted apart from the steps (`gestures_let_go`); pai-body's last line says both counts. Under `--arbitration on` (#940), a `dropped` also says whose it was, why and who holds the body, so the asker that lost is told: `source`, the name its datagram gave (kept only up to 64 printable bytes, inline, so the motor loop never allocates; a longer one is not kept); `why`, the journal's own reason (`dropped: busy, skill`, `ended: by conversation`); and `by`, the holder's name, only when a skill or the conversation that named itself holds the body, never for a hand, a pause or a lamp that doesn't stand. The body carries each name with its priority (`playing_by`, `pending_by`), and who wins, and every goal it writes, is as without them. Of two asks read in the same step, the one dropped as it is read (`kept_of`) is told on `body/gesture` too, with its asker and the one that keeps the body as `by` (the reviewer on #1473: two skills asking at once). Each is left out when not known, and with the switch off the message is byte for byte `{"name", "state"}` |
 
 The joints are `base_yaw`, `shoulder`, `elbow`, `head_roll`, `head_pitch`,
 in the order of their servos' numbers, 1 to 5.
@@ -3788,7 +3991,21 @@ the next start found it 99 counts off its way and the lamp would not
 stand. Otherwise it is held there
 until what is wanted of it moves 20 counts or more from what was wanted
 when it stalled (a new mood, the arm rising or folding), and then follows
-again. A head or base joint that stalls while a gesture plays, and was not
+again.
+
+The exception is a fold that meets its stop early. When the folded shoulder
+or elbow stalls 7 to 50 counts above its measured fold, the body holds the
+reached position for two seconds, and keeps that goal for this rest if the
+readings stayed steady, the joint was aiming at its measured fold, and the
+stall was neither a hand carrying the joint away nor a repeated stop at the
+same position (#8659). This also covers a stall just before the fold ends.
+The saved pose stays unchanged. A stop kept this way may have been a hand or
+something since taken away, so three minutes on, and then every five, the
+fold is tried again: the goal goes down 10 counts a second and never more
+than 12 under the joint. A joint that follows comes down onto its fold; one
+that does not move for half a second keeps its stop.
+
+A head or base joint that stalls while a gesture plays, and was not
 carried there by a hand (the hand case, below in "A hand on the bus"), is
 held instead until what is wanted of it with the gesture laid over moves 20
 counts, so the gesture's later frames (its return) still drive it, and in

@@ -27,7 +27,7 @@
 # restarted), the stand-in stopped and its folder removed. The drop-in sets
 # the stand-in’s socket. Check the second worker is running before the first line.
 #
-# Environment: LAMP (ssh target, sudo there), LAMP_SH (a command that runs
+# Environment: LAMP (ssh target, sudo there), PAI_SH (an older LAMP_SH is still read; a command that runs
 # the shell script on its stdin as root on the lamp; default
 # `ssh $LAMP sudo sh -s`), SAY (say),
 # VOICE_A (Samantha), VOICE_B (Daniel), WAIT_S (25, the most to wait for an
@@ -45,11 +45,12 @@ RUN_DIR=${RUN_DIR:-/run/pai-two-person}
 THREAD=${THREAD:-/run/pai-voice/thread.json}
 UNIT_DIR=${UNIT_DIR:-/run/systemd/system}
 SLEEP=${SLEEP:-sleep}
-if [[ -z ${LAMP_SH:-} ]]; then
-  [[ -n ${LAMP:-} ]] || { echo "LAMP must name the lamp (user@host), or LAMP_SH how to reach it" >&2; exit 2; }
-  LAMP_SH="ssh $LAMP sudo sh -s"
+RUN_SH=${PAI_SH:-${LAMP_SH:-}}
+if [[ -z $RUN_SH ]]; then
+  [[ -n ${LAMP:-} ]] || { echo "LAMP must name the lamp (user@host), or PAI_SH how to reach it" >&2; exit 2; }
+  RUN_SH="ssh $LAMP sudo sh -s"
 fi
-on_lamp() { $LAMP_SH <<<"$1"; }
+on_lamp() { $RUN_SH <<<"$1"; }
 DROPIN=$UNIT_DIR/pai-voice.service.d/zz-two-person.conf
 NAME_A=TwoPersonA NAME_B=TwoPersonB
 
@@ -86,7 +87,7 @@ systemd-run --unit=pai-two-person-who --collect sh '$RUN_DIR/stand-in.sh' '$RUN_
 # The second worker's own environment and arguments: it runs, and the
 # sockets are its arguments (Fifth's run on #2212).
 worker() { # worker environ|cmdline
-  on_lamp "if [ -n '${WORKER_PROC:-}' ]; then cat '${WORKER_PROC:-}/$1'; else P=\$(pgrep -f '[l]amp-voice worker second' | head -1); [ -n \"\$P\" ] && cat /proc/\$P/$1; fi" | tr '\0' '\n'
+  on_lamp "if [ -n '${WORKER_PROC:-}' ]; then cat '${WORKER_PROC:-}/$1'; else P=\$(pgrep -f '[p]ai-voice worker second|[l]amp-voice worker second' | head -1); [ -n \"\$P\" ] && cat /proc/\$P/$1; fi" | tr '\0' '\n'
 }
 environ=$(worker environ)
 cmdline=$(worker cmdline)

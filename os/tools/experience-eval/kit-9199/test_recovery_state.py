@@ -9,10 +9,10 @@ HERE = Path(__file__).resolve().parent
 
 def snapshot():
     rows = ['build 19817', 'mute "muted":false',
-            'run /run/systemd/system/lamp-voice.service.d/other.conf '+'a'*64+' file',
+            'run /run/systemd/system/pai-voice.service.d/other.conf '+'a'*64+' file',
             'speaker card0 [70%] [on] [65%] [on]', 'speaker card2 [40%] [on]']
     rows += ['exe '+unit+' active '+'b'*64 for unit in
-             ('lamp-voice', 'lamp-name', 'lamp-policy', 'lamp-actions', 'lamp-controls', 'lamp-schedule')]
+             ('pai-voice', 'pai-name', 'pai-policy', 'pai-actions', 'pai-controls', 'pai-schedule')]
     return '\n'.join(sorted(rows))+'\nSTATE-READ\n'
 
 
@@ -44,7 +44,7 @@ class RecoveryState(unittest.TestCase):
             self.assertEqual(result.stderr, 'RECOVERY-STATE-INCOMPLETE\n')
 
     def test_matching_but_missing_or_unknown_state_is_not_success(self):
-        for field in ('build ', 'exe lamp-name ', 'mute ', 'speaker card2 ', 'STATE-READ'):
+        for field in ('build ', 'exe pai-name ', 'mute ', 'speaker card2 ', 'STATE-READ'):
             bad = '\n'.join(line for line in snapshot().splitlines() if not line.startswith(field))+'\n'
             self.before.write_text(bad); self.after.write_text(bad)
             self.assertNotEqual(self.compare().returncode, 0)
@@ -72,11 +72,11 @@ class RecoveryState(unittest.TestCase):
         import shlex
         root = self.root/'collector'
         for relative in ('bin', 'var/lib/lampos-update', 'proc/1', 'run/systemd/system',
-                         'run/lampos-bus/voice/mute'):
+                         'run/pai-bus/voice/mute'):
             (root/relative).mkdir(parents=True, exist_ok=True)
         (root/'var/lib/lampos-update/state.json').write_text('{"sequence":19817}')
         (root/'proc/1/exe').write_bytes(b'synthetic executable')
-        (root/'run/lampos-bus/voice/mute/latest').write_text('{"at_unix_ms":1000000}\n{"muted":false}\n')
+        (root/'run/pai-bus/voice/mute/latest').write_text('{"at_unix_ms":1000000}\n{"muted":false}\n')
         (root/'run/systemd/system/fixture.service').write_text('synthetic unit')
         (root/'run/systemd/system/alias.service').symlink_to('fixture.service')
         commands = {

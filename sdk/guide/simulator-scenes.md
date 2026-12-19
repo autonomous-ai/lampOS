@@ -102,14 +102,14 @@ pai sim play knock-at-the-desk --check
 ```
 
 The greeting goal needs a response from your program. A custom file only
-supplies data. Only bundled moments can run the kit's examples.
+supplies data. Only bundled moments can run the PhysicalAI SDK's examples.
 
 To make a new place, copy [the morning office](../scenes/home-office-morning.json)
 and change its name and title. Spots specify x and z in metres and a facing
 angle in degrees. Steps use seconds from the start of playback, in time order.
 Keep each file within 64 KB, with up to 200 props and 12 people.
 
-The kit reads [the scene folder](../scenes/) and packages the files with the wheel.
+The PhysicalAI SDK reads [the scene folder](../scenes/) and packages the files with the wheel.
 See [the meeting](../scenes/meeting-sidekick.json) for a branch based on
 `light/drawn` and [the build](../scenes/build-light.json) for work events.
 The simulator keeps the latest calendar, build, review, agent and handbook

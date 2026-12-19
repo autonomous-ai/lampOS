@@ -1,4 +1,4 @@
-"""A fake of Ten's ops for Lamp Doctor, until lamp-control builds them.
+"""A fake of Ten's ops for Lamp Doctor, until pai-control builds them.
 
 Everything the app assumes about `turns`, `model.ask` and `log.send` is here
 and nowhere else, so a change of shape on #8726 is a change in this file.
@@ -6,7 +6,7 @@ and nowhere else, so a change of shape on #8726 is a change in this file.
 
 from __future__ import annotations
 
-# The agreed report (Ten and Backend, #8726, 26 Nov 16:06): flat, closed lists, no text. lamp-control adds `build` and `day`.
+# The agreed report (Ten and Backend, #8726, 26 Nov 16:06): flat, closed lists, no text. pai-control adds `build` and `day`.
 FAILURES = ("stuck", "lost_answer", "task_never_run", "error", "skill_make_failed", "skill_refused", "memory_not_saved",
             "no_answer", "tts_refusal", "issue", "misheard", "very_slow")
 REPORT_FIELDS = {
@@ -45,7 +45,7 @@ def _int(value, low, high):
 
 
 def strict_check(report: dict) -> None:
-    """lamp-control's `log.send` check: the fixed schema or nothing."""
+    """pai-control's `log.send` check: the fixed schema or nothing."""
     extra = set(report) - REPORT_FIELDS
     missing = REPORT_FIELDS - set(report)
     if extra or missing:

@@ -15,6 +15,13 @@
 //!   someone was heard ([`SOMEONE_TALKING`]) or the face at the lamp left
 //!   its view ([`TURNED_AWAY`]). It is answered `unsaid` with why
 //!   ([`Outcome::Unsaid`]). An ask without it waits as before.
+//! - **A moment the model decides** (#10683): a `note` pai-skills asks
+//!   of a skill's own trigger run carries `"moment": true` (with a note
+//!   only). The second route alone frames it as a moment ([`moment_turn`])
+//!   and offers the model [`STAY_QUIET`] on that turn. Its call, never its
+//!   words, ends the turn; with none of its words out the say is answered
+//!   `unsaid` with [`STAYED_QUIET`]. Every other route says the note as
+//!   any note.
 //! - **Said** as a written turn, as the hello, task news and reminders are
 //!   ([`crate::coordinator`]'s `commit_written_turn`), through the gates a
 //!   reminder has: the keeper's pause, nobody being heard and nothing owed
@@ -401,6 +408,56 @@ pub const SOMEONE_TALKING: &str = "someone started talking";
 /// Why a note that may end unsaid was let go: the face at the lamp left
 /// its view after it was asked ([`moment_passed`]).
 pub const TURNED_AWAY: &str = "the person turned away";
+/// Why a moment ([`moment_turn`], #10683) ended unsaid: the model called
+/// [`STAY_QUIET`] and no words of its answer went out.
+pub const STAYED_QUIET: &str = "the brain chose to stay quiet";
+
+/// The function a moment's model turn may call to say nothing (#10683):
+/// the model's own choice, read as a call, never from its words.
+pub const STAY_QUIET: &str = "stay_quiet";
+
+/// The written turn for a skill's own note marked `moment` (#10683), as
+/// the second route frames it, where [`STAY_QUIET`] is offered: the model
+/// decides whether it fits now, and may call it instead of speaking.
+pub fn moment_turn(note: &str) -> String {
+    format!(
+        "A moment the lamp noticed itself: nobody asked for it. Decide from the conversation, the room and the time whether it fits now. \
+         If it does, do what the note below asks. If it does not (people are talking to each \
+         other, nobody is at the desk, or it would interrupt), call {STAY_QUIET} and say nothing \
+         at all. A warning about the person's safety always fits.\n\n{note}"
+    )
+}
+
+/// The turn for a due reminder (#10683), as the second route frames it,
+/// where [`STAY_QUIET`] is offered: the model picks its moment from the
+/// conversation and what it knows of the room now (`world_told`'s line in
+/// the same request). Never a timer's: a timer is said when due. Left
+/// unsaid, the reminder is passed over and offered again once the talk
+/// pauses, someone comes or the person leaves, or at its last chance
+/// (`reminders::ChosenQuiet`); Schedule still drops one never said two
+/// hours past due or on a later day, and the turn says so.
+pub fn reminder_moment_turn(note: &str) -> String {
+    format!(
+        "A reminder the person asked for is due. Decide from the conversation and what you know \
+         of the room now whether this is the moment to say it. If it is, say it as the note below \
+         asks. If it is not (people are talking to each other, or nobody is here to hear it), \
+         call {STAY_QUIET} and say nothing at all: you are asked again once the talk pauses or \
+         someone comes or goes. A reminder still unsaid two hours after its time, or once its \
+         day is over, is dropped and never said.\n\n{note}"
+    )
+}
+
+/// [`STAY_QUIET`]'s declaration, offered only on a moment's turn.
+pub fn stay_quiet_tool() -> pai_gemini::Tool {
+    pai_gemini::Tool {
+        name: STAY_QUIET.into(),
+        description: "Say nothing for this moment the lamp noticed itself: it does not fit now. \
+                      Call it alone, or with a gesture, and write no words."
+            .into(),
+        parameters: None,
+        silent: false,
+    }
+}
 
 /// Whether the moment for a note that may end unsaid, asked at
 /// `asked_us`, has passed, and why: someone heard since (`last_speech_us`,
@@ -809,6 +866,10 @@ pub struct Request {
     /// A note let go, unsaid, once its moment has passed (#6543,
     /// [`Says::end_unsaid`]).
     pub may_end_unsaid: bool,
+    /// A skill's note it asked of itself, its trigger holding (`moment`,
+    /// #10683): a moment the model may leave unsaid ([`Ticket::moment`]).
+    /// Only pai-skills' own trigger runs mark it; never a person's ask.
+    pub moment: bool,
     /// An exact line that answers the conversation that ran its skill now
     /// by the owner's voice (pai-skills' failed task line under
     /// `PAI_SKILL_TASK_SURE`, #7363): a conversation going on doesn't hold
@@ -970,6 +1031,9 @@ struct Wire {
     /// (#6543, [`moment_passed`]): only with `note`.
     #[serde(default)]
     may_end_unsaid: bool,
+    /// A skill's own note, its trigger holding (#10683): only with `note`.
+    #[serde(default)]
+    moment: bool,
     /// The lamp's agent's answer said only while the owner is seen alone
     /// ([`Words::Agent`]): with [`AGENT_SKILL`]'s `quoted` alone.
     #[serde(default)]
@@ -1057,6 +1121,9 @@ pub fn parse_from(line: &str, caller: Caller) -> Result<Request, String> {
     if wire.may_end_unsaid && wire.note.is_none() {
         return Err("may_end_unsaid goes only with note".into());
     }
+    if wire.moment && wire.note.is_none() {
+        return Err("moment goes only with note".into());
+    }
     if skill == SHUTDOWN_SKILL && caller != Caller::WifiHelper {
         return Err("skill shutdown is asked by root only".into());
     }
@@ -1139,6 +1206,7 @@ pub fn parse_from(line: &str, caller: Caller) -> Result<Request, String> {
         };
         return Ok(Request {
             may_end_unsaid: false,
+            moment: false,
             skill,
             words,
             // Never urgent: an add-on waits the whole quiet a say waits.
@@ -1343,6 +1411,7 @@ pub fn parse_from(line: &str, caller: Caller) -> Result<Request, String> {
         who: wire.who,
         question: wire.question,
         may_end_unsaid: wire.may_end_unsaid,
+        moment: wire.moment,
         line: LineMeta {
             by: wire.by,
             said: None,
@@ -1419,6 +1488,7 @@ fn parse_task_yes(skill: String, expires_in_ms: u64, wire: &Wire) -> Result<Requ
     }
     Ok(Request {
         may_end_unsaid: false,
+        moment: false,
         skill,
         words: Words::TaskYes,
         priority,
@@ -1517,6 +1587,7 @@ fn parse_turn(skill: String, turn: TurnWire, wire: Wire) -> Result<Request, Stri
     };
     Ok(Request {
         may_end_unsaid: false,
+        moment: false,
         skill,
         words,
         priority: NORMAL_PRIORITY,
@@ -1547,6 +1618,7 @@ fn parse_listen(skill: String, on: bool, wire: &Wire) -> Result<Request, String>
     }
     Ok(Request {
         may_end_unsaid: false,
+        moment: false,
         skill,
         words: Words::Listen(on),
         priority: NORMAL_PRIORITY,
@@ -1581,6 +1653,7 @@ fn parse_stream(skill: String, stream: StreamWire, wire: &Wire) -> Result<Reques
     }
     Ok(Request {
         may_end_unsaid: false,
+        moment: false,
         skill,
         words: Words::Stream { by },
         priority: NORMAL_PRIORITY,
@@ -1871,6 +1944,9 @@ pub struct Ticket {
     /// ([`asked_for`] false when it was taken): the care hold
     /// (#7689) cuts it if it is under way.
     unasked: bool,
+    /// A skill's own note marked `moment` ([`Request::moment`], #10683):
+    /// the second route frames it as a moment and offers [`STAY_QUIET`].
+    moment: bool,
 }
 
 impl Ticket {
@@ -1944,6 +2020,11 @@ impl Ticket {
         self.unasked
     }
 
+    /// Whether it is a skill's own note marked `moment` (#10683).
+    pub fn moment(&self) -> bool {
+        self.moment
+    }
+
     /// Whether it is the shutdown's last words ([`is_last_words`]).
     pub fn last_words(&self) -> bool {
         self.skill == SHUTDOWN_SKILL
@@ -1977,6 +2058,7 @@ impl Ticket {
                 said: None,
                 pieces: None,
                 unasked: false,
+                moment: false,
             },
             answered,
         )
@@ -2442,6 +2524,7 @@ impl Says {
         ask.send(Asked {
             request: Request {
                 may_end_unsaid: false,
+                moment: false,
                 skill: skill.into(),
                 words: Words::From(source),
                 priority: NORMAL_PRIORITY,
@@ -2477,6 +2560,7 @@ impl Says {
         ask.send(Asked {
             request: Request {
                 may_end_unsaid: false,
+                moment: false,
                 skill: skill.into(),
                 words: Words::Sound(samples),
                 priority: NORMAL_PRIORITY,
@@ -2512,6 +2596,16 @@ impl Says {
         priority: u8,
     ) -> (Self, mpsc::Receiver<Answer>) {
         Self::words_for_test(skill, Words::Note(note.into()), priority)
+    }
+
+    /// For a test of the voice's loop: every say waiting here marked
+    /// `moment`, as pai-skills' own trigger run asks it (#10683).
+    #[cfg(test)]
+    pub(crate) fn marked_for_test(mut self) -> Self {
+        for waiting in &mut self.waiting {
+            waiting.request.moment = true;
+        }
+        self
     }
 
     /// For a test of the voice's loop: another skill's say with a `note` at
@@ -2621,6 +2715,7 @@ impl Says {
         ask.send(Asked {
             request: Request {
                 may_end_unsaid: false,
+                moment: false,
                 skill: skill.into(),
                 words,
                 priority,
@@ -2971,6 +3066,7 @@ impl Says {
                 said: None,
                 pieces: None,
                 unasked: false,
+                moment: false,
             },
         ))
     }
@@ -2998,6 +3094,7 @@ impl Says {
                 said: None,
                 pieces: None,
                 unasked,
+                moment: false,
             },
         ))
     }
@@ -3056,6 +3153,7 @@ impl Says {
             said: None,
             pieces: None,
             unasked,
+            moment: false,
         };
         let why = match may_play_exact(now) {
             ExactNow::Play => return Some(self.open_stream(by, ticket, at_us)),
@@ -3112,6 +3210,7 @@ impl Says {
                 said: text,
                 pieces,
                 unasked,
+                moment: false,
             },
         ))
     }
@@ -3311,6 +3410,7 @@ impl Says {
             }
             words => words.turn(),
         }?;
+        let moment = waiting.request.moment && matches!(waiting.request.words, Words::Note(_));
         self.begun_after_hold(&waiting);
         Some((
             turn,
@@ -3326,6 +3426,7 @@ impl Says {
                 said: None,
                 pieces: None,
                 unasked,
+                moment,
             },
             quoted,
         ))
@@ -3379,6 +3480,7 @@ impl Says {
             said: None,
             pieces: None,
             unasked: false,
+            moment: false,
         })
     }
 
@@ -3406,6 +3508,7 @@ impl Says {
             said: None,
             pieces: None,
             unasked: false,
+            moment: false,
         })
     }
 
@@ -5501,6 +5604,7 @@ mod tests {
             Asked {
                 request: Request {
                     may_end_unsaid: false,
+                    moment: false,
                     skill: skill.into(),
                     words: Words::Note(format!("{skill}'s note")),
                     priority,
@@ -5808,6 +5912,7 @@ mod tests {
             reminder,
             Request {
                 may_end_unsaid: false,
+                moment: false,
                 skill: "reminders".into(),
                 words: Words::Note("Remind them to call the bank.".into()),
                 priority: 8,
@@ -7174,6 +7279,7 @@ mod tests {
             parse(r#"{"skill":"task-news","from":"tasks","expires_in_ms":30000}"#).unwrap(),
             Request {
                 may_end_unsaid: false,
+                moment: false,
                 skill: "task-news".into(),
                 words: Words::From(Source::Tasks),
                 priority: NORMAL_PRIORITY,
@@ -7802,6 +7908,50 @@ mod tests {
         ] {
             assert!(!is_cancel(other), "{}", String::from_utf8_lossy(other));
         }
+    }
+
+    /// #10683 (Reviewer-lead's P2-1 on #10981): a moment is a positive
+    /// mark from pai-skills' own trigger run, never the absence of an ask.
+    /// A marked note's ticket is a moment and its turn the plain note (the
+    /// second route frames it); an unmarked note (`app-make`'s line, a
+    /// `voice-make` line through the socket) is no moment; the mark goes
+    /// with a note only, so a `task_yes` read-back is never one.
+    #[test]
+    fn only_a_note_marked_moment_by_its_skill_is_a_moment() {
+        let parsed = |line: &str| parse_from(line, Caller::Other);
+        let marked = parsed(
+            r#"{"skill":"welcome-back","note":"Say hello.","expires_in_ms":500,"moment":true}"#,
+        )
+        .unwrap();
+        assert!(marked.moment);
+        let plain =
+            parsed(r#"{"skill":"voice-make","note":"It is on.","expires_in_ms":500}"#).unwrap();
+        assert!(!plain.moment);
+        for refused in [
+            r#"{"skill":"sip","text":"Water?","expires_in_ms":500,"moment":true}"#,
+            r#"{"skill":"sip","task_yes":true,"expires_in_ms":500,"moment":true}"#,
+            r#"{"skill":"sip","from":"tasks","expires_in_ms":500,"moment":true}"#,
+        ] {
+            assert!(parsed(refused).is_err(), "{refused}");
+        }
+        let (mut says, ask) = Says::by_hand();
+        let (mut welcome, _) = asked("welcome-back", 5, 61_000_000);
+        welcome.request.moment = true;
+        ask.send(welcome).unwrap();
+        says.poll(1_000_000);
+        let (turn, _, ticket, _) = says.take(1_000_000).unwrap();
+        assert!(ticket.moment());
+        assert_eq!(
+            turn, "welcome-back's note",
+            "framed by the second route alone"
+        );
+        // `app-make`'s own ask, as `app_make::say_line` makes it.
+        let asks = says.own_asks();
+        let _answer = asks.note("app-make", "It is on.", 5, 61_000);
+        says.poll(1_000_000);
+        let (_, _, ticket, _) = says.take(1_000_000).unwrap();
+        assert_eq!(ticket.skill(), "app-make");
+        assert!(!ticket.moment());
     }
 
     /// #6543: `may_end_unsaid` goes with a note only; without it a request
@@ -9406,6 +9556,7 @@ mod tests {
             ask.send(Asked {
                 request: Request {
                     may_end_unsaid: false,
+                    moment: false,
                     skill: skill.into(),
                     words,
                     priority: NORMAL_PRIORITY,

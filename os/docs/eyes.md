@@ -56,8 +56,9 @@ robot. See [the capture contract](camera-runtime.md) for lifetime and faults.
 - It looks at the newest frame at most every 250 ms while there is a face
   to follow and for four seconds after the last one, and every 600 ms with
   nobody there: decode the JPEG (by libjpeg-turbo at half scale for the
-  product's 1280 by 960, "The look's decode" below; `zune-jpeg` whole for a
-  frame it refuses), put it into a 320 by 256 picture, run the face
+  product's 1280 by 960, or whole with the gaze on, "The look's decode"
+  below; `zune-jpeg` whole for a frame it refuses), put it into a 320 by
+  256 picture, run the face
   detector, pick one face. It was every 150 ms
   always, and a look takes 52 to 55 ms of one core on lamp-4ace. Measured
   there on 2026-10-13: the processor read 63 to 64 degrees C with the eyes
@@ -540,7 +541,7 @@ at quality 85, 75, 65 or 50, the first that fits, each size tried at 50
 first and shrunk by a quarter, by averaging, when even that does not fit
 (`look_topic::fit`, as the eyes once made their still fit). It is marked
 with the ask's id, a JPEG comment right after the start of the image,
-`lamp-look ID` (`look_topic::tagged`), so a still of an earlier ask kept
+`pai-look ID` (`look_topic::tagged`), so a still of an earlier ask kept
 late is never taken for a newer one, and kept in the voice's own
 `/run/pai-voice/look.jpg` (0600, its time the frame's capture). It is
 removed 15 s after it was kept (`look_topic::KEPT`, as long as the worker
@@ -686,7 +687,7 @@ Desk tutor reads handwriting, which a 1024-across still of a page (the
 eyes' still, until #10242) did not keep. A look's picture is the camera's
 own frame, as large as `--full-look` runs it (the whole frame of a camera
 run at `--full-look 3264x2448`), up to 184 KiB instead of 64. Why 184
-KiB: the provider worker sends a still as base64 in one websocket message, and `lamp_gemini` bounds every message at
+KiB: the provider worker sends a still as base64 in one websocket message, and `pai_gemini` bounds every message at
 `MAX_WIRE_BYTES`, 256 KiB (its write buffer `MAX_WIRE_BYTES` + 4 KiB, so a
 larger message fails to send). 184 KiB is 245 KiB as base64, which leaves
 room for the look's note (`MAX_NOTE_BYTES`, 1 KiB) and the JSON. Google's
@@ -794,6 +795,118 @@ against the whole decode (A):
 - **The person moving, for scale:** A's print against the last modelled
   frame's, about a second earlier, is 0.89, 0.86 and 0.82 p50.
 
+#### With the gaze on: the whole frame, by libjpeg-turbo (18 Dec)
+
+With the gaze on (`PAI_EYES_NPU`'s `,gaze`, the product's), the gaze's crop
+is cut from the frame at its own size, so each look decodes the whole frame
+and shrinks the detector's picture from it (`look_decode::whole`), the
+picture's pixels as `Picture::from_jpeg_full` takes them. That decode was
+`zune-jpeg`'s, the eyes' largest cost with a face on lamp-9e5f (17 Dec,
+eyesprof2: 5.8 points of lamp-eyes' 37.5;
+`eyesprof2/categories-1217-1750-face.txt` and
+`eyesprof2/eyesprof2-1217-1750-summary.txt` in the pre-release
+`lampos-rows-11518`, which holds every file this section's figures come
+from). It is now libjpeg-turbo's, the
+same `mozjpeg-sys` the half-scale picture and Light-ASD use, with its
+defaults: the accurate integer IDCT and fancy upsampling, NEON on the lamp.
+A frame libjpeg-turbo refuses, warns on or gives fewer rows of is
+`zune-jpeg`'s whole frame, as before, and counted in the ten-second line's
+`M whole frames for want of libjpeg-turbo's`.
+
+A look the hands want (`hands_look`, #10791's palm and hand, which came to main
+after this section's lamp figures were taken) decodes the same whole frame, so
+it is libjpeg-turbo's too, with the gaze on or off. The figures below were
+measured with the gaze's whole frame only.
+
+- **Its cost on the lamp** (lamp-9e5f, 18 Dec 09:13, `examples/decode_bench.rs`
+  on 30 of the camera's own 1280 by 960 frames, read in memory from
+  `camera/image`'s file and never written; CPU ms a frame, p50, the eyes
+  running beside it; `decodebench-1218-0913.txt` in `lampos-rows-11518`):
+
+  | | small core (cpu 0, A55) | big core (cpu 6, A76) |
+  |---|---|---|
+  | `zune-jpeg` and the picture (before) | 31.61 | 11.17 |
+  | libjpeg-turbo and the picture (now) | 22.65 (−28%) | 10.16 (−9%) |
+  | `zune-jpeg`'s decode alone, into a buffer kept | 27.48 | 9.48 |
+  | libjpeg-turbo's decode alone | 19.50 (−29%) | 9.06 (−4%) |
+
+  The look's main thread ran on the small cores in all 25 of its core
+  readings (`eyesprof2-1217-1750-summary.txt`, "main ... little:25"). The
+  picture's shrink from the frame (`Picture::from_rgb`) is the same on both
+  sides: about 3.1 ms there (22.65 against 19.50), 1.1 on the big core.
+- **Not the same bytes:** on the camera's frames (1280 by 960, 4:2:2), of
+  the frame's RGB bytes 2.6% differ from `zune-jpeg`'s, by at most 8 or 9
+  levels, 0.034 on average over all bytes; the picture's 3.0%, by at most 7.
+  These bounds hold for those frames only: 4:2:0 frames and sizes not a
+  whole number of MCUs differ more (the review's estimate, at a frame's
+  edges above all; not measured here). Where: the two IDCTs differ by one level
+  in 0.39% of luma bytes (grey alone); chroma upsampling adds the most (in
+  YCbCr after upsampling 1.8% differ, at most 4, 93% of them chroma); the
+  colour conversion's rounding the rest. The detector, the mesh's mouth
+  crop and the gaze read that picture or that frame. A print and the
+  full-look mouth read their own region at the frame's size (`LookPixels`),
+  libjpeg-turbo's on main as here, so only the marks they are aligned by
+  can move.
+- **What the eyes decide** (`examples/look_whole_check.rs`, offline on this
+  Mac, the models on the CPU standing in for the NPU's, on every look of
+  `solo-20261202` (4,952 looks), `two-person-20261204` (4,344) and the
+  monitor run `talk10-20261210` (1,613); `look-whole-check-2.txt` in the
+  pre-release `lampos-rows-11518`, which holds every file this section's
+  figures come from): libjpeg-turbo's frame (W) against `zune-jpeg`'s (A),
+  beside S, `zune-jpeg`'s frame with the picture taken from the next pixel
+  each way, as right a picture as A's, so the noise any change of picture
+  brings. Each reader reads as the look does: the picture for the detector
+  and the mouth's mesh, the frame for the gaze, and a print, as the look
+  reads it, libjpeg-turbo's region (`LookPixels`) aligned by that way's
+  marks. The picture's bytes differ from A's in 2.8 to 3.4% (at most 8 to
+  23 levels, 0.04 on average) for W, 47 to 59% (at most 242, 3.1 to 4.5)
+  for S. W moves a few looks that sit on a bar, 5 to 25 times fewer than
+  S; it never changed the name the eyes decide:
+
+  | looks whose decision differs from A's (W, S) | solo | two-person | talk10 |
+  |---|---|---|---|
+  | the count of near faces | 1, 25 | 7, 113 | 0, 1 |
+  | a reported face in one and not the other | 0, 17 | 7, 97 | 1, 21 |
+  | the lips' state (open, between, shut) | 106, 884 | 95, 689 | 39, 243 |
+  | the speaking read (STEADY and the lips, a line heard) | 7, 132 | 12, 151 | 28, 168 |
+  | a print over the match bar (0.363), look by look | 5, 63 | 44, 390 | — |
+  | a print over the hold's bar (0.30), look by look | 4, 48 | 17, 187 | — |
+  | the gaze's voted looking | 16, 283 | 11, 199 | 4, 30 |
+  | what the activity says | 0, 20 | 0, 83 | 0, 560 |
+
+  The speaking read is the eyes' own (`bus_out::message`, the product's
+  STEADY and HEARD) with a line heard at every look and no Light-ASD: the
+  read as it decides when Light-ASD has no verdict; it said yes in 88, 157
+  and 457 looks on A and 86, 158 and 451 on W. SPAN, which decides from
+  the voice's line and the one near face, moves only with the count of
+  near faces above. The reported face's IoU with A's, p50: 0.9985 (S
+  0.953); its marks 0.026 picture pixels apart (S 0.82); the print's
+  likeness to A's 0.9997 (S 0.958); the gaze's angle 0.11 degrees apart
+  p50, 0.94 p95 (S 1.29 and 7.4); the same stood-up events. The identity
+  decision itself (`pai-eyes-replay --decode turbo` against `zune`, the
+  product's unit; `compare-identity.txt`): the same name in all 4,952 and
+  4,344 looks; in two-person the near face differs in 6 looks (two faces
+  near the same size, or one at the size bar) and the path in 1, nobody
+  named either way. The replay prints from each way's whole frame, its own
+  path, so it moves the print more than the look, whose region is
+  libjpeg-turbo's on both sides. Light-ASD's crops are its own grey
+  decode, untouched; only the looks' boxes could move. On the AMI meetings
+  it was measured on (352 by 288; no 25-a-second lamp recording at 1280 by
+  960 is kept; `asd-boxes-*.txt`, `compare-asd.txt`), its boxes moved 0.06
+  to 0.09 pixels p50 (S 1.9 to 2.2) and its speaking verdict differed in
+  10 of 817 seconds and 1 of 963 (S 33 and 9).
+- **Tried and not taken:** libjpeg-turbo's merged upsampling (19.50 to 17.49
+  ms on the small core; its bytes up to 20 levels from `zune-jpeg`'s; in the
+  check above about as many decisions as W, the activity's in 8 looks of
+  two-person against none, and a little further on each measure), its
+  fast IDCT (14.93 ms, 58% of bytes differ) and `zune-jpeg`'s grey (15.22
+  ms): every reader of this frame needs its colour.
+- **Its lamp check comes before the merge:** the eyes with and without it,
+  ABBA with the face clip and its voice (lamp-vision-evals
+  `data/eyes-decode-20261218/run.sh`); its figures come here then. The
+  figures above are the bench's and the expected points, not the eyes'
+  own share of a core.
+
 ## Which face
 
 The detector is YuNet (`face_detection_yunet_2023mar.onnx`, 232,589 bytes,
@@ -836,7 +949,8 @@ lamp](#whether-a-face-looks-at-the-lamp-gaze-10529)):
 - **on:** the NPU's faces are the look's. A look the NPU gives none for (no
   socket, a refusal such as `private`, `rate`, `busy` or `unavailable`, an
   answer later than 150 ms, cut short or of the wrong shape) is the CPU
-  detector's instead. Every 10 s the journal says how many looks each
+  detector's instead; a `faces` `rate` with 40 ms or less to wait is waited
+  out first ("Waiting out the pace", below). Every 10 s the journal says how many looks each
   answered and why the NPU failed.
 
 What goes and what comes back (`crates/eyes/src/npu.rs`):
@@ -1023,7 +1137,9 @@ heard", below); without that switch the eyes ask nothing of the encoders.
 
 **When the NPU doesn't work.** Each op (`faces`, `mesh`, `print`) falls
 back to the eyes' own CPU model for that look, face or check, whatever the
-failure; no look is skipped. The CPU models (the detector, `--mouth-model`,
+failure; no look is skipped. The hands' two (`palm`, `hand`) have no CPU
+model: a failure leaves that look without hands, behind breakers of the
+same kind ("Gestures"). The CPU models (the detector, `--mouth-model`,
 `--recogniser`) are loaded at start in every mode and kept, as before: the
 eyes do not start without them, so a fallback never waits for a load. Each
 op also has its own breaker (`npu::Breaker`):
@@ -1040,6 +1156,48 @@ op also has its own breaker (`npu::Breaker`):
   ask (`npu::exchange_gated`).
 - **Connecting:** the eyes connect without waiting (`npu::connect_now`), so
   a pai-npu whose queue is full fails at once.
+- **Waiting out the pace** (`on` only). pai-npu's heat budget lets one
+  look through each 250 ms when the board is warm, counted from the ask it
+  last took, and a look's jitter meets that a few ms early.
+  - **The wait:** a look's `faces` ask refused as `rate` waits the
+    `retry_ms` pai-npu said and 1 ms more (`npu::exchange_paced`,
+    `npu::pace_wait`), when that comes to at most `PACE_WAIT_MOST` (40 ms: a
+    `retry_ms` of 39 or less) and leaves at least `PACE_LEAST_ASK` (25 ms) of
+    the ask's `WAIT` (150 ms) for one more ask; then it asks once more, before
+    the CPU's. Answered, the look stays on the NPU and ends sooner than on
+    the CPU.
+  - **Else the CPU:** a longer wait (pai-npu hot, one look a second), too
+    little time left before or after the sleep, or a second refusal is the
+    CPU's. A longer wait, or too little time before the sleep, goes at once;
+    the others cost the wait as well as the CPU's run, at most 40 ms more.
+  - **The wait moves the look grid** (`npu::after_look`, `pace::look_moved`,
+    at the end of the look, after the gaze took its start): by the time from
+    the refused ask's start to the answered one's, the wait and the refused
+    ask's own round trip, which is what pai-npu saw between them. On the grid
+    as it was, the next look would come that much early and wait longer each
+    time, up to the CPU. A simulation of pai-npu's rule (lamp-vision-evals
+    `data/npu-ratewait-20261217/ratchet.py`, a look's jitter 1 to 10 ms, a
+    refused round trip 0.5 to 4 ms) puts half the looks waiting, 2 to 12 ms
+    on average, and 0.08% at most on the CPU; on the grid as it was, 67 to
+    93% waited about 21 ms each, and 2.6 to 10.8% still went to the CPU.
+  - **The mesh is never waited for:** a mesh `rate` is the CPU's, as before.
+    The look is pai-npu's only `mesh` asker (the Blendshape V2 read meshes
+    its crops on the CPU), and the look's own pace never meets the mesh's at
+    ok or warm (one each 50 and 125 ms, against the looks' 250); hot (500 ms),
+    a mesh waited for would move no grid and come later each time.
+  - **What it was for:** on lamp-6baf, warm, 15 Dec (before #10826's
+    pacing), 222 of 973 looks went to the CPU (811 of 974 with a face in the
+    ten-second lines), 221 of them for `rate`, at 66.8 to 90.2 ms each at p50
+    in each 10 s line; 0 to 4 meshes a minute went to the CPU at 112 to 154
+    ms at p50.
+  - **Not paced:** `shadow`, which keeps the CPU's, the mesh, and the gaze's
+    own asks, which have their own deadline (`gaze_worker`).
+  - **Counted** in the faces' line, the waits as slept: `; N asks waited out
+    pai-npu's pace (M ms in all, the longest K ms), A then answered by it, C
+    then on the CPU`. An ask counts as answered once its answer is read
+    whole and sane. The NPU's p50 and p95 there are the frame's making and
+    the answered ask's own time, as before; the look's detection p50 and
+    p95 hold the wait and the refused ask too.
 
 | What fails | What the eyes do | How long it costs | Journal |
 |---|---|---|---|
@@ -1047,7 +1205,9 @@ op also has its own breaker (`npu::Breaker`):
 | pai-npu hung (stopped by a signal, a stuck driver): it takes the ask and never answers | CPU after the wait; the breaker opens after 3 | 150 ms (`WAIT`) on each of the first 3 asks per op, then nothing, then one 150 ms ask each 30 s; its watchdog ends a run past 2 s and systemd restarts it | the same lines, `failed` |
 | pai-npu's queue full | CPU at once (`connect_now`) | nothing | `failed` |
 | a model missing, not the pinned one, or no `/dev/vipcore` | pai-npu refuses `unavailable` at once and tries the load again each 30 s; CPU; the breaker opens after 3 | nothing a look; back within about 30 s of the load working, plus the cool-off | `unavailable N`, the breaker's lines |
-| the heat budget (`rate`), a run under way (`busy`), private (`private`) | CPU for that look; the breaker stays closed | nothing | `rate N`, `busy N`, `private N` in the 10 s and minute lines |
+| the heat budget (`rate`), with `on`, a look's `faces`, a wait of 40 ms or less (`retry_ms` 39 or less) and 25 ms of the 150 ms left after it | waits it out and asks once more: the NPU's; the next look comes as much later; the breaker stays closed | that wait, at most 40 ms | `N asks waited out pai-npu's pace (M ms in all, the longest K ms), A then answered by it, C then on the CPU` in the 10 s line |
+| the same, refused again after the wait, or under 25 ms left once it is slept | CPU for that look; the breaker stays closed | the wait (at most 40 ms) and the CPU's run | `rate N`, and `C then on the CPU` |
+| the heat budget (`rate`) with more to wait or too little time left, the mesh, `shadow`, a run under way (`busy`), private (`private`) | CPU for that look; the breaker stays closed | nothing | `rate N`, `busy N`, `private N` in the 10 s and minute lines |
 | an answer malformed, of the wrong shape, or not sane: a value not a number, a box off the picture, landmarks off the crop, a print of no length | CPU for that look; counts toward the breaker | at most the answer's time | `failed N` |
 | an older pai-npu without `mesh` or `print` | `bad_request`; CPU; the breaker opens after 3 | nothing | `bad_request N`, the breaker's lines |
 | `print=on`, the NPU's likeness within 0.005 of a bar | the CPU prints that check and decides (not a failure) | one CPU print, about 165 ms | `N by the CPU within PRINT_BORDER (0.005) of a bar` |
@@ -1835,8 +1995,12 @@ this room" until someone asks to be recognised.
   - The hello for someone known is by name. With no known face, it is by
     the name typed at setup, when `PAI_PERSON_NAME` gives one
     ([speaking-first.md](speaking-first.md), #806).
-  - What a known person says is told their name once a session ("The person
-    at the lamp now is Minh: you know their face.").
+  - What a known person says is told their name and role once a session
+    ("The person at the lamp now is Minh, the lamp's owner: you know their
+    face.", or "Minh, someone the lamp knows, not its owner" outside the
+    private room; on the product (`PAI_PRIVATE_ROOM=on`) only the owner's
+    face is told a role; no role while no owner is known,
+    `known_faces::note`).
   - With a memory, what a known person asks it to keep and what they say
     goes to their own scope, and a recall asks theirs first, then the
     room's (#764, [memory.md](memory.md#each-persons-own-764)). Forgetting
@@ -3165,10 +3329,22 @@ off nothing is declared, written or said. Code:
   was written under a hold, in place or beside, said or not, even before
   the stream's first frame was said, goes at the first turn after that
   hold ends or changes.
-- **Its cost.** No decode and no encode: a header read, one write of the
-  frame into memory (tmpfs), a mode set, a rename, and one small message,
-  25 times a second, every frame the camera makes. The looks are
-  unchanged.
+- **Its cost.** No decode and no encode: a header read, the frame's
+  SHA-256 for the message (#10823), one write of the frame into memory
+  (tmpfs), a mode set, a rename, and one small message, 25 times a second,
+  every frame the camera makes. The looks are unchanged. The digest runs on
+  the CPU's own SHA-256 instructions (ARMv8's SHA2 on the lamp's A55 and
+  A76), found at run time: the workspace's `sha2` has its `asm` feature on,
+  which on aarch64 turns on sha2's own code for them.
+  Without it the crate's portable code hashed each frame. On the test lamp
+  (lamp-9e5f, 16 Dec, `shabench`, 106,496 bytes, p50 of 500, three rounds)
+  a frame's digest took 1,044 µs on an A55 against 194 µs with the
+  instructions, 2.13 points of a core saved at 25 frames a second, and
+  530 µs against 97 µs on an A76, 1.08 points. The digest is the same
+  either way (`camera_image`'s tests hold it to SHA-256 written out). The
+  eyes' start line says whether the CPU has them, the CPU's ability and not
+  the build's: `camera/image said on the bus: ...; this CPU has SHA-256
+  instructions: yes` (`no` on a CPU without them, such as a Raspberry Pi 4).
 - **Who reads it.** pai-seen (#10393), and the voice (#10242): subscribed
   as `voice_look` only while a look waits for its frame (the eyes then keep
   their camera as it is), it takes a look's picture from the topic, never
@@ -3212,6 +3388,130 @@ off nothing is declared, written or said. Code:
   camera/image` should show a message at least every 500 ms, the file at its
   path should decode as a JPEG of that moment, and the eyes' ten-second line
   should show no change in their time a look.
+
+### Gestures: `humans/gestures` and `humans/hands/tracked` (the hands on the NPU)
+
+A person near the lamp who raises a hand to it is said on `humans/gestures`
+(`pai_msgs::HumanGesture`: the kind, where the hand is and how large, how
+sure, never the picture or who), for the parts that answer it (the body,
+skills, attention). The eyes only say what they saw. Code:
+`crates/eyes/src/hands.rs` (the models' inputs and outputs, the fingers'
+rules), `gestures.rs` (the judging) and `hands_look.rs` (when, the asks, the
+bus). No switch: it runs wherever the NPU runs the faces (`PAI_EYES_NPU`, on
+in the product). The thumbs-up, the point and the wave come later: on the
+desk video below, the thumbs-up's rules said 1.1 an hour and the point's 6.8
+(the bar is 1), and the wave needs the body's points
+(`humans/bodies/tracked`) faster than the looks.
+
+- **Only while someone is near.** A look searches for hands only when it
+  found a near face (`who::NEAR_ENOUGH`, a face a tenth of the picture tall
+  or more), or while a computer wants a hand followed
+  (`humans/hands/wanted`). With nobody near, a look does nothing of this:
+  no input cut, no ask.
+- **On the NPU, never the CPU.** pai-npu's `palm` (MediaPipe's palm
+  detector, 192 square) and `hand` (its 21 hand landmarks, 224 square) on
+  the faces socket (npu.md, "`palm` and `hand`"). The palm detector looks at
+  a square 5.5 face widths across around the near face (from above the head
+  to the chest), cut from the look's own decoded frame at its full size: a
+  hand at the desk is three to five times larger in it than in the whole
+  frame. While a computer wants a hand, the whole frame too. Landmarks are
+  asked for the two surest palms at most. A failed or refused ask leaves the
+  look without hands, each op behind its own breaker (three failures in a
+  row, then one ask each 30 s); there is no CPU path.
+- **The fingers' rules** (`hands::pose`): an open palm is the four fingers
+  out (each bent under 40 degrees, its tip past 1.15 times its middle
+  joint's reach from the wrist) with the hand within 45 degrees of upright.
+  `hands::pose` also knows a thumbs-up and a point, which are not said yet.
+- **The judging** (`gestures::Gestures`): the same hand is followed from
+  look to look (within 2.5 palms). A raised hand is an open palm above the
+  neck (the face's bottom plus a quarter of its height) and beside the head,
+  its centre at least 0.8 face widths across from the face's middle
+  (`RAISED_BESIDE`): a hand over the face, at the mouth or in the hair is
+  not one. It is said when held six looks in a row (`HOLD_LOOKS`; five
+  before 19 Dec), the hand moving no more than a quarter of its palm from
+  look to look (`RAISED_STILL_PALMS`; half, `STILL_PALMS`, before): a
+  raised hand is held still; one passing on its way, waving, or resting
+  beside the face at a table and drifting, is not.
+  Once, again only after the hand is seen without it three looks in a row
+  (`RE_ARM_LOOKS`: a finger misread for a look says nothing twice) or is
+  gone for 0.7 s; a hand missed for a look keeps what it said. A hand outside the square
+  around the near face is not theirs. At four looks a second it is said
+  1.25 to 1.5 s after the hand is first seen raised (1 to 1.25 s before 19
+  Dec): still soon enough to read as noticing a raised hand.
+- **`humans/hands/tracked`** (`pai_msgs::HandTrack`, the hand a computer's
+  `look` at `hand` follows, control.md): one a look while a hand is wanted
+  and one is seen, the hand with the widest palm: its palm's centre (the
+  wrist and the four fingers' roots), the palm's width, whether it is open,
+  how sure. Nothing while none is wanted. While one is wanted the eyes look
+  four times a second, face or none (pai-control lets a hand go after a
+  second unheard).
+- **After the body is told.** The hands run at the end of the look, after
+  the face's place is sent to the body, so a face to follow is never late
+  for them; the look's next frame waits for them instead (a few
+  milliseconds of CPU and up to four asks of the NPU, two palm squares and
+  two hands, all within one 150 ms deadline: an ask with no time left is
+  not sent and counted `out of time`, so a hung pai-npu holds a look at
+  most 150 ms however many asks it has, before the breakers open and after,
+  on each 30 s probe). At pai-npu's `hot` the palm and the hand get two
+  runs each 2 s (npu.md), fewer than a raised hand's six looks in a
+  row, each with a palm and a hand: while it is hot, no gesture can be
+  said.
+- **The journal**, once a minute after a look that searched: `pai-eyes:
+  hands: N of M looks searched, P palms, H hands; gestures said: ...; NPU
+  failures: ... (an op's refusals, failures, open breaker and `out of
+  time`); CPU a searching look p50 ... ms, p95 ... ms; NPU asks p50 ...
+  ms`. At the start, one line says where the hands are asked for, whether
+  gestures are said on the bus, and the raised hand's hold: `... a raised
+  hand after 6 looks held within 0.25 of its palm`.
+- **Measured offline** (the same models in float on the Mac and
+  `tools/gestures/lamp_rules.py`, this judging in Python, its numbers set on
+  HaGRID's dev split and half the AMI and HMDB video; the score files are in
+  the pre-release `lampos-rows-10791`, #10791's body names which file each
+  number comes from): on HaGRID's test stills with a near face, a raised
+  hand (an open palm or a stop) was said on 306 of 330 (92.7%; 306 of 400,
+  76.5%, of all, the rest without a near face); of 346 stills of other
+  gestures with a near face, none. On 5.3 hours of people at a desk or a
+  table who don't gesture at it, it was never said (the bar is 1 an hour):
+  133 minutes of AMI's close-ups (ES2004a, IS1009a), 56 of HMDB51's talk,
+  eat, drink, chew, smile, laugh and smoke, and 130 of this lamp's own
+  recordings of people at its desk (seated, working, head down, in dim
+  light, covering their face, arriving, an empty seat). That was the path
+  #10791 was first measured on (a face guessed from MoveNet's points, every
+  palm found). **On the product's own path** (YuNet's near face, the two
+  surest palms in its square: `tools/gestures/product_video.py`,
+  `raised_score.py`; 19 Dec, `lamp-vision-evals/data/gestures-raised-20261219`,
+  the pre-release `lampos-rows-11607`), five looks within half a palm
+  said 10 false raised hands on held-out material: 1 in the desk video's
+  held-out half (2.3 h, an HMDB51 clip), 6 in AMI's held-out close-ups
+  (ES2002b, IS1009b, IS1008a, 5.6 h) and 3 in Charades' held-out part (2.7
+  h). Six looks within a quarter palm, chosen on tuning sets only (the
+  desk video's training half 1 to 0, Charades' training and dev parts 7 to
+  1 in 7.8 h, AMI's training meetings 2 and 2 in 9.4 h), say 6: 0, 5 and
+  1 (each a point estimate: AMI's 5, all in IS1009b, are 0.9 an hour, with
+  a 95% bound of 2.1). Six looks alone say 8 (0, 5, 3), a quarter palm
+  alone 9 (1, 6, 2). The held-out events were known before the choice (the
+  run is not blind). **What it costs is on video of held palms, not on
+  stills:** a still replays with no motion, so HaGRID's raised hands are
+  the same either way (350 of 372 fresh people at 384 pixels, 349 at 960,
+  455 of 485 old dev and test stills) and that check could not fail. On
+  Jester's "Stop Sign" clips (a palm held up to a webcam for about 3 s,
+  evaluation only) a raised hand is said on 25 of 150 test clips against
+  33 (32 of all 190 against 40; six looks alone 35), and on hi/bye's 1 s
+  "open" gestures of all 17 people on 54 of 95 against 68: about a fifth
+  fewer short raises, for 4 fewer false raised hands in 10.6 hours. On
+  those Jester clips it is said 1.25 s after the first raised look at the
+  median (1.0 before) and 1.97 s at p95 (1.25)
+  (`tools/gestures/raised_video_recall.py`). The CPU around the
+  asks (`examples/hands_cost.rs`: the inputs cut, the outputs decoded, the
+  rules) took 1.0 ms a searching look at the median (1.4 ms at p99) on the
+  office Mac, about 0.4% of a core at four looks a second; nothing with
+  nobody near. While the hands are on,
+  each look decodes its frame at its full size (`Picture::from_jpeg_full`),
+  as the gaze already does: the product's eyes have the gaze on
+  (`PAI_EYES_NPU=on,mesh,print,asd,gaze`), so the hands add nothing there,
+  but a lamp with the NPU on and the gaze off gives up the scaled decode's
+  saving (`look_decode.rs`: the whole-frame decode was 4.6 points of a core
+  with nobody in view on lamp-6baf).
 
 ### Who counts as someone at the lamp (`PAI_FACES_AT_DESK_ONLY=on`)
 
@@ -3646,18 +3946,50 @@ and of the crops offered while it reads only the newest is read
 With `PAI_PRESENCE=on` beside `PAI_BUS=on`, the eyes also say on
 `room/presence` (`pai_msgs::RoomPresence`) whether anyone is at the lamp:
 `someone` while a face was seen or a voice heard within 20 s, else
-`nobody_s`, how long nobody has been there. Once a second while they look
-and at once when `someone` changes, each good for 3 s
+`nobody_s`, how long nobody has been there; and `someone_now`, the same
+within 5 s only, the exact reading the presence goal is measured on
+(`someone` holds it so that what readers do on a leaving stays calm,
+presence.md, "Two readings"). Once a second while they look and at once
+when `someone` or `someone_now` changes, each good for 3 s
 (`crates/eyes/src/away.rs`, said from `bus_out.rs`'s turn of the loop, so
-`main.rs` is unchanged). A face is any face of a look as published on
-`humans/faces/tracked`; a voice is any line on `voice/heard`, which the eyes
-subscribe to as `eyes_presence`, timed by when the voice heard it. With no
+`main.rs` is unchanged). A face is a face of a look as published on
+`humans/faces/tracked` that the detector is at least 0.70 sure of or that
+is at least 0.10 of the picture tall by its own height, before the
+picture's edge cuts it (`away::face_counts`): a far face it is
+unsure of, as the empty desk's evenings found them, is nobody; a voice is
+any line on `voice/heard`, which the eyes
+subscribe to as `eyes_presence`, timed by when the voice heard it. A sure
+body in view (both shoulders, `bodies::sure`) on `humans/bodies/tracked`,
+the eyes' own runs read back off the bus as `eyes_presence`, holds someone
+a face or a voice showed, as a face would: head down writing, or turned
+away. It never begins anyone: it counts only while `someone` holds, and for
+at most 10 minutes after the last face or voice (`away::Away::body_run`,
+`away::BODY_HOLDS_AT_MOST_US`); `by` stays that face or voice ("The body
+in view", below). A run that finds no sure body is the body looked for and
+nobody found: after 3 such runs at least 1 s apart since the newest
+evidence (`away::LOOKED_RUNS`), the room is seen empty and `someone` ends
+sooner than 20 s, by what showed someone last (`away::Away::seen_empty_ends`,
+18 Dec): 3.5 s after a face with no sure body seen after it
+(`away::FACE_LEFT_US`), 5 s after a body seen after the face
+(`away::BODY_AFTER_US`) or a voice, and not before 20 s after a body that
+held them alone for 3 s (`away::BODY_ALONE_US`: head down, turned away,
+where MoveNet loses the body for seconds at a time); `someone_now` ends with
+it. A run on a dark picture (the look's mean luma under `dark::DARK_UNDER`,
+told to presence each look, `away::Away::lit`) is no look at the room: the
+body runs on the plain picture, where MoveNet sees nothing in a dim room. `nobody_s` still counts from the evidence, and every reader that acts on
+a leaving still waits its 20 s (`pai_msgs::HeldPresence`;
+[presence.md](presence.md), "A room seen empty ends the pause").
+With no
 look for 5 s nothing is said, so a closed camera never reads as nobody, and
 the count begins again when looks come back. While someone is there it also
 says `by`, what last showed it (`face` or `voice`), and writes one journal
 line at each change to someone, with a face's height as a share of the
-picture. It is the one signal the light
-going out and Messages read ([presence.md](presence.md)). A presence switch
+picture, and one at each change to nobody with why (`away::Away::left`:
+`pai-eyes: nobody at the lamp (the room seen empty, 3.5 s after a face with
+no body seen after it)`, `(nothing for 20 s)` or `(nothing for 20 s, the
+picture dark)`). It is the one signal the light
+going out reads (Messages, #1673, was to read it too and was built without
+it; [presence.md](presence.md)). A presence switch
 whose subscription fails is said once in the journal, and the faces are
 published as before. Not run on a lamp: its cost there is part of
 presence.md's lamp check.
@@ -3804,40 +4136,66 @@ frame's capture stamp and the model's id, on `humans/bodies/tracked`
 face is out of view: standing at the desk, a back turned) and the gestures
 (a raised hand) (`crates/eyes/src/bodies.rs`).
 
-- **Only while someone may be at the lamp:** the eyes' own `room/presence`
-  says `someone` (a face or a voice within 20 s), the camera open; or a
-  sure body was said from a frame within 20 s (`bodies::HOLD`) and a face
-  or voice came within 10 minutes (`bodies::MOST_HELD`), so a person who
-  turned their back and is silent is still followed (`bodies::open`). A
-  body is sure with both shoulders at least 0.3 sure and 0.15 of the frame
-  apart (`bodies::sure`): on the presence kit's recorded looks with no face
-  (`offline/body-rules.txt`), none of 2,022 with nobody there (lamp-6baf's
+- **Only while someone is at the lamp:** the eyes' own `room/presence`
+  says `someone`, the camera open. A sure body holds `someone` as a face
+  would, for at most 10 minutes after the last face or voice, so a person
+  who turned their back or bent over a page and is silent is still
+  followed, and runs that find nobody end `someone`'s pause sooner (3.5 s
+  after a face that left with no body seen after it, 5 s after a body seen
+  after the face or a voice, none after a body that held them alone for 3 s
+  or in a dark picture, `Away::seen_empty_ends`); that is decided once, in `away.rs` (`Away::body_run`), from
+  the body said on this topic, and the runs read it (`bodies::Worker::offer`).
+  Until 16 Dec the body's own gate held the runs the same way (a sure body
+  within 20 s and a face or voice within 10 minutes) and nothing read the
+  body into `room/presence`. A body is sure with both shoulders at least
+  0.3 sure and 0.15 of the frame apart (`bodies::sure`): on the presence kit's recorded looks with no face
+  (`offline/body-rules.txt`, also in #11135's pre-release asset
+  `lampos-rows-11135`), none of 2,022 with nobody there (lamp-6baf's
   desk 832, AMI's seats 1,190) and 36 of 64 with someone at lamp-6baf.
-  Replayed on those looks (`offline/tools/body_gate.py`), the hold runs the
-  body on no more looks with nobody there than before (lamp-6baf 240 of 832
-  with no face, AMI 796 of 2,378: the 20 s after each leaving) and, with
-  someone there and no face in view, on 2,704 of AMI's 6,263 looks against
-  2,672 (lamp-6baf's 70 such looks were all within 20 s of a face). A silent
-  person turned away whose shoulders are not both seen is followed only
-  for `someone`'s 20 s. With nobody there nothing is fitted, asked or
+  Replayed on those looks (`offline/tools/body_gate.py`, #10739), the
+  body's own gate before 16 Dec ran the body on no more looks with nobody
+  there than before it (lamp-6baf 240 of 832 with no face, AMI 796 of 2,378:
+  the 20 s after each leaving) and, with someone there and no face in view,
+  on 2,704 of AMI's 6,263 looks against 2,672 (lamp-6baf's 70 such looks
+  were all within 20 s of a face); that gate is gone, and the runs now go
+  while `someone` holds. A silent person turned away whose shoulders are
+  not both seen is followed only until `someone` ends. With nobody there nothing is fitted, asked or
   said. The bar has little to spare and is not proven beyond those looks:
   on lamp-6baf's empty desk both shoulders reached 0.3 on 395 of the 832
   looks, at most 0.132 of the frame apart against the 0.15 asked, and the
   bar was chosen on those same looks; many of AMI's looks have no MoveNet
   points at all; lamp-6baf's 70 looks with someone and no face never test
   the hold, all being within 20 s of a face; a poster or a screen showing a
-  person is untested. Nothing reads the body into `room/presence` yet, so
-  the hold changes only when the body is run and said, nothing the lamp
-  does.
+  person is untested; the presence kit's monitor is one, and its runs on
+  an empty chair or a black screen found no sure body (below).
+- **Into `room/presence`** (16 Dec, the presence goal): on the presence
+  kit's lamp run of #10739's first build (`bodies-1215-1837`, 2,579 runs
+  over the monitor material), a sure body was found on 482 of 503 runs
+  with someone head down writing and on 1 of the 361 with nobody at the
+  desk and no counted face for a second (the 10 s after a leaving, an empty
+  chair, a black screen), that one in the material's black lead-in; it is
+  run only while `someone` holds (#11135's pre-release asset
+  `lampos-rows-11135`, `analysis/body-runs-by-scene.txt`). Replayed through `away.rs` on that run's own looks and
+  bodies (`examples/presence_replay.rs`), `someone_now` is right in 1,089
+  of 1,122 seconds against 1,073 by faces alone, head down 174 of 182
+  against 158, with the same 19 false present ([presence.md](presence.md),
+  "How it is measured"; `lampos-rows-11135`,
+  `analysis/rust-replay-bodies-block-after.txt`). On lamp-9e5f, held out
+  (presence.md), head down's false absent went 24 → 8 on `someone_now` and
+  9 → 8 on `someone`. Nothing is added to a look: the body was already
+  run and said; the eyes read it back off the bus once each turn of the
+  loop.
 - **On each look's own picture, no second decode:** the 320 by 240 the
   look already decoded for its faces (the detector's planes,
   `bodies::from_picture`), at most one each 100 ms (`Bodies::EVERY`), so at
   the looks' own rate, 2 to 4 a second. It is copied (the picture's planes,
   about a megabyte of floats, 0.03 ms of the look's own thread on the Mac)
   to a thread of its own that holds one; one it has no room for is
-  dropped, never waited for. pai-npu runs it on a thread of its own too,
-  so a look's own faces ask is never read or run behind a body
-  ([npu.md](npu.md), "`pose` on the faces socket").
+  dropped, never waited for. A look's picture is copied only when that
+  place is free (`busy`, cleared as the thread takes the one there), so a
+  look that would be dropped copies nothing. pai-npu runs it on a thread
+  of its own too, so a look's own faces ask is never read or run behind a
+  body ([npu.md](npu.md), "`pose` on the faces socket").
 - **MoveNet's input made there:** the picture fitted, bilinear, into 192 by
   192 centred on black (`bodies::fit`).
 - **Run on the NPU:** pai-npu's `pose` op on the eyes' own faces socket
@@ -3853,14 +4211,18 @@ face is out of view: standing at the desk, a back turned) and the gestures
   model source, no NPU or no pai-npu, an ask about each 8.5 minutes, never
   2 to 4 a second. A refusal that says its wait starts that count again
   (`bodies::failed_in_a_row`), so a slow first load after twelve
-  `preparing` waits 1 s, not 512 s. pai-npu drops unrun a body ask that
-  waited 300 ms for its thread (`faces::POSE_STALE`): the eyes have given
-  up on it by then.
+  `preparing` waits 1 s, not 512 s. A look already waiting for the thread
+  when a run fails was offered before that wait was set: it is dropped
+  unrun, as is any taken before the wait ends, unless its frame is from a
+  new camera (a clock gone back) (`bodies::waits`). pai-npu drops unrun a
+  body ask that waited 300 ms for its thread (`faces::POSE_STALE`): the
+  eyes have given up on it by then.
 - **On** wherever the eyes ask the NPU for their faces (`PAI_EYES_NPU=on`,
   the product's) and say `room/presence` (`PAI_PRESENCE=on`) on the bus:
   no switch of its own. A minute line in the journal counts runs, said,
   with a body and sure, the failures by kind (pai-npu's code, or
-  `failed`), and the time a run's fit took.
+  `failed`), the looks let go in a back-off (`bodies::waits`), and the
+  time a run's fit took.
 - **Cost, measured on the Mac** (`examples/body_cost.rs`, 300 of
   lamp-6baf's camera frames, the thread's own CPU time): the fit of a look's
   picture, 0.40 ms a run (p95 0.43). The lamp's processor took about 1.66
@@ -3896,7 +4258,8 @@ and it is never said.
 - **Beside the look, never in it** (`crates/eyes/src/gaze_worker.rs`).
   After a look has said its faces on the bus and sent the body its
   datagram, it offers its largest face and the frame at its own size (the
-  look's own decode, shared, never copied) to the gaze's thread, and goes
+  look's own decode, libjpeg-turbo's whole frame, "The look's decode";
+  shared, never copied) to the gaze's thread, and goes
   on. Only the newest offer is kept; one taken more than 180 ms after its
   look began is dropped (counted), and every ask of it ends by 200 ms after
   its look began (each waits only the time left, the model's taken again
@@ -3918,6 +4281,37 @@ and it is never said.
   report never waits for an ask. The gaze read comes back by the next look,
   which votes it at its own look's time: a face's first `looking` comes a
   look later than if the look waited for it, and no look waits for it.
+- **The mesh crops, a pixel's colours side by side** (18 Dec, the vision
+  program's CPU goal; always). The mouth's crop from the look's picture
+  (`mesh::crop`) and the gaze's from the frame at its own size
+  (`mesh::crop_full`, below), 256 x 256 bilinear, turned level: about 1.4 and
+  1.5 points of a core on lamp-9e5f with a face (eyesprof2, 17 Dec: about 6 ms
+  a mouth's crop and 7 to 10 ms a gaze's on its small cores;
+  `eyesprof2-1217-1750-face-main-leaf.txt`, `-summary.txt` and
+  `-face-main-lines.txt` in the pre-release `lampos-rows-11481`, with how each
+  time is worked out in its `README.txt`). The columns' turned offsets are
+  made once a crop, a pixel's weights once for its three colours, and the
+  three colours summed side by side, which the compiler runs two to a vector
+  and the third alone (checked in the build). Every value is the same float
+  operations in the same order, so the crop is the same to the bit:
+  `mesh::crop_tests` holds both cuts equal through every reader (the picture,
+  the frame at the eyes' scale (0.25 at 1280 x 960, 0.5 at 640 x 480) and at 1
+  and a sixth, a region's own pixels and the picture's through it), on seven
+  frame sizes and 15 to 17 faces each, at the edges, half and wholly out, one
+  sampled exactly on the last pixel, a tenth of a pixel to twice the frame,
+  turned every way, and a box at no place (NaN). An empty frame now cuts
+  black, where the old cut would have read past it. On the Mac
+  (`examples/crop_cost.rs`, five rounds of main, branch, branch, main;
+  `lampos-rows-11481`'s `crop_cost-abba/`) the gaze's crop took 28 to 38% less
+  (175 to 455 us against 281 to 635) and the mouth's 26 to 30% less (132 to
+  363 against 189 to 489); an earlier review's runs, not interleaved on a Mac
+  whose speed drifted, gave 1 to 41%. On the lamp (lamp-9e5f, 18 Dec
+  16:32, main's eyes against these, four face blocks ABBA with the face
+  clip, n = 2 a side; `lamp-ab/eyes-crops-11481.log` in
+  `lampos-rows-11481`): the gaze's thread 2.15 to 1.56 points of a core
+  pooled, the crops' own functions 4.93 to 3.09 points (leafprof, the
+  three crops), lamp-eyes 33.08 to 31.02, the looks, frames and faces
+  alike: PASS, 5 of 5 bars.
 - **The gaze.** On that thread the face is cut again, from the frame at
   its own size (`mesh::crop_full`, about 80 px between the eyes at the desk
   where the picture has 20), and meshed by pai-npu's `gaze_mesh` alone:
@@ -4267,9 +4661,11 @@ with the known face's id the eyes keep beside the known file
     (`asd::Verdicts::running_mean`; for the one near face, every passing id's
     reads, so a track found again mid-line keeps the line's mean); a face
     with no read yet is not vetoed. Light-ASD's own verdict is not used while
-    it is on. With it on, every frame of a near face goes to Light-ASD's crops
-    (a read without the voice's sound asks pai-npu nothing), so a line's
-    first second can be read at once. Without a readable `voice/activity`
+    it is on. With it on, every frame of a near face goes to Light-ASD's crop
+    thread (a read without the voice's sound asks pai-npu nothing), so a
+    line's first second can be read at once: the thread decodes frames and
+    reads seconds only for a line ("Only for a line", under Light-ASD
+    below). Without a readable `voice/activity`
     and without `PAI_EYES_SPEECH_OWN` in force it is dropped, said once,
     and `PAI_EYES_SPEAKING_HEARD`'s reading stands.
     **With `PAI_EYES_SPEAKING_ASD=on` and no read to veto by, it reads as
@@ -4483,8 +4879,9 @@ with the known face's id the eyes keep beside the known file
   eyes' own spans of speech sound instead of `voice/heard`
   (`own_speech`). Silero VAD v6 (`models/speech/SOURCE.md`, pinned by size
   and SHA-256, at `/opt/pai/eyes/models/silero_vad_16k_op15.onnx` or
-  `PAI_EYES_SPEECH_OWN_MODEL`) runs under tract on a thread of its own on
-  `mic2/audio`, the voice's echo-cancelled 16 kHz in 20 ms blocks, one
+  `PAI_EYES_SPEECH_OWN_MODEL`), computed here from the file's own numbers
+  (`own_speech::silero`; tract only parses the file), runs on a thread of
+  its own on `mic2/audio`, the voice's echo-cancelled 16 kHz in 20 ms blocks, one
   probability per 32 ms window with its state carried. A span opens after 2
   windows in a row at 0.98 or over (64 ms of speech Silero is sure of),
   from 96 ms before the first; a
@@ -4563,8 +4960,9 @@ with the known face's id the eyes keep beside the known file
   alone) the gate stays open and the running-mean veto lets 329 and 328 of
   332 alone silent seconds through on the two runs, about 99% (about 90%
   with the second round's spans). Host tests
-  (`own_speech::tests`; with the model, which is not in git, tract
-  against ONNX Runtime to 1e-4). On lamp-6baf it was the line of #10098's
+  (`own_speech::tests`, `own_speech::silero::tests`; with the model, which
+  is not in git, the network against ONNX Runtime and against tract to
+  1e-5). On lamp-6baf it was the line of #10098's
   switched-on set in both live runs, through the lamp's microphone with
   nobody at the desk (the rows under "HEARD_SPAN with the Light-ASD
   veto": 201 and 208 of 228 talk seconds caught, 23 of 332 silent ones
@@ -4667,6 +5065,77 @@ with the known face's id the eyes keep beside the known file
       0.43 to 0.46 in fours, 27% less (three runs in an arm64 Linux
       container on the Mac, not a lamp; the Mac's own cores show no saving,
       as they do not sleep).
+    - **The network computed here, not under tract** (17 Dec, the vision
+      program's CPU goal; always). Under tract a window the model read took
+      lamp-9e5f's small cores 1.84 ms (eyesprof2, 17 Dec: 5.75% of a core at
+      1,875 windows a minute, the eyes' largest cost after the frames, with
+      a face or without; `eyesprof2-1217-1642-summary.txt` in the pre-release
+      `lampos-rows-11447`, which holds every file this section's figures come
+      from) for about 0.68 M multiply-adds. The 15 Dec port of
+      the same graph, a frame at a time, read about 2.7 MB of weights a
+      window and saved only 11% on those cores (Cortex-A55), so the weights'
+      trips from memory look to be the cost there. `own_speech::silero`
+      computes the pinned file's 84-node graph itself, from its own
+      initializers (the pin by size and SHA-256 as before; a file whose
+      nodes' operations are not the pinned graph's, `silero::GRAPH`, is
+      refused at load, so a new Silero with the same weights' names and a
+      changed graph is never computed as this one):
+      - the STFT as a 256-point FFT in f64 under the file's own window (the
+        basis's first row): the file's 258 basis rows are the periodic
+        Hann window's DFT to the float's rounding (7.7e-8 at most), and a
+        basis further than 1e-6 from it, or with a NaN, is refused at load;
+      - each convolution output's taps read once for all the layer's
+        frames: about 0.45 MB a window;
+      - the LSTM cell's two rows a gate as one row of 256, one gate at a
+        time, so its 0.5 MB are one stream from memory: four rows at a time
+        read four streams, which the small cores do not fetch ahead: the
+        LSTM alone took 1.83 ms a window there four rows at a time in NEON
+        and 1.93 four rows at a time in the compiler's eight lanes (as this
+        ran before), against 0.36 one row at a time in the compiler's lanes
+        (lamp-9e5f's stage bench, 18 Dec 07:00, lamp-vision-evals
+        `data/silero-fast-20261217/stages-kit/`; `stages-1218.log`);
+      - sums in aarch64's own vector instructions on the lamp (four lanes,
+        fused multiply-adds; their loads are `unsafe`, `silero::dots_neon`:
+        the compiler's own vectorising gave the small cores two-lane,
+        de-interleaving loads), eight lanes elsewhere; a window allocates
+        nothing.
+      Same weights; a probability differs from tract's by float rounding
+      only. On the four monitor runs lamp-6baf's microphone recorded,
+      through `own_speech_wav` (lamp-vision-evals
+      `data/silero-fast-20261217/compare-out-a55.txt`; `compare-out-a55.txt`
+      and `compare-out.txt`): 106,005 windows with
+      the gate off (94,321 read by the model, 11,684 held as the lamp
+      spoke), and again as the eyes read them; the largest difference
+      3.9e-5, no window on the other side of 0.98 or 0.05, the gate reading
+      the same windows and every span the same.
+      - **Its cost on the lamp** (lamp-9e5f, 18 Dec 08:27, the micro-bench
+        `bench-kit/run.sh` with the bench binary it checks, 9da6eadaf3f3;
+        lamp-vision-evals `data/silero-fast-20261217/bench-kit/bench3-1218.log`,
+        `bench3-1218.log`; CPU p50 a window, each way alone, the eyes running beside it; 4,000
+        windows within 3.58e-7 of tract): on a small core (cpu0, Cortex-A55)
+        0.823 ms against tract's 1.609 in the eyes' bursts of 4 (49% less)
+        and 0.799 against 1.556 back to back; on a big one (cpu6, Cortex-A76)
+        0.235 against 0.594 (60% less) and 0.203 against 0.536. Before the
+        LSTM went one row at a time it was 2.34 ms on the small core, slower
+        than tract (03:31, `silerobench-1218-0331.txt`). With a face at the
+        desk, where tract's windows took 2.42 ms a window in the eyes (1,876
+        a minute, 7.6 points; `eyesprof2-1217-1750-face-main-lines.txt` and
+        `eyesprof2-1217-1750-summary.txt`), the
+        bursts' ratio (0.51) leaves about 3.9 points on the small cores. The
+        eyes' own A/B with the face clip and a voice
+        (`data/silero-fast-20261217/run.sh`) is still owed and comes here
+        before the merge.
+      Host tests (`own_speech::silero::tests`, in CI: the network against
+      the graph written out node by node in f64 with made-up weights and
+      the real window's basis, window after window with the state carried,
+      to 1e-5; the FFT's magnitudes against the basis's; a basis not the
+      windowed DFT, or with a NaN, refused; a graph not the pinned one's
+      refused, by `check_graph` and on the load path itself from a made
+      ONNX file; a missing or misshapen weight refused); with the model,
+      which is not in git, against ONNX Runtime and against tract on the
+      same file, both to 1e-5 (`own_speech::tests`, ignored in CI). The
+      start line ends "Silero's network is computed here, not under
+      tract".
     - **What the journal says:** the start line names the gate and the
       bursts. The minute line adds the windows the gate left unread, those
       the model read and their mean time, the bursts of 4, the time of all
@@ -4734,7 +5203,99 @@ with the known face's id the eyes keep beside the known file
     fallback if libjpeg fails there too; libjpeg's errors are caught as
     panics, never its exit. The minute line's `ms a decode and crop` is the
     decode's time per decode, the frames dropped while they waited (a clear,
-    a line's end) not among them.
+    a line's end, no line) not among them.
+  - **Only for a line (`asd::Cropper::lazy`, always; #10784).** With SPAN,
+    every frame of a near face comes to the crop thread, but only the
+    seconds SPAN's veto and CARRY read are ever read: those that end after
+    the line began (`asd::Verdicts::running_mean` and `evidence` take reads
+    from the line's start). So each frame carries the line it is in as the
+    eyes know it when it comes (`asd::Job::line`: the start of the span
+    covering it, `own_speech::Shared::span_at`, the same span the looks'
+    SPAN reads). Its box is settled as before, 5 frames later; then, while
+    no line wants it, the frame waits as the camera made it and is let go
+    undecoded once it is 1.5 s older than the newest frame come to the crop
+    thread (`asd::LAZY_HOLD_US`); with no frame coming (a camera stall), the
+    crops' own 2 s age (`RING_US`, checked every 200 ms) lets it go. A face's second is read
+    when a line began before its end and the newest frame that came with
+    that line is at most a second before its end (`asd::LINE_TAIL_US`, so a
+    line's last looks still get their reads). Its frames are decoded then,
+    in order, as each would have been decoded as it was cropped. A second
+    that came due before its line was known (the eyes' own spans are found
+    224 ms after they begin, p50, at most 272 ms, on three monitor runs'
+    `mic2.wav`; the crop thread is 0.2 s behind the camera) is read late,
+    as soon as the line is known (`asd::Cropper::line`). A second whose
+    frames were already let go is not read rather than read short of frames,
+    counted, however long before its line was found it came due (each face's
+    unread seconds are remembered 10 s, `asd::SKIPPED_KEPT_US`). Without
+    SPAN, a frame comes only while a line is heard and every
+    second is read, as before (`Job::line` `Some(0)`). The replay and the
+    tests' one-thread reader (`asd::Reader`) read every second, as before.
+    **Every second read is the same bytes as without this**, and none a line
+    wants is missed: on recorded frames (the 25-a-second capture and seven
+    sessions' look frames, a seeded schedule of lines each found up to 272 ms
+    late), every one of the 678 seconds the looks' spans can use read (and
+    912 of the 912 the read's own rule wants), each the same 25 crops and 100
+    MFCC frames, none extra, and pai-voice's own read hashed the same; 35%
+    fewer decodes with 41% of the time on a line; with short lines close
+    together, 744 of 744
+    ([verification/eyes-asd-lazy-20261215](verification/eyes-asd-lazy-20261215/README.md)).
+    The seconds no line reads, and their frames, are never decoded. A line's
+    first read is about as soon as before (p50 1 ms, at most 116 ms later at
+    lamp-9e5f's 1.27 ms a decode and crop: the frames waiting are decoded when
+    the line begins), and no reply waits for it. That figure is modelled, the
+    recorded frames' lines and decodes at the lamp's decode time. Measured on
+    lamp-9e5f (16 Dec, the second run below), the longest catch-up took 20
+    frames in 60.3 ms, 3.0 ms a frame, about twice the modelled decode: the
+    recorded frames' worst line (2 frames later, 28 decoded) would be about
+    165 ms at that. That is past the crop thread's queue of 4 frames (160 ms,
+    `asd::QUEUE`), so in such a line a camera frame can be dropped while the
+    catch-up runs, counted in the minute line's `dropped`, never waited for;
+    both lamp runs below counted 0 dropped. The catch-up runs on the crop
+    thread, never on the eyes' look loop or the voice. The minute line ends
+    with `N frames not decoded for no line, N seconds read late as their line
+    began, N let go, the longest catch-up N frames in N ms` (the minute's
+    longest: the frames it decoded and how long it took). **On lamp-9e5f**
+    (16 Dec, main's pai-eyes at 7feece2914 against this one, two pairs of
+    5-minute blocks with the muted face clip; the run files are the PR's
+    pre-release asset `lampos-rows-10784`, each figure's file named in
+    [the verification README](verification/eyes-asd-lazy-20261215/README.md)):
+    8 of 8 bars; pai-eyes 3.6 points of a core lower (36.5 to 32.9, the
+    median of each build's 60 samples, both blocks together; by pair 36.1
+    to 31.4 and 37.5 to 34.2, whose mean is 4.0 lower); 6,099 of 11,838
+    frames (52%) not decoded for no line; 0 seconds let go, 0 undecoded, 0
+    dropped; 1.27 ms a decode and crop on both. Again on this build with the
+    review's fixes: 8 of 8 bars; pai-eyes 5.4 points lower (30.1 to 24.7;
+    by pair 30.9 to 24.9, 29.4 to 24.6); 10,843 of 11,854 frames (91%) not
+    decoded for no line; 0 let go, 0 dropped; the longest catch-up 20
+    frames in 60.3 ms. No second was read late in either run.
+    Light-ASD's `seconds read` a minute now counts only a
+    line's seconds, so it falls with the time no one talks; the reads lost
+    rule (`asd::READS_LOST_AFTER_US`) counts the failures of those reads,
+    across lines as before. Since the seconds between lines are no longer
+    read, no read lands between two lines to reset it: two failed seconds 30
+    s or more apart, one in each line, mark the reads lost, and SPAN reads as
+    without it until the next read lands, about a second into a line.
+  - **The crop's resize, a source row at a time** (18 Dec, the vision
+    program's CPU goal; always). OpenCV's bilinear in integers, its two passes
+    kept apart (`asd::crop_reading`): each source row's pass across is made
+    once for all 112 kept columns, and kept while the next output row reads it
+    too; each kept column's two source columns are found once a crop. The
+    pixel at a time it replaced ran both passes for every output pixel through
+    closures and clamps: 2.1 points of a core on lamp-9e5f with a face
+    (eyesprof2, 17 Dec, about 1 ms a crop on its small cores;
+    `lampos-rows-11481`'s eyesprof2 files). The integers are the same, so the
+    crop is the same bytes: `asd::crop_tests` holds both cuts equal from a
+    whole grey frame, a region of it, an empty one and a partial decode's
+    rows, on seven frame sizes (1280 x 960 to 1 x 1), 68 crops a size for the
+    grey frames and 48 for each of three decoded regions, at the frame's
+    edges, half and wholly out of it, tiny and larger than the frame. On the
+    Mac (`examples/crop_cost.rs`, this thread's CPU time, a made-up frame;
+    five rounds of main, branch, branch, main; `lampos-rows-11481`'s
+    `crop_cost-abba/`) a crop took 48 to 67% less (25 to 50 us against 49 to
+    103). On the lamp (lamp-9e5f, 18 Dec 16:32, the A/B above;
+    `lamp-ab/eyes-crops-11481.log` in `lampos-rows-11481`) the asd thread
+    took 4.48 to 3.23 points of a core pooled, lower in each pair (4.52 to
+    3.15, 4.43 to 3.31).
   - **The box:** a frame is cropped 5 frames (0.2 s) after it came
     (`LOOKAHEAD_FRAMES`), so its box is the median over the 5 frames before
     and after it, and a box held between two looks moves on the straight line
@@ -4898,9 +5459,12 @@ with the known face's id the eyes keep beside the known file
     about 2.2 s.
   - **What it keeps:** crops and MFCCs, in memory only, and the frames
     waiting for their crop: each a whole camera frame as the camera made it
-    (its JPEG, colour; not the faces' grey region), at most the lookahead's
-    5, the same 2 s age and clears as a crop, so none is held more than
-    about 2.2 s. Each crop and MFCC goes by its own
+    (its JPEG, colour; not the faces' grey region): the lookahead's 5, and
+    while no line wants them, those of the last 1.5 s (`asd::LAZY_HOLD_US`,
+    about 37 more, let go undecoded after it), the same 2 s age and clears
+    as a crop, so none is held more than about 2.2 s. About 42 frames are
+    about 5.7 MB at the camera's median 136 KB a frame (the eyes'
+    recordings, above; an estimate, not measured on the lamp). Each crop and MFCC goes by its own
     age once 2 s have passed since it was captured (`RING_US`), whatever came
     after it: the crop thread checks on every frame and every 200 ms when
     none comes (`IDLE_CHECK_US`), so none is held more than about 2.2 s
@@ -4910,7 +5474,12 @@ with the known face's id the eyes keep beside the known file
     (`Asd::clear`): every frame queued or waiting, every second waiting for
     the NPU's thread, every crop, sound and verdict, and nothing from before
     is decoded, cropped or asked of pai-npu after it returns, save the one
-    ask whose last check came just before it.
+    frame being decoded as it returns and the one ask whose last check came
+    just before it. A line's catch-up ("Only for a line") checks for a clear
+    before each frame it decodes (`asd::Cropper::with_generation`), and the
+    frame cropped after the catch-up checks again, so a clear never lets the
+    frames waiting for a line, or the one cropped after them, be decoded
+    after it.
 
   **Development numbers,** offline, the lamp's own code
   (`pai-eyes-replay --asd`, its encoders by tract), on AMI's held-out meeting
@@ -4954,7 +5523,8 @@ with the known face's id the eyes keep beside the known file
   for two.
   Without `PAI_EYES_SPEAKING_SPAN`, nothing is decoded for it while no line
   is heard; the camera's 25 frames a second are only taken. With SPAN on,
-  every frame of a near face is decoded and cropped, line or not.
+  every frame of a near face was decoded and cropped, line or not, until
+  "Only for a line" (#10784): now only the frames a line's seconds read.
 
   **Only the rows the crops read** (`asd::decode_rows_read`, 14 Dec, #10543).
   Cutting the rows above the faces' region at the restart markers alone saved
@@ -5000,7 +5570,8 @@ with the known face's id the eyes keep beside the known file
   talking: about 17% with #9750's skip, and 16.5% and 15.4% with no face
   in the runs above. With a face near, they measured 41-43% of a core,
   about twice that goal's 20%. Both had `PAI_EYES_SPEAKING_SPAN` on, which
-  decodes every frame of a near face, line or not: with it, the goal was met
+  then decoded every frame of a near face, line or not (now only for a line,
+  "Only for a line", #10784): with it, the goal was met
   only with no face near; with this switch off it is met. Without SPAN the
   read decodes only while a line is heard, which no lamp run has measured.
   Bringing the read under it needs the decode off the CPU (the A733's video

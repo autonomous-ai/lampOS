@@ -97,7 +97,7 @@ kind = "focus"
 about = "Snooze an installed wellbeing nudge until tomorrow morning, turn it off, or turn it back on. Use all = true for the whole group. Leave both out for 'that one', the last. Use cancel_reminder for reminders the person set."
 # In short, with PAI_USE_SKILL_SUMMARY on (#6218); the same in every
 # wellbeing skill, so whichever is first in folder order says it.
-when = "When asked to snooze, turn off or on again an installed wellbeing nudge, or told they already did what it suggested. Use cancel_reminder for reminders the person set."
+when = "When asked to snooze a wellbeing nudge (a break for now or today), turn it off (for good) or on again, or told they already did what it suggested. Use cancel_reminder for their own reminders."
 
 [ask]
 policy = "nudge"

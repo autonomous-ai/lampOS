@@ -403,7 +403,13 @@ mod tests {
         let stock = fs::read("tests/fixtures/21233/lamp-fault-keep.conf.fixture").unwrap();
         let mut changed = stock.clone();
         changed.extend_from_slice(b"\n# local\n");
-        for (bytes, accepted) in [(stock, true), (changed, true)] {
+        // A mode other than 0644 is parked too, never refused (the PM's
+        // (a), #9961 c7841077557).
+        for (bytes, mode, accepted) in [
+            (stock, 0o644, true),
+            (changed.clone(), 0o644, true),
+            (changed, 0o600, true),
+        ] {
             let (tmp, state, _) = host::tests::stock();
             let root = tmp.path().canonicalize().unwrap();
             fs::create_dir(root.join("run")).unwrap();
@@ -413,6 +419,10 @@ mod tests {
             let hook = root.join("etc/systemd/system/lamp-voice.service.d/lamp-fault-keep.conf");
             fs::create_dir_all(hook.parent().unwrap()).unwrap();
             fs::write(&hook, &bytes).unwrap();
+            {
+                use std::os::unix::fs::PermissionsExt;
+                fs::set_permissions(&hook, fs::Permissions::from_mode(mode)).unwrap();
+            }
             let before = image(&root);
             let result = precheck(Some(&root), |_| {});
             if accepted {

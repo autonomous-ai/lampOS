@@ -51,7 +51,7 @@ Since #9348 (2 December 2026), the vision work the earlier builders had:
 - Change the crates above and the documents that belong to them, in the
   same commit.
 - Ssh to its own lamp, after asking its person each time; install there
-  under `/opt/lampOS/<part>/<sha256>/`, then `sudo sync`.
+  under `/opt/pai/<part>/<sha256>/` (`/opt/lampOS/` on a lamp not yet moved to the new names), then `sudo sync`.
 - Propose work as `scholes-P<n>` in its log and as a comment on the issue
   it belongs to, or on the current `lampos-queue` issue when none fits; it
   opens no issues and makes no labels.

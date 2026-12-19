@@ -143,9 +143,11 @@ export declare const topics: {
   readonly humans_faces_tracked: Topic<"humans/faces/tracked", Faces>;
   /** How familiar the remembered person at the lamp is: `level` `new`, `regular` or `close`, or `null` for nobody near, someone not remembered or not recognised. */
   readonly humans_familiar: Topic<"humans/familiar", HumanFamiliar>;
+  /** A gesture seen: a person near the lamp raised a hand. */
+  readonly humans_gestures: Topic<"humans/gestures", HumanGesture>;
   /** A hand in view: the palm's centre from the picture's left and top and its width (shares of the picture, 0 to 1), whether it is open, and the tracker's confidence; never the picture or its keypoints. */
   readonly humans_hands_tracked: Topic<"humans/hands/tracked", HandTrack>;
-  /** Whether anyone wants a hand looked for: `true` while a paired computer's `look` at `hand` stands, `false` when it ends; the eyes look for a hand only while it is true */
+  /** Whether anyone wants a hand looked for: `true` while a paired computer's `look` at `hand` stands, `false` when it ends. */
   readonly humans_hands_wanted: Topic<"humans/hands/wanted", HandsWanted>;
   /** How the person at the desk has sat over the current window (#6543): `window_s`, the time the window stands for, in every value said, at most 3600 (pai-seen's: the oldest kept sample's age plus 30 s… */
   readonly humans_posture: Topic<"humans/posture", HumanPosture>;
@@ -232,7 +234,7 @@ export declare const topics: {
   readonly lamp_shutdown_request: Topic<"robot/shutdown_request", ShutdownRequest>;
   /** What the face at the desk shows, against the person's own sitting (#1678, eyes.md): `state` (`away`, `at_desk`, `leaning_in`, `head_down`; `leaning_back` and `sitting_low` were dropped after lamp-7… */
   readonly room_activity: Topic<"room/activity", RoomActivity>;
-  /** Whether anyone is at the lamp (#1677, presence.md): `someone`, a face seen or a voice heard within 20 s (`RoomPresence::SOMEONE_WITHIN_S`), and `nobody_s`, how long nobody has been there in whole s… */
+  /** Whether anyone is at the lamp (#1677, presence.md): `someone`, a face seen or a voice heard within 20 s (`RoomPresence::SOMEONE_WITHIN_S`), held so a reader that acts on a leaving stays calm throug… */
   readonly room_presence: Topic<"room/presence", RoomPresence>;
   /** Unknown, quiet or busy; and `another_voice`, only where the second worker's one-face rule tracks it (`PAI_PERSON_SCOPE_ONE_FACE=on`): `false` when the conversation has shown no other person, `true`… */
   readonly room_state: Topic<"room/state", RoomState>;
@@ -733,6 +735,15 @@ export type HumanDoingMore = { tired_s_ago: number; tired_seen: number; drank_se
 /** The remembered person the eyes recognise at the lamp now, as a level, or `None`: nobody near, someone not remembered, or not recognised. */
 export type HumanFamiliar = { level?: FamiliarLevel | null };
 
+/** A gesture seen (`humans/gestures`): a person near the lamp raised a hand. */
+export type HumanGesture = { kind: HumanGestureKind; x: number; y: number; size: number; confidence: number; from: HumanGestureFrom };
+
+/** What a gesture was seen by: a hand's landmarks, or the body's points. */
+export type HumanGestureFrom = "hand" | "body";
+
+/** A person's gesture's kind on `humans/gestures` (a hand on the lamp's touch strip is `Gesture`, not this). */
+export type HumanGestureKind = "raised_hand" | "thumbs_up" | "index_up" | "wave";
+
 /** How the person has sat over the current window: the time it stands for, the share of its samples read as bad, and the region that was most often bad. */
 export type HumanPosture = { window_s: number; bad_share: number; region: PostureRegion };
 
@@ -913,7 +924,7 @@ export type Room = "unknown" | "quiet" | "busy";
 export type RoomActivity = { state: Activity; for_s: number; sitting_s: number; baseline: boolean; yawns?: number };
 
 /** Someone at the lamp, or nobody for how long, as the eyes judge it. */
-export type RoomPresence = { someone: boolean; nobody_s: number; by?: SeenBy | null };
+export type RoomPresence = { someone: boolean; someone_now?: boolean | null; nobody_s: number; by?: SeenBy | null };
 
 /** How loud the room is at the lamp now (`ears/level`): the last 100 ms of the room microphone against the room's own quiet, in dBFS. */
 export type RoomSound = { level_db: number; floor_db?: number | null; own_voice: boolean };

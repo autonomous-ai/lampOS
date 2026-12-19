@@ -500,3 +500,28 @@ def test_py07_stops_before_motion_for_privacy_or_mute(monkeypatch, tmp_path, top
     monkeypatch.setattr(subprocess, "run", lambda *a, **kw: pytest.fail("started a capture"))
     with pytest.raises(ValueError):
         capture.capture("fake:8765", tmp_path / "blocked")
+
+
+@pytest.mark.parametrize("pinned,failed", [("recorded", 0), ("another", 1)])
+def test_a_known_stale_row_fails_no_run_only_while_its_recording_is_the_pinned_one(
+        monkeypatch, tmp_path, capsys, pinned, failed):
+    kept = json.loads((run.HERE / "real" / "py01.json").read_text())
+    (tmp_path / "py01.json").write_text(json.dumps({**kept, "source": "0123456789abcdef"}))
+    monkeypatch.setattr(run, "record", lambda *_: kept)
+    monkeypatch.setattr(run, "fill_room", lambda: None)
+    pin = "0123456789abcdef" if pinned == "recorded" else "fedcba9876543210"
+    monkeypatch.setattr(run, "KNOWN_STALE", {"py01": (pin, "an older lesson 1")})
+    monkeypatch.setattr(sys, "argv", ["run.py", "--strict", "--virtual", "ws://lamp", "--real", str(tmp_path), "py01"])
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    assert run.main() == failed
+    out = capsys.readouterr().out
+    assert ("py01: STALE (known: an older lesson 1)" in out) == (not failed)
+    assert ("1 row(s) failed this run:" in out) == bool(failed)
+
+
+def test_the_known_stale_marks_name_each_rows_current_recording():
+    for row, (pinned, why) in run.KNOWN_STALE.items():
+        assert row in {p.id for p in PROGRAMS} and why
+        assert json.loads((run.HERE / "real" / f"{row}.json").read_text())["source"] == pinned, (
+            f"{row} was recorded again: take its KNOWN_STALE line out")

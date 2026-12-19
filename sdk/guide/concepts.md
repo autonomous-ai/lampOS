@@ -253,7 +253,7 @@ x86_64 Linux, no Docker). Neither your programs nor `pai` change: only `ROBOT` d
 It can't tell you about real sensing, motion or timing: try those on a lamp. More:
 [what is in it](../../os/crates/sim/README.md#without-a-build-or-docker).
 
-For tests with no browser or download, `pai sim` is a lighter stand-in in the kit: you publish its
+For tests with no browser or download, `pai sim` is a lighter stand-in in the PhysicalAI SDK: you publish its
 senses yourself, in a second terminal with its printed `export ROBOT=…` line
 ([cli.md](cli.md#sim--a-simulated-lamp-with-no-lamp)):
 

@@ -247,17 +247,28 @@ SIMULATED_BRIDGE = "simulated lamp-bridge"
 Item = tuple[str, str, bytes]
 
 
-def connect(host: str, port: int = DEFAULT_PORT, *, timeout: float = 5.0) -> Lamp:
+def _opening_headers(trust: str | None = None) -> dict[str, str]:
+    """The headers a connection opens with: the current names, and a simulator's trust where it is given or this
+    process holds it (PAI_SIM_TRUST: the simulator's own runner, never a program it runs: testing.TRUST_HEADER)."""
+    headers = {"X-PAI-Names": "robot"}
+    trust = (trust or os.environ.get("PAI_SIM_TRUST", "")).strip()
+    if trust:
+        headers["X-PAI-Sim-Trust"] = trust
+    return headers
+
+
+def connect(host: str, port: int = DEFAULT_PORT, *, timeout: float = 5.0, trust: str | None = None) -> Lamp:
     """Connect to the bridge on the robot at ``host``: ws://host:8765.
 
     ``timeout`` bounds the start: reaching the robot, the WebSocket handshake and the bridge's
     serverInfo. Raises NotConnected when the robot can't be reached or doesn't answer as a bridge,
-    and ValueError for a ``host`` that is no name or address.
+    and ValueError for a ``host`` that is no name or address. ``trust``: a simulator's token, for its
+    own runner (``pai sim`` with PAI_SIM_TRUST), else PAI_SIM_TRUST's.
     """
     if timeout is None:
         raise ValueError("timeout is a number of seconds above 0, not None")
     _check_timeout(timeout)
-    return Lamp(_url(host, port), timeout=timeout)
+    return Lamp(_url(host, port), timeout=timeout, trust=trust)
 
 
 @_this_process_only
@@ -270,7 +281,7 @@ class Lamp:
 
     _ITS_OWN = ("close", "closed")
 
-    def __init__(self, url: str, *, timeout: float = 5.0) -> None:
+    def __init__(self, url: str, *, timeout: float = 5.0, trust: str | None = None) -> None:
         self._pid = os.getpid()  # the process it is used in, checked first at each use (_here)
         self.url = url
         self._cond = threading.Condition()  # guards the state below; notified on every change
@@ -320,7 +331,7 @@ class Lamp:
                 url,
                 sock=sock,
                 subprotocols=[wire.SUBPROTOCOL],
-                additional_headers={"X-PAI-Names": "robot"},
+                additional_headers=_opening_headers(trust),
                 open_timeout=max(0.001, deadline - time.monotonic()),  # what is left of the one deadline
                 close_timeout=2,
                 max_size=_MAX_MESSAGE,
@@ -1093,7 +1104,7 @@ class Lamp:
         A move's name is like a file name: reuse it; changing the frames under the same name
         replaces the move. The body keeps one move a name, and 64 names until it restarts, past
         which it drops each new one: ``name``, unless given, is this program's, the same each run
-        (``program_move_name()``): its app's name on the robot (LAMP_APP), else its folder's when
+        (``program_move_name()``): its app's name on the robot (PAI_APP), else its folder's when
         its file is main.py (moth/main.py: moth), else its file's (peek.py: peek), else "move".
 
         It waits for the body's word on body/gesture and returns it once
@@ -2673,7 +2684,7 @@ def lamps_library(metadata: Mapping[str, Any], at: str) -> str | None:
             text = page.read(65536).decode("utf-8", "replace")
     except Exception:  # no such page, an older bridge: it says nothing
         return None
-    wheel = re.search(rf"{DISTRIBUTION.replace('-', '_')}-(\d+(?:\.\d+)*(?:rc\d+)?)-py3-none-any\.whl", text)
+    wheel = re.search(rf"{DISTRIBUTION.replace('-', '_')}-(\d+(?:\.\d+)*(?:rc\d+)?(?:\.dev\d+)?)-py3-none-any\.whl", text)
     return wheel.group(1) if wheel else None
 
 
@@ -2683,13 +2694,15 @@ FORMER_DISTRIBUTIONS = ("lampos-kit", "lampos", "physical-ai")
 
 
 def _older(version: str | None, than: str) -> bool:
-    """Whether ``version`` (as 0.1.23) is older than ``than``; False when either isn't one."""
+    """Whether ``version`` (as 0.1.23, 0.1.113rc8 or 0.1.113rc9.dev0) is older than ``than``, in
+    PEP 440's order (a development build comes before its version); False when either isn't one."""
     def parts(text: str | None) -> tuple[int, ...] | None:
-        match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:rc(\d+))?", text or "") if isinstance(text, str) else None
+        match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:rc(\d+))?(?:\.dev(\d+))?", text or "") if isinstance(text, str) else None
         if not match:
             return None
-        major, minor, patch, rc = match.groups()
-        return int(major), int(minor), int(patch), int(rc is None), int(rc or 0)
+        major, minor, patch, rc, dev = match.groups()
+        stage = (0, int(rc)) if rc else ((-1, 0) if dev else (1, 0))
+        return int(major), int(minor), int(patch), *stage, int(dev is None), int(dev or 0)
 
     mine, theirs = parts(than), parts(version)
     return mine is not None and theirs is not None and theirs < mine

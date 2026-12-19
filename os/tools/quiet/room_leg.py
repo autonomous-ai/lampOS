@@ -203,10 +203,10 @@ def locked(args, booked):
     )
     device = speaker(volume)
     ssh = shlex.split(
-        os.getenv("LAMP_SSH", "ssh -o BatchMode=yes -o ConnectTimeout=15")
+        os.getenv("PAI_SSH") or os.getenv("LAMP_SSH", "ssh -o BatchMode=yes -o ConnectTimeout=15")
     )
-    ssh += shlex.split(os.getenv("LAMP_SSH_OPTS", ""))
-    ssh.append(os.getenv("LAMP_USER", "orangepi") + "@" + args.lamp + ".local")
+    ssh += shlex.split(os.getenv("PAI_SSH_OPTS") or os.getenv("LAMP_SSH_OPTS", ""))
+    ssh.append((os.getenv("PAI_USER") or os.getenv("LAMP_USER", "orangepi")) + "@" + args.lamp + ".local")
     ssh.append(
         shlex.join(
             [

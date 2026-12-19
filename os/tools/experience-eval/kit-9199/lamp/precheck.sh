@@ -4,14 +4,14 @@
 #   precheck.sh            reads
 #   precheck.sh mark       also checks receipts and refuses (exit 3) if an item is due in 60 min
 set -u
-U=/run/lampos-eval
+U=/run/pai-eval
 type call >/dev/null 2>&1 || { echo "REFUSE: call() missing (send lamp/call.sh first)"; exit 9; }
 echo "time $(date +%s.%N | cut -c1-14) build $(sudo -n grep -o -E '"sequence": *[0-9]+' /var/lib/lampos-update/state.json | head -n 1 | grep -o -E '[0-9]+$')"
 echo "volume $(call volume_level '{}' '{"everyone":true}' | grep -o -E '"volume":[0-9]+')"
 echo "softvol $(amixer -c 0 sget Speaker 2>/dev/null | grep -o -E '\[[0-9]+%\]' | head -n 1) $(amixer -c 2 sget Speaker 2>/dev/null | grep -o -E '\[[0-9]+%\]' | head -n 1)"
-echo "lamp-name drop-ins: $(ls /run/systemd/system/lamp-name.service.d 2>/dev/null | tr '\n' ' ')"
-echo "lamp-voice drop-ins: $(ls /run/systemd/system/lamp-voice.service.d 2>/dev/null | tr '\n' ' ')"
-echo "voice $(systemctl is-active lamp-voice) name $(systemctl is-active lamp-name) policy $(systemctl is-active lamp-policy)"
+echo "pai-name drop-ins: $(ls /run/systemd/system/pai-name.service.d 2>/dev/null | tr '\n' ' ')"
+echo "pai-voice drop-ins: $(ls /run/systemd/system/pai-voice.service.d 2>/dev/null | tr '\n' ' ')"
+echo "voice $(systemctl is-active pai-voice) name $(systemctl is-active pai-name) policy $(systemctl is-active pai-policy)"
 page=$(call list_reminders '{"after_id":0}' '{"everyone":true}')
 echo "$page" | python3 -c '
 import json, sys, time

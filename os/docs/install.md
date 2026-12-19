@@ -33,14 +33,14 @@ brought up to date on 2026-10-28 for #4065, a part added over the air.
 - **lamp-4ace's units** (`deploy/lamp-4ace/`, 15 units and a timer, the
   controls' and Expression's settings, `RUNBOOK.md`). Every part is its own
   unit under `multi-user.target`, run as the board's user `orangepi` (the
-  voice as root), with no `lampos.target`, no slices and no keeper
+  voice as root), with no `pai.target`, no slices and no keeper
   (`LAMP.md`: "each its own systemd unit, no keeper yet"). Taken: every
   option and switch as the product's starting values, below. Not taken: the
   host name in each unit, the board user, settings kept inside a build's
   folder.
 - **lamp-52e6's units** (`deploy/lamp-52e6/`, 12 units and its own
-  `lampos.target`), the fifth's. Closer to the templates: `PartOf=` and
-  `WantedBy=lampos.target` on every unit, the body `Type=notify` with
+  `pai.target`), the fifth's. Closer to the templates: `PartOf=` and
+  `WantedBy=pai.target` on every unit, the body `Type=notify` with
   `WatchdogSec=5`. Taken as the second lamp to compare with: what two lamps
   share is the product, what differs is either one lamp's own or one lamp
   being behind (below).
@@ -54,7 +54,7 @@ brought up to date on 2026-10-28 for #4065, a part added over the air.
   whole, though the two lamps' are the same.
 - **The updater** (`lamp-update`, `crates/update`, [updates.md](updates.md),
   #737/#741). It installs a signed build's binaries part by part into
-  `/opt/lampOS/<folder>/<sha256>/` and switches a part by writing the new
+  `/opt/pai/<folder>/<sha256>/` and switches a part by writing the new
   hash into its unit (`crates/update/src/unit.rs`, `with_build`). It knows a
   part only by a unit in `/etc/systemd/system` whose `ExecStart=` names such
   a folder, adds a part only as `install` would and only from level 8
@@ -67,7 +67,7 @@ brought up to date on 2026-10-28 for #4065, a part added over the air.
   service for the lamp"). The old runtime's updater installs one package,
   `/opt/lampOS/lamp-os/<version>/` with `bin/service` (the keeper),
   `VERSION` and `units/`; the keeper links every unit in `units/`, enables
-  each part, ties `lampos.target` to its own unit and starts it. Shown on
+  each part, ties `pai.target` to its own unit and starts it. Shown on
   lamp-52e6 on 2026-10-14. Taken: linking the release's units, the bus
   root made as lamp-4ace has it, the old runtime's units masked. Open: this
   is a second way for software to reach a lamp, beside `lamp-update`
@@ -244,11 +244,11 @@ spoken through the voice's say service; the voice's own hello and its
 **19 October: every behaviour that has a skill runs as the skill** (the
 owner: "everything is a skill"). Install puts every product skill in
 `/var/lib/pai/skills/` (`install::PRODUCT_SKILLS` in `crates/update`),
-and every core skill is a product skill (the owner: core skills are always
-installed, installable ones as apps; `tests/install.rs` holds the two
-equal, Laugh glance parked out of both): thirty-one folders are installed,
-twenty-seven enabled (Bedtime and Morning since #5753, Dusty air since #9608; Comfort break is off by its own file, the five of `PRODUCT_SKILLS_OFF` by install), one of them hidden unless `PAI_UNPLUG=on`, which the product sets (#5747). Welcome back, Reminders, Task news, Onboarding, Stretch
-break, Stuffy air, Dance and Not feeling well keep their enabled defaults.
+with its own enabled default. The 21 included skills are listed in
+`install::PRODUCT_SKILLS`. Trial skills and optional nudges are excluded.
+The product no longer supplies `humans/posture` or `humans/doing_more`,
+so the bundle omits Posture and the four seen reactions. Sit back still
+uses the local leaning-in signal. Earlier installations retain their files.
 Night sleep (#940) is on: when the lamp sleeps at night, moved out of
 Expression ([alive.md](alive.md#night-sleep-is-a-skill)), with Expression's
 built-in sleep as the fallback for one release.
@@ -275,17 +275,13 @@ Light show (#1679), a show of slow-changing colours a person asks for,
 comes with the product since #5745, its `light_show` reached through
 `use_skill`. Light scenes and Point the light (#1679) come with the
 product since #5744, asked for by a person only and reached through
-`use_skill` too. Five core skills are installed disabled
-(`install::PRODUCT_SKILLS_OFF`, each with why): Light out when you leave
-(#1677, [presence.md](presence.md), which must never take the light of
-someone reading face down), Smoky air (#1684), until it is measured for
-false alarms on real traces, Feelings (#3691), which awaits its movement trial, and Room temperature and Room humidity
-(#9608), since the air sensor sits in the lamp's warm base and reads its
-heat ([air.md](air.md)). Dusty air is on since #9608, with V1's numbers. Install
-and a round's bundle write `enabled = false` (`install::OFF_LINE`) above
-each one's own `skill.toml`, so the folder in `skills/`, and a lamp
-run from it, keeps its own default and its cases; each adds no trigger and
-no function, and a trial turns one on on the lamp itself. Each
+`use_skill` too. Fresh installs and signed updates omit five trials.
+Light out could take the light from a reader looking down (#1677).
+Smoky air lacks false alarm measurements (#1684), and Feelings needs
+an observer trial (#3691). The sensor in the warm base cannot represent
+room temperature or humidity (#9608, [air.md](air.md)). Existing files and the person's stop list remain on the lamp.
+Install and updates prune retired names from the core turn-on record
+under #2585. Each included
 folder is installed whole but for its `tests/`. The voice's own paths still
 give way in the product's `pai-voice.service`: it has no hello of its own
 (#2825), and `PAI_SCHEDULE_SPEAK=skill` and
@@ -397,7 +393,7 @@ ignores them and starts as before (#2157). Factory reset empties both durable di
 interrupted writes and state kept aside, while retaining the private
 directories ([setup.md](setup.md)).
 
-**17 October: lamp-4ace's switches of that day became the product's** (joining.md's rule), taken from lamp-4ace's unit as it ran that day; most were switched on there on 16 or 17 October, several only as part of the groups of #1238's census, so their lamp record is that day's running, not a run of their own. They're the switch groups (lead-in to a tool, a waited answer kept, the stop told, the asker first only recorded, names checked, the staff note, task news at a pause, memory rules), the light requests (the voice's ring and the skills' half, `pai-skills.service`), the quiet pace, starting offline, the asleep ring, a sorry in another language, the lamp's name in passing ignored, first words kept, tasks asked and who asked, a cut keeping the name, the self-test's speaker, the stall recorder, the strong ring eye, and short sounds judged in a quiet room after a check. The head-touch carry (#711, #2948) pairs the voice's `PAI_HEAD_TOUCH=on`, `--controls-mute` (its record in `/var/lib/pai/voice/mute`, which `lampos.conf` makes and a reset empties) and `PAI_RESTORED_MUTE=on`, Expression's `--head-touch`, the body's `PAI_HEAD_TOUCH=on` (it folds when a hand puts the lamp to sleep, #1362), and the pins without `legacy_head`, all together. Not taken: those that need the second voice's configuration (stop words, its down-line and wait cue, the voice link), which a product lamp doesn't have; the office's own (its Harness target, its say group); those that need another part's flag the product doesn't pass (the Policy holding actions needs `pai-policy --act attention`, its hello and progress news need `--hello` and `--progress`, the full look needs the eyes' `--full-look`); and "that was weird", a builder's review tool whose marks (`/var/lib/pai/voice/marked/`) the reset doesn't wipe. Expression's catalogue differs too (`expression-alive-name-speech` on
+**17 October: lamp-4ace's switches of that day became the product's** (joining.md's rule), taken from lamp-4ace's unit as it ran that day; most were switched on there on 16 or 17 October, several only as part of the groups of #1238's census, so their lamp record is that day's running, not a run of their own. They're the switch groups (lead-in to a tool, a waited answer kept, the stop told, the asker first only recorded, names checked, the staff note, task news at a pause, memory rules), the light requests (the voice's ring and the skills' half, `pai-skills.service`), the quiet pace, starting offline, the asleep ring, a sorry in another language, the lamp's name in passing ignored, first words kept, tasks asked and who asked, a cut keeping the name, the self-test's speaker, the stall recorder, the strong ring eye, and short sounds judged in a quiet room after a check. The head-touch carry (#711, #2948) pairs the voice's `PAI_HEAD_TOUCH=on`, `--controls-mute` (its record in `/var/lib/pai/voice/mute`, which `pai.conf` makes and a reset empties) and `PAI_RESTORED_MUTE=on`, Expression's `--head-touch`, the body's `PAI_HEAD_TOUCH=on` (it folds when a hand puts the lamp to sleep, #1362), and the pins without `legacy_head`, all together. Not taken: those that need the second voice's configuration (stop words, its down-line and wait cue, the voice link), which a product lamp doesn't have; the office's own (its Harness target, its say group); those that need another part's flag the product doesn't pass (the Policy holding actions needs `pai-policy --act attention`, its hello and progress news need `--hello` and `--progress`, the full look needs the eyes' `--full-look`); and "that was weird", a builder's review tool whose marks (`/var/lib/pai/voice/marked/`) the reset doesn't wipe. Expression's catalogue differs too (`expression-alive-name-speech` on
 lamp-4ace, `expression-alive` on lamp-52e6): the product takes lamp-4ace's, plus the `speaking` section (#933): the nods on stressed words, the base's sway between sentences (#1067) and the settle at the end, which no catalogue in `deploy/` had, so a product lamp only leaned while it spoke (the body's lean, #1010, needs no catalogue). `speaking_engine`'s `the_products_catalogue_nods_sways_and_settles_as_the_alive_one_does` holds the product's to the alive catalogue's.
 
 The head-touch evidence is two separate checks. Fifth's attended lamp-52e6
@@ -887,6 +883,19 @@ the body by hand on a private mood socket (no voice, idle, wake or glances),
 tells it `listening` with `pai-body-mood`, and asks it to stand at 30%,
 then at 100%, and writes where the arm stopped at 100% in place of
 lamp-4ace's. An arm that does not reach its full stand writes nothing.
+For lamp body v2 add `--low-stand`: the stand is then the low one, offsets
+from this lamp's own rest, kept as they are once the arm reached it, and the
+servos are let go at rest ([body.md](body.md), "The low stand"). Its
+`lamp.env` says `--body v2`, which a body from before lamp body v2 refuses as
+an unknown option, so it does not start; and such a body has the old pitch
+floor over the low stand anyway. So a v2 lamp never takes, or goes back to, a
+build before lamp body v2: the factory writes it only from a build that has
+it, and a v2 lamp stays off updates until the stable build has it.
+A lamp the hardware kit gave lamp body v2 on 21233 (its drop-in on
+`lamp-body`) takes the rename like any other: the migration recognises the
+kit's files exactly and writes this form into its `lamp.env` with the kit's
+stand ([updates.md](updates.md), "Private verification for the product
+rename").
 Ctrl-C during a stand sends the body SIGTERM, which eases the arm back, and
 stops the steps. Every body run passes `--let-go-at-stop on` (#1776), so the
 lamp is let go once it is down and step 1 can be done again: a lamp that has
@@ -1467,9 +1476,9 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      never rewrites `lamp-update.service`, so a pin or switch written there
      would reach only a lamp installed after it. Instead the pinned Harness
      manifest itself is compiled into lamp-update (`product::MANIFEST`, from
-     `deploy/harness/cli-0.7.61.metadata.json`, a byte-for-byte copy of
+     `deploy/harness/cli-0.7.72.metadata.json`, a byte-for-byte copy of
      Harness's CDN manifest `https://storage.googleapis.com/s3-autonomous-upgrade-3/harness/cli/metadata.json`
-     when it named 0.7.61; 0.5.98 or newer is needed for Hermes on the lamp, openharness#3807, #5978). The signed manifest names lamp-update by its
+     when it named 0.7.72; 0.5.98 or newer is needed for Hermes on the lamp, openharness#3807, #5978). The signed manifest names lamp-update by its
      SHA-256, so the build's Ed25519 signature covers the pin (#3693's
      decision (a): a sha256 pin in our signed manifest is enough, as Harness
      signs nothing). Nothing is fetched or hosted for it: the one-shot checks
@@ -1484,7 +1493,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      never reads it again from its server.
      After the install, `harness
      version` is compared with the manifest's `cli.version` and journaled:
-     `Harness 0.7.61 is the pinned version`, or `Harness says version …, not
+     `Harness 0.7.72 is the pinned version`, or `Harness says version …, not
      the pinned …`. Another version, or none, is recorded `failed` with
      `version`, not `installed`, so the app can tell it apart. Harness is
      still there and pai-tasks is still started again. While Harness is
@@ -1496,7 +1505,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
        hn (`HARNESS_TUI_MANIFEST_URL`). Copies of them, byte for byte but
        for a file URL CI moves to the CDN (below), and of the installer
        itself (`https://cdn.autonomous.ai/harness/cli/install.sh`)
-       are under `deploy/harness/`, copied on 15 Dec 2026 (the four
+       are under `deploy/harness/`, copied on 19 Dec 2026 (the four
        manifests again on 17 Nov 2026, when Harness's CDN had moved the files
        they name from `storage.googleapis.com` to `cdn.autonomous.ai`, #6256
        F7, #7423: a lamp downloads those files), and compiled in
@@ -1767,8 +1776,10 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      the walk to end, whatever the voice is doing; Hermes's install rides
      after Harness's in Harness's one-shot, at the build's Harness pin.
      The one exception is the setup walk itself: while it is under way
-     (the voice's onboarding file, as the round's own walk hold reads it,
-     `crates/update/src/walk.rs`) the round waits.
+     on a lamp (the voice's onboarding file, as the round's own walk hold
+     reads it, `crates/update/src/walk.rs`) the round waits. A robot whose
+     installed profile names another id (Reachy Mini) is not held
+     (`walk::holds_agents`, #11537).
      Harness's own install is not held by it. **The app's tap** (#6240,
      always on,
      `crates/update/src/engines.rs`; docs/cloud.md, "The lamp's agents"):
@@ -3344,7 +3355,9 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      switch `tap` and the agent missing or failed, marks it pending
      (`engines::Tap::pending`, as OpenClaw's). The next round's step
      (`tap_install::after_round`) then opens `Window::Asked` (never while
-     the setup walk is under way), writes the ask (`codex-ask.json`,
+     the setup walk is under way on a lamp; a robot whose installed profile
+     names another id, such as Reachy Mini, is not held:
+     `walk::holds_agents`, #11537), writes the ask (`codex-ask.json`,
      `claude-ask.json`), records `installing` and starts Harness's
      one-shot, which installs it after Hermes and OpenClaw. A round with no
      tap records a missing agent `absent` and asks nothing; a failure waits
@@ -3776,7 +3789,7 @@ PAI_SUDO=… os/deploy/sync-skills.sh --apply --rev REV --lamp orangepi@lamp-XXX
 
 It writes each skill of `install::PRODUCT_SKILLS` at REV into
 `/var/lib/pai/skills` as install does: every file but the skill's
-`tests/` and hidden files, 0644 in 0755 folders, and the skills of
+`tests/` and hidden files, 0644 in 0755 folders. For older revisions it writes the skills of
 `install::PRODUCT_SKILLS_OFF` with `install::OFF_LINE` above their
 `skill.toml`. A skill the build ships off (that line, or its own
 `enabled = false`, as Comfort break) that the lamp has turned on
@@ -4103,7 +4116,7 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
     `last`, so a move that fails (the eMMC full or read-only) keeps the
     kept boots and writes a `pai-journal-keep:` line to the journal. At
     boot (`ExecStartPost=`, `link`) each kept file is linked into
-    `/run/log/journal` as `lamp-kept-<last|previous>-….journal`.
+    `/run/log/journal` as `pai-kept-<last|previous>-….journal`.
     journalctl (systemd 252) reads journal files at the top of
     `/run/log/journal` as well as its machine's folders, symlinks
     included. A crash runs nothing, so its boot isn't kept (accepted).
@@ -4216,7 +4229,7 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
     nothing more. Every part's lines are in them, the voice's and the eyes'
     among them.
   - **How it is read:** each copy is linked into `/run/log/journal` as
-    `lamp-kept-setup-….journal` once its original has left the journal
+    `pai-kept-setup-….journal` once its original has left the journal
     (the cap's vacuum), and at every boot by `link`, so `journalctl -u
     pai-voice -u pai-eyes` reads the setup in the same boot and after a
     reboot, and never reads a line twice.

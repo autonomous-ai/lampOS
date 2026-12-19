@@ -57,20 +57,24 @@ def verified_grant(grant, public):
 
 PUBLISH = "lampOS — sign and publish the tested lamp-voice artifact"
 CACHE = "lampOS — renew the pull requests' ARM64 cache"
+FEED = "lampOS — grant the development lamps' feed"
 
 
 def published(run_id, run):
-    """A successful push run, or one whose only unfinished job is the pull requests' cache
-    renewal: the build is signed and published once every other job has passed, and that
-    renewal (about 20 minutes when it rebuilds) changes nothing a lamp downloads."""
-    if run["status"] == "completed":
-        return run["conclusion"] == "success"
+    """A successful push run, or one whose build is signed and published and whose only other
+    jobs left are the pull requests' cache renewal, still running or passed, and the development
+    lamps' feed grant, in any state: neither changes what the build is (the renewal can take 20
+    minutes), and a feed grant that failed or was cancelled never stops the build's grant."""
+    if run["status"] == "completed" and run["conclusion"] == "success":
+        return True
     jobs = api(f"actions/runs/{run_id}/jobs?per_page=100")["jobs"]
-    rest = [j for j in jobs if not j["name"].startswith(CACHE)]
-    return (len(rest) < len(jobs)
+    cache = [j for j in jobs if j["name"].startswith(CACHE)]
+    feed = [j for j in jobs if j["name"].startswith(FEED)]
+    rest = [j for j in jobs if j not in cache and j not in feed]
+    return (bool(cache or feed)
             and [j["conclusion"] for j in rest if j["name"].startswith(PUBLISH)] == ["success"]
             and all(j["status"] == "completed" and j["conclusion"] in ("success", "skipped") for j in rest)
-            and all(j["conclusion"] in (None, "success") for j in jobs if j["name"].startswith(CACHE)))
+            and all(j["conclusion"] in (None, "success", "skipped") for j in cache))
 
 
 def plan(inputs, start, now, public):
@@ -95,13 +99,17 @@ def plan(inputs, start, now, public):
     gate_ids = inputs["gate_ids"].split(",")
     revision = 1
     if any(a["name"] == ASSET for a in release["assets"]):
-        # A later revision of the same build's grant: it widens the gate and keeps every lamp
-        # the live grant admits, so a lamp mid-switch keeps its admission.
+        # A later revision of the same build's grant: it keeps every lamp the live grant
+        # admits, so a lamp mid-switch keeps its admission.
         live = verified_grant(download(tag, ASSET), public)
         require(live["channel"] == "lamp-voice" and live["sequence"] == seq
                 and live["github_envelope_sha256"] == live["cdn_envelope_sha256"] == digest
                 and live["audience"] == "gate", "live grant is for another build")
-        require(set(live["gate_ids"]) < set(gate_ids), "a later grant keeps every lamp and adds one")
+        # Or, once the live grant has expired, renews the same lamps: a move that could not
+        # finish inside its window needs the same admission again, never a narrower one.
+        require(set(live["gate_ids"]) < set(gate_ids)
+                or (set(live["gate_ids"]) == set(gate_ids) and now >= live["expires_at"]),
+                "a later grant keeps every lamp and adds one, or renews an expired one")
         revision = live["revision"] + 1
     m = S["verified"](json.loads(envelope), public)
     require(m["sequence"] == seq and m["commit"] == commit

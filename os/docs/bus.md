@@ -239,6 +239,12 @@ system-call or scheduler delays. Existing `recv`, including its zero-timeout
 drain, is unchanged. The [action-receipt auditor](actions-done.md) uses one
 deadline for its whole observation interval.
 
+`Subscriber::recv_queued(&mut datagrams)` reads only what is already queued on
+the socket, without waiting and without a deadline: at most `datagrams`, those
+passed over included, each taken off the count. It is for a bounded reader
+that must not leave a newer value behind because its thread was preempted. It
+does not read the topic's kept value.
+
 A program that waits on several topics at once can `poll` their sockets: a
 `Subscriber` is `AsFd`, readable when a datagram waits. One already read
 ahead (to find out whether anything was waiting) is no longer in the socket,
@@ -430,8 +436,9 @@ topic, F2 of #10152's plan) that this one does not provide.
 | Topic | Writers taken | Subscriber |
 |---|---|---|
 | `voice/camera_permit` | `pai-voice.service` as root | pai-eyes (`eyes_permit`, `crates/eyes/src/permit.rs`) |
-| `body/gaze_command` | pai-eyes, pai-skills or pai-bridge services as `pai` | pai-body (`crates/body/src/targets.rs`) |
+| `body/gaze_command` | pai-eyes, pai-skills (a skill's `look_at`, #10709) or pai-bridge services as `pai` | pai-body (`crates/body/src/targets.rs`) |
 | `body/mood_command` | pai-voice as `root`, pai-skills or pai-bridge as `pai` | pai-body (`crates/body/src/targets.rs`) |
+| `humans/hands/wanted` | `pai-control.service` as `pai` | pai-eyes (`eyes_hands`, `crates/eyes/src/hands_look.rs`): no other process can make the eyes look for hands with nobody near; a standing "wanted" is said again every 10 s, so eyes that start later learn it within that |
 
 
 ### Who sent a message (`Bus::subscribe_passing_callers`)
@@ -684,7 +691,8 @@ Reuse the same `call_id` on a retry so the server can return a recent
 reply for that caller and ID without repeating the write.
 
 A message must fit in 60,000 bytes. Refer to a picture or sound by its
-topic and sequence number instead of copying it into the request.
+topic and sequence number instead of copying it into the request, or send
+its bytes as a private call's [attachment](#attachments).
 
 ### Following an action
 
@@ -720,6 +728,68 @@ The `voice/say` and `tasks/run` actions send the words through a private
 goal service. Keep the words out of feedback, status, cancellation and
 results. The `actions/call`, `schedule/call` and `eyes/who` services also
 use private calls.
+
+### Attachments
+
+A private call can carry bytes that never go inside a message: a frame, a
+face's crop, a JPEG (F3 of #10152's plan, `pai_bus::attach`). The caller's
+`Client::call_attached` writes them into a new memory file
+(`memfd_create`), seals it against writing, growing and shrinking, and sends
+its descriptor with the request's one datagram (`SCM_RIGHTS`). The request
+says the file's size (`"attached": N`). The server's
+`Request::attachment(most)` reads it once into its own memory, taking only a
+regular file of exactly that size, at most `most` bytes (4 MiB at most), and
+on Linux only one sealed so: the sender can change nothing after the send.
+`Server::reply_attached` answers the same way.
+
+- **No path.** The file has no name in any folder. It lives while a
+  descriptor to it does, so nothing is left on disk, no folder is hidden from
+  other programs and nothing outlives the call.
+- **Only the two ends.** A request goes only to the service's own socket,
+  and a reply only to the caller's (above). A public call takes no
+  attachment: `Client::call_attached` and `Server::reply_attached` refuse a
+  public one (`InvalidInput`), since its request is observed and its reply
+  published. A refusal carries none.
+- **Never kept for a retry.** A reply with an attachment is not saved: a
+  retry of the same `call_id` is told `attachment not kept`. The work is
+  never done twice, and a body never comes without its bytes.
+- **Who answers.** `Client::new_private_from(…, servers)` takes replies
+  only from the units it names, as the kernel names each reply's sender
+  ([writers checked](#writers-checked)): anyone else's is passed over before
+  it is parsed, counted (`Client::refused`) and said once. Linux only.
+- **Who is sent to.** The same caller sends only to a `service.sock` one of
+  `servers`' users owns (its `st_uid`, checked on the socket it connected).
+  The bus root is the bus group's to write, so another program of the group
+  could make a call's request folder on a fresh bus and bind first; such a
+  squatter is sent nothing, attachments least of all, and the call is
+  `PermissionDenied`. A private socket's folder was already its owner's
+  alone (`check_service`); this also names whose it must be.
+- **A late reply is passed over.** A caller that stopped waiting at its
+  deadline finds the late reply in its queue at its next call, sees it is
+  addressed to the call before, and closes its file unread.
+- **The copies are a socket's.** One write in and one read out each way, as
+  a stream's write and read were. Off Linux an unlinked temporary file
+  stands in, with no seals (development only).
+
+Measured with `cargo test -p pai-bus --release --lib -- --ignored
+a_looks_round_trip --nocapture` (2,000 asks of 245,760 bytes, each answered
+at once with 53,760; 16 Dec, #11188). The two runs' output is in
+[verification/bus-attach-bench-20261216](verification/bus-attach-bench-20261216/README.md):
+`bench-bus-linux.txt` for the Linux column, `bench-bus-mac.txt` for the Mac's.
+
+| | Linux (x86, a shared build box) | Mac (M-series, development) |
+|---|---|---|
+| a stream per ask, as faces.sock | p50 0.164 ms, p95 0.238 ms | p50 0.376 ms, p95 2.054 ms |
+| a private call, both attached | p50 0.428 ms, p95 0.592 ms | p50 7.025 ms, p95 27.4 ms |
+| the call alone, nothing attached | p50 0.106 ms, p95 0.119 ms | p50 0.196 ms, p95 0.284 ms |
+| the two files alone, made, sealed, read | p50 0.160 ms, p95 0.180 ms | p50 3.705 ms, p95 10.2 ms |
+
+On Linux a look's transport costs about a quarter of a millisecond more than
+a stream: 0.264 ms at p50 (0.428 − 0.164) and 0.354 ms at p95. The two memory
+files, timed alone, are 0.160 ms of that at p50 (0.180 ms at p95); the rest
+was not timed apart. The call with nothing attached takes 0.106 ms at p50. A
+Mac number says nothing about a lamp: its temporary files and its descriptor
+passing are far slower than a memory file.
 
 ### Moving from sockets
 
@@ -766,9 +836,10 @@ of each, and its kind and period as a declaration, are in
 | `camera/image` | Where the newest picture is, and when it was taken. The picture itself stays in a file. Read by the voice for take a look's picture (#10152, always since #10242; subscriber `voice_look`, only while a look waits, which the eyes take as a look pending; [second-voice.md](second-voice.md)) and by pai-seen, and by pai-control's fast camera stream (subscriber `control`, only while a computer's stream runs, #10547), and by pai-bridge's `camera/jpeg` (its kept message, `Bus::latest`, at each look while a kit client subscribes, the kit is on, the lamp is not private and the ring shows its mark: the PM's c7719145864 ruling 2; [developer-kit-product.md](developer-kit-product.md)) | latched | Eyes | Every frame the camera makes, 25 a second (its one rate since #10314) |
 | `body/joint_states` | Position, speed and load of each joint | latched | Body | 10 to 20 a second |
 | `humans/faces/tracked` | The faces in view: a passing id, where, and whether it is turned to the lamp | latched | Eyes | With each look |
-| `humans/hands/tracked` | A hand in view: where, how wide, open or not, and how sure; never the picture | stream | Eyes (when built), only while a hand is wanted | One a look while a hand is wanted and seen |
-| `humans/bodies/tracked` | The body in view: one person's 17 points (COCO's order) as shares of the whole frame, each with its score, the person's score, the frame's capture stamp and the model's id; never the picture ([eyes.md](eyes.md), "The body in view") | latched | Eyes: MoveNet on the NPU (pai-npu's `pose` on the faces socket) on each look's own picture, only while `room/presence` says someone or a sure body was seen within 20 s | With each look (2 to 4 a second, at most 10) while someone may be at the lamp (or a sure body was seen within 20 s); nothing otherwise |
-| `humans/hands/wanted` | Whether anyone wants a hand looked for | latched | pai-control | When a computer's look at a hand starts or ends |
+| `humans/hands/tracked` | A hand in view: where, how wide, open or not, and how sure; never the picture | stream | Eyes, only while a hand is wanted, from their hands on the NPU (eyes.md, "Gestures") | One a look while a hand is wanted and seen |
+| `humans/gestures` | A gesture seen: a raised hand of a person near the lamp (a thumbs-up, a point and a wave to come), where, how large and how sure; never the picture or who | stream | Eyes, from their hands on the NPU, only while a near face is seen (eyes.md, "Gestures") | One when a gesture is first held long enough |
+| `humans/bodies/tracked` | The body in view: one person's 17 points (COCO's order) as shares of the whole frame, each with its score, the person's score, the frame's capture stamp and the model's id; never the picture ([eyes.md](eyes.md), "The body in view") | latched | Eyes: MoveNet on the NPU (pai-npu's `pose` on the faces socket) on each look's own picture, only while `room/presence` says someone (which a sure body holds) | With each look (2 to 4 a second, at most 10) while someone is at the lamp; nothing otherwise |
+| `humans/hands/wanted` | Whether anyone wants a hand looked for. Read by the eyes from pai-control's service as `pai` alone ("Writers checked") | latched | pai-control | When a computer's look at a hand starts or ends, and every 10 s while one stands |
 | `humans/familiar` | How familiar the remembered person at the lamp is, as a level, with no name | latched | Eyes, with `--visits on` (#1670) | At each recognition, every 2 s |
 | `humans/seems` | How the near face seems, as a kind and a confidence, for measuring; Mood reads its kind (#1671, mood.md) | latched | Eyes, with `--seems` or `--seems-blendshapes` (#1671) | At most every 2 s while a face is near |
 | `humans/doing` | What the person at the desk was last seen doing this sitting: seconds since a drink, eating or a stretch was seen (with `PAI_SEEN_BREAK_IS_STANDING=on`, the break since their return from a stand-up, not a stretch; from the desk arrival when none was, so always said), the last seen and how sure (#6543) | latched | `pai-seen` ([seen.md](seen.md), #6543 phase 2) | Every 30 s while a sitting lasts, and at once after a burst that saw something; each good for 90 s; begun again on `room/stood_up` |
@@ -784,7 +855,7 @@ of each, and its kind and period as a declaration, are in
 | `voice/link` | Whether the provider can be reached | latched | Voice, with `PAI_BUS=on` (#830): unavailable once down for 5 s, reason `transport` | Once a second |
 | `robot/online` | Whether the lamp can reach the internet, worked out from the parts' links | latched | Health, with `--online on` (#830) | Once a second |
 | `room/state` | Quiet or busy | latched | Voice, later the situation | When it changes, and once a second |
-| `room/presence` | Whether anyone is at the lamp: someone (a face or a voice within 20 s), or nobody for how long (#1677, [presence.md](presence.md)) | latched | Eyes, with `PAI_PRESENCE=on` | Once a second while they look, and when someone comes or goes; each good for 3 s |
+| `room/presence` | Whether anyone is at the lamp: someone (a face or a voice within 20 s) and someone now (within 5 s), or nobody for how long; a face counts when the detector is sure of it (0.70) or it is near (0.10 of the picture tall), a sure body in view holds someone a face or voice showed, and a room the body runs see empty ends `someone` 3.5 s after a face that left with no body seen after it, 5 s after a body seen after the face or a voice, and only at 20 s after a body that held someone alone or in a dark picture (#1677, [presence.md](presence.md)) | latched | Eyes, with `PAI_PRESENCE=on` | Once a second while they look, and at once when someone comes or goes, or is no longer seen now or seen now again; each good for 3 s |
 | `room/activity` | What the face at the desk shows: at the desk, leaning in, head down, or away, with how long and the sitting's length (#1678, [eyes.md](eyes.md)) | latched | Eyes, with `PAI_ACTIVITY=on` | Once a second while they look, and on a change; each good for 3 s |
 | `room/stood_up` | Someone at the desk stood up and left, and the sitting's length (#1678) | event | Eyes, with `PAI_ACTIVITY=on` | Once each time |
 | `eyes/camera_closed` | The camera is shut for a close the voice asked a receipt for, and whether the device's last stop released it (#1802, [onboarding.md](onboarding.md)) | latched | Eyes | Once per asked close, after the stop |
@@ -833,6 +904,16 @@ said the voice says once a second that it is alive on them. Before it did,
 their subscribers were told "no publisher is alive" before and after
 every sentence.
 
+The state is said from the voice's start, in every state (#9961). From
+the start until a run says it, a thread of its own says `resting` once a
+second (`StartingState`): a start can take tens of seconds before any run
+publishes (lamp-dbda on 22140: 35 s, and Expression and Health heard
+only the old OS's state). A wait with the microphones closed, by the
+person's mute, the privacy switch or the restart guard, says `resting`
+with each of its health reports (`WaitHealth`). A failed publish on any
+voice topic is said once in the journal, and once more when that topic
+is published again (`bus_out::loud`).
+
 The four Voice bus fixtures for state cadence, heard/said routing, function
 call filtering and room cadence subscribe before their first publication.
 Subscription has bound and named the socket when it returns; first delivery
@@ -857,8 +938,8 @@ that owns it:
 | Topic | Published by | Read by |
 |---|---|---|
 | `room/state` | the voice's provider worker, on each change and once a second | the policy, and Expression |
-| `room/presence` | the eyes, with `PAI_PRESENCE=on`, from their looks and `voice/heard` ([presence.md](presence.md)) | `pai-skills` (Light out when you leave; Who was here's record, #1685); Messages (#1673) |
-| `humans/bodies/tracked` | the eyes, MoveNet on the NPU (pai-npu's `pose` on their faces socket) on each look's own picture, at most one each 100 ms, while `room/presence` says someone or a sure body was seen within 20 s ([eyes.md](eyes.md), "The body in view") | the eyes' gestures (a wave, a raised hand, as they are built); the eyes' presence for a person whose face is out of view (to come); a skill naming it in `[permissions] topics`, the private `body_pose` use (cloud.md) |
+| `room/presence` | the eyes, with `PAI_PRESENCE=on`, from their looks, `voice/heard` and `humans/bodies/tracked` ([presence.md](presence.md)) | through `pai_msgs::HeldPresence` (20 s): `pai-skills` (Light out when you leave, Who was here's record #1685, made skills, Keep watch), `pai-seen`, `pai-world`; as said: `pai-body`'s fold, peek (Messages, #1673, reads none) |
+| `humans/bodies/tracked` | the eyes, MoveNet on the NPU (pai-npu's `pose` on their faces socket) on each look's own picture, at most one each 100 ms, while `room/presence` says someone, which a sure body holds ([eyes.md](eyes.md), "The body in view") | the eyes' presence, read back off the bus as `eyes_presence`: a sure body holds `room/presence`'s someone for a person whose face is out of view, and runs that find nobody end its pause ([presence.md](presence.md)); the eyes' gestures (a wave, a raised hand, as they are built); a skill naming it in `[permissions] topics`, the private `body_pose` use (cloud.md) |
 | `room/activity`, `room/stood_up` | the eyes, with `PAI_ACTIVITY=on`, from their looks ([eyes.md](eyes.md)) | `pai-skills` (Stretch break waits for a look up); "watches you leave" (#1669); with `PAI_DESK_TIME=on`, the wellbeing notes' `{sitting}` and the voice's `desk_time`, the current sitting only, told only when asked (#7694, second-voice.md) |
 | `humans/doing`, `humans/doing_seen`, `humans/posture` | `pai-seen` (`lamp_seen`), from pictures sent to be labelled (#6543); declared in `pai_msgs::doing_topics()`; `humans/doing` and `humans/doing_seen` published by `pai-seen` from phase 2, `humans/posture` by nobody yet | memory, the policy and skills, each as it is built (#6543); a skill names them in `[permissions] topics`, the `seen` use ([cloud.md](cloud.md)) |
 | `humans/doing_more` | `pai-seen` (`lamp_seen`), only with `PAI_SEEN_MORE_DOINGS=on`: tiredness, desk work as a coarse kind and celebrating, timed from the same bursts (#6543); declared in `pai_msgs::doing_topics()` | nobody yet; a skill names it in `[permissions] topics`, the `seen_more` use, apart from `seen` ([cloud.md](cloud.md)) |
@@ -1013,6 +1094,12 @@ are unchanged.
 | `tasks/step` | event, no period, no lifespan | `pai-tasks serve` while pai-peek is in monitor mode (`peek/monitor`), or with `PAI_TASKS_STEPS=on` (off unless set, off in the product; #9211): a watched OpenClaw task's prompt as handed over (step 0, `prompt`, once a run, #9211) and its steps read from its session in OpenClaw's SQLite (read-only) every second, from its own `seq` on; a call twice, running then with its result, the latest per `(task, n)` winning; at most 50 a task; never a skill's to read ([tasks.md](tasks.md), "An agent's steps", #7267) | `pai-peek`, in every mode. Never words on the bus since #9211: a step's arguments, result, reply (the agent's answer, up to 4,096 bytes) and prompt (up to 4,096) go only to pai-peek's words socket in monitor mode, as `voice/exchange`'s do |
 | `tasks/engines` | latest, no period, no lifespan | `pai-tasks serve --progress` (#10724 step 1): the lamp's default agent (the engine choice) and each direct engine's `ready`, `why` (a fixed list) and `since_unix_ms`, at start and on each change, looked at every 250 ms without reading a file ([tasks.md](tasks.md#brain-data-on-the-bus-10724-steps-1-2)) | No reader in lampOS yet (later steps of #10724); `pai-bus latest tasks/engines`. Names and numbers only, never the gateway's words. No skill may read it (`pai-skills` `NEVER_READ`) |
 | `brain/events` | event, no period, no lifespan | `pai-tasks serve --progress` (#10724 step 2): each task whose store revision moved (hand-over state, a result kept), every task at start ([tasks.md](tasks.md#brain-data-on-the-bus-10724-steps-1-2)) | The voice's task news, read at once on each and in place of its 10 s read while the topic is live ([tasks.md](tasks.md), "Telling"); ids and numbers only, the words stay on the tasks part's socket. No skill may read it (`pai-skills` `NEVER_READ`): a skill whose run hands work to a brain would be woken by its own hand-over |
+| `brain/turn`, `brain/reply`, `brain/run` | event, no period, no lifespan | `pai-tasks serve`, always (#10724 step 3, `crates/tasks/src/brain_bus.rs`): copies of the brain's hops, which keep their own transport. `brain/turn`: each turn a direct engine (OpenClaw, Hermes, Codex, Claude Code) took (a spoken task, a skill's `do.task`, a make), and each `harness new`, `harness reply` or `harness close` pai-tasks ran. `brain/reply`: each direct turn's end as its engine told it (an end pai-tasks makes itself, a cancel, an expiry or a switch, is not copied), and each `harness show`/`harness wait` read. `brain/run`: each step of a direct run (its phase, its tool by name, tools done; a new text alone is no step), and each `harness watch` event. Numbers, ids and codes only, never words or a tool's arguments (the Lead's ruling 2 on #10724). Off every turn's path: a hop only tries a 64-copy queue (`try_send`) after it happened, one worker thread publishes, and a full queue or a slow or missing bus drops the copy, never the turn (the dropped count is said in the journal at the next quiet second after it changes). No skill may read them (`pai-skills` `NEVER_READ`): a skill's own `do.task` makes all three | None yet: meant for pai-peek and a recorder |
+| `brain/calls` | event, no period, no lifespan | `pai-tasks serve` and `pai-skills`, always (#10724 steps 4 and 6): a receipt of each call between the lamp and its brain, said once answered; the call keeps its own transport, which checks its caller. `kind` `skill_call` (pai-skills: a skill tool called on its `call.sock` by a program that is not the voice: a brain's `pai-tasks skill call`), `skill_start` (pai-tasks: a skill's run started on `start.sock`), `harness_ps`, `harness_machines`, `harness_login` (pai-tasks ran that Harness call: status, readiness), `harness_engines` (pai-tasks wrote the computers' engines file). Who called (by its unit: `openclaw`, `hermes`, `tasks`, `other`), how it went (a code), bytes in and out, milliseconds. Never a tool's name, arguments or result. Off the call's path: a 64-receipt queue (`try_send`) and one worker a part. No skill may read it (`pai-skills` `NEVER_READ`) | None yet: meant for pai-peek and a recorder |
+| `brain/cut` | event, no period, no lifespan | `pai-tasks serve`, always (#10724 step 5): each abort pai-tasks sent a direct engine's run (OpenClaw's `chat.abort`, Hermes' run stop, a Codex or Claude Code process group's signal), said once the engine took it or not: the engine, the turn's agent id, why (`stop`, `cancel`, `stuck`, `switch`), `ok`/`failed`, milliseconds. A copy: the abort keeps its way. On the brain mirrors' queue. No skill may read it (`pai-skills` `NEVER_READ`) | None yet |
+| `tasks/approvals` | event, no period, no lifespan | `pai-tasks serve`, always (#10724 step 5): each exec approval prompt of OpenClaw (`exec.approval.resolve`) or Hermes (`/v1/runs/{id}/approval`) the fence policy decided, said as decided (before the answer is sent): the engine and `allow_once` or `deny`. Never the command asked. OpenClaw's plugin approval prompts, denied by its gateway session without the policy, are not said. On the brain mirrors' queue. No skill may read it (`pai-skills` `NEVER_READ`) | None yet |
+| `cloud/model_calls` | event, no period, no lifespan | `pai-cloud`, always (#10724 step 5, `crates/cloud/src/hermes_llm.rs`): each request its loopback forwarder (`:7741`) answered, said after the answer's end: the route (`chat` for OpenClaw and Hermes, `responses` for Codex, `messages`/`count_tokens` for Claude Code, `gemini` for Gemini CLI, `models`, `search`, `other`), the HTTP status written (0 for none), the body's bytes, milliseconds. Never a body, a query, a token or a key. Off the request's path: a 64-receipt queue and one worker. No skill may read it (`pai-skills` `NEVER_READ`) | None yet: meant for a recorder and cost reports |
+| `brain/config` | latest, no period, no lifespan | `pai-tasks serve`, always (#10724 step 6): what each engine is given and keeps, by its files' paths: its settings file, the lamp's guidance (`AGENTS.md`, OpenClaw and Hermes), the skills folder, its own memory folder (OpenClaw, Hermes; none for Codex and Claude Code, a fresh process each task), each with whether it is there, its size (a folder's entries) and last change; pai-tasks' store (`tasks.sqlite3`) and the brain copies dropped or not published. Looked at at start and every 30 s by the brain mirrors' worker, off every turn's path, published when it changed (a write that failed, again at the next look). Paths and numbers only, never a file's content. No skill may read it (`pai-skills` `NEVER_READ`) | None yet: meant for pai-peek and health |
 
 The [`TaskStatus` message](msgs.md#the-tasks-contract) says, as typed state,
 how each piece of work the lamp handed over is going; the agent's words stay

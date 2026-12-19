@@ -7,7 +7,9 @@
 //! `HARNESS_ENV_FILE` is set there, and `harness logout` or `start` restarts
 //! the daemon from the caller's environment. Harness's installer with
 //! `--no-updates` exports the hold before the launcher's `exec` line, and
-//! Harness's own updates rewrite only that line, so the preamble stays. A
+//! Harness's own updates rewrite only that line and put Harness's `unset
+//! NODE_OPTIONS …` line back straight before it (where the lampOS lines
+//! leave it, #11541), so the preamble stays. A
 //! Harness command run by hand then holds its updates too. pai-tasks writes
 //! the same at its start, for lamps installed before this
 //! (crates/tasks/src/hold.rs, `pin_at_start`).
@@ -19,8 +21,8 @@
 //! both.
 use crate::install::{HARNESS_HOME, Runner};
 use pai_msgs::harness_hold::{
-    DATA_DIR, HARNESS_DATA, HarnessHold, REFUSE_UPDATE, harness_hold, home_moved_line,
-    with_data_line,
+    DATA_DIR, DISABLE, ENV_FILE, HARNESS_DATA, HarnessHold, harness_hold, home_moved_line,
+    launcher_shaped, with_data_line,
 };
 use rustix::{
     fs::{self as rfs, AtFlags, Mode, OFlags},
@@ -36,10 +38,6 @@ use std::{
     path::Path,
 };
 
-/// The variable Harness's daemon holds its updates by.
-const DISABLE: &str = "ADAPTER_UPDATE_DISABLE";
-/// The variable naming the one file Harness loads.
-const ENV_FILE: &str = "HARNESS_ENV_FILE";
 /// Harness's launcher, under Harness's home.
 pub const LAUNCHER: &str = ".local/bin/harness";
 /// The file pai-tasks writes the hold in, in Harness's home.
@@ -62,57 +60,19 @@ pub fn own_exec_start(run: &mut Runner) -> Option<String> {
     run(&argv).ok().filter(|text| !text.trim().is_empty())
 }
 
-/// `text`, a Harness launcher, in Harness's pinned shape: every
-/// `export ADAPTER_UPDATE_DISABLE=` and `export HARNESS_ENV_FILE=` line
-/// before its first `exec` line taken out, then `export
-/// ADAPTER_UPDATE_DISABLE=true`, `export HARNESS_ENV_FILE=<env_file>` and
-/// the line refusing `harness update` (`REFUSE_UPDATE`, #5957) put just
-/// before it, that line taken out first too. The `exec` line and every
-/// other line are kept as they are, so a launcher already pinned comes back
-/// byte for byte. `None` when there is no `exec` line. The same text as
-/// pai-tasks' own.
+/// `text`, a Harness launcher, in Harness's pinned shape: held, with its
+/// `exec` line and Harness's `unset NODE_OPTIONS …` line kept just before
+/// it (#11541). `None` when there is no `exec` line. The same text as
+/// pai-tasks' own: one function for both ([`launcher_shaped`]).
 pub fn pinned_launcher(text: &str, env_file: &str, data: &str) -> Option<String> {
-    shaped(text, Some(env_file), data)
+    launcher_shaped(text, Some(env_file), data)
 }
 
-/// `text`, a Harness launcher, with the hold taken out (#6300): the same
-/// lines as [`pinned_launcher`] takes out, none put back. `None` when there
-/// is no `exec` line. The same text as pai-tasks' own.
+/// `text`, a Harness launcher, with the hold taken out (#6300)
+/// ([`launcher_shaped`] with no hold file). `None` when there is no `exec`
+/// line. The same text as pai-tasks' own.
 pub fn unpinned_launcher(text: &str, data: &str) -> Option<String> {
-    shaped(text, None, data)
-}
-
-/// In both shapes, `export ADAPTER_DATA_DIR=<data>` just before the `exec`
-/// line, any earlier one taken out (#7906), so every Harness command, by
-/// hand too, and a daemon it starts keep Harness's home in `~/.harness`.
-fn shaped(text: &str, env_file: Option<&str>, data: &str) -> Option<String> {
-    let lines: Vec<&str> = text.split_inclusive('\n').collect();
-    let exec = lines
-        .iter()
-        .position(|line| line.trim_start().starts_with("exec "))?;
-    let mut pinned = String::with_capacity(text.len() + 96);
-    for line in &lines[..exec] {
-        let line_text = line.trim();
-        if line_text.starts_with(&format!("export {DISABLE}="))
-            || line_text.starts_with(&format!("export {ENV_FILE}="))
-            || line_text.starts_with(&format!("export {DATA_DIR}="))
-            || line_text == REFUSE_UPDATE
-        {
-            continue;
-        }
-        pinned.push_str(line);
-    }
-    if let Some(env_file) = env_file {
-        pinned.push_str(&format!("export {DISABLE}=true\n"));
-        pinned.push_str(&format!("export {ENV_FILE}={env_file}\n"));
-        pinned.push_str(REFUSE_UPDATE);
-        pinned.push('\n');
-    }
-    pinned.push_str(&format!("export {DATA_DIR}={data}\n"));
-    for line in &lines[exec..] {
-        pinned.push_str(line);
-    }
-    Some(pinned)
+    launcher_shaped(text, None, data)
 }
 
 /// What [`pin`] did.
@@ -166,7 +126,7 @@ pub fn unpin(launcher: &Path) -> Result<Pinned, String> {
 fn write_shaped(launcher: &Path, env_file: Option<&str>) -> Result<Pinned, String> {
     let data = format!("{HARNESS_HOME}/{HARNESS_DATA}");
     rewrite(launcher, Scratch::Installer, |text| {
-        shaped(text, env_file, &data)
+        launcher_shaped(text, env_file, &data)
     })
 }
 

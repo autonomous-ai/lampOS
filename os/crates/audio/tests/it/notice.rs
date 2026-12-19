@@ -442,23 +442,23 @@ fn the_wifi_recovering_line_is_a_kind_of_its_own() {
 }
 
 /// A lamp's notices as lamp-update places them (#5362): under a root,
-/// `opt/lampOS/voice/notices/<name>` is a link `../../models/<sha256>` (the
-/// form of lamp-update's `models::target`) into `opt/lampOS/models/`.
+/// `opt/pai/voice/notices/<name>` is a link `../../models/<sha256>` (the
+/// form of lamp-update's `models::target`) into `opt/pai/models/`.
 struct Placed {
     root: Directory,
 }
 impl Placed {
     fn new() -> Self {
         let root = Directory::new();
-        fs::create_dir_all(root.path().join("opt/lampOS/voice/notices")).unwrap();
-        fs::create_dir_all(root.path().join("opt/lampOS/models")).unwrap();
+        fs::create_dir_all(root.path().join("opt/pai/voice/notices")).unwrap();
+        fs::create_dir_all(root.path().join("opt/pai/models")).unwrap();
         Self { root }
     }
     fn notices(&self) -> PathBuf {
-        self.root.path().join("opt/lampOS/voice/notices")
+        self.root.path().join("opt/pai/voice/notices")
     }
     fn store(&self) -> PathBuf {
-        self.root.path().join("opt/lampOS/models")
+        self.root.path().join("opt/pai/models")
     }
     /// `bytes` into the store, and `name` linked to it with `target`'s text
     /// (`None`: lamp-update's own).
@@ -505,7 +505,7 @@ fn a_link_other_than_a_store_link_is_still_refused() {
     let placed = Placed::new();
     let manifest = placed.provision();
     let id = sha(&manifest);
-    let elsewhere = placed.root.path().join("opt/lampOS/elsewhere");
+    let elsewhere = placed.root.path().join("opt/pai/elsewhere");
     fs::create_dir(&elsewhere).unwrap();
     fs::write(elsewhere.join(&id), &manifest).unwrap();
     let absolute = placed.store().join(&id);
@@ -516,7 +516,7 @@ fn a_link_other_than_a_store_link_is_still_refused() {
         format!("../elsewhere/{id}"),
         format!("../../elsewhere/{id}"),
         format!("../models/{id}"),
-        format!("../../../lampOS/models/{id}"),
+        format!("../../../pai/models/{id}"),
         format!("../../models/./{id}"),
         format!("../../models//{id}"),
         // Not a SHA-256 name.
@@ -553,7 +553,7 @@ fn a_store_entry_or_store_that_is_a_link_is_refused() {
     fs::rename(placed.store().join("real"), placed.store().join(&id)).unwrap();
     assert!(placed.get().is_ok());
     // The store directory is a link to a copy of it elsewhere.
-    let moved = placed.root.path().join("opt/lampOS/models-real");
+    let moved = placed.root.path().join("opt/pai/models-real");
     fs::rename(placed.store(), &moved).unwrap();
     std::os::unix::fs::symlink("models-real", placed.store()).unwrap();
     assert_eq!(placed.get(), Err(Missing::InvalidManifest));

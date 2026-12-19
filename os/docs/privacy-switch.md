@@ -190,7 +190,6 @@ reason first:
 - `ok` "the microphones are off (the privacy switch)": closed, or open but
   not yet steady (a flap stays this one line, not "off" and "well" by turns),
   whatever the mute says;
-- `warn` "(muted by the restart guard after a fault, not by choice)" (#960);
 - `warn` "the microphones are off until the privacy switch can be read",
   only once it has gone unread for 1 s (`WAIT_UNREADABLE_AFTER_US`, the
   wait's own grace), even beside a person's mute; before the worker's first

@@ -237,3 +237,21 @@ async def test_presence_edges_and_wait_timeout(bridge):
             assert [e["ev"] for e in result["events"]] == ["person.arrived"]
             result = await call(client, "wait_for", events=["person.left"], timeout_s=0.01)
             assert json.loads(result.text) == {"timed_out": True}
+
+
+async def test_a_turn_away_is_no_leaving_and_a_leaving_waits_twenty_seconds(bridge):
+    # room/presence's someone ends 3.5 or 5 s after the last evidence once the
+    # eyes see the room empty; agents are told a leaving only at nobody_s 20, as before.
+    bridge.add_topic("room/presence", kept={"someone": True, "nobody_s": 0}, kind="latest")
+    with pai.connect("127.0.0.1", bridge.port) as lamp:
+        async with session(build(lamp)) as client:
+            await call(client, "events")
+            await subscribed(bridge, "room/presence")
+            for value in ({"someone": False, "nobody_s": 6}, {"someone": True, "nobody_s": 0}):
+                bridge.emit("room/presence", value, keep=True)
+            result = await call(client, "wait_for", events=["person.left", "person.arrived"], timeout_s=0.3)
+            assert json.loads(result.text) == {"timed_out": True}
+            for nobody_s in (5, 19, 20):
+                bridge.emit("room/presence", {"someone": False, "nobody_s": nobody_s}, keep=True)
+            result = json.loads((await call(client, "events", wait_s=2)).text)
+            assert [e["ev"] for e in result["events"]] == ["person.left"]

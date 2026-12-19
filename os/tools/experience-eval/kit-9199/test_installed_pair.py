@@ -22,7 +22,7 @@ def receipt():
 
 
 def snapshot(arm='initial', *, world=False):
-    hashes = {**receipt()['sha256'], 'lamp-name': '5'*64}
+    hashes = {**receipt()['sha256'], 'pai-name': '5'*64}
     state = {'installed': receipt()['build'], 'installed_sha256': hashes,
              'installed_paths_sha256': {n: '6'*64 for n in installed.NAMES},
              'boot_sha256': '7'*64, 'updater_lock': True, 'foreign_runtime': False,
@@ -30,7 +30,7 @@ def snapshot(arm='initial', *, world=False):
                        for n in installed.NAMES}, 'running': {},
              'own': {}, 'expected_own': installed.dropin_hashes(TOKEN)}
     for i, name in enumerate(installed.NAMES):
-        active = name != 'lamp-world' or (world if arm == 'initial' else arm == 'R')
+        active = name != 'pai-world' or (world if arm == 'initial' else arm == 'R')
         flags = {k: 'unset' for k in installed.FLAGS[name]}
         if active and arm != 'initial' and name in guard.NAMES:
             flags.update(installed.switches(arm)[name])
@@ -51,7 +51,7 @@ def show(state):
             ' pid='+str(p['pid'])+' path='+pair.INSTALLED[name]+
             ' running_sha256='+(p['sha256'] or '-')+' values_from='+('process' if p['active'] else 'none')+
             ' '+ ' '.join(k+'='+v for k,v in sorted(values.items()))+
-            (' gate-by-rule=off' if name == 'lamp-policy' else ''))
+            (' gate-by-rule=off' if name == 'pai-policy' else ''))
     return '\n'.join(lines)+'\n'
 
 
@@ -78,8 +78,8 @@ class InstalledProofTests(unittest.TestCase):
         changes = [lambda s: s['installed'].update(sequence=18001),
                    lambda s: s.update(boot_sha256='f'*64), lambda s: s.update(updater_lock=False),
                    lambda s: s.update(foreign_runtime=True),
-                   lambda s: s['units']['lamp-name'].update(config_sha256='f'*64),
-                   lambda s: s['units']['lamp-voice'].update(reload_needed=True)]
+                   lambda s: s['units']['pai-name'].update(config_sha256='f'*64),
+                   lambda s: s['units']['pai-voice'].update(reload_needed=True)]
         for change in changes:
             state = snapshot('R0'); change(state)
             with self.assertRaises(guard.Refusal): self.verify(state)
@@ -87,30 +87,30 @@ class InstalledProofTests(unittest.TestCase):
     def test_all_switches_required_and_endpoint_covariate_unchanged(self):
         for arm in ('R0', 'R'):
             for name in guard.NAMES:
-                if name == 'lamp-world' and arm == 'R0': continue
+                if name == 'pai-world' and arm == 'R0': continue
                 for key in installed.FLAGS[name]:
                     state = snapshot(arm)
                     state['running'][name]['flags'][key] = 'other'
                     with self.subTest(arm=arm,key=key), self.assertRaises(guard.Refusal): self.verify(state,arm)
-            state = snapshot(arm); state['running']['lamp-voice']['flags'][installed.ENDPOINT] = 'on'
+            state = snapshot(arm); state['running']['pai-voice']['flags'][installed.ENDPOINT] = 'on'
             with self.assertRaises(guard.Refusal): self.verify(state,arm)
-        self.assertEqual(installed.switches('R')['lamp-voice'][pair.SECOND], 'off')
-        self.assertNotIn(installed.ENDPOINT, installed.switches('R')['lamp-voice'])
+        self.assertEqual(installed.switches('R')['pai-voice'][pair.SECOND], 'off')
+        self.assertNotIn(installed.ENDPOINT, installed.switches('R')['pai-voice'])
 
     def test_process_and_ownership_failures(self):
         for change in ({'source':'other'}, {'sha256':'f'*64}, {'pid':0}, {'starttime':None},
                        {'gate_by_rule':True}, {'active':False}):
-            state = snapshot('R0'); state['running']['lamp-policy'].update(change)
+            state = snapshot('R0'); state['running']['pai-policy'].update(change)
             with self.assertRaises(guard.Refusal): self.verify(state)
-        for own in ({}, {'lamp-voice': {'owned':False,'sha256':'f'*64}}):
+        for own in ({}, {'pai-voice': {'owned':False,'sha256':'f'*64}}):
             state = snapshot('R0'); state['own'] = own
             with self.assertRaises(guard.Refusal): self.verify(state)
-        state=snapshot('R0');state['running']['lamp-world']=snapshot('R')['running']['lamp-world']
+        state=snapshot('R0');state['running']['pai-world']=snapshot('R')['running']['pai-world']
         with self.assertRaises(guard.Refusal):self.verify(state)
 
     def test_show_must_match_installed_process_and_switches(self):
         state = snapshot('R')
-        for old,new in [('pid=100','pid=999'),(pair.INSTALLED['lamp-voice'],pair.PATHS['lamp-voice']),
+        for old,new in [('pid=100','pid=999'),(pair.INSTALLED['pai-voice'],pair.PATHS['pai-voice']),
                         (pair.WORLD+'=on',pair.WORLD+'=off'),('gate-by-rule=off','gate-by-rule=on'),
                         ('1'*64,'f'*64)]:
             with self.assertRaises(guard.Refusal): installed.verify_show(show(state).replace(old,new),state,'R')
@@ -191,9 +191,9 @@ class InstalledSessionTests(unittest.TestCase):
             for name in guard.NAMES:(root/name).write_bytes(header)
             with self.assertRaises(guard.Refusal):installed.write_receipt(root,18000,'a'*40,output)
             value=installed.write_receipt(root,18000,'a'*40,output,attested=True)
-            self.assertEqual(value['sha256']['lamp-world'],hashlib.sha256(header).hexdigest())
+            self.assertEqual(value['sha256']['pai-world'],hashlib.sha256(header).hexdigest())
             with self.assertRaises(FileExistsError):installed.write_receipt(root,18000,'a'*40,output,attested=True)
-            (root/'lamp-world').write_text('not an ELF')
+            (root/'pai-world').write_text('not an ELF')
             with self.assertRaises(guard.Refusal):installed.write_receipt(root,18000,'a'*40,root/'other',attested=True)
 
 

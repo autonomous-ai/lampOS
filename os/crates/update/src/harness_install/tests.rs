@@ -1264,6 +1264,51 @@ fn the_launchers_own_exec_line_is_kept() {
     );
 }
 
+/// #11541: from the launcher Harness's installer writes (`unset` straight
+/// before `exec`), the install puts its lines before `unset`, the order
+/// Harness's cli.js keeps (`ensureLauncherLine`), the same text pai-tasks
+/// shapes at its start; a launcher in the old order (lampOS lines after
+/// `unset`) is put in it once, and then said already pinned.
+#[test]
+fn the_install_keeps_harnesss_unset_line_straight_before_exec() {
+    // The installer's own line, all 43 names (deploy/harness/cli-install-bf5a207d.sh).
+    let unset = "unset NODE_OPTIONS NODE_PATH NODE_REPL_EXTERNAL_MODULE NODE_ICU_DATA NODE_CHANNEL_FD NODE_CHANNEL_SERIALIZATION_MODE NODE_UNIQUE_ID NODE_CLUSTER_SCHED_POLICY NODE_COMPILE_CACHE NODE_COMPILE_CACHE_PORTABLE NODE_DISABLE_COMPILE_CACHE NODE_V8_COVERAGE NODE_REDIRECT_WARNINGS NODE_DEBUG NODE_DEBUG_NATIVE NODE_DISABLE_COLORS NODE_NO_WARNINGS NODE_PENDING_DEPRECATION NODE_PENDING_PIPE_INSTANCES NODE_PRESERVE_SYMLINKS NODE_PRESERVE_SYMLINKS_MAIN NODE_REPL_HISTORY NODE_REPL_HISTORY_SIZE NODE_REPL_MODE NODE_NO_READLINE NODE_INSPECT_RESUME_ON_START NODE_SKIP_PLATFORM_CHECK NODE_TEST_CONTEXT NODE_TEST_WORKER_ID NODE_TLS_REJECT_UNAUTHORIZED NODE_USE_ENV_PROXY NODE_USE_SYSTEM_CA ICU_TIMEZONE_FILES_DIR ICU_ENABLE_TENTATIVE_ERA OPENSSL_CONF OPENSSL_CONF_INCLUDE OPENSSL_ENGINES OPENSSL_MODULES OPENSSL_armcap OPENSSL_ia32cap UV_THREADPOOL_SIZE UV_USE_IO_URING UNDICI_NO_WASM_SIMD\n";
+    let exec = "exec '/n/node' '/c/cli.js' \"$@\"\n";
+    let installed = format!("#!/bin/sh\n{unset}{exec}");
+    let pinned = PINNED.replace(
+        "\nexec \"/var/lib/pai-tasks/.local/share/harness/node/bin/node\" \"/var/lib/pai-tasks/.local/share/harness/cli/0.5.39/cli.js\" \"$@\"\n",
+        &format!("\n{unset}{exec}"),
+    );
+    assert!(pinned.ends_with(&format!("{DATA_AT}\n{unset}{exec}")));
+    let stable = exec_start(pai_msgs::harness_hold::STABLE_FEED);
+    let (launcher, said) = install_on_feed(&stable, &installed);
+    assert_eq!(launcher, pinned);
+    assert!(
+        said[0].starts_with("Harness's launcher pinned ("),
+        "{said:?}"
+    );
+    let (launcher, said) = install_on_feed(&stable, &pinned);
+    assert_eq!(launcher, pinned);
+    assert_eq!(said, ["Harness's launcher already pinned"]);
+    let old = pinned
+        .replace(unset, "")
+        .replace("#!/bin/sh\n", &format!("#!/bin/sh\n{unset}"));
+    assert_ne!(old, pinned);
+    let (launcher, said) = install_on_feed(&stable, &old);
+    assert_eq!(launcher, pinned);
+    assert!(
+        said[0].starts_with("Harness's launcher pinned ("),
+        "{said:?}"
+    );
+    // The canary: the data line before `unset` too.
+    let canary = exec_start(pai_msgs::harness_hold::CANARY_FEED);
+    let (launcher, _) = install_on_feed(&canary, &pinned);
+    assert_eq!(
+        launcher,
+        format!("#!/bin/sh\nexport ADAPTER_DATA_DIR={DATA_AT}\n{unset}{exec}")
+    );
+}
+
 /// lamp-update's `ExecStart` following `feed`, as `systemctl show
 /// --property=ExecStart --value` gives it.
 fn exec_start(feed: &str) -> String {

@@ -3,76 +3,91 @@
 //! answer given back. The grant (`camera`), the local-only rule and the
 //! lamp's privacy are the door's, checked before anything is sent; the
 //! service's own rules (its rate, the board's heat, its model) answer in
-//! its words.
+//! its words. It is asked on the bus's private call `npu/app`
+//! (`pai_msgs::NpuApp`), the JPEG's bytes attached as a sealed memory file
+//! (docs/bus.md, "Attachments"), and its answer is taken only from
+//! pai-npu's own unit (`pai_msgs::NPU_SERVER`), as the kernel names it.
 use crate::protocol::{Error, ErrorCode};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
+use pai_bus::{Bus, service::Calls};
+use pai_msgs::{NPU_SERVER, NpuApp};
 use serde_json::{Map, Value, json};
 use std::{
-    io::{BufRead, BufReader, Read, Write},
-    os::unix::net::UnixStream,
-    path::PathBuf,
+    sync::atomic::{AtomicU64, Ordering},
     time::Duration,
 };
 
-/// pai-npu's socket (`pai_npu::SOCKET`).
-pub const SOCKET: &str = "/run/pai-npu/npu.sock";
 /// How long one pose may take: a run is tens of ms, a first load under a
 /// second.
 pub const WAIT: Duration = Duration::from_secs(5);
-/// The longest answer read: 17 keypoints and the times, under 2 KiB.
-pub const ANSWER_MOST: u64 = 8 * 1024;
-/// What a `pose` is told on a lamp given no NPU socket.
+/// The most bytes of a pose's JPEG: the door's own bound (150 KiB).
+pub const MOST_JPEG_BYTES: usize = 150 * 1024;
+/// What a `pose` is told on a lamp given no NPU.
 pub const OFF: &str = "this lamp has no NPU";
 
-/// Where poses are asked.
-#[derive(Clone, Debug)]
+/// Where poses are asked: `npu/app` on the bus.
+#[derive(Clone)]
 pub struct Npu {
-    socket: PathBuf,
+    calls: Calls,
 }
 
 impl Npu {
-    pub fn new(socket: PathBuf) -> Self {
-        Self { socket }
+    pub fn new(bus: &Bus) -> Self {
+        Self {
+            calls: Calls::new_private_from(bus, NpuApp::NAME, NpuApp::STEM, "control", NPU_SERVER),
+        }
+    }
+
+    /// Poses asked with `calls` (a test's, its server named in the
+    /// kernel's place).
+    #[cfg(test)]
+    pub(crate) fn with_calls(calls: Calls) -> Self {
+        Self { calls }
     }
 
     /// `client`'s pose of `jpeg` (base64, checked by the op): what the
     /// reply adds, or the service's refusal with its code.
     pub fn pose(&self, client: &str, jpeg: &str) -> Result<Value, Error> {
-        let line = json!({"op": "pose", "client": client, "jpeg": jpeg}).to_string();
-        let gone = |_| {
-            Error::new(
-                ErrorCode::Refused,
-                "the lamp's NPU service is not reachable",
-            )
-        };
-        let mut stream = UnixStream::connect(&self.socket).map_err(gone)?;
-        stream.set_read_timeout(Some(WAIT)).map_err(gone)?;
-        stream.set_write_timeout(Some(WAIT)).map_err(gone)?;
-        // A service past its askers says `busy` before it reads, and may
-        // close before the whole line is taken: its answer is read even
-        // when the write is cut short (Heron's P3 on #7972).
-        let wrote = writeln!(stream, "{line}");
-        let mut answer = String::new();
-        let read = BufReader::new(stream.take(ANSWER_MOST)).read_line(&mut answer);
-        match (wrote, read) {
-            (_, Ok(_)) if !answer.trim().is_empty() => reply(&answer),
-            (Err(error), _) => Err(gone(error)),
-            _ => Err(Error::new(
+        static CALLS: AtomicU64 = AtomicU64::new(0);
+        let jpeg = STANDARD
+            .decode(jpeg)
+            .ok()
+            .filter(|jpeg| !jpeg.is_empty() && jpeg.len() <= MOST_JPEG_BYTES)
+            .ok_or_else(|| {
+                Error::new(
+                    ErrorCode::BadRequest,
+                    format!("jpeg: a JPEG in base64, 1 to {MOST_JPEG_BYTES} bytes"),
+                )
+            })?;
+        let call = format!(
+            "pose.{}.{}",
+            std::process::id(),
+            CALLS.fetch_add(1, Ordering::Relaxed)
+        );
+        let body = json!({"op": "pose", "client": client});
+        match self.calls.call_attached(&call, &body, Some(&jpeg), 0, WAIT) {
+            Ok((answer, _)) => reply(&answer),
+            Err(error) if error.kind() == std::io::ErrorKind::TimedOut => Err(Error::new(
                 ErrorCode::Refused,
                 "the lamp's NPU did not answer in time",
+            )),
+            Err(_) => Err(Error::new(
+                ErrorCode::Refused,
+                "the lamp's NPU service is not reachable",
             )),
         }
     }
 }
 
-/// pai-npu's answer line as the door's reply: its fields but `ok`, or its
+/// pai-npu's answer as the door's reply: its fields but `ok`, or its
 /// refusal. A code this build does not know is `refused`, in its words.
-pub fn reply(answer: &str) -> Result<Value, Error> {
-    let answer: Value = serde_json::from_str(answer).map_err(|_| {
-        Error::new(
+pub fn reply(answer: &Value) -> Result<Value, Error> {
+    if !answer.is_object() {
+        return Err(Error::new(
             ErrorCode::Refused,
             "the lamp's NPU gave an answer it can't read",
-        )
-    })?;
+        ));
+    }
     if answer["ok"] == true {
         let fields: Map<String, Value> = answer
             .as_object()
@@ -106,14 +121,15 @@ pub fn reply(answer: &str) -> Result<Value, Error> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
-    use std::os::unix::net::UnixListener;
+    use pai_bus::service::{Caller, Server, Writer};
+    use std::sync::Arc;
 
     #[test]
     fn a_pose_is_its_fields_and_a_refusal_its_code() {
         let ok = reply(
-            r#"{"ok":true,"pose":null,"width":640,"height":480,"model":"m","ms":{"total":1.0},"extra":1}"#,
+            &json!({"ok":true,"pose":null,"width":640,"height":480,"model":"m","ms":{"total":1.0},"extra":1}),
         )
         .unwrap();
         assert_eq!(
@@ -121,7 +137,7 @@ mod tests {
             json!({"pose": null, "width": 640, "height": 480, "model": "m", "ms": {"total": 1.0}})
         );
         let preparing =
-            reply(r#"{"ok":false,"code":"preparing","why":"fetching","retry_ms":2000}"#)
+            reply(&json!({"ok":false,"code":"preparing","why":"fetching","retry_ms":2000}))
                 .unwrap_err();
         assert_eq!(
             (preparing.code, preparing.retry_ms),
@@ -135,64 +151,138 @@ mod tests {
             ("bad_request", ErrorCode::BadRequest),
             ("something_new", ErrorCode::Refused),
         ] {
-            let line = json!({"ok": false, "code": code, "why": "w"}).to_string();
+            let line = json!({"ok": false, "code": code, "why": "w"});
             assert_eq!(reply(&line).unwrap_err().code, expected, "{code}");
         }
-        assert_eq!(reply("not json").unwrap_err().code, ErrorCode::Refused);
-    }
-
-    /// A service past its askers answers `busy` before it reads the line
-    /// and closes: that answer is what the client is told.
-    #[test]
-    fn a_busy_service_is_told_as_busy_not_unreachable() {
-        let dir =
-            std::env::temp_dir().join(format!("lamp-control-npu-busy-{}", std::process::id()));
-        let _ = std::fs::create_dir_all(&dir);
-        let socket = dir.join("npu.sock");
-        let _ = std::fs::remove_file(&socket);
-        let listener = UnixListener::bind(&socket).unwrap();
-        let served = std::thread::spawn(move || {
-            let (mut stream, _) = listener.accept().unwrap();
-            writeln!(
-                stream,
-                r#"{{"ok":false,"code":"busy","why":"full","retry_ms":100}}"#
-            )
-            .unwrap();
-        });
-        let npu = Npu::new(socket.clone());
-        let busy = npu.pose("c_1", &"A".repeat(200 * 1024)).unwrap_err();
-        assert_eq!((busy.code, busy.retry_ms), (ErrorCode::Busy, Some(100)));
-        served.join().unwrap();
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn the_line_names_the_client_and_nobody_there_is_refused() {
-        let dir = std::env::temp_dir().join(format!("lamp-control-npu-{}", std::process::id()));
-        let _ = std::fs::create_dir_all(&dir);
-        let socket = dir.join("npu.sock");
-        let _ = std::fs::remove_file(&socket);
-        let listener = UnixListener::bind(&socket).unwrap();
-        let served = std::thread::spawn(move || {
-            let (mut stream, _) = listener.accept().unwrap();
-            let mut line = String::new();
-            BufReader::new(&stream).read_line(&mut line).unwrap();
-            writeln!(
-                stream,
-                r#"{{"ok":true,"pose":null,"width":1,"height":1,"model":"m","ms":{{}}}}"#
-            )
-            .unwrap();
-            line
-        });
-        let npu = Npu::new(socket.clone());
-        assert_eq!(npu.pose("c_1", "AAAA").unwrap()["model"], "m");
-        let sent: Value = serde_json::from_str(&served.join().unwrap()).unwrap();
-        assert_eq!(sent, json!({"op": "pose", "client": "c_1", "jpeg": "AAAA"}));
-        let _ = std::fs::remove_file(&socket);
         assert_eq!(
-            npu.pose("c_1", "AAAA").unwrap_err().code,
+            reply(&json!("not an answer")).unwrap_err().code,
             ErrorCode::Refused
         );
-        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A short bus root of its own under /tmp (a socket's path holds 103
+    /// bytes), removed when dropped.
+    pub(crate) struct Dir(pub(crate) std::path::PathBuf);
+    impl Dir {
+        pub(crate) fn new() -> Self {
+            static MADE: AtomicU64 = AtomicU64::new(0);
+            Self(std::path::PathBuf::from(format!(
+                "/tmp/ctl-npu-{}-{}",
+                std::process::id(),
+                MADE.fetch_add(1, Ordering::Relaxed)
+            )))
+        }
+    }
+    impl Drop for Dir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// In tests the NPU and pai-control are both root's units, as the
+    /// kernel would name them on a lamp (`pai` has no uid on a Mac).
+    pub(crate) const NPU: &[Writer] = &[Writer::new("pai-npu.service", "root")];
+    const CONTROL: &[Writer] = &[Writer::new("pai-control.service", "root")];
+
+    /// The stand-in's thread: what it was asked, each body with its JPEG.
+    pub(crate) type StandIn = std::thread::JoinHandle<Vec<(Value, Vec<u8>)>>;
+
+    /// A bus with a stand-in pai-npu answering `npu/app` with each of
+    /// `answers` in turn, and the asks it took with their attachments.
+    pub(crate) fn stand_in(answers: Vec<Value>) -> (Dir, Npu, StandIn) {
+        let dir = Dir::new();
+        let bus = Bus::new(&dir.0).unwrap();
+        let mut server = Server::bind_private_for_test(
+            &bus,
+            NpuApp::NAME,
+            NpuApp::STEM,
+            "npu",
+            CONTROL,
+            Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-control.service".into()),
+            },
+        )
+        .unwrap();
+        let served = std::thread::spawn(move || {
+            let mut asked = Vec::new();
+            for answer in answers {
+                let mut call = loop {
+                    if let Some(call) = server.recv(Duration::from_secs(5)).unwrap() {
+                        break call;
+                    }
+                };
+                let jpeg = call
+                    .attachment(MOST_JPEG_BYTES)
+                    .unwrap()
+                    .unwrap_or_default();
+                asked.push((call.body.clone(), jpeg));
+                server.reply(call, Ok(answer)).unwrap();
+            }
+            asked
+        });
+        let calls = Calls::new_private_from_naming(
+            &bus,
+            NpuApp::NAME,
+            NpuApp::STEM,
+            "control",
+            NPU,
+            Arc::new(|| {
+                Box::new(|_| {
+                    Some(Caller {
+                        pid: 1,
+                        uid: 0,
+                        unit: Some("pai-npu.service".into()),
+                    })
+                })
+            }),
+        );
+        (dir, Npu::with_calls(calls), served)
+    }
+
+    #[test]
+    fn the_jpeg_goes_attached_with_the_client_and_nobody_there_is_refused() {
+        let (dir, npu, served) = stand_in(vec![
+            json!({"ok":true,"pose":null,"width":1,"height":1,"model":"m","ms":{}}),
+        ]);
+        let jpeg = [0xffu8, 0xd8, 0xff, 0xd9];
+        assert_eq!(
+            npu.pose("c_1", &STANDARD.encode(jpeg)).unwrap()["model"],
+            "m"
+        );
+        let asked = served.join().unwrap();
+        assert_eq!(
+            asked,
+            vec![(json!({"op": "pose", "client": "c_1"}), jpeg.to_vec())]
+        );
+        // Not base64, or past 150 KiB: refused here, nothing sent.
+        for bad in [
+            "%%%".to_owned(),
+            STANDARD.encode(vec![0u8; MOST_JPEG_BYTES + 1]),
+        ] {
+            assert_eq!(
+                npu.pose("c_1", &bad).unwrap_err().code,
+                ErrorCode::BadRequest
+            );
+        }
+        drop(dir);
+        let empty = Dir::new();
+        let nobody = Npu::new(&Bus::new(&empty.0).unwrap());
+        assert_eq!(
+            nobody.pose("c_1", &STANDARD.encode(jpeg)).unwrap_err().code,
+            ErrorCode::Refused
+        );
+    }
+
+    /// A busy service's answer is what the client is told.
+    #[test]
+    fn a_busy_service_is_told_as_busy_not_unreachable() {
+        let (_dir, npu, served) = stand_in(vec![
+            json!({"ok":false,"code":"busy","why":"full","retry_ms":100}),
+        ]);
+        let busy = npu.pose("c_1", &STANDARD.encode([1u8, 2, 3])).unwrap_err();
+        assert_eq!((busy.code, busy.retry_ms), (ErrorCode::Busy, Some(100)));
+        served.join().unwrap();
     }
 }

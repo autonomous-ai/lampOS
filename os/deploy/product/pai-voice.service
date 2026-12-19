@@ -224,7 +224,6 @@ Environment=PAI_DESK_TIME=on
 # PAI_NOTICING_BY_DEFAULT: its why and rules are its row in docs/switches.md (#7767). The same line in pai-seen,
 # pai-eyes, pai-ears, pai-skills, pai-cloud, pai-setup, lamp-setup-change@ and pai-voice.
 Environment=PAI_NOTICING_BY_DEFAULT=on
-Environment=PAI_RESTORED_MUTE=on
 # The privacy slide is the lamp's sleep and wake (migrate-P4, #5182): closing it lays the lamp down, and open for 1 s
 # it wakes as at a tap, with no touch; a POWER mute stays. The lead's yes on 6 Nov, after lamp-e82d's row at 10441.
 Environment=PAI_SLIDE_WAKES=on
@@ -410,16 +409,12 @@ Environment=PAI_SESSION_PERSON=on
 Environment=PAI_MEMORY_STABLE_ID=on
 # PAI_MEMORY_KEEP_HEARD: its why and rules are its row in docs/switches.md (#2176, #5276).
 Environment=PAI_MEMORY_KEEP_HEARD=on
-# An ask about the asker as a whole ("what do you know about me?") told their own summary, kept things, preferences and profile lines beside the
-# turn's search, never on a greeting (#9774; memory-builder score-v2/BOUNDS-AUDIT-1208.md:25). Each row in docs/switches.md. To turn one off,
-# delete its line here.
+# Recall takes `whole` (and `page`): the model asks for who the person is as a whole ("what do you know about me?") and is told their own
+# summary, kept things, preferences and profile lines, a page at a time (#9774). Its row in docs/switches.md. To turn it off, delete its line here.
 Environment=PAI_MEMORY_ABOUT_ME_TOLD=on
-Environment=PAI_MEMORY_ABOUT_ME_NARROW=on
 # A correction replaces the kept thing (#2510): on lamp-06c1 on 4 Nov (build 10012) "my favourite colour is green
 # now" after a kept violet called remember with replaces (answer=replaced), one green kept, violet gone from recall.
 Environment=PAI_MEMORY_REPLACES=on
-# PAI_MEMORY_DAY_LINES_NO_WORD: its why and rules are its row in docs/switches.md (#9674).
-Environment=PAI_MEMORY_DAY_LINES_NO_WORD=on
 # A keep the next round doubts is taken back (C37, docs/memory.md); needs the Days memory.
 Environment=PAI_MEMORY_DOUBT_UNDOES=on
 # An unsure line is not kept and nothing is asked (#7739, the owner's no-asks rule, 18 Nov).
@@ -460,24 +455,15 @@ Environment=PAI_MEMORY_ROLE=on
 # The measured memory profile, batch 1 (#9674): settings whose code is on pai-voice, as the corpus ON arms ran them
 # (#9390, #9395, #9396, #9674), each with its row in docs/switches.md. Owed: the ROW on the 1211 night ON arm (sets these
 # 9 via env) decides whether they stay on.
-Environment=PAI_MEMORY_HITS_JOURNAL=on
 Environment=PAI_MEMORY_HITS_TOLD=on
 Environment=PAI_MEMORY_NOTE_NIGHTLY_SUMMARY=on
-Environment=PAI_MEMORY_NOTE_ABOUT_MOST=640
 Environment=PAI_MEMORY_NIGHTLY_SUMMARY=on
 Environment=PAI_NIGHTLY_ANY_QUIET=on
 # PAI_MEMORY_HITS_WITHIN_MS: the bound the corpus measured, 1208g/1208h; the 60 ms code default cuts the person's search with HITS_TOLD on.
 Environment=PAI_MEMORY_HITS_WITHIN_MS=400
-Environment=PAI_MEMORY_LOOKUP_FOCUS=on
-# PAI_MEMORY_OVERALL_SPAN: its row in docs/switches.md.
-Environment=PAI_MEMORY_OVERALL_SPAN=on
-# HITS_MEANING (#9388, docs/switches.md): acts with HITS_TOLD or HITS_JOURNAL, HITS_WITHIN_MS over 250
+# HITS_MEANING (#9388, docs/switches.md): acts with HITS_TOLD, HITS_WITHIN_MS over 250
 # (#9933) and a same-build pai-memory.
 Environment=PAI_MEMORY_HITS_MEANING=on
-# PAI_MEMORY_NOTICED_IN_RANK: its row in docs/switches.md (#9674).
-Environment=PAI_MEMORY_NOTICED_IN_RANK=on
-# PAI_MEMORY_HITS_PLACES_20: its row in docs/switches.md (#9388).
-Environment=PAI_MEMORY_HITS_PLACES_20=on
 # PAI_SERVICE_RECORDS: its why and rules are its row in docs/switches.md.
 Environment=PAI_SERVICE_RECORDS=on
 # PAI_SERVICE_RECORDS_TOLD: its why and rules are its row in docs/switches.md (#6453, #6404).

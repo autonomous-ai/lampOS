@@ -57,6 +57,25 @@ vẫn được tính là lần cài thứ hai. Khi cài thành công,
 ghi số thứ tự bản cập nhật (`sequence`), nguyên nhân ban đầu
 (`cause` là `part_unwell`) và số lần cài đặt (`attempts` là 1 hoặc 2).
 
+## Bổ sung các tệp .path và .slice còn thiếu (#11395)
+
+Trên đèn đã dùng `pai.target` và có trình cập nhật được quản lý, trình
+cập nhật chỉ bổ sung các tệp còn thiếu từ bảng cài đặt tích hợp khi kích
+thước và mã SHA-256 của chính nó khớp với bản phát hành đã ký. Nếu trình
+cập nhật cũ đã ghi nhận bản này, trình mới có thể bổ sung trong lượt được
+phép tiếp theo có cùng số thứ tự và commit. Đèn vẫn giữ bản trước và các
+tệp sao lưu. Mỗi tệp .path cần có unit đích, được bật theo danh sách cài
+đặt và bắt đầu sau thời gian theo dõi nếu sản phẩm đang chạy. Đèn giữ
+nguyên tệp có sẵn, unit bị khóa và liên kết hợp lệ. Sau khi chờ yên
+lặng, đèn kiểm tra lại các vị trí còn trống. Nhật ký ghi tên thư mục
+riêng của mỗi mục. Dòng `adding <unit>` cho biết đèn sắp cài tệp và
+các liên kết còn thiếu. Nếu đã có mục khác ở vị trí đó, thao tác sẽ dừng.
+Đèn dùng liên kết cứng để đưa từng tệp hoặc liên kết
+tượng trưng vào vị trí trống. Đến khi xóa nhật ký, đèn vẫn phân biệt
+được inode đã cài với tệp khác có cùng nội dung hoặc liên kết khác có
+cùng đích. Khi khôi phục, đèn không dừng slice vì có thể vẫn có dịch vụ
+đang chạy bên trong.
+
 ## Giữ nguyên tệp đã cài khi đổi cấu trúc kho mã
 
 Trình cập nhật so sánh toàn bộ nội dung tệp, kể cả chú thích. Vì vậy, đổi
@@ -64,6 +83,12 @@ tên thư mục mã nguồn có thể khiến tệp unit trên đèn bị coi l�
 systemd vẫn chạy cùng các lệnh. Một số chú thích, tham chiếu trong kỹ năng
 và mã định danh lược đồ vẫn dùng đường dẫn cũ của bản 21233, commit
 `0fc31b4f00`.
+
+Báo cáo trên PR so sánh kết quả gộp với hai bản có chữ ký, bản ổn định
+và bản mới nhất của `main` đã phát hành trên `lampos-lamp-voice`. Cột PR
+so sánh với commit cha thứ nhất của bản gộp. Các thay đổi do PR tạo ra
+đứng trước những khác biệt đã có trên nhánh đích. Dấu sao chỉ tệp nguồn
+nằm ngoài danh sách có chữ ký của bản tương ứng.
 
 Từ `os/`, chạy `cargo test --locked -p pai-update --test stable_writes` và
 `cargo test --locked -p pai-update --lib the_github_stable_feed_moves`.
@@ -81,7 +106,10 @@ cập nhật không ghi đè.
 Khi chuyển sang CDN, tệp cấu hình bổ sung bỏ tên công tắc cũ khỏi chú thích
 (#10932). Tiêu đề lược đồ kỹ năng đổi thành PhysicalAI (#10971). Gói kỹ năng
 thêm câu hỏi “what can you do?” vào dòng `when:` của kỹ năng `faq` (#10682).
-Phép thử dùng hai mã băm SHA-256 riêng để kiểm tra gói gốc và gói được cài
+Trong `skill.toml` của `light-out`, một dòng chú thích nay nói rằng Messages
+không đọc `room/presence` và pai-skills giữ tín hiệu đó 20 giây (#11135);
+kỹ năng vẫn làm đúng như trước. Phép thử dùng hai mã băm SHA-256 riêng để
+kiểm tra gói gốc và gói được cài
 trên đèn.
 
 Hai tệp `pai-eyes.service` và `pai-npu.service` của sản phẩm đều thêm
@@ -90,6 +118,21 @@ dụng những thay đổi này lên hai tệp gốc trước khi so sánh. Khi 
 có mô hình `gaze/`, pai-npu thử lại sau 30 giây rồi tăng gấp đôi thời gian
 chờ đến tối đa 30 phút. Mắt chỉ dùng lưới mặt. Khi quay về 21233, đèn
 khôi phục hai tệp của bản đó, không có `,gaze`.
+
+Tệp unit của pai-npu không còn `--socket`, và chú thích của pai-control
+nêu `npu/app` của bus thay cho `npu.sock` (#10152: `npu.sock` chuyển sang
+bus). Phép thử chỉ áp dụng đúng những thay đổi này (`stable_writes.rs`,
+`CHANGED`) sau các thay đổi ở trên.
+
+`pai-cloud.service` chạy được khi không có tài khoản của bước cài đặt
+(#11536, #10751: robot được cài trên mạng nó đang dùng sẽ chỉ chạy bộ
+chuyển tiếp cho các agent, bằng khóa của giọng nói). Tệp bỏ dòng
+`ConditionPathExists` về tài khoản đó, thêm chú thích nêu lý do, và có thêm
+một credential `account` rỗng (`SetCredential=account:\n`), được pai-cloud
+hiểu là không có tài khoản. `ExecStartPre` chỉ dừng os-server khi có tài
+khoản của bước cài đặt. Phép thử chỉ áp dụng đúng ba thay đổi này
+(`CHANGED`). Khi quay về 21233, đèn khôi phục tệp của bản đó, tệp này lại
+cần tài khoản.
 
 Khi cần đổi nội dung, hãy rà soát phần khác
 biệt cùng tác động đến cập nhật và khôi phục, giữ nguyên các mẫu lịch sử.
@@ -140,6 +183,17 @@ quay về từ lần chuyển đã giữ (`chosen_return`), dừng hẳn việc 
 động, để một bản dựng làm hỏng Body không thể lặp mãi. Mọi lỗi khác sau rào
 chắn vẫn như trước.
 
+Khi lần quay về đã xác minh các tệp trở lại (kho dữ liệu, thiết lập và văn
+bản) và đã khởi động các dịch vụ của sản phẩm cũ, việc sản phẩm cũ khởi động
+chậm không bao giờ giữ lần quay về lại (cùng quy tắc như lần chuyển đã giữ,
+#9961). Một phần sức khỏe chưa báo lại trong thời gian chờ, số lần khởi động
+lại lớn hơn không, hoặc một dịch vụ chưa chạy trong thời gian chờ, mỗi điều
+là một dòng (`lamp-update: returned; the old OS did not confirm: ...`), và
+lần quay về kết thúc như đã quay về (`switch::back`): không hoàn tác lần
+hai, không cô lập và không có `migration-held.json`. Chỉ khi sản phẩm mới
+vẫn đang chạy thì mới từ chối ở bước này. Các tệp hoặc kho dữ liệu chưa xác
+minh trở lại, hoặc lần kiểm tra điểm gắn kết, vẫn từ chối trước đó như trên.
+
 Mỗi lần kiểm tra khi áp dụng bản cập nhật, trình cập nhật ghi số phiên
 bản quyền đã xác minh đúng đối tượng trước khi quyết định tiếp tục.
 Lệnh tạm dừng vẫn có hiệu lực khi khởi động lại hoặc đổi máy chủ tải.
@@ -169,6 +223,8 @@ Danh sách sao chép gồm cặp tệp mô tả robot, dấu bật sysstat và k
 
 Quá trình đổi tên mang theo `controls/controls.json`, `controls/controls-pins.json` và `expression/expression.json` riêng của đèn từ `/etc/lampOS/` sang `/etc/pai/`, thay cho bản mặc định của bản dựng. Chân mặc định của bản dựng là của bo v1, nên nếu không mang theo, đèn HAT v2 sẽ đọc ngược công tắc riêng tư và mọi đèn sẽ mất hiệu chỉnh đầu từ nhà máy (`head_pads`, `head_rest`). Các tệp cũ được giữ nguyên, và khi quay lại chỉ các bản mới bị gỡ. `records.json` có ghi đường dẫn nên vẫn dùng bản của bản dựng. Chân của đèn HAT v2 được thêm `button_chip` theo cùng quy tắc mà một vòng cập nhật dùng (`hatv2_buttons::given_text`, #9865), trừ khi tại `/etc/systemd/system/lamp-hatv2-reset.service` có một unit không phải của bộ kit. Khi chân được mang theo đọc BT_3, quá trình chuyển dừng dịch vụ reset thay thế của bộ kit và cất unit của nó theo mã băm thành `lamp-hatv2-reset.service.before-pai`, giữ nguyên liên kết kích hoạt, để Controls mới đọc nút reset ngay sau khi chuyển. Mọi lần quay lại đều đặt unit về đúng từng byte và khởi động lại nó, vì Controls cũ không đọc được BT_3.
 
+Đèn được bộ kit phần cứng gắn lamp body v2 trên 21233 có một drop-in trên `lamp-body`, `zz-hw-body-v2.conf`, chạy `lamp-body` v2 riêng của bộ kit với tư thế đứng thấp trong `/opt/hw-first/body-v2/stand.env`; bộ kit không bao giờ sửa `lamp.env`. Quá trình chuyển cất mọi tệp `*.conf` trong `lamp-body.service.d` sang bên cạnh theo đúng mã băm thực của nó thành `<tên>.before-pai`, khi Body đã dừng, và trả lại từng tệp đúng từng byte khi quay lại; không tệp nào bị xét hay bị từ chối. `lamp-body.service` trở thành bí danh của `pai-body.service`, và systemd nạp drop-in của bí danh, nên một tệp còn để lại ở đó sẽ chạy Body mới với dòng khởi động cũ. Chỉ `exit-note.conf` đã ghim của nó được kiểm tra theo byte, như trên mọi đơn vị cũ. Một drop-in ở đó không phải tệp thường, hoặc tên `.before-pai` của nó đã bị chiếm, được để nguyên như trên mọi đơn vị cũ (#11562); chỉ khi tên `zz-hw-body-v2.conf.before-pai` của chính bộ kit đã bị chiếm thì bước ghi nhận mới dừng lại và nêu đường dẫn đó. Sau đó quá trình đổi tên nhận đúng bộ kit (`migration/host/body_v2.rs`): drop-in đúng từng byte như bộ kit ghi cho tên của đèn này và dòng khởi động `lamp-body` của 21233, tệp tư thế đứng đúng như bộ kit suy ra từ `lamp.env` của đèn này (pitch thấp hơn home 994, vai cao hơn tư thế gập 431 và khuỷu 1, giữ roll và yaw của đèn), và tệp chạy của bộ kit theo mã băm. Với đèn đó, sau khi việc di chuyển được xác nhận, quá trình chuyển còn giữ `/etc/pai/body/lamp.env` đã chuyển sang bên cạnh thành `lamp.env.before-pai` rồi ghi vào chỗ đó cùng tệp ấy với tư thế đứng của bộ kit và `--body v2` trên dòng tư thế, dưới một dòng chú thích: đúng dạng của đèn v2 trên sản phẩm này ([body.md](../body.md), "The low stand"), để Body mới đứng thấp như cũ và thả servo khi nghỉ. Khi quay lại, tệp đó được gỡ, `lamp.env` riêng của đèn và drop-in được đặt lại đúng từng byte trước khi sản phẩm cũ khởi động, nên `lamp-body` của bộ kit chạy lại. Nếu `lamp.env` đã đổi sau khi chuyển thì việc quay lại tùy chọn bị từ chối, như khi hồ sơ robot đã đổi. Bất cứ tệp nào ở đường dẫn của drop-in mà không đúng của bộ kit cũng được cất sang bên cạnh như vậy nhưng không được mang theo: Body của đèn đó chạy các tư thế trong `lamp.env` riêng của nó, cùng các servo với tư thế đứng mặc định. `lamp.env` mang theo cần Body có lamp body v2, nên thay đổi này đi cùng bản dựng có nó.
+
 Sau khi khởi động, khôi phục có thể làm mất dữ liệu vừa ghi hoặc đưa
 bản ghi đã xóa trở lại. Khi kho thay đổi, quá trình khôi phục ngoại tuyến
 dừng và báo những đường dẫn gốc cố định mới tạo, đã đổi, bị thiếu hoặc
@@ -189,7 +245,7 @@ quy tắc, dịch vụ và bằng chứng của từng người rồi khởi đ�
 Phép thử ngắt tiến trình thất bại nếu mã thoát khác 86. Không bỏ qua
 thay đổi trong kho dữ liệu.
 
-Máy khách thử nâng cấp kiểm tra các tệp ghi đè systemd trong /etc và /run trước khi sao chép. Nếu tệp Store đã được sửa hoặc có cấu hình bổ sung cho tên cũ, tên mới, phiên bản của mẫu, tiền tố có dấu gạch ngang hay loại đơn vị, quá trình chuyển dừng lại. Các tệp ghi đè do chính ảnh hệ thống cài đặt được chấp nhận và giữ nguyên chỗ, khi khớp đúng đường dẫn và nội dung trong danh mục ảnh đã phát hành (`deploy/image/shipped.json`), ví dụ `lamp-fault-keep.conf` của Voice trên mọi đèn 21233. Bước kiểm tra sức khỏe sau khi chuyển cũng chấp nhận các tệp này, kể cả `pai-voice.service.d/pai-fault-keep.conf` của chính sản phẩm mới, tệp mà một vòng cập nhật của sản phẩm mới để lại trên đèn đã quay lại. Nếu không, lần đổi tên tiếp theo của đèn đó sẽ tự quay lại. Nội dung bị sửa vẫn bị coi là ghi đè cục bộ. Tệp ghi đè thuộc kho riêng đã phân loại cũng được chấp nhận, vì việc chuyển kho mang chúng theo. Khi không niêm phong được một kho, thông báo từ chối nêu đường dẫn cố định của kho, không bao giờ nêu đường dẫn bên trong hay đích của liên kết. `migrate --check` đọc mọi kho, kể cả sau khi một kho bị từ chối, và liệt kê mỗi kho bị từ chối một dòng cho mỗi loại mục bị từ chối, kèm số lượng khi có nhiều hơn một (`cannot seal private store (symlink, Other; 2 entries) in /var/lib/lampos-tasks`), nên một lần kiểm tra tìm ra mọi vấn đề. Bước chuyển đọc các kho theo cùng cách trước khi dừng; chỉ việc sao chép dừng ở lỗi đầu tiên. Trên một đèn đang chạy, tác tử có thể ghi vào kho của nó trong lúc `migrate --check` đọc kho đó. Khi đó lần kiểm tra đọc kho tối đa ba lần, cách nhau một giây. Nếu kho thay đổi ở mọi lần đọc, lần kiểm tra đọc `/proc` để xem ai có thể ghi vào nó: mọi tiến trình chạy với chủ sở hữu của kho, hoặc có thư mục làm việc hay một tệp đang mở bên trong kho. Nếu chính hàng rào của bước chuyển dừng được tất cả các tiến trình đó (mỗi tiến trình chạy trong một unit mà hàng rào đó giữ, hoặc một phiên bản của một mẫu unit của nó, theo đồ thị của bước chuyển mà lần kiểm tra tính ra), lần kiểm tra in `live writes in /var/lib/lampos-hermes on 3 reads; the switch seals it again after stopping writers` và không tính đó là một lần từ chối. Nếu có tiến trình ghi chạy ngoài hàng rào, chẳng hạn dưới trình quản lý của một người dùng lingering, đó vẫn là một lần từ chối và chỉ nêu loại tiến trình ghi: `… in /var/lib/lampos-hermes, written live by the user manager, which the switch does not stop`. Một ảnh chụp `--root` thay đổi thì bị từ chối như vốn có. Hình dạng riêng của kho, như liên kết, socket hay liên kết cứng, vẫn bị từ chối ngay ở lần đọc đầu. Bản thân bước chuyển niêm phong mọi kho một cách nghiêm ngặt, sau khi dừng các tiến trình ghi. Nhật ký giữ tệp store.conf gốc nếu có. Sau khi chuyển, chỉ mẫu mới đọc /etc/pai/skills/store.env. Khi khôi phục, hệ thống rút tệp mới và trả lại đúng inode cũ hoặc để trống nếu trước đó không có tệp.
+Máy khách thử nâng cấp kiểm tra các tệp ghi đè systemd trong /etc và /run trước khi sao chép. Nếu tệp Store đã được sửa hoặc có cấu hình bổ sung cho tên cũ, tên mới, phiên bản của mẫu, tiền tố có dấu gạch ngang hay loại đơn vị, quá trình chuyển dừng lại. Các tệp ghi đè do chính ảnh hệ thống cài đặt được chấp nhận và giữ nguyên chỗ, khi khớp đúng đường dẫn và nội dung trong danh mục ảnh đã phát hành (`deploy/image/shipped.json`), ví dụ `lamp-fault-keep.conf` của Voice trên mọi đèn 21233. Bước kiểm tra sức khỏe sau khi chuyển cũng chấp nhận các tệp này, kể cả `pai-voice.service.d/pai-fault-keep.conf` của chính sản phẩm mới, tệp mà một vòng cập nhật của sản phẩm mới để lại trên đèn đã quay lại. Nếu không, lần đổi tên tiếp theo của đèn đó sẽ tự quay lại. Nội dung bị sửa vẫn bị coi là ghi đè cục bộ. Tệp ghi đè thuộc kho riêng đã phân loại cũng được chấp nhận, vì việc chuyển kho mang chúng theo. Mọi tệp `*.conf` trong `lamp-body.service.d` cũng được chấp nhận, vì quá trình chuyển cất từng tệp sang bên cạnh theo đúng mã băm thực và trả lại khi quay lại (lamp body v2 của bộ kit phần cứng ở trên, chỉ được mang theo khi đúng của bộ kit). Khi không niêm phong được một kho, thông báo từ chối nêu đường dẫn cố định của kho, không bao giờ nêu đường dẫn bên trong hay đích của liên kết. `migrate --check` đọc mọi kho, kể cả sau khi một kho bị từ chối, và liệt kê mỗi kho bị từ chối một dòng cho mỗi loại mục bị từ chối, kèm số lượng khi có nhiều hơn một (`cannot seal private store (symlink, Other; 2 entries) in /var/lib/lampos-tasks`), nên một lần kiểm tra tìm ra mọi vấn đề. Bước chuyển đọc các kho theo cùng cách trước khi dừng; chỉ việc sao chép dừng ở lỗi đầu tiên. Trên một đèn đang chạy, tác tử có thể ghi vào kho của nó trong lúc `migrate --check` đọc kho đó. Khi đó lần kiểm tra đọc kho tối đa ba lần, cách nhau một giây. Nếu kho thay đổi ở mọi lần đọc, lần kiểm tra đọc `/proc` để xem ai có thể ghi vào nó: mọi tiến trình chạy với chủ sở hữu của kho, hoặc có thư mục làm việc hay một tệp đang mở bên trong kho. Nếu chính hàng rào của bước chuyển dừng được tất cả các tiến trình đó (mỗi tiến trình chạy trong một unit mà hàng rào đó giữ, hoặc một phiên bản của một mẫu unit của nó, theo đồ thị của bước chuyển mà lần kiểm tra tính ra), lần kiểm tra in `live writes in /var/lib/lampos-hermes on 3 reads; the switch seals it again after stopping writers` và không tính đó là một lần từ chối. Nếu có tiến trình ghi chạy ngoài hàng rào, chẳng hạn dưới trình quản lý của một người dùng lingering, đó vẫn là một lần từ chối và chỉ nêu loại tiến trình ghi: `… in /var/lib/lampos-hermes, written live by the user manager, which the switch does not stop`. Một ảnh chụp `--root` thay đổi thì bị từ chối như vốn có. Hình dạng riêng của kho, như liên kết, socket hay liên kết cứng, vẫn bị từ chối ngay ở lần đọc đầu. Bản thân bước chuyển niêm phong mọi kho một cách nghiêm ngặt, sau khi dừng các tiến trình ghi. Nhật ký giữ tệp store.conf gốc nếu có. Sau khi chuyển, chỉ mẫu mới đọc /etc/pai/skills/store.env. Khi khôi phục, hệ thống rút tệp mới và trả lại đúng inode cũ hoặc để trống nếu trước đó không có tệp.
 
 Khi `/etc/asound.conf` thay đổi, trình cập nhật khởi động lại dịch vụ giọng nói theo target đã cài. Nếu tệp không đổi, trình cập nhật dùng cùng tên dịch vụ để bỏ qua lần khởi động lại. Thông báo thử khởi động lại phần thân dùng tên thực tế trên cả hai phiên bản. Trước khi chuyển, trình cập nhật chạy đúng chương trình kiểm tra kỹ năng trong từng thư mục bản dựng (`lamp-skills` hoặc `pai-skills`). Nếu thiếu chương trình của bản mới, quá trình chuyển sẽ dừng.
 
@@ -324,13 +380,17 @@ và inode nguồn, mã băm có khóa và bằng chứng từng người. Mỗi 
 phải có đúng một tên khớp. Kho vắng mặt phải thiếu cả hai tên. Nếu không
 rõ, tác vụ dừng. Với ứng dụng đã xóa, cả hai tên liên kết công khai đều
 phải vắng mặt, kể cả liên kết mất đích. Kiểm tra lại khi phục hồi.
-Sau khi đổi tên từng thư mục, trình cập nhật để lại tên cũ dưới dạng liên
+Sau khi đổi tên từng thư mục hoặc tệp, trình cập nhật để lại tên cũ dưới dạng liên
 kết tới thư mục mới (`lampos-hermes` → `pai-hermes`, `voice` của thư mục dữ liệu cũ →
 `../pai/voice`), do root tạo trong thư mục cha thuộc root (#9961). Đường dẫn
 được ghi dạng văn bản trong tệp của người dùng, như trình khởi chạy của tác
-nhân ghi thư mục nhà cũ, vẫn hoạt động; không sửa gì bên trong kho. Chỉ thư
-mục có liên kết, kể cả trạng thái riêng của ứng dụng; tệp cài đặt đơn lẻ và tệp
-bổ sung của unit thì không, vì các bước kiểm tra đọc chúng từ chối liên kết.
+nhân ghi thư mục nhà cũ, vẫn hoạt động; không sửa gì bên trong kho. Mọi thư
+mục và tệp được chuyển đều có liên kết, kể cả trạng thái riêng của ứng dụng và
+từng tệp cài đặt đơn lẻ trong `/etc/lampOS` (quy tắc của Lead: mọi tên cũ trỏ
+tới tên mới); tệp bổ sung của unit thì không, vì liên kết ở đó sẽ nạp vào unit
+đã đổi tên lần thứ hai. Mỗi bước kiểm tra đọc tên cũ (cặp hồ sơ robot, cài đặt
+Store, việc ghim lại hồ sơ khi giữ) coi đúng liên kết đó là tệp đã được chuyển;
+mọi liên kết khác ở tên cũ vẫn bị từ chối.
 Không gian tên của tác nhân, vốn ẩn `/var/lib`, liên kết thư mục gốc cũ của
 mỗi thư mục nó hiển thị (`lampos-agents` → `pai-agents` cho thư mục nhà lồng
 nhau của tác nhân). Khi phục hồi và khi đặt
@@ -410,16 +470,19 @@ Tác vụ dùng môi trường bảo vệ `lampos-update-publish` như khi đưa
 lên Stable và dùng khóa sẵn có với `LAMPOS_UPDATE_PUBLISH=on`. Tác vụ kiểm
 tra lại bản dựng đã ký
 và tải quyền phiên bản 1 lên cạnh bản kê cố định. Lần chạy khi đẩy của bản dựng
-được tính khi đã thành công, hoặc khi mọi tác vụ trừ tác vụ làm mới bộ nhớ đệm
-cho pull request đã đạt (kể cả ký và phát hành) và tác vụ làm mới đó vẫn đang
-chạy: việc làm mới không đổi gì đèn tải về, và có thể mất 20 phút. Cả hai mã băm trỏ đến
+được tính khi đã thành công, hoặc khi ký và phát hành cùng mọi tác vụ khác đã
+đạt, chỉ trừ tác vụ làm mới bộ nhớ đệm cho pull request (đang chạy hoặc đã đạt)
+và tác vụ cấp quyền cho nguồn của đèn phát triển (ở bất kỳ trạng thái nào): cả
+hai không đổi bản dựng, việc làm mới có thể mất 20 phút, và tác vụ cấp quyền
+nguồn bị lỗi hay bị hủy không bao giờ chặn quyền của bản dựng. Cả hai mã băm trỏ đến
 cùng dãy byte đã ký. Chỉ các đèn trong danh sách nhận 10.000 điểm cơ bản.
 Bản kê giữ 1.000 điểm cơ bản. Không ghi lên Stable hoặc CDN.
 
 Tác vụ từ chối chạy lại. Một bản dựng đã có quyền chỉ nhận quyền mới khi
 quyền đó mở rộng danh sách đèn. Quyền đang dùng phải xác minh được bằng cùng
 khóa và trỏ đến cùng bản kê đã ký. Danh sách mới phải giữ mọi đèn mà quyền cũ
-cho phép và thêm ít nhất một đèn. Quyền mới mang số phiên bản tiếp theo, và đèn
+cho phép và thêm ít nhất một đèn, hoặc, khi quyền đang dùng đã hết hạn, ghi
+lại đúng các đèn đó để gia hạn cho một lần chuyển đổi chưa xong trong hạn. Quyền mới mang số phiên bản tiếp theo, và đèn
 nhận nó thay cho quyền đang giữ. Quyền mới được tải lên cạnh quyền đang dùng,
 quyền cũ được đổi tên thành `lampos-rollout-r<N>.json` (giữ lại, không xóa),
 rồi quyền mới được đổi tên thành `lampos-rollout.json`. Giữa hai lần đổi tên,
@@ -429,6 +492,49 @@ lại quyền. Nếu không xác minh được tệp sau khi tải lên, kiểm 
 dựng đó trước khi làm tiếp.
 Hết hạn thì ngừng nhận. Tác vụ không gia hạn quyền, khởi động chuyển đổi
 hay đưa bản dựng lên Stable.
+
+### Nguồn cập nhật của đèn phát triển
+
+Các đèn phát triển theo bản phát hành cuốn `lampos-lamp-voice`, không cần
+cấp quyền cho từng bản dựng. Biến kho `LAMPOS_DEV_LAMPS` liệt kê chúng theo
+tên máy (1–32, ví dụ `lamp-dbda,lamp-361f`); để trống thì không cấp gì. Ngay
+sau khi lần chạy khi đẩy phát hành một bản dựng, tác vụ `dev-feed` của nó ký
+quyền Gate cho bản dựng đứng đầu bản phát hành đó, đúng cho các đèn này, từ
+lúc đó trong sáu giờ, bằng cùng môi trường và khóa như khi phát hành.
+`lampos-dev-feed.yml` chạy mỗi giờ và gia hạn quyền khi còn dưới 90 phút,
+hoặc cấp quyền cho bản dựng đứng đầu mà lần chạy khi đẩy chưa cấp. Cả hai
+đều chạy `lampos-dev-feed.py`.
+
+Trước khi ký, tác vụ kiểm tra bản kê đứng đầu trùng từng byte với bản kê
+của bản dựng cố định (`lampos-lamp-voice-<seq>`, trên 21525), lần chạy khi
+đẩy lên main của bản dựng đã phát hành nó, và chính sách của bản dựng, như
+quyền Gate. Chỉ bản phát hành cuốn được ghi: quyền mới được tải lên với tên
+`lampos-rollout-<seq>-r<N>.json`, quyền đang dùng được đổi sang tên
+`lampos-rollout-<seq>-r<N>.json` của chính nó, rồi quyền mới thành
+`lampos-rollout.json`. Bốn quyền cũ mới nhất được giữ, quyền cũ hơn bị xóa:
+mỗi quyền đó đã hết hạn hoặc thuộc bản dựng khác. Quyền cho cùng bản dựng
+chỉ gia hạn hoặc mở rộng danh sách, không bao giờ thu hẹp, và quyền cho bản
+dựng mới hơn không bao giờ bị thay bằng quyền của bản dựng cũ hơn. Bỏ một đèn
+khỏi `LAMPOS_DEV_LAMPS` làm mọi lần gia hạn cho bản dựng hiện tại bị từ chối:
+quyền đang dùng hết hạn trong vòng sáu giờ, và quyền của bản dựng sau có danh
+sách ngắn hơn. Một đèn rời nguồn bằng cách xóa tệp drop-in của chính nó. Lần
+chạy bị cắt sau khi tải lên hoặc giữa hai lần đổi tên được lần chạy sau làm
+nốt: quyền còn nằm dưới tên mới bị xóa rồi tải lên lại, và khi không có quyền
+nào đang dùng thì số phiên bản tiếp nối quyền mới nhất được giữ. Tác vụ
+`dev-feed` của lần chạy khi đẩy không bao giờ làm lần chạy thất bại
+(`continue-on-error`). Stable, CDN, các bản phát hành cố định và quyền của
+chúng không bị đụng đến.
+
+Một đèn tham gia sau lần chuyển đổi đầu tiên, một lần, bằng một tệp drop-in
+chỉ đổi `--channel-url` trong `ExecStart` của chính `lamp-update.service`
+(như `systemctl cat lamp-update.service` hiển thị) thành
+`https://github.com/autonomous-ai/physical-ai/releases/download/lampos-lamp-voice/`,
+đặt tại `/etc/systemd/system/lamp-update.service.d/zzzz-dev-feed.conf` (dòng
+`ExecStart=` trống trước), rồi `systemctl daemon-reload` và khởi động lại
+`lamp-update`. Tên tệp xếp sau các drop-in CDN nên được ưu tiên. Xóa tệp thì
+đèn quay lại nguồn cũ. Trên nguồn này Harness không bị giữ phiên bản, như mọi
+đèn canary. Đèn còn chạy hệ điều hành cũ vẫn chuyển đổi lần đầu bằng tay như
+trước.
 
 ### Chỉ dùng cho máy khách thử nghiệm
 
@@ -457,7 +563,11 @@ Các mẫu và tập lệnh chạy tác tử dùng `PAI_NS_*`, tài khoản `pai
 bị `/usr/local/lib/pai` cho tập lệnh. Trình ghi SDK vẫn dùng đường dẫn cũ. Trình cập nhật vẫn đọc
 `LAMP_HERMES_GATEWAY` và `LAMP_SKILL_DEFAULT_AGENT` từ cấu hình riêng.
 Trong `pai-tasks.service`, thiết lập tương ứng cho tác nhân mặc định là
-`PAI_SKILL_DEFAULT_AGENT`.
+`PAI_SKILL_DEFAULT_AGENT`. Khi pai-tasks chưa báo tác nhân mặc định (nó
+khởi động lại cùng lúc với lamp-update), một lượt có OpenClaw đã cài không
+chạy bảo trì OpenClaw và giữ nguyên bản ghi; lượt kế tiếp biết tác nhân mặc
+định sẽ chạy (#11316). Đèn chưa chọn tác nhân trong app vẫn được báo tác
+nhân đầu tiên theo thứ tự, nên việc chờ kết thúc ngay khi pai-tasks trả lời.
 
 Khi các tiến trình ghi đã dừng, trình cập nhật đổi đích của liên kết
 `/usr/local/bin/harness` từ `/var/lib/lampos-tasks/.local/bin/harness` sang
@@ -558,7 +668,14 @@ Trên máy kiểm thử, chạy trình cập nhật đã xác nhận bằng lệ
 Dùng thư mục đã ghim và SHA256 của phong bì có chữ ký đã duyệt. Lệnh
 giữ khóa cập nhật, dùng khóa công khai và tên máy đã cài, yêu cầu máy đã
 thiết lập xong, có cơ chế khôi phục độc lập, đúng trình cập nhật đã xác
-nhận và giấy phép kiểm thử còn hạn ghi đúng máy này. Giấy phép phát hành
+nhận và giấy phép kiểm thử còn hạn ghi đúng máy này. Máy có bộ công cụ nhà
+máy HAT v2 bị từ chối cho đến khi việc bàn giao cho Controls mới nằm trong
+lần chuyển (#9865): bất kỳ unit nào ở
+`/etc/systemd/system/lamp-hatv2-reset.service` (dịch vụ thay thế nút reset
+của bộ công cụ, đọc BT_3 qua các đường dẫn setup cũ mà lần chuyển này di
+dời), hoặc drop-in dev cũ `zz-hatv2-dev.conf` của bộ công cụ trong
+`lamp-controls.service.d` hay `pai-controls.service.d` (chép pin của bộ công
+cụ đè lên pin của Controls mỗi lần khởi động). Giấy phép phát hành
 ổn định không thay thế được. Lệnh không chuyển sản phẩm hay lưu phê duyệt.
 
 Người vận hành máy kiểm thử chạy tác vụ độc lập với quyền root bên ngoài
@@ -641,9 +758,12 @@ báo cáo sức khỏe mới.
 
 Khi xét điều kiện chuyển đổi, tác vụ kiểm tra đường dẫn chạy của cả hai
 cấu hình mà không sửa chúng. Tác vụ kiểm tra lại sau bước chuẩn bị và
-trước khi dừng sản phẩm cũ. Nếu có mục không tương thích tại
-`/run/lampos-agent/agent.sock`, tác vụ từ chối chuyển đổi ngay cả khi tác
-nhân tùy chọn đang tắt và giữ nguyên nội dung tại đó.
+trước khi dừng sản phẩm cũ. Thư mục tác nhân cũ `/run/lampos-agent` trở thành
+một liên kết tới `/run/pai-agent` (#9961), chỉ thay thư mục cũ khi trong đó
+chỉ có socket cũ của Control hoặc liên kết `agent.sock` của sản phẩm trước;
+mục khác ở đó khiến tác vụ từ chối chuyển đổi ngay cả khi tác nhân tùy chọn
+đang tắt, và được giữ nguyên. Bước kiểm tra chấp nhận liên kết này, và khi
+quay lại, thư mục của cấu hình cũ được tạo lại.
 
 Lần chuyển đầu tải từng chương trình và gói kỹ năng vào tệp vô danh trên
 phân vùng của trình cập nhật. Linux phải hỗ trợ `O_TMPFILE` trên phân vùng

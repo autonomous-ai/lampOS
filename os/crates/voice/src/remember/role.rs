@@ -451,9 +451,10 @@ pub fn told(on: bool, placed: Option<&str>, in_view: &[String], withheld: bool) 
     room_note(&roles)
 }
 
-/// What the model is told on a line its person's only by their face alone
-/// in view (`ScopeLease::forgets_need_mouth`): no role is set or ended there,
-/// as nothing saw the mouth say it (the privacy read on #5385).
+/// What the model is told on a carried line or a held name
+/// (`ScopeLease::changes_refused`): no role is set or ended there, as no face
+/// the eyes match now said it. A line theirs by their face alone in view sets
+/// and ends their role (#10529).
 pub fn one_face_told() -> Value {
     json!({"role_set": false, "note": "The role was not changed: I couldn't see who was talking, so I can't set or end a role for anyone. Ask them to look at me and say it again."})
 }

@@ -1636,6 +1636,61 @@ fn a_reminder_due_while_muted_is_owed_once_and_no_turn_begins() {
     );
 }
 
+/// #10683 (pre-review on #11306): the model's `stay_quiet` on a reminder
+/// whose quiet `Abandon` the privacy wait's poll sends and whose `Settled`
+/// it reads, so the attempt is gone before the voice loop looks, is still
+/// the loop's to take: once the talk pauses the consumer is told
+/// `QuietOver` and the reminder is offered again, never lost until
+/// Schedule's two-hour cut.
+#[test]
+fn a_reminder_left_quiet_and_settled_in_the_privacy_wait_is_offered_again() {
+    let mut fixture = RoundtripFixture::of_reminders();
+    let offer = fixture.offer();
+    let (_owner, current, _) = active_reply();
+    let mut receipt = fixture
+        .parent()
+        .admitted(offer.clone(), current.owner, 1, 1);
+    receipt.stayed_quiet();
+    drop(receipt);
+    // The wait's first look sends the quiet `Abandon`; before its second
+    // the consumer settles it, and that look reads the `Settled`.
+    let _ = muted_with_a_due_reminder(&mut fixture, 3, |fixture, look| {
+        if look == 1 {
+            assert_eq!(fixture.settle(), 1);
+        }
+    });
+    assert!(
+        matches!(fixture.received(), [ToWorker::Abandon { quiet: true, .. }]),
+        "{:?}",
+        fixture.received()
+    );
+    assert!(fixture.parent().offer(monotonic_us()).is_none());
+    let mut chosen = crate::reminders::ChosenQuiet::default();
+    let now = monotonic_us();
+    let line = Some(now);
+    let step = |chosen: &mut crate::reminders::ChosenQuiet, fixture: &mut RoundtripFixture, at| {
+        offer_quiet_one_again(chosen, fixture.parent(), (line, true), |_| false, at);
+    };
+    // Taken now, though settled: nothing told while the talk goes on.
+    step(&mut chosen, &mut fixture, now + 1);
+    assert_eq!(fixture.settle_parent(), 0);
+    // The talk pauses: told once, and the reminder comes again.
+    step(
+        &mut chosen,
+        &mut fixture,
+        now + crate::reminders::TALK_PAUSE_US,
+    );
+    assert_eq!(fixture.settle_parent(), 1);
+    assert!(matches!(
+        fixture.received().last(),
+        Some(ToWorker::QuietOver {})
+    ));
+    fixture.offer_at_once();
+    let again = fixture.offer();
+    assert_eq!(again.token.key, offer.token.key);
+    assert!(again.token.attempt > offer.token.attempt);
+}
+
 /// #1545: once the microphones open, the owed reminder is the first thing
 /// the voice's own loop may say: the same attempt, still offered, nothing
 /// settled, and the turn's gate takes it as soon as nothing else holds the

@@ -382,7 +382,7 @@ so English said with an accent is less often written in another script (#926:
 "tell me the fact about eagle" came back as Devanagari on lamp-4ace). Only the
 transcript: the reply's language is not set by it, though how the model
 replies under the hint is not measured yet (`transcript_probe` prints the
-reply). Unset, or not a tag `lamp_gemini` takes (said once, and no hint; a
+reply). Unset, or not a tag `pai_gemini` takes (said once, and no hint; a
 hint the session still refuses is said and dropped), the setup is as before
 and the voice starts. Open before it is turned on: whether the hint keeps
 accented English in Latin, and whether it lets a real mishear through. With

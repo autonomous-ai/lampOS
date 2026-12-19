@@ -168,7 +168,7 @@ def _feeling_move(request: dict) -> str | None:
     return name if step == 4 else f"{name}-{step * 25}"
 
 
-# A light's pattern, as lamp-control checks it before the ring (lamp_msgs'
+# A light's pattern, as pai-control checks it before the ring (pai_msgs'
 # LightPattern::check, with the breath's low at 1): the least level each is
 # seen at, and the words it refuses with.
 PATTERN_LEAST_LEVEL = {
@@ -177,7 +177,7 @@ PATTERN_LEAST_LEVEL = {
     "pulse": (2, "a pulse is seen at level 2 and up"),
 }
 # The ring plays one pulse a minute for one asker, and shows a second steady,
-# without its pulse (lamp_msgs' PULSE_GAP_US): the door has answered by then.
+# without its pulse (pai_msgs' LightPattern::PULSE_GAP_US): the door has answered by then.
 PULSE_GAP_S = 60.0
 
 # Hello's `limits`, as lamp-control says them with its rates off (session.rs
@@ -397,7 +397,7 @@ def _hex_rgb(text: Any) -> bool:
     )
 
 
-# lamp_msgs::Light::TINTS: the ten colours' tints, to name the light nearest a computer's own pixels.
+# pai_msgs::Light::TINTS: the ten colours' tints, to name the light nearest a computer's own pixels.
 _TINTS = (
     ("yellow", (1.0, 0.80, 0.0)),
     ("red", (1.0, 0.0, 0.0)),
@@ -584,7 +584,7 @@ class FakeLamp:
         store_apps: bool = True,
         apps_helper: bool = True,
     ):
-        # `app`: also serve an installed app's socket (a unix socket, `app_path`, what LAMP_APP_SOCKET names on the lamp)
+        # `app`: also serve an installed app's socket (a unix socket, `app_path`, what PAI_APP_SOCKET names on the lamp)
         # for `Lamp.connect_app`: no token and no key, the kernel's word on who connects is the trust, so a connection
         # IS the app `app_name` with `app_grants` (the installed manifest's, which lamp-control reads, never the app).
         # The messages are nine's (#7415, piece 3): phrases.set, app.took, app.settings.get, app.panel.set, and the
@@ -593,9 +593,10 @@ class FakeLamp:
         self.app_name = app_name
         self.app_version = app_version
         self.app_grants = list(app_grants)
-        # `app_tools`: LAMP_APP_TOOLS on (#8406): hello says `tools: true`, `call_tool` sends the model's call as
-        # `app.call`, and `app.answer` is taken (refused `off` without it). The calls in flight, and each call's end as
-        # the voice would be told it (`{"result": ...}`, or `{"error": ...}` with the app's words or the lamp's).
+        # `app_tools`: a lamp that sends the model's calls (every lamp since #8406; False is one built before it):
+        # hello says `tools: true`, `call_tool` sends the model's call as `app.call`, and `app.answer` is taken
+        # (refused `off` without it). The calls in flight, and each call's end as the voice would be told it
+        # (`{"result": ...}`, or `{"error": ...}` with the app's words or the lamp's).
         self.app_tools = app_tools
         self.app_calls: dict[str, dict[str, Any]] = {}
         self.app_answers: dict[str, dict[str, Any]] = {}
@@ -710,7 +711,7 @@ class FakeLamp:
         self.pushed: dict[str, dict] = {}
         self._pushing: dict | None = None
         # Pushed apps by name (`app.push`, docs/apps.md), and the one app push in flight. `store_apps` False is a lamp
-        # without LAMP_STORE_APPS, `apps_helper` False one without the apps helper: every app op is refused, in the
+        # without PAI_STORE_APPS, `apps_helper` False one without the apps helper: every app op is refused, in the
         # lamp's words. `store_app_names` are the Store apps installed here, whose names a push may not take.
         self.store_apps = store_apps
         self.apps_helper = apps_helper
@@ -1635,7 +1636,7 @@ class FakeLamp:
 
     async def _app_pushed_op(self, ws, client: str, id_: int, request: dict) -> None:
         """`app.push`, `app.list` and `app.remove`, as lamp-control and the apps helper take them: only with
-        LAMP_STORE_APPS and the helper, and only this computer's own apps."""
+        PAI_STORE_APPS and the helper, and only this computer's own apps."""
         if not self.store_apps:
             await self._refuse(ws, id_, "refused", "apps are off on this lamp")
             return
@@ -1762,8 +1763,8 @@ class FakeLamp:
             self.app_panel = {"title": request["title"], "lines": list(request["lines"]), "rev": self._panel_rev}
             await self._ok(ws, id_, rev=self._panel_rev)
 
-    # The lamp's own words for a call with no answer of the app's (lamp_msgs::AppCalled::LAMP_WORDS).
-    LAMP_WORDS = ("timeout", "too_long", "busy", "private", "stopped", "unknown tool", "not running")
+    # The lamp's own words for a call with no answer of the app's (pai_msgs::AppCalled::PAI_WORDS).
+    PAI_WORDS = ("timeout", "too_long", "busy", "private", "stopped", "unknown tool", "not running")
 
     async def _app_answer(self, ws, request: dict) -> None:
         """`app.answer`, as lamp-control's app_calls.rs takes it: refused `off` with app tools off; the lamp's own words
@@ -1777,7 +1778,7 @@ class FakeLamp:
         if error is not None and (error == "" or any(unicodedata.category(c) == "Cc" for c in error)):
             await self._refuse(ws, id_, "bad_request", "app.answer takes call and one of result (an object) or error (one line)")
             return
-        if error in self.LAMP_WORDS:
+        if error in self.PAI_WORDS:
             await self._refuse(ws, id_, "bad_request", "error: the app's own words, never one of the lamp's")
             return
         if error is not None:

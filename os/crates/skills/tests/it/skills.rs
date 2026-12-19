@@ -847,6 +847,21 @@ fn a_skill_reads_and_does_only_what_its_permissions_declare() {
             "\"voice/state\", \"tasks/engines\"]",
             "[permissions] topics: tasks/engines is never a skill's to read",
         ),
+        // A run's phases and its tools' names, which a skill's own do.task
+        // makes (#10724): the same.
+        (
+            "welcome-back",
+            "\"voice/state\"]",
+            "\"voice/state\", \"brain/run\"]",
+            "[permissions] topics: brain/run is never a skill's to read",
+        ),
+        // A receipt of a skill's own start or tool call: the same.
+        (
+            "welcome-back",
+            "\"voice/state\"]",
+            "\"voice/state\", \"brain/calls\"]",
+            "[permissions] topics: brain/calls is never a skill's to read",
+        ),
         (
             "welcome-back",
             "speak = true\n",
@@ -1170,6 +1185,13 @@ fn in_format_2_look_is_presence_alone_and_camera_the_only_picture() {
     );
     assert_eq!(skill.permissions.refuses_reading("room/stood_up"), None);
     assert!(skill.permissions.refuses_reading("voice/heard").is_some());
+    // The brain's mirrors and receipts, whatever a skill lists (#10724).
+    assert!(
+        skill
+            .permissions
+            .refuses_reading("brain/calls")
+            .is_some_and(|why| why.contains("never a skill's"))
+    );
     assert!(skill.permissions.said().contains("look"));
     assert!(!skill.permissions.said().contains("camera"));
     assert!(
@@ -2397,10 +2419,11 @@ fn the_program_looks_and_lights_with_the_words_and_gives_the_light_back() {
     assert!(done.contains("light warm: done"), "{done}");
     assert!(done.contains("say: spoken"), "{done}");
     assert!(done.contains("light given back to on blue at 3"), "{done}");
+    // A trigger run's own note is asked as a moment (#10683).
     assert_eq!(
         seen.asked.as_deref(),
         Some(
-            "{\"expires_in_ms\":30000,\"note\":\"Greet them.\",\"priority\":5,\"skill\":\"hello\"}\n"
+            "{\"expires_in_ms\":30000,\"moment\":true,\"note\":\"Greet them.\",\"priority\":5,\"skill\":\"hello\"}\n"
         )
     );
     assert_eq!(
@@ -12698,6 +12721,7 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
                 1,
                 &RoomPresence {
                     someone,
+                    someone_now: None,
                     nobody_s: if someone { 0 } else { 20 },
                     by: someone.then_some(pai_msgs::SeenBy::Voice),
                 },
@@ -12993,6 +13017,7 @@ fn guard_mode_counts_only_while_its_mark_shows_and_asks_for_it_again() {
                 1,
                 &RoomPresence {
                     someone,
+                    someone_now: None,
                     nobody_s: if someone { 0 } else { 20 },
                     by: someone.then_some(pai_msgs::SeenBy::Voice),
                 },
@@ -13196,6 +13221,7 @@ fn guard_mode_pauses_under_the_persons_light_until_they_ask_again() {
                 1,
                 &RoomPresence {
                     someone,
+                    someone_now: None,
                     nobody_s: if someone { 0 } else { 20 },
                     by: someone.then_some(pai_msgs::SeenBy::Voice),
                 },
@@ -13424,6 +13450,7 @@ fn guard_mode_counts_nothing_once_the_ring_has_not_confirmed_its_mark_for_30_s()
                 1,
                 &RoomPresence {
                     someone,
+                    someone_now: None,
                     nobody_s: if someone { 0 } else { 20 },
                     by: someone.then_some(pai_msgs::SeenBy::Voice),
                 },

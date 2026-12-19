@@ -97,24 +97,25 @@ embeds its built page from `sdk/apps/mirror/dist/`. On 2 Dec it was seen working
 
 ## Topics, fields and what Mirror sends (for the bridge's builder)
 
-Mirror uses the default WebSocket names (`lamp_msgs/`). A client that sends
-`X-PAI-Names: robot` sees the corresponding `pai_msgs/` types instead.
+The types below are named as the bridge's crate names them, `pai_msgs/`. A client that sends `X-PAI-Names: robot`
+sees `pai_msgs/`; for one release the bridge's default WebSocket names are still the older `lamp_msgs/`, and a
+browser cannot send that header, so Mirror takes both.
 
-- `body/joint_states` (`lamp_msgs/JointState`): `name` and `position` only. Names `base_yaw`, `shoulder`, `elbow`,
+- `body/joint_states` (`pai_msgs/JointState`): `name` and `position` only. Names `base_yaw`, `shoulder`, `elbow`,
   `head_roll`, `head_pitch` (looked up by name, any order); `position` in radians from each servo's middle (count
   2048), growing with counts (`crates/body/src/bus_out.rs` `radians`). To lamp-school's pose (degrees from standing,
   order pitch, roll, yaw, shoulder, elbow): `counts = 2048 + rad * 4096 / 2π`, then body.ts
   `fromCounts(counts - STAND)` with `STAND = [1900, 2044, 2015, 2639, 2570]` (head pitch up-positive, fewer counts).
-- `body/limits` (`lamp_msgs/BodyLimits`): `joints[].name` and `.stand`: the lamp's own stood shoulder and elbow
+- `body/limits` (`pai_msgs/BodyLimits`): `joints[].name` and `.stand`: the lamp's own stood shoulder and elbow
   replace STAND's for those two.
-- `light/drawn` and `light/state` (both `lamp_msgs/Light`): `on`, `colour` (ten names, RGB from `Light::TINTS`),
+- `light/drawn` and `light/state` (both `pai_msgs/Light`): `on`, `colour` (ten names, RGB from `Light::TINTS`),
   `level` 1 to 5. `light/drawn` is the voice's ring saying what it drew at rest, when it changes and once a second,
   each lasting 3 s (`crates/voice/src/ring_light.rs` `DRAWN_TOPIC`, `drew`); with a computer's pixels it names the
   nearest colour and level (`crates/msgs` `LightRequest.pixels`), which is what Mirror draws.
-- `mic1/audio`, `mic2/audio` (`lamp_msgs/Audio`, json+pcm): `{"audio": {sample_rate, channels, sample_format:
+- `mic1/audio`, `mic2/audio` (`pai_msgs/Audio`, json+pcm): `{"audio": {sample_rate, channels, sample_format:
   "S16LE", sequence}, "pcm_b64": "..."}` as DESIGN.md says. A topic counts as sound when its `schemaName` is
-  `lamp_msgs/Audio` or its name ends in `audio`, `sleep_audio` or `play`.
-- `voice/heard`, `voice/said` (`lamp_msgs/Speech`): `text`, `finished`, `request`. `voice/state`: `state`.
+  `pai_msgs/Audio` (or `lamp_msgs/Audio`, the default's name) or its name ends in `audio`, `sleep_audio` or `play`.
+- `voice/heard`, `voice/said` (`pai_msgs/Speech`): `text`, `finished`, `request`. `voice/state`: `state`.
 - `camera/jpeg` (`foxglove.CompressedImage`): `data` (base64), `format` and `timestamp` (capture time). Every message
   frame's time is read too: a bus message's sending time, by the lamp's clock (pai-bridge `feeds.rs` `at_ns`).
 - The page connects to `ws://<host:port>/` with subprotocol `foxglove.websocket.v1`, subscribes only to what it

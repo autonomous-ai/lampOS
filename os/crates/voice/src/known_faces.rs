@@ -254,102 +254,12 @@ fn pleasantries(words: &[String]) -> Vec<bool> {
 
 /// Whether a [`DISAGREE`] word stands in `words` outside a pleasantry
 /// (`pleasantry`, [`pleasantries`]): the half of [`agrees`] that takes a
-/// yes back, and of [`refuses`].
+/// yes back.
 fn takes_back(words: &[String], pleasantry: &[bool]) -> bool {
     words
         .iter()
         .zip(pleasantry)
         .any(|(word, kept)| !kept && DISAGREE.contains(&word.as_str()))
-}
-
-/// Whether the turn says no to the lamp's question and nothing that
-/// forgets (#8165): a no ([`DISAGREE`] outside a pleasantry, a plain no by
-/// `services::plain_no`, or a forget word negated, `remember::negates_a_forget`)
-/// and no forget word or phrase that is not negated
-/// (`remember::forgets_unnegated`). So "No.", "No, keep it.", "Don't.",
-/// "Lamp, no.", "No, don't forget it.", "Don't drop it.", "Đừng quên."
-/// refuse; "No problem, go ahead.", "No, just forget it.", "No, drop it."
-/// and "No, I don't need it." don't. A keep-side backstop to the model's
-/// judgment of a one-face forget's answer
-/// (`second_provider::take_held_forget`): it only ever keeps, never forgets.
-pub(crate) fn refuses(turn: &str) -> bool {
-    let words = lower_words(turn);
-    let pleasantry = pleasantries(&words);
-    (takes_back(&words, &pleasantry)
-        || crate::services::plain_no(turn)
-        || crate::remember::negates_a_forget(turn))
-        && !crate::remember::forgets_unnegated(turn)
-}
-
-/// The words a refusal that is only a refusal is made of ([`only_refuses`],
-/// #8185): no words, keep words, the forget words a no negates, and words
-/// that stand beside them. Never "just", "mind", "wait", "now" or
-/// "scratch": with the comma dropped, "Never mind just delete it" or "No,
-/// scratch it." asks for the forget (the second read on #8215).
-const ONLY_REFUSING: &[&str] = &[
-    "no",
-    "nope",
-    "nah",
-    "not",
-    "don't",
-    "dont",
-    "never",
-    "kh\u{f4}ng",
-    "\u{111}\u{1eeb}ng",
-    "ch\u{1edb}",
-    "th\u{f4}i",
-    "keep",
-    "leave",
-    "hold",
-    "gi\u{1eef}",
-    "l\u{1ea1}i",
-    "forget",
-    "delete",
-    "erase",
-    "remove",
-    "wipe",
-    "clear",
-    "drop",
-    "get",
-    "rid",
-    "of",
-    "qu\u{ea}n",
-    "x\u{f3}a",
-    "xo\u{e1}",
-    "please",
-    "lamp",
-    "hey",
-    "it",
-    "that",
-    "thanks",
-    "thank",
-    "you",
-    "i",
-    "want",
-    "need",
-    "to",
-    "course",
-    "\u{111}i",
-    "nh\u{e9}",
-];
-
-/// Whether the turn is a refusal and nothing else (#8185): [`refuses`],
-/// no question, at most six words (as `services::plain_no`), each of them
-/// a no, a keep word, a negated forget word or a word beside them
-/// ([`ONLY_REFUSING`]), "do" only in "do not". "No.", "Lamp, no.", "No,
-/// keep it.", "Don't.", "No, don't forget it.", "Không, giữ lại." are;
-/// "No, turn the lights on.", "Yes, but don't forget it." and "No, do it."
-/// are not: what else they say is the model's to answer.
-pub(crate) fn only_refuses(turn: &str) -> bool {
-    if turn.trim_end().ends_with('?') || !refuses(turn) {
-        return false;
-    }
-    let words = lower_words(turn);
-    words.len() <= 6
-        && words.iter().enumerate().all(|(at, word)| {
-            ONLY_REFUSING.contains(&word.as_str())
-                || word == "do" && words.get(at + 1).is_some_and(|next| next == "not")
-        })
 }
 
 /// How many letters the person said a name has: "three letters", "it's 4
@@ -2674,7 +2584,7 @@ pub(crate) fn required_forget_scope(
         && lease.key().request == request
         && lease.is_current()
         && lease.admitted_person() == Some(person)
-        && !lease.forgets_need_mouth()
+        && !lease.changes_refused()
         && lease
             .scope()
             .is_some_and(|scope| scope.person() == Some(person) && !scope.held() && !scope.sticky())
@@ -5578,9 +5488,36 @@ impl Presence {
     }
 }
 
-/// What a request is told when someone the lamp knows is at it.
+/// What a request is told when someone the lamp knows is at it, with their
+/// role: the lamp's owner when the face's memory person is one of the
+/// owner's ids (`person::owner_ids`, the same fact `services::owner_of`
+/// acts on), else someone it knows who is not its owner. With no owner known
+/// at all the role is left out, never guessed; so is "not its owner" in the
+/// private room (`person::private_room`), where `services::owner_of` acts
+/// for whoever speaks as the owner: there only the owner's own face is told
+/// a role.
 pub fn note(name: &str) -> String {
-    format!("(The person at the lamp now is {name}: you know their face.)")
+    let owners = crate::person::owner_ids();
+    let owner = if owners.contains(&memory_person(name)) {
+        Some(true)
+    } else if owners.is_empty() || crate::person::private_room() {
+        None
+    } else {
+        Some(false)
+    };
+    note_as(name, owner)
+}
+
+fn note_as(name: &str, owner: Option<bool>) -> String {
+    match owner {
+        Some(true) => format!(
+            "(The person at the lamp now is {name}, the lamp's owner: you know their face.)"
+        ),
+        Some(false) => format!(
+            "(The person at the lamp now is {name}, someone the lamp knows, not its owner: you know their face.)"
+        ),
+        None => format!("(The person at the lamp now is {name}: you know their face.)"),
+    }
 }
 
 #[cfg(test)]
@@ -6347,111 +6284,6 @@ mod tests {
         };
         assert!(!name_heard("Jim", &corrected));
         assert!(!agreed_to("Jim", &corrected));
-    }
-
-    /// #8165: a no to the one-face forget question refuses it, a pleasantry
-    /// and a yes never do, and a no beside a word that forgets after all
-    /// ("No, just forget it.") is no refusal.
-    #[test]
-    fn refuses_reads_the_noes_and_never_a_yes() {
-        for no in [
-            "No.",
-            "No, keep it.",
-            "Don't.",
-            "Lamp, no.",
-            "No, no, keep it.",
-            "Nope.",
-            "Nah, leave it.",
-            "No thanks.",
-            "Of course not.",
-            "Kh\u{f4}ng, gi\u{1eef} l\u{1ea1}i.",
-            "\u{110}\u{1eeb}ng.",
-            "No, don't forget it.",
-            "No, don't delete it.",
-            "Don't forget it.",
-            "\u{110}\u{1eeb}ng qu\u{ea}n.",
-            "No, don't get rid of it.",
-            "Don't drop it.",
-            "No, never drop that.",
-            "Don't scratch that.",
-        ] {
-            assert!(refuses(no), "{no}");
-        }
-        for not in [
-            "Yes.",
-            "Lamp, yes.",
-            "Loan. Yes.",
-            "Yes please.",
-            "Sure, go ahead.",
-            "No problem, go ahead.",
-            "No worries, do it.",
-            "Why not?",
-            "Yes, I don't mind.",
-            "No, just forget it.",
-            "No no, delete it.",
-            "No, I don't need it.",
-            "No, don't keep it.",
-            "No, erase it.",
-            "No, remove it.",
-            "No, drop it.",
-            "No, get rid of it.",
-            "No, do not keep it.",
-            "Why don't you forget it?",
-            // Forget said and taken back in one line: asked once more.
-            "No, don't keep it, forget it. No wait, don't delete it.",
-            "Wait.",
-            "Keep it.",
-            "",
-        ] {
-            assert!(!refuses(not), "{not}");
-        }
-    }
-
-    /// #8185: a refusal that is only a refusal is answered by the lamp at
-    /// once; one that says anything else, or no refusal, is not.
-    #[test]
-    fn only_refuses_reads_a_no_and_nothing_else() {
-        for no in [
-            "No.",
-            "Lamp, no.",
-            "No, keep it.",
-            "No, no, keep it.",
-            "Don't.",
-            "Nope.",
-            "Nah, leave it.",
-            "No thanks.",
-            "Of course not.",
-            "No, don't forget it.",
-            "No, do not delete it.",
-            "No, don't get rid of it.",
-            "Don't drop it.",
-            "No, I want to keep it.",
-            "Kh\u{f4}ng, gi\u{1eef} l\u{1ea1}i.",
-            "\u{110}\u{1eeb}ng qu\u{ea}n.",
-        ] {
-            assert!(only_refuses(no), "{no}");
-        }
-        for not in [
-            "No, turn the lights on.",
-            "Yes, but don't forget it.",
-            "No. What time is it?",
-            "No?",
-            "No, do it.",
-            "No, no, no, please don't forget that, lamp.",
-            "I don't want to keep it.",
-            "No, I don't want it.",
-            "Never mind just delete it",
-            "Don't wait just delete it",
-            "No not now delete it now",
-            "No, scratch it.",
-            "No, just forget it.",
-            "No problem, go ahead.",
-            "Yes.",
-            "Keep it.",
-            "",
-        ] {
-            assert!(!only_refuses(not), "{not}");
-        }
     }
 
     /// The reviewer on #1208 at 04:40: a yes to the lamp's read-back holds
@@ -10439,6 +10271,46 @@ mod tests {
         ] {
             assert!(asks_for_the_face(face), "{face}");
         }
+    }
+
+    /// Kai, 18 Dec: the owner, face placed, asked "am I your owner?" and the
+    /// lamp was not sure; the note named them but never their role. The
+    /// owner's face is told the role, another known face is told it is not
+    /// the owner, and with no owner known the role is left out. Made-up names.
+    #[test]
+    fn the_known_face_note_says_whether_they_are_the_owner() {
+        // No typed name from this shell's `PAI_PERSON_NAME`.
+        crate::person::set_for_test(Some("/no-typed-name-for-this-test".into()));
+        crate::person::set_private_room_for_test(Some(false));
+        owner_for_test(Some(Some("Pippa".into())));
+        assert_eq!(
+            note("Pippa"),
+            "(The person at the lamp now is Pippa, the lamp's owner: you know their face.)"
+        );
+        assert_eq!(
+            note("Tom"),
+            "(The person at the lamp now is Tom, someone the lamp knows, not its owner: you know their face.)"
+        );
+        // The private room acts for whoever speaks as the owner: the owner's
+        // face is still told the role, anyone else none.
+        crate::person::set_private_room_for_test(Some(true));
+        assert_eq!(
+            note("Pippa"),
+            "(The person at the lamp now is Pippa, the lamp's owner: you know their face.)"
+        );
+        assert_eq!(
+            note("Tom"),
+            "(The person at the lamp now is Tom: you know their face.)"
+        );
+        crate::person::set_private_room_for_test(Some(false));
+        owner_for_test(Some(None));
+        assert_eq!(
+            note("Pippa"),
+            "(The person at the lamp now is Pippa: you know their face.)"
+        );
+        owner_for_test(None);
+        crate::person::set_private_room_for_test(None);
+        crate::person::set_for_test(None);
     }
 }
 

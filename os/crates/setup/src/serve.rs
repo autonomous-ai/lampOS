@@ -868,11 +868,22 @@ impl<S> Save for NetworkOnly<S> {
 /// which may hold a secret, the user's key among them: removed at every
 /// start (Thirteen on #1016).
 pub fn leftover_temporaries(config: &Config) -> Vec<PathBuf> {
-    // The person's own keys too (#2094), which their helper writes the same way.
-    let own: Vec<PathBuf> = crate::keys::Service::ALL
-        .iter()
-        .map(|service| config.own_keys.join(service.key_file()))
-        .chain([config.own_keys.join(crate::keys::DEEPSEEK_URL_FILE)])
+    // The person's own keys too (#2094), which their helper writes the same
+    // way, and the reasoning agents' own key beside them (#10758), and each
+    // engine's in its folder under theirs (#10758 part 2).
+    let store = crate::keys::Store(config.own_keys.clone());
+    let levels = std::iter::once("agents")
+        .chain(pai_msgs::own_model::ENGINES)
+        .map(|level| store.level(level).0);
+    let own: Vec<PathBuf> = std::iter::once(config.own_keys.clone())
+        .chain(levels)
+        .flat_map(|folder| {
+            crate::keys::Service::ALL
+                .iter()
+                .map(|service| folder.join(service.key_file()))
+                .chain([folder.join(crate::keys::DEEPSEEK_URL_FILE)])
+                .collect::<Vec<_>>()
+        })
         .collect();
     [
         &config.name,

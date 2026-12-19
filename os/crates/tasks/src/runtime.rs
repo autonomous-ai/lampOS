@@ -4449,12 +4449,14 @@ pub fn write_settings(
         while !search_token_there(owed) {
             std::thread::sleep(late);
         }
+        // Search can arrive after the callback reads it but before it returns.
+        let had_search = search_token_there(search_token);
         write();
         writes += 1;
         // Its search token comes a moment after it, as at the start: the
         // same wait, then once more with web search (the Reviewer-lead's P3
         // on #9089).
-        if !search_token_there(search_token) && wait_for_search_token(search_token, wait, every) {
+        if !had_search && wait_for_search_token(search_token, wait, every) {
             write();
             writes += 1;
         }
@@ -4921,6 +4923,17 @@ fn keep_engines(targets: &Path, known: &Known, said: &mut String, targets_due: &
             Ok(written) => {
                 if written.changed {
                     *targets_due = Instant::now();
+                    // The computers' engines, read from the machines: said
+                    // on `brain/calls` with the file's size (#10724 step 6).
+                    let bytes = std::fs::metadata(engines_path(targets)).map_or(0, |m| m.len());
+                    crate::brain_bus::call(
+                        pai_msgs::BrainCallKind::HarnessEngines,
+                        "tasks",
+                        "written",
+                        0,
+                        bytes as usize,
+                        Duration::ZERO,
+                    );
                 }
                 written.said
             }
@@ -5728,7 +5741,7 @@ fn publish_brain_events(
     *said = kept;
 }
 
-fn publish<T: serde::Serialize>(out: &mut Publisher, value: &T, errors: &mut u64) {
+pub(crate) fn publish<T: serde::Serialize>(out: &mut Publisher, value: &T, errors: &mut u64) {
     let now = rustix::time::clock_gettime(rustix::time::ClockId::Monotonic);
     let at_us = (now.tv_sec.max(0) as u64)
         .saturating_mul(1_000_000)
@@ -6441,6 +6454,11 @@ fn serve_with_port<C: Clock, A: Adapter>(
         None => None,
     };
     let bus = Bus::new(&config.bus_root)?;
+    // The brain's hops mirrored on the bus (#10724 step 3), off every
+    // turn's path: a failure here leaves them off, never the part.
+    if let Err(error) = crate::brain_bus::start(&bus, &config.dir) {
+        eprintln!("tasks: brain mirrors off: {error}");
+    }
     let mut diagnostic =
         bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), "tasks")?;
     // The brain's data on the bus (#10724), with `--progress` as
@@ -8330,6 +8348,30 @@ mod tests {
             ),
             1
         );
+    }
+
+    #[test]
+    fn search_arriving_during_the_late_forwarder_write_is_not_missed() {
+        let dir = tempfile::tempdir().unwrap();
+        let token = dir.path().join("forwarder");
+        let search = dir.path().join("search");
+        let mut seen = Vec::new();
+        let writes = write_settings(
+            &search,
+            Some(&token),
+            Duration::ZERO,
+            Duration::ZERO,
+            Duration::ZERO,
+            || {
+                seen.push(search_token_there(&search));
+                match seen.len() {
+                    1 => fs::write(&token, "fixture").unwrap(),
+                    2 => fs::write(&search, "fixture").unwrap(),
+                    _ => {}
+                }
+            },
+        );
+        assert_eq!((writes, seen), (3, vec![false, false, true]));
     }
 
     /// #9083: a factory reset, then setup: pai-tasks starts with Hermes'

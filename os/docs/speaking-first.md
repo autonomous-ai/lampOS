@@ -30,7 +30,7 @@ What the voice's hello did, and where it went:
 | the keeper's pause | the say service's gates (below) |
 | the Policy asked first (`PAI_HELLO_ASKS_POLICY`, `voice/arrival`) | Welcome back's `[ask] policy = "hello"`, through `pai-skills`' ask (`PAI_SKILLS_ASK=policy`) |
 | by the name typed at setup | the name is in the model's instruction (`person::told`, below), and the skill's note says "their name if you know it" |
-| by a known face's name | told with Welcome back's note while someone is at the lamp, by its `who = true` permission, which no other skill has: "(The person at the lamp now is NAME: you know their face.)" (`person::at_the_lamp`, `known_faces::note`) |
+| by a known face's name | told with Welcome back's note while someone is at the lamp, by its `who = true` permission, which no other skill has: "(The person at the lamp now is NAME, the lamp's owner: you know their face.)", or "NAME, someone the lamp knows, not its owner" for another known face outside the private room; on the product (`PAI_PRIVATE_ROOM=on`) only the owner's face is told a role (`person::at_the_lamp`, `known_faces::note`) |
 | one beat warmer for someone Mood calls `regular` or `close` (#1670) | told with Welcome back's note the same way: "(The person at the lamp comes by often: speak to them as you would someone you see most days, warmly and without fuss.)" (`person::OFTEN`) |
 | for someone `close`, no hello within the hour | **dropped**: `pai-skills` has no cooldown by how familiar someone is, and Mood carries no identity, so the hour counted any hello, not one to this person; the 20 minutes hold for everyone |
 | a glance away under 20 s is the same arrival | Welcome back's `gap = "3s"` keeps a look down; a longer one ends the hold, and the absence counts from the last near face, which comes to the same for an arrival after five minutes |
@@ -273,7 +273,7 @@ giving the model one with everything said was switched off).
   [second-voice.md](second-voice.md), "A look's picture from
   `camera/image`"; the eyes are never asked for a still since #10242, and
   no file of theirs is read). The keeper marks the still with the id (a
-  JPEG comment, `lamp-look ID`) in the voice's own file,
+  JPEG comment, `pai-look ID`) in the voice's own file,
   `/run/pai-voice/look.jpg`, which the worker is given as
   `--eyes-look`. The look then waits until that file holds the still
   with this ask's id, or at most 2.6 s after the lamp said it would look
@@ -540,6 +540,21 @@ open until then:
   `say::tests::through_the_socket_a_note_that_may_end_unsaid_is_let_go`,
   `speak_up::tests::a_face_left_since_an_ask_only_once_gone_a_second`. No
   test runs the whole loop with it.
+- `{"outcome":"unsaid","why":"the brain chose to stay quiet"}` (#10683): a
+  `note` asked with `"moment": true` (a note only, else refused;
+  pai-skills marks the note of a skill's own trigger run, never a run a
+  person asked for) is a moment. The coordinator marks its written turn
+  (`ProviderInput::Written`'s `moment`); the second route alone frames it
+  as a moment (`say::moment_turn`) and offers the model `stay_quiet` on
+  that turn (every other turn leaves it out, `second_provider::withheld`).
+  Live and the agent route say it as any note. The model's call, never
+  its words, ends the turn after its round; with none of its words out
+  the route tells the coordinator (`ProviderOutput::StayedQuiet`) and the
+  say, already begun, is answered `unsaid` in place of `dropped`. The
+  journal says `the model called stay_quiet: the moment ends here,
+  unsaid`. Tests: `say::tests::only_a_note_marked_moment_by_its_skill_is_a_moment`,
+  `second_provider::tests::a_moment_the_model_leaves_unsaid_ends_unsaid`,
+  `coordinator::tests::say::a_moment_the_model_left_unsaid_by_its_call_is_unsaid`.
 
 **The asker's cancel**: while it waits for the outcome, the asker may
 write `{"cancel":true}` on the same connection (`say::CANCEL_LINE`). Still

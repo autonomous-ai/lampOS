@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Tests for sync-skills.sh with no lamp: folders standing for /var/lib/lampOS/skills and
-# lamp-skills' state, and stand-ins for ssh, sshpass and sudo for --lamp. Runs on bash 3.2.
+# Tests for sync-skills.sh with no lamp: folders standing for /var/lib/pai/skills and
+# pai-skills' state, and stand-ins for ssh, sshpass and sudo for --lamp. Runs on bash 3.2.
 # Run: os/deploy/sync-skills-test.sh
 set -uo pipefail
+# The runner's own ssh and sudo settings never reach a case.
+unset PAI_SSH PAI_SUDO LAMP_SSH LAMP_SUDO
 
 SYNC=$(cd "$(dirname "$0")" && pwd)/sync-skills.sh
 REPO=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
@@ -19,21 +21,52 @@ mkdir -p "$S"
 sync() { "$SYNC" --dir "$D" --state-dir "$S" "$@" 2>&1; }
 OFF_LINE=$'# Installed off until its lamp check (lamp-update\'s install::PRODUCT_SKILLS_OFF).\nenabled = false'
 
+# Independently reconstruct install::SETTINGS for the current build and
+# the last fixture with disabled skills. Compare every path and byte.
+matches_install() {
+  local rev=$1 expected=$T/expected-$1 source=$T/source-$1 file skill kind
+  mkdir -p "$expected" "$source"
+  git -C "$REPO" archive "$rev" skills os/crates/skills/src/core_agent/briefs os/crates/update/src/install.rs \
+    ':(exclude,glob)skills/*/tests/**' | tar -x -C "$source" || return 1
+  while read -r kind skill file; do
+    mkdir -p "$expected/$skill/$(dirname "$file")" || return 1
+    case $kind in
+      core_brief) cp "$source/os/crates/skills/src/core_agent/briefs/$skill.py" "$expected/$skill/$file" || return 1 ;;
+      skill_file_off) { echo "$OFF_LINE"; cat "$source/skills/$skill/$file"; } >"$expected/$skill/$file" || return 1 ;;
+      skill_file) cp "$source/skills/$skill/$file" "$expected/$skill/$file" || return 1 ;;
+    esac
+  done < <(sed -En '
+    s/^ *skill_file!\("([^"]+)", "([^"]+)"\),$/skill_file \1 \2/p
+    s/^ *skill_file_off!\("([^"]+)"\),$/skill_file_off \1 skill.toml/p
+    s/^ *core_brief!\("([^"]+)"\),$/core_brief \1 scripts\/agent.py/p
+  ' "$source/os/crates/update/src/install.rs")
+  diff -r "$expected" "$D"
+}
+
 # A blank lamp, dry run: everything to add, nothing written.
 out=$(sync)
 check "a dry run lists startle and reminders to add" '[[ $out == *"add: startle/skill.toml"* && $out == *"add: reminders/skill.toml"* ]]'
 check "a dry run writes nothing" '[[ ! -e $D ]]'
 check "a dry run says so" '[[ $out == *"dry run: nothing written"* ]]'
 
-# Applied: every product skill's files, no tests, the off line on off skills, 0644 files.
+# The skills folder is never made: --apply to a folder that isn't there writes nothing.
+out=$(sync --apply); code=$?
+check "apply to a missing folder fails" '[[ $code -ne 0 && $out == *"is not a folder: nothing written"* ]]'
+check "apply to a missing folder makes none" '[[ ! -e $D ]]'
+mkdir -p "$D"
+
+# Applied: every product skill's files, no tests, no parked skills, 0644 files.
 out=$(sync --apply)
+check "fresh sync matches install including every agent brief" 'matches_install HEAD'
+check "sit-back is the only installed agent brief" '[[ $(find "$D" -path "*/scripts/agent.py") == "$D/sit-back/scripts/agent.py" ]]'
 check "apply writes the product skills" '[[ -f $D/startle/skill.toml && -f $D/reminders/SKILL.md && -f $D/welcome-back/lights/warm_glow.toml ]]'
 check "a written file is the repo's own" 'cmp -s "$D/reminders/skill.toml" "$REPO/skills/reminders/skill.toml"'
 check "no tests folder is written" '[[ -z $(find "$D" -path "*/tests*") ]]'
 check "a skill not in the product is not written" '[[ ! -e $D/desk-tutor && ! -e $D/guard-mode ]]'
-check "an off skill gets the off line above its skill.toml" '[[ $(head -n 2 "$D/light-out/skill.toml") == "$OFF_LINE" ]]'
-check "an off skill is otherwise its own file" 'cmp -s <(tail -n +3 "$D/light-out/skill.toml") "$REPO/skills/light-out/skill.toml"'
-check "bedtime-morning is written off by its own file" 'cmp -s "$D/bedtime-morning/skill.toml" "$REPO/skills/bedtime-morning/skill.toml"'
+for skill in light-out smoky-air feelings room-temperature room-humidity posture seen-celebrate seen-drink seen-eat seen-tired; do
+  check "$skill is absent from a fresh sync" '[[ ! -e $D/$skill ]]'
+done
+check "bedtime-morning keeps its own file" 'cmp -s "$D/bedtime-morning/skill.toml" "$REPO/skills/bedtime-morning/skill.toml"'
 check "files are 0644 and folders 0755" '[[ $(mode "$D/startle/skill.toml") == 644 && $(mode "$D/startle") == 755 ]]'
 check "nothing is left unpacked beside the folder" '[[ -z $(find "$T" -maxdepth 1 -name ".sync-skills.*") ]]'
 
@@ -54,14 +87,27 @@ check "apply puts the changed file back" 'cmp -s "$D/reminders/SKILL.md" "$REPO/
 check "apply never deletes a stray file" '[[ $(cat "$D/startle/notes.md") == mine ]]'
 check "apply never touches a skill the person installed" '[[ $(cat "$D/my-own-skill/skill.toml") == mine ]]'
 
-# An off skill (the off line) turned on on the lamp stays on.
+# An older revision still needs its prefix and keeps a manual turn-on.
+D=$T/legacy
+mkdir -p "$D"  # the script never makes the skills folder (#11630)
+git -C "$REPO" show 024e83e616:skills/light-out/skill.toml >"$T/legacy-light-out"
+sync --rev 024e83e616 --apply >/dev/null
+check "older sync matches install including every agent brief" 'matches_install 024e83e616'
+check "an off skill gets the off line above its skill.toml" '[[ $(head -n 2 "$D/light-out/skill.toml") == "$OFF_LINE" ]]'
+check "an off skill is otherwise its own file" 'cmp -s <(tail -n +3 "$D/light-out/skill.toml") "$T/legacy-light-out"'
+
 tail -n +3 "$D/light-out/skill.toml" >"$T/on" && cp "$T/on" "$D/light-out/skill.toml"
-out=$(sync --apply)
+out=$(sync --rev 024e83e616 --apply)
 check "an off skill turned on is said kept on" '[[ $out == *"kept on: light-out"* ]]'
-check "an off skill turned on is written without the off line" 'cmp -s "$D/light-out/skill.toml" "$REPO/skills/light-out/skill.toml"'
+check "an off skill turned on is written without the off line" 'cmp -s "$D/light-out/skill.toml" "$T/legacy-light-out"'
+
+sync --apply >/dev/null
+check "a current sync leaves an older posture installation alone" '[[ -f $D/posture/skill.toml ]]'
+check "a current sync preserves an earlier manual trial" 'cmp -s "$D/light-out/skill.toml" "$T/on"'
 
 # Use the last revision before Bedtime and Morning shipped enabled.
 D=$T/disabled
+mkdir -p "$D"
 sync_off() { "$SYNC" --rev 43db5a8f15^ --dir "$D" --state-dir "$S" "$@" 2>&1; }
 sync_off --apply >/dev/null
 cp "$D/bedtime-morning/skill.toml" "$T/default-off"
@@ -101,7 +147,7 @@ check "--rev takes that build's PRODUCT_SKILLS" '[[ $out != *"startle/"* && $out
 "$SYNC" --rev no-such-rev --dir "$T/older" --state-dir "$S" >/dev/null 2>&1; code=$?
 check "an unknown --rev fails and writes nothing" '[[ $code -ne 0 && ! -e $T/older ]]'
 
-# --lamp: over stand-in ssh and sudo, password from LAMP_SUDO on sudo's stdin only.
+# --lamp: over stand-in ssh and sudo, password from PAI_SUDO on sudo's stdin only.
 mkdir -p "$T/bin" "$T/tmp"
 printf '%s\n' '#!/usr/bin/env bash' 'while [[ $1 == -o ]]; do shift 2; done' \
   'echo "ssh $1" >>"$FAKE_LOG"; shift' 'exec bash -c "$*"' >"$T/bin/ssh"
@@ -111,28 +157,39 @@ printf '%s\n' '#!/usr/bin/env bash' \
 printf '%s\n' '#!/usr/bin/env bash' 'echo "sshpass $1" >>"$FAKE_LOG"; shift' 'exec "$@"' >"$T/bin/sshpass"
 chmod +x "$T/bin/ssh" "$T/bin/sudo" "$T/bin/sshpass"
 L=$T/lamp-skills
+mkdir -p "$L"
 export FAKE_LOG=$T/log
 : >"$FAKE_LOG"
 out=$(PATH=$T/bin:$PATH "$SYNC" --lamp pi@lamp --dir relative 2>&1); code=$?
 check "a relative --dir is refused" '[[ $code -eq 2 ]]'
-out=$(PATH=$T/bin:$PATH TMPDIR=$T/tmp LAMP_SUDO=pw "$SYNC" --apply --lamp pi@lamp --dir "$L" --state-dir "$S" 2>&1 </dev/null); code=$?
+out=$(PATH=$T/bin:$PATH TMPDIR=$T/tmp PAI_SUDO=pw LAMP_SUDO=old "$SYNC" --apply --lamp pi@lamp --dir "$L" --state-dir "$S" 2>&1 </dev/null); code=$?
 check "--lamp --apply writes the lamp's folder" '[[ $code -eq 0 && -f $L/startle/skill.toml ]]'
 check "--lamp says where it wrote" '[[ $out == *"in $L on pi@lamp"* ]]'
 check "--lamp --apply leaves nothing in either temp folder" '[[ -z $(ls -A "$T/tmp") ]]'
 check "--lamp goes over ssh to the target" 'grep -q "^ssh pi@lamp" "$FAKE_LOG"'
-check "LAMP_SUDO reaches sudo on its stdin" 'grep -q "^sudo password: pw" "$FAKE_LOG"'
+check "PAI_SUDO reaches sudo on its stdin, over the old LAMP_SUDO" 'grep -q "^sudo password: pw" "$FAKE_LOG" && ! grep -q "^sudo password: old" "$FAKE_LOG"'
 check "the password is not in any command line" '! grep -E "^ssh .*pw" "$FAKE_LOG" >/dev/null'
+# The old name is read only while PAI_SUDO is unset.
+rm -rf "$L" && mkdir -p "$L"
+: >"$FAKE_LOG"
+out=$(PATH=$T/bin:$PATH TMPDIR=$T/tmp LAMP_SUDO=old "$SYNC" --apply --lamp pi@lamp --dir "$L" --state-dir "$S" 2>&1 </dev/null); code=$?
+check "LAMP_SUDO reaches sudo while PAI_SUDO is unset" '[[ $code -eq 0 ]] && grep -q "^sudo password: old" "$FAKE_LOG"'
 
 # A refused sudo (Fourteen's P3) writes nothing and leaves no copy on the lamp.
 printf '%s\n' '#!/usr/bin/env bash' 'echo "sudo refused" >>"$FAKE_LOG"; exit 1' >"$T/bin/sudo"
-rm -rf "$L"
+rm -rf "$L" && mkdir -p "$L"
 out=$(PATH=$T/bin:$PATH TMPDIR=$T/tmp "$SYNC" --apply --lamp pi@lamp --dir "$L" --state-dir "$S" 2>&1 </dev/null); code=$?
 check "a refused sudo fails and writes nothing" '[[ $code -ne 0 && ! -e $L/startle ]]'
 check "a refused sudo leaves no copy behind" '[[ -z $(ls -A "$T/tmp") ]]'
 
-# LAMP_SSH replaces the ssh command (Jarvis's P3: sshpass for a lamp reached by password).
+# PAI_SSH replaces the ssh command (Jarvis's P3: sshpass for a lamp reached by password).
+: >"$FAKE_LOG"
+out=$(PATH=$T/bin:$PATH PAI_SSH="sshpass -e ssh" LAMP_SSH=ssh "$SYNC" --lamp pi@lamp --dir "$L" --state-dir "$S" 2>&1 </dev/null)
+check "PAI_SSH replaces the ssh command, over the old LAMP_SSH" 'grep -q "^sshpass -e" "$FAKE_LOG"'
+# The old name is read only while PAI_SSH is unset.
+: >"$FAKE_LOG"
 out=$(PATH=$T/bin:$PATH LAMP_SSH="sshpass -e ssh" "$SYNC" --lamp pi@lamp --dir "$L" --state-dir "$S" 2>&1 </dev/null)
-check "LAMP_SSH replaces the ssh command" 'grep -q "^sshpass -e" "$FAKE_LOG"'
+check "LAMP_SSH replaces the ssh command while PAI_SSH is unset" 'grep -q "^sshpass -e" "$FAKE_LOG"'
 
 # AppleDouble and Finder files (Jarvis's 09:04 on 06c1: a Mac's tar wrote seven `._*`) are never
 # carried, whether macOS tar adds them to the archive or a source tree holds them.
@@ -149,6 +206,7 @@ printf '%s\n' '#!/usr/bin/env bash' \
 chmod +x "$T/bin/tar"
 export REAL_TAR=$(command -v tar)
 A=$T/apple
+mkdir -p "$A"
 : >"$FAKE_LOG"
 out=$(PATH=$T/bin:$PATH "$SYNC" --apply --dir "$A" --state-dir "$S" 2>&1); code=$?
 check "apply through a tar that adds ._ files still writes the skills" '[[ $code -eq 0 && -f $A/startle/skill.toml ]]'
@@ -167,7 +225,9 @@ G=$T/repo
 mkdir -p "$G/os/deploy" "$G/os/crates/update/src"
 cp "$SYNC" "$G/os/deploy/"
 cp "$REPO/os/crates/update/src/install.rs" "$G/os/crates/update/src/"
-cp -R "$REPO/skills" "$G/"
+mkdir -p "$G/os/crates/skills/src/core_agent"
+cp -R "$REPO/os/crates/skills/src/core_agent/briefs" "$G/os/crates/skills/src/core_agent/"
+git -C "$REPO" archive HEAD skills ':(exclude,glob)skills/*/tests/**' | tar -x -C "$G"
 echo junk >"$G/skills/startle/._x" && echo junk >"$G/skills/startle/.DS_Store"
 git -C "$G" init -q && git -C "$G" add -A && git -C "$G" -c user.name=t -c user.email=t@t commit -qm t
 # A Mac's tar reads a `._x` entry as metadata for the next file and stops (Fourteen on #3184):
@@ -180,10 +240,34 @@ printf '%s\n' '#!/usr/bin/env bash' \
   'fi' \
   'exec "$REAL_TAR" "$@"' >"$T/bin/tar"
 chmod +x "$T/bin/tar"
+mkdir -p "$T/fromrepo"
 out=$(PATH=$T/bin:$PATH "$G/os/deploy/sync-skills.sh" --apply --dir "$T/fromrepo" --state-dir "$S" 2>&1); code=$?
 rm "$T/bin/tar"
 check "a source tree with ._x syncs through a Mac's tar" '[[ $code -eq 0 && -f $T/fromrepo/startle/skill.toml ]]'
 check "a source tree's ._x and .DS_Store are not carried" '[[ ! -e $T/fromrepo/startle/._x && ! -e $T/fromrepo/startle/.DS_Store ]]'
+
+# The defaults follow the lamp's layout (Reviewer 4 on #11593). A lamp not yet moved has only the
+# old OS's folders: written there, its `on` read there, and the new folder never made (the move
+# refuses a store whose new name is already there).
+R=$T/root-old
+mkdir -p "$R/var/lib/lampOS/skills" "$R/var/lib/lampos-skills-state"
+echo bedtime-morning >"$R/var/lib/lampos-skills-state/on"
+out=$(SYNC_SKILLS_ROOT=$R "$SYNC" --rev 43db5a8f15^ --apply 2>&1); code=$?
+check "a lamp not yet moved is said so" '[[ $code -eq 0 && $out == *"this lamp is not yet moved"* ]]'
+check "a lamp not yet moved gets its skills in the old OS's folder" '[[ -f $R/var/lib/lampOS/skills/startle/skill.toml ]]'
+check "a lamp not yet moved gets no new skills folder" '[[ ! -e $R/var/lib/pai ]]'
+check "a lamp not yet moved has on read from the old OS's state" '[[ $out == *"kept on: bedtime-morning (named in $R/var/lib/lampos-skills-state/on"* ]]'
+# A moved lamp: the new folders, even with the old ones still there.
+R=$T/root-moved
+mkdir -p "$R/var/lib/pai/skills" "$R/var/lib/pai-skills-state" "$R/var/lib/lampOS/skills"
+out=$(SYNC_SKILLS_ROOT=$R "$SYNC" --apply 2>&1); code=$?
+check "a moved lamp is said so" '[[ $code -eq 0 && $out == *"this lamp is moved to the new names"* ]]'
+check "a moved lamp gets its skills in the new folder" '[[ -f $R/var/lib/pai/skills/startle/skill.toml && ! -e $R/var/lib/lampOS/skills/startle ]]'
+# Neither folder: refused, nothing made.
+R=$T/root-none
+mkdir -p "$R"
+out=$(SYNC_SKILLS_ROOT=$R "$SYNC" --apply 2>&1); code=$?
+check "a lamp with no skills folder is refused" '[[ $code -ne 0 && $out == *"no skills folder found"* && -z $(ls -A "$R") ]]'
 
 echo
 if [[ $failures -eq 0 ]]; then echo "all passed"; else echo "$failures failed"; exit 1; fi

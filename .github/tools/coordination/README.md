@@ -11,7 +11,7 @@ Each script keeps its dated comments. They are the history of each rule.
 
 | Tool | What it does |
 |---|---|
-| `train-bot.sh` | Builds merge trains onto `main`, back to back, in two lanes (see "Two lanes" below). It picks every eligible PR, cherry-picks its commits, pushes `first/train-N` (a no-crates train: `first/train-nc-N`), opens the train PR, waits for the checks and merges by rebase. `DRY=1` prints each eligible PR's lane and what one round of each lane would carry, and stops. Since 12 Nov (#6556 B, C): a PR whose own head has any red check sits out, read again just before its cherry-pick into a train; a train's failure is read from each failed job's own log (a sharded run's other jobs may still run), looked at again up to 3 times, 20 s apart, while any red job's log comes back empty; a train red only in a non-ARM64 workflow sits out, on their current heads, the carried PRs that workflow takes (`$LAMP_COORD_STATE/train-bot.sitout`, no HOLD; each PR sits out on the head the train carried and is told why once, a new head brings it back, and a closed or pushed PR leaves the file; a workflow's `paths` or `paths-ignore`, block or inline, decide which PRs it takes, and one that takes every PR names nobody) and the rest go again, else the bot stops and its post names the red check; and each PR's head, comments, reviews and body are kept in `$LAMP_COORD_STATE/elig-cache/`, keyed by its head and `updatedAt` and at most 10 minutes old, so an unchanged PR costs no call (each round logs its time and how many came from the cache; `still-eligible.sh` reads fresh before every merge). Since 16 Nov (#7181): a crate train whose only red is a cancelled job is cut again once, and a train that fails to compile or lint with no PR to name goes again once, then its PRs go alone, one a train (see "A failed train with no PR to name" below). |
+| `train-bot.sh` | Builds merge trains onto `main`, back to back, in two lanes (see "Two lanes" below). It picks every eligible PR, cherry-picks its commits, pushes `first/train-N` (a no-crates train: `first/train-nc-N`), opens the train PR, waits for the checks and merges by rebase. `DRY=1` prints each eligible PR's lane and what one round of each lane would carry, and stops. Since 12 Nov (#6556 B, C): a PR whose own head has any red check sits out, read again just before its cherry-pick into a train; a train's failure is read from each failed job's own log (a sharded run's other jobs may still run), looked at again up to 3 times, 20 s apart, while any red job's log comes back empty; a train red only in a non-ARM64 workflow sits out, on their current heads, the carried PRs that workflow takes (`$PAI_COORD_STATE/train-bot.sitout`, no HOLD; each PR sits out on the head the train carried and is told why once, a new head brings it back, and a closed or pushed PR leaves the file; a workflow's `paths` or `paths-ignore`, block or inline, decide which PRs it takes, and one that takes every PR names nobody) and the rest go again, else the bot stops and its post names the red check; and each PR's head, comments, reviews and body are kept in `$PAI_COORD_STATE/elig-cache/`, keyed by its head and `updatedAt` and at most 10 minutes old, so an unchanged PR costs no call (each round logs its time and how many came from the cache; `still-eligible.sh` reads fresh before every merge). Since 16 Nov (#7181): a crate train whose only red is a cancelled job is cut again once, and a train that fails to compile or lint with no PR to name goes again once, then its PRs go alone, one a train (see "A failed train with no PR to name" below). |
 | `merge-when-green.sh PR [--behind-unrelated] [--no-crates] [--precheck PR...]` | Used by the bot. Waits for a PR's checks, then merges it by rebase, pinned to its head, only if it is green and contains `main`'s tip. Green: at least two ARM64 build-and-test and clippy checks, every one completed with `SUCCESS`, and every other check that ran (SDK, virtual lamp, doc links; skipped and neutral jobs left out) completed with `SUCCESS` too; any other completed conclusion (a null one too) on any check fails it, and the first one ends the wait at once (#6556 B, 12 Nov). A PR no file of which the ARM64 run takes (read from `lampos-arm64.yml`'s own `pull_request` paths on the PR's head) waits instead for every check that starts on it; one whose files no workflow takes (skipped docs, `team/builders/`) waits for none. `--no-crates` (the no-crates lane) passes `--no-crates` to `behind-unrelated.sh`. `MWG_POLL` sets the seconds between looks (default 30). With `--behind-unrelated` (the bot passes it), a PR behind `main` goes on waiting and merges as it is when `behind-unrelated.sh` says so; a merge as is that GitHub refuses exits 3, not 4. A merge GitHub answers with `HTTP 5xx` is looked at (a 5xx can follow a merge that went through), then after `MWG_RETRY_S` (default 30) the tip and the precheck are read again and it is tried again, at most 3 tries. Three 5xx exit 7, so the bot builds the same PRs again, and stops after two such trains in a row (train 662, 5 Nov). A gh timeout or reset names no 5xx, so it stays a refused merge. With `--precheck`, it runs `still-eligible.sh` on those PRs just before merging. `DRY=1`: waits and decides as usual, but skips `lv-quiet.sh` and the merge and prints what it would do; `LV_AT=<sha>` (dry only) stands in for `main`'s tip, to replay a past case. A look while a check still waits for a runner (`QUEUED`, `WAITING` or `REQUESTED`) doesn't count towards the 90 looks (45 min), so a train queued for the five macOS runners keeps its place instead of being rebuilt at the back of the queue (trains 1012, 1014 and 1017, 17-18 Nov, #7604); one whose checks never all start ends after 270 looks in all (about 2 h 15 min). Exit codes: 0 merged, 2 failed, 3 behind `main`, 4 refused, 5 not done in 45 min of running, 6 precheck failed. |
 | `behind-unrelated.sh [--no-crates] TRAIN_HEAD [LAMP_VOICE]` | Used by `merge-when-green.sh --behind-unrelated`. Read-only. Prints `merge as is: ...` (exit 0) or `rebuild: <reason>` (exit 1); see "A green train behind main" below. |
 | `still-eligible.sh PR...` | Used before a merge. Fails if any carried PR is now held (on the PR or on the Queue), unread, short of two signed readers, without its lamp row (`rows.py`), or can't be fetched. |
@@ -42,25 +42,25 @@ Get a copy from the first builder and point `ROWS_SOURCE` at it.
 | Variable | Default | Used for |
 |---|---|---|
 | `TOOLS_DIR` | the script's own folder | finding the other tools |
-| `LAMP_COORD_STATE` | `~/.lamp-coordination` | all mutable state (below) |
+| `PAI_COORD_STATE` | `~/.lamp-coordination` | all mutable state (below). Since the rename (18 Dec, #9961) each `PAI_COORD_*` setting is read first, then its old `LAMP_COORD_*` name, so a runner that still sets the old one keeps its state |
 | `REPO_DIR` | the repo holding `TOOLS_DIR` | the checkout `git fetch` and `gh` run in |
-| `WORKTREE` | `$LAMP_COORD_STATE/wt-trainbot` | the worktree trains are built in |
-| `WORKTREE_NC` | `$LAMP_COORD_STATE/wt-trainbot-nc` | the worktree no-crates trains are built in |
+| `WORKTREE` | `$PAI_COORD_STATE/wt-trainbot` | the worktree trains are built in |
+| `WORKTREE_NC` | `$PAI_COORD_STATE/wt-trainbot-nc` | the worktree no-crates trains are built in |
 | `NOCRATES_LANE` | `on` | `off`: one lane, the bot as before part 3 of #5212 |
-| `ROWS_WORKTREE` | `$LAMP_COORD_STATE/wt-rows` | the clean worktree the rows branch is made in; added if missing |
-| `ROWS_SOURCE` | `$LAMP_COORD_STATE/review-page/build.py` | the review page |
-| `PRIVATE_NAMES` | `$LAMP_COORD_STATE/private-names.txt` | names the rows file must never hold |
-| `HOLDS_LIFTED` | `$LAMP_COORD_STATE/holds-lifted.tsv` | HOLDs lifted in words |
-| `HOLDS_HANDED` | `$LAMP_COORD_STATE/holds-handed.tsv` | HOLDs handed to a stand-in reader |
+| `ROWS_WORKTREE` | `$PAI_COORD_STATE/wt-rows` | the clean worktree the rows branch is made in; added if missing |
+| `ROWS_SOURCE` | `$PAI_COORD_STATE/review-page/build.py` | the review page |
+| `PRIVATE_NAMES` | `$PAI_COORD_STATE/private-names.txt` | names the rows file must never hold |
+| `HOLDS_LIFTED` | `$PAI_COORD_STATE/holds-lifted.tsv` | HOLDs lifted in words |
+| `HOLDS_HANDED` | `$PAI_COORD_STATE/holds-handed.tsv` | HOLDs handed to a stand-in reader |
 | `PYTHON` | `python3` | running `markers.py`, `reads2.py`, `rows.py`, `qholds.py`, `gen-build-rows.py` |
-| `LAMP_COORD_WRITERS` | none | the writers file for `markers.py`, `reads2.py`, `rows.py` and `qholds.py` run by hand (the bot passes `--writers`) |
+| `PAI_COORD_WRITERS` | none | the writers file for `markers.py`, `reads2.py`, `rows.py` and `qholds.py` run by hand (the bot passes `--writers`) |
 
 `REPO_DIR`'s `origin` must be `autonomous-ai/physical-ai`.
 `WORKTREE` and `WORKTREE_NC` must not be `REPO_DIR`, its top level, the repository's main worktree or each other: the bot refuses to start.
 
 ## State
 
-State never lives in the repo. It lives in `$LAMP_COORD_STATE`:
+State never lives in the repo. It lives in `$PAI_COORD_STATE`:
 
 - `train-bot.log`: the bot's log. `train-bot.out` and `train-bot.pid`: its output and process id, when started as below.
 - `train-bot.told`: what the bot has already said, so it says each thing once (its last 5000 lines are kept).
@@ -108,7 +108,7 @@ DRY=1 .github/tools/coordination/train-bot.sh
 Start:
 
 ```sh
-S="${LAMP_COORD_STATE:-$HOME/.lamp-coordination}"; mkdir -p "$S"
+S="${PAI_COORD_STATE:-$HOME/.lamp-coordination}"; mkdir -p "$S"
 nohup .github/tools/coordination/train-bot.sh > "$S/train-bot.out" 2>&1 &
 echo $! > "$S/train-bot.pid"
 ```
@@ -243,7 +243,7 @@ A review's state (APPROVED, CHANGES_REQUESTED, ...) is never a read. A review wi
 If any Queue issue (#4710, #5385, #6059, #6809, #6811, #7814 or #9075) can't be fetched, no PR is eligible that round.
 `still-eligible.sh` rechecks the markers, the Queue HOLDs, TWO READS and the lamp row just before a train merges.
 
-**One reader for every PR (7 Dec, Leo and the owner; restated 10 Dec as Leo's ruling).** `reads2.py` needs one non-author READ-OK at the head by default (`readers_needed()` is 1), for every PR, privacy and default-changing included, and a TWO READS ask no longer raises it. `LAMP_COORD_READERS_NEEDED=2` restores the old two-reader rule; only its tests set it. A HOLD still blocks until its writer lifts it.
+**One reader for every PR (7 Dec, Leo and the owner; restated 10 Dec as Leo's ruling).** `reads2.py` needs one non-author READ-OK at the head by default (`readers_needed()` is 1), for every PR, privacy and default-changing included, and a TWO READS ask no longer raises it. `PAI_COORD_READERS_NEEDED=2` restores the old two-reader rule; only its tests set it. A HOLD still blocks until its writer lifts it.
 
 **A lamp row before a train (14 Nov, the lead).** A PR's lamp row comes before its train. The train bot and `still-eligible.sh` call `rows.py`, and a PR is eligible only when a writer's comment has one of these:
 
@@ -253,7 +253,7 @@ If any Queue issue (#4710, #5385, #6059, #6809, #6811, #7814 or #9075) can't be 
 
 A row names the lamp, the build and quotes the journal lines (14 Nov 15:40, the lead): a ROW line or a `lamp row for #N` counts only when its first 400 characters name a lamp by its hostname (`lamp-` and four hex characters with at least one digit, a whole word: `lamp-52e6`, `lamp-c0a4`; a part's name such as `pai-body`, `pai-eyes` or `pai-voice` is none) and a build (five digits right after `build`, `installed` or `on`, in any case, bold or backticks allowed between: `build 13031`, `installed **12987**`, `on 13000`; or `build <7-40 hex commit>`; a bare number is none), and the comment has a fenced code block with a non-empty line, or a quoted line (`> …`) with `lamp-` in it. Example: `ROW #7031 0a997fa7f3 on lamp-c0a4 build 13031: PASS 3/3`, then the journal lines in a fence. A row that lacks a part is no row: `rows.py` prints `row-incomplete <parts>` (`lamp,journal`) when nothing else carries the PR, the bot says `#N left out: its ROW doesn't name the lamp, the build and the journal lines (missing: lamp, journal)` once per head, and `still-eligible.sh` fails.
 A failed row is no row: a ROW or `lamp row for #N` comment whose first 300 characters say `FAIL` or `VOID` (or `FAILED`, `FAILS`, `VOIDED`, `VOIDS`; not `FAILOVER`), and not `PASS` (the words, in capitals), doesn't count.
-A switch-on needs a real row: when the PR's own diff adds a switch line to a `.service` or `.conf` file under `os/deploy/product/` (`Environment=LAMP_…=<value>`) or to a settings file `os/deploy/product/settings/*.env` (`LAMP_…=<value>`), with any value but `off`, `0`, `false` or empty (`on`, `checked`, `busy-near`, quoted or not; a comment line never counts; `lib.sh`, `coord_switch_on`), the bot and `still-eligible.sh` pass `--switch-on`, and "no row needed" doesn't carry it. Its log line says so: `#N left out: it turns a switch on in the product, and no ROW line names it on head <sha>`. A diff that can't be read leaves the PR out.
+A switch-on needs a real row: when the PR's own diff adds a switch line to a `.service` or `.conf` file under `os/deploy/product/` (`Environment=PAI_…=<value>`, or the old `LAMP_…`) or to a settings file `os/deploy/product/settings/*.env` (`PAI_…=<value>` or `LAMP_…=<value>`), with any value but `off`, `0`, `false` or empty (`on`, `checked`, `busy-near`, quoted or not; a comment line never counts; `lib.sh`, `coord_switch_on`), the bot and `still-eligible.sh` pass `--switch-on`, and "no row needed" doesn't carry it. Its log line says so: `#N left out: it turns a switch on in the product, and no ROW line names it on head <sha>`. A diff that can't be read leaves the PR out.
 None of them counts on a quoted line or inside a fenced code block. Without one, the PR sits out: `#N left out: no ROW line and no reader's "no row needed" on head <sha>`, once per head. Any other answer from `rows.py` leaves the PR out too (fail closed).
 
 **Markers.**
@@ -291,7 +291,7 @@ None of them counts on a quoted line or inside a fenced code block. Without one,
 
 **A HOLD handed to a stand-in (1 Dec, the lead).** When a reader has been silent on a PR for 12 hours since its HOLD,
 the first builder or the Reviewer-lead hands that HOLD to a stand-in reader, in a comment on the PR, and adds a row to
-`holds-handed.tsv` (`$HOLDS_HANDED`, else in `$LAMP_COORD_STATE`; see `holds-handed.tsv.example`). The stand-in reads
+`holds-handed.tsv` (`$HOLDS_HANDED`, else in `$PAI_COORD_STATE`; see `holds-handed.tsv.example`). The stand-in reads
 the HOLD's findings at the current head.
 
 - A row is `PR  held-key  stand-in-key  link-to-the-hand-over-comment  [note]`, tab-separated; `#` lines are ignored.

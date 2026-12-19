@@ -313,8 +313,100 @@ keep each value to 1/16 at worst.
 The recordings' crops come from `pai-eyes-replay`, with a scratch dump of
 each check's aligned face and the CPU's print. `make_print_pack.py` packs
 them for the lamp. `run_on_lamp.sh` runs the pack with `vpm_run`, and
-`run_print_check.sh` runs it with `pai-npu print-check`. Set the script's
-`LAMP_NPU_BIN=/opt/pai/npu/current/pai-npu` on a renamed lamp. Its default
-path and service status check are for the earlier image. A pack holds a
+`run_print_check.sh` runs it with `pai-npu print-check`, from
+`/opt/pai/npu/current/pai-npu` (`/opt/lampOS/bin/lamp-npu` on a lamp not yet
+moved to the new names, or `PAI_NPU_BIN`). Both scripts report both NPU
+services' status. A pack holds a
 person's faces: it goes only to the lamp the frames came from, and it is
 removed there after the run.
+
+## The hands (`palm` and `hand`)
+
+MediaPipe's palm detector and hand landmarks (OpenCV Zoo's 2023feb ONNX,
+`palm_detection_mediapipe_2023feb.onnx`, 3,905,734 bytes, SHA-256
+`78ff51c3…fce7c`, and `handpose_estimation_mediapipe_2023feb.onnx`,
+4,099,621 bytes, `db0898ae…6d81c`, both Apache-2.0) are converted on the
+same host and toolkit as the mesh, from crops made on the Mac. The record of
+what this build pins is `hands/README.md`, with the two `.nb` files' hashes,
+sizes and tensors.
+
+**The cuts**, on the Mac (a venv with `onnx` and `onnxruntime`):
+
+```sh
+python3 -I models/training/npu-yunet/cut_hands.py palm palm_detection_mediapipe_2023feb.onnx CUTS/palm_cut.onnx
+python3 -I models/training/npu-yunet/cut_hands.py hand handpose_estimation_mediapipe_2023feb.onnx CUTS/hand_cut.onnx
+```
+
+- **palm:** each FPN step's 1 × 1 Conv moved before its bilinear Resize, or
+  the `.nb` drops the PRelu after it; the outputs are the original's.
+- **hand:** the world landmarks dropped, and the GlobalAveragePool made a
+  depthwise Conv of 1/49 weights, as the NPU's own average is 0.49 % high.
+
+**The inputs** (`SETS`, with `palm/` and `hand/`, each `calib/` and
+`heldout/`) are 192 and 224 px u8 crops made on the Mac by the vision
+evals' `npu-tools/make_hands_set.py` from HaGRID stills and person-free desk
+pictures, seed 20261215 (`hands/README.md`, "Calibration").
+
+**The conversion**, from the Mac, on the x86-64 host where
+`convert_yunet.sh` made `~/scholes-npu` (its venv and container), in a work
+dir of its own (`~/scholes-npu-hands`):
+
+```sh
+models/training/npu-yunet/run_remote_hands.sh <host> SETS CUTS RESULTS push
+models/training/npu-yunet/run_remote_hands.sh <host> SETS CUTS RESULTS run     # convert_hands.sh, about 20 min
+models/training/npu-yunet/run_remote_hands.sh <host> SETS CUTS RESULTS pull    # after both logs say "done"
+models/training/npu-yunet/run_remote_hands.sh <host> SETS CUTS RESULTS clean   # deletes the inputs and their tensors
+```
+
+`convert_hands.sh` imports each cut, calibrates int16 dynamic fixed point
+with `--algorithm normal` behind a u8 interleaved pre-process node
+(`make_inputmeta_hands.py`, `hands_npu_io.py`), simulates in ACUITY
+(`acuity_run.py`), exports with `--pack-nbg-unify --optimize
+VIP9000NANODI_PID0X1000003B`, and runs the `.nb` on Vivante's simulator
+(`nbg_sim.sh`, `nbg_io.py`), as `convert_mesh.sh` does. The comparison with
+the float models (`compare_hands.py`) runs on the Mac, in the vision evals.
+
+**The results**, pinned by `pai_npu::faces`:
+- `palm_detection_mediapipe_2023feb_192_int16.nb`, 1,751,616 bytes, SHA-256
+  `d01a969efdc5e75307bf46f28d976abfb96ee499ada5db7bbb8f4fe7e26b9623`;
+- `handpose_estimation_mediapipe_2023feb_224_int16.nb`, 1,858,400 bytes,
+  SHA-256 `d98b4db2a61cd36be36a75fce9075d077c09161122d17603e177ccb8a0054da3`.
+
+On 100 held-out inputs each, on Vivante's simulator of the `.nb`: the palm
+detector found all 83 palms the float model found, none extra, box IoU
+0.9979 mean; the hand landmarks were 0.114 px mean and 0.472 p95 (of 224)
+from float's, the fingers' rules the same on 100 of 100 (`check_report.md`,
+attached to the pre-release `lampos-rows-10791`). Not yet measured on a lamp
+when recorded.
+
+## Intel's gaze (`gaze-adas`, converted, not yet on a lamp)
+
+Intel's `gaze-estimation-adas-0002` from the Open Model Zoo is under Apache-2.0. Intel describes only its
+validation set (60 people, internal); that it was trained on Intel's own data is our inference. Its weights
+carry no non-commercial terms, so it is the candidate gaze model for "is the person looking at the lamp", in place
+of the ETH-XGaze ResNet-18 (#10797's `gaze/`), whose training data is CC BY-NC-SA. Its pinned conversion was
+calibrated on generated faces that most likely do (`gaze-adas/README.md`), so under Backend's rule it is not
+published to customers' lamps until it is calibrated again on faces the product may use.
+
+How the conversion is set up:
+- **No ONNX from Intel.** Intel ships OpenVINO IR only. `gaze_adas_onnx.py` rebuilds that IR as ONNX op for op;
+  in OpenVINO the result agrees with the IR within 8.2e-7.
+- **Graphs from that ONNX:**
+  - `one`: the whole network on one input (below). This is the one to pin.
+  - `eyes`: one input, the two 60x60 eye squares side by side. It gives the eye features, and the head angles
+    and the three small fully connected layers then run on the CPU (`gaze_adas_tail.npz`).
+  - `3in`: the whole network with three inputs. Loading it needs a `vip.rs` that takes three inputs.
+- **The scripts:**
+  - `make_gaze_adas_sets.py` cuts the eye squares exactly as Intel's gaze demo does, from Face Mesh V2's eye
+    corners. It uses generated faces only.
+  - `convert_gaze_adas.sh` makes uint8 and int16 builds of each graph.
+  - `compare_gaze_adas.py` checks each simulation against the float model.
+- **One input for the whole network.** `one` carries the head's angles as bytes in a 121st column. So the whole
+  network runs on the NPU from one input, as pai-npu loads models today, with no weight on the CPU.
+  `make_gaze_adas_one_set.py` builds its sets from the `eyes` and `head` ones.
+- **Converted, 16 Dec.** On the x86-64 host, `one` is int16, 3.3 MB, the one to pin, its gaze within 0.024
+  degrees of float at p95. `eyes` was converted too, as uint8 (1.35 MB) and int16 (3.0 MB).
+- **What `gaze-adas/` holds:**
+  - the conversion's record: `SHA256SUMS`, `SIZES` and the `.nbg_meta.json` files;
+  - `README.md`: the licence, the provenance and the hashes, the input and output conventions (checked with
+    numbers), the proxy numbers, and what is left to measure (time on the lamp, and real people).

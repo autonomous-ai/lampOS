@@ -6,6 +6,32 @@ use crate::Invalid;
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 
+/// An agent's id as Harness gives it: a UUID for one on a computer, or
+/// `cloud_` and 16 hex digits for a cloud one (Harness 0.4.27). The tasks
+/// part's check of every agent id, and the voice's of one the memory kept
+/// for a past task, which a follow-up names as its session (#10738).
+pub fn harness_agent_id(value: &str) -> bool {
+    harness_uuid(value)
+        || value.strip_prefix("cloud_").is_some_and(|hex| {
+            hex.len() == 16
+                && hex
+                    .bytes()
+                    .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        })
+}
+
+/// A UUID as Harness writes one: 36 characters, lowercase hex and hyphens.
+pub fn harness_uuid(value: &str) -> bool {
+    value.len() == 36
+        && value.bytes().enumerate().all(|(index, byte)| {
+            if matches!(index, 8 | 13 | 18 | 23) {
+                byte == b'-'
+            } else {
+                byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)
+            }
+        })
+}
+
 /// No more tasks than the tasks part keeps (`pai-tasks`, `MAX_TASKS`).
 pub const TASK_STATUS_MOST_TASKS: usize = 16;
 /// Last millisecond of 9999-12-31 UTC.

@@ -48,6 +48,14 @@ def rotation(head):
     return Rotation.from_matrix(matrix[:3, :3])
 
 
+def nod_poses(head):
+    """Pitch slightly in the head's frame, preserving its position and yaw."""
+    start = np.array(head, dtype=float, copy=True).reshape(4, 4)
+    down = start.copy()
+    down[:3, :3] = (rotation(start) * Rotation.from_euler("y", 4, degrees=True)).as_matrix()
+    return down, start
+
+
 def peak_head_dps(move):
     """v1's 20 ms rotation window accounts for jitter and duplicate timestamps."""
     times = np.asarray(move.timestamps, dtype=float)

@@ -10,7 +10,7 @@ trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/lamp"
 # Run a second time with no BASHPID, as on macOS's bash 3.2 (#705, 22:26):
 # the script is sourced by a shell that has dropped it.
-if [[ -n ${LAMP_LOCK_TEST_NO_BASHPID:-} ]]; then
+if [[ -n ${PAI_LOCK_TEST_NO_BASHPID:-} ]]; then
   printf '#!/usr/bin/env bash\nunset BASHPID\n. %q "$@"\n' "$SCRIPT" >"$T/lamp-lock.sh"
   chmod +x "$T/lamp-lock.sh"
   LOCK=$T/lamp-lock.sh
@@ -29,7 +29,7 @@ shift
 HOME=$FAKE_HOME exec bash -c "$*"
 EOF
 chmod +x "$T/fake-ssh"
-export LAMP_SSH="$T/fake-ssh" FAKE_HOME="$T/lamp" LAMP_LOCK_POLL=1
+export PAI_SSH="$T/fake-ssh" FAKE_HOME="$T/lamp" PAI_LOCK_POLL=1
 export FAKE_DOWN_FILE="$T/down" FAKE_HANG_FILE="$T/hang"
 
 pass=0 fail=0
@@ -130,12 +130,12 @@ check "a rival cannot take the lock after an inner run" 1 $?
 
 # run renews while its command runs, and stops the command if the lock is lost.
 reset
-LAMP_LOCK_RENEW=1 L run alice s1 "long" -- bash -c "sed -i.bak 's/^renewed_epoch: .*/renewed_epoch: 1/' '$T/lamp/lamp.lock'; sleep 3; grep '^renewed_epoch:' '$T/lamp/lamp.lock'"
+PAI_LOCK_RENEW=1 L run alice s1 "long" -- bash -c "sed -i.bak 's/^renewed_epoch: .*/renewed_epoch: 1/' '$T/lamp/lamp.lock'; sleep 3; grep '^renewed_epoch:' '$T/lamp/lamp.lock'"
 check "run renews" 0 $?
 grep -q '^renewed_epoch: 1$' "$T/out"; check "renewed_epoch moved on" 1 $?
 reset
 start=$(date +%s)
-LAMP_LOCK_RENEW=1 L run alice s1 "lost" -- bash -c "rm '$T/lamp/lamp.lock'; sleep 30"
+PAI_LOCK_RENEW=1 L run alice s1 "lost" -- bash -c "rm '$T/lamp/lamp.lock'; sleep 30"
 rc=$?
 [[ $rc -ne 0 ]]; check "a lost lock fails the run" 0 $?
 (($(date +%s) - start < 10)); check "a lost lock stops the command" 0 $?
@@ -143,7 +143,7 @@ has "a lost lock is said" "$T/out" "lock lost"
 
 # A lost lock stops every process the command started, not only the first.
 reset
-LAMP_LOCK_RENEW=1 L run alice s1 "worker" -- bash -c "sleep 30 & echo \$! >'$T/worker'; rm '$T/lamp/lamp.lock'; wait"
+PAI_LOCK_RENEW=1 L run alice s1 "worker" -- bash -c "sleep 30 & echo \$! >'$T/worker'; rm '$T/lamp/lamp.lock'; wait"
 [[ $? -ne 0 ]]; check "a lost lock fails a run with a worker" 0 $?
 ! kill -0 "$(cat "$T/worker")" 2>/dev/null; check "a lost lock stops the command's worker" 0 $?
 
@@ -158,6 +158,7 @@ check "a run whose command left a process" 0 $?
 # have expired, and no one else holds the lamp while it still runs.
 reset; rm -f "$T/down" "$T/hang"
 start=$(date +%s)
+# The names from before the rename (#9961) still count: without the LAMP_ fallback, STOP is 540 and this case fails.
 LAMP_LOCK_RENEW=1 LAMP_LOCK_STOP=4 L run alice s1 "outage" -- bash -c "touch '$T/down'; sleep 30"
 rc=$?
 end=$(date +%s); rm -f "$T/down"
@@ -167,14 +168,14 @@ has "the outage is said" "$T/out" "no renewal confirmed for 4s"
 
 # A short outage: renewal recovers and the command finishes.
 reset
-LAMP_LOCK_RENEW=1 LAMP_LOCK_STOP=6 L run alice s1 "blip" -- bash -c "touch '$T/down'; sleep 2; rm '$T/down'; sleep 4"
+PAI_LOCK_RENEW=1 PAI_LOCK_STOP=6 L run alice s1 "blip" -- bash -c "touch '$T/down'; sleep 2; rm '$T/down'; sleep 4"
 check "a short outage recovers" 0 $?
 [[ ! -e $T/lamp/lamp.lock ]]; check "released after the short outage" 0 $?
 
 # A renewal call that hangs counts against the bound too.
 reset
 start=$(date +%s)
-LAMP_LOCK_RENEW=1 LAMP_LOCK_STOP=4 L run alice s1 "hang" -- bash -c "touch '$T/hang'; sleep 30"
+PAI_LOCK_RENEW=1 PAI_LOCK_STOP=4 L run alice s1 "hang" -- bash -c "touch '$T/hang'; sleep 30"
 rc=$?
 end=$(date +%s); rm -f "$T/hang"
 [[ $rc -ne 0 ]]; check "a hung renewal fails the run" 0 $?
@@ -183,7 +184,7 @@ end=$(date +%s); rm -f "$T/hang"
 # A command that ignores TERM is still stopped, by KILL, once the lease is lost.
 reset
 start=$(date +%s)
-LAMP_LOCK_RENEW=1 L run alice s1 "stubborn" -- bash -c "trap '' TERM; echo \$\$ >'$T/stubborn'; rm '$T/lamp/lamp.lock'; while :; do sleep 1; done"
+PAI_LOCK_RENEW=1 L run alice s1 "stubborn" -- bash -c "trap '' TERM; echo \$\$ >'$T/stubborn'; rm '$T/lamp/lamp.lock'; while :; do sleep 1; done"
 rc=$?
 end=$(date +%s)
 [[ $rc -ne 0 ]]; check "a TERM-ignoring command fails the run" 0 $?
@@ -192,7 +193,7 @@ end=$(date +%s)
 
 # A command that ends while a renewal call hangs: the call is stopped too.
 reset
-LAMP_LOCK_RENEW=1 L run alice s1 "ends mid-renewal" -- bash -c "touch '$T/hang'; sleep 3"
+PAI_LOCK_RENEW=1 L run alice s1 "ends mid-renewal" -- bash -c "touch '$T/hang'; sleep 3"
 check "a command ending during a hung renewal" 0 $?
 ! pgrep -f "^sleep 60$" >/dev/null; check "the hung renewal call is stopped with run" 0 $?
 ! grep -q "unbound variable" "$T/out"; check "the renewer's stop says nothing of an unset variable" 0 $?
@@ -252,12 +253,12 @@ L run bob s2 "x" -- touch "$T/ran"; check "run after a failed replacement" 0 $?
 rm -f "$T/ran"
 
 # The command ends after a renewal call has forked, before its PID was kept
-# (held there by LAMP_LOCK_TEST_FORKED), while that call hangs: run still
+# (held there by PAI_LOCK_TEST_FORKED), while that call hangs: run still
 # stops the call and releases, without waiting on it.
 reset
 rm -f "$T/forked"
 start=$(date +%s)
-LAMP_LOCK_RENEW=1 LAMP_LOCK_TEST_FORKED="$T/forked" L run alice s1 "fork window" -- \
+PAI_LOCK_RENEW=1 PAI_LOCK_TEST_FORKED="$T/forked" L run alice s1 "fork window" -- \
   bash -c "touch '$T/hang'; while [ ! -e '$T/forked' ]; do sleep 0.1; done"
 check "a command ending in the fork window" 0 $?
 end=$(date +%s)
@@ -290,6 +291,6 @@ grep -q 'STOP <= 540' "$SCRIPT"; check "the bound is capped at 540 s" 0 $?
 sleep 1
 ! pgrep -f "^sleep 60$" >/dev/null; check "no hung call is left running" 0 $?
 
-echo "lamp-lock${LAMP_LOCK_TEST_NO_BASHPID:+ (no BASHPID)}: $pass passed, $fail failed"
+echo "lamp-lock${PAI_LOCK_TEST_NO_BASHPID:+ (no BASHPID)}: $pass passed, $fail failed"
 [[ $fail -eq 0 ]] || exit 1
-[[ -n ${LAMP_LOCK_TEST_NO_BASHPID:-} ]] || LAMP_LOCK_TEST_NO_BASHPID=1 "$0"
+[[ -n ${PAI_LOCK_TEST_NO_BASHPID:-} ]] || PAI_LOCK_TEST_NO_BASHPID=1 "$0"

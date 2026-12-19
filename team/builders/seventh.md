@@ -58,7 +58,7 @@ Never `main`, and never another builder's branch.
 - Change the crates above, and the documents that belong to them, in the
   same commit.
 - Ssh to lamp-52e6 within an agreed loan, under the lamp lock; install
-  there under `/opt/lampOS/<part>/<sha256>/`, then `sudo sync`.
+  there under `/opt/pai/<part>/<sha256>/` (`/opt/lampOS/` on a lamp not yet moved to the new names), then `sudo sync`.
 - Propose work as `seventh-P<n>` in its log and as a comment on the issue it
   belongs to, or on the Queue issue (#1722, continued from #705) when none fits, as joining.md's
   `fifth-P8` says; it opens no issues and makes no labels.

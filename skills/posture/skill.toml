@@ -25,11 +25,8 @@
 # The line never gives a number: no minutes, no share. No disease and no
 # condition, never a camera.
 needs = ["eyes", "body", "voice"]
-# Core, in the product's install (`install::PRODUCT_SKILLS`). Says nothing
-# without pai-seen's posture (`PAI_SEEN_POSTURE=on`
-# and the owner's desk-noticing yes): the topic is
-# never said, and no trigger holds. Off in the product units since 30 Nov
-# (the owner), so it is quiet there.
+# Excluded from new installs. Earlier copies still require the owner's
+# consent and a feed the product no longer supplies.
 kind = "core"
 version = "1.0.0"
 
@@ -131,7 +128,7 @@ apart = "60m"             # one wellbeing line an hour, whichever kind (#9053, t
 per_day = 6               # and at most 6 a day between them (#9053, the owner, 30 Nov)
 kind = "posture"
 about = "Snooze an installed wellbeing nudge until tomorrow morning, turn it off, or turn it back on. Use all = true for the whole group. Leave both out for 'that one', the last. Use cancel_reminder for reminders the person set."
-when = "When asked to snooze, turn off or on again an installed wellbeing nudge, or told they already did what it suggested. Use cancel_reminder for reminders the person set."
+when = "When asked to snooze a wellbeing nudge (a break for now or today), turn it off (for good) or on again, or told they already did what it suggested. Use cancel_reminder for their own reminders."
 
 [ask]
 policy = "nudge"

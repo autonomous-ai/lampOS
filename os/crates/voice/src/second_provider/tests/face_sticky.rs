@@ -22,14 +22,13 @@ fn call(name: &str, args: Value) -> net::ToolCall {
 }
 
 /// (d): on a line from a held name, a forget, `forget_everything`, a face's
-/// forget, a correction and every rule call are refused, the single-item
-/// yes (#5627) included, by every runner; a plain keep runs. The lamp is
+/// forget, a correction and every rule call are refused, by every runner;
+/// a plain keep runs. The lamp is
 /// asked no question about it. The same line matched runs them as before.
 #[test]
 fn a_held_name_runs_no_forget_correction_or_rule() {
     let held = RequestScope::new(key(1), ScopeSnapshot::sticky_of("A"));
     let lease = held.lease();
-    lease.mark_forget_agreed(&OneFaceForgetYes(()), 9, None);
     for (name, args) in [
         (crate::remember::FORGET, json!({"source_id": 9})),
         (crate::remember::FORGET, json!({"about": "the coffee"})),
@@ -52,7 +51,7 @@ fn a_held_name_runs_no_forget_correction_or_rule() {
         Some(&lease),
         &call(crate::remember::REMEMBER, json!({"text": "I like tea"}))
     ));
-    // Matched, not held: the agreed forget and a correction run as before.
+    // Matched, not held: a forget by id and a correction run as before.
     let seen = RequestScope::new(key(2), ScopeSnapshot::of("A"));
     let seen = seen.lease();
     for (name, args) in [
@@ -103,7 +102,7 @@ fn with_the_no_face_hold_a_line_with_nobody_in_view_reads_and_keeps_but_forgets_
     for name in [crate::remember::RECALL, crate::remember::REMEMBER] {
         assert!(!memory_refused(Some(&lease), name), "{name}");
     }
-    assert!(withheld(Some(&lease)).is_empty());
+    assert!(withheld(Some(&lease), true).is_empty());
     assert!(!held_by_gap(Some(&lease)));
     assert!(!worker::keep_out_scoped(&lease), "journalled as theirs");
     for (name, args) in [
@@ -133,7 +132,7 @@ fn with_the_no_face_hold_a_line_with_nobody_in_view_reads_and_keeps_but_forgets_
     for name in [crate::remember::RECALL, crate::remember::REMEMBER] {
         assert!(memory_refused(Some(&lease), name), "{name}");
     }
-    assert_eq!(withheld(Some(&lease)), MEMORY_CALLS);
+    assert_eq!(withheld(Some(&lease), true), MEMORY_CALLS);
 }
 
 /// T9 (Friday's P2 on #7933): a carried line read as its person's (their

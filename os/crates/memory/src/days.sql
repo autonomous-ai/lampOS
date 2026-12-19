@@ -80,8 +80,8 @@ CREATE TABLE IF NOT EXISTS event_days (
     rid INTEGER PRIMARY KEY REFERENCES entries(rid) ON DELETE CASCADE,
     day TEXT NOT NULL
 );
--- #1693, the voice's LAMP_MEMORY_EVENTS (the first builder on #2602,
--- 22 Oct 09:4x; an undated one too, 13:1x, the voice's LAMP_MEMORY_THREADS):
+-- #1693, the voice's PAI_MEMORY_EVENTS (the first builder on #2602,
+-- 22 Oct 09:4x; an undated one too, 13:1x, the voice's PAI_MEMORY_THREADS):
 -- a follow-up given with `until_asked`, not yet asked about:
 -- how many sessions it was offered in and when last. It is recorded in
 -- `follow_ups` when the voice says the lamp asked (`follow_up_asked`) or on
@@ -98,7 +98,7 @@ CREATE TABLE IF NOT EXISTS follow_up_offers (
 -- person whose face was seen saying it; no row when nobody was. Only for the
 -- room's (`everyone`) exchanges and kept things. A person's id is read
 -- only by `forget_said`, never told. The one other value, `guest` (#8639,
--- the voice's LAMP_MEMORY_GUEST_MARKED), is told: `said_by` in recall,
+-- the voice's PAI_MEMORY_GUEST_MARKED), is told: `said_by` in recall,
 -- search and kept, `guest_ids` in the room's session snapshot; a guest's
 -- kept thing expires with the exchanges, and a guest's correction retires
 -- only a guest's. Its row goes with the entry when that is forgotten or
@@ -233,7 +233,7 @@ CREATE TABLE IF NOT EXISTS nightly_nights (
     added INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY(person,day)
 );
--- A role a known person asked the lamp to play (the voice's LAMP_MEMORY_ROLE,
+-- A role a known person asked the lamp to play (the voice's PAI_MEMORY_ROLE,
 -- the memory owner's design of 6 Nov): the name it answers to with them,
 -- until they end it. One row a known person (`p-` ids only), set by
 -- `role_set`, removed by `role_end`, and read only by their `session_open`
@@ -244,7 +244,7 @@ CREATE TABLE IF NOT EXISTS roles (
     name TEXT NOT NULL,
     at_unix_ms INTEGER NOT NULL
 );
--- Service records (the voice's LAMP_SERVICE_RECORDS, the connector records
+-- Service records (the voice's PAI_SERVICE_RECORDS, the connector records
 -- plan, PR 1a; `service_records.rs`): one row for each thing a known person
 -- asked of a linked service, keyed by the voice's own `key`, updated in
 -- place until its status is no longer `prepared`. Kept until forgotten: no
@@ -292,8 +292,8 @@ CREATE TABLE IF NOT EXISTS service_records_forgot (
     person TEXT PRIMARY KEY,
     at_unix_ms INTEGER NOT NULL
 );
--- Service contacts (the voice's LAMP_SERVICE_CONTACTS, beside
--- LAMP_SERVICE_RECORDS, the connector records plan, PR 1c;
+-- Service contacts (the voice's PAI_SERVICE_CONTACTS, beside
+-- PAI_SERVICE_RECORDS, the connector records plan, PR 1c;
 -- `service_contacts.rs`): the owner's mail contacts, one address a name,
 -- keyed by the name folded (lower case, without accents). The voice saves
 -- one only for an address in a mail read-back the owner confirmed with a
@@ -340,4 +340,36 @@ CREATE TABLE IF NOT EXISTS history_unsent (
     seq INTEGER PRIMARY KEY AUTOINCREMENT,
     scope TEXT NOT NULL,
     turn TEXT
+);
+-- #10672: each task the lamp's news of an agent's work tells (an exchange
+-- of `category` 'agent_task'), one row a task: `asked`, the task as the
+-- lamp named it ("<agent>: <task>"), `handoff`, the rid of the person's
+-- exchange they asked it in, and `state`, how the task engine says it ended
+-- ('idle', 'needs-input', 'stopped', 'failed', or a hand-over's dispatch
+-- state; '' on a row kept before it was). The night reads the news only
+-- while every hand-off is still active and not before a forget mark of its
+-- day (`nightly::NIGHT_READS`), and is given each hand-off's own words
+-- (`heard`) with its `state`, never the news line (`said`). A forget of a
+-- hand-off (`forget_in`) takes the news line and what was made from it;
+-- nothing else. Its rows go with the news entry.
+-- #10738: which agent did the task and how it can be asked again:
+-- `engine`, the task engine's name for it ('claude', 'codex', 'hermes',
+-- ...); for a hand-off to a computer through Harness, `agent_id`, its
+-- Harness agent, and `machine`, the computer it ran on (a follow-up goes
+-- into that session with `harness resume`); `engine_session`, the engine's
+-- own resume id (a Codex thread id, a Claude Code session_id, a Hermes or
+-- OpenClaw session key), empty until the task part keeps one. '' when not
+-- known. A recall or search tells them beside the news line (`agent_tasks`),
+-- never the night.
+-- Older builds pass this table over; `user_version` stays 1.
+CREATE TABLE IF NOT EXISTS agent_asks (
+    rid INTEGER NOT NULL REFERENCES entries(rid) ON DELETE CASCADE,
+    handoff INTEGER NOT NULL,
+    asked TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT '',
+    engine TEXT NOT NULL DEFAULT '',
+    machine TEXT NOT NULL DEFAULT '',
+    agent_id TEXT NOT NULL DEFAULT '',
+    engine_session TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY(rid,handoff,asked)
 );

@@ -57,8 +57,8 @@ impl Fixture {
             .expect("cannot allocate an exclusive evidence directory");
         println!("memory release-pair evidence: {}", root.display());
         for (release, variable) in [
-            ("6408", "LAMP_PAIR_6408_MEMORY"),
-            ("6449", "LAMP_PAIR_CURRENT_MEMORY"),
+            ("6408", "PAI_PAIR_6408_MEMORY"),
+            ("6449", "PAI_PAIR_CURRENT_MEMORY"),
         ] {
             let input = std::env::var_os(variable)
                 .unwrap_or_else(|| panic!("manual fixture requires {variable}"));

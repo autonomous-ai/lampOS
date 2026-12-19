@@ -44,6 +44,12 @@ the same commands. Some installed comments, skill references and schema IDs
 still use historical paths for this reason. Resolve those references against
 the source tree of build 21233, commit `0fc31b4f00`.
 
+The PR report compares the proposed merge with two signed builds, stable
+and the latest published `main` build on `lampos-lamp-voice`. The PR column
+compares it with the merge commit’s first parent. Changes introduced by
+this PR appear first, followed by differences already on the base branch.
+An asterisk marks a source outside that build’s signed inventory.
+
 From `os/`, run `cargo test --locked -p pai-update --test stable_writes` and
 `cargo test --locked -p pai-update --lib the_github_stable_feed_moves`.
 The fixtures in `crates/update/tests/fixtures/21233` come from the stable
@@ -60,6 +66,13 @@ still fails the ownership check and is left alone.
 The CDN migration drops the retired switch name from its drop-in (#10932).
 The skill schema title says PhysicalAI (#10971). The skills bundle includes
 the question “what can you do?” in the `faq` skill’s `when:` line (#10682).
+The installer and bundle omit five disabled trials (#11243). The 71 files
+retained from the previous 84-file bundle are byte-identical. Removing
+the five skills without a trigger (#11244) leaves 59 files. Only
+`faq/knowledge.md` changes to describe the remaining nudges, and
+`welcome-back`'s `SKILL.md` gains its moment sentence (#10683). `light-out`'s
+comment change (#11135) left the bundle with it. The published
+skills service keeps its historical comment to avoid a unit rewrite.
 The test checks the original and installed bundles against separate SHA-256
 digests.
 
@@ -69,6 +82,20 @@ to the historical units before comparing them. While the Store lacks the
 `gaze/` model, pai-npu retries after 30 seconds and doubles the delay up to
 30 minutes. The eyes use the face mesh alone. Returning to 21233 restores
 its units without `,gaze`.
+
+pai-npu's unit takes no `--socket` and pai-control's comment names the
+bus's `npu/app` instead of `npu.sock` (#10152: `npu.sock` moved onto the
+bus). The test applies just those edits (`stable_writes.rs`, `CHANGED`)
+after the edits above.
+
+`pai-cloud.service` runs without setup's account (#11536, #10751: a robot
+set up on the network it is already on runs the agents' forwarder alone,
+with the voice's key). It loses its `ConditionPathExists` on setup's
+account, with a comment saying why, and gets an empty `account` credential
+(`SetCredential=account:\n`) that pai-cloud reads as none. Its
+`ExecStartPre` stops os-server only when setup's account is there. The test
+applies just those three edits (`CHANGED`). Returning to 21233 restores its
+unit, which again needs the account.
 
 For a future intentional change, review the exact difference and
 its effect on updates and recovery. Keep the historical fixtures unchanged.
@@ -1469,9 +1496,8 @@ pai-skills, for good. `crates/update/src/product_skills.rs`:
   `lamp-product-skills` beside the binaries: JSON (`lampos-skills/1`) of
   every file of each `install::PRODUCT_SKILLS` folder but its `tests/` and
   hidden files, each as text, the bundle at most 1 MiB and 256 files
-  (`product_skills::MOST_BYTES`, `MOST_FILES`); the `skill.toml` of each of
-  `install::PRODUCT_SKILLS_OFF` with `enabled = false` above it
-  (`install::OFF_LINE`), as install writes it. It is listed in the manifest's
+  (`product_skills::MOST_BYTES`, `MOST_FILES`). Install and the bundle use
+  each included skill’s own enabled `skill.toml`. It is listed in the manifest's
   `files` with its SHA-256 and size, as a binary is, so it is signed with
   the manifest. No field is added to the manifest: it denies unknown
   fields, so a new one would make every older updater refuse every build.
@@ -1502,7 +1528,7 @@ pai-skills, for good. `crates/update/src/product_skills.rs`:
   written whole beside and renamed, 0644, read never through a link). One
   the lamp turned off again takes it out. A file a build wrote on (a build
   before shipped the skill on, then this one ships it off, as
-  `PRODUCT_SKILLS_OFF` does) is the build's, not a choice: it goes off
+  older builds with `PRODUCT_SKILLS_OFF` did) is the build's, not a choice: it goes off
   unless `on` names it (the app's turn-on, `skills.on`, which writes the
   name in `on` even when the file is already on, so an app off then on is
   kept).
@@ -1869,6 +1895,7 @@ are by the step that says them, with `…` for what changes (`round.rs`'s
 | `Update now: no quiet in 10 s (…); switching anyway` | an Update now round's 10 s for the voice passed without 3 s of quiet: the switch goes on anyway |
 | `Auto update is on: the switch waits for no quiet moment` | the owner's Auto update (#8769, "Auto update" below) takes this round's switch: it gives way as Update now does, then `Auto update: the voice gave way; switching` or `Auto update: no quiet in 10 s (…); switching anyway` |
 | `not switched: Auto update is off: the new build waits for the owner's Update now` | the owner turned Auto update off (#8769): the round ends `not-quiet` and only Update now switches |
+| `adding <unit>` | the updater is about to publish the staged path or slice and any missing enablement links. A local entry can still prevent publication |
 | `switching to build N` | the parts' switch begins |
 | `… is moved aside to …, the build's pai-body taking the servo's own acceleration cap (#7946)` | a switch that changes pai-body, after its journal is saved: the factory's acceleration drop-in (`head_touch::acceleration_only`) is copied into the records' `aside/` folder, never deleted, and taken from its place |
 | `… is put back where it was (#7946)` | a build put back, or a round cut short: that drop-in written back where it was, before the reload, for the old pai-body |
@@ -2065,7 +2092,7 @@ each round reads the owner's mark, `/etc/lampOS/setup/auto-update-off`
   moment as Update now does (`update_now::GIVE_WAY_QUIET` 3 s, at most
   `GIVE_WAY_MOST` 10 s), then switches, quiet or not, and is not asked
   quiet again at the voice's own boundary. `update/status`'s `round` says
-  `asked` `auto`. With pai-voice's `LAMP_UPDATE_AUTO_SAY=on` (off by
+  `asked` `auto`. With pai-voice's `PAI_UPDATE_AUTO_SAY=on` (off by
   default, the product owner, 27 Nov: the team ships builds often, and a lamp
   telling each one bothers its owner; off, nothing is said, day or night,
   not even to someone who speaks during the round, and the first update after
@@ -2348,8 +2375,8 @@ must already be present. They do not download a binary or pull an image.
 Run them explicitly with the release files:
 
 ```sh
-LAMP_COMPAT_6408=/path/to/release-6408/lamp-update \
-LAMP_COMPAT_6449=/path/to/release-6449/lamp-update \
+PAI_COMPAT_6408=/path/to/release-6408/lamp-update \
+PAI_COMPAT_6449=/path/to/release-6449/lamp-update \
 cargo +1.96.0 test -p pai-update --test release_pair -- --ignored --nocapture --test-threads=1
 ```
 
@@ -2774,6 +2801,21 @@ for at least level 8 (9 since second-P1, above), so an updater of level 7 climbs
   `/etc/passwd`, so one that runs as a user or a group the lamp lacks is not
   added, and that is said. `lamp-update install` makes them.
 
+**Missing paths and slices (#11395).** On a managed lamp already using
+`pai.target`, the running updater supplies missing product paths and slices
+from its embedded install table only if its size and SHA-256 match the
+signed release. If the old updater already recorded that build, the new
+updater can finish these additions on the next authorized round for the
+same sequence and commit. It keeps the previous build and its unit backups.
+A path needs its target, follows the install enablement list and starts
+after the watch if the product is active. Existing files, masks and valid
+links stay in place. The round rechecks vacancies after waiting for quiet.
+The journal names a private directory for each addition. Each new file
+or symlink is published with an exclusive hard link to the staged inode.
+Until the journal clears, recovery can distinguish the same inode from a
+local file with identical bytes or a link with the same target. Recovery
+never stops a slice, which may already contain running services.
+
 **A unit newer than the updater that runs the round.** A round runs under
 the updater the lamp already has, whose `install::PRODUCT` is as old as that
 updater. A product service the build carries that this list lacks (a unit new in
@@ -3047,7 +3089,13 @@ With `LAMP_UPDATE_APPLY=on` in `lamp-update.service`'s environment:
   file only on a product lamp); a
   missing or garbled file is off. The product file sets
   `LAMP_HERMES_GATEWAY=on`. This controls both Hermes and OpenClaw
-  gateway selection according to the current default agent. A round
+  gateway selection according to the current default agent. While
+  pai-tasks has not said the default yet (it restarts beside lamp-update),
+  a round with OpenClaw already there starts no maintenance one-shot for
+  it and leaves its record as it is; the next round that knows the
+  default runs it (#11316). A lamp with no choice made in the app is told
+  its order's first engine, so this wait ends once pai-tasks answers.
+  A round
   places the file as it does
   `models.env`. After each `serve` round lamp-update reads them again, and
   when they differ from its start's (the round wrote or changed the file,
@@ -4379,7 +4427,9 @@ after Harness, as `pai` (always on, the product owner's decision,
 there starts the same unit for Hermes. Hermes's install starts in any
 reached round, the first too (`hermes_schedule::window`, the lead's rule,
 V2 15:44 on #5978), with no quiet stretch and no night window; only
-never while the setup walk is under way. While it runs, a thread of `serve`
+never while the setup walk is under way on a lamp (a robot whose installed
+profile names another id, such as Reachy Mini, is not held:
+`walk::holds_agents`, #11537). While it runs, a thread of `serve`
 freezes the unit (its own `cgroup.freeze`; `systemctl freeze` is refused for a oneshot still activating) as soon as the voice is not quiet,
 thaws it once the voice has rested 5 s, stops it after 40 min frozen in all
 (`interrupted`) and stops it at once when the voice's privacy lease is
@@ -4685,6 +4735,17 @@ person's own return from a kept switch (`chosen_return`), stops automatic
 migration for good, so a build that kills Body cannot loop. Any other
 failure after the fence stays as it was.
 
+Once a return has proven the files back (the stores, settings and texts)
+and started the old product's units, the old product's own start never
+holds it (the same rule as a kept move, #9961). A health part that has not
+reported again within the wait, a restart count above zero, or a unit not
+started within the wait is one line each (`lamp-update: returned; the old
+OS did not confirm: ...`), and the return finishes as returned
+(`switch::back`): no second reversal, no isolation and no
+`migration-held.json`. Only the new product still running refuses there.
+The files or stores not proven back, or the mounts check, refuse before it,
+as above.
+
 Each applying check records the verified revision for its audience before
 acting on the rollout decision. A pause therefore survives a restart or
 a change of mirror. Only a higher revision can resume that release.
@@ -4715,6 +4776,8 @@ The migration inventory includes the robot file pair, the sysstat opt-in and the
 
 The migration carries the lamp's own `controls/controls.json`, `controls/controls-pins.json` and `expression/expression.json` from `/etc/lampOS/` into `/etc/pai/`, in place of the build's defaults. The build's pins are the v1 board's, so a HAT v2 lamp would otherwise read its privacy slide backwards, and every lamp would lose its factory head calibration (`head_pads`, `head_rest`). The old files stay untouched, and a return removes only the new copies. `records.json` names paths, so it stays the build's. A HAT v2 lamp's carried pins gain `button_chip` by the same rule a round uses (`hatv2_buttons::given_text`, #9865), unless a unit that is not the kit's own sits at `/etc/systemd/system/lamp-hatv2-reset.service`. When the carried pins then read BT_3, the switch stops the kit's reset stand-in and sets its unit aside by digest as `lamp-hatv2-reset.service.before-pai`, leaving its enablement link, so the renamed Controls reads the reset straight after the switch. Every return puts the unit back byte for byte and starts it again, because the old Controls cannot read BT_3.
 
+A lamp the hardware kit gave lamp body v2 on 21233 has one drop-in on `lamp-body`, `zz-hw-body-v2.conf`, that runs the kit's own v2 `lamp-body` on the low stand in `/opt/hw-first/body-v2/stand.env`; the kit never changes `lamp.env`. The switch sets every `*.conf` in `lamp-body.service.d` aside by its actual digest as `<name>.before-pai`, with Body stopped, and gives each back byte for byte on a return; none is judged or refused. `lamp-body.service` becomes an alias of `pai-body.service`, and systemd loads an alias's drop-ins, so a file left there would run the new Body with the old start line. Only its pinned `exit-note.conf` is checked by bytes, as on every old unit. A drop-in there that is not a plain file, or whose `.before-pai` name is already taken, is left as found, as on every old unit (#11562); only the kit's own `zz-hw-body-v2.conf.before-pai` already taken stops the capture by its path. The migration then recognises exactly the kit (`migration/host/body_v2.rs`): the drop-in byte for byte as the kit writes it for this lamp's name and 21233's `lamp-body` start line, the stand file as the kit derives it from this lamp's `lamp.env` (pitch 994 under home, shoulder 431 and elbow 1 over the fold, its own roll and yaw), and the kit's binary by its digest. For that lamp, once the move is committed, the switch also keeps the moved `/etc/pai/body/lamp.env` beside as `lamp.env.before-pai` and writes in its place the same file with the kit's stand and `--body v2` on its poses line, under one comment line: the form a v2 lamp has on this product ([body.md](body.md), "The low stand"), so the renamed Body stands as low and lets go at rest. A return withdraws that file and puts the lamp's own `lamp.env` and the drop-in back byte for byte before the old product starts, so the kit's `lamp-body` runs again. A `lamp.env` changed since the switch refuses an optional return, as a changed robot profile does. Anything at the drop-in's path that is not exactly the kit's is set aside the same way but not carried: that lamp's Body runs the poses its own `lamp.env` has, the same servos on the default stand. The carried `lamp.env` needs a Body with lamp body v2, so this rides in the same build as it.
+
 After startup a restore can lose later writes or revive deleted records.
 The offline restore refuses to replace changed stores. It reports which
 fixed roots were created, changed, missing or could not be verified.
@@ -4734,7 +4797,7 @@ and pin. Verify the original state, rules, enabled units and person proofs,
 then reboot into the original product. This tests process interruption.
 Any other exit at the cut is a failed drill. Never bypass a changed store.
 
-The forward guest checks local systemd overrides under /etc and /run before copying. An edited Store drop-in or an extra override on either name, a template instance, dash prefix or unit type stops the switch. Drop-ins the image itself laid down pass and stay in place, by exact path and bytes from the shipped image catalog (`deploy/image/shipped.json`), such as Voice's `lamp-fault-keep.conf` on every 21233 lamp. Post-switch health accepts the same files, including the new product's own `pai-voice.service.d/pai-fault-keep.conf`, which a new-product round leaves on a lamp that then returned. Without it, the lamp's next migration would return on its own. Changed bytes are still a local override. Drop-ins that are classified private stores pass too, because the store move carries them. A store that cannot be sealed is named by its fixed path in the refusal, never by an inner path or link target. `migrate --check` reads every store, even after one refuses, and lists each refused store once per kind of entry it refuses, with a count when there is more than one (`cannot seal private store (symlink, Other; 2 entries) in /var/lib/lampos-tasks`), so one check finds every finding. The switch's own read of the stores says the same before it stops; only a copy stops at its first refusal. On a running lamp an agent can write its store while `migrate --check` reads it. The check then reads that store up to three times, a second apart. If it changes on every read, the check reads `/proc` to see who can write it: any process running as the store's owner, or with its folder or an open file inside it. If the switch's own fence stops every one of them (each runs in a unit that fence holds, or an instance of one of its templates, as the check computes the switch's graph), the check prints `live writes in /var/lib/lampos-hermes on 3 reads; the switch seals it again after stopping writers` and does not count it as a refusal. If any writer runs outside the fence, such as under a lingering user's manager, it stays a refusal and names only the kind of writer: `… in /var/lib/lampos-hermes, written live by the user manager, which the switch does not stop`. A `--root` snapshot that changes is refused as it is. A store's own shape, such as a link, socket or hard link, is still refused on the first read. The switch itself seals every store strictly, after stopping writers. The journal preserves the original store.conf when present. Only the new template reads /etc/pai/skills/store.env after switching. Restore withdraws the new drop-in and returns the original inode or its prior absence.
+The forward guest checks local systemd overrides under /etc and /run before copying. An edited Store drop-in or an extra override on either name, a template instance, dash prefix or unit type stops the switch. Drop-ins the image itself laid down pass and stay in place, by exact path and bytes from the shipped image catalog (`deploy/image/shipped.json`), such as Voice's `lamp-fault-keep.conf` on every 21233 lamp. Post-switch health accepts the same files, including the new product's own `pai-voice.service.d/pai-fault-keep.conf`, which a new-product round leaves on a lamp that then returned. Without it, the lamp's next migration would return on its own. Changed bytes are still a local override. Drop-ins that are classified private stores pass too, because the store move carries them. Every `*.conf` in `lamp-body.service.d` passes too, because the switch sets each aside by its actual digest and gives it back on a return (the hardware kit's lamp body v2 above, carried only when it is exactly the kit's). A store that cannot be sealed is named by its fixed path in the refusal, never by an inner path or link target. `migrate --check` reads every store, even after one refuses, and lists each refused store once per kind of entry it refuses, with a count when there is more than one (`cannot seal private store (symlink, Other; 2 entries) in /var/lib/lampos-tasks`), so one check finds every finding. The switch's own read of the stores says the same before it stops; only a copy stops at its first refusal. On a running lamp an agent can write its store while `migrate --check` reads it. The check then reads that store up to three times, a second apart. If it changes on every read, the check reads `/proc` to see who can write it: any process running as the store's owner, or with its folder or an open file inside it. If the switch's own fence stops every one of them (each runs in a unit that fence holds, or an instance of one of its templates, as the check computes the switch's graph), the check prints `live writes in /var/lib/lampos-hermes on 3 reads; the switch seals it again after stopping writers` and does not count it as a refusal. If any writer runs outside the fence, such as under a lingering user's manager, it stays a refusal and names only the kind of writer: `… in /var/lib/lampos-hermes, written live by the user manager, which the switch does not stop`. A `--root` snapshot that changes is refused as it is. A store's own shape, such as a link, socket or hard link, is still refused on the first read. The switch itself seals every store strictly, after stopping writers. The journal preserves the original store.conf when present. Only the new template reads /etc/pai/skills/store.env after switching. Restore withdraws the new drop-in and returns the original inode or its prior absence.
 
 The offline copy and verification routines in `crates/update/src/migration`
 are library code. They do not yet change a running update. They require stopped
@@ -4840,13 +4903,17 @@ inode, keyed seals and person proofs. Each rename refuses replacement
 and syncs both parents. Replay accepts exactly one matching name per
 present root and neither name for an absence. Ambiguity stops recovery. A deleted app must also have neither
 public alias, including dangling links. Check this again on replay.
-After each folder's rename, the updater leaves its old name as a link to the
+After each folder's or file's rename, the updater leaves its old name as a link to the
 new one (`lampos-hermes` → `pai-hermes`, the old data folder's `voice` → `../pai/voice`),
 made by root in the root-owned parent (#9961). Paths written as text inside
 the person's files, such as an agent's launcher naming its old home, keep
-working; nothing inside a store is edited. Folders get one, apps' private
-state included; a single settings file or unit drop-in gets none, since the
-checks that read it refuse a link. The agent namespace, which hides `/var/lib`,
+working; nothing inside a store is edited. Every moved folder and file gets
+one, apps' private state and each single settings file under `/etc/lampOS`
+included (the Lead's rule: every old name points at the new one); a unit
+drop-in gets none, since a link there would load into the renamed unit a
+second time. Each check that reads an old name (the robot profile pair, the
+Store setting, the held profile re-pin) reads exactly that link as the file
+moved; any other link at an old name is still refused. The agent namespace, which hides `/var/lib`,
 links the old top folder of each folder it shows (`lampos-agents` →
 `pai-agents` for an agent's nested home). Replay and the reset take exactly that link as the old
 name's absence. A return removes the links before renaming back.
@@ -4920,16 +4987,19 @@ preview pass, signing proceeds without a second approval.
 The job uses the same protected `lampos-update-publish` environment as
 promotion and its existing key with `LAMPOS_UPDATE_PUBLISH=on`. It rechecks the
 signed build and uploads revision 1 beside the pinned manifest. The build's push
-run counts once it has succeeded, or once every job but the pull requests' cache
-renewal has passed (sign and publish included) and that renewal is still running:
-the renewal changes nothing a lamp downloads, and can take 20 minutes. Both hash
+run counts once it has succeeded, or once sign and publish and every other job
+have passed but the pull requests' cache renewal, still running or passed, and
+the development lamps' feed grant, in any state: neither changes what the build
+is, the renewal can take 20 minutes, and a feed grant that failed or was
+cancelled never stops a build's grant. Both hash
 slots bind the same envelope bytes. Only the listed lamps get 10,000 bps.
 The manifest stays at 1,000 bps. No Stable or CDN write occurs.
 
 Reruns are refused. A build that already has a grant takes a later one only
 to widen its gate. The live grant must verify with the same key and bind the
 same envelope. The new list must keep every lamp the live one admits and add at
-least one. The new grant takes the next revision, which lamps accept over the
+least one, or, once the live grant has expired, name the same lamps again to
+renew it for a move that could not finish in its window. The new grant takes the next revision, which lamps accept over the
 one they hold. It goes up beside the live grant, the live one is renamed aside
 to `lampos-rollout-r<N>.json` (kept, never deleted), and the new one is renamed
 to `lampos-rollout.json`. Between the two renames lamps find no grant, so
@@ -4937,6 +5007,46 @@ dispatch a later grant only while no listed lamp is mid-switch: each phase of
 the migration job checks its admission again. If upload verification fails,
 inspect the pinned asset before any further action. Expiry closes admission.
 This workflow cannot renew a grant, start migration or promote a release.
+
+### The development lamps' feed
+
+The development lamps follow the rolling `lampos-lamp-voice` release, not a
+grant per build. Repo variable `LAMPOS_DEV_LAMPS` names them by hostname
+(1–32, e.g. `lamp-dbda,lamp-361f`); empty, nothing is granted. Right after a
+push run publishes a build, its `dev-feed` job signs a Gate grant for that
+release's head, for exactly those lamps, from that moment for six hours, with
+the same environment and key as publish. `lampos-dev-feed.yml` runs hourly
+and renews it once under 90 minutes are left, or grants a head the push run
+did not reach. Both run `lampos-dev-feed.py`.
+
+Before signing it checks that the head's manifest is byte for byte its
+pinned build's (`lampos-lamp-voice-<seq>`, above 21525), that the build's
+main push run published it, and the build's policy, as the Gate grant
+does. Only the rolling release is written: the new grant goes up as
+`lampos-rollout-<seq>-r<N>.json`, the live one is renamed to its own
+`lampos-rollout-<seq>-r<N>.json` and the new one to `lampos-rollout.json`.
+The newest four earlier grants are kept and older ones deleted: each has
+expired or names another build. A grant for the same build only renews or
+widens the list, never narrows it, and a grant for a newer build is never
+replaced by an older head's. Taking a lamp out of `LAMPOS_DEV_LAMPS`
+refuses every renewal for the current build: its live grant lapses within six
+hours, and the next build's grant has the shorter list. A lamp leaves the feed
+by removing its own drop-in. A run cut off after its upload or between its
+renames is finished by the next: a grant left under the new name is deleted and
+uploaded again, and with none in place the revision follows the newest kept.
+The push run's `dev-feed` job never fails the run (`continue-on-error`).
+Stable, the CDN, pinned releases and their grants are untouched.
+
+A lamp joins after its first move, once, with a drop-in that changes only
+the `--channel-url` of `lamp-update.service`'s own `ExecStart` (as
+`systemctl cat lamp-update.service` shows it) to
+`https://github.com/autonomous-ai/physical-ai/releases/download/lampos-lamp-voice/`,
+in `/etc/systemd/system/lamp-update.service.d/zzzz-dev-feed.conf` (an empty
+`ExecStart=` line first), then `systemctl daemon-reload` and a restart of
+`lamp-update`. Its name sorts after the CDN drop-ins, so it wins over them.
+Removing it puts the lamp back on the feed it had. On this feed the Harness
+hold is lifted, as on every canary lamp. A lamp still on the old OS takes
+its first move by hand, as before.
 
 ### Disposable guest only
 
@@ -5037,7 +5147,13 @@ On a gate lamp, run the confirmed updater through
 Use the pinned folder and the SHA256 of its reviewed signed envelope. The
 check takes the update lock, uses the installed public key and hostname,
 and requires a completed setup, independent recovery, the exact confirmed
-updater and a live gate grant naming this lamp. A stable grant cannot
+updater and a live gate grant naming this lamp. A lamp with the HAT v2
+factory kit is refused until its handoff to the renamed Controls is part of
+the switch (#9865): any unit at `/etc/systemd/system/lamp-hatv2-reset.service`
+(the kit's reset stand-in, which reads BT_3 through the old setup paths the
+switch moves), or the kit's older dev drop-in `zz-hatv2-dev.conf` in
+`lamp-controls.service.d` or `pai-controls.service.d` (which copies the
+kit's pins over Controls' at each start). A stable grant cannot
 substitute. The command neither switches the product nor saves approval.
 
 The gate operator starts the independent job as root outside
@@ -5121,8 +5237,12 @@ after staging, before it stops writers. This avoids waking an idle product
 or starting a switch that cannot publish fresh health.
 Admission checks the runtime paths of both profiles without changing them.
 It repeats this check after staging, before stopping the legacy product.
-An incompatible entry at `/run/lampos-agent/agent.sock` blocks the switch
-even when the optional agent is off. Its contents remain untouched.
+The old agent folder `/run/lampos-agent` becomes one link to `/run/pai-agent`
+(#9961), replacing the old folder only when it holds nothing but Control's
+old socket or an earlier product's link at `agent.sock`; any other entry
+there blocks the switch even when the optional agent is off, and stays
+untouched. The check accepts the link, and a return makes the old profile's
+folder again.
 
 For installed Store apps, the move accepts only the installer's
 `<app>/current` and `<app>/.current.new` links to an existing sibling

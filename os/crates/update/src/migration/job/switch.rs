@@ -121,6 +121,38 @@ fn body_only_return(
     confirm(manager, &before.without_body()).map_err(|_| why)
 }
 
+/// How a return stands once its files are proven back and the old OS's
+/// units are started.
+#[derive(Debug, PartialEq)]
+enum Back {
+    Confirmed,
+    /// Body was live before and is not now: the rest confirmed without it
+    /// (case 5 row 2).
+    BodyQueued(String),
+    /// The same rule both ways (the PM, #9961 c7844240544): a health part
+    /// not yet reporting, a restart, a unit not started within the wait.
+    /// Each is a line and the return stands, never a second reverse,
+    /// isolation or hold.
+    Said(String),
+}
+
+/// Err only while the new OS still runs: the old OS confirmed, or Body
+/// queued, or what it did not confirm said.
+fn back(
+    before: &host::health::Before,
+    manager: &mut dyn Systemd,
+    confirm: &mut dyn FnMut(&mut dyn Systemd, &host::health::Before) -> Result<(), String>,
+) -> Result<Back, String> {
+    let Err(why) = confirm(manager, before) else {
+        return Ok(Back::Confirmed);
+    };
+    if body_only_return(before, why.clone(), manager, confirm).is_ok() {
+        return Ok(Back::BodyQueued(why));
+    }
+    starts::legacy_only(manager)?;
+    Ok(Back::Said(why))
+}
+
 /// Whether the old product's Body runs now.
 pub(super) fn body_running(manager: &mut dyn Systemd) -> Result<bool, String> {
     let names = [BODY_UNIT.to_owned()];
@@ -181,6 +213,12 @@ struct Reversal {
     after_body_only: bool,
     #[serde(default)]
     chosen_return: bool,
+}
+
+/// Whether a forward now follows a Body-only return. A reversal before the
+/// fence in between keeps the mark (Reviewer 1).
+fn follows_body_only(records: &Records) -> bool {
+    reversal(records).is_some_and(|r| r.body_only || r.after_body_only)
 }
 
 fn reversal(records: &Records) -> Option<Reversal> {
@@ -329,7 +367,7 @@ impl Job {
         // First prove the moved stores. Overlay the signed product
         // files and persist their receipts before opening either writer.
         let cut = pai_bus::monotonic_us();
-        graph.finish_with(true, manager, || {
+        commit(&graph, root, build.sequence, manager, || {
             self.baseline.publish_boot(root)?;
             setting_paths::apply(root, records.folder(), true)?;
             super::runtime::apply(root, true, &self.baseline.rules)?;
@@ -379,6 +417,8 @@ impl Job {
                 Duration::from_secs(120),
             );
         }
+        // Why a new unit exited while it started, if one did (#9961).
+        super::exits::say(root, cut);
         finish(records, KEPT)
     }
 
@@ -499,7 +539,11 @@ impl Job {
             // The held way back starts the old OS too: the new roots in the
             // stores' text files go back first, wherever the stores are.
             host::texts::back(root);
-            let result = starts::replay(root, &units, &running, required.as_ref(), false, manager);
+            // And the old program folders (Names goal 3), before any old start.
+            let result =
+                crate::migration::program_links::back_before_old_starts(root).and_then(|()| {
+                    starts::replay(root, &units, &running, required.as_ref(), false, manager)
+                });
             // A held store stays closed to Harness's agents too.
             let result = result.and_then(|()| {
                 if self.isolating {
@@ -569,18 +613,21 @@ impl Job {
             let mut confirm = |manager: &mut dyn Systemd, before: &host::health::Before| {
                 self.restart_confirmed(root, manager, before, &originals)
             };
-            if let Err(why) = confirm(manager, &before) {
-                body_only_return(&before, why.clone(), manager, &mut confirm)?;
-                eprintln!(
-                    "lamp-update: returned with Body queued: {why}{}",
-                    if self.after_body_only || self.chosen_return {
-                        "; automatic migration stops here for good"
-                    } else {
-                        "; tried again once Body is live"
-                    }
-                );
-                self.body_only = true;
-                self.save(records, self.phase)?;
+            match back(&before, manager, &mut confirm)? {
+                Back::Confirmed => {}
+                Back::Said(why) => host::health::returned_all(&why),
+                Back::BodyQueued(why) => {
+                    eprintln!(
+                        "lamp-update: returned with Body queued: {why}{}",
+                        if self.after_body_only || self.chosen_return {
+                            "; automatic migration stops here for good"
+                        } else {
+                            "; tried again once Body is live"
+                        }
+                    );
+                    self.body_only = true;
+                    self.save(records, self.phase)?;
+                }
             }
         }
         finish(records, "migration-reversed.json")
@@ -616,6 +663,8 @@ impl Job {
         // the new roots back (lamp-dbda, 22108): again before the old OS
         // starts. It does nothing more when they are.
         host::texts::back(root);
+        // The old program folders too (Names goal 3, Reviewer 1 on #11623).
+        crate::migration::program_links::back_before_old_starts(root)?;
         starts::replay(
             root,
             &self.baseline.independent(),
@@ -747,6 +796,22 @@ pub fn migrate(
     forward(super::Route::Gate, config, pin, channel, manager)
 }
 
+/// The forward commit: as clean as a reboot, without the reboot (#9961).
+/// The old OS's last processes, held devices and bus go first, then the
+/// graph's switch. That switch restarts the updater (`graph.rs`), so it
+/// binds the fresh bus folder, never the one set aside (Reviewer 1,
+/// #11567). Both generations are stopped here. Never a refusal.
+fn commit(
+    graph: &crate::migration::graph::Graph<'_>,
+    root: &std::path::Path,
+    sequence: u64,
+    manager: &mut dyn Systemd,
+    after_commit: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    super::clean::clean(root, sequence);
+    graph.finish_with(true, manager, after_commit)
+}
+
 pub(super) fn forward(
     route: super::Route,
     config: &Config,
@@ -769,7 +834,7 @@ pub(super) fn forward(
     essentials::candidate(&before, &running)?;
     // A forward after a Body-only return gets one try: a second Body-only
     // return stops automatic migration for good.
-    let after_body_only = reversal(&records).is_some_and(|r| r.body_only);
+    let after_body_only = follows_body_only(&records);
     let mut job = Job {
         parents: host::Parents::capture(&config.root)?,
         running,
@@ -846,6 +911,50 @@ fn begin_return(
         return Err(why);
     }
     Ok(())
+}
+
+/// Whether a kept move's chosen return can no longer run: the lamp has
+/// taken an ordinary update since its move, which [`restore`] refuses
+/// ("another build is installed"). Anything missing, unread or unclear
+/// answers no, so the old settings stay the return's copy (the PM's
+/// ruling, #9961 c7860464150).
+pub fn return_gone(config: &Config) -> bool {
+    return_gone_at(&config.on(&config.records), &config.key)
+}
+
+/// [`return_gone`] from the records folder and the lamp's key, as the
+/// settings writer has them (`lamp-update-back apply`).
+pub fn return_gone_at(records: &std::path::Path, key: &[u8; 32]) -> bool {
+    let records = Records::new(records.to_path_buf());
+    let kept = record(&records, KEPT);
+    if super::absent(&kept)
+        || !super::absent(&record(&records, ACTIVE))
+        || !super::absent(&record(&records, HELD))
+    {
+        return false;
+    }
+    let Ok(bytes) = regular_file::read(&kept, MAX) else {
+        return false;
+    };
+    let Ok(job) = serde_json::from_slice::<Job>(&bytes) else {
+        return false;
+    };
+    let Ok((build, _)) = manifest::open(job.release.as_bytes(), key) else {
+        return false;
+    };
+    records
+        .legacy_state()
+        .is_ok_and(|now| updated_since(build.sequence, &build.commit, &job.old, &now))
+}
+
+/// [`restore`]'s refusal said the other way: the receipt is not the old
+/// OS's own, and a build other than the move's is installed.
+fn updated_since(sequence: u64, commit: &str, old: &State, now: &State) -> bool {
+    now != old
+        && now
+            .installed
+            .as_ref()
+            .is_some_and(|b| b.sequence != sequence || b.commit != commit)
 }
 
 /// Offline reversal uses the original signed bytes even after the grant
@@ -1330,6 +1439,47 @@ mod tests {
         held_memory(true);
     }
 
+    #[test]
+    fn a_return_is_gone_only_once_another_build_than_the_moves_is_installed() {
+        let build = |sequence, commit: &str| Build {
+            sequence,
+            commit: commit.into(),
+        };
+        let old = State {
+            installed: Some(build(21233, "old")),
+            ..State::default()
+        };
+        let at = |installed: Option<Build>| State {
+            installed,
+            ..State::default()
+        };
+        // The old OS's own receipt: a return is possible.
+        assert!(!updated_since(22335, "moved", &old, &old));
+        // The move's own build: still possible.
+        assert!(!updated_since(
+            22335,
+            "moved",
+            &old,
+            &at(Some(build(22335, "moved")))
+        ));
+        // Nothing said installed: unclear, so no.
+        assert!(!updated_since(22335, "moved", &old, &at(None)));
+        // An ordinary update since the move (Nova, 22335 then 22337): gone.
+        assert!(updated_since(
+            22335,
+            "moved",
+            &old,
+            &at(Some(build(22337, "next")))
+        ));
+        // The same number from another commit is another build.
+        assert!(updated_since(
+            22335,
+            "moved",
+            &old,
+            &at(Some(build(22335, "other")))
+        ));
+    }
+
     /// Reviewer 1 on #11546: a kept move's record says `Started`, and its
     /// chosen return must still put the stores back under their old names,
     /// as a `Switch` job's does.
@@ -1459,11 +1609,20 @@ mod tests {
         let original = fs::read(&profile).unwrap();
         // Keep the old inode allocated even on filesystems that recycle it.
         let _original = fs::File::open(&profile).unwrap();
-        graph
-            .finish_with(true, &mut manager, || {
-                setting_paths::apply(&root, records.folder(), true)
-            })
-            .unwrap();
+        // Reviewer 1 on #11567: the updater's restart in the commit binds
+        // the fresh bus, so the old one is set aside before it.
+        fs::create_dir_all(root.join("run/lampos-bus")).unwrap();
+        manager.watch = Some(root.join(format!("run/lampos-bus.before-{}", build.sequence)));
+        commit(&graph, &root, build.sequence, &mut manager, || {
+            setting_paths::apply(&root, records.folder(), true)
+        })
+        .unwrap();
+        assert!(manager.restarts.iter().any(|u| u == crate::round::OWN_UNIT));
+        assert_eq!(
+            manager.watched.first(),
+            Some(&true),
+            "the updater restarted before the old bus was set aside"
+        );
         assert_ne!(fs::read(&profile).unwrap(), original);
         let new = root.join("var/lib/pai-memory");
         fs::remove_file(new.join("kept")).unwrap();
@@ -1733,6 +1892,68 @@ mod tests {
         }
     }
 
+    /// The PM on #9961 (c7844240544), from Finn's, Nova's and Alex's held
+    /// returns on 22218: once the files are back, what the old OS does not
+    /// confirm is said and the return stands. Only the new OS still running
+    /// refuses.
+    #[test]
+    fn a_return_stands_whatever_the_old_os_does_not_confirm() {
+        use crate::migration::fence::tests::Manager;
+        let mut before = host::health::Before::default();
+        before.live.extend(
+            [
+                "lamp-health.service",
+                "lamp-voice.service",
+                "lamp-setup-reset.service",
+            ]
+            .map(String::from),
+        );
+        for why in [
+            "previously healthy diagnostic missing or degraded",
+            "lamp-voice.service: restart count not zero",
+            "required unit did not start: lamp-setup-reset.service",
+        ] {
+            let mut legacy = Manager::default();
+            legacy.start_unit("lampos.target").unwrap();
+            let mut confirm = |_: &mut dyn Systemd, _: &host::health::Before| Err(why.to_owned());
+            assert_eq!(
+                back(&before, &mut legacy, &mut confirm).unwrap(),
+                Back::Said(why.into())
+            );
+            // The new OS still running is the one refusal.
+            let mut both = Manager::default();
+            both.start_unit("lampos.target").unwrap();
+            both.start_unit("pai.target").unwrap();
+            let mut confirm = |_: &mut dyn Systemd, _: &host::health::Before| Err(why.to_owned());
+            assert_eq!(
+                back(&before, &mut both, &mut confirm).unwrap_err(),
+                "expected only the legacy target active"
+            );
+        }
+        let mut legacy = Manager::default();
+        legacy.start_unit("lampos.target").unwrap();
+        let mut confirm = |_: &mut dyn Systemd, _: &host::health::Before| Ok(());
+        assert_eq!(
+            back(&before, &mut legacy, &mut confirm).unwrap(),
+            Back::Confirmed
+        );
+        // Case 5 row 2 still holds: a Body live before is queued.
+        before.live.insert(BODY_UNIT.into());
+        let mut dead = Manager::default();
+        dead.broken.insert(BODY_UNIT.into());
+        let mut confirm = |_: &mut dyn Systemd, b: &host::health::Before| {
+            if b.live.contains(BODY_UNIT) {
+                Err("essential service not running: lamp-body.service".into())
+            } else {
+                Ok(())
+            }
+        };
+        assert!(matches!(
+            back(&before, &mut dead, &mut confirm).unwrap(),
+            Back::BodyQueued(_)
+        ));
+    }
+
     /// Case 5, row 2 (PM ruling): a Body live before the switch and dead
     /// after the fence is the one failure the return may finish without.
     #[test]
@@ -1813,6 +2034,20 @@ mod tests {
             write(stop);
             assert!(!retry_allowed(&records, later, &mut || true), "{stop}");
         }
+        // The next forward's mark, kept across a reversal before the fence.
+        let before_fence = |extra: &str| {
+            fs::write(
+                record(&records, "migration-reversed.json"),
+                format!("{{\"phase\":{}{extra}}}", serde_json::json!(Phase::Parking)),
+            )
+            .unwrap();
+        };
+        write(",\"body_only\":true");
+        assert!(follows_body_only(&records));
+        before_fence(",\"after_body_only\":true");
+        assert!(follows_body_only(&records));
+        before_fence("");
+        assert!(!follows_body_only(&records));
     }
 
     /// R4's note on #11546: a power cut or crash after the new OS started

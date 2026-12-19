@@ -17,8 +17,8 @@ StartLimitBurst=5
 
 [Service]
 Type=simple
-User=@LAMP_USER@
-Group=@LAMP_USER@
+User=@PAI_USER@
+Group=@PAI_USER@
 # The journal, for each unit's last error line.
 SupplementaryGroups=systemd-journal
 Slice=pai-parts.slice

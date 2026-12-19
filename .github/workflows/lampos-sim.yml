@@ -317,7 +317,7 @@ jobs:
           for i in $(seq 1 60); do grep -q 'pai-sim: up on' "$root/sim.log" && break; sleep 0.5; done
           grep -q 'pai-sim: up on' "$root/sim.log" || { cat "$root/sim.log"; exit 1; }
           sleep 3
-          # No LAMP_BUS=on: with the bus on the fixture provider's argv gets the bus's flags, which its worker's one
+          # No PAI_BUS=on: with the bus on the fixture provider's argv gets the bus's flags, which its worker's one
           # fixture form refuses ("invalid camera context arguments", run 3).
           PAI_BUS_ROOT="$root/sim/bus" PAI_PRIVACY_CONTROLS=no-slide \
             target/debug/pai-voice directed-fixture "$root/reply.wav" "$sha" 8 "$root/out" --diagnostics \

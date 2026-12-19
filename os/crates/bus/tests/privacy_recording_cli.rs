@@ -55,6 +55,24 @@ impl Drop for Root {
         }
     }
 }
+/// The copy made by `Root::new` is written by this process; a child another test of the
+/// process forks meanwhile inherits that write descriptor until its exec, and an exec of
+/// the copy then fails with "Text file busy". Starting again is the answer the kernel
+/// intends; bounded, so a real failure still shows.
+fn busy_retried<T>(mut start: impl FnMut() -> std::io::Result<T>) -> std::io::Result<T> {
+    let until = Instant::now() + Duration::from_secs(10);
+    loop {
+        match start() {
+            Err(error)
+                if error.kind() == std::io::ErrorKind::ExecutableFileBusy
+                    && Instant::now() < until =>
+            {
+                thread::sleep(Duration::from_millis(10));
+            }
+            result => return result,
+        }
+    }
+}
 fn command(root: &Root) -> Command {
     let mut c = Command::new(root.0.join("pai-bus"));
     c.arg("--root").arg(root.0.join("bus"));
@@ -85,12 +103,14 @@ fn help_is_before_bus_access_and_invalid_bounds_do_not_create_output() {
         vec!["--seconds", "1", "--max-mb", "2049"],
         vec![],
     ] {
-        let result = command(&root)
-            .arg("record-privacy")
-            .arg(root.0.join("capture"))
-            .args(args)
-            .output()
-            .unwrap();
+        let result = busy_retried(|| {
+            command(&root)
+                .arg("record-privacy")
+                .arg(root.0.join("capture"))
+                .args(&args)
+                .output()
+        })
+        .unwrap();
         assert_eq!(result.status.code(), Some(2));
         assert!(!root.0.join("capture").exists());
     }
@@ -100,22 +120,26 @@ fn help_is_before_bus_access_and_invalid_bounds_do_not_create_output() {
 fn empty_capture_exits_failure_and_interruption_has_no_final_receipt() {
     let root = Root::new();
     let output = root.0.join("empty");
-    let result = command(&root)
-        .arg("record-privacy")
-        .arg(&output)
-        .args(["--seconds", "1"])
-        .output()
-        .unwrap();
+    let result = busy_retried(|| {
+        command(&root)
+            .arg("record-privacy")
+            .arg(&output)
+            .args(["--seconds", "1"])
+            .output()
+    })
+    .unwrap();
     assert_eq!(result.status.code(), Some(1));
     assert_eq!(value(output.join("receipt.json"))["complete"], false);
     assert!(!output.join("readiness.json").exists());
     let output = root.0.join("killed");
-    let child = command(&root)
-        .arg("record-privacy")
-        .arg(&output)
-        .args(["--seconds", "10"])
-        .spawn()
-        .unwrap();
+    let child = busy_retried(|| {
+        command(&root)
+            .arg("record-privacy")
+            .arg(&output)
+            .args(["--seconds", "10"])
+            .spawn()
+    })
+    .unwrap();
     let mut child = Running(child);
     let until = Instant::now() + Duration::from_secs(5);
     while !output.join("records.jsonl").exists() {
@@ -156,14 +180,16 @@ fn scheduled_capture(seconds: u64, catch_up: bool) {
     let directory = root.0.join("capture");
     let bus = Bus::new(root.0.join("bus")).unwrap();
     let begin = Instant::now();
-    let child = command(&root)
-        .arg("record-privacy")
-        .arg(&directory)
-        .args(["--seconds", &(seconds + 10).to_string(), "--max-mb", "1024"])
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
+    let child = busy_retried(|| {
+        command(&root)
+            .arg("record-privacy")
+            .arg(&directory)
+            .args(["--seconds", &(seconds + 10).to_string(), "--max-mb", "1024"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+    })
+    .unwrap();
     let mut child = Running(child);
     println!(
         "privacy load recorder_pid={} directory={} seconds={seconds}",

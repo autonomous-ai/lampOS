@@ -95,7 +95,7 @@ fn rename_asker(scope: Option<&crate::memory_scope::ScopeLease>) -> Option<(u64,
 /// for the rename extended to it (the memory owner's OK of 13 Nov on #6859:
 /// on lamp-52e6 the yes and the second ask were carried lines, and both
 /// were dropped). Never a line whose keep waits for a yes
-/// (`saves_carried`), and no forget runs on it (`forgets_need_mouth`).
+/// (`saves_carried`), and no forget runs on it (`reads_carried`).
 fn carried_one_face(lease: &crate::memory_scope::ScopeLease) -> Option<String> {
     let carried = lease.carried_for()?;
     if lease.saves_carried().is_some() || !lease.reads_carried() {
@@ -961,7 +961,7 @@ mod tests {
     /// line, a carried line with `PAI_CONVERSATION_CARRIED_MEMORY` off (not
     /// read as theirs), a carried line narrowed after (another voice), and
     /// another person's carried line. A forget on a carried line read as
-    /// theirs stays refused (`forgets_need_mouth`).
+    /// theirs stays refused (`reads_carried`).
     #[test]
     fn other_carried_lines_still_take_no_rename_and_no_forget() {
         let yes = said("Yes.", ASKED);
@@ -1014,7 +1014,7 @@ mod tests {
         assert!(verdict(&carried_turn(&yes, &asker, &lease, &one_face)).is_err());
         // A forget on a carried line read as theirs: still no one's.
         let carried = carried_read_as("Tove", 19_836);
-        assert!(carried.lease().forgets_need_mouth());
+        assert!(carried.lease().read_as_one_face());
         assert_eq!(forget_asker(Some(&carried.lease())), None);
         // A room's line kept for the owner away (`PAI_OWNER_AWAY_KEEP`,
         // #9374): its keep only, never a rename's ask or yes.

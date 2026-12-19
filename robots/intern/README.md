@@ -22,12 +22,36 @@ The [product page](https://www.autonomous.ai/intern) lists Hermes and OpenClaw
 as preloaded on the standard edition. The Developer edition comes ready for
 Claude Code and supports installing Codex and OpenCode.
 
+## Runs PhysicalAI
+
+Since Thursday 17 December 2026 an office Intern 2 on Orange Pi 4 Pro runs
+signed build 21827 beside its first-generation software. From a laptop on the
+same network:
+
+- `pai say --robot <intern> "…"` speaks through its speaker. The first try was
+  dropped as `user_interrupted`, because room sound counted as someone
+  talking; the retry spoke.
+- Voice listens on the USB microphone. Ears reports room level from the
+  onboard one. Both use the robot's existing ALSA names unchanged.
+- Voice drives the tip light over SPI during turns. The log shows it; the
+  pixel count (16 on Intern, 32 in the encoder) is still open.
+- `pai hello <intern>` connects but fails with "body/mood failed: no such
+  socket": the bridge lists body services on a robot with no body, so the CLI
+  tries to nod (fix: #11450).
+
+Name the robot in both commands, with the same address: without it, `pai` may
+pick a simulator or another saved robot.
+
+Still to confirm: a full spoken exchange with a person in the room, the
+buttons (no controls part yet), and text channels and tasks. The steps that
+worked are in [bring-up](docs/bring-up.md#first-run-on-a-real-intern-2).
+
 ## OS v2 port
 
 The [profile](robot.toml) declares Voice and Ears and prefers OpenClaw for
 tasks. It does not install agents, connect accounts or supply the dashboard.
-The tip light still needs driver work. No camera is documented for Intern 2.
-Audio routing, privacy controls and end-to-end operation need bench testing.
+No camera is documented for Intern 2. The microphone privacy publisher and the
+light's pixel count are not yet in this folder.
 
 - [Orange Pi 4 Pro bring-up, older Pi 5 and migration](docs/bring-up.md) · [Tiếng Việt](docs/vi/bring-up.md)
 - [Voice instructions](ROBOT.md) · [Safety](SAFETY.md) · [Character](SOUL.md)

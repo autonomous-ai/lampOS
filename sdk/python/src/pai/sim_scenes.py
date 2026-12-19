@@ -30,19 +30,28 @@ class Player:
         self.example = False
         self.injecting = False
         self.manual = set()
+        # A moment a trusted client started (FakeBridge.trust: the simulator's runner, never a program) is judged:
+        # while it plays, a program may not send what the room says, nor work the simulator (FakeBridge.refused_*).
+        self.judged = False
+        self.playing = False
+        self.owned = set()  # the topics this moment's own steps and start send
+        bridge.judging = lambda: self.playing and self.judged
+        bridge.judged_topics = lambda: self.owned | ROOM_SAYS
         for topic in ("sim/scene", "sim/stage", "sim/clock", *WORLD):
             bridge.add_topic(topic, kind="event" if topic == "work/mail" else "latest")
         bridge.add_service("sim/scene", self.scene)
         bridge.add_service("sim/play", self.play)
         bridge.on_publish.append(self.published)
         bridge.on_emit.append(self.observe)
+        self.answer = _think_fast  # what think/fast answered before the room: the relay's model, or the stand-in
         for service in bridge.services.values():
             if service["name"] == "think/fast":
+                self.answer = service["handler"]
                 service["handler"] = self.think
         self.scene({"scene": "home-office-morning"})
 
     def think(self, req):
-        reply = _think_fast(req)
+        reply = self.answer(req)  # (a relay's model with a key: the room never puts a stand-in in its place)
         if self.moment == "rubber-duck" and self.trusted and "text" in reply:
             return {"text": sim_examples.QUESTION}
         return reply
@@ -145,6 +154,9 @@ class Player:
             self.manual.clear()
         self.moment = m["name"] if m else None
         self.playing = bool(m)
+        caller = getattr(self.bridge.calling, "client", None)  # (the client whose call this is; none: the simulator's own)
+        self.judged = self.playing and (caller is None or caller.trusted)
+        self.owned = sent_by(m) if m else set()
         self.paused = False
         self.example = sim_examples.Example(self) if example else None
         self.speed = speed
@@ -465,3 +477,29 @@ class Player:
     def run(self):
         while not self.bridge._closed.wait(0.1):
             self.advance()
+
+
+# What the room says of itself, before it has said it: the people, their words, the camera and the senses. In a
+# judged moment a program may not send these (FakeBridge.refused_publish), nor any topic the moment's steps send
+# (sent_by). Named one by one: a room's world has topics a program also sends as commands (home/scene), which stay its.
+ROOM_SAYS = frozenset((
+    *WORK, "kitchen/recipe", "health/today", "camera/caption", "camera/jpeg", "air/state", "attention/addressed",
+    "body/hand", "body/joint_states", "controls/pet", "controls/touch", "ears/classes", "ears/level", "ears/sudden",
+    "eyes/light", "eyes/near", "humans/faces/tracked", "humans/familiar", "name/heard", "room/activity",
+    "room/presence", "room/state", "room/stood_up", "voice/heard", "world/state",
+))
+
+
+def sent_by(moment):
+    """Every topic a moment's own steps send (an event, at any depth of its ifs) and its start sets."""
+    topics = {key for key in moment.get("start", {}) if "/" in key}
+    steps = list(moment.get("steps", []))
+    while steps:
+        step = steps.pop()
+        if not isinstance(step, dict):
+            continue
+        if isinstance(step.get("topic"), str) and step.get("do") == "event":
+            topics.add(step["topic"])
+        for branch in ("then", "else"):
+            steps.extend(step.get(branch) or [])
+    return topics

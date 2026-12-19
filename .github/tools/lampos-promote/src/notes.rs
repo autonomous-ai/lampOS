@@ -38,7 +38,7 @@ const WAITING: [&str; 2] = ["until", "now"];
 /// A "Product unit" cell for a switch on by its code's default, which no
 /// product file sets: the one place the notes take the row's cell, since no
 /// file states that default (Second on #3976, 30 Oct 02:0x, for
-/// `LAMP_FORGET_ASKED`). Exactly this, so another wording isn't taken.
+/// `PAI_FORGET_ASKED`, then `LAMP_FORGET_ASKED`). Exactly this, so another wording isn't taken.
 pub const ON_UNSET: &str = "on (unset)";
 /// The column of a switch table that says what the product unit does.
 const PRODUCT_COLUMN: &str = "Product unit";
@@ -417,7 +417,7 @@ pub fn product_files(lamp_os: &Path) -> io::Result<BTreeMap<String, String>> {
 /// last part of the path install writes them to. lamp-update's own switch
 /// file (`update.env`) is not written by install but carried by every round
 /// to every lamp, and lamp-update reads it at its start, so it turns a
-/// switch on in the product as a unit does (`LAMP_HERMES_GATEWAY`).
+/// switch on in the product as a unit does (`PAI_HERMES_GATEWAY`).
 fn installed(name: &str, text: &str) -> bool {
     use pai_update::install::{
         EXIT_NOTE, PRODUCT, SETTINGS, STORE_SETTINGS, TMPFILES, TMPFILES_PATH, UPDATE_SETTING,

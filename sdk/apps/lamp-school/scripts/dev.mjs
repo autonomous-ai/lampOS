@@ -1,14 +1,15 @@
 // Lamp School while it is worked on: the backend (started again whenever one of its files changes) and the page (Vite,
 // which passes /api through to the backend), together. Ctrl-C stops both; either stopping stops the other.
-//   pnpm dev            the page is on http://127.0.0.1:5273 (LAMP_SCHOOL_PAGE_PORT), its backend on 8810 (LAMP_SCHOOL_PORT)
+//   pnpm dev            the page is on http://127.0.0.1:5273 (PAI_SCHOOL_PAGE_PORT), its backend on 8810 (PAI_SCHOOL_PORT)
 import { spawn } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { setting } from '../server/setting.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const port = process.env.LAMP_SCHOOL_PORT || '8810';
+const port = setting('PORT') || '8810';
 const run = (name, command, args) => {
-  const child = spawn(command, args, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, LAMP_SCHOOL_PORT: port, FORCE_COLOR: '1' } });
+  const child = spawn(command, args, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PAI_SCHOOL_PORT: port, FORCE_COLOR: '1' } });
   const said = (stream) => {
     let rest = '';
     stream.on('data', (piece) => {
@@ -34,4 +35,4 @@ const stop = (code = 0) => {
 backend.on('exit', (code) => { if (!stopping) { console.log(`backend | stopped (${code ?? 'ended'})`); stop(code || 1); } });
 page.on('exit', (code) => { if (!stopping) { console.log(`page    | stopped (${code ?? 'ended'})`); stop(code || 1); } });
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => stop(0));
-console.log('Lamp School: the page is on http://127.0.0.1:' + (Number(process.env.LAMP_SCHOOL_PAGE_PORT) || 5273) + ' (its backend on ' + port + '). Ctrl-C stops both.');
+console.log('Lamp School: the page is on http://127.0.0.1:' + (Number(setting('PAGE_PORT')) || 5273) + ' (its backend on ' + port + '). Ctrl-C stops both.');

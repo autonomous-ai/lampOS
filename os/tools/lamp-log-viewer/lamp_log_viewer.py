@@ -25,12 +25,15 @@ DEFAULT_PORT = 8790
 DEFAULT_CACHE = Path.home() / ".cache" / "lamp-log-viewer"
 LAMP_ARGUMENT = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]*@[A-Za-z0-9][A-Za-z0-9.-]*$")
 
-# The conversation: lamp-memory's own store, opened read only (mode=ro), only exchanges still
-# active (a forgotten one is never shown). Sent to the lamp on stdin, so no quoting crosses ssh.
+# The conversation: pai-memory's own store, opened read only (mode=ro), only exchanges still
+# active (a forgotten one is never shown). A lamp not yet moved to the new OS keeps the store under
+# its old name. Sent to the lamp on stdin, so no quoting crosses ssh.
 CONVO_READ = r"""
-import json, sqlite3, sys
+import json, os, sqlite3, sys
 since = int(sys.argv[1]); limit = int(sys.argv[2])
-c = sqlite3.connect("file:/var/lib/lampos-memory/memory-days.sqlite3?mode=ro", uri=True)
+stores = ["/var/lib/pai-memory/memory-days.sqlite3", "/var/lib/lampos-memory/memory-days.sqlite3"]
+store = next((s for s in stores if os.path.exists(s)), stores[0])
+c = sqlite3.connect("file:" + store + "?mode=ro", uri=True)
 rows = c.execute(
     "select at_unix_ms, person, heard, said from entries"
     " where kind = 'exchange' and active = 1 and at_unix_ms > ?"
@@ -38,7 +41,8 @@ rows = c.execute(
 print(json.dumps([{"t": t, "who": p, "heard": h, "said": s} for t, p, h, s in reversed(rows)]))
 """
 
-# Per request timings from lamp-voice's own journal lines.
+# Per request timings from pai-voice's own journal lines (lamp-voice's on a lamp not yet moved).
+VOICE = ("pai-voice", "lamp-voice")
 R_READY = re.compile(r"request (\d+): speech to text kept ready in (\d+) ms")
 R_HEARD = re.compile(r"request (\d+) heard (\d+) words, the last (\d+) ms after the line ended")
 R_ROUND = re.compile(r"request (\d+) chat round 1 first event in (\d+) ms")
@@ -52,8 +56,8 @@ PAIR_WITHIN_MS = 120_000  # an answer line is looked for this long after a round
 
 
 def parse_metrics(raw_lines):
-    """Timings per request from `journalctl -o json` lines of lamp-voice; only requests that
-    reached their first piece to the voice are returned. Pure: no I/O."""
+    """Timings per request from `journalctl -o json` lines of pai-voice (or lamp-voice); only
+    requests that reached their first piece to the voice are returned. Pure: no I/O."""
     reqs: dict[int, dict] = {}
     answers = []  # (at_ms, match) of every chat answer line, paired after the scan
     for raw in raw_lines:
@@ -62,7 +66,7 @@ def parse_metrics(raw_lines):
         except ValueError:
             continue
         m = e.get("MESSAGE", "")
-        if not isinstance(m, str) or "lamp-voice" not in m:
+        if not isinstance(m, str) or not any(name in m for name in VOICE):
             continue
         at = int(e.get("__REALTIME_TIMESTAMP", "0")) // 1000
         if g := R_READY.search(m):
@@ -145,7 +149,7 @@ class Lamp:
     def metrics_live(self, since_ms: int, until_ms: int) -> list:
         since = max(0, since_ms // 1000 - 90)
         until = until_ms // 1000 + 90
-        cmd = self.ssh + [f"journalctl -u lamp-voice -o json --output-fields=MESSAGE,__REALTIME_TIMESTAMP --no-pager --since @{since} --until @{until}"]
+        cmd = self.ssh + [f"journalctl -u pai-voice -u lamp-voice -o json --output-fields=MESSAGE,__REALTIME_TIMESTAMP --no-pager --since @{since} --until @{until}"]
         out = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
         return parse_metrics(out.stdout.splitlines())
 

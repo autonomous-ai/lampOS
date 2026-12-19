@@ -9,6 +9,23 @@ responds to voice, face and gesture events on the [OS bus](../../os/docs/bus.md)
   <sub><code>images/reachy-icon.svg</code> is Pollen Robotics' artwork, used with attribution; not covered by this repo's license.</sub>
 </p>
 
+## Runs PhysicalAI
+
+Since Thursday 17 December 2026 the office Reachy Mini Wireless runs signed
+build 21827 beside Pollen's own software. From a laptop on the same network:
+
+- `pai hello <robot>` reaches it and it nods.
+- `pai say --robot <robot> "…"` speaks through the robot's speaker.
+
+Name the robot in both, with the same address: without it, `pai` may pick a
+simulator or another saved robot.
+- Voice, ears, eyes and body run with their own parts only. Pollen's daemon
+  keeps the motors, and hands the camera and audio over and back.
+
+Still to confirm: a full spoken exchange with a person in the room ("Hey Lamp,
+…"), and the camera's view through `pai`. The first run needed a few fixes,
+listed in the [installation guide](INSTALL.md#first-install-that-worked).
+
 ## Install
 
 Follow the [Wireless installation guide](INSTALL.md) or [Tiếng Việt](INSTALL_vi.md).

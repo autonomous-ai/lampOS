@@ -122,6 +122,24 @@ test("a program deployed to a lamp that has not migrated connects with a plain c
   robot.close();
 });
 
+test("a program given LAMP and its app's name as PAI_APP connects too", async (t) => {
+  const before = { ROBOT: process.env.ROBOT, LAMP: process.env.LAMP, PAI_APP: process.env.PAI_APP, LAMP_APP: process.env.LAMP_APP, XDG_STATE_HOME: process.env.XDG_STATE_HOME, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME };
+  t.after(() => {
+    for (const [key, value] of Object.entries(before)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  delete process.env.ROBOT;
+  delete process.env.LAMP_APP;
+  process.env.XDG_STATE_HOME = process.env.XDG_CONFIG_HOME = join(home, "nothing-saved");
+  process.env.LAMP = sim.at;
+  process.env.PAI_APP = "hello";
+  const robot = await pai.connect();
+  assert.equal(robot.url, `ws://${sim.at}`);
+  robot.close();
+});
+
 test("the public API exports only the robot names for connections and errors", () => {
   for (const old of ["Lamp", "theLamp", "LampError"]) assert.ok(!(old in pai));
   assert.equal(new pai.RobotError("example").name, "RobotError");

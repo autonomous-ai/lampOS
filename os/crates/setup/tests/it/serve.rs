@@ -73,7 +73,7 @@ impl Root {
             agent_group_file: self.0.join("etc/group"),
             agent_folder: self.0.join("run/pai-agent"),
             monitor_dropin: self.0.join("etc/pai-peek.service.d/monitor.conf"),
-            monitor_kept: self.0.join("var/lib/lampos-peek/turns.jsonl"),
+            monitor_kept: self.0.join("var/lib/pai-peek/turns.jsonl"),
             auto_update_off: self.0.join("etc/auto-update-off"),
             speaker_boost_dropin: self
                 .0
@@ -836,6 +836,7 @@ fn a_leftover_temporary_key_is_removed() {
     let root = Root::new();
     let config = root.config(true);
     let tmp = |path: &std::path::Path| path.with_extension("lamp-setup-tmp");
+    let agents = config.own_keys.with_file_name("agents");
     assert_eq!(
         pai_setup::serve::leftover_temporaries(&config),
         [
@@ -865,7 +866,39 @@ fn a_leftover_temporary_key_is_removed() {
             tmp(&config.own_keys.join("gradium.key")),
             tmp(&config.own_keys.join("heygen.key")),
             tmp(&config.own_keys.join("deepseek.url")),
+            // The reasoning agents' own key beside them (#10758), the same
+            // files in their own folder.
+            tmp(&agents.join("deepseek.key")),
+            tmp(&agents.join("deepgram.key")),
+            tmp(&agents.join("elevenlabs.key")),
+            tmp(&agents.join("openai_compatible.key")),
+            tmp(&agents.join("openrouter.key")),
+            tmp(&agents.join("gemini.key")),
+            tmp(&agents.join("anthropic.key")),
+            tmp(&agents.join("gemini_voice.key")),
+            tmp(&agents.join("gradium.key")),
+            tmp(&agents.join("heygen.key")),
+            tmp(&agents.join("deepseek.url")),
         ]
+        .into_iter()
+        // Each engine's own key under theirs (#10758 part 2), the same files.
+        .chain(pai_msgs::own_model::ENGINES.into_iter().flat_map(|engine| {
+            [
+                "deepseek.key",
+                "deepgram.key",
+                "elevenlabs.key",
+                "openai_compatible.key",
+                "openrouter.key",
+                "gemini.key",
+                "anthropic.key",
+                "gemini_voice.key",
+                "gradium.key",
+                "heygen.key",
+                "deepseek.url",
+            ]
+            .map(|file| tmp(&agents.join(engine).join(file)))
+        }))
+        .collect::<Vec<_>>()
     );
 }
 

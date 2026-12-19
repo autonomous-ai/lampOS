@@ -9,7 +9,7 @@ valid() {
   [ -f "$1" ] && [ ! -L "$1" ] || return 1
   /usr/bin/awk '
     function digest(s) { return length(s)==64 && s !~ /[^0-9a-f]/ }
-    BEGIN { split("lamp-voice lamp-name lamp-policy lamp-actions lamp-controls lamp-schedule", names); for (i in names) required[names[i]]=1 }
+    BEGIN { split("pai-voice pai-name pai-policy pai-actions pai-controls pai-schedule", names); for (i in names) required[names[i]]=1 }
     { if (ended || NR>4096 || length($0)>1024) exit 1 }
     $0=="STATE-READ" { ended=1; next }
     $1=="build" { if (NF!=2 || $2 !~ /^[1-9][0-9]*$/ || length($2)>20 || seen["build"]++) exit 1; next }

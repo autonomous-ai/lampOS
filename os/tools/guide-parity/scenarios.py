@@ -28,8 +28,8 @@ def scenario(name: str, owns: dict[str, str]) -> Callable:
     return add
 
 
-PRESENCE = {"room/presence": "lamp_msgs/RoomPresence"}
-DESK = {**PRESENCE, "room/activity": "lamp_msgs/RoomActivity"}
+PRESENCE = {"room/presence": "pai_msgs/RoomPresence"}
+DESK = {**PRESENCE, "room/activity": "pai_msgs/RoomActivity"}
 
 
 @scenario("arrive", owns=PRESENCE)
@@ -61,7 +61,7 @@ def empty_room(say, wait):
         say("room/presence", here(False, 4410))
 
 
-@scenario("stood-up", owns={"room/stood_up": "lamp_msgs/StoodUp"})   # see-you
+@scenario("stood-up", owns={"room/stood_up": "pai_msgs/StoodUp"})   # see-you
 def stood_up(say, wait):
     if wait(3):
         say("room/stood_up", {"sitting_s": 3000, "side": "left"})
@@ -73,7 +73,7 @@ def level(db, floor=-55.0):
     return {"level_db": db, "floor_db": floor, "own_voice": False}
 
 
-@scenario("claps", owns={"ears/level": "lamp_msgs/RoomSound", "ears/sudden": "lamp_msgs/SuddenSound"})
+@scenario("claps", owns={"ears/level": "pai_msgs/RoomSound", "ears/sudden": "pai_msgs/SuddenSound"})
 def claps(say, wait):                                   # clap-light: one pair at 3 s, one at 8 s (on, then off)
     t = 0.0
     while wait(0.1):
@@ -81,7 +81,7 @@ def claps(say, wait):                                   # clap-light: one pair a
         say("ears/level", level(-35.0 if t in (3.0, 3.5, 8.0, 8.5) else -55.0))
 
 
-@scenario("room-noise", owns={"ears/level": "lamp_msgs/RoomSound"})  # sound_light: quiet, loud 4 to 8 s, quiet
+@scenario("room-noise", owns={"ears/level": "pai_msgs/RoomSound"})  # sound_light: quiet, loud 4 to 8 s, quiet
 def room_noise(say, wait):
     t = 0.0
     while wait(0.1):
@@ -89,8 +89,8 @@ def room_noise(say, wait):
         say("ears/level", level(-31.0 if 4 <= t < 8 else -55.0))
 
 
-@scenario("music", owns={"ears/level": "lamp_msgs/RoomSound", "ears/classes": "lamp_msgs/SoundClasses",
-                         "voice/state": "lamp_msgs/VoiceState"})
+@scenario("music", owns={"ears/level": "pai_msgs/RoomSound", "ears/classes": "pai_msgs/SoundClasses",
+                         "voice/state": "pai_msgs/VoiceState"})
 def music(say, wait):                                   # little-dance: a 0.6 s beat, music heard, nobody talking
     n = 0
     while wait(0.1):
@@ -101,7 +101,7 @@ def music(say, wait):                                   # little-dance: a 0.6 s 
         n += 1
 
 
-@scenario("face-right", owns={"humans/faces/tracked": "lamp_msgs/Faces"})
+@scenario("face-right", owns={"humans/faces/tracked": "pai_msgs/Faces"})
 def face_right(say, wait):                              # turn_to_face: off to one side 2 to 5 s, centred, then gone
     t = 0.0
     while wait(0.1):

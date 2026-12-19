@@ -223,7 +223,7 @@ name=lamp-sim-$platform
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/lampos-sim
 
 # A bare `--mujoco` is this script's: the physics world, set up on first use (`--mujoco SOCKET` stays pai-sim's).
-full= # `--full`: also the MuJoCo body, memory, the policy and (lamp-sim's) real faces, whose two models it fetches once (5 MB)
+full= # `--full`: also the MuJoCo body, memory, the policy and (pai-sim's) real faces, whose two models it fetches once (5 MB)
 mujoco=
 from_tag=
 options=()
@@ -330,13 +330,13 @@ if [ -n "$mujoco" ]; then
   fi
 fi
 kit=--kit
-page=--page # the browser as the lamp's camera, microphone and speaker; lamp-sim prints its link
+page=--page # the browser as the lamp's camera, microphone and speaker; pai-sim prints its link
 mic= # the person gave a microphone of their own choosing
 for _ in "$@"; do
   option=$1; shift
   case $option in --page | --page=* | --page-audio) mic=yes ;; --microphone) [ "$(uname -s)" != Linux ] || mic=yes ;; esac
   case $option in
-    --no-page) page=; continue ;; # this script's own, not lamp-sim's
+    --no-page) page=; continue ;; # this script's own, not pai-sim's
     --kit | --kit=*) kit= ;;
     --page | --page=* | --page-audio | --microphone | --camera | --camera=*) page= ;;
   esac
@@ -367,7 +367,7 @@ if [ -x "$cache/bin/$name/lamp-forwarder" ]; then
     ) >>"${log:-/dev/stderr}" 2>&1 &
     agent_in "$cache/bin/$name" || echo $! > "$cache/agent.fetching"
   else
-    # Only a lamp-sim that reads a .env (it says so in voice-keys) is told to use one: an older bundle's is told `keys set relay`.
+    # Only a simulator that reads a .env (it says so in voice-keys) is told to use one: an older bundle's is told `keys set relay`.
     if printf '%s\n' "$have" | grep -q '^\.env:'; then
       how="put $relay_var=... in .env here, run this again"
     else
@@ -377,7 +377,7 @@ if [ -x "$cache/bin/$name/lamp-forwarder" ]; then
   fi
 fi
 trap - EXIT
-exec 2>&3 3>&- # lamp-sim keeps the terminal for its few lines
+exec 2>&3 3>&- # pai-sim keeps the terminal for its few lines
 exec "$sim" run "$dir" ${log:+--log "$log"} ${kit:+"$kit"} ${page:+"$page"} ${agent:+"$agent"} ${voice:+"$voice"} "$@"
 }
 

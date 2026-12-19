@@ -25,7 +25,11 @@
 #
 #   steps.sh --unit-id ID [--write] [--update-key FILE] [--store-key FILE] [--from N] [--to N]
 #            [--device /dev/ttyACM0] [--lock-directory /run/pai-locks/motor]
-#            [--body-user pai] [--pins /etc/pai/controls/controls-pins.json]
+#            [--body-user pai] [--pins /etc/pai/controls/controls-pins.json] [--low-stand]
+#
+# --low-stand is for a lamp with body v2 (docs/body.md, "The low stand"): its
+# stand is the low one, offsets from this lamp's own rest, kept as measured
+# once the arm was seen to reach it, and its servos are let go at rest.
 #
 # Ctrl-C (or SIGTERM) during a stand eases the arm back, as a stand's own end
 # does, waits for the body to fold and end, and stops the steps.
@@ -71,13 +75,14 @@ KEEPER_BIN=${KEEPER_BIN:-/usr/local/bin/pai-keeper}
 SETUP_BIN=${SETUP_BIN:-/opt/pai/setup/current/pai-setup}
 SYSTEMD_RUN=${SYSTEMD_RUN:-/usr/bin/systemd-run}
 JQ=${JQ:-jq}
-UNIT_ID='' WRITE=0 KEY='' STORE_KEY='' FROM=1 TO=4
+UNIT_ID='' WRITE=0 KEY='' STORE_KEY='' FROM=1 TO=4 LOW_STAND=0
 DEVICE=/dev/ttyACM0 LOCKS=/run/pai-locks/motor BODY_USER=pai
 PINS=$ROOT/etc/pai/controls/controls-pins.json
 while [[ $# -gt 0 ]]; do
   case $1 in
     --unit-id) UNIT_ID=${2:-}; shift 2 ;;
     --write) WRITE=1; shift ;;
+    --low-stand) LOW_STAND=1; shift ;;
     --update-key) KEY=${2:-}; shift 2 ;;
     --store-key)
       [[ $# -ge 2 && -n ${2:-} && ${2:-} != --* ]] || { echo "factory: --store-key needs FILE" >&2; exit 2; }
@@ -279,8 +284,10 @@ stand_once() { body_once "$1" "$2"; }
 # Its lines are printed; its words kept in READ_SAID.
 READ_SAID=''
 rest_read() {
+  local low=()
+  [[ $LOW_STAND == 1 ]] && low=(--low-stand)
   READ_SAID=$(as_body "$MEASURE_BIN" --device "$DEVICE" --unit-id "$UNIT_ID" --lock-directory "$LOCKS" \
-    --write "$1" 2>&1)
+    --write "$1" ${low[@]+"${low[@]}"} 2>&1)
   local status=$?
   printf '%s\n' "$READ_SAID"
   return "$status"
@@ -346,6 +353,11 @@ step_body() {
   [[ -n $stood ]] || { tail -5 "$STAND_LOG" >&2; fail "the arm did not reach its full stand, so its stand was not measured"; return 1; }
   read -r shoulder elbow <<<"$stood"
   say "this arm stands at shoulder $shoulder, elbow $elbow"
+  # The low stand is the same offsets on every lamp: an elbow on its fold
+  # must not be asked for where it sagged to, under its stop.
+  if [[ $LOW_STAND == 1 ]]; then
+    read -r shoulder elbow <<<"$(sed -n 's/.*--stand [0-9]*,[0-9]*,[0-9]*,\([0-9]*\),\([0-9]*\).*/\1 \2/p' <<<"$poses")"
+  fi
   # --stand PITCH,ROLL,YAW,SHOULDER,ELBOW: this arm's own last two.
   standing=$(sed -n 's/.*--stand \([0-9]*,[0-9]*,[0-9]*\),[0-9]*,[0-9]*.*/\1/p' <<<"$poses")
   [[ -n $standing ]] || { fail "the read gave no --stand"; return 1; }

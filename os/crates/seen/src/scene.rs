@@ -99,9 +99,11 @@ impl Scene {
         self.readings.presence(
             &RoomPresence {
                 someone: true,
+                someone_now: None,
                 nobody_s: 0,
                 by: Some(SeenBy::Face),
             },
+            at,
             at,
         );
         self.readings.expression(&state(self.asleep), at);

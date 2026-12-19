@@ -3,15 +3,15 @@
 On one port, as pai-bridge does on the lamp (~/lamp-tools/lamp-sdk/DESIGN.md), it serves Mirror's built page (dist/)
 over HTTP and Foxglove's WebSocket protocol (subprotocol foxglove.websocket.v1, JSON payloads), with made-up data:
 
-  body/joint_states   every joint sweeping (lamp_msgs/JointState: radians from each servo's middle, count 2048), 12.5/s
+  body/joint_states   every joint sweeping (pai_msgs/JointState: radians from each servo's middle, count 2048), 12.5/s
   body/limits         the reference lamp's (lamp-75c9's) bounds and stand, every 10 s
-  light/state         the ten colours in turn, a level from 3 to 5 (lamp_msgs/Light), and light/drawn the same, as a
+  light/state         the ten colours in turn, a level from 3 to 5 (pai_msgs/Light), and light/drawn the same, as a
                       ring at rest draws the person's light (--no-drawn: a ring that never says what it drew)
   camera/jpeg         a test picture, 5 a second (foxglove.CompressedImage, a base64 JPEG)
   mic1/audio          a 440 Hz tone, and mic2/audio a 660 Hz one (its sequence its own, 1000 on): 20 ms blocks, 16 kHz
                       mono S16LE, sent as pai-bridge sends json+pcm: {"audio": <the header>, "pcm_b64": <the samples>};
                       mic2/sleep_audio is advertised and says nothing
-  voice/heard, voice/said, voice/state   a short exchange every few seconds (lamp_msgs/Speech, words coming then whole)
+  voice/heard, voice/said, voice/state   a short exchange every few seconds (pai_msgs/Speech, words coming then whole)
   voice/privacy       92 a second, as a real lamp says it (its `n` counts them)
   and a dozen more JSON topics (air/state, room/presence, ears/level, humans/faces/tracked, ...)
 
@@ -163,17 +163,19 @@ class Bridge:
             3: "body/mood",
             4: "lamp/socket",
         }
+        # The names the bridge's crate gives its types: pai_msgs/. (A browser cannot ask a bridge for them while its
+        # default is still the older ones, so Mirror takes both.)
         for topic, schema in [
-            ("body/joint_states", "lamp_msgs/JointState"), ("body/limits", "lamp_msgs/BodyLimits"),
-            ("light/state", "lamp_msgs/Light"), ("light/drawn", "lamp_msgs/Light"), ("camera/jpeg", "foxglove.CompressedImage"),
-            ("mic1/audio", "lamp_msgs/Audio"), ("mic2/audio", "lamp_msgs/Audio"), ("mic2/sleep_audio", "lamp_msgs/Audio"),
-            ("voice/heard", "lamp_msgs/Speech"), ("voice/said", "lamp_msgs/Speech"), ("voice/state", "lamp_msgs/VoiceState"),
+            ("body/joint_states", "pai_msgs/JointState"), ("body/limits", "pai_msgs/BodyLimits"),
+            ("light/state", "pai_msgs/Light"), ("light/drawn", "pai_msgs/Light"), ("camera/jpeg", "foxglove.CompressedImage"),
+            ("mic1/audio", "pai_msgs/Audio"), ("mic2/audio", "pai_msgs/Audio"), ("mic2/sleep_audio", "pai_msgs/Audio"),
+            ("voice/heard", "pai_msgs/Speech"), ("voice/said", "pai_msgs/Speech"), ("voice/state", "pai_msgs/VoiceState"),
             ("voice/privacy", "json"),
-            ("air/state", "lamp_msgs/Air"), ("room/presence", "json"), ("world/state", "json"), ("ears/level", "lamp_msgs/Level"),
-            ("humans/faces/tracked", "lamp_msgs/Faces"), ("diagnostics", "lamp_msgs/Diagnostic"),
-            ("body/gesture", "lamp_msgs/BodyGesture"), ("health/state", "json"), ("tasks/status", "json"),
-            ("schedule/next", "json"), ("controls/state", "lamp_msgs/ControlsState"), ("ears/classes", "lamp_msgs/SoundClasses"),
-            ("lamp/did", "lamp_msgs/LampDid"),
+            ("air/state", "pai_msgs/Air"), ("room/presence", "json"), ("world/state", "json"), ("ears/level", "pai_msgs/Level"),
+            ("humans/faces/tracked", "pai_msgs/Faces"), ("diagnostics", "pai_msgs/Diagnostic"),
+            ("body/gesture", "pai_msgs/BodyGesture"), ("health/state", "json"), ("tasks/status", "json"),
+            ("schedule/next", "json"), ("controls/state", "pai_msgs/ControlsState"), ("ears/classes", "pai_msgs/SoundClasses"),
+            ("lamp/did", "pai_msgs/LampDid"),
         ]:
             if topic not in without:
                 self.channel(topic, schema)
@@ -449,7 +451,7 @@ class Bridge:
                                        "co2_ppm": int(640 + 40 * math.sin(t / 20)), "sample": n})
 
         def presence(_: int) -> None:
-            # As the reference says it (lamp_msgs/RoomPresence, crates/msgs/src/presence.rs, lamp.testing): someone
+            # As the reference says it (pai_msgs/RoomPresence, crates/msgs/src/presence.rs, lamp.testing): someone
             # at the desk 40 s of every minute, seen by face, then nobody, for how long.
             away = self.t() % 60 - 40
             self.publish("room/presence", {"someone": True, "nobody_s": 0, "by": "face"} if away < 0 else {"someone": False, "nobody_s": int(away)})
@@ -459,7 +461,7 @@ class Bridge:
                                          "voice": self.voice, "light": self.colour})
 
         def level(_: int) -> None:
-            # As the reference says it (lamp_msgs/RoomSound, crates/msgs/src/ears.rs): the last 100 ms against the
+            # As the reference says it (pai_msgs/RoomSound, crates/msgs/src/ears.rs): the last 100 ms against the
             # room's quiet, in dBFS, and whether the lamp's own voice is in it.
             self.publish("ears/level", {"level_db": round(-48 + 6 * random.random(), 1), "floor_db": -51.0,
                                         "own_voice": self.voice == "speaking"})

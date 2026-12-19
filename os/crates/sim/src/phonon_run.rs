@@ -23,7 +23,8 @@ use std::{
 };
 
 const PROGRAM: &str = "pai-phonon";
-/// The voice's name, the container's own.
+/// The voice's name, the container's own. Read through `pai_env`, so its 21233 name still works
+/// when this one is unset.
 const VOICE: &str = "PAI_PHONON_VOICE";
 const STARTS: u32 = 5;
 const AGAIN: Duration = Duration::from_secs(5);
@@ -86,7 +87,7 @@ fn start_with(bin: &Path, dir: &Path, page: bool, silent: bool) -> io::Result<bo
         );
         return Ok(false);
     }
-    let voice = std::env::var(VOICE)
+    let voice = pai_env::var(VOICE)
         .ok()
         .and_then(|name| pai_msgs::phonon::voice(&name))
         .unwrap_or(pai_msgs::phonon::VOICES[0])

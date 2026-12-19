@@ -86,6 +86,7 @@ pub(super) fn cancelled_output(event: &ProviderOutput, through: Option<u64>) -> 
         | ProviderOutput::DownLineSaid { request }
         | ProviderOutput::MakeWaiting { request }
         | ProviderOutput::WordsEnd { request, .. }
+        | ProviderOutput::StayedQuiet { request }
         | ProviderOutput::TurnFailed { request, .. }
         | ProviderOutput::ReminderDeferred { request, .. }
         | ProviderOutput::InputDiscarded { request, .. } => Some(*request),

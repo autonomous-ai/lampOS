@@ -51,6 +51,9 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import lesson_topics  # noqa: E402  (the CLI lesson's short list, made from topics.md)
+
 HERE = Path(__file__).resolve().parent
 LAMPOS = HERE.parent.parent / "os"
 MSGS = LAMPOS / "crates/msgs/src"
@@ -616,10 +619,10 @@ BUILD: list[Path] = []
 
 def build_folder() -> Path:
     """Where the small programs that read pai-msgs are built:
-    `LAMP_REFERENCE_BUILD`, else a folder of this run's own, removed when the
+    `PAI_REFERENCE_BUILD` (or the older `LAMP_REFERENCE_BUILD`), else a folder of this run's own, removed when the
     run ends, never a fixed one in the shared temporary folder."""
     if not BUILD:
-        given = os.environ.get("LAMP_REFERENCE_BUILD")
+        given = os.environ.get("PAI_REFERENCE_BUILD") or os.environ.get("LAMP_REFERENCE_BUILD")
         if given:
             BUILD.append(Path(given))
         else:
@@ -1553,7 +1556,7 @@ UNPLUG_TOPICS: dict[str, dict] = {
 # About how many topics a lamp lists (`pai ls`): 131 on the rc1 run, 3 Dec. It
 # changes with what runs on the lamp (a program's own topics, a part that is
 # off), so it is said as "about".
-LAMP_LISTS_ABOUT = 130
+ROBOT_LISTS_ABOUT = 130
 
 
 def off_on_product_checked() -> None:
@@ -2374,7 +2377,7 @@ def render_readme(examples: dict, count: int, services: dict) -> str:
         "# The lamp developer reference",
         "",
         f"- [topics.md](topics.md): every topic the lamp's sources name ({count}; a lamp lists about "
-        f"{LAMP_LISTS_ABOUT}, `pai ls`, as what runs on it adds its own and some are off on a product lamp), grouped "
+        f"{ROBOT_LISTS_ABOUT}, `pai ls`, as what runs on it adds its own and some are off on a product lamp), grouped "
         "by body, senses, people and the room, voice, light, "
         "brain, privacy and system, each with its type, kind, rate, fields (type, unit, meaning), who publishes and "
         "who listens, and an example: what a lamp really sent for its machine topics, a made-up one that says so "
@@ -2490,6 +2493,8 @@ def main() -> int:
         return 1
     if arguments.check:
         stale = [name for name, text in pages.items() if not (HERE / name).exists() or (HERE / name).read_text() != text]
+        if "topics.md" in pages and lesson_topics.lesson(lesson_topics.LESSON.read_text(), pages["topics.md"]) != lesson_topics.LESSON.read_text():
+            stale.append(rel(lesson_topics.LESSON))
         if stale:
             print(f"gen.py: not current: {', '.join(stale)}; run python3.12 sdk/reference/gen.py", file=sys.stderr)
             return 1
@@ -2497,6 +2502,7 @@ def main() -> int:
         return 0
     for name, text in pages.items():
         (HERE / name).write_text(text)
+    lesson_topics.LESSON.write_text(lesson_topics.lesson(lesson_topics.LESSON.read_text(), (HERE / "topics.md").read_text()))
     print(f"gen.py: wrote {', '.join(pages)} in {rel(HERE)}")
     return 0
 

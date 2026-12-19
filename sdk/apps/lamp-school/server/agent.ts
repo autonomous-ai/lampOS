@@ -26,16 +26,17 @@ import { noted, type Chat } from './chats.ts';
 import { opened, shut } from './llm.ts';
 import { SERVER, TOOL_NAMES } from './mcp.ts';
 import { prompt } from './prompt.ts';
+import { setting } from './setting.ts';
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 /** How hard the lamp thinks, whichever AI it thinks with (ais.ts). Low: over four chats run at both on 1 December 2026
     on claude-opus-5-5 (the same words said to each), a chat's first try was on the screen after 4.4 s on average at
     low (2.8 to 6.4) and 6.1 s at medium (2.7 to 10.9), and the lamp's first words after 5.8 s and 7.8 s; the moves
     were as good. Thinking harder bought nothing a person could see, and cost them the wait. */
-export const EFFORT = (process.env.LAMP_SCHOOL_EFFORT || 'low').trim().toLowerCase();
-if (!EFFORTS.includes(EFFORT)) throw new Error(`LAMP_SCHOOL_EFFORT is "${EFFORT}": it is one of ${EFFORTS.join(', ')}`);
+export const EFFORT = (setting('EFFORT') || 'low').trim().toLowerCase();
+if (!EFFORTS.includes(EFFORT)) throw new Error(`PAI_SCHOOL_EFFORT is "${EFFORT}": it is one of ${EFFORTS.join(', ')}`);
 export { MODEL };
-const CLAUDE = process.env.LAMP_SCHOOL_CLAUDE || 'claude';
+const CLAUDE = setting('CLAUDE') || 'claude';
 const LONGEST_TURN = 240_000;          // ms a turn may take: one that hangs is ended, and said
 const NOTE = 220;                      // letters: what the model writes before a tool call is shorter than this (run())
 
@@ -53,13 +54,13 @@ function house(): void {
 }
 
 // What a Claude Code the backend runs is given of the backend's own environment: all of it but two kinds of thing.
-// - The backend's own settings, every LAMP_SCHOOL_* variable. None is Claude Code's to read, and one is a secret: the
-//   relay key, where it is set as LAMP_SCHOOL_DEEPSEEK_KEY. The key is the backend's alone (llm.ts adds it to what a
+// - The backend's own settings, every PAI_SCHOOL_* variable. None is Claude Code's to read, and one is a secret: the
+//   relay key, where it is set as PAI_SCHOOL_DEEPSEEK_KEY. The key is the backend's alone (llm.ts adds it to what a
 //   free turn asks, on the backend's side of its own door), so no child is given it: not a turn on the free AI, not a
 //   turn on one of Claude's models, not the question whether Claude Code is signed in (ready).
 // - Run from inside a Claude Code session (a developer's terminal there), the backend has that session's own marks in
 //   its environment. A lamp's turn is nobody's child session: they are left out.
-const SHED = /^(LAMP_SCHOOL_.*|CLAUDECODE|CLAUDE_CODE_(CHILD_.*|ENTRYPOINT|EXECPATH|MESSAGING_.*|SESSION_.*)|CLAUDE_EFFORT|CLAUDE_PID)$/;
+const SHED = /^((?:PAI|LAMP)_SCHOOL_.*|CLAUDECODE|CLAUDE_CODE_(CHILD_.*|ENTRYPOINT|EXECPATH|MESSAGING_.*|SESSION_.*)|CLAUDE_EFFORT|CLAUDE_PID)$/;
 const surroundings = (): NodeJS.ProcessEnv => Object.fromEntries(Object.entries(process.env).filter(([name]) => !SHED.test(name)));
 
 // A turn on the free AI: Claude Code asks this backend's own way to DeepSeek (llm.ts) for every model it would ask

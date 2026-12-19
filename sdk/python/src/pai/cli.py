@@ -270,9 +270,10 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
     forward.add_argument("to", nargs="?", default=None, metavar="robot", help="your robot's name or address (default: --robot, ROBOT, saved selection, then a single local simulator)")
     forward.add_argument("--port", type=_port, default=0, help="its port here (default: a free one)")
     sim = command("sim", _sim, "run a virtual lamp on this computer until Ctrl-C")
-    sim.add_argument("what", nargs="?", choices=["status", "stop", "scene", "play", "people", "touch", "hear", "air"],
-                     help="check or stop the simulator, choose a scene, play a moment or change a sense")
-    sim.add_argument("value", nargs="?", help="scene or moment name, or a value for the simulated sense")
+    sim.add_argument("what", nargs="?", choices=["status", "stop", "scene", "play", "people", "touch", "hear", "air", "programs"],
+                     help="check or stop the simulator, choose a scene, play a moment or change a sense; "
+                          "programs SOCKET: run a simulator's programs as this user (see --programs-by)")
+    sim.add_argument("value", nargs="?", help="scene or moment name, a value for the simulated sense, or a socket")
     sim.add_argument("--example", action="store_true", help="run the bundled example for a moment")
     sim.add_argument("--check", action="store_true", help="wait for the moment and require every goal")
     sim.add_argument("--speed", type=float, help="play a moment at this multiple of real time (0.1 to 100)")
@@ -284,6 +285,11 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
     sim.add_argument("--drop", action="store_true",
                      help="drop every gesture and move, as a held lamp does: test your except pai.ServiceError")
     sim.add_argument("--mirror", metavar="DIR", help="serve this Mirror build for pai mirror (default: the PhysicalAI SDK's own)")
+    sim.add_argument("--programs-by", metavar="SOCKET",
+                     help="run programs through the host at SOCKET (pai sim programs), as its user, not this one: "
+                          "the simulator's files, environment and memory out of their reach")
+    sim.add_argument("--from-user", metavar="USER",
+                     help="pai sim programs: the one user whose simulator may start programs here (default: this one)")
     mcp = command("mcp", _mcp, "your robot as MCP tools for an agent on this computer (stdio): looking only, unless allowed")
     _robot_argument(mcp)
     mcp.add_argument("--allow-actions", action="store_true", help="also the tools that move, speak, light, deploy, remove or write")
@@ -614,14 +620,27 @@ def _hello(args: argparse.Namespace) -> int:
         return _fail(USAGE, f"one robot here, {shown}, and it was not moved. No robot of your own (this may be "
                      f"someone else's)? Run pai sim. Yours (see the name on its label)? pai hello {name}", args.json)
     with client.connect(address, timeout=5) as lamp:
-        if "body/mood" not in lamp.services():
+        bodiless = "body/mood" not in lamp.services()
+        if not bodiless:
+            asleep = lamp._asleep()
+            try:
+                lamp.gesture("nod", timeout=15)
+            except ServiceError as error:
+                # The product's bridge offers body/mood on every robot; on one with no body part
+                # (an Intern) the socket isn't there (#11086). A lamp has a body, and so may a robot
+                # that doesn't say its kind: there the same answer means its body program has
+                # stopped, failed or is restarting, which is an error, never "cannot nod".
+                if "no such socket" not in str(error):
+                    raise
+                if robots.kind(lamp.server_info) in ("lamp", "unknown"):
+                    raise ServiceError(f"its body program isn't answering ({error}); see pai ls --services") from error
+                bodiless = True
+        if bodiless:
             if args.json:
                 _print_json({"robot": name, "address": address, "moved": False})
             else:
                 return terminal.problem(OK, "Saying hello", "Connected, but this robot cannot nod.", "pai ls --services")
             return OK
-        asleep = lamp._asleep()
-        lamp.gesture("nod", timeout=15)
     if args.json:
         _print_json({"robot": name, "address": address, "moved": True})
         return OK
@@ -805,7 +824,12 @@ def _doctor(args: argparse.Namespace) -> int:
     said, fix = thinking
     check(True, said, fix, note=not said.startswith("think fast is on"))
     if theirs is not None:
-        if client._older(__version__, theirs):
+        if client._older(__version__, theirs) and ".dev" in theirs:
+            # A development robot carries main's library, numbered for the next release: PyPI has no
+            # such build, so there's nothing to install, and an older kit here is expected.
+            check(True, f"your robot carries a development build of {DISTRIBUTION}, {theirs}, newer than "
+                  f"{__version__} here: no published build matches it yet", note=True)
+        elif client._older(__version__, theirs):
             upgrade = install_line(theirs)
             check(False, f"{DISTRIBUTION} {__version__} here is older than your robot's {theirs}", upgrade)
             code = FAILED
@@ -1123,6 +1147,46 @@ _SIM_PAGE = """<!doctype html><meta charset="utf-8"><title>Simulated lamp</title
 """
 
 
+def _sim_trust() -> str | None:
+    """The token of this simulator's trusted clients (testing.FakeBridge's trust), or None: every client is.
+    PAI_SIM_TRUST_FILE names a file that holds it, read once and then removed, so that a program running beside the
+    simulator as the same user can't read it in the simulator's environment; PAI_SIM_TRUST holds it itself."""
+    path = os.environ.get("PAI_SIM_TRUST_FILE", "").strip()
+    if path:
+        try:
+            token = Path(path).read_text().strip()
+        except OSError as error:
+            raise _Usage(f"PAI_SIM_TRUST_FILE: {error}") from error
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+        if not token:
+            raise _Usage("PAI_SIM_TRUST_FILE names an empty file")
+        return token
+    return os.environ.get("PAI_SIM_TRUST", "").strip() or None
+
+
+def _sim_programs(args: argparse.Namespace) -> int:
+    """pai sim programs SOCKET: the host a simulator started with --programs-by runs its programs through,
+    as this user (sim_programs), until Ctrl-C."""
+    from . import sim_programs
+
+    if not args.value:
+        raise _Usage("pai sim programs SOCKET: the socket to listen at")
+    if not hasattr(socket, "AF_UNIX") or os.name != "posix":
+        raise _Usage("pai sim programs runs on macOS and Linux")
+    try:
+        allowed = sim_programs.user_id(args.from_user)
+    except KeyError:
+        raise _Usage(f"no user {args.from_user}") from None
+    try:
+        sim_programs.serve(args.value, allowed)
+    except KeyboardInterrupt:
+        pass
+    return 0
+
+
 def _sim(args: argparse.Namespace) -> int:
     """The simulated robot, pai.testing's, on this computer until Ctrl-C: the bridge with a robot's
     topics and services, the body (gestures and moves, said on body/gesture; body/limits; the
@@ -1135,6 +1199,8 @@ def _sim(args: argparse.Namespace) -> int:
         raise _Usage("use --example and --check with pai sim play NAME")
     if args.speed is not None and (args.what != "play" or not args.value or not 0.1 <= args.speed <= 100):
         raise _Usage("use pai sim play NAME --speed with a number from 0.1 to 100")
+    if args.what == "programs":
+        return _sim_programs(args)
     if args.what not in (None, "status", "stop"):
         return _change_room(args)
     if args.value is not None:
@@ -1145,15 +1211,16 @@ def _sim(args: argparse.Namespace) -> int:
 
     # It may run for days: nothing kept. A fixed port, so ROBOT stays true from one start to the next.
     port = client.DEFAULT_PORT if args.port is None else args.port
+    trust = _sim_trust()
     try:
-        bridge = testing.lamp_bridge(port=port, record=False, fast=args.fast)
+        bridge = testing.lamp_bridge(port=port, record=False, fast=args.fast, trust=trust)
     except OSError as error:
         if args.port is not None:
             if not args.json:
                 return terminal.problem(FAILED, "Starting your virtual lamp", f"Port {args.port}: {error}", "pai sim")
             return _fail(FAILED, f"no simulated robot on port {args.port}: {error}; "
                          "run pai sim without --port to choose a free port, then copy its ROBOT line", args.json)
-        bridge = testing.lamp_bridge(port=0, record=False, fast=args.fast)
+        bridge = testing.lamp_bridge(port=0, record=False, fast=args.fast, trust=trust)
     if args.mirror and not (Path(args.mirror) / "index.html").is_file():
         raise _Usage(f"no Mirror build in {args.mirror}: it has no index.html")
     if args.drop:  # as a hand holding the robot: the body's why, and its reason (#9484)
@@ -1172,7 +1239,7 @@ def _sim(args: argparse.Namespace) -> int:
         bridge.add_service("think/fast", relay.think_fast)
     testing.FakeAgent(bridge, ask=relay.think_slow if relay else None)
     bridge.metadata["robot_kind"] = "lamp"
-    testing.SimApps(bridge)  # pai deploy runs a program here, as on a robot
+    testing.SimApps(bridge, programs_by=args.programs_by)  # pai deploy runs a program here, as on a robot
     testing.seed_catalog(bridge)  # last: every other topic of the reference, with its example
     sim_services.SimServices(bridge)  # last: every other service in the reference
     sim_senses.room(bridge)
@@ -1191,9 +1258,11 @@ def _sim(args: argparse.Namespace) -> int:
     try:
         # Noted for pai sim stop; the background one is held by its own lock, so not noted twice.
         with sim_background.session(at) as stop:
+            from . import sim_voice  # the fake bridge and the voice: where a simulator runs
+
             if args.json:
                 ready = {"robot": at}
-                if os.name == "nt" and os.environ.get("LAMP_SIM_BACKGROUND"):
+                if os.name == "nt" and sim_voice.in_background(os.environ):
                     ready["pid"] = os.getpid()  # a venv launcher may have its own PID
                 _print_json(ready)
             else:
@@ -1205,11 +1274,9 @@ def _sim(args: argparse.Namespace) -> int:
                                  name="relay key check", daemon=True).start()
             sim_shows.show(bridge, sys.stderr)  # after the lines above: they stay first
             if not args.fast:
-                from . import sim_voice
-
                 sim_voice.speak(bridge, relay, sys.stderr, browser)
             if relay is not None:
-                if sys.stdin is not None and sys.stdin.isatty() and not os.environ.get("LAMP_SIM_BACKGROUND"):
+                if sys.stdin is not None and sys.stdin.isatty() and not sim_voice.in_background(os.environ):
                     threading.Thread(target=sim_voice.talk, name="simulated robot's ears", daemon=True,
                                      args=(bridge, relay, iter(sys.stdin.readline, ""), sys.stderr,
                                            sim_voice.microphone())).start()
@@ -1360,6 +1427,8 @@ def _sim_background(args: argparse.Namespace) -> int:
         options += ["--fast"] * args.fast + ["--drop"] * args.drop
         if args.mirror:
             options += ["--mirror", str(Path(args.mirror).resolve())]
+        if args.programs_by:
+            options += ["--programs-by", str(Path(args.programs_by).resolve())]
         said, started = sim_background.start(options)
         if started and not args.fast:  # its own lines go to its log
             from . import sim_relay

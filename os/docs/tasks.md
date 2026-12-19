@@ -200,6 +200,25 @@ and not used: on lamp-c0a4 on 9 Nov it took 6.6–18.6 s a call and called
 --machine <id> <agent> --json -- <task>`, which Harness takes for a live,
 idle session behind the person's `programs-reply` switch. Nothing is
 routed and nothing is started new in any case.
+
+A session may also be named by the Harness agent id the memory kept for a
+past task (#10738): the person asks more about work an agent did days ago,
+recall tells that task with its `session` (`docs/memory.md`, "Asking the
+agent that did it"), and the model hands the question over with
+`start_agent_task`'s `session` set to that id. An id (`harness_agent_id`,
+`pai_msgs`, the one check the tasks part and the voice share) fits only the
+row of that id (`harness::by_name`), in `ps --all` or in the sessions index,
+never one by name or by its work, and no stopped session's last ask is read
+for it (`names_work`). It is looked for on the hand-over's target's machine
+first, then on every other computer the tasks part knows (not one known
+offline), whatever the target, so it reaches the computer the task ran on
+whichever agent is the default now (`Cli::find_named`); a session named in
+words to a computer's target is still looked for there alone. Found closed,
+it is reopened with `harness resume` as above and the question typed in.
+The voice's read-back, and a look's words, call it "the session of that
+earlier task", never the id. An id no row has is `session_not_found`.
+Tests: `a_kept_agent_id_finds_its_own_session_and_reopens_it`,
+`a_kept_agent_id_is_found_on_the_computer_it_ran_on_not_the_default`.
 - **One live session fits and takes it:** the task's agent, `joined`, as a
   routed one: watched, told, and never closed by the lamp. How the person
   knows that session is kept on the task (`dispatch.joined`, listed): its
@@ -1234,7 +1253,12 @@ started once its answer is told:
     over it, muting) or ended with gaps still sends it once its words began
     to play; one that played none of its words (no audio, or only a failure
     notice) sends nothing, and the harness stays open. The news is still
-    kept as told when its turn begins, so it is never told twice.
+    kept as told when its turn begins, so it is never told twice, save
+    once: news none of whose words played is offered once more after a
+    turn that ended so, or was cut for someone speaking over it, the
+    provider's interruption or a capture gap; never after a Stop or a mute
+    (#11410,
+    [below](#the-lamp-as-chief-of-staff-watching-and-telling-2026-10-15)).
     - **Heard whole doesn't decide the close (#6530):** on a lamp on 12 Nov
       task 18 went idle at 21:21:26 and its news played 21:21:32 to 35 with
       gaps (`audio_written_with_playback_gaps_unscored`, "was not heard
@@ -1753,7 +1777,7 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     bytes (`MacBook Air` is `macbook-air`), `computer` with nothing left,
     and `-2`, `-3` … where two would be the same;
   - **each target:** the machine's id, the folder `~/harnesses/pai-tasks`
-    (lamp-4ace's today; a folder, not the name `lamp-tasks`, which Harness
+    (lamp-4ace's today; a folder, not the name `pai-tasks`, which Harness
     would refuse from the second hand-over on. Nothing else makes it, so
     the first hand-over to each computer asks Harness to make it, as
     `--new pai-tasks` for this folder alone (#5541; before it, every first
@@ -2236,7 +2260,21 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
        is prepared.
     3. **The computer named with an agent on it** (`where` `"computer"`,
        `who` an agent in that computer's `agents` that is not one of the
-       staff): there with that `engine`, as 2a; one of the staff, as before.
+       staff, or whose staff target is known offline, #11387): there with
+       that `engine`, as 2a; one of the staff, as before. Each pick of a
+       target for an agent (the staff, `computer_with`, `default_computer`
+       and this rule) prefers one not known offline (`reachable`); with
+       none, each falls back as before. So a hand-over to a named agent
+       skips an old Mac left on the account while a target or computer
+       not known offline has that agent. The voice journals each rule 3 move:
+       `request N: claude to 'laptop', a computer that has it (rule 3)`.
+       A check or a named session for that agent (`check_agent_task` with
+       `who`, `session_target`) looks only at its staff target as last
+       read, as for any rule 2a/3 hand-over: work on a computer it moved
+       away from, or one that went offline after the work started, is not
+       found by the agent's name (a check naming nobody still lists it). A
+       hand-over naming a session stays with the agent's staff target, as
+       before, offline or not.
     The tasks part's `targets` answer carries, per computer, `agents` (the
     engines its engines look says installed and not known signed out, Hermes
     and OpenClaw among them; one whose install is unknown is not listed),
@@ -2253,6 +2291,9 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     with a capital ("Pi"); the table only names, it gates nothing. Tests:
     `agent_tasks::tests::a_named_agent_runs_on_the_lamp_only_as_its_default_else_on_a_computer_that_has_it`,
     `agent_tasks::tests::a_named_agent_goes_to_the_most_recent_online_computer_that_has_it`,
+    `agent_tasks::tests::the_staff_take_an_online_target_before_an_offline_one`,
+    `agent_tasks::tests::a_named_agent_whose_own_target_is_offline_goes_to_an_online_computer_with_it`,
+    `agent_tasks::tests::a_rule_3_hand_over_whose_target_is_gone_is_sent_again_as_that_agent`,
     `agent_tasks::tests::no_engine_is_declared_and_who_takes_every_agent_name_with_the_lamp`,
     `runtime::tests::status_says_harness_signed_in_once_read`,
     `agent_tasks::tests::the_lamp_engines_are_read_from_the_targets_answer`,
@@ -2572,12 +2613,17 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     called `start_agent_task` again, not `confirm_agent_task`: the task
     waiting never reached the tasks part. Now `start_agent_task` in a
     request whose own heard line is a plain yes (`plain_yes`), while a task
-    waits that this request may confirm (`may_confirm`), with the same work
+    waits that this request may confirm (`yes_may_start`: `may_confirm`,
+    and for a spoken yes the lamp's line before it heard whole, #11309),
+    with the same work
     (`same_work`: the same words, or a task of at least `WHOLE_ASK_FEWEST`
     ask words that keeps at least half of them) or no task, is that task's
     confirm, through `confirm_agent_task`'s own path (journal `pai-voice:
     tasks: request N: start_agent_task on a plain yes while task <id> waits
-    for it: confirmed instead (#8022)`). A start in a request whose yes already
+    for it: confirmed instead (#8022)`). A plain yes after a lamp's line not
+    heard whole (cut, or the yes begun over it) is no confirm: the start
+    goes on as a start, prepared and read back again. A start in a request
+    whose yes already
     started the task (in code before the chat round, or by this rule)
     answers `already_handed_over` and asks nothing.
     And a different task prepared from a later request that may confirm the
@@ -3059,21 +3105,36 @@ Harness commands pai-tasks runs. A `harness logout` run by hand over ssh,
 without them, restarted the held daemon from its own environment, and the
 daemon updated itself within 10 s (lamp-c0a4, 6 Nov). So with the same
 switch, Harness's launcher in its home's bin folder
-(`/var/lib/pai-tasks/.local/bin/harness`, normally `#!/bin/sh` and one
-`exec … cli.js` line) is written in Harness's own pinned shape, the one its
-installer writes with `--no-updates`:
+(`/var/lib/pai-tasks/.local/bin/harness`, normally `#!/bin/sh`, Harness's
+`unset NODE_OPTIONS …` line and one `exec … cli.js` line) is written in
+Harness's own pinned shape, the one its installer writes with `--no-updates`:
 
 ```sh
 #!/bin/sh
 export ADAPTER_UPDATE_DISABLE=true
 export HARNESS_ENV_FILE=/var/lib/pai-tasks/harness-hold.env
 case "${1-}" in update) echo "harness: this lamp keeps Harness at its pinned version and updates it itself; nothing was changed" >&2; exit 1 ;; esac
+export ADAPTER_DATA_DIR=/var/lib/pai-tasks/.harness/cli/data
+unset NODE_OPTIONS NODE_PATH …
 exec … cli.js "$@"
 ```
 
 Every `harness …` run through the launcher (or through `/usr/local/bin/harness`,
 its link) then holds the updates, whoever runs it. Harness's own updates
-rewrite only the `exec` line, so the preamble stays.
+rewrite only the `exec` line and put Harness's `unset NODE_OPTIONS …` line
+back straight before it (below), so the preamble stays.
+
+**Harness's `unset` line stays last before `exec` (#11541).** At every run,
+Harness's cli.js (`ensureLauncherLine`) takes its `unset NODE_OPTIONS …` line
+out and puts it back straight before `exec`, and writes the launcher anew (a
+new file, a new inode) whenever that changes its text. lampOS's lines used to
+go after `unset`, so each pai-tasks start and the first Harness run after it
+rewrote the launcher in turn, and pai-tasks then refused every later Harness
+call (`executable_changed`, the launcher no longer the file it recorded). Both
+lampOS writers now put their lines before `unset`, in the order Harness keeps,
+so neither rewrites it; a launcher in the old order is put in the new one
+once. One function writes the shape for both
+(`pai_msgs::harness_hold::launcher_shaped`).
 
 **`harness update` refused (#5957).** The daemon's hold stops only its own
 self-update. `harness update`, run from a shell as the tasks user (by hand,
@@ -3092,10 +3153,12 @@ both writers, from one text (`pai_msgs::harness_hold::REFUSE_UPDATE`).
   installed before this; and `lamp-update harness-install` right after it
   installs, before it starts pai-tasks again
   (`crates/update/src/harness_install/launcher.rs`).
-- **What is written:** any `export ADAPTER_UPDATE_DISABLE=…` or `export
-  HARNESS_ENV_FILE=…` line, and the refusing line, before the first `exec`
-  line is taken out, and the three lines above are put just before it. The `exec` line and every other
-  line are kept as they are. A launcher already in that shape is not written
+- **What is written:** any `export ADAPTER_UPDATE_DISABLE=…`, `export
+  HARNESS_ENV_FILE=…` or `export ADAPTER_DATA_DIR=…` line, and the refusing
+  line, before the first `exec` line is taken out, and the four lines above
+  are put just before it, or just before Harness's `unset NODE_OPTIONS …`
+  line when there is one, which then stays straight before `exec`. The
+  `exec` line and every other line are kept as they are. A launcher already in that shape is not written
   (byte for byte the same, no second preamble). Otherwise it is written whole,
   through `.harness.lampos-pin` beside it, with its own mode (executable) and
   owner, then renamed over it. lamp-update (root) does this without following
@@ -3174,7 +3237,8 @@ tags, which hash it, stay as they were:
   between Harness 0.6.72's install and the new pai-tasks' start does not
   start the daemon without it;
 - Harness's launcher (`.local/bin/harness`), `export ADAPTER_DATA_DIR=…`
-  just before its `exec` line, held or lifted (the canary), from pai-tasks
+  just before its `exec` line (before Harness's `unset NODE_OPTIONS …` line
+  when there is one, #11541), held or lifted (the canary), from pai-tasks
   at its start and `lamp-update harness-install` after an install, so a
   command run by hand has it;
 - every Harness run of `lamp-update` (`harness service install`, `stop`,
@@ -3411,8 +3475,10 @@ forwarded on the lamp").
   both once more as it comes, so Hermes gets its provider without a
   pai-tasks restart (test
   `hermes_gets_its_provider_from_a_forwarder_token_made_after_the_wait`,
-  and `…_made_inside_the_wait`);
-  a search token not there yet then gets the same 120 s wait. Hermes's API
+  and `…_made_inside_the_wait`). Tasks checks for the search token just
+  before this late write. If absent, it checks again immediately after the
+  write and waits up to 120 s. A token that arrived during the write thus
+  triggers another settings update without a restart. Hermes's API
   gateway needs no restart for that: it builds a new agent for every run
   and reads `config.yaml` (its provider) and `.env` again each time
   (hermes-agent v0.22.2, the pinned commit: `api_server.py`'s
@@ -3639,7 +3705,7 @@ refusal; a text OpenClaw refuses is never
 tried again. The write runs on a thread of its own, so pai-tasks' start
 never waits for it.
 The checked replace and the bounded check live in `crates/checked-replace`
-(`lamp_checked_replace`, #7868), which the other two writers of
+(`pai_checked_replace`, #7868), which the other two writers of
 `openclaw.json` go through too: lamp-update's install (its `gateway`
 block, docs/install.md; a round that finds the block missing or
 different has Harness's one-shot write it again, #7868) and pai-setup's
@@ -3653,7 +3719,7 @@ choice from the same `MainPID` (`openclaw_install::gateway_is_running` and
 `main_pid_argv`, which the reset uses too; #8060). `GATEWAY_WAITS`,
 `NO_GATEWAY`, `NODE_NOT_READY`, `GATEWAY_CAME_UP` and `gateway_not_there`
 now live in
-`lamp_checked_replace` (pai-tasks re-exports them in `openclaw_config`,
+`pai_checked_replace` (pai-tasks re-exports them in `openclaw_config`,
 lamp-update re-exports `NODE_NOT_READY` in `openclaw_install`, and a test
 pins `NO_GATEWAY` to the wrapper's no-gateway line), and lamp-update's
 one-shot uses the same schedule: only a refusal because
@@ -6663,7 +6729,7 @@ With a session built:
   default, so the lamp's own agent is ready within about 2 s of its gateway
   coming up. A launch that starts waiting wakes a pump resting through its
   back-off, which then looks at once. The session's own reconnect back-off
-  (1, 2, 4 ... 30 s after each refused connect, in `lamp_agent_gateway`) is
+  (1, 2, 4 ... 30 s after each refused connect, in `pai_agent_gateway`) is
   held to the same bound: before each look the pump tells it
   `direct::retry_most` (`AgentSession::set_backoff_most`), so while its
   engine is the lamp's default, or something waits, a refused connect never
@@ -7383,8 +7449,8 @@ an_unresolved_hermes_stop_that_expires_never_says_the_work_ended,
 a_stopped_turn_whose_run_already_ended_keeps_that_end,
 a_stop_whose_abort_reply_is_lost_stays_the_persons}`
 (the real Hermes adapter against its scripted server, `hermes::fake`, which
-pai-tasks' tests reach through `lamp-agent-gateway`'s `test-fake` feature);
-`lamp-agent-gateway`'s
+pai-tasks' tests reach through `pai-agent-gateway`'s `test-fake` feature);
+`pai-agent-gateway`'s
 `hermes::tests::{abort_stops_the_run, an_abort_whose_stop_never_lands_keeps_following_the_run}`;
 `engine::tests::{a_stop_before_the_task_began_is_not_started,
 a_stop_of_a_harness_task_is_remote_and_of_an_ended_one_not_running,
@@ -7598,8 +7664,13 @@ reply in a thread, after reading the channel, in 37 s.
   of its answer is "in the Devin session in Harness", not on their
   computer. A lamp should have one Devin target or the other. With both, the
   voice keeps the first in the tasks part's order as the one "Devin" names
-  (`staff_from` keeps one member a name), and the other gets no work by
-  name.
+  (`staff_from` keeps one member a name), unless it is known offline and
+  the other is not (#11387), and the other gets no work by name except
+  through rule 3. "Devin" is the `devin` engine to rule 3, so with no
+  reachable `devin` target
+  among the staff (the staff's Devin is Devin Cloud, or its `devin` target
+  is known offline) it may go to a computer not known offline that has
+  Devin in its `agents`.
 - **Tests:**
   - `tests/harness.rs` `devin_cloud_is_asked_for_with_no_folder_or_mode_and_its_cloud_receipt_binds` (its real receipt; the folder and target rules) and `a_devin_cloud_answer_is_read_as_idle_and_it_is_never_asked_to_close` (`show`, `wait` beside a computer agent, `close`, and ids not Harness's form);
   - `engine::tests::a_store_with_a_devin_cloud_task_is_written_as_schema_three`;
@@ -7784,7 +7855,9 @@ of two functions:
 - `confirm_agent_task()`: the voice, not the model, decides whether it may.
   Only when a task is waiting, in a request after the one that prepared it,
   which the lamp heard rather than wrote itself (`attention::own_request()`), within two
-  minutes of preparing it. Then `status` again and `confirm` on the voice
+  minutes of preparing it, and, for a spoken yes, only when the lamp's line
+  just before it was heard whole (`yes_may_start`, #11309, below). Who said
+  the yes is not asked. Then `status` again and `confirm` on the voice
   socket with that store's guard and session. The model is told it has
   started and that the answer will be on that computer.
 
@@ -7840,12 +7913,16 @@ office iMac's speaker about 60 cm away.
   "I can't reach Claude Code at the moment", and the journal had only
   `(target, 18 ms in)`. Now a `target` refusal has the voice read
   `{"op":"targets"}` once. With the switch below it also keeps that as the
-  staff, so the next hand-over and session name who is there now. Then:
+  staff, and the computers (status, agents, sign-out) with them (#11387),
+  so the next hand-over and session name who is there now. Then:
   - **The journal, always:** `pai-voice provider: request N: no target
     'office-claude' in the tasks part; it has 'office' (claude)`, with
     aliases and engines only.
   - **Exactly one target of the engine asked for** (the named member's, or
-    Claude Code's with nobody named): the work is prepared there, and the
+    Claude Code's with nobody named; for an agent taken to a computer by
+    rule 2a or 3, or the remote default, that agent, sent again as
+    `engine`, #11387; such an agent's only target being the lamp's own is
+    said not set up, never taken): the work is prepared there, and the
     journal says `using 'office', the only claude target`. It's the only
     place it could go, and the read-back and the person's yes still come
     first. A named member is never swapped for another engine.
@@ -8120,10 +8197,40 @@ used only to say it.
   once its telling begins (#6530), a task's observation is also marked
   `told` in the tasks part, so that its harness can be [closed](#closing-a-finished-harness-1390-serve---close-told-on-in-the-product-unit).
 - **Interrupted news.** Once the voice takes settled news to tell, it stays
-  recorded as told even if the person interrupts or playback has gaps.
+  recorded as told even if the person interrupts or playback has gaps,
+  save news none of which played (#11410, below).
   The voice can still answer a direct question about the task. The
   `task_news` record keeps `retold: false` for compatibility. An interrupted
   sign-in question follows its separate retry rule (#5198).
+- **News none of which played is offered once more (#11410).** A task's
+  news (done, failed, stopped, waiting for the person, or a hand-over)
+  whose turn was cut or ended before any of its words reached the speaker
+  (`begun` false; 2 of 17 news on Kai on 17 Dec were never said (#11410);
+  one of them, request 524, played 0 of its 24 words) goes back to the
+  reader (`Wake::Unplayed`), which reads it as not told and offers it at
+  its next read, to be told at the next pause as any news is. A cancelled
+  turn does so only for three causes (`task_news::cut_offers_again`): the
+  lamp's cut for someone speaking over it (`user_interrupted`, often a
+  noise heard as the person), the provider's interruption
+  (`provider_interrupted`) and a gap in capture (`capture_gap`). Every
+  other cause lets it go: the person's stop (the button, the head, a
+  "stop" heard over the lamp's voice (`spoken_stop`), a push on the body),
+  a mute (privacy or software), sleep, a revoked or
+  lapsed speaker, a privacy gap, the service stopping, and the rest. A
+  "stop" said before any word played commits as a cut-in, so it is
+  `user_interrupted` and offers it once more like any cut-in. Once:
+  cut again before any word played, it is let go (journal: "none of the
+  news (…) played a second time: let go"). Not for news partly played (the
+  retell retired in #9075 stays retired), progress or a sign-in's news.
+  Played meanwhile on another turn (the person asked, `check_agent_task`,
+  and the answer began or was heard whole), it is not told again
+  (`Wake::Heard`). No switch.
+  Test: `only_a_sign_in_question_or_unplayed_news_is_offered_again`,
+  `news_heard_while_offered_once_more_is_not_told_again`,
+  `a_task_waiting_for_the_person_is_said_once_and_once_more_if_none_played`
+  (`task_news`), `news_a_turn_did_not_get_heard_is_told_not_heard`,
+  `a_sign_in_question_cut_by_privacy_or_a_stop_is_not_talked_over`
+  (coordinator).
 - **Asked** (`check_agent_task`). "How's it going?" or "what did Claude Code
   say?" is answered at once from what was last seen, with no new read; a
   finished answer heard this way is kept as told, so it is not told again
@@ -8167,7 +8274,7 @@ finished." (1.82 s). Three faults, all mended the same night:
   `new_failed`. By hand: since 0.4.2 a project *name* that already exists
   is refused ("A project with that name already exists. Name its folder
   instead."), and the 22:39 task had made `pai-tasks` on the office Mac.
-  lamp-4ace's target is now the folder, `~/harnesses/lamp-tasks` (started by
+  lamp-4ace's target is now the folder, `~/harnesses/pai-tasks` (started by
   hand from the lamp with it at 00:55: `ok` in about 2 s). The voice is told
   that it is handing the work over now, not that it is done, and a hand-over
   the person said yes to that fails is told as news within ten minutes, in
@@ -8431,6 +8538,52 @@ corrected ask, read back again, and started only on a yes:
   `a_plain_no_drops_the_task_in_code`, `a_yes_with_more_in_it_goes_to_the_model`,
   `a_yes_over_the_lamps_voice_is_not_taken_in_code`,
   `a_typed_yes_is_not_taken_in_code`. Not yet played on a lamp.
+- **A spoken yes starts a task only after the lamp's line before it was
+  heard whole (#11309).** On Nova (lamp-74ff, 17 Dec, kit-10766) task 6's
+  read-back was cut after 1 of its 30 words by a 1-word sound that began
+  over it (request 7). The yes taken in code refused it (`read_back_heard`),
+  but the model's `start_agent_task` on it was turned into a confirm (#8022
+  case 2, above) and the task started.
+
+  Now one check, `agent_tasks::yes_may_start`, is read by
+  `confirm_agent_task`, by a start on a plain yes (#8022 case 2) and by the
+  yes taken in code (`yes_in_code`). It is `may_confirm`, and for a spoken
+  yes (not typed in the app) the lamp's line just before it, as this
+  process's thread has it (`Thread::answered_last_but_cut`), was said within
+  120 s and is not marked cut (`heard_whole`). The thread marks it cut
+  when:
+  - a later line cut it, and only its played words are kept
+    (`Thread::heard_only`); or
+  - the yes began over the lamp's own voice, after a Stop, or by cutting
+    the line (`over_the_lamps_voice`, `after_stop` or `heard_of_cut` on the
+    yes's Start: either route's provider worker calls
+    `mark_cut_read_back`). Such a sound is the lamp's own echo as likely as
+    a person.
+
+  Only that last line counts, in whatever words: they stay the model's to
+  judge. The strict read-back match (`read_back_heard`) stays only the
+  one-yes rule's and the yes taken in code's, as before. With no line known,
+  a spoken yes starts nothing. **Who said the yes is not asked**: in the
+  private room whoever speaks is the owner (the 9 Nov rule), so a yes from a
+  voice with no print and no face after a read-back heard whole starts the
+  task.
+
+  When the check fails, `confirm_agent_task` answers the same "Not started:
+  the person has not said yes to it since you asked. Ask again if they
+  still want it.", and a start on that yes prepares the task again and
+  reads it back. No new text is added. A person who says yes over the
+  read-back hears it once more. A typed yes in the app's chat keeps
+  `may_confirm` alone. No word, count or timer is added.
+
+  Not covered: on Alex (lamp-4ace, 17 Dec 11:24) a 1-word sound began
+  1.7 s after a read-back heard whole, just after the lamp's own motors
+  stopped, and confirmed the task. The line before it was whole, so this
+  check lets it through. Treating the lamp's own motion like its own voice
+  is a later change (#11309, option 2). Tests:
+  `a_later_spoken_yes_needs_the_line_before_it_heard_whole`,
+  `a_yes_to_a_cut_read_back_starts_nothing_until_it_is_read_back_whole`,
+  `a_yes_begun_over_the_lamps_voice_after_a_whole_read_back_starts_nothing`,
+  `in_the_private_room_an_unplaced_yes_after_a_whole_read_back_starts_it`.
 - a `start_agent_task` that prepares while another task still waits for its
   yes replaces it, but only from a request that could say yes to it
   (`may_confirm`): a later request than the one that prepared it, heard (or
@@ -9330,13 +9483,73 @@ nothing is added to a turn's prompt but the one open-work line below.
   (`PAI_HISTORY_KEEPS_CALLS`): a bare `confirm_agent_task` call, its
   result told as `TASK_HANDED_OVER` ("handed over then, runs on its
   own; a bare \"how far is it\", \"is it done\" or \"how's it going\" is
-  about it: call check_agent_task. A new ask, even in the same words,
-  needs its own start_agent_task"). A model's own confirm that handed
+  about it: call check_agent_task, or recall for earlier work it does not
+  list. A new ask, even in the same words, needs its own
+  start_agent_task"). A model's own confirm that handed
   the task over is kept with the same result. On c0a4 (ROW c0a4-5, L4s en), a yes taken in code
   kept nothing, and the next turn's "how far is it?" got `calls=none` and
   "How far is what?"
   (`a_yes_taken_in_code_is_kept_as_a_handed_over_confirm_for_the_next_turn`,
   `a_confirm_that_handed_over_is_kept_as_handed_over`).
+- **The start is kept too (#10766).** A `start_agent_task` asked with a
+  task that prepared the task or handed it over is kept in the history
+  (`second_provider::kept_start`); a session opened with no work (#6274),
+  work already waiting and a refusal are not. It keeps only its `who` and
+  `where`, each only when it is on the function's own list, never its
+  `task` or `session` (the person's words). The code's own hand-over
+  (`handed-<request>`) is kept with `who` the agent the heard words named,
+  and not at all without one: never bare. A model's own start keeps only
+  the `who` and `where` it gave, so it can be told bare; `TASK_PREPARED`'s
+  "a new ask needs its own start_agent_task with the whole ask" is the
+  guard against a task-less call copied from it.
+  Its result is
+  told as `TASK_PREPARED` ("prepared, nothing started; the read-back the
+  lamp said next came from this call and waited for a yes … A new ask
+  needs its own start_agent_task with the whole ask"), `TASK_HANDED_OVER`
+  if it handed the task over, or the plain kept result when the person's
+  yes came in the same turn and the model was told to confirm it. Before,
+  each earlier hand-over was told as the ask, the read-back in words and
+  the answer, with no call, and the model copied it: round 1 read the next
+  task back in words and called nothing
+  (`a_start_is_handed_on_with_no_ones_words`,
+  `a_start_handed_over_in_code_is_handed_on_with_the_agent_named`,
+  `a_starts_status_and_fields_are_kept`).
+- **A cold start is shown one hand-over (#10766 C1).** Before any start
+  was kept, the fast brain answered agent asks itself; once one was kept,
+  it handed them over in round 1: the history's momentum decided it. So a
+  person's spoken ask (never a written turn, a hello, a "Sorry?", task
+  news, or a reminder) whose chat messages hold no `start_agent_task` call
+  (none kept, none in this turn's rounds), that declares the function,
+  with somewhere to hand work to read (the lamp's own target or a
+  computer, `agent_tasks::has_a_target`), is asked with one fixed exchange right
+  after its system message (`second_provider::cold_start_example`): the
+  note "(An example of how a hand-over goes; not part of this
+  conversation; never mention it. Nothing from it is waiting: never start
+  or confirm its task.)", then "Hey Lamp, find the city library's opening
+  hours this week and put them in a file." (plainly an agent's work, a
+  look-up and a file; never a note the lamp keeps itself, and never a creative or quick ask the lamp answers
+  itself), a `start_agent_task` call with no field at all (no task, no
+  agent, no place, the shape of a start that names nothing, so an
+  unplaced ask still goes to the remote default, #8697), made by
+  `kept_start` as a kept start is, its `TASK_PREPARED`, then the
+  read-back "The city library's opening hours this week, put in a file.
+  Shall I start it?". It is added only to what the chat is
+  sent (`chat_for`), never to the thread: never said, kept, journalled as
+  a turn, summarised or read by the turn's own checks of its history; the
+  prompt log (`PAI_CUT_IN_PROMPT_LOG`) and its byte count leave it out. A
+  quoted line's round and the round past the cap, which declare no
+  functions, go without it. Once a real start is in the messages it is
+  gone. A round 1 sent with it and refused as malformed (400 or 422) is
+  asked once more without it, and so is one asked again because the chat
+  refused a look's picture. The journal says `request <n> round 1 is
+  asked with the cold-start hand-over example` when the round asked with
+  it is the one used as round 1 (never for a chat begun on early words
+  and dropped), once a turn, and `request <n> the chat refused round 1 with the
+  cold-start hand-over example` for that retry. The hand-over probe
+  (`cargo run --example probe_handover`, `probe::handover::messages`)
+  asks each line with the same exchange, so a cold start can be measured
+  off the lamp. No words, counts or timers are matched
+  (`second_provider::tests::cold_start_example`).
 - **The open-work note.** The kept history line alone did not steer
   DeepSeek: on c0a4 (ROW c0a4-6) the model's own confirm was kept, and
   "Hey Lamp, how far is it?" still got `calls=none` and "How far is
@@ -9423,10 +9636,22 @@ nothing is added to a turn's prompt but the one open-work line below.
   more than one listed, `next` gains: " works lists the work you handed
   over lately, newest first, this one among them: speak of another only if
   they asked about it, by its label, and call this again with its id as
-  task to hear more of it." An empty list: "Tell them there is no work
-  handed over just now.", except while the work the voice handed over last
-  is within 30 minutes of its hand-over: then it is the lost answer above,
-  never "nothing running".
+  task to hear more of it." Then, listed, or empty and not lost, `next` ends with
+  `agent_tasks::EARLIER_WORK_RECALL`: " Only recent work is listed here:
+  for earlier work they asked about, call recall before saying there is
+  none." (#10672: in #10703's ROW on Alex on 19 Dec, asks that called
+  only `check_agent_task` said there was nothing.) An empty list: "Tell
+  them there is no work handed over just now." with that sentence, except
+  while the work the voice handed over last is within 30 minutes of its
+  hand-over: then it is the lost answer above, never "nothing running".
+  The older answer's "no work handed over (to Codex) just now" gains the
+  same sentence. Only these do: an answer about one piece of work (by id,
+  or someone's newest when named), a lost, unreached or unknown one is as
+  before. The sentence names `recall`, which the product's units
+  declare; a unit with tasks but without memory would name a recall it
+  does not have. `recall` itself is told what became of earlier work is
+  its own while work can be handed over
+  ([memory.md](memory.md), `remember::RECALL_TASKS_TOLD`).
 - **One piece of work told whole.** A task the tasks part still keeps is
   told as today's answer is, from `get_task` and its last
   `get_observation` (`who`, `task`, `state`, `answer` at most 1,200
@@ -10333,7 +10558,9 @@ before it binds a task, is not seen: a receipt that does not leaves the task
   part; it has 'office' (claude)`. So a setup or update that changes
   `targets.json` shows before anyone asks (#1390).
 - The staff are the first target of each engine, in alias order (one per
-  engine: a second machine with the same engine is not offered yet). With
+  engine: a second machine with the same engine is not offered yet); a
+  first one known offline (`status` `offline`) gives way to the first that
+  is not, and with every one offline the first stays (#11387). With
   two or more, `start_agent_task` takes `who`, an enum of their names, and
   `check_agent_task` takes the same to ask about one of them. The model is
   told the names from the targets, not from a list in the prompt:
@@ -11034,6 +11261,75 @@ binaries swapped over the installed files stay, so run `--put-back` after
 one; `--lock-holder` and `--lock-session`, or `PAI_LOCK_HOLDER` and
 `PAI_LOCK_SESSION`, required):
 [tools/played/README.md](../tools/played/README.md#the-work-records-row-7930-part-1).
+
+### The brain's hops on the bus (`brain/turn`, `brain/reply`, `brain/run`, #10724 step 3)
+
+`pai-tasks serve` copies each hop between the lamp and its brain onto three
+event topics, always (no switch), beside the hop's own transport, which
+stays (`crates/tasks/src/brain_bus.rs`):
+
+- `brain/turn`: each turn a direct engine took (OpenClaw, Hermes, Codex,
+  Claude Code: a spoken task, a skill's `do.task`, a make; after
+  `Direct::hand_over`'s send), and each `harness new`, `harness reply` or
+  `harness close` pai-tasks ran.
+- `brain/reply`: each direct turn's end as its engine told it
+  (`Direct::after_wait`: answered, failed, aborted, stopped, lost; an end
+  pai-tasks makes itself, a cancel, an expiry or a switch, is not the
+  brain's reply and is not copied), and each `harness show` or
+  `harness wait` read (with its agent id when it names one).
+- `brain/run`: each step of a direct run (a new phase, a tool started or
+  finished, tools done; a new text alone is no step), and each
+  `harness watch` event.
+
+The Harness hops are the lamp's own (the Lead's ruling c7728352461): what
+runs inside the computer's session is not copied. Payloads are numbers, ids
+and codes ([`BrainTurn`, `BrainReply`, `BrainRun`](msgs.md)): never the words
+handed over or answered, nor a tool's arguments (the Lead's ruling 2 on
+#10724).
+
+**Never on a turn's path.** A hop only tries a 64-copy queue (`try_send`)
+after it happened; one worker thread, started at `serve`'s start, owns the
+three publishers and does every write. A full queue, a slow bus or none
+(the worker not started) drops the copy and never waits (the worker says
+the dropped count in the journal at the next quiet second after it changes): the turn is handed over
+and answered as before
+(`a_stalled_bus_never_holds_a_turn`, `a_stalled_or_gone_worker_never_blocks_a_hop`).
+A failure to declare the topics at start leaves the mirrors off and the
+part running.
+
+### Receipts and the brain's setup on the bus (#10724 steps 4-6)
+
+The same queue and worker also carry, always (no switch):
+
+- `brain/calls`: a skill's run started on `start.sock` (`Server::one`, said
+  as the connection ends: `refused`, `claimed` or `started`, its caller by
+  its unit), each `harness ps`, `harness machines` and `harness login`
+  pai-tasks ran (status and readiness), and each write of the computers'
+  engines file (`targets.engines.json`). pai-skills says each brain's skill
+  call on its `call.sock` on the same topic ([skills.md](skills.md)).
+- `brain/cut`: each abort sent to a direct engine's run (a person's stop, a
+  cancel, a stuck run, an agent switch), once the engine answered
+  (`a_stop_is_said_on_brain_cut`).
+- `tasks/approvals`: each exec approval prompt the fence policy decided
+  for OpenClaw or Hermes: `allow_once` or `deny`, never the command
+  (`an_approval_answered_is_said_on_tasks_approvals`). It is said as the
+  decision is made, before the answer is sent to the engine, so an answer
+  the engine then fails to take still reads decided. OpenClaw's plugin
+  approval prompts, which its gateway session denies itself without the
+  policy, are not said.
+- `brain/config`, a kept value: each engine's settings file, guidance,
+  skills folder and memory folder by their paths (there, size, last
+  change), pai-tasks' store and the copies lost. The worker looks at the
+  files at its start and every 30 s and publishes only a change of the
+  files or the store (the loss counts ride along with it), and a write
+  that failed is tried again at the next look; a look is
+  a few `stat`s and the folders' entries counted, never on a turn's path.
+
+pai-cloud says each model call and search its forwarder answered on
+`cloud/model_calls` (its route, status, bytes and time; never a body, a
+query or a token), from a queue of its own of the same shape
+(`pai_ipc::receipts`). Every payload is codes, numbers and paths
+(`no_receipt_carries_free_text`).
 
 ### An agent's steps (`tasks/step`, #7267, monitor mode only)
 

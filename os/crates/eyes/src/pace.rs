@@ -70,6 +70,17 @@ pub fn look_start(last: Instant, every: Duration, now: Instant) -> Instant {
     }
 }
 
+/// The look grid after a look whose `faces` ask waited out pai-npu's pace
+/// (`npu::PACE_WAIT_MOST`): `looked_at` moved by `moved`, the time from its
+/// refused ask's start to its answered one's (`npu::Paced::take_last`), so
+/// the next look reaches pai-npu a whole step after the ask it took.
+/// pai-npu paces from the ask it took last: on the grid as it was, the next
+/// look would come that much early, wait again, and longer each time, up to
+/// the CPU (#11357's review).
+pub fn look_moved(looked_at: Instant, moved: Duration) -> Instant {
+    looked_at + moved
+}
+
 /// When the loop turns next, all times in microseconds of the monotonic
 /// clock (`pai_ipc::monotonic_us`).
 #[derive(Debug)]

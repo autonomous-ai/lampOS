@@ -3,7 +3,8 @@
 [English](../bring-up.md) · [Cấu hình](../../robot.toml) · [An toàn](../../SAFETY.md)
 
 [Intern 2](https://www.autonomous.ai/intern) là kim tự tháp có chóp phát sáng,
-hai micrô và loa 5 W. Đây là kế hoạch thử nghiệm, chưa chạy trên máy thật.
+hai micrô và loa 5 W. Kế hoạch dưới đây chạy lần đầu trên máy thật ngày
+17/12/2026: xem [Lần chạy đầu trên Intern 2 thật](#lần-chạy-đầu-trên-intern-2-thật).
 
 ## Phần còn thiếu đầu tiên — đèn ở chóp
 
@@ -122,6 +123,90 @@ Khi được phép, thử nhắn tin mà loa vẫn im lặng, trả lời bằng
 phát hiện âm thanh. Kiểm tra micrô vẫn tắt sau khi khởi động lại dịch vụ,
 máy ngừng thu khi mất trạng thái quyền riêng tư và `systemctl is-active pai-eyes`
 báo dịch vụ không hoạt động. Nếu lỗi, chạy `sudo systemctl stop pai.target`.
+
+## Lần chạy đầu trên Intern 2 thật
+
+Thứ Năm 17/12/2026, một Intern 2 ở văn phòng (Orange Pi 4 Pro, Orange Pi
+1.0.6 Bookworm, đang chạy phần mềm thế hệ đầu) nhận bản có chữ ký 21827 ngay
+trên thẻ nhớ của nó, và vẫn giữ được khả năng quay về thế hệ đầu. Sau đó
+`pai say` nói từ máy tính. Các bước theo thứ tự:
+
+1. **Ghi lại và sao lưu** trạng thái dịch vụ v1, `/etc/asound.conf` và thiết
+   lập Wi-Fi. Không xóa hay vô hiệu hóa gì của v1.
+2. **Cài** khi v1 vẫn chạy, như ở [Chuẩn bị và cài đặt](#chuẩn-bị-và-cài-đặt)
+   (`--setup off --robot robots/intern/robot.toml`). Kết quả có hai tệp đánh dấu
+   `ears` và `voice`. Trên máy có khóa thiết bị v1, sản phẩm tự mang khóa sang
+   Voice và Policy. Không ai chép khóa bằng tay. Trình cài cũng bật
+   `lamp-update.service` (tự cập nhật) và ghi thiết lập resolvconf, dhcpcd và
+   đồng bộ giờ.
+3. **Dịch vụ quyền riêng tư.** Intern không có công tắc micrô. Cài dịch vụ phát
+   trạng thái không dùng chân GPIO, chuyển thể từ bản của Reachy
+   (`pai-controls serve --enable` dưới tài khoản `pai`,
+   `PAI_PRIVACY_CONTROLS=no-slide`, chỉ chạy khi có tệp đánh dấu voice và không
+   có tệp đánh dấu controls). Thêm drop-in cho Voice và Ears để yêu cầu dịch vụ
+   đó và đặt `no-slide`. Thư mục này chưa có các tệp đó.
+4. **Âm thanh.** Tệp `/etc/asound.conf` có sẵn trên máy đã đặt tên
+   `device_speaker` (codec ES8389), `device_micro1` (micrô trên bo mạch) và
+   `device_micro2` (micrô USB, mã thẻ `Device`). v2 dùng nguyên các tên này:
+   Voice nghe ở `device_micro2`, Ears ở `device_micro1`.
+5. **Dừng v1, không vô hiệu hóa.** Voice không khởi động khi `hal`,
+   `os-server`, `led-boot` hoặc `led-shutdown` còn chạy:
+   `sudo systemctl stop hal.service os-server.service`. Khi đó cả hai thẻ âm
+   thanh được giải phóng (`/proc/asound/card*/pcm0*/sub0/status` báo `closed`).
+6. **Thiết lập trên mạng đang dùng**, không bật điểm phát và không đổi Wi-Fi:
+   `pai-setup online` (#11413), với tệp thiết lập
+   `os/crates/setup/fixtures/serve-own-page.json`. Để trống khóa thì giữ khóa
+   trình cài đã mang sang.
+
+   ```sh
+   echo '{"timezone": "Asia/Ho_Chi_Minh"}' |
+     sudo pai-setup online --config os/crates/setup/fixtures/serve-own-page.json --enable
+   ```
+
+7. **Khởi động:** `sudo systemctl start pai.target`. Trình cài bật
+   `pai-setup-done.path` nhưng không khởi động nó. Voice, ears, name, bridge,
+   health, tasks và dịch vụ quyền riêng tư phải đang chạy; eyes và body thì
+   không.
+8. **Từ máy tính**, ghi cùng một robot trong cả hai lệnh:
+
+   ```sh
+   pai hello <intern>
+   pai say --robot <intern> "Hello, I am Intern, now on the new OS."
+   ```
+
+   Nếu không ghi tên, `pai` có thể chọn trình mô phỏng hoặc một robot khác đã
+   lưu. Máy Mac có thể chặn Python của agent truy cập mạng nội bộ: chuyển tiếp
+   cổng của bridge qua SSH (`ssh -N -L 8765:127.0.0.1:8765 <user>@<intern>`) và
+   dùng `127.0.0.1:8765` làm `<intern>` trong cả hai lệnh.
+
+Kết quả quan sát:
+
+- **Đèn.** Voice mở `/dev/spidev3.0` và thắp chóp trong lúc trò chuyện, vẫn với
+  khung 32 điểm ảnh nêu ở [Phần còn thiếu đầu tiên](#phần-còn-thiếu-đầu-tiên--đèn-ở-chóp).
+  Cần nhìn trực tiếp vào chóp để xác nhận.
+- **`pai say`.** Lần đầu trả về `outcome: dropped`, `why: user_interrupted`:
+  tiếng ồn trong phòng bị coi là có người nói chen. Lần thử lại vài giây sau,
+  cùng robot, trả về `outcome: spoken`.
+- **`pai hello <intern>`** báo lỗi "body/mood failed: no such socket". Bridge
+  liệt kê `body/mood` và `body/gaze` dù không có phần thân, nên CLI cố gật đầu
+  thay vì báo robot không gật được (bản sửa: #11450).
+- **Name tự nghe chính nó.** Mỗi lần `pai-voice` khởi động lại đều phát lại lời
+  chào đầu tiên, và name kích hoạt theo lời chào đó cả hai lần
+  (`not_while_speaking=off`).
+- **Tiếng ồn mở lượt nghe.** Tiếng ồn trong phòng mở nhiều lượt nghe ngắn
+  không có lời (trung vị 140 ms tiếng nói mỗi lượt).
+- **Đường micrô hoạt động tốt.** Một thông báo tiếng Anh của chính robot, phát
+  qua loa và thu qua `device_micro2` ở 16 kHz mono (định dạng chuyển giọng nói
+  thành văn bản cần), được `pai-voice stt-check` trả lại đầy đủ. Vẫn cần thử
+  trò chuyện với người thật.
+- **Loa** thỉnh thoảng bị thiếu dữ liệu khi rảnh và tự nạp lại.
+- **Nút bấm** chưa được đọc: không có phần controls, và các phím media của
+  micrô USB chưa được dùng.
+
+Để trả máy về v1: `sudo systemctl stop pai.target`, rồi
+`sudo systemctl start hal.service os-server.service`.
+Lưu ý khi khởi động lại: v1 và `pai.target` đều được bật. Khi khởi động máy cả
+hai cùng chạy, và Voice không chạy cạnh HAL.
 
 ## Biến thể cũ — Raspberry Pi 5
 

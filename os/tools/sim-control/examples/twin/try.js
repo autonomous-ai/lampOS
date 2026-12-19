@@ -12,12 +12,12 @@
 //                  (the token in it) can then speak to the lamp from their browser; it is off unless given.
 //
 // --controls, --real-voice[=second]  passed to `pai-sim run`: the real pai-controls beside the lamp, and the real pai-voice (=second: its second
-//                  route, on your own keys or a team's relay key; LAMP_RELAY_KEY in a .env). The voice needs pai-voice and pai-controls in --bin-dir.
+//                  route, on your own keys or a team's relay key; PAI_RELAY_KEY in a .env). The voice needs pai-voice and pai-controls in --bin-dir.
 //
 // --lan-address IP  the one network address the page is served on (default: the first real Ethernet or Wi-Fi address,
 //                  never a Docker, VM or VPN one; the others are listed). It must be one of this computer's own.
 //
-// A REAL lamp instead: `node examples/twin/try.js --real --host H` (code and pin in LAMP_TRY_CODE / LAMP_TRY_PIN or a prompt)
+// A REAL lamp instead: `node examples/twin/try.js --real --host H` (code and pin in PAI_TRY_CODE / PAI_TRY_PIN or a prompt)
 // or `--real --keyring DIR` (add `--local` to serve the page on 127.0.0.1 only, not on the network); see real.js. Add `--reach-map A.json[,B.json] [--reach-shrink N]`
 // (server.js's) to check every arm and head goal against a reach map: the page only, the lamp's own limits unchanged. No pai-sim, no stimuli; every
 // row says if the lamp or the run cannot do it.

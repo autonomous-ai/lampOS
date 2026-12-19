@@ -74,7 +74,7 @@ fn cut_before_second_publish_returns_both_files() {
 fn actual_lamp_profile_round_trips_without_reformatting() {
     let (_tmp, root, _) = fixture();
     let path = root.join("etc/pai/robot.toml");
-    let old = include_str!("../../../../../deploy/robots/lamp/robot.toml");
+    let old = include_str!("../../../tests/fixtures/21233/robot.toml.fixture");
     disk::write(&path, old).unwrap();
     disk::set_permissions(&path, disk::Permissions::from_mode(0o644)).unwrap();
     check(&root, &root, true).unwrap();

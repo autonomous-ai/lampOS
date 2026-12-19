@@ -78,7 +78,7 @@ The default persona comes from the same shared character fragments as Voice
 existing bytes. Fast omits live-conversation, function, camera, hand-over and
 care instructions and ends with “You answer in words only and can't act here.”
 It uses the current setup language and owner-chosen character. It never reads
-or adds the owner's setup name, even when one is configured: kit programs get
+or adds the owner's setup name, even when one is configured: PhysicalAI SDK programs get
 the lamp's character, not the owner's identity. No name credential or runtime
 name handoff is added. Voice's arbitrary private `instruction_file` override
 is a full live-session prompt and is not imported into this words-only lane.

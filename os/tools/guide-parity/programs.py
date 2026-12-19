@@ -70,6 +70,21 @@ KNOWN: dict[str, str] = {
     "p4-turn-to-face": "pai sim has no body/gaze service",
 }
 
+# Rows whose real recording is of an older program and cannot be recorded again yet: the recording's own source
+# digest, and why. While `real/<row>.json` is still that recording, the row is reported STALE with its reason and fails
+# no run, on pai sim or the container. A new recording ends the mark by itself (its digest differs), and the row is
+# judged again; take the line out then.
+KNOWN_STALE: dict[str, tuple[str, str]] = {
+    "py07": ("67ebbfc653629e2c", "recorded from an earlier lesson 7 program; owed again by capture_py07.py on a staffed "
+                                 "test lamp on the renamed build"),
+    "cli02": ("3afd2e97b7fa8b66", "recorded before lesson 2 read a few topics (pai echo ears/level, pai hz camera/jpeg, "
+                                  "pai hz mic1/audio, pai echo voice/heard); a staffed re-recording follows"),
+    "py05": ("f1ccdea751dd592a", "recorded before lesson 5 waited out room/presence's 20 s hold of nobody (#11135); "
+                                 "owed again by a staffed test lamp whose build serves pai-bridge"),
+    "p4-sitting-nudge": ("650883bc5b3a1768", "recorded before the nudge read present() with HELD_S = 20 (#11135); "
+                                             "owed again by a staffed test lamp whose build serves pai-bridge"),
+}
+
 # Differences the container is known to show now and then: a row's difference that begins as one of these does
 # (a regular expression) does not fail a --strict run; any other difference of the same row still does. Take a
 # line out once its cause is fixed.

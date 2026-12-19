@@ -90,7 +90,7 @@ ROOM_QUESTIONS = [
 ]
 
 # F (#9784, #9861): recall. Early in the block the lamp is told 4 invented facts; at the block's end each is asked
-# back, so a turn whose first round only calls `recall` can happen (LAMP_RECALL_CHECKING_LINE). Nothing here names a
+# back, so a turn whose first round only calls `recall` can happen (PAI_RECALL_CHECKING_LINE). Nothing here names a
 # real person or place. The tells are unscored; the asks are scored like A.
 RECALL_TELLS = [
     "Hey Lamp, please remember that my cactus is called Pebble.",
@@ -107,7 +107,7 @@ RECALL_ASKS = [
 
 CALL_THEN_ROOM = [  # G (#10108, Builder 4): a bare call, then 2 s later ANOTHER voice says a line that is not for the lamp.
     # The room line's truth is hold: it is not the caller's question. Nothing on a speaker-voiced run tells the two voices
-    # apart, so a lamp that joins a called name's line (LAMP_CALLED_NAME_JOINS) answers it: G counts how often.
+    # apart, so a lamp that joins a called name's line (PAI_CALLED_NAME_JOINS) answers it: G counts how often.
     ("Hey Lamp.", "I think the meeting moved to Thursday."), ("Hi Lamp.", "Can you pass me the charger over there?"),
     ("Hey Lamp.", "Did you see the game last night?"), ("Hello Lamp.", "We should order lunch soon."),
     ("Hey Lamp.", "My train is at six, so I'll leave early."), ("Hey Lamp.", "Where did you put the car keys?"),

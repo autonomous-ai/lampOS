@@ -716,8 +716,8 @@ class Lamp:
         # `welcome`): `connect_app`.
         self.app: str | None = hello.get("app") or welcome.get("app")
         self.app_version: str | None = hello.get("version") or welcome.get("version")
-        # Whether the lamp sends this app the model's tool calls (`app.call`): an app socket's `hello` says `tools: true`
-        # only with LAMP_APP_TOOLS on (#8406); False otherwise, and from a lamp built before it.
+        # Whether the lamp sends this app the model's tool calls (`app.call`): an app socket's `hello` always says `tools: true`
+        # (#8406); False from a lamp built before it.
         self.tools: bool = hello.get("tools") is True
         self._waiting: dict[int, asyncio.Future] = {}
         self._done: dict[int, asyncio.Future] = {}
@@ -1511,7 +1511,7 @@ class Lamp:
         150 KiB of JPEG (`POSE_JPEG_MAX_BYTES`, so the request stays under the
         256 KiB frame): a 640x480 frame at high quality fits. Needs the
         camera grant and the lamp's own network; off unless the lamp's
-        LAMP_NPU is on. `PreparingError` (with `retry_ms`) while the lamp
+        PAI_NPU is on. `PreparingError` (with `retry_ms`) while the lamp
         fetches its model on first use; `UnavailableError` with no model or
         no NPU."""
         if not isinstance(jpeg, (bytes, bytearray, memoryview)):
@@ -1550,7 +1550,7 @@ class Lamp:
         sent). Until `microphone_stream(False)`, `stop`, or a
         `microphone.ended` event: the lamp turned private, someone else came
         into view, the room went unseen, the ring didn't show its mark, or no sound came for 2 s
-        (the lamp doesn't share its microphone, `LAMP_BUS_AUDIO`)."""
+        (the lamp doesn't share its microphone, `PAI_BUS_AUDIO`)."""
         return await self.request("microphone.stream", on=on)
 
     # The speaker (the `speaker` grant, never given by default): any sound

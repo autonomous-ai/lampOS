@@ -1,5 +1,6 @@
 //! Host operations for the first switch. The job owns admission, the updater
 //! lock, the durable baseline and writer fence. No test keys or guest paths.
+mod body_v2;
 mod generated;
 pub mod health;
 mod helpers;
@@ -370,7 +371,16 @@ impl Baseline {
         } else {
             texts::back(root);
         }
-        Ok(())
+        // Names goal 3 (#9961): each old program folder leads to its new
+        // home while moved, and is the old folder again on a return.
+        if forward {
+            for line in super::program_links::forward(root) {
+                eprintln!("lamp-update: {line}");
+            }
+            Ok(())
+        } else {
+            super::program_links::back_before_old_starts(root)
+        }
     }
 
     /// Also safe before the first install or after a cut between files.

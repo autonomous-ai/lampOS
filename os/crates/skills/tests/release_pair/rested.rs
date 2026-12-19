@@ -46,7 +46,7 @@ impl Fixture {
     fn new(writer: Release, reader: Release) -> Self {
         assert_eq!(std::env::consts::OS, "linux", "manual native fixture");
         assert_eq!(std::env::consts::ARCH, "aarch64", "manual native fixture");
-        let parent = std::env::var_os("LAMP_COMPAT_OUTPUT")
+        let parent = std::env::var_os("PAI_COMPAT_OUTPUT")
             .map(PathBuf::from)
             .unwrap_or_else(std::env::temp_dir);
         assert!(parent.is_absolute() && parent.is_dir());
@@ -158,6 +158,8 @@ impl Fixture {
             write(&folder.join(name), bytes);
             case.record(json!({"event":"manifest_frozen","file":name,"sha256":sha(bytes),"bytes":bytes.len()}));
         }
+        // Written as the installed shared bus is, with the names a release reads.
+        pai_bus::compat::share_with_releases_for_test(&case.root.join("b"));
         let bus = Bus::new(case.root.join("b"))
             .unwrap()
             .rescan_every(Duration::ZERO);

@@ -716,8 +716,10 @@ fn the_wrapper_fails_closed_without_the_token_and_runs_only_in_the_namespace() {
         "if [ \"$A\" = on ]; then\n  exec /usr/bin/unshare {} {NS} \"$@\"\nfi\n",
         NS_FLAGS.join(" ")
     )));
-    assert!(WRAPPER_TEXT.contains(&format!("A=${{{GATEWAY_ENV}-}}\nunset {GATEWAY_ENV}\n")));
-    assert!(UNIT_TEXT.contains(&format!(" {GATEWAY_ENV}=on\n")));
+    assert!(WRAPPER_TEXT.contains(&format!(
+        "A=${{{GATEWAY_ENV}-${{{OLD_GATEWAY_ENV}-}}}}\nunset {GATEWAY_ENV} {OLD_GATEWAY_ENV}\n"
+    )));
+    assert!(UNIT_TEXT.contains(&format!(" {GATEWAY_ENV}=on {OLD_GATEWAY_ENV}=on\n")));
     // Every other call: the gateway's namespaces by systemd's MainPID, its
     // PID namespace the one its children are in, then the caller's ids.
     assert!(WRAPPER_TEXT.contains(&format!(
@@ -742,7 +744,7 @@ fn the_wrapper_fails_closed_without_the_token_and_runs_only_in_the_namespace() {
     let printer = folder.path().join("unshare");
     fs::write(
         &printer,
-        "#!/bin/sh\necho \"token=$PAI_HERMES_TOKEN search=${PAI_SEARCH_TOKEN-unset} state=$OPENCLAW_STATE_DIR path=$PATH gateway=${LAMP_OPENCLAW_GATEWAY-unset}\"\necho \"args: $*\"\n",
+        "#!/bin/sh\necho \"token=$PAI_HERMES_TOKEN search=${PAI_SEARCH_TOKEN-unset} state=$OPENCLAW_STATE_DIR path=$PATH gateway=${PAI_OPENCLAW_GATEWAY-unset} old=${LAMP_OPENCLAW_GATEWAY-unset}\"\necho \"args: $*\"\n",
     )
     .unwrap();
     fs::set_permissions(&printer, fs::Permissions::from_mode(0o755)).unwrap();
@@ -769,17 +771,26 @@ fn the_wrapper_fails_closed_without_the_token_and_runs_only_in_the_namespace() {
             .replace("/usr/bin/systemctl", &systemctl.to_string_lossy()),
     )
     .unwrap();
-    let ran = |gateway: bool| {
+    let ran_with = |names: &[&str]| {
         let mut command = std::process::Command::new("/bin/sh");
         command
             .arg(&wrapper)
             .args(["gateway", "run"])
             .env("PATH", "/usr/bin:/bin")
-            .env_remove(GATEWAY_ENV);
-        if gateway {
-            command.env(GATEWAY_ENV, "on");
+            .env_remove(GATEWAY_ENV)
+            .env_remove(OLD_GATEWAY_ENV);
+        for name in names {
+            command.env(name, "on");
         }
         command.output().unwrap()
+    };
+    // As this build's unit sets them for one train: both, both cleared.
+    let ran = |gateway: bool| {
+        ran_with(if gateway {
+            &[GATEWAY_ENV, OLD_GATEWAY_ENV][..]
+        } else {
+            &[][..]
+        })
     };
     fs::write(&main_pid, "0\n").unwrap();
     let refused = ran(true);
@@ -793,8 +804,13 @@ fn the_wrapper_fails_closed_without_the_token_and_runs_only_in_the_namespace() {
     // No search token: the variable is there but empty, so OpenClaw leaves
     // `web_search` unavailable; with it, the token in `PAI_SEARCH_TOKEN`.
     assert!(out.contains(&format!(
-        "token=tok_0123456789abcdef search= state={STATE} path={NODE_BIN}:/usr/bin:/bin gateway=unset\n"
+        "token=tok_0123456789abcdef search= state={STATE} path={NODE_BIN}:/usr/bin:/bin gateway=unset old=unset\n"
     )));
+    // A unit of the build before sets only the old name: still the gateway,
+    // the same run, the name cleared.
+    let old_unit = ran_with(&[OLD_GATEWAY_ENV]);
+    assert!(old_unit.status.success(), "{old_unit:?}");
+    assert_eq!(old_unit.stdout, good.stdout);
     fs::write(&search, "srch_0123456789\n").unwrap();
     let out = String::from_utf8_lossy(&ran(true).stdout).into_owned();
     assert!(
@@ -1362,7 +1378,7 @@ fn the_gateway_unit_runs_through_the_wrapper_as_lampos_with_caps() {
         "TimeoutStopSec=150",
         "Nice=10",
         "CPUWeight=20",
-        "Environment=HOME=/var/lib/pai-openclaw OPENCLAW_STATE_DIR=/var/lib/pai-openclaw/state LAMP_OPENCLAW_GATEWAY=on",
+        "Environment=HOME=/var/lib/pai-openclaw OPENCLAW_STATE_DIR=/var/lib/pai-openclaw/state PAI_OPENCLAW_GATEWAY=on LAMP_OPENCLAW_GATEWAY=on",
         "MemoryMax=2500M",
         "[Install]",
         "WantedBy=multi-user.target",
@@ -2170,7 +2186,7 @@ fn lamp_tasks_own_namespace_check_is_the_installs_without_runuser() {
 /// validate` run in namespaces other than its running gateway's
 /// (`GatewayLockNamespaceError`, #7268). With the gateway's unit holding a
 /// `MainPID`, the check runs as `lampos` through [`WRAPPER`], which joins
-/// that gateway (never `LAMP_OPENCLAW_GATEWAY`, no stand-in token: the
+/// that gateway (never `PAI_OPENCLAW_GATEWAY`, no stand-in token: the
 /// wrapper passes the forwarder's own); with none running (`0`, as at a
 /// first install), in namespaces of its own as before, since there is no
 /// lock to clash with.
@@ -4547,6 +4563,60 @@ fn an_openclaw_installed_before_the_launcher_gets_it() {
     assert!(!runs.lines().iter().any(|line| line.contains(NPM_CI_ENV)));
 }
 
+/// lamp-dbda (#9961 c7846949514): the entry not added yet, no answer on
+/// the lamp's agent (Unknown) and the gateway down: nothing will start it,
+/// so no one-shot is asked for it, round after round. With the gateway
+/// running it still waits for pai-tasks to say the agent (#11316, #11333);
+/// OpenClaw wanted asks as before.
+#[test]
+fn no_one_shot_for_the_entry_while_the_agent_is_unknown_and_the_gateway_down() {
+    let lamp = Lamp::new();
+    lamp.harness_there();
+    tasks_there(&lamp, TASKS_BYTES);
+    let mut systemd = Fake::default();
+    round_shown(&lamp, &mut systemd, one_path());
+    install(&lamp, &Runs::new(&lamp), 20).unwrap();
+    let mut old = lamp.said().unwrap();
+    old.exec_allowlist = false;
+    write(&lamp.records(), old);
+    let at = |systemd: &mut Fake, gateway: Gateway, runs: &Runs| {
+        after_round_with(
+            lamp.root(),
+            &lamp.records(),
+            one_path(),
+            gateway,
+            true,
+            systemd,
+            &mut runs.runner(),
+            30,
+            Ok(crate::hermes_schedule::Window::Reached),
+            &mut quiet(),
+        )
+    };
+    let down = || Runs {
+        fail_on: Some(" is-active "),
+        ..Runs::new(&lamp)
+    };
+    for _ in 0..2 {
+        let mut systemd = Fake::default();
+        at(&mut systemd, Gateway::Unknown, &down());
+        assert_eq!(lamp.asked(), None, "no one-shot");
+        assert!(!systemd.asked.contains(&"start"), "{:?}", systemd.asked);
+        let said = lamp.said().unwrap();
+        assert!(said.install == "installed" && !said.exec_allowlist);
+    }
+    // Running with no answer: #11316's rule (#11333) holds maintenance too
+    // until pai-tasks says the lamp's agent, so nothing is asked either.
+    let mut systemd = Fake::default();
+    at(&mut systemd, Gateway::Unknown, &Runs::new(&lamp));
+    assert_eq!(lamp.asked(), None, "running, agent unknown");
+    assert!(!systemd.asked.contains(&"start"), "{:?}", systemd.asked);
+    // OpenClaw wanted: asked, as before.
+    let mut systemd = Fake::default();
+    at(&mut systemd, Gateway::Wanted, &Runs::new(&lamp));
+    assert!(lamp.asked().unwrap().one_path);
+}
+
 /// An add that fails (the gateway not answering yet) is not done: the
 /// install is still `installed`, the entry points stay, the record says
 /// no entry, and the next round asks again; the next try adds it.
@@ -6694,6 +6764,75 @@ fn the_version_files_are_read_only_as_themselves() {
     fs::remove_file(&header).unwrap();
     symlink(&outside, &header).unwrap();
     assert_eq!(node_version(lamp.root()), None);
+}
+
+/// #11316: lamp-update's round before pai-tasks says the lamp's agent
+/// (both restarted together) starts no maintenance one-shot for an
+/// OpenClaw already there; the record stays as it is, and a round that
+/// knows the agent asks it.
+#[test]
+fn maintenance_waits_until_pai_tasks_says_the_agent() {
+    // Finn's shape: OpenClaw installed with the one run path, its
+    // allow-list entry owed again (maintenance, not setup).
+    let lamp = Lamp::new();
+    lamp.harness_there();
+    tasks_there(&lamp, TASKS_BYTES);
+    round_shown(&lamp, &mut Fake::default(), one_path());
+    assert_eq!(
+        install(&lamp, &Runs::new(&lamp), 2).unwrap().install,
+        "installed"
+    );
+    round_shown(&lamp, &mut Fake::default(), one_path());
+    let said = record(&lamp.records()).unwrap();
+    let before = write(
+        &lamp.records(),
+        OpenclawInstall {
+            exec_allowlist: false,
+            ..said
+        },
+    );
+    let runs = Runs::new(&lamp);
+    let gateway_round = |gateway: Gateway, said: &mut Vec<String>| {
+        let mut systemd = Fake::default();
+        let done = after_round_with(
+            lamp.root(),
+            &lamp.records(),
+            one_path(),
+            gateway,
+            true,
+            &mut systemd,
+            &mut runs.runner(),
+            10,
+            Ok(crate::hermes_schedule::Window::Reached),
+            &mut |line: &str| said.push(line.to_owned()),
+        );
+        (done, systemd.asked)
+    };
+    let mut said = Vec::new();
+    let (done, asked) = gateway_round(Gateway::Unknown, &mut said);
+    assert_eq!(done, None, "{said:#?}");
+    assert!(!asked.contains(&"start"), "{asked:?}");
+    assert_eq!(record(&lamp.records()), Some(before));
+    assert!(
+        said.iter()
+            .any(|line| line.contains("waits until pai-tasks")),
+        "{said:#?}"
+    );
+    // A lamp with no app choice (no engine-default.json, Alex's shape):
+    // pai-tasks still says its order's first engine, `chosen_in_app`
+    // false, so the wait ends once pai-tasks answers.
+    let said = |reply: &str| gateway_wanted(true, default_of(reply));
+    assert_eq!(
+        said(r#"{"ok":true,"default":"openclaw","chosen_in_app":false,"gateway":"ready"}"#),
+        Gateway::Wanted
+    );
+    assert_eq!(
+        said(r#"{"ok":true,"default":"hermes","chosen_in_app":false,"gateway":"ready"}"#),
+        Gateway::NotWanted
+    );
+    let (done, asked) = gateway_round(Gateway::Wanted, &mut Vec::new());
+    assert!(asked.contains(&"start"), "{asked:?}");
+    assert_eq!(done.unwrap().install, "installing");
 }
 
 mod case9;

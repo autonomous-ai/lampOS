@@ -484,6 +484,47 @@ fn a_second_publisher_instance_under_the_same_name_shows_as_a_restart_and_not_as
     assert!(!message.publisher_restarted);
 }
 
+/// A second name for the socket bound at `path`, beside the bus root. A subscriber's drop removes only its own
+/// name, so the socket stays reachable through this one, and `wait_until_dead` on it answers whether anything
+/// still holds the socket: the same question as for a ghost's file, for a file the drop removes. Hard links to
+/// a socket file work on Linux and on a Mac alike; the link goes when the guard does. Where one cannot be made
+/// there is nothing to wait on, and the test is as racy as it was, not broken.
+struct Alias(PathBuf);
+
+impl Alias {
+    fn of(path: &Path, beside: &Path) -> Option<Self> {
+        let alias = beside.with_file_name(format!(
+            "{}-{}",
+            beside.file_name().unwrap().to_string_lossy(),
+            path.file_name().unwrap().to_string_lossy()
+        ));
+        fs::hard_link(path, &alias).ok()?;
+        Some(Alias(alias))
+    }
+}
+
+impl Drop for Alias {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
+/// Waits until nobody holds the socket bound at `path`. Dropping it here is
+/// not enough: a process another test spawns holds a copy of every
+/// descriptor from its fork until its exec, and until then a message to the
+/// socket is delivered instead of refused.
+fn wait_until_dead(path: &std::path::Path) {
+    let probe = UnixDatagram::unbound().unwrap();
+    for _ in 0..500 {
+        match probe.connect(path) {
+            Err(error) if error.kind() == std::io::ErrorKind::ConnectionRefused => return,
+            Err(error) => panic!("{}: {error}", path.display()),
+            Ok(()) => thread::sleep(std::time::Duration::from_millis(10)),
+        }
+    }
+    panic!("{} was still held after 5 s", path.display());
+}
+
 #[test]
 fn a_dropped_subscriber_removes_its_socket_and_a_dead_ones_is_removed_by_the_next_publish() {
     let root = Root::new();
@@ -505,7 +546,20 @@ fn a_dropped_subscriber_removes_its_socket_and_a_dead_ones_is_removed_by_the_nex
     let ghost = subs.join("ghost.1.0.sock");
     drop(UnixDatagram::bind(&ghost).unwrap());
     assert!(ghost.exists());
+    wait_until_dead(&ghost);
     let mut alive = bus.subscribe("servos", "alive").unwrap();
+    let alive_alias = Alias::of(
+        &sockets(&subs)
+            .into_iter()
+            .find(|path| {
+                path.file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .starts_with("alive.")
+            })
+            .expect("alive's file"),
+        &root.0,
+    );
     let mut publisher = bus.publisher("servos", Kind::Event, "body").unwrap();
     let outcome = publisher.publish_json(1, &1).unwrap();
     assert_eq!(
@@ -528,6 +582,9 @@ fn a_dropped_subscriber_removes_its_socket_and_a_dead_ones_is_removed_by_the_nex
     let dying = subs.join("dying.1.0.sock");
     let held = UnixDatagram::bind(&dying).unwrap();
     drop(alive);
+    if let Some(alias) = &alive_alias {
+        wait_until_dead(&alias.0);
+    }
     let outcome = publisher.publish_json(3, &3).unwrap();
     assert_eq!(
         (outcome.delivered, outcome.removed),
@@ -535,6 +592,7 @@ fn a_dropped_subscriber_removes_its_socket_and_a_dead_ones_is_removed_by_the_nex
         "alive went, dying came"
     );
     drop(held);
+    wait_until_dead(&dying);
     let mut successor = bus.subscribe("servos", "next").unwrap();
     let outcome = publisher.publish_json(4, &4).unwrap();
     assert_eq!(
@@ -676,7 +734,7 @@ fn invalid_topic_and_subscriber_names_are_refused_before_anything_is_created() {
     // Not under the root, and not beside it where `../x` would have gone.
     assert!(outer.contents().is_empty(), "{:?}", outer.contents());
     // A root has to be a place every process calls the same.
-    let error = Bus::new("run/lampos-bus").unwrap_err();
+    let error = Bus::new("run/pai-bus").unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
     assert!(error.to_string().contains("not an absolute path"));
 }
@@ -2106,6 +2164,9 @@ fn a_subscriber_keeps_statistics_of_what_came_and_what_did_not() {
 /// killed or exec's before its Drop (`<name>.<pid>.<n>.sock`, #7439).
 fn dead_socket(path: &Path) {
     drop(UnixDatagram::bind(path).unwrap());
+    // A process another test spawned holds a copy until its exec: one still held
+    // would look alive to the publisher and be sent to instead of removed.
+    wait_until_dead(path);
     assert!(path.exists());
 }
 
@@ -2162,6 +2223,11 @@ fn a_publisher_whose_sixty_four_died_takes_the_live_newcomer() {
     let mut publisher = bus.publisher("apps/took", Kind::Event, "control").unwrap();
     assert_eq!(publisher.publish_json(1, &1).unwrap().delivered, 64);
     drop(bound);
+    // A process another test spawned holds a copy of each until its exec: any one
+    // still held would look alive to the publisher, and the newcomer would be the 65th.
+    for pid in 0..pai_bus::MOST_SUBSCRIBERS {
+        wait_until_dead(&subs.join(format!("a.{pid}.0.sock")));
+    }
     let mut live = bus.subscribe("apps/took", "voice").unwrap();
     let outcome = publisher.publish_json(2, &2).expect("no trouble");
     assert_eq!(
@@ -2171,6 +2237,63 @@ fn a_publisher_whose_sixty_four_died_takes_the_live_newcomer() {
     assert_eq!(live.recv(WAIT).unwrap().expect("heard").header.seq, 2);
     assert_eq!(sockets(&subs).len(), 1);
     assert_eq!(publisher.subscribers().len(), 1);
+}
+
+/// Names goal 5 (the owner, 19 Dec; #9961): every old name in the bridge
+/// table still reaches its new one. Walked from the table, so a pair added
+/// there is checked here too. A message on either spelling of a topic is
+/// heard on the other, on the one folder of the new name; a declaration
+/// with an old type is read with its new type.
+#[test]
+fn every_old_name_in_the_bridge_table_reaches_its_new_one() {
+    let (topics, types) = pai_bus::compat::pairs();
+    assert!(!topics.is_empty() && !types.is_empty());
+    for &(old, new) in topics {
+        for (write, read) in [(old, new), (new, old)] {
+            let root = Root::new();
+            let bus = root.bus();
+            let mut sub = bus.subscribe(read, "reader").unwrap();
+            let mut publisher = bus.publisher(write, Kind::Event, "writer").unwrap();
+            publisher.publish_json(1, &json!(write)).unwrap();
+            let heard = sub.recv(WAIT).unwrap().expect(write);
+            assert_eq!(heard.header.topic, new, "{write} heard on {read}");
+            assert_eq!(heard.json().unwrap(), json!(write));
+            assert!(!root.0.join(old).exists(), "{old} made a folder of its own");
+        }
+    }
+    for &(old, new) in types {
+        // A package moves whole, so one of its messages stands for it.
+        let (old, new) = if old.contains('/') {
+            (old.to_owned(), new.to_owned())
+        } else {
+            (format!("{old}/Probe"), format!("{new}/Probe"))
+        };
+        for (declared, expected) in [(&old, &new), (&new, &old)] {
+            let root = Root::new();
+            let bus = root.bus();
+            let mut sub = bus
+                .subscribe_typed("probe/types", "reader", expected)
+                .unwrap();
+            let mut publisher = bus
+                .publisher_declared(
+                    "probe/types",
+                    &Declaration::new(declared, 1, Kind::Latest),
+                    "writer",
+                )
+                .unwrap();
+            publisher.publish_json(1, &json!(1)).unwrap();
+            let heard = sub.recv(WAIT).unwrap().expect(declared);
+            assert_eq!(
+                heard.header.type_name.as_deref(),
+                Some(new.as_str()),
+                "{declared}"
+            );
+            assert_eq!(
+                bus.declaration("probe/types").unwrap().unwrap().type_name,
+                new
+            );
+        }
+    }
 }
 
 #[test]

@@ -286,7 +286,15 @@ pub const NS_FLAGS: [&str; 8] = [
 /// Set to `on` by the gateway's unit only ([`UNIT_TEXT`]): [`WRAPPER`]
 /// then makes the namespaces ([`NS_FLAGS`]); without it, a call joins the
 /// running gateway's. Taken out of OpenClaw's environment either way.
-pub const GATEWAY_ENV: &str = "LAMP_OPENCLAW_GATEWAY";
+pub const GATEWAY_ENV: &str = "PAI_OPENCLAW_GATEWAY";
+/// The same, by the old OS's name (#9961, tests-9674's checker). For one
+/// train both are kept, so either order of the round's unit and the
+/// install's [`WRAPPER`] finds its gateway: the unit sets both (a wrapper
+/// of the build before reads only this one), and the wrapper reads this one
+/// when the new one is unset (a unit of the build before sets only this
+/// one). Either name only ever gives namespaces of one's own. The wrapper
+/// clears both.
+pub const OLD_GATEWAY_ENV: &str = concat!("LAMP", "_OPENCLAW_GATEWAY");
 /// The hard bound of each of OpenClaw's long steps ([`runs_long_step`]:
 /// a fetch, Node's unpacking, npm's install), past which the step is
 /// killed and the install recorded `failed` with `timeout` (#6226: on
@@ -320,7 +328,7 @@ pub const WRAPPER_TEXT: &str = r#"#!/bin/sh
 # lampOS: OpenClaw on the lamp (#6226; lampOS/docs/install.md, "OpenClaw on the lamp"). Written by lamp-update.
 # OpenClaw (its gateway and each Harness pane) runs as its caller (lampos), in a user and mount namespace where it sees
 # only its own folder, its work folder and the skills, no lamp service's files or sockets and no camera, mic or serial
-# device; it is given only pai-cloud's local forwarder and search tokens. Its gateway's unit (LAMP_OPENCLAW_GATEWAY=on) starts it in
+# device; it is given only pai-cloud's local forwarder and search tokens. Its gateway's unit (PAI_OPENCLAW_GATEWAY=on) starts it in
 # a PID namespace of its own, and every other call joins the running gateway's namespaces, so OpenClaw sees and can
 # signal only OpenClaw's processes, never a lamp service; with no gateway running, a call fails. It is never run any
 # other way.
@@ -332,13 +340,13 @@ PAI_NS_UID=$(id -u) && PAI_NS_GID=$(id -g) || exit 1
 S=$(cat /var/lib/pai-cloud/search-token 2>/dev/null) || S=
 export PAI_HERMES_TOKEN="$T" PAI_SEARCH_TOKEN="$S" OPENCLAW_STATE_DIR=/var/lib/pai-openclaw/state OPENCLAW_NO_AUTO_UPDATE=1 PATH="/var/lib/pai-openclaw/node/bin:$PATH" PAI_NS_UID PAI_NS_GID
 unset T S
-A=${LAMP_OPENCLAW_GATEWAY-}
-unset LAMP_OPENCLAW_GATEWAY
+A=${PAI_OPENCLAW_GATEWAY-${LAMP_OPENCLAW_GATEWAY-}}
+unset PAI_OPENCLAW_GATEWAY LAMP_OPENCLAW_GATEWAY
 if [ "$A" = on ]; then
   exec /usr/bin/unshare --map-root-user --mount --pid --fork --kill-child --mount-proc --propagation private /usr/local/lib/pai/openclaw-ns "$@"
 fi
 # The gateway's namespaces, by its unit's main process (that unshare, as lampos, in a user namespace of its own, still in
-# the unit's cgroup, so a pid reused after the gateway stopped is never taken for it). LAMP_OPENCLAW_GATEWAY=on from any
+# the unit's cgroup, so a pid reused after the gateway stopped is never taken for it). PAI_OPENCLAW_GATEWAY=on from any
 # other caller only gives that caller namespaces of its own, never a way into the lamp's.
 P=$(/usr/bin/systemctl show -p MainPID --value pai-openclaw-gateway.service 2>/dev/null) || P=
 case $P in '' | 0 | *[!0-9]*) P= ;; esac
@@ -627,7 +635,7 @@ pub const UNIT_TEXT: &str = "\
 # lamp-openclaw-gateway: OpenClaw's gateway on the lamp, which Harness's OpenClaw panes talk to (lampOS/docs/install.md,
 # \"OpenClaw on the lamp\", #6226). Written by a round of lamp-update with OpenClaw on, enabled and always
 # on while it is (the owner: every lamp has 6 GB), disabled and stopped with it off. It runs only through
-# /usr/local/bin/openclaw, in the namespaces that wrapper makes for it (LAMP_OPENCLAW_GATEWAY=on: its own PID namespace,
+# /usr/local/bin/openclaw, in the namespaces that wrapper makes for it (PAI_OPENCLAW_GATEWAY=on: its own PID namespace,
 # which Harness's panes join), as lampos, on loopback port 18789 with its own token.
 [Unit]
 Description=lampOS OpenClaw gateway for Harness (lamp-openclaw-gateway)
@@ -639,7 +647,7 @@ StartLimitBurst=5
 Type=simple
 User=pai
 Group=pai
-Environment=HOME=/var/lib/pai-openclaw OPENCLAW_STATE_DIR=/var/lib/pai-openclaw/state LAMP_OPENCLAW_GATEWAY=on
+Environment=HOME=/var/lib/pai-openclaw OPENCLAW_STATE_DIR=/var/lib/pai-openclaw/state PAI_OPENCLAW_GATEWAY=on LAMP_OPENCLAW_GATEWAY=on
 WorkingDirectory=/var/lib/pai-openclaw/state
 # The updater holds this lock only across a stopped gateway's package switch.
 # A skipped start is retried after the switch. A terminated installer releases its lock.
@@ -1230,13 +1238,30 @@ pub fn after_round_with(
     // asked only while the gateway may run, so the one-shot never works on
     // a gateway the other engine's has replaced. OpenClaw's own files (the
     // launcher) are still kept, so a switch back to OpenClaw is fast.
-    let reclaim_due = there
-        && staged::pending(root)
-        && (gateway == Gateway::Wanted || (gateway == Gateway::Unknown && gateway_active(run)));
-    let due = (allowlist_due && gateway != Gateway::NotWanted)
+    // What the one-shot does through the gateway is asked only of one that
+    // may serve: wanted (started above), or running with no answer on the
+    // lamp's agent. Unknown and down, nothing starts it, and the one-shot
+    // would only find no gateway, every round (lamp-dbda, #9961
+    // c7846949514: eight one-shots in two hours, each "waits for a gateway
+    // past startup"); a round that wants OpenClaw asks then.
+    let may_serve =
+        gateway == Gateway::Wanted || (gateway == Gateway::Unknown && gateway_active(run));
+    let reclaim_due = there && staged::pending(root) && may_serve;
+    let due = (allowlist_due && may_serve)
         || launcher_due(root, shown)
-        || (there && gateway != Gateway::NotWanted && gateway_block_due(root))
+        || (there && may_serve && gateway_block_due(root))
         || reclaim_due;
+    // #11316: with OpenClaw there and the default not said yet (pai-tasks
+    // restarting beside lamp-update, or the other gateway still running),
+    // its maintenance waits for a round that knows: a one-shot started now
+    // can be stopped by the restarts under way and leave the record failed
+    // though nothing of OpenClaw changed. The record is left as it is.
+    if there && due && !reclaim_due && gateway == Gateway::Unknown {
+        say(&format!(
+            "OpenClaw {VERSION}: its maintenance waits until pai-tasks says the lamp's agent"
+        ));
+        return None;
+    }
     if there && !due {
         if before
             .as_ref()

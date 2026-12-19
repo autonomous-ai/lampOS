@@ -14,7 +14,7 @@
 #   none           neither.
 # A ROW, a "lamp row for" or a "no row needed" on a quoted line ("> …") or inside a fenced code block is someone else's
 # text and never counts (markers.py's quoted). Only comments from writers count (markers.py's --writers /
-# LAMP_COORD_WRITERS; none given: none count, and it prints "none"). The heads are reads2.py's: the PR's head and earlier
+# PAI_COORD_WRITERS; none given: none count, and it prints "none"). The heads are reads2.py's: the PR's head and earlier
 # heads with the same patch (lib.sh's coord_same_patch), so a plain rebase keeps a READ-OK's "no row needed".
 #
 # 14 Nov (the readers' P3s on #7034): tighter.
@@ -22,7 +22,7 @@
 #   ROW line never counts (fail closed).
 # - A failed row is no row: a ROW or "lamp row for #N" comment whose first 300 characters say FAIL, or VOID, and not
 #   PASS (the words, in capitals) doesn't count.
-# - A switch-on needs a real row: with --switch-on (the bot passes it when the PR's diff turns a LAMP_ switch on in a
+# - A switch-on needs a real row: with --switch-on (the bot passes it when the PR's diff turns a PAI_ (or LAMP_) switch on in a
 #   product unit, lib.sh's coord_switch_on), "no row needed" never carries; only a row does.
 #
 # 14 Nov 15:40 (the lead): "a ROW line names the lamp, the build (seq or commit) and quotes the journal lines that show the

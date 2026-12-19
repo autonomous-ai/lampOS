@@ -3,16 +3,16 @@
 # changed beyond its time line, a docs-only PR onto lamp-voice from a new branch first/build-rows-MMDD-HHMM (the lead on #1711).
 # 3 Nov: paths from the environment (README.md):
 #   TOOLS_DIR         these scripts (default: this script's folder)
-#   LAMP_COORD_STATE  work files: labels.json, gen/ (default: ~/.lamp-coordination)
+#   PAI_COORD_STATE  work files: labels.json, gen/ (default: ~/.lamp-coordination)
 #   REPO_DIR          the checkout gh runs in (default: the repo holding TOOLS_DIR)
-#   ROWS_WORKTREE     a clean worktree the rows branch is made in (default: $LAMP_COORD_STATE/wt-rows, added if missing)
-#   ROWS_SOURCE       the review page's build.py, private and not in the repo (default: $LAMP_COORD_STATE/review-page/build.py)
+#   ROWS_WORKTREE     a clean worktree the rows branch is made in (default: $PAI_COORD_STATE/wt-rows, added if missing)
+#   ROWS_SOURCE       the review page's build.py, private and not in the repo (default: $PAI_COORD_STATE/review-page/build.py)
 #   PRIVATE_NAMES     names that must never reach the public file, one extended regex a line, not in the repo
-#                     (default: $LAMP_COORD_STATE/private-names.txt; missing or empty: stop)
+#                     (default: $PAI_COORD_STATE/private-names.txt; missing or empty: stop)
 #   PYTHON            default: python3
 TOOLS_DIR="${TOOLS_DIR:-${0:A:h}}"; PYTHON="${PYTHON:-python3}"
 source "$TOOLS_DIR/lib.sh" || exit 1
-SP="${LAMP_COORD_STATE:-$HOME/.lamp-coordination}"; mkdir -p $SP/gen || exit 1
+SP="${PAI_COORD_STATE:-${LAMP_COORD_STATE:-$HOME/.lamp-coordination}}"; mkdir -p $SP/gen || exit 1
 R="${REPO_DIR:-$(git -C $TOOLS_DIR rev-parse --show-toplevel)}"; W="${ROWS_WORKTREE:-$SP/wt-rows}"
 ROWS_SOURCE="${ROWS_SOURCE:-$SP/review-page/build.py}"; NAMES="${PRIVATE_NAMES:-$SP/private-names.txt}"
 [[ -s $ROWS_SOURCE ]] || { echo "no review page at $ROWS_SOURCE (set ROWS_SOURCE): stop"; exit 1; }

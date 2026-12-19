@@ -1,5 +1,5 @@
 # holds-handed.tsv: HOLDs handed to a stand-in reader after their own reader was silent on the PR for 12 hours.
-# The real file is state, not code (its keys hold account logins): keep it at $LAMP_COORD_STATE/holds-handed.tsv
+# The real file is state, not code (its keys hold account logins): keep it at $PAI_COORD_STATE/holds-handed.tsv
 # (or point $HOLDS_HANDED at it). Never commit it. Lines starting with # are ignored.
 # One hand-over a line, tab-separated, at least four fields:
 #   PR  held-key  stand-in-key  link-to-the-hand-over-comment  [note]

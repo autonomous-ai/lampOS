@@ -9,7 +9,7 @@
 #   deploy/build-lamp-tasks-static.sh OUT_DIR
 #
 # Builds lamp-tasks alone with +crt-static for the host's own target, or
-# LAMP_TASKS_TARGET when cross-compiling (its own target dir, so the workspace
+# PAI_TASKS_TRIPLE when cross-compiling (its own target dir, so the workspace
 # build's flags are untouched), checks it has no INTERP program header, and
 # installs it under its Cargo binary name in OUT_DIR. Run from os/. Exit 1 when it isn't
 # static, or when readelf can't say (fails closed). When the target is the
@@ -28,7 +28,10 @@ if len(names) != 1:
     sys.exit("expected exactly one tasks binary")
 print(names[0])
 ')
-triple=${LAMP_TASKS_TARGET:-$(rustc -vV | sed -n 's/^host: //p')}
+# Its old name, LAMP_TASKS_TARGET, was also the voice's tasks target (an alias such as
+# office): refused rather than read, so a stale shell never builds for the wrong target.
+[ -z "${LAMP_TASKS_TARGET:-}" ] || { echo "LAMP_TASKS_TARGET is now PAI_TASKS_TRIPLE" >&2; exit 2; }
+triple=${PAI_TASKS_TRIPLE:-$(rustc -vV | sed -n 's/^host: //p')}
 RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=+crt-static" \
   cargo build --locked --release -p pai-tasks --bin "$tasks" \
   --target "$triple" --target-dir target/lamp-tasks-static

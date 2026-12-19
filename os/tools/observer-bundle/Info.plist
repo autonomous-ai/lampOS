@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleDevelopmentRegion</key><string>en</string>
-    <key>CFBundleExecutable</key><string>lamp-observer</string>
+    <key>CFBundleExecutable</key><string>pai-observer</string>
     <key>CFBundleIdentifier</key><string>ai.autonomous.lamp.room-observer</string>
     <key>CFBundleName</key><string>Lamp Room Observer</string>
     <key>CFBundleDisplayName</key><string>Lamp Room Observer</string>

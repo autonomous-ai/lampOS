@@ -13,8 +13,11 @@
 //! list is left to run out.
 //!
 //! With `PAI_PRESENCE=on` as well (#1677), whether anyone is at the lamp,
-//! on `room/presence` ([`crate::away`]): the faces of each look and the
-//! voice's lines on `voice/heard`, said once a second while the eyes look.
+//! on `room/presence` ([`crate::away`]): the faces of each look that count
+//! (sure or near, [`crate::away::face_counts`]), the voice's lines on
+//! `voice/heard` and a sure body on `humans/bodies/tracked`
+//! ([`crate::bodies::sure`], holding someone a face or voice showed), said
+//! once a second while the eyes look.
 use crate::{
     activity::{Judge, Look},
     away::Away,
@@ -24,7 +27,7 @@ use crate::{
 };
 use pai_bus::{Bus, Publisher, Subscriber};
 use pai_msgs::{
-    CameraClosed, Diagnostic, Face, Faces, FamiliarLevel, HumanFamiliar, HumanSeems, Level,
+    Bodies, CameraClosed, Diagnostic, Face, Faces, FamiliarLevel, HumanFamiliar, HumanSeems, Level,
     RoomActivity, RoomPresence, Speech, StoodUp, TurnVerdict, VoiceTurn,
 };
 use serde::Serialize;
@@ -468,6 +471,10 @@ struct Presence {
     /// turns on `voice/turn`.
     heard: Subscriber,
     addressed: bool,
+    /// The body in view on `humans/bodies/tracked`, the eyes' own runs
+    /// read back off the bus as any reader reads them: a sure one holds
+    /// someone, and a run with none ends a pause sooner ([`Away::body_run`]).
+    bodies: Subscriber,
     away: Away,
     /// Whether the last value said someone, for the journal's line.
     said_someone: bool,
@@ -575,6 +582,14 @@ impl BusOut {
         self.presence.is_some()
     }
 
+    /// The newest look's picture's mean luma (`dark::luma`), for presence:
+    /// a body run on a dark picture is no look at the room (`Away::lit`).
+    pub fn light(&mut self, luma: f32) {
+        if let Some(presence) = self.presence.as_mut() {
+            presence.away.lit(luma);
+        }
+    }
+
     /// Whether `room/presence` says someone at `now_us`: none said, nobody.
     pub fn someone(&self, now_us: u64) -> bool {
         self.presence
@@ -662,10 +677,12 @@ impl BusOut {
         } else {
             bus.subscribe_typed(Speech::TOPICS[0], "eyes_presence", Speech::TYPE)?
         };
+        let bodies = bus.subscribe_typed(Bodies::TOPIC, "eyes_presence", Bodies::TYPE)?;
         self.presence = Some(Presence {
             out,
             heard,
             addressed,
+            bodies,
             away: Away::default(),
             said_someone: false,
         });
@@ -820,12 +837,21 @@ impl BusOut {
         self.alive_at_us = now_us;
         let _ = self.faces.publish_json(now_us, &seen);
         if let Some(presence) = self.presence.as_mut() {
-            // The faces as published, clamped to the picture, so the
-            // journal's height matches `humans/faces/tracked`.
-            let tallest = seen
-                .faces
+            // The faces published (a box with some size in the picture),
+            // each judged sure or near by the detector's own height, not
+            // the height cut by the picture's edge: a face at the desk cut
+            // by the top or bottom scores lower (0.61 seen) and is still
+            // near. The journal's height is the published, clamped one, as
+            // `humans/faces/tracked` says it.
+            let picture_tall = filled.1.max(1) as f32;
+            let tallest = found
                 .iter()
-                .map(|face| face.ymax - face.ymin)
+                .map(|face| (face, edges(face, filled)))
+                .filter(|(_, edge)| edge[0] < edge[2] && edge[1] < edge[3])
+                .filter(|(face, _)| {
+                    crate::away::face_counts(face.score, face.height / picture_tall)
+                })
+                .map(|(_, edge)| edge[3] - edge[1])
                 .max_by(f32::total_cmp);
             presence.away.looked(now_us, tallest);
         }
@@ -929,10 +955,25 @@ impl BusOut {
                     presence.away.heard(line.header.at_us.min(now_us));
                 }
             }
+            // Each body run, when it was said: a sure body holds someone a
+            // face or voice showed and begins nobody; a run with none is the
+            // body looked for and nobody found (`Away::body_run`).
+            while let Ok(Some(line)) = presence.bodies.recv(Duration::ZERO) {
+                if let Ok(said) = line.parse::<Bodies>() {
+                    let sure = said.bodies.iter().any(crate::bodies::sure);
+                    presence.away.body_run(line.header.at_us.min(now_us), sure);
+                }
+            }
             let before = presence.said_someone;
             if let Some(now) = presence.away.say(now_us) {
                 if now.someone && !before {
                     eprintln!("pai-eyes: someone at the lamp ({})", presence.away.cause());
+                }
+                if !now.someone && before {
+                    eprintln!(
+                        "pai-eyes: nobody at the lamp ({})",
+                        presence.away.left(now_us)
+                    );
                 }
                 presence.said_someone = now.someone;
                 let _ = presence.out.publish_json(now_us, &now);
@@ -1515,6 +1556,7 @@ mod tests {
             said.first(),
             Some(&RoomPresence {
                 someone: false,
+                someone_now: Some(false),
                 nobody_s: 0,
                 by: None,
             })
@@ -1527,6 +1569,7 @@ mod tests {
             said[before_voice - 1],
             RoomPresence {
                 someone: false,
+                someone_now: Some(false),
                 nobody_s: 24,
                 by: None,
             }
@@ -1600,6 +1643,7 @@ mod tests {
             last,
             Some(RoomPresence {
                 someone: true,
+                someone_now: Some(true),
                 nobody_s: 0,
                 by: Some(pai_msgs::SeenBy::Voice),
             })
@@ -1631,6 +1675,140 @@ mod tests {
             }
         }
         assert_eq!(last.map(|now| now.someone), Some(true), "{last:?}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// Head down writing: the face gone, the body run said on
+    /// `humans/bodies/tracked` (the eyes' own, read back off the bus) holds
+    /// someone a face showed; a body with nobody there, or an unsure one, is
+    /// nobody. Runs with none after a body that held them alone are no
+    /// leaving: the pause holds its 20 s (`Away::body_run`,
+    /// `Away::seen_empty_ends`, `bodies::sure`).
+    #[test]
+    fn a_sure_body_on_its_topic_holds_someone_a_face_showed() {
+        let root = std::path::PathBuf::from(format!("/tmp/lsb-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut out = BusOut::on(&bus).unwrap();
+        out.say_presence_by(&bus, false).unwrap();
+        let mut runs = bus
+            .publisher_declared(Bodies::TOPIC, &Bodies::declaration(), SOURCE)
+            .unwrap();
+        // Both shoulders at 0.5, 0.3 of the frame apart; or the left at 0.1.
+        let body = |sure: bool| Bodies {
+            stamp: 1.0,
+            bodies: vec![pai_msgs::Body {
+                score: 0.4,
+                keypoints: (0..17)
+                    .map(|point| pai_msgs::Keypoint {
+                        x: match point {
+                            5 => 0.65,
+                            6 => 0.35,
+                            _ => 0.5,
+                        },
+                        y: 0.6,
+                        score: if point == 5 && !sure { 0.1 } else { 0.5 },
+                    })
+                    .collect(),
+            }],
+            model: "movenet-lightning-i16-1".into(),
+        };
+        let s = 1_000_000u64;
+        let someone = |out: &BusOut, at: u64| {
+            let now = out.presence.as_ref().unwrap().away.now(at).unwrap();
+            (now.someone, now.someone_now)
+        };
+        let mut look = |out: &mut BusOut, at: u64, sure: Option<bool>| {
+            out.saw(&[], &[], PICTURE, at);
+            if let Some(sure) = sure {
+                runs.publish_json(at, &body(sure)).unwrap();
+            }
+            out.tick(at);
+        };
+        // A body with nobody there: nobody.
+        look(&mut out, s, Some(true));
+        look(&mut out, 2 * s, None);
+        assert_eq!(someone(&out, 2 * s), (false, Some(false)), "a body alone");
+        // A face at 3 s, then gone; a sure body each second to 30 s.
+        out.saw(
+            &[face(240.0, 120.0, 160.0, 200.0, 0.0)],
+            &[],
+            PICTURE,
+            3 * s,
+        );
+        out.tick(3 * s);
+        for second in 4..=30 {
+            look(&mut out, second * s, Some(true));
+        }
+        assert_eq!(
+            someone(&out, 30 * s),
+            (true, Some(true)),
+            "held by the body 27 s after the face"
+        );
+        // One shoulder unsure: no hold, and the runs are the body looked for
+        // and nobody found. The body held them alone for 27 s (head down):
+        // no leaving, so the pause holds 20 s after the last sure body.
+        for second in 31..=50 {
+            look(&mut out, second * s, Some(false));
+        }
+        assert_eq!(someone(&out, 34 * s), (true, Some(true)));
+        assert_eq!(someone(&out, 35 * s), (true, Some(false)));
+        assert_eq!(someone(&out, 49 * s), (true, Some(false)));
+        assert_eq!(someone(&out, 50 * s), (false, Some(false)));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// A far face the detector is unsure of shows nobody at the lamp, now or
+    /// held; one it is sure of, or a near one, does (`away::face_counts`).
+    #[test]
+    fn only_a_sure_or_near_face_is_someone() {
+        let root = std::path::PathBuf::from(format!("/tmp/lsn-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut out = BusOut::on(&bus).unwrap();
+        out.say_presence_by(&bus, false).unwrap();
+        let s = 1_000_000u64;
+        // 24 of 480 tall: 0.05 of the picture.
+        let far = |score: f32| faces::Face {
+            score,
+            ..face(500.0, 100.0, 20.0, 24.0, 0.0)
+        };
+        let someone = |out: &BusOut, at: u64| {
+            let now = out.presence.as_ref().unwrap().away.now(at).unwrap();
+            (now.someone, now.someone_now)
+        };
+        out.saw(&[far(0.62)], &[], PICTURE, s);
+        assert_eq!(someone(&out, s), (false, Some(false)), "an unsure far face");
+        out.saw(&[far(0.78)], &[], PICTURE, 2 * s);
+        assert_eq!(someone(&out, 2 * s), (true, Some(true)), "a sure far face");
+        // Near (0.20 of the picture), however unsure, on a judge begun again.
+        out.presence.as_mut().unwrap().away = Away::default();
+        let near = faces::Face {
+            score: 0.61,
+            ..face(240.0, 120.0, 80.0, 96.0, 0.0)
+        };
+        out.saw(&[near], &[], PICTURE, 10 * s);
+        assert_eq!(someone(&out, 10 * s), (true, Some(true)), "a near face");
+        // Near by the detector's own height, cut by the picture's top edge to
+        // a sliver (from -90 to 6, 6 of 480 in the picture), and unsure: still
+        // someone, its journal height the sliver's.
+        out.presence.as_mut().unwrap().away = Away::default();
+        let cut = faces::Face {
+            score: 0.61,
+            ..face(240.0, -90.0, 80.0, 96.0, 0.0)
+        };
+        out.saw(&[cut], &[], PICTURE, 20 * s);
+        assert_eq!(
+            someone(&out, 20 * s),
+            (true, Some(true)),
+            "a near face cut by the edge"
+        );
+        assert_eq!(
+            out.presence.as_ref().unwrap().away.cause(),
+            "face, 0.01 of the picture tall"
+        );
         std::fs::remove_dir_all(&root).unwrap();
     }
 

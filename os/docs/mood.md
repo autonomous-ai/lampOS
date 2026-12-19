@@ -422,7 +422,7 @@ sudo MOOD_BIN=/opt/pai/mood/current/pai-mood EVAL=/path/to/pai-voice-eval \
 ```
 
 It taps `expression/body` for 60 s with Mood off, then starts `pai-mood` as
-a transient unit (`lamp-mood-check`, as `RUN_AS`, orangepi
+a transient unit (`pai-mood-check`, as `RUN_AS`, orangepi
 by default) and taps `expression/body` and `mood/state` for 60 s more. Then
 it stops Mood, with nothing installed. The shell only runs the minute: the
 numbers are `pai-voice-eval mood-minute DIR`'s (`crates/voice-eval/src/mood_minute.rs`),
@@ -470,7 +470,7 @@ that turns Mood on for lamp-4ace. It runs Expression in shadow: its own command 
 of its own, so it plans each move on `expression/state` and asks the body
 for nothing. It's refused, with nothing changed, while a Mood already runs
 (`pai-mood.service` or a trial's left behind). Then, after the trial's mark so the readers' first lines are
-seen, it starts `pai-mood` as a transient unit (`lamp-trial-mood`,
+seen, it starts `pai-mood` as a transient unit (`pai-trial-mood`,
 as Expression's user). It passes on all of these within
 120 s:
 

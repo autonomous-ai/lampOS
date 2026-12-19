@@ -10,6 +10,7 @@ mod care_turn;
 mod checking_line;
 mod clash_note;
 mod code_yes_name_only;
+mod cold_start_example;
 mod cut_to_a_person;
 mod day_shed_held;
 mod decline_silent;
@@ -570,6 +571,7 @@ fn paused(request: u64) -> ProviderInput {
 }
 fn written(request: u64, words: &str) -> ProviderInput {
     ProviderInput::Written {
+        moment: false,
         search: false,
         request,
         session: 1,
@@ -662,6 +664,7 @@ async fn turn_within(engine: &mut Engine, wait: Duration) -> Vec<String> {
             ProviderOutput::ServiceCalled { request } => (format!("service:{request}"), false),
             ProviderOutput::StopAnswered { request } => (format!("stop:{request}"), false),
             ProviderOutput::MakeWaiting { request } => (format!("make_waiting:{request}"), false),
+            ProviderOutput::StayedQuiet { request } => (format!("stayed_quiet:{request}"), false),
             ProviderOutput::MadeRunNow { skill, .. } => (format!("made_run:{skill}"), false),
             // A look asked by its call, dropped or not (`LookAsked`).
             ProviderOutput::LookAsked { request, .. } => (format!("look_asked:{request}"), false),
@@ -2645,6 +2648,102 @@ async fn not_for_me_ends_the_turn_in_silence() {
     assert!(calls.lock().unwrap().is_empty());
 }
 
+/// `turn` marked a moment or not (`ProviderInput::Written`'s `moment`).
+fn marked(mut turn: ProviderInput, on: bool) -> ProviderInput {
+    if let ProviderInput::Written { moment, .. } = &mut turn {
+        *moment = on;
+    }
+    turn
+}
+
+/// #10683: a moment the model leaves unsaid by its own `stay_quiet` call
+/// ends after that round, the coordinator told so; the same call on any
+/// other turn the lamp writes is no such end, and the next round is asked.
+#[tokio::test]
+async fn a_moment_the_model_leaves_unsaid_ends_unsaid() {
+    let note = "They are back at their desk. Say only a hello.";
+    for quiet in [true, false] {
+        let script = Arc::new(Script {
+            chats: Mutex::new(
+                [
+                    vec![
+                        Ok(ChatEvent::ToolCalls(vec![call(
+                            "c1",
+                            crate::say::STAY_QUIET,
+                            json!({}),
+                        )])),
+                        Ok(ChatEvent::Done),
+                    ],
+                    vec![text("Welcome back."), Ok(ChatEvent::Done)],
+                ]
+                .into(),
+            ),
+            ..Script::default()
+        });
+        let (mut engine, _, _) = scripted(script.clone());
+        engine.submit(marked(written(1, note), quiet));
+        let labels = turn(&mut engine).await;
+        // The moment's turn is framed so, by its mark alone.
+        let first = script.asked.lock().unwrap()[0].clone();
+        assert_eq!(
+            first.last().unwrap().words() == Some(crate::say::moment_turn(note).as_str()),
+            quiet,
+            "{first:?}"
+        );
+        assert_eq!(
+            labels.contains(&"stayed_quiet:1".to_owned()),
+            quiet,
+            "{labels:?}"
+        );
+        assert_eq!(
+            script.asked.lock().unwrap().len(),
+            if quiet { 1 } else { 2 },
+            "{labels:?}"
+        );
+        // Only the moment's request is told `stay_quiet`: every other
+        // turn's asks the service to leave it out.
+        let withheld = script.withheld.lock().unwrap().clone();
+        assert_eq!(
+            withheld[0].contains(&crate::say::STAY_QUIET),
+            !quiet,
+            "{withheld:?}"
+        );
+    }
+}
+
+/// #10683: words the model sent to the speaker before its `stay_quiet`
+/// still play, and the moment is not told unsaid; no round follows.
+#[tokio::test]
+async fn a_moments_words_before_stay_quiet_play_and_it_is_not_unsaid() {
+    let script = Arc::new(Script {
+        chats: Mutex::new(
+            [
+                vec![
+                    text("Welcome back."),
+                    Ok(ChatEvent::ToolCalls(vec![call(
+                        "c1",
+                        crate::say::STAY_QUIET,
+                        json!({}),
+                    )])),
+                    Ok(ChatEvent::Done),
+                ],
+                vec![text("Never asked."), Ok(ChatEvent::Done)],
+            ]
+            .into(),
+        ),
+        ..Script::default()
+    });
+    let (mut engine, _, _) = scripted(script.clone());
+    engine.submit(marked(written(1, "Say hello."), true));
+    let labels = turn(&mut engine).await;
+    assert!(!labels.contains(&"stayed_quiet:1".to_owned()), "{labels:?}");
+    assert!(
+        labels.iter().any(|label| label.starts_with("audio:")),
+        "{labels:?}"
+    );
+    assert_eq!(script.asked.lock().unwrap().len(), 1, "{labels:?}");
+}
+
 /// lamp-06c1, 30 Oct: 13 replies opened "Calling not_for_me." or
 /// "Calling recall about X.", 8 with no call in their round, and each was
 /// said and kept as the lamp's line. The narration is never said, nor
@@ -4451,6 +4550,7 @@ fn early_words_stand_only_for_the_same_line_asked_the_same_way() {
         at: Instant::now(),
         task: None,
         in_place: false,
+        example: false,
     };
     let base = [Message::system("SYSTEM".to_owned())];
     assert_eq!(prepared.misfit(&base, &[], "Lamp, what time is it?"), None);
@@ -5343,6 +5443,7 @@ async fn a_look_without_a_picture_tells_the_model_it_saw_nothing() {
     });
     let (mut engine, _, _) = scripted(script.clone());
     engine.submit(ProviderInput::Written {
+        moment: false,
         search: false,
         request: 1,
         session: 1,
@@ -5386,6 +5487,7 @@ async fn a_look_sends_the_eyes_picture_or_says_there_is_none() {
         }
     }));
     let look = |request| ProviderInput::Written {
+        moment: false,
         search: false,
         request,
         session: 1,
@@ -5428,6 +5530,7 @@ async fn a_look_sends_the_eyes_picture_or_says_there_is_none() {
 async fn a_look_s_picture_goes_once_and_never_otherwise() {
     let eye = || -> Look { Arc::new(|| Ok(vec![0xFF, 0xD8, 0xFF])) };
     let look = |request| ProviderInput::Written {
+        moment: false,
         search: false,
         request,
         session: 1,
@@ -6042,7 +6145,11 @@ async fn the_only_voice_says_a_due_reminder_with_the_live_routes_note_and_no_too
         ]
     );
     let note = crate::provider_worker::reminder_note("stretch", &[], false, None, false).unwrap();
-    assert_eq!(script.asked.lock().unwrap()[0][1], Message::user(note));
+    // Asked as a moment the model picks (#10683).
+    assert_eq!(
+        script.asked.lock().unwrap()[0][1],
+        Message::user(crate::say::reminder_moment_turn(&note))
+    );
     engine.submit(reminder(2, "stretch"));
     assert_eq!(
         turn(&mut engine).await,
@@ -6062,6 +6169,84 @@ async fn the_only_voice_says_a_due_reminder_with_the_live_routes_note_and_no_too
     );
     engine.submit(reminder(3, "  "));
     assert_eq!(turn(&mut engine).await, ["deferred:Invalid"]);
+}
+
+/// #10683: a due reminder is a moment the model picks. Offered
+/// `stay_quiet`, its call alone ends the turn unsaid, the coordinator told
+/// so, and no round follows; its other calls still never run.
+#[tokio::test]
+async fn a_due_reminder_the_model_stays_quiet_on_ends_unsaid() {
+    let script = Arc::new(Script {
+        chats: Mutex::new(
+            [
+                vec![
+                    Ok(ChatEvent::ToolCalls(vec![
+                        call("c1", crate::say::STAY_QUIET, json!({})),
+                        call("c2", "set_timer", json!({})),
+                    ])),
+                    Ok(ChatEvent::Done),
+                ],
+                vec![text("Never asked."), Ok(ChatEvent::Done)],
+            ]
+            .into(),
+        ),
+        ..Script::default()
+    });
+    let (engine, calls, _) = scripted(script.clone());
+    let mut engine = engine.announcing(false).saying_reminders(true);
+    engine.submit(reminder(1, "stretch"));
+    let labels = turn(&mut engine).await;
+    assert!(labels.contains(&"stayed_quiet:1".to_owned()), "{labels:?}");
+    assert!(
+        !labels.iter().any(|label| label.starts_with("audio:")),
+        "{labels:?}"
+    );
+    assert_eq!(script.asked.lock().unwrap().len(), 1, "{labels:?}");
+    assert!(calls.lock().unwrap().is_empty(), "no tool ran");
+    // The reminder's turn is told `stay_quiet`.
+    let withheld = script.withheld.lock().unwrap().clone();
+    assert!(
+        !withheld[0].contains(&crate::say::STAY_QUIET),
+        "{withheld:?}"
+    );
+}
+
+/// #10683 (pre-review P1 on #11306): a due timer is said when due, never a
+/// moment: asked with the plain note, not offered `stay_quiet`, and a
+/// `stay_quiet` it calls anyway ends nothing unsaid.
+#[tokio::test]
+async fn a_due_timer_is_no_moment() {
+    let script = Arc::new(Script {
+        chats: Mutex::new(
+            [vec![
+                text("Your tea timer is done."),
+                Ok(ChatEvent::ToolCalls(vec![call(
+                    "c1",
+                    crate::say::STAY_QUIET,
+                    json!({}),
+                )])),
+                Ok(ChatEvent::Done),
+            ]]
+            .into(),
+        ),
+        ..Script::default()
+    });
+    let (engine, _, _) = scripted(script.clone());
+    let mut engine = engine.announcing(false).saying_reminders(true);
+    let mut timer = reminder(1, "tea");
+    if let ProviderInput::Reminder { timer: kind, .. } = &mut timer {
+        *kind = true;
+    }
+    engine.submit(timer);
+    let labels = turn(&mut engine).await;
+    assert!(!labels.contains(&"stayed_quiet:1".to_owned()), "{labels:?}");
+    let note = crate::provider_worker::reminder_note("tea", &[], false, None, false).unwrap();
+    assert_eq!(script.asked.lock().unwrap()[0][1], Message::user(note));
+    let withheld = script.withheld.lock().unwrap().clone();
+    assert!(
+        withheld[0].contains(&crate::say::STAY_QUIET),
+        "{withheld:?}"
+    );
 }
 
 /// `PAI_REMINDER_SAID_FIXED` (#9784): with the switch on, a due reminder
@@ -6932,6 +7117,7 @@ async fn a_look_waits_five_seconds_and_then_says_it_could_not_look() {
         let (engine, _, _) = scripted(script);
         let mut engine = engine.looking(Arc::new(|| Ok(vec![0xFF, 0xD8, 0xFF])));
         engine.submit(ProviderInput::Written {
+            moment: false,
             search: false,
             request: 1,
             session: 1,
@@ -6998,6 +7184,7 @@ async fn look_turn_said(
         .looking(Arc::new(|| Ok(vec![0xFF, 0xD8, 0xFF])))
         .waiting_longer_for_looks(on);
     engine.submit(ProviderInput::Written {
+        moment: false,
         search: false,
         request: 1,
         session: 1,
@@ -7068,6 +7255,7 @@ async fn a_looks_holding_line_from_its_clip_is_unspoken_audio() {
         .fixed_clips
         .keep(STILL_LOOKING, vec![9; 2 * PACKET_SAMPLES]);
     engine.submit(ProviderInput::Written {
+        moment: false,
         search: false,
         request: 1,
         session: 1,
@@ -7243,6 +7431,7 @@ async fn a_look_that_never_began_is_said_in_the_owners_language() {
     let (engine, _, _) = scripted(script.clone());
     let mut engine = engine.in_language(Some(Language::Korean));
     engine.submit(ProviderInput::Written {
+        moment: false,
         search: false,
         request: 1,
         session: 1,
@@ -7278,6 +7467,7 @@ async fn a_full_look_without_its_still_still_says_it_could_not_look() {
     });
     let (mut engine, _, _) = scripted(script.clone());
     engine.submit(ProviderInput::Written {
+        moment: false,
         search: false,
         request: 1,
         session: 1,
@@ -7394,6 +7584,7 @@ async fn told_the_walk_is_under_way_a_made_up_step_is_not_said() {
     let (mut engine, _, _) = scripted(script);
     crate::onboarding::set_under_way(false);
     engine.submit(ProviderInput::Written {
+        moment: false,
         search: false,
         request: 1,
         session: 1,
@@ -8681,6 +8872,14 @@ fn a_yes_after_a_hand_over_on_this_route_starts_it() {
     let _one = crate::agent_tasks::tests::ONE_AT_A_TIME
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
+    // The read-back heard whole, not cut, before the yes (#11309): this
+    // engine keeps no thread of its own, so the test sets the process's.
+    let _thread = crate::provider_worker::tests::one_thread();
+    {
+        let mut thread = crate::thread::THREAD.lock().unwrap();
+        *thread = crate::thread::Thread::new();
+        thread.lamp(1, "Shall I start it?", std::time::Instant::now());
+    }
     let directory = std::env::temp_dir().join(format!("second-yes-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&directory);
     std::fs::create_dir_all(&directory).unwrap();
@@ -8798,6 +8997,7 @@ fn a_yes_after_a_hand_over_on_this_route_starts_it() {
     let ops: Vec<Value> = seen.try_iter().collect();
     let ops: Vec<&str> = ops.iter().filter_map(|op| op["op"].as_str()).collect();
     assert_eq!(ops, ["status", "prepare", "status", "confirm"]);
+    *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
 }
 
 /// #1712's map, item 6 (`PAI_AIR_FACTS` on the second route): a spoken
@@ -9552,6 +9752,7 @@ async fn a_skills_note_for_its_picture_goes_once_with_its_look_turn() {
     );
     let mut engine = skill_looking(script.clone(), &answer);
     let look = |request| ProviderInput::Written {
+        moment: false,
         search: false,
         request,
         session: 1,
@@ -9628,6 +9829,7 @@ async fn the_routes_own_look_tells_the_model_its_head_did_not_move() {
     });
     let mut engine = skill_looking(script.clone(), r#"{"ok":true}"#);
     let look = |request| ProviderInput::Written {
+        moment: false,
         search: false,
         request,
         session: 1,
@@ -9695,6 +9897,7 @@ async fn the_cant_tell_note_reaches_a_called_look_and_one_the_words_began() {
     let mut engine =
         skill_looking(script.clone(), r#"{"ok":true}"#).saying_cant_tell_on_looks(true);
     let look = |request| ProviderInput::Written {
+        moment: false,
         search: false,
         request,
         session: 1,
@@ -9825,6 +10028,7 @@ async fn a_look_is_told_what_was_asked_and_goes_on_in_the_askers_scope() {
             crate::known_faces::FaceObservation::read(&path),
         );
         let look = |request| ProviderInput::Written {
+            moment: false,
             search: false,
             request,
             session: 1,
@@ -10007,6 +10211,7 @@ async fn a_look_that_finds_someone_else_is_the_rooms_and_a_dropped_one_lets_its_
     engine.stop_through(9201);
     engine.retire_through(9201);
     engine.submit(ProviderInput::Written {
+        moment: false,
         search: false,
         request: 9202,
         session: 1,
@@ -10755,10 +10960,15 @@ async fn a_line_held_only_by_a_gap_is_told_no_memory_reads_or_hits() {
     turn(&mut engine).await;
     let withheld = script.withheld.lock().unwrap().clone();
     assert_eq!(withheld.len(), 2, "{withheld:?}");
-    assert!(withheld[0].is_empty(), "the seen line is told everything");
+    // A person's line is never a moment: no `stay_quiet` (#10683).
     assert_eq!(
-        withheld[1],
-        super::MEMORY_CALLS,
+        withheld[0],
+        [crate::say::STAY_QUIET],
+        "the seen line is told everything else"
+    );
+    assert_eq!(
+        withheld[1][..super::MEMORY_CALLS.len()],
+        *super::MEMORY_CALLS,
         "the held line, no memory call"
     );
     assert!(withheld[1].contains(&crate::remember::RECALL));
@@ -14949,6 +15159,13 @@ async fn a_piece_cut_before_it_was_asked_stays_in_the_chain() {
         "Why could that be?",
     ];
     async fn asked(lines: [&'static str; 3], same: SameSpeaker) -> Message {
+        asked_with(lines, same, |engine| engine).await
+    }
+    async fn asked_with(
+        lines: [&'static str; 3],
+        same: SameSpeaker,
+        set: impl FnOnce(Engine) -> Engine,
+    ) -> Message {
         let script = Arc::new(Script {
             heard: Mutex::new(lines.iter().map(|line| Ok((*line).to_owned())).collect()),
             chats: Mutex::new(
@@ -14990,6 +15207,7 @@ async fn a_piece_cut_before_it_was_asked_stays_in_the_chain() {
             (request == 2).then_some(TEST_PENDING_VERDICT)
         }))
         .joining_cut_words(same);
+        engine = set(engine);
         engine.submit(start(1));
         engine.submit(audio(1, 1));
         engine.submit(end(1));
@@ -15081,6 +15299,18 @@ async fn a_piece_cut_before_it_was_asked_stays_in_the_chain() {
         .await,
         Message::user("what's the time?"),
         "a stop word mid-chain"
+    );
+    // #10680: with `PAI_SIMPLE_CALL` a piece cut before its verdict was
+    // never let out by the one rule, so it is never chained, whatever
+    // tells one person said it; nor is the piece before it, not the line
+    // just before the one asked.
+    crate::person::set_private_room_for_test(Some(true));
+    let one_person = worker::one_person_said_both().expect("the private room");
+    crate::person::set_private_room_for_test(None);
+    assert_eq!(
+        asked_with(TIRED, one_person, Engine::taking_simple_calls).await,
+        Message::user("Why could that be?"),
+        "the one rule: no chain"
     );
 }
 
@@ -15459,6 +15689,302 @@ async fn with_simple_call_words_cut_from_a_line_let_out_are_still_answered_in_a_
         Some(Message::user("what time is it?")),
         "let out: its own words"
     );
+}
+
+/// #10680 P3: with `PAI_SIMPLE_CALL` and `PAI_JOIN_CUT_WORDS`, the join is
+/// judged by the private room's stance (`worker::ONE_PERSON`): a one-word
+/// line let out that cuts an asked request whose answer never played is
+/// asked with its words, so a "yes" is not lost to a stray word. Held, the
+/// line's own words are never asked: the cut words alone are answered in
+/// its place, as without the join. A stop still lets the words go, and a
+/// line begun past `JOIN_WITHIN` is answered alone.
+#[tokio::test]
+async fn with_simple_call_a_line_let_out_is_asked_with_the_words_it_cut_short() {
+    let lines = ("Yes, make it.", "Okay.");
+    let soon = Duration::from_millis(1_500);
+    let simple = |same: Option<SameSpeaker>, lines, gap, held| {
+        asked_after_with(
+            lines,
+            gap,
+            same,
+            held,
+            Comes::Cut,
+            Engine::taking_simple_calls,
+        )
+    };
+    // Only in the private room (`person::private_room`): elsewhere no
+    // judge, and cut words are not joined, as before.
+    crate::person::set_private_room_for_test(Some(false));
+    assert!(
+        worker::one_person_said_both().is_none(),
+        "not a private room: no join"
+    );
+    crate::person::set_private_room_for_test(Some(true));
+    let one_person = worker::one_person_said_both().expect("the private room");
+    crate::person::set_private_room_for_test(None);
+    assert_eq!(one_person(1, 2), Joined::Same(worker::ONE_PERSON));
+    let one = || Some(one_person.clone());
+    assert_eq!(
+        simple(one(), lines, soon, false).await,
+        Some(Message::user("Yes, make it. Okay.")),
+        "let out: one line"
+    );
+    assert_eq!(
+        simple(None, lines, soon, false).await,
+        Some(Message::user("Okay.")),
+        "the join off: the cut words let go, as before"
+    );
+    for same in [one(), None] {
+        assert_eq!(
+            simple(same, lines, soon, true).await,
+            Some(Message::user("Yes, make it.")),
+            "held: the cut words alone, in its place, join or not"
+        );
+    }
+    let late = JOIN_WITHIN + Duration::from_millis(100);
+    assert_eq!(
+        simple(one(), lines, late, false).await,
+        Some(Message::user("Okay.")),
+        "begun too long after the first ended"
+    );
+    let stop = ("Yes, make it.", "Never mind.");
+    assert_eq!(
+        simple(one(), stop, soon, false).await,
+        Some(Message::user("Never mind.")),
+        "a stop let out: asked alone"
+    );
+    assert_eq!(
+        simple(one(), stop, soon, true).await,
+        None,
+        "a stop held: nothing answered in its place"
+    );
+}
+
+/// The reviews of #10680 (P2s): a cut turn that already sent a call that
+/// acts is never joined, whether its round finished or the call was still
+/// running when the cut came (`Carried::called`, marked before it runs):
+/// the joined line goes out with none of that round, so asked again it
+/// would set a second timer. The words are let go, as without the join:
+/// "Okay." is asked alone, and the timer is set once. A finished live
+/// fact's lookup is no such call: "What's the weather like" whose search
+/// came back still joins "in Saigon this weekend?".
+#[tokio::test]
+async fn words_whose_turn_already_sent_a_call_are_never_joined() {
+    let timer = ("Set a timer for five minutes.", "Okay.");
+    for still_running in [false, true] {
+        let (asked, timers) = after_a_called_cut(timer, &["set_timer"], still_running, false).await;
+        assert_eq!(
+            asked,
+            Some(Message::user("Okay.")),
+            "not joined (the timer still running: {still_running})"
+        );
+        assert_eq!(
+            timers, 1,
+            "the timer set once (still running: {still_running})"
+        );
+    }
+    let weather = ("What's the weather like", "in Saigon this weekend?");
+    let (asked, timers) = after_a_called_cut(weather, &["web_search"], false, false).await;
+    assert_eq!(
+        asked,
+        Some(Message::user(
+            "What's the weather like in Saigon this weekend?"
+        )),
+        "a finished lookup: joined"
+    );
+    assert_eq!(timers, 0);
+    // A timer the Policy held never ran, so it marks nothing: the search
+    // beside it still under way, the words join.
+    let (asked, timers) =
+        after_a_called_cut(weather, &["set_timer", "web_search"], true, true).await;
+    assert_eq!(
+        asked,
+        Some(Message::user(
+            "What's the weather like in Saigon this weekend?"
+        )),
+        "a held call never run: joined"
+    );
+    assert_eq!(timers, 0);
+}
+
+/// The second HOLD on #11542 (P3): an installed app's tool goes past
+/// `run_tool_in_context`, so it is marked where the round runs it, after
+/// its refusals: cut while a search beside it is under way, the words are
+/// never joined and asked again.
+#[tokio::test]
+async fn words_whose_turn_called_an_apps_tool_are_never_joined() {
+    struct Coach;
+    impl crate::app_tools::Apps for Coach {
+        fn running(&self) -> Vec<pai_msgs::AppsTools> {
+            vec![pai_msgs::AppsTools {
+                app: "gym-coach".into(),
+                title: "Gym Coach".into(),
+                since_ms: 10,
+                tools: vec![pai_msgs::AppTool {
+                    name: "set_plan".into(),
+                    description: "Set the person's weekly training plan.".into(),
+                    parameters: None,
+                    outside: false,
+                }],
+                phrases: Vec::new(),
+            }]
+        }
+        fn call(&self, _: pai_msgs::AppCall, _: Duration) -> Result<Value, String> {
+            Ok(json!({"ok": true}))
+        }
+    }
+    crate::app_tools::running_here(Some(Arc::new(Coach)));
+    let function = "gym_coach_set_plan";
+    assert!(crate::app_tools::is_app_function(function));
+    let lines = ("Plan three days a week.", "Okay.");
+    let (asked, _) = after_a_called_cut(lines, &[function, "web_search"], true, false).await;
+    crate::app_tools::running_here(None);
+    assert_eq!(asked, Some(Message::user("Okay.")), "not joined");
+}
+
+/// [`words_whose_turn_already_sent_a_call_are_never_joined`]: the first of
+/// `lines` calls `first_calls` in its first round, then, `still_running`,
+/// waits in the first that reaches the runner, or else searches in a
+/// second round and waits there; the second line cuts it
+/// 1.5 s after its end, let out with SIMPLE_CALL in the private room. Every
+/// later chat calls `set_timer`, as a model asked again for the timer
+/// would; the runner, standing in for that model, sets one only for a chat
+/// whose words ask for a timer. With `policy_holds`, the Policy holds
+/// every `set_timer`. What the second line's chat was asked, and the
+/// timers set.
+async fn after_a_called_cut(
+    (first, second): (&'static str, &'static str),
+    first_calls: &[&'static str],
+    still_running: bool,
+    policy_holds: bool,
+) -> (Option<Message>, usize) {
+    // Its turns write the one thread: never beside a test that reads it.
+    let _one = crate::provider_worker::tests::one_thread();
+    let calling = |id: &str, name: &str| {
+        vec![
+            Ok(ChatEvent::ToolCalls(vec![call(
+                id,
+                name,
+                json!({"minutes": 5}),
+            )])),
+            Ok(ChatEvent::Done),
+        ]
+    };
+    let mut chats = vec![vec![
+        Ok(ChatEvent::ToolCalls(
+            first_calls
+                .iter()
+                .enumerate()
+                .map(|(at, name)| call(&format!("c0{at}"), name, json!({"minutes": 5})))
+                .collect(),
+        )),
+        Ok(ChatEvent::Done),
+    ]];
+    if !still_running {
+        chats.push(calling("c2", "web_search"));
+    }
+    chats.push(calling("c3", "set_timer"));
+    chats.push(vec![text("Sure."), Ok(ChatEvent::Done)]);
+    let script = Arc::new(Script {
+        heard: Mutex::new([Ok(first.to_owned()), Ok(second.to_owned())].into()),
+        chats: Mutex::new(chats.into()),
+        ..Script::default()
+    });
+    let timers = Arc::new(AtomicUsize::new(0));
+    let firsts = Arc::new(AtomicUsize::new(0));
+    let (set, asked) = (timers.clone(), script.clone());
+    let (waiting, waited) = std::sync::mpsc::channel();
+    let runner: ToolRunner = Arc::new(move |request, _, name, _| {
+        let (set, waiting) = (set.clone(), waiting.clone());
+        let for_a_timer = asked
+            .asked
+            .lock()
+            .unwrap()
+            .last()
+            .and_then(|chat| chat.last())
+            .is_some_and(|words| format!("{words:?}").contains("timer"));
+        // The first line's call that waits: its first, still running, or
+        // its second round's.
+        let waits = request == 1 && (firsts.fetch_add(1, Ordering::Relaxed) > 0 || still_running);
+        Box::pin(async move {
+            if name == "set_timer" && for_a_timer {
+                set.fetch_add(1, Ordering::Relaxed);
+            }
+            if waits {
+                let _ = waiting.send(());
+                tokio::time::sleep(Duration::from_secs(30)).await;
+            }
+            json!({"done": true})
+        })
+    });
+    crate::person::set_private_room_for_test(Some(true));
+    let one_person = worker::one_person_said_both().expect("the private room");
+    crate::person::set_private_room_for_test(None);
+    let now = Arc::new(Mutex::new(Instant::now()));
+    let clock = now.clone();
+    let mut engine = Engine::with_clock(
+        script.clone(),
+        Arc::new(|| "SYSTEM".to_owned().into()),
+        runner,
+        Arc::new(move || *clock.lock().unwrap()),
+    )
+    .announcing(false)
+    .heeding(Arc::new(|_, _, _, _, _| None))
+    .joining_cut_words(one_person)
+    .taking_simple_calls();
+    // An app's tool is refused while the lamp is private: open, as a
+    // lamp in use is.
+    if first_calls
+        .iter()
+        .any(|name| crate::app_tools::is_app_function(name))
+    {
+        engine.privacy((true, 1, true, 1));
+    }
+    if policy_holds {
+        engine = engine.holding_for_the_policy(Arc::new(|_, name| {
+            Box::pin(async move {
+                if name == "set_timer" {
+                    Policed::Held
+                } else {
+                    Policed::Run
+                }
+            })
+        }));
+    }
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    // A call under way: none of its answer heard.
+    let until = std::time::Instant::now() + Duration::from_secs(5);
+    while waited.try_recv().is_err() {
+        assert!(std::time::Instant::now() < until, "no call under way");
+        let _ = tokio::time::timeout(Duration::from_millis(20), engine.next()).await;
+    }
+    *now.lock().unwrap() += Duration::from_millis(1_500);
+    engine.submit(start(2));
+    engine.retire_through(1);
+    engine.submit(audio(2, 1));
+    engine.submit(end(2));
+    loop {
+        let event = tokio::time::timeout(Duration::from_secs(2), engine.next())
+            .await
+            .expect("the second line's turn ends");
+        if matches!(event, ProviderOutput::TurnComplete { request: 2, .. }) {
+            break;
+        }
+    }
+    let asked = script
+        .asked
+        .lock()
+        .unwrap()
+        .iter()
+        .rev()
+        .find(|chat| {
+            chat.last()
+                .is_some_and(|words| format!("{words:?}").contains(second))
+        })
+        .and_then(|chat| chat.last().cloned());
+    (asked, timers.load(Ordering::Relaxed))
 }
 
 /// A reviewer's P2 on the join (22 Oct): stopped words never come back. A
@@ -19506,6 +20032,7 @@ async fn a_searchs_own_written_turn_takes_the_skills_next_look() {
         .looking_by_call()
         .looking_for_skills(Arc::new(|name| name == "look_for"));
         engine.submit(ProviderInput::Written {
+            moment: false,
             request: 2,
             session: 1,
             privacy_generation: 1,
@@ -19607,6 +20134,7 @@ async fn a_push_mid_search_holds_its_looks_until_the_person_asks_again() {
         }
         // The search's look turn, its picture taken before the push.
         engine.submit(ProviderInput::Written {
+            moment: false,
             request: 2,
             session: 1,
             privacy_generation: 1,
@@ -19684,6 +20212,7 @@ async fn a_search_turn_renews_the_window_for_a_push() {
             .looked(1, "look_for", &json!({"place": "desk"}), long_ago);
         // A look turn that may belong to the search.
         engine.submit(ProviderInput::Written {
+            moment: false,
             request: 2,
             session: 1,
             privacy_generation: 1,
@@ -19731,6 +20260,7 @@ async fn an_add_ons_quoted_line_is_asked_with_no_functions_and_runs_no_call() {
     for (script, is_quoted) in [quoted(true), quoted(false)] {
         let (mut engine, calls, _) = scripted(script.clone());
         engine.submit(ProviderInput::Written {
+            moment: false,
             search: false,
             request: 1,
             session: 1,
@@ -19783,6 +20313,7 @@ async fn a_made_skills_words_are_asked_with_no_functions_and_run_no_call() {
     });
     let (mut engine, calls, _) = scripted(script.clone());
     engine.submit(ProviderInput::Written {
+        moment: false,
         search: false,
         request: 1,
         session: 1,
@@ -19834,6 +20365,7 @@ async fn a_made_skills_line_after_a_chat_is_said_as_written_never_an_answer_to_t
         "{chat:?}"
     );
     engine.submit(ProviderInput::Written {
+        moment: false,
         search: false,
         request: 2,
         session: 1,
@@ -19886,6 +20418,7 @@ async fn a_made_skills_line_is_said_at_once_when_the_model_is_slow_or_never_star
         let mut engine = engine.announcing(false);
         let asked = tokio::time::Instant::now();
         engine.submit(ProviderInput::Written {
+            moment: false,
             search: false,
             request: 1,
             session: 1,
@@ -23563,6 +24096,7 @@ async fn a_look_parked_by_a_wordless_line_is_taken_by_the_look_turn_after_it() {
         let _ = look_and_words(&mut engine).await;
         engine.retire_through(9202);
         engine.submit(ProviderInput::Written {
+            moment: false,
             search: false,
             request: 9203,
             session: 1,
@@ -25451,6 +25985,7 @@ async fn a_look_turn_cut_before_its_answer_parks_its_ask_for_the_next() {
         // The look turn, its picture sent: its task has not yet run when
         // the newer owner and its line come.
         let look_turn = |request| ProviderInput::Written {
+            moment: false,
             search: false,
             request,
             session: 1,
@@ -25539,6 +26074,7 @@ async fn a_look_turn_cut_while_it_is_answered_parks_its_ask_words_sent_or_not() 
         assert_eq!(look_and_words(&mut engine).await.0, Some((9501, 1, None)));
         engine.stop_through(9501);
         engine.submit(ProviderInput::Written {
+            moment: false,
             search: false,
             request: 9502,
             session: 1,
@@ -25662,6 +26198,7 @@ async fn a_cut_skill_look_turn_parks_its_note_for_the_next() {
             .parking_cut_look_answers(parking)
             .announcing(false);
         let look_turn = |request| ProviderInput::Written {
+            moment: false,
             search: true,
             request,
             session: 1,
@@ -25772,6 +26309,7 @@ async fn a_cut_look_turn_s_park_is_let_go_past_its_limit_or_for_a_newer_look() {
             .parking_cut_look_answers(true)
             .announcing(false);
         let look_turn = |request| ProviderInput::Written {
+            moment: false,
             search: false,
             request,
             session: 1,
@@ -25896,6 +26434,7 @@ async fn a_look_by_the_words_never_takes_a_cut_answer_s_ask() {
         .parking_cut_look_answers(true)
         .announcing(false);
     let look_turn = |request, look_of| ProviderInput::Written {
+        moment: false,
         search: false,
         request,
         session: 1,
@@ -26023,6 +26562,7 @@ async fn a_look_sent_on_for_its_cut_answer_takes_its_older_still() {
             .parking_cut_look_answers(true)
             .announcing(false);
         let look_turn = |request, look_of| ProviderInput::Written {
+            moment: false,
             search: false,
             request,
             session: 1,
@@ -26137,6 +26677,7 @@ async fn a_cut_skill_look_s_note_alone_is_let_go_once_kept_too_long() {
     assert_eq!(look_and_words(&mut engine).await.0, Some((9611, 1, None)));
     engine.stop_through(9611);
     engine.submit(ProviderInput::Written {
+        moment: false,
         search: true,
         request: 9612,
         session: 1,
@@ -26184,6 +26725,7 @@ async fn a_privacy_close_lets_a_look_s_first_read_go() {
         .parking_cut_look_answers(true)
         .announcing(false);
     engine.submit(ProviderInput::Written {
+        moment: false,
         search: false,
         request: 9922,
         session: 1,
@@ -26365,6 +26907,7 @@ async fn only_a_spoken_line_is_read_by_the_looks_force() {
     let (engine, _, _) = scripted(script);
     let mut engine = engine.telling_spoken_turns(spoken);
     engine.submit(ProviderInput::Written {
+        moment: false,
         search: false,
         request: 1,
         session: 1,
@@ -26491,6 +27034,7 @@ async fn a_forced_look_cut_before_its_answer_is_parked_and_goes_on_once() {
     // The look's turn, its picture sent: its task has not yet run when the
     // newer owner and its line come.
     let look_turn = |request| ProviderInput::Written {
+        moment: false,
         search: false,
         request,
         session: 1,
@@ -26829,6 +27373,7 @@ async fn a_look_its_timed_out_carrier_puts_back_goes_on_with_the_longer_wait() {
     engine.retire_through(9633);
     // The coordinator sends the look on as its own turn.
     engine.submit(ProviderInput::Written {
+        moment: false,
         search: false,
         request: 9634,
         session: 1,
@@ -27180,6 +27725,7 @@ async fn agent_quoted_says_play_only_the_payload_without_either_chat() {
     let (engine, calls, _) = scripted(script.clone());
     let mut engine = engine.announcing(false).speaking_tags(Some(true));
     let quote = |request, text: String| ProviderInput::Written {
+        moment: false,
         request,
         text,
         session: 1,

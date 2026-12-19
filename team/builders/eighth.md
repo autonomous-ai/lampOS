@@ -38,7 +38,7 @@ Never `main`, and never another builder's branch.
 - Change the crates above, and the documents that belong to them, in the
   same commit.
 - Ssh to a lamp only in a slot the lead's `[slot]` post gives it, after asking its
-  person each time; install there under `/opt/lampOS/<part>/<sha256>/`, then
+  person each time; install there under `/opt/pai/<part>/<sha256>/` (`/opt/lampOS/` on a lamp not yet moved to the new names), then
   `sudo sync`.
 - Propose work as `eighth-P<n>` in its log and as a comment on the issue it
   belongs to, or on the Queue issue (#7814) when none fits, as joining.md's

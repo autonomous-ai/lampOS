@@ -152,7 +152,9 @@ fn restored_profile(
     secret: &[u8; 32],
 ) -> Result<Option<(u64, u64)>, String> {
     let path = rooted(root, &item.new)?;
-    if id(&rooted(root, &item.old)?)?.is_none()
+    // The move's own link at the old name is the profile moved (#9961).
+    let old = rooted(root, &item.old)?;
+    if (private_stores::moved_to_new(root, &item.old) || id(&old)?.is_none())
         && let Some(identity) = id(&path)?
         && identity != item.original
         && identity.0 == item.original.0
@@ -225,7 +227,7 @@ mod tests {
         let new = "etc/pai/robot.toml";
         let profile = root.join(new);
         let secret = [17; 32];
-        let original = include_str!("../../../../deploy/robots/lamp/robot.toml");
+        let original = include_str!("../../tests/fixtures/21233/robot.toml.fixture");
         fs::write(&profile, original).unwrap();
         let _pin = File::open(&profile).unwrap();
         let item = Item {
@@ -243,6 +245,14 @@ mod tests {
         let replaced = id(&profile).unwrap();
         assert_ne!(replaced, Some(item.original));
         assert_eq!(restored_profile(&root, &item, &secret).unwrap(), replaced);
+        // The move's own link at the old name is the profile moved, as an
+        // absent old name is (#9961); any other link is still refused.
+        std::os::unix::fs::symlink("../pai/robot.toml", root.join(old)).unwrap();
+        assert_eq!(restored_profile(&root, &item, &secret).unwrap(), replaced);
+        fs::remove_file(root.join(old)).unwrap();
+        std::os::unix::fs::symlink("../pai/ROBOT.md", root.join(old)).unwrap();
+        assert!(restored_profile(&root, &item, &secret).is_err());
+        fs::remove_file(root.join(old)).unwrap();
         fs::write(root.join(old), original).unwrap();
         assert_eq!(restored_profile(&root, &item, &secret).unwrap(), None);
     }
@@ -257,7 +267,7 @@ mod tests {
         let new = root.join("etc/pai");
         fs::create_dir_all(old.join("voice")).unwrap();
         fs::create_dir_all(&new).unwrap();
-        let profile = include_str!("../../../../deploy/robots/lamp/robot.toml");
+        let profile = include_str!("../../tests/fixtures/21233/robot.toml.fixture");
         fs::write(old.join("robot.toml"), profile).unwrap();
         fs::write(
             old.join("ROBOT.md"),

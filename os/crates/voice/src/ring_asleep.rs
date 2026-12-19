@@ -15,7 +15,7 @@ use pai_ring::{
 use std::{
     io,
     sync::{
-        Arc, Mutex,
+        Arc,
         atomic::{AtomicBool, Ordering},
     },
     thread::JoinHandle,
@@ -42,83 +42,6 @@ const STEP: Duration = Duration::from_millis(10);
 pub const TAP_SHOWS: Duration = Duration::from_millis(1_000);
 /// Its fade in, and its fade out, each.
 pub const TAP_FADE: Duration = Duration::from_millis(250);
-
-/// How long after the muted wait first finds the guard's mute its first
-/// pulse comes: once the face has waited and faded in ([`AFTER`],
-/// [`FADE_IN`]), so the first is seen whole.
-pub const GUARD_FIRST_AFTER: Duration = AFTER.saturating_add(FADE_IN);
-
-/// Timing of the restart guard's amber pulse on the asleep face (#7224).
-#[derive(Clone, Copy, Debug)]
-pub struct Pulses {
-    pub takes: Duration,
-    pub every: Duration,
-}
-
-impl Pulses {
-    /// Four seconds once a minute while the guard holds the mute.
-    pub const GUARD: Self = Self {
-        takes: Duration::from_secs(4),
-        every: Duration::from_secs(60),
-    };
-
-    /// Fraction of the current pulse elapsed while the guard holds the mute.
-    pub fn around(&self, since: Instant, now: Instant) -> Option<f32> {
-        let elapsed = now.saturating_duration_since(since);
-        let into = Duration::from_nanos((elapsed.as_nanos() % self.every.as_nanos()) as u64);
-        (into < self.takes).then(|| into.as_secs_f32() / self.takes.as_secs_f32())
-    }
-}
-
-/// The muted wait tells the painter when the restart guard's pulses begin.
-#[derive(Debug, Default)]
-pub struct Owed {
-    guard_since: Mutex<Option<Instant>>,
-}
-
-impl Owed {
-    /// The restart guard's mute holds, its pulses from `since` on, or no
-    /// longer (none): the face then pulses as [`guard_around`] says (#7224).
-    pub fn guard(&self, since: Option<Instant>) {
-        if let Ok(mut guard) = self.guard_since.lock() {
-            *guard = since;
-        }
-    }
-
-    /// From when the guard's pulses come, while its mute holds.
-    pub fn guarded(&self) -> Option<Instant> {
-        self.guard_since.lock().ok().and_then(|guard| *guard)
-    }
-}
-
-/// How far through a pulse of the guard's (0 to 1) the face is at `now`,
-/// if one is showing (#7224): as `pulses` say ([`Pulses::GUARD`]'s look on a
-/// lamp, 4 s once a minute), from the time `owed` was told, with no end
-/// while the guard's mute holds, and none before that time.
-pub fn guard_around(owed: &Owed, pulses: Pulses, now: Instant) -> Option<f32> {
-    let since = owed.guarded().filter(|since| *since <= now)?;
-    pulses.around(since, now)
-}
-
-/// The asleep face `breath` of the way up a breath, with the restart guard's
-/// pulse `around` of the way through (#7224): the whole ring swells in the
-/// offline breath's amber ([`crate::ring_face::OFFLINE_TINT`]) and back,
-/// eased, its red at most the face's own [`PEAK`]; where it and the face
-/// meet the brighter shows. Slow and dim, so it reads as a sleeper stirring,
-/// not an alarm.
-pub fn guard_pixels(breath: f32, around: f32) -> [pai_ring::Rgb; pai_ring::PIXEL_COUNT] {
-    let swell = (std::f32::consts::PI * around.clamp(0.0, 1.0)).sin();
-    let top = f32::from(PEAK.red);
-    let [red, green, blue] =
-        crate::ring_face::OFFLINE_TINT.map(|share| (top * share * swell).round() as u8);
-    pai_ring::asleep::asleep_pixels(breath).map(|pixel| {
-        pai_ring::Rgb::new(
-            pixel.red.max(red),
-            pixel.green.max(green),
-            pixel.blue.max(blue),
-        )
-    })
-}
 
 /// Whether the switch is on in this process's environment.
 pub fn enabled_from_environment() -> bool {
@@ -172,8 +95,6 @@ pub struct Asleep {
     /// With the person's light ([`Self::light_with`]): set before stopping,
     /// the painter leaves its last frame on the ring ([`Self::release`]).
     leave: Option<Arc<AtomicBool>>,
-    /// The muted wait's current state.
-    owed: Arc<Owed>,
     thread: Option<JoinHandle<()>>,
     done: Option<std::sync::mpsc::Receiver<()>>,
     /// How long stopping waits for the painter: [`STOP_DEADLINE`].
@@ -210,16 +131,16 @@ impl Asleep {
         S: FrameSink + 'static,
         F: FnOnce() -> io::Result<AsleepRing<S>> + Send + 'static,
     {
-        Self::start_timed(open, ceiling, Pulses::GUARD, Timing::LAMP)
+        Self::start_timed(open, ceiling, Timing::LAMP)
     }
 
-    fn start_timed<S, F>(open: F, ceiling: ChannelCeiling, pulses: Pulses, timing: Timing) -> Self
+    fn start_timed<S, F>(open: F, ceiling: ChannelCeiling, timing: Timing) -> Self
     where
         S: FrameSink + 'static,
         F: FnOnce() -> io::Result<AsleepRing<S>> + Send + 'static,
     {
-        Self::spawn(timing.stop_deadline, move |stop, owed| {
-            paint(open, ceiling, (stop, owed), pulses, timing.after)
+        Self::spawn(timing.stop_deadline, move |stop| {
+            paint(open, ceiling, stop, timing.after)
         })
     }
 
@@ -261,16 +182,11 @@ impl Asleep {
     {
         let leave = Arc::new(AtomicBool::new(false));
         let leaving = leave.clone();
-        let mut asleep = Self::spawn(STOP_DEADLINE, move |stop, _| {
+        let mut asleep = Self::spawn(STOP_DEADLINE, move |stop| {
             paint_light(open, ceiling, lit, (stop, &leaving))
         });
         asleep.leave = Some(leave);
         asleep
-    }
-
-    /// Where the muted wait updates the face.
-    pub fn owed(&self) -> Arc<Owed> {
-        self.owed.clone()
     }
 
     /// The face for a tap on the head of a muted lamp: at once, for
@@ -297,24 +213,22 @@ impl Asleep {
         S: FrameSink + 'static,
         F: FnOnce() -> io::Result<AsleepRing<S>> + Send + 'static,
     {
-        Self::spawn(STOP_DEADLINE, move |stop, _| {
+        Self::spawn(STOP_DEADLINE, move |stop| {
             paint_tapped(open, ceiling, shows, stop)
         })
     }
 
     fn spawn(
         stop_deadline: Duration,
-        paint: impl FnOnce(&AtomicBool, &Owed) -> io::Result<()> + Send + 'static,
+        paint: impl FnOnce(&AtomicBool) -> io::Result<()> + Send + 'static,
     ) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
-        let owed = Arc::new(Owed::default());
         let flag = stop.clone();
-        let owing = owed.clone();
         let (finished, done) = std::sync::mpsc::channel();
         let thread = std::thread::Builder::new()
             .name("ring-asleep".into())
             .spawn(move || {
-                if let Err(error) = paint(&flag, &owing) {
+                if let Err(error) = paint(&flag) {
                     eprintln!("pai-voice ring: the asleep face stopped: {error}");
                 }
                 let _ = finished.send(());
@@ -323,7 +237,6 @@ impl Asleep {
         Self {
             stop,
             leave: None,
-            owed,
             thread,
             done: Some(done),
             stop_deadline,
@@ -382,8 +295,7 @@ impl Drop for Asleep {
 fn paint<S: FrameSink>(
     open: impl FnOnce() -> io::Result<AsleepRing<S>>,
     ceiling: ChannelCeiling,
-    (stop, owed): (&AtomicBool, &Owed),
-    pulses: Pulses,
+    stop: &AtomicBool,
     after: Duration,
 ) -> io::Result<()> {
     if !wait(after, stop) {
@@ -394,13 +306,7 @@ fn paint<S: FrameSink>(
     while !stop.load(Ordering::SeqCst) {
         let since = began.elapsed();
         let (breath, under) = (breath_at(since), ceiling_at(since, ceiling));
-        let now = Instant::now();
-        let shown = if let Some(guard) = guard_around(owed, pulses, now) {
-            ring.show_light(&guard_pixels(breath, guard), under)
-        } else {
-            ring.show(breath, under)
-        };
-        if let Err(error) = shown {
+        if let Err(error) = ring.show(breath, under) {
             let _ = ring.shutdown();
             return Err(error);
         }
@@ -693,7 +599,7 @@ mod tests {
     use pai_ring::EncodedFrame;
 
     #[derive(Clone, Default)]
-    struct Frames(Arc<Mutex<Vec<EncodedFrame>>>);
+    struct Frames(Arc<std::sync::Mutex<Vec<EncodedFrame>>>);
     impl FrameSink for Frames {
         fn write_frame(&mut self, frame: &EncodedFrame) -> io::Result<()> {
             self.0.lock().unwrap().push(frame.clone());
@@ -746,12 +652,7 @@ mod tests {
     fn a_long_wait_paints_and_ends_black_with_the_painter_gone() {
         let frames = Frames::default();
         let sink = frames.clone();
-        let asleep = Asleep::start_timed(
-            move || AsleepRing::new(sink),
-            ceiling(48),
-            Pulses::GUARD,
-            QUICK,
-        );
+        let asleep = Asleep::start_timed(move || AsleepRing::new(sink), ceiling(48), QUICK);
         std::thread::sleep(QUICK.after + Duration::from_millis(400));
         asleep.stop();
         let frames = frames.0.lock().unwrap();
@@ -785,12 +686,7 @@ mod tests {
     fn a_stuck_ring_write_never_keeps_the_wait_from_returning() {
         let stuck = Arc::new(AtomicBool::new(false));
         let flag = stuck.clone();
-        let asleep = Asleep::start_timed(
-            move || AsleepRing::new(Stuck(flag)),
-            ceiling(48),
-            Pulses::GUARD,
-            QUICK,
-        );
+        let asleep = Asleep::start_timed(move || AsleepRing::new(Stuck(flag)), ceiling(48), QUICK);
         while !stuck.load(Ordering::SeqCst) {
             std::thread::sleep(Duration::from_millis(20));
         }
@@ -894,92 +790,6 @@ mod tests {
         }
     }
 
-    /// Whether a frame lights a pixel the asleep face never does: a pulse.
-    fn pulsing(frame: &EncodedFrame) -> bool {
-        (0..pai_ring::PIXEL_COUNT)
-            .filter(|index| index.abs_diff(pai_ring::asleep::BOTTOM) > 2)
-            .any(|index| {
-                let offset = pai_ring::PRIMER_BYTES + index * 24;
-                frame.bytes()[offset..offset + 24].contains(&0xFC)
-            })
-    }
-
-    /// #7224: the guard's pulse is the asleep face with the whole ring
-    /// swelling in the offline amber and back, never above the face's own
-    /// peak in red, and nothing more at its two ends.
-    #[test]
-    fn the_guards_pulse_swells_the_whole_ring_amber_and_back() {
-        let face = pai_ring::asleep::asleep_pixels(0.5);
-        assert_eq!(guard_pixels(0.5, 0.0), face, "at its start");
-        assert_eq!(guard_pixels(0.5, 1.0), face, "at its end");
-        let middle = guard_pixels(0.5, 0.5);
-        let top = pai_ring::asleep::PEAK;
-        for pixel in middle {
-            assert!(pixel.red > 0 && pixel.red <= top.red, "{pixel:?}");
-            assert!(
-                pixel.green < pixel.red && pixel.blue < pixel.green,
-                "{pixel:?}"
-            );
-        }
-        let quarter = guard_pixels(0.5, 0.25)[0];
-        assert!(quarter.red < middle[0].red, "slower at its edges");
-    }
-
-    /// #7224: told the guard's mute, the face pulses, the first at the time
-    /// it was told, with no half-hour bound, and none once it is told the
-    /// mute is no longer the guard's.
-    #[test]
-    fn the_asleep_face_pulses_amber_only_while_the_guard_holds_the_mute() {
-        let frames = Frames::default();
-        let sink = frames.clone();
-        let pulses = Pulses {
-            takes: Duration::from_secs(2),
-            every: Duration::from_secs(60),
-        };
-        let asleep = Asleep::start_timed(move || AsleepRing::new(sink), ceiling(48), pulses, QUICK);
-        painted_until(&frames, |frames| frames.len() >= 6);
-        let before = frames.0.lock().unwrap().len();
-        asleep
-            .owed()
-            .guard(Some(Instant::now() - Duration::from_secs(120)));
-        painted_until(&frames, |frames| frames[before..].iter().any(pulsing));
-        let guarded = frames.0.lock().unwrap().len();
-        asleep.owed().guard(None);
-        painted_until(&frames, |frames| frames.len() >= guarded + 8);
-        asleep.stop();
-        let frames = frames.0.lock().unwrap();
-        assert!(!frames[..before].iter().any(pulsing), "no guard: no pulse");
-        assert!(
-            frames[before..guarded].iter().any(pulsing),
-            "the guard's: a pulse"
-        );
-        assert!(
-            !frames[guarded + 2..].iter().any(pulsing),
-            "the mute no longer the guard's: none"
-        );
-        assert_eq!(*frames.last().unwrap(), EncodedFrame::black());
-    }
-
-    /// #7224: a guard's time still to come shows no pulse yet.
-    #[test]
-    fn a_guards_pulse_waits_for_its_time() {
-        let owed = Owed::default();
-        assert_eq!(owed.guarded(), None);
-        let later = Instant::now() + Duration::from_secs(5);
-        owed.guard(Some(later));
-        assert_eq!(owed.guarded(), Some(later));
-        assert_eq!(guard_around(&owed, Pulses::GUARD, Instant::now()), None);
-        assert_eq!(guard_around(&owed, Pulses::GUARD, later), Some(0.0));
-        let hour = later + Duration::from_secs(3600);
-        assert_eq!(
-            guard_around(&owed, Pulses::GUARD, hour),
-            Some(0.0),
-            "no bound"
-        );
-        owed.guard(None);
-        assert_eq!(guard_around(&owed, Pulses::GUARD, hour), None);
-    }
-
     /// A ring that says whether it is open: set when the face opens it,
     /// cleared when the face closes it.
     struct Open(Arc<AtomicBool>, Frames);
@@ -1014,7 +824,6 @@ mod tests {
                     AsleepRing::new(Open(flag, sink))
                 },
                 ceiling(48),
-                Pulses::GUARD,
                 QUICK,
             ))
         };
@@ -1049,7 +858,6 @@ mod tests {
                 Some(Asleep::start_timed(
                     || AsleepRing::new(Frames::default()),
                     ceiling(48),
-                    Pulses::GUARD,
                     QUICK,
                 ))
             },
@@ -1291,7 +1099,7 @@ mod tests {
         // a sleep that ends without opening it ends black.
         for (opens, black) in [(true, false), (false, true)] {
             let frames = Frames::default();
-            let sink = Arc::new(Mutex::new(Some(frames.clone())));
+            let sink = Arc::new(std::sync::Mutex::new(Some(frames.clone())));
             let mut face = SleepFace::new(
                 || {
                     let sink = sink.lock().unwrap().take()?;
@@ -1312,12 +1120,7 @@ mod tests {
         // The asleep face itself goes black on a wake too.
         let frames = Frames::default();
         let sink = frames.clone();
-        let face = Asleep::start_timed(
-            move || AsleepRing::new(sink),
-            ceiling(48),
-            Pulses::GUARD,
-            QUICK,
-        );
+        let face = Asleep::start_timed(move || AsleepRing::new(sink), ceiling(48), QUICK);
         painted_until(&frames, shows);
         face.release();
         assert_eq!(

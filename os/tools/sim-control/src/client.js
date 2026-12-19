@@ -65,16 +65,18 @@ function shortPhrase(phrases) {
 }
 
 // pai-control's control socket for a skill's run (docs/control.md, "The control socket"), not the local agent's.
-const LOCAL_SOCKET = '/run/lampos-control/control.sock';
+const LOCAL_SOCKET = '/run/pai-control/control.sock';
 
 // The local agent's socket (docs/control.md, "The local agent"): where a program of
 // the user the owner named, on the lamp itself, reaches the door with no pairing.
-// `LAMPOS_AGENT_SOCKET` names another place.
-export const AGENT_SOCKET = '/run/lampos-agent/agent.sock';
+// `PAI_AGENT_SOCKET` names another place.
+export const AGENT_SOCKET = '/run/pai-agent/agent.sock';
+const AGENT_SOCKET_ENV = 'PAI_AGENT_SOCKET';
 
 // An installed app's socket (#7415): the lamp makes one for each Store app and names it in the app's own
-// `LAMP_APP_SOCKET`; the kernel's word on who connects is the trust, so no pairing, key or token.
-export const APP_SOCKET = '/run/lampos-apps/apps.sock';
+// `PAI_APP_SOCKET`; the kernel's word on who connects is the trust, so no pairing, key or token.
+export const APP_SOCKET = '/run/pai-apps/apps.sock';
+const APP_SOCKET_ENV = 'PAI_APP_SOCKET';
 // What an app's panel takes (pai-control checks them again).
 const PANEL_TITLE_MAX = 40;
 const PANEL_LINES_MAX = 6;
@@ -83,8 +85,32 @@ const PANEL_LINE_MAX = 80;
 // (at most 120 characters, 1 ms to 10 minutes), as it judges a fact's words (`remember`, 280 once tidied).
 const CONTEXT_FOR_MS = 60_000;
 
+// A setting by its name, or by its name before the rename when the new one is absent (one release). An empty new
+// value is a value: it never revives an older one.
+function setting(name, legacy) {
+  return Object.hasOwn(process.env, name) ? process.env[name] : process.env[legacy];
+}
+
+// The run's one-run token: `PAI_CONTROL_TOKEN`, or the older `LAMP_CONTROL_TOKEN`.
+function runToken() {
+  return setting('PAI_CONTROL_TOKEN', 'LAMP_CONTROL_TOKEN');
+}
+
+// Only fall back for a missing default: a lamp not yet moved to the new names has its socket under `/run/lampos-*`.
+// Never retry a configured peer or a refused grant.
+function socketPath(path, name, legacy, fallback) {
+  const configured = path || setting(name, legacy);
+  if (configured) return configured;
+  try {
+    statSync(fallback);
+  } catch (error) {
+    if (error.code === 'ENOENT') return fallback.replace('/run/pai-', '/run/lampos-');
+  }
+  return fallback;
+}
+
 function agentSocket() {
-  const path = process.env.LAMPOS_AGENT_SOCKET || AGENT_SOCKET;
+  const path = socketPath(undefined, AGENT_SOCKET_ENV, 'LAMPOS_AGENT_SOCKET', AGENT_SOCKET);
   try { return statSync(path).isSocket() ? path : null; } catch { return null; }
 }
 
@@ -584,14 +610,14 @@ export class Lamp {
   }
 
   // Connect to pai-control's control socket on the lamp itself, as a skill's run: the same door as a paired
-  // computer's, over a unix socket, let in by the run's one-run `token` (default `LAMP_CONTROL_TOKEN`) with exactly
-  // the grants the owner's yes for that skill named. `path` defaults to `LAMP_CONTROL_SOCKET`, then
-  // `/run/lampos-control/control.sock`. No pairing and no pin. A missing, wrong or ended token is refused
+  // computer's, over a unix socket, let in by the run's one-run `token` (default `PAI_CONTROL_TOKEN`) with exactly
+  // the grants the owner's yes for that skill named. `path` defaults to `PAI_CONTROL_SOCKET`, then
+  // `/run/pai-control/control.sock`. No pairing and no pin. A missing, wrong or ended token is refused
   // `no_grant`; `lamp.run` is the run the lamp says this is.
   static async local(token, { path } = {}) {
-    token ??= process.env.LAMP_CONTROL_TOKEN;
-    if (!token) throw new byCode.no_grant('no token for this run: pass one, or set LAMP_CONTROL_TOKEN');
-    path ??= process.env.LAMP_CONTROL_SOCKET || LOCAL_SOCKET;
+    token ??= runToken();
+    if (!token) throw new byCode.no_grant('no token for this run: pass one, or set PAI_CONTROL_TOKEN (formerly LAMP_CONTROL_TOKEN)');
+    path = socketPath(path, 'PAI_CONTROL_SOCKET', 'LAMP_CONTROL_SOCKET', LOCAL_SOCKET);
     const { ws, welcome, next, frames } = await open(undefined, undefined, undefined, path);
     let reply;
     try {
@@ -606,15 +632,15 @@ export class Lamp {
   }
 
   // Connect, as an app the owner installed from the Store, to the socket the lamp made for it: `path`, or
-  // `LAMP_APP_SOCKET`, or `/run/lampos-apps/apps.sock`. No pairing, key or token: the lamp knows the app by its
+  // `PAI_APP_SOCKET`, or `/run/pai-apps/apps.sock`. No pairing, key or token: the lamp knows the app by its
   // cgroup, so hello is client c_0 and a zero signature, neither read, and the grants are the installed manifest's.
   // `lamp.app` and `lamp.appVersion` are the app's name and version. No socket is `no_app_socket`.
   static async connectApp({ path } = {}) {
-    path ??= process.env.LAMP_APP_SOCKET || APP_SOCKET;
+    path = socketPath(path, 'PAI_APP_SOCKET', 'LAMP_APP_SOCKET', APP_SOCKET);
     let isSocket = false;
     try { isSocket = statSync(path).isSocket(); } catch { /* none */ }
     if (!isSocket) {
-      throw new LampError(`no app socket at ${path}: pass \`path\`, or set LAMP_APP_SOCKET (the lamp sets it for an installed app)`, { code: 'no_app_socket' });
+      throw new LampError(`no app socket at ${path}: pass \`path\`, or set ${APP_SOCKET_ENV} (the lamp sets it for an installed app)`, { code: 'no_app_socket' });
     }
     const { ws, welcome, next, frames } = await open(undefined, undefined, undefined, path);
     let reply;
@@ -629,12 +655,12 @@ export class Lamp {
   }
 
   // Connect to a paired lamp (by its id, or the only one paired) and say hello. With no pairing and no `host`,
-  // inside a skill's run on the lamp (`LAMP_CONTROL_TOKEN` set and not empty) it is `Lamp.local(token)`: the run's
+  // inside a skill's run on the lamp (`PAI_CONTROL_TOKEN` set and not empty) it is `Lamp.local(token)`: the run's
   // own grants. A pairing, when there is one, wins as before.
   static async connect(lamp, { host, keyring = new Keyring() } = {}) {
     const pairing = keyring.pairing(lamp);
     if (!pairing && !host) {
-      const token = (process.env.LAMP_CONTROL_TOKEN ?? '').trim();
+      const token = (runToken() ?? '').trim();
       if (token) return Lamp.local(token);
     }
     // With no pairing, on the lamp itself, as the user the owner turned on: the
@@ -1120,7 +1146,7 @@ export class Lamp {
    * picture's own pixels, or null with no person. At most 150 KiB of JPEG
    * (`POSE_JPEG_MAX_BYTES`, so the request stays under the 256 KiB frame): a
    * 640x480 frame at high quality fits. Needs the camera grant and the
-   * lamp's own network; off unless the lamp's LAMP_NPU is on. `preparing`
+   * lamp's own network; off unless the lamp's PAI_NPU is on. `preparing`
    * (with `retryMs`) while the lamp fetches its model on first use;
    * `unavailable` with no model or no NPU. */
   async pose(jpeg) {
@@ -1156,7 +1182,7 @@ export class Lamp {
    * lost since the last one sent). Until `microphoneStream(false)`, `stop`, or
    * a `microphone.ended` event: the lamp turned private, someone else came
    * into view, the room went unseen, the ring didn't show its mark, or no sound came for 2 s (the
-   * lamp doesn't share its microphone, `LAMP_BUS_AUDIO`). */
+   * lamp doesn't share its microphone, `PAI_BUS_AUDIO`). */
   microphoneStream(on = true) {
     return this.request('microphone.stream', { on });
   }

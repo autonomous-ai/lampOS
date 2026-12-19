@@ -187,6 +187,42 @@ fn edited_defaults_and_incomplete_candidates_do_not_replace_boot_rules() {
     assert_eq!(fs::read_to_string(file).unwrap(), "edited");
 }
 
+/// lamp-dbda (#9961 c7846419962): the updater keeps its old unit names,
+/// so the old OS's exit note sat in the very place of the new one and
+/// still ran `lamp-cloud`. It is parked beside as `.before-pai` while the
+/// new OS runs, the new note written, and a return puts the old one back;
+/// with none there, the new note comes and goes with the move.
+#[test]
+fn the_updaters_old_exit_note_is_parked_in_place_and_comes_back() {
+    let (tmp, mut state, build) = fixture();
+    let root = tmp.path();
+    let note = root.join("etc/systemd/system/lamp-update.service.d/exit-note.conf");
+    let parked = note.with_file_name("exit-note.conf.before-pai");
+    let old_note = fs::read(format!("{OLD}/exit-note.conf.fixture")).unwrap();
+    fs::create_dir_all(note.parent().unwrap()).unwrap();
+    records::write_whole(&note, &old_note, 0o644).unwrap();
+    let old = capture(root, &state).unwrap();
+    for _ in 0..2 {
+        old.install(root, &build, &mut state).unwrap();
+    }
+    assert_eq!(fs::read(&note).unwrap(), install::EXIT_NOTE.as_bytes());
+    assert_eq!(fs::read(&parked).unwrap(), old_note);
+    for _ in 0..2 {
+        old.restore(root, &build).unwrap();
+    }
+    assert_eq!(fs::read(&note).unwrap(), old_note);
+    assert!(!parked.exists());
+    old.verify_restored(root).unwrap();
+    // None there: the new note is the move's, and a return takes it away.
+    fs::remove_file(&note).unwrap();
+    let old = capture(root, &state).unwrap();
+    old.install(root, &build, &mut state).unwrap();
+    assert_eq!(fs::read(&note).unwrap(), install::EXIT_NOTE.as_bytes());
+    assert!(!parked.exists());
+    old.restore(root, &build).unwrap();
+    assert!(!note.exists() && !parked.exists());
+}
+
 #[test]
 fn old_boot_rules_and_drop_ins_are_parked_as_found_and_come_back() {
     let (tmp, mut state, build) = fixture();
@@ -341,10 +377,14 @@ fn unrequested_control_and_occupied_staging_are_refused_before_capture() {
 // Only tests of an existing, device-owned profile opt into this pair.
 pub(in crate::migration) fn profiled_stock() -> (tempfile::TempDir, State, Manifest) {
     let stock = stock();
-    for name in ["robot.toml", "ROBOT.md"] {
+    // The old OS's own pair: 21233's robot.toml, and the words it shipped.
+    for (name, path) in [
+        ("robot.toml", "tests/fixtures/21233/robot.toml.fixture"),
+        ("ROBOT.md", "../../deploy/robots/lamp/ROBOT.md"),
+    ] {
         records::write_whole(
             &stock.0.path().join("etc/lampOS").join(name),
-            &fs::read(format!("../../deploy/robots/lamp/{name}")).unwrap(),
+            &fs::read(path).unwrap(),
             0o644,
         )
         .unwrap();
@@ -677,6 +717,26 @@ fn image_round_trip_with(on: bool, older: bool, leftover: Option<&str>, boot: bo
         fs::remove_file(etc.join("systemd/system/lamp-control.service.d/developer.conf")).unwrap();
     }
     stock_hook(&root);
+    // Jade (22140, #9961): the image's drop-ins the move carries as stores.
+    // Moved with the stores, never parked by Settings as an old drop-in.
+    let carried = [
+        (
+            "lamp-cmedia-speaker.service.d/zz-factory-speaker.conf",
+            "pai-cmedia-speaker.service.d/zz-factory-speaker.conf",
+        ),
+        (
+            "lamp-cmedia-speaker.service.d/zzz-loudness-boost.conf",
+            "pai-cmedia-speaker.service.d/zzz-loudness-boost.conf",
+        ),
+        (
+            "lamp-peek.service.d/monitor.conf",
+            "pai-peek.service.d/monitor.conf",
+        ),
+    ];
+    for (old, _) in carried {
+        fs::create_dir_all(dir.join(old).parent().unwrap()).unwrap();
+        fs::write(dir.join(old), format!("[Service]\n# {old}\n")).unwrap();
+    }
     let gateway = dir.join("lamp-hermes-gateway.service");
     let leftover = leftover.map(|profile| {
         let bytes = fs::read(format!(
@@ -706,6 +766,9 @@ fn image_round_trip_with(on: bool, older: bool, leftover: Option<&str>, boot: bo
     let baseline = capture(&root, &state).unwrap();
     let baseline: Baseline =
         serde_json::from_slice(&serde_json::to_vec(&baseline).unwrap()).unwrap();
+    for (old, _) in carried {
+        assert!(!baseline.settings.parks(old), "{old} moves as a store");
+    }
     assert_eq!(baseline.independent().contains("lamp-region.path"), !older);
     let mut parents = Parents::capture(&root).unwrap();
     let graph = baseline.graph(&root, build.sequence).unwrap();
@@ -731,6 +794,14 @@ fn image_round_trip_with(on: bool, older: bool, leftover: Option<&str>, boot: bo
     assert_eq!(mode(&etc.join("pai/setup")), 0o755);
     assert_eq!(mode(&root.join("var/lib/pai-setup")), 0o700);
     baseline.install(&root, &build, &mut state).unwrap();
+    for (old, new) in carried {
+        assert_eq!(
+            fs::read_to_string(dir.join(new)).unwrap(),
+            format!("[Service]\n# {old}\n")
+        );
+        assert!(!dir.join(old).exists(), "{old}");
+        assert!(!dir.join(format!("{old}.before-pai")).exists(), "{old}");
+    }
     assert_eq!(mode(&control.join("developer.conf")), 0o644);
     assert_eq!(crate::developer::Paths::under(&root).enabled().unwrap(), on);
     graph
@@ -798,6 +869,13 @@ fn image_round_trip_with(on: bool, older: bool, leftover: Option<&str>, boot: bo
     assert_eq!(before(), original_dirs);
     assert!(kept.is_dir());
     parents.undo(&root).unwrap();
+    for (old, new) in carried {
+        assert_eq!(
+            fs::read_to_string(dir.join(old)).unwrap(),
+            format!("[Service]\n# {old}\n")
+        );
+        assert!(!dir.join(new).exists(), "{new}");
+    }
     baseline.verify_restored(&root).unwrap();
     assert_eq!(baseline.originals(&root).unwrap(), units);
     for file in [link, dir.join("pai.slice"), dir.join("pai-region.path")] {

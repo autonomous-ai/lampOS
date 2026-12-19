@@ -1,12 +1,15 @@
-//! Short inference calls reference the current published frame. The fixed
-//! reader path is supplied by this program and never selected by a caller.
+//! pai-npu's calls on the bus (#10152): `npu/app`, pai-control's
+//! private call for an app's `pose` (its JPEG attached, `docs/bus.md`,
+//! "Attachments") and `status`; and `npu/faces`. A `pose` or `faces` may
+//! instead reference the current published frame: the fixed reader path is
+//! supplied by this program and never selected by a caller.
 use crate::{
     faces, image, serve,
-    service::{Conditions, Service},
+    service::{Conditions, MOST_JPEG_BYTES, Service},
 };
 use pai_bus::{
     Bus, files,
-    service::{Server, Writer},
+    service::{Request, Server, Writer},
 };
 use pai_eyes::{
     bus_out,
@@ -14,7 +17,7 @@ use pai_eyes::{
     npu,
     picture::Picture,
 };
-use pai_msgs::ImageRef;
+use pai_msgs::{ImageRef, NpuApp};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -40,8 +43,15 @@ struct Reference {
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 enum Ask {
     Status {},
-    Pose { client: String, image: Reference },
-    Faces { image: Reference },
+    /// The JPEG attached, or the published frame `image` references.
+    Pose {
+        client: String,
+        #[serde(default)]
+        image: Option<Reference>,
+    },
+    Faces {
+        image: Reference,
+    },
 }
 
 fn read(bus: &Bus, want: &Reference, path: &Path) -> Option<Vec<u8>> {
@@ -112,51 +122,130 @@ enum Endpoint {
     Faces(Arc<faces::Faces>),
 }
 impl Endpoint {
-    fn answer(&self, bus: &Bus, body: &Value, check: &dyn Fn() -> Conditions) -> Answer {
-        let ask: Ask = serde_json::from_value(body.clone()).map_err(|_| "bad_request")?;
+    /// The answer to one call: the body, as the socket's answer line was
+    /// (`ok` true, or false with its `code`); `pose`'s JPEG from the
+    /// call's attachment, or the published frame its `image` references.
+    fn answer(
+        &self,
+        bus: &Bus,
+        body: &Value,
+        attached: io::Result<Option<Vec<u8>>>,
+        check: &dyn Fn() -> Conditions,
+    ) -> Answer {
+        let bad = |why: &str| json!({"ok": false, "code": "bad_request", "why": why});
+        let refused = |code: &str| json!({"ok": false, "code": code});
+        let Ok(jpeg) = attached else {
+            return Ok(bad("the attachment: a JPEG of 1 to 153600 bytes"));
+        };
+        let Ok(ask) = serde_json::from_value::<Ask>(body.clone()) else {
+            return Ok(bad("op: pose or status, as docs/npu.md says"));
+        };
         let picture = |image: &Reference| {
             if check().private {
                 return Err("private");
             }
             read(bus, image, Path::new(camera_image::PATH)).ok_or("frame_unavailable")
         };
-        match (self, ask) {
-            (Self::Infer(s), Ask::Status {}) => {
+        match (self, ask, jpeg) {
+            (Self::Infer(s), Ask::Status {}, None) => {
                 let mut status = s.status();
                 if let Some(pose) = status["pose"].as_object_mut() {
                     pose.remove("why");
                 }
                 Ok(status)
             }
-            (Self::Infer(s), Ask::Pose { client, image })
-                if !client.is_empty() && client.len() <= serve::MOST_CLIENT =>
-            {
-                s.pose(&client, &picture(&image)?, Instant::now(), check)
-                    .map_err(|e| e.code.into())
+            (
+                Self::Infer(s),
+                Ask::Pose {
+                    client,
+                    image: None,
+                },
+                Some(jpeg),
+            ) => Ok(serve::answer(
+                s,
+                &json!({"op": crate::service::POSE, "client": client}),
+                Some(&jpeg),
+                Instant::now(),
+                check,
+            )),
+            (
+                Self::Infer(s),
+                Ask::Pose {
+                    client,
+                    image: Some(image),
+                },
+                None,
+            ) if !client.is_empty() && client.len() <= serve::MOST_CLIENT => {
+                Ok(match picture(&image) {
+                    Ok(jpeg) => match s.pose(&client, &jpeg, Instant::now(), check) {
+                        Ok(answer) => answer,
+                        Err(e) => e.json(),
+                    },
+                    Err(code) => refused(code),
+                })
             }
-            (Self::Faces(f), Ask::Faces { image }) => detect(f, &picture(&image)?, check),
-            _ => Err("bad_request".into()),
+            (Self::Faces(f), Ask::Faces { image }, None) => picture(&image)
+                .map_err(String::from)
+                .and_then(|jpeg| detect(f, &jpeg, check)),
+            _ => Ok(bad(
+                "this op, its image and its attachment do not go together",
+            )),
         }
     }
 
     fn listen(self, bus: Bus, check: Check) -> io::Result<()> {
-        let (name, stem, unit) = match &self {
-            Self::Infer(_) => ("npu/infer", "pai_msgs/NpuInfer", "pai-control.service"),
-            Self::Faces(_) => ("npu/faces", "pai_msgs/NpuFaces", faces::EYES_UNIT),
+        let (name, stem, private, callers, most) = match &self {
+            Self::Infer(_) => (
+                NpuApp::NAME,
+                NpuApp::STEM,
+                true,
+                NpuApp::CALLERS,
+                MOST_JPEG_BYTES,
+            ),
+            Self::Faces(_) => ("npu/faces", "pai_msgs/NpuFaces", false, EYES, 0),
         };
-        let mut server = Server::bind(&bus, name, stem, "npu", &[Writer::new(unit, "pai")])?;
+        let mut server = if private {
+            Server::bind_private(&bus, name, stem, "npu", callers)?
+        } else {
+            Server::bind(&bus, name, stem, "npu", callers)?
+        };
         std::thread::Builder::new()
             .name(name.into())
             .spawn(move || {
-                while let Ok(call) = server.recv(Duration::from_secs(1)) {
-                    let Some(call) = call else { continue };
-                    let result = self.answer(&bus, &call.body, &*check);
-                    let _ = server.reply(call, result);
-                    // A read cannot be replayed across a privacy or frame change.
-                    server.clear_replies();
-                }
+                serve(&mut server, |call| {
+                    let attached = call.attachment(most);
+                    self.answer(&bus, &call.body, attached, &*check)
+                })
             })?;
         Ok(())
+    }
+}
+
+/// The eyes' unit, run as `pai`: the only caller of `npu/faces`.
+const EYES: &[Writer] = &[Writer::new(faces::EYES_UNIT, "pai")];
+
+/// Serves `server` on this thread until the process ends: each call
+/// answered as `answer` says, its attachment beside it; nothing kept for a
+/// retry (a read can't be replayed across a privacy or frame change). A
+/// failed receive is said once and tried again, never the thread's end.
+fn serve(server: &mut Server, mut answer: impl FnMut(&mut Request) -> Answer) {
+    let mut said = false;
+    loop {
+        match server.recv(Duration::from_secs(1)) {
+            Ok(Some(mut call)) => {
+                let result = answer(&mut call);
+                let _ = server.reply(call, result);
+                server.clear_replies();
+            }
+            Ok(None) => {}
+            Err(error) => {
+                if !said {
+                    eprintln!("[pai-npu] a call could not be received: {error}; trying again");
+                    said = true;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        }
     }
 }
 
@@ -210,21 +299,46 @@ mod tests {
             heat: pai_msgs::HeatLevel::Ok,
         };
         let status = endpoint
-            .answer(&bus, &json!({"op":"status"}), &private)
+            .answer(&bus, &json!({"op":"status"}), Ok(None), &private)
             .unwrap();
         assert_eq!(status["ok"], true);
         let image = json!({"topic":"camera/image","seq":1,"boot":"0123456789abcdef"});
         let pose = json!({"op":"pose","image":image,"client":"demo"});
         assert_eq!(
-            endpoint.answer(&bus, &pose, &private).unwrap_err(),
+            endpoint.answer(&bus, &pose, Ok(None), &private).unwrap()["code"],
             "private"
         );
         assert_eq!(
             endpoint
-                .answer(&bus, &json!({"op":"faces","image":image}), &private)
-                .unwrap_err(),
+                .answer(
+                    &bus,
+                    &json!({"op":"faces","image":image}),
+                    Ok(None),
+                    &private
+                )
+                .unwrap()["code"],
             "bad_request"
         );
+        // The JPEG attached: answered as the socket's line was, its client
+        // checked first; an attachment with a reference, or none for a
+        // pose, is a bad request.
+        let attached = endpoint
+            .answer(
+                &bus,
+                &json!({"op":"pose","client":"demo"}),
+                Ok(Some(vec![0xff, 0xd8])),
+                &private,
+            )
+            .unwrap();
+        assert_eq!(attached["code"], "private", "{attached}");
+        for (body, jpeg) in [
+            (json!({"op":"pose","client":"demo"}), None),
+            (pose.clone(), Some(vec![0xff, 0xd8])),
+            (json!({"op":"status"}), Some(vec![1])),
+        ] {
+            let answer = endpoint.answer(&bus, &body, Ok(jpeg), &private).unwrap();
+            assert_eq!(answer["code"], "bad_request", "{body}: {answer}");
+        }
     }
 
     #[test]
@@ -281,5 +395,96 @@ mod tests {
         ] {
             assert!(serde_json::from_value::<Ask>(value).is_err());
         }
+    }
+
+    /// A service with no model, as `status` needs it.
+    fn service(root: &Path) -> Arc<Service> {
+        use crate::{
+            engine::{Fake, Input},
+            model::Store,
+            service::Config,
+        };
+        let fake = Fake::new(
+            Input {
+                width: 192,
+                height: 192,
+                planar: false,
+                half: false,
+                raw: None,
+            },
+            vec![],
+        );
+        Service::new(
+            Config::new("test", None),
+            Box::new(fake),
+            Store::new(root.join("models")),
+            Box::new(|| panic!("keys")),
+            Box::new(|| panic!("channel")),
+            Box::new(|_| panic!("job")),
+        )
+    }
+
+    fn open() -> Conditions {
+        Conditions {
+            private: false,
+            heat: pai_msgs::HeatLevel::Ok,
+        }
+    }
+
+    /// Whether `name` is served on `bus`: an ask from this test, which no
+    /// call allows, reaches a server (refused, or passed over where the
+    /// kernel names no caller), never "nobody there".
+    fn served(bus: &Bus, name: &str, stem: &str) -> bool {
+        let mut client = pai_bus::service::Client::new_private(bus, name, stem, "test").unwrap();
+        match client.call(
+            "served",
+            &json!({"op":"status"}),
+            Duration::from_millis(300),
+        ) {
+            Ok(_) => true,
+            Err(error) => error.kind() != io::ErrorKind::NotConnected,
+        }
+    }
+
+    /// A released build's public `npu/infer` (#10823), as it declares it.
+    fn released(bus: &Bus) -> io::Result<Server> {
+        Server::bind(
+            bus,
+            "npu/infer",
+            "pai_msgs/NpuInfer",
+            "npu",
+            &[Writer::new("pai-control.service", "pai")],
+        )
+    }
+
+    /// A released build's public `npu/infer`, still served or left behind
+    /// by one that stopped, never stops this build: `npu/app` is a name of
+    /// its own. And after a rollback the released build declares its public
+    /// `npu/infer` again, which a private `npu/infer` would have refused
+    /// (lamp-9e5f, 17 Dec), while this build's private call still refuses a
+    /// public server.
+    #[test]
+    fn a_released_builds_public_npu_infer_and_this_builds_npu_app_never_meet() {
+        for keep in [true, false] {
+            let root = tempfile::tempdir_in("/tmp").unwrap();
+            let bus = Bus::new(root.path()).unwrap();
+            let before = released(&bus).unwrap();
+            let before = keep.then_some(before);
+            start(bus.clone(), service(root.path()), None, Arc::new(open)).unwrap();
+            assert!(served(&bus, NpuApp::NAME, NpuApp::STEM), "kept: {keep}");
+            drop(before);
+        }
+        let root = tempfile::tempdir_in("/tmp").unwrap();
+        let bus = Bus::new(root.path()).unwrap();
+        start(bus.clone(), service(root.path()), None, Arc::new(open)).unwrap();
+        let after = released(&bus).expect("the released build's npu/infer after a rollback");
+        assert!(served(&bus, "npu/infer", "pai_msgs/NpuInfer"));
+        assert_eq!(
+            Server::bind(&bus, NpuApp::NAME, NpuApp::STEM, "npu", NpuApp::CALLERS)
+                .err()
+                .map(|error| error.kind()),
+            Some(io::ErrorKind::PermissionDenied)
+        );
+        drop(after);
     }
 }

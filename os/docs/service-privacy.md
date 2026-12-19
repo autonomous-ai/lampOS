@@ -193,10 +193,8 @@ asked for (SIGTERM or SIGINT, as for an update or a restart) whose cleanup
 reported a fault (#960): the latch is then written as it was, muted only if
 it was muted. Crash/fault recovery consequently requires another explicit
 hold even if no mute was acknowledged before the fault; a requested stop does
-not. With `PAI_RESTORED_MUTE=on` the voice also knows when its mute was
-restored by that guard rather than chosen (trace `mute_restored_after_fault`),
-and with `PAI_HEAD_TOUCH=on` as well a fresh head tap clears such a mute, as
-it wakes sleep; since #9036 a tap, a short press, the app's `mic.set` or a replug clears a person's own mute too, and only the privacy switch stays. See [controls](controls.md#voice-and-physical-privacy) for the switches,
+not. Since #9961 the next start releases a crash's guard too, its marker
+naming it, so a crash never mutes; since #9036 a tap, a short press, the app's `mic.set` or a replug clears a person's own mute too, and only the privacy switch stays. See [controls](controls.md#voice-and-physical-privacy) for the switches,
 durability protocol, clear fences and physical acceptance procedure.
 
 Unmute creates fresh controller/worker/provider identities. Old PCM, prospective

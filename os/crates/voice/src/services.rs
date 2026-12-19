@@ -1762,7 +1762,7 @@ pub(crate) fn owner_of(lease: Option<&crate::memory_scope::ScopeLease>) -> Optio
 /// [`owner_of`] outside the private room, with the owner's memory ids
 /// `owners`: the line's person when it is one of them, the line not held.
 /// Never a line that is theirs only by their face alone in view
-/// (`PAI_PERSON_SCOPE_ONE_FACE_READS`, `ScopeLease::forgets_need_mouth`):
+/// (`PAI_PERSON_SCOPE_ONE_FACE_READS`, `ScopeLease::read_as_one_face`):
 /// that counts for saving and recall, never for acting as them, and an
 /// off-camera guest's "read my mail" with the owner silent alone in view
 /// must read nothing of theirs (the privacy read's P1 on #5592).
@@ -1776,12 +1776,12 @@ fn owner_among(
 
 /// The person whose line `lease` is, to act as: its scope's person, not
 /// held, and never a line that is theirs only by their face alone in view
-/// (`PAI_PERSON_SCOPE_ONE_FACE_READS`, `ScopeLease::forgets_need_mouth`),
+/// (`PAI_PERSON_SCOPE_ONE_FACE_READS`, `ScopeLease::read_as_one_face`),
 /// which counts for saving and recall, never for acting as them. The owner
 /// ([`owner_among`]), a voice make's change (`make_skill_local::AskedBy`)
 /// and a waiting make's cancel (`make_queue::cancel`) all read this one.
 pub(crate) fn acting_person(lease: Option<&crate::memory_scope::ScopeLease>) -> Option<String> {
-    let lease = lease.filter(|lease| !lease.forgets_need_mouth())?;
+    let lease = lease.filter(|lease| !lease.read_as_one_face())?;
     Some(
         lease
             .scope()
@@ -1817,12 +1817,6 @@ pub(crate) fn alone_in(faces: Option<usize>, held: bool) -> bool {
 #[cfg(test)]
 thread_local! {
     static ALONE_FOR_TEST: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
-}
-
-/// [`owner_alone`] for this thread's tests: `None` reads the eyes.
-#[cfg(test)]
-pub(crate) fn set_alone_for_test(alone: Option<bool>) {
-    ALONE_FOR_TEST.with(|cell| cell.set(alone));
 }
 
 /// Whether a read is said in full: the owner's face seen saying the line

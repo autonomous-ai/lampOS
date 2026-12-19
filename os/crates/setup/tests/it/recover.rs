@@ -462,7 +462,7 @@ impl Radio {
         let _ = std::fs::remove_dir_all(&root);
         for folder in [
             "etc/systemd/system/multi-user.target.wants",
-            "var/lib/lampos-setup",
+            "var/lib/pai-setup",
             "sys/class/net/wlan0",
         ] {
             std::fs::create_dir_all(root.join(folder)).unwrap();
@@ -485,7 +485,7 @@ impl Radio {
         self.root.join(name)
     }
     fn marker(&self) -> std::path::PathBuf {
-        self.path("var/lib/lampos-setup/done")
+        self.path("var/lib/pai-setup/done")
     }
     fn previous(&self) -> std::path::PathBuf {
         self.path("etc/wpa_supplicant/wpa_supplicant-wlan0.conf.lamp-previous")

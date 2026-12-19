@@ -81,7 +81,7 @@ class RecoveryWatchdog(support.Deadman):
         self.assertTrue(self.sd.exists())
         self.assertFalse((self.w/'timer-stopped').exists())
         self.assertTrue((self.sd/'receipts/closed').exists())
-        self.assertTrue((self.w/'run/systemd/system/lamp-voice.service.d/zzzz-ee9784-ab.conf').exists())
+        self.assertTrue((self.w/'run/systemd/system/pai-voice.service.d/zzzz-ee9784-ab.conf').exists())
         for script, arg in [('arm', 'B'), ('heartbeat', '1600')]:
             result, _ = self.run_script(script, arg)
             self.assertNotEqual(result.returncode, 0)

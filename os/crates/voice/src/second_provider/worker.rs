@@ -8,7 +8,7 @@
 //! turn kept in that thread and the memory's journal as the Live route
 //! keeps its own.
 use super::{
-    Engine, Joined, Net, Told, ToolRunner,
+    Engine, Joined, Net, SameSpeaker, Told, ToolRunner,
     net::{Message, search::Search},
     output_request,
 };
@@ -1182,7 +1182,10 @@ pub fn say_own_key_once(bus_root: Option<&Path>, report: &pai_msgs::Diagnostic) 
     else {
         return;
     };
-    let _ = out.publish_json(pai_ipc::monotonic_us(), report);
+    crate::bus_out::loud(
+        out.publish_json(pai_ipc::monotonic_us(), report),
+        out.topic(),
+    );
 }
 
 /// Whether Phonon speaks (#8754).
@@ -1318,7 +1321,10 @@ fn report_own_key(
                 (0, Some(voice)) => voice,
                 _ => own_key_health(own, refused),
             };
-            let _ = health.publish_json(pai_ipc::monotonic_us(), &report);
+            crate::bus_out::loud(
+                health.publish_json(pai_ipc::monotonic_us(), &report),
+                health.topic(),
+            );
             std::thread::sleep(Duration::from_secs(1));
         }
     });
@@ -3188,6 +3194,9 @@ pub fn serve(
                 None,
             )
     };
+    // A moment's `stay_quiet` (#10683), outermost: every turn but a
+    // moment's leaves it out (`withheld`).
+    let spoken_declare = with_stay_quiet(spoken_declare);
     let net = services(
         config,
         &provider,
@@ -4062,28 +4071,13 @@ pub fn serve(
             );
             if crate::remember::hits_told_on() {
                 eprintln!(
-                    "pai-voice second: each spoken turn's hits also tell up to {} lines said in the last {} days, theirs and then the room's, after the kept things ({})",
-                    crate::remember::HITS_JOURNAL,
-                    crate::remember::HITS_TOLD_DAYS,
+                    "pai-voice second: each spoken turn's hits also tell lines of what was told on any day the memory keeps, theirs and then the room's, after the kept things ({})",
                     crate::remember::HITS_TOLD_ENVIRONMENT
                 );
-            } else if crate::remember::hits_journal_on() {
-                eprintln!(
-                    "pai-voice second: each spoken turn's hits also tell up to {} lines of the same scope's journal of the last {} days, after the kept things ({})",
-                    crate::remember::HITS_JOURNAL,
-                    crate::remember::HITS_JOURNAL_DAYS,
-                    crate::remember::HITS_JOURNAL_ENVIRONMENT
-                );
             }
-            if crate::remember::about_me_told_on() && crate::remember::about_me_narrow_on() {
+            if crate::remember::about_me_told_on() {
                 eprintln!(
-                    "pai-voice second: a placed asker's ask about themself as a whole is told their own summary and up to six kept things, preferences and profile lines, before the search ({}, {})",
-                    crate::remember::ABOUT_ME_TOLD_ENVIRONMENT,
-                    crate::remember::ABOUT_ME_NARROW_ENVIRONMENT
-                );
-            } else if crate::remember::about_me_told_on() {
-                eprintln!(
-                    "pai-voice second: a placed asker's ask about themself is told their own summary and up to six kept things, preferences and profile lines, in place of the search ({})",
+                    "pai-voice second: recall with whole tells a placed asker their own summary, kept things, preferences and profile lines, a page at a time ({})",
                     crate::remember::ABOUT_ME_TOLD_ENVIRONMENT
                 );
             }
@@ -4101,8 +4095,8 @@ pub fn serve(
                     .map_or(0, |since| since.as_millis() as u64);
                 // The lamp's own zone, as memory's other notes read the day
                 // (#820): each moment at its own offset. With
-                // `PAI_MEMORY_HITS_JOURNAL` (#9390), the same scope's
-                // journal of the last week after the kept things.
+                // `PAI_MEMORY_HITS_TOLD` (#9390), the lines said after the
+                // kept things.
                 let (note, journal, ids) = crate::remember::turn_hits_told(
                     &socket,
                     person.as_deref(),
@@ -4273,7 +4267,7 @@ pub fn serve(
                 Some(eyes) => {
                     enrollment_eyes = Some(eyes.clone());
                     eprintln!(
-                        "pai-voice second: a held forget's yes counts only from their face seen saying it (PAI_EYES_SPEAKING)"
+                        "pai-voice second: a held keep's yes counts only from their face seen saying it; a held forget's yes is the line's person's (PAI_EYES_SPEAKING)"
                     );
                     engine = engine.confirming_forgets_by_sight(eyes, known.clone());
                 }
@@ -5439,27 +5433,44 @@ pub fn serve(
         // A line that cuts the one before it short is asked with that one's
         // words when one person said both (`PAI_JOIN_CUT_WORDS`): by the
         // prints, when the same-voice check runs for a rule above, or by
-        // one face seen speaking both, the same reader as above.
-        if !crate::second_provider::simple_call_on()
-            && pai_env::var(crate::second_provider::JOIN_CUT_WORDS_ENVIRONMENT)
-                .is_ok_and(|value| value == "on")
+        // one face seen speaking both, the same reader as above. With
+        // `PAI_SIMPLE_CALL`, which reads no face or voice, by the private
+        // room's stance alone ([`ONE_PERSON`], #10680), and only there.
+        if pai_env::var(crate::second_provider::JOIN_CUT_WORDS_ENVIRONMENT)
+            .is_ok_and(|value| value == "on")
         {
-            eprintln!(
-                "pai-voice second: a line that cuts the one before it short, that one unanswered, is asked with its words when the same voice or one face said both, or, let out, when nothing shows a second person (PAI_JOIN_CUT_WORDS)"
-            );
-            if let Ok(mut heeding) = heeding.lock() {
-                heeding.opening_the_eyes(files.bus_root.as_deref());
-            }
-            let same = heeding.clone();
-            engine = engine
-                .joining_cut_words(Arc::new(move |cut, request| {
+            let same: Option<SameSpeaker> = if crate::second_provider::simple_call_on() {
+                let same = one_person_said_both();
+                eprintln!(
+                    "{}",
+                    if same.is_some() {
+                        "pai-voice second: a line let out that cuts the one before it short, that one unanswered and its turn having run no call, is asked with its words: in the private room whoever speaks is the person; a held line's words are never asked (PAI_JOIN_CUT_WORDS, PAI_SIMPLE_CALL)"
+                    } else {
+                        "pai-voice second: cut words are not joined: the one rule reads no face or voice, and the lamp is not a private room (PAI_JOIN_CUT_WORDS, PAI_SIMPLE_CALL, PAI_PRIVATE_ROOM)"
+                    }
+                );
+                same
+            } else {
+                eprintln!(
+                    "pai-voice second: a line that cuts the one before it short, that one unanswered, is asked with its words when the same voice or one face said both, or, let out, when nothing shows a second person (PAI_JOIN_CUT_WORDS)"
+                );
+                if let Ok(mut heeding) = heeding.lock() {
+                    heeding.opening_the_eyes(files.bus_root.as_deref());
+                }
+                let same = heeding.clone();
+                Some(Arc::new(move |cut, request| {
                     same.lock().map_or(
                         Joined::Not("the rule is not readable".to_owned()),
                         |mut heeding| heeding.same_speaker(cut, request),
                     )
                 }))
-                // A joined line's answer was never played: not history.
-                .unsaying_joined(Arc::new(crate::thread::unsay));
+            };
+            if let Some(same) = same {
+                engine = engine
+                    .joining_cut_words(same)
+                    // A joined line's answer was never played: not history.
+                    .unsaying_joined(Arc::new(crate::thread::unsay));
+            }
         }
         // The lamp's name carries to the line after it only when one person
         // said both, as the join tells it (`PAI_SECOND_NAME_CARRIES`): the
@@ -6664,6 +6675,18 @@ mod desk_offer_tests {
 
 /// Spoken turns' forget functions say that one called unasked is held for
 /// the person's yes (`crate::remember::held_forgets_described`).
+/// `declare` with [`crate::say::stay_quiet_tool`], which only a moment's
+/// turn is told (#10683).
+fn with_stay_quiet(
+    declare: crate::second_provider::net::Declare,
+) -> crate::second_provider::net::Declare {
+    Arc::new(move || {
+        let mut declared = declare();
+        declared.push(crate::say::stay_quiet_tool());
+        declared
+    })
+}
+
 fn with_held_forgets(
     declare: crate::second_provider::net::Declare,
 ) -> crate::second_provider::net::Declare {
@@ -7387,6 +7410,23 @@ const SPOKE_KEPT: usize = 8;
 pub(crate) const SAME_VOICE_JOINS: &str = "the same voice said both";
 /// Why, by the eyes: one face, the same, seen speaking each, and no other.
 pub(crate) const SAME_FACE_JOINS: &str = "one face was seen speaking both";
+/// Why, with `PAI_SIMPLE_CALL`, which reads no face or voice: the owner's
+/// stance of 9 Nov, in the private room whoever speaks is the person
+/// (#10680: a stray one-word line let out cut a "yes" whose answer never
+/// played, and the yes was lost).
+pub(crate) const ONE_PERSON: &str = "in the private room whoever speaks is the person";
+
+/// The join's judge with `PAI_SIMPLE_CALL` ([`ONE_PERSON`]), only in the
+/// private room (`person::private_room`, as every stance of it is): every
+/// link is one person's, so only the join's own bounds, a call already run
+/// and a stop let words go. Elsewhere none, and cut words are not joined,
+/// as before: the one rule reads nothing that tells two people apart.
+pub(crate) fn one_person_said_both() -> Option<SameSpeaker> {
+    if !crate::person::private_room() {
+        return None;
+    }
+    Some(Arc::new(|_, _| Joined::Same(ONE_PERSON)))
+}
 
 /// Why a lone known face's keep is not theirs, said once at start; `None`,
 /// it is. It needs the rule's record of another person (`records`,
@@ -13281,9 +13321,10 @@ pub(crate) const SAID_IN_THE_ROOM: &str = "(said in the room)";
 /// person's history (`whose` some) then takes the room's exchanges of the
 /// same conversation too, marked; the thread's text and the running
 /// summary stay the scope's own, and a turn of the room's is told only
-/// the room's, as ever. The exchanges the running note told here holds
-/// (`crate::thread::Thread::folded`, #6218) are left out of both, and the
-/// thread's text also leaves out the exchanges the history tells
+/// the room's, as ever. The history tells its whole window word for word
+/// whatever the running note holds (#11506); the exchanges the note told
+/// here holds (`crate::thread::Thread::folded`, #6218) are left out of the
+/// thread's text, which also leaves out the exchanges the history tells
 /// ([`crate::thread::Thread::recall_for_leaving_out`]), so each recent
 /// exchange reaches the model once. In memory, under the thread's one
 /// lock: no new read on the reply's path.
@@ -13307,8 +13348,9 @@ fn thread_and_history_told(
 }
 
 /// With a rich session note (`PAI_MEMORY_NOTE_RICH`, #9389), the most the
-/// second route tells in its system message and after it (the memory note,
-/// the running summary, the thread and the history): its own budget, not
+/// second route tells in its system message (the memory note, the running
+/// summary and the thread; the chat history goes as messages outside it,
+/// bounded by its 12 exchanges' caps): its own budget, not
 /// Gemini's instruction cap, so a person's 16 KB note still leaves the
 /// thread room. DeepSeek's context is far larger.
 pub(crate) const SECOND_TOLD_BYTES: usize = 65_536;
@@ -13370,26 +13412,17 @@ fn thread_and_history_in(
     };
     let room = room.saturating_sub(summary.len());
     let (thread, recent) = crate::thread::current(file, |thread| {
-        let recent = thread.recent_for_chat(
-            whose,
-            now,
-            HISTORY_WITHIN,
-            HISTORY_EXCHANGES,
-            note,
-            room_lines,
-        );
-        // The exchanges the history tells, picked as it picks them (the
-        // note's left out already), left out of the thread's text (#6218).
+        // The window's exchanges word for word, whatever the note holds
+        // (#11506): the note never takes one out of the history.
+        let recent =
+            thread.recent_for_chat(whose, now, HISTORY_WITHIN, HISTORY_EXCHANGES, room_lines);
+        // The exchanges the history tells, picked as it picks them, left
+        // out of the thread's text (#6218); the note's left out of it too.
         let told = match whose {
-            Some(person) if room_lines.lines || room_lines.lamps => thread.recent_picks_told(
-                person,
-                now,
-                HISTORY_WITHIN,
-                HISTORY_EXCHANGES,
-                note,
-                room_lines,
-            ),
-            _ => thread.recent_picks_for(whose, now, HISTORY_WITHIN, HISTORY_EXCHANGES, note),
+            Some(person) if room_lines.lines || room_lines.lamps => {
+                thread.recent_picks_told(person, now, HISTORY_WITHIN, HISTORY_EXCHANGES, room_lines)
+            }
+            _ => thread.recent_picks_for(whose, now, HISTORY_WITHIN, HISTORY_EXCHANGES),
         };
         (
             thread.recall_for_leaving_out(whose, now, room, note, &told),
@@ -13702,7 +13735,7 @@ fn messages(exchange: crate::thread::Recent) -> Vec<Message> {
 
 /// [`messages`], with the functions its turn ran told before the lamp's
 /// words ([`messages_marked`]).
-fn messages_told(exchange: crate::thread::Recent) -> Vec<Message> {
+pub(super) fn messages_told(exchange: crate::thread::Recent) -> Vec<Message> {
     let cut = crate::cut_in_told::cut_here(exchange.cut);
     messages_marked(exchange, cut)
 }
@@ -14064,7 +14097,7 @@ fn probe_targets(config: &crate::second_config::SecondConfig) -> Vec<String> {
 /// agent's answer) and a reminder are kept as the lamp's own lines too, their
 /// words their note; a reminder's note kept for its creator, when known, the
 /// one turn told it in full
-/// ([`crate::thread::Thread::recent_told_after_note`]). With both, a reminder
+/// ([`crate::thread::Thread::recent_told`]). With both, a reminder
 /// in the owner's scope is the owner's own exchange: its note is kept only
 /// when the owner set it, so no other creator's text is told to them.
 fn keep_written(
@@ -14110,6 +14143,38 @@ fn keep_written(
             }
         }
         _ => {}
+    }
+}
+
+/// What a written request's note is rewritten to before anything reads
+/// it, the engine and the thread's note too: each part that marks its own
+/// note takes its request here (#10672's agent task news first).
+fn written_here(command: &mut ProviderInput) {
+    // Never an add-on's quoted line.
+    if let ProviderInput::Written {
+        request,
+        text,
+        quoted: false,
+        ..
+    } = command
+    {
+        // What became of an agent's task, its tag taken off
+        // before anything reads the note (#10672).
+        *text = crate::task_news::kept_here(*request, std::mem::take(text));
+        // A skill with code of its own made from the app, said back
+        // in this written request (#6307): its yes awaited from it
+        // on, as a voice make's is, or, outside the private room
+        // with the owner not seen alone, not said back. Before the
+        // thread keeps the note.
+        *text = crate::make_skill_local::app_code_asked_here(*request, std::mem::take(text));
+        // A skill's task with no yes, said back unasked as its
+        // trigger fired (#6071's V2): its yes awaited from this
+        // request on, only for the very note the say service
+        // kept.
+        *text = crate::skill_task_yes::asked_in_here(*request, std::mem::take(text));
+        // A long make's news, told by the coordinator at its
+        // person's idle moment: acted on here (#6811).
+        *text = crate::long_make::told_here(*request, std::mem::take(text));
     }
 }
 
@@ -14249,32 +14314,8 @@ async fn run_routed(
                 break;
             };
             if gate.admits(monotonic_us(), &command)? {
-                // A skill with code of its own made from the app, said back
-                // in this written request (#6307): its yes awaited from it
-                // on, as a voice make's is, or, outside the private room
-                // with the owner not seen alone, not said back. Before the
-                // thread keeps the note. Never an add-on's quoted line.
                 let mut command = command;
-                if let ProviderInput::Written {
-                    request,
-                    text,
-                    quoted: false,
-                    ..
-                } = &mut command
-                {
-                    *text = crate::make_skill_local::app_code_asked_here(
-                        *request,
-                        std::mem::take(text),
-                    );
-                    // A skill's task with no yes, said back unasked as its
-                    // trigger fired (#6071's V2): its yes awaited from this
-                    // request on, only for the very note the say service
-                    // kept.
-                    *text = crate::skill_task_yes::asked_in_here(*request, std::mem::take(text));
-                    // A long make's news, told by the coordinator at its
-                    // person's idle moment: acted on here (#6811).
-                    *text = crate::long_make::told_here(*request, std::mem::take(text));
-                }
+                written_here(&mut command);
                 // A written request is kept for the thread as the note it
                 // is, with the answer to it (`Thread::written`).
                 sign_in_written(&command);
@@ -17748,6 +17789,17 @@ mod tests {
 
     use super::*;
 
+    /// #10683: the route's real declare offers `stay_quiet` beside what it
+    /// wraps; only `withheld` keeps it from every turn but a moment's.
+    #[test]
+    fn the_spoken_declare_offers_stay_quiet() {
+        let declare = with_stay_quiet(Arc::new(Vec::new));
+        let names: Vec<String> = declare().into_iter().map(|tool| tool.name).collect();
+        assert_eq!(names, [crate::say::STAY_QUIET]);
+        assert!(!super::super::withheld(None, true).contains(&crate::say::STAY_QUIET));
+        assert!(super::super::withheld(None, false).contains(&crate::say::STAY_QUIET));
+    }
+
     /// lamp-c0a4 on #2449 (17:31): the held gap's window is measured from
     /// when the lamp's answer ends playing, not from its turn completing,
     /// which comes about as its first sound goes out.
@@ -19810,6 +19862,45 @@ mod tests {
         assert!(next_output(&mut off).is_none());
     }
 
+    /// #10672, through the worker's intake: a tagged note of what became
+    /// of an agent's task reaches the engine untagged, as the note it was,
+    /// its tasks kept for its request, so its line is its asker's.
+    #[test]
+    fn an_agent_task_news_note_reaches_the_engine_untagged() {
+        crate::task_stop::keep_handed_by(
+            "s10672r",
+            8,
+            Some("p-owner"),
+            ("Claude Code: sum up my inbox", 77),
+        );
+        let mut command = ProviderInput::Written {
+            request: 10_672_201,
+            session: 1,
+            privacy_generation: 1,
+            text: "(Agent task news: s10672r:8:failed.) (Nobody has spoken. News.)".into(),
+            look: false,
+            search: false,
+            quoted: false,
+            look_of: None,
+            news: true,
+            moment: false,
+        };
+        written_here(&mut command);
+        let ProviderInput::Written { text, .. } = &command else {
+            unreachable!()
+        };
+        assert_eq!(text, "(Nobody has spoken. News.)");
+        assert_eq!(
+            crate::task_news::asked_in(10_672_201, "p-owner"),
+            Some(vec![(
+                "Claude Code: sum up my inbox".to_owned(),
+                77,
+                "failed".to_owned(),
+                crate::task_news::Handle::default()
+            )])
+        );
+    }
+
     /// #2137's redesign, step 5: the second worker's own path, not only
     /// `sign_in`'s functions. A sign-in's news marks the request it is
     /// written in, and the lamp's words of that request leave the engine as
@@ -19826,6 +19917,7 @@ mod tests {
             Arc::new(|_, _, _, _| Box::pin(async { serde_json::Value::Null })),
         );
         let written = |request: u64, text: String| ProviderInput::Written {
+            moment: false,
             request,
             session: 1,
             privacy_generation: 1,
@@ -19997,6 +20089,7 @@ mod tests {
         let other = crate::remember::person_id("Other Ann");
         let t0 = Instant::now() - Duration::from_secs(200);
         let written = |request: u64, text: &str| ProviderInput::Written {
+            moment: false,
             request,
             session: 1,
             privacy_generation: 0,
@@ -20073,13 +20166,14 @@ mod tests {
         crate::thread::THREAD.lock().unwrap().forget();
     }
 
-    /// #6218: a person's conversation of twelve exchanges, the oldest seven
-    /// given to the running summary. With the note kept, those seven are
-    /// left out of the thread's lines and the history, the newest five told,
-    /// the note told. With the room's lines told, a room's line among the
-    /// folded ones stays: the room's note is never told here.
+    /// #6218, #11506: a person's conversation of twelve exchanges, the
+    /// oldest seven given to the running summary. With the note kept, those
+    /// seven are left out of the thread's lines but never out of the
+    /// history: all twelve told word for word, the note told beside them.
+    /// With the room's lines told, a room's line among the folded ones
+    /// stays, marked: the room's note is never told here.
     #[test]
-    fn exchanges_a_stored_note_holds_are_told_in_it_alone() {
+    fn a_stored_note_never_takes_a_turn_out_of_the_history_window() {
         let _one = crate::provider_worker::tests::one_thread();
         let tom = crate::remember::person_id("Fold Tom");
         let note = |_: &str| Some("Current activity: none\nKey facts:\n- NOTE-HOLDS".to_owned());
@@ -20145,9 +20239,9 @@ mod tests {
             }
             panic!("the note was never kept");
         };
-        // The exchanges a kept note holds leave both the thread's text and
-        // the history, and the thread's text leaves out those the history
-        // tells: the note alone, each exchange told once.
+        // The exchanges a kept note holds leave the thread's text, which
+        // also leaves out those the history tells; the history keeps all
+        // twelve whatever the note holds (#11506).
         let told = || thread_and_history_told(0, None, Some(&tom), None, false);
         let unfolded = told_with(None, false, &told);
         let folded = told_with(None, true, &told);
@@ -20155,22 +20249,20 @@ mod tests {
         let history_text = serde_json::to_string(history).unwrap();
         assert!(text.contains("NOTE-HOLDS"), "{text}");
         assert!(!text.contains("question"), "{text}");
-        for request in 1..=7 {
-            let line = format!("question {request:02}");
-            assert!(!history_text.contains(&line), "{line} in {history_text}");
-        }
-        for request in 8..=12 {
-            let line = format!("question {request:02}");
+        for request in 1..=12 {
+            let line = format!("Tom asks question {request:02}?");
             assert!(history_text.contains(&line), "{line} not in {history_text}");
         }
-        assert_eq!(history.len(), 10, "five exchanges, two messages each");
+        assert_eq!(history.len(), 24, "twelve exchanges, two messages each");
+        assert_eq!(history, &unfolded.1, "the history as with nothing folded");
         println!(
-            "#6218: 12 exchanges, 7 folded: {} bytes told, {} with nothing folded",
+            "#11506: 12 exchanges, 7 folded: {} bytes told, {} with nothing folded",
             sized(&folded),
             sized(&unfolded)
         );
         // The room's lines told: the room's line at 3, among Tom's folded
-        // ones, stays, marked; Tom's folded ones leave.
+        // ones, stays, marked; Tom's folded ones stay too. Thirteen in all:
+        // the newest twelve told.
         let rooms = || thread_and_history_told(0, None, Some(&tom), None, true);
         let (rooms_text_told, rooms) = told_with(Some(3), true, &rooms);
         let rooms_text = serde_json::to_string(&rooms).unwrap();
@@ -20178,14 +20270,12 @@ mod tests {
             rooms_text.contains(&format!("{SAID_IN_THE_ROOM} Tom asks question 03?")),
             "{rooms_text}"
         );
-        for request in [1, 2, 4, 5, 6, 7, 8] {
-            let line = format!("question {request:02}");
-            assert!(!rooms_text.contains(&line), "{line} in {rooms_text}");
-        }
-        for request in 9..=13 {
+        assert!(!rooms_text.contains("question 01"), "{rooms_text}");
+        for request in 2..=13 {
             let line = format!("question {request:02}");
             assert!(rooms_text.contains(&line), "{line} not in {rooms_text}");
         }
+        assert_eq!(rooms.len(), 24, "{rooms_text}");
         assert!(!rooms_text_told.contains("question"), "{rooms_text_told}");
         crate::thread::THREAD.lock().unwrap().forget();
     }
@@ -20222,8 +20312,9 @@ mod tests {
     }
 
     /// c0a4 ROW c0a4-6 (#7930), rebuilt on the Mac: the ask, its read-back
-    /// with `start_agent_task` (never kept: its arguments are the person's
-    /// words), the model's own `confirm_agent_task` on "Yes, please.", then
+    /// with `start_agent_task` (kept with its `who` and `where` only,
+    /// `second_provider::kept_start`; left out here), the model's own
+    /// `confirm_agent_task` on "Yes, please.", then
     /// "Hey Lamp, how far is it?". The history the second route sends for
     /// that last line (`PAI_HISTORY_KEEPS_CALLS`, `PAI_HISTORY_SAID_ONCE`
     /// on, as in the product) carries the hand-over as a kept confirm told
@@ -20266,13 +20357,7 @@ mod tests {
         let history: Vec<Message> = crate::thread::THREAD
             .lock()
             .unwrap()
-            .recent_after_note(
-                None,
-                Instant::now(),
-                HISTORY_WITHIN,
-                HISTORY_EXCHANGES,
-                None,
-            )
+            .recent_for(None, Instant::now(), HISTORY_WITHIN, HISTORY_EXCHANGES)
             .into_iter()
             .flat_map(messages_told)
             .collect();
@@ -20958,6 +21043,7 @@ mod tests {
             timer: false,
         };
         let quoted = ProviderInput::Written {
+            moment: false,
             request: 2,
             session: 1,
             privacy_generation: 1,
@@ -20974,12 +21060,11 @@ mod tests {
             thread.lamp_for(1, "Time to water the plants.", now, None);
             keep_written(&mut thread, &quoted, true, None);
             thread.lamp_for(2, "Hermes says the report is done.", now, None);
-            let told = thread.recent_told_after_note(
+            let told = thread.recent_told(
                 &owner,
                 now,
                 std::time::Duration::from_secs(600),
                 12,
-                None,
                 crate::thread::RoomTold {
                     lines: true,
                     lamps: true,
@@ -20995,12 +21080,11 @@ mod tests {
                     "the creator's turn: their reminder in full"
                 );
                 assert_eq!(told[1].written, None, "the agent's answer: its words only");
-                let others = thread.recent_told_after_note(
+                let others = thread.recent_told(
                     &other,
                     now,
                     std::time::Duration::from_secs(600),
                     12,
-                    None,
                     crate::thread::RoomTold {
                         lines: true,
                         lamps: true,
@@ -21029,6 +21113,7 @@ mod tests {
         let now = std::time::Instant::now();
         let owner = "p-owner";
         let nudge = ProviderInput::Written {
+            moment: false,
             request: 3,
             session: 1,
             privacy_generation: 1,
@@ -21105,6 +21190,7 @@ mod tests {
             timer: false,
         };
         let written = |request: u64, text: &str, quoted: bool| ProviderInput::Written {
+            moment: false,
             request,
             session: 1,
             privacy_generation: 1,
@@ -21148,7 +21234,7 @@ mod tests {
             lamps: true,
         };
         let window = std::time::Duration::from_secs(600);
-        let told = thread.recent_told_after_note(&owner, now, window, 12, None, both);
+        let told = thread.recent_told(&owner, now, window, 12, both);
         let at = |words: &str| {
             let found: Vec<_> = told.iter().filter(|said| said.lamp == words).collect();
             assert_eq!(found.len(), 1, "{words:?} told once: {told:?}");
@@ -21171,7 +21257,7 @@ mod tests {
         assert!(quoted.room, "an agent's answer stays the room's");
         assert_eq!(quoted.written, None);
         assert_eq!(thread.kept_for_of(2), None, "nothing marked");
-        let others = thread.recent_told_after_note(&other, now, window, 12, None, both);
+        let others = thread.recent_told(&other, now, window, 12, both);
         let theirs = others.iter().find(|one| one.lamp == "A reminder is due.");
         assert_eq!(
             theirs.and_then(|said| said.written.as_deref()),
@@ -21842,10 +21928,13 @@ mod tests {
         let known = dir.join("known");
         std::fs::write(&known, "Pippa").unwrap();
         let pippa = crate::known_faces::memory_person("Pippa");
+        // The owner's own face is told the role too (Kai, 18 Dec).
+        crate::known_faces::owner_for_test(Some(Some("Pippa".into())));
         let told = known_name_told(Some(&known), Some(&pippa));
+        crate::known_faces::owner_for_test(None);
         assert_eq!(
             told,
-            "\n\n(The person at the lamp now is Pippa: you know their face.)"
+            "\n\n(The person at the lamp now is Pippa, the lamp's owner: you know their face.)"
         );
         // After the memory in the turn's system message, so "what's my
         // name?" is asked with it.

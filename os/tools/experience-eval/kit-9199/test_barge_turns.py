@@ -178,9 +178,9 @@ class SanitizeTests(unittest.TestCase):
     def test_other_body_lines_are_dropped(self):
         self.assertIsNone(journal_counts.sanitize(raw(1796000000.25, "lamp-body", "lamp-body: step 9 gesture nod")))
 
-    def test_follow_names_lamp_body(self):
+    def test_follow_names_pai_body(self):
         import run
-        self.assertIn("lamp-body", run.UNITS)
+        self.assertIn("pai-body", run.UNITS)
 
 
 def events(lines):

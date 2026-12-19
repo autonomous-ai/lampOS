@@ -4,7 +4,7 @@ Grants `turns` and `report` (and `device`), never `hear`, `speech`, `microphone`
 the lamp refuses `report` beside any of them. So the day's counts live here in memory, and in the report, never in
 notes. Each `turns.finished` event is a turn record (no text); once an hour, if there are new records and at least
 three questions, the day so far is scored and sent with `log.send` (one accepted report an hour; the cloud keeps one
-per lamp per day, so the last one of the day is the one that counts). lamp-control sets `day` and `build`."""
+per lamp per day, so the last one of the day is the one that counts). pai-control sets `day` and `build`."""
 
 from __future__ import annotations
 

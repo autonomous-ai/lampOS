@@ -63,7 +63,7 @@ impl Release {
     }
 
     fn copy(self, root: &Path) {
-        let variable = format!("LAMP_COMPAT_SKILLS_{}", self.number());
+        let variable = format!("PAI_COMPAT_SKILLS_{}", self.number());
         let source = std::env::var_os(&variable)
             .unwrap_or_else(|| panic!("manual fixture requires {variable}"));
         let (expected, size, _) = self.pin();
@@ -142,7 +142,7 @@ impl Case {
     fn new(writer: Release, reader: Release, kind: &str) -> Self {
         assert_eq!(std::env::consts::OS, "linux", "manual native fixture");
         assert_eq!(std::env::consts::ARCH, "aarch64", "manual native fixture");
-        let parent = std::env::var_os("LAMP_COMPAT_OUTPUT")
+        let parent = std::env::var_os("PAI_COMPAT_OUTPUT")
             .map(PathBuf::from)
             .unwrap_or_else(std::env::temp_dir);
         assert!(parent.is_absolute() && parent.is_dir());
@@ -471,6 +471,8 @@ impl Daemon {
         let private = case.root.join(stage);
         directory(&private);
         let traps = Traps::new(&private);
+        // Written as the installed shared bus is, with the names a release reads.
+        pai_bus::compat::share_with_releases_for_test(&private.join("b"));
         let bus = Bus::new(private.join("b"))
             .unwrap()
             .rescan_every(Duration::ZERO);

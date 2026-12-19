@@ -4,7 +4,7 @@
 # Run from the repo root: python3 -I -m pytest -q .github/tools/coordination/tests
 import json, os, re, shutil, subprocess, tempfile, time, unittest
 # These tests cover counting two different readers, the rule before 7 Dec; one reader is the default now.
-os.environ["LAMP_COORD_READERS_NEEDED"] = "2"
+os.environ["PAI_COORD_READERS_NEEDED"] = "2"
 
 # The Queue issues, read from lib.sh as the bot reads them, so a new Queue issue needs no test change.
 QUEUE = tuple(int(n) for n in re.search(r"^COORD_QUEUE_ISSUES=\(([0-9 ]+)\)", open(os.path.join(os.path.dirname(__file__), "..", "lib.sh")).read(), re.M).group(1).split())
@@ -115,7 +115,7 @@ class Repo(unittest.TestCase):
         self.work = os.path.join(self.tmp, "work")
         self.fake = os.path.join(self.tmp, "fake")
         self.state = os.path.join(self.tmp, "state")
-        self.env = dict(os.environ, REPO_DIR=self.work, TOOLS_DIR=HERE, FAKE_DIR=self.fake, LAMP_COORD_STATE=self.state,
+        self.env = dict(os.environ, REPO_DIR=self.work, TOOLS_DIR=HERE, FAKE_DIR=self.fake, PAI_COORD_STATE=self.state,
                         MWG_POLL="0", PATH=self.fake + os.pathsep + os.environ["PATH"])
         for k in ("DRY", "LV_AT", "NOCRATES_LANE", "WORKTREE", "WORKTREE_NC"):
             self.env.pop(k, None)
@@ -647,11 +647,11 @@ class BotDryRound(Repo):
         r = run(["zsh", os.path.join(HERE, "still-eligible.sh"), "8"], self.work, env=self.env, check=False)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
-    # 14 Nov (the readers' P3s on #7034): a PR whose diff turns a LAMP_ switch on in a product unit needs a ROW line;
+    # 14 Nov (the readers' P3s on #7034): a PR whose diff turns a switch on in a product unit needs a ROW line;
     # a reader's "no row needed" doesn't carry it.
     def switch(self, value, *more):
         def make():
-            self.pr(8, ["os/deploy/product/lamp-x.service"], body="[Service]\nEnvironment=LAMP_X=%s\n" % value)
+            self.pr(8, ["os/deploy/product/lamp-x.service"], body="[Service]\nEnvironment=PAI_X=%s\n" % value)
             self.fakefile("heads.txt", "".join("%d %s\n" % (n, open(os.path.join(self.fake, "head-%d.txt" % n)).read().strip())
                                                for n in (7, 8, 9)))
             if more:
@@ -693,6 +693,8 @@ class BotDryRound(Repo):
 
     def test_coord_switch_on_reads_product_units_only(self):
         for files, body, want in ((["os/deploy/product/sub/lamp-y.conf"], "[Service]\nEnvironment=LAMP_Y=on\n", "on"),
+                                  (["os/deploy/product/sub/pai-y.conf"], "[Service]\nEnvironment=PAI_Y=on\n", "on"),
+                                  (["os/deploy/other/pai-y.service"], "Environment=PAI_Y=on\n", "off"),
                                   (["os/deploy/other/lamp-y.service"], "Environment=LAMP_Y=on\n", "off"),
                                   (["os/deploy/product/lamp-y.service"], "Environment=LAMP_Y=off\n", "off"),
                                   (["os/deploy/product/lamp-y.service"], "# Environment=LAMP_Y=on\n", "off")):
@@ -717,7 +719,13 @@ class BotDryRound(Repo):
                                   (unit, "Environment=FOO=1 LAMP_X=on\n", "on"), (unit, 'Environment="A=1" "LAMP_X=on"\n', "on"),
                                   (unit, "Environment=LAMP_A=off LAMP_B=checked\n", "on"),
                                   (unit, "Environment=LAMP_A=off LAMP_B=0\n", "off"), (unit, "Environment=FOO_LAMP_X=on\n", "off"),
-                                  (env, "LAMP_A=off # LAMP_X=on\n", "off")):
+                                  (env, "LAMP_A=off # LAMP_X=on\n", "off"),
+                                  # 18 Dec (the rename, #9961): the product's switches are PAI_ now.
+                                  (env, "PAI_X=on\n", "on"), (env, "PAI_NAMES=checked\n", "on"),
+                                  (unit, "Environment=PAI_ACTIVITY=place\n", "on"), (unit, 'Environment="PAI_X=on"\n', "on"),
+                                  (unit, "Environment=FOO=1 PAI_X=on\n", "on"), (unit, "Environment=LAMP_A=off PAI_B=checked\n", "on"),
+                                  (env, "PAI_X=off\n", "off"), (env, "PAI_X=0\n", "off"), (env, "# PAI_X=on\n", "off"),
+                                  (unit, "Environment=FOO_PAI_X=on\n", "off"), (unit, "Environment=PAIX=on\n", "off")):
             h = self.pr(8, files, body=body)
             r = self.switch_on(h)
             self.assertEqual((r.returncode, r.stdout.strip()), (0, want), (files, body))

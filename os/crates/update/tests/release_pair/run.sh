@@ -1,7 +1,7 @@
 #!/bin/sh
 # Runs only in a fresh, owner-labelled, offline ARM64 Docker container.
 set -eu
-[ "${LAMP_PAIR_DISPOSABLE-}" = 1 ]
+[ "${PAI_PAIR_DISPOSABLE-}" = 1 ]
 [ -f /.dockerenv ]
 [ "$(uname -s)" = Linux ]
 [ "$(uname -m)" = aarch64 ]

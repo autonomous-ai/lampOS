@@ -41,9 +41,13 @@ class Gate(unittest.TestCase):
                             prerelease=True, assets=[])
         self.routes = {"actions/runs/42": self.build, f"releases/tags/{self.tag}": self.release,
                        f"commits/{self.tag}": dict(sha=self.commit),
-                       "actions/runs/7": dict(created_at="1970-01-01T00:15:00Z")}
+                       "actions/runs/7": dict(created_at="1970-01-01T00:15:00Z"),
+                       # Read only for a run that is not a plain success.
+                       "actions/runs/42/jobs?per_page=100": dict(jobs=[dict(
+                           name=P.PUBLISH, status="completed", conclusion="failure")])}
         self.uploads = []
         self.renames = []
+        self.now = 1000
         self.seal()
 
     def seal(self):
@@ -95,7 +99,7 @@ class Gate(unittest.TestCase):
             trust = Path(tmp, "key.pub")
             trust.write_bytes(base64.b64encode(self.public))
             with patch.dict(P.S, TRUST_FILE=trust), patch.dict(os.environ, env), \
-                    patch.object(P, "gh", self.github), patch.object(P.time, "time", return_value=1000), \
+                    patch.object(P, "gh", self.github), patch.object(P.time, "time", return_value=self.now), \
                     patch("builtins.print"):
                 P.main(mode)
 
@@ -243,6 +247,26 @@ class Gate(unittest.TestCase):
         self.assertEqual(sorted(a["name"] for a in self.release["assets"]),
                          ["lampos-rollout-r1.json", "lampos-rollout-r2.json", P.ASSET])
 
+    def test_an_expired_grant_is_renewed_for_the_same_lamps_only(self):
+        self.dispatch()
+        first = self.inputs["gate_ids"]
+        # Still live at 1000 (expires 1100): the same list is refused.
+        with self.assertRaisesRegex(ValueError, "renews an expired one"):
+            self.dispatch()
+        # Expired: a later dispatch renews the same list at revision 2.
+        self.routes["actions/runs/7"] = dict(created_at="1970-01-01T00:18:20Z")
+        self.now = 1150
+        with patch.dict(self.inputs, expires_at="1300"):
+            # A list that drops the expired grant's lamp is still refused.
+            with patch.dict(self.inputs, gate_ids=P.R["gate_id"]("lamp-0c89")), self.assertRaises(ValueError):
+                self.dispatch()
+            self.dispatch()
+        fields = json.loads(base64.b64decode(json.loads(self.uploads[1])["authorization"]))
+        self.assertEqual((fields["revision"], fields["gate_ids"], fields["not_before"], fields["expires_at"]),
+                         (2, [first], 1100, 1300))
+        self.assertEqual(len(self.uploads), 2)
+        self.assertEqual(sorted(a["name"] for a in self.release["assets"]), ["lampos-rollout-r1.json", P.ASSET])
+
     def test_a_live_grant_for_another_build_or_key_is_never_replaced(self):
         self.dispatch()
         live = json.loads(self.uploads[0])
@@ -272,6 +296,12 @@ class Gate(unittest.TestCase):
         self.assertEqual(len(self.uploads), 1)
         self.release["assets"].clear()
         self.uploads.clear()
+        # The development lamps' feed grant still running, the cache renewal done or skipped.
+        for cache in (job(P.CACHE), job(P.CACHE, conclusion="skipped")):
+            self.routes["actions/runs/42/jobs?per_page=100"] = dict(jobs=signed + [cache, job(P.FEED, "in_progress", None)])
+            self.dispatch()
+            self.release["assets"].clear()
+        self.uploads.clear()
         # Refused: publish not yet done or failed, another job still running or failed,
         # the renewal failed, no renewal job at all, or a run that completed unsuccessfully.
         for jobs in (signed[:1] + [job(P.PUBLISH, "in_progress", None), renewing],
@@ -287,6 +317,20 @@ class Gate(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "not a successful main ARM64 push"):
             self.dispatch()
         self.assertFalse(self.uploads)
+        # A completed run whose only failed or cancelled job is the feed grant: published.
+        for state in ("failure", "cancelled"):
+            self.build.update(status="completed", conclusion=state)
+            self.routes["actions/runs/42/jobs?per_page=100"] = dict(
+                jobs=signed + [job(P.CACHE), job(P.FEED, conclusion=state)])
+            self.dispatch()
+            self.release["assets"].clear()
+        # ... but not when the cache renewal failed too, or the feed job was all that ran after a failed build.
+        for jobs in (signed + [job(P.CACHE, conclusion="failure"), job(P.FEED, conclusion="failure")],
+                     [job("lampOS — build and test on Linux ARM64 (build)", conclusion="failure"),
+                      job(P.PUBLISH, conclusion="skipped"), job(P.FEED, conclusion="skipped")]):
+            self.routes["actions/runs/42/jobs?per_page=100"] = dict(jobs=jobs)
+            with self.assertRaisesRegex(ValueError, "not a successful main ARM64 push"):
+                self.dispatch()
 
     def test_signed_wrong_policy_and_mismatched_key(self):
         for change in (dict(sequence=21525), dict(channel="stable"), dict(files=[]),

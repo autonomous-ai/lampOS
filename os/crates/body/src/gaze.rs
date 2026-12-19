@@ -82,6 +82,10 @@ const STILL_US: u64 = 400_000;
 /// middle value is what counts: on lamp-4ace one look in sixty put a face
 /// at the far corner of the picture, and the mean of three moved the head.
 const SIGHTS: u8 = 3;
+/// Sights taken before the lamp began to listen are still where the person
+/// is while the newest is no older than this: the eyes look every 250 to
+/// 600 ms.
+const FRESH_US: u64 = 1_500_000;
 /// The share of what they show that one correction takes out. Under one, so
 /// that a gain set too high still settles.
 const SHARE: f32 = 0.7;
@@ -97,6 +101,11 @@ const LOST_US: u64 = 6_000_000;
 const FACE_SIDE: f32 = 0.1;
 /// It goes back to the pose's own direction at this many counts a second.
 const RETURN: f32 = 60.0;
+/// Resting this long after the last listening, thinking or speaking, the
+/// gaze lets go even with the face still in view: a person who sits there
+/// quietly is not stared at. Thinking is not the end of a talk: the lamp
+/// looks at them while it thinks and answers.
+const LET_GO_US: u64 = 2_500_000;
 
 #[derive(Clone, Debug)]
 pub struct Gaze {
@@ -111,6 +120,8 @@ pub struct Gaze {
     /// Where across the picture the last face was, with `face_at`.
     face_x: Option<f32>,
     last_us: Option<u64>,
+    /// When the mood last was listening, thinking or speaking.
+    attended_at: Option<u64>,
 }
 
 impl Gaze {
@@ -123,6 +134,7 @@ impl Gaze {
             face_at: None,
             face_x: None,
             last_us: None,
+            attended_at: None,
         }
     }
 
@@ -150,15 +162,34 @@ impl Gaze {
                 if still && sight.x.is_finite() && sight.y.is_finite() {
                     self.recent[usize::from(self.sights) % usize::from(SIGHTS)] =
                         [sight.x.clamp(-1.0, 1.0), sight.y.clamp(-1.0, 1.0)];
-                    self.sights = self.sights.saturating_add(1);
+                    self.sights += 1;
+                    // The count is also the slot of the next sight, and sights go on
+                    // for as long as the lamp rests: it wraps, and stays enough to
+                    // turn on.
+                    if self.sights == 2 * SIGHTS {
+                        self.sights = SIGHTS;
+                    }
                 }
             }
             Some(Seen { face: None }) => self.forget(),
             None => {}
         }
         let attending = matches!(mood, Mood::Listening | Mood::Speaking);
-        // Sights are kept only for a correction that could be made now.
-        if !still || !awake || !attending {
+        if attending || mood == Mood::Thinking {
+            self.attended_at = Some(now_us);
+        }
+        let done = mood == Mood::Resting
+            && self
+                .attended_at
+                .is_some_and(|at| now_us.saturating_sub(at) > LET_GO_US);
+        // Sights are kept while the head is still, listened to or not, so
+        // the turn to somebody who begins to talk is made at once and not
+        // after the listening pose and three new looks. Nothing moves until
+        // the lamp listens or speaks.
+        let stale = self
+            .face_at
+            .is_none_or(|at| now_us.saturating_sub(at) > FRESH_US);
+        if !still || !awake || stale {
             self.forget();
         }
         if awake && attending && self.sights >= SIGHTS {
@@ -181,7 +212,7 @@ impl Gaze {
         let lost = self
             .face_at
             .is_none_or(|at| now_us.saturating_sub(at) > LOST_US);
-        if lost || !awake {
+        if lost || !awake || done {
             for offset in &mut self.offset {
                 *offset -= offset.clamp(-RETURN * step, RETURN * step);
             }
@@ -448,6 +479,118 @@ mod tests {
         assert!(Looking::new([342, 200], [500, 150]).is_ok());
         assert!(Looking::new([342, 200], [501, 150]).is_err());
         assert!(Looking::new([342, 200], [300, 201]).is_err());
+    }
+
+    #[test]
+    fn a_person_seen_before_they_talk_is_turned_to_as_the_lamp_begins_to_listen() {
+        let face = Some(Seen {
+            face: Some(Sight {
+                x: 0.6,
+                y: 0.0,
+                size: 0.2,
+                turned: 0.0,
+            }),
+        });
+        let rest = |gaze: &mut Gaze, now: &mut u64| {
+            for _ in 0..5 {
+                *now += 250_000;
+                assert_eq!(
+                    gaze.step(face, Mood::Resting, true, 5_000_000, *now),
+                    [0.0; 2],
+                    "a resting lamp does not turn"
+                );
+            }
+        };
+        // The first tick of listening, with no new look yet.
+        let (mut gaze, mut now) = (Gaze::new(LOOKING), 1_000_000);
+        rest(&mut gaze, &mut now);
+        now += 20_000;
+        let offset = gaze.step(None, Mood::Listening, true, 5_000_000, now);
+        assert!((offset[0] - 342.0 * 0.6 * SHARE).abs() < 0.01, "{offset:?}");
+        // The eyes said nothing since: where they were is not known.
+        let (mut gaze, mut now) = (Gaze::new(LOOKING), 1_000_000);
+        rest(&mut gaze, &mut now);
+        now += FRESH_US + 1;
+        assert_eq!(
+            gaze.step(None, Mood::Listening, true, 5_000_000, now),
+            [0.0; 2]
+        );
+        // The head moved since: the looks showed another place.
+        let (mut gaze, mut now) = (Gaze::new(LOOKING), 1_000_000);
+        rest(&mut gaze, &mut now);
+        now += 20_000;
+        gaze.step(None, Mood::Resting, true, 0, now);
+        now += 20_000;
+        assert_eq!(
+            gaze.step(None, Mood::Listening, true, 20_000, now),
+            [0.0; 2]
+        );
+    }
+
+    #[test]
+    fn after_a_long_rest_the_newest_looks_still_decide_the_turn() {
+        let face = |x| {
+            Some(Seen {
+                face: Some(Sight {
+                    x,
+                    y: 0.0,
+                    size: 0.2,
+                    turned: 0.0,
+                }),
+            })
+        };
+        // More looks than a u8 holds: a person at their desk for minutes,
+        // who then moves to the other side and begins to talk.
+        for rested in [10, 254, 255, 256, 300, 1000] {
+            let (mut gaze, mut now) = (Gaze::new(LOOKING), 1_000_000);
+            for x in std::iter::repeat_n(0.6, rested).chain([-0.6; 3]) {
+                now += 250_000;
+                gaze.step(face(x), Mood::Resting, true, 5_000_000, now);
+            }
+            now += 20_000;
+            let offset = gaze.step(None, Mood::Listening, true, 5_000_000, now);
+            assert!(
+                (offset[0] + 342.0 * 0.6 * SHARE).abs() < 0.01,
+                "after {rested} looks at rest: {offset:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn it_lets_go_a_moment_after_the_talk_even_with_the_person_still_there() {
+        let face = Some(Seen {
+            face: Some(Sight {
+                x: 0.6,
+                y: 0.0,
+                size: 0.2,
+                turned: 0.0,
+            }),
+        });
+        let (mut gaze, mut now) = (Gaze::new(LOOKING), 1_000_000);
+        let mut offset = [0.0; 2];
+        for _ in 0..3 {
+            now += 150_000;
+            offset = gaze.step(face, Mood::Listening, true, 5_000_000, now);
+        }
+        assert!(offset[0] > 100.0, "{offset:?}");
+        // Thinking, as long as it takes, is still looking at them.
+        for _ in 0..60 {
+            now += 150_000;
+            offset = gaze.step(face, Mood::Thinking, true, 5_000_000, now);
+        }
+        assert!(offset[0] > 100.0, "{offset:?}");
+        // At rest the head stays a moment, then goes back, face or not.
+        let turned = offset[0];
+        for _ in 0..10 {
+            now += 150_000;
+            offset = gaze.step(face, Mood::Resting, true, 5_000_000, now);
+        }
+        assert_eq!(offset[0], turned, "not at once");
+        for _ in 0..40 {
+            now += 150_000;
+            offset = gaze.step(face, Mood::Resting, true, 5_000_000, now);
+        }
+        assert_eq!(offset, [0.0; 2]);
     }
 }
 

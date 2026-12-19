@@ -420,6 +420,8 @@ both_engines!(
     a_stop_left_unresolved_holds_the_next_turn_and_never_resets_the_session,
     a_stopped_turn_whose_run_already_ended_keeps_that_end,
     a_stop_whose_abort_reply_is_lost_stays_the_persons,
+    a_stalled_bus_never_holds_a_turn,
+    a_stop_is_said_on_brain_cut,
 );
 
 pub(crate) struct Started {
@@ -669,7 +671,7 @@ fn about_leaves_out_paths_and_done_words() {
     progress.plan.iter_mut().for_each(|item| item.done = true);
     progress.last_tool = Some(ToolStep {
         name: "write".into(),
-        brief: "/home/lampos/notes.md finished, done.".into(),
+        brief: "/home/pai/notes.md finished, done.".into(),
         running: false,
     });
     let line = about(&progress).unwrap();
@@ -733,6 +735,148 @@ fn a_spoken_task_is_handed_over_and_answered(engine: Engine) {
     let seen = lamp.direct.observe(&agent).unwrap();
     assert_eq!(seen.answer, "Hanoi on the 3rd, 120 dollars.");
     assert!(!seen.truncated);
+}
+
+/// The module's mirrors queue held full and never read (a bus that never
+/// takes a message), shared by every test in this binary.
+fn stalled_mirrors() -> &'static crate::brain_bus::Mirrors {
+    crate::brain_bus::test_mirrors(|| {
+        let (send, receive) = std::sync::mpsc::sync_channel(crate::brain_bus::QUEUE);
+        // Never read: the worker of a bus that never answers.
+        std::mem::forget(receive);
+        let mirrors = crate::brain_bus::Mirrors::new(send);
+        while mirrors.dropped() == 0 {
+            mirrors.tell(crate::brain_bus::Mirror::Run(pai_msgs::BrainRun {
+                engine: "hermes".into(),
+                agent: "a".into(),
+                hop: pai_msgs::BrainHop::Spoken,
+                phase: "tool".into(),
+                tool: String::new(),
+                running: false,
+                tools_done: 0,
+                at_unix_ms: 0,
+            }));
+        }
+        mirrors
+    })
+}
+
+/// #10724 step 5: each approval prompt the fence policy answers is said on
+/// `tasks/approvals`, its answer unchanged.
+#[test]
+fn an_approval_answered_is_said_on_tasks_approvals() {
+    use pai_agent_gateway::hermes::{ApprovalRequest, Decision};
+    let mirrors = stalled_mirrors();
+    let approvals = || {
+        mirrors
+            .told
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|told| **told == ("tasks/approvals", Some("hermes".to_string())))
+            .count()
+    };
+    let before = approvals();
+    let policy = crate::brain_bus::said_policy(
+        EngineKind::Hermes,
+        pai_agent_gateway::hermes::fence_policy("/usr/local/lib/pai/skill-start".into()),
+        Decision::Once,
+    );
+    let ask = ApprovalRequest {
+        request_id: "r1".into(),
+        command: "rm -rf /".into(),
+        description: String::new(),
+        pattern_keys: Vec::new(),
+        choices: vec!["once".into(), "deny".into()],
+        raw: serde_json::Value::Null,
+    };
+    assert_eq!(policy(&ask), Decision::Deny);
+    assert_eq!(approvals(), before + 1);
+}
+
+/// #10724 step 5: the person's stop's abort is said on `brain/cut` with
+/// its turn's agent, after the engine took it, and a stalled bus costs the
+/// stop nothing.
+fn a_stop_is_said_on_brain_cut(engine: Engine) {
+    let mirrors = stalled_mirrors();
+    let lamp = started(Fake::of(engine));
+    let agent = running_turn(&lamp, engine, "Plan my trip");
+    let began = Instant::now();
+    assert_eq!(
+        lamp.direct.stop(&agent, Duration::from_secs(5)),
+        Stop::Stopped
+    );
+    assert!(began.elapsed() < Duration::from_secs(5));
+    let told: Vec<&'static str> = mirrors
+        .told
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(_, of)| of.as_deref() == Some(agent.as_str()))
+        .map(|(topic, _)| *topic)
+        .collect();
+    assert_eq!(
+        told.iter().filter(|topic| **topic == "brain/cut").count(),
+        1,
+        "{told:?}"
+    );
+}
+
+/// #10724 step 3: the turn, its run's step and its end are each copied to
+/// the bus mirrors' queue, and a queue held full (a bus that never takes a
+/// message, the same as a slow one) costs the turn nothing: it is handed
+/// over and answered as ever, each copy dropped, never waited on.
+fn a_stalled_bus_never_holds_a_turn(engine: Engine) {
+    let mirrors = stalled_mirrors();
+    let before = mirrors.dropped();
+    let lamp = started(Fake::of(engine));
+    until("ready", || lamp.direct.is_ready());
+    let began = Instant::now();
+    let agent = joined(
+        lamp.direct
+            .spoken_launch(&launch(kind(engine), "Find a flight")),
+    );
+    until("sent", || lamp.fake.state().sent.len() == 1);
+    let run = lamp.fake.run_of(1);
+    lamp.fake.set(&run, |progress| {
+        *progress = Progress {
+            started_at: progress.started_at,
+            ..mid_run(run.clone())
+        };
+    });
+    until("progress", || {
+        lamp.direct.listed()[0]
+            .about
+            .as_deref()
+            .is_some_and(|a| a.contains("web_search"))
+    });
+    lamp.fake.answer(&run, "Hanoi on the 3rd.");
+    until("answered", || {
+        lamp.direct.observe(&agent).unwrap().state == "idle"
+    });
+    assert!(began.elapsed() < Duration::from_secs(5));
+    // This turn's own copies (other tests share the queue): its turn, its
+    // run's step and its reply, each tried and dropped.
+    assert!(
+        mirrors.dropped() >= before + 3,
+        "{} after {before}",
+        mirrors.dropped()
+    );
+    let told: Vec<&'static str> = mirrors
+        .told
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(_, of)| of.as_deref() == Some(agent.as_str()))
+        .map(|(topic, _)| *topic)
+        .collect();
+    assert_eq!(told.first(), Some(&"brain/turn"), "{told:?}");
+    assert!(told.contains(&"brain/run"), "{told:?}");
+    assert_eq!(told.last(), Some(&"brain/reply"), "{told:?}");
+    assert_eq!(
+        told.iter().filter(|topic| **topic == "brain/reply").count(),
+        1
+    );
 }
 
 /// U3: "how is it going?" mid-run: the tracker (`get_progress`), the work

@@ -42,7 +42,7 @@ stopped, and R requires the integration world binary. Verified kit `show` switch
 evidence supplies the off/on labels; an arm name alone does not. Missing values
 or ambiguous defaults refuse the run. Restoration returns to installed programs
 and verifies that state without deleting integration binaries or evidence.
-Both arms also require explicit `LAMP_SIMPLE_CALL=on`, `LAMP_SECOND_PREPARED=off`
+Both arms also require explicit `PAI_SIMPLE_CALL=on`, `PAI_SECOND_PREPARED=off`
 and Policy `gate-by-rule=off`. At `77ca969ffb`, HEARD_CALL_TAKES_NEXT_LINE is read
 directly and works **with** SIMPLE_CALL; it is not disabled through
 `unless_simple`. Actual switches are recorded, and effective semantics still

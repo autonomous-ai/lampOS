@@ -176,6 +176,15 @@ fn usage() -> ExitCode {
 // Old oneshots can enter through update/current without going through
 // serve. Recovery (back), dry checks, and self-probes remain available.
 fn waits_for_product(command: &str, root: &Path) -> bool {
+    // An old-OS round's ask to judge a refreshed writer is run: no refresh,
+    // no SDK, only its kept copy removed or renamed back (#11603).
+    if command == "writer-refresh"
+        && pai_update::writer_swap::judgement_asked(
+            &root.join(pai_update::install::RECORDS.trim_start_matches('/')),
+        )
+    {
+        return false;
+    }
     matches!(
         command,
         "region"
@@ -801,6 +810,21 @@ fn writer_refresh(options: &BTreeMap<String, String>) -> Result<(), String> {
     known(options, &[])?;
     let running = pai_update::fixed_copy::own_bytes()?;
     let sdk_dir = pai_update::sdk_tree::directory(Path::new("/"));
+    // Before the product's migration only a round's judgement is run
+    // (`writer_swap::judge`, which decides again): never a refresh or the SDK.
+    if pai_update::migration::updater_only(Path::new("/")) {
+        let done = pai_update::writer_swap::judge(
+            Path::new("/"),
+            Path::new(pai_update::install::RECORDS),
+            &running,
+            &pai_update::records::unix_ms,
+        )?;
+        println!(
+            "the settings writer is judged before the product's migration: build {} is the writer",
+            &done.build[..done.build.len().min(12)]
+        );
+        return Ok(());
+    }
     let ran = pai_update::writer_swap::unit_run(
         Path::new("/"),
         Path::new(pai_update::install::RECORDS),
@@ -1834,7 +1858,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                 use pai_update::{hermes_install, hermes_schedule};
                 let now_unix_ms = pai_update::records::unix_ms();
                 let window = hermes_schedule::window(&hermes_schedule::Moment {
-                    walk_under_way: pai_update::walk::under_way(&config),
+                    walk_under_way: pai_update::walk::holds_agents(&config),
                 })
                 // The app's tap (#6240): a recent failure does not hold it.
                 .map(|window| {
@@ -1877,7 +1901,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                 use pai_update::{hermes_schedule, openclaw_install};
                 let now_unix_ms = pai_update::records::unix_ms();
                 let window = hermes_schedule::window(&hermes_schedule::Moment {
-                    walk_under_way: pai_update::walk::under_way(&config),
+                    walk_under_way: pai_update::walk::holds_agents(&config),
                 })
                 // The app's tap (#6240): a recent failure does not hold it.
                 .map(|window| {
@@ -1903,7 +1927,8 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
             }
             // Codex and Claude Code after OpenClaw (#9646, #9647): only a
             // tap the round has not taken up yet installs one; its window
-            // is then `Asked`, never while the setup walk is under way.
+            // is then `Asked`, never while the setup walk is under way on
+            // a lamp (a robot of another id is not held, `walk::holds_agents`).
             for (engine, on) in pai_update::tap_install::ENGINES.into_iter().zip(taps) {
                 use pai_update::hermes_schedule;
                 if !on || hermes_watch.is_none() {
@@ -1911,7 +1936,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                 }
                 let asked = engines.tap_pending(engine);
                 let window = hermes_schedule::window(&hermes_schedule::Moment {
-                    walk_under_way: pai_update::walk::under_way(&config),
+                    walk_under_way: pai_update::walk::holds_agents(&config),
                 })
                 .map(|window| {
                     if asked {

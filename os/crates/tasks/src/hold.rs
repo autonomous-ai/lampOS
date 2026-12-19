@@ -27,7 +27,9 @@
 //! in Harness's own pinned shape at its start ([`pin_at_start`]): the
 //! preamble Harness's installer writes with `--no-updates`, both variables
 //! exported before its `exec` line, which Harness's own updates keep (they
-//! rewrite only that line). `lamp-update harness-install` writes the same
+//! rewrite only that line, and put Harness's `unset NODE_OPTIONS …` line
+//! back straight before it, where these lines leave it, #11541).
+//! `lamp-update harness-install` writes the same
 //! after it installs (crates/update/src/harness_install/launcher.rs).
 //!
 //! On a dev or beta lamp, whose updater follows the pai-voice feed, the
@@ -36,7 +38,7 @@
 //! so Harness's own updater runs and these lamps are the canary for its
 //! releases. Which lamp that is, is decided once, for lamp-update too, in
 //! `pai_msgs::harness_hold`; every other lamp keeps the hold as before.
-use pai_msgs::harness_hold::{HarnessHold, REFUSE_UPDATE};
+use pai_msgs::harness_hold::{HarnessHold, launcher_shaped};
 use std::{
     collections::BTreeMap,
     ffi::OsString,
@@ -49,10 +51,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// The variable Harness's daemon holds its updates by.
-pub const DISABLE: &str = "ADAPTER_UPDATE_DISABLE";
-/// The file Harness loads, by this variable.
-pub const ENV_FILE: &str = "HARNESS_ENV_FILE";
+/// The variable Harness's daemon holds its updates by, and the one naming
+/// the file Harness loads.
+pub use pai_msgs::harness_hold::{DISABLE, ENV_FILE};
 /// The file's name, in Harness's home (`HOME`), 0600.
 pub const FILE: &str = "harness-hold.env";
 /// What the file says.
@@ -306,60 +307,19 @@ fn write_whole(path: &Path, bytes: &[u8]) -> io::Result<()> {
     fs::rename(&next, path)
 }
 
-/// `text`, a Harness launcher, in Harness's pinned shape: every
-/// `export ADAPTER_UPDATE_DISABLE=` and `export HARNESS_ENV_FILE=` line
-/// before its first `exec` line taken out, then `export
-/// ADAPTER_UPDATE_DISABLE=true`, `export HARNESS_ENV_FILE=<env_file>` and
-/// the line refusing `harness update` ([`REFUSE_UPDATE`], #5957) put just
-/// before it, that line taken out first too. The `exec` line and every
-/// other line are kept as they are, so a launcher already pinned comes back
-/// byte for byte. `None` when there is no `exec` line.
+/// `text`, a Harness launcher, in Harness's pinned shape: held, with its
+/// `exec` line and Harness's `unset NODE_OPTIONS …` line kept just before
+/// it (#11541). `None` when there is no `exec` line. One text for both
+/// writers ([`launcher_shaped`]).
 pub fn pinned_launcher(text: &str, env_file: &str, data: &str) -> Option<String> {
     launcher_shaped(text, Some(env_file), data)
 }
 
-/// `text`, a Harness launcher, with the hold taken out (#6300): every
-/// `export ADAPTER_UPDATE_DISABLE=` and `export HARNESS_ENV_FILE=` line
-/// and the [`REFUSE_UPDATE`] line before its first `exec` line taken out,
-/// so Harness's own `update` runs on a canary lamp, every other line kept, so one
-/// with neither comes back byte for byte. `None` when there is no `exec`
-/// line.
+/// `text`, a Harness launcher, with the hold taken out (#6300), so
+/// Harness's own `update` runs on a canary lamp ([`launcher_shaped`] with
+/// no hold file). `None` when there is no `exec` line.
 pub fn unpinned_launcher(text: &str, data: &str) -> Option<String> {
     launcher_shaped(text, None, data)
-}
-
-/// In both shapes, `export ADAPTER_DATA_DIR=<data>` ([`DATA_DIR`], #7906)
-/// just before the `exec` line, any earlier one taken out, so every
-/// Harness command, by hand too, and a daemon it starts keep Harness's home
-/// in `~/.harness`.
-fn launcher_shaped(text: &str, env_file: Option<&str>, data: &str) -> Option<String> {
-    let lines: Vec<&str> = text.split_inclusive('\n').collect();
-    let exec = lines
-        .iter()
-        .position(|line| line.trim_start().starts_with("exec "))?;
-    let mut pinned = String::with_capacity(text.len() + 96);
-    for line in &lines[..exec] {
-        let line_text = line.trim();
-        if line_text.starts_with(&format!("export {DISABLE}="))
-            || line_text.starts_with(&format!("export {ENV_FILE}="))
-            || line_text.starts_with(&format!("export {DATA_DIR}="))
-            || line_text == REFUSE_UPDATE
-        {
-            continue;
-        }
-        pinned.push_str(line);
-    }
-    if let Some(env_file) = env_file {
-        pinned.push_str(&format!("export {DISABLE}=true\n"));
-        pinned.push_str(&format!("export {ENV_FILE}={env_file}\n"));
-        pinned.push_str(REFUSE_UPDATE);
-        pinned.push('\n');
-    }
-    pinned.push_str(&format!("export {DATA_DIR}={data}\n"));
-    for line in &lines[exec..] {
-        pinned.push_str(line);
-    }
-    Some(pinned)
 }
 
 /// What [`pin_launcher`] or [`unpin_launcher`] did.
@@ -664,7 +624,7 @@ pub fn watch_health(port: u16) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pai_msgs::harness_hold::harness_hold;
+    use pai_msgs::harness_hold::{REFUSE_UPDATE, harness_hold};
 
     // Keep the installed updater executable and key paths across rollback.
     // Older units still use these GitHub feeds instead of the product CDN.
@@ -852,6 +812,118 @@ mod tests {
             unpinned_launcher(&launcher, DATA_AT).unwrap(),
             format!("#!/bin/sh\n{DATA_LINE}exec echo ran \"$@\"\n")
         );
+    }
+
+    /// Harness's `unset NODE_OPTIONS …` line, all 43 names, exactly as its
+    /// installer writes it (deploy/harness/cli-install-bf5a207d.sh) and as
+    /// its cli.js puts it back (`NODE_START_VARIABLES`).
+    const UNSET: &str = "unset NODE_OPTIONS NODE_PATH NODE_REPL_EXTERNAL_MODULE NODE_ICU_DATA NODE_CHANNEL_FD NODE_CHANNEL_SERIALIZATION_MODE NODE_UNIQUE_ID NODE_CLUSTER_SCHED_POLICY NODE_COMPILE_CACHE NODE_COMPILE_CACHE_PORTABLE NODE_DISABLE_COMPILE_CACHE NODE_V8_COVERAGE NODE_REDIRECT_WARNINGS NODE_DEBUG NODE_DEBUG_NATIVE NODE_DISABLE_COLORS NODE_NO_WARNINGS NODE_PENDING_DEPRECATION NODE_PENDING_PIPE_INSTANCES NODE_PRESERVE_SYMLINKS NODE_PRESERVE_SYMLINKS_MAIN NODE_REPL_HISTORY NODE_REPL_HISTORY_SIZE NODE_REPL_MODE NODE_NO_READLINE NODE_INSPECT_RESUME_ON_START NODE_SKIP_PLATFORM_CHECK NODE_TEST_CONTEXT NODE_TEST_WORKER_ID NODE_TLS_REJECT_UNAUTHORIZED NODE_USE_ENV_PROXY NODE_USE_SYSTEM_CA ICU_TIMEZONE_FILES_DIR ICU_ENABLE_TENTATIVE_ERA OPENSSL_CONF OPENSSL_CONF_INCLUDE OPENSSL_ENGINES OPENSSL_MODULES OPENSSL_armcap OPENSSL_ia32cap UV_THREADPOOL_SIZE UV_USE_IO_URING UNDICI_NO_WASM_SIMD\n";
+    /// Harness's launcher as that installer writes it: `unset` straight
+    /// before `exec`.
+    const INSTALLED: &str = concat!(
+        "#!/bin/sh\n",
+        "unset NODE_OPTIONS NODE_PATH NODE_REPL_EXTERNAL_MODULE NODE_ICU_DATA NODE_CHANNEL_FD NODE_CHANNEL_SERIALIZATION_MODE NODE_UNIQUE_ID NODE_CLUSTER_SCHED_POLICY NODE_COMPILE_CACHE NODE_COMPILE_CACHE_PORTABLE NODE_DISABLE_COMPILE_CACHE NODE_V8_COVERAGE NODE_REDIRECT_WARNINGS NODE_DEBUG NODE_DEBUG_NATIVE NODE_DISABLE_COLORS NODE_NO_WARNINGS NODE_PENDING_DEPRECATION NODE_PENDING_PIPE_INSTANCES NODE_PRESERVE_SYMLINKS NODE_PRESERVE_SYMLINKS_MAIN NODE_REPL_HISTORY NODE_REPL_HISTORY_SIZE NODE_REPL_MODE NODE_NO_READLINE NODE_INSPECT_RESUME_ON_START NODE_SKIP_PLATFORM_CHECK NODE_TEST_CONTEXT NODE_TEST_WORKER_ID NODE_TLS_REJECT_UNAUTHORIZED NODE_USE_ENV_PROXY NODE_USE_SYSTEM_CA ICU_TIMEZONE_FILES_DIR ICU_ENABLE_TENTATIVE_ERA OPENSSL_CONF OPENSSL_CONF_INCLUDE OPENSSL_ENGINES OPENSSL_MODULES OPENSSL_armcap OPENSSL_ia32cap UV_THREADPOOL_SIZE UV_USE_IO_URING UNDICI_NO_WASM_SIMD\n",
+        "exec '/n/node' '/c/cli.js' \"$@\"\n"
+    );
+
+    /// What Harness's cli.js does to its launcher at every run
+    /// (`ensureLauncherLine` / `withUnsetLine`, read in 0.7.68): every
+    /// `unset NODE_OPTIONS …` line taken out, its own put back straight
+    /// before the first `exec` line.
+    fn harness_rewrites(text: &str) -> String {
+        let mut out = String::new();
+        let mut put = false;
+        for line in text.split_inclusive('\n') {
+            if line.starts_with("unset NODE_OPTIONS") {
+                continue;
+            }
+            if !put && line.starts_with("exec ") {
+                out.push_str(UNSET);
+                put = true;
+            }
+            out.push_str(line);
+        }
+        out
+    }
+
+    /// #11541: the lampOS lines go before Harness's `unset` line, which
+    /// stays straight before `exec`, the order Harness's cli.js writes. So
+    /// Harness finds nothing to change in a launcher pai-tasks shaped, and
+    /// pai-tasks finds nothing to change in one Harness rewrote: neither
+    /// writes it again, and its inode stays the one pai-tasks recorded.
+    #[test]
+    fn the_lampos_lines_go_before_harnesss_unset_line_so_neither_rewrites_it() {
+        let held = format!(
+            "#!/bin/sh\nexport ADAPTER_UPDATE_DISABLE=true\nexport HARNESS_ENV_FILE={ENV_AT}\n{REFUSE_UPDATE}\n{DATA_LINE}{UNSET}exec '/n/node' '/c/cli.js' \"$@\"\n"
+        );
+        let lifted = format!("#!/bin/sh\n{DATA_LINE}{UNSET}exec '/n/node' '/c/cli.js' \"$@\"\n");
+        assert_eq!(pinned_launcher(INSTALLED, ENV_AT, DATA_AT).unwrap(), held);
+        assert_eq!(unpinned_launcher(INSTALLED, DATA_AT).unwrap(), lifted);
+        for shaped in [&held, &lifted] {
+            // Harness's own rewrite changes nothing.
+            assert_eq!(&harness_rewrites(shaped), shaped);
+        }
+        // Shaped again: byte for byte.
+        assert_eq!(pinned_launcher(&held, ENV_AT, DATA_AT).unwrap(), held);
+        assert_eq!(unpinned_launcher(&lifted, DATA_AT).unwrap(), lifted);
+        // The old order (lampOS lines after `unset`, as builds before
+        // #11541 wrote it) is put in the new one, once.
+        let old = format!(
+            "#!/bin/sh\n{UNSET}export ADAPTER_UPDATE_DISABLE=true\nexport HARNESS_ENV_FILE={ENV_AT}\n{REFUSE_UPDATE}\n{DATA_LINE}exec '/n/node' '/c/cli.js' \"$@\"\n"
+        );
+        assert_eq!(pinned_launcher(&old, ENV_AT, DATA_AT).unwrap(), held);
+        assert_eq!(unpinned_launcher(&old, DATA_AT).unwrap(), lifted);
+        // Held to lifted and back keep `unset` last too.
+        assert_eq!(unpinned_launcher(&held, DATA_AT).unwrap(), lifted);
+        assert_eq!(pinned_launcher(&lifted, ENV_AT, DATA_AT).unwrap(), held);
+        // The `exec` line is the first at column 0, as Harness finds it
+        // (`/^exec .*$/m`): an indented one before it is just another line.
+        let indented = "#!/bin/sh\nif false; then\n  exec other\nfi\nexec node cli.js \"$@\"\n";
+        assert_eq!(
+            unpinned_launcher(indented, DATA_AT).unwrap(),
+            format!(
+                "#!/bin/sh\nif false; then\n  exec other\nfi\n{DATA_LINE}exec node cli.js \"$@\"\n"
+            )
+        );
+        assert_eq!(
+            unpinned_launcher("#!/bin/sh\n  exec node cli.js\n", DATA_AT),
+            None
+        );
+        // A line only like Harness's (indented, or not a list of names) is
+        // not its line: kept where it is.
+        let other = "#!/bin/sh\n  unset NODE_OPTIONS\nunset NODE_OPTIONS; echo x\nexec node cli.js \"$@\"\n";
+        assert_eq!(
+            unpinned_launcher(other, DATA_AT).unwrap(),
+            format!(
+                "#!/bin/sh\n  unset NODE_OPTIONS\nunset NODE_OPTIONS; echo x\n{DATA_LINE}exec node cli.js \"$@\"\n"
+            )
+        );
+    }
+
+    /// #11541, on disk: shaped once, then Harness's rewrite and a second
+    /// shape at the next start leave the file, its inode too, as it was.
+    #[test]
+    fn a_shaped_installer_launcher_is_kept_by_both_writers() {
+        use std::os::unix::fs::MetadataExt;
+        let home = tempfile::tempdir().unwrap();
+        let launcher = launcher_in(home.path(), INSTALLED, 0o755);
+        let env_file = home.path().join(FILE);
+        assert_eq!(
+            pin_launcher(&launcher, &env_file, DATA_AT),
+            Ok(Launcher::Written)
+        );
+        let text = fs::read_to_string(&launcher).unwrap();
+        assert!(text.ends_with(&format!(
+            "{DATA_LINE}{UNSET}exec '/n/node' '/c/cli.js' \"$@\"\n"
+        )));
+        assert_eq!(harness_rewrites(&text), text);
+        let inode = fs::metadata(&launcher).unwrap().ino();
+        assert_eq!(
+            pin_launcher(&launcher, &env_file, DATA_AT),
+            Ok(Launcher::Kept)
+        );
+        assert_eq!(fs::metadata(&launcher).unwrap().ino(), inode);
+        assert_eq!(fs::read_to_string(&launcher).unwrap(), text);
     }
 
     fn launcher_in(home: &Path, text: &str, mode: u32) -> PathBuf {

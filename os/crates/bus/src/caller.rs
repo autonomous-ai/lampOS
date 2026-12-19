@@ -18,8 +18,10 @@
 //!   (`docs/bus.md`, "Writers checked"). It lives in the bus for that, and
 //!   `pai_ipc::caller` is this same module.
 //! - The unit is the system service the pid's cgroup names ([`unit_of`]):
-//!   only one under `/system.slice/` or `/pai.slice/`, as `pai-skills`'
-//!   manage helper anchors its paths (`crates/skills/src/package.rs`), so a
+//!   only one under `/system.slice/` or `/pai.slice/` (or `/lampos.slice/`,
+//!   where lamp-update keeps running on a moved lamp until Names goal 6),
+//!   as `pai-skills`' manage helper anchors its paths
+//!   (`crates/skills/src/package.rs`), so a
 //!   login user's own `systemd-run --user --unit=pai-voice` names none. A
 //!   part holding a unit to its priority checks the uid too: a known name
 //!   with another unit's uid is unknown.
@@ -53,8 +55,11 @@ pub struct Caller {
 
 /// The system service named by `/proc/<pid>/cgroup`'s text, on the unified
 /// hierarchy's line (`0::…`) or systemd's own on a hybrid one
-/// (`…:name=systemd:…`): the first part after `/system.slice/` or
-/// `/pai.slice/` and its sub-slices, if it ends in `.service`. A process
+/// (`…:name=systemd:…`): the first part after `/system.slice/`,
+/// `/pai.slice/` or `/lampos.slice/` and its sub-slices, if it ends in
+/// `.service`. `/lampos.slice/` is the old name: lamp-update keeps it on a
+/// moved lamp (the PM's ruling, #9961 c7847882344), and pai-tasks reads
+/// lamp-update's unit to answer it the lamp's agent (#8105). A process
 /// in a service's own sub-cgroup is that service's, whatever the sub-cgroup
 /// is named; anything under `user.slice` or another slice names none.
 pub fn unit_of(cgroup: &str) -> Option<String> {
@@ -69,7 +74,12 @@ pub fn unit_of(cgroup: &str) -> Option<String> {
             return None;
         }
         let mut parts = path.split('/');
-        if parts.next() != Some("") || !matches!(parts.next(), Some("system.slice" | "pai.slice")) {
+        if parts.next() != Some("")
+            || !matches!(
+                parts.next(),
+                Some("system.slice" | "pai.slice" | "lampos.slice")
+            )
+        {
             return None;
         }
         parts
@@ -107,7 +117,7 @@ pub fn uid_named(name: &str) -> Option<u32> {
 
 /// The caller `pid` and `uid` name, its unit read now.
 #[cfg(target_os = "linux")]
-fn named(pid: u32, uid: u32) -> Caller {
+pub(crate) fn named(pid: u32, uid: u32) -> Caller {
     let unit = std::fs::read_to_string(format!("/proc/{pid}/cgroup"))
         .ok()
         .and_then(|text| unit_of(&text));
@@ -320,6 +330,22 @@ mod tests {
         assert_eq!(unit_of(""), None);
     }
 
+    /// lamp-update on a moved lamp keeps its old slice until Names goal 6
+    /// (fifth on #9961 c7860739930: Finn 22301, Alex 22385): it is still
+    /// named, so pai-tasks answers it the lamp's agent.
+    #[test]
+    fn lamp_update_in_its_kept_old_slice_is_still_named() {
+        assert_eq!(
+            unit_of("0::/lampos.slice/lampos-parts.slice/lamp-update.service\n").as_deref(),
+            Some("lamp-update.service")
+        );
+        assert_eq!(
+            unit_of("0::/lampos.slice/lamp-update-harness.service\n").as_deref(),
+            Some("lamp-update-harness.service")
+        );
+        assert_eq!(unit_of("0::/lampos.slice/\n"), None);
+    }
+
     /// Only a system service names a unit: a login user's own
     /// `systemd-run --user --unit=pai-voice`, or a `*.service` sub-cgroup a
     /// delegated unit made under itself, is not the part it is named after.
@@ -355,7 +381,7 @@ mod tests {
         assert_eq!(
             unit_of("0::/machine.slice/pai-voice.service\n"),
             None,
-            "only the system and lampos slices"
+            "only the system, pai and lampos slices"
         );
         assert_eq!(unit_of("0::/pai.slice/\n"), None);
         assert_eq!(unit_of("0::/system.slice/.service\n"), None);
@@ -363,10 +389,10 @@ mod tests {
 
     #[test]
     fn a_users_uid_is_read_from_passwd() {
-        let passwd = "root:x:0:0:root:/root:/bin/bash\npai:x:990:990::/nonexistent:/usr/sbin/nologin\nlamposx:x:7:7::/:/bin/false\nbad:x:nan:1::/:/bin/false\n";
+        let passwd = "root:x:0:0:root:/root:/bin/bash\npai:x:990:990::/nonexistent:/usr/sbin/nologin\npaix:x:7:7::/:/bin/false\nbad:x:nan:1::/:/bin/false\n";
         assert_eq!(uid_in_passwd(passwd, "pai"), Some(990));
         assert_eq!(uid_in_passwd(passwd, "root"), Some(0));
-        assert_eq!(uid_in_passwd(passwd, "lamp"), None);
+        assert_eq!(uid_in_passwd(passwd, "pa"), None);
         assert_eq!(uid_in_passwd(passwd, "bad"), None);
         assert_eq!(uid_in_passwd("", "pai"), None);
     }

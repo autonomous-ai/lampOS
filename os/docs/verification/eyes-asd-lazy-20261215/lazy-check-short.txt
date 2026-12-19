@@ -1,0 +1,49 @@
+== --lag-ms 272 --gap-s 0.3,2 --line-s 0.2,1.5 (seed 20261215)
+data/attention-live-monitor-20261209/capture/run-20261209-002341/attn-mon-1796750634453/frames25.bin: 20692 frames, 19455 with one or two faces; 432 lines, 414.3 s of 827.7 s (50%) on a line
+  seconds read: before 771, lazy 660; a line wants 674, missing 14, extra 0, differ 0 (bytes: 25 crops and 100 MFCC frames each); the looks' spans can use 340 (by the schedule alone), missing 0
+  decodes: before 19450, lazy 19399 (0.3% fewer); lazy: 51 frames not decoded, 6 seconds read late, 0 let go
+  each line's first second: 395 lines; frames later than before: p50 0 p95 0 max 2; frames the step that read it decoded: p50 1 p95 1 max 26; later on the lamp (40 ms a frame, 1.87 ms a decode): p50 2 p95 2 max 119 ms
+  the most frames the lazy read decoded in one step: 26
+  every second read as before, in order: 19450 decodes, 19450 crops, digest 58b86eb643295763fa77a5bfd816b8257fe319ff89f829fcab70e913f0ec8b2c
+data/two-person-20261204/1796379548829: 4344 frames, 4017 with one or two faces; 92 lines, 86.5 s of 173.8 s (50%) on a line
+  seconds read: before 179, lazy 155; a line wants 157, missing 2, extra 0, differ 0 (bytes: 25 crops and 100 MFCC frames each); the looks' spans can use 78 (by the schedule alone), missing 0
+  decodes: before 4012, lazy 3976 (0.9% fewer); lazy: 34 frames not decoded, 0 seconds read late, 0 let go
+  each line's first second: 84 lines; frames later than before: p50 0 p95 0 max 0; frames the step that read it decoded: p50 1 p95 1 max 1; later on the lamp (40 ms a frame, 1.87 ms a decode): p50 2 p95 2 max 2 ms
+  the most frames the lazy read decoded in one step: 26
+  every second read as before, in order: 4012 decodes, 4819 crops, digest ac4cbc2073724758c08fd8dc66551fa3793232b8845a270dc79bcb6c13a332e6
+data/exam-20261203/1796293839836: 5752 frames, 5164 with one or two faces; 121 lines, 113.7 s of 230.1 s (49%) on a line
+  seconds read: before 204, lazy 177; a line wants 181, missing 4, extra 0, differ 0 (bytes: 25 crops and 100 MFCC frames each); the looks' spans can use 88 (by the schedule alone), missing 0
+  decodes: before 5159, lazy 5150 (0.2% fewer); lazy: 9 frames not decoded, 0 seconds read late, 0 let go
+  each line's first second: 109 lines; frames later than before: p50 0 p95 0 max 0; frames the step that read it decoded: p50 1 p95 1 max 1; later on the lamp (40 ms a frame, 1.87 ms a decode): p50 2 p95 2 max 2 ms
+  the most frames the lazy read decoded in one step: 27
+  every second read as before, in order: 5159 decodes, 5201 crops, digest 4dc928552c3a3c49f5339065696603c6f9a31200bf3d7ade344175a4041fb0a1
+data/solo-20261202/1796205543281: 4952 frames, 4361 with one or two faces; 105 lines, 98.1 s of 198.1 s (50%) on a line
+  seconds read: before 171, lazy 147; a line wants 153, missing 6, extra 0, differ 0 (bytes: 25 crops and 100 MFCC frames each); the looks' spans can use 74 (by the schedule alone), missing 0
+  decodes: before 4356, lazy 4314 (1.0% fewer); lazy: 42 frames not decoded, 0 seconds read late, 0 let go
+  each line's first second: 92 lines; frames later than before: p50 0 p95 0 max 0; frames the step that read it decoded: p50 1 p95 1 max 1; later on the lamp (40 ms a frame, 1.87 ms a decode): p50 2 p95 2 max 2 ms
+  the most frames the lazy read decoded in one step: 27
+  every second read as before, in order: 4356 decodes, 4383 crops, digest 2547f9935163fbc1f2fdee45ba78fedb0031712bd6050f2ddbbdcdcde88f6cb2
+data/live-fix-20261204/1796357961144: 4836 frames, 4223 with one or two faces; 103 lines, 96.3 s of 193.4 s (50%) on a line
+  seconds read: before 165, lazy 142; a line wants 146, missing 4, extra 0, differ 0 (bytes: 25 crops and 100 MFCC frames each); the looks' spans can use 68 (by the schedule alone), missing 0
+  decodes: before 4218, lazy 4214 (0.1% fewer); lazy: 4 frames not decoded, 0 seconds read late, 0 let go
+  each line's first second: 92 lines; frames later than before: p50 0 p95 0 max 0; frames the step that read it decoded: p50 1 p95 1 max 18; later on the lamp (40 ms a frame, 1.87 ms a decode): p50 2 p95 2 max 34 ms
+  the most frames the lazy read decoded in one step: 27
+  every second read as before, in order: 4218 decodes, 4230 crops, digest bc3a31fe9ef0f2913a4aeb51715a9b8c916e581bf67d97089ea5db92741263aa
+data/dryrun/1796182448905: 3449 frames, 1520 with one or two faces; 72 lines, 66.8 s of 138.0 s (48%) on a line
+  seconds read: before 60, lazy 49; a line wants 50, missing 1, extra 0, differ 0 (bytes: 25 crops and 100 MFCC frames each); the looks' spans can use 21 (by the schedule alone), missing 0
+  decodes: before 1515, lazy 1507 (0.5% fewer); lazy: 8 frames not decoded, 0 seconds read late, 0 let go
+  each line's first second: 33 lines; frames later than before: p50 0 p95 0 max 0; frames the step that read it decoded: p50 1 p95 1 max 1; later on the lamp (40 ms a frame, 1.87 ms a decode): p50 2 p95 2 max 2 ms
+  the most frames the lazy read decoded in one step: 27
+  every second read as before, in order: 1515 decodes, 1521 crops, digest a3a9c5a4e6fcf56c119ecb7c73f83c89024547a72164c4fcb72ed0ee592f2237
+data/attention-live-20261209/monitor-looksfirst-a/talk10-20261210-212629/1796912826585: 1613 frames, 1560 with one or two faces; 34 lines, 29.1 s of 64.5 s (45%) on a line
+  seconds read: before 62, lazy 50; a line wants 51, missing 1, extra 0, differ 0 (bytes: 25 crops and 100 MFCC frames each); the looks' spans can use 20 (by the schedule alone), missing 0
+  decodes: before 1555, lazy 1555 (0.0% fewer); lazy: 0 frames not decoded, 0 seconds read late, 0 let go
+  each line's first second: 33 lines; frames later than before: p50 0 p95 0 max 0; frames the step that read it decoded: p50 1 p95 1 max 1; later on the lamp (40 ms a frame, 1.87 ms a decode): p50 2 p95 2 max 2 ms
+  the most frames the lazy read decoded in one step: 23
+  every second read as before, in order: 1555 decodes, 1555 crops, digest 1a80315f8ec9c4eb437a06e94b21914444ef9339d1eb75a5ecb1ee4a98b8795e
+data/attention-live-monitor-20261209/capture/run-20261209-002341/1796750629610: 3303 frames, 3102 with one or two faces; 69 lines, 64.1 s of 132.1 s (48%) on a line
+  seconds read: before 128, lazy 117; a line wants 118, missing 1, extra 0, differ 0 (bytes: 25 crops and 100 MFCC frames each); the looks' spans can use 55 (by the schedule alone), missing 0
+  decodes: before 3097, lazy 3097 (0.0% fewer); lazy: 0 frames not decoded, 0 seconds read late, 0 let go
+  each line's first second: 67 lines; frames later than before: p50 0 p95 0 max 0; frames the step that read it decoded: p50 1 p95 1 max 1; later on the lamp (40 ms a frame, 1.87 ms a decode): p50 2 p95 2 max 2 ms
+  the most frames the lazy read decoded in one step: 23
+  every second read as before, in order: 3097 decodes, 3100 crops, digest 8853b7863fd29f46ed9ae6fa894212485f9c915afc1ed8dfbd2d9b88cc264775

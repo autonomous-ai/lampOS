@@ -556,3 +556,48 @@ fn legacy_product_never_refreshes_writer_or_installs_parts_before_migration() {
         assert_eq!(parts_files(&lamp), before);
     }
 }
+
+/// Alex and Nova (#9961 c7847636256): a writer refreshed while the new OS
+/// ran, then a return to the old OS, where every round is the updater's
+/// only (no refresh). Its `back` ended well since: the round still takes
+/// it as proved, so the updater's own switch no longer waits on it for
+/// ever. One whose `back` failed is put back the same way. Never a refresh.
+#[test]
+fn a_writer_refreshed_before_a_return_is_judged_on_the_old_os_too() {
+    for back_failed in [false, true] {
+        let mut lamp = refreshed();
+        let units = lamp.root.join("etc/systemd/system");
+        fs::rename(units.join("pai.target"), units.join("lampos.target")).unwrap();
+        if back_failed {
+            lamp.systemd.units.insert(
+                writer_swap::BACK_UNIT.into(),
+                Running {
+                    active: "failed".into(),
+                    sub: "failed".into(),
+                    ..Running::default()
+                },
+            );
+        } else {
+            let done = writer_swap::done(&lamp.records()).unwrap();
+            writer_swap::note_back(&lamp.records(), b"lamp-update 1", done.at_unix_ms + 1).unwrap();
+        }
+        assert!(matches!(lamp.round(), Outcome::Refused(_)));
+        assert!(!lamp.exists(PREV));
+        assert!(!writer_swap::unproven(&lamp.root, &lamp.records()));
+        let (writer, said) = if back_failed {
+            ("old writer", "is put back (its back failed)")
+        } else {
+            ("lamp-update 1", "has proved itself")
+        };
+        assert_eq!(lamp.read(BACK), writer);
+        assert!(
+            lamp.said.iter().any(|line| line.contains(said)),
+            "{:?}",
+            lamp.said
+        );
+        // Judged, never refreshed: the next round asks the writer nothing.
+        lamp.systemd.calls.borrow_mut().clear();
+        lamp.round();
+        assert!(!started_writer(&lamp), "{:?}", lamp.calls());
+    }
+}

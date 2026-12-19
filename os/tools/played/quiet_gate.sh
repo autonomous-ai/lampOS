@@ -3,7 +3,7 @@
 # restarts the voice or cuts its link: never under someone who is talking to it. Since 17 Oct 12:3x it reads the voice's
 # own session events (at_us is CLOCK_MONOTONIC): lamp-4ace's journal file had gone "truncated", journalctl returned no
 # lines, and the old journal count read every moment as quiet. A voice started less than SECONDS ago also counts as busy.
-# Exit 2 if the events could not be read (or LAMP_HOST is not set): callers treat that as not quiet. argv: [SECONDS]
+# Exit 2 if the events could not be read (or PAI_HOST is not set): callers treat that as not quiet. argv: [SECONDS]
 N=$("${0:A:h}/lamp_ssh" "sudo -n python3 - ${1:-45}" <<'PY'
 import glob, json, os, sys, time
 window = float(sys.argv[1]) * 1e6

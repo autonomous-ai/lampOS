@@ -1039,7 +1039,8 @@ struct Reply {
     news: Vec<String>,
     /// Where [`Self::news`] goes if this turn is not heard whole: a
     /// sign-in's question talked over is asked again at the next pause
-    /// (#5198).
+    /// (#5198), a task's news none of which played is offered once more
+    /// (#11410).
     news_not_heard: Option<crate::task_news::NotHeard>,
     /// The second route said its down line for this turn
     /// (`ProviderOutput::DownLineSaid`, #4332): a failure then says no
@@ -1052,6 +1053,10 @@ struct Reply {
     /// playing, so it thinks between that line and the make's answer.
     /// Never set with the switch off.
     make_waiting: bool,
+    /// The model called `stay_quiet` on this moment's turn with none of its
+    /// words out (`ProviderOutput::StayedQuiet`, #10683): its say is
+    /// answered `unsaid`, not `dropped`.
+    stayed_quiet: bool,
 }
 impl Reply {
     /// Whether a mark for this turn can still be sent: its input still
@@ -1245,12 +1250,14 @@ impl Reply {
     /// heard (the reviewer on #1425). News not heard whole whose telling
     /// began ([`Self::news_begun`]) still has its finished task's harness
     /// closed ([`crate::task_news::begun`], #6530); one never begun keeps it
-    /// open. A sign-in's question is heard on a reminder's proof too
-    /// (#8700): heard through and mostly played ([`Self::mostly_played`]),
-    /// whatever gaps its playback had, since a 10-50 ms underrun at the
-    /// start of a stream otherwise left every telling of it not heard
-    /// whole, and the sign-in could never be answered. Other news on such
-    /// a turn still goes as not heard whole.
+    /// open, and a task's news among it (not progress, nor a sign-in's) told
+    /// unasked is offered once more (`NotHeard::not_heard`, #11410). A
+    /// sign-in's question is heard on a reminder's proof too (#8700): heard
+    /// through and mostly played ([`Self::mostly_played`]), whatever gaps
+    /// its playback had, since a 10-50 ms underrun at the start of a stream
+    /// otherwise left every telling of it not heard whole, and the sign-in
+    /// could never be answered. Other news on such a turn still goes as not
+    /// heard whole.
     fn heard_news(
         &mut self,
         speaker_pending: &Option<PendingSpeaker>,
@@ -1297,7 +1304,7 @@ impl Reply {
             }
         );
         if let Some(not_heard) = &self.news_not_heard {
-            not_heard.not_heard(news);
+            not_heard.not_heard(news, !begun);
         }
         heard
     }
@@ -1364,6 +1371,8 @@ impl Reply {
         let skill = spoken.then(|| say.skill().to_owned());
         say.answer(if spoken {
             crate::say::Outcome::Spoken
+        } else if self.stayed_quiet {
+            crate::say::Outcome::Unsaid(crate::say::STAYED_QUIET.to_owned())
         } else {
             let why = if played_whole && !reminder_complete {
                 "reminder_completion_unconfirmed"
@@ -1740,7 +1749,6 @@ fn muted_wait<F: FnMut() -> Option<crate::ring_asleep::Asleep>>(
         None::<crate::ring_asleep::SleepFace<fn() -> Option<crate::ring_asleep::Asleep>>>,
         health,
         None,
-        None,
         wait,
     )
 }
@@ -1750,14 +1758,6 @@ fn muted_wait<F: FnMut() -> Option<crate::ring_asleep::Asleep>>(
 /// draws nothing, and is let go before this returns, so the next session's
 /// ring worker owns it again.
 ///
-/// With `guard` (the asleep face's [`Asleep::owed`],
-/// #7224), on each look while the mute is the restart guard's
-/// ([`HandControls::restored_after_fault`]), from when its pulses come:
-/// [`crate::ring_asleep::GUARD_FIRST_AFTER`] after the first look that
-/// finds it, kept for the wait; none from the look where it is not, so the
-/// pulse stops there.
-///
-/// [`Asleep::owed`]: crate::ring_asleep::Asleep::owed
 #[allow(clippy::too_many_arguments)]
 fn muted_wait_pulsing<
     F: FnMut() -> Option<crate::ring_asleep::Asleep>,
@@ -1770,7 +1770,6 @@ fn muted_wait_pulsing<
     tap_face: Option<crate::ring_asleep::TapFace<F>>,
     sleep_face: Option<crate::ring_asleep::SleepFace<G>>,
     mut health: Option<crate::bus_out::WaitHealth>,
-    guard: Option<std::sync::Arc<crate::ring_asleep::Owed>>,
     light: Option<crate::ring_light::RingLight>,
     wait: impl FnOnce(
         &mut dyn FnMut(crate::privacy::PrivacyState, BootId, u64) -> Result<()>,
@@ -1786,7 +1785,6 @@ fn muted_wait_pulsing<
     let unread_since = std::cell::Cell::new(None::<u64>);
     let tap_face = RefCell::new(tap_face);
     let sleep_face = RefCell::new(sleep_face);
-    let guard_since = std::cell::Cell::new(None::<Instant>);
     let light = RefCell::new(light);
     // Each of the wait's checks of 50 ms or more is a
     // line of its own, by name (#4332).
@@ -1857,8 +1855,8 @@ fn muted_wait_pulsing<
             #[cfg(test)]
             test_wait_check()?;
             let pass = calls.controls.begin();
-            let (allowed, asleep, restored) = match &mut *controls.borrow_mut() {
-                None => (true, false, false),
+            let (allowed, asleep) = match &mut *controls.borrow_mut() {
+                None => (true, false),
                 Some(controls) => {
                     let now = monotonic_us();
                     if controls.slide_look(now) {
@@ -1891,7 +1889,7 @@ fn muted_wait_pulsing<
                         sleeping,
                         &mut trace.borrow_mut(),
                     )?;
-                    (allowed, observation.asleep, controls.restored_after_fault())
+                    (allowed, observation.asleep)
                 }
             };
             pass.done();
@@ -1902,18 +1900,7 @@ fn muted_wait_pulsing<
             let unreadable = unread_since.get().is_some_and(|since| {
                 now.saturating_sub(since) >= crate::bus_out::WAIT_UNREADABLE_AFTER_US
             });
-            let waiting =
-                crate::bus_out::Waiting::of(slide.get(), unreadable, allowed, asleep, restored);
-            // The restart guard's mute pulses on the asleep face while it
-            // holds, and not from the look it is lifted or chosen (#7224).
-            if let Some(guard) = &guard {
-                guard_since.set(restored.then(|| {
-                    guard_since
-                        .get()
-                        .unwrap_or_else(|| Instant::now() + crate::ring_asleep::GUARD_FIRST_AFTER)
-                }));
-                guard.guard(guard_since.get());
-            }
+            let waiting = crate::bus_out::Waiting::of(slide.get(), unreadable, allowed, asleep);
             // A due reminder is kept offered while it waits, and said once
             // the microphones open; meanwhile the journal, the trace and the
             // health say it is owed (#1545). Only while the wait is closed:
@@ -3265,20 +3252,9 @@ fn run_source(
             "clear":"fresh second local hold, durably saved before physical privacy checks",
             "observation_to_speaker_target_us":2000,"acoustic_stop_measured":false}),
         )?;
-        let restored = controls
-            .borrow()
-            .as_ref()
-            .is_some_and(HandControls::restored_after_fault);
-        if restored {
-            // #960: the mute is the restart guard's, after a fault, not the
-            // person's choice. Said once here; the wait shows nothing yet.
-            eprintln!("pai-voice: muted by the restart guard after a fault, not by choice");
-            record(
-                &mut trace,
-                json!({"kind":"mute_restored_after_fault","at_us":monotonic_us()}),
-            )?;
-        }
     }
+    // `voice/state` from the start, until a wait or a run says it (#9961).
+    let _starting = crate::bus_out::StartingState::from_environment();
     let result = (|| {
         let diagnostic_directory = options
             .diagnostics
@@ -3349,12 +3325,6 @@ fn run_source(
                     let sleep_face = sleep_face_ceiling.map(|(ceiling, yields)| {
                         crate::ring_asleep::SleepFace::new(move || sleeping_face(ceiling), yields)
                     });
-                    // The restart guard's mute pulses on the asleep face
-                    // (#7224).
-                    #[cfg(target_os = "linux")]
-                    let guard = asleep.as_ref().map(crate::ring_asleep::Asleep::owed);
-                    #[cfg(not(target_os = "linux"))]
-                    let guard = None;
                     let outcome = muted_wait_pulsing(
                         trace,
                         cues,
@@ -3363,7 +3333,6 @@ fn run_source(
                         tap_face,
                         sleep_face,
                         crate::bus_out::WaitHealth::from_environment(),
-                        guard,
                         crate::ring_light::while_muted_from_environment(
                             options.ring_channel_ceiling.is_some(),
                         ),
@@ -3434,14 +3403,6 @@ fn run_source(
         .borrow_mut()
         .as_mut()
         .map_or(Ok(()), HandControls::persist_muted);
-    let persistence = persistence.and_then(|()| {
-        released_restored_on_stop(
-            result.is_ok(),
-            termination.signal_name(),
-            &mut trace,
-            &mut controls.borrow_mut(),
-        )
-    });
     let result = service_privacy::finish(result, persistence);
     crate::say::Says::stop();
     finish_run(output, &mut trace, &mut cues, result, termination)
@@ -4247,6 +4208,16 @@ fn observe_provider_output(
         ProviderOutput::MakeWaiting { request } => {
             if let Some(current) = reply.as_mut().filter(|r| r.owner.turn() == *request) {
                 current.make_waiting = true;
+            }
+        }
+        // The model left the moment unsaid by its own call (#10683); a
+        // reminder's is offered again, uncounted, at a later moment.
+        ProviderOutput::StayedQuiet { request } => {
+            if let Some(current) = reply.as_mut().filter(|r| r.owner.turn() == *request) {
+                current.stayed_quiet = true;
+                if let Some(reminder) = current.reminder.as_mut() {
+                    reminder.stayed_quiet();
+                }
             }
         }
         ProviderOutput::HoldingAnswer { request, session } => {
@@ -5239,64 +5210,6 @@ fn released_after_unreadable_stop(
         }
     }
     result
-}
-
-/// A stop the service was asked for, ended cleanly, ends a mute the restart
-/// guard restored (#4332): it is not the person's, and the app's Restart on
-/// lamp-0c89 (29 Oct 15:22) brought the guard's mute back as the saved state,
-/// deaf until a tap. A mute the person chose, or a press in flight, keeps
-/// ([`HandControls::release_restored_on_stop`]). Said once.
-fn released_restored_on_stop(
-    clean: bool,
-    signal: Option<&str>,
-    trace: &mut SessionState,
-    controls: &mut Option<HandControls>,
-) -> io::Result<()> {
-    let Some(controls) = controls.as_mut() else {
-        return Ok(());
-    };
-    let signal = match (clean, signal) {
-        (true, Some(signal)) => signal,
-        // Kept, and the journal says which gate (#7368).
-        (false, _) => {
-            guard_mute_kept(controls, "the run did not end clean");
-            return Ok(());
-        }
-        (true, None) => {
-            guard_mute_kept(controls, "no stop was asked for");
-            return Ok(());
-        }
-    };
-    let restored = controls.restored_after_fault();
-    let why = controls.kept_on_stop_why();
-    let released = controls.release_restored_on_stop()?;
-    if released {
-        eprintln!(
-            "pai-voice: {signal} ended the mute the restart guard restored; the next start listens"
-        );
-        // Advice for the record only: the release is already saved.
-        let _ = record(
-            trace,
-            json!({"kind":"guard_mute_ended_on_stop","at_us":monotonic_us(),"signal":signal}),
-        );
-    } else if let Some(why) = HandControls::kept_after_release(restored, why, released) {
-        eprintln!("{}", guard_mute_kept_line(why));
-    }
-    Ok(())
-}
-
-/// The one journal line for a stop that keeps a mute the restart guard
-/// restored (#7368): which gate kept it, so a lamp left deaf after a clean
-/// restart says why. Said only for the guard's mute, never a person's.
-fn guard_mute_kept(controls: &HandControls, why: &str) {
-    if controls.restored_after_fault() {
-        eprintln!("{}", guard_mute_kept_line(why));
-    }
-}
-
-/// [`guard_mute_kept`]'s words.
-fn guard_mute_kept_line(why: &str) -> String {
-    format!("pai-voice: the mute the restart guard restored is kept at this stop: {why}")
 }
 
 /// With `PAI_GUARD_NEVER_LISTENED=on` (#1567, B): a run that ended in a
@@ -6468,6 +6381,8 @@ fn conversation_with_gate_inner(
     let mut overdue_wait = crate::reminders::OverdueWait::default();
     // The late reminder waiting for a pause in the talk (29e7, 2 Nov).
     let mut talk_pause = crate::reminders::TalkPause::default();
+    // The reminder the model chose to stay quiet on (#10683).
+    let mut chosen_quiet = crate::reminders::ChosenQuiet::default();
     // The turn last judged a sound and sent on only for the model to judge
     // (`PAI_SHORT_SOUNDS`): until it is answered the lamp does not ponder
     // it, and the room and the provider do not count it as talk.
@@ -8696,7 +8611,8 @@ fn conversation_with_gate_inner(
                 ProviderOutput::NewsAnswered { .. }
                 | ProviderOutput::OwnWordsSaid { .. }
                 | ProviderOutput::Cases { .. }
-                | ProviderOutput::MakeWaiting { .. } => {}
+                | ProviderOutput::MakeWaiting { .. }
+                | ProviderOutput::StayedQuiet { .. } => {}
                 // Put on its turn by `observe_provider_output` too. A call's
                 // line the slow chat answered with its down line (#5563):
                 // its try is the provider's, never the person's miss.
@@ -12700,17 +12616,27 @@ fn conversation_with_gate_inner(
         // A reminder due an hour ago or more, or by an unknown amount,
         // waits for someone at the lamp and is never told to an empty room.
         // While it waits it holds no skill's ask (the reviewer on #1103).
-        let someone_here = crate::reminders::someone_here(
-            presence
-                .as_ref()
-                .is_some_and(|presence| presence.present(clock)),
-            said_at_us,
-            clock,
-        );
+        let present = presence
+            .as_ref()
+            .is_some_and(|presence| presence.present(clock));
+        let someone_here = crate::reminders::someone_here(present, said_at_us, clock);
         // A line heard after a reminder was said is the answer to it: one
         // said late no longer waits for one (29e7, 2 Nov).
         if let Some(reminders) = reminders.as_mut() {
             reminders.heard(said_at_us);
+            // The reminder the model left for later, offered again once
+            // something it chose on changed (#10683).
+            offer_quiet_one_again(
+                &mut chosen_quiet,
+                reminders,
+                (said_at_us, present),
+                |since| {
+                    presence
+                        .as_ref()
+                        .is_some_and(|presence| presence.left_since(since, clock))
+                },
+                reminder_now_us,
+            );
         }
         // A late one also waits for a pause in the talk, a few minutes at
         // most: the person mid-conversation is not cut across by it.
@@ -13140,6 +13066,16 @@ fn conversation_with_gate_inner(
                     }) = provider_queue.back_mut()
                 {
                     *written_quoted = true;
+                }
+                // A skill's own note marked `moment` (#10683): the second
+                // route frames it so and offers `stay_quiet` on it alone.
+                if ticket.moment()
+                    && let Some(ProviderInput::Written {
+                        moment: written_moment,
+                        ..
+                    }) = provider_queue.back_mut()
+                {
+                    *written_moment = true;
                 }
                 // Begun: the asker may move the body and the light with it.
                 ticket.begun(monotonic_us());
@@ -14327,7 +14263,7 @@ fn conversation_with_gate_inner(
                 owner,
                 reply,
                 &mut provider_queue,
-                &told.note,
+                &crate::task_news::note_told(&told),
                 false,
                 crate::task_news::BASIS,
                 provider_session,
@@ -15796,6 +15732,28 @@ fn for_skill_held(
     }
 }
 
+/// The voice loop's step for a reminder the model left for later (#10683):
+/// takes the model's `stay_quiet` on the reminder's turn
+/// ([`crate::reminders::Reminders::left_for_later`]) into `chosen`, and
+/// tells the consumer to offer it again once
+/// [`crate::reminders::ChosenQuiet::again`] says so. `heard` is when a
+/// person's line was last heard and whether someone is at the lamp, `left`
+/// whether the face there at a moment has stayed gone since.
+pub(crate) fn offer_quiet_one_again(
+    chosen: &mut crate::reminders::ChosenQuiet,
+    reminders: &mut crate::reminders::Reminders,
+    (said_at_us, present): (Option<u64>, bool),
+    left: impl Fn(u64) -> bool,
+    now_us: u64,
+) {
+    if let Some(due_at_us) = reminders.left_for_later() {
+        chosen.chose(now_us, due_at_us);
+    }
+    if chosen.again(said_at_us, present, left, now_us) {
+        reminders.quiet_over();
+    }
+}
+
 /// The key a reminder offer is held by for its skill: its store, item and
 /// delivery.
 fn reminder_key(offer: &crate::reminders::Offer) -> String {
@@ -17036,6 +16994,7 @@ fn commit_written_turn(
             "boundary":"no sound was heard: a written note stands in for speech"}),
     )?;
     provider_queue.push_back(ProviderInput::Written {
+        moment: false,
         request: turn.turn(),
         session: provider_session,
         privacy_generation: snapshot.microphone_generation(),
@@ -17074,6 +17033,7 @@ fn commit_written_turn(
         news_not_heard: None,
         down_line_said: false,
         make_waiting: false,
+        stayed_quiet: false,
         last_provider_audio_at_us: None,
         start: playout_start.gate(),
         need: StartNeed::default(),
@@ -17318,6 +17278,7 @@ fn commit_admitted_input(
         news_not_heard: None,
         down_line_said: false,
         make_waiting: false,
+        stayed_quiet: false,
         last_provider_audio_at_us: None,
         start: playout_start.gate(),
         need: StartNeed::default(),
@@ -17433,6 +17394,7 @@ fn commit_offline_input(
         news_not_heard: None,
         down_line_said: false,
         make_waiting: false,
+        stayed_quiet: false,
         last_provider_audio_at_us: None,
         start: playout_start.gate(),
         need: StartNeed::default(),
@@ -17584,6 +17546,7 @@ fn commit_own_line(
         news_not_heard: None,
         down_line_said: false,
         make_waiting: false,
+        stayed_quiet: false,
         last_provider_audio_at_us: None,
         start: playout_start.gate(),
         need: StartNeed::default(),
@@ -17698,6 +17661,7 @@ fn continue_after_early_end(
         news_not_heard: None,
         down_line_said: false,
         make_waiting: false,
+        stayed_quiet: false,
         last_provider_audio_at_us: None,
         start: playout_start.gate(),
         need: StartNeed::default(),
@@ -18883,11 +18847,16 @@ fn record_cancelled_reply(
         );
         // A privacy mute, a privacy gap or the service stopping is no
         // talk-over: its question is not asked again at the next pause
-        // (Jarvis's P3 on #5579).
+        // (Jarvis's P3 on #5579). A task's news none of which played is
+        // offered once more only for the causes `cut_offers_again` lets
+        // through (#11410): never after the person's stop, a mute or sleep.
         if let Some(not_heard) = current.news_not_heard.take()
             && !matches!(reason, "privacy_muted" | "privacy_gap" | "service_stopped")
         {
-            not_heard.not_heard(std::mem::take(&mut current.news));
+            not_heard.not_heard(
+                std::mem::take(&mut current.news),
+                !begun && crate::task_news::cut_offers_again(reason),
+            );
         }
     }
     finish_duplex_yield(trace, cancelled_at_us, reason, None, None)?;
@@ -20555,6 +20524,7 @@ mod tests {
                 news_not_heard: None,
                 down_line_said: false,
                 make_waiting: false,
+                stayed_quiet: false,
                 last_provider_audio_at_us: None,
                 start: StartGate::new(0),
                 need: StartNeed::default(),
@@ -22367,6 +22337,7 @@ mod tests {
             news_not_heard: None,
             down_line_said: false,
             make_waiting: false,
+            stayed_quiet: false,
             last_provider_audio_at_us: None,
             start: StartGate::new(0),
             need: StartNeed::default(),
@@ -22721,6 +22692,7 @@ mod tests {
             news_not_heard: None,
             down_line_said: false,
             make_waiting: false,
+            stayed_quiet: false,
             last_provider_audio_at_us: None,
             start: StartGate::new(0),
             need: StartNeed::default(),
@@ -22973,6 +22945,7 @@ mod tests {
         let mut cloud = CloudAvailability::default();
         cloud.observe(ready_link(1, 1), monotonic_us()).unwrap();
         let mut queue = VecDeque::from([ProviderInput::Written {
+            moment: false,
             request,
             session: 1,
             privacy_generation: 1,

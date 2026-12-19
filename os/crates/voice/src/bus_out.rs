@@ -124,12 +124,15 @@ impl RoomOut {
             crate::room_told::Room::Quiet => Room::Quiet,
             crate::room_told::Room::Busy => Room::Busy,
         };
-        let _ = self.room.publish_json(
-            now_us,
-            &RoomState {
-                state,
-                another_voice,
-            },
+        crate::bus_out::loud(
+            self.room.publish_json(
+                now_us,
+                &RoomState {
+                    state,
+                    another_voice,
+                },
+            ),
+            self.room.topic(),
         );
     }
 }
@@ -152,9 +155,11 @@ impl TurnOut {
     /// Says `request`'s verdict, once, as it is reached. A send that
     /// fails changes nothing for the voice.
     pub fn tell(&mut self, request: u64, verdict: TurnVerdict, now_us: u64) {
-        let _ = self
-            .turn
-            .publish_json(now_us, &VoiceTurn { request, verdict });
+        crate::bus_out::loud(
+            self.turn
+                .publish_json(now_us, &VoiceTurn { request, verdict }),
+            self.turn.topic(),
+        );
     }
 }
 
@@ -185,7 +190,10 @@ impl DecisionOut {
     pub fn tell(&mut self, decision: &VoiceDecision, now_us: u64) {
         let decision = keeping_hand_over(&mut self.handed, decision.clone());
         if decision.check().is_ok() {
-            let _ = self.decision.publish_json(now_us, &decision);
+            crate::bus_out::loud(
+                self.decision.publish_json(now_us, &decision),
+                self.decision.topic(),
+            );
         }
     }
 }
@@ -238,7 +246,10 @@ impl ExchangeOut {
         if answered && exchange != bare {
             (self.words)(&exchange);
         }
-        let _ = self.exchange.publish_json(now_us, &bare);
+        crate::bus_out::loud(
+            self.exchange.publish_json(now_us, &bare),
+            self.exchange.topic(),
+        );
     }
 }
 
@@ -289,9 +300,11 @@ impl RemarkOut {
     /// Says that `request` was held as a remark. A send that fails changes
     /// nothing for the voice.
     pub fn tell(&mut self, request: u64, now_us: u64) {
-        let _ = self
-            .remarked
-            .publish_json(now_us, &VoiceRemarked { request });
+        crate::bus_out::loud(
+            self.remarked
+                .publish_json(now_us, &VoiceRemarked { request }),
+            self.remarked.topic(),
+        );
     }
 }
 
@@ -928,8 +941,6 @@ pub enum Waiting {
     /// The switch has not been read for [`WAIT_UNREADABLE_AFTER_US`], so
     /// the microphones stay closed.
     Unreadable,
-    /// Muted by the restart guard after a fault, not by choice (#960).
-    RestartGuard,
     /// Asleep: a hand held on the head (#711).
     Asleep,
     /// Muted by the person.
@@ -953,18 +964,13 @@ pub const WAIT_UNREADABLE_AFTER_US: u64 = 1_000_000;
 
 impl Waiting {
     /// Whether the microphones are held closed: by the switch, a mute, a
-    /// hand, the restart guard or a switch that cannot be read. Not while
+    /// hand or a switch that cannot be read. Not while
     /// the switch is first read or has read open, which every start of the
     /// voice passes through, muted or not (the reviewer on #1551). Every
     /// case is named, so a new one must be placed here (Fifth on #1565).
     pub fn closed(self) -> bool {
         match self {
-            Self::Switch
-            | Self::Muted
-            | Self::Asleep
-            | Self::RestartGuard
-            | Self::Unreadable
-            | Self::DeviceGone => true,
+            Self::Switch | Self::Muted | Self::Asleep | Self::Unreadable | Self::DeviceGone => true,
             Self::Reading | Self::Opening => false,
         }
     }
@@ -973,20 +979,18 @@ impl Waiting {
     /// unread for [`WAIT_UNREADABLE_AFTER_US`], whether the software mute
     /// lets the lamp hear, and why it is set. The worst reason first: a
     /// closed switch, or one open but not yet steady (a flap), is the
-    /// microphones off whatever the mute says; then a mute nobody chose,
-    /// then a switch that cannot be read, which a person's mute must not
+    /// microphones off whatever the mute says; then a switch that cannot
+    /// be read, which a person's mute must not
     /// hide.
     pub fn of(
         slide: Option<crate::privacy::PrivacyState>,
         unreadable: bool,
         allowed: bool,
         asleep: bool,
-        restored: bool,
     ) -> Self {
         use crate::privacy::PrivacyState;
         match slide {
             Some(PrivacyState::Muted | PrivacyState::Stabilizing) => Self::Switch,
-            _ if restored => Self::RestartGuard,
             _ if unreadable => Self::Unreadable,
             _ if asleep => Self::Asleep,
             _ if !allowed => Self::Muted,
@@ -1007,10 +1011,6 @@ pub fn waiting_health(waiting: Waiting, owed: bool) -> pai_msgs::Diagnostic {
         Waiting::Switch => (Level::Ok, "(the privacy switch)"),
         Waiting::Muted => (Level::Ok, "(muted)"),
         Waiting::Asleep => (Level::Ok, "(asleep: a hand held on the head)"),
-        Waiting::RestartGuard => (
-            Level::Warn,
-            "(muted by the restart guard after a fault, not by choice)",
-        ),
         Waiting::Unreadable => (Level::Warn, "until the privacy switch can be read"),
         Waiting::Reading => (Level::Ok, "(reading the privacy switch)"),
         Waiting::DeviceGone => (Level::Warn, DEVICE_GONE_WAITING),
@@ -1094,10 +1094,117 @@ impl ForgotIn {
     }
 }
 
+/// Say a publish's failure once per topic, and once more when that topic
+/// is published again (#9961: on lamp-dbda's first move to the new OS the
+/// voice's state and health never reached the bus, and every publish was
+/// silent). A failing topic costs one line, not one a message.
+pub fn loud(published: io::Result<pai_bus::Published>, topic: &str) {
+    static FAILING: std::sync::Mutex<std::collections::BTreeSet<String>> =
+        std::sync::Mutex::new(std::collections::BTreeSet::new());
+    let Ok(mut failing) = FAILING.lock() else {
+        return;
+    };
+    match published {
+        Ok(_) => {
+            if !failing.is_empty() && failing.remove(topic) {
+                eprintln!("pai-voice: {topic} is published on the bus again");
+            }
+        }
+        Err(error) => {
+            if failing.insert(topic.to_owned()) {
+                eprintln!("pai-voice: {topic} is not published on the bus: {error}");
+            }
+        }
+    }
+}
+
+/// Set once a run's own `voice/state` is said ([`BusOut`]): the start's
+/// stand-in ([`StartingState`]) stops.
+static RUN_SAYS_STATE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// `voice/state` from the voice's start until a run says it (#9961, the
+/// PM's item 4): resting, once a second, on a thread of its own, since a
+/// start can block for tens of seconds before any wait or run publishes
+/// (lamp-dbda on 22140: the voice up at 16:28:10, its first publisher at
+/// 16:28:45, and Expression and Health heard only the old OS's 41 s old
+/// state). A wait says it too ([`WaitHealth`]). Stops when a run says the
+/// state, or when dropped.
+pub struct StartingState {
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl StartingState {
+    /// With `PAI_BUS=on` and a bus that can be used; else nothing, said.
+    pub fn from_environment() -> Option<Self> {
+        if pai_env::var(ENVIRONMENT).ok().as_deref() != Some("on") {
+            return None;
+        }
+        match Bus::from_environment().and_then(|bus| Self::on(&bus)) {
+            Ok(starting) => Some(starting),
+            Err(error) => {
+                eprintln!("pai-voice: voice/state is not published while it starts: {error}");
+                None
+            }
+        }
+    }
+
+    pub fn on(bus: &Bus) -> io::Result<Self> {
+        use std::sync::atomic::Ordering;
+        let mut state =
+            bus.publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), SOURCE)?;
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let stopped = stop.clone();
+        let thread = std::thread::Builder::new()
+            .name("voice-starting".into())
+            .spawn(move || {
+                // Said once at least, at once; then each second until a
+                // run says it.
+                loop {
+                    crate::bus_out::loud(
+                        state.publish_json(
+                            pai_ipc::monotonic_us(),
+                            &VoiceState {
+                                state: Voice::Resting,
+                            },
+                        ),
+                        state.topic(),
+                    );
+                    for _ in 0..10 {
+                        if stopped.load(Ordering::Acquire) || RUN_SAYS_STATE.load(Ordering::Acquire)
+                        {
+                            return;
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(100));
+                    }
+                }
+            })?;
+        Ok(Self {
+            stop,
+            thread: Some(thread),
+        })
+    }
+}
+
+impl Drop for StartingState {
+    fn drop(&mut self) {
+        self.stop.store(true, std::sync::atomic::Ordering::Release);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
 /// The voice's health while it waits (#1371), as a running voice says it:
 /// a little more often than once a second, and at once when why changes.
 pub struct WaitHealth {
     health: Publisher,
+    /// `voice/state` while it waits: resting, said with each report, so a
+    /// voice waiting out a mute, the privacy switch or the restart guard is
+    /// never a voice that has not started (#9961: Expression waited for
+    /// fresh voice timing through dbda's whole move). None if the topic
+    /// could not be declared, said once.
+    state: Option<Publisher>,
     reported: Option<(u64, Waiting, bool)>,
 }
 
@@ -1108,18 +1215,46 @@ impl WaitHealth {
         if pai_env::var(ENVIRONMENT).ok().as_deref() != Some("on") {
             return None;
         }
-        Bus::from_environment().and_then(|bus| Self::on(&bus)).ok()
+        match Bus::from_environment().and_then(|bus| Self::on(&bus)) {
+            Ok(health) => Some(health),
+            Err(error) => {
+                eprintln!("pai-voice: the voice's health is not published while it waits: {error}");
+                None
+            }
+        }
     }
 
     pub fn on(bus: &Bus) -> io::Result<Self> {
+        let state = bus
+            .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), SOURCE)
+            .map_err(|error| {
+                eprintln!("pai-voice: voice/state is not published while it waits: {error}");
+            })
+            .ok();
         Ok(Self {
             health: bus.publisher_declared(
                 pai_msgs::Diagnostic::TOPIC,
                 &pai_msgs::Diagnostic::declaration(),
                 SOURCE,
             )?,
+            state,
             reported: None,
         })
+    }
+
+    /// Resting, as a voice with its microphones closed is.
+    fn say_resting(&mut self, now_us: u64) {
+        if let Some(state) = &mut self.state {
+            crate::bus_out::loud(
+                state.publish_json(
+                    now_us,
+                    &VoiceState {
+                        state: Voice::Resting,
+                    },
+                ),
+                state.topic(),
+            );
+        }
     }
 
     /// At a run's start, before any worker opens, while runs before it
@@ -1128,10 +1263,13 @@ impl WaitHealth {
     /// in a good run's first report (the reviewer on #1592).
     pub fn report_could_not_start(&mut self, now_us: u64, runs: u32) {
         let trying = pai_msgs::Diagnostic::ok(SOURCE).with("link", "connecting");
-        let _ = self
-            .health
-            .publish_json(now_us, &could_not_start(trying, runs));
+        crate::bus_out::loud(
+            self.health
+                .publish_json(now_us, &could_not_start(trying, runs)),
+            self.health.topic(),
+        );
         self.reported = None;
+        self.say_resting(now_us);
     }
 
     /// Call on every look of the wait, with whether a due reminder is owed
@@ -1143,9 +1281,12 @@ impl WaitHealth {
             return;
         }
         self.reported = Some((now_us, waiting, owed));
-        let _ = self
-            .health
-            .publish_json(now_us, &waiting_health(waiting, owed));
+        crate::bus_out::loud(
+            self.health
+                .publish_json(now_us, &waiting_health(waiting, owed)),
+            self.health.topic(),
+        );
+        self.say_resting(now_us);
     }
 }
 
@@ -1253,7 +1394,10 @@ impl Drop for BusOut {
             let report =
                 pai_msgs::Diagnostic::new(pai_msgs::Level::Error, SOURCE, DEVICE_GONE_NOT_BACK)
                     .with("link", "closed");
-            let _ = self.health.publish_json(now_us, &report);
+            crate::bus_out::loud(
+                self.health.publish_json(now_us, &report),
+                self.health.topic(),
+            );
         }
     }
 }
@@ -1372,7 +1516,11 @@ impl BusOut {
             return;
         }
         self.last = Some((state, now_us));
-        let _ = self.state.publish_json(now_us, &VoiceState { state });
+        crate::bus_out::loud(
+            self.state.publish_json(now_us, &VoiceState { state }),
+            self.state.topic(),
+        );
+        RUN_SAYS_STATE.store(true, std::sync::atomic::Ordering::Release);
         // The two streams are silent between things said, for longer than
         // the bus's lease: without this their subscribers are told, each
         // time, that the voice has gone. On lamp-4ace on 2026-10-14 they
@@ -1443,9 +1591,15 @@ impl BusOut {
         } else {
             report
         };
-        let _ = self.health.publish_json(now_us, &report);
+        crate::bus_out::loud(
+            self.health.publish_json(now_us, &report),
+            self.health.topic(),
+        );
         if let Some(link) = &mut self.link {
-            let _ = link.publish_json(now_us, &link_state(link_up, down_for, refusal));
+            crate::bus_out::loud(
+                link.publish_json(now_us, &link_state(link_up, down_for, refusal)),
+                link.topic(),
+            );
         }
     }
 
@@ -1506,9 +1660,11 @@ impl BusOut {
     /// Policy's decision about the words carries the number, and the lamp's
     /// actions are paired with it (`crate::policy_holds`).
     pub fn heard(&mut self, text: &str, finished: bool, now_us: u64) {
-        let _ = self
-            .heard
-            .publish_json(now_us, &speech(self.heard_in, text, finished));
+        crate::bus_out::loud(
+            self.heard
+                .publish_json(now_us, &speech(self.heard_in, text, finished)),
+            self.heard.topic(),
+        );
     }
 
     /// A piece of the provider's text of the lamp's answer to `request`.
@@ -1545,9 +1701,11 @@ impl BusOut {
             }
         }
         self.said_in = Some(request);
-        let _ = self
-            .said
-            .publish_json(now_us, &speech(Some(request), text, finished));
+        crate::bus_out::loud(
+            self.said
+                .publish_json(now_us, &speech(Some(request), text, finished)),
+            self.said.topic(),
+        );
         // The line it makes: told when it has played ([`Self::reply_ended`]),
         // or, cut, when the next reply begins or it goes stale (#4209).
         if self
@@ -1629,7 +1787,7 @@ impl BusOut {
             cut,
             scope: self.reply_alone.then_some(pai_msgs::LineScope::Owner),
         };
-        let _ = self.line.publish_json(now_us, &line);
+        crate::bus_out::loud(self.line.publish_json(now_us, &line), self.line.topic());
     }
 
     /// A line played without the model: a computer's or a skill's exact
@@ -1657,7 +1815,7 @@ impl BusOut {
             cut: false,
             scope: None,
         };
-        let _ = self.line.publish_json(now_us, &line);
+        crate::bus_out::loud(self.line.publish_json(now_us, &line), self.line.topic());
     }
 }
 
@@ -2001,43 +2159,27 @@ mod tests {
     #[test]
     fn a_waiting_voice_says_why_its_microphones_are_off() {
         use crate::privacy::PrivacyState::*;
-        // (slide, unreadable, allowed, asleep, restored)
+        // (slide, unreadable, allowed, asleep)
         let of = Waiting::of;
-        assert_eq!(of(Some(Muted), false, true, false, false), Waiting::Switch);
-        assert_eq!(of(Some(Muted), true, false, true, true), Waiting::Switch);
+        assert_eq!(of(Some(Muted), false, true, false), Waiting::Switch);
+        assert_eq!(of(Some(Muted), true, false, true), Waiting::Switch);
         // A flap: open, not yet steady, is still the switch.
-        assert_eq!(
-            of(Some(Stabilizing), false, true, false, false),
-            Waiting::Switch
-        );
-        assert_eq!(
-            of(Some(Allowed), false, false, false, true),
-            Waiting::RestartGuard
-        );
-        assert_eq!(
-            of(Some(Allowed), false, false, true, false),
-            Waiting::Asleep
-        );
-        assert_eq!(of(None, false, false, false, false), Waiting::Muted);
+        assert_eq!(of(Some(Stabilizing), false, true, false), Waiting::Switch);
+        assert_eq!(of(Some(Allowed), false, false, true), Waiting::Asleep);
+        assert_eq!(of(None, false, false, false), Waiting::Muted);
         // Unread past the grace: said, even beside a person's mute.
         assert_eq!(
-            of(Some(Unavailable), true, true, false, false),
+            of(Some(Unavailable), true, true, false),
             Waiting::Unreadable
         );
         assert_eq!(
-            of(Some(Unavailable), true, false, true, false),
+            of(Some(Unavailable), true, false, true),
             Waiting::Unreadable
         );
         // Not read yet: no fault.
-        assert_eq!(
-            of(Some(Unavailable), false, true, false, false),
-            Waiting::Reading
-        );
-        assert_eq!(of(None, false, true, false, false), Waiting::Reading);
-        assert_eq!(
-            of(Some(Allowed), false, true, false, false),
-            Waiting::Opening
-        );
+        assert_eq!(of(Some(Unavailable), false, true, false), Waiting::Reading);
+        assert_eq!(of(None, false, true, false), Waiting::Reading);
+        assert_eq!(of(Some(Allowed), false, true, false), Waiting::Opening);
         assert_eq!(
             waiting_health(Waiting::Reading, false).level,
             pai_msgs::Level::Ok
@@ -2049,10 +2191,6 @@ mod tests {
             "the microphones are off (the privacy switch)"
         );
         assert!(switch.message.starts_with(pai_msgs::MICROPHONES_OFF));
-        assert_eq!(
-            waiting_health(Waiting::RestartGuard, false).level,
-            pai_msgs::Level::Warn
-        );
         assert_eq!(
             waiting_health(Waiting::Unreadable, false).level,
             pai_msgs::Level::Warn
@@ -2092,12 +2230,42 @@ mod tests {
             Waiting::Switch,
             Waiting::Muted,
             Waiting::Asleep,
-            Waiting::RestartGuard,
             Waiting::Unreadable,
         ] {
             assert!(closed.closed(), "{closed:?}");
         }
         assert!(!Waiting::Reading.closed() && !Waiting::Opening.closed());
+    }
+
+    /// #9961 (lamp-dbda on 22140: 35 s from the voice's start to its first
+    /// publisher): `voice/state` is said from the start, resting, and goes
+    /// on once a second until the start's stand-in is dropped.
+    #[test]
+    fn the_voice_says_its_state_from_its_start() {
+        let (bus, root) = bus("starting");
+        let mut hears = bus
+            .subscribe_typed(VoiceState::TOPIC, "expression", VoiceState::TYPE)
+            .unwrap();
+        let starting = StartingState::on(&bus).unwrap();
+        let said = hears.recv(WAIT).unwrap().unwrap();
+        assert_eq!(said.parse::<VoiceState>().unwrap().state, Voice::Resting);
+        drop(starting);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// The same in a wait: a voice waiting out a mute, the privacy switch or
+    /// the restart guard says it is resting with each report.
+    #[test]
+    fn a_waiting_voice_says_its_state_with_its_health() {
+        let (bus, root) = bus("waitstate");
+        let mut hears = bus
+            .subscribe_typed(VoiceState::TOPIC, "expression", VoiceState::TYPE)
+            .unwrap();
+        let mut health = WaitHealth::on(&bus).unwrap();
+        health.report(5, Waiting::Reading, false);
+        let said = hears.recv(WAIT).unwrap().unwrap();
+        assert_eq!(said.parse::<VoiceState>().unwrap().state, Voice::Resting);
+        let _ = std::fs::remove_dir_all(root);
     }
 
     /// #1567 (the reviewer on #1592): the count is said on the bus as each
@@ -3222,5 +3390,150 @@ mod tests {
             ]
         );
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// Bug (1) on lamp-dbda's move (#9961): the new voice publishes on
+    /// `/run/pai-bus`, a link to the old OS's `/run/lampos-bus`, which a
+    /// live 21233 left: its latest values, its `pubs/` entries, a socket
+    /// nobody is bound to in `subs/`, `lamp_msgs` declarations, the root
+    /// 2770. Subscribers through the link must hear the new voice's state,
+    /// health and timing, fresh.
+    #[test]
+    fn through_a_link_to_an_old_os_bus_the_voice_is_heard_fresh() {
+        use crate::expression_out::ExpressionOut;
+        use std::os::unix::fs::PermissionsExt;
+        // Under /tmp as this file's `bus()` is: a socket under macOS's
+        // temp folder would pass the 104-byte Unix socket path limit.
+        let base = std::path::PathBuf::from(format!("/tmp/lvb-moved-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let old = base.join("lampos-bus");
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::set_permissions(&old, std::fs::Permissions::from_mode(0o2770)).unwrap();
+        // The live 21233: its voice publishes, Health and Expression listen.
+        {
+            let live = Bus::new(&old).unwrap();
+            let _health = live
+                .subscribe_typed(
+                    pai_msgs::Diagnostic::TOPIC,
+                    "health",
+                    pai_msgs::Diagnostic::TYPE,
+                )
+                .unwrap();
+            let _expression = live
+                .subscribe_typed(VoiceState::TOPIC, "expression", VoiceState::TYPE)
+                .unwrap();
+            let mut old_voice = BusOut::on(&live).unwrap();
+            let mut old_timing = ExpressionOut::on(&live, "boot", "voice-old").unwrap();
+            let now = pai_ipc::monotonic_us();
+            old_voice.state(Some(RingPhase::Listening), now);
+            old_voice.report(true, None, now, None);
+            for phase in [RingPhase::Listening, RingPhase::Waiting] {
+                old_timing.tick(crate::expression_out::tests::seen(
+                    now,
+                    Some(1),
+                    Some(phase),
+                ));
+            }
+            // Killed by the switch's stop: no Drop ran for these.
+            std::mem::forget(old_voice);
+            std::mem::forget(old_timing);
+        }
+        // A socket file nobody is bound to, as a killed listener leaves.
+        drop(
+            std::os::unix::net::UnixDatagram::bind(old.join("diagnostics/subs/health.999.sock"))
+                .unwrap(),
+        );
+        // The old OS's own declarations, by its name for the types.
+        for (topic, line) in [
+            (
+                "voice/state",
+                r#"{"type":"lamp_msgs/VoiceState","version":1,"kind":"latest","period_ms":1000}"#,
+            ),
+            (
+                "voice/timing",
+                r#"{"type":"lamp_msgs/VoiceTiming","version":1,"kind":"latest","period_ms":100,"lifespan_ms":500}"#,
+            ),
+            (
+                "diagnostics",
+                r#"{"type":"lamp_msgs/Diagnostic","version":1,"kind":"event","period_ms":1000}"#,
+            ),
+        ] {
+            if old.join(topic).is_dir() {
+                std::fs::write(old.join(topic).join("declaration"), format!("{line}\n")).unwrap();
+            }
+        }
+        let link = base.join("pai-bus");
+        std::os::unix::fs::symlink(&old, &link).unwrap();
+        // The new OS, through the link.
+        let bus = Bus::new(&link).unwrap();
+        let mut health = bus
+            .subscribe_typed(
+                pai_msgs::Diagnostic::TOPIC,
+                "health",
+                pai_msgs::Diagnostic::TYPE,
+            )
+            .unwrap();
+        let mut states = bus
+            .subscribe_typed(VoiceState::TOPIC, "expression", VoiceState::TYPE)
+            .unwrap();
+        let mut timing = bus
+            .subscribe_typed(
+                pai_msgs::VoiceTiming::TOPIC,
+                "expression",
+                pai_msgs::VoiceTiming::TYPE,
+            )
+            .unwrap();
+        let mut progress = bus
+            .subscribe_typed(
+                pai_msgs::VoiceProgress::TOPIC,
+                "expression",
+                pai_msgs::VoiceProgress::TYPE,
+            )
+            .unwrap();
+        let mut voice = BusOut::on(&bus).unwrap();
+        let mut said_timing = ExpressionOut::on(&bus, "boot", "voice-new").unwrap();
+        let start = pai_ipc::monotonic_us();
+        let (mut state_heard, mut health_heard, mut timing_heard) = (0, 0, 0);
+        for step in 0..12u64 {
+            let now = pai_ipc::monotonic_us();
+            voice.state(
+                Some(if step % 2 == 0 {
+                    RingPhase::Listening
+                } else {
+                    RingPhase::Speaking
+                }),
+                now,
+            );
+            voice.report(true, None, now + step * 1_000_000, None);
+            let phase = [
+                RingPhase::Listening,
+                RingPhase::Waiting,
+                RingPhase::Speaking,
+            ][step as usize % 3];
+            said_timing.tick(crate::expression_out::tests::seen(
+                now,
+                Some(2 + step),
+                Some(phase),
+            ));
+            let fresh = |m: &pai_bus::Message| m.header.at_us >= start || m.header.seq > 0;
+            while let Some(m) = states.recv(Duration::from_millis(20)).unwrap() {
+                state_heard += usize::from(fresh(&m));
+            }
+            while let Some(m) = health.recv(Duration::from_millis(20)).unwrap() {
+                health_heard += usize::from(m.header.source == SOURCE);
+            }
+            for sub in [&mut timing, &mut progress] {
+                while let Some(_m) = sub.recv(Duration::from_millis(20)).unwrap() {
+                    timing_heard += 1;
+                }
+            }
+        }
+        let _ = std::fs::remove_dir_all(&base);
+        assert!(state_heard > 0, "no fresh voice/state through the link");
+        assert!(health_heard > 0, "no voice diagnostics through the link");
+        assert!(
+            timing_heard > 0,
+            "no voice timing or progress through the link"
+        );
     }
 }

@@ -7,23 +7,24 @@
 // Every one of them is the same Claude Code turn (agent.ts); only its model and where its requests go differ.
 // The free AI is named only where it can be had (a key is set).
 //
-//   LAMP_SCHOOL_DEEPSEEK_KEY     the backend's key for the relay; or the one line of data/deepseek.key (never committed)
-//   LAMP_SCHOOL_DEEPSEEK_MODEL   the DeepSeek model (deepseek-v4-pro)
-//   LAMP_SCHOOL_DEEPSEEK_URL     where DeepSeek's Anthropic-compatible API is asked: the relay's (RELAY, below). Set to
+//   PAI_SCHOOL_DEEPSEEK_KEY     the backend's key for the relay; or the one line of data/deepseek.key (never committed)
+//   PAI_SCHOOL_DEEPSEEK_MODEL   the DeepSeek model (deepseek-v4-pro)
+//   PAI_SCHOOL_DEEPSEEK_URL     where DeepSeek's Anthropic-compatible API is asked: the relay's (RELAY, below). Set to
 //                                DeepSeek's own (https://api.deepseek.com/anthropic), the key is DeepSeek's own too
-//   LAMP_SCHOOL_FREE_TURNS       free messages a visitor may send in a day (120)
-//   LAMP_SCHOOL_MODEL            the Claude model a new visitor starts on where there is no free AI (claude-opus-5-5)
+//   PAI_SCHOOL_FREE_TURNS       free messages a visitor may send in a day (120)
+//   PAI_SCHOOL_MODEL            the Claude model a new visitor starts on where there is no free AI (claude-opus-5-5)
 
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { setting } from './setting.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._[\]-]{0,63}$/;        // a model's name, as Claude Code takes one
 
 /** The Claude model a visitor starts on where there is no free AI. */
-export const MODEL = (process.env.LAMP_SCHOOL_MODEL || 'claude-opus-5-5').trim();
-if (!NAME.test(MODEL)) throw new Error(`LAMP_SCHOOL_MODEL is "${MODEL}": it is a model's name, as Claude Code takes it`);
+export const MODEL = (setting('MODEL') || 'claude-opus-5-5').trim();
+if (!NAME.test(MODEL)) throw new Error(`PAI_SCHOOL_MODEL is "${MODEL}": it is a model's name, as Claude Code takes it`);
 
 function keyOnDisk(): string {
   try {
@@ -42,11 +43,11 @@ export const RELAY = 'https://campaign-api.autonomous.ai/api/v1/ai/v1/deepseek/a
 
 /** The free AI's own: its key (nothing: no free AI here), where it is asked, and its model. The tests set these. */
 export const deepseek = {
-  key: (process.env.LAMP_SCHOOL_DEEPSEEK_KEY || '').trim() || keyOnDisk(),
-  url: (process.env.LAMP_SCHOOL_DEEPSEEK_URL || RELAY).trim().replace(/\/+$/, ''),
-  model: (process.env.LAMP_SCHOOL_DEEPSEEK_MODEL || 'deepseek-v4-pro').trim(),
+  key: (setting('DEEPSEEK_KEY') || '').trim() || keyOnDisk(),
+  url: (setting('DEEPSEEK_URL') || RELAY).trim().replace(/\/+$/, ''),
+  model: (setting('DEEPSEEK_MODEL') || 'deepseek-v4-pro').trim(),
 };
-if (!NAME.test(deepseek.model)) throw new Error(`LAMP_SCHOOL_DEEPSEEK_MODEL is "${deepseek.model}": it is a model's name`);
+if (!NAME.test(deepseek.model)) throw new Error(`PAI_SCHOOL_DEEPSEEK_MODEL is "${deepseek.model}": it is a model's name`);
 
 /** Claude's models, by the plain names the picker shows. */
 const CLAUDES = [
@@ -78,7 +79,7 @@ export const chosen = (id: unknown): Chosen => offered().find((one) => one.id ==
 // The free AI's limit: so many messages a day (this computer's own day) for one visitor, counted in
 // memory. A visitor is where their request came from: Lamp School has no accounts yet. On one computer that is one
 // visitor; a public Lamp School needs accounts before this is a limit a person cannot walk round.
-export const free = { turns: Math.max(1, Math.round(Number(process.env.LAMP_SCHOOL_FREE_TURNS) || 120)), now: () => new Date() };
+export const free = { turns: Math.max(1, Math.round(Number(setting('FREE_TURNS')) || 120)), now: () => new Date() };
 const used = new Map<string, number>();
 let day = '';
 const today = (): string => {

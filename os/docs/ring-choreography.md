@@ -477,21 +477,12 @@ on in the product), so a restart keeps the choice. Never set: the face as
 before. A tap on the head of a muted lamp still answers with the face for a
 second.
 
-**The restart guard's mute (#7224).** The guard's mute
-(#960) wakes as sleep does, with a tap or a hand kept a second on the head,
-but it looked like a mute the person chose, so nobody knew to tap. While the
-mute is the guard's (`HandControls::restored_after_fault`), the asleep face
-pulses once a minute: the whole ring swells in the offline breath's amber
-(`ring_face::OFFLINE_TINT`, its red at most the face's peak) and back, eased,
-over 4 s (`ring_asleep::guard_pixels`). The first comes 3 s after the wait's
-first look finds the guard's mute, once the face has come in
-(`GUARD_FIRST_AFTER`), and one each minute from then, with no half-hour
-bound: the mute holds until someone taps. The wait tells the painter on each
-look (`Owed::guard`); from the look where the mute is no longer the guard's,
-lifted or chosen by the person, it tells none, and the pulse stops. A
-person's own mute, a hand's sleep and a lamp asleep when the voice faulted
-(which comes back asleep, since no run arms the guard while muted) never
-show it. It needs `PAI_RING_ASLEEP=on`; nothing is said aloud.
+**The restart guard's mute (#7224), gone since #9961.** While the voice could
+come up in the guard's mute, the asleep face pulsed once a minute in the
+offline breath's amber so someone knew to tap. A crash never mutes now, so no
+start restores the guard's mute, and the pulse (`ring_asleep::guard_pixels`,
+`GUARD_FIRST_AFTER`) is gone with it. A muted lamp shows the asleep face, as
+for any mute.
 
 **A tap on the head while muted (#711, First on #711, 17 Oct 10:18).** A
 tap still gets an answer, but nothing moves and nothing is heard: the ring
@@ -540,7 +531,7 @@ and whether it yields to the slide). It is drawn:
 21 Oct 15:1x). On this lamp the ring is the room light, and a creature that
 dozes off doesn't switch off someone's reading light (rule 8).
 - **Why the wait draws it:** the conversation's ring worker writes black as
-  the mute stops it (`GuardedRing::shutdown`, pinned in `lamp_ring`'s tests),
+  the mute stops it (`GuardedRing::shutdown`, pinned in `pai_ring`'s tests),
   so a light left alone would go dark at every hand's sleep.
 - **What it draws:** when the sleep's look begins, the voice reads the last
   light the ring's light said (`light/state` from `ring`, however old, as

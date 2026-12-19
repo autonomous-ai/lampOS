@@ -16,19 +16,19 @@
 # 3 Nov: moved into .github/tools/coordination (Python stays out of os/, Thirteen on #5068); every path comes from
 #   the environment (README.md):
 #   TOOLS_DIR         these scripts (default: this script's folder)
-#   LAMP_COORD_STATE  mutable state: log, told list, PR bodies, train-first/hold/only.txt, holds-lifted.tsv,
+#   PAI_COORD_STATE  mutable state: log, told list, PR bodies, train-first/hold/only.txt, holds-lifted.tsv,
 #                     holds-handed.tsv (default: ~/.lamp-coordination; never the repo)
 #   REPO_DIR          the checkout it fetches and reads crates in (default: the repo holding TOOLS_DIR)
-#   WORKTREE          the worktree trains are built in (default: $LAMP_COORD_STATE/wt-trainbot)
-#   WORKTREE_NC       the no-crates lane's (default: $LAMP_COORD_STATE/wt-trainbot-nc)
+#   WORKTREE          the worktree trains are built in (default: $PAI_COORD_STATE/wt-trainbot)
+#   WORKTREE_NC       the no-crates lane's (default: $PAI_COORD_STATE/wt-trainbot-nc)
 #   NOCRATES_LANE     on (default): two lanes, crate trains and no-crates trains side by side (#5212 part 3, below);
 #                     off: one lane, as before
 #   PYTHON            the Python for markers.py, reads2.py, rows.py and qholds.py (default: python3)
-#   Markers count only from logins with write access: $LAMP_COORD_STATE/writers.txt (fetched, an hour's cache) plus
-#   $LAMP_COORD_STATE/writers-extra.txt (lib.sh). A PR whose head is in another repository is never carried.
+#   Markers count only from logins with write access: $PAI_COORD_STATE/writers.txt (fetched, an hour's cache) plus
+#   $PAI_COORD_STATE/writers-extra.txt (lib.sh). A PR whose head is in another repository is never carried.
 TOOLS_DIR="${TOOLS_DIR:-${0:A:h}}"
-SP="${LAMP_COORD_STATE:-$HOME/.lamp-coordination}"; mkdir -p $SP || exit 1
-export TOOLS_DIR LAMP_COORD_STATE=$SP PYTHON="${PYTHON:-python3}"
+SP="${PAI_COORD_STATE:-${LAMP_COORD_STATE:-$HOME/.lamp-coordination}}"; mkdir -p $SP || exit 1
+export TOOLS_DIR PAI_COORD_STATE=$SP PYTHON="${PYTHON:-python3}"
 # 24 Oct 15:10: rebuilt from the session transcript after a reboot wiped /tmp. Work files (log, told list, PR bodies,
 # the train worktree) stay in $SP; the helper scripts live in $TOOLS_DIR, outside /tmp.
 # 29 Oct 00:3x: the scratchpad's midnight sweep gutted $SP/wt-trainbot (its .git link and old files), so the train
@@ -723,18 +723,18 @@ while true; do
   git fetch -q origin ${COORD_BASE}; LV=$(git rev-parse --short=9 origin/${COORD_BASE})
   list=(${(f)"$(eligible)"})
   [[ -n ${list[1]} ]] && list=(${(f)"$(unstacked $list)"})
-  # 27 Oct 13:5x (first builder): PRs named in $LAMP_COORD_STATE/train-first.txt go first, in its order, so a ship item isn't
+  # 27 Oct 13:5x (first builder): PRs named in $PAI_COORD_STATE/train-first.txt go first, in its order, so a ship item isn't
   # left out by a newer PR on the same files (#3466 behind #3734 in train 212). Names not eligible are skipped.
   if [[ -s $SP/train-first.txt && -n ${list[1]} ]]; then
     first=(); for p in $(<$SP/train-first.txt); do (( ${list[(Ie)$p]} )) && first+=$p; done
     list=($first ${list:|first})
   fi
-  # 28 Oct 11:5x (first builder): PRs named in $LAMP_COORD_STATE/train-hold.txt sit out (read, but owing a lamp run the
+  # 28 Oct 11:5x (first builder): PRs named in $PAI_COORD_STATE/train-hold.txt sit out (read, but owing a lamp run the
   # lead's 09:36 merge condition asks of onboarding fixes), so a READ-OK alone doesn't carry them.
   if [[ -s $SP/train-hold.txt && -n ${list[1]} ]]; then
     kept=(); for p in $list; do if grep -qw $p $SP/train-hold.txt; then dropped $p hold "named in train-hold.txt"; else kept+=$p; fi; done; list=($kept)
   fi
-  # 28 Oct 09:5x (first builder): the lead's 12:00 onboarding deadline. While $LAMP_COORD_STATE/train-only.txt is there, a
+  # 28 Oct 09:5x (first builder): the lead's 12:00 onboarding deadline. While $PAI_COORD_STATE/train-only.txt is there, a
   # train carries only the PRs it names (in train-first.txt's order), so a failure elsewhere costs no onboarding rerun.
   if [[ -f $SP/train-only.txt && -n ${list[1]} ]]; then
     only=(); for p in $list; do if grep -qw $p $SP/train-only.txt; then only+=$p; else dropped $p only "not named in train-only.txt"; fi; done; list=($only)

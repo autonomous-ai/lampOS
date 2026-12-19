@@ -214,6 +214,7 @@ lamp says so.
 | `system.info`'s `update_events_supported` | `true` with a state folder: this lamp sends `update.started` and `update.ended` (#6284). No field otherwise ("An update, told to the app" below) |
 | `system.info`'s `onboarding_page_supported` | `true` with the same switch: this lamp takes `onboarding.page` and sends `onboarding.page_done` (#6076). No field otherwise, so the app keeps its Next ("The app's onboarding pages, done on the lamp" below) |
 | `system.info`'s `onboarding_page_version` | `2` with the same switch (#6366): which `onboarding.page` contract the lamp speaks. 2 is per-tap Add (`added: [id]`, one tap a message, the page done with its first installed skill's line) and the `done` page (#6353). No field means 1, #6076's: picks sent once as Add is left, done at once. A version-2 lamp still ends Add on a 1-era leave: an `added` of no ids or several. The app sends per-tap adds and `done` only when it reads `>= 2` |
+| `system.info`'s `agent_model_version` | `1` whenever `agents.model.*` are taken (with `PAI_OWN_KEYS=on`, #10758): the agents' model contract on #10762. No field: the app hides the agents' model screen |
 | `system.info`'s `onboarding_walk_version` and `onboarding_walk_steps` | `2`, and the walk's steps after Wi-Fi in order (`["where_you_sit", "who_you_are", "touch", "how_you_sound", "try_skill", "make_skill"]`, the ones this lamp offers), while the voice's `PAI_ONBOARDING_WALK_V2` is on, with the same switch as `onboarding_done_supported` (#8871): Lamp leads the whole walk by voice, so the app shows progress only, Wi-Fi as step one. Read from the heartbeat's `walk_steps`. No fields otherwise: the walk is as before ("Setup done, told to the app" below) |
 | `system.info`'s `reset` | whether the reset button's 5 s hold takes this lamp back into setup (#2937): `hold` when `/etc/pai/controls/controls-pins.json` names a `reset` line (a product lamp), `none` when not (a lamp moved from V1, whose pins never carry one: its way back is the hotspot, [setup.md](setup.md)). No field when the pins can't be read; the app reads a missing field as before, the hold. The app keeps the last one it heard, for a lamp it can't ask |
 | `volume.get`, `volume.set` (`{"volume": 0..100}`) | through `pai-actions`' socket (`volume_level`, `volume_to`, `actions.md`), its only writer: `{"volume", "raw", "max_volume"}`, a set read back |
@@ -253,12 +254,13 @@ lamp says so.
 | `update.auto` (`{"on": bool}`, #8769) | with `PAI_SETTINGS_CHANGE=on`, as the other settings changes: the owner's Auto update, on by default. Answered `starting`, then setup's change helper keeps it (`{"auto_update": bool}`: off writes `/etc/lampOS/setup/auto-update-off`, on removes it) and its result follows, `{"on": bool}`; anything but one boolean `on` is refused with nothing asked. `update.status` says it as `auto` (true unless the mark is there), and, off with a newer build waiting for Update now, `available` `{"sequence"}` for the app's banner. lamp-update reads it at its next round (updates.md, "Auto update") |
 | `quiet.set` (`{"on": false}`, or `{"on": true, "from": "HH:MM", "to": "HH:MM"}`) | with `PAI_SETTINGS_CHANGE=on`, as the other settings changes: the owner's quiet hours, off by default. On, the lamp keeps quiet from `from` to `to` local each day (across midnight when `to` comes first; the two times differ). Answered `starting`, then setup's change helper keeps it (`{"quiet_hours": "HH:MM-HH:MM"}` writes `/etc/pai/setup/quiet-hours`, `{"quiet_hours": "off"}` removes it) and its result follows, `{"on", "from", "to"}`; anything else is refused with nothing asked. Nothing restarts: every part reads the file at each check (`pai_local_time::quiet_window`) |
 | `quiet.get` (`{}`) | with the same switch: the owner's quiet hours as kept, answered at once, `{"on", "from", "to"}`; off says the window the app offers, 22:00 to 07:00, so a switch turned on starts there |
-| `update.now` (`{}`) | with `LAMP_UPDATE_NOW=on` (#7517, "Update now" below): the owner's Update now. Between rounds it starts one; a round waiting for its quiet moment (`update.status`'s `round.waiting` `quiet`) is taken over. Either way the switch waits for no quiet moment, only the voice's moment to say so (`round.waiting` `give_way`, at most 10 s). `update.status`'s object with `"check": "started"`, or `failure` with `the lamp is being set up; it updates by itself once setup is done` (the walk under way), `a round is running` (any other moment of a round, or a second tap), `the lamp could not mark the ask; try again`, or `lamp-update is not listening for a check`. Without the switches, V1's "not on this lamp" |
+| `update.now` (`{}`) | with `PAI_UPDATE_NOW=on` (#7517, "Update now" below): the owner's Update now. Between rounds it starts one; a round waiting for its quiet moment (`update.status`'s `round.waiting` `quiet`) is taken over. Either way the switch waits for no quiet moment, only the voice's moment to say so (`round.waiting` `give_way`, at most 10 s). `update.status`'s object with `"check": "started"`, or `failure` with `the lamp is being set up; it updates by itself once setup is done` (the walk under way), `a round is running` (any other moment of a round, or a second tap), `the lamp could not mark the ask; try again`, or `lamp-update is not listening for a check`. Without the switches, V1's "not on this lamp" |
 | `engines.install` (`{"engine": "hermes"}`, `"openclaw"`, `"codex"` or `"claude"`) | always (#6240, "The lamp's agents" below): asks `lamp-update serve` to install a missing agent at its next round. `{"install": "started"}`, or `failure` with `no such agent on this lamp` (lamp-update says no such engine), `the agent is not missing or failed` (its `state` is not `not_installed` or `failed`), `asked less than a minute ago`, `not installable from the app on this build` (an agent this build has no installer for: any but Hermes, OpenClaw, Codex and Claude Code), or `lamp-update is not listening for a check`. Without the switches, V1's "not on this lamp" |
 | `engines.default` (`{"engine": "<engine>"}`, any engine Harness reports on the lamp) | always, as `engines.install` (#6492, "The lamp's default agent" below): the owner's choice of the lamp's default agent, handed to pai-tasks (`app_engine_default`). `{"default": "<engine>", "chosen_in_app": true, "gateway"?, "gateway_reason"?, "gateway_at_unix_ms"?}` (the gateway's fields as `update.status` gives them, #9210), or `failure` with pai-tasks' code and a `message` the app shows: `engine_unknown` (an empty or missing name, refused here before pai-tasks is asked, or a name pai-tasks does not know; "That isn't an agent this lamp knows."), `engine_not_installed` ("That engine isn't installed on the lamp."), `engine_default_unsaved` (pai-tasks could not keep it), or `unreachable` and other codes ("The lamp could not be reached just now. Try again in a moment."). Without the switches, V1's "not on this lamp" |
 | `mic.set` | `{"muted": false}` clears a sleep or the voice's software mute (#9036): pai-cloud asks the voice's say socket `{"skill":"app","listen":true}` and answers `{"asked": true}` once the voice took the ask: that reply means only that the ask was served, not that the lamp is open; the app learns the outcome from `mic.get` (or `voice/mute`) once the clear is saved at the voice's next poll. Only pai-cloud may ask it: the voice takes `skill: "app"` only from a peer in `pai-cloud.service`'s cgroup (`say::Caller::Cloud`), since its user `pai` is the skills' too; a voice not running, or one with no software mute, is the error. It never opens the privacy switch. Anything else, `{"muted": true}` among it, is refused: "the app can only unmute this lamp; its privacy switch is moved by hand" (controls.md, "The app's `mic.set`") |
 | `device.soft_reset` | refused until the owner says otherwise: a destructive act from anywhere is the owner's call |
 | `keys.set` (`{"service": "deepseek" \| "deepgram" \| "elevenlabs" \| "openai_compatible", "key"?, "base_url"?, "voice_id"?, "model"?, "request_id"?}`, `key` absent only for ElevenLabs' voice alone, #8367; `base_url` and `model` both needed for `openai_compatible`, #8362; `openrouter`, `gemini` and `anthropic` too, with `model` needed and any `base_url` refused by the helper, #8420; `gemini_voice`, `gradium` and `heygen` as `elevenlabs`, a key and a Gemini voice name or a Gradium or HeyGen voice ID in `voice_id`, or the voice alone, #8754; Gradium's ID may hold `-` and `_`), `keys.remove` (`{"service", "request_id"?}`), `keys.get` (`{"request_id"?}`) | with `PAI_OWN_KEYS=on` beside `PAI_SETTINGS_CHANGE=on` (#2094, [own-keys.md](own-keys.md), the contract on #2094 at 11:13 and its additions after): `starting` at once (with `data.request_id`), then `success` with `{"service", "uses": "own", "code": "works" \| "works_no_tools", "answer"}` (#8735) (the answer names where the person's data goes), `{"service", "uses": "lamp"}` or `{"deepseek": "own" \| "lamp", "deepgram": …, "elevenlabs": …, "since": {"deepseek", "deepgram", "elevenlabs"}, "deepseek_host", "voice_id": {"elevenlabs", "gemini_voice", "gradium", "heygen"}, "openai_compatible": …, "openrouter": …, "gemini": …, "anthropic": …, "gemini_voice": …, "gradium": …, "heygen": …, "openai_compatible_host", "model": {…}, "checked": {…}, "in_use": {"model", "agent", "agent_why", "voice"}, "offers"}` (#8362; `agent` in `in_use` and each offer, #8735; #8754), or `failure` with `error` and `data.code`: `refused`, `voice_refused`, `unreached`, `not_kept`, `bad_field`, `busy`, `not_allowed` or `unavailable`. `request_id` is said back on every reply. The key is in no reply. Without the switch, V1's "not on this lamp" at once |
+| `agents.model.set` (`{"for": "agents", "auth": "api_key", "service": "openai_compatible" \| "openrouter" \| "gemini" \| "anthropic" \| "deepseek", "key", "model"?, "base_url"?, "request_id"?}`), `agents.model.remove` (`{"for": "agents", "request_id"?}`), `agents.model.get` (`{"request_id"?}`) | with `PAI_OWN_KEYS=on`, as `keys.*` (#10758 part 1, the contract on #10762; no switch of its own, #10584): behaviour-neutral until the app sends `agents.model.set`, every chat routing as before; the reasoning agents' own model, apart from the fast brain's, which only `keys.set` sets. Same route, envelope and keys helper as `keys.*`: `starting` at once, then one `success` or `failure` within 15 s. A set gets `keys.set`'s checks for a model service, but a model that makes no tool call is refused (`no_tool_calls`) and nothing is kept; it is kept in the helper's `/etc/pai/voice/agents/` (beside the voice's `own/`, never in it; root's, 0700, files 0600, written whole and renamed; wiped by the reset), the same file names. `success` is `{"for": "agents", "uses": "own", "auth": "api_key", "service", "model", "host", "code": "works", "answer"}`; remove is `{"for": "agents", "mode": "shared"}` (the agents follow the fast brain again); get is `{"version": 1, "fast": {"uses", "service", "model", "host"}, "agents": {"mode": "shared" \| "own", "uses", "auth": "relay" \| "api_key", "service", "model", "host", "why": null \| "no_tool_calls" \| "refused" \| "unchecked"}, "engines": [{"engine", "installed", "mode", "uses", "auth", "service", "model", "host", "why"}, …]}`: one row per engine (`codex`, `claude`, `openclaw`, `gemini`, `opencode`, `grok`), `installed` from its install record `/var/lib/lampos-update/<engine>-install.json` (`"install": "installed"`), its own model when one is kept (`mode: own`), else the agents' block (`mode: shared`). `for` may name one of those engines instead of `agents` (#10758 part 2): that engine's own model, kept the same way in `/etc/pai/voice/agents/<engine>/`; its set is refused `engine_not_installed` (nothing checked or kept) while its install record does not say installed; its `success` and remove say `"for": "<engine>"`. Any other `for` is `bad_field`. A set or remove that changed a file restarts pai-cloud alone (the link drops a few seconds), after quiet and the update lock; the voice is not restarted. A remove with nothing kept, or a refused set, restarts nothing. Not yet (`auth_not_supported`): `auth: "subscription"`. Other `failure` codes are `keys.set`'s. The key is in no reply, error, journal line or bus message. Without the switch, V1's "not on this lamp: <kind>" at once, as an older lamp |
 | `system.reboot` | always (#2193, "A restart from the app" below): asked of setup's change helper, never done by `pai-cloud`; `success` with `{"restarting": true}` once the helper has taken it, before the lamp goes down, or `failure` with the helper's reason ("an update is being installed: try again once it is done"). The lamp's parts restart (`pai.target`), not the machine. `data` is not read. Without the switch, V1's "not on this lamp" |
 | `system.shutdown` | with `PAI_SHUTDOWN=on` (#3697, "The lamp turned off from the app" below): asked of setup's change helper, never done by `pai-cloud`; `success` with `{"shutting_down": true}` once the helper has taken it, before the lamp goes down, or `failure` with the helper's reason ("an update is being installed: try again once it is done"). `data` is not read. Once taken, asked again within 60 s (`lamp::YES_KEPT`) it is answered the same `success` and the helper is not asked again; after that the helper is asked again. Without the switch, V1's "not on this lamp" |
 | `timezone.set` (`{"timezone": "Asia/Ho_Chi_Minh"}`), `person.name.set` (`{"name"}`, `""` removes it), `device.rename` (`{"name"}`, 1 to 64 characters), `language.set` (`{"language": "en" \| "vi" \| "ja" \| "zh" \| "ko" \| "fr" \| "da" \| "es"}`, #4473, fr #8381, da #9703, es #10520) | with `PAI_SETTINGS_CHANGE=on` (#1959, "Changed after setup" below): V1's `starting` at once, then `success` with what was kept (`{"timezone"}`, `{"name"}` or `{"language"}`), or `failure` with why. Without the switch, V1's "not on this lamp" |
@@ -844,9 +846,9 @@ look starts none, and the app sees it on `update.status` (`now` stays
 `the_software_update_is_answered_from_lamp_updates_status`, and
 `lamp-update`'s `app_check` tests.
 
-### Update now (#7517, `update.now`, `LAMP_UPDATE_NOW`)
+### Update now (#7517, `update.now`, `PAI_UPDATE_NOW`)
 
-With `LAMP_UPDATE_NOW=on` here and in `lamp-update` (both on in the product, `lamp-update` taking its switch from the carried
+With `PAI_UPDATE_NOW=on` here and `LAMP_UPDATE_NOW=on` in `lamp-update` (both on in the product, `lamp-update` taking its switch from the carried
 `/etc/lampOS/update.env`),
 the app's Update now takes a build that waits for a quiet moment at once.
 
@@ -1036,8 +1038,9 @@ switch `tap`; else refused by pai-cloud as above, or dropped with a line). An un
 with a journal line. A tap for OpenClaw opens `Window::Asked` for the next
 round's OpenClaw step in the same way, which takes its turn after Hermes's
 in Harness's one-shot. The next round's Hermes step then
-opens `Window::Asked`: never while the setup walk is under way (as any
-round's, #5978), and a recent failure does not hold it (a tap is a
+opens `Window::Asked`: never while the setup walk is under way on a lamp
+(as any round's, #5978; a robot whose installed profile names another id,
+such as Reachy Mini, is not held: `walk::holds_agents`, #11537), and a recent failure does not hold it (a tap is a
 deliberate retry; an install under way is still left alone). The install
 is the same one-shot, with its memory and disk floors, its freeze while
 someone speaks and its stop when the privacy reading is lost. The tap is
@@ -1438,7 +1441,8 @@ between the look and the open fails the same way). The app shows FILES for every
   | `faces` | notices faces in front of it, with the camera | the privacy switch stops it | `humans/faces/tracked` |
   | `known_faces` | knows whether a face is one it has met, never whose | the privacy switch stops it | `known_faces` |
   | `presence` | notices whether someone is at the desk, with the camera | the privacy switch stops it | `room/presence`, `room/activity` |
-  | `body_pose` | sees where your head, shoulders, arms and hands are, with the camera | the privacy switch stops it | `humans/bodies/tracked` (the eyes, while `room/presence` says someone or a sure body was seen within 20 s) |
+  | `body_pose` | sees where your head, shoulders, arms and hands are, with the camera | the privacy switch stops it | `humans/bodies/tracked` (the eyes, while `room/presence` says someone, which a sure body holds) |
+  | `hands` | sees your hands and the gestures you make, such as a raised hand, with the camera | the privacy switch stops it | `humans/hands/tracked`, `humans/gestures` (the eyes, only while a near face is seen or a computer wants a hand) |
   | `seen` | knows when you were last seen drinking, eating or stretching, and how you sat, from pictures sent to be labelled | the privacy switch stops it | `humans/doing`, `humans/doing_seen`, `humans/posture` (#6543; `pai-seen` publishes them, coming with phases 2 and 3) |
   | `seen_more` | knows when you last looked tired, worked at the desk and at what, or celebrated, from pictures sent to be labelled | the privacy switch stops it | `humans/doing_more` (#6543; `pai-seen` says it only with `PAI_SEEN_MORE_DOINGS=on`). Its own use, apart from `seen`: a skill given drinking, eating and breaks never receives tiredness or desk work; one names this topic, and the owner agrees to it |
   | `hearing` | hears what is said to it | the privacy switch stops it | `voice/heard`, `name/heard` |
@@ -3831,8 +3835,8 @@ This forwarder now serves OpenClaw on the lamp too (#6226, below).
 **On a desk or in a container, with no lamp.** `cargo build --release -p pai-cloud --example forwarder`
 builds the forwarder alone (`crates/cloud/examples/forwarder.rs`): none of the rest of pai-cloud runs (no broker, no ping,
 no reports, no admin socket). `PAI_RELAY_KEY=<the relay key> forwarder --state DIR [--second-json FILE]`: the key is read
-from the environment only, never from the command line; `DIR` (made 0700) keeps `hermes-token` and `search-token`
-(0600, made once), the files an agent reads its local token from (on a lamp: `/var/lib/pai-cloud`); `--second-json` is the
+from the environment only, never from the command line; `DIR` (made 0700) keeps `hermes-token`, `search-token` and one
+`engine-token-<engine>` each (#10758) (0600, made once), the files an agent reads its local token from (on a lamp: `/var/lib/pai-cloud`); `--second-json` is the
 voice's `second.json`, as above. It listens on `127.0.0.1:7741` only, so an agent in a container must share its network
 namespace, and runs until SIGTERM or Ctrl-C. Run on the 8x5090 server with a dummy key (2 Dec): it listens, `GET
 /v1/deepseek/models` with the token reaches the relay (which refuses the dummy key, 401 in the relay's words), a wrong or
@@ -3855,6 +3859,14 @@ adds the key itself (`pai_cloud::hermes_llm`).
   Hermes's are. Shown only in tests
   (`hermes_llm::tests::either_engines_switch_serves_the_forwarder`,
   `hermes_llm::tests::the_product_unit_turns_on_both_switches`).
+- **Receipts** (#10724 step 5): each request answered is said on
+  `cloud/model_calls` after the answer's end: its route (`chat`,
+  `responses`, `messages`, `count_tokens`, `gemini`, `models`, `search`, `other`), the
+  HTTP status written, the body's bytes and the milliseconds; never a body,
+  a query, a token or a key. A 64-receipt queue and one worker
+  (`pai_ipc::receipts`, started at pai-cloud's start with its bus) keep
+  it off the request's path; without a bus, nothing is said
+  (`hermes_llm::tests::each_answered_request_is_said_on_model_calls_without_its_words`).
 - **Where:** `127.0.0.1:7741`, loopback only, and a peer that isn't loopback
   is never answered. 7741 is used by no other lampOS part and by neither of
   Hermes' own ports (8642, 8645).
@@ -4009,6 +4021,14 @@ adds the key itself (`pai_cloud::hermes_llm`).
   (docs/tasks.md, "Hermes' settings on the lamp"), so other local users
   can't use the forwarder, and nothing Hermes can read holds the relay's
   key. The token is compared in constant time and never leaves the lamp.
+  Beside it, one token per task engine (#10758 part 2):
+  `engine-token-<engine>` for `codex`, `claude`, `openclaw`, `gemini`,
+  `opencode` and `grok`, made and kept the same way at the forwarder's
+  start, each unlike `hermes-token`, `search-token` and every other (one
+  made equal is made anew). Each is taken as `hermes-token` is and names
+  the engine whose chat it carries (its own model's route, above). The
+  engines' wrappers do not send them yet: until they do, every engine
+  sends `hermes-token` and routes as before.
 - **Bounds:** at most 16 connections being read at once (one more is
   closed); a request head at most 16 KiB, read within 10 s; at most 4
   requests at once and 60 started in any minute (429 past either), both
@@ -4066,11 +4086,50 @@ adds the key itself (`pai_cloud::hermes_llm`).
     252 fails a unit whose `LoadCredential=` file is missing otherwise, as
     pai-skills' `owner` showed (lamp-75c9, 5 Nov). A blank credential is no
     key.
+  - **The reasoning agents' own model** (#10758 part 1, set by
+    `agents.model.set`): the unit also hands
+    in the same files from the keys helper's `/etc/pai/voice/agents/`
+    (beside `own/`, never in it, so the voice never loads it) as
+    `own_agents_<file>`, each with its blank fallback. When one is set, every
+    chat but a think-fast one goes to it with the agents' key; a think-fast
+    chat (`x-lamp-think-fast: 1`, pai-tasks' quick judge, which no agent
+    sends) keeps the fast brain's route above. With none set (the default
+    after setup), the agents share the fast brain's route, exactly as before. This header is
+    the seam: all four agents (Hermes, OpenClaw, Codex, Claude Code) still
+    use the one local token and alias, so no agent config changes. One more
+    journal line at the start: `the reasoning agents' model: own openrouter
+    openai/gpt-5 at openrouter.ai`, or `shared (<why>)`. A refused key's
+    line names its route: `the reasoning agents' own model: relay for this
+    chat, …` or `the shared (the fast brain's) model: …`. Never a key.
+  - **One engine's own model** (#10758 part 2, `agents.model.set` with
+    `for: "<engine>"`): the unit also hands in the same files from
+    `/etc/pai/voice/agents/<engine>/` as `own_engine_<engine>_<file>`, for
+    each of `codex`, `claude`, `openclaw`, `gemini`, `opencode` and `grok`,
+    each with its blank fallback: one line per file, not one directory
+    credential, since systemd 252 fails the start on a missing
+    `LoadCredential=` directory and an engine's folder exists only once a
+    key was kept there. An engine is known by its own token
+    (`engine-token-<engine>` beside `hermes-token`, below): a chat on it goes
+    to that engine's own model, else the reasoning agents' own, else the
+    fast brain's, else the relay; a think-fast chat keeps the fast route
+    whatever token it holds. `hermes-token` (Hermes, and any engine not yet
+    given its own token) routes exactly as before. With no engine's model
+    set, every token routes as before. One more journal line at the start,
+    only when one is set: `the engines' own models: codex own openrouter
+    openai/gpt-5 at openrouter.ai`; a refused key's line says `the codex
+    agent's own model: relay for this chat, …`. Never a key.
   - **When a change takes effect:** the forwarder reads the credentials
     once, at pai-cloud's start, and says the route then. After a model
     key's `keys.set` or `keys.remove`, the keys helper restarts pai-cloud
-    (#8741), so the change takes effect then. **The cloud link drops for a
-    few seconds on purpose** while pai-cloud restarts.
+    (#8741), so the change takes effect then. After `agents.model.set` or
+    `agents.model.remove` (#10758) it restarts pai-cloud alone, not the
+    voice, and only when a file changed: a remove with no agents' model kept
+    restarts nothing. Either restart still waits for the lamp to be quiet
+    and for lamp-update's lock (`keys::settle_restarts_within`,
+    docs/own-keys.md); one not made in time stays owed, and the next
+    request or pai-cloud's next start takes it.
+    **The cloud link drops for a few seconds on purpose** while pai-cloud
+    restarts.
   - **A chat in flight at the stop:** on systemd's stop (SIGTERM), the
     forwarder stops taking connections and new chats (a 503, "the lamp's
     link is restarting") and gives the chats in flight up to 10 s

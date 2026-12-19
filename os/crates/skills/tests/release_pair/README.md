@@ -22,8 +22,8 @@ qualifies a case; earlier six-case runs remain bound to their prior heads.
 | 6408 | `ee53765c8d014eb00e41c1a5a7054d2546c18bdb` | 8,807,104 | `2c6bc8f34c9fd4a56784a54fa2d03b1e76be9d1833ccf37db905f88dba67d3d5` |
 | 6498 | `846b3d203fc00ec3886d71f7673d8cc29cc4a634` | 8,786,048 | `87e500127793db88df8bcd7af793879faeee95f36a8e0d2ef8483c59fef26984` |
 
-Set `LAMP_COMPAT_SKILLS_6408` and `LAMP_COMPAT_SKILLS_6498` to those artifacts.
-Set `LAMP_COMPAT_OUTPUT` to an existing short absolute directory, such as
+Set `PAI_COMPAT_SKILLS_6408` and `PAI_COMPAT_SKILLS_6498` to those artifacts.
+Set `PAI_COMPAT_OUTPUT` to an existing short absolute directory, such as
 `/tmp/pair-output`, created with mode 0700. When omitted, the system temporary
 directory is used. Each routine case retains `kr-*`, each rested case `kn-*`,
 and each package case `kp-*`, on success or failure. Roots and routine state

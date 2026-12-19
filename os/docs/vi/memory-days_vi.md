@@ -431,40 +431,14 @@ thoại mới hơn, để một ngày bận không che hết các ghi chú cũ (
 một dị ứng ghi ngày 21/10 bị sáu lượt mới che mất). Kết quả vẫn trả theo thứ tự
 thời gian.
 
-pai-memory xếp theo số từ khớp (#9762): một lần tìm hay truy xuất có từ khóa đọc tối đa 200
-kết quả khớp của chỉ mục (`days::RANK_POOL`) và xếp chúng theo số từ nội dung
-khác nhau của câu hỏi mà mỗi mục chứa (`search::content_words`), nhiều nhất
-trước. Các mục cùng số giữ thứ tự của chỉ mục (điểm, rồi mới nhất), mỗi ngày
-địa phương một mục trước rồi đến phần còn lại, để một ngày bận không chiếm hết
-câu trả lời. Giới hạn, mức trần 50 và giới hạn byte không đổi, các bộ lọc người,
-phạm vi, ngày và loại cũng vậy: chỉ thứ tự của những gì SQL đã tìm thấy thay
-đổi. Bộ kiểm 30 ngày thấy dòng đã lưu có trong lần tra cứu của lượt ở 59% câu
-hỏi dưới 15 ngày và 41% câu hỏi cũ hơn, mà trên đường đi không có cửa sổ ngày
-nào: các lần trượt dài hạn là do dòng mới hơn chứa một trong các từ xếp trên.
-Tắt thì cùng truy vấn, giới hạn và thứ tự như trước, giống hệt từng byte. Câu
-hỏi tiếng Việt: `content_words` bỏ các từ dưới 3 ký tự, nên phần lớn từ tiếng
-Việt được tính 0 và thứ tự quay về điểm cũ rồi mới nhất; một cách đếm từ hiểu
-tiếng Việt là việc tiếp theo trước khi bật công tắc.
-
-Một lần tìm fused của một người đã
-biết (có tìm theo nghĩa) mà danh sách gộp có một
-dòng chỉ tìm theo nghĩa mới thấy (không có trong danh sách từ khóa) thì được xếp
-theo số từ khớp trên cả danh sách gộp, và 2 dòng tốt nhất như vậy (theo thứ hạng
-gộp) được đưa lên chỗ thứ 2 và thứ 4, không bao giờ bị đẩy xuống
-(`days::meaning_in`): chỗ thứ 1 là dòng chứa nhiều từ được hỏi nhất (không có
-từ nào thì theo thứ tự gộp), phần còn lại giữ thứ tự theo số từ khớp. Quy tắc
-đầu của công tắc (3 chỗ cuối trong mỗi 10) đưa được những dòng này vào top 10
-nhưng không bao giờ vào 5 dòng được kể (C-MISSES-1209 R2, 9 Dec). Một dòng chỉ tìm
-theo nghĩa thấy thì không chứa từ nào của câu hỏi, nên nếu chỉ xếp theo số từ
-khớp nó luôn đứng sau mọi dòng chung một từ, và mười dòng như vậy lấp đầy câu
-trả lời (BOUNDS-AUDIT-1208 mục 3). Chỉ một `search` có `"fused":true` (recall có
-từ của voice, #9771; gợi ý của một lượt chỉ khi có `PAI_MEMORY_HITS_MEANING`, có
-giới hạn) mới được gộp, và công tắc này không bao giờ xếp lại gợi ý có giới hạn
-của một lượt (việc xếp lại đọc lại từng dòng, ngoài giới hạn đó). Danh sách gộp
-không có dòng nào chỉ tìm theo nghĩa mới thấy (tìm theo nghĩa tắt, lỗi, không
-thấy gì trên 0, hoặc chỉ thấy dòng mà tìm theo từ cũng thấy) thì giữ thứ tự
-gộp, kể cả khi chỉ gộp theo một cái tên. Tắt công tắc thì thứ tự giống hệt
-trước.
+Một lần tìm hay truy xuất có từ khóa giữ thứ tự của chỉ mục (điểm, rồi mới
+nhất), và một lần tìm fused của một người đã biết (có tìm theo nghĩa) giữ thứ
+tự gộp (#10529: bỏ việc xếp lại theo số từ khớp của #9762, nhóm 200 dòng của
+nó, và chỗ thứ 2 và thứ 4 cố định cho dòng chỉ tìm theo nghĩa mới thấy,
+`meaning_in`). Chỉ một `search` có `"fused":true` (recall có từ của voice,
+#9771; gợi ý của một lượt chỉ khi có `PAI_MEMORY_HITS_MEANING`, có giới hạn)
+mới được gộp. Gộp chỉ theo một cái tên cũng giữ thứ tự gộp
+(`a_names_only_fusion_keeps_its_order`).
 
 pai-memory kéo theo các thay đổi về sau (#9813): lần tìm (`search`) và
 truy xuất (`recall`) của một người đã biết đưa thêm thay đổi về sau của một
@@ -474,17 +448,15 @@ thoại về sau của chính người đó trong vòng 30 ngày, có một dấ
 ít nhất một từ riêng, thường là một cái tên, với dòng đó (`search::follows_up`). Mỗi dòng kéo vào đứng ngay trước dòng nó thay
 đổi; một thay đổi mà lần tìm đã thấy nhưng xếp dưới dòng đó cũng được chuyển
 lên ngay trước nó, còn nếu đã xếp trên thì giữ nguyên; giới hạn và số byte giữ nguyên, phần đuôi bị cắt và `more` nói điều đó.
-Việc kéo chạy sau thứ hạng của lần tìm gộp (kể cả vị trí thứ 2 và thứ 4 của
-phần xen kẽ): các dòng sau một thay đổi được kéo vào bị đẩy
-xuống đúng bằng số dòng kéo vào, và phần đuôi bị cắt về giới hạn
-(`semantic::tests::a_correction_pull_after_the_interleave_moves_the_meaning_places_down`).
+Việc kéo chạy sau thứ hạng của lần tìm gộp: các dòng sau một thay đổi được
+kéo vào bị đẩy xuống đúng bằng số dòng kéo vào, và phần đuôi bị cắt về giới hạn
+(`semantic::tests::a_correction_pull_in_a_fused_search_puts_the_change_before_its_line`).
 Không bao giờ áp dụng cho phạm vi của phòng, và không bao giờ kéo một dòng
 trong `not_ids` (cuộc trò chuyện đang diễn ra). Lần đọc có giới hạn vì nó chạy
 trong lần tìm có giới hạn của mỗi lượt: tối đa 200 lượt về sau
 (`days::PULL_SCAN_MOST`), nhật ký ghi số dòng đã đọc và số ms, không ghi chữ
 nào. Thời gian kéo tính vào giới hạn của lượt cho lần tìm đó,
 `remember::hits_within()` (60 ms trừ khi có `PAI_MEMORY_HITS_WITHIN_MS`): với
-`PAI_MEMORY_HITS_JOURNAL` là phần danh sách đã nhớ để lại, với
 `PAI_MEMORY_HITS_TOLD` là giới hạn riêng tính từ lúc nó bắt đầu (#9633); lần
 tìm trả lời quá giới hạn đó bị bỏ cả, lượt đó không kể dòng nào của người đó, chỉ những điều
 đã nhớ, và mô hình được báo rằng ký ức tìm chậm, nên điều không được kể chưa chắc
@@ -513,16 +485,15 @@ lần tìm được kể của lượt kế có thể bị cắt và báo ký �
 (`remember::HITS_SLOW_NOTE`).
 
 Một lần `search` có thể kèm `also` (#9773, the recall's other words của giọng
-nói, bật trong sản phẩm): tối đa 3 từ khác cho cùng câu hỏi, mỗi từ được tìm như
+nói, bật trong sản phẩm): mọi từ khác không rỗng cho cùng câu hỏi (#10529:
+không giới hạn số từ hay số byte riêng, ở đây lẫn ở giọng nói; giới hạn dòng
+yêu cầu `MOST_LINE_BYTES` chặn chúng), mỗi từ được tìm như
 câu hỏi (cùng người, phạm vi, ngày và loại) rồi gộp thành một danh sách theo thứ
 hạng tốt nhất; hòa thì ưu tiên dòng chính câu hỏi tìm thấy, rồi dòng mới hơn.
-Giới hạn và số byte giữ nguyên (pai-memory không giới hạn byte của từng từ;
-giọng nói không gửi từ nào quá 60 byte). Với xếp hạng theo số từ khớp của pai-memory, danh sách gộp được xếp lại theo số từ
-khớp, từ của `also` tính như từ của câu hỏi (`rank_match_first`), nên ưu tiên
-dòng của chính câu hỏi khi hòa chỉ còn giữa các bản ghi cùng số từ khớp. Lần tìm
+Giới hạn và số byte giữ nguyên. Lần tìm
 có `fused` (#9681) của một người đã biết gộp danh sách đó (có cả dòng `also` tìm
 thấy) với danh sách theo nghĩa và theo tên chỉ đọc câu hỏi, và thứ tự gộp thay
-cho thứ tự theo số từ khớp; với phần xen kẽ của pai-memory, lần xếp lại đó cũng tính từ của `also` như từ của câu hỏi. Có `also` thì chỉ trả về rỗng khi cả câu hỏi lẫn mọi từ khác
+cho thứ tự đã gộp. Có `also` thì chỉ trả về rỗng khi cả câu hỏi lẫn mọi từ khác
 đều không có từ tìm được và không hỏi một ngày kèm `day_lines`; có `day_lines`
 và một ngày thì câu hỏi chỉ gồm từ thông dụng trả về các bản ghi của ngày đó khi
 không từ khác nào tìm thấy bản ghi nào ở đó, như khi không có `also`; câu hỏi không có từ tìm được thì chỉ tìm các từ khác;
@@ -534,8 +505,8 @@ pai-memory cũ từ chối trường này và giọng nói hỏi lại một l�
 lần tìm có `also` ghi một dòng journal chỉ có số đếm, không có từ nào:
 `pai-memory: recall also: N other phrasings, M terms, E entries, search in K ms`.
 
-Một lần `search` hay `recall` có thể kèm `alias` (#9390, `PAI_MEMORY_LOOKUP_FOCUS`
-của giọng nói): một từ chỉ vai trong câu hỏi ("brother", "darts mate") hỏi luôn cái
+Một lần `search` hay `recall` có thể kèm `alias` (#9390; giọng nói gửi nó ở mọi
+lần recall và ở lần tìm dòng đã kể của chính người hỏi): một từ chỉ vai trong câu hỏi ("brother", "darts mate") hỏi luôn cái
 tên mà người đó đặt cho nó trong các dòng của chính họ ("my brother Soren": sau
 "my"/"our" hoặc trước "named"/"called", tối đa ba tên, đọc từ tối đa 400 dòng như
 vậy; `Days::alias_names`, `search::alias_names`). Một `search` có `alias` còn trả
@@ -552,7 +523,8 @@ của giọng nói): chỉ với lần tìm của chính một người đã bi�
 không nhận cái nào), mỗi lượt trao đổi tìm được (không bao giờ là điều được giữ hay
 quan sát) có thể kèm thêm hai bản ghi. Có `follow_ms` (ms) thì có `next`: lượt trao
 đổi còn hiệu lực kế tiếp theo id của chính người đó, khi nó được nói không quá
-`follow_ms` sau lượt tìm được (`Days::next_said`; giọng nói gửi 300.000). Có
+`follow_ms` sau lượt tìm được (`Days::next_said`; từ #10529 giọng nói gửi
+`u64::MAX`, tức bất cứ lúc nào sau đó; trước đây gửi 300.000). Có
 `changes:true` thì có `changed_by`: lượt trao đổi sau mới nhất của người đó đổi lượt
 tìm được theo luật của correction pull hoặc một câu hay một vế câu mở đầu bằng
 "scratch the" / "change of plans" (không tính khi chỉ nhắc tới: "the cat tried to
@@ -659,10 +631,8 @@ chỉ ở đường đọc:
   `"about"`, là khoá đầu tiên, đứng trước `"summary"`. Nó lấy phần chỗ của
   bản tóm tắt trước (8.192 byte và không quá nửa giới hạn); quá thì bị bỏ;
   chương hay ghi chú cuộc trò chuyện lấy phần còn lại; quá giới hạn sau khi
-  escape thì bỏ chương trước, rồi tới nó. Có thêm `about_most:N` (công tắc
-  `PAI_MEMORY_NOTE_ABOUT_MOST` của voice, số byte, tắt mặc định, 640 trong sản phẩm, #9674) thì
-  `"about"` bị cắt còn tối đa N byte, ở cuối câu cuối cùng nằm gọn trong
-  đó, không có thì ở khoảng trắng cuối; không còn gì thì bị bỏ. Chỉ đọc theo id của người đó: không
+  escape thì bỏ chương trước, rồi tới nó. Nó không bị cắt theo số byte riêng
+  (#10529 đã bỏ `about_most` / `PAI_MEMORY_NOTE_ABOUT_MOST`). Chỉ đọc theo id của người đó: không
   bao giờ của căn phòng, phạm vi quy tắc hay người khác. Một lệnh quên lấy đi
   bản tóm tắt sẽ vô hiệu hoá các ghi chú đã đóng băng. Không có trường này thì
   ghi chú giữ nguyên từng byte. Voice kể nó như bối cảnh, không đọc ra, không
@@ -691,8 +661,9 @@ chỉ ở đường đọc:
 
 Voice đọc câu trả lời của một lần mở `rich` tới bốn lần giới hạn cộng 4 KB,
 ít nhất 8.192 byte, tối đa 135.168 (`remember::rich_open_answer_bytes`); tắt
-thì vẫn 8.192 như trước. Với công tắc bật, tuyến thứ hai đo phần nó kể (ghi
-chú, bản tóm tắt chạy, chuỗi hội thoại, lịch sử) theo ngân sách riêng 65.536
+thì vẫn 8.192 như trước. Với công tắc bật, tuyến thứ hai đo phần nó kể trong
+thông điệp hệ thống (ghi chú, bản tóm tắt chạy, chuỗi hội thoại; lịch sử chat
+gửi dạng thông điệp nằm ngoài, giới hạn bởi 12 lượt, #11506) theo ngân sách riêng 65.536
 byte (`SECOND_TOLD_BYTES`, `told_budget()`), để ghi chú 16 KB vẫn chừa chỗ
 cho chuỗi hội thoại; tuyến Live giữ 16.384 byte của Gemini và ghi chú 1.200
 byte. Không có trường này hoặc `rich:false`, ghi chú giống hệt trước, từng
@@ -705,7 +676,10 @@ nên voice và memory phải đi cùng nhau. Bản tiếng Anh:
 Với `habits:true` trong `session_open` (voice gửi khi có Days; chỉ gửi khi mở ghi chú riêng của chủ nhân, không bao giờ cho
 người khác hay căn phòng), ghi chú riêng của chủ nhân có thêm trường `"habits"`
 (`[{id,text}]`, `Days::session_open_habits`): các mẫu lặp lại hằng đêm còn
-hiệu lực của họ, mỗi mẫu được dẫn ít nhất hai lần trên ít nhất hai ngày.
+hiệu lực của họ, mỗi mẫu được dẫn ít nhất hai lần, trên ít nhất 3 ngày
+(`HABIT_LEAST_DAYS`) mà ngày mới nhất cách ngày cũ nhất ít nhất 14 ngày
+(`HABIT_LEAST_SPAN_DAYS`, #9425; mẫu vẫn được lưu từ hai ngày nhưng chỉ
+được kể khi đủ hai điều kiện này).
 Tối đa 3 (`HABITS_MOST`), thêm tối đa 300 byte (`HABITS_BYTES`), lấy từ giới
 hạn trước các điều. Mẫu nói về sức khỏe, thuốc, tiền (`nightly::private`)
 hay về người khác (`sensitive::sensitive_text`) không bao giờ được kể.
@@ -1501,8 +1475,9 @@ character"), nên đèn không bao giờ nói mình không có vai khi vai vẫn
 nói tên các vai của những khuôn mặt quen đang thấy, bỏ trùng, không kèm tên
 ai, và rằng đèn không biết ai đang nói nên vẫn là Lamp; ghi chú này bị bỏ hẳn
 khi một tên đang được giữ lại (`someone_else_now`). Câu chỉ là của người đó vì
-mặt họ một mình trong khung hình (`PAI_PERSON_SCOPE_ONE_FACE_READS`,
-`forgets_need_mouth`) không đặt hay bỏ vai nào. Một `end_role` mà bộ nhớ
+mặt họ một mình trong khung hình (`PAI_PERSON_SCOPE_ONE_FACE_READS`) đặt
+và bỏ vai của họ như của họ (#10529, 18/12); câu được mang tiếp hay tên mắt
+chỉ giữ thì không (`ScopeLease::changes_refused`). Một `end_role` mà bộ nhớ
 không ghi được thì vai vẫn giữ và đèn nói là chưa bỏ được.
 Voice cũng kiểm tra phiên bản bộ nhớ tạm khi công bố vai sau thao tác đặt,
 bỏ hoặc quên; phản hồi phiên đến muộn không thể khôi phục vai đã quên.
@@ -1627,7 +1602,18 @@ giữ, quan sát hay nằm trong một ghi chú cuộc trò chuyện), cùng câ
 nói với nhau. `recall` nay «không dành cho những gì bạn còn thấy của cuộc
 trò chuyện này» (`remember::RECALL_NOT_FOR`); trước đây là «không dành cho
 cuộc trò chuyện này», khiến mô hình không hỏi phần đầu của một cuộc trò
-chuyện dài, nay đã nằm trong ghi chú cuộc trò chuyện. Lượt nói cũng nói điều
+chuyện dài, nay đã nằm trong ghi chú cuộc trò chuyện. Khi có thể giao việc
+(có khai báo tasks part), mô tả `recall` còn nói chuyện gì đã xảy ra với
+việc giao trước đó là việc của nó: gọi nó cho từng việc được hỏi, kể cả khi
+cuộc trò chuyện này đã kể về những việc khác, và không bao giờ kể một kết
+quả mà không lệnh gọi nào đưa ra
+(`remember::RECALL_TASKS_TOLD`, #10672). Trong ROW của #10703 trên Alex
+ngày 19/12, các câu trả lời không gọi `recall`, phần lớn là giữa cuộc trò
+chuyện sau khi đã kể các việc khác, đã kể những kết quả mà chúng chưa đọc.
+Câu này chỉ được thêm trong giới hạn mô tả của tuyến,
+nên giới hạn 1.024 của Live không bao giờ làm mất `recall` vì nó; tuyến thứ
+hai của sản phẩm có 16.384. Danh sách và các câu trả lời «không có» của
+`check_agent_task` cũng để việc trước đó cho `recall` ([tasks_vi.md](tasks_vi.md)). Lượt nói cũng nói điều
 đó, sau các lệnh của bộ nhớ (`worker::RECALL_BEFORE_NOT_KNOWING`): trước khi
 nói không biết hay không nhớ điều gì về đời sống của họ, gọi `recall` trước,
 chỉ nói «tôi không nhớ» khi nó không tìm thấy gì, và chỉ dùng những gì tìm
@@ -1638,6 +1624,28 @@ hình, không phải một bảo đảm; memory vẫn chỉ tìm trong phạm vi
 Ghi chú cuộc trò chuyện vẫn chỉ đến qua `recall`: không ghi chú nào được hiện
 khi một phiên bắt đầu. `probe-tools ... --recall` đo quy tắc này so với lời
 trước nó trên mô hình thật ([second-voice.md](../second-voice.md)).
+
+## Không có gì của chính họ, chỉ có dòng của căn phòng (#11510)
+
+Khi `recall` của một người đã nhận ra tìm được dòng nhưng không dòng nào của
+chính họ (không mục nào `theirs`, không có bản ghi dịch vụ), câu trả lời có
+thêm `own` (`remember::OWN_NONE`, cả Days lẫn memory cũ): không có gì trong
+trí nhớ của chính họ khớp; các dòng tìm được là của căn phòng (nói gần đèn,
+không biết là của họ); nếu họ hỏi điều chính họ đã nói hay đã làm thì nói rõ
+là không nhớ, không bao giờ nói họ đã không nói, và không bao giờ kể lại các
+dòng ấy như của họ. Các dòng của căn phòng vẫn được giữ và vẫn mang nhãn của
+căn phòng như trước (một dòng của căn phòng vẫn có thể trả lời câu hỏi không
+phải về họ), trong cùng giới hạn byte của một câu trả lời công cụ: dấu này
+được quyết định trên phần còn lại khi câu trả lời bị cắt cho vừa
+(`fit_found`), nên một dòng của họ bị cắt ở cuối (một ghi chú cuộc trò
+chuyện, kể sau các dòng của căn phòng) không bao giờ để các dòng của căn
+phòng được kể mà thiếu nó, và nó bị bỏ khỏi một mục duy nhất mà nó sẽ đẩy
+vượt giới hạn. Đó là lời cho
+mô hình, không phải một quy tắc theo từ của câu hỏi. Trước đây, trên
+lamp-52e6 (PROD 21434, 18/12 lúc 09:11), chủ hỏi hôm trước họ đã nhờ agent
+làm gì; lần tìm của chính họ ra 0, của căn phòng ra 10, và mô hình nói một
+câu trả lời ~15 s dựng từ các dòng của căn phòng. Chi tiết:
+[memory.md](../memory.md).
 
 ## Lời «không biết» tìm trước (luôn bật)
 
@@ -1676,7 +1684,7 @@ Khi đèn không nhận ra người hỏi (không thấy mặt quen, không bi�
 lặng») chỉ người hỏi nhưng không phải trong «can/could/may I ask»; «của tôi»,
 «tôi», «mình», «em», «tớ» hay «tao» chỉ chính mình; không tính «ta» hay «con»,
 vốn là từ thường với nghĩa khác), dù câu còn nói gì khác. «I'll», «im», «ive»,
-«tớ» và «tao» chỉ được tính khi bật `PAI_MEMORY_HITS_JOURNAL` hay
+«tớ» và «tao» chỉ được tính khi bật
 `PAI_MEMORY_HITS_TOLD` (#9624, đi cùng #9623); tắt thì quy tắc như trước. Gợi
 ý ở mỗi lượt dùng cùng quy tắc từ này (#9624). Một
 câu không có từ như vậy cũng không được trả gì, trừ khi nó hỏi về căn phòng
@@ -1701,7 +1709,7 @@ cũng không xin nhìn mặt. Nhật ký ghi
 một dòng không có chữ nào của câu hỏi. Câu hỏi về căn phòng từ họ («what's the
 meeting room called?») vẫn được trả lời từ trí nhớ của căn phòng như trước.
 Gợi ý ở mỗi lượt không bao giờ kể nguyên văn dòng nhật ký nào cho họ, dù hỏi
-gì (#9623, với `PAI_MEMORY_HITS_JOURNAL` hay `PAI_MEMORY_HITS_TOLD`); điều
+gì (#9623, với `PAI_MEMORY_HITS_TOLD`); điều
 đã lưu thì vẫn như ở đây.
 Ghi chú phiên khi không nhận ra ai thêm `remember::UNPLACED_ROOM_RULE` (99
 byte) sau quy tắc của căn phòng: không kể những điều này như là của người hỏi,
@@ -1787,8 +1795,18 @@ quen được đưa cả các lượt trao đổi của căn phòng trong cùng 
 câu của người nói được đánh dấu `(said in the room)`
 (`Thread::recent_with_room_lines`): cùng cuộc trò chuyện là đi ngược từ bây giờ
 qua các lượt của họ và của căn phòng, mỗi lượt cách lượt sau không quá 45 giây,
-dừng ở lượt của người khác, và chỉ tính các lượt của căn phòng từ lượt đầu tiên
-của họ trong đó; trong cửa sổ 12 lượt và 600 giây của cuộc chat. Chỉ một chiều:
+dừng ở lượt của người khác hoặc ở một lượt của căn phòng được giữ cho người khác
+theo quy tắc một khuôn mặt; mọi lượt của căn phòng trong đó đều được đưa, kể cả
+các lượt trước lượt đầu tiên của họ (#11506, quyết định của người phụ trách trí
+nhớ ngày 18/12: trên lamp-52e6 khuôn mặt chủ đèn được nhận ra ở câu thứ bảy, lịch
+sử tụt từ 18 xuống 9 thông điệp, và «câu hỏi đầu tiên là gì?» mất sáu lượt của
+căn phòng trước đó). Lượt của căn phòng thuộc một cuộc trò chuyện trước, hoặc
+trước lượt của một người khác, vẫn bị loại. Trong cửa sổ 12 lượt và 600 giây của
+cuộc chat, chỉ trong RAM: đây là lịch sử của lượt, không có gì được chuyển vào
+ký ức đã lưu của họ trừ khi quy tắc nhận giọng và khuôn mặt hiện có chuyển nó.
+Bản tóm tắt chạy không bao giờ lấy một lượt ra khỏi lịch sử: mỗi câu nói vẫn
+được gửi kèm 12 lượt gần nhất trong 10 phút, nguyên văn, bất kể ghi chú đã gom
+những gì (#11506). Chỉ một chiều:
 lượt của căn phòng hay của một giọng chưa nhận ra (#4196/#4207) không bao giờ
 được đưa câu của một người, và lượt của một người không bao giờ được đưa câu của
 người khác. Bản tóm tắt chạy và ghi chú cuộc trò chuyện vẫn theo từng phạm vi.
@@ -1959,7 +1977,23 @@ là giọng khác, chỉ thấy mặt thứ hai nói mới cho biết có ngư�
 ghi nhớ là của họ, cái giá là lời được lưu, không bao giờ bị đọc. Có mặt thứ hai, mặt lạ,
 không có mặt nào, hoặc có giọng khác, thì như trước. Một câu được nhận là của
 căn phòng vì không nhận ra ai thì không đổi, nên giọng chưa nhận ra vẫn không
-chạm được ký ức của ai (#4196, #4207). **Việc quên sẽ theo việc ghi
+chạm được ký ức của ai (#4196, #4207).
+
+**Hiện nay (chủ sở hữu, #10529, 18/12; #11578): trên câu là của họ chỉ vì
+mặt họ một mình trong khung hình, lệnh quên, lệnh sửa, quy tắc, vai và lời
+«có» là của họ, không cần thấy miệng.** Lệnh quên nêu tên chạy trong phạm vi
+của họ (`remember::run_scoped_for`), không bao giờ là `forget_last` của căn
+phòng. Một câu «forget that» trần ngay sau lần lưu của chính họ thì quên đúng
+điều đó theo id (`tools::one_face_just_kept`); nếu không thì hỏi điều nào. Lời
+«có» của họ cho một lệnh quên đang giữ chạy nó, trừ khi thấy một mặt khác nói
+lời «có» mà mặt họ thì không. Vẫn bị từ chối (`ScopeLease::changes_refused`):
+câu được mang tiếp (`PAI_CONVERSATION_CARRIED_MEMORY`), tên mắt chỉ giữ
+(`PAI_FACE_STICKY`), điều lưu cho chủ khi vắng (`PAI_OWNER_AWAY_KEEP`) và câu
+bị giữ vì khoảng trống của khuôn mặt. Phần dưới đây, về lệnh quên hỏi một lần
+(#5627) và `PAI_ONE_FACE_FORGETS_ON_YES`, là lịch sử; phần mã còn lại của nó
+được bỏ trong #11600.
+
+**Việc quên sẽ theo việc ghi
 như thế nào** (`remember::run_one_face_forget`, không đường chạy nào gọi tới từ
 #5627; giữ lại cho khi việc quên ở đó được cho phép lại): một `forget` một mục trên câu như vậy xoá khỏi phạm vi của họ điều mà cùng quy tắc
 đã lưu ở đó, và chỉ tìm thêm trong phạm vi của căn phòng khi của họ không có gì
@@ -2467,24 +2501,25 @@ lamp-06c1 (25/11, S15 req 484), lần hỏi duy nhất có gợi ý kể ghi ch�
 «cà phê ở đây pha với sữa yến mạch và mật ong» đã trả lời «Bạn uống theo cách
 căn phòng giữ»; hai lần không có gợi ý đều nói đó là điều được nói trong phòng.
 Chỉ là một ghi chú: mô hình tự đánh giá điều gì hợp. Với
-`PAI_MEMORY_HITS_JOURNAL` hay `PAI_MEMORY_HITS_TOLD`, một người hỏi mà đèn
+`PAI_MEMORY_HITS_TOLD`, một người hỏi mà đèn
 không nhận ra là ai, và lời hỏi nói về chính họ («my», «I», «tôi»), thì không
 được kể gợi ý nào của căn phòng (#4196). Với `PAI_MEMORY_HITS_TOLD`, một phiên
 mở ra khi không có ai quen cũng không được kể điều gì căn phòng đã ghi nhớ
 trong ghi chú của nó (#9624); câu hỏi về căn phòng vẫn tìm thấy chúng qua gợi ý
-ở mỗi lượt và recall. Tắt cả hai thì như trước.
+ở mỗi lượt và recall. Tắt nó thì như trước.
 
 Với `PAI_MEMORY_HITS_TOLD=on` (tắt nếu không đặt, bật trong sản phẩm (#9674), #9390 F1, mở rộng và thay
 nửa bước 7 ngày của #9393), sau danh sách đã lưu, gợi ý mỗi lượt còn hỏi
-`search` của ký ức trên cả cửa sổ lưu giữ (30 ngày, không giới hạn ngày):
-phạm vi của chính lượt ấy, rồi với người đã biết là của căn phòng. Tối đa 3
-dòng, mỗi dòng «nói trước đây vào» ngày của nó. Dòng của chính họ kết thúc
+`search` của ký ức trên mọi thứ ký ức còn giữ (không giới hạn ngày; từ #10529
+giọng nói không tự cắt ở 30 ngày nữa, cửa sổ lưu giữ của kho quyết định; lần
+tìm của chính họ hỏi 20 mục trong 8.192 byte, của căn phòng 8, 10 với the stemmed recall, trong 4.096):
+phạm vi của chính lượt ấy, rồi với người đã biết thì tìm cả trong phòng. Mỗi mục trả về cho tối đa một dòng, không có giới hạn số dòng riêng. Dòng của người hỏi kết thúc
 bằng `HITS_OWN_NOTE`; dòng của căn phòng đến sau và kết thúc bằng
 `HITS_ROOM_NOT_ASKER_NOTE`, không bao giờ kể như của người hỏi. Không bao giờ
 có dòng của cuộc trò chuyện đang diễn ra, dòng đã quên, dòng về sức khỏe,
 thuốc men hay tiền bạc (danh sách riêng tư của chính ký ức), và người hỏi mà
 đèn không nhận ra là ai không bao giờ được kể nguyên văn dòng nào, dù hỏi gì
-(#9623, cả với `PAI_MEMORY_HITS_JOURNAL`); điều căn phòng đã lưu vẫn như
+(#9623); điều căn phòng đã lưu vẫn như
 trước: câu hỏi về căn phòng hay về người khác vẫn được kể điều đã lưu của căn
 phòng. Lưới
 «không biết» (`dont_know`) đọc giống thế, chỉ trong phạm
@@ -2542,111 +2577,28 @@ chữ số đứng một mình không có nhãn ("1200", "4419", "12345", "44 19
 nhóm ba đọc như số tiền ("123.456.789"), và bốn từ chỉ số thông dụng không có
 nhãn hay "số" ngay trước ("không một hai ba")). Tắt, hoặc không có
 `PAI_MEMORY_HITS_TOLD`, thì như cũ từng byte. Với
-the ranked told lines (cũng bật trong sản phẩm, cùng điều kiện), một dòng lần tìm đã xếp hạng được kể dù không
-chung chữ nào với câu hỏi, miễn là có một từ nội dung của câu hỏi, hoặc dạng -ing, -ed hay số nhiều của
-nó, hoặc gốc mà nó là một dạng như thế (`remember::shares_a_root`). Cả hai bên
-đọc từng từ theo một luật (`remember::root_tokens`): từ đánh dấu của mỗi từ
-(`remember::hit_words`, đã gập, bỏ `s` số nhiều) bị bỏ nếu sau đó là từ nhỏ hay
-từ thông dụng ("likes" thành "like", "needs" thành "need", "chó" thành "cho"),
-và hai từ có cùng từ đánh dấu thì khớp; mỗi từ còn được giữ như khi viết, chữ
-thường, chỉ khi toàn chữ ASCII trước mọi lần gập (không phải "trường", không
-phải "đan") và không viết hoa (tên người như dịch vụ nghe viết ra: "Rob",
-"Mark", "Hope", "Burns", như `known_faces` đọc tên; khác `attention` vốn bỏ qua
-từ đầu câu, một từ viết hoa ở đầu câu cũng chỉ khớp với chính nó), và chỉ với
-từ có từ đánh dấu (từ nhỏ hay từ thông dụng không có dạng, chỉ có động từ của
-nó: "the" không phải "thing", "her" không phải "herring"), và hai từ như thế
-khớp khi một từ là dạng của từ kia theo chính tả tiếng Anh
-(`remember::inflected`, gốc từ ba chữ cái: số nhiều `s` trừ khi gốc tận cùng
-`s`, -es sau s, x, z, ch, sh, "glass"/"glasses", -ies sau phụ âm và `y`,
-"baby"/"babies"; phụ âm và `y` thì -ing hay -ied, "study"/"studied"; `ie` thì
--ying hay -d, "die"/"dying"; phụ âm hay `u` rồi `e` thì bỏ `e` trước -ing hay
--ed, "ride"/"riding", "argue"/"argued"; `ae`, `oe`, `ye` thì -d hay -ing,
-"dye"/"dyed", nên "dye" không phải "dying"; `ee` chỉ -ing, nên "seed" không
-phải dạng của "see"; phụ âm, nguyên âm, phụ âm (không phải w,
-x, y) thì gấp đôi chữ cuối, "run"/"running", và thêm thẳng chỉ khi nhiều hơn
-một âm tiết, "garden"/"gardening", "focus"/"focused", nên "rat" không phải
-"rating", "hat" không phải "hated"; còn lại thêm thẳng -ing hay -ed,
-"ask"/"asked", "guess"/"guessed"). Một từ tiếng Việt có dấu chỉ khớp khi giống
-hệt ("trường" không phải "trước"). Từ nhỏ chỉ tính khi nó thuộc
-`remember::ROOT_VERBS` (get, give, make, say, see, tell, know, think, want,
-need, like), hay động từ đó thêm `s`, ở phía dòng và từ hỏi là dạng -ing hay
--ed của chính nó, "get"/"getting". Không tiền tố trơn, không chung chữ đầu,
-không -er: "the" không phải "theatre", "need" không phải "needle", "show" không
-phải "shower", "bass" không phải "base", "Carrie" không phải "carry", "Burns"
-không phải "burned", còn "paint"/"painter" bị bỏ lỡ (phía an toàn), cũng như
-một dạng viết hoa ở đầu câu ("Gardening"). Chỉ theo chính tả nên
-"even"/"evening", "sing"/"singed", "shed"/"shedding", "fine"/"fined",
-"long"/"longing", "kid"/"kidding", "bar"/"barring", "last"/"lasted",
-"found"/"founded", "past"/"pasted", "new"/"news" vẫn khớp, và dạng bất quy
-tắc ("buy"/"bought") không bao giờ khớp; hai dạng của cùng một gốc, không dạng
-nào là chính gốc, cũng khớp (`remember::one_root`: "comes"/"coming",
-"lives"/"living", "burns"/"burned", theo cùng luật chính tả; mara-a26, ngày 12/12:
-"how does Wynn earn a living?" nghe thành "wind", không bao giờ được kể "my sister
-Wynn lives up north, she's a ferry pilot", dù nó đứng thứ 2 trong 10 id lần tìm trả
-về (~/lamp-rows/memory-builder/kit-corpus17f/out-rowbatch-0454424352/follow.journal,
-request 49); bench offline, base e480bb312b so với thay đổi này, kể đúng cùng các
-dòng trên cả 302 lượt của U (13 chủ ON của đêm 1211) và 350 lượt của V (16 chủ của
-1208m): 0 dòng mất và 0 dòng nối thêm; ref vẫn được kể như cũ, U 204/276 và V 236/317 câu hỏi của chủ; chạy lại
-base cũng khớp cả 302 lượt (U) và 350 lượt (V), nhiễu 0;
-runs/TF0u, TF1u, TF0v, TF1v và runs/tf-result.txt trong
-~/lamp-rows/memory-builder/bench-offline; bench dùng chữ của corpus, không qua STT,
-nên không đo được phần được thêm).
-Bên nào khớp thì kể bên đó ("you said"
-cho câu của đèn). Với `PAI_MEMORY_LOOKUP_FOCUS`, ngưỡng này đọc câu hỏi theo
-cùng luật như khi nghe, chỉ những từ làm nên các từ trọng tâm, không bao giờ ở
-dạng đã gập ("What did Mark say about the exam?" tìm "exam mark", nhưng ngưỡng
-không lấy "marked" cho "Mark", "resumed" cho "résumé", hay "talked" cho
-"talk-show";
-`remember::tests::the_ranked_floor_reads_the_ask_as_heard_under_lookup_focus`,
-`the_rooms_ranked_floor_reads_the_ask_as_heard_under_lookup_focus`). Khi bật
-the stemmed recall, bước so từ trước đó (`remember::same_root`) vẫn có
-thể kể "marked" cho "mark" hay "resumed" cho "résumé" trước khi tới ngưỡng: lỗ
-hổng đã biết của bước so từ ấy, theo dõi ở #10126.
-Không bao giờ chỉ vì những từ nhỏ. Tắt thì như trước.
+the ranked told lines (cũng bật trong sản phẩm, cùng điều kiện), một dòng lần tìm đã xếp hạng được kể
+theo thứ hạng của nó dù không chung chữ nào với câu hỏi, kể bên của người đó trừ khi
+chỉ có đèn nói; chính lần tìm của bộ nhớ (theo gốc từ, gộp với nghĩa và tên) đã tìm ra
+nó bằng chữ, và giọng nói không thêm bước so gốc từ nào của riêng mình (#10529 đã bỏ
+`remember::shares_a_root`, các luật chính tả của nó và `ROOT_VERBS`, ngưỡng của #9921).
+Một dòng bộ nhớ đánh dấu chỉ tìm ra nhờ nghĩa vẫn giữ chỗ told-meaning của nó.
+Một dòng chứa bí mật (`remember::secret_line`) không bao giờ được kể, riêng tư
+hay không, kể cả cho chính người hỏi
+(`remember::tests::a_ranked_secret_sharing_no_word_is_never_told`)
+(`remember::tests::a_ranked_line_is_told_in_its_rank_whatever_words_it_shares`). Tắt thì như trước.
 
-Với `PAI_MEMORY_OVERALL_SPAN=on` (tắt nếu không đặt, bật trong sản phẩm; đi
-cùng `PAI_MEMORY_LOOKUP_FOCUS`, có tác dụng khi `PAI_MEMORY_HITS_TOLD` bật,
-#9933; #9390), một câu hỏi tổng quát bằng tiếng Anh về những ngày gần đây của
-chính một người đã biết, có nêu người hỏi (I, me, my hay myself: «how has my
-week been?», «how's my week going?», «what's happened to me over the past few
-days?», «how did my weekend go?», «catch me up on my own news», «give me a
-rundown of my fortnight») không còn được tìm bằng chữ «week» hay «weekend»:
-lượt ấy hỏi ký ức một lần `recall` các dòng của người đó trong những ngày ấy,
-không kèm chữ nào, không bao giờ gửi `fused` (kể cả khi
-`PAI_MEMORY_HITS_MEANING` bật), bỏ ra cuộc trò chuyện đang diễn ra (bảy ngày trước hôm nay
-và hôm nay; ngày gần nhất tính đến hôm nay của thứ được nêu, lùi một tuần nếu
-đó là hôm nay mà câu hỏi nói «last» hay «since» trước nó; 14 ngày đến hôm nay
-với «fortnight», «couple of weeks», «two weeks»; «yesterday», «last night» và
-«last week» như lần tìm điều đã kể vẫn đọc; có «since» thì kéo đến hôm nay),
-rồi kể tối đa 6 dòng, mới nhất trước, mỗi ngày tối đa 2 dòng, không kể câu hỏi
-của người ấy (dòng kết thúc bằng «?», theo dấu câu mà phần nhận dạng giọng nói
-ghi) hay dòng chứa điều bí mật (một dòng có, chẳng hạn, mã PIN, mật mã, tên đăng
-nhập, OTP/CVV/IBAN, hay bất kỳ số nào từ 6 chữ số trở lên trừ số tiền, giờ,
-số đo hay ngày tháng không bao giờ được kể cho một câu hỏi tổng quát, nên «I wrote code for
-the robot all week.» cũng không; câu hỏi theo chữ thì như trước), và không
-tìm thêm của căn phòng. Câu hỏi không nêu người hỏi («how was
-the week?», «how have things been lately?»), hay nêu một chủ đề, tin tức, một
-kế hoạch, hỏi về đèn, về người khác, về «this» hay «that», về cả nhà («we»),
-một tháng, năm hay ngày khác (có bất kỳ chữ số nào), hoặc không nêu thời gian
-thì hỏi như trước; câu hỏi bằng tiếng Việt cũng vậy (memory.md, «An overall
-ask is its days' lines»; `remember::overall_span`). Lần `recall` ấy là 50
-dòng mới nhất của khoảng ngày (mức tối đa của ký ức), trước khi bỏ câu hỏi và
-áp giới hạn 2 dòng mỗi ngày, nên một người có từ 50 dòng khác trở lên trong
-một hai ngày gần nhất chỉ được kể tối đa 2 đến 4 dòng của những ngày ấy và
-không dòng nào của những ngày trước đó trong khoảng. Tắt thì như trước.
+Câu hỏi tổng quát («how has my week been?») không còn đường đi riêng: #10529
+đã bỏ `PAI_MEMORY_OVERALL_SPAN` (các danh sách cụm từ, khoảng 7/14 ngày, lần
+recall 50 dòng và giới hạn 2 dòng mỗi ngày). Lần tìm điều đã kể của lượt hỏi nó
+như mọi câu hỏi khác, và mô hình tự gọi `recall` với `days_ago_from`/`days_ago_to`
+cho những ngày nó cần.
 
-Với `PAI_MEMORY_NOTICED_IN_RANK=on` (tắt nếu không đặt, bật trong unit
-sản phẩm `pai-voice.service` nhưng chỉ có tác dụng khi `PAI_MEMORY_HITS_TOLD` bật, đi cùng `PAI_MEMORY_LOOKUP_FOCUS`, được truyền cho worker second),
-các dòng được kể của lượt là 6 dòng đầu theo thứ hạng lần tìm của ký ức; một
-điều đã nhận thấy (sở thích, lời hứa, mạch chuyện) nằm trong số đó vẫn được kể
-trước, nhưng một điều xếp hạng dưới mức 6 không còn chiếm chỗ của dòng xếp
-trên nó. Ngày 10/12 (corpus 1208k, câu noor-a09) lần tìm xếp dòng trả lời ở
-hạng 6, một điều đã nhận thấy hạng 9 chiếm chỗ thứ sáu, và đèn nói không
-biết. Dưới mức giới hạn thì giữ nguyên các dòng và thứ tự, trừ câu hỏi tổng
-quát, vốn không có thứ hạng tìm kiếm: đó là một lần recall không có từ hỏi, kể
-mới nhất trước, nên một điều đã nhận thấy được giữ hay bị bỏ theo đúng thời
-điểm của nó (vẫn được kể trước) và một ngày đã đủ dòng giữ 2 dòng mới nhất. Tắt
-thì giữ nguyên từng byte.
+Các dòng được kể của lượt giữ thứ hạng lần tìm của ký ức: một điều đã nhận
+thấy (sở thích, lời hứa, mạch chuyện) được kể ở đúng chỗ theo thứ hạng của nó,
+không bao giờ bị đưa lên trước (#10529; trước đây `PAI_MEMORY_NOTICED_IN_RANK`
+đưa chúng lên trước sau khi lấy 6 dòng đầu, còn khi tắt thì một điều xếp dưới
+mức 6 chiếm chỗ trước).
 
 ## Một lời «có» nói lại sau khi đã xong (`PAI_MEMORY_DONE_YES_AGAIN`, #8570)
 
@@ -2685,7 +2637,12 @@ bị bỏ và đếm theo lý do, mục tốt được ghi.
 
 - `nightly_prepare {person, day, after_id?, settle?, knowledge?}`: các bản ghi đủ điều kiện của
   người đó trong ngày địa phương `day` (lượt trao đổi có `heard` không rỗng,
-  trừ lượt nói trước một lần quên của người đó trong ngày hoặc trong một
+  hoặc chỉ có lời đèn nói và mang `category` `agent_task` (#10672: tin đèn báo
+  việc người đó giao cho agent đã ra sao; mọi lượt chỉ có lời đèn khác, như lời
+  đèn tự nói, lời nhắc hay câu skill nói, vẫn bị bỏ qua; một quy tắc duy nhất,
+  `nightly::NIGHT_READS`; tin việc như vậy được đưa thành
+  `{id,at_unix_ms,kind,tasks:[{asked,state},…]}`, chỉ lời người đó khi nhờ
+  và việc kết thúc ra sao, không bao giờ câu đèn nói), trừ lượt nói trước một lần quên của người đó trong ngày hoặc trong một
   phút sau nó, và điều đã giữ trong ngày), theo id sau `after_id`, tối đa 128 bản ghi và
   64 KiB; kèm `existing` (mọi dòng hồ sơ hiện tại, rồi 32 fact, episode,
   ahead mới nhất). Chỉ người đã biết (`p-` và 16 chữ số hex); phòng hay phạm
@@ -2710,13 +2667,83 @@ bị bỏ và đếm theo lý do, mục tốt được ghi.
   #10529): một bản ghi không liên quan của chính người đó dẫn cùng mẫu vẫn
   giữ cho thói quen được kể.
 - `nightly_pending {days_back}` (#9396): chỉ đọc; trả `pending:[{person,day}]`,
-  những người đã biết có lượt trao đổi trong hôm nay hoặc `days_back` ngày
+  những người đã biết có lượt trao đổi mà đêm đọc (`heard` không rỗng, hoặc
+  tin việc của agent, `nightly::NIGHT_READS`, #10672) trong hôm nay hoặc `days_back` ngày
   trước (tối đa 3) mà chưa có `nightly_apply` nào cho ngày đó (không có dòng
   `nightly_nights`), ngày mới nhất trước, tối đa 32. Chỉ id và ngày, không
   bao giờ kèm chữ. Voice hỏi từ lần nhìn đầu tiên của luồng đêm, với
   `PAI_NIGHTLY_ANY_QUIET=on`, và hỏi lại ở mỗi lần nhìn khi chưa có câu
   trả lời; memory cũ trả `unknown_op`. Chỉ id của người đã biết mới chiếm
   một trong 32 chỗ.
+- `append_linked {…, category, asks}` (#10672): `category` `agent_task`
+  (`pai_msgs::known::AGENT_TASK`) trên lượt chỉ có lời đèn báo việc người đó
+  giao cho agent đã ra sao (xong, dừng, đang chờ họ, hoặc chưa tới được
+  agent), và `asks`, 1 đến 8 `{asked, handoff_id, state}`, mỗi việc một: việc
+  theo tên đèn đặt ("<agent>: <việc>", tối đa 600 byte), id lượt trao đổi
+  của chính họ khi nhờ, và việc kết thúc ra sao theo đúng từ của bộ máy
+  task (`idle` xong, `needs-input`, `stopped`, `failed` không xong được,
+  hoặc trạng thái giao việc như `not_sent`; 1 đến 32 ký tự `a-z`, `-`,
+  `_`). Giữ ở `category` của lượt và trong bảng
+  `agent_asks(rid, handoff, asked, state)` (xoá theo lượt, `user_version`
+  giữ nguyên; bảng tạo trước khi có `state` được thêm cột bằng `ALTER
+  TABLE` lúc mở, `''` cho các dòng cũ; điều nhờ lặp lại hay chung một lượt
+  nhờ vẫn giữ dấu, mỗi điều một lần, mỗi điều một `state`), không bao giờ kể ra. Lệnh quên nào xoá một lượt nhờ (`forget {id}`,
+  `forget_last`, quên theo từ của nó, đều qua `forget_in`) xoá lượt tin báo
+  và những gì đêm đã làm từ nó; không gì khác: không có liên kết `sources`,
+  nên lượt sau chỉ dẫn tới tin báo vẫn còn. Tin báo cho hai việc mất cùng
+  lượt nhờ nào của nó, cả phần của việc kia (một lượt kể cả hai). Đêm chỉ đọc lượt đó trong phạm vi riêng của
+  một người đã biết (`p-`; không bao giờ của phòng hay phạm vi quy tắc), và
+  chỉ khi mọi lượt nhờ vẫn còn, còn hiệu lực và nói sau mọi dấu quên của
+  ngày đó (`nightly::NIGHT_READS`, kiểm lại lúc apply): điều nhờ đã quên
+  không bao giờ quay lại qua tin báo; tin như vậy không được đọc. `nightly_prepare`
+  đưa nó thành `{id,at_unix_ms,kind:"exchange",tasks:[{asked,state},…]}`,
+  mỗi việc một, theo thứ tự đã gửi: `asked` là `heard` của chính lượt nhờ
+  (lời của người đó, không bao giờ câu việc do mô hình của đèn viết), `state`
+  là trạng thái kết thúc giữ kèm; không có `heard`, `said` hay `text` (chỉ có
+  `heard` nếu người đó có nói trong lượt ấy); không bản ghi nào khác có
+  `tasks`. Câu tin đèn đã nói (`said`) không bao giờ được đưa cho đêm, nên
+  điều agent trả về không thể tới đêm qua câu đó (phán quyết của PM trên
+  #10703, 16/12); bước kiểm lại lúc apply không đưa gì cho mô hình: nó kiểm
+  tin vẫn là tin đêm đọc (`NIGHT_READS`) và giữ `said` làm lời của đèn, nên
+  fact hay dòng hồ sơ mang lời đó bị bỏ `lamp_words`. Câu trả lời gốc của agent không bao giờ được ghi vào
+  memory. Sau đêm không có so khớp từ nào với tin báo (#10529). Fact hay dòng hồ sơ chỉ dẫn tới tin báo vẫn bị bỏ
+  `lamp_words` (`tidy::said_by_the_person`: không có lời nào của người đó);
+  dẫn cả lượt nhờ thì chỉ được giữ khi dùng lời của chính người đó, không
+  bao giờ một từ chỉ tin báo nói. `category` khác, `asks` không có `category`, `category` không có
+  `asks`, quá 8, điều nhờ thiếu `state` đúng dạng, hoặc `handoff_id` không phải lượt của người đó:
+  `bad_request`, không ghi gì. Voice chỉ gửi khi mỗi việc mà lượt đó báo đều
+  do chính người có phạm vi ấy đồng ý bắt đầu và writer đã ghi lượt nhờ của
+  họ (`task_news::asked_in`); tin việc của người khác kể trong phạm vi chủ
+  đèn, việc bắt đầu trước khi khởi động lại, và lượt của phòng thì không
+  đánh dấu, chỉ ngắn hạn như trước. Hai worker (route thứ hai và Live) đều
+  gỡ thẻ của ghi chú trước khi đọc, nên mô hình nhận ghi chú như cũ. Memory
+  từ chối (bản cũ, hoặc lượt nhờ đã bị quên) thì voice gửi lại lượt đó một
+  lần không có các trường này.
+- `append_linked {…, asks:[{…, engine, machine, agent_id, engine_session}]}`,
+  `recall`, `search` (#10738): mỗi điều trong `asks` của tin việc có thể nói
+  thêm agent nào đã làm việc đó và cách hỏi lại nó: `engine`, tên bộ máy
+  task đặt cho agent (`claude`, `codex`, `hermes`, `openclaw`, …; một từ như
+  `state`), và các mã để mở lại, mỗi mã tối đa 128 ký tự ASCII in được, không
+  có dấu cách: với việc giao sang máy tính qua Harness là `agent_id` (agent
+  Harness) và `machine` (máy tính đã chạy), câu hỏi tiếp theo dùng mã này để
+  mở lại đúng phiên đó (`harness resume`, xem `docs/tasks.md`);
+  `engine_session` là mã mở lại của chính bộ máy (thread id của Codex,
+  `session_id` của Claude Code, khoá phiên của Hermes hay OpenClaw), để `''`
+  cho tới khi phần tasks giữ được nó (phía agent-gateway của #10738). Trường
+  vắng là `''`. Giữ trong các cột `engine`, `machine`, `agent_id`,
+  `engine_session` của `agent_asks` (`TEXT NOT NULL DEFAULT ''`; bảng tạo
+  trước đó được thêm cột bằng `ALTER TABLE` lúc mở). `engine` sai dạng, hoặc
+  mã quá giới hạn hay có dấu cách, ký tự điều khiển: `bad_request`, không ghi
+  gì. `recall` hay `search` trong phạm vi riêng của người đã biết trả mỗi
+  lượt tin việc kèm `agent_tasks:[{asked,state,agent_id?},…]`, mỗi việc
+  một, theo thứ tự đã gửi, `agent_id` chỉ có khi đã giữ (`Days::agent_tasks`;
+  `engine`, `machine`, `engine_session` chỉ nằm trong bảng, voice không đọc
+  chúng); phạm vi của phòng thì không bao giờ (phòng không giữ tin việc).
+  `agent_tasks` của mỗi lượt được tính vào `max_bytes` của yêu cầu, từ phần
+  các bản ghi để lại (sau `changed_by` và `next` khi `search`), và bị bỏ khi
+  không vừa, nên câu trả lời vẫn bị chặn như khi không có nó. Đêm không
+  nhận các trường này: đầu vào vẫn chỉ là `{asked,state}` (#10672). Câu trả
+  lời không có tin việc thì như cũ.
 - `search`/`recall` với `nightly:true` thêm `nightly:[…]`, các mục hiện tại
   khớp truy vấn, trong ngày hay khoảng ngày theo ngày của mục, tối đa 8 và
   4.096 byte. Không có trường này, câu trả lời giữ nguyên từng byte.
@@ -2945,9 +2972,7 @@ trong unit pai-memory (đèn chưa có model thì nói ra và tìm theo chữ).
   Khi có trong môi trường của giọng nói, lần `search` của chính một người đã
   biết trong gợi ý một lượt gửi thêm `"fused":true` và `"meaning_within_ms":N`
   (`PAI_MEMORY_HITS_MEANING_MS`, 20 đến 1.000, ngoài ra 250); lần tìm của căn
-  phòng thì không, và từ #9972 lần `recall` của một câu hỏi tổng quát
-  (`PAI_MEMORY_OVERALL_SPAN`) cũng không, vì `recall` của trí nhớ từ chối
-  chúng. Khi
+  phòng thì không. Khi
   recall fused cũng chạy ở đây, lần tìm xếp theo từ, theo nghĩa
   và theo tên cùng nhau, nhưng chỉ chờ nhúng câu hỏi tối đa N ms
   (`Semantic::find_within`; backend local nhúng trên một luồng riêng). Quá
@@ -2975,8 +3000,9 @@ trong unit pai-memory (đèn chưa có model thì nói ra và tìm theo chữ).
   phòng, hoặc không có `fused`) thì không mục nào được đánh dấu; không có
   `meant` thì câu trả lời như trước, từng byte. Một trí nhớ cũ hơn từ chối
   `meant` (`bad_request`, `deny_unknown_fields`); khi đó giọng nói gửi lại lần
-  tìm một lần nữa không có nó. Giọng nói kể tối đa 2 dòng như
-  vậy vào chỗ còn trống của các dòng đã kể (memory.md, "Recall fused").
+  tìm một lần nữa không có nó. Giọng nói kể những dòng như vậy vào
+  mọi chỗ còn trống của các dòng đã kể, theo thứ tự của câu trả lời (#10529;
+  memory.md, "Recall fused").
 - **Dòng của một panic.** Hook panic của memory chỉ ghi vào journal `pai-memory:
   panicked at FILE:LINE (thread NAME)`, không bao giờ ghi thông điệp của panic,
   vì nó có thể mang lời của một người (kể cả từ tokenizer hay mô hình khi nhúng).
@@ -3102,9 +3128,9 @@ voice).
   đó; dòng đã mất không được thừa kế, nên tập này không phình tới mọi dòng
   từ đêm đầu. **`summary`**
   `{"person"}` đọc nó, cho phần tóm tắt của #9389 (chưa nối).
-- **`about_me`** `{"person"}` (#9774, `PAI_MEMORY_ABOUT_ME_TOLD` của voice
+- **`about_me`** `{"person","run"?}` (#9774, `PAI_MEMORY_ABOUT_ME_TOLD` của voice
   đọc nó): `{"ok":true,"summary":{…}|null,"entries":[{"id","at_unix_ms",
-  "kind","text"}]}`: câu trả lời của `summary` và tối đa 6
+  "kind","text","run"}],"more":bool}`: câu trả lời của `summary` và tối đa 6
   (`summaries::ABOUT_ME_LINES`; 24, `summaries::ABOUT_ME_MORE_LINES`, với
   `PAI_MEMORY_ABOUT_ME_MORE=on` trong môi trường của pai-memory, 6 dòng đầu
   như cũ) điều đã giữ còn hiệu lực và quan sát loại
@@ -3121,7 +3147,16 @@ voice).
   đúng tới một ngày, vì giọng nói sẽ kể chúng như điều đã chắc), mới nhất trước, với `kind`
   là `fact`, rồi tối đa 12
   (`summaries::ABOUT_ME_THREAD_LINES`) quan sát loại `thread` còn hiệu lực của
-  họ, mới nhất trước, không có sự thật nào của ứng dụng. Một yêu cầu cho một câu hỏi về chính người hỏi. Chỉ
+  họ, mới nhất trước, không có sự thật nào của ứng dụng. Đó là
+  đợt 0. Với `"run"` r lớn hơn 0 (các trang recall với `whole` bên voice;
+  pai-memory cũ từ chối trường này, nên voice không gửi nó cho đợt 0): thay
+  cho những dòng đó là đợt thứ r kế tiếp của mỗi loại, cùng số dòng (dòng đã
+  giữ, sở thích và hồ sơ mới thứ 25 tới 48 cho đợt 1, cứ thế) và không có
+  bản tóm tắt, nên câu trả lời không lớn dần theo r; mỗi dòng ghi `"run"`
+  của nó, và `"more"` là true khi một loại còn dòng sau đợt r (mỗi loại được
+  đọc thêm một dòng sau đợt đó), nên voice chỉ nói còn dòng cũ hơn khi thật
+  sự còn
+  (`summaries::tests::about_me_run_one_answers_each_kinds_next_run_alone`). Chỉ
   phạm vi riêng của một người đã biết: phòng chung, phạm vi quy tắc và người lạ
   là `bad_person`.
 - **Riêng tư:** chỉ phạm vi riêng của một người đã biết; phòng chung, phạm vi

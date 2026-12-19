@@ -287,6 +287,9 @@ impl RoundtripFixture {
             upcoming: None,
             link_waits: false,
             link_back_owed: false,
+            quiet_over_owed: false,
+            quiet_over_after: None,
+            quiet_left: None,
         });
         self.worker = Some(worker);
         self.parent().poll(monotonic_us());
@@ -447,6 +450,19 @@ impl RoundtripFixture {
     /// returned Settled message is allowed to clear the parent's active slot.
     pub(crate) fn settle_parent(&mut self) -> usize {
         self.parent().poll(monotonic_us());
+        self.settle()
+    }
+
+    /// The consumer may offer at its next tick, its pace between offers
+    /// not waited out.
+    pub(crate) fn offer_at_once(&mut self) {
+        self.consumer.as_mut().unwrap().next_offer_us = 0;
+    }
+
+    /// The same for a parent lent to a wait ([`Self::lend_parent`]), which
+    /// polls it itself: what it sent is applied to the consumer, and the
+    /// consumer's answers are sent back for the wait's next poll to read.
+    pub(crate) fn settle(&mut self) -> usize {
         let mut count = 0;
         for _ in 0..QUEUE {
             let Some(command) = self.worker.as_mut().unwrap().receive::<ToWorker>().unwrap() else {

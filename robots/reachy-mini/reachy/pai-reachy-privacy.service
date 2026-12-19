@@ -11,6 +11,12 @@ ConditionPathExists=!/etc/pai/parts/controls
 User=pai
 Group=pai
 Slice=pai-parts.slice
+# Real-time round-robin at 30, above the voice's 20, as the product's pai-controls.service (#2602). The voice
+# lapses its microphone when a privacy reading is late, and at ordinary priority this loop waited behind the
+# voice's real-time workers whenever the camera and models filled the four cores: 22 lapses and two
+# RecoveryExhausted faults in the voice's first 80 s, 0 of either in 8 min at RR 30 (#10751, 18 Dec).
+CPUSchedulingPolicy=rr
+CPUSchedulingPriority=30
 Environment=PAI_PRIVACY_CONTROLS=no-slide
 # No pins or touch input. Voice owns the persistent software mute and the leases.
 ExecStart=/opt/pai/controls/current/pai-controls serve --enable --bus-root /run/pai-bus

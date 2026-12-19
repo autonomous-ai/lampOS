@@ -57,5 +57,5 @@ with hints, for any robot.
 
 5. **Load and play it.** Run `pai sim scene my-moments.json`, open
    **▶ Moments** in Mirror and choose **Coffee break**. Run your starter,
-   press **▶ Try my program** and read the result. Only the kit's own
-   moments have **Watch the example**.
+   press **▶ Try my program** and read the result. Only the moments that come
+   with the PhysicalAI SDK have **Watch the example**.

@@ -842,7 +842,15 @@ impl Probe for Serving {
     }
 
     fn ready_until(&mut self, until: Instant, cancelled: &dyn Fn() -> bool) -> bool {
-        self.port_answered = self.port.ready_until(until, cancelled);
+        // Past the bound or cancelled, nothing is looked at, and what the
+        // last look found stands: a wait whose final turn began just before
+        // its bound would otherwise say an answering port "did not answer"
+        // (#11486's ARM64 run, a busy runner). A port look is bounded by
+        // its own short I/O bounds (Loopback's connect).
+        if cancelled() || Instant::now() >= until {
+            return false;
+        }
+        self.port_answered = self.port.ready();
         if !self.port_answered {
             return false;
         }
@@ -2019,6 +2027,8 @@ pub const HIDDEN: [&str; 4] = [
 /// (lamp-c0a4), so a mount that writes libmount's utab fails after it has
 /// mounted, and the fence would fail closed. The gateway namespace already
 /// exposes the granted socket under both names before making /run read-only.
+/// The older `*_CONTROL_*` names beside the `PAI_` ones are a backup for skills
+/// written before the rename.
 pub const FENCE_TEXT: &str = r#"u=$1 g=$2 p=$3 r=$4 k=$5 so=$6 py=$7 i=$8 s=$9
 shift 9
 no() { echo "the run's fence was not made ($1): the script was not run" >&2; exit 1; }
@@ -2878,6 +2888,34 @@ mod tests {
         let why = waited.before_launch().unwrap_err();
         assert!(why.contains("exec.approvals.get"), "{why}");
         assert!(SERVING_WITHIN < crate::skill_task::RUN_LIFETIME / 2);
+    }
+
+    /// A look made past its bound does not look: the port that answered at
+    /// the last look still answered, so the reason given stays "did not
+    /// serve its approvals read", never "did not answer" (#11486's ARM64
+    /// run, where the wait's final turn crossed its bound on a busy runner).
+    #[test]
+    fn a_look_past_its_bound_keeps_what_the_last_look_found() {
+        let port = Fake {
+            ready_from: Some(1),
+            ..Fake::default()
+        };
+        let mut serving = Serving::new(Box::new(port.clone()), Box::new(Fake::default()));
+        assert!(!serving.ready_until(Instant::now() + Duration::from_secs(5), &|| false));
+        assert!(serving.port_answered());
+        let looks = *port.looks.lock().unwrap();
+        let past = Instant::now();
+        assert!(!serving.ready_until(past, &|| false));
+        assert!(!serving.ready_until(Instant::now() + Duration::from_secs(5), &|| true));
+        assert_eq!(*port.looks.lock().unwrap(), looks, "no look past the bound");
+        assert!(serving.port_answered());
+        assert!(
+            serving
+                .not_ready()
+                .contains("did not serve its approvals read"),
+            "{}",
+            serving.not_ready()
+        );
     }
 
     /// #7170: the read is run with [`APPROVALS_ENV`], not pai-tasks' own:
