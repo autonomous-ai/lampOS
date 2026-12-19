@@ -2929,8 +2929,6 @@ fn second_route_worker_environment(
         // And a fresh session before the sources bound (#9797).
         crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT,
         // Nor is an unplaced asker asked their name or face (#9695).
-        // And an overall ask ("how has my week been?") as its span's lines.
-        crate::remember::OVERALL_SPAN_ENVIRONMENT,
         // And recall's `whole`: who the asker is, a page at a time (#9774).
         crate::remember::ABOUT_ME_TOLD_ENVIRONMENT,
         // A done write answered in a later request's place (#8570, S8).
@@ -3361,7 +3359,6 @@ mod tests {
             crate::remember::HITS_MEANING_MS_ENVIRONMENT,
             crate::remember::EXCHANGE_WAIT_ENVIRONMENT,
             crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT,
-            crate::remember::OVERALL_SPAN_ENVIRONMENT,
             crate::remember::ABOUT_ME_TOLD_ENVIRONMENT,
             crate::keep_quietly::ONE_FACE_ENVIRONMENT,
             crate::tools::schedule_whose::ONE_FACE_ENVIRONMENT,
@@ -4364,7 +4361,6 @@ mod tests {
                     || name == crate::remember::HITS_MEANING_ENVIRONMENT
                     || name == crate::remember::EXCHANGE_WAIT_ENVIRONMENT
                     || name == crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT
-                    || name == crate::remember::OVERALL_SPAN_ENVIRONMENT
                     || name == crate::remember::ABOUT_ME_TOLD_ENVIRONMENT
                     || name == crate::keep_quietly::ONE_FACE_ENVIRONMENT
                     || name == crate::tools::schedule_whose::ONE_FACE_ENVIRONMENT
@@ -4565,7 +4561,6 @@ mod tests {
                     "PAI_MEMORY_NOTE_RICH=on",
                     "PAI_MEMORY_OBSERVE=on",
                     "PAI_MEMORY_OBSERVE_FOLDS=on",
-                    "PAI_MEMORY_OVERALL_SPAN=on",
                     "PAI_MEMORY_PERSONAL_NEEDS_FACE=on",
                     "PAI_MEMORY_PROFILE=on",
                     "PAI_MEMORY_REMEMBER_ONCE=on",

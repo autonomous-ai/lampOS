@@ -692,43 +692,17 @@ own (memory.md, "Told on each turn"). With
 `PAI_MEMORY_HITS_TOLD`, a session opened with nobody known is told none of
 them in its note either (#9624); a room ask finds them in the turn's hits and
 in recall. With it off, as before.
-With `PAI_MEMORY_OVERALL_SPAN=on` (off unless set, on in the product;
-acting once `PAI_MEMORY_HITS_TOLD` is on, #9933;
-#9390), an overall ask in English about a known person's own recent days
-that names the asker (I, me, my or myself: "how has my week been?", "how's my
-week going?", "what's happened to me over the past few days?", "how did my
-weekend go?", "catch me up on my own news", "give me a rundown of my
-fortnight") is not searched by "week" or "weekend": the turn asks the memory
-one `recall` of that person's lines of those days with no words, never
-fused (even with `PAI_MEMORY_HITS_MEANING` on), the conversation going on
-left out (the seven days before today and today; a
-named weekday's latest day up to today, a week back after "last" or "since"
-when it is today; the 14 days to today for "fortnight", "couple of weeks",
-"two weeks"; "yesterday" and "last night" the day before, "last week"
-the seven days before today; to today with "since"), and tells them newest first (no line count since #10529 group 4),
-at most 2 of one day, never the person's questions (a line ending in "?", as
-speech to text punctuates it) nor a line holding a secret (a line with,
-e.g., a PIN, a code, a login, an OTP/CVV/IBAN, or any number of 6+ digits
-but an amount, a time, a reading or a date is never told on an overall ask, so neither is "I
-wrote code for the robot all week."; a word ask is unchanged), with no
-room's search after it. An ask that
-names no asker ("how was the week?", "how have things been lately?"), or
-names a topic, the news, a plan, the lamp, someone else, "this" or "that",
-the household ("we"), another month, year or date (any digit), or no time
-asks as before (memory.md, "An overall ask is its days' lines";
-`remember::overall_span`). The recall is the span's 50 newest lines (the
-memory's most) before questions are left out and the 2-a-day cap applies, so
-a person with 50 or more other lines in the span's last day or two is told at
-most 2 to 4 lines of those days and none of the span's earlier days. Off, as
-before.
+An overall ask ("how has my week been?") has no routing of its own: #10529
+removed `PAI_MEMORY_OVERALL_SPAN` (its phrase lists, its 7/14-day spans, its
+50-line recall and its 2-a-day cap). The turn's told search asks it as any
+other ask, and the model asks `recall` with `days_ago_from`/`days_ago_to`
+for the days it wants.
 
 The turn's told lines keep the memory's search rank: a noticed preference,
 promise or thread is told in its own ranked place, never put first (#10529;
 before, `PAI_MEMORY_NOTICED_IN_RANK` put them first once the first 6 ranked
 were taken, and without it a noticed thing ranked below the 6 took a place
-first). An overall ask, which has no search rank (a recall with no query,
-told newest first), keeps a noticed thing in its own time, and a full day
-keeps its 2 newest lines.
+first).
 
 The stop is said in the voice's journal (#2176); nothing else about it
 changes. When journalling first stops, one line names why:
@@ -2167,8 +2141,7 @@ words).
   it in the voice's environment, a known person's own `search` of a turn's
   hits also sends `"fused":true` and `"meaning_within_ms":N`
   (`PAI_MEMORY_HITS_MEANING_MS`, 20 to 1,000, else 250); the room's search
-  never does, nor, since #9972, an overall ask's `recall`
-  (`PAI_MEMORY_OVERALL_SPAN`), which a memory's `recall` refuses with them. With
+  never does. With
   recall fused here too, the search ranks keyword, meaning
   and names together (memory.md, "Recall fused"), but waits on the
   question's embedding at most N ms (`Semantic::find_within`; the local

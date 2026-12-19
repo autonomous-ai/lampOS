@@ -440,9 +440,8 @@ lời nhắc và định nghĩa công cụ (các tham số ngày và khoảng ng
   được kể, mỗi dòng cắt còn `HIT_CHARS` (160 ký tự), chỉ bị giới hạn bởi
   giới hạn của từng yêu cầu (20 mục trong 8.192 byte cho người hỏi và
   8 mục trong 4.096 byte cho phòng). Dòng nối dùng chung giới hạn ký tự
-  với các mục trả về. Câu hỏi tổng quát lấy tối đa hai dòng mỗi ngày. `PAI_MEMORY_OVERALL_SPAN` và
-  `PAI_MEMORY_NOTICED_IN_RANK` có tác dụng với `PAI_MEMORY_HITS_TOLD` và
-  công tắc riêng của chúng.
+  với các mục trả về. Một điều đã nhận thấy được kể ở đúng chỗ theo thứ hạng,
+  không bao giờ lên trước (#10529 nhóm 7).
 - `PAI_MEMORY_DAY_LINES_NO_WORD`: không cụm thời gian nào trong `about` của
   recall được đọc thành khoảng ngày, và giọng nói không gửi `day_lines`. Mô
   hình đưa ngày qua `days_ago` của recall (hoặc `days_ago_from` và
@@ -730,9 +729,7 @@ khi unit đó cũng đặt `PAI_MEMORY_HITS_TOLD` và
 `PAI_MEMORY_HITS_WITHIN_MS=400` (#9933); của voice, chỉ truyền cho worker second): lần tìm của chính
 người đã biết trong gợi ý một lượt cũng gửi `"fused":true` và
 `"meaning_within_ms":N` (`PAI_MEMORY_HITS_MEANING_MS`, 20 đến 1.000, ngoài
-ra 250). Lần tìm của căn phòng không bao giờ gửi chúng, và từ #9972 lần
-`recall` của một câu hỏi tổng quát (`PAI_MEMORY_OVERALL_SPAN`) cũng không,
-vì `recall` của trí nhớ từ chối chúng. Trí nhớ chờ nhúng câu hỏi tối đa N ms trên một luồng riêng; quá hạn
+ra 250). Lần tìm của căn phòng không bao giờ gửi chúng. Trí nhớ chờ nhúng câu hỏi tối đa N ms trên một luồng riêng; quá hạn
 thì chỉ trả kết quả theo từ và ghi `pai-memory: hits meaning cut at N ms,
 keywords told`. Đặt `PAI_MEMORY_HITS_WITHIN_MS` lớn hơn N. Lý do:
 memory-builder `score-v2/C-MISSES-1209.md`:112-122: 33 trên 87 lần trượt là dòng không chung
@@ -757,7 +754,7 @@ thông dụng của nó; từ #10529 nhóm 4 không còn chọn từ trọng tâ
 `query`. Vẫn chỉ một lần nhúng mỗi lượt, trong cùng giới hạn
 `PAI_MEMORY_HITS_MEANING_MS`; bị cắt thì chỉ có các kết quả theo từ, như trước. Trí nhớ từ chối
 trường này thì được hỏi lại không có nó (`remember::send_with_stem`). Lần tìm của
-căn phòng và lần recall của câu hỏi tổng quát không bao giờ được gộp, nên không
+căn phòng không bao giờ được gộp, nên không
 bao giờ mang trường này. Lý do (#9633, khi `query` chỉ gồm các từ trọng
 tâm): câu nói khác chữ gần với cả câu hỏi hơn là với vài từ trọng tâm. Tên đèn chỉ được bỏ khi câu mở đầu bằng
 "Lamp" hoặc "Lamb" có dấu phẩy hoặc dấu chấm theo sau, sau tối đa một lời chào
@@ -797,11 +794,7 @@ giới hạn là tổng số mục hai lần tìm trả về. Dòng chỉ tìm t
 dùng chỗ còn lại sau các dòng khác, kể cả dòng của phòng. Một sở thích,
 lời hứa hay mạch chuyện đã ghi nhận chiếm một chỗ như một dòng chung từ (ở đúng chỗ
 theo thứ hạng, #10529: điều xếp hạng quá giới hạn là điều bị bỏ ra, dù nó
-vẫn được tính khi đếm chỗ trống); các
-dòng của một câu hỏi tổng quát (`PAI_MEMORY_OVERALL_SPAN`) đều được kể, không
-bao giờ bị bỏ vì thiếu chỗ, và một câu hỏi tổng quát không bao giờ được gộp,
-nên lần recall của nó không bao giờ được đánh dấu (#9996 cùng #9972 và
-#9921). Cuộc
+vẫn được tính khi đếm chỗ trống) (#9996 cùng #9921). Cuộc
 trò chuyện đang diễn ra, `private_line` và việc bỏ dòng trùng điều đã giữ vẫn
 áp dụng như mọi dòng; lần tìm của phòng không bao giờ gộp, nên dòng của phòng
 không bao giờ được đánh dấu. Nó có tác dụng với
@@ -1083,7 +1076,7 @@ của #10087 (`hits_first_places`). Lần tìm những gì chính người hỏi
 (`remember::hits_with_journal_told`, cả lượt nói lẫn lưới "không biết") hỏi
 `remember::HITS_PLACES_ASKED` (20) mục trong `remember::HITS_PLACES_BYTES`
 (8.192 byte) khi bật `PAI_MEMORY_HITS_TOLD`. Lần tìm của phòng vẫn hỏi 8 mục
-trong 4.096, và lần `recall` của một câu hỏi tổng quát giữ 50 chỗ của nó. Các
+trong 4.096. Các
 dòng được kể theo thứ hạng của bộ nhớ trong một lượt: một dòng của họ mà bộ nhớ
 không đánh dấu chỉ tìm thấy theo nghĩa (chung từ, hoặc khi bật told là mọi dòng
 được xếp hạng) ở bất kỳ chỗ nào trong 20 chỗ đều lấy chỗ trước dòng của căn
@@ -1094,9 +1087,7 @@ công việc và câu trả lời của bộ nhớ mỗi lượt, không phải 
 dòng 160 ký tự sau đó; giới hạn riêng của bộ nhớ (`limit` tối đa 50, `max_bytes`
 tối đa 16.384) giữ nguyên. Chi phí của 20 chỗ cùng dòng kế tiếp nói vào bất cứ
 lúc nào chưa được đo; ROW đo nó trước khi lên train. Kiểm bằng
-`remember::tests::their_own_told_search_asks_its_size_bound_and_tells_in_rank`,
-`an_overall_asks_recall_keeps_its_own_size` và
-`an_overall_asks_noticed_line_keeps_its_place`.
+`remember::tests::their_own_told_search_asks_its_size_bound_and_tells_in_rank`.
 
 ## Cái nhìn bị tiếng ồn chen ngang (#9684, #9756, #9896, `PAI_LOOK_OUTLASTS_WORDLESS`, `PAI_LOOK_CARRIES_STILL`, `PAI_LOOK_ANSWER_OUTLASTS`)
 

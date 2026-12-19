@@ -593,7 +593,6 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("PAI_MEMORY_NIGHTLY_SUMMARY", "on"),
     ("PAI_NIGHTLY_ANY_QUIET", "on"),
     ("PAI_MEMORY_HITS_WITHIN_MS", "400"),
-    ("PAI_MEMORY_OVERALL_SPAN", "on"),
     ("PAI_MEMORY_HITS_MEANING", "on"),
 ];
 

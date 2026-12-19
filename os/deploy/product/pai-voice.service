@@ -461,8 +461,6 @@ Environment=PAI_MEMORY_NIGHTLY_SUMMARY=on
 Environment=PAI_NIGHTLY_ANY_QUIET=on
 # PAI_MEMORY_HITS_WITHIN_MS: the bound the corpus measured, 1208g/1208h; the 60 ms code default cuts the person's search with HITS_TOLD on.
 Environment=PAI_MEMORY_HITS_WITHIN_MS=400
-# PAI_MEMORY_OVERALL_SPAN: its row in docs/switches.md.
-Environment=PAI_MEMORY_OVERALL_SPAN=on
 # HITS_MEANING (#9388, docs/switches.md): acts with HITS_TOLD, HITS_WITHIN_MS over 250
 # (#9933) and a same-build pai-memory.
 Environment=PAI_MEMORY_HITS_MEANING=on
