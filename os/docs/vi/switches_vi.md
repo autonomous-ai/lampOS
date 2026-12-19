@@ -756,10 +756,10 @@ của sản phẩm có đặt; của voice, chỉ truyền cho worker second): k
 `"meant":true`, và pai-memory đánh dấu `"meant":true` cho mỗi mục mà lần tìm
 gộp chỉ tìm thấy theo nghĩa, không theo từ. Khi tắt `PAI_MEMORY_HITS_TOLD`,
 `remember::journal_told` kể một dòng không chung từ nào với câu nghe được chỉ
-khi nó được đánh dấu như vậy:
-tối đa 2 dòng (`TOLD_MEANING_MOST`), phía `heard` của dòng, theo thứ tự của
-câu trả lời, và chỉ vào chỗ còn trống mà các dòng chung từ để lại dưới giới
-hạn 3, kể cả của phòng: dòng chung từ của phòng vẫn giữ những chỗ mà dòng
+khi nó được đánh dấu như vậy, phía `heard` của dòng, theo thứ tự của câu trả
+lời, vào mọi chỗ còn trống mà các dòng chung từ để lại dưới giới hạn 3
+(#10529: không có số đếm riêng; trước đây tối đa 2 dòng, `TOLD_MEANING_MOST`),
+kể cả của phòng: dòng chung từ của phòng vẫn giữ những chỗ mà dòng
 chung từ của chính người hỏi để lại, như trước, nên dòng được đánh dấu không
 bao giờ chiếm chỗ của một dòng chung từ ở phạm vi nào. Khi bật
 `PAI_MEMORY_HITS_TOLD` (sản phẩm), một dòng không đánh dấu và không chung từ
@@ -774,7 +774,7 @@ hạng: điều xếp hạng quá giới hạn là điều bị bỏ ra, dù nó
 dòng của một câu hỏi tổng quát (`PAI_MEMORY_OVERALL_SPAN`) đều được kể, không
 bao giờ bị bỏ vì thiếu chỗ, và một câu hỏi tổng quát không bao giờ được gộp,
 nên lần recall của nó không bao giờ được đánh dấu (#9996 cùng #9972 và
-#9921). Cửa sổ ngày, cuộc
+#9921). Cuộc
 trò chuyện đang diễn ra, `private_line` và việc bỏ dòng trùng điều đã giữ vẫn
 áp dụng như mọi dòng; lần tìm của phòng không bao giờ gộp, nên dòng của phòng
 không bao giờ được đánh dấu. Nó có tác dụng với `PAI_MEMORY_HITS_TOLD` hoặc
@@ -790,42 +790,15 @@ nào ở phạm vi nào; trong 2 lần còn lại, 1 lần đã đầy chỗ và
 đánh dấu bị các dòng chỉ tìm theo nghĩa đứng trước lấy mất (memory-builder `score-v2/r7a-replay-1209/code-cap6-prod0.jsonl`). Tắt thì yêu cầu và các dòng
 được kể như trước, từng byte.
 
-the meaning fill (tắt trừ khi đặt đúng `on`; unit pai-voice
-của sản phẩm có đặt; của voice, chỉ truyền cho worker second) chỉ có tác dụng
-cùng the told lines by meaning. Các dòng của chính người hỏi vẫn được xếp y
-như trên: dòng chung từ, tối đa 2 dòng được đánh dấu vào chỗ chúng để lại, rồi
-với `PAI_MEMORY_HITS_PLACES_20` là dòng ở chỗ thêm. Những chỗ còn trống dưới
-giới hạn sau tất cả việc đó (6 với `PAI_MEMORY_LOOKUP_FOCUS`, trừ đi số dòng
-của phòng đã kể) nhận các dòng được đánh dấu tiếp theo, theo thứ tự của câu trả
-lời, xếp cuối cùng: sau mọi dòng đã xếp của cả hai phạm vi
-(`remember::journal_told_up_to`). Không dòng nào được
-kể khi tắt bị bỏ ra hay đổi chỗ, của người hỏi hay của phòng; lần tìm của phòng
-không bao giờ được gộp, nên dòng của phòng không bao giờ được đánh dấu; các dòng
-của một câu hỏi tổng quát đều được tính là có chung từ, nên ở đó công tắc không
-thêm dòng nào. Lý do: trên bench
-offline (memory-builder `bench-offline`, không gọi mô hình), có câu hỏi của chủ
-có dòng được hỏi trong lần tìm của chính lượt, còn chỗ trống, mà vẫn không được
-kể, vì đứng sau 2 dòng được đánh dấu đã kể ("what do I feed my lizard?" với "he
-only eats crickets": hạng 6, chỉ kể 2 dòng); công tắc kể thêm 4 câu như vậy với
-13 chủ của đêm 1211 (U) và 6 câu với 16 chủ của 1208m (V)
-(`bench-offline/fill/scores-1213.txt`). Khi bật, trên
-Mac Studio (số của bench, không phải phần cứng đèn; `bench-offline/fill/`, mọi
-chủ ở cả hai nhánh, mỗi nhánh chạy hai lần), dòng được hỏi được kể ở 204 → 208
-trên n = 276 câu (1211) và 236 → 242 trên n = 317 câu (1208m); 4 trên 4 câu
-tăng (U) và 6 trên 6 câu tăng (V) đều chỉ nối thêm vào sau, không mất câu nào; hai lần chạy khớp nhau ở cả
-n = 302 (U) và n = 350 (V) lượt; trên n = 302 / 350 lượt, số dòng kể mỗi lượt 4,92 → 5,75 / 5,77, số byte dòng kể mỗi lượt trung bình 303 → 347 /
-304 → 350, p90 422 → 426 / 419 → 429, tối đa không đổi (683 / 517). Khi bật cùng
-the told next lines, phần follow chạy sau phần lấp chỗ: dòng được lấp
-không bao giờ bị dời chỗ khi một lời đổi ý được đưa lên, cũng không bị đánh dấu
-là lời đổi ý, và ký tự của nó không
-tính vào chỗ của follow (`most` dòng `HIT_CHARS` ký tự), nên mọi dòng mà từng công tắc
-kể khi bật một mình vẫn được kể khi bật cả hai, cùng thứ tự
-(`remember::tests::every_told_switch_on_leaves_out_and_moves_no_line_one_switch_tells`);
-dấu vết dòng bị bỏ lấy sau phần lấp chỗ, nên dòng
-được lấp không bao giờ bị ghi là bị bỏ. Chưa chạy trên đèn, chưa có bước model
-(word/strict): một ROW trên bản art có nó quyết định nó có được giữ bật không;
-nếu không giúp được, dòng của nó trong unit bị bỏ. Tắt thì các dòng được kể như
-trước, từng byte.
+the meaning fill không còn nữa (#10529): khi không còn số đếm dòng được đánh
+dấu, những chỗ mà các dòng chung từ để lại (6 với `PAI_MEMORY_LOOKUP_FOCUS`, trừ
+đi số dòng của phòng đã kể) đã nhận mọi dòng được đánh dấu, theo thứ tự của câu
+trả lời (`remember::journal_told_up_to`), nên lượt lấp chỗ riêng, vốn kể thêm
+các dòng đó ở cuối, không còn việc gì để làm. Một dòng được đánh dấu giờ tính vào
+chỗ ký tự của the told next lines như mọi dòng được kể, và một lời đổi ý chỉ tìm
+thấy theo nghĩa được đưa lên ngay trước dòng nó đổi và được đánh dấu là điều
+đang đúng (`remember::tests::a_change_only_meaning_found_is_moved_and_marked`,
+`the_follow_room_counts_every_told_line_and_none_is_dropped`).
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [memory.md](../memory.md).
 
@@ -1042,46 +1015,28 @@ trước, cũ 2 giờ 55 phút, và cổng trước khi khởi động lại gi�
 `hand_controls::tests::voice_mute_is_said_with_a_durable_mute_and_head_touch_off`.
 Trong unit sản phẩm (bật chạm đầu) không có gì đổi.
 
-## Hai mươi chỗ cho lần tìm của chính họ (#9388, `PAI_MEMORY_HITS_PLACES_20`)
+## Kích thước lần tìm của chính họ (#10529; trước là `PAI_MEMORY_HITS_PLACES_20`, #9388)
 
-Tắt trừ khi đặt đúng `on`; bật trong unit sản phẩm (`pai-voice.service`,
-hàng ON của art 1208m), nhưng chỉ có tác dụng khi `PAI_MEMORY_HITS_TOLD` hoặc
-`PAI_MEMORY_HITS_JOURNAL` bật (unit đó chưa đặt cái nào); điều phối chỉ chuyển
-nó cho worker của tuyến thứ hai. Khi bật cùng `PAI_MEMORY_HITS_TOLD` hoặc
-`PAI_MEMORY_HITS_JOURNAL`, lần tìm những gì chính người hỏi đã kể
-(`remember::hits_with_journal_told`, cả lượt nói lẫn lưới "không biết") hỏi 20
-mục trong 8.192 byte thay cho 8 (10 với the stemmed recall) trong 4.096;
-không bao giờ đổi lần `recall` của một câu hỏi tổng quát (giữ 50 chỗ của nó).
-Các chỗ thêm được kể theo tầng (`remember::journal_told_up_to`): riêng các dòng ở
-những chỗ đầu của họ quyết định chỗ của căn phòng, rồi các chỗ kể của chính họ
-cùng các chỗ trống của the told lines by meaning, y như khi tắt; dòng ở chỗ thêm
-chỉ lấp những chỗ kể còn lại sau tất cả những thứ đó. Nên không dòng nào được kể
-khi tắt, của họ hay của căn phòng, bị đẩy ra, miễn là đủ ba điều: bộ nhớ xếp cùng
-những chỗ đầu trong câu trả lời rộng hơn; với the correction pull của
-pai-memory (bật trong sản phẩm), lần quét lời sửa về sau, bắt đầu từ dòng cũ nhất
-của câu trả lời và đọc tối đa 200 lượt trao đổi, vẫn tới được những thay đổi mà lần
-quét hẹp hơn tới được, và không đặt vào những chỗ đầu một lời sửa được kéo vào mà
-câu trả lời hẹp hơn không có ở đó: lời sửa của một dòng mà byte của câu trả lời hẹp
-hơn đã bỏ ra, hay của một dòng tìm thấy về sau được đẩy lên giữa chúng (tối đa 2 cho
-mỗi dòng, không được đánh dấu, `PULL_PER_LINE`); và lần tìm rộng hơn trả lời kịp trong giới hạn của nó (bị
-cắt thì mất hết các dòng của chính họ, được đếm trong `journal_cut` như mọi lần tìm
-bị cắt). Những chỗ đầu là những chỗ mà 8 chỗ (10 với the stemmed recall)
-trong 4.096 byte sẽ giữ (`remember::hits_first_places`). Bộ nhớ đánh dấu đã dùng
-mọi quan sát nó trả về, nên các quan sát ở những chỗ thêm, dù có được kể hay không,
-phai muộn hơn (30 ngày không dùng với một quan sát tự chọn, `UNUSED_DAYS`; 90
-với một sự kiện, cảm xúc hay khuôn mẫu, `FADE_DAYS`). Lần tìm của căn phòng vẫn như trước.
-Tắt thì từng byte như trước.
-
-Replay 1208j (memory-builder `score-v2/REPLAY-ABOUTME-CROWD-1208j.md:120-121`,
-`MISS-BUCKETS-1208j.md:211`): kiểm được 0 trên 340 câu hỏi của chủ đèn đổi kết
-quả, trần là 5 trên 340, vì các chỗ sau chỗ thứ 10 chưa từng được ghi log. Chi
-phí chưa đo: khoảng 12 mục đọc thêm (20 chỗ thay cho 8) và tới 4 KB câu trả lời. Trên 1208j lần tìm
-hiện nay có p90 341 ms (`REPLAY-ABOUTME-CROWD-1208j.md:112`) dưới giới hạn 400 ms
-của kit (`PAI_MEMORY_HITS_WITHIN_MS=400`, `ON-VS-PROD-1208j.md:4`); unit sản phẩm
-đặt cùng `PAI_MEMORY_HITS_WITHIN_MS=400` (#9674), và 20 chỗ có vừa trong
-đó không thì chưa đo. Giữ bật
-khi hàng corpus (tắt so với bật) cho thấy word và strict tăng, không mất dòng nào
-đang được kể, và p90 của lần tìm vẫn trong giới hạn của nó.
+Công tắc `PAI_MEMORY_HITS_PLACES_20` đã bị gỡ (#10529), cùng các tầng chỗ đầu
+của #10087 (`hits_first_places`). Lần tìm những gì chính người hỏi đã kể
+(`remember::hits_with_journal_told`, cả lượt nói lẫn lưới "không biết") hỏi
+`remember::HITS_PLACES_ASKED` (20) mục trong `remember::HITS_PLACES_BYTES`
+(8.192 byte) khi `PAI_MEMORY_HITS_TOLD` bật (chỉ journal 7 ngày, tức tắt told,
+thì vẫn 8, 10 với the stemmed recall, trong 4.096 như trước); lần tìm của căn phòng vẫn như trước (8, 10 với the stemmed recall,
+trong 4.096), và lần `recall` của một câu hỏi tổng quát giữ 50 chỗ của nó. Các
+dòng được kể theo thứ hạng của bộ nhớ trong một lượt: một dòng của họ mà bộ nhớ
+không đánh dấu chỉ tìm thấy theo nghĩa (chung từ, hoặc khi bật told là mọi dòng
+được xếp hạng) ở bất kỳ chỗ nào trong 20 chỗ đều lấy chỗ trước dòng của căn
+phòng, còn dòng chỉ tìm thấy theo nghĩa chỉ lấy chỗ các dòng ấy để lại, theo thứ
+hạng của nó. 20 mục và 8.192 byte được giữ như một giới hạn cứng về
+công việc và câu trả lời của bộ nhớ mỗi lượt, không phải một cách chọn dòng: với mỗi mục tìm được, bộ nhớ còn tra dòng kế tiếp và lời đổi ý mới nhất
+(`follow_ms`, `changes`, tới 200 dòng sau mỗi mục), và phần kể bị cắt ở `most`
+dòng 160 ký tự sau đó; giới hạn riêng của bộ nhớ (`limit` tối đa 50, `max_bytes`
+tối đa 16.384) giữ nguyên. Chi phí của 20 chỗ cùng dòng kế tiếp nói vào bất cứ
+lúc nào chưa được đo; ROW đo nó trước khi lên train. Kiểm bằng
+`remember::tests::their_own_told_search_asks_its_size_bound_and_tells_in_rank`,
+`an_overall_asks_recall_keeps_its_own_size` và
+`an_overall_asks_noticed_line_is_told_first`.
 
 ## Cái nhìn bị tiếng ồn chen ngang (#9684, #9756, #9896, `PAI_LOOK_OUTLASTS_WORDLESS`, `PAI_LOOK_CARRIES_STILL`, `PAI_LOOK_ANSWER_OUTLASTS`)
 
