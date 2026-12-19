@@ -230,6 +230,13 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
             "fc539b0aabe4d4c15cdbda4cdf1d2296189d25b9b1416e88a9119ef5ca437a2d",
             "0f5fa3e077ad3022fb4fc76e3b2fe14d744ca9dfc1043f8f4d23db323cfd973c",
         )),
+        // #10971 synchronized the title across the three schema copies, and #11606
+        // names the settings its descriptions give by their new names, with the
+        // gone summary and sooner switches no longer named. Text only.
+        "sdk-python/lampos/skill-format.schema.json" => Some((
+            "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
+            "88c0426492d8bd7aada7c8b818d952b17d5164cab3baae064290f3551b887ef3",
+        )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).
         // #11606: comments only; pai-control and pai_msgs named, the gone app-tools switch not.
@@ -429,12 +436,6 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
                 1,
             )
             .replacen("$PAI_EYES_VISITS", "--visits environment", 1),
-        // #10971 deliberately synchronized the title across the three schema copies.
-        "sdk-python/lampos/skill-format.schema.json" => text.replacen(
-            r#""title": "lampOS skill.toml, format 1""#,
-            r#""title": "PhysicalAI skill.toml, format 1""#,
-            1,
-        ),
         _ => text.clone(),
     };
     // #10797 deliberately turns the eyes' gaze on in the product: pai-eyes and
