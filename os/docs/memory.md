@@ -688,10 +688,9 @@ talk note. While work can be handed over (a tasks part declared), recall's
 description also says what became of earlier work is its own: call it for
 each piece asked about, even when this talk already told of others, and
 never tell an outcome no call gave
-(`remember::RECALL_TASKS_TOLD`, #10672). On Alex on 19 Dec (#10703's ROW)
-asks that called recall were right 14 of 15 times; with no call, mostly
-mid-talk after other tasks were told, 6 could-not tasks were told as
-finished. It is added only within the route's description bound, so
+(`remember::RECALL_TASKS_TOLD`, #10672). In #10703's ROW on Alex on 19 Dec,
+answers that did not call recall, mostly mid-talk after other tasks were
+told, told outcomes they had not read. It is added only within the route's description bound, so
 Live's 1,024 never drops recall for it; the product's second route has
 16,384. `check_agent_task`'s list and its "none" answers leave earlier
 work to recall too
