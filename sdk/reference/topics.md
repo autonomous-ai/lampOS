@@ -26,7 +26,7 @@ with pai.connect("lamp-xxxx.local"):                    # your lamp's name or ad
 
 - **[Body](#body)**: [`body/gaze_command`](#topic-body-gaze_command), [`body/gesture`](#topic-body-gesture), [`body/hand`](#topic-body-hand), [`body/joint_states`](#topic-body-joint_states), [`body/limits`](#topic-body-limits), [`body/mood_command`](#topic-body-mood_command), [`body/stand_asked`](#topic-body-stand_asked), [`body/unplug_cancel`](#topic-body-unplug_cancel), [`body/unplug_request`](#topic-body-unplug_request), [`body/unplug_state`](#topic-body-unplug_state), [`character/energy`](#topic-character-energy), [`expression/body`](#topic-expression-body), [`expression/light`](#topic-expression-light), [`expression/rest_request`](#topic-expression-rest_request), [`expression/rest_state`](#topic-expression-rest_state), [`expression/sleep_claim`](#topic-expression-sleep_claim), [`expression/state`](#topic-expression-state), [`expression/unplug_state`](#topic-expression-unplug_state), [`mood/nudge`](#topic-mood-nudge), [`mood/state`](#topic-mood-state)
 - **[Senses](#senses)**: [`air/state`](#topic-air-state), [`attention/addressed`](#topic-attention-addressed), [`camera/image`](#topic-camera-image), [`camera/jpeg`](#topic-camera-jpeg), [`controls/gesture`](#topic-controls-gesture), [`controls/pet`](#topic-controls-pet), [`controls/state`](#topic-controls-state), [`controls/touch`](#topic-controls-touch), [`controls/touch_state`](#topic-controls-touch_state), [`ears/body`](#topic-ears-body), [`ears/classes`](#topic-ears-classes), [`ears/level`](#topic-ears-level), [`ears/sudden`](#topic-ears-sudden), [`eyes/camera_closed`](#topic-eyes-camera_closed), [`eyes/light`](#topic-eyes-light), [`eyes/near`](#topic-eyes-near), [`mic1/audio`](#topic-mic1-audio), [`mic2/audio`](#topic-mic2-audio), [`mic2/sleep_audio`](#topic-mic2-sleep_audio), [`name/heard`](#topic-name-heard), [`name/near`](#topic-name-near), [`name/rising`](#topic-name-rising), [`stop/heard`](#topic-stop-heard)
-- **[People and the room](#people-and-the-room)**: [`humans/bodies/tracked`](#topic-humans-bodies-tracked), [`humans/doing`](#topic-humans-doing), [`humans/doing_more`](#topic-humans-doing_more), [`humans/doing_seen`](#topic-humans-doing_seen), [`humans/faces/tracked`](#topic-humans-faces-tracked), [`humans/familiar`](#topic-humans-familiar), [`humans/hands/tracked`](#topic-humans-hands-tracked), [`humans/hands/wanted`](#topic-humans-hands-wanted), [`humans/posture`](#topic-humans-posture), [`humans/seems`](#topic-humans-seems), [`room/activity`](#topic-room-activity), [`room/presence`](#topic-room-presence), [`room/state`](#topic-room-state), [`room/stood_up`](#topic-room-stood_up)
+- **[People and the room](#people-and-the-room)**: [`humans/bodies/tracked`](#topic-humans-bodies-tracked), [`humans/doing`](#topic-humans-doing), [`humans/doing_more`](#topic-humans-doing_more), [`humans/doing_seen`](#topic-humans-doing_seen), [`humans/faces/tracked`](#topic-humans-faces-tracked), [`humans/familiar`](#topic-humans-familiar), [`humans/gestures`](#topic-humans-gestures), [`humans/hands/tracked`](#topic-humans-hands-tracked), [`humans/hands/wanted`](#topic-humans-hands-wanted), [`humans/posture`](#topic-humans-posture), [`humans/seems`](#topic-humans-seems), [`room/activity`](#topic-room-activity), [`room/presence`](#topic-room-presence), [`room/state`](#topic-room-state), [`room/stood_up`](#topic-room-stood_up)
 - **[Voice](#voice)**: [`selftest/speaker`](#topic-selftest-speaker), [`selftest/speaker/request`](#topic-selftest-speaker-request), [`speaker/audio`](#topic-speaker-audio), [`speaker/state`](#topic-speaker-state), [`speaker/volume`](#topic-speaker-volume), [`speaker1/play`](#topic-speaker1-play), [`voice/activity`](#topic-voice-activity), [`voice/arrival`](#topic-voice-arrival), [`voice/camera_permit`](#topic-voice-camera_permit), [`voice/decision`](#topic-voice-decision), [`voice/exchange`](#topic-voice-exchange), [`voice/heard`](#topic-voice-heard), [`voice/line`](#topic-voice-line), [`voice/link`](#topic-voice-link), [`voice/mute`](#topic-voice-mute), [`voice/permission`](#topic-voice-permission), [`voice/playout`](#topic-voice-playout), [`voice/privacy`](#topic-voice-privacy), [`voice/progress`](#topic-voice-progress), [`voice/remarked`](#topic-voice-remarked), [`voice/said`](#topic-voice-said), [`voice/sound`](#topic-voice-sound), [`voice/state`](#topic-voice-state), [`voice/timing`](#topic-voice-timing), [`voice/tone`](#topic-voice-tone), [`voice/turn`](#topic-voice-turn), [`voice/turn_accounting`](#topic-voice-turn_accounting), [`voice/turn_record`](#topic-voice-turn_record), [`voice/turn_time`](#topic-voice-turn_time)
 - **[Light](#light)**: [`light/command`](#topic-light-command), [`light/drawn`](#topic-light-drawn), [`light/mark`](#topic-light-mark), [`light/mark_drawn`](#topic-light-mark_drawn), [`light/outranked`](#topic-light-outranked), [`light/reached`](#topic-light-reached), [`light/request`](#topic-light-request), [`light/state`](#topic-light-state), [`light/test`](#topic-light-test), [`output/caps`](#topic-output-caps), [`ring/unplug_state`](#topic-ring-unplug_state)
 - **[Brain](#brain)**: [`actions/coverage`](#topic-actions-coverage), [`actions/done`](#topic-actions-done), [`addon/ask`](#topic-addon-ask), [`addon/decision`](#topic-addon-decision), [`addon/proposal`](#topic-addon-proposal), [`apps/call`](#topic-apps-call), [`apps/called`](#topic-apps-called), [`apps/context`](#topic-apps-context), [`apps/help`](#topic-apps-help), [`apps/installed`](#topic-apps-installed), [`apps/remember`](#topic-apps-remember), [`apps/remembered`](#topic-apps-remembered), [`apps/said`](#topic-apps-said), [`apps/took`](#topic-apps-took), [`apps/tools`](#topic-apps-tools), [`apps/trigger`](#topic-apps-trigger), [`apps/triggers`](#topic-apps-triggers), [`attachments/arrived`](#topic-attachments-arrived), [`chat/in`](#topic-chat-in), [`chat/out`](#topic-chat-out), [`devices/answer`](#topic-devices-answer), [`devices/ask`](#topic-devices-ask), [`devices/event`](#topic-devices-event), [`goals/set`](#topic-goals-set), [`goals/state`](#topic-goals-state), [`memory/forget_calls`](#topic-memory-forget_calls), [`memory/forgot`](#topic-memory-forgot), [`memory/rules`](#topic-memory-rules), [`messages/out`](#topic-messages-out), [`onboarding/pending`](#topic-onboarding-pending), [`policy/decisions`](#topic-policy-decisions), [`reports/request`](#topic-reports-request), [`reports/state`](#topic-reports-state), [`schedule/due`](#topic-schedule-due), [`skills/ask`](#topic-skills-ask), [`skills/events`](#topic-skills-events), [`skills/holds`](#topic-skills-holds), [`skills/tasks`](#topic-skills-tasks), [`skills/tools`](#topic-skills-tools), [`tasks/engines`](#topic-tasks-engines), [`tasks/status`](#topic-tasks-status), [`tasks/step`](#topic-tasks-step), [`think/slow/events`](#topic-think-slow-events), [`world/state`](#topic-world-state)
@@ -1626,8 +1626,9 @@ Who is at the desk, what they are doing, and how the room is.
 | [`humans/doing_seen`](#topic-humans-doing_seen) | `pai_msgs/DoingSeen` | event | each good for 5 s | none in 4 s | One activity newly seen (#6543): `what` (`drinking`, `eating` or `break`, never `none`) and its `confidence`, 0 to 1. |
 | [`humans/faces/tracked`](#topic-humans-faces-tracked) | `pai_msgs/Faces` | latest | as it happens | 1.8 a second | A list of faces: a passing id, a box in fractions of the picture, confidence, yaw if it was estimated, whether it faces the lamp if that was judged, and with `PAI_EYES_SPEAKING=on` whether its mout… |
 | [`humans/familiar`](#topic-humans-familiar) | `pai_msgs/HumanFamiliar` | latest | at least every 2 s; each good for 5 s | 2 in 4 s | How familiar the remembered person at the lamp is: `level` `new`, `regular` or `close`, or `null` for nobody near, someone not remembered or not recognised. |
+| [`humans/gestures`](#topic-humans-gestures) | `pai_msgs/HumanGesture` | event | as it happens | not seen on the lamp read | A gesture seen: a person near the lamp raised a hand. |
 | [`humans/hands/tracked`](#topic-humans-hands-tracked) | `pai_msgs/HandTrack` | event | as it happens | none in 4 s | A hand in view: the palm's centre from the picture's left and top and its width (shares of the picture, 0 to 1), whether it is open, and the tracker's confidence; never the picture or its keypoints. |
-| [`humans/hands/wanted`](#topic-humans-hands-wanted) | `pai_msgs/HandsWanted` | latest | as it happens | 1 in 4 s | Whether anyone wants a hand looked for: `true` while a paired computer's `look` at `hand` stands, `false` when it ends; the eyes look for a hand only while it is true |
+| [`humans/hands/wanted`](#topic-humans-hands-wanted) | `pai_msgs/HandsWanted` | latest | as it happens | 1 in 4 s | Whether anyone wants a hand looked for: `true` while a paired computer's `look` at `hand` stands, `false` when it ends. |
 | [`humans/posture`](#topic-humans-posture) | `pai_msgs/HumanPosture` | latest | at least every 30 s; each good for 90 s | none in 4 s | How the person at the desk has sat over the current window (#6543): `window_s`, the time the window stands for, in every value said, at most 3600 (pai-seen's: the oldest kept sample's age plus 30 s… |
 | [`humans/seems`](#topic-humans-seems) | `pai_msgs/HumanSeems` | latest | at least every 2 s; each good for 5 s | none in 4 s | How the near face seems: `kind` `positive`, `negative` or `unsure`, and a `confidence` from 0 to 1. |
 | [`room/activity`](#topic-room-activity) | `pai_msgs/RoomActivity` | latest | at least every 1 s; each good for 3 s | 1.2 a second | What the face at the desk shows, against the person's own sitting (#1678, eyes.md): `state` (`away`, `at_desk`, `leaning_in`, `head_down`; `leaning_back` and `sitting_low` were dropped after lamp-7… |
@@ -1851,6 +1852,41 @@ Example values (made up from the type, not from a lamp):
 }
 ```
 
+<a id="topic-humans-gestures"></a>
+
+### `humans/gestures`
+
+**Type** `pai_msgs/HumanGesture` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
+
+A gesture seen: a person near the lamp raised a hand. `kind` (`raised_hand`; `thumbs_up`, `index_up` (a finger raised, not a point at something) and `wave` are in the type for what comes later and not said yet); `x` and `y`, the hand's centre as shares of the picture from its left and top; `size`, the palm's length as a share of its width; `confidence`, 0 to 1; `from`, `hand` (`body` for the wave to come). One when the gesture is first held long enough, never repeated while it is held. Never the picture, the keypoints or who it is. pai-eyes, from its hands on the NPU (eyes.md, "Gestures")
+
+- **Published by:** Eyes, from their hands on the NPU, only while a near face is seen (eyes.md, "Gestures")
+- **Listened to by:** not said in docs/bus.md
+
+Fields of `HumanGesture` (`crates/msgs/src/lib.rs`):
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `kind` | one of `raised_hand`, `thumbs_up`, `index_up`, `wave` | — | — |
+| `x` | number | — | — |
+| `y` | number | — | — |
+| `size` | number | — | — |
+| `confidence` | number | — | — |
+| `from` | one of `hand`, `body` | — | — |
+
+Example values (made up from the type, not from a lamp):
+
+```json
+{
+  "kind": "raised_hand",
+  "x": 0.5,
+  "y": 0.5,
+  "size": 0.5,
+  "confidence": 0.5,
+  "from": "hand"
+}
+```
+
 <a id="topic-humans-hands-tracked"></a>
 
 ### `humans/hands/tracked`
@@ -1859,7 +1895,7 @@ Example values (made up from the type, not from a lamp):
 
 A hand in view: the palm's centre from the picture's left and top and its width (shares of the picture, 0 to 1), whether it is open, and the tracker's confidence; never the picture or its keypoints. One a look while a hand is wanted and seen; none otherwise, and pai-control counts a hand gone after a second without one
 
-- **Published by:** Eyes (when built), only while a hand is wanted
+- **Published by:** Eyes, only while a hand is wanted, from their hands on the NPU (eyes.md, "Gestures")
 - **Listened to by:** not said in docs/bus.md
 
 Fields of `HandTrack` (`crates/msgs/src/lib.rs`):
@@ -1890,7 +1926,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/HandsWanted` v1 · **Kind** latest · **Rate** as it happens · **Seen** 1 in 4 s
 
-Whether anyone wants a hand looked for: `true` while a paired computer's `look` at `hand` stands, `false` when it ends; the eyes look for a hand only while it is true
+Whether anyone wants a hand looked for: `true` while a paired computer's `look` at `hand` stands, `false` when it ends. While it is true the eyes also look for a hand with no face near, in the whole picture, and say `humans/hands/tracked`; with a near face they look for hands in any case (`humans/gestures`)
 
 - **Published by:** pai-control
 - **Listened to by:** not said in docs/bus.md

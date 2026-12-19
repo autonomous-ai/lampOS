@@ -1,9 +1,11 @@
 //! Whether a hand is wanted (`humans/hands/wanted`, `pai_msgs::HandsWanted`):
 //! true while a paired computer's `look` at `hand` stands (the
 //! [`Follower`](crate::body_lease::Follower) holds its client), false when it
-//! ends. The eyes look for a hand only while it is true, so with nobody
-//! wanting one nothing runs and nothing is published; the door never sees a
-//! picture, only this one word going out.
+//! ends. While it is true the eyes also look for a hand with no face near,
+//! in the whole picture, and say `humans/hands/tracked`; with a near face
+//! they look for hands in any case (`humans/gestures`). With nobody wanting
+//! one and nobody near, nothing runs and nothing is published; the door
+//! never sees a picture, only this one word going out.
 //!
 //! Told at start (false, so a latecomer reads the truth), at every change,
 //! and, while true, again every [`REPEAT`], so a restarted eyes that missed
