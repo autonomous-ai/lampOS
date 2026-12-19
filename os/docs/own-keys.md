@@ -1022,6 +1022,9 @@ in its own folder.
   `"install": "installed"` is refused `engine_not_installed` before its key
   is checked; nothing is kept or restarted. Only read: the helper never
   writes lamp-update's records. Remove is always taken.
+  On this build only codex, claude and openclaw have an install record;
+  gemini, opencode and grok have none yet, so their rows say
+  `installed: false` and a set is refused until an installer writes one.
 - **Restart:** as the agents' model's: pai-cloud alone, only when a file
   changed. Its forwarder reads the folder as `own_engine_<engine>_<file>`
   credentials and routes a chat on that engine's token

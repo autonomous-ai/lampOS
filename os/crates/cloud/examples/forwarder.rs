@@ -3,8 +3,8 @@
 //!
 //! `PAI_RELAY_KEY=... cargo run --release -p pai-cloud --example forwarder -- --state DIR [--second-json FILE] [--relay-base URL] [--port N]`
 //!
-//! - `--state DIR`: a folder this may write (made 0700 if missing); it keeps `hermes-token` and `search-token` there
-//!   (0600, made once). The agent (OpenClaw) sends the first as `Authorization: Bearer <token>`.
+//! - `--state DIR`: a folder this may write (made 0700 if missing); it keeps `hermes-token`, `search-token` and one
+//!   `engine-token-<engine>` each (#10758) there (0600, made once). The agent (OpenClaw) sends the first as `Authorization: Bearer <token>`.
 //! - `--second-json FILE`: the voice's `second.json`; only its `deepseek_base_url` / `llm_base_url` count, and only
 //!   on the company relay's host. Without it, the company relay's DeepSeek.
 //! - `--relay-base URL`: the relay's DeepSeek base (`https://`, no `?`, `#` or `@`), for a developer's own relay address (the virtual
