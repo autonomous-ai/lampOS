@@ -308,10 +308,11 @@ issue's row measures first-words time on a lamp at 4, 16 and 32 KB (the note
 sits after the history, not in the cached prefix), and the default follows
 the numbers. Gemini's instruction holds at most 16,384 bytes
 (`pai_gemini::MAX_INSTRUCTION_BYTES`), and the second route sized what it
-tells by it too: a 16 KB note would leave the thread and history no room, and
+tells by it too: a 16 KB note would leave the thread no room, and
 on the Live route a note past it is dropped whole. So with the switch on the
-second route (DeepSeek) sizes its system message and what it tells after it
-(the note, the running summary, the thread and the history) by its own
+second route (DeepSeek) sizes its system message (the note, the running
+summary and the thread; the chat history goes as messages outside it,
+bounded by its 12 exchanges' caps, #11506) by its own
 65,536 bytes (`second_provider::worker::SECOND_TOLD_BYTES`, through
 `told_budget()`, 16,384 with the switch off, so off is as before), and the
 Live route's person's open keeps asking today's 1,200 bytes
