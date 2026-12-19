@@ -347,7 +347,7 @@ fn news_begun_but_not_heard_whole_closes_the_harness_it_was_of() {
     place.nothing_closed(&id);
 
     news.begun(5, vec![key.clone()]);
-    news.not_heard_by().not_heard(vec![key]);
+    news.not_heard_by().not_heard(vec![key], false);
     place.until(|| !place.closed().is_empty());
     let task = place.task(&id);
     assert!(task["observations"][0]["told"].is_object(), "{task}");
