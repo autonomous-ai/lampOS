@@ -4,7 +4,9 @@
 //! they are the return's copy. Once the lamp has taken an ordinary update
 //! after its move, no return can run (`job::return_gone`), and each old
 //! file whose new twin is a real file becomes a link to it, in one rename.
-//! An old name with nothing there gets a link too. An old file with no new
+//! An old name with nothing there gets a link too. It runs in the settings
+//! writer (`lamp-update-back apply`, at a switch), the one unit that may
+//! write `/etc`: a round's sandbox can't. An old file with no new
 //! twin stays as it is. Each step is one rename or one link, so a cut
 //! leaves either the old file or the link, and the next round goes on.
 //!

@@ -919,7 +919,13 @@ fn begin_return(
 /// answers no, so the old settings stay the return's copy (the PM's
 /// ruling, #9961 c7860464150).
 pub fn return_gone(config: &Config) -> bool {
-    let records = Records::new(config.on(&config.records));
+    return_gone_at(&config.on(&config.records), &config.key)
+}
+
+/// [`return_gone`] from the records folder and the lamp's key, as the
+/// settings writer has them (`lamp-update-back apply`).
+pub fn return_gone_at(records: &std::path::Path, key: &[u8; 32]) -> bool {
+    let records = Records::new(records.to_path_buf());
     let kept = record(&records, KEPT);
     if super::absent(&kept)
         || !super::absent(&record(&records, ACTIVE))
@@ -933,7 +939,7 @@ pub fn return_gone(config: &Config) -> bool {
     let Ok(job) = serde_json::from_slice::<Job>(&bytes) else {
         return false;
     };
-    let Ok((build, _)) = manifest::open(job.release.as_bytes(), &config.key) else {
+    let Ok((build, _)) = manifest::open(job.release.as_bytes(), key) else {
         return false;
     };
     records

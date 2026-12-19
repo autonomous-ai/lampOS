@@ -17,6 +17,31 @@ fn link_of(root: &Path, rel: &str) -> Option<PathBuf> {
     fs::read_link(root.join(OLD).join(rel)).ok()
 }
 
+/// tests-9674 on lamp-dbda (#9961 c7861888364): a round's sandbox could
+/// not write `/etc/lampOS`, so every link failed. The settings writer that
+/// runs this may write all of `/etc`, and reads only the updater's own
+/// keys there.
+#[test]
+fn the_settings_writer_may_write_the_old_settings_root() {
+    let text = crate::apply::PRODUCT_TEXT;
+    let line = |key: &str| {
+        text.lines()
+            .find_map(|l| l.strip_prefix(key))
+            .unwrap_or_default()
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    assert!(text.contains("ProtectSystem=strict"));
+    assert!(line("ReadWritePaths=").contains(&"/etc".to_owned()));
+    for read_only in line("ReadOnlyPaths=") {
+        let rel = read_only
+            .trim_start_matches('-')
+            .trim_start_matches("/etc/lampOS/");
+        assert!(kept(rel), "{read_only} is read-only but not kept");
+    }
+}
+
 #[test]
 fn the_link_text_climbs_to_etc_and_names_the_new_home() {
     assert_eq!(target("body"), PathBuf::from("../pai/body"));

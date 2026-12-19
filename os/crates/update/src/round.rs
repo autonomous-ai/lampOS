@@ -608,15 +608,6 @@ pub(crate) fn observed_round(
         run.say(&line);
         run.records.log("old-program-folder", &line);
     }
-    // Once no return can run, the old settings names lead to the new ones
-    // too (Names goal 3, the PM's ruling, #9961 c7860464150); until then
-    // they are the return's copy.
-    if crate::migration::job::return_gone(config) {
-        for line in crate::migration::settings_links::forward(&config.root) {
-            run.say(&line);
-            run.records.log("old-settings-name", &line);
-        }
-    }
     let developer = crate::developer::Paths::under(&config.root);
     if developer.installed() && developer.pending.exists() {
         let mut act = |args: &[&str]| match args {
