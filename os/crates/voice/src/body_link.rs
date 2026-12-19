@@ -130,9 +130,11 @@ impl BodyLink {
     /// so a body hearing none lets it go as it lets a mood go, and
     /// `{"quiet":false}` once when it ends. A datagram of its own, so a body
     /// built before it drops it and keeps the mood. It says nothing of why,
-    /// and goes only to the body's socket, which no skill or app can reach
-    /// or read (pai-skills, pai-control and pai-addons write to it too,
-    /// never this).
+    /// and goes only to the body's socket. The body lets in root and five
+    /// named units there, the PhysicalAI SDK's bridge among them (an app's
+    /// program reaches the socket through it, with a mood or a named
+    /// gesture); the bridge has no path that sends this one, and only the
+    /// voice does.
     pub fn quiet(&mut self, on: bool, now_us: u64) {
         let message: &[u8] = if on {
             if self
