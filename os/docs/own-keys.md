@@ -974,6 +974,36 @@ start; the folder stays root's alone, 0700, each file 0600.
   (`the_agent_uses_an_own_model_key_only_once_it_made_a_tool_call`). Not yet
   run against a real service.
 
+## The reasoning agents' own model (#10758 part 1, built, under `PAI_OWN_KEYS`)
+
+The app's `agents.model.set`, `agents.model.remove` and `agents.model.get`
+(docs/cloud.md, the contract on #10762) reach this helper as its own lines:
+`{"for": "agents", "set": <model service>, "key", "base_url"?, "model"?}`,
+`{"for": "agents", "remove": true}` and `{"for": "agents", "which": true}`.
+An older helper refuses the `for` field (`bad_field`), so an agents key can
+never land on the fast brain's.
+
+- **Where:** `/etc/pai/voice/agents/` (`keys::AGENTS_FOLDER`), beside
+  `/etc/pai/voice/own/`, never inside it: the voice loads `own/` whole by
+  `LoadCredential=`, and never sees this folder. Root's, 0700, the same file
+  names, each file 0600, written whole and renamed; the helper's unit makes
+  it (`ConfigurationDirectory=pai/voice/agents`); setup sweeps its
+  `*.lamp-setup-tmp` files at start, as `own/`'s; the 5 s reset wipes it
+  (`reset-plan-product.json`).
+- **Check:** as `keys.set`'s for a model service, but a model that makes no
+  tool call is refused (`no_tool_calls`) and nothing is kept.
+- **Restart:** a set or remove that changed a file restarts pai-cloud
+  alone, whose forwarder reads the folder's files as `own_agents_<file>`
+  credentials at its start; not the voice. A remove with nothing kept
+  restarts nothing. The restart still waits for the quiet moment and
+  lamp-update's lock, as a key change's (`keys::settle_restarts_within`);
+  not made in time, the journal says the restart owed was not made and
+  stays owed, and the next request or pai-cloud's next start takes it.
+- **Nothing set** (the default): every chat routes exactly as before.
+- **Tests:** `tests/it/keys.rs`
+  (`the_agents_own_model_is_kept_apart_and_never_said`,
+  `a_model_with_no_tool_calls_is_refused_for_the_agents`).
+
 ## Phonon on the lamp (#8754, built, off until a person chooses it)
 
 A voice with no key: `{"service":"phonon","voice_id":"<name>"}` keeps only

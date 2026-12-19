@@ -179,7 +179,7 @@ the `/var/log` RAM disk and then in `/var/log.hdd`, the copy orangepi-ramlog syn
 truncated in place, their rotated copies removed, and each folder of
 `/var/log.hdd/journal` emptied; `reset::forget_logs`, #7771, below), the user's key
 (`/etc/pai/voice/credential` and `/etc/pai/policy/jev.key`, #806,
-16:13), the person's own keys (`/etc/pai/voice/own`, `PAI_OWN_KEYS`), the
+16:13), the person's own keys (`/etc/pai/voice/own`, `PAI_OWN_KEYS`) and the reasoning agents' own model key beside them (`/etc/pai/voice/agents`, #10758), the
 person's folder `/etc/pai/person`, emptied whole and kept with its owner
 and mode (the name, `/etc/pai/person/name`, the owner's place from the app,
 `/etc/pai/person/place`, #4333, and anything a write left beside them, one
@@ -1653,6 +1653,7 @@ readlink /etc/localtime
 | `/etc/pai/setup/display-name` (the lamp's name in the app, #1959) | not written by setup; 644 root after a `device.rename` from the app | wiped |
 | `/etc/pai/setup/voice`, `/etc/pai/setup/character` and `/etc/pai/setup/energy` (the owner's chosen voice, character words and their energy, #5394, #6893) | not written by setup; 644 root after the app's `voice.set` or `character.set` with `PAI_CHOSEN_VOICE=on` | wiped: the default voice and no character words again ([chosen-voice.md](chosen-voice.md)) |
 | `/etc/pai/voice/own` (the person's own keys, #2094) | absent; with `PAI_OWN_KEYS=on` (on in the product, #8367), a 700 root folder with each key that worked when checked, 600 | wiped |
+| `/etc/pai/voice/agents` (the reasoning agents' own model key, #10758) | absent until a keys helper instance first starts; from then an empty 700 root folder, made by its unit (`ConfigurationDirectory=`) at any request, `keys.get` too; with `PAI_OWN_KEYS=on`, once the app sets one (`agents.model.set`), that key and its model in it, 600 | wiped |
 | `/etc/systemd/system/pai-control.service.d/developer.conf` (the owner's developer setting, `control.set`, docs/control.md) | absent by default (On), 644 root for an explicit choice | wiped |
 | `/etc/systemd/system/pai-control.service.d/agent.conf` (the owner's local agent switch, `control.set_agent`, docs/control.md) | absent; 644 root while the local agent is on in the app | wiped |
 | `/etc/systemd/system/pai-peek.service.d/monitor.conf` (the owner's dev monitor, `monitor.set`, #5883, docs/peek.md) | absent; 644 root while the dev monitor is on in the app | wiped |
