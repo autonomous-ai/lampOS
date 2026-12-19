@@ -229,14 +229,15 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // product only.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "62a4c48ebc65ed12e1e85a69690cddddc904aba8ea32d4fbc757021278e5c7a3",
+            "b23b145500b8f348c795afabe67ea014484875e8e2d754b6e20a80410d506b0a",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
-        // recall keeps fusion's order. Pin the mapped 21233 unit and its
-        // replacement.
+        // recall keeps fusion's order. #10152 then says its socket has the
+        // trust the eyes' who.sock once gave, as that socket is gone. Pin the
+        // mapped 21233 unit and its replacement.
         "product/pai-memory.service" => Some((
             "4154624237f75c48190be71e36c5e065ed90178b132a976f4212988d13bc8881",
-            "8bcb6193ae0945d1a8b2b75e68bd9b9f1310a0cb5ed595099a47b68588c24bea",
+            "f2b2caa3376108ac0199ad15c2eaa39bb7e7691743f7dee1ff2b49dca4300ec7",
         )),
         "lamp-4ace/pai-voice.service" => Some((
             "8fb512a48975ebf68ff943838fe0cd02b1409e0a488b29f8d89e3d011fb04ebe",
@@ -486,6 +487,27 @@ const EDITED: &[(&str, &str, &str)] = &[
         "product/pai-seen.service",
         " -/run/pai-eyes-kept -/run/pai-photos -/var/lib/pai-control",
         " -/run/pai-eyes-kept -/var/lib/pai-control",
+    ),
+    // #10152, the eyes' who socket gone: every caller asks the eyes on the bus
+    // (eyes/who, eyes/known), and pai-cloud and pai-skills read nothing
+    // for them, so their lines go. pai-eyes' --who-socket and the voice's
+    // PAI_EYES_WHO_SOCKET stay one build: an older pai-eyes will not start
+    // with the recogniser and no --who-socket, and a newer one takes the flag
+    // once and ignores it.
+    (
+        "product/pai-cloud.service",
+        "Environment=PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock\n",
+        "",
+    ),
+    (
+        "product/pai-skills.service",
+        "# The eyes' who socket, subscribed to for who is known at the lamp ({\"known_subscribe\":true}: the name and its\n\
+         # id alone, pushed on each change) so a watch's own asker ends it by their face (#1685, docs/guard-mode.md)\n\
+         # and a hello is asked for its person:\n\
+         # the eyes take it from this unit as pai alone (#10152, docs/eyes.md \"Who may ask\"). An Environment=\n\
+         # line, as an older pai-skills ignores it.\n\
+         Environment=PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock\n",
+        "",
     ),
 ];
 

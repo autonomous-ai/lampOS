@@ -1,11 +1,12 @@
 # Camera and inference services
 
+The eyes' who socket is gone: its callers ask `eyes/who` and `eyes/known` (#10152).
 Each row gives the service, the type stem under `pai_msgs/`, the kernel
 unit and user allowed to call, and the JSON body inside a service request.
 
 | Service | Stem | Caller | Body |
 |---|---|---|---|
-| eyes/who | EyesWho | pai-voice.service as root; pai-cloud, pai-skills and pai-bridge as pai; root by hand | any who socket line, each from the parts that ask it |
+| eyes/who | EyesWho | pai-voice.service as root; pai-cloud, pai-skills and pai-bridge as pai; root by hand | any ask that was a who socket line, each from the parts that ask it |
 | eyes/known | EyesKnown | pai-voice.service as root; pai-skills as pai; root by hand | `{"known_wait":REV}` alone |
 | eyes/photo | EyesPhoto | pai-cloud.service as pai | `{"part":{"at":N,"of":TOTAL,"data":BASE64}}`, `{"remember":NAME}` or `{"cancel":true}` (eyes.md, "A face from a photo") |
 | eyes/permit | EyesPermit | pai-voice.service as root | `{"camera":true}`, `{"camera":false}` or `{"allowed":false,"close_receipt":7}` |

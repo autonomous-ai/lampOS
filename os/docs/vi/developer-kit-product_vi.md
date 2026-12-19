@@ -135,8 +135,9 @@ namespace không đặc quyền mount `/proc` riêng.
 
 `robot/socket` của Bridge chỉ tới được các stream socket của chính kit, những
 socket mà các dịch vụ khác của nó gọi (`voice/say`, `actions/call`,
-`skills/call`, `schedule/call`, `eyes/who`, `tasks/call`, `think/fast`); mọi
-đường dẫn khác bị từ chối trước khi kết nối. Các socket helper của root (khởi
+`skills/call`, `schedule/call`, `tasks/call`, `think/fast`; `eyes/who` của nó
+hỏi mắt trên bus, và socket who của mắt đã bỏ, #10152); mọi đường dẫn khác bị
+từ chối trước khi kết nối. Các socket helper của root (khởi
 động lại, Wi-Fi, khóa riêng, đổi cài đặt, quản lý app) cũng bị ẩn khỏi unit, và
 test của crate updater yêu cầu đường dẫn lắng nghe của mọi socket unit sản phẩm
 đều bị ẩn hoặc được giữ lại kèm lý do. Chỉ một đường dẫn được giữ lại:
@@ -145,11 +146,10 @@ test của crate updater yêu cầu đường dẫn lắng nghe của mọi sock
 bridge ba yêu cầu của kit, và chỉ khi Connect SDK bật (docs/skills.md, mục
 "Skills pushed from the developer kit").
 
-Mắt cũng kiểm tra người gọi theo cách đó (eyes.md, mục "Who is
-there", phần ai được hỏi): chúng nhận `eyes/who` của bridge, một lời gọi trên
-`eyes/who` của bus (#10152), và một dòng `robot/socket` gửi tới socket who
-của chúng, từ `pai-bridge.service` chạy bằng `pai`,
-chỉ khi Connect SDK bật (đọc lại ở mỗi yêu cầu), và chỉ bốn yêu cầu mà kit mô
+Mắt cũng kiểm tra người gọi theo cách đó (eyes.md, mục "Who is there", phần
+ai được hỏi): mắt nhận `eyes/who` của bridge, một lời gọi trên bus từ
+`pai-bridge.service` chạy bằng `pai`, chỉ khi Connect SDK bật (đọc lại ở mỗi
+yêu cầu), và chỉ bốn yêu cầu mà kit mô
 tả: `remember` (cả dạng `one_face` của nó, vốn chỉ thu hẹp cách giữ khuôn
 mặt), `forget`, `list` và `who`. Chương trình do kit triển khai chạy
 trong unit của bridge và được nhận như bridge. Khi kit tắt, hoặc với mọi yêu

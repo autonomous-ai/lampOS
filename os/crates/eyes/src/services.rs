@@ -1,4 +1,4 @@
-//! Bus peers of the camera permission and the eyes' who socket: `eyes/permit`,
+//! The eyes' bus services for the camera permission and who is there: `eyes/permit`,
 //! answered on a thread of its own, and `eyes/who`, bound here and answered
 //! by the camera loop alone, which owns who is known (`main.rs`).
 use crate::{
@@ -50,7 +50,7 @@ pub fn start(permit: Arc<Permit>, who: bool) -> io::Result<WhoServices> {
     }
     let bus = Bus::from_environment()?;
     let voice = pai_msgs::CameraPermit::WRITERS;
-    // Every ask of the who socket, from the parts that ask it (#10152): the
+    // Every ask of who is there, from the parts that ask it (#10152): the
     // camera loop takes each call and holds it to what its caller may ask.
     let name = who_service_of(std::env::var_os(pai_msgs::known::WHO_SERVICE_ENVIRONMENT))?;
     let identity = who
@@ -235,13 +235,13 @@ fn permission(
     Ok(json!({"accepted":true}))
 }
 
-/// One call taken from the bus's `eyes/who` (#10152), as a connection on the
-/// who socket is taken: answered at once, or handed to the camera loop.
+/// One call taken from the bus's `eyes/who` (#10152): answered at once, or
+/// handed to the camera loop.
 #[derive(Debug)]
 pub enum WhoCall {
     /// Answered at once: a v2 frame (the voice's alone, and `disabled`), a
     /// body longer than a legacy line, a request refused for its caller
-    /// (`authority`), or the socket's kept subscription, which the bus
+    /// (`authority`), or the old socket's kept subscription, which the bus
     /// answers as a wait instead (`not_understood`).
     Answer(Request, Value),
     /// A request its caller may ask, or `None` for a body that is no
@@ -249,10 +249,10 @@ pub enum WhoCall {
     Ask(Option<Ask>, Option<Asker>, Request),
 }
 
-/// The longest legacy line (`who::ask_of`): the socket's own bound.
+/// The longest legacy line (`who::ask_of`): the old who socket's bound.
 const MOST_LINE_BYTES: usize = 1024;
 
-/// One call from the bus's `eyes/who`, checked as a who socket line is
+/// One call from the bus's `eyes/who`, checked as a who socket line was
 /// (`who_callers`): its caller as the kernel named it for the call (`pai`'s
 /// uid, `pai`; root by hand on the evidence of a login session's cgroup,
 /// read now), each request taken only from the parts that ask it, `kit_on`
@@ -605,8 +605,8 @@ mod tests {
         std::fs::remove_dir_all(path).unwrap();
     }
 
-    /// #10152: each call is held to what its caller may ask, as a line on
-    /// the socket is; the kept subscription is the socket's alone; a v2 frame
+    /// #10152: each call is held to what its caller may ask; the old socket's
+    /// kept subscription is `not_understood` on the bus's call; a v2 frame
     /// is the voice's, and `disabled`.
     #[test]
     fn each_call_is_taken_only_from_the_part_that_asks_it() {

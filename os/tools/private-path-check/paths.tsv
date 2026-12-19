@@ -43,11 +43,11 @@
 /run/pai-eyes-kept/sitting.json	own	one program's own
 /run/pai-eyes/frames.sock	moved	camera: lamp-control's fast stream reads camera/image (#10547; the PM's c7688637392)
 /run/pai-eyes/full-look.jpg	moved	camera: take a look's picture is a camera/image frame (#10242); the eyes write no still (#10548)
-/run/pai-eyes/known	moved	who: an ask on who.sock ({"known":true}, {"tellable_check":[ids]}), the siblings with it (#10152)
+/run/pai-eyes/known	moved	who: an ask on the bus's eyes/who ({"known":true}, {"tellable_check":[ids]}) and waits on eyes/known, the siblings with it (#10152)
 /run/pai-eyes/look.jpg	moved	camera: take a look's picture is a camera/image frame (#10242); the eyes write no still (#10548)
 /run/pai-eyes/permit.sock	keep	the product no longer names it: the camera's grant is voice/camera_permit, taken only from lamp-voice.service as root by each message's kernel-named sender (#10764; the owner's strict topics, #10152 c7726864919). Only lamp-4ace's and lamp-52e6's own units still name it: they pin October voice and eyes builds that pair over it; moved once their owners (first, fifth) re-pin both parts together (ruled c7722683408)
 /run/pai-eyes/present	moved	who: eyes/near (#10353)
-/run/pai-eyes/request.sock	moved	who: never served (the eyes answer on who.sock), gone from the code (#10534)
+/run/pai-eyes/request.sock	moved	who: never served (the eyes answered on who.sock, now on the bus), gone from the code (#10534)
 /run/pai-eyes/sight.jpg	moved	camera: every reader takes camera/image, and the eyes write no sight file; the per-lamp units dropped it too (#10669; the PM's c7719145864)
 /run/pai-eyes/who.sock	move	who
 /run/pai-gateway-bin	own	a folder

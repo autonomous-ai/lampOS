@@ -315,14 +315,14 @@ with the room as it is then: the "Ghosts" row is read from it.
    `/opt/pai/vision-eval/<sha256>/`, then `sudo sync`.
 2. `sudo tools/vision-session.sh start /opt/pai/eyes/<sha256>/pai-eyes`
    points `pai-eyes.service` at the test build with a drop-in that keeps
-   the product's arguments and environment and changes four: `--record
-   on` added, `--people /var/lib/pai-eyes/eval-people.json` and
-   `--who-socket /run/pai-eyes/eval-who.sock` in place of the lamp's
-   own, and `Environment=PAI_EYES_WHO_SERVICE=eyes/eval_who`, so the eyes
-   serve the session's `eyes/eval_who` in place of `eyes/who` and no
-   `eyes/known`: no part asking the lamp's eyes on the bus, the voice
-   included (#10152), is told a participant's name (eyes.md "Who is asked
-   on the bus"), nor any on the lamp's who socket; a `--known-file` an older
+   the product's arguments and environment and changes three: `--record
+   on` added, `--people /var/lib/pai-eyes/eval-people.json` in place of
+   the lamp's own, and `Environment=PAI_EYES_WHO_SERVICE=eyes/eval_who`,
+   so the eyes serve the session's `eyes/eval_who` in place of `eyes/who`
+   and no `eyes/known`: no part asking the lamp's eyes on the bus, the
+   voice included, is told a participant's name (eyes.md "Who is asked on
+   the bus"; the drop-in's `--who-socket /run/pai-eyes/eval-who.sock` is
+   taken and ignored by these eyes, #10152); a `--known-file` an older
    unit still passes is left out. It restarts the eyes and waits for the journal to say they are
    recording (`vision-session-test.sh` checks it with stand-ins).
 3. Run the session as root, so it can reach the folder, and the eyes take

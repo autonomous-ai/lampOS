@@ -78,9 +78,10 @@ digests.
 
 The eyes' known files are retired (#10686, #10152): `pai-eyes.service` (the
 product's and lamp-4ace's) drops `--known-file`, `pai-cloud.service` drops
-`PAI_CLOUD_KNOWN_FILE` and its comment, and `pai-skills.service` (both) is
-given `PAI_EYES_WHO_SOCKET` in place of `PAI_SKILLS_KNOWN_FILE`
-(`stable_writes.rs`, `EDITED`). An older binary on a newer unit, or a newer
+`PAI_CLOUD_KNOWN_FILE` and its comment, and `pai-skills.service` (both) loses
+`PAI_SKILLS_KNOWN_FILE` (`stable_writes.rs`, `EDITED`). lamp-4ace's is given
+`PAI_EYES_WHO_SOCKET` in its place; the product's was too, until the who
+socket went (below), and now has neither. An older binary on a newer unit, or a newer
 one on an older unit, takes the line it does not know or misses one it does
 not need, as updates.md's one-build-apart rule asks.
 
@@ -98,6 +99,16 @@ A newer pai-eyes answers an older pai-cloud's file ask `photos_off`, told as
 the eyes don't take photos; and an older pai-cloud writes into a folder that
 is no longer made (its write fails) and is told the photo could not be
 handed on.
+
+The eyes' who socket is gone (#10152): every caller asks the eyes on the
+bus. `pai-cloud.service` and `pai-skills.service` (the product's) drop
+`PAI_EYES_WHO_SOCKET` and its comment, as nothing reads them now; an
+older pai-cloud or pai-skills on a newer unit knows nobody. pai-eyes'
+`--who-socket` and the voice's `PAI_EYES_WHO_SOCKET` stay for one build:
+an older pai-eyes will not start with the recogniser and without the
+flag, and a newer one takes it once and ignores it; the voice reads the
+variable as its on-switch alone. lamp-4ace's units stay as they are: its
+pinned binaries take them.
 
 The product units `pai-eyes.service` and `pai-npu.service` each add `,gaze`
 to `PAI_EYES_NPU` and a comment (#10797). The test applies just those edits
@@ -3913,14 +3924,15 @@ round on `update.status`, not on the check's reply.
 
 Who is known at the lamp (#10152) is another. The eyes no longer write
 their known file and its siblings in `/run/pai-eyes`; they answer
-`{"known":true}`, `{"known_subscribe":true}` and `{"tellable_check":[ids]}`
-on their who socket, and the asks on the bus's `eyes/who` with the waits on
-`eyes/known`
+`{"known":true}` and `{"tellable_check":[ids]}` on the bus's `eyes/who`,
+and the waits on `eyes/known` (their who socket and its
+`{"known_subscribe":true}` until #10152's last step)
 ([eyes.md](eyes.md#who-is-known-asked-10152)). New eyes beside an older
-voice, pai-skills or pai-cloud: the old readers find no file and read
-nobody known, and the cloud sends a named text unnamed, until
-they are switched too. An older unit that still passes `--known-file` to
-new eyes starts them: the flag is taken and ignored, with a journal line.
+voice, pai-skills or pai-cloud: the old readers find no file, or no who
+socket, and read nobody known, and the cloud sends a named text unnamed,
+until they are switched too. An older unit that still passes `--known-file`
+or `--who-socket` to new eyes starts them: the flag is taken and ignored,
+with a journal line.
 A new voice, pai-skills or pai-cloud asks on the bus, so older
 eyes, which serve no `eyes/who` or `eyes/known`, are not reached: nobody
 known and nothing tellable, never a stale name, and the voice's journal

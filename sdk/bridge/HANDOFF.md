@@ -181,8 +181,8 @@ See the [lifecycle boundary](../../os/docs/developer-kit-product.md).
   `body/gaze`, `actions/call`, `actions/tools`, `skills/call`, `skills/tools`,
   `schedule/call`, `memory/call` (closed in this cut, below), `eyes/who`
   (asked of the eyes on the bus's private `eyes/who` as
-  `pai-bridge.service`, #10152; `robot/socket` still reaches their who
-  socket until it goes), `tasks/call` (pai-tasks'
+  `pai-bridge.service`, #10152; `robot/socket` no longer reaches their who
+  socket, which is gone), `tasks/call` (pai-tasks'
   `request.sock`), `think/fast`, `think/slow`, `robot/socket`, and deploy's
   `apps/deploy`, `apps/start`, `apps/stop`, `apps/remove`, `apps/list`,
   `apps/logs` (below), and the kit's skills, `skills/check`, `skills/push`,
@@ -549,7 +549,7 @@ the run (57 files built in) and taken out again: not committed on this branch.
   `skills/tools` fail `no such file` without a `tools.json`.
 - `robot/socket` reaches only the kit's own stream sockets
   (`Sockets::streams`: those `voice/say`, `actions/call`, `skills/call`,
-  `schedule/call`, `eyes/who`, `tasks/call` and `think/fast` call), each
+  `schedule/call`, `tasks/call` and `think/fast` call), each
   named exactly; any other path is refused before anything connects (the
   laptop team's read of #9438, 3 Dec: root's helpers, restart, Wi-Fi, keys,
   settings and apps, are hidden from the unit too; the skills manage helper's

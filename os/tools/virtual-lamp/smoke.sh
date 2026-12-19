@@ -48,7 +48,9 @@ count=$(printf '%s\n' "$topics" | grep -c .)
 [ "$count" -ge 10 ] || fail "pai ls lists only $count topics"
 pai echo light/state --once --timeout 20 >/dev/null || fail "pai echo light/state: no message"
 pai echo expression/state --once --timeout 20 >/dev/null || fail "pai echo expression/state: pai-expression says nothing"
-same=$(pai call robot/socket '{"path":"/run/pai-eyes/who.sock","line":{"who":true}}' 2>&1) && case "$same" in *null*) ;; *) false;; esac || fail "pai call robot/socket on a lamp's own path: $same"
+# The schedule's socket, one of the kit's own (the eyes' who socket is gone, #10152): its status is a read that needs no guard.
+# `pai call` prints the answer YAML-style (`ok: true`); the JSON spellings are kept for a --json caller.
+same=$(pai call robot/socket '{"path":"/run/pai-schedule/call.sock","line":{"op":"status"}}' 2>&1) && case "$same" in *'ok: true'*|*'"ok": true'*|*'"ok":true'*) ;; *) false;; esac || fail "pai call robot/socket on a lamp's own path: $same"
 # The kit's eyes/who, asked on the bus (#10152): pai-sim's stand-in, eyes that know nobody.
 who=$(pai call eyes/who '{"who":true}' 2>&1) && case "$who" in *null*) ;; *) false;; esac || fail "pai call eyes/who: $who"
 if out=$(pai fast 'Give me one short desk-break tip.' 2>&1); then fail "think fast answered on a virtual lamp that holds a (dummy) key: $out"; fi

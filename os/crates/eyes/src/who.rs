@@ -1708,11 +1708,10 @@ pub enum Ask {
     /// [`pai_msgs::known::KNOWN_ASK`], #10152): in place of the `known`
     /// file and its siblings.
     Known,
-    /// `{"known_subscribe":true}`: [`Self::Known`]'s answer at once, then
-    /// again on each change or renewal and at least every second, on a
-    /// connection the eyes keep ([`crate::known_now::Subscribers`],
-    /// [`pai_msgs::known::KNOWN_SUBSCRIBE`]), so a reader hears a change as
-    /// soon as the old file showed it.
+    /// `{"known_subscribe":true}` ([`pai_msgs::known::KNOWN_SUBSCRIBE`]):
+    /// the who socket's kept subscription, gone with that socket (#10152);
+    /// the eyes answer it `not_understood` (the simulator's,
+    /// `not_in_the_simulator`).
     KnownSubscribe,
     /// `{"known_wait":REV}`: the subscription's form on the bus's `eyes/known`
     /// (#10152; [`pai_msgs::known::KNOWN_WAIT`],

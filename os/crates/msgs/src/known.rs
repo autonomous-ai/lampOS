@@ -10,14 +10,14 @@
 //! there is the name alone, as before, and memory's id is [`person_id`] of
 //! the name.
 //!
-//! Who is at the lamp is an ask of the eyes, never a file (the PM's
+//! Who is at the lamp is an ask of the eyes on the bus (`eyes/who`, its
+//! waits on `eyes/known`; until #10152 their who socket), never a file (the PM's
 //! ruling on the topic rule, #10152, Queue c7688637392: "`known` does not
 //! become a topic. A name does not go in front of every reader. It becomes
 //! an ask on the who service"): [`KNOWN_ASK`], answered [`KnownAnswer`], to
 //! the voice and the skills alone, and [`tellable_ask`], answered
 //! [`TellableAnswer`], a yes or no and no name, to the cloud alone
-//! (`pai_eyes::who_callers`). Each asks on the bus ([`WHO_SERVICE`], the
-//! voice's and the skills' waits on [`KNOWN_SERVICE`]).
+//! (`pai_eyes::who_callers`).
 
 /// How often the eyes ask whose the near face is (`pai-eyes`'
 /// `who::RECOGNISE_EVERY`): a print takes a tenth of a second or more on
@@ -31,11 +31,12 @@ pub const RECOGNISE_EVERY: std::time::Duration = std::time::Duration::from_secs(
 /// voice, so the two can't drift apart.
 pub const FRESH: std::time::Duration = RECOGNISE_EVERY.saturating_mul(2);
 
-/// The ask for the one known at the lamp, one line: a call's body on the
-/// bus's [`WHO_SERVICE`], or a line on the eyes' who socket.
+/// The ask for the one known at the lamp, a call's body on the bus's
+/// `eyes/who` (#10152; until then a line on the eyes' who socket).
 pub const KNOWN_ASK: &str = r#"{"known":true}"#;
 
-/// The subscription to the one known on the eyes' who socket, one line: the
+/// The subscription to the one known on the eyes' old who socket, one line
+/// (gone with that socket, #10152: `not_understood` on the bus): the
 /// eyes keep the connection, send [`KnownAnswer`] at once, then a new one
 /// at once whenever who is known changes or is renewed, and at least every
 /// [`SUBSCRIBE_HEARTBEAT`] (#10152). Taken from the callers that may ask
@@ -43,17 +44,17 @@ pub const KNOWN_ASK: &str = r#"{"known":true}"#;
 pub const KNOWN_SUBSCRIBE: &str = r#"{"known_subscribe":true}"#;
 
 /// The eyes' who service on the bus (`eyes/who`, a private service,
-/// `docs/eyes.md` "Who may ask"; #10152): each who socket line is a call's
-/// body there, answered as on the socket, from the callers the eyes take
-/// each from, as the kernel names them.
+/// `docs/eyes.md` "Who may ask"; #10152): each line the who socket took is
+/// a call's body there, from the callers the eyes take each from, as the
+/// kernel names them.
 pub const WHO_SERVICE: &str = "eyes/who";
 /// [`WHO_SERVICE`]'s type stem: `pai_msgs/EyesWhoRequest` and `...Reply`.
 pub const WHO_TYPE: &str = "pai_msgs/EyesWho";
 /// The eyes' who service while they record an identity session
 /// (`tools/vision-session.sh`, `docs/vision-eval.md`): served in place of
 /// [`WHO_SERVICE`], so no part that asks the lamp's own eyes who is known
-/// is told a participant's name, as the session's own who socket keeps
-/// them from the socket's callers.
+/// is told a participant's name; the session's eyes serve no
+/// [`KNOWN_SERVICE`] either.
 pub const EVAL_WHO_SERVICE: &str = "eyes/eval_who";
 /// Which of the two the eyes serve: unset is [`WHO_SERVICE`]; the session's
 /// drop-in gives [`EVAL_WHO_SERVICE`]; anything else is refused at start.

@@ -4,8 +4,8 @@
 //! - think fast: one fixed line on `DIR/tasks/think.sock`, after the 0.8 s a model takes.
 //! - think slow: `DIR/tasks/{request,voice}.sock` keep a task that is queued, starting, working and, after 3 s, answered with one fixed
 //!   plan, so the real bridge publishes its own `think/slow/events`. Not with `--tasks` or `--tasks-outside`, which own `request.sock`.
-//! - who is there: the bus's `eyes/who`, which the kit's bridge asks (#10152), and `RUN/pai-eyes/who.sock`, which `robot/socket` still
-//!   reaches, answer as eyes that know nobody (tools/virtual-lamp/who-standin.mjs). Not while
+//! - who is there: the bus's `eyes/who`, which the kit's bridge asks (#10152), and `RUN/pai-eyes/who.sock`, which an older bridge's
+//!   `robot/socket` reached (this one no longer does), answer as eyes that know nobody (the virtual lamp's is `pai-sim kit-who`). Not while
 //!   `--faces=who` recognises: this lamp then keeps faces, and the kit's door, which asks no pairing, is not led to them.
 //! - the camera: with none asked for, `pai sim`'s still test picture ([`test_card`]), which pai-sim's stand-in eyes say on `camera/image` while
 //!   the kit asks for the camera (eyes.rs `Frames::with_card`), so the kit's `camera/jpeg` shows it, and every other reader of the lamp's camera
@@ -378,8 +378,6 @@ mod tests {
         .unwrap();
         assert_eq!(asked, json!({"who": null}));
         let _ = fs::remove_dir_all(&alone);
-        let container = include_str!("../../../tools/virtual-lamp/who-standin.mjs");
-        assert!(container.contains(refused["error"].as_str().unwrap()));
         fs::remove_dir_all(&run).unwrap();
     }
 

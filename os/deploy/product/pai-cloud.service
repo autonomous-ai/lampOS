@@ -113,7 +113,6 @@ Environment=PAI_TASKS_SIGN_IN_APP=on
 # voice's asking, #5750): a JPEG of at most 8 MiB from the lamp's own account handed to the eyes in parts on the
 # bus's eyes/photo (#10152), held in their memory only; nothing of a photo leaves the lamp.
 Environment=PAI_PHOTO_FACES=on
-Environment=PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock
 # Memory's narrow socket (A8, #6852; cloud.md "The faces it knows"): face.remove forgets the person's memories
 # too, never reading them. pai-memory.service opens it for this group.
 Environment=PAI_MEMORY_FORGET_SOCKET=/run/pai-memory/forget.sock

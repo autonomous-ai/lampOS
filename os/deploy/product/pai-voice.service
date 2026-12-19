@@ -488,7 +488,7 @@ Environment=PAI_BODY_MOOD_SOCKET=/run/pai-body/mood.sock
 # service as root alone, #10152). Set: this voice is given eyes. Until #10152 the eyes' permit socket's path.
 Environment=PAI_EYES_PERMIT_SOCKET=voice/camera_permit
 # Set (any value), this voice asks the eyes on the bus, eyes/who and eyes/known (#10152); the socket's path is
-# no longer used, and stays the value one build so an older voice still finds its eyes.
+# no longer used. The line stays one build, as pai-eyes' --who-socket does (docs/updates.md).
 Environment=PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock
 # PAI_PHOTO_FACES: its why and rules are its row in docs/switches.md (#1968, #5750).
 Environment=PAI_PHOTO_FACES=on

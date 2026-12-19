@@ -2055,7 +2055,7 @@ SERVICES = {
     },
     "robot/socket": {
         "socket": None,
-        "does": "One line to one of the kit's own stream sockets, and every line it answers. Those are the sockets the other services call (`voice/say`, `actions/call`, `skills/call`, `schedule/call`, `eyes/who`, `tasks/call`, `think/fast`), named exactly; any other path is refused before anything connects.",
+        "does": "One line to one of the kit's own stream sockets, and every line it answers. Those are the sockets the other services call (`voice/say`, `actions/call`, `skills/call`, `schedule/call`, `tasks/call`, `think/fast`; `eyes/who` is a call on the bus, #10152), named exactly; any other path is refused before anything connects.",
         "request": [
             ("path", "string", "The socket's absolute path: one of the kit's, exactly."),
             ("line", "JSON or string", "What to send: JSON as JSON, a string as it is; a line end is added."),
@@ -2076,7 +2076,7 @@ def render_services(services: dict, catalog: dict) -> str:
         "say": services["sockets"].get("say"), "mood": services["sockets"].get("mood"),
         "gaze": services["sockets"].get("gaze"), "actions": services["sockets"].get("actions"),
         "skills": services["sockets"].get("skills"), "schedule": services["sockets"].get("schedule"),
-        "memory": services["sockets"].get("memory"), "who": services["sockets"].get("who"),
+        "memory": services["sockets"].get("memory"),
         "tasks": services["sockets"].get("tasks"), "think_fast": services["sockets"].get("think_fast"),
     }
     for key, path in socket_paths.items():

@@ -135,8 +135,9 @@ an unprivileged user namespace from mounting its private `/proc`.
 
 Bridge's `robot/socket` reaches only the kit's own stream sockets, the ones its
 other services call (`voice/say`, `actions/call`, `skills/call`,
-`schedule/call`, `eyes/who`, `tasks/call`, `think/fast`); any other path is
-refused before it connects. Root's helper sockets (restart, Wi-Fi, own keys,
+`schedule/call`, `tasks/call`, `think/fast`; its `eyes/who` asks the eyes on
+the bus, and their who socket is gone, #10152); any other path is refused
+before it connects. Root's helper sockets (restart, Wi-Fi, own keys,
 settings change and apps manage) are hidden from the unit too, and the updater
 crate's test requires every product socket unit's listening path to be hidden
 or kept for a reason. One is kept: the skills manage helper's
@@ -145,11 +146,10 @@ or kept for a reason. One is kept: the skills manage helper's
 bridge, and only while Connect SDK is on (docs/skills.md, "Skills pushed from
 the developer kit").
 
-The eyes check their caller the same way (eyes.md, "Who is
-there", who may ask): they take the bridge's `eyes/who`, a call on the bus's
-`eyes/who` (#10152), and a `robot/socket` line to their who socket, from
-`pai-bridge.service` run as `pai`, only while
-Connect SDK is on (read at each request), and only the four requests the
+The eyes check their caller the same way (eyes.md, "Who is there", who may
+ask): they take the bridge's `eyes/who`, a call on the bus from
+`pai-bridge.service` run as `pai`, only while Connect SDK is on (read at each
+request), and only the four requests the
 kit documents: `remember` (its `one_face` form too, which only narrows how
 the face is kept), `forget`, `list` and `who`. A program the kit
 deploys runs in the bridge's unit and is taken as the bridge is. With the

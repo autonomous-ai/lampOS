@@ -3446,12 +3446,12 @@ Bản tiếng Việt của mục `pai-cloud face-remove NAME` trong
 `entirely: true` (`faces::remove`): mắt quên khuôn mặt, rồi bộ nhớ chạy
 `forget_person` cho từng id mà câu trả lời của mắt nêu, không hủy nhắc nhở:
 lệnh không có schedule, còn nút «Remove» của app trong bản product hủy luôn các nhắc nhở người đó đã đặt. Lệnh không cần công tắc,
-không qua broker và không mở socket nào mới: nó chỉ kết nối tới socket của
-mắt (`/run/pai-eyes/who.sock`, hoặc `PAI_EYES_WHO_SOCKET`) và của bộ nhớ
+không qua broker và không mở socket nào mới: nó chỉ hỏi mắt trên bus
+(`eyes/who`; socket who của mắt đã bỏ, #10152) và kết nối tới socket của bộ nhớ
 (`/run/pai-memory/memory.sock`, 0600 cho user của bộ nhớ, hoặc socket hẹp
 trong `PAI_MEMORY_FORGET_SOCKET`). Vì vậy lệnh chạy bằng root: khi chạy tay,
 mắt chỉ nhận yêu cầu từ root trong một phiên đăng nhập, `sudo` qua ssh (phần
-kiểm tra người gọi trên socket who của mắt,
+kiểm tra người gọi của `eyes/who`,
 eyes.md «Who is there»). Mọi user khác, kể cả `pai`, bị từ chối trước khi
 chạm tới socket nào (`refused: run as root`). Socket của bộ nhớ được kiểm tra trước
 tiên (`access(2)`, quyền ghi, theo user thật): nếu user này không mở được nó,

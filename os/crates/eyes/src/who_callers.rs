@@ -1,10 +1,10 @@
-//! Who may ask what on the eyes' who socket (`--who-socket`,
-//! `/run/pai-eyes/who.sock` on a product lamp; docs/eyes.md, "Who may
-//! ask"). The socket stays a direct service, with a caller check (the PM's
-//! ruling, Queue c7688637392): every legacy request ([`Ask`]) is taken only
-//! from the part that asks it on a product lamp, as the kernel names the
-//! connector ([`pai_ipc::caller`]: `SO_PEERCRED` and its pid's cgroup),
-//! never from anything the line says.
+//! Who may ask what of the eyes on the bus's `eyes/who` and `eyes/known`
+//! (#10152; their who socket, a direct service with this same check by the
+//! PM's ruling, Queue c7688637392, is gone; docs/eyes.md, "Who may ask"):
+//! every request ([`Ask`]) is taken only from the part that asks it on a
+//! product lamp, as the kernel names the caller of each call
+//! ([`pai_ipc::caller`]: its credentials and its pid's cgroup), never from
+//! anything the body says.
 //!
 //! - **The voice**, `pai-voice.service` run as root: its remembering
 //!   (plain, or one face), its forget, the names, who is
@@ -99,7 +99,7 @@ pub const PHOTO_ASKERS: &[pai_bus::Writer] = &[pai_bus::Writer::new(CLOUD_UNIT, 
 /// many the rest are counted together, so no caller can grow the count.
 pub const MOST_UNITS: usize = 16;
 
-/// A caller that may ask something on the who socket.
+/// A caller that may ask the eyes something on the bus (`eyes/who`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Asker {
     /// [`VOICE_UNIT`] as root.
@@ -179,7 +179,7 @@ pub fn may(asker: Asker, ask: &Ask) -> bool {
     asker == Asker::ByHand || askers.contains(&asker)
 }
 
-/// Whether the who socket takes `ask` from `asker`: never from no asker,
+/// Whether the eyes take `ask` from `asker` on the bus: never from no asker,
 /// whatever it says; a line that is no request ([`crate::who::ask_of`]'s
 /// `None`) from an asker, to be answered `not_understood` as before.
 pub fn takes(asker: Option<Asker>, ask: Option<&Ask>) -> bool {
@@ -274,7 +274,7 @@ impl Refusals {
         };
         said.map(|said| {
             format!(
-                "pai-eyes: who socket: refused {} from {said}: only the voice, pai-cloud, pai-skills, the developer kit's bridge while Connect SDK is on and root by hand ask there, each its own requests; said once for this caller, {} refused in all",
+                "pai-eyes: eyes/who: refused {} from {said}: only the voice, pai-cloud, pai-skills, the developer kit's bridge while Connect SDK is on and root by hand ask there, each its own requests; said once for this caller, {} refused in all",
                 kind(ask),
                 self.all
             )
@@ -287,7 +287,7 @@ impl Refusals {
         let refused = std::mem::take(&mut self.minute);
         (refused > 0).then(|| {
             format!(
-                "pai-eyes: who socket, last minute: {refused} requests refused for their caller ({} in all, from {} callers{})",
+                "pai-eyes: eyes/who, last minute: {refused} requests refused for their caller ({} in all, from {} callers{})",
                 self.all,
                 self.units.len(),
                 if self.others > 0 {

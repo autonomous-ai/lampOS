@@ -80,8 +80,6 @@ pub struct Sockets {
     pub schedule: PathBuf,
     /// pai-memory's socket: not asked yet ([`MEMORY_CLOSED`]).
     pub memory: PathBuf,
-    /// The eyes' who socket.
-    pub who: PathBuf,
     /// The tasks part's folder: `request.sock`.
     pub tasks: PathBuf,
     /// pai-tasks' think socket, `think/fast`'s.
@@ -105,7 +103,6 @@ impl Sockets {
             skills: run.join("pai-skills"),
             schedule: run.join("pai-schedule/call.sock"),
             memory: run.join("pai-memory/memory.sock"),
-            who: run.join("pai-eyes/who.sock"),
             tasks: run.join("pai-tasks"),
             think_fast: run.join("pai-tasks/think.sock"),
             camera_image: run.join(crate::camera_topic::FOLDER),
@@ -115,16 +112,16 @@ impl Sockets {
 
     /// The stream sockets `robot/socket` may reach: those the kit's own
     /// services call (voice/say, actions/call, skills/call, schedule/call,
-    /// eyes/who, tasks/call, think/fast), each as its line protocol is. No
+    /// tasks/call, think/fast; eyes/who is a call on the bus, #10152), each
+    /// as its line protocol is. No
     /// other socket: the helpers that restart the lamp or change its Wi-Fi,
     /// keys, settings, apps or skills are root's, never the kit's.
-    pub fn streams(&self) -> [PathBuf; 7] {
+    pub fn streams(&self) -> [PathBuf; 6] {
         [
             self.say.clone(),
             self.actions.join("call.sock"),
             self.skills.join("call.sock"),
             self.schedule.clone(),
-            self.who.clone(),
             self.tasks.join("request.sock"),
             self.think_fast.clone(),
         ]
@@ -742,7 +739,6 @@ mod tests {
         );
         assert_eq!(sockets.schedule, Path::new("/run/pai-schedule/call.sock"));
         assert_eq!(sockets.memory, Path::new("/run/pai-memory/memory.sock"));
-        assert_eq!(sockets.who, Path::new("/run/pai-eyes/who.sock"));
         assert_eq!(
             sockets.tasks.join("request.sock"),
             Path::new("/run/pai-tasks/request.sock")

@@ -292,23 +292,22 @@ gone) closes the camera on time
 - A frame on time is read within 5 ms of becoming readable, as before: the
   loop wakes when it can be read. One that comes earlier than its fellows
   waits for the turn at the time its fellows are read.
-- The who socket and the bus's queued messages are read at each turn. A who
-  ask waits up to 40 ms for its turn instead of 5, well inside its callers'
-  300 ms.
+- The bus's who calls (`eyes/who`, `eyes/known`; the who socket until
+  #10152) and its queued messages are read at each turn. A who ask waits
+  up to 40 ms for its turn instead of 5, well inside its callers' 300 ms.
 - The ten-second line says the turns and how long after its capture each
   frame was read (p50 and p95): `N turns, each frame read p50 X p95 Y ms
   after its capture`.
 
 ### The runtime folder (#10243)
 
-`/run/pai-eyes` holds what the eyes write while they run:
-`who.sock` (no `frames.sock` since #10547; no `known` or `tellable` since
-#10152: who is known is asked of the eyes on the bus's `eyes/who` and
-`eyes/known`; no sight file, `sight.jpg`, and
-no full look, `look.jpg`, since #10152). pai-seen and pai-npu
-run as the same user (`pai`) and must not read it, so they hide it
-(`InaccessiblePaths=-/run/pai-eyes`); pai-cloud and pai-skills, which
-reached `who.sock` there, ask the eyes on the bus now. A `-` path is skipped when it
+`/run/pai-eyes` holds what the eyes write while they run: nothing now (no
+`who.sock` since #10152: every part asks the eyes on the bus's `eyes/who`
+and `eyes/known`; no `frames.sock` since #10547; no `known` or `tellable`,
+no sight file, `sight.jpg`, and no full look, `look.jpg`, since #10152). pai-seen and pai-npu
+run as the same user (`pai`) and still hide it
+(`InaccessiblePaths=-/run/pai-eyes`), a precaution now that it holds
+nothing. A `-` path is skipped when it
 is not there as the part starts, so the folder is made at boot by the
 product's tmpfiles (`pai.conf`, `pai`'s, 0755), before any part
 starts: pai-seen starts before the eyes. And the eyes' unit keeps it
@@ -1756,8 +1755,9 @@ this room" until someone asks to be recognised.
   file's `version` in the same change, so an older build sets the file
   aside whole instead of recognising more widely and then dropping the
   field at its next save.
-- **Asked.** One line of JSON on `--who-socket` (on lamp-4ace
-  `/run/pai-eyes/who.sock`) and one line back:
+- **Asked.** One call on the bus's private `eyes/who`, its body a line of
+  JSON as the who socket took (only lamp-4ace's pinned eyes still bind
+  `/run/pai-eyes/who.sock`), and its answer back:
   - `{"remember":"Minh"}` takes five prints over the next looks while that
     one face is at the lamp and answers `{"remembered":"Minh","replaced":[]}`:
     `replaced` names the people that remembering forgot to keep it, as
@@ -1870,12 +1870,13 @@ this room" until someone asks to be recognised.
     them, and `{"tellable_check":[IDS]}` whether each still said yes to
     being named ([below](#who-is-known-asked-10152), #10152).
   - Remembering someone already known replaces their prints.
-- **Who may ask.** Each request on the socket is taken only from the part
-  that asks it on a product lamp, as the kernel names the connector
-  (`SO_PEERCRED` and its pid's cgroup, `pai_ipc::caller`;
-  `src/who_callers.rs`), never from anything the line says. The socket stays
-  a direct service, with this caller check (the PM's ruling, Queue
-  c7688637392).
+- **Who may ask.** Each call on `eyes/who` is taken only from the part
+  that asks it on a product lamp, as the kernel names the caller
+  (`SCM_CREDENTIALS` and its pid's cgroup, read by the bus;
+  `src/who_callers.rs`), never from anything the line says. The socket was
+  a direct service with this caller check (the PM's ruling, Queue
+  c7688637392) until #10152 moved every caller to the bus, where the same
+  check holds each call.
 
   | Request | Who may ask | Why |
   |---|---|---|
@@ -1930,16 +1931,15 @@ this room" until someone asks to be recognised.
     (`list`, `forget`, …), the unit (or `no system service as uid N`) and
     its uid, and how many were refused in all; never a name the line
     carried. At most 16 callers are counted apart, the rest together. While
-    any are refused, once a minute: `pai-eyes: who socket, last minute: N
+    any are refused, once a minute: `pai-eyes: eyes/who, last minute: N
     requests refused for their caller (…)`.
-  - Each connection is taken by `accept_who` (`src/main.rs`), the socket
-    loop's only way to a request: it reads the line, hands a v2 frame on to
-    the v2 path, and checks a legacy line before handing it on. Its test
-    drives a real socket.
-  - The check is one `SO_PEERCRED` and one read of the caller's cgroup a
-    request (a second for root in no unit; and the kit's setting for the
-    bridge), against the 200 ms the eyes give a caller to send its line.
-    Its cost on a lamp, with the cgroup reads: owed.
+  - Each call is taken by `services::who_call`: the bus has checked its
+    caller against the service's list before a byte is read, and the call
+    is then held to what that caller may ask (`who_callers::takes`); a v2
+    frame goes to the v2 path. Its tests drive a real bus.
+  - The check is the bus's read of the caller's credentials and cgroup a
+    call (a second for root in no unit; and the kit's setting for the
+    bridge). Its cost on a lamp, with the cgroup reads: owed.
   - **What the check can't stop.** It holds against a part that connects
     itself, not against one that controls an asker or reaches what the eyes
     keep another way:
@@ -2061,8 +2061,8 @@ no reader sees half of one. A restart of the eyes empties it, as it
 emptied `/run/pai-eyes`. A forget the eyes answer (`{"forget":NAME}`,
 `forgot` true or false) lets go who is known before its answer, known
 fresh or held unsure, as the camera closing does: the next ask is answered
-nobody, and each subscriber hears it at that turn, with no camera frame
-needed. `--known-file`, which units from before still
+nobody, and the waits on `eyes/known` are answered at that turn, with no
+camera frame needed. `--known-file`, which units from before still
 pass, is taken once and ignored, with a journal line; the product units
 no longer pass it.
 
@@ -2084,24 +2084,21 @@ no longer pass it.
   (`pai_msgs::known::FRESH`, 4 s; the voice's 8 s `known_lately`; the
   skills' 2 s for the owner). `names_rev` is in every answer, so an error
   line is never read as nobody known.
-- **`{"known_subscribe":true}`** keeps the connection open: the eyes send
-  the same answer at once, again at the turn of their loop after any part
-  changes or is renewed (the place the files were written: a recognition's
-  decision, a request, the camera closing), and at least every second
+- **`{"known_wait":REV}`** on `eyes/known` (the socket's
+  `{"known_subscribe":true}` went with it, #10152; it is `not_understood`
+  on the bus): the eyes answer at once when `REV` is not their count of
+  changes and renewals, again at the turn of their loop after any part
+  changes or is renewed (a recognition's decision, a request, the camera
+  closing), and at least every second
   (`pai_msgs::known::SUBSCRIBE_HEARTBEAT`), so a reader tells eyes that
   stopped from eyes with nothing new. Each answer also carries `changed_us`,
   when who is known last changed on the host's monotonic clock (a renewal
   is no change), for the voice's count of how late it heard a change. The
-  eyes keep at most 8 subscribers (`known_now::MOST_SUBSCRIBERS`), each
-  caller within its own share (`known_now::Of::most`): 5 for the voice, 2
-  for pai-skills and 1 for root by hand. A caller past its own share is
-  answered `{"error":"busy"}`, so a pai-skills that subscribes again and
-  again never takes the voice's room. A write never waits: one that can't be
-  made whole at once (a reader that stopped reading, or one gone) drops
-  that subscriber, who subscribes again. A subscription takes one of the
-  four connections a pass takes as it comes, never one after. Once a
-  minute, while any were, the journal counts the subscribers dropped and
-  refused, numbers only.
+  eyes keep at most 8 waits, each caller
+  within its own share (`known_now::Of::most`): 5 for the voice, 2 for
+  pai-skills and 1 for root by hand. A caller past its own share is
+  answered `{"error":"busy"}`, so a pai-skills that waits again and again
+  never takes the voice's room ([below](#who-is-asked-on-the-bus-10152)).
 - **`{"tellable_check":[IDS]}`**, 1 to 20 memory ids (`person_id` of a
   name: `p-` and 16 hex), is answered `{"tellable":true}` only when each is
   someone who said yes to being named, else `false`; never a name. Any
@@ -2113,7 +2110,8 @@ no longer pass it.
   (`KnownAnswer::for_skills`): never the face, the hold, the one held
   unsure, the v2 record or `changed_us`. `tellable_check` from pai-cloud
   alone. Root by hand may ask all three, in full. None is journaled.
-  `known_subscribe` is the who socket's, and no product part asks it now.
+  `known_subscribe`, the old who socket's, is answered `not_understood` on
+  the bus.
 - **The voice** keeps a wait on `eyes/known` on one thread a process
   (`crates/voice/src/eyes_known.rs`, #10152) and keeps the last answer.
   Every reader reads that copy: none asks, waits or opens a file.
@@ -2151,13 +2149,16 @@ no longer pass it.
 ### Who is asked on the bus (#10152)
 
 The product owner's rule is strict: every private socket between programs
-moves onto the bus. The eyes answer every ask of the who socket on the
-bus's private service `eyes/who` too (`pai_msgs/EyesWho`,
+moves onto the bus. The eyes answer every ask that was a who socket line
+on the bus's private service `eyes/who` (`pai_msgs/EyesWho`,
 `pai_msgs::known::WHO_SERVICE`; [bus.md](bus.md), "Private calls"), with
 `PAI_BUS=on` (the product's): the line, as JSON, is the call's body, and
-the answer is the reply's, as on the socket. The socket stays until its
-last caller has moved ([bus.md](bus.md), "Moving from sockets"); then it
-goes.
+the answer is the reply's. **The who socket is gone**: every caller asks
+on the bus, and the eyes bind no socket. `--who-socket` is taken once and
+ignored, with one journal line; the product's unit still passes it for one
+build, since an older pai-eyes will not start with the recogniser and
+without it ([updates.md](updates.md)). Its row in `paths.tsv` becomes
+`moved` when the units' words for it go, a build later.
 
 - **Who may call.** The bus takes a call only from the parts that ask
   anything here, as the kernel names each call's sender
@@ -2169,8 +2170,9 @@ goes.
   table above (`services::who_call`, the same `who_callers::takes` as a
   socket line), and refused `{"error":"authority"}` otherwise, counted and
   said as on the socket. A v2 frame is the voice's alone, and `disabled`.
-- **The camera loop answers.** Up to 16 calls a turn (`MOST_WHO_CALLS`),
-  before the socket's four connections, through the same handling: a
+- **The camera loop answers.** Up to 16 calls a turn (`MOST_WHO_CALLS`;
+  the socket's four connections a turn went with it), through the same
+  handling: a
   remembering is answered once its prints are taken, the call kept till
   then. `{"who":true}` on the bus is answered only while the camera is
   permitted, as the bus's answer always was.
@@ -2200,9 +2202,9 @@ goes.
   subscribers' shares (`known_now::Waiters`: 5 for the voice, 2 for
   pai-skills, 1 by hand; past it, `busy`), the skills' cut and the
   heartbeat; the journal counts waits refused, numbers only.
-  `known_subscribe` is the socket's alone (`not_understood` on the bus),
-  and `known_wait` `eyes/known`'s alone (`not_understood` on `eyes/who` and
-  on the socket; anything else on `eyes/known` is `not_understood`), each
+  `known_subscribe`, the old socket's, is `not_understood` on the bus,
+  and `known_wait` is `eyes/known`'s alone (`not_understood` on `eyes/who`;
+  anything else on `eyes/known` is `not_understood`), each
   after the caller check: a caller asking what it may not ask is answered
   `{"error":"authority"}` first. A call's body must name its key: `{}` is
   no wait.
@@ -2219,8 +2221,7 @@ goes.
   `PAI_EYES_WHO_SERVICE=eyes/eval_who` (the session's drop-in,
   `tools/vision-session.sh`; `pai_msgs::known::EVAL_WHO_SERVICE`) the eyes
   serve `eyes/eval_who` in place of `eyes/who`, and no `eyes/known` or
-  `eyes/photo`, as
-  their who socket is then the session's own, so no part asking the lamp's
+  `eyes/photo`, so no part asking the lamp's
   eyes who is known is told a participant's name; any other value is
   refused at start (`services::who_service`).
 - **Receipts.** Each answered call leaves the bus's content-free receipt
@@ -2258,7 +2259,7 @@ goes.
   and the voice (`pai_voice::eyes_bus`, on its own bus root: every ask of
   its face tools, its photo watch, its owner check and required-face
   frames on `eyes/who`, who is known by waits on `eyes/known`). The kit's
-  `robot/socket` still reaches the socket until it goes.
+  `robot/socket` no longer reaches it.
   - **What the voice gave up with the socket.** A forget sent on someone's
     authority is checked before its call and after the eyes' answer, which
     is dropped if the authority fell meanwhile; the socket also checked
@@ -3859,8 +3860,8 @@ looking.
 
 ### A face from a photo (`eyes/photo`, faces from a photo)
 
-On whenever the eyes remember faces (`--recogniser`, `--people`,
-`--who-socket`) with the bus (`PAI_BUS=on`). pai-cloud sends the app's
+On whenever the eyes remember faces (`--recogniser`, `--people`) with the
+bus (`PAI_BUS=on`). pai-cloud sends the app's
 photo (`faces.add_photo`, cloud.md "A face from the app's photo") in parts
 on the bus's private `eyes/photo` (`pai_msgs/EyesPhoto`,
 `pai_msgs::known::PHOTO_SERVICE`; #10152), taken from `pai-cloud.service`
@@ -4022,7 +4023,7 @@ wipe in `crates/setup/tests/it/reset.rs`. Not run on a lamp.
 
 ### How familiar a remembered person is (`--visits on`, #1670)
 
-Off unless `pai-eyes --visits on`, which needs the recogniser (`--recogniser`, `--people`, `--who-socket`). Only
+Off unless `pai-eyes --visits on`, which needs the recogniser (`--recogniser`, `--people`). Only
 for someone who asked to be remembered. The first builder's ruling on #1670
 (12:19): keep less than a day-by-day record, and the owner decides whether
 it is on in the product.

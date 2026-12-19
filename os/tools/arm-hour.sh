@@ -182,10 +182,10 @@ end
 row | 9 | Faces from a photo, confirmed at the lamp | still | 5 min
 do | A consenting person's photo is added while they are out of view; then they sit facing the lamp and answer "Yes, remember me."
 watch | The lamp asks once, by the name chosen, and keeps them.
-sheet | #1968, Ten, 19 Oct 20:04Z (the photo is copied from the Mac: by hand; who.sock read with socat or nc -U, no Python on the lamp)
-need | socat or nc -U, and root by sudo -n (the eyes take these by hand from root alone) | { command -v socat || command -v nc; } >/dev/null && sudo -n test -w /run/pai-eyes/who.sock
-proof | m='{"list":true}'; if command -v socat >/dev/null; then printf '%s\n' "$m" | sudo -n socat -t 5 - UNIX-CONNECT:/run/pai-eyes/who.sock; else printf '%s\n' "$m" | sudo -n nc -U -w 5 /run/pai-eyes/who.sock; fi | head -1
-proof | m='{"who":true}'; if command -v socat >/dev/null; then printf '%s\n' "$m" | sudo -n socat -t 5 - UNIX-CONNECT:/run/pai-eyes/who.sock; else printf '%s\n' "$m" | sudo -n nc -U -w 5 /run/pai-eyes/who.sock; fi | head -1
+sheet | #1968, Ten, 19 Oct 20:04Z (the photo is copied from the Mac: by hand; the eyes asked on the bus's eyes/who by pai-bus call, #10152: their who socket is gone)
+need | pai-bus, and root by sudo -n in a login session (the eyes take these by hand from root alone) | command -v pai-bus >/dev/null && sudo -n pai-bus call eyes/who pai_msgs/EyesWho '{"list":true}' --private on >/dev/null
+proof | sudo -n pai-bus call eyes/who pai_msgs/EyesWho '{"list":true}' --private on | head -1
+proof | sudo -n pai-bus call eyes/who pai_msgs/EyesWho '{"who":true}' --private on | head -1
 end
 row | 10 | The first five minutes | moves | 15 min
 do | A new person in the chair, a hand near the arm. Once they sit, the lamp starts its first five minutes on its own; they answer each step as it asks. Say "stop" at any jerk.

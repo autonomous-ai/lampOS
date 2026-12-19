@@ -1104,8 +1104,8 @@ async fn the_services_reach_the_lamps_sockets() {
     });
     std::fs::create_dir_all(sockets.mood.parent().unwrap()).unwrap();
     let mood = UnixDatagram::bind(&sockets.mood).unwrap();
-    // One of the kit's sockets (`Sockets::streams`), the eyes' who.
-    let echo = sockets.who.clone();
+    // One of the kit's sockets (`Sockets::streams`), the skills' calls.
+    let echo = sockets.skills.join("call.sock");
     let echoed = fake_stream(&echo, |line| format!("{line}\nplain words\n"));
     let thought = fake_stream(&sockets.think_fast, |_| {
         "{\"text\":\"Hello there.\"}\n".into()
@@ -1898,7 +1898,7 @@ async fn a_body_that_stopped_reading_fails_the_call_in_time_and_others_still_ans
     // Bound and never read, its queue full even to a fresh sender.
     let _mood = UnixDatagram::bind(&sockets.mood).unwrap();
     let _senders = fill_queue(&sockets.mood);
-    let echo = lamp.run.join("pai-eyes/who.sock");
+    let echo = lamp.run.join("pai-skills/call.sock");
     let _echoed = fake_stream(&echo, |line| format!("{line}\n"));
     let mut client = Client::connect(&lamp).await;
     let asked = Instant::now();
