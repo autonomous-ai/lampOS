@@ -90,7 +90,7 @@
       ]
     },
     "colour": {
-      "description": "lamp_msgs::Light::COLOURS.",
+      "description": "pai_msgs::Light::COLOURS.",
       "enum": [
         "yellow",
         "red",
@@ -105,7 +105,7 @@
       ]
     },
     "pattern": {
-      "description": "lamp_msgs::PatternKind: a breath, a candle's wander, one soft pulse around. Never a blink or a flash.",
+      "description": "pai_msgs::PatternKind: a breath, a candle's wander, one soft pulse around. Never a blink or a flash.",
       "enum": [
         "breathe",
         "candle",
@@ -345,7 +345,7 @@
           "pattern": "^[A-Za-z0-9+/]{86}==$"
         },
         "token": {
-          "description": "On the control socket only (/run/lampos-control/control.sock): the one-run token a skill's run holds, 43 characters of base64url; the client is then c_0 and the sig 64 zero bytes. A secret: never logged.",
+          "description": "On the control socket only (/run/pai-control/control.sock): the one-run token a skill's run holds, 43 characters of base64url; the client is then c_0 and the sig 64 zero bytes. A secret: never logged.",
           "type": "string",
           "pattern": "^[A-Za-z0-9_-]{43}$"
         }
@@ -1342,7 +1342,7 @@
       "additionalProperties": false
     },
     "app.push": {
-      "description": "One part of an app package of this computer's own (format 2, kind app, unsigned: no lamp-skill.sig; docs/apps.md), sent in order from 0, the whole push within 60 s, a broken push resent from 0; the last part's answer comes once the lamp has checked and installed it, replacing this computer's app of that name. The pairing is the owner's yes: no yes at the lamp. Needs the skills grant and every grant the manifest asks (never remember); refused without LAMP_STORE_APPS or the lamp's apps helper.",
+      "description": "One part of an app package of this computer's own (format 2, kind app, unsigned: no lamp-skill.sig; docs/apps.md), sent in order from 0, the whole push within 60 s, a broken push resent from 0; the last part's answer comes once the lamp has checked and installed it, replacing this computer's app of that name. The pairing is the owner's yes: no yes at the lamp. Needs the skills grant and every grant the manifest asks (never remember); refused without PAI_STORE_APPS or the lamp's apps helper.",
       "type": "object",
       "properties": {
         "id": {
@@ -1966,7 +1966,7 @@
               "$ref": "#/$defs/id"
             },
             "tools": {
-              "description": "Only in an installed app's hello answer: true when this lamp may send the app the model's tool calls (app.call; LAMP_APP_TOOLS on). Left out otherwise, and by a lamp built before it: read it as false.",
+              "description": "Only in an installed app's hello answer: true when this lamp may send the app the model's tool calls (app.call), as every lamp since #8406 does. Left out by a lamp built before it: read it as false.",
               "type": "boolean"
             },
             "taken": {
@@ -3732,7 +3732,7 @@
       "additionalProperties": false
     },
     "pose": {
-      "description": "One person's pose in a JPEG of the computer's own (a camera frame it has), from the lamp's NPU: the reply's pose (score and the 17 COCO keypoints in the picture's own pixels, or null with no person), width, height, model and ms. jpeg is standard base64, 1 to 204800 characters (a JPEG of at most 150 KiB, so the frame stays under the 256 KiB WebSocket cap): a 640x480 frame at high quality fits; send a smaller or more compressed one otherwise. Needs the camera grant; local network only (refused on a remote connection, as the camera's ops); refused while the lamp is private (private). Off unless the lamp's LAMP_NPU switch is on (off). On first use the lamp fetches its pose model from the Store (preparing, with retry_ms, about 2000); unavailable when no model could be fetched or checked or the lamp has no NPU (with retry_ms when it will try again). One computer asks at most 15 a second, 5 while the board is warm and 1 while hot (rate, with retry_ms); busy (with retry_ms) when the NPU's share for all computers is used; bad_request when jpeg is not a JPEG.",
+      "description": "One person's pose in a JPEG of the computer's own (a camera frame it has), from the lamp's NPU: the reply's pose (score and the 17 COCO keypoints in the picture's own pixels, or null with no person), width, height, model and ms. jpeg is standard base64, 1 to 204800 characters (a JPEG of at most 150 KiB, so the frame stays under the 256 KiB WebSocket cap): a 640x480 frame at high quality fits; send a smaller or more compressed one otherwise. Needs the camera grant; local network only (refused on a remote connection, as the camera's ops); refused while the lamp is private (private). Off unless the lamp's PAI_NPU switch is on (off). On first use the lamp fetches its pose model from the Store (preparing, with retry_ms, about 2000); unavailable when no model could be fetched or checked or the lamp has no NPU (with retry_ms when it will try again). One computer asks at most 15 a second, 5 while the board is warm and 1 while hot (rate, with retry_ms); busy (with retry_ms) when the NPU's share for all computers is used; bad_request when jpeg is not a JPEG.",
       "type": "object",
       "properties": {
         "id": {
@@ -3808,7 +3808,7 @@
       ]
     },
     "microphone.stream": {
-      "description": "The microphone's sound, each 20 ms block the ears share on mic1/audio (mono, 16 kHz, S16LE), as a binary WebSocket message: the header's length (4 bytes, big-endian), the header (JSON: ev microphone.audio, sequence, lost, sample_rate, channels, format, bytes), then the samples, 640 bytes. Until on is false, stop, the connection closes, or a microphone.ended event (the lamp turned private, someone else came into view, or no block came for 2 s: the ears share their sound only with LAMP_BUS_AUDIO=on). On again while one runs replaces it. Needs the microphone grant, the lamp's own network and the owner's switch (lamp-control --microphone on, LAMP_CONTROL_MICROPHONE=on; off unless given: refused, the microphone stream is off on this lamp). Refused while the lamp is private, while more than one person is in view (refused: someone else is here; the door can't tell the owner from anyone else), and where the ring can't show its mark; either of the first two also ends a running stream with microphone.ended.",
+      "description": "The microphone's sound, each 20 ms block the ears share on mic1/audio (mono, 16 kHz, S16LE), as a binary WebSocket message: the header's length (4 bytes, big-endian), the header (JSON: ev microphone.audio, sequence, lost, sample_rate, channels, format, bytes), then the samples, 640 bytes. Until on is false, stop, the connection closes, or a microphone.ended event (the lamp turned private, someone else came into view, or no block came for 2 s: the ears share their sound only with PAI_BUS_AUDIO=on). On again while one runs replaces it. Needs the microphone grant, the lamp's own network and the owner's switch (pai-control --microphone on, PAI_CONTROL_MICROPHONE=on; off unless given: refused, the microphone stream is off on this lamp). Refused while the lamp is private, while more than one person is in view (refused: someone else is here; the door can't tell the owner from anyone else), and where the ring can't show its mark; either of the first two also ends a running stream with microphone.ended.",
       "type": "object",
       "properties": {
         "id": {
@@ -3933,7 +3933,7 @@
       "additionalProperties": false
     },
     "phrases.set": {
-      "description": "An installed app's phrases, replaced whole (an empty list clears them): matched on the lamp as subscribe's are, and told as phrase.heard, never what was said. At most 16 an app across its connections, each 8 letters at least. Needs hear. Only on an app's socket (LAMP_APP_SOCKET); the manifest's own triggers come as app.trigger whether or not this is ever sent.",
+      "description": "An installed app's phrases, replaced whole (an empty list clears them): matched on the lamp as subscribe's are, and told as phrase.heard, never what was said. At most 16 an app across its connections, each 8 letters at least. Needs hear. Only on an app's socket (PAI_APP_SOCKET); the manifest's own triggers come as app.trigger whether or not this is ever sent.",
       "type": "object",
       "properties": {
         "id": {
@@ -4086,7 +4086,7 @@
       "additionalProperties": false
     },
     "app.answer": {
-      "description": "The app's answer to an app.call (LAMP_APP_TOOLS on): call, that event's id, and exactly one of result, a JSON object of at most 2048 bytes serialized, or error, one line of the app's own words (no control characters, at most 200 characters (lamp-control counts them), never one of the lamp's: timeout, too_long, busy, private, stopped, unknown tool, not running). A result or error over its bound ends the call as too_long. Answered taken: true once, for the app's call in flight within 4.5 s; false otherwise. Refused off with the switch off, rate past ten answers a second an app (retry_ms), and bad_request for any other shape. JSON Schema can't count a result's bytes, so lamp-control checks it.",
+      "description": "The app's answer to an app.call: call, that event's id, and exactly one of result, a JSON object of at most 2048 bytes serialized, or error, one line of the app's own words (no control characters, at most 200 characters (lamp-control counts them), never one of the lamp's: timeout, too_long, busy, private, stopped, unknown tool, not running). A result or error over its bound ends the call as too_long. Answered taken: true once, for the app's call in flight within 4.5 s; false otherwise. Refused off with the switch off, rate past ten answers a second an app (retry_ms), and bad_request for any other shape. JSON Schema can't count a result's bytes, so lamp-control checks it.",
       "type": "object",
       "properties": {
         "id": {
@@ -4354,7 +4354,7 @@
       "additionalProperties": false
     },
     "app_request": {
-      "description": "The ops only an installed app's socket (LAMP_APP_SOCKET) takes, besides the door's own that its manifest's grants allow. Apart from `request` until lamp-control's app socket takes them as ops (#7415).",
+      "description": "The ops only an installed app's socket (PAI_APP_SOCKET) takes, besides the door's own that its manifest's grants allow. Apart from `request` until lamp-control's app socket takes them as ops (#7415).",
       "oneOf": [
         {
           "$ref": "#/$defs/phrases.set"
@@ -4474,7 +4474,7 @@
             }
           },
           "then": {
-            "description": "The voice's model calls one of the app's tools (LAMP_APP_TOOLS on; the manifest's tools file, newest on apps/tools): call, the call's id (app-<boot>-<request>-<n>, the app's idempotency key), the tool's name and its args, an object of at most 2048 bytes. One call in flight an app. Answer it with app.answer within 4.5 s; after that the lamp sends app.call.stopped and takes no answer.",
+            "description": "The voice's model calls one of the app's tools (the manifest's tools file, newest on apps/tools): call, the call's id (app-<boot>-<request>-<n>, the app's idempotency key), the tool's name and its args, an object of at most 2048 bytes. One call in flight an app. Answer it with app.answer within 4.5 s; after that the lamp sends app.call.stopped and takes no answer.",
             "properties": {
               "call": {
                 "type": "string",
