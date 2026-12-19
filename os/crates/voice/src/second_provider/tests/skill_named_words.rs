@@ -622,9 +622,6 @@ fn a_held_yes_leaves_yes_please_to_the_held_question() {
                         asked: true,
                         line: None,
                         asked_again: false,
-                        one_face: false,
-                        offered_alone: false,
-                        face_yes: false,
                     });
                 }
                 engine

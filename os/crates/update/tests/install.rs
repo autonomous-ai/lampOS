@@ -10640,10 +10640,9 @@ fn developer_think_is_absent_from_product_tasks_and_the_register() {
     }
 }
 
-/// `PAI_ONE_FACE_FORGETS_ON_YES` is off in the product until its own row leg
-/// (#9303; the lead's 5 Dec condition, a gain with 0 privacy leaks, is met,
-/// but it was in neither kit's ON arm): the voice's unit never names it, not
-/// even in a commented-out line.
+/// `PAI_ONE_FACE_FORGETS_ON_YES` (#9303) was never on in the product and is
+/// gone from the voice (#10529): the voice's unit never names it, not even in
+/// a commented-out line.
 #[test]
 fn the_product_voice_unit_names_no_9303_switch() {
     let voice = install::PRODUCT
