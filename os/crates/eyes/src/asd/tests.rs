@@ -825,6 +825,7 @@ fn with_no_npu_and_no_sound_the_read_never_blocks_the_eyes_and_says_nothing_yes(
             look: frame % 6 == 0,
             look_us: 1_000_000 + (frame - frame % 6) * FRAME_US,
             generation: asd.generation(),
+            line: Some(0),
         });
     }
     assert!(
@@ -1302,6 +1303,7 @@ fn offer_live_faces(
             look: frame % 6 == 0,
             look_us: at - (frame % 6) * FRAME_US,
             generation: generation.unwrap_or_else(|| asd.generation()),
+            line: Some(0),
         }));
         let due = Duration::from_micros((frame + 1) * FRAME_US);
         if let Some(wait) = due.checked_sub(began.elapsed()) {
@@ -2354,7 +2356,7 @@ fn the_minute_line_counts_the_looks_without_span() {
     assert!(
         counts
             .line()
-            .ends_with("; 3 looks without SPAN for no read"),
+            .contains("; 3 looks without SPAN for no read; 0 frames not decoded"),
         "{}",
         counts.line()
     );
@@ -2729,4 +2731,469 @@ fn a_lifted_looks_faces_are_not_cropped_for_light_asd() {
         )
     );
     assert_eq!(faces[1].0, 9);
+}
+
+/// A frame as the crop thread takes it: its capture time, JPEG, faces as
+/// shares, whether a look's, and that look's time.
+type CameraFrame = (u64, Vec<u8>, Vec<(u32, FaceBox)>, bool, u64);
+
+/// Frames of one face moving across, a look every third frame, its box held
+/// between, `count` of them from 1 s, 40 ms apart, as the camera makes them.
+fn moving_face(count: u64) -> Vec<CameraFrame> {
+    let mut frames = Vec::new();
+    let mut held = FaceBox {
+        x1: 0.30,
+        y1: 0.25,
+        x2: 0.50,
+        y2: 0.55,
+    };
+    let mut look_us = 0;
+    for k in 0..count {
+        let at_us = 1_000_000 + k * FRAME_US;
+        let look = k % 3 == 0;
+        if look {
+            let dx = 0.002 * k as f32;
+            held = FaceBox {
+                x1: 0.30 + dx,
+                y1: 0.25 + dx / 2.0,
+                x2: 0.50 + dx,
+                y2: 0.55 + dx / 2.0,
+            };
+            look_us = at_us;
+        }
+        frames.push((
+            at_us,
+            camera_jpeg(320, 240, k as u32),
+            vec![(7u32, held)],
+            look,
+            look_us,
+        ));
+    }
+    frames
+}
+
+type Asked = std::collections::BTreeMap<(u32, u64), (Vec<u8>, Vec<f32>)>;
+
+/// Runs `frames` through `cropper` as the crop thread does: the line known
+/// as each frame comes (`line(at_us)`), then the frame; the sound heard up
+/// to 100 ms past each frame, its frames numbered so each second's differ.
+fn crop_all(
+    cropper: &mut Cropper,
+    frames: &[CameraFrame],
+    line: impl Fn(u64) -> Option<u64>,
+) -> Asked {
+    let mut sound = Sound::default();
+    let mut fed = 0u64;
+    let mut asked = Asked::new();
+    for (at_us, jpeg, shares, look, look_us) in frames {
+        while fed <= at_us + 100_000 {
+            sound.push(&MfccRecord {
+                at_us: fed,
+                line: 1,
+                frames: (0..10u64)
+                    .map(|k| [((fed / MFCC_FRAME_US + k) % 997) as f32; MFCC])
+                    .collect(),
+            });
+            fed += 100_000;
+        }
+        let mut asks = cropper.line(line(*at_us), *at_us, &sound);
+        asks.extend(cropper.frame_jpeg(
+            *at_us,
+            jpeg.clone(),
+            (320, 240),
+            shares,
+            *look,
+            *look_us,
+            &sound,
+        ));
+        for ask in asks {
+            let before = asked.insert((ask.id, ask.end_us), (ask.crops, ask.mfcc));
+            assert!(before.is_none(), "a second read twice: {}", ask.end_us);
+        }
+    }
+    asked
+}
+
+#[test]
+fn with_no_line_the_lazy_read_decodes_no_frame_and_reads_no_second() {
+    let counts = Arc::new(Mutex::new(Counts::default()));
+    let mut lazy = Cropper::new(counts.clone()).lazy();
+    let frames = moving_face(100);
+    let asked = crop_all(&mut lazy, &frames, |_| None);
+    assert!(asked.is_empty());
+    let counts = counts.lock().expect("counts");
+    // Not one decode; every frame cropped so far waited, then went.
+    assert_eq!((counts.decodes, counts.crops, counts.seconds), (0, 0, 0));
+    assert!(counts.not_decoded > 50, "{}", counts.not_decoded);
+    // The same frames with every second read: one decode a frame cropped.
+    let eager_counts = Arc::new(Mutex::new(Counts::default()));
+    let mut eager = Cropper::new(eager_counts.clone());
+    let read = crop_all(&mut eager, &frames, |_| None);
+    assert!(read.len() >= 2);
+    assert_eq!(
+        eager_counts.lock().expect("counts").decodes,
+        100 - LOOKAHEAD_FRAMES as u64
+    );
+}
+
+#[test]
+fn a_line_reads_the_seconds_it_wants_byte_for_byte_as_if_every_frame_were_decoded() {
+    // A line from 2.15 s, found from the frame at 2.35 s (its detector's
+    // delay) to the one at 3.3 s; then none; another from 6.6 s, found at
+    // once, to the end.
+    let line = |at_us: u64| match at_us {
+        2_350_000..=3_300_000 => Some(2_150_000),
+        6_600_000.. => Some(6_600_000),
+        _ => None,
+    };
+    let frames = moving_face(200);
+    let all = crop_all(
+        &mut Cropper::new(Arc::new(Mutex::new(Counts::default()))),
+        &frames,
+        |_| None,
+    );
+    let counts = Arc::new(Mutex::new(Counts::default()));
+    let mut lazy = Cropper::new(counts.clone()).lazy();
+    let read = crop_all(&mut lazy, &frames, line);
+    // Every second a line wants (ending after it began, by a second past
+    // the newest frame heard with it), and only those, the same bytes.
+    let wanted: Vec<u64> = all
+        .keys()
+        .map(|(_, end)| *end)
+        .filter(|end| (*end > 2_150_000 && *end <= 3_300_000 + LINE_TAIL_US) || *end > 6_600_000)
+        .collect();
+    assert!(wanted.len() >= 4, "{wanted:?}");
+    assert_eq!(read.keys().map(|(_, end)| *end).collect::<Vec<_>>(), wanted);
+    for (key, ask) in &read {
+        assert_eq!(Some(ask), all.get(key), "second {key:?}");
+    }
+    let counts = counts.lock().expect("counts");
+    // The first line's first second came due (at 3 s, cropped when the
+    // frame at 3.2 s came) after it was found: read as it came; the frames
+    // before the lines' seconds, and between them, never decoded.
+    assert!(counts.not_decoded > 30, "{}", counts.not_decoded);
+    assert_eq!(counts.let_go, 0);
+    // The minute line's longest catch-up: the first line's waiting frames,
+    // decoded when it was found.
+    assert!(counts.catch_up_frames > 0, "{}", counts.catch_up_frames);
+    // Every frame cropped decoded once or let go undecoded (the second
+    // line runs to the end, so none waits now).
+    assert_eq!(
+        counts.decodes + counts.not_decoded,
+        200 - LOOKAHEAD_FRAMES as u64
+    );
+}
+
+#[test]
+fn a_second_due_before_its_line_was_found_is_read_late_the_same_bytes() {
+    // The face's seconds end at 2, 3, 4 s (its first crop at 1 s). A line
+    // that began at 1.9 s is found only with the frame at 2.4 s, after the
+    // second ending at 2 s was due (cropped when the frame at 2.2 s came).
+    let line = |at_us: u64| (at_us >= 2_400_000).then_some(1_900_000);
+    let frames = moving_face(90);
+    let all = crop_all(
+        &mut Cropper::new(Arc::new(Mutex::new(Counts::default()))),
+        &frames,
+        |_| None,
+    );
+    let counts = Arc::new(Mutex::new(Counts::default()));
+    let mut lazy = Cropper::new(counts.clone()).lazy();
+    let read = crop_all(&mut lazy, &frames, line);
+    assert!(read.contains_key(&(7, 2_000_000)), "{:?}", read.keys());
+    for (key, ask) in &read {
+        assert_eq!(Some(ask), all.get(key), "second {key:?}");
+    }
+    assert_eq!(
+        read.len(),
+        all.keys().filter(|(_, end)| *end > 1_900_000).count()
+    );
+    assert_eq!(counts.lock().expect("counts").read_late, 1);
+}
+
+#[test]
+fn frames_wait_undecoded_no_longer_than_the_hold_and_go_at_a_clear() {
+    let mut lazy = Cropper::new(Arc::new(Mutex::new(Counts::default()))).lazy();
+    let frames = moving_face(100);
+    let sound = Sound::default();
+    for (at_us, jpeg, shares, look, look_us) in &frames {
+        lazy.line(None, *at_us, &sound);
+        lazy.frame_jpeg(
+            *at_us,
+            jpeg.clone(),
+            (320, 240),
+            shares,
+            *look,
+            *look_us,
+            &sound,
+        );
+        // At most the hold's frames and the lookahead's, none older.
+        let newest = *at_us;
+        assert!(
+            lazy.held() as u64 <= LAZY_HOLD_US / FRAME_US + 1 + LOOKAHEAD_FRAMES as u64,
+            "{} held at {at_us}",
+            lazy.held()
+        );
+        assert!(
+            lazy.oldest_us()
+                .is_none_or(|oldest| newest - oldest <= LAZY_HOLD_US + FRAME_US)
+        );
+    }
+    assert!(lazy.held() > LOOKAHEAD_FRAMES);
+    lazy.line_over();
+    assert_eq!(lazy.held(), 0);
+    assert_eq!(lazy.oldest_us(), None);
+    // And by age: nothing captured before the cutoff stays.
+    let mut aged = Cropper::new(Arc::new(Mutex::new(Counts::default()))).lazy();
+    for (at_us, jpeg, shares, look, look_us) in &frames[..40] {
+        aged.frame_jpeg(
+            *at_us,
+            jpeg.clone(),
+            (320, 240),
+            shares,
+            *look,
+            *look_us,
+            &sound,
+        );
+    }
+    aged.drop_before(frames[39].0 + 1);
+    assert_eq!(aged.held(), 0);
+}
+
+#[test]
+fn the_crop_thread_decodes_nothing_while_no_line_is_heard() {
+    let folder = std::env::temp_dir().join(format!("lamp-eyes-asd-lazy-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let asd = Asd::start(see_through_head(), folder.join("faces.sock")).unwrap();
+    // Captured from 30 s on, so none is past the rings' span by the clock
+    // however slowly a loaded machine offers them.
+    let base = pai_ipc::monotonic_us() + 30_000_000;
+    let frames = moving_face(40);
+    for (at_us, jpeg, shares, look, look_us) in &frames {
+        let job = Job {
+            at_us: base + at_us,
+            jpeg: jpeg.clone(),
+            faces: shares.clone(),
+            look: *look,
+            look_us: base + look_us,
+            generation: asd.generation(),
+            line: None,
+        };
+        // Every frame taken, however busy the machine.
+        while !asd.offer(job.clone()) {
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+    // Every frame taken by the crop thread (a loaded machine is slow).
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while (asd.counts.lock().expect("counts").frames < 40 || asd.held() < 30)
+        && Instant::now() < deadline
+    {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let counts = asd.counts.lock().expect("counts").clone();
+    assert_eq!(counts.frames, 40);
+    assert_eq!((counts.decodes, counts.crops, counts.seconds), (0, 0, 0));
+    assert!(asd.held() >= 30, "{}", asd.held());
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// The minute line ends with the lazy read's counts.
+#[test]
+fn the_minute_line_counts_the_frames_and_seconds_no_line_read() {
+    let counts = Counts {
+        not_decoded: 812,
+        read_late: 2,
+        let_go: 1,
+        catch_up_us: 36_400,
+        catch_up_frames: 29,
+        ..Counts::default()
+    };
+    assert!(
+        counts.line().ends_with(
+            "; 812 frames not decoded for no line, 2 seconds read late as their line began, 1 let go, the longest catch-up 29 frames in 36.4 ms"
+        ),
+        "{}",
+        counts.line()
+    );
+}
+
+#[test]
+fn a_clear_stops_a_lines_catch_up_so_no_frame_from_before_it_is_decoded() {
+    let counts = Arc::new(Mutex::new(Counts::default()));
+    let generation = Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let mut lazy = Cropper::new(counts.clone())
+        .lazy()
+        .with_generation(generation.clone());
+    let frames = moving_face(61);
+    let sound = Sound::default();
+    // 2.4 s with no line: about 1.5 s of frames wait undecoded, and the
+    // face's seconds ending at 2 s and 3 s... come due unread.
+    for (at_us, jpeg, shares, look, look_us) in &frames[..60] {
+        lazy.line(None, *at_us, &sound);
+        lazy.frame_jpeg(
+            *at_us,
+            jpeg.clone(),
+            (320, 240),
+            shares,
+            *look,
+            *look_us,
+            &sound,
+        );
+    }
+    assert!(lazy.held() > 30);
+    assert_eq!(counts.lock().expect("counts").decodes, 0);
+    // A clear returns (`Asd::clear` bumps the generation); then a line that
+    // began before the unread second ending at 2 s is found.
+    generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let (at_us, jpeg, shares, look, look_us) = &frames[60];
+    let mut asks = lazy.line(Some(1_900_000), *at_us, &sound);
+    // Then, as the crop thread does, that job's frame: the frame its
+    // lookahead lets go is from before the clear, and is not decoded either.
+    asks.extend(lazy.frame_jpeg(
+        *at_us,
+        jpeg.clone(),
+        (320, 240),
+        shares,
+        *look,
+        *look_us,
+        &sound,
+    ));
+    assert!(asks.is_empty());
+    assert_eq!(
+        counts.lock().expect("counts").decodes,
+        0,
+        "frames from before the clear decoded after it"
+    );
+    // The frames that waited for a line went with the clear.
+    assert!(lazy.held() <= LOOKAHEAD_FRAMES, "{}", lazy.held());
+    // The crop thread's next step: its line over, the cropper of the new
+    // generation catches up again.
+    lazy.line_over();
+    lazy.cleared_to(1);
+    let fresh = moving_face(70);
+    let read = crop_all(&mut lazy, &fresh[..], |at_us| {
+        (at_us >= 2_300_000).then_some(1_900_000)
+    });
+    assert!(read.contains_key(&(7, 2_000_000)), "{:?}", read.keys());
+}
+
+#[test]
+fn two_faces_one_coming_mid_line_read_the_seconds_a_line_wants_byte_for_byte() {
+    // Face 7 all along; face 9, a new track, comes in at 2.6 s, in the
+    // first line. Each face's seconds a line wants, and only those, are the
+    // same bytes as with every frame decoded.
+    let line = |at_us: u64| match at_us {
+        2_350_000..=3_300_000 => Some(2_150_000),
+        6_600_000.. => Some(6_600_000),
+        _ => None,
+    };
+    let mut frames = moving_face(200);
+    for (_, _, shares, _, _) in frames.iter_mut().skip(40) {
+        shares.push((
+            9,
+            FaceBox {
+                x1: 0.60,
+                y1: 0.30,
+                x2: 0.78,
+                y2: 0.60,
+            },
+        ));
+    }
+    let all = crop_all(
+        &mut Cropper::new(Arc::new(Mutex::new(Counts::default()))),
+        &frames,
+        |_| None,
+    );
+    let counts = Arc::new(Mutex::new(Counts::default()));
+    let mut lazy = Cropper::new(counts.clone()).lazy();
+    let read = crop_all(&mut lazy, &frames, line);
+    let wanted: Vec<(u32, u64)> = all
+        .keys()
+        .copied()
+        .filter(|(_, end)| {
+            (*end > 2_150_000 && *end <= 3_300_000 + LINE_TAIL_US) || *end > 6_600_000
+        })
+        .collect();
+    assert!(wanted.iter().any(|(id, _)| *id == 9), "{wanted:?}");
+    assert!(wanted.iter().any(|(id, _)| *id == 7), "{wanted:?}");
+    assert_eq!(read.keys().copied().collect::<Vec<_>>(), wanted);
+    for (key, ask) in &read {
+        assert_eq!(Some(ask), all.get(key), "second {key:?}");
+    }
+    assert_eq!(counts.lock().expect("counts").let_go, 0);
+}
+
+#[test]
+fn a_line_found_after_the_hold_counts_every_second_it_wanted_as_let_go() {
+    // A line that began at 1.9 s, found only with the frame at 5.6 s: the
+    // seconds ending at 2, 3, 4 and 5 s came due unread, and the frames they
+    // read waited at most 1.5 s, so all four are let go and counted, even
+    // those that came due long before; none is read short of frames. The
+    // second ending at 6 s on is read whole.
+    let line = |at_us: u64| (at_us >= 5_600_000).then_some(1_900_000);
+    let frames = moving_face(180);
+    let all = crop_all(
+        &mut Cropper::new(Arc::new(Mutex::new(Counts::default()))),
+        &frames,
+        |_| None,
+    );
+    let counts = Arc::new(Mutex::new(Counts::default()));
+    let mut lazy = Cropper::new(counts.clone()).lazy();
+    let read = crop_all(&mut lazy, &frames, line);
+    for end in [2_000_000, 3_000_000, 4_000_000, 5_000_000] {
+        assert!(!read.contains_key(&(7, end)), "second {end} read");
+    }
+    assert!(read.contains_key(&(7, 6_000_000)), "{:?}", read.keys());
+    for (key, ask) in &read {
+        assert_eq!(Some(ask), all.get(key), "second {key:?}");
+    }
+    assert_eq!(counts.lock().expect("counts").let_go, 4);
+}
+
+#[test]
+fn short_lines_close_together_read_the_seconds_they_want_byte_for_byte() {
+    // Lines of 0.2 to 0.4 s, 0.3 s apart, each found 0.1 s after it began:
+    // the read switches from line to line every few frames.
+    let lines = [
+        (1_500_000u64, 1_900_000u64),
+        (2_200_000, 2_400_000),
+        (2_700_000, 3_100_000),
+        (3_400_000, 3_600_000),
+    ];
+    let line = |at_us: u64| {
+        lines
+            .iter()
+            .find(|(began, end)| at_us >= began + 100_000 && at_us <= *end)
+            .map(|(began, _)| *began)
+    };
+    let frames = moving_face(130);
+    let all = crop_all(
+        &mut Cropper::new(Arc::new(Mutex::new(Counts::default()))),
+        &frames,
+        |_| None,
+    );
+    let counts = Arc::new(Mutex::new(Counts::default()));
+    let mut lazy = Cropper::new(counts.clone()).lazy();
+    let read = crop_all(&mut lazy, &frames, line);
+    // Every second the looks' spans can use (ending inside a line) is read,
+    // the same bytes; so is any the tail keeps; none outside them.
+    for (_, end) in all.keys() {
+        let used = lines
+            .iter()
+            .any(|(began, last)| *end > *began && *end <= *last);
+        let kept = lines
+            .iter()
+            .any(|(began, last)| *end > *began && *end <= last - 40_000 + LINE_TAIL_US);
+        if used {
+            assert!(read.contains_key(&(7, *end)), "second {end} not read");
+        }
+        if !kept {
+            assert!(!read.contains_key(&(7, *end)), "second {end} read");
+        }
+    }
+    assert!(!read.is_empty());
+    for (key, ask) in &read {
+        assert_eq!(Some(ask), all.get(key), "second {key:?}");
+    }
+    assert_eq!(counts.lock().expect("counts").let_go, 0);
 }

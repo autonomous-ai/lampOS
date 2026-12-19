@@ -1,0 +1,7 @@
+# How long after its start the eyes' own speech detector finds a span: lamp-eyes' example own_speech_wav (the pinned
+# Silero VAD, the gate and bursts of 4, as lamp-eyes reads mic2/audio), its JSON's "spans" (start, end, s) and "opened"
+# (the end of the block each span opened on, s); lag = opened - start. Built from lamp-voice 15 Dec; the recordings'
+# mic2.wav under lamp-vision-evals data/attention-live-20261209/.
+monitor-quiet/run-20261209-204504            spans 55  lag ms p50 224 p90 268 p95 272 max 272
+monitor-quiet/run-20261210-223043            spans 57  lag ms p50 224 p90 264 p95 268 max 272
+monitor-looksfirst-a/talk10-20261210-212629  spans 46  lag ms p50 228 p90 268 p95 268 max 272

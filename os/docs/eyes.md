@@ -4274,9 +4274,11 @@ with the known face's id the eyes keep beside the known file
     (`asd::Verdicts::running_mean`; for the one near face, every passing id's
     reads, so a track found again mid-line keeps the line's mean); a face
     with no read yet is not vetoed. Light-ASD's own verdict is not used while
-    it is on. With it on, every frame of a near face goes to Light-ASD's crops
-    (a read without the voice's sound asks pai-npu nothing), so a line's
-    first second can be read at once. Without a readable `voice/activity`
+    it is on. With it on, every frame of a near face goes to Light-ASD's crop
+    thread (a read without the voice's sound asks pai-npu nothing), so a
+    line's first second can be read at once: the thread decodes frames and
+    reads seconds only for a line ("Only for a line", under Light-ASD
+    below). Without a readable `voice/activity`
     and without `PAI_EYES_SPEECH_OWN` in force it is dropped, said once,
     and `PAI_EYES_SPEAKING_HEARD`'s reading stands.
     **With `PAI_EYES_SPEAKING_ASD=on` and no read to veto by, it reads as
@@ -4741,7 +4743,78 @@ with the known face's id the eyes keep beside the known file
     fallback if libjpeg fails there too; libjpeg's errors are caught as
     panics, never its exit. The minute line's `ms a decode and crop` is the
     decode's time per decode, the frames dropped while they waited (a clear,
-    a line's end) not among them.
+    a line's end, no line) not among them.
+  - **Only for a line (`asd::Cropper::lazy`, always; #10784).** With SPAN,
+    every frame of a near face comes to the crop thread, but only the
+    seconds SPAN's veto and CARRY read are ever read: those that end after
+    the line began (`asd::Verdicts::running_mean` and `evidence` take reads
+    from the line's start). So each frame carries the line it is in as the
+    eyes know it when it comes (`asd::Job::line`: the start of the span
+    covering it, `own_speech::Shared::span_at`, the same span the looks'
+    SPAN reads). Its box is settled as before, 5 frames later; then, while
+    no line wants it, the frame waits as the camera made it and is let go
+    undecoded once it is 1.5 s older than the newest frame come to the crop
+    thread (`asd::LAZY_HOLD_US`); with no frame coming (a camera stall), the
+    crops' own 2 s age (`RING_US`, checked every 200 ms) lets it go. A face's second is read
+    when a line began before its end and the newest frame that came with
+    that line is at most a second before its end (`asd::LINE_TAIL_US`, so a
+    line's last looks still get their reads). Its frames are decoded then,
+    in order, as each would have been decoded as it was cropped. A second
+    that came due before its line was known (the eyes' own spans are found
+    224 ms after they begin, p50, at most 272 ms, on three monitor runs'
+    `mic2.wav`; the crop thread is 0.2 s behind the camera) is read late,
+    as soon as the line is known (`asd::Cropper::line`). A second whose
+    frames were already let go is not read rather than read short of frames,
+    counted, however long before its line was found it came due (each face's
+    unread seconds are remembered 10 s, `asd::SKIPPED_KEPT_US`). Without
+    SPAN, a frame comes only while a line is heard and every
+    second is read, as before (`Job::line` `Some(0)`). The replay and the
+    tests' one-thread reader (`asd::Reader`) read every second, as before.
+    **Every second read is the same bytes as without this**, and none a line
+    wants is missed: on recorded frames (the 25-a-second capture and seven
+    sessions' look frames, a seeded schedule of lines each found up to 272 ms
+    late), every one of the 678 seconds the looks' spans can use read (and
+    912 of the 912 the read's own rule wants), each the same 25 crops and 100
+    MFCC frames, none extra, and pai-voice's own read hashed the same; 35%
+    fewer decodes with 41% of the time on a line; with short lines close
+    together, 744 of 744
+    ([verification/eyes-asd-lazy-20261215](verification/eyes-asd-lazy-20261215/README.md)).
+    The seconds no line reads, and their frames, are never decoded. A line's
+    first read is about as soon as before (p50 1 ms, at most 116 ms later at
+    lamp-9e5f's 1.27 ms a decode and crop: the frames waiting are decoded when
+    the line begins), and no reply waits for it. That figure is modelled, the
+    recorded frames' lines and decodes at the lamp's decode time. Measured on
+    lamp-9e5f (16 Dec, the second run below), the longest catch-up took 20
+    frames in 60.3 ms, 3.0 ms a frame, about twice the modelled decode: the
+    recorded frames' worst line (2 frames later, 28 decoded) would be about
+    165 ms at that. That is past the crop thread's queue of 4 frames (160 ms,
+    `asd::QUEUE`), so in such a line a camera frame can be dropped while the
+    catch-up runs, counted in the minute line's `dropped`, never waited for;
+    both lamp runs below counted 0 dropped. The catch-up runs on the crop
+    thread, never on the eyes' look loop or the voice. The minute line ends
+    with `N frames not decoded for no line, N seconds read late as their line
+    began, N let go, the longest catch-up N frames in N ms` (the minute's
+    longest: the frames it decoded and how long it took). **On lamp-9e5f**
+    (16 Dec, main's pai-eyes at 7feece2914 against this one, two pairs of
+    5-minute blocks with the muted face clip; the run files are the PR's
+    pre-release asset `lampos-rows-10784`, each figure's file named in
+    [the verification README](verification/eyes-asd-lazy-20261215/README.md)):
+    8 of 8 bars; pai-eyes 3.6 points of a core lower (36.5 to 32.9, the
+    median of each build's 60 samples, both blocks together; by pair 36.1
+    to 31.4 and 37.5 to 34.2, whose mean is 4.0 lower); 6,099 of 11,838
+    frames (52%) not decoded for no line; 0 seconds let go, 0 undecoded, 0
+    dropped; 1.27 ms a decode and crop on both. Again on this build with the
+    review's fixes: 8 of 8 bars; pai-eyes 5.4 points lower (30.1 to 24.7;
+    by pair 30.9 to 24.9, 29.4 to 24.6); 10,843 of 11,854 frames (91%) not
+    decoded for no line; 0 let go, 0 dropped; the longest catch-up 20
+    frames in 60.3 ms. No second was read late in either run.
+    Light-ASD's `seconds read` a minute now counts only a
+    line's seconds, so it falls with the time no one talks; the reads lost
+    rule (`asd::READS_LOST_AFTER_US`) counts the failures of those reads,
+    across lines as before. Since the seconds between lines are no longer
+    read, no read lands between two lines to reset it: two failed seconds 30
+    s or more apart, one in each line, mark the reads lost, and SPAN reads as
+    without it until the next read lands, about a second into a line.
   - **The box:** a frame is cropped 5 frames (0.2 s) after it came
     (`LOOKAHEAD_FRAMES`), so its box is the median over the 5 frames before
     and after it, and a box held between two looks moves on the straight line
@@ -4905,9 +4978,12 @@ with the known face's id the eyes keep beside the known file
     about 2.2 s.
   - **What it keeps:** crops and MFCCs, in memory only, and the frames
     waiting for their crop: each a whole camera frame as the camera made it
-    (its JPEG, colour; not the faces' grey region), at most the lookahead's
-    5, the same 2 s age and clears as a crop, so none is held more than
-    about 2.2 s. Each crop and MFCC goes by its own
+    (its JPEG, colour; not the faces' grey region): the lookahead's 5, and
+    while no line wants them, those of the last 1.5 s (`asd::LAZY_HOLD_US`,
+    about 37 more, let go undecoded after it), the same 2 s age and clears
+    as a crop, so none is held more than about 2.2 s. About 42 frames are
+    about 5.7 MB at the camera's median 136 KB a frame (the eyes'
+    recordings, above; an estimate, not measured on the lamp). Each crop and MFCC goes by its own
     age once 2 s have passed since it was captured (`RING_US`), whatever came
     after it: the crop thread checks on every frame and every 200 ms when
     none comes (`IDLE_CHECK_US`), so none is held more than about 2.2 s
@@ -4917,7 +4993,12 @@ with the known face's id the eyes keep beside the known file
     (`Asd::clear`): every frame queued or waiting, every second waiting for
     the NPU's thread, every crop, sound and verdict, and nothing from before
     is decoded, cropped or asked of pai-npu after it returns, save the one
-    ask whose last check came just before it.
+    frame being decoded as it returns and the one ask whose last check came
+    just before it. A line's catch-up ("Only for a line") checks for a clear
+    before each frame it decodes (`asd::Cropper::with_generation`), and the
+    frame cropped after the catch-up checks again, so a clear never lets the
+    frames waiting for a line, or the one cropped after them, be decoded
+    after it.
 
   **Development numbers,** offline, the lamp's own code
   (`pai-eyes-replay --asd`, its encoders by tract), on AMI's held-out meeting
@@ -4961,7 +5042,8 @@ with the known face's id the eyes keep beside the known file
   for two.
   Without `PAI_EYES_SPEAKING_SPAN`, nothing is decoded for it while no line
   is heard; the camera's 25 frames a second are only taken. With SPAN on,
-  every frame of a near face is decoded and cropped, line or not.
+  every frame of a near face was decoded and cropped, line or not, until
+  "Only for a line" (#10784): now only the frames a line's seconds read.
 
   **Only the rows the crops read** (`asd::decode_rows_read`, 14 Dec, #10543).
   Cutting the rows above the faces' region at the restart markers alone saved
@@ -5007,7 +5089,8 @@ with the known face's id the eyes keep beside the known file
   talking: about 17% with #9750's skip, and 16.5% and 15.4% with no face
   in the runs above. With a face near, they measured 41-43% of a core,
   about twice that goal's 20%. Both had `PAI_EYES_SPEAKING_SPAN` on, which
-  decodes every frame of a near face, line or not: with it, the goal was met
+  then decoded every frame of a near face, line or not (now only for a line,
+  "Only for a line", #10784): with it, the goal was met
   only with no face near; with this switch off it is met. Without SPAN the
   read decodes only while a line is heard, which no lamp run has measured.
   Bringing the read under it needs the decode off the CPU (the A733's video

@@ -1,0 +1,8 @@
+data/attention-live-monitor-20261209/capture/run-20261209-002341/attn-mon-1796750634453/frames25.bin: 19450 decodes, 19450 crops, 771 seconds asked, few frames 4, no sound 7; digest 58b86eb643295763fa77a5bfd816b8257fe319ff89f829fcab70e913f0ec8b2c
+data/two-person-20261204/1796379548829: 4012 decodes, 4819 crops, 179 seconds asked, few frames 44, no sound 1; digest ac4cbc2073724758c08fd8dc66551fa3793232b8845a270dc79bcb6c13a332e6
+data/exam-20261203/1796293839836: 5159 decodes, 5201 crops, 204 seconds asked, few frames 4, no sound 0; digest 4dc928552c3a3c49f5339065696603c6f9a31200bf3d7ade344175a4041fb0a1
+data/solo-20261202/1796205543281: 4356 decodes, 4383 crops, 171 seconds asked, few frames 5, no sound 0; digest 2547f9935163fbc1f2fdee45ba78fedb0031712bd6050f2ddbbdcdcde88f6cb2
+data/live-fix-20261204/1796357961144: 4218 decodes, 4230 crops, 165 seconds asked, few frames 6, no sound 1; digest bc3a31fe9ef0f2913a4aeb51715a9b8c916e581bf67d97089ea5db92741263aa
+data/dryrun/1796182448905: 1515 decodes, 1521 crops, 60 seconds asked, few frames 0, no sound 0; digest a3a9c5a4e6fcf56c119ecb7c73f83c89024547a72164c4fcb72ed0ee592f2237
+data/attention-live-20261209/monitor-looksfirst-a/talk10-20261210-212629/1796912826585: 1555 decodes, 1555 crops, 62 seconds asked, few frames 0, no sound 0; digest 1a80315f8ec9c4eb437a06e94b21914444ef9339d1eb75a5ecb1ee4a98b8795e
+data/attention-live-monitor-20261209/capture/run-20261209-002341/1796750629610: 3097 decodes, 3100 crops, 128 seconds asked, few frames 0, no sound 0; digest 8853b7863fd29f46ed9ae6fa894212485f9c915afc1ed8dfbd2d9b88cc264775
