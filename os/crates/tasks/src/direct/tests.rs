@@ -669,7 +669,7 @@ fn about_leaves_out_paths_and_done_words() {
     progress.plan.iter_mut().for_each(|item| item.done = true);
     progress.last_tool = Some(ToolStep {
         name: "write".into(),
-        brief: "/home/lampos/notes.md finished, done.".into(),
+        brief: "/home/pai/notes.md finished, done.".into(),
         running: false,
     });
     let line = about(&progress).unwrap();

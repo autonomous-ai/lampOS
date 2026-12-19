@@ -12,7 +12,7 @@ if [ "$(uname -s)" = Linux ]; then uid="$(id -u)"; gid="$(id -g)"; user=(--user 
 tmp=(--tmpfs "/lamp:rw,mode=0700,uid=$uid,gid=$gid,size=128m" --tmpfs "/run/pai-tasks:rw,mode=0700,uid=$uid,gid=$gid,size=1m")
 # Noon where the lamp is: in its quiet hours (22:00 to 07:00) a skill's run may not speak.
 tmp+=(-e "TZ=Etc/GMT$(printf '%+d' $((10#$(date -u +%H) - 12)))")
-logs() { docker exec "$NAME" sh -c 'tail -n 15 /lamp/current/tasks.log /lamp/current/lamp-skills.log 2>/dev/null'; }
+logs() { docker exec "$NAME" sh -c 'tail -n 15 /lamp/current/tasks.log /lamp/current/pai-skills.log 2>/dev/null'; }
 fail() { echo "run-step: FAIL: $*" >&2; docker logs "$NAME" 2>&1 | tail -n 20 >&2; logs >&2; exit 1; }
 trap 'docker rm -f "$NAME" >/dev/null 2>&1' EXIT
 start() {
@@ -71,7 +71,7 @@ asyncio.run(main())
 EOF
 LAMPOS_HOME=/tmp/runstep-home /opt/lampmcp-venv/bin/lamp skill push /tmp/run-step-check
 ' || fail "pair or skill push"
-sleep 12 # lamp-skills takes a pushed skill within 5 s
+sleep 12 # pai-skills takes a pushed skill within 5 s
 ran=""
 for _ in $(seq 1 6); do
   docker exec "$NAME" bash -c 'pai-sim people 0 /lamp/current/.lampsim-try-*; sleep 7; pai-sim people 1 /lamp/current/.lampsim-try-*' >/dev/null 2>&1

@@ -114,7 +114,7 @@ class Deadman(unittest.TestCase):
         self.sd = self.w / 'var/lib/ee9784-ab'
         self.sd.mkdir(parents=True)
         (self.w / 'run').mkdir()
-        receipts = self.w / 'run/lampos-eval/timer-receipts'
+        receipts = self.w / 'run/pai-eval/timer-receipts'
         receipts.mkdir(parents=True, mode=0o700)
         (receipts / 'format').write_text('1\n')
         (self.w / 'home/test').mkdir(parents=True)
@@ -136,8 +136,8 @@ class Deadman(unittest.TestCase):
         (proc / 'exe').write_bytes(b'original installed binary')
         (proc / 'environ').write_bytes(b'TEST=found\x00')
         digest = hashlib.sha256((proc / 'exe').read_bytes()).hexdigest()
-        (self.sd / 'expected').write_text(f'lamp-voice active {digest} TEST=found\n')
-        for unit in ['lamp-voice', 'lamp-update']:
+        (self.sd / 'expected').write_text(f'pai-voice active {digest} TEST=found\n')
+        for unit in ['pai-voice', 'lamp-update']:
             d = self.w / f'run/systemd/system/{unit}.service.d'
             d.mkdir(parents=True)
             (d / 'zzzz-ee9784-ab.conf').write_text('kit')
@@ -149,8 +149,8 @@ class Deadman(unittest.TestCase):
         if name == 'heartbeat' and not arg:
             arg = '1000'
         setup = ('HERE=' + shlex.quote(str(KIT)) + ' SD=/var/lib/ee9784-ab CONF=zzzz-ee9784-ab.conf DMU=ee9784-ab-deadman '
-                 'AB_UNITS=lamp-voice LAMP=test LAMP_USER=test DM_RESTORE_S=120 DM_STALE_S=600 '
-                 'RENEW_S=60 DM_MIN=200; AB_B=("lamp-voice - TEST=found"); AB0=unused\n')
+                 'AB_UNITS=pai-voice LAMP=test LAMP_USER=test DM_RESTORE_S=120 DM_STALE_S=600 '
+                 'RENEW_S=60 DM_MIN=200; AB_B=("pai-voice - TEST=found"); AB0=unused\n')
         code = subprocess.check_output(['bash', '-c', setup + FUNCTIONS + f'\n{name}_sh {arg}'], text=True)
         for root in ['/var/lib/', '/run/', '/home/', '/proc/']:
             code = code.replace(root, str(self.w) + root)
@@ -171,7 +171,7 @@ class Deadman(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         self.assertIn('UNSTAGED', p.stdout)
         self.assertFalse(self.sd.exists())
-        for unit in ['lamp-voice', 'lamp-update']:
+        for unit in ['pai-voice', 'lamp-update']:
             d = self.w / f'run/systemd/system/{unit}.service.d'
             self.assertFalse((d / 'zzzz-ee9784-ab.conf').exists())
             self.assertEqual((d / 'other.conf').read_text(), 'untouched')
@@ -209,13 +209,13 @@ class Deadman(unittest.TestCase):
         self.assertTrue((self.w / 'timer-stopped').exists())
         calls = (self.w / 'calls').read_text().splitlines()
         self.assertEqual(calls.count('daemon-reload'), 2)
-        self.assertEqual(calls.count('restart lamp-voice'), 1)
+        self.assertEqual(calls.count('restart pai-voice'), 1)
 
     def test_pending_timer_receipt_keeps_stage_and_watchdog(self):
         owner = self.sd / 'receipts'
         owner.mkdir(mode=0o700)
         (owner / 'generation').write_text('b' * 32 + '\n')
-        root = self.w / 'run/lampos-eval/timer-receipts'
+        root = self.w / 'run/pai-eval/timer-receipts'
         (root / ('a' * 32 + '.json')).write_text(
             '{"schema":1,"key":"' + 'a' * 32 + '","state":"pending"}')
         (self.w / 'now').write_text('1600')
@@ -232,7 +232,7 @@ class Deadman(unittest.TestCase):
         self.assertTrue(self.sd.exists())
         self.assertFalse((self.w / 'timer-stopped').exists())
         calls = (self.w / 'calls').read_text().splitlines()
-        self.assertEqual(calls.count('restart lamp-voice'), 1)
+        self.assertEqual(calls.count('restart pai-voice'), 1)
         self.assertEqual(calls.count('daemon-reload'), 1)
         # An externally changed process must still trigger restoration on retry.
         (self.w / 'proc/1/exe').write_bytes(b'changed after first recovery')
@@ -240,13 +240,13 @@ class Deadman(unittest.TestCase):
         self.assertEqual(p.returncode, 124)
         self.assertTrue((self.sd / 'units-restore-needed').exists())
         calls = (self.w / 'calls').read_text().splitlines()
-        self.assertEqual(calls.count('restart lamp-voice'), 2)
+        self.assertEqual(calls.count('restart pai-voice'), 2)
 
     def test_unknown_updater_refused_before_dropins_removed(self):
         (self.sd / 'updater-was').write_text('activating')
         p, _ = self.run_script('back')
         self.assertNotEqual(p.returncode, 0)
-        self.assertTrue((self.w / 'run/systemd/system/lamp-voice.service.d/zzzz-ee9784-ab.conf').exists())
+        self.assertTrue((self.w / 'run/systemd/system/pai-voice.service.d/zzzz-ee9784-ab.conf').exists())
 
     def test_partial_stage_missing_updater_does_not_claim_success(self):
         (self.sd / 'updater-was').rename(self.sd / 'updater-was-retained')
@@ -256,7 +256,7 @@ class Deadman(unittest.TestCase):
         self.assertIn('PUTBACK-INCOMPLETE', p.stdout)
         self.assertNotIn('UNSTAGED', p.stdout)
         self.assertFalse((self.w / 'timer-stopped').exists())
-        self.assertTrue((self.w / 'run/systemd/system/lamp-voice.service.d/zzzz-ee9784-ab.conf').exists())
+        self.assertTrue((self.w / 'run/systemd/system/pai-voice.service.d/zzzz-ee9784-ab.conf').exists())
 
     def test_partial_stage_missing_expected_fails_before_mutating_units(self):
         (self.sd / 'expected').rename(self.sd / 'expected-retained')
@@ -266,7 +266,7 @@ class Deadman(unittest.TestCase):
         self.assertIn('stage readback metadata missing', p.stdout)
         self.assertNotIn('UNSTAGED', p.stdout)
         self.assertFalse((self.w / 'timer-stopped').exists())
-        self.assertTrue((self.w / 'run/systemd/system/lamp-voice.service.d/zzzz-ee9784-ab.conf').exists())
+        self.assertTrue((self.w / 'run/systemd/system/pai-voice.service.d/zzzz-ee9784-ab.conf').exists())
 
     def test_timeout_does_not_claim_late_systemd_job_cancelled(self):
         (self.w / 'now').write_text('1600')
@@ -370,7 +370,7 @@ class Deadman(unittest.TestCase):
                            capture_output=True, timeout=10)
         self.assertNotEqual(p.returncode, 0)
         self.assertNotIn('ARM-OK', p.stdout)
-        self.assertFalse((self.w / 'run/systemd/system/lamp-voice.service.d/zzzz-ee9784-ab.conf').exists())
+        self.assertFalse((self.w / 'run/systemd/system/pai-voice.service.d/zzzz-ee9784-ab.conf').exists())
 
     def test_exact_timer_budget(self):
         stage = self.generate('stage')

@@ -1,9 +1,9 @@
 # Prepended to every lamp/*.sh the kit sends to a lamp (and to run.py's actions), never run alone (#9784). Defines
-# call NAME ARGS_JSON CALLER_JSON: one call on lamp-actions' socket (/run/lampos-actions/call.sock, {"op":"call",
+# call NAME ARGS_JSON CALLER_JSON: one call on pai-actions' socket (/run/pai-actions/call.sock, {"op":"call",
 # "name","args","caller"}: crates/actions/src/server.rs), its one answer line printed. Sent inline, so nothing is
 # written for ordinary calls. AB staging also saves the receipt worker under its own stage.
 CALL_PY='import json, socket, sys
-s = socket.socket(socket.AF_UNIX); s.settimeout(10); s.connect("/run/lampos-actions/call.sock")
+s = socket.socket(socket.AF_UNIX); s.settimeout(10); s.connect("/run/pai-actions/call.sock")
 s.sendall((json.dumps({"op": "call", "name": sys.argv[1], "args": json.loads(sys.argv[2]),
                        "caller": json.loads(sys.argv[3])}) + "\n").encode())
 b = b""
@@ -13,7 +13,7 @@ while not b.endswith(b"\n"):
         break
     b += c
 print(b.decode().strip())'
-call() { sudo -n -u lampos python3 -c "$CALL_PY" "$@" 2>&1; }
+call() { sudo -n -u pai python3 -c "$CALL_PY" "$@" 2>&1; }
 
 # Numeric receipts for the kit's own timers; create returns the Actions reply.
 # Receipt files and failure diagnostics contain no reminder text.
@@ -30,9 +30,9 @@ import sys
 import time
 import uuid
 
-ROOT = Path('/run/lampos-eval/timer-receipts')
-ACTIONS = '/run/lampos-actions/call.sock'
-SCHEDULE = '/run/lampos-schedule/call.sock'
+ROOT = Path('/run/pai-eval/timer-receipts')
+ACTIONS = '/run/pai-actions/call.sock'
+SCHEDULE = '/run/pai-schedule/call.sock'
 STAGE = Path('/var/lib/ee9784-ab/receipts')
 PUTBACK_LOCK = Path('/run/ee9784-ab-putback.lock')
 LIMIT = 64

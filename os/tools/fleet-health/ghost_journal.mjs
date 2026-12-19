@@ -7,12 +7,21 @@
 // continuous camera coverage nor real-world empty labels exist in these lines.
 // tools/fleet-health/experience.js:15 names a different, labelled-episode method.
 
-const PREFIX='lamp-eyes: someone at the lamp';
+const PREFIX='pai-eyes: someone at the lamp';
 const FACE_PREFIX=`${PREFIX} (face, `;
 const FACE_SUFFIX=' of the picture tall)';
 const MERGE_US=60_000_000;
 const MAX_COUNT=1_000_000_000;
 const VOICE=101, NOTHING=102;
+
+// A moved lamp's eyes are pai-eyes. A lamp not yet moved to the new OS logs the
+// same lines as lamp-eyes: they are read as pai-eyes' own.
+export const isEyes=unit=>unit==='pai-eyes'||unit==='lamp-eyes';
+// An eyes line in pai-eyes' words, or null for any other unit or a non-string.
+export function eyesLine(unit,message) {
+  if(!isEyes(unit)||typeof message!=='string')return null;
+  return message.startsWith('lamp-eyes: ')?`pai-eyes${message.slice('lamp-eyes'.length)}`:message;
+}
 
 // Only a bounded numeric key leaves this parser: 101 two-decimal heights and
 // two causes. Height zero is possible after rounding a small clamped face.
@@ -38,12 +47,13 @@ export function createGhostReducer() {
     else counterState='saturated';
   }
   function entry({atUs,unit,message}={}) {
-    if(unit!=='lamp-eyes' || typeof message!=='string') {
+    const said=eyesLine(unit,message);
+    if(said===null) {
       increment('ignoredEntries');return;
     }
-    const key=markerKey(message);
+    const key=markerKey(said);
     if(key<0) {
-      increment(message.startsWith(PREFIX)?'malformedMarkers':'ignoredEntries');return;
+      increment(said.startsWith(PREFIX)?'malformedMarkers':'ignoredEntries');return;
     }
     if(!Number.isSafeInteger(atUs) || atUs<0) {
       increment('invalidTimestamps');return;

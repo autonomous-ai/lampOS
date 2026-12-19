@@ -14,33 +14,33 @@ sys.exit(subprocess.run([os.environ["DRY_BIN"]+"/osascript", *args[1:]]).returnc
     [[ $body == '# ee9784-ab '* ]] && { t=${body%%$'\n'*}; t=${t#\# ee9784-ab }; printf '%s\n' "$body" >"$W/ab-${t// /-}.sh"; }
     case $body in
       '# ee9784-ab pre'*) [[ -e $W/pre-bad ]] && echo "PRE-BAD /var/lib/ee9784-ab is there"; echo AB-PRE-DONE ;;
-      '# ee9784-ab read'*) arm=$(cat "$W/arm" 2>/dev/null)   # #9820's lamp-body + the reminder policy on the installed skills, policy, voice
+      '# ee9784-ab read'*) arm=$(cat "$W/arm" 2>/dev/null)   # #9820's pai-body + the reminder policy on the installed skills, policy, voice
         if [[ $arm == B ]]; then sha=$(cat "$W/ab-sha"); [[ -e $W/b-exe-mismatch ]] && sha=$(printf 'd%.0s' {1..64}); v=on
         else sha=$(printf '9%.0s' {1..64}); [[ -e $W/unstaged && -e $W/ab-putback-fail ]] && sha=$(printf '8%.0s' {1..64}); v=unset; fi
-        ask=LAMP_SKILLS_ASK=skip w=LAMP_REMINDER_WAITS_FOR_POLICY=unset; [[ $arm == B ]] && ask=LAMP_SKILLS_ASK=policy w=LAMP_REMINDER_WAITS_FOR_POLICY=on
-        sp=LAMP_SCHEDULE_SPEAK=skill; [[ -e $W/no-schedule-speak ]] && sp=LAMP_SCHEDULE_SPEAK=unset
+        ask=PAI_SKILLS_ASK=skip w=PAI_REMINDER_WAITS_FOR_POLICY=unset; [[ $arm == B ]] && ask=PAI_SKILLS_ASK=policy w=PAI_REMINDER_WAITS_FOR_POLICY=on
+        sp=PAI_SCHEDULE_SPEAK=skill; [[ -e $W/no-schedule-speak ]] && sp=PAI_SCHEDULE_SPEAK=unset
         # only the units the read names (AB_B decides them: #9820 alone from 8 Dec 23:27)
-        { echo "lamp-body active $sha LAMP_BODY_CALL_NEEDS_LINE=$v"; echo "lamp-skills active $(printf '7%.0s' {1..64}) $ask $w"
-          echo "lamp-policy active $(printf 'd%.0s' {1..64}) $w"
-          # #9861's arm: lamp-voice is the staged binary (B) and reads only LAMP_RECALL_CHECKING_LINE
-          # goal2's arm: lamp-voice reads LAMP_RECALL_CHECKING_LINE and LAMP_REMINDER_SAID_FIXED (both in the read)
-          if [[ $body == *LAMP_REMINDER_SAID_FIXED* ]]; then [[ $arm == B ]] || sha=$(printf 'f%.0s' {1..64}); echo "lamp-voice active $sha LAMP_RECALL_CHECKING_LINE=$v LAMP_REMINDER_SAID_FIXED=$v"
-          elif [[ $body == *LAMP_RECALL_CHECKING_LINE* ]]; then [[ $arm == B ]] || sha=$(printf 'f%.0s' {1..64}); echo "lamp-voice active $sha LAMP_RECALL_CHECKING_LINE=$v"
-          # coreb's arm (#10173, Core Loop): lamp-voice reads the look, the greeted name, the join and both declines
-          elif [[ $body == *LAMP_NAME_ALONE_GREETED* && $body == *LAMP_GOING_ON_CUT_IN_MAY_DECLINE* ]]; then [[ $arm == B ]] || sha=$(printf 'f%.0s' {1..64}); echo "lamp-voice active $sha LAMP_NAME_ALONE_LOOKS=$v LAMP_NAME_ALONE_GREETED=$v LAMP_CALLED_NAME_JOINS=$v LAMP_GOING_ON_MAY_DECLINE=$v LAMP_GOING_ON_CUT_IN_MAY_DECLINE=$v"
-          # nameb's arm (#10173, Core Loop): lamp-voice reads the look, the greeted name and the join (all in the read)
-          elif [[ $body == *LAMP_NAME_ALONE_GREETED* && $body == *LAMP_CALLED_NAME_JOINS* ]]; then [[ $arm == B ]] || sha=$(printf 'f%.0s' {1..64}); echo "lamp-voice active $sha LAMP_NAME_ALONE_LOOKS=$v LAMP_NAME_ALONE_GREETED=$v LAMP_CALLED_NAME_JOINS=$v"
-          # #9941's arm: lamp-voice is the staged binary (B) and reads only LAMP_NAME_ALONE_LOOKS
-          # 9941b's arm: lamp-voice reads LAMP_NAME_ALONE_LOOKS and LAMP_NAME_ALONE_GREETED (both in the read)
-          elif [[ $body == *LAMP_NAME_ALONE_GREETED* ]]; then [[ $arm == B ]] || sha=$(printf 'f%.0s' {1..64}); echo "lamp-voice active $sha LAMP_NAME_ALONE_LOOKS=$v LAMP_NAME_ALONE_GREETED=$v"
-          elif [[ $body == *LAMP_NAME_ALONE_LOOKS* ]]; then [[ $arm == B ]] || sha=$(printf 'f%.0s' {1..64}); echo "lamp-voice active $sha LAMP_NAME_ALONE_LOOKS=$v"
-          # loopb's arm (#10173, Core Loop): lamp-voice reads LAMP_CALLED_NAME_JOINS and both going-on declines (all in the read)
-          elif [[ $body == *LAMP_GOING_ON_CUT_IN_MAY_DECLINE* ]]; then [[ $arm == B ]] || sha=$(printf 'f%.0s' {1..64}); echo "lamp-voice active $sha LAMP_CALLED_NAME_JOINS=$v LAMP_GOING_ON_MAY_DECLINE=$v LAMP_GOING_ON_CUT_IN_MAY_DECLINE=$v"
-          # 10108b's arm (#10108, Builder 4): lamp-voice reads only LAMP_CALLED_NAME_JOINS
-          elif [[ $body == *LAMP_CALLED_NAME_JOINS* ]]; then [[ $arm == B ]] || sha=$(printf 'f%.0s' {1..64}); echo "lamp-voice active $sha LAMP_CALLED_NAME_JOINS=$v"
+        { echo "pai-body active $sha PAI_BODY_CALL_NEEDS_LINE=$v"; echo "pai-skills active $(printf '7%.0s' {1..64}) $ask $w"
+          echo "pai-policy active $(printf 'd%.0s' {1..64}) $w"
+          # #9861's arm: pai-voice is the staged binary (B) and reads only PAI_RECALL_CHECKING_LINE
+          # goal2's arm: pai-voice reads PAI_RECALL_CHECKING_LINE and PAI_REMINDER_SAID_FIXED (both in the read)
+          if [[ $body == *PAI_REMINDER_SAID_FIXED* ]]; then [[ $arm == B ]] || sha=$(printf 'f%.0s' {1..64}); echo "pai-voice active $sha PAI_RECALL_CHECKING_LINE=$v PAI_REMINDER_SAID_FIXED=$v"
+          elif [[ $body == *PAI_RECALL_CHECKING_LINE* ]]; then [[ $arm == B ]] || sha=$(printf 'f%.0s' {1..64}); echo "pai-voice active $sha PAI_RECALL_CHECKING_LINE=$v"
+          # coreb's arm (#10173, Core Loop): pai-voice reads the look, the greeted name, the join and both declines
+          elif [[ $body == *PAI_NAME_ALONE_GREETED* && $body == *PAI_GOING_ON_CUT_IN_MAY_DECLINE* ]]; then [[ $arm == B ]] || sha=$(printf 'f%.0s' {1..64}); echo "pai-voice active $sha PAI_NAME_ALONE_LOOKS=$v PAI_NAME_ALONE_GREETED=$v PAI_CALLED_NAME_JOINS=$v PAI_GOING_ON_MAY_DECLINE=$v PAI_GOING_ON_CUT_IN_MAY_DECLINE=$v"
+          # nameb's arm (#10173, Core Loop): pai-voice reads the look, the greeted name and the join (all in the read)
+          elif [[ $body == *PAI_NAME_ALONE_GREETED* && $body == *PAI_CALLED_NAME_JOINS* ]]; then [[ $arm == B ]] || sha=$(printf 'f%.0s' {1..64}); echo "pai-voice active $sha PAI_NAME_ALONE_LOOKS=$v PAI_NAME_ALONE_GREETED=$v PAI_CALLED_NAME_JOINS=$v"
+          # #9941's arm: pai-voice is the staged binary (B) and reads only PAI_NAME_ALONE_LOOKS
+          # 9941b's arm: pai-voice reads PAI_NAME_ALONE_LOOKS and PAI_NAME_ALONE_GREETED (both in the read)
+          elif [[ $body == *PAI_NAME_ALONE_GREETED* ]]; then [[ $arm == B ]] || sha=$(printf 'f%.0s' {1..64}); echo "pai-voice active $sha PAI_NAME_ALONE_LOOKS=$v PAI_NAME_ALONE_GREETED=$v"
+          elif [[ $body == *PAI_NAME_ALONE_LOOKS* ]]; then [[ $arm == B ]] || sha=$(printf 'f%.0s' {1..64}); echo "pai-voice active $sha PAI_NAME_ALONE_LOOKS=$v"
+          # loopb's arm (#10173, Core Loop): pai-voice reads PAI_CALLED_NAME_JOINS and both going-on declines (all in the read)
+          elif [[ $body == *PAI_GOING_ON_CUT_IN_MAY_DECLINE* ]]; then [[ $arm == B ]] || sha=$(printf 'f%.0s' {1..64}); echo "pai-voice active $sha PAI_CALLED_NAME_JOINS=$v PAI_GOING_ON_MAY_DECLINE=$v PAI_GOING_ON_CUT_IN_MAY_DECLINE=$v"
+          # 10108b's arm (#10108, Builder 4): pai-voice reads only PAI_CALLED_NAME_JOINS
+          elif [[ $body == *PAI_CALLED_NAME_JOINS* ]]; then [[ $arm == B ]] || sha=$(printf 'f%.0s' {1..64}); echo "pai-voice active $sha PAI_CALLED_NAME_JOINS=$v"
           # core19817's arm (#10230, Core Loop): the staged binary alone, no switch, so the read names no key
-          elif [[ $body != *"grep '^LAMP_"* ]]; then [[ $arm == B ]] || sha=$(printf 'f%.0s' {1..64}); echo "lamp-voice active $sha"
-          else echo "lamp-voice active $(printf 'f%.0s' {1..64}) $w $sp"; fi; } |
+          elif [[ $body != *"grep '^PAI_"* ]]; then [[ $arm == B ]] || sha=$(printf 'f%.0s' {1..64}); echo "pai-voice active $sha"
+          else echo "pai-voice active $(printf 'f%.0s' {1..64}) $w $sp"; fi; } |
           while read -r u rest; do [[ $body == *"$u"* ]] && echo "$u $rest"; done; echo AB-READ ;;
       '# ee9784-ab stage'*) printf '%s\n' "$body" >"$W/stage-body.txt"; echo "dead-man: active, 1 min"
         [[ -e $W/stage-fail ]] && { echo "STAGE-STOP lamp-update has no --apply on (DRY)"; exit 3; }; [[ -e $W/no-timer-generation ]] || echo RECEIPT-GENERATION 0123456789abcdef0123456789abcdef; echo STAGED-OK ;;

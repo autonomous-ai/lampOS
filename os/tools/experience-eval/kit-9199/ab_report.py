@@ -7,9 +7,9 @@
 Per arm: bad moments known/unknown per row (bad_moments.score of each block, summed), per scene answered counts, the
 Implicit block (wakes, turns, stray turns, cut_ins, yields), first answer audio p50/p90 (the journal's "first answer
 audio N ms") and the A/C/E play-end -> speaker latency p50/p90, the perk-up (First, #7570 16:49): the call's start (an
-accepted wake's time less its began_ms_ago) to lamp-body's first "gesture called", body turns without a line (stray
+accepted wake's time less its began_ms_ago) to pai-body's first "gesture called", body turns without a line (stray
 turns; B's not-turned), B's held-for-the-line ms (#9820 c80b650f4f), self-started skill runs (the Policy's moment
-decisions, each skill say's outcome), each arm's lamp-body exe sha (arms.txt) and the installed build. Then
+decisions, each skill say's outcome), each arm's pai-body exe sha (arms.txt) and the installed build. Then
 bad_moments.compare(A blocks, B blocks), paired by pair number; with B at zero events it gives ratio_at_least.
 Exit 0 when every pair has both arms on one build (with AB_BUILD_ARMS=1: each arm on its own one build), else 2 (the report is still printed).
 """
@@ -39,13 +39,13 @@ VOICE_LANE = ("calls_not_answered", "speaking_over_person", "unprompted_room_ans
 IMPLICIT = ("wakes", "turns", "stray_turns", "not_turned", "cut_ins", "yields", "recall_lines", "name_alone_looked", "name_carried", "name_joined", "name_one_face_not_joined", "reminder_fixed")
 
 
-# #9820 c80b650f4f: with LAMP_BODY_CALL_NEEDS_LINE each hearing taken as a call says how long it was held.
+# #9820 c80b650f4f: with PAI_BODY_CALL_NEEDS_LINE each hearing taken as a call says how long it was held.
 HELD = re.compile(r"lamp-body: a name hearing taken as a call (\d+) ms after it")
 BEGAN = re.compile(r"began_ms_ago=(\d+)")
 
 
 def perk_ups(events):
-    """Seconds from each call's start (an accepted wake's time less its began_ms_ago) to lamp-body's first
+    """Seconds from each call's start (an accepted wake's time less its began_ms_ago) to pai-body's first
     'gesture called' (the first body move, bus_out.rs tell_told) within PERK_CAP_S after the wake (First, #7570)."""
     called = sorted(e[0] for e in events if score.RX["body_called"].search(e[2]))
     out = []
@@ -59,7 +59,7 @@ def perk_ups(events):
 
 
 # Self-started skill runs (First, #7570 16:49): the Policy's moment decisions on what the lamp starts itself (B asks it:
-# LAMP_SKILLS_ASK=policy) and each skill say's outcome from the voice (both arms), as journal_counts keeps them.
+# PAI_SKILLS_ASK=policy) and each skill say's outcome from the voice (both arms), as journal_counts keeps them.
 MOMENT = re.compile(r"lamp-policy: moment decision .*? act=(\w+) choice=(\w+) .*?(?: after (\d+) alike)?$")
 SAY = re.compile(r"lamp-skills: skill:[^:]+: say: (\w+)")
 
@@ -79,7 +79,8 @@ def skill_runs(events):
 
 
 def arm_exes(folder):
-    """{arm: sorted lamp-body exe sha12s} from row-9784.sh's arms.txt beside the blocks folder (its readbacks)."""
+    """{arm: sorted pai-body exe sha12s} from row-9784.sh's arms.txt beside the blocks folder (its readbacks; lamp-body in runs
+    from before the rename)."""
     out, arm = {"A": set(), "B": set()}, None
     try:
         with open(os.path.join(folder, "..", "arms.txt")) as f:
@@ -87,7 +88,7 @@ def arm_exes(folder):
                 h = re.match(r"\S+ arm ([AB])\b", line)
                 if h:
                     arm = h[1]
-                elif arm and line.startswith("lamp-body "):
+                elif arm and line.startswith(("pai-body ", "lamp-body ")):
                     out[arm].add(line.split()[2][:12])
     except OSError:
         pass
@@ -381,7 +382,7 @@ def text(r):
                          f" {rf['p50']} s, p90 {rf['p90']} s (n={rf['n']}); real answer p50 {rr['p50']} s, p90 {rr['p90']} s"
                          f" (n={rr['n']})")
         lines.append("  self-started skill runs: " + (", ".join(f"{k} {v}" for k, v in sorted(a["skills"].items())) or "none"))
-        lines.append(f"  lamp-body exe {', '.join(a.get('body_exe') or []) or 'unread'}")
+        lines.append(f"  pai-body exe {', '.join(a.get('body_exe') or []) or 'unread'}")
     c = r["compare"]
     extra = "".join(f", {k} {c[k]:.3g}" for k in ("ratio_at_least", "hours_for_hundredfold") if k in c)
     lines.append(f"compare (A baseline, B new): status {c['status']}, reason {c['reason']}, ratio {c['ratio']}, "

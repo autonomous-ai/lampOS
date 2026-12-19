@@ -7,6 +7,9 @@
 # Needs LAMP_SSH (user@lamp) in the environment; it is never printed.
 [[ -n ${LAMP_SSH:-} ]] || { print "export LAMP_SSH=<user@lamp> first (never printed)"; exit 2; }
 SSHO=(-T -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=8)
+# The lock keeps its name from before the rename for a release: agents on older checkouts take this same folder, so one
+# mkdir stays the whole lock and two agents never test a lamp at once (Reviewer 1's HOLD on #11596). Rename it once
+# every checkout has this line.
 L=/run/lampos-test-lock
 case ${1:-} in
   take)

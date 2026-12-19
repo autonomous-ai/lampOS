@@ -1,6 +1,7 @@
 # Real-voice wake block scoring
 
-`wake_score.py` reads a saved **lamp-name journal** and operator block marks.
+`wake_score.py` reads a saved **pai-name journal** (`lamp-name` in exports from before the rename) and operator
+block marks.
 It performs no device access, audio capture, speech recognition, or model calls.
 Output contains opaque block labels, model hashes, times, scores and counts only.
 Do not put people’s names or utterances in block labels. Raw journal messages are
@@ -23,7 +24,8 @@ python3 -B wake_score.py --journal results/real-voice-name.journal --blocks resu
 ```
 
 `os/docs/name.md` documents `--near` and its count-only journal line. The
-producer writes exactly `lamp-name: near its name: score=0.815 began_ms_ago=320`.
+producer writes exactly `pai-name: near its name: score=0.815 began_ms_ago=320` (`lamp-name: …` before the
+rename).
 The same format is accepted inside journal JSON’s `MESSAGE`. **No bus tap is
 needed.** A tap-file adapter is not provided because the producer already logs
 these events.
@@ -60,8 +62,8 @@ complete capture. Individual-call recall still needs per-call attribution.
 
 Use a single nonoverlapping journal export in `journalctl -o short-unix`,
 `-o short-iso-precise` (explicit timezone), or `-o json` format. JSON records must
-identify `_SYSTEMD_UNIT=lamp-name.service`, `__REALTIME_TIMESTAMP` (microseconds),
-and `MESSAGE`. Short text records must identify `lamp-name` as the emitting unit.
+identify `_SYSTEMD_UNIT=pai-name.service` (or `lamp-name.service`), `__REALTIME_TIMESTAMP` (microseconds),
+and `MESSAGE`. Short text records must identify `pai-name` (or `lamp-name`) as the emitting unit.
 This command only **reads** that existing file; it does not collect a journal.
 Date-less `short-precise` wake lines are rejected: the scorer will not guess a year
 or timezone. Invalid wake records cause exit 2 and no partial report. Empty
@@ -104,7 +106,7 @@ later block. Ownership uses **journal emission time**, not `began_ms_ago`.
 that block. The report explicitly flags each requested bar below it, or unknown
 when omitted. This metadata does not change which logged events count.
 
-In default heard mode, every `lamp-name: heard its name: score=...` line counts once, including duplicate
+In default heard mode, every `pai-name: heard its name: score=...` line (or `lamp-name: …`) counts once, including duplicate
 lines. `near its name`, passed-over hearings, other services and startup messages
 are excluded. Scores must be finite and within [0, 1]; known count-only suffixes
 (`began_ms_ago`, `rescued`, `after_speech_ms`) are accepted. Unrecognized wake

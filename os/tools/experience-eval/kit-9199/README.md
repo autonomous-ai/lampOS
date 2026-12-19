@@ -1,6 +1,8 @@
 # The lamp's experience eval (first builder, 30 Nov 2026)
 
-> The saved journals and the scripts below use pre-rename unit names. New builds run `pai-voice`, `pai-name`, `pai-policy`, `pai-actions` and `pai-controls`. Check the reader against the build before scoring a run.
+> The scripts use the new-OS names: `pai-voice`, `pai-name`, `pai-policy`, `pai-actions`, `pai-controls`,
+> `pai-schedule`, `pai-body` and `pai-skills`, and `PAI_` switches. The readers also take journals saved before the
+> rename (`lamp-*`, `LAMP_`). Kept lines and scores keep the `lamp-*` program names, so old and new results compare.
 
 The voice-arm reader accepts receipts saved under the former repository name
 and preserves their original bytes. New receipts use `autonomous-ai/physical-ai`.
@@ -43,14 +45,14 @@ scene-hour (the scorer's exposure), every row's and the voice lane's
 most its unknowns could add), whether or not the compare gives a verdict.
 
 Which rule held a line meant for an answer (#10173): `journal_counts.py` keeps a held line's trailing rule tag
-alone (`(LAMP_SIMPLE_CALL)`, `(#4285)`: a switch name or an issue number the voice writes, never the reason's
+alone (`(PAI_SIMPLE_CALL)`, `(#4285)`: a switch name or an issue number the voice writes, never the reason's
 words; anything after the tag keeps plain `held`), each scored line carries it as `held_by`, and `ab_report.py`
-prints per arm `scene A held, by rule: LAMP_SIMPLE_CALL n, …` (an untagged hold is `other`).
-A name's join (`LAMP_SECOND_NAME_CARRIES`) keeps its why whole, both `request N is said by the name of request M:
+prints per arm `scene A held, by rule: PAI_SIMPLE_CALL n, …` (an untagged hold is `other`).
+A name's join (`PAI_SECOND_NAME_CARRIES`) keeps its why whole, both `request N is said by the name of request M:
 {why}` and `… is not said by …: {why}; it is judged as its own`, but only when the why is in the closed grammar of
 the voice's own phrases (face counts, cosines, request numbers and ms; `journal_counts.CARRIES_WHY` / `_NOT`). Any
 other said-by why keeps the count-only line, and any other not-said line is dropped. A line let out after a called
-name held with the look (`… the call's line, let out (LAMP_NAME_ALONE_LOOKS)`) is kept whole. It is that line's only
+name held with the look (`… the call's line, let out (PAI_NAME_ALONE_LOOKS)`) is kept whole. It is that line's only
 verdict, because the voice writes no `its answer is played` or `held back` line for it, so evaluation scores it as
 answered, its reason `call` (#10671). Journals exported before this change lack the line, and such a line stays
 `unknown` there.
@@ -61,7 +63,7 @@ held, not heard, late, or a first sound more than 5.0 s after it). An answer beg
 (`before_play_end`) is in time. Any other answered line with no `latency_s` (none measured, or `missing_question_start`)
 is unknown, never guessed, unless the lamp spoke over it and did not yield. A hold line answered, at once or late, is bad.
 
-Only validated lamp-voice event grammars create request records; chat byte sizes
+Only validated pai-voice event grammars create request records; chat byte sizes
 are not request IDs. Process IDs separate request epochs. Each request is owned
 by at most one utterance, using its validated start diagnostic in the half-open
 window from that utterance's start to the earlier of the next start or five
@@ -70,7 +72,7 @@ conditional on stable, so a request with none starts at the end of its line, fro
 its `request N heard K words, the last M ms after the line ended` line
 (`request_heard`); such a request sharing a play with a start-line request is
 unknown, since a line end cannot be ordered against a request start. Verdicts
-from the provider route (`lamp-voice provider:`) count as the second route's do.
+from the provider route (`pai-voice provider:`) count as the second route's do.
 Requests with neither a start nor a heard line, overlapping plays, a boundary
 within 1 ms (saved-offset rounding), and old gaps that contain unrecorded C
 seeds remain unknown. A start within the clock uncertainty of a play's start is
@@ -102,8 +104,8 @@ only a candidate. No words, pictures, names or raw verdict explanations enter ne
 output; verdict reasons become fixed classes.
 
 The host runner uses the `LAMP` variable to select a lamp from the team’s lamp table. It plays a fixed scene near the lamp with `say`,
-follows the lamp's journals (lamp-voice, lamp-name, lamp-policy, lamp-actions, lamp-controls), puts the lamp back,
-and scores. It works in counts and times only: lamp-voice's journal carries word counts, not words, and nothing here
+follows the lamp's journals (pai-voice, pai-name, pai-policy, pai-actions, pai-controls), puts the lamp back,
+and scores. It works in counts and times only: pai-voice's journal carries word counts, not words, and nothing here
 reads a person's words.
 
 - `./run.sh` runs a played run (about 40 min); `./run.sh --real-use 24` scores the last 24 h of real use with
@@ -134,9 +136,9 @@ reads a person's words.
   - wakes;
   - Jev decisions.
 - **On the lamp** (`lamp/`):
-  - `call.sh` is sent ahead of each script: it brings `call()` for lamp-actions' socket, so no helper file is kept on the lamp;
+  - `call.sh` is sent ahead of each script: it brings `call()` for pai-actions' socket, so no helper file is kept on the lamp;
   - `precheck.sh [mark]` reads volume, softvol, drop-ins and pending reminders, and with `mark` refuses if one is due within 60 min;
-  - `prepare.sh day-zone` binds a daytime zone over lamp-voice for a night run;
+  - `prepare.sh day-zone` binds a daytime zone over pai-voice for a night run;
   - `restore.sh` undoes it (moving the kit's own files aside, never `rm`) and cancels only what the run made;
   - `state.sh` reads what the team kit's put-back compares (`row-9784.sh`, README-FIRST.md).
 

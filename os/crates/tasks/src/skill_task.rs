@@ -2431,7 +2431,7 @@ impl LoginLookup {
             .stderr(Stdio::null())
             .process_group(0)
             .spawn()
-            .map_err(|error| format!("lampos's login shell can't be asked: {error}"))?;
+            .map_err(|error| format!("pai's login shell can't be asked: {error}"))?;
         let pid = Pid::from_child(&child);
         let (said, heard) = std::sync::mpsc::channel();
         if let Some(mut out) = child.stdout.take() {
@@ -2472,22 +2472,20 @@ impl LoginLookup {
                         .saturating_sub(began.elapsed())
                         .max(Duration::from_millis(100)),
                 )
-                .map_err(|_| format!("lampos's login shell gave no answer within {secs} s"))?,
-            Some(Some(1)) => return Err(format!("lampos's login shell finds no {engine}")),
-            Some(Some(code)) => return Err(format!("lampos's login shell ended {code}")),
-            Some(None) => return Err("lampos's login shell was stopped".into()),
+                .map_err(|_| format!("pai's login shell gave no answer within {secs} s"))?,
+            Some(Some(1)) => return Err(format!("pai's login shell finds no {engine}")),
+            Some(Some(code)) => return Err(format!("pai's login shell ended {code}")),
+            Some(None) => return Err("pai's login shell was stopped".into()),
             None => {
-                return Err(format!(
-                    "lampos's login shell gave no answer within {secs} s"
-                ));
+                return Err(format!("pai's login shell gave no answer within {secs} s"));
             }
         };
         let text = String::from_utf8(text)
-            .map_err(|_| "lampos's login shell said something that is not text".to_owned())?;
+            .map_err(|_| "pai's login shell said something that is not text".to_owned())?;
         let found = text.trim();
         if found.is_empty() || found.contains('\n') {
             return Err(format!(
-                "lampos's login shell said {found:?}, not one program for {engine}"
+                "pai's login shell said {found:?}, not one program for {engine}"
             ));
         }
         Ok(found.to_owned())
@@ -2523,7 +2521,7 @@ pub fn login_finds_wrapper(
     let why = match lookup.finds(name) {
         Ok(found) if found_is_wrapper(&found, &wrapper) => return Ok(()),
         Ok(found) => format!(
-            "lampos's login shell finds {found} before its wrapper {}, which Harness would start with no agent namespace",
+            "pai's login shell finds {found} before its wrapper {}, which Harness would start with no agent namespace",
             wrapper.display()
         ),
         Err(why) => format!(
@@ -3813,7 +3811,7 @@ impl Runner for HarnessRunner {
                         Some(login) => login_finds_wrapper(login, engine, wrappers),
                         None => Err(not_set_up(
                             engine.argument(),
-                            "lampos's login shell can't be asked",
+                            "pai's login shell can't be asked",
                         )),
                     })
                 }
@@ -6363,7 +6361,7 @@ mod tests {
             Box::new(|v| v["task"] = json!("  ")),
             Box::new(|v| v["task"] = json!("x".repeat(MOST_TASK_BYTES + 1))),
             Box::new(|v| v["folder"] = json!("/var/lib/pai/skills/other")),
-            Box::new(|v| v["folder"] = json!("/home/lampos/photo-booth")),
+            Box::new(|v| v["folder"] = json!("/home/pai/photo-booth")),
             // Pushed: its own name in the pushed root, never another's or
             // a path that leaves it.
             Box::new(|v| v["folder"] = json!("/var/lib/pai/skills-dev/other")),
@@ -8758,7 +8756,7 @@ mod tests {
         // The net runner is held (the wrapper adds `--net` for
         // PAI_NS_NET=run and is checked to), with its egress; the skill's
         // is held with none. The lamp's hand-overs use it.
-        let home = Path::new("/home/lampos");
+        let home = Path::new("/home/pai");
         let net = crate::skill_make::net_runner(home);
         assert!(
             net.hermes
@@ -8982,12 +8980,12 @@ mod tests {
         }
         assert!(!folder.exists(), "the run's folder and home are removed");
         // The run's own HOME wins over the runner's lasting one.
-        let lasting = HermesRunner::lamp(Path::new("/home/lampos"));
+        let lasting = HermesRunner::lamp(Path::new("/home/pai"));
         assert!(
             lasting
                 .env
                 .iter()
-                .any(|(name, value)| name == "HOME" && value == "/home/lampos")
+                .any(|(name, value)| name == "HOME" && value == "/home/pai")
         );
         drop(started);
         // No work folder: refused before a token.

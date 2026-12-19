@@ -24,8 +24,8 @@ HOST = os.environ.get("LAMP_SSH_TARGET", "LAMP_SSH_TARGET-not-set")
 # LAMP_SSH_OPTS: extra options, split on spaces as lamphost.sh checked them (#10108's ROW).
 SSH = ["ssh", "-o", "BatchMode=yes", "-o", "ControlPath=none",
        "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15", *os.environ.get("LAMP_SSH_OPTS", "").split(), HOST]
-UNITS = ["lamp-voice", "lamp-name", "lamp-policy", "lamp-actions", "lamp-controls", "lamp-schedule", "lamp-body",
-         "lamp-skills"]
+UNITS = ["pai-voice", "pai-name", "pai-policy", "pai-actions", "pai-controls", "pai-schedule", "pai-body",
+         "pai-skills"]
 lines, lock = [], threading.Condition()
 LOG = None
 PLAYS_PATH = None
@@ -539,7 +539,7 @@ def run_main():
     ap.add_argument("--switches", default="as installed")
     ap.add_argument("--scenes", default="A,B,C,D,E")
     ap.add_argument("--pause", type=float, default=None, help="scene G: seconds between the call and its room line (unset: 2.0 s, as on 30 Nov). Scene B says its call and question as one line")
-    ap.add_argument("--no-day-zone", action="store_true", help="don't bind a daytime zone over lamp-voice at night")
+    ap.add_argument("--no-day-zone", action="store_true", help="don't bind a daytime zone over pai-voice at night")
     ap.add_argument("--real-use", type=float, default=0.0, help="score the last N hours of real use; play nothing")
     ap.add_argument("--span", default="", help="with --real-use: 'YYYY-MM-DD HH:MM,YYYY-MM-DD HH:MM' local, instead of the last N hours")
     ap.add_argument("--judge-answers", action="store_true", help="empty-room night only: local microphone and offline answer judge")
@@ -614,7 +614,7 @@ def run_main():
     # Room talk pauses the block, not the run (the Lead 8 Dec 20:10): it starts after 60 s with no heard line, checked
     # each minute for up to QUIET_WAIT_MIN. The wait is before `started`, so it is outside measurement.duration_s.
     for waited in range(QUIET_WAIT_MIN + 1):
-        spoken = lamp("sudo -n journalctl -u lamp-voice --since '-60s' --no-pager -o cat | grep -c -E 'heard [1-9][0-9]* words'")
+        spoken = lamp("sudo -n journalctl -u pai-voice --since '-60s' --no-pager -o cat | grep -c -E 'heard [1-9][0-9]* words'")
         if spoken.strip() in ("0", ""):
             break
         if waited == QUIET_WAIT_MIN:

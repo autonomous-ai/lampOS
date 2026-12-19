@@ -1,7 +1,5 @@
 # Hill-climbing the lamp's experience (first builder, 30 Nov 2026)
 
-> The run instructions below describe the earlier `lamp-voice` unit. The current voice unit is `pai-voice.service`.
-
 One change at a time, the same scene kit both ways, the winner kept.
 
 1. **Pick the weakest row** of the latest results table (`results/*.txt`), e.g. interruptions, or unprompted
@@ -25,7 +23,7 @@ One change at a time, the same scene kit both ways, the winner kept.
 Notes:
 - `--installed-wake` pauses lamp-dbda's heylamp-4 trial for the run, because played TTS doesn't wake heylamp-4. Use it
   on both arms, or neither.
-- At night `run.py` binds a daytime zone over lamp-voice's `/etc/localtime` for the run, so the scene's reminder is
+- At night `run.py` binds a daytime zone over pai-voice's `/etc/localtime` for the run, so the scene's reminder is
   spoken (the lead's 15 Nov ruling: quiet hours must not stop tests). `restore.sh` removes it.
 - Room questions (scene E) show answered or held. Whether the answer was right needs a person to listen, because the
   lamp doesn't log answer words, and we don't copy them.

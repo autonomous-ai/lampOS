@@ -36,7 +36,7 @@ fn main() -> io::Result<()> {
     let mut levels = bus.subscribe_typed(RoomSound::TOPIC, "robot_test", RoomSound::TYPE)?;
     let level = levels
         .recv(Duration::from_secs(40))?
-        .ok_or_else(|| io::Error::other("lamp-ears published no ears/level"))?;
+        .ok_or_else(|| io::Error::other("pai-ears published no ears/level"))?;
     let _: RoomSound = level.parse()?;
     drop(levels);
     fs::File::create_new("ears-ready")?;

@@ -170,10 +170,10 @@ class FakeStore:
 
 @pytest.fixture
 def fake(tmp_path, monkeypatch):
-    monkeypatch.setenv("LAMPOS_HOME", str(tmp_path / "home"))
-    monkeypatch.delenv("LAMP_STORE_TOKEN", raising=False)
-    monkeypatch.delenv("LAMP_STORE_URL", raising=False)
-    monkeypatch.delenv("LAMP_ACCOUNT_URL", raising=False)
+    monkeypatch.setenv("PAI_HOME", str(tmp_path / "home"))
+    for prefix in ("PAI", "LAMP"):
+        for name in ("STORE_TOKEN", "STORE_URL", "ACCOUNT_URL"):
+            monkeypatch.delenv(f"{prefix}_{name}", raising=False)
     store = FakeStore()
     yield store
     store.close()
@@ -294,7 +294,7 @@ def test_a_staging_token_never_goes_to_production(fake, monkeypatch):
     stores.save_token("staging-token", stores.STAGING)
     assert stores.kept_token(stores.PRODUCTION) == (None, None)
     assert stores.kept_token(stores.STAGING)[0] == "staging-token"
-    monkeypatch.setenv("LAMP_STORE_TOKEN", "env-token")
+    monkeypatch.setenv("PAI_STORE_TOKEN", "env-token")
     assert stores.kept_token(stores.PRODUCTION)[0] == "env-token"
 
 
@@ -496,12 +496,12 @@ def test_a_redirect_is_refused_and_the_token_goes_nowhere_else(status):
     ["https://store.example.com/api", "http://localhost:8080/store", "http://127.0.0.1:9/store", "http://[::1]:9/store"],
 )
 def test_https_or_this_computer_is_taken(url, monkeypatch):
-    monkeypatch.setenv("LAMP_STORE_URL", url + "/")
-    monkeypatch.setenv("LAMP_ACCOUNT_URL", url)
+    monkeypatch.setenv("PAI_STORE_URL", url + "/")
+    monkeypatch.setenv("PAI_ACCOUNT_URL", url)
     assert stores.endpoints() == stores.Endpoints(account=url, store=url)
 
 
-@pytest.mark.parametrize("env", ["LAMP_STORE_URL", "LAMP_ACCOUNT_URL"])
+@pytest.mark.parametrize("env", ["PAI_STORE_URL", "PAI_ACCOUNT_URL"])
 @pytest.mark.parametrize("url", ["http://store.example.com/api", "http://10.0.0.5/store", "ftp://store.example.com", "store.example.com"])
 def test_plain_http_elsewhere_is_refused_before_any_call(env, url, monkeypatch, fake):
     monkeypatch.setenv(env, url)
@@ -510,7 +510,7 @@ def test_plain_http_elsewhere_is_refused_before_any_call(env, url, monkeypatch, 
     assert raised.value.code == "bad_url" and env in str(raised.value) and "https://" in str(raised.value)
     with pytest.raises(stores.StoreError):
         stores.Store(TOKEN, where=stores.Endpoints(account=url, store=url))
-    monkeypatch.setenv("LAMP_STORE_TOKEN", TOKEN)
+    monkeypatch.setenv("PAI_STORE_TOKEN", TOKEN)
     assert main(["app", "status"]) == 1
     assert fake.requests == []
 

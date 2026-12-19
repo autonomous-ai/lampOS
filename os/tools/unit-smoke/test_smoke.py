@@ -71,8 +71,8 @@ class Startup(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             for path in PRODUCT.iterdir():
                 (Path(d) / path.name).touch()
-            (Path(d) / "lamp-new.service").touch()
-            with self.assertRaisesRegex(ValueError, "lamp-new"):
+            (Path(d) / "pai-new.service").touch()
+            with self.assertRaisesRegex(ValueError, "pai-new"):
                 smoke.inventory(Path(d))
 
     def test_live(self):

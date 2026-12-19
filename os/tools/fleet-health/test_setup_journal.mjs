@@ -30,6 +30,27 @@ test('actual Voice tool, pause and coached reask grammars count only diagnostic 
   assert.ok(!JSON.stringify(r.finish()).includes(CANARY));
 });
 
+test('a moved lamp logs as pai-voice, pai-eyes and pai-cloud, and its lines count the same',()=>{
+  const old=[
+    ['lamp-voice','lamp-voice: onboarding: setup_step step touch outcome done: noted'],
+    ['lamp-voice','lamp-voice: onboarding: paused by voice: nothing asked until they carry on'],
+    ['lamp-voice','lamp-voice: onboarding: carried on by voice'],
+    ['lamp-voice','lamp-voice: onboarding: touch not done (failed): asked again, coached, time 1: every walk step is needed'],
+    ['lamp-eyes','lamp-eyes: required-face Admitted { at_us: 765432109876543 }'],
+    ['lamp-eyes','lamp-eyes: required-face Stalled { reason: Camera }'],
+    ['lamp-cloud','lamp-cloud: onboarding.step: where_you_sit handed to the client, walk 1893456000000'],
+    ['lamp-cloud','lamp-cloud: onboarding.done: acked by the broker, at 1893456001000 kept']
+  ];
+  const count=rows=>{const r=createSetupReducer();for(const [unit,message] of rows)line(r,unit,message);return r.finish();};
+  const moved=count(old.map(([unit,message])=>[unit.replace('lamp-','pai-'),message.replace('lamp-','pai-')]));
+  assert.deepEqual(moved,count(old));
+  const d=moved.diagnostics;
+  assert.deepEqual([d.toolNoted,d.paused,d.resumed,d.reasked,d.faceAdmitted,d.faceStalled,d.cloudStepHanded,d.cloudDoneAcked],
+    [1,1,1,1,1,1,1,1]);
+  assert.equal(countEntries(count([['pai-skills','pai-voice: onboarding: carried on by voice']]).diagnostics)
+    .reduce((sum,[,value])=>sum+value,0),0);
+});
+
 test('Eyes uses closed stall and geometry enums, without retaining face times',()=>{
   const r=createSetupReducer();
   line(r,'lamp-eyes','lamp-eyes: required-face Admitted { at_us: 765432109876543 }');

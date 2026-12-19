@@ -122,7 +122,7 @@ def score_blocks(blocks, events, offset, uncertainty, complete, continuity=None)
 
 
 def service_pids():
-    result = subprocess.run(runner.SSH + ['systemctl show lamp-name lamp-voice lamp-schedule -p MainPID --value'],
+    result = subprocess.run(runner.SSH + ['systemctl show pai-name pai-voice pai-schedule -p MainPID --value'],
                             capture_output=True, text=True, timeout=30, check=True)
     values = result.stdout.split()
     if len(values) != 3 or any(not v.isdecimal() or int(v) <= 0 for v in values):

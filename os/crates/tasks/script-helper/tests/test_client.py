@@ -1205,7 +1205,7 @@ def test_the_readme_reference_names_every_public_call_command_and_option():
     assert "### Never readable" in readable
 
 
-# Moves the body would drop, and its words for each (lamp_body::moves::check;
+# Moves the body would drop, and its words for each (pai_body::moves::check;
 # the JS SDK's test has the same list).
 UNPLAYABLE = [
     ([[0, 0, 0, 0, 0], [20, 0, 0, 0, 0], [20, 0, 0, 0, 0], [0, 0, 0, 0, 0]], 200, "frames: a move this body cannot play: it lasts 600 ms, not 1500 to 10000"),
@@ -2356,7 +2356,7 @@ def test_pose_checks_the_size_before_sending_and_keeps_the_lamps_refusals(tmp_pa
                 with pytest.raises(errors.BY_CODE["unavailable"]) as unavailable:
                     await lamp.pose(FAKE_JPEG)
                 assert unavailable.value.retry_ms is None
-                fake.refuse_next("pose", "off", "the NPU service is off on this lamp: switch LAMP_NPU")
+                fake.refuse_next("pose", "off", "the NPU service is off on this lamp: switch PAI_NPU")
                 with pytest.raises(errors.BY_CODE["off"]):
                     await lamp.pose(FAKE_JPEG)
                 # A code from a newer lamp is still a LampError with its code.
@@ -3398,12 +3398,13 @@ def test_a_skills_run_connects_on_the_control_socket_with_its_token(monkeypatch)
             for bad in ("A" * 43, token):
                 with pytest.raises(errors.BY_CODE["no_grant"], match="no token for this run"):
                     await Lamp.local(bad, path=fake.local_path)
+            monkeypatch.delenv("PAI_CONTROL_TOKEN", raising=False)
             monkeypatch.delenv("LAMP_CONTROL_TOKEN", raising=False)
-            with pytest.raises(errors.BY_CODE["no_grant"], match="LAMP_CONTROL_TOKEN"):
+            with pytest.raises(errors.BY_CODE["no_grant"], match="PAI_CONTROL_TOKEN"):
                 await Lamp.local(path=fake.local_path)
             second = fake.mint_token(["body"], run="r2")
-            monkeypatch.setenv("LAMP_CONTROL_TOKEN", second)
-            monkeypatch.setenv("LAMP_CONTROL_SOCKET", fake.local_path)
+            monkeypatch.setenv("PAI_CONTROL_TOKEN", second)
+            monkeypatch.setenv("PAI_CONTROL_SOCKET", fake.local_path)
             async with await Lamp.local() as lamp:
                 assert (lamp.grants, lamp.run) == (["body"], "r2")
             # A second mint for one run replaces the first.

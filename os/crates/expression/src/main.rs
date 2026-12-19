@@ -27,7 +27,7 @@ pai-expression catalogue\n\
 pai-expression clock [--clock-id ID]\n\n\
 Default is shadow mode: no body or light command is published.\n\
 Replay writes one JSON line per injected 20 ms clock step and never touches a bus.\n\
-Live timestamps use lamp-ipc CLOCK_MONOTONIC microseconds; Linux defaults to its boot ID.\n\
+Live timestamps use pai-ipc CLOCK_MONOTONIC microseconds; Linux defaults to its boot ID.\n\
 Output files are created new, never overwritten. Live --record is bounded to 64 MiB.\n\
 --long lets replay and import take an hour (docs/alive.md). --utc-offset-minutes is the\n\
 local time's minutes east of UTC (420 in Vietnam), the same all year; --zone system reads the\n\

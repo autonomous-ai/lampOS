@@ -88,7 +88,7 @@ fn lamp(root: &Root) -> Plan {
 
 /// The lamp's effects. `parts`: what `systemctl show -p ConsistsOf` prints
 /// of `pai.target` (`parts_after` from its second read on), and
-/// `lamp-sub.target` is made of `lamp-sub-a.service`; `states`: what
+/// `pai-sub.target` is made of `pai-sub-a.service`; `states`: what
 /// `ActiveState` prints, each part `inactive` without it; `fail_read`:
 /// nothing can be read. `writes_on_stop`: a part, `pai-voice.service`,
 /// writes this file as it stops, as systemd 252 runs it: before a stop that
@@ -232,7 +232,7 @@ impl Effects for Fake {
                     _ => self.parts.clone(),
                 }
             }
-            Some("lamp-sub.target") => "lamp-sub-a.service\n".into(),
+            Some("pai-sub.target") => "pai-sub-a.service\n".into(),
             _ => String::new(),
         })
     }
@@ -814,7 +814,7 @@ fn a_part_not_stopped_or_one_that_joined_leaves_the_wipe_to_setup() {
         },
         Fake {
             parts: "pai-voice.service".into(),
-            parts_after: Some("pai-voice.service lamp-late.service".into()),
+            parts_after: Some("pai-voice.service pai-late.service".into()),
             ..Fake::default()
         },
         Fake {
@@ -854,7 +854,7 @@ fn only_a_systemctl_stop_of_a_target_names_its_parts() {
     reset::stop_and_wait(&keeper, &mut fake).unwrap();
     assert_eq!(*fake.argvs.borrow(), [keeper]);
     let mut fake = Fake {
-        parts: "pai.target --now pai-voice.service lamp-sub.target".into(),
+        parts: "pai.target --now pai-voice.service pai-sub.target".into(),
         ..Fake::default()
     };
     let product: Vec<String> = ["/usr/bin/systemctl", "stop", "pai.target"]
@@ -870,8 +870,8 @@ fn only_a_systemctl_stop_of_a_target_names_its_parts() {
             "stop",
             "pai.target",
             "pai-voice.service",
-            "lamp-sub.target",
-            "lamp-sub-a.service"
+            "pai-sub.target",
+            "pai-sub-a.service"
         ]
         .map(String::from)
     );
@@ -999,9 +999,9 @@ fn a_plan_never_wipes_software_system_or_shallow_paths() {
         "/home/orangepi/data",
         "/var/lib",
         "/var",
-        "var/lib/lampos-memory",
-        "/var/lib/../lib/lampos-memory",
-        "/var/lib/./lampos-memory",
+        "var/lib/pai-memory",
+        "/var/lib/../lib/pai-memory",
+        "/var/lib/./pai-memory",
         "/var/lib/pai-memory/",
     ] {
         assert!(with(path).check().is_err(), "{path}");

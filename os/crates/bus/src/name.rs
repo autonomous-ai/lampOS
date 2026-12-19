@@ -281,7 +281,7 @@ mod tests {
             "pai_msgs/Joint_State",
             "pai_msgs/Joint State",
             "Lamp/JointState",
-            "lamp-msgs/JointState",
+            "pai-msgs/JointState",
             "/JointState",
             "pai_msgs//JointState",
             "pai_msgs/JointState/",

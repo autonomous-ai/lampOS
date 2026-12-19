@@ -212,7 +212,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
         "sdk-python/lampos/client.py" => Some((
             "f446ebd9ad0dbe0bf970d17ee3c677d444e576eddf3ce378bc8ea9c515e447f7",
-            "14987d80bd70a1f52fb029ea2d6e7556f8a23ba2c533b479209a61a714acc481",
+            "632d61e50aa2abab75faa5102da40363edbdfdb6bb943efc8a7922eef0f358ff",
         )),
         // Prefer PAI_LOG.
         "sdk-python/lampos/debug.py" => Some((
@@ -233,12 +233,35 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // `trigger()` named, once).
         "sdk-python/lampos/testing.py" => Some((
             "d31cc3e84643974a284de97934d808750bb3f50ac0fd1709f894cddc23b4d04f",
-            "bb4586cb09bf8c363d242f63cfb6d379ba2ad5f56af96a2ef7f593a78e93f364",
+            "e57e9b9a089624c8d57bc1eb5876257617ef8a62e40bba5d4fc3c737ae6d49a7",
         )),
         // Prefer PAI account, store and token settings.
         "sdk-python/lampos/store.py" => Some((
             "6ae5028553340b6c6126045ca93816db8742f03ff6dbbe286a8afaf7fd47473d",
-            "87323cdbf1e9dc836d6ff95f7f2fd64ac797b37cbcc91704a0a129e2cfa76d15",
+            "7f889115b473095551b725c6ab51269b10a76e0c65b748a748827ff6569dcb48",
+        )),
+        // #11596 names the new settings, paths and `pai_msgs` in these five
+        // files' messages, help and comments; `client.py`, `store.py` and
+        // `testing.py` above moved with it. Text only.
+        "sdk-python/lampos/app.py" => Some((
+            "5e9a11c7eed9bf31a48a268d8bca595c8d77c1a1ba82378fbd32a7daa09bed4b",
+            "b99fd41e19656905f9c712b02142eea355d0d9f9f1429a33b100474289571f97",
+        )),
+        "sdk-python/lampos/cli.py" => Some((
+            "df10a4e74c075f76e80bb463868830c6143ee8865a3040e4f4ddff28b94aaa21",
+            "ee854296284b5b7fedf814921e927f9a13d9e7608a791ea1afaeabbd3fd87ead",
+        )),
+        "sdk-python/lampos/moves.py" => Some((
+            "14b7924c2d9886eaa51ee15ee3c11f6aa7fc799b1254d45add227d5779c9689c",
+            "da9d1a72e05a1a2f8e2841f932f14fe57d3d3da2b8af995c246122e2594a1be5",
+        )),
+        "sdk-python/lampos/skillcheck.py" => Some((
+            "ea3f70b2f636d6ca44bb60d2c509fc1e90f98a1b3d29c87700c4e4589d6803f0",
+            "ef154e7b416085f3bdc46d2f9d652756ca3f1646afcbbe59171d0729c64a0ca1",
+        )),
+        "sdk-python/lampos/studio.py" => Some((
+            "1bd2297088844e109cc1f8fd3aff872cb86debf54aacdcdb4dc29a47bbc06c83",
+            "7cf717acb1bca530be8e44131f9a2a5c805b5481304b32a9dd67b095a3f25b90",
         )),
         // The docs' copies of the control schema, the hardware sheet and the
         // model name the new settings, paths and `pai_msgs` (#9961); the

@@ -1,6 +1,7 @@
 # Gate admission-verdict scorer
 
-`gate_verdicts.py` reads an existing count-only lamp-voice journal. It implements
+`gate_verdicts.py` reads an existing count-only pai-voice journal (`lamp-voice` in exports from before the
+rename). It implements
 [Fourth’s classification contract](https://github.com/autonomous-ai/physical-ai/issues/9154#issuecomment-7300757204)
 and performs no device access, audio capture, model calls or utterance
 reconstruction. The operator selects the gate group; the scorer does not infer
@@ -97,10 +98,12 @@ The six simple reason codes match the exact producer literals:
 |---|---|
 | `simple_owned` | `the lamp began this turn itself` |
 | `simple_called` | `lamp-name heard "Hey Lamp" at its start, or a tap or a computer's turn called it` |
-| `simple_window_20s` | `begun within 20 s of the end of the lamp's last words (LAMP_SIMPLE_CALL)` |
-| `simple_call_carry_15s` | `begun within 15 s of "Hey Lamp" (LAMP_SIMPLE_CALL)` |
-| `simple_no_words` | `no words heard in it (LAMP_SIMPLE_CALL)` |
-| `simple_held` | `not "Hey Lamp", and no conversation going on (LAMP_SIMPLE_CALL)` |
+| `simple_window_20s` | `begun within 20 s of the end of the lamp's last words (PAI_SIMPLE_CALL)` |
+| `simple_call_carry_15s` | `begun within 15 s of "Hey Lamp" (PAI_SIMPLE_CALL)` |
+| `simple_no_words` | `no words heard in it (PAI_SIMPLE_CALL)` |
+| `simple_held` | `not "Hey Lamp", and no conversation going on (PAI_SIMPLE_CALL)` |
+
+Exports from before the rename write the same reasons with `(LAMP_SIMPLE_CALL)`; they get the same codes.
 
 The ordinary rule’s precedence is owned → called → no-words Hold → 20-second
 window → 15-second carry → Hold. The tool reads the final reason instead of
@@ -112,9 +115,9 @@ counterfactual remains `unmeasured`; #9183 has no direct admission veto.
 ## Input and failure handling
 
 Supported exports: `short-unix`, `short-iso-precise` with timezone, or journal
-JSON. Text needs a `lamp-voice[PID]` emitter and `lamp-voice second:`,
-`lamp-voice provider:` or `lamp-voice:` message prefix. JSON requires
-`_SYSTEMD_UNIT=lamp-voice.service`, `_PID`, `__REALTIME_TIMESTAMP`, `MESSAGE`;
+JSON. Text needs a `pai-voice[PID]` emitter and `pai-voice second:`,
+`pai-voice provider:` or `pai-voice:` message prefix (`lamp-voice` in both places before the rename). JSON
+requires `_SYSTEMD_UNIT=pai-voice.service` (or `lamp-voice.service`), `_PID`, `__REALTIME_TIMESTAMP`, `MESSAGE`;
 `_BOOT_ID` supplies boot identity. Count-only text can use hostname
 `boot-<32 lowercase hex digits>`. Without boot identity, PID reuse across boots
 cannot be ruled out. Do not concatenate such exports across boots. Date-less

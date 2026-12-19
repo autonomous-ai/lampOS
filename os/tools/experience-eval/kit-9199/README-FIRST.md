@@ -1,6 +1,9 @@
 # A read copy of the experience-eval kit (#9199), for #9784
 
-> The pinned arms, journal patterns and helper scripts below refer to the builds they tested. For current program names see [the installed names](../../../docs/renamed-build.md).
+> The arms and the lamp-side scripts use the new-OS names (`pai-*` programs and units, `PAI_*` switches,
+> `/opt/pai`, `/var/lib/pai`, `/run/pai-*`); the updater keeps its own (`lamp-update`, `/var/lib/lampos-update`).
+> The arms' pinned artifacts and builds are those they tested, from before the rename, and dated notes keep the
+> names of their day. See [the installed names](../../../docs/renamed-build.md).
 
 The first builder's working kit as it stood on its Mac on 8 Dec 2026: scenes, players, scorers, the interleaved A/B
 drivers, the lamp-side scripts (`lamp/`) and their tests. It is here to be read and reviewed, on a branch, and is
@@ -190,26 +193,26 @@ with `AB_BUILD_ARMS=1`, which accepts one build per arm when the two differ. `dr
 instead: blocks A, B, A, B ... (`PAIRS`, default 2) of scenes A-E, one `run.py` run each, on one lamp in one session.
 Arm A is the installed build as is; arm B adds the `AB_B` config at the top of `row-9784.sh` (pinned in the kit sha):
 one line a unit, `<unit> <artifact binary sha256 or -> [KEY=value ...]`. Per First (#7570, 16:49):
-- lamp-body from #9820's ARM64 artifact (head 0a5ecb456d, the 6.5 s line window, on lamp-voice @5b1b06abb3: if the
-  installed build's lamp-body has another base, B differs from A by more than #9820; the report prints both arms'
-  lamp-body exe sha and the installed build so that shows) with `LAMP_BODY_CALL_NEEDS_LINE=on`; `AB_RUN`, `AB_ART_ID`,
+- pai-body from #9820's ARM64 artifact (head 0a5ecb456d, the 6.5 s line window, on lamp-voice @5b1b06abb3: if the
+  installed build's pai-body has another base, B differs from A by more than #9820; the report prints both arms'
+  pai-body exe sha and the installed build so that shows) with `PAI_BODY_CALL_NEEDS_LINE=on`; `AB_RUN`, `AB_ART_ID`,
   zip digest `ART_PIN`, read with `gh api` and checked by sha. Nothing else (the Lead, 8 Dec 23:27): pairs 1-2 of that
   night also had the reminder waiting for the Policy (`LAMP_SKILLS_ASK=policy`, `LAMP_REMINDER_WAITS_FOR_POLICY=on`),
   reported as B-full and never pooled with B-9820;
-- no `LAMP_HEARD_CALL_TAKES_NEXT_LINE` (First: off until #9697's run).
+- no `PAI_HEARD_CALL_TAKES_NEXT_LINE` (First: off until #9697's run).
 
 `AB_ARM` picks arm B (9 Dec, the Lead): `9820` is the config above (8-9 Dec's B-9820 pairs); `9861` (the default) is
-#9861 alone: lamp-voice from its ARM64 artifact (head 0a3d0f91e7, run 48045781401, artifact 16161499441) with
-`LAMP_RECALL_CHECKING_LINE=on` and nothing else, and scene F added to every block (both arms): 4 invented facts told
+#9861 alone: pai-voice from its ARM64 artifact (head 0a3d0f91e7, run 48045781401, artifact 16161499441) with
+`PAI_RECALL_CHECKING_LINE=on` and nothing else, and scene F added to every block (both arms): 4 invented facts told
 after "Hey Lamp" before scene A (unscored), each asked back after scene E (scored like A, in the late and not-answered
 rows, outside the A/C/E latency guard), so a turn whose first round only calls `recall` can happen. The report adds,
-per arm, the recall lines said (#9861's "... said the line (LAMP_RECALL_CHECKING_LINE)", its phrase not kept) and two
+per arm, the recall lines said (#9861's "... said the line (PAI_RECALL_CHECKING_LINE)", its phrase not kept) and two
 numbers for scene F's answered asks, never merged: the first sound (the line, when said) and the real answer (the
 piece after the line). The told facts stay in the lamp's memory; `restore.sh` does not remove them.
 Both arms' B binaries are built on stable 18533's source, so the `ab-base` guard refuses an AB run unless the
 installed build is 18533 (Sixth's HOLD, 9 Dec): on any other build, arm B would also undo every change since 18533.
-`AB_ARM=9941` (9 Dec, Leo's OK) is #9941 alone: lamp-voice from its artifact with `LAMP_NAME_ALONE_LOOKS=on` (the product
-unit already sets `LAMP_SECOND_NAME_CARRIES=on`), no scene F; its base is stable 18765, so ab-base needs build 18765.
+`AB_ARM=9941` (9 Dec, Leo's OK) is #9941 alone: pai-voice from its artifact with `PAI_NAME_ALONE_LOOKS=on` (the product
+unit already sets `PAI_SECOND_NAME_CARRIES=on`), no scene F; its base is stable 18765, so ab-base needs build 18765.
 Scene B was scored per call on its question play, with the bare name an unscored `call` play. Since #10671 (the 20631+
 rule) B is one scored `question` play holding the call and the question in one voice, so its `early_call` is "unknown"
 and its `call_moved_within_1s` is None (evaluation.py); the report still counts `name_alone_looked` per arm.
@@ -219,11 +222,11 @@ binary in `/var/lib/ee9784-ab` (a `cp -as` of its current); each arm switch move
 drop-in in or out of every `AB_B` unit, restarts them all (both arms) and reads back `/proc/<pid>/exe` sha256 and the
 environ values (a mismatch is STOPPED; `arms.txt` keeps each readback). `ab_report.py` scores the blocks per arm: bad
 moments (the main score), scenes, Implicit, first audio; the perk-up = the call's start (an accepted wake's time less
-its `began_ms_ago`, kept by `journal_counts.sanitize`) to lamp-body's first `step N gesture called` (stable writes it:
+its `began_ms_ago`, kept by `journal_counts.sanitize`) to pai-body's first `step N gesture called` (stable writes it:
 bus_out.rs tell_told); body turns without a line (stray turns, B's not-turned); B's ms held for the line (#9820's
-"taken as a call N ms after it"); self-started skill runs (lamp-policy's `moment decision ... act= choice=` lines,
-folded alike ones counted, and each lamp-skills say's outcome: spoken, dropped, refused, ...); each arm's lamp-body exe
-sha and the installed build; then `bad_moments.compare`. The kit follows lamp-skills too. A night slot needs no
+"taken as a call N ms after it"); self-started skill runs (pai-policy's `moment decision ... act= choice=` lines,
+folded alike ones counted, and each pai-skills say's outcome: spoken, dropped, refused, ...); each arm's pai-body exe
+sha and the installed build; then `bad_moments.compare`. The kit follows pai-skills too. A night slot needs no
 `DAYTIME_OK`; `DAYTIME_OK=1` (by V2's YES) still allows a day slot.
 Kai is refused for AB (its memory would keep the scenes).
 
@@ -579,7 +582,7 @@ the stage and watchdog available for inspection and retry.
 **Timer receipts (preparation for full recovery).** `lamp/call.sh` also supplies
 `receipt begin|create|restore`, plus the AB `stage|dispatch|owned-create` path.
 A timer call writes a pending intent under the
-root-owned 0700 `/run/lampos-eval/timer-receipts` before calling Actions, then saves
+root-owned 0700 `/run/pai-eval/timer-receipts` before calling Actions, then saves
 only the schedule store ID, timer ID, delivery and due time from the committed
 response and readback. `run.py` uses it for its direct timer calls. Receipt files
 contain no reminder text. A failed/uncertain create stops that run.
@@ -667,6 +670,6 @@ and replaces our turn line 1 with `PUTBACK-STOP row-9784: look at the lamp` (a b
 lock lapses 600 s after its last renew, so that line is the real hold. The put-back runs `lamp/restore.sh`
 again and diffs `lamp/state.sh` before and after (build, running exe sha256 of the six units, every file under
 `/run/systemd/system`, Speaker, live mute): any difference is STOPPED with the lock kept. Lamp-side scripts reach
-lamp-actions through `lamp/call.sh`, sent inline, so nothing is written on the lamp but `/run/lampos-eval`.
+pai-actions through `lamp/call.sh`, sent inline, so nothing is written on the lamp but `/run/pai-eval`.
 
 **Quiet gate (8 Dec 20:10, the Lead).** Each block starts after 60 s with no heard line, checked every minute for up to 40 min (`run.py` `QUIET_WAIT_MIN`). Room talk pauses that block; only 40 min without a quiet minute VOIDs the run (rc 4). The wait comes before the block's `started`, so it is not part of `measurement.duration_s`, and per-hour rates leave it out on both arms.

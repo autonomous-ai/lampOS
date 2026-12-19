@@ -57,7 +57,7 @@ def test_the_day_so_far_goes_out_in_the_agreed_schema():
     (op, fields), = lamp.sent
     assert op == "log.send"
     strict_check(fields["report"])
-    assert "day" not in fields["report"] and "build" not in fields["report"]  # lamp-control sets both
+    assert "day" not in fields["report"] and "build" not in fields["report"]  # pai-control sets both
 
 
 def test_nothing_new_nothing_sent():

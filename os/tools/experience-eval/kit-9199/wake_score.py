@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline, count-only lamp-name wake scoring from operator block marks."""
+"""Offline, count-only pai-name wake scoring from operator block marks."""
 import argparse
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
@@ -9,8 +9,10 @@ import re
 import sys
 
 BARS = ('0.80', '0.85', '0.90')
-WAKE = re.compile(r'lamp-name: heard its name: score=(\d+(?:\.\d+)?)(?: began_ms_ago=\d+)?(?: rescued=(?:yes|no))?(?: after_speech_ms=\d+)?')
-NEAR = re.compile(r'lamp-name: near its name: score=(\d+(?:\.\d+)?) began_ms_ago=\d+')
+# pai-name on a new-OS lamp; journal exports from before the rename name the same program lamp-name.
+NAMES = ('pai-name', 'lamp-name')
+WAKE = re.compile(r'(?:pai|lamp)-name: heard its name: score=(\d+(?:\.\d+)?)(?: began_ms_ago=\d+)?(?: rescued=(?:yes|no))?(?: after_speech_ms=\d+)?')
+NEAR = re.compile(r'(?:pai|lamp)-name: near its name: score=(\d+(?:\.\d+)?) began_ms_ago=\d+')
 TEXT = re.compile(r'(?P<time>\S+)\s+\S+\s+(?P<unit>[\w.-]+?)(?:\[\d+\])?:\s+(?P<message>.*)')
 
 
@@ -88,7 +90,7 @@ def wakes(lines, source='heard'):
     """Yield only timestamps and numeric scores from the selected stream."""
     if source not in ('heard', 'near'):
         raise ValueError('invalid event source')
-    prefix = f"lamp-name: {'heard' if source == 'heard' else 'near'} its name:"
+    prefix = tuple(f"{name}: {'heard' if source == 'heard' else 'near'} its name:" for name in NAMES)
     pattern = WAKE if source == 'heard' else NEAR
     for lineno, raw in enumerate(lines, 1):
         try:
@@ -96,7 +98,7 @@ def wakes(lines, source='heard'):
                 item = json.loads(raw)
                 if not isinstance(item, dict):
                     raise ValueError()
-                if item.get('_SYSTEMD_UNIT') != 'lamp-name.service':
+                if item.get('_SYSTEMD_UNIT') not in {name + '.service' for name in NAMES}:
                     continue
                 msg = item.get('MESSAGE')
                 if not isinstance(msg, str):
@@ -110,10 +112,10 @@ def wakes(lines, source='heard'):
             else:
                 m = TEXT.fullmatch(raw.rstrip('\n'))
                 if m is None:
-                    if prefix in raw:
+                    if any(p in raw for p in prefix):
                         raise ValueError()
                     continue
-                if m['unit'] != 'lamp-name':
+                if m['unit'] not in NAMES:
                     continue
                 msg = m['message']
                 if not msg.startswith(prefix):
@@ -179,7 +181,7 @@ def score(lines, data, source='heard', near_bar=None):
                 unknown_logging_bar_blocks=[blocks[i]['name'] for i in indices if blocks[i]['logging_bar'] is None]))
     result = dict(schema='wake-block-score/2', source=source, blocks=rows, by_model_and_bar=totals,
         unassigned_wakes=outside, notes=[
-        'Each matching lamp-name line is one wake; duplicate lines are not deduplicated. Use one nonoverlapping journal export.',
+        'Each matching pai-name (or older lamp-name) line is one wake; duplicate lines are not deduplicated. Use one nonoverlapping journal export.',
         'Ownership uses journal emission time in [start,end); began_ms_ago does not shift ownership. Marks and journal must use the same clock.',
         'Calls heard is a count of wake events in call blocks, not distinct successfully heard calls. Ratios may exceed 1. Individual recall needs per-call attribution.',
         'Bars filter logged scores only. Lower-bar misses, gating, cooldown effects and missing journal coverage cannot be recovered. No counterfactual recall is claimed.',
@@ -198,7 +200,7 @@ def score(lines, data, source='heard', near_bar=None):
                 total[new] = total.pop(old)
         result['unassigned_near_hearings'] = result.pop('unassigned_wakes')
         result['notes'] = [
-            'Near-only peak rescore: each lamp-name near line counts once. Heard lines are excluded, not added or guessed into pairs. Run source=heard separately for actual wake events.',
+            'Near-only peak rescore: each pai-name (or older lamp-name) near line counts once. Heard lines are excluded, not added or guessed into pairs. Run source=heard separately for actual wake events.',
             'Ownership uses journal emission time in [start,end); began_ms_ago does not shift ownership. Marks and journal must use the same clock.',
             'Counts at each bar are observed near hearings whose logged peak reaches that bar. Room-talk crossings are false candidates, not proof of actual wakes.',
             'With near_bar=0.5, peaks such as 0.815 qualify at 0.80 and not 0.85/0.90. Missing capture and other runtime gates remain unknown.',

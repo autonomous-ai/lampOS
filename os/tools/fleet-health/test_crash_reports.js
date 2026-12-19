@@ -41,6 +41,13 @@ for(const at of ['2026-11-26T04:13:27','2026-11-26T04:13:27+00:00','2026-02-30T0
 for(const [field,value] of [['unit','lamp-private.service'],['result','private'],['signal','private'],['panic','private']]) {
   const candidate=clone(fixture.valid[0]);candidate.records[0][field]=value;refuses(candidate);
 }
+// A moved lamp reports pai-* units; the updater keeps lamp-update* on both sides.
+for(const unit of ['pai-eyes.service','lamp-eyes.service','lamp-update.service']) {
+  const candidate=clone(fixture.valid[0]);candidate.records[0].unit=unit;assert.ok(api.validate(candidate).records.some(row=>row.unit===unit));
+}
+for(const unit of ['pai-update.service','pai-private.service']) {
+  const candidate=clone(fixture.valid[0]);candidate.records[0].unit=unit;refuses(candidate);
+}
 const cycle={};cycle.self=cycle;refuses(cycle);
 const huge=clone(fixture.valid[0]);huge.private_canary='x'.repeat(1000000);refuses(huge);
 const proto=clone(fixture.valid[0]);
