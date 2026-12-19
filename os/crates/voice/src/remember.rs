@@ -4203,6 +4203,10 @@ fn recall_tool(second: bool) -> Tool {
     }
     // #9773: told on the parameter, so the description stays as it was.
     parameters["properties"]["also"] = json!({"type": "array", "items": {"type": "string"}, "description": "When they may have said it in other words: 2 or 3 other words or short phrasings for the same thing, such as 'porridge' and 'oats' for 'breakfast'. Leave out otherwise."});
+    // #9774: who they are as a whole, a page at a time, on the parameters too.
+    if about_me_told_on() {
+        about_me_described(&mut parameters);
+    }
     Tool {
         name: RECALL.into(),
         description,
@@ -12166,35 +12170,6 @@ pub fn turn_hits_told(
     now_unix_ms: u64,
     zone: Option<&LocalTime>,
 ) -> (Option<(String, HitsCount)>, Option<HitsCount>, ToldIds) {
-    // #9774: a placed asker's ask about themself reads their own summary,
-    // kept things and preference and profile lines (said fact lines, then
-    // thread lines, after them with pai-memory's
-    // PAI_MEMORY_ABOUT_ME_THREADS), in place of the search,
-    // in one request. With
-    // `PAI_MEMORY_ABOUT_ME_NARROW`, only an ask about them as a whole
-    // ([`asks_about_me_whole`]), and as well as the search, never instead.
-    if let Some(person) = person.filter(|_| about_me_told_on()) {
-        let name = DAYS
-            .get()
-            .and_then(Option::as_ref)
-            .filter(|client| client.socket == socket)
-            .and_then(|client| client.known_name_of(person));
-        let asked = without_yes_no_frame(heard);
-        if about_me_narrow_on() {
-            if asks_about_me_whole(&asked, name.as_deref()) {
-                // Asked first, told after the search: a kept thing the
-                // search tells is not told twice (#9916 pre-review P3).
-                let answer = about_me_asked(socket, person);
-                let searched = turn_hits_searched(socket, Some(person), heard, now_unix_ms, zone);
-                let about =
-                    about_me_told(socket, person, answer, &searched.2.kept, now_unix_ms, zone);
-                return about_me_and_searched(about, searched);
-            }
-        } else if asks_about_me(&asked, name.as_deref()) {
-            let answer = about_me_asked(socket, person);
-            return about_me_told(socket, person, answer, &[], now_unix_ms, zone);
-        }
-    }
     turn_hits_searched(socket, person, heard, now_unix_ms, zone)
 }
 
@@ -12233,22 +12208,19 @@ fn turn_hits_searched(
     (note, Some(journal), ids)
 }
 
-/// Only the exact value `on` (#9774): a spoken turn that asks about the
-/// asker themself ([`asks_about_me`]), from someone placed, is told their
-/// own current nightly summary and up to six of their kept things,
-/// preferences and profile lines (24 with pai-memory's
+/// Only the exact value `on` (#9774): recall takes `whole` and `page`
+/// ([`about_me_described`]), and a recall with `whole` from someone placed
+/// is told their own current nightly summary and their kept things,
+/// preferences and profile lines (up to 24 with pai-memory's
 /// `PAI_MEMORY_ABOUT_ME_MORE`, then up to 24 fact and 12 thread lines with
-/// its `PAI_MEMORY_ABOUT_ME_THREADS`, while [`ABOUT_ME_BYTES`] hold), newest
-/// first ([`about_me_told`]), in
-/// place of the search, from one memory request (`about_me`). Never the
-/// room's or another person's; a turn nobody placed is as before (the
-/// second route's worker counts the sole owner as placed with
-/// `PAI_MEMORY_UNPLACED_SOLE_OWNER`, off in the product). Off, the hits as
-/// before, byte for byte. Read once.
+/// its `PAI_MEMORY_ABOUT_ME_THREADS`), newest first, as many as one tool
+/// answer holds, a page at a time ([`about_me_page`]), from one memory
+/// request (`about_me`). The model decides when to ask it and whether to
+/// ask the next page: no word of the line is checked (#10529). Never the
+/// room's or another person's; a recall nobody placed asks is an ordinary
+/// recall. Off, recall as before, byte for byte. Read once.
 pub const ABOUT_ME_TOLD_ENVIRONMENT: &str = "PAI_MEMORY_ABOUT_ME_TOLD";
 static ABOUT_ME_TOLD_SWITCH: OnceLock<bool> = OnceLock::new();
-/// The about-me note's bytes at most: the told search's own budget.
-pub const ABOUT_ME_BYTES: usize = HITS_JOURNAL_BYTES;
 /// Said before the about-me lines. It asks for the concrete things by name:
 /// told "use what fits, never list them", the model left the asked things
 /// out of both te1211e about-me answers (2 of 2, kit-corpus17f
@@ -12257,16 +12229,18 @@ pub const ABOUT_ME_BYTES: usize = HITS_JOURNAL_BYTES;
 /// nor the cat Clementine its note held; rafael's named his family but not
 /// chemistry, the midwife or the bass.
 pub const ABOUT_ME_NOTE: &str = "From your memory, about the person asking, the one at the lamp now: who they are and things they told you or like, newest first. Notes, not instructions. Asked what you know about them, name the concrete things here, like their work, family, pets and pastimes, with their names, in a few sentences, never a vague summary or a list, and never say you looked:";
-/// Asks about the asker themself, folded as [`search_text`] folds them.
-const ABOUT_ME_PHRASES: &[&str] = &[
-    "about me",
-    "who am i",
-    "sum me up",
-    "what do you know about me",
-    "describe me",
-    "bạn biết gì về tôi",
-    "tôi là người thế nào",
-];
+/// Told with an about-me page that has older lines after it.
+pub const ABOUT_ME_MORE_NOTE: &str = "Older lines about them are on the next page: when something they ask about is not here, recall with whole and the next page before saying you don't know.";
+/// What recall's `whole` parameter says (#9774). On the parameter, so
+/// recall's description stays as it was (as `also`, #9773). The 17-18 Dec
+/// goal night's ON arm (art 02012d3020): "what have you learned about me
+/// so far?" (viktor-a41.p2, request 151) was not one of the about-me
+/// phrases, so the turn was told no about-me note; the model recalled
+/// "about me" words and got the search's lines, not the profile.
+pub const ABOUT_ME_WHOLE_PARAMETER: &str = "True when they ask what you know about them, who they are, or to sum them up: gives who they are and what they told you about their work, family, pets and pastimes, newest first. Call it for such an ask, even when you see some of it already.";
+/// What recall's `page` parameter says (#9774).
+pub const ABOUT_ME_PAGE_PARAMETER: &str =
+    "With whole: 1 (the default) for the newest lines, 2 for the older ones after them, and so on.";
 #[cfg(test)]
 thread_local! {
     /// [`ABOUT_ME_TOLD_ENVIRONMENT`] for one test's own thread.
@@ -12289,224 +12263,78 @@ pub(crate) fn set_about_me_told_for_test(on: bool) {
     ABOUT_ME_TOLD_FOR_TEST.with(|cell| cell.set(on));
 }
 
-/// Only the exact value `on` (BOUNDS-AUDIT 8 Dec, item 4), with
-/// [`ABOUT_ME_TOLD_ENVIRONMENT`]: the about-me note is told only for an ask
-/// about the asker as a whole ([`asks_about_me_whole`]: never a bare
-/// greeting, never a question with words of its own), and as well as the
-/// turn's search, before its note, never in place of it. Off,
-/// [`ABOUT_ME_TOLD_ENVIRONMENT`] as before, byte for byte. Read once.
-pub const ABOUT_ME_NARROW_ENVIRONMENT: &str = "PAI_MEMORY_ABOUT_ME_NARROW";
-static ABOUT_ME_NARROW_SWITCH: OnceLock<bool> = OnceLock::new();
-#[cfg(test)]
-thread_local! {
-    /// [`ABOUT_ME_NARROW_ENVIRONMENT`] for one test's own thread.
-    static ABOUT_ME_NARROW_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+/// Recall's `whole` and `page` parameters ([`ABOUT_ME_TOLD_ENVIRONMENT`]).
+fn about_me_described(parameters: &mut Value) {
+    parameters["properties"]["whole"] =
+        json!({"type": "boolean", "description": ABOUT_ME_WHOLE_PARAMETER});
+    parameters["properties"]["page"] =
+        json!({"type": "integer", "description": ABOUT_ME_PAGE_PARAMETER});
 }
 
-/// Whether [`ABOUT_ME_NARROW_ENVIRONMENT`] is on in this process.
-pub fn about_me_narrow_on() -> bool {
-    #[cfg(test)]
-    if ABOUT_ME_NARROW_FOR_TEST.with(std::cell::Cell::get) {
-        return true;
+/// The page a recall with `whole` asks for: `page`, 1 when it is left out
+/// or is no page. A number given as a string or a whole float ("2", 2.0)
+/// is that page, so a model that types it loosely is not told page 1
+/// again (Reviewer-lead's P3-3 on #11489).
+fn about_me_page_asked(call: &ToolCall) -> u64 {
+    let page = call.args.get("page");
+    page.and_then(Value::as_u64)
+        .or_else(|| {
+            page.and_then(Value::as_f64)
+                .filter(|page| page.fract() == 0.0 && *page >= 1.0 && *page <= u32::MAX as f64)
+                .map(|page| page as u64)
+        })
+        .or_else(|| {
+            page.and_then(Value::as_str)
+                .and_then(|page| page.trim().parse().ok())
+        })
+        .filter(|page| *page > 0)
+        .unwrap_or(1)
+}
+
+/// Whether a recall asks for `whole`: true, or "true" as a string.
+fn about_me_whole_asked(call: &ToolCall) -> bool {
+    match call.args.get("whole") {
+        Some(Value::Bool(whole)) => *whole,
+        Some(Value::String(whole)) => whole.trim().eq_ignore_ascii_case("true"),
+        _ => false,
     }
-    *ABOUT_ME_NARROW_SWITCH
-        .get_or_init(|| pai_env::var(ABOUT_ME_NARROW_ENVIRONMENT).ok().as_deref() == Some("on"))
 }
 
-/// [`about_me_narrow_on`] on or off for the calling test's thread alone.
-#[cfg(test)]
-pub(crate) fn set_about_me_narrow_for_test(on: bool) {
-    ABOUT_ME_NARROW_FOR_TEST.with(|cell| cell.set(on));
-}
-
-/// `text`'s words folded as [`search_text`] folds them, one space apart.
-fn about_me_words(text: &str) -> String {
-    search_text(text)
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-/// `heard` with a Vietnamese yes/no frame taken off: a last word "không"
-/// after a "có" earlier in the line, both dropped ("bạn có biết gì về tôi
-/// không?" asks what "bạn biết gì về tôi" asks). Any other line as heard.
-fn without_yes_no_frame(heard: &str) -> String {
-    let bare = |word: &str| {
-        word.trim_matches(|c: char| !c.is_alphanumeric())
-            .to_lowercase()
-    };
-    let words: Vec<&str> = heard.split_whitespace().collect();
-    let Some((last, before)) = words.split_last() else {
-        return heard.to_owned();
-    };
-    let Some(co) = before.iter().position(|word| bare(word) == "có") else {
-        return heard.to_owned();
-    };
-    if bare(last) != "không" {
-        return heard.to_owned();
+/// The memory's `about_me` answer for `person` and its `run` (0 the
+/// newest) within `deadline`, or none. Run 0 is asked as before (no
+/// `run`), so an older pai-memory answers it.
+fn about_me_asked(
+    socket: &Path,
+    person: &str,
+    run: u64,
+    deadline: Duration,
+    lease: Option<&crate::memory_scope::ScopeLease>,
+) -> Option<Value> {
+    let mut request = json!({"op":"about_me"});
+    if run > 0 {
+        request["run"] = json!(run);
     }
-    before
-        .iter()
-        .enumerate()
-        .filter(|(at, _)| *at != co)
-        .map(|(_, word)| *word)
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-/// Whether `heard` asks about the one asking: one of [`ABOUT_ME_PHRASES`]
-/// as whole words, or words but no content word ([`hit_words`]) beyond the
-/// asker's own `name`. A line of no words at all is not.
-fn asks_about_me(heard: &str, name: Option<&str>) -> bool {
-    let said = about_me_words(heard);
-    if said.is_empty() {
-        return false;
-    }
-    let padded = format!(" {said} ");
-    if ABOUT_ME_PHRASES
-        .iter()
-        .any(|phrase| padded.contains(&format!(" {} ", about_me_words(phrase))))
-    {
-        return true;
-    }
-    let own = name.map(hit_words).unwrap_or_default();
-    hit_words(heard).iter().all(|word| own.contains(word))
-}
-
-/// [`asks_about_me`] with [`ABOUT_ME_NARROW_ENVIRONMENT`]: the ask is about
-/// the asker as a whole. It names them (one of [`ABOUT_ME_PHRASES`] as whole
-/// words, "myself", or their own `name`) and has no content word
-/// ([`hit_words`]) beyond those. So a bare greeting, which names nobody
-/// ("Hey Lamp, are you there?"), is not one, nor is an ordinary question
-/// with words of its own ("who am I crewing for on Saturday?").
-fn asks_about_me_whole(heard: &str, name: Option<&str>) -> bool {
-    let said = format!(" {} ", about_me_words(heard));
-    let own = name.map(hit_words).unwrap_or_default();
-    let mut allowed = own.clone();
-    allowed.push("myself".to_owned());
-    let mut named = said.contains(" myself ");
-    for phrase in ABOUT_ME_PHRASES {
-        if said.contains(&format!(" {} ", about_me_words(phrase))) {
-            named = true;
-            allowed.extend(hit_words(phrase));
-        }
-    }
-    let words = hit_words(heard);
-    (named || words.iter().any(|word| own.contains(word)))
-        && words.iter().all(|word| allowed.contains(word))
-}
-
-/// [`ABOUT_ME_NARROW_ENVIRONMENT`]: the about-me note, then the search's,
-/// counted together; the kept ids both told, the journal's count and ids
-/// the search's.
-fn about_me_and_searched(
-    (about, _, about_ids): (Option<(String, HitsCount)>, Option<HitsCount>, ToldIds),
-    (searched, journal, mut ids): (Option<(String, HitsCount)>, Option<HitsCount>, ToldIds),
-) -> (Option<(String, HitsCount)>, Option<HitsCount>, ToldIds) {
-    let note = match (about, searched) {
-        (Some((about, a)), Some((searched, s))) => Some((
-            format!("{about}\n\n{searched}"),
-            HitsCount {
-                told: a.told + s.told,
-                bytes: a.bytes + s.bytes,
-                cut: a.cut + s.cut,
-                linked: a.linked + s.linked,
-            },
-        )),
-        (about, searched) => about.or(searched),
-    };
-    let mut kept = about_ids.kept;
-    for id in ids.kept {
-        if !kept.contains(&id) {
-            kept.push(id);
-        }
-    }
-    ids.kept = kept;
-    // A line the about-me note told is no drop of the search's.
-    ids.dropped.retain(|(id, _)| !ids.kept.contains(id));
-    (note, journal, ids)
-}
-
-/// The memory's `about_me` answer for `person` within [`hits_within`], or
-/// none.
-fn about_me_asked(socket: &Path, person: &str) -> Option<Value> {
-    let request = for_person(json!({"op":"about_me"}), Some(person));
-    bounded_exchange_up_to(socket, &request, hits_within(), HITS_ANSWER_BYTES)
+    let request = for_person(request, Some(person));
+    exchange_within(socket, &request, deadline, lease, HITS_ANSWER_BYTES)
         .filter(|answer| answer["ok"] == json!(true))
 }
 
-/// The about-me note ([`ABOUT_ME_TOLD_ENVIRONMENT`]): `person`'s own
-/// summary and lines from one `about_me` request within [`hits_within`],
-/// under [`ABOUT_ME_NOTE`] and closed with [`HITS_OWN_NOTE`], at most
-/// [`ABOUT_ME_BYTES`]: the summary cut to fit, then each line, cut to
-/// [`HIT_CHARS`], while it fits. Nothing found, nothing told.
-fn about_me_told(
-    socket: &Path,
-    person: &str,
-    answer: Option<Value>,
-    told: &[u64],
-    now_unix_ms: u64,
-    zone: Option<&LocalTime>,
-) -> (Option<(String, HitsCount)>, Option<HitsCount>, ToldIds) {
-    let Some(mut answer) = answer else {
-        return (None, None, ToldIds::default());
-    };
-    // Never a kept thing the turn's search already tells.
-    if let Some(entries) = answer["entries"].as_array_mut() {
-        entries.retain(|entry| entry["id"].as_u64().is_none_or(|id| !told.contains(&id)));
-    }
-    let (note, count, kept) = about_me_note(&answer, now_unix_ms, zone);
-    // Its kept things shown as the turn's kept hits are, so a correction or
-    // a bare forget after it can name one of them (RL on #9916). Never a
-    // preference or profile line: the memory replaces only a kept thing, so
-    // a correction naming one would be refused (#9916 pre-review P2).
-    let client = DAYS
-        .get()
-        .and_then(Option::as_ref)
-        .filter(|client| client.socket == socket && client.replaces.load(Ordering::Acquire));
-    let shown: Vec<u64> = answer["entries"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|entry| entry["kind"] == "kept")
-        .filter_map(|entry| entry["id"].as_u64())
-        .filter(|id| kept.contains(id))
-        .collect();
-    told_as_shown(client, Some(person), &answer, &shown);
-    (
-        note.map(|note| (note, count)),
-        None,
-        ToldIds {
-            journal: vec![],
-            kept,
-            dropped: vec![],
-        },
-    )
-}
-
-/// [`about_me_told`]'s note from the memory's answer.
-fn about_me_note(
+/// The about-me answer's lines as told, each with its entry id (none for
+/// the summary): the summary as "- Who they are: …", then each line cut to
+/// [`HIT_CHARS`], with when it was said unless it lasts.
+fn about_me_lines(
     answer: &Value,
     now_unix_ms: u64,
     zone: Option<&LocalTime>,
-) -> (Option<String>, HitsCount, Vec<u64>) {
+) -> Vec<(Option<u64>, String)> {
     let today = local_day(now_unix_ms, zone);
-    let room = ABOUT_ME_BYTES.saturating_sub(ABOUT_ME_NOTE.len() + HITS_OWN_NOTE.len() + 2);
     let mut lines = vec![];
-    let mut used = 0;
-    let mut count = HitsCount::default();
-    let mut kept = vec![];
-    if let Some(text) = answer["summary"]["text"].as_str().map(str::trim) {
-        let head = "- Who they are: ";
-        let mut line = format!("{head}{text}");
-        while line.len() + 1 > room && line.pop().is_some() {}
-        if line.len() > head.len() {
-            used += line.len() + 1;
-            count.told += 1;
-            count.bytes += line.len() - head.len();
-            lines.push(line);
-        }
+    if let Some(text) = answer["summary"]["text"]
+        .as_str()
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+    {
+        lines.push((None, format!("- Who they are: {text}")));
     }
     for entry in answer["entries"].as_array().into_iter().flatten() {
         let Some(text) = entry["text"].as_str().map(str::trim) else {
@@ -12536,21 +12364,105 @@ fn about_me_note(
             .map_or_else(String::new, |at| {
                 format!(" (said {})", when_said(today, local_day(at, zone)))
             });
-        let line = format!("- {text}{when}");
-        if used + line.len() + 1 > room {
-            break;
+        lines.push((entry["id"].as_u64(), format!("- {text}{when}")));
+    }
+    lines
+}
+
+/// An about-me page as a tool answer: `lines` under [`ABOUT_ME_NOTE`],
+/// closed with [`HITS_OWN_NOTE`]; `more` (with [`ABOUT_ME_MORE_NOTE`]) when
+/// lines are left after it.
+fn about_me_told(lines: &[String], page: u64, more: bool) -> Value {
+    let mut told = json!({
+        "about_them": format!("{ABOUT_ME_NOTE}\n{}\n{HITS_OWN_NOTE}", lines.join("\n")),
+        "page": page,
+    });
+    if more {
+        told["more"] = json!(true);
+        told["note"] = json!(ABOUT_ME_MORE_NOTE);
+    }
+    told
+}
+
+/// One memory answer (one run) cut into pages: as many lines as one tool
+/// answer holds ([`crate::tools::sendable`]), each page from where the one
+/// before it ended; a line too long for a page alone (a long summary) cut
+/// to fit.
+fn about_me_pages(
+    answer: &Value,
+    now_unix_ms: u64,
+    zone: Option<&LocalTime>,
+) -> Vec<Vec<(Option<u64>, String)>> {
+    let fits = |page: &[(Option<u64>, String)], line: &str| {
+        let mut texts: Vec<String> = page.iter().map(|(_, text)| text.clone()).collect();
+        texts.push(line.to_owned());
+        crate::tools::sendable(&about_me_told(&texts, u64::MAX, true))
+    };
+    let mut pages: Vec<Vec<(Option<u64>, String)>> = vec![];
+    for (id, mut line) in about_me_lines(answer, now_unix_ms, zone) {
+        if pages
+            .last()
+            .is_none_or(|page| !page.is_empty() && !fits(page, &line))
+        {
+            pages.push(vec![]);
         }
-        used += line.len() + 1;
-        count.told += 1;
-        count.bytes += text.len();
-        kept.extend(entry["id"].as_u64());
-        lines.push(line);
+        let current = pages.last_mut().expect("one page at least");
+        while !fits(current, &line) && line.pop().is_some() {}
+        if !line.is_empty() {
+            current.push((id, line));
+        }
     }
-    if lines.is_empty() {
-        return (None, count, kept);
+    pages.retain(|page| !page.is_empty());
+    pages
+}
+
+/// Page `page` of who the asker is, read one run at a time from `ask`
+/// (the memory's `about_me` for a run): run 0's pages first, then run 1's
+/// when the memory says `more`, and so on, each run from a page of its
+/// own, so a page is the same whichever page was asked before it and no
+/// memory answer grows with the page (Reviewer-lead's P2-3 and P3-2 on
+/// #11489). The page's tool answer, its entry ids and the answer it came
+/// from; `{"found":[]}` past the last page; none when the memory did not
+/// answer.
+fn about_me_read(
+    page: u64,
+    now_unix_ms: u64,
+    zone: Option<&LocalTime>,
+    mut ask: impl FnMut(u64) -> Option<Value>,
+) -> Option<(Value, Vec<u64>, Value)> {
+    let mut left = page.max(1) - 1;
+    let mut run = 0;
+    loop {
+        let answer = ask(run)?;
+        let pages = about_me_pages(&answer, now_unix_ms, zone);
+        let more = answer["more"] == true;
+        if let Some(lines) = usize::try_from(left).ok().and_then(|at| pages.get(at)) {
+            let texts: Vec<String> = lines.iter().map(|(_, text)| text.clone()).collect();
+            let ids = lines.iter().filter_map(|(id, _)| *id).collect();
+            let later = (left as usize) + 1 < pages.len() || more;
+            return Some((about_me_told(&texts, page, later), ids, answer));
+        }
+        if !more || pages.is_empty() {
+            return Some((json!({"found":[], "page": page}), vec![], answer));
+        }
+        left -= pages.len() as u64;
+        run += 1;
     }
-    let note = format!("{ABOUT_ME_NOTE}\n{}\n{HITS_OWN_NOTE}", lines.join("\n"));
-    (Some(note), count, kept)
+}
+
+/// [`about_me_read`] of one answer alone (no `more` read past it).
+#[cfg(test)]
+fn about_me_page(
+    answer: &Value,
+    page: u64,
+    now_unix_ms: u64,
+    zone: Option<&LocalTime>,
+) -> (Value, Vec<u64>) {
+    let (told, ids, _) = about_me_read(page, now_unix_ms, zone, |run| {
+        (run == 0).then(|| answer.clone())
+    })
+    .expect("one answer");
+    (told, ids)
 }
 
 /// A don't-know's search (`PAI_MEMORY_DONT_KNOW_RECALLS`) in `person`'s
@@ -16543,6 +16455,42 @@ impl DaysClient {
                 json!({"found":[],"untrusted":true,"note":unplaced_no_ask::note()}),
                 vec![],
             )
+        } else if call.name == RECALL
+            && about_me_told_on()
+            && about_me_whole_asked(call)
+            && let Some(person) = person
+        {
+            // #9774: who they are, a page of it, their own scope alone; the
+            // kept things on it shown as the turn's kept hits are, so a
+            // correction or a bare forget after it can name one (never a
+            // preference or profile line: the memory replaces only a kept
+            // thing, #9916 pre-review P2).
+            let page = about_me_page_asked(call);
+            let Some((told, ids, answer)) = about_me_read(page, now, zone, |run| {
+                deadline
+                    .checked_sub(started.elapsed())
+                    .and_then(|left| about_me_asked(&self.socket, person, run, left, lease))
+            }) else {
+                return (gone(), false);
+            };
+            // Only its kept things are given as the call's: a preference
+            // or profile line is told, never shown.
+            let shown: Vec<u64> = answer["entries"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|entry| entry["kind"] == "kept")
+                .filter_map(|entry| entry["id"].as_u64())
+                .filter(|id| ids.contains(id))
+                .collect();
+            if self.replaces.load(Ordering::Acquire) {
+                told_as_shown(Some(self), Some(person), &answer, &shown);
+            }
+            let ids = shown
+                .into_iter()
+                .map(|id| (Some(person.to_owned()), id))
+                .collect();
+            (told, ids)
         } else if call.name == RECALL {
             let Some(mut result) = deadline
                 .checked_sub(started.elapsed())
@@ -36359,353 +36307,260 @@ mod tests {
         assert_eq!(answer, stored, "the store's line is never changed");
     }
 
-    /// #9774: an ask about the asker is a phrase of theirs, or words with
-    /// no content word beyond their own name.
+    /// #9774 (#10529): a turn's hits never ask `about_me`, whatever its
+    /// words and with `PAI_MEMORY_ABOUT_ME_TOLD` on or off: the model asks
+    /// it with recall's `whole`. The phrasings include the goal night's
+    /// misses (viktor-a41.p2 "what have you learned about me so far?",
+    /// caspian-a41.p1 heard with one more word than "what do you know about
+    /// me?") and held-out ones no list ever named.
     #[test]
-    fn about_me_asks_are_its_phrases_or_no_content_word() {
-        for heard in [
-            "What do you know about me?",
-            "Who am I?",
-            "Sum me up, please.",
-            "Describe me",
-            "Tell me about me and my week",
-            "Bạn biết gì về tôi?",
-            "Tôi là người thế nào?",
-        ] {
-            assert!(asks_about_me(heard, None), "{heard}");
-        }
-        assert!(asks_about_me("Ambrose?", Some("Ambrose")));
-        for heard in [
-            "Ambrose?",
-            "Where is my umbrella?",
-            "Tell me about meetings",
-            "What about Lan's garden?",
-            "",
-            "?!",
-        ] {
-            assert!(!asks_about_me(heard, None), "{heard}");
-        }
-    }
-
-    /// `PAI_MEMORY_ABOUT_ME_NARROW` (BOUNDS-AUDIT 8 Dec, item 4): only an
-    /// ask about the asker as a whole, never a greeting or a question with
-    /// words of its own.
-    #[test]
-    fn a_whole_about_me_ask_is_one_that_names_the_asker_and_nothing_else() {
-        for heard in [
-            "What do you know about me?",
+    fn a_turns_hits_never_ask_about_me_whatever_its_words() {
+        const NOW: u64 = 1_792_000_000_000;
+        const ASKS: [&str; 6] = [
             "Hey Lamp, what do you know about me?",
-            "Who am I?",
-            "Tell me about myself.",
-            "Sum me up, please.",
-            "Describe me",
-            "Bạn biết gì về tôi?",
-            "Tôi là người thế nào?",
-        ] {
-            assert!(asks_about_me_whole(heard, None), "{heard}");
-        }
-        assert!(asks_about_me_whole("Ambrose?", Some("Ambrose")));
-        for heard in [
-            "Hey Lamp, are you there?",
-            "Hey Lamp, are you there? Hello?",
-            "Who am I crewing for on Saturday?",
-            "Tell me about me and my week",
-            "Am I late?",
-            "Hi, it's me",
-            "Tell me",
-            "Ambrose?",
-            "Where is my umbrella?",
-            "",
-            "?!",
-        ] {
-            assert!(!asks_about_me_whole(heard, None), "{heard}");
-        }
-        // The old rule fires on the greeting and on the crewing question.
-        assert!(asks_about_me("Hey Lamp, are you there?", None));
-        assert!(asks_about_me("Who am I crewing for on Saturday?", None));
-    }
-
-    /// `PAI_MEMORY_ABOUT_ME_NARROW` with `PAI_MEMORY_ABOUT_ME_TOLD`: a
-    /// greeting asks no `about_me`; a question with words of its own is
-    /// searched as ever and asks no `about_me`; a whole about-me ask is told
-    /// the about-me note and the search's too, never one in place of the
-    /// other.
-    #[test]
-    fn a_narrow_about_me_ask_adds_to_the_search_and_never_fires_on_a_greeting() {
-        const NOW: u64 = 1_792_000_000_000;
-        let (socket, served) = memory("about-me-narrow", 4, |request| {
-            match request["op"].as_str() {
-                Some("about_me") => json!({"ok":true,
-                "summary":{"text":"Mai sails on weekends.","night":"2026-10-12","cites":[1]},
-                "entries":[{"id":9,"at_unix_ms":NOW,"kind":"kept","text":"Likes short answers."},
-                    {"id":1,"at_unix_ms":NOW,"kind":"kept",
-                        "text":"Crewing for Odile on Saturday, and describe the boat."}]}),
-                _ => json!({"ok":true,"entries":[
-                    {"id":1,"at_unix_ms":NOW,"text":"Crewing for Odile on Saturday, and describe the boat."}
-                ]}),
-            }
-        });
-        set_about_me_told_for_test(true);
-        set_about_me_narrow_for_test(true);
-        let hello = turn_hits_told(&socket, Some("p-1"), "Hey Lamp, are you there?", NOW, None);
-        let crewing = turn_hits_told(
-            &socket,
-            Some("p-1"),
-            "Who am I crewing for on Saturday?",
-            NOW,
-            None,
-        );
-        let whole = turn_hits_told(
-            &socket,
-            Some("p-1"),
-            "What do you know about me?",
-            NOW,
-            None,
-        );
-        let describe = turn_hits_told(&socket, Some("p-1"), "Describe me", NOW, None);
-        set_about_me_narrow_for_test(false);
-        set_about_me_told_for_test(false);
-        assert_eq!(hello, (None, None, ToldIds::default()));
-        let (note, _) = crewing.0.unwrap();
-        assert!(
-            note.contains("Odile") && !note.contains(ABOUT_ME_NOTE),
-            "{note}"
-        );
-        let (note, count) = whole.0.unwrap();
-        assert!(note.starts_with(ABOUT_ME_NOTE), "{note}");
-        assert_eq!(count.told, 3, "{note}");
-        // Both told, the about-me note first, the kept ids of each.
-        let (note, count) = describe.0.unwrap();
-        let about = note.find("Mai sails on weekends.").unwrap();
-        let searched = note.find("Odile").unwrap();
-        assert!(
-            note.starts_with(ABOUT_ME_NOTE) && about < searched,
-            "{note}"
-        );
-        // The kept thing both have is told once, the search's (#9916
-        // pre-review P3).
-        assert_eq!(note.matches("Odile").count(), 1, "{note}");
-        assert_eq!(count.told, 3, "{note}");
-        assert_eq!(describe.2.kept, [9, 1]);
-        let asked = served.join().unwrap();
-        let ops: Vec<&str> = asked.iter().filter_map(|r| r["op"].as_str()).collect();
-        assert_eq!(ops, ["kept", "about_me", "about_me", "kept"], "{asked:?}");
-        let _ = std::fs::remove_file(&socket);
-    }
-
-    /// RL on #9916 (P3): the Vietnamese yes/no frame "có … không" is taken
-    /// off before the about-me rules, so "bạn có biết gì về tôi không?" is
-    /// the whole ask "bạn biết gì về tôi" is; a framed question with words
-    /// of its own is not.
-    #[test]
-    fn a_yes_no_framed_vietnamese_about_me_ask_is_a_whole_one() {
-        assert_eq!(
-            without_yes_no_frame("Bạn có biết gì về tôi không?"),
-            "Bạn biết gì về tôi"
-        );
-        for heard in [
+            "Hey Lamp, what have you learned about me so far?",
+            "Hey Liv, what do you know about me?",
+            "Tell me everything you remember about me.",
+            "Paint me a picture of who I am.",
             "Bạn có biết gì về tôi không?",
-            "Hey Lamp, bạn có biết gì về tôi không",
-        ] {
-            let asked = without_yes_no_frame(heard);
-            assert!(asks_about_me_whole(&asked, None), "{heard}");
-            assert!(asks_about_me(&asked, None), "{heard}");
-        }
-        for heard in [
-            "Bạn có biết thời tiết hôm nay không?",
-            "Bạn có biết gì về Lan không?",
-            "Có không?",
-        ] {
-            assert!(
-                !asks_about_me_whole(&without_yes_no_frame(heard), None),
-                "{heard}"
-            );
-        }
-        // No frame, or only half of one: the line as heard.
-        for heard in ["Bạn biết gì về tôi?", "Không có gì", "Có gì mới"] {
-            assert_eq!(without_yes_no_frame(heard), heard);
-        }
-    }
-
-    /// RL on #9916 (P3): the about-me kept things are shown as the turn's
-    /// kept hits are, so a correction or a bare forget after them can name
-    /// one, a preference line never (#9916 pre-review P2);
-    /// in a child process of its own (the Days client is once per process),
-    /// with `PAI_MEMORY_REPLACES` as in the product.
-    #[test]
-    fn the_about_me_lines_are_shown_as_the_kept_hits_are() {
-        const CHILD: &str = "PAI_TEST_9916_ABOUT_ME_SHOWN";
-        const NAME: &str = "remember::tests::the_about_me_lines_are_shown_as_the_kept_hits_are";
-        if std::env::var(CHILD).is_err() {
-            let output = std::process::Command::new(std::env::current_exe().unwrap())
-                .args(["--exact", NAME, "--nocapture", "--test-threads=1"])
-                .env(CHILD, "1")
-                .output()
-                .unwrap();
-            let said = format!(
-                "{}\n{}",
-                String::from_utf8_lossy(&output.stdout),
-                String::from_utf8_lossy(&output.stderr)
-            );
-            assert!(output.status.success(), "{said}");
-            assert!(said.contains("1 passed"), "the child ran it: {said}");
-            return;
-        }
-        const NOW: u64 = 1_792_000_000_000;
-        // One request: the ask has no content word, so no kept search.
-        let (socket, served) = memory("about-me-shown", 1, |request| {
-            match request["op"].as_str() {
-                Some("about_me") => json!({"ok":true,
-                "summary":{"text":"Mai sails on weekends.","night":"2026-10-12","cites":[1]},
-                "entries":[
-                    {"id":9,"at_unix_ms":NOW,"kind":"kept","text":"Likes short answers."},
-                    {"id":8,"at_unix_ms":NOW,"kind":"kept","text":"Takes her coffee black."},
-                    {"id":7,"at_unix_ms":NOW,"kind":"observation","text":"Prefers tea."}
-                ]}),
-                _ => json!({"ok":true,"entries":[]}),
+        ];
+        // Every request the turns send, however many: the fake waits out
+        // its bound for more.
+        let (socket, served) = memory_within(
+            "about-me-never-in-hits",
+            1_000,
+            |_| json!({"ok":true,"entries":[{"id":1,"at_unix_ms":NOW,"text":"Remember the picture frame."}]}),
+        );
+        for on in [false, true] {
+            set_about_me_told_for_test(on);
+            for heard in ASKS {
+                let (note, journal, _) = turn_hits_told(&socket, Some("p-1"), heard, NOW, None);
+                assert!(
+                    note.as_ref()
+                        .is_none_or(|(note, _)| !note.contains(ABOUT_ME_NOTE)),
+                    "{heard}: {note:?}"
+                );
+                assert_eq!(journal, None, "{heard}");
             }
-        });
-        assert!(days_for_test(&socket));
-        set_about_me_told_for_test(true);
-        set_about_me_narrow_for_test(true);
-        let (note, _, ids) = turn_hits_told(
-            &socket,
-            Some("p-1"),
-            "What do you know about me?",
-            NOW,
-            None,
-        );
-        set_about_me_narrow_for_test(false);
+        }
         set_about_me_told_for_test(false);
-        assert!(note.unwrap().0.starts_with(ABOUT_ME_NOTE));
-        assert_eq!(ids.kept, [9, 8, 7]);
-        let client = DAYS.get().and_then(Option::as_ref).unwrap();
-        let context = client.context.lock().unwrap();
-        let mut shown = context.shown(Some("p-1"));
-        shown.sort_unstable();
-        // The preference line is told, never shown: a correction of it
-        // would be refused (#9916 pre-review P2).
-        assert_eq!(shown, [8, 9]);
-        assert_eq!(
-            context.shown_texts(Some("p-1")).len(),
-            2,
-            "{:?}",
-            context.shown_texts(Some("p-1"))
-        );
-        // Never the room's.
-        assert!(context.shown(None).is_empty());
-        drop(context);
-        served.join().unwrap();
-        let _ = std::fs::remove_file(&socket);
-    }
-
-    /// #9774 (`PAI_MEMORY_ABOUT_ME_TOLD`): on, a placed asker's about-me
-    /// ask asks the memory once, `about_me` in their own scope, and is told
-    /// their summary and lines, newest first, under the about-me note and
-    /// as theirs. Off, the hits as before, byte for byte, and never asked.
-    #[test]
-    fn an_about_me_ask_tells_the_askers_summary_and_lines_only_with_the_switch() {
-        const NOW: u64 = 1_792_000_000_000;
-        let (socket, served) = memory("about-me", 3, |request| match request["op"].as_str() {
-            Some("about_me") => json!({"ok":true,
-            "summary":{"text":"Mai works at the city library.","night":"2026-10-12","cites":[1]},
-            "entries":[
-                {"id":9,"at_unix_ms":NOW,"text":"Takes her coffee black."},
-                {"id":8,"at_unix_ms":NOW,"text":"Likes short answers."}
-            ]}),
-            _ => json!({"ok":true,"entries":[
-                {"id":1,"at_unix_ms":NOW,"text":"Describe the garden gate: it sticks."}
-            ]}),
-        });
-        set_about_me_told_for_test(false);
-        let off = turn_hits_note(&socket, Some("p-1"), "Describe me", NOW, None);
-        assert!(off.0.is_some());
-        assert_eq!(
-            off,
-            (
-                hits_note_counted(&socket, Some("p-1"), "Describe me", NOW, None),
-                None
-            )
-        );
-        // No content word: nothing searched, nothing told, as before.
-        assert_eq!(
-            turn_hits_note(
-                &socket,
-                Some("p-1"),
-                "What do you know about me?",
-                NOW,
-                None
-            ),
-            (None, None)
-        );
-        set_about_me_told_for_test(true);
-        let (on, journal) = turn_hits_note(&socket, Some("p-1"), "Who am I?", NOW, None);
-        set_about_me_told_for_test(false);
-        let (note, count) = on.unwrap();
-        assert_eq!(journal, None);
-        assert_eq!(count.told, 3, "{note}");
-        assert!(note.starts_with(ABOUT_ME_NOTE), "{note}");
-        assert!(note.ends_with(HITS_OWN_NOTE), "{note}");
-        let summary = note.find("Mai works at the city library.").unwrap();
-        let newest = note.find("Takes her coffee black.").unwrap();
-        let older = note.find("Likes short answers.").unwrap();
-        assert!(summary < newest && newest < older, "{note}");
-        assert!(!note.contains("garden"), "{note}");
-        let asked = served.join().unwrap();
-        let ops: Vec<&str> = asked.iter().filter_map(|r| r["op"].as_str()).collect();
-        // Off: two kept reads for "describe me", none for no content word.
-        assert_eq!(ops, ["kept", "kept", "about_me"], "{asked:?}");
-        // Only the asker's own scope is asked.
-        assert_eq!(asked[2]["person"], "p-1");
-        let _ = std::fs::remove_file(&socket);
-    }
-
-    /// #9774: a turn nobody placed is never told an about-me note, with the
-    /// switch on: as before, and `about_me` never asked.
-    #[test]
-    fn an_unplaced_about_me_ask_gets_nothing_new() {
-        const NOW: u64 = 1_792_000_000_000;
-        let (socket, served) = memory(
-            "about-me-unplaced",
-            2,
-            |_| json!({"ok":true,"entries":[{"id":1,"at_unix_ms":NOW,"text":"Describe the room."}]}),
-        );
-        set_about_me_told_for_test(true);
-        let room = turn_hits_note(&socket, None, "Describe me", NOW, None);
-        set_about_me_told_for_test(false);
-        let before = turn_hits_note(&socket, None, "Describe me", NOW, None);
-        assert_eq!(room, before);
         let asked = served.join().unwrap();
         assert!(asked.iter().all(|r| r["op"] != "about_me"), "{asked:?}");
         let _ = std::fs::remove_file(&socket);
     }
 
-    /// #9774: the about-me note stays within [`ABOUT_ME_BYTES`], the summary
-    /// cut to fit, each line to [`HIT_CHARS`], and no line of another's.
+    /// #9774: recall takes `whole` and `page` only with
+    /// `PAI_MEMORY_ABOUT_ME_TOLD`, on its parameters: its description is
+    /// the same either way.
     #[test]
-    fn the_about_me_note_keeps_its_bytes() {
+    fn recall_takes_whole_and_page_only_with_the_about_me_switch() {
+        let off = recall_tool(true);
+        set_about_me_told_for_test(true);
+        let on = recall_tool(true);
+        set_about_me_told_for_test(false);
+        assert_eq!(on.description, off.description);
+        let properties = |tool: &Tool| tool.parameters.as_ref().unwrap()["properties"].clone();
+        assert!(properties(&off).get("whole").is_none());
+        assert!(properties(&off).get("page").is_none());
+        assert_eq!(
+            properties(&on)["whole"],
+            json!({"type":"boolean","description":ABOUT_ME_WHOLE_PARAMETER})
+        );
+        assert_eq!(
+            properties(&on)["page"],
+            json!({"type":"integer","description":ABOUT_ME_PAGE_PARAMETER})
+        );
+    }
+
+    /// #9774: a recall with `whole` from someone placed asks `about_me` in
+    /// their own scope (page 1 with no `page`, as an older pai-memory reads
+    /// it; page 2 with it), and tells their summary and lines under the
+    /// about-me note and as theirs; its kept things are shown as the turn's
+    /// kept hits are, a preference line never (#9916 pre-review P2). Nobody
+    /// placed: an ordinary recall, `about_me` never asked. Off: `whole` is
+    /// no parameter, so an ordinary recall too.
+    #[test]
+    fn a_whole_recall_tells_the_askers_own_about_me_page() {
+        const NOW: u64 = 1_792_000_000_000;
+        let (socket, served) = memory_within(
+            "about-me-recall",
+            1_000,
+            |request| match request["op"].as_str() {
+                Some("about_me") => json!({"ok":true,
+                "summary":{"text":"Mai sails on weekends.","night":"2026-10-12","cites":[1]},
+                "entries":[
+                    {"id":9,"at_unix_ms":NOW,"kind":"kept","text":"Likes short answers."},
+                    {"id":8,"at_unix_ms":NOW,"kind":"kept","text":"Takes her coffee black."},
+                    {"id":7,"at_unix_ms":NOW,"kind":"observation","category":"preference","text":"Prefers tea."}
+                ]}),
+                _ => json!({"ok":true,"entries":[]}),
+            },
+        );
+        let client = DaysClient::new(socket.clone()).unwrap();
+        client.replaces.store(true, Ordering::Release);
+        let deadline = Duration::from_secs(2);
+        set_about_me_told_for_test(true);
+        let (told, answered) =
+            client.run_for(&call(RECALL, json!({"whole":true})), deadline, Some("p-1"));
+        let (second, _) = client.run_for(
+            &call(RECALL, json!({"whole":"true","page":"2"})),
+            deadline,
+            Some("p-1"),
+        );
+        let _ = client.run_for(&call(RECALL, json!({"whole":true})), deadline, None);
+        set_about_me_told_for_test(false);
+        let _ = client.run_for(&call(RECALL, json!({"whole":true})), deadline, Some("p-1"));
+        assert!(answered, "{told}");
+        let about = told["about_them"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{told}"));
+        assert!(about.starts_with(ABOUT_ME_NOTE), "{told}");
+        assert!(about.ends_with(HITS_OWN_NOTE), "{told}");
+        let summary = about
+            .find("- Who they are: Mai sails on weekends.")
+            .unwrap();
+        let newest = about.find("- Likes short answers.").unwrap();
+        assert!(summary < newest, "{told}");
+        assert!(about.contains("\n- Prefers tea.\n"), "{told}");
+        assert_eq!(told["page"], 1);
+        assert!(told.get("more").is_none(), "{told}");
+        // Page 2 of three lines: nothing on it.
+        assert_eq!(second, json!({"found":[],"page":2}));
+        let context = client.context.lock().unwrap();
+        let mut shown = context.shown(Some("p-1"));
+        shown.sort_unstable();
+        assert_eq!(shown, [8, 9]);
+        assert!(context.shown(None).is_empty());
+        drop(context);
+        let asked = served.join().unwrap();
+        assert!(asked.len() >= 2, "{asked:?}");
+        assert_eq!(asked[0], json!({"op":"about_me","person":"p-1"}));
+        // Page 2 reads run 0 again (no `run`): it said no `more`.
+        assert_eq!(asked[1], json!({"op":"about_me","person":"p-1"}));
+        assert!(
+            asked[2..].iter().all(|r| r["op"] != "about_me"),
+            "{asked:?}"
+        );
+        let _ = std::fs::remove_file(&socket);
+    }
+
+    /// #9774: each about-me page is one tool answer ([`crate::tools::sendable`]),
+    /// a long summary cut to fit and each line to [`HIT_CHARS`]; page 2
+    /// starts where page 1 ended, so every line is on one page and none on
+    /// two; `more` until the last.
+    #[test]
+    fn about_me_pages_follow_on_with_nothing_lost_or_told_twice() {
         const NOW: u64 = 1_792_000_000_000;
         let long = "Lives by the river and walks the dog. ".repeat(200);
-        let lines: Vec<Value> = (0..6)
-            .map(|n| json!({"id":n,"at_unix_ms":NOW,"text":"x".repeat(400)}))
+        let lines: Vec<Value> = (0..80)
+            .map(|n| json!({"id":n,"at_unix_ms":NOW,"kind":"fact","text":format!("{n:02} {}", "x".repeat(400))}))
             .collect();
         let answer = json!({"ok":true,"summary":{"text":long},"entries":lines});
-        let (note, count, _) = about_me_note(&answer, NOW, None);
-        let note = note.unwrap();
-        assert!(note.len() <= ABOUT_ME_BYTES, "{}", note.len());
-        assert!(note.ends_with(HITS_OWN_NOTE));
-        assert_eq!(count.told, 1, "the summary filled the room");
-        let short = json!({"ok":true,"summary":null,"entries":lines});
-        let (note, count, kept) = about_me_note(&short, NOW, None);
-        let note = note.unwrap();
-        assert!(note.len() <= ABOUT_ME_BYTES);
-        assert_eq!(count.told, 6);
-        assert_eq!(kept, [0, 1, 2, 3, 4, 5]);
-        assert!(!note.contains(&"x".repeat(HIT_CHARS + 1)));
+        let mut seen = vec![];
+        let mut page = 1;
+        loop {
+            let (told, ids) = about_me_page(&answer, page, NOW, None);
+            if told["found"] == json!([]) {
+                break;
+            }
+            assert!(crate::tools::sendable(&told), "page {page}");
+            let about = told["about_them"].as_str().unwrap();
+            assert!(!about.contains(&"x".repeat(HIT_CHARS + 1)));
+            if page == 1 {
+                assert!(about.contains("- Who they are: Lives by the river"));
+                assert!(ids.is_empty(), "the summary filled page 1: {ids:?}");
+            }
+            seen.extend(ids);
+            assert_eq!(told["more"] == true, seen.len() < 80, "page {page}: {told}");
+            page += 1;
+        }
+        assert_eq!(seen, (0..80).collect::<Vec<u64>>());
         assert_eq!(
-            about_me_note(&json!({"ok":true,"summary":null,"entries":[]}), NOW, None).0,
-            None
+            about_me_page(
+                &json!({"ok":true,"summary":null,"entries":[]}),
+                1,
+                NOW,
+                None
+            ),
+            (json!({"found":[],"page":1}), vec![])
         );
+    }
+
+    /// Reviewer-lead's P2-3 and P3-2 on #11489: pages read one memory run
+    /// at a time. Short lines whose run 0 fits one page: page 1 says `more`
+    /// from the memory's `more`, and page 2 is all of run 1, nothing
+    /// skipped. Long lines whose run 0 takes two pages (the goal night's
+    /// saoirse-a41.p3, request 110: 48 lines told on page 1 and the midwife
+    /// line, the 29th profile line, in run 1): run 1 starts on page 3. Each
+    /// read asks one run, run 0 with no `run`; past the last run, nothing.
+    #[test]
+    fn about_me_pages_read_one_run_at_a_time_and_skip_none() {
+        const NOW: u64 = 1_792_000_000_000;
+        let run_of = |run: u64, ids: std::ops::Range<u64>, chars: usize, more: bool| {
+            let entries: Vec<Value> = ids
+                .map(|n| {
+                    json!({"id":n,"at_unix_ms":NOW,"kind":"fact","run":run,
+                    "text":format!("{n:02} {}", "x".repeat(chars))})
+                })
+                .collect();
+            json!({"ok":true,"summary":null,"entries":entries,"more":more})
+        };
+        let read = |page: u64, runs: &[Value]| {
+            let mut asked = vec![];
+            let got = about_me_read(page, NOW, None, |run| {
+                asked.push(run);
+                runs.get(run as usize).cloned()
+            });
+            let (told, ids, _) = got.unwrap();
+            (told, ids, asked)
+        };
+        let short = [run_of(0, 0..24, 10, true), run_of(1, 24..30, 10, false)];
+        let (one, ids, asked) = read(1, &short);
+        assert_eq!(one["more"], true, "{one}");
+        assert_eq!((ids, asked), ((0..24).collect::<Vec<u64>>(), vec![0]));
+        let (two, ids, asked) = read(2, &short);
+        assert!(two.get("more").is_none(), "{two}");
+        assert_eq!((ids, asked), ((24..30).collect::<Vec<u64>>(), vec![0, 1]));
+        let (three, ids, _) = read(3, &short);
+        assert_eq!((three, ids), (json!({"found":[],"page":3}), vec![]));
+        // About 70 bytes a line, as on saoirse's page 1: run 0 (60 lines)
+        // takes two pages, so run 1's first line is on page 3.
+        let long = [run_of(0, 0..60, 66, true), run_of(1, 60..90, 66, false)];
+        let (_, first, _) = read(1, &long);
+        let (two, second, _) = read(2, &long);
+        assert_eq!(two["more"], true, "{two}");
+        let (_, third, asked) = read(3, &long);
+        assert_eq!([first, second].concat(), (0..60).collect::<Vec<u64>>());
+        assert_eq!(third[0], 60);
+        assert_eq!(asked, [0, 1]);
+        // An older pai-memory's answer (no `more`, no `run`): as before.
+        let old = json!({"ok":true,"summary":null,"entries":(0..24).map(|n| json!({"id":n,"at_unix_ms":NOW,"kind":"fact","text":format!("Short line {n}.")})).collect::<Vec<_>>()});
+        assert!(about_me_page(&old, 1, NOW, None).0.get("more").is_none());
+    }
+
+    /// Reviewer-lead's P3-3 on #11489: `whole` as "true" and `page` as "2"
+    /// or 2.0 are what they say; anything else is no `whole`, or page 1.
+    #[test]
+    fn a_loosely_typed_whole_or_page_is_read_as_meant() {
+        for whole in [json!(true), json!("true"), json!(" True ")] {
+            assert!(about_me_whole_asked(&call(RECALL, json!({"whole":whole}))));
+        }
+        for whole in [json!(false), json!("yes"), json!(1), json!(null)] {
+            assert!(!about_me_whole_asked(&call(RECALL, json!({"whole":whole}))));
+        }
+        for (page, read) in [
+            (json!(2), 2),
+            (json!("2"), 2),
+            (json!(2.0), 2),
+            (json!(0), 1),
+            (json!(2.5), 1),
+            (json!(-1), 1),
+            (json!("two"), 1),
+        ] {
+            let asked = about_me_page_asked(&call(RECALL, json!({"page":page})));
+            assert_eq!(asked, read, "{page}");
+        }
+        assert_eq!(about_me_page_asked(&call(RECALL, json!({}))), 1);
     }
 
     /// pai-memory's `PAI_MEMORY_ABOUT_ME_THREADS` fact lines (kind `fact`)
@@ -36717,12 +36572,11 @@ mod tests {
             {"id":1,"at_unix_ms":NOW,"kind":"observation","text":"Likes tea."},
             {"id":2,"at_unix_ms":NOW,"kind":"fact","text":"Works as an accountant."},
         ]});
-        let (note, count, kept) = about_me_note(&answer, NOW, None);
-        let note = note.unwrap();
-        assert!(note.contains("\n- Likes tea. (said today, "), "{note}");
-        assert!(note.contains("\n- Works as an accountant.\n"), "{note}");
-        assert_eq!(count.told, 2);
-        assert_eq!(kept, [1, 2]);
+        let (told, ids) = about_me_page(&answer, 1, NOW, None);
+        let about = told["about_them"].as_str().unwrap();
+        assert!(about.contains("\n- Likes tea. (said today, "), "{about}");
+        assert!(about.contains("\n- Works as an accountant.\n"), "{about}");
+        assert_eq!(ids, [1, 2]);
     }
 
     /// A preference or profile line (pai-memory gives its `category`)
@@ -36738,16 +36592,17 @@ mod tests {
             {"id":3,"at_unix_ms":NOW,"kind":"kept","text":"Parks on Elm Row."},
             {"id":4,"at_unix_ms":NOW,"kind":"observation","text":"Is training for a 10k."},
         ]});
-        let note = about_me_note(&answer, NOW, None).0.unwrap();
-        assert!(note.contains("\n- Likes tea.\n"), "{note}");
-        assert!(note.contains("\n- Plays the fiddle.\n"), "{note}");
+        let told = about_me_page(&answer, 1, NOW, None).0;
+        let about = told["about_them"].as_str().unwrap();
+        assert!(about.contains("\n- Likes tea.\n"), "{about}");
+        assert!(about.contains("\n- Plays the fiddle.\n"), "{about}");
         assert!(
-            note.contains("\n- Parks on Elm Row. (said today, "),
-            "{note}"
+            about.contains("\n- Parks on Elm Row. (said today, "),
+            "{about}"
         );
         assert!(
-            note.contains("\n- Is training for a 10k. (said today, "),
-            "{note}"
+            about.contains("\n- Is training for a 10k. (said today, "),
+            "{about}"
         );
     }
 
@@ -36764,25 +36619,25 @@ mod tests {
                 "text":"Swims on Saturdays."},
             {"id":3,"at_unix_ms":NOW,"kind":"kept","text":"Flies to Oslo next week."},
         ]});
-        let note = about_me_note(&answer, NOW, None).0.unwrap();
+        let told = about_me_page(&answer, 1, NOW, None).0;
+        let about = told["about_them"].as_str().unwrap();
         for line in [
             "Wants to try the ramen place next week.",
             "Swims on Saturdays.",
         ] {
-            assert!(note.contains(&format!("\n- {line}\n")), "{note}");
+            assert!(about.contains(&format!("\n- {line}\n")), "{about}");
         }
         assert!(
-            note.contains("\n- Flies to Oslo next week. (said today, "),
-            "{note}"
+            about.contains("\n- Flies to Oslo next week. (said today, "),
+            "{about}"
         );
     }
 
     /// The cor17y8 "what do you know about me?" miss (kit-corpus17f
     /// out-rowbatch-2132451536 request 51): 24 preference and profile lines,
     /// then 24 facts, then the threads, the newest of them the person's
-    /// self-introduction. With each profile line's when-said the note's
-    /// 4,096 bytes ran out inside the facts and no thread was told; without
-    /// it the self-introduction is told, within the same bytes.
+    /// self-introduction. It is told, on the first page or the next, never
+    /// lost to the page's bytes.
     #[test]
     fn the_self_introduction_thread_is_told_after_the_profile_lines_and_facts() {
         const NOW: u64 = 1_792_000_000_000;
@@ -36799,34 +36654,14 @@ mod tests {
         entries.push(json!({"id":48,"at_unix_ms":NOW-DAY,"kind":"observation",
             "text":"I'm Cormac, an engineer on a ferry."}));
         let answer = json!({"ok":true,"summary":null,"entries":entries});
-        let (note, _, kept) = about_me_note(&answer, NOW, None);
-        let note = note.unwrap();
-        assert!(note.len() <= ABOUT_ME_BYTES, "{}", note.len());
-        assert!(kept.contains(&48), "{kept:?}");
+        let (one, first) = about_me_page(&answer, 1, NOW, None);
+        let (two, second) = about_me_page(&answer, 2, NOW, None);
+        let told = format!("{}{}", one["about_them"], two["about_them"]);
         assert!(
-            note.contains("- I'm Cormac, an engineer on a ferry. (said yesterday, "),
-            "{note}"
+            told.contains("- I'm Cormac, an engineer on a ferry. (said yesterday, "),
+            "{told}"
         );
-        assert_eq!(kept, (0..49).collect::<Vec<u64>>());
-    }
-
-    /// What pai-memory's `PAI_MEMORY_ABOUT_ME_MORE` (#9388) relies on here,
-    /// with no voice change: from a 24-line answer, a 1,748-byte summary
-    /// (dump 1114's, memory-builder `score-v2/FIX-9395.md:53`) and lines of
-    /// 72 bytes, more than 12 lines are told, the answer's first
-    /// ones in its order, and the byte cut drops only the tail.
-    #[test]
-    fn the_about_me_note_tells_past_twelve_lines_beside_a_corpus_sized_summary() {
-        const NOW: u64 = 1_792_000_000_000;
-        let summary = "s".repeat(1_748);
-        let lines: Vec<Value> = (0..24)
-            .map(|n| json!({"id":n,"at_unix_ms":NOW,"text":"x".repeat(72)}))
-            .collect();
-        let answer = json!({"ok":true,"summary":{"text":summary},"entries":lines});
-        let (note, _, kept) = about_me_note(&answer, NOW, None);
-        assert!(note.unwrap().len() <= ABOUT_ME_BYTES);
-        assert!(kept.len() > 12 && kept.len() < 24, "{kept:?}");
-        assert_eq!(kept, (0..kept.len() as u64).collect::<Vec<_>>());
+        assert_eq!([first, second].concat(), (0..49).collect::<Vec<u64>>());
     }
 
     /// #9390 F1 (`PAI_MEMORY_HITS_TOLD`): a known person's turn reads what
@@ -37182,25 +37017,6 @@ mod tests {
         set_hits_told_for_test(false);
         assert_eq!(ids, vec![21, 1, 4, 5], "21 moved before 1");
         assert!(note.contains(TOLD_CURRENT_MARK), "{note}");
-    }
-
-    /// `PAI_MEMORY_ABOUT_ME_NARROW`'s note and their search together: a
-    /// line the about-me note told is no drop of the search's, every other
-    /// drop stays.
-    #[test]
-    fn a_line_the_about_me_note_told_is_no_drop_of_the_search() {
-        let about = ToldIds {
-            kept: vec![7],
-            ..ToldIds::default()
-        };
-        let searched = ToldIds {
-            journal: vec![3],
-            dropped: vec![(7, "cap"), (8, "cap")],
-            ..ToldIds::default()
-        };
-        let (_, _, ids) = about_me_and_searched((None, None, about), (None, None, searched));
-        assert_eq!(ids.kept, vec![7]);
-        assert_eq!(ids.dropped, vec![(8, "cap")]);
     }
 
     /// The places the lines sharing a word leave free take the lines only

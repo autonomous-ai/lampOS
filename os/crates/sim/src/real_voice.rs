@@ -566,7 +566,6 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("PAI_MEMORY_STABLE_ID", "on"),
     ("PAI_MEMORY_KEEP_HEARD", "on"),
     ("PAI_MEMORY_ABOUT_ME_TOLD", "on"),
-    ("PAI_MEMORY_ABOUT_ME_NARROW", "on"),
     ("PAI_MEMORY_REPLACES", "on"),
     ("PAI_MEMORY_DAY_LINES_NO_WORD", "on"),
     ("PAI_MEMORY_DOUBT_UNDOES", "on"),
