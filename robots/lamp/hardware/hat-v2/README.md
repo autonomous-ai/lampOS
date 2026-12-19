@@ -106,11 +106,11 @@ Thermal stress (`stress90.sh`, 3 Dec): 8 cores at 90 % for 5 min, fan 100 % (abo
 
 ## lampOS on a v2 board (lamp-4b27, 7 Dec 2026)
 
-lamp-4b27 is a HAT v2 lamp, ReSpeaker variant (ReSpeaker Lite `2886:0019`, mic and speaker on the ReSpeaker board), with lampOS build 17946. Read without claiming or driving any line. lampOS still uses the v1 layout (`/etc/pai/controls/controls-pins.json`), so on v2:
+lamp-4b27 is a HAT v2 lamp, ReSpeaker variant (ReSpeaker Lite `2886:0019`, mic and speaker on the ReSpeaker board), with lampOS build 17946. Read without claiming or driving any line. lampOS still uses the v1 layout (`/etc/lampOS/controls/controls-pins.json`), so on v2:
 
 | Pin (v2) | v2 function | lampOS 17946 | Result on v2 |
 |---|---|---|---|
-| chip0 / 99 (PD3) | Touch 1, active LOW | **primary button** (active low, pull-up), with `PAI_SHUTDOWN=on` | Touch 1 acts as the main button: holding it 5–15 s asks to turn the lamp off |
+| chip0 / 99 (PD3) | Touch 1, active LOW | **primary button** (active low, pull-up), with `LAMP_SHUTDOWN=on` | Touch 1 acts as the main button: holding it 5–15 s asks to turn the lamp off |
 | chip0 / 98 (PD2) | Touch 2, active LOW | head pad 4, active **high**, pull-down | inverted: reads touched at rest |
 | chip0 / 37 (PB5) | MUTE_AMP, **output** | head pad 1, input, pull-down | lampOS holds the line as an input, so nothing can unmute the HAT's amp; reads touched at rest (R1 pulls it up) |
 | chip0 / 96 (PD0) | fan tacho | head pad 2 | the fan's pulses read as touches (lamp-controls had taken 24,889 GPIO events 28 min after boot) |
