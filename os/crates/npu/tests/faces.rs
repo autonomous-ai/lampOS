@@ -135,6 +135,7 @@ const ON: Wanted = Wanted {
     asd: false,
     gaze: false,
     expression: false,
+    activity: false,
 };
 const ON_MESH: Wanted = Wanted {
     faces: true,
@@ -143,6 +144,7 @@ const ON_MESH: Wanted = Wanted {
     asd: false,
     gaze: false,
     expression: false,
+    activity: false,
 };
 const ON_PRINT: Wanted = Wanted {
     faces: true,
@@ -151,6 +153,7 @@ const ON_PRINT: Wanted = Wanted {
     asd: false,
     gaze: false,
     expression: false,
+    activity: false,
 };
 const ALL: Wanted = Wanted {
     faces: true,
@@ -159,6 +162,7 @@ const ALL: Wanted = Wanted {
     asd: false,
     gaze: false,
     expression: false,
+    activity: false,
 };
 
 #[test]
@@ -200,6 +204,7 @@ fn without_its_socket_or_with_the_switch_off_nothing_of_faces_runs() {
             gaze_model: None,
             hands_models: Some((Origin::Store, Origin::Store)),
             expression_model: None,
+            activity_model: None,
         }))
     );
     assert_eq!(
@@ -213,6 +218,7 @@ fn without_its_socket_or_with_the_switch_off_nothing_of_faces_runs() {
             gaze_model: None,
             hands_models: Some((Origin::Store, Origin::Store)),
             expression_model: None,
+            activity_model: None,
         }))
     );
     // Development: files by path, the flags alone deciding, as before.
@@ -228,6 +234,7 @@ fn without_its_socket_or_with_the_switch_off_nothing_of_faces_runs() {
                 gaze_model: None,
                 hands_models: None,
                 expression_model: None,
+                activity_model: None,
             }))
         );
         assert_eq!(
@@ -247,6 +254,7 @@ fn without_its_socket_or_with_the_switch_off_nothing_of_faces_runs() {
                 gaze_model: None,
                 hands_models: None,
                 expression_model: None,
+                activity_model: None,
             }))
         );
     }
@@ -326,6 +334,49 @@ fn the_expression_model_comes_by_path_or_from_the_store_with_expression_in_the_s
     assert!(Settings::with_expression_path(Some(store), Some("/opt/expression.nb")).is_err());
     assert!(Settings::with_expression_path(None, Some("/opt/expression.nb")).is_err());
     for value in ["on,expression,expression", "expression", "off,expression"] {
+        assert!(Wanted::parse(Some(value)).is_err(), "{value}");
+    }
+}
+
+/// `,activity` asks for the activity read's model from the Store; by path,
+/// for development, only beside the detector's own (#10529).
+#[test]
+fn the_activity_model_comes_by_path_or_from_the_store_with_activity_in_the_switch() {
+    let socket = Some("/run/x.sock");
+    let wanted = Wanted::parse(Some("on,mesh,print,asd,expression,activity")).unwrap();
+    assert!(wanted.activity && wanted.expression && wanted.asd);
+    let store = Settings::from_flags(socket, None, None, None, wanted)
+        .unwrap()
+        .unwrap();
+    assert_eq!(store.activity_model, Some(Origin::Store));
+    assert!(store.from_store());
+    // In any order, and alone after `on`.
+    let alone = Wanted::parse(Some("on,activity")).unwrap();
+    assert!(alone.activity && !alone.expression && !alone.mesh);
+    let without = Settings::from_flags(socket, None, None, None, ALL)
+        .unwrap()
+        .unwrap();
+    assert_eq!(without.activity_model, None);
+    let by_path = Settings::with_activity_path(
+        Settings::from_flags(socket, Some("/opt/m.nb"), None, None, Wanted::OFF).unwrap(),
+        Some("/opt/activity.nb"),
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(
+        by_path.activity_model,
+        Some(Origin::Path("/opt/activity.nb".into()))
+    );
+    assert!(!by_path.from_store());
+    // Without the detector's model by path, or without the socket: refused.
+    assert!(Settings::with_activity_path(Some(store), Some("/opt/activity.nb")).is_err());
+    assert!(Settings::with_activity_path(None, Some("/opt/activity.nb")).is_err());
+    for value in [
+        "on,activity,activity",
+        "activity",
+        "off,activity",
+        "on,activity=on",
+    ] {
         assert!(Wanted::parse(Some(value)).is_err(), "{value}");
     }
 }
@@ -415,6 +466,8 @@ fn the_product_units_turn_the_faces_on_in_both_with_every_model_from_the_store()
     assert_eq!(flag(&words, "--faces-asd-visual-model"), None);
     assert_eq!(flag(&words, "--faces-asd-audio-model"), None);
     assert_eq!(flag(&words, "--faces-gaze-model"), None);
+    assert_eq!(flag(&words, "--faces-expression-model"), None);
+    assert_eq!(flag(&words, "--faces-activity-model"), None);
     // The Store it fetches from is `pose`'s.
     assert!(flag(&words, "--models-url").is_some());
     // On in the product since the switch-on (#9746, #8964), Light-ASD's two
@@ -422,12 +475,13 @@ fn the_product_units_turn_the_faces_on_in_both_with_every_model_from_the_store()
     // in both units, so pai-npu serves exactly what the eyes ask of it.
     assert_eq!(
         environment(&npu, SWITCH).as_deref(),
-        Some("on,mesh,print,asd,gaze,expression")
+        Some("on,mesh,print,asd,gaze,expression,activity")
     );
     assert_eq!(environment(&npu, SWITCH), environment(&eyes, SWITCH));
     let wanted = Wanted::parse(environment(&npu, SWITCH).as_deref()).unwrap();
-    // The faces, the mesh, the print, Light-ASD's encoders and the
-    // expression read's model (#1671), each from the Store.
+    // The faces, the mesh, the print, Light-ASD's encoders, the expression
+    // read's model (#1671) and the activity read's (#10529), each from the
+    // Store.
     assert_eq!(
         Settings::from_flags(socket, None, None, None, wanted),
         Ok(Some(Settings {
@@ -439,6 +493,7 @@ fn the_product_units_turn_the_faces_on_in_both_with_every_model_from_the_store()
             gaze_model: Some(Origin::Store),
             hands_models: Some((Origin::Store, Origin::Store)),
             expression_model: Some(Origin::Store),
+            activity_model: Some(Origin::Store),
         }))
     );
     // Off again (a drop-in's `off`, or the line removed): nothing of faces
@@ -1154,6 +1209,114 @@ fn an_expression_face_in_gives_its_eight_scores_out_on_the_same_socket() {
     let faces = Faces::new(config, path, Box::new(lone.clone()));
     let socket = served(other.path(), faces, Arc::new(|| OPEN), anyone());
     let (answer, bytes) = ask(&socket, &faces::expression_ask_line(), &[]).unwrap();
+    assert_eq!(answer["code"], "bad_request");
+    assert!(
+        answer["why"].as_str().unwrap().contains("not served here"),
+        "{answer}"
+    );
+    assert!(bytes.is_empty());
+    assert_eq!(lone.runs.load(Ordering::SeqCst), 0);
+}
+
+/// The activity read's one output as the int16 model gives it: `[1, 384]`,
+/// fixed point at fl 13.
+fn activity_outputs() -> Vec<Tensor> {
+    vec![Tensor {
+        dims: vec![1, 384],
+        format: Format::I16,
+        quant: Quant::Dfp { pos: 13 },
+        data: (0..384i16)
+            .flat_map(|value| (value * 37 - 9_000).to_le_bytes())
+            .collect(),
+    }]
+}
+
+/// A picture in, its embedding out, on the same socket as the detector, on
+/// a thread of its own whose model a look's preload never loads; one run
+/// each 5 s at ok; without its model the op is refused unrun (#10529).
+#[test]
+fn an_activity_picture_in_gives_its_embedding_out_on_the_same_socket() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, config) = model(dir.path());
+    let activity_path = dir.path().join("activity.nb");
+    let bytes = b"a stand-in for the converted Perception Encoder image tower".to_vec();
+    std::fs::write(&activity_path, &bytes).unwrap();
+    assert_eq!(
+        Config::default().activity_each,
+        [
+            Duration::from_secs(5),
+            Duration::from_secs(10),
+            Duration::from_secs(30)
+        ]
+    );
+    // A long window, so the budget's refusal below holds however loaded
+    // the machine running the test is.
+    let config = Config {
+        activity_each: [Duration::from_secs(600); 3],
+        activity_bytes: bytes.len() as u64,
+        activity_sha256: Sha256::digest(&bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect(),
+        ..config
+    };
+    let input = Input {
+        width: 256,
+        height: 256,
+        planar: false,
+        half: false,
+        raw: None,
+    };
+    let (detector, activity) = (fake(), Fake::new(input, activity_outputs()));
+    let faces = Faces::with_activity(
+        config,
+        path.clone(),
+        Some(activity_path.clone()),
+        Box::new(ByPath(vec![
+            (path, detector.clone()),
+            (activity_path, activity.clone()),
+        ])),
+    );
+    // A look's preload leaves the activity model to its own thread: its
+    // 47.3 MB load never holds a look.
+    assert!(faces.preload(Instant::now()).is_ok());
+    assert_eq!(detector.loads.load(Ordering::SeqCst), 1);
+    assert_eq!(activity.loads.load(Ordering::SeqCst), 0);
+    assert!(faces.serves_activity() && !faces.serves_expression());
+    let socket = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
+    assert_eq!(
+        faces::activity_ask_line(),
+        json!({"op": "activity", "width": 256, "height": 256, "layout": "rgb_interleaved", "bytes": 196_608})
+    );
+    let picture: Vec<u8> = (0..faces::ACTIVITY_BYTES)
+        .map(|index| (index % 253) as u8)
+        .collect();
+    let (line, answer) = ask(&socket, &faces::activity_ask_line(), &picture).unwrap();
+    assert_eq!(line["ok"], true, "{line}");
+    assert_eq!(line["op"], "activity");
+    assert_eq!(
+        line["tensors"],
+        json!([{"dims": [1, 384], "format": "i16", "quant": {"dfp": 13}}])
+    );
+    assert_eq!(answer, activity_outputs()[0].data);
+    assert_eq!(activity.runs.load(Ordering::SeqCst), 1);
+    assert_eq!(activity.loads.load(Ordering::SeqCst), 1);
+    // A look still runs on the socket's own thread beside it.
+    let (line, _) = ask(&socket, &faces::ask_line(), &[0u8; faces::FRAME_BYTES]).unwrap();
+    assert_eq!(line["ok"], true, "{line}");
+    // Its heat budget: a second picture at once is `rate`, nothing run.
+    let (line, bytes) = ask(&socket, &faces::activity_ask_line(), &picture).unwrap();
+    assert_eq!(line["code"], "rate", "{line}");
+    assert!(bytes.is_empty());
+    assert_eq!(activity.runs.load(Ordering::SeqCst), 1);
+    // Where it is not served, it is refused and nothing runs.
+    let other = tempfile::tempdir().unwrap();
+    let (path, config) = model(other.path());
+    let lone = fake();
+    let faces = Faces::new(config, path, Box::new(lone.clone()));
+    assert!(!faces.serves_activity());
+    let socket = served(other.path(), faces, Arc::new(|| OPEN), anyone());
+    let (answer, bytes) = ask(&socket, &faces::activity_ask_line(), &[]).unwrap();
     assert_eq!(answer["code"], "bad_request");
     assert!(
         answer["why"].as_str().unwrap().contains("not served here"),
@@ -2026,6 +2189,7 @@ fn the_store_manifests_heads_are_read_by_op() {
     assert_eq!(model::heads_for("print"), ["sface"]);
     assert_eq!(model::heads_for("pose"), pai_npu::head::HEADS);
     assert!(model::heads_for("sface").is_empty());
+    assert_eq!(model::heads_for("activity"), ["pe-core-s16-image"]);
     let manifest = |op: &str, head: &str| {
         model::manifest_for("m.nb", b"bytes", "id-1", op, head, pai_npu::BOARD, "MIT")
     };
@@ -3146,6 +3310,10 @@ fn a_manifest_the_visual_encoders_size_is_taken_for_asd_visual_alone_packed_and_
     );
     assert!(pose.check("pose", pai_npu::BOARD).is_err());
     assert_eq!(model::most_model_bytes("asd_visual"), 32 * 1024 * 1024);
+    // The activity read's, alone, may keep its larger model (#10529).
+    assert_eq!(model::most_model_bytes("activity"), 46 * 1024 * 1024);
+    assert!(model::most_model_bytes("activity") >= faces::ACTIVITY_MODEL_BYTES);
+    assert_eq!(model::most_model_bytes("expression"), 20 * 1024 * 1024);
     assert_eq!(
         model::most_model_bytes("asd_audio"),
         model::MOST_MODEL_BYTES
