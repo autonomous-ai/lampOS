@@ -6542,7 +6542,10 @@ model is told changes: no words of the line are read. Then, in code
   remove it, call make_skill with turn_off, turn_on or remove and that
   name; to use or run it, call it as for any skill, by its own function, by
   use_skill with that name, or by make_skill with run and that name, never
-  a second make of it. Never list their skills for it. If more than one
+  a second make of it. A line that is a skill's own start words, even
+  short ones that sound said to you ("calm down") or a heard word close to them, asks
+  to run it: run it, never answer them in words alone. Never list their
+  skills for it. If more than one
   fits and their line doesn't say which, ask once, short, naming only those
   that fit so one word answers it, as in "The water one or the stretch
   one?", and call nothing. If none of these fits, the line is about another of theirs or something else: call make_skill with what they said, as for any skill, and never say from this note that they have no skill like that.
@@ -7785,7 +7788,17 @@ the same code for both writers.
   sensed event such as "when the air gets stuffy, flash the light red", a
   web value passing a mark, a lamp act or a fetch on a phrase the person
   says) is a make; words said to them at a time or every day ("every day
-  at nine, say good morning") stay a reminder (`REMINDER_TOLD`); an ask
+  at nine, say good morning") stay a reminder (`REMINDER_TOLD`). The light
+  at a time ("every morning at seven, turn the light warm") is shown as a
+  make in both `STANDING_TOLD` and `REMINDER_TOLD`, and `REMINDER_TOLD`
+  says never a reminder nor the light now (#10680: on 21434 Hermes's lamp
+  set a 07:00 reminder and the light warm now for "Every morning at seven,
+  turn the light on warm.", no make; `repeat_reminder` told stays within
+  Live's 1,024 bytes, 1,023). The make's rules also say the hum's
+  permission is `speak`, never `sound`, and `asks` is a list of
+  strings, its line never under a table (#10680: on 21434 Codex's lamp DeepSeek drafted
+  "When I say calm down, hum a soft tune." with `sound = true`, then its
+  asks as a table, and the make went to the agent); an ask
   a built-in skill does is a make too (the greeter, Welcome back, named
   with its undo when on; any other built-in turned on when off), and `make_core_offer::before_make`
   decides it (`PAI_MAKE_CORE_OFFER`): a matching core skill turned off is
