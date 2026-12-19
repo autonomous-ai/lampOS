@@ -97,6 +97,11 @@ có mô hình `gaze/`, pai-npu thử lại sau 30 giây rồi tăng gấp đôi 
 chờ đến tối đa 30 phút. Mắt chỉ dùng lưới mặt. Khi quay về 21233, đèn
 khôi phục hai tệp của bản đó, không có `,gaze`.
 
+Tệp unit của pai-npu không còn `--socket`, và chú thích của pai-control
+nêu `npu/app` của bus thay cho `npu.sock` (#10152: `npu.sock` chuyển sang
+bus). Phép thử chỉ áp dụng đúng những thay đổi này (`stable_writes.rs`,
+`CHANGED`) sau các thay đổi ở trên.
+
 Khi cần đổi nội dung, hãy rà soát phần khác
 biệt cùng tác động đến cập nhật và khôi phục, giữ nguyên các mẫu lịch sử.
 Kết quả khớp từng byte chưa chứng minh rằng có thể hạ phiên bản trên đèn.

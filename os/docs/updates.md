@@ -76,6 +76,11 @@ to the historical units before comparing them. While the Store lacks the
 30 minutes. The eyes use the face mesh alone. Returning to 21233 restores
 its units without `,gaze`.
 
+pai-npu's unit takes no `--socket` and pai-control's comment names the
+bus's `npu/app` instead of `npu.sock` (#10152: `npu.sock` moved onto the
+bus). The test applies just those edits (`stable_writes.rs`, `CHANGED`)
+after the edits above.
+
 For a future intentional change, review the exact difference and
 its effect on updates and recovery. Keep the historical fixtures unchanged.
 A passing comparison alone does not prove a downgrade on a lamp.

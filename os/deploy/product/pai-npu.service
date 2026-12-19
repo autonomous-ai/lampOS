@@ -42,7 +42,9 @@ Nice=10
 Environment=PAI_EYES_NPU=on,mesh,print,asd,gaze
 # camera/image's folder: only the units that read the camera see it (#10152).
 ReadOnlyPaths=-/run/pai-eyes-image
-ExecStart=/opt/pai/npu/current/pai-npu serve --socket /run/pai-npu/npu.sock --state /var/lib/pai-npu --bus-root /run/pai-bus --apps /opt/pai/apps --models-url https://cdn.autonomous.ai/production/skills-store/npu-models --models-host cdn.autonomous.ai --faces-socket /run/pai-npu/faces.sock
+# pai-control asks `pose` and `status` on the bus's private call npu/app, an app's JPEG attached (#10152,
+# docs/npu.md): no socket of its own.
+ExecStart=/opt/pai/npu/current/pai-npu serve --state /var/lib/pai-npu --bus-root /run/pai-bus --apps /opt/pai/apps --models-url https://cdn.autonomous.ai/production/skills-store/npu-models --models-host cdn.autonomous.ai --faces-socket /run/pai-npu/faces.sock
 Restart=on-failure
 RestartSec=5s
 StandardInput=null
