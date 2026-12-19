@@ -38,8 +38,10 @@
 //! With no gateway running, a call fails closed: it never runs in a new
 //! namespace of its own nor in the lamp's. A restart of the gateway ends
 //! its panes with its namespace. It is given only pai-cloud's
-//! local forwarder token ([`TOKEN`], as [`TOKEN_ENV`]: the forwarder is the
-//! one Hermes uses) and its search-only token ([`SEARCH_TOKEN`], as
+//! local forwarder token (OpenClaw's own,
+//! [`hermes_install::ENGINE_TOKEN`]`openclaw` (#10758 part 2), else the
+//! shared [`TOKEN`] when that is missing or empty, as [`TOKEN_ENV`]: the
+//! forwarder is the one Hermes uses) and its search-only token ([`SEARCH_TOKEN`], as
 //! [`SEARCH_TOKEN_ENV`], empty without the file). With [`SKILLS_SWITCH`] on, the namespace also shows
 //! pai-skills' socket folder, read-only, as Hermes's does with its own
 //! switch.
@@ -163,7 +165,9 @@ pub const NS: &str = "/usr/local/lib/pai/openclaw-ns";
 /// ([`WANTS`]) on fresh installs and started when selected, restarted by an
 /// install; disabled and stopped by the round with the switch off.
 pub const UNIT: &str = "pai-openclaw-gateway.service";
-/// pai-cloud's forwarder token, the one Hermes is given.
+/// pai-cloud's shared forwarder token, the one Hermes is given: OpenClaw's
+/// fallback when its own ([`hermes_install::ENGINE_TOKEN`]`openclaw`) is
+/// missing or empty (#10758 part 2).
 pub const TOKEN: &str = hermes_install::TOKEN;
 /// The variable the forwarder's key is given in: the same as Hermes's, so
 /// pai-tasks' provider entry names `${PAI_HERMES_TOKEN}`.
@@ -332,7 +336,7 @@ pub const WRAPPER_TEXT: &str = r#"#!/bin/sh
 # a PID namespace of its own, and every other call joins the running gateway's namespaces, so OpenClaw sees and can
 # signal only OpenClaw's processes, never a lamp service; with no gateway running, a call fails. It is never run any
 # other way.
-T=$(cat /var/lib/pai-cloud/hermes-token 2>/dev/null) && [ -n "$T" ] || {
+T=$(cat /var/lib/pai-cloud/engine-token-openclaw 2>/dev/null) && [ -n "$T" ] || T=$(cat /var/lib/pai-cloud/hermes-token 2>/dev/null) && [ -n "$T" ] || {
   echo "openclaw: no forwarder token at /var/lib/pai-cloud/hermes-token; pai-cloud makes it" >&2
   exit 1
 }
