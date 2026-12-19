@@ -161,24 +161,6 @@ pub fn held_forget_told(name: &str) -> serde_json::Value {
     })
 }
 
-/// What the model is told of a correction (a `remember` with `replaces`)
-/// held for the person's yes on a line theirs by their face alone in view
-/// (`PAI_ONE_FACE_FORGETS_ON_YES`, #8570): nothing changed yet, ask once
-/// whether to remember it the new way, never saying what was kept before
-/// (the speaker's mouth was not seen, #6673). Its example is an offer to
-/// keep (`asks_about_keeping`), which keeps the hold for their yes
-/// (`second_provider::settle_held_forget`). A new note, told only with the
-/// switch on: no note of the lamp's before it asks about a correction.
-pub fn held_correction_told() -> serde_json::Value {
-    serde_json::json!({
-        "remembered": false,
-        "held": HELD_CORRECTION_ASKS,
-    })
-}
-
-/// [`held_correction_told`]'s words.
-pub const HELD_CORRECTION_ASKS: &str = "Not changed yet: this waits for their yes. Ask them once, in a few words and in the language they spoke, whether you should remember it this new way (for example \"Shall I remember that instead?\"), and then stop. Do not say what was kept before. A plain yes from them within a minute changes it; do not call remember again for their yes.";
-
 /// What the model is told of a carried line's `remember`
 /// (`PAI_CONVERSATION_CARRIED_SAVES`, `ScopeLease::saves_carried`): the
 /// lamp could not see who said it, so nothing is kept yet. It is held, in
@@ -385,16 +367,6 @@ fn forgets_read(said: &str) -> (bool, bool) {
         }
     }
     (negated, unnegated)
-}
-
-/// What the model is told when a held forget's answer `said` comes too late
-/// from no one known on the line (the P3 on #7490): as [`unknown_told`],
-/// but naming neither the kind of thing held nor its call, since nothing
-/// says the line is the person's it belongs to.
-pub fn unknown_late_told(said: &str) -> String {
-    format!(
-        "(For you to know: {said} did not count, so nothing was forgotten and it is still kept. If they want it, ask them once, in a few words, to say it facing you, for example \"Yes, forget that.\" Do not explain why, do not say what was asked about, and do not run it now.)"
-    )
 }
 
 /// What the model is told when a held forget's yes is dropped as another
@@ -2617,28 +2589,6 @@ pub const MEMORY_FACE_KEPT: &str = "What they told you is forgotten, but their f
 /// the first setting stands. For a caller that runs the Days client itself.
 pub fn switch_forget_all(on: bool) -> bool {
     *FORGET_ALL.get_or_init(|| on)
-}
-
-/// The Days memory on `socket` with [`switch_forget_all`] on, as in the
-/// product: a forget by `source_id` runs as `forget {id}`, never the old
-/// memory's `forget_last`; `shown`, of `person`'s memory, as recall showed
-/// them this session. Process-wide and set once, so only for a test run in
-/// a process of its own.
-#[cfg(test)]
-pub(crate) fn days_forget_all_for_test(socket: PathBuf, person: &str, shown: &[u64]) {
-    assert!(DAYS_MODE.set(true).is_ok(), "the Days mode was set already");
-    assert!(FORGET_ALL.set(true).is_ok(), "forget all was set already");
-    let client = DaysClient::new(socket).unwrap();
-    let stopped = client
-        .context
-        .lock()
-        .unwrap()
-        .include(Some(&person_id(person)), shown);
-    assert!(stopped.is_none(), "{stopped:?}");
-    assert!(
-        DAYS.set(Some(client)).is_ok(),
-        "the Days client was set already"
-    );
 }
 
 static RECALL_V2: OnceLock<bool> = OnceLock::new();
@@ -5841,9 +5791,8 @@ pub(crate) fn corrects(name: &str, args: &Value) -> bool {
 }
 
 /// Whether this `remember` correction ([`corrects`]) is refused on this
-/// line ([`crate::memory_scope::ScopeLease::corrections_held`]),
-/// but the one their yes agreed to by their face alone in view
-/// (`PAI_ONE_FACE_FORGETS_ON_YES`). The one guard for the memory dispatch
+/// line ([`crate::memory_scope::ScopeLease::corrections_held`]). The one
+/// guard for the memory dispatch
 /// and [`run_one_face_keep`]'s re-check: a line kept for the owner away
 /// once the keep's bounded wait has ended is refused too (Tests' P2 on
 /// #9382).
@@ -5852,11 +5801,7 @@ pub(crate) fn correction_refused(
     name: &str,
     args: &Value,
 ) -> bool {
-    corrects(name, args)
-        && lease.corrections_held()
-        && !(crate::second_provider::one_face_forgets_on_yes()
-            && lease.held_yes_agreed(name, args)
-            && !lease.sticky_held())
+    corrects(name, args) && lease.corrections_held()
 }
 
 /// Whether a recall may ask for history (#2510 take #4): for the scope it
@@ -6155,11 +6100,6 @@ fn forget_which_id() -> Value {
 /// for the person's yes (`PAI_PERSON_SCOPE_ONE_FACE_READS`, the PM's cost
 /// ruling on #5627): past it, a yes runs nothing and the thing stays.
 pub const ONE_FACE_FORGET_YES_FOR: std::time::Duration = std::time::Duration::from_secs(30);
-
-/// What the model is told when the forget their yes agreed to finds the
-/// line no longer theirs (another face or voice came in since): nothing was
-/// forgotten, and it is kept (Thirteen's P3 on #6673).
-pub const AGREED_FORGET_NOT_NOW: &str = "Nothing was forgotten: someone else is here now, so I can't forget it just now, and it is still kept. Tell them so in a few words; they can ask again when it is just them.";
 
 /// What a one-face named forget asks to remove, for [`one_kept_of`]: the id
 /// recall gave, or what it is about.
@@ -18504,13 +18444,12 @@ impl DaysClient {
     /// a keep: written only in the scope of the line's own known person, its
     /// lease still current, never a held or carried line. A role asked by
     /// someone not placed is told for this conversation only and never
-    /// written. Nor is anything set or ended on a line its person's only by
-    /// their face alone in view (`ScopeLease::read_as_one_face`), as the
-    /// runners refuse it too (`ONE_FACE_REFUSED`; the privacy read on
-    /// #5385), unless the second route ran it on the request there with
-    /// `PAI_ONE_FACE_FORGETS_ON_YES` (`ScopeLease::held_yes_agreed`). A set needs a short name ([`role::name_like`]), heard as one
-    /// in the line ([`role::heard_sets`]). Done, the held role changes at
-    /// once; an end the memory did not write keeps it and says so.
+    /// written. Nor is anything set or ended on a carried line
+    /// (`ScopeLease::reads_carried`); a line theirs by their face alone in
+    /// view is theirs (the owner, #10529, 18 Dec). A set needs a short name
+    /// ([`role::name_like`]), heard as one in the line
+    /// ([`role::heard_sets`]). Done, the held role changes at once; an end
+    /// the memory did not write keeps it and says so.
     fn role_for_guarded(
         &self,
         call: &ToolCall,
