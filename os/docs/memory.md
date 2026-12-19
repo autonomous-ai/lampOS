@@ -705,6 +705,22 @@ you about myself this week?" matched only their small talk and was answered
 "nothing much about yourself" though they had six kept things (lamp-06c1, 28
 Oct night, R2). Any other word asks as before.
 
+A known person's recall that found lines and none of theirs (no item
+`theirs`, no service record) says so in its answer's `own`
+(`remember::OWN_NONE`, #11510, both the Days and the legacy memory): nothing
+in their own memory matches, the found lines are the room's (said near the
+lamp, not known to be theirs), and if they asked what they said or did, say
+plainly you don't remember, never that they didn't say it, and never retell
+these as theirs. The room's lines stay, labelled as the room's as before (a
+room line can still answer a question that is not about them), within the
+same one tool answer: the marker is decided on what is left as the answer is
+cut to fit (`fit_found`), so a line of theirs cut off the end (a talk note,
+told after the room's lines) never leaves the room's told without it, and it
+is left out of a lone item it would push over the bound. It is words for the model, not a rule on the question's
+words. Before, on lamp-52e6 (PROD 21434, 18 Dec 09:11), the owner asked what
+they had asked the agent the day before; their own search found 0 and the
+room's 10, and the model spoke a ~15 s answer from the room's lines.
+
 An asker nobody could place (no known face or name) is told nothing kept by
 `recall` when their line has a word about themself
 (`remember::names_the_asker`: "my", "mine", "myself", "me", or "I", "I'm",
@@ -5046,8 +5062,10 @@ then use that person's scope:
   room's, one after the other inside the same 1.5 s. The room is asked for
   the entries and bytes of text their answer left of the usual six and
   2,400, and not at all when theirs filled them, so an answer is no longer
-  than before. Their entries come first and carry `"theirs":true`. Either
-  part not answering is a memory that did not answer.
+  than before. Their entries come first and carry `"theirs":true`. With
+  none of theirs and some of the room's, the answer's `own` says so
+  (`remember::OWN_NONE`, #11510). Either part not answering is a memory
+  that did not answer.
 - **Each exchange** keeps the person scope already stored in the conversation
   thread when that exchange was created. Finishing a request or flushing a batch
   does not look at the current face again: A's exchange stays A's after B appears,
