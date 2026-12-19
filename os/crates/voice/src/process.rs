@@ -2965,10 +2965,8 @@ fn second_route_worker_environment(
         // Nor is an unplaced asker asked their name or face (#9695).
         // And an overall ask ("how has my week been?") as its span's lines.
         crate::remember::OVERALL_SPAN_ENVIRONMENT,
-        // And an ask about the asker told their own summary (#9774).
+        // And recall's `whole`: who the asker is, a page at a time (#9774).
         crate::remember::ABOUT_ME_TOLD_ENVIRONMENT,
-        // Only for an ask about them as a whole, beside the search.
-        crate::remember::ABOUT_ME_NARROW_ENVIRONMENT,
         // A done write answered in a later request's place (#8570, S8).
         // The day's thinking counted in this worker (#7347): numbers only.
         crate::day_tally::SWITCH,
@@ -3402,7 +3400,6 @@ mod tests {
             crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT,
             crate::remember::OVERALL_SPAN_ENVIRONMENT,
             crate::remember::ABOUT_ME_TOLD_ENVIRONMENT,
-            crate::remember::ABOUT_ME_NARROW_ENVIRONMENT,
             crate::keep_quietly::ONE_FACE_ENVIRONMENT,
             crate::tools::schedule_whose::ONE_FACE_ENVIRONMENT,
             crate::person::BY_DEFAULT_ENVIRONMENT,
@@ -4417,7 +4414,6 @@ mod tests {
                     || name == crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT
                     || name == crate::remember::OVERALL_SPAN_ENVIRONMENT
                     || name == crate::remember::ABOUT_ME_TOLD_ENVIRONMENT
-                    || name == crate::remember::ABOUT_ME_NARROW_ENVIRONMENT
                     || name == crate::keep_quietly::ONE_FACE_ENVIRONMENT
                     || name == crate::tools::schedule_whose::ONE_FACE_ENVIRONMENT
                     || name == crate::person::BY_DEFAULT_ENVIRONMENT
@@ -4594,7 +4590,6 @@ mod tests {
                     "PAI_MAKE_STANDING_TOLD=on",
                     "PAI_MAKE_WATCH_ON_OPENCLAW=on",
                     "PAI_MAKE_WEB_JUDGED=on",
-                    "PAI_MEMORY_ABOUT_ME_NARROW=on",
                     "PAI_MEMORY_ABOUT_ME_TOLD=on",
                     "PAI_MEMORY_DAYS=on",
                     "PAI_MEMORY_DAY_LINES_NO_WORD=on",
