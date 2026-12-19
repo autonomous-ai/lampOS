@@ -11184,6 +11184,41 @@ one; `--lock-holder` and `--lock-session`, or `PAI_LOCK_HOLDER` and
 `PAI_LOCK_SESSION`, required):
 [tools/played/README.md](../tools/played/README.md#the-work-records-row-7930-part-1).
 
+### The brain's hops on the bus (`brain/turn`, `brain/reply`, `brain/run`, #10724 step 3)
+
+`pai-tasks serve` copies each hop between the lamp and its brain onto three
+event topics, always (no switch), beside the hop's own transport, which
+stays (`crates/tasks/src/brain_bus.rs`):
+
+- `brain/turn`: each turn a direct engine took (OpenClaw, Hermes, Codex,
+  Claude Code: a spoken task, a skill's `do.task`, a make; after
+  `Direct::hand_over`'s send), and each `harness new`, `harness reply` or
+  `harness close` pai-tasks ran.
+- `brain/reply`: each direct turn's end as its engine told it
+  (`Direct::after_wait`: answered, failed, aborted, stopped, lost; an end
+  pai-tasks makes itself, a cancel, an expiry or a switch, is not the
+  brain's reply and is not copied), and each `harness show` or
+  `harness wait` read (with its agent id when it names one).
+- `brain/run`: each step of a direct run (a new phase, a tool started or
+  finished, tools done; a new text alone is no step), and each
+  `harness watch` event.
+
+The Harness hops are the lamp's own (the Lead's ruling c7728352461): what
+runs inside the computer's session is not copied. Payloads are numbers, ids
+and codes ([`BrainTurn`, `BrainReply`, `BrainRun`](msgs.md)): never the words
+handed over or answered, nor a tool's arguments (the Lead's ruling 2 on
+#10724).
+
+**Never on a turn's path.** A hop only tries a 64-copy queue (`try_send`)
+after it happened; one worker thread, started at `serve`'s start, owns the
+three publishers and does every write. A full queue, a slow bus or none
+(the worker not started) drops the copy and never waits (the worker says
+the dropped count in the journal at the next quiet second after it changes): the turn is handed over
+and answered as before
+(`a_stalled_bus_never_holds_a_turn`, `a_stalled_or_gone_worker_never_blocks_a_hop`).
+A failure to declare the topics at start leaves the mirrors off and the
+part running.
+
 ### An agent's steps (`tasks/step`, #7267, monitor mode only)
 
 While a task pai-tasks started on the lamp's own OpenClaw is watched,
