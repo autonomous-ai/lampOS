@@ -7861,6 +7861,7 @@ const READABLE: [(&str, &[&str]); 9] = [
     (pai_msgs::VoiceState::TOPIC, &["state"]),
     (
         pai_msgs::RoomPresence::TOPIC,
+        // Not `someone_now` ([`FIELDS_NOT_OFFERED`]).
         &["someone", "nobody_s", "by"],
     ),
     (FACES_TOPIC, &["faces"]),
@@ -7902,6 +7903,16 @@ const READABLE: [(&str, &[&str]); 9] = [
     ),
     (TOUCH_TOPIC, &[TAP_TEST.0]),
 ];
+
+/// Fields a message carries that a made skill is not offered, each with why.
+/// `room/presence`'s `someone_now` is the exact reading, held 5 s: a skill
+/// made from "when I come back to my desk" or "after 30 minutes at the desk"
+/// reads `someone`, held 20 s, so a glance away or a bend to a bag never
+/// fires it or begins its `for` again (docs/presence.md, "Two readings").
+/// Held to READABLE by `the_readable_fields_are_the_messages_own`.
+#[cfg(test)]
+const FIELDS_NOT_OFFERED: [(&str, &[&str]); 1] =
+    [(pai_msgs::RoomPresence::TOPIC, &["someone_now"])];
 
 /// The trigger topics [`plainly`] can say (#6066): [`READABLE`]'s,
 /// [`TOPICS`] and a pat on the head (`controls/pet`), the air
@@ -16440,6 +16451,7 @@ light = { colour = "green", level = 3, for = "20s" }
                 pai_msgs::RoomPresence::TOPIC,
                 json(serde_json::to_value(pai_msgs::RoomPresence {
                     someone: true,
+                    someone_now: Some(true),
                     nobody_s: 0,
                     by: Some(pai_msgs::SeenBy::Face),
                 })),
@@ -16501,7 +16513,28 @@ light = { colour = "green", level = 3, for = "20s" }
             ),
         ];
         for (topic, message) in messages {
-            assert_eq!(readable(topic), fields(message), "{topic}");
+            let left_out: &[&str] = FIELDS_NOT_OFFERED
+                .iter()
+                .find(|(known, _)| *known == topic)
+                .map_or(&[], |(_, left)| left);
+            let own = fields(message);
+            let offered: Vec<String> = own
+                .iter()
+                .filter(|field| !left_out.contains(&field.as_str()))
+                .cloned()
+                .collect();
+            assert_eq!(readable(topic), offered, "{topic}");
+            // Each field left out is the message's own, and never offered.
+            for field in left_out {
+                assert!(
+                    own.iter().any(|known| known == field),
+                    "{topic} {field}: not the message's own"
+                );
+                assert!(
+                    !readable(topic).iter().any(|known| known == field),
+                    "{topic} {field}"
+                );
+            }
         }
         // The clock is pai-skills' own, held to it there.
         assert_eq!(readable(CLOCK_TOPIC), ["day", "known", "minute"]);

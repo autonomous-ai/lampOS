@@ -1,7 +1,13 @@
 //! Whether anyone is at the lamp, as the eyes say it on `room/presence`
 //! (#1677, `docs/presence.md`): someone while a face was seen or a voice
 //! heard within [`RoomPresence::SOMEONE_WITHIN_S`], or nobody, and for how
-//! long. The eyes own it because they own the larger part of the evidence,
+//! long; and `someone_now`, the same within [`RoomPresence::NOW_WITHIN_S`]
+//! only. A face counts only when the detector is sure of it or it is near
+//! ([`face_counts`]): a far face it is unsure of is most often no face at
+//! all (the empty desk's six evenings, 5 Dec: 23 faces with nobody there,
+//! each read as someone for 20 s; #10725's asset `lampos-rows-10725`,
+//! `offline/presence-sources.txt`, part C). The eyes own it because they own the
+//! larger part of the evidence,
 //! the faces; the voice's lines come to them on `voice/heard`, as they do
 //! for the mouth (`mesh::Heard`). Pure arithmetic on the times it is given:
 //! the bus is `bus_out`'s.
@@ -19,6 +25,28 @@ use pai_msgs::{RoomPresence, SeenBy};
 /// No look for this long: the eyes are not looking.
 pub const BLIND_AFTER_US: u64 = 5_000_000;
 
+/// A face the detector is at least this sure of counts as someone, however
+/// small: the voice's own bar for a face at the desk
+/// (`known_faces::AT_DESK_CONFIDENCE`). On the empty desk's six evenings
+/// (5 Dec) the faces found with nobody there scored 0.60 to 0.85, 20 of 23
+/// under 0.70 (`lamp-vision-evals` `data/presence-20261215`; #10725's asset
+/// `lampos-rows-10725`, `offline/presence-sources.txt`, part C).
+pub const SURE_SCORE: f32 = 0.70;
+
+/// A face at least this tall, as a share of the picture, counts as someone
+/// however unsure: someone near the lamp (`who::NEAR_ENOUGH`). On the lamp's
+/// desk sessions the tallest face of someone there scored under 0.70 in 56
+/// of 12,685 looks, and was this tall or more in 55 of them (#10725's asset
+/// `lampos-rows-10725`, `offline/presence-sources.txt`, part B).
+pub const NEAR_TALL: f32 = crate::who::NEAR_ENOUGH;
+
+/// Whether a face of `confidence`, `tall` a share of the picture's height
+/// (the detector's own, before the picture's edge cuts it), shows someone at
+/// the lamp: sure ([`SURE_SCORE`]) or near ([`NEAR_TALL`]).
+pub fn face_counts(confidence: f32, tall: f32) -> bool {
+    confidence >= SURE_SCORE || tall >= NEAR_TALL
+}
+
 /// The evidence so far, and what was last said.
 #[derive(Debug, Default)]
 pub struct Away {
@@ -29,13 +57,13 @@ pub struct Away {
     someone_at_us: Option<u64>,
     by: Option<SeenBy>,
     face_tall: Option<f32>,
-    /// Whether someone was said to be there, and when it was said.
-    said: Option<(bool, u64)>,
+    /// Whether someone was said to be there, and now, and when it was said.
+    said: Option<(bool, Option<bool>, u64)>,
 }
 
 impl Away {
-    /// A look at `now_us`, with the height of its largest face as a share
-    /// of the picture if it found one.
+    /// A look at `now_us`, with the height of its largest face that counts
+    /// ([`face_counts`]) as a share of the picture, if it found one.
     pub fn looked(&mut self, now_us: u64, face: Option<f32>) {
         let since = match self.looking {
             Some((since, last)) if now_us.saturating_sub(last) < BLIND_AFTER_US => since,
@@ -83,10 +111,14 @@ impl Away {
         // Evidence from before the eyes began looking this time is not
         // counted: who came and went while they were shut is not known.
         let from = self.someone_at_us.filter(|at| *at >= since);
-        let within = u64::from(RoomPresence::SOMEONE_WITHIN_S) * 1_000_000;
-        if from.is_some_and(|at| now_us.saturating_sub(at) < within) {
+        let within = |seconds: u32| {
+            from.is_some_and(|at| now_us.saturating_sub(at) < u64::from(seconds) * 1_000_000)
+        };
+        let someone_now = Some(within(RoomPresence::NOW_WITHIN_S));
+        if within(RoomPresence::SOMEONE_WITHIN_S) {
             return Some(RoomPresence {
                 someone: true,
+                someone_now,
                 nobody_s: 0,
                 by: self.by,
             });
@@ -94,24 +126,28 @@ impl Away {
         let away_us = now_us.saturating_sub(from.unwrap_or(since));
         Some(RoomPresence {
             someone: false,
+            someone_now,
             nobody_s: u32::try_from(away_us / 1_000_000).unwrap_or(u32::MAX),
             by: None,
         })
     }
 
     /// What to say at `now_us`, if anything: once a second while the eyes
-    /// look ([`RoomPresence::EVERY`]), and at once when `someone` changes.
+    /// look ([`RoomPresence::EVERY`]), and at once when `someone` or
+    /// `someone_now` changes.
     pub fn say(&mut self, now_us: u64) -> Option<RoomPresence> {
         let Some(now) = self.now(now_us) else {
             self.said = None;
             return None;
         };
         let every = RoomPresence::EVERY.as_micros() as u64;
-        let due = self.said.is_none_or(|(someone, at)| {
-            someone != now.someone || now_us.saturating_sub(at) >= every
+        let due = self.said.is_none_or(|(someone, someone_now, at)| {
+            someone != now.someone
+                || someone_now != now.someone_now
+                || now_us.saturating_sub(at) >= every
         });
         due.then(|| {
-            self.said = Some((now.someone, now_us));
+            self.said = Some((now.someone, now.someone_now, now_us));
             now
         })
     }
@@ -132,10 +168,11 @@ mod tests {
         }
     }
 
-    /// Someone shown by a face, or nobody for so long.
-    fn present(someone: bool, nobody_s: u32) -> Option<RoomPresence> {
+    /// Someone shown by a face (and now or not), or nobody for so long.
+    fn present(someone: bool, now: bool, nobody_s: u32) -> Option<RoomPresence> {
         Some(RoomPresence {
             someone,
+            someone_now: Some(now),
             nobody_s,
             by: someone.then_some(SeenBy::Face),
         })
@@ -148,32 +185,47 @@ mod tests {
         away.heard(0);
         assert_eq!(away.now(S), None, "a voice alone, with the eyes shut");
         looks(&mut away, 10, 20, false);
-        assert_eq!(away.now(20 * S), present(false, 10));
+        assert_eq!(away.now(20 * S), present(false, false, 10));
         // The last look at 19.5 s: still looking at 24.4, not at 24.5.
-        assert_eq!(away.now(24 * S + 400_000), present(false, 14));
+        assert_eq!(away.now(24 * S + 400_000), present(false, false, 14));
         assert_eq!(away.now(24 * S + 500_000), None);
     }
 
     #[test]
-    fn a_face_or_a_voice_is_someone_for_twenty_seconds_then_nobody_counts_from_it() {
+    fn a_face_or_a_voice_is_someone_for_twenty_seconds_and_now_for_five() {
         let mut away = Away::default();
         looks(&mut away, 0, 30, true);
-        assert_eq!(away.now(30 * S), present(true, 0));
-        // The last face at 29.5 s; then empty looks.
+        assert_eq!(away.now(30 * S), present(true, true, 0));
+        // The last face at 29.5 s; then empty looks. Now for 5 s after it,
+        // someone for 20.
         looks(&mut away, 30, 60, false);
-        assert_eq!(away.now(49 * S), present(true, 0), "a look away");
-        assert_eq!(away.now(49 * S + 500_000), present(false, 20));
-        assert_eq!(away.now(59 * S + 500_000), present(false, 30));
+        assert_eq!(away.now(34 * S), present(true, true, 0));
+        assert_eq!(
+            away.now(34 * S + 500_000),
+            present(true, false, 0),
+            "not seen now"
+        );
+        assert_eq!(away.now(49 * S), present(true, false, 0), "a look away");
+        assert_eq!(away.now(49 * S + 500_000), present(false, false, 20));
+        assert_eq!(away.now(59 * S + 500_000), present(false, false, 30));
         // A voice heard out of the camera's view is someone too.
         away.heard(60 * S);
         looks(&mut away, 60, 90, false);
+        let voiced = away.now(64 * S).unwrap();
+        assert_eq!(
+            (voiced.someone, voiced.someone_now, voiced.by),
+            (true, Some(true), Some(SeenBy::Voice))
+        );
         let voiced = away.now(79 * S).unwrap();
-        assert_eq!((voiced.someone, voiced.by), (true, Some(SeenBy::Voice)));
+        assert_eq!(
+            (voiced.someone, voiced.someone_now, voiced.by),
+            (true, Some(false), Some(SeenBy::Voice))
+        );
         assert_eq!(away.cause(), "voice");
-        assert_eq!(away.now(89 * S), present(false, 29));
+        assert_eq!(away.now(89 * S), present(false, false, 29));
         // A face after it: the face is what showed someone, and how tall.
         looks(&mut away, 90, 91, true);
-        assert_eq!(away.now(91 * S), present(true, 0));
+        assert_eq!(away.now(91 * S), present(true, true, 0));
         assert_eq!(away.cause(), "face, 0.25 of the picture tall");
     }
 
@@ -181,19 +233,19 @@ mod tests {
     fn after_the_eyes_were_shut_nobody_counts_again_from_when_they_look_again() {
         let mut away = Away::default();
         looks(&mut away, 0, 600, false);
-        assert_eq!(away.now(600 * S), present(false, 600));
+        assert_eq!(away.now(600 * S), present(false, false, 600));
         // Shut for a minute (a mute), then looking again: who came and
         // went meanwhile is not known.
         looks(&mut away, 660, 700, false);
-        assert_eq!(away.now(700 * S), present(false, 40));
+        assert_eq!(away.now(700 * S), present(false, false, 40));
         // A gap under five seconds (a stall, a camera reopened) counts on.
         looks(&mut away, 704, 710, false);
-        assert_eq!(away.now(710 * S), present(false, 50));
+        assert_eq!(away.now(710 * S), present(false, false, 50));
         // A face seen just before the eyes shut is not someone after.
         let mut seen = Away::default();
         looks(&mut seen, 0, 10, true);
         looks(&mut seen, 16, 20, false);
-        assert_eq!(seen.now(20 * S), present(false, 4));
+        assert_eq!(seen.now(20 * S), present(false, false, 4));
     }
 
     #[test]
@@ -217,18 +269,38 @@ mod tests {
             .position(|(_, now)| now.someone)
             .expect("someone came");
         assert_eq!(said[came].0, 30 * S, "said at once");
+        assert_eq!(said[came].1.someone_now, Some(true));
         assert_eq!(
             said[came - 1],
             (
                 29 * S,
                 RoomPresence {
                     someone: false,
+                    someone_now: Some(false),
                     nobody_s: 29,
                     by: None,
                 }
             )
         );
-        // Someone until 20 s after the last face (30.5 s), nobody then.
+        // Not seen now from 5 s after the last face (30.5 s), said at once.
+        let unseen = said
+            .iter()
+            .position(|(_, now)| now.someone && now.someone_now == Some(false))
+            .map(|at| said[at])
+            .unwrap();
+        assert_eq!(
+            unseen,
+            (
+                S * 355 / 10,
+                RoomPresence {
+                    someone: true,
+                    someone_now: Some(false),
+                    nobody_s: 0,
+                    by: Some(SeenBy::Face),
+                }
+            )
+        );
+        // Someone until 20 s after the last face, nobody then.
         let went = said
             .iter()
             .rposition(|(_, now)| now.someone)
@@ -240,6 +312,7 @@ mod tests {
                 S * 505 / 10,
                 RoomPresence {
                     someone: false,
+                    someone_now: Some(false),
                     nobody_s: 20,
                     by: None,
                 }
@@ -247,5 +320,18 @@ mod tests {
         );
         assert!(said.windows(2).all(|pair| pair[1].0 - pair[0].0 <= S));
         assert_eq!(said.len(), 61, "{said:?}");
+    }
+
+    #[test]
+    fn a_face_counts_when_sure_or_near() {
+        // A far face the detector is unsure of, as the empty desk's evenings
+        // found them: no one.
+        assert!(!face_counts(0.62, 0.04));
+        assert!(!face_counts(0.69, 0.099));
+        // Sure, however small: someone across the room facing the lamp.
+        assert!(face_counts(0.70, 0.03));
+        // Near, however unsure: a guest at the desk turned sideways.
+        assert!(face_counts(0.65, 0.18));
+        assert!(face_counts(0.61, NEAR_TALL));
     }
 }

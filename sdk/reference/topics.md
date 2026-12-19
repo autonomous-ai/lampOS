@@ -1631,7 +1631,7 @@ Who is at the desk, what they are doing, and how the room is.
 | [`humans/posture`](#topic-humans-posture) | `pai_msgs/HumanPosture` | latest | at least every 30 s; each good for 90 s | none in 4 s | How the person at the desk has sat over the current window (#6543): `window_s`, the time the window stands for, in every value said, at most 3600 (pai-seen's: the oldest kept sample's age plus 30 s… |
 | [`humans/seems`](#topic-humans-seems) | `pai_msgs/HumanSeems` | latest | at least every 2 s; each good for 5 s | none in 4 s | How the near face seems: `kind` `positive`, `negative` or `unsure`, and a `confidence` from 0 to 1. |
 | [`room/activity`](#topic-room-activity) | `pai_msgs/RoomActivity` | latest | at least every 1 s; each good for 3 s | 1.2 a second | What the face at the desk shows, against the person's own sitting (#1678, eyes.md): `state` (`away`, `at_desk`, `leaning_in`, `head_down`; `leaning_back` and `sitting_low` were dropped after lamp-7… |
-| [`room/presence`](#topic-room-presence) | `pai_msgs/RoomPresence` | latest | at least every 1 s; each good for 3 s | 1.2 a second | Whether anyone is at the lamp (#1677, presence.md): `someone`, a face seen or a voice heard within 20 s (`RoomPresence::SOMEONE_WITHIN_S`), and `nobody_s`, how long nobody has been there in whole s… |
+| [`room/presence`](#topic-room-presence) | `pai_msgs/RoomPresence` | latest | at least every 1 s; each good for 3 s | 1.2 a second | Whether anyone is at the lamp (#1677, presence.md): `someone`, a face seen or a voice heard within 20 s (`RoomPresence::SOMEONE_WITHIN_S`), held so a reader that acts on a leaving stays calm throug… |
 | [`room/state`](#topic-room-state) | `pai_msgs/RoomState` | latest | as it happens | 1.2 a second | Unknown, quiet or busy; and `another_voice`, only where the second worker's one-face rule tracks it (`PAI_PERSON_SCOPE_ONE_FACE=on`): `false` when the conversation has shown no other person, `true`… |
 | [`room/stood_up`](#topic-room-stood_up) | `pai_msgs/StoodUp` | event | each good for 5 s | none in 4 s | Someone at the desk stood up and left (#1678): `sitting_s`, the sitting they left, and `side` (`left` or `right`, the side of the picture they were last seen at; added 2026-10-20, optional, left ou… |
 
@@ -2006,7 +2006,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/RoomPresence` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** 1.2 a second
 
-Whether anyone is at the lamp (#1677, presence.md): `someone`, a face seen or a voice heard within 20 s (`RoomPresence::SOMEONE_WITHIN_S`), and `nobody_s`, how long nobody has been there in whole seconds (0 while someone is), from the last face or voice or from when the eyes began looking; and `by`, while someone is, what last showed it (`face` or `voice`; absent otherwise). Said by the eyes with `PAI_PRESENCE=on`, once a second while they look and at once when `someone` changes; nothing while they are not looking, so no fresh value is not known, never nobody. Read by Light out when you leave and by Messages (#1673). `presence_topics()` lists it
+Whether anyone is at the lamp (#1677, presence.md): `someone`, a face seen or a voice heard within 20 s (`RoomPresence::SOMEONE_WITHIN_S`), held so a reader that acts on a leaving stays calm through a glance away; `someone_now`, the same within 5 s only (`RoomPresence::NOW_WITHIN_S`), whether someone is there now (the presence goal's reading; never true while `someone` is false; absent from an older eyes'); and `nobody_s`, how long nobody has been there in whole seconds (0 while someone is), from the last face or voice or from when the eyes began looking; and `by`, while someone is, what last showed it (`face` or `voice`; absent otherwise). A face counts only when the detector is at least 0.70 sure of it or it is at least 0.10 of the picture tall by its own height, before the picture's edge cuts it (`away::face_counts`). Said by the eyes with `PAI_PRESENCE=on`, once a second while they look and at once when `someone` or `someone_now` changes; nothing while they are not looking, so no fresh value is not known, never nobody. Read by Light out when you leave and by Messages (#1673). `presence_topics()` lists it
 
 - **Published by:** Eyes, with `PAI_PRESENCE=on`; the eyes, with `PAI_PRESENCE=on`, from their looks and `voice/heard` (presence.md)
 - **Listened to by:** `pai-skills` (Light out when you leave; Who was here's record, #1685); Messages (#1673)
@@ -2016,6 +2016,7 @@ Fields of `RoomPresence` (`crates/msgs/src/presence.rs`):
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `someone` | boolean | — | Whether the robot saw a face or heard a voice within the last 20 s. |
+| `someone_now` | boolean (may be absent) | — | The same evidence within `RoomPresence::NOW_WITHIN_S` only: whether someone is at the lamp now, not held through a pause. |
 | `nobody_s` | integer | s | Zero while someone is present, otherwise whole seconds since the last face or voice, or since observation began if there was neither. |
 | `by` | one of `face`, `voice` (may be absent) | — | Most recent sign of someone present, a face or a voice. |
 
@@ -2024,6 +2025,7 @@ Example values (made up from the type, not from a lamp):
 ```json
 {
   "someone": true,
+  "someone_now": true,
   "nobody_s": 1,
   "by": "face"
 }
