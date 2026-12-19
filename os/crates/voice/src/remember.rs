@@ -37171,7 +37171,6 @@ mod tests {
                 // product's is every entry answered (#10529 group 4).
                 6,
                 false,
-                false,
             );
             set_hits_told_for_test(false);
             let (_, count, ids) = told.unwrap();
@@ -37714,7 +37713,6 @@ mod tests {
                 // A `most` below the answer, for this rule's own order: the
                 // product's is every entry answered (#10529 group 4).
                 6,
-                false,
             );
             set_hits_told_for_test(false);
             told.unwrap()
@@ -37772,7 +37770,6 @@ mod tests {
                 // A `most` below the answer, for this rule's own order: the
                 // product's is every entry answered (#10529 group 4).
                 6,
-                false,
             );
             set_hits_told_for_test(false);
             told.unwrap()
