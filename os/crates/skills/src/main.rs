@@ -12479,7 +12479,7 @@ mod tests {
                     watches: Watches::default(),
                     marks: HashMap::new(),
                     texts: None,
-                    known_file: None,
+                    eyes: pai_skills::known::Eyes::at(None),
                     signs: None,
                     retaken: HashMap::new(),
                 }),
