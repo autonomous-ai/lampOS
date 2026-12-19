@@ -1541,60 +1541,80 @@ về true, và không gì đọc biến đó nữa.
   ngày, ở `/var/lib/pai/voice/day-tally/tally.json`. Bản build để chạy
   kiểm thử không bao giờ ghi tệp này.
 
-## Hỏi về chính mình (#9774, `PAI_MEMORY_ABOUT_ME_TOLD`)
+## Hỏi về chính mình, thành từng trang của recall (#9774, `PAI_MEMORY_ABOUT_ME_TOLD`)
 
 Tắt trừ khi đặt đúng `on`; bật trong sản phẩm (#9774); điều phối chỉ chuyển nó
-cho worker của tuyến thứ hai. Khi bật (cùng `PAI_SECOND_MEMORY_HITS`), một
-lượt nói của người đã được nhận ra mà hỏi về chính họ (khung câu hỏi
-có/không "có … không" được bỏ trước: "bạn có biết gì về tôi không?" như "bạn
-biết gì về tôi") ("about me", "who am
-I", "sum me up", "what do you know about me", "describe me", "bạn biết gì về
-tôi", "tôi là người thế nào", hoặc không còn từ nội dung nào ngoài tên của
-họ) được kể, thay cho lần tìm, bản tóm tắt hằng đêm hiện tại của chính họ và
-tối đa 6 điều họ đã giữ, sở thích và dòng hồ sơ (24 với
-`PAI_MEMORY_ABOUT_ME_MORE`, bật trong sản phẩm, khi số byte còn đủ), mới nhất trước, rồi tối đa 24 dòng fact và 12
-dòng thread với `PAI_MEMORY_ABOUT_ME_THREADS` của pai-memory, bật trong sản phẩm
-(mỗi loại mới nhất trước, các dòng thread bị cắt trước, rồi tới fact); một dòng
-fact, sở thích hay hồ sơ được kể không kèm lúc nói (nó lâu dài, dù dòng nói gì: không từ nào của dòng được xét; điều đã giữ
-và dòng thread vẫn kèm), vì ở câu "what do you know about me?" của cor17y8, phần
-lúc nói của 24 dòng hồ sơ (khoảng 40 byte mỗi dòng) làm ghi chú bị cắt ngay
-giữa các fact, không dòng thread nào được kể, kể cả lời tự giới thiệu
-(kit-corpus17f out-rowbatch-2132451536 request 51); trong 4.096
-byte, dưới lời dẫn `remember::ABOUT_ME_NOTE` (bảo mô hình kể tên các điều cụ
-thể: công việc, gia đình, thú nuôi, thú vui, kèm tên riêng, không bao giờ tóm
-tắt mơ hồ hay đọc danh sách; 357 byte, trước là 216: với lời dẫn cũ "use what
-fits, never list them", mô hình bỏ qua điều được hỏi ở cả hai câu của ROW
-te1211e: của priscilla không nói nghề, cũng không nói con mèo Clementine dù ghi
-chú có; của rafael kể gia đình mà không nói môn hoá, nữ hộ sinh hay bass), từ một yêu cầu bộ nhớ (`about_me`); một bản tóm tắt chiếm hết 4.096
-byte thì không còn chỗ cho các dòng. Không bao giờ của căn phòng hay của người
-khác; lượt không ai được nhận ra thì như trước. Tắt
-thì như trước, từng byte. Các điều đã giữ trong đó được tính là đã cho xem, như
-các điều đã giữ của lượt, để một lời sửa hay một lời "quên cái đó" sau đó gọi
-được một dòng; dòng sở thích hay hồ sơ thì không bao giờ, vì bộ nhớ chỉ thay
-một điều đã giữ. Ngày 8/12 (30 ngày, lượt 2), trong 21 tham chiếu của chủ đèn
+cho worker của tuyến thứ hai. Khi bật, `recall` nhận thêm hai tham số (nằm
+trên tham số, nên phần mô tả của recall giữ nguyên): `whole`
+(`remember::ABOUT_ME_WHOLE_PARAMETER`: true khi họ hỏi đèn biết gì về họ, họ
+là ai, hay tóm tắt về họ) và `page` (`remember::ABOUT_ME_PAGE_PARAMETER`: 1,
+mặc định, cho các dòng mới nhất, 2 cho các dòng cũ hơn sau đó; `whole` là
+true hay "true", `page` là một số, "2" hay 2.0, nên lời gọi gõ lỏng vẫn được đọc
+đúng ý). Một lần recall với `whole` từ người đã được nhận ra đọc `about_me`
+trong phạm vi riêng của họ, mỗi yêu cầu một đợt của mỗi loại (đợt 0 không kèm
+`run`, nên pai-memory cũ vẫn trả nó), và được kể bản tóm tắt hằng đêm hiện tại của chính họ, các điều họ
+đã giữ, sở thích và dòng hồ sơ (tối đa 24 với `PAI_MEMORY_ABOUT_ME_MORE`, bên
+dưới), rồi tối đa 24 dòng fact và 12 dòng thread với
+`PAI_MEMORY_ABOUT_ME_THREADS` của pai-memory, mới nhất trước; một dòng fact,
+sở thích hay hồ sơ được kể không kèm lúc nói (nó lâu dài, dù dòng nói gì:
+không từ nào của dòng được xét; điều đã giữ và dòng thread vẫn kèm), dưới lời
+dẫn `remember::ABOUT_ME_NOTE` (bảo mô hình kể tên các điều cụ thể: công việc,
+gia đình, thú nuôi, thú vui, kèm tên riêng, không bao giờ tóm tắt mơ hồ hay đọc
+danh sách), dạng `{"about_them":…,"page":n}` (`remember::about_me_read`). Một
+trang là số dòng vừa một câu trả lời công cụ (`tools::sendable`, 4.096 byte
+như mọi câu trả lời công cụ; bản tóm tắt dài quá một trang thì bị cắt cho
+vừa); mỗi trang bắt đầu đúng chỗ trang trước dừng, và mỗi đợt của pai-memory
+bắt đầu một trang riêng: đợt 0 (bản tóm tắt, tối đa 24 dòng đã giữ, sở thích và
+hồ sơ, 24 fact và 12 thread, khoảng 60 dòng) có thể chiếm hơn một trang (một
+trang vừa khoảng 45 dòng khoảng 70 byte), nên các dòng đã giữ và hồ sơ cũ hơn
+của đợt 1 bắt đầu ở trang 3 với người như vậy (`remember::about_me_read`: các
+trang của đợt 0, rồi của đợt 1 khi bộ nhớ nói `more`, cứ thế, mỗi yêu cầu một
+đợt, nên không câu trả lời bộ nhớ nào lớn dần theo trang, và không dòng nào mất
+vì số byte của một trang hay bị kể ở hai trang); trang còn dòng phía sau (một
+trang sau của đợt đó, hoặc `more` của pai-memory: một loại còn dòng sau đợt
+đó) thì có
+`more` kèm `remember::ABOUT_ME_MORE_NOTE`; trang quá trang cuối là
+`{"found":[],"page":n}`. Mô hình tự quyết khi nào hỏi và có hỏi trang sau hay
+không: không từ nào của câu nói được xét.
+
+Trước thay đổi này, các dòng tìm của lượt được kể ghi chú về chính mình khi câu
+nghe được khớp `ABOUT_ME_PHRASES` ("about me", "who am I", "sum me up", "what
+do you know about me", "describe me", "bạn biết gì về tôi", "tôi là người thế
+nào", sau khi bỏ khung có/không "có … không") hoặc không còn từ nội dung nào,
+và với `PAI_MEMORY_ABOUT_ME_NARROW` chỉ khi không có từ nào khác
+(`asks_about_me`, `asks_about_me_whole`, `without_yes_no_frame`), trong 4.096
+byte (`ABOUT_ME_BYTES`), cùng với lần tìm: một luật theo từ (#10529, "định
+tuyến asks_about_me*/ABOUT_ME_*"), nay bỏ, không có gì thay vào. Ở nhánh ON
+của đêm mục tiêu 17-18/12 (art 02012d3020), nó không kể ghi chú cho "what have
+you learned about me so far?" (viktor-a41.p2, request 151) và cho "Hey Lamp,
+what do you know about me?" nghe thêm một từ (caspian-a41.p1, request 209),
+dù kho có cả hai điều được hỏi (Garra là fact 1088, mới thứ 10; Chorizo là
+preference 162 và profile 166, đều mới nhất). Ở saoirse-a41.p3 (request 110)
+ghi chú kể 48 dòng và dòng nữ hộ sinh, profile 59 (thứ 29 trên 33) và fact 58
+(thứ 176 trên 186), không nằm ở dòng nào: dòng profile đó ở đợt 1 nếu không quá 19 dòng đã giữ hay
+sở thích mới hơn xếp trước nó (các đợt đếm chung dòng đã giữ, sở thích và hồ sơ,
+mới nhất trước; chưa đối chiếu với kho đó), và với người như vậy đợt 1 bắt đầu ở
+trang 3 (một trang chứa khoảng 45 dòng như thế, mỗi dòng khoảng 70 byte, và đợt
+0 tới 60), nên sẽ cần ba lượt recall.
+
+Không bao giờ của căn phòng hay của người khác; recall với `whole` mà không ai
+được nhận ra là một lần recall thường (không hỏi `about_me`; với
+`PAI_MEMORY_UNPLACED_SOLE_OWNER`, tắt trong sản phẩm, người hỏi không được
+nhận ra trong phòng chỉ có một chủ đã đăng ký là chủ đó). Các điều đã giữ
+trong đó được tính là đã cho xem, như các điều đã giữ của lượt, để một lời sửa
+hay một lời "quên cái đó" sau đó gọi được một dòng; dòng sở thích hay hồ sơ thì
+không bao giờ, vì bộ nhớ chỉ thay một điều đã giữ. Độ trễ: không lượt nào gửi
+thêm yêu cầu (các dòng tìm của lượt không còn hỏi `about_me`); một câu trả lời
+về chính mình tốn một lần gọi recall của mô hình, và mỗi trang sau thêm một
+lượt mô hình và một lần gọi recall; một trang hỏi `about_me` một lần cho mỗi đợt
+tới đợt của nó (trang 3 của người có đợt 0 chiếm hai trang: đợt 0 và 1), mỗi
+câu trả lời một đợt (tối đa 60 dòng), trong thời gian của lần gọi. Chưa đo trên
+đèn. Tắt thì recall như trước, từng byte. Chưa phủ: một trang mà các đợt trước
+nó không đọc kịp trong thời gian của lần gọi (mỗi đợt một yêu cầu); mô hình không hỏi (khi đó lần tìm của lượt trả lời, như mọi
+câu hỏi khác). Ngày 8/12 (30 ngày, lượt 2), trong 21 tham chiếu của chủ đèn
 không nằm trong lần tìm nào, 3 đến từ một câu "what do you know about me?" không
 tìm gì vì không còn từ nội dung, và 3 từ một câu "sum me up" chỉ tìm "sum"
-(memory-builder `score-v2/NOT-FOUND-1208.md:14-15`). ROW của đêm 1211
-(bật so với tắt) quyết định có giữ bật hay không.
-
-### Thu hẹp, và đi cùng lần tìm (`PAI_MEMORY_ABOUT_ME_NARROW`)
-
-Tắt trừ khi đặt đúng `on`; bật trong sản phẩm (#9774); điều phối chỉ chuyển nó
-cho worker của tuyến thứ hai. Khi bật cùng `PAI_MEMORY_ABOUT_ME_TOLD`, ghi
-chú về chính mình chỉ được kể khi câu hỏi là về cả con người họ
-(`remember::asks_about_me_whole`): câu nhắc tới họ (một cụm của
-`ABOUT_ME_PHRASES` nguyên từ, "myself", hoặc tên của họ) và không còn từ nội
-dung nào ngoài những từ đó. "Hey Lamp, are you there?" không nhắc tới ai nên
-không tính; "who am I crewing for on Saturday?" có từ riêng nên vẫn tìm như
-thường. Và ghi chú được kể cùng với lần tìm của lượt đó, đứng trước ghi chú
-của lần tìm, không bao giờ thay cho nó; một điều đã giữ có ở cả hai thì chỉ kể
-một lần, của lần tìm. Nó hỏi `about_me` rồi mới tìm, mỗi lần trong giới hạn
-của lần tìm, nên lượt đó có thể chờ gấp đôi giới hạn ấy (120 ms với 60 ms của
-sản phẩm) trước khi hỏi mô hình. Trên các lượt ON của corpus 1208f, ghi chú
-này bật ở mọi câu "Hey Lamp, are you there?" (10 đến 39 lượt mỗi lần chạy;
-memory-builder `score-v2/BOUNDS-AUDIT-1208.md:25`). Tắt thì như
-`PAI_MEMORY_ABOUT_ME_TOLD` trước đây, từng byte. ROW của đêm 1211 (bật so với
-tắt) quyết định có giữ bật hay không.
+(memory-builder `score-v2/NOT-FOUND-1208.md:14-15`).
 
 ## Tới 24 dòng về chính mình (#9388, `PAI_MEMORY_ABOUT_ME_MORE`)
 
@@ -1603,8 +1623,8 @@ ON của art 1208m), chỉ được kể khi `PAI_MEMORY_ABOUT_ME_TOLD` của gi
 (ở đó đang bật); pai-memory tự đọc từ môi trường của nó lúc khởi động (`about_me_more=on` trong journal), giọng nói
 không chuyển gì. `about_me` trả tối đa 24 dòng (`summaries::ABOUT_ME_MORE_LINES`)
 thay cho 6, cùng thứ tự mới nhất trước, nên 6 dòng đầu giống hệt khi tắt. Giọng
-nói kể các dòng còn vừa 4.096 byte (`remember::ABOUT_ME_BYTES`), nên chỉ phần
-đuôi bị cắt. Mới nhất trước thì những điều người ta kể về mình đầu tiên (nghề,
+nói kể chúng theo từng trang vừa một câu trả lời công cụ
+(`remember::about_me_read`), phần còn lại ở `page` kế tiếp của recall. Mới nhất trước thì những điều người ta kể về mình đầu tiên (nghề,
 gia đình, sở thích) nằm cuối: trên ba bản dump kho corpus 1208k một người có 11
 tới 21 dòng như vậy, các dòng kể đầu tiên nằm ở hạng 4/5, 8, 9/10, 15/16 và 17
 (memory-builder `score-v2/ABOUTME-FIX.md:46-47`); 12 dòng không bao giờ tới được
@@ -1612,8 +1632,8 @@ tới 21 dòng như vậy, các dòng kể đầu tiên nằm ở hạng 4/5, 8,
 thể) từng chứa khoảng 17 dòng 160 ký tự kèm lúc nói (nay chỉ điều đã giữ và dòng
 thread còn kèm lúc nói, nên vừa nhiều dòng hơn), và
 khoảng 9 dòng bên cạnh một bản tóm tắt 1.748 byte (cỡ bản tóm tắt trên bản dump
-1114, memory-builder `score-v2/FIX-9395.md:53`), nên 24 dòng chỉ tới phần đuôi
-khi các dòng của người đó ngắn. Tắt thì 6 dòng, từng byte như trước.
+1114, memory-builder `score-v2/FIX-9395.md:53`), nên trang đầu chỉ tới hết 24 dòng
+khi các dòng của người đó ngắn; phần còn lại ở trang kế tiếp. Tắt thì 6 dòng, từng byte như trước.
 
 ## Cả các dòng fact và chuyện đang diễn ra (#9774, `PAI_MEMORY_ABOUT_ME_THREADS`)
 
@@ -1630,8 +1650,8 @@ giới hạn 24, nên một fact ban đêm xếp `said` mà đọc ra "might mov
 đúng tới một ngày;
 kind `fact`, giọng nói kể không kèm lúc nói), rồi tối đa 12
 (`summaries::ABOUT_ME_THREAD_LINES`) quan sát loại `thread` còn hiệu lực của
-họ, mỗi loại mới nhất trước, sau các dòng khác, nên phần cắt 4.096 byte của
-giọng nói cắt các dòng thread trước, rồi tới các dòng fact; không bao giờ là đích của một lời sửa (chỉ điều đã
+họ, mỗi loại mới nhất trước, sau các dòng khác, nên các dòng thread đến cuối, ở trang sau khi một trang
+đã đầy; không bao giờ là đích của một lời sửa (chỉ điều đã
 giữ được tính là đã cho xem). Ban đêm xếp nhiều điều người ta kể về mình (nghề,
 con vật nuôi, việc làm thêm) vào `thread`, không vào `profile`, nên trước đây
 `about_me` không bao giờ kể được: trên 13 câu hỏi về chính mình của các hàng ON

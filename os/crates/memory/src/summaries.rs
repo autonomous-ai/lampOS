@@ -46,8 +46,8 @@ pub const ABOUT_ME_LINES: usize = 6;
 pub const ABOUT_ME_MORE_LINES: usize = 24;
 /// `PAI_MEMORY_ABOUT_ME_MORE` (#9388, 1208j replay, 1208k ids dump):
 /// `about_me` answers up to [`ABOUT_ME_MORE_LINES`]. The voice tells them
-/// while they fit its bytes (`remember::ABOUT_ME_BYTES`), cutting only the
-/// tail. Off unless [`Days::enable_about_me_more`].
+/// a tool answer's bytes at a time (`remember::about_me_read`), the rest on
+/// recall's next `page`. Off unless [`Days::enable_about_me_more`].
 pub const ABOUT_ME_MORE_SWITCH: &str = "PAI_MEMORY_ABOUT_ME_MORE";
 
 /// Whether [`ABOUT_ME_MORE_SWITCH`]'s value turns it on: exactly `on`.
@@ -67,7 +67,7 @@ pub const ABOUT_ME_FACT_LINES: usize = 24;
 /// the night's label or by the claim's own words, [`Strength::of`]; kind
 /// `fact`), then up to [`ABOUT_ME_THREAD_LINES`] of their
 /// `thread` observations, each newest first, after its other lines, so the
-/// voice's byte cut takes the threads first, then the facts. The night files
+/// voice's pages tell the threads last, after the facts. The night files
 /// much of what a person told about themselves as a thread or a fact, never
 /// as a profile line: on the 13 about-me asks of the 1208m ON arms, 17 of the
 /// 41 asked lines reached only thread lines; on both te1211e about-me asks
@@ -322,10 +322,21 @@ impl Days {
     /// day whose words read as said ([`Strength::of`]; kind `fact`), then
     /// up to [`ABOUT_ME_THREAD_LINES`] of their thread observations, each
     /// newest first.
+    /// With `run` r over 0 (#9774, the voice's recall pages): in place of
+    /// those, each kind's r-th next run of as many lines (the 25th to 48th
+    /// newest kept, preference and profile lines for run 1, and so on), and
+    /// no summary; each line names its `run`, and `more` says whether any
+    /// kind has a line past run r. One run an answer, so an answer never
+    /// grows with r (Reviewer-lead's P3-2 on #11489).
     /// Only their own scope: the room, a rules scope and an unknown speaker
     /// are `bad_person`. An app's fact is not theirs (as `kept`).
-    pub fn about_me(&mut self, person: &Person) -> Result<Value> {
-        let summary = self.summary(person)?;
+    pub fn about_me(&mut self, person: &Person, run: usize) -> Result<Value> {
+        let page = run.saturating_add(1);
+        let summary = if run == 0 {
+            self.summary(person)?
+        } else {
+            None
+        };
         let most = if self.about_me_more {
             ABOUT_ME_MORE_LINES
         } else {
@@ -333,18 +344,27 @@ impl Days {
         };
         // An observation carries its category: the voice tells a preference
         // or profile line, which lasts as a fact does, without when it was
-        // said (`remember::about_me_note`).
+        // said (`remember::about_me_lines`).
         let mut statement = self.db.prepare("SELECT id,at_unix_ms,kind,text,CASE WHEN kind='observation' THEN category END FROM entries WHERE person=?1 AND active=1 AND (kind='kept' OR (kind='observation' AND category IN ('preference','profile'))) AND rid NOT IN (SELECT rid FROM app_facts) ORDER BY at_unix_ms DESC,id DESC LIMIT ?2")?;
-        let mut lines = statement
-            .query_map(params![person.as_str(), most as i64], |r| {
-                let mut line = json!({"id":r.get::<_, u64>(0)?,"at_unix_ms":r.get::<_, u64>(1)?,
+        let lines = statement
+            .query_map(
+                params![
+                    person.as_str(),
+                    most.saturating_mul(page)
+                        .saturating_add(1)
+                        .min(i64::MAX as usize) as i64
+                ],
+                |r| {
+                    let mut line = json!({"id":r.get::<_, u64>(0)?,"at_unix_ms":r.get::<_, u64>(1)?,
                     "kind":r.get::<_, String>(2)?,"text":r.get::<_, String>(3)?});
-                if let Some(category) = r.get::<_, Option<String>>(4)? {
-                    line["category"] = json!(category);
-                }
-                Ok(line)
-            })?
+                    if let Some(category) = r.get::<_, Option<String>>(4)? {
+                        line["category"] = json!(category);
+                    }
+                    Ok(line)
+                },
+            )?
             .collect::<rusqlite::Result<Vec<_>>>()?;
+        let mut kinds = vec![(most, lines)];
         if self.about_me_threads {
             // A fact is told without when it was said and without a strength
             // label (the voice reads the kind), so it carries its own kind and
@@ -377,12 +397,31 @@ impl Days {
                                     == Strength::Said
                             })
                     })
-                    .take(most)
+                    .take(most.saturating_mul(page).saturating_add(1))
                     .collect::<rusqlite::Result<Vec<_>>>()?;
-                lines.extend(more);
+                kinds.push((most, more));
             }
         }
-        Ok(json!({"ok":true,"summary":summary,"entries":lines}))
+        // Each kind is read one line past run r: `more` when any kind has a
+        // line past it, so the voice says older lines are left only when
+        // they are (Reviewer-lead's P2-3 on #11489).
+        let more = kinds
+            .iter()
+            .any(|(most, kind)| kind.len() > most.saturating_mul(page));
+        let mut lines: Vec<Value> = vec![];
+        for (most, kind) in &kinds {
+            lines.extend(
+                kind.iter()
+                    .skip(run.saturating_mul(*most))
+                    .take(*most)
+                    .map(|line| {
+                        let mut line = line.clone();
+                        line["run"] = json!(run);
+                        line
+                    }),
+            );
+        }
+        Ok(json!({"ok":true,"summary":summary,"entries":lines,"more":more}))
     }
 }
 
@@ -1389,6 +1428,82 @@ mod tests {
         assert_eq!(on[1], "Mai new thread.");
         assert_eq!(on[2], "Mai thread 13.");
         assert_eq!(on[ABOUT_ME_THREAD_LINES], "Mai thread 3.");
+    }
+
+    /// #9774 (the voice's recall pages): `run` 1 answers each kind's next
+    /// run alone (the kept things' 25th to 30th newest, the threads' 13th to
+    /// 24th), with no summary, never run 0's lines again, so an answer never
+    /// grows with the run; `more` while any kind has a line past the run;
+    /// past the person's lines, nothing and no more. A run left out is
+    /// run 0, as before.
+    #[test]
+    fn about_me_run_one_answers_each_kinds_next_run_alone() {
+        let mut s = Scratch::new("about-me-runs");
+        for n in 0..30 {
+            let kept = s.ask(
+                json!({"op":"remember","person":MAI,"at_unix_ms":NOW+n,"text":format!("Mai kept thing {n}.")}),
+                NOW + 40,
+            );
+            assert_eq!(kept["ok"], true, "{kept}");
+            let thread = s.ask(
+                json!({"op":"remember","person":MAI,"at_unix_ms":NOW+n,"text":format!("Mai thread {n}.")}),
+                NOW + 40,
+            );
+            assert_eq!(thread["ok"], true, "{thread}");
+        }
+        s.1.db
+            .execute(
+                "UPDATE entries SET kind='observation',category='thread' WHERE text LIKE 'Mai thread%'",
+                [],
+            )
+            .unwrap();
+        s.1.enable_about_me_more();
+        s.1.enable_about_me_threads();
+        let ask = |s: &mut Scratch, request: Value| s.ask(request, NOW + 50);
+        let texts = |got: &Value| -> Vec<String> {
+            got["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|e| e["text"].as_str().unwrap().to_owned())
+                .collect()
+        };
+        let zero = ask(&mut s, json!({"op":"about_me","person":MAI}));
+        assert_eq!(
+            zero,
+            ask(&mut s, json!({"op":"about_me","person":MAI,"run":0}))
+        );
+        assert_eq!(zero["more"], true);
+        assert_eq!(
+            texts(&zero).len(),
+            ABOUT_ME_MORE_LINES + ABOUT_ME_THREAD_LINES
+        );
+        let one = ask(&mut s, json!({"op":"about_me","person":MAI,"run":1}));
+        assert!(one["summary"].is_null(), "{one}");
+        let next = texts(&one);
+        assert_eq!(next.len(), 6 + ABOUT_ME_THREAD_LINES, "{next:?}");
+        assert_eq!(next[0], "Mai kept thing 5.");
+        assert_eq!(next[5], "Mai kept thing 0.");
+        assert_eq!(next[6], "Mai thread 17.");
+        assert_eq!(next[17], "Mai thread 6.");
+        assert!(
+            one["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|e| e["run"] == 1)
+        );
+        assert_eq!(one["more"], true, "threads 0 to 5 are left");
+        let two = ask(&mut s, json!({"op":"about_me","person":MAI,"run":2}));
+        assert_eq!(texts(&two).len(), 6);
+        assert_eq!(two["more"], false);
+        // Past the person's lines: nothing, never an error.
+        let far = ask(
+            &mut s,
+            json!({"op":"about_me","person":MAI,"run":1_000_000}),
+        );
+        assert_eq!(far["entries"], json!([]));
+        assert_eq!(far["more"], false);
     }
 
     /// `PAI_MEMORY_ABOUT_ME_THREADS` (te1211e about-me ROW): off, no fact
