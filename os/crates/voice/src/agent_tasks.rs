@@ -584,6 +584,21 @@ fn lamp_there() -> bool {
     PAI_THERE.load(Ordering::Relaxed)
 }
 
+/// Whether the tasks part has anywhere to hand work to now, as last read:
+/// the lamp's own target or a computer (`second_provider::cold_start_example`).
+pub(crate) fn has_a_target() -> bool {
+    // A test reads only its own thread's: one that reads a tasks part
+    // ([`read_staff`]) sets the process's [`PAI_THERE`], which would give
+    // every other thread's spoken turn the example.
+    #[cfg(test)]
+    let lamp = tests::PAI_THERE_HERE
+        .with(std::cell::Cell::get)
+        .unwrap_or(false);
+    #[cfg(not(test))]
+    let lamp = lamp_there();
+    lamp || !computers_now().0.is_empty()
+}
+
 /// The lamp's own engines as last read from the tasks part's `targets`
 /// answer (#6492): Harness engine ids ("hermes", "openclaw", "claude",
 /// "codex", "pi", …), the lamp's default first; empty without the lamp's
@@ -4180,7 +4195,7 @@ const NOTHING_PREPARED: &str = "Nothing is prepared yet: call start_agent_task n
 /// What `start_agent_task`'s answer says, with [`ONE_YES_FLAG`], when the
 /// person's yes to a read-back said only in words is the line that prepared
 /// it ([`yes_in_the_same_turn`]): start it now, never ask again.
-const ALREADY_YES: &str = "The person has already said yes to this task as you said it back: call confirm_agent_task now, and do not ask again.";
+pub(crate) const ALREADY_YES: &str = "The person has already said yes to this task as you said it back: call confirm_agent_task now, and do not ask again.";
 
 /// Whether, with [`ONE_YES_FLAG`] (#5169), a yes in the very request that
 /// prepared `pending` may start it. The model said the task back in words
@@ -8261,6 +8276,21 @@ pub(crate) mod tests {
         pub(crate) static REMOTE_DEFAULT_HERE: std::cell::RefCell<Option<super::RemoteDefault>> =
             const { std::cell::RefCell::new(None) };
     }
+    /// One paired Mac known, or none, for a test on this thread only
+    /// ([`super::computers_now`]).
+    pub(crate) fn one_computer_here(one: bool) {
+        COMPUTERS_HERE.with(|here| {
+            here.borrow_mut().0 = if one {
+                super::computers_in(&serde_json::json!({"targets": [
+                    {"alias": "macbook", "engine": "claude", "status": "online"}
+                ]}))
+                .0
+            } else {
+                Vec::new()
+            };
+        });
+    }
+
     /// Sets the lamp's engines, the default first, for a test on this
     /// thread only (#6492); `None` goes back to the engines as last read.
     pub(crate) fn lamp_engines_here(engines: Option<&[&str]>) {
