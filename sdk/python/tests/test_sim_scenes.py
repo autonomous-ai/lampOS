@@ -150,6 +150,18 @@ def test_custom_data_only_and_bounds(room):
     assert p.play({"moment": "focus-timer"})["playing"]
 
 
+def test_the_room_keeps_a_relays_think_fast():
+    """pai sim with a relay key puts the relay's think/fast in the stand-in's place before the room is installed: the
+    room's own think/fast must still ask it, never answer with the stand-in."""
+    with closing(testing.lamp_bridge(fast=True)) as b:
+        testing.seed_catalog(b)
+        b.remove_service("think/fast")
+        b.add_service("think/fast", lambda req: {"text": "Irasshaimase."})
+        sim_scenes.Player(b, lambda req: None, lambda: 0)
+        handler = next(s["handler"] for s in b.services.values() if s["name"] == "think/fast")
+        assert handler({"prompt": "Greet the guest"}) == {"text": "Irasshaimase."}
+
+
 def test_fast_has_no_room_thread():
     with closing(testing.lamp_bridge(fast=True)) as b:
         testing.seed_catalog(b)

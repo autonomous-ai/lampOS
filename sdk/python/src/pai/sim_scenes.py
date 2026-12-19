@@ -43,13 +43,15 @@ class Player:
         bridge.add_service("sim/play", self.play)
         bridge.on_publish.append(self.published)
         bridge.on_emit.append(self.observe)
+        self.answer = _think_fast  # what think/fast answered before the room: the relay's model, or the stand-in
         for service in bridge.services.values():
             if service["name"] == "think/fast":
+                self.answer = service["handler"]
                 service["handler"] = self.think
         self.scene({"scene": "home-office-morning"})
 
     def think(self, req):
-        reply = _think_fast(req)
+        reply = self.answer(req)  # (a relay's model with a key: the room never puts a stand-in in its place)
         if self.moment == "rubber-duck" and self.trusted and "text" in reply:
             return {"text": sim_examples.QUESTION}
         return reply
