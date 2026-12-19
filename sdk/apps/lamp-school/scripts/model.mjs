@@ -4,11 +4,11 @@
 // store (robots/lamp/hardware/cad/glb/lamp.glb at the repository's root), and not a second time in this folder:
 // public/lamp.glb is not committed. This checks the copy there against its SHA-256 and, where there is none, makes one
 // from the first of these that holds the right bytes:
-//   LAMP_SCHOOL_GLB          a file you name
+//   PAI_SCHOOL_GLB          a file you name
 //   this computer's cache    ~/.cache/lamp-school (or $XDG_CACHE_HOME), so one computer fetches it once
 //   the repository itself    ../../../robots/lamp/hardware/cad/glb/lamp.glb, where a checkout holds these same bytes
-//   GitHub                   the same file at the commit this page was built against (LAMP_SCHOOL_GLB_URL: another
-//                            address for it; LAMP_SCHOOL_NO_DOWNLOAD set: never fetched)
+//   GitHub                   the same file at the commit this page was built against (PAI_SCHOOL_GLB_URL: another
+//                            address for it; PAI_SCHOOL_NO_DOWNLOAD set: never fetched)
 // `pnpm dev`, `pnpm build` and `pnpm test:e2e` run it first; `pnpm model` runs it alone.
 
 import { createHash } from 'node:crypto';
@@ -18,6 +18,7 @@ import { dirname, join, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
+import { setting } from '../server/setting.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -55,7 +56,7 @@ const missing = (target, url, why, model) => [
 export async function place({ target = join(root, 'public', 'lamp.glb'), model = MODEL, env = process.env, say = console.log } = {}) {
   if (await right(target, model)) return 'there';
   const cache = join(env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'lamp-school', `lamp-${model.sha256.slice(0, 16)}.glb`);
-  const here = [env.LAMP_SCHOOL_GLB, cache, join(root, '..', '..', '..', 'robots', 'lamp', 'hardware', 'cad', 'glb', 'lamp.glb')].filter(Boolean);
+  const here = [setting('GLB', env), cache, join(root, '..', '..', '..', 'robots', 'lamp', 'hardware', 'cad', 'glb', 'lamp.glb')].filter(Boolean);
   mkdirSync(dirname(target), { recursive: true });
   for (const from of here) {
     if (!(await right(from, model))) continue;
@@ -63,8 +64,8 @@ export async function place({ target = join(root, 'public', 'lamp.glb'), model =
     say(`The lamp's model: copied from ${from}`);
     return 'copied';
   }
-  const url = env.LAMP_SCHOOL_GLB_URL || model.url;
-  if (env.LAMP_SCHOOL_NO_DOWNLOAD) throw new Error(missing(target, url, 'LAMP_SCHOOL_NO_DOWNLOAD is set', model));
+  const url = setting('GLB_URL', env) || model.url;
+  if (setting('NO_DOWNLOAD', env)) throw new Error(missing(target, url, 'PAI_SCHOOL_NO_DOWNLOAD is set', model));
   say(`The lamp's model: fetching ${Math.round(model.bytes / 1e6)} MB from ${url}`);
   mkdirSync(dirname(cache), { recursive: true });
   const part = `${cache}.${process.pid}.part`;

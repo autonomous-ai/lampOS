@@ -1,5 +1,5 @@
 // The moves taught at the school itself, out of a backend's log and into the page: src/lamp/taught.json.
-// A backend run with LAMP_SCHOOL_LOG=1 prints every tool call of every chat (server/mcp.ts): the draft of each try, and
+// A backend run with PAI_SCHOOL_LOG=1 prints every tool call of every chat (server/mcp.ts): the draft of each try, and
 // what was kept under which name. This reads such a log and writes, for each move kept, its name and the draft of the
 // try that was kept: the move itself is made from the draft when the page loads (src/lamp/moves.ts), so it is checked
 // against the lamp's limits every time, like any other. A log from before the tool that keeps one was called
