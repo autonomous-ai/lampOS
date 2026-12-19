@@ -691,7 +691,8 @@ Reuse the same `call_id` on a retry so the server can return a recent
 reply for that caller and ID without repeating the write.
 
 A message must fit in 60,000 bytes. Refer to a picture or sound by its
-topic and sequence number instead of copying it into the request.
+topic and sequence number instead of copying it into the request, or send
+its bytes as a private call's [attachment](#attachments).
 
 ### Following an action
 
@@ -727,6 +728,68 @@ The `voice/say` and `tasks/run` actions send the words through a private
 goal service. Keep the words out of feedback, status, cancellation and
 results. The `actions/call`, `schedule/call` and `eyes/who` services also
 use private calls.
+
+### Attachments
+
+A private call can carry bytes that never go inside a message: a frame, a
+face's crop, a JPEG (F3 of #10152's plan, `pai_bus::attach`). The caller's
+`Client::call_attached` writes them into a new memory file
+(`memfd_create`), seals it against writing, growing and shrinking, and sends
+its descriptor with the request's one datagram (`SCM_RIGHTS`). The request
+says the file's size (`"attached": N`). The server's
+`Request::attachment(most)` reads it once into its own memory, taking only a
+regular file of exactly that size, at most `most` bytes (4 MiB at most), and
+on Linux only one sealed so: the sender can change nothing after the send.
+`Server::reply_attached` answers the same way.
+
+- **No path.** The file has no name in any folder. It lives while a
+  descriptor to it does, so nothing is left on disk, no folder is hidden from
+  other programs and nothing outlives the call.
+- **Only the two ends.** A request goes only to the service's own socket,
+  and a reply only to the caller's (above). A public call takes no
+  attachment: `Client::call_attached` and `Server::reply_attached` refuse a
+  public one (`InvalidInput`), since its request is observed and its reply
+  published. A refusal carries none.
+- **Never kept for a retry.** A reply with an attachment is not saved: a
+  retry of the same `call_id` is told `attachment not kept`. The work is
+  never done twice, and a body never comes without its bytes.
+- **Who answers.** `Client::new_private_from(…, servers)` takes replies
+  only from the units it names, as the kernel names each reply's sender
+  ([writers checked](#writers-checked)): anyone else's is passed over before
+  it is parsed, counted (`Client::refused`) and said once. Linux only.
+- **Who is sent to.** The same caller sends only to a `service.sock` one of
+  `servers`' users owns (its `st_uid`, checked on the socket it connected).
+  The bus root is the bus group's to write, so another program of the group
+  could make a call's request folder on a fresh bus and bind first; such a
+  squatter is sent nothing, attachments least of all, and the call is
+  `PermissionDenied`. A private socket's folder was already its owner's
+  alone (`check_service`); this also names whose it must be.
+- **A late reply is passed over.** A caller that stopped waiting at its
+  deadline finds the late reply in its queue at its next call, sees it is
+  addressed to the call before, and closes its file unread.
+- **The copies are a socket's.** One write in and one read out each way, as
+  a stream's write and read were. Off Linux an unlinked temporary file
+  stands in, with no seals (development only).
+
+Measured with `cargo test -p pai-bus --release --lib -- --ignored
+a_looks_round_trip --nocapture` (2,000 asks of 245,760 bytes, each answered
+at once with 53,760; 16 Dec, #11188). The two runs' output is in
+[verification/bus-attach-bench-20261216](verification/bus-attach-bench-20261216/README.md):
+`bench-bus-linux.txt` for the Linux column, `bench-bus-mac.txt` for the Mac's.
+
+| | Linux (x86, a shared build box) | Mac (M-series, development) |
+|---|---|---|
+| a stream per ask, as faces.sock | p50 0.164 ms, p95 0.238 ms | p50 0.376 ms, p95 2.054 ms |
+| a private call, both attached | p50 0.428 ms, p95 0.592 ms | p50 7.025 ms, p95 27.4 ms |
+| the call alone, nothing attached | p50 0.106 ms, p95 0.119 ms | p50 0.196 ms, p95 0.284 ms |
+| the two files alone, made, sealed, read | p50 0.160 ms, p95 0.180 ms | p50 3.705 ms, p95 10.2 ms |
+
+On Linux a look's transport costs about a quarter of a millisecond more than
+a stream: 0.264 ms at p50 (0.428 − 0.164) and 0.354 ms at p95. The two memory
+files, timed alone, are 0.160 ms of that at p50 (0.180 ms at p95); the rest
+was not timed apart. The call with nothing attached takes 0.106 ms at p50. A
+Mac number says nothing about a lamp: its temporary files and its descriptor
+passing are far slower than a memory file.
 
 ### Moving from sockets
 
