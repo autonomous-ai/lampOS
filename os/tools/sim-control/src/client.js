@@ -636,7 +636,7 @@ export class Lamp {
   // cgroup, so hello is client c_0 and a zero signature, neither read, and the grants are the installed manifest's.
   // `lamp.app` and `lamp.appVersion` are the app's name and version. No socket is `no_app_socket`.
   static async connectApp({ path } = {}) {
-    path = socketPath(path, APP_SOCKET_ENV, 'LAMP_APP_SOCKET', APP_SOCKET);
+    path = socketPath(path, 'PAI_APP_SOCKET', 'LAMP_APP_SOCKET', APP_SOCKET);
     let isSocket = false;
     try { isSocket = statSync(path).isSocket(); } catch { /* none */ }
     if (!isSocket) {

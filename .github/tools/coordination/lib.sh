@@ -89,10 +89,10 @@ coord_body() {
 # --switch-on), not a reader's "no row needed". A git pathspec's * crosses folders, so units in subfolders count too.
 # 14 Nov (the Reviewer-lead's P3s on #7041): the settings files (os/deploy/product/settings/*.env, lines
 # `PAI_X=value`, or the old `LAMP_X=value`, with no `Environment=`) count too, and so does any value but off, 0, false or empty, as switches take
-# words ("LAMP_NAMES=checked", "LAMP_ATTENTION=busy-near"). A value may be quoted, the assignment too
-# (`Environment="LAMP_X=on"`); a comment line (`#…`) never counts.
+# words ("PAI_NAMES=checked", "PAI_ATTENTION=busy-near"). A value may be quoted, the assignment too
+# (`Environment="PAI_X=on"`); a comment line (`#…`) never counts.
 # 14 Nov (the second reader's P3 on #7041): every assignment on an added line is read, not only the first
-# (`Environment=FOO=1 LAMP_X=on`, `Environment="A=1" "LAMP_X=on"`), up to a `#` word.
+# (`Environment=FOO=1 PAI_X=on`, `Environment="A=1" "PAI_X=on"`), up to a `#` word.
 # 18 Dec (the rename, #9961): product switches are `PAI_` now (19 of 28 lines in os/deploy/product on main); both
 # prefixes count, since a `PAI_` switch-on read as "off" let a reader's "no row needed" carry it.
 coord_switch_on() {

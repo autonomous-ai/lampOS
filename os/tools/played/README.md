@@ -213,7 +213,7 @@ the lamp's OpenClaw does it, and does the voice say how far it is (`docs/tasks.m
   expired, or not readable), it stops at once, logs `lock not held: <holder>`, and does nothing more on
   the lamp: no put-back either (`putback NOT RUN`; the state stays for `--put-back` under the lock).
   The holder and session have no default: `--lock-holder builder --lock-session session`, or
-  `LAMP_LOCK_HOLDER` and `LAMP_LOCK_SESSION`; with either unset the kit refuses to start and says which.
+  `PAI_LOCK_HOLDER` and `PAI_LOCK_SESSION` (or their older `LAMP_` names); with either unset the kit refuses to start and says which.
   While it runs it renews the lock (`renew <holder> <session>`) every 3 min (`--lock-renew`); a failed
   renewal stops it the same way.
 - **Stopping it.** `--deadline HH:MM` or `HH:MM:SS` (local time) stops the legs there and begins the put-back;
@@ -437,7 +437,7 @@ os/tools/played/night_compare.py r1 r2      # two rounds side by side
 | `NIGHT_WAV` | the kit's `wav/` | A folder of the lines' WAVs on this computer, used instead of the tar. |
 | `NIGHT_LEVEL` | `-20` | The loudness in LUFS night.py plays every clip at (one gain, -1 dBTP ceiling), or `off` for the raw WAVs. |
 
-These settings are also read by their names from before the rename (`LAMP_HOST`, `LAMP_SSH_KEY`, `LAMP_USER`, `LAMP_KNOWN_HOSTS`, `LAMP_SAY_RATE`, and `LAMP_PLAY_AT_LUNCH` for the lunch hours), so an older shell's exports keep working; the `PAI_` name wins when both are set.
+These settings are also read by their names from before the rename (`PAI_HOST` as `LAMP_HOST`, `PAI_SSH_KEY` as `LAMP_SSH_KEY`, `PAI_USER` as `LAMP_USER`, `PAI_KNOWN_HOSTS` as `LAMP_KNOWN_HOSTS`, `PAI_SAY_RATE` as `LAMP_SAY_RATE`, and `PAI_PLAY_AT_LUNCH` as `LAMP_PLAY_AT_LUNCH` for the lunch hours), so an older shell's exports keep working; the `PAI_` name wins when both are set.
 
 All ssh goes through `lamp_ssh`, which you can also use yourself:
 `lamp_ssh 'systemctl is-active pai-voice' </dev/null`.
