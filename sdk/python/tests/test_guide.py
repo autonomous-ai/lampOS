@@ -127,7 +127,7 @@ def test_the_one_install_line_pins_the_pypi_release():
     ]
     # Preparing an unpublished build must not direct a first-time user to a missing wheel.
     log = GUIDE.with_name("CHANGELOG.md").read_text()
-    headings = re.findall(r"^## (0\.1\.\d+(?:rc\d+)?) (.*)$", log, re.M)
+    headings = re.findall(r"^## (0\.1\.\d+(?:rc\d+)?(?:\.dev\d+)?) (.*)$", log, re.M)
     assert headings[0][0] == _version.__version__
     published = next(version for version, status in headings if "not released" not in status)
     assert lines == [f"pip install {_version.DISTRIBUTION}=={published}"]

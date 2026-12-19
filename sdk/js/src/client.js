@@ -33,11 +33,14 @@ async function readOwnLibrary() {
   }
 }
 
-// Whether version (as 0.1.23 or 0.1.113rc4) is older than than; false when either isn't one (client.py _older).
+// Whether version (as 0.1.23, 0.1.113rc4 or 0.1.113rc5.dev0) is older than than, in PEP 440's order (a
+// development build comes before its version); false when either isn't one (client.py _older).
 function older(version, than) {
   const parts = (text) => {
-    const match = typeof text === "string" && /^(\d+)\.(\d+)\.(\d+)(?:rc(\d+))?$/.exec(text);
-    return match && [+match[1], +match[2], +match[3], match[4] === undefined ? 1 : 0, +(match[4] ?? 0)];
+    const match = typeof text === "string" && /^(\d+)\.(\d+)\.(\d+)(?:rc(\d+))?(?:\.dev(\d+))?$/.exec(text);
+    if (!match) return null;
+    const stage = match[4] !== undefined ? [0, +match[4]] : match[5] !== undefined ? [-1, 0] : [1, 0];
+    return [+match[1], +match[2], +match[3], ...stage, match[5] === undefined ? 1 : 0, +(match[5] ?? 0)];
   };
   const mine = parts(than), theirs = parts(version);
   if (!mine || !theirs) return false;
