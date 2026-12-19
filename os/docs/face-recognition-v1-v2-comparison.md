@@ -3,8 +3,8 @@
 Written 2026-11-18. Purpose: explain why V2 (SFace) recognises people worse
 than V1, by comparing the two pipelines step by step.
 
-Since #10152 the eyes' `known` file and its siblings are the who socket's
-`{"known":true}` ask, answered from memory ([eyes.md](eyes.md#who-is-known-asked-10152));
+Since #10152 the eyes' `known` file and its siblings are an ask on the bus,
+`{"known":true}` on `eyes/who` and the waits on `eyes/known`, answered from memory ([eyes.md](eyes.md#who-is-known-asked-10152));
 the file named here is as it was then.
 
 Sources:

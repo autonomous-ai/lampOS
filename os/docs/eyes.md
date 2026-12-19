@@ -3419,8 +3419,8 @@ With the switch:
   unit since #6859, after 9 of 9 on lamp-52e6 on 9 Nov and the re-run on
   15 Nov). Without it, "Call
   me Tove." from a face known as Kess called nothing, since the ask above
-  needs "remember" said too. With the switch, names checked, the eyes'
-  who socket and the bus, a line that gives a name (`gives_a_name`) not
+  needs "remember" said too. With the switch, names checked and the eyes
+  asked on the bus, a line that gives a name (`gives_a_name`) not
   the one the eyes name (`said_by_them`), while the eyes'
   newest fresh look holds exactly one face, has its first round sent with
   `tool_choice` naming `remember_my_face`
