@@ -44,7 +44,7 @@ def test_the_catalog_is_the_reference_but_what_stays_on_the_robot():
     named = headings("topics.md", "###")
     kept_home = named - set(TOPICS)
     assert set(TOPICS) <= named
-    assert len(kept_home) == catalog()["stays_on_the_robot"] == 2
+    assert len(kept_home) == catalog()["stays_on_the_robot"] == 3
     assert set(catalog()["services"]) == headings("services.md", "##")
 
 

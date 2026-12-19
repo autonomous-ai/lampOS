@@ -468,6 +468,8 @@ The service publishes only the allowlist's topics (`ADDON_TOPICS`:
 `ears/classes`, `clock/local`), as the summaries an add-on on the lamp
 reads, and only while the person's yes for that computer holds. These
 summaries leave the lamp, and every agent on that computer can read them.
+`mood/state` goes as `pai_msgs::leaving_the_lamp` makes it: without
+`felt`, what the lamp felt, which stays on the lamp (#1671).
 It never publishes a transcript, a picture, a sound, a face, a name or
 memory.
 

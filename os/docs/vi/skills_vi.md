@@ -8128,7 +8128,7 @@ và vùng xấu nhiều nhất) ([msgs.md](../msgs.md)). `pai-seen` sẽ phát c
 `[permissions] topics` hiện quyền dùng `seen`, riêng tư
 ([cloud.md](../cloud.md)). Riêng `tasks/step` (các bước của agent),
 `voice/decision` (các tool mà một lượt nói đã gọi), `robot/did` (đèn đã làm gì
-và vì sao, #7757) và `voice/exchange` (trao đổi của một lượt với model: các
+và vì sao, #7757), `voice/exchange` (trao đổi của một lượt với model: các
 tool theo thứ tự gọi và thời gian từng chặng, #9211), `brain/events` và
 `tasks/engines` (việc giao cho brain và độ sẵn sàng của các engine, trạng
 thái brain của chủ; kỹ năng có lần chạy giao việc sẽ bị chính nó đánh thức,
@@ -8136,8 +8136,9 @@ thái brain của chủ; kỹ năng có lần chạy giao việc sẽ bị chín
 `brain/run` (#10724, chính `do.task` của một kỹ năng tạo ra cả ba, nên kỹ
 năng bị chúng kích sẽ bị chính lượt chạy của mình kích), các biên nhận của
 những gì lượt chạy của kỹ năng tạo ra (`brain/calls`: lúc kỹ năng bắt đầu và
-các lần gọi tool của nó, `cloud/model_calls`, `brain/cut`, `tasks/approvals`)
-và `brain/config` (cấu hình của bộ não theo các file của nó) nằm trong `NEVER_READ`
+các lần gọi tool của nó, `cloud/model_calls`, `brain/cut`, `tasks/approvals`),
+`brain/config` (cấu hình của bộ não theo các file của nó) và `humans/seems` (khuôn mặt gần trông thế nào, chỉ đọc trên đèn
+cho Mood, #1671) nằm trong `NEVER_READ`
 (#7267): không kỹ năng nào được đọc, và kỹ năng nào ghi một trong các chủ đề
 này trong `[permissions] topics` đều bị từ chối lúc nạp
 (`[permissions] topics: <topic> is never a skill's to read`). Từ #9211 không
