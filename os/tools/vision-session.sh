@@ -7,11 +7,14 @@
 #   os/tools/vision-session.sh stop
 #
 # start points pai-eyes.service at a test build with a drop-in that keeps the
-# unit's own command line and environment and changes three things: --record on
+# unit's own command line and environment and changes four things: --record on
 # is added; --people and --who-socket become the session's own
 # (/var/lib/pai-eyes/eval-people.json, /run/pai-eyes/eval-who.sock), so a
-# participant never enters the lamp's people; --known-file is left out, so the
-# voice is told no participant's name. It restarts the eyes and waits for the
+# participant never enters the lamp's people, and the voice, asking the lamp's own
+# who socket who is known (#10152), is told no participant's name; the eyes' who
+# service on the bus is the session's too (PAI_EYES_WHO_SERVICE=eyes/eval_who),
+# so no part asking eyes/who is told one either; --known-file,
+# which units from before the known ask still pass, is left out. It restarts the eyes and waits for the
 # journal to say they are recording. stop removes the drop-in and restarts the
 # eyes on the product's build. status says which is running and the newest
 # recording's counts. The recordings themselves are copied off and deleted from
@@ -28,6 +31,7 @@ DROPIN=$DROPIN_DIR/zz-vision-record.conf
 RECORDS=${RECORDS:-/var/lib/pai-eyes/record}
 EVAL_PEOPLE=${EVAL_PEOPLE:-/var/lib/pai-eyes/eval-people.json}
 EVAL_WHO=/run/pai-eyes/eval-who.sock
+EVAL_WHO_SERVICE=eyes/eval_who
 
 # The unit's own command line: its last non-empty ExecStart=.
 unit_command() {
@@ -58,7 +62,7 @@ case ${1:-} in
     [[ ! -e $DROPIN ]] || { echo "a session is set up already: stop it first" >&2; exit 2; }
     command=$(unit_command | session_command "$binary")
     mkdir -p "$DROPIN_DIR"
-    printf '[Service]\nExecStart=\nExecStart=%s\n' "$command" >"$DROPIN"
+    printf '[Service]\nExecStart=\nExecStart=%s\nEnvironment=PAI_EYES_WHO_SERVICE=%s\n' "$command" "$EVAL_WHO_SERVICE" >"$DROPIN"
     $SYSTEMCTL daemon-reload
     since=$(date '+%Y-%m-%d %H:%M:%S')
     $SYSTEMCTL restart pai-eyes.service

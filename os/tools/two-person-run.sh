@@ -8,9 +8,10 @@
 #   LAMP=orangepi@lamp-52e6.local os/tools/two-person-run.sh
 #
 # A and B are the Mac's two voices (VOICE_A, VOICE_B), every line starting
-# "Lamp,". Who is at the lamp is not a camera: the voice is pointed, for the
+# "Lamp,". Who is at the lamp is not a camera: the voice was pointed, for the
 # run only, at a stand-in for the eyes' known file (PAI_EYES_WHO_SOCKET in
-# its own folder; the voice reads `known` beside it), which names A, B or
+# its own folder; the voice read `known` beside it, before #10152: PARKED,
+# below), which names A, B or
 # nobody on the run's timeline and is kept fresh every second. The real eyes
 # go on as they are; nobody need sit at the lamp.
 #
@@ -37,6 +38,18 @@
 # worker's `environ` and `cmdline`, NUL-separated, instead of /proc/PID) and
 # SLEEP (sleep).
 set -uo pipefail
+
+# PARKED (#10152): the voice no longer reads a `known` file beside a socket;
+# it asks the eyes who is known, so this file stand-in names nobody and every
+# line would be the room's. The run stops here, before it touches the lamp.
+# To turn it back on: give the stand-in a form the voice reads (the
+# simulator's `who_here` answers who is known on a bus), check the worker's
+# own who argument against it, and remove this block. TWO_PERSON_PARKED=0
+# runs the old steps, for this script's own tests only.
+if [[ ${TWO_PERSON_PARKED:-1} != 0 ]]; then
+  echo "two-person-run.sh is PARKED (#10152): its stand-in is a file the voice no longer reads; nothing done" >&2
+  exit 5
+fi
 
 SAY=${SAY:-say}
 VOICE_A=${VOICE_A:-Samantha} VOICE_B=${VOICE_B:-Daniel}

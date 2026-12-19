@@ -91,7 +91,7 @@ struct Looks {
     spoke_not_at_desk: Option<Instant>,
     /// The last look with exactly one face and that face speaking.
     /// The last look with exactly one face and that face speaking, and who
-    /// the eyes' known file named at that moment: a speaking look counts
+    /// the eyes' known answer named at that moment: a speaking look counts
     /// for the owner only if the known person then is the known person now.
     spoke_alone: Option<(Instant, Option<String>)>,
     last_look: Option<(String, u64)>,
@@ -101,7 +101,7 @@ struct Looks {
 const FACES_WITHIN: Duration = Duration::from_secs(3);
 /// How long a face read speaking away from the desk blocks.
 const SPOKE_NOT_AT_DESK_WITHIN: Duration = Duration::from_secs(10);
-/// How often the evidence is read from the bus and the known file.
+/// How often the evidence is read from the bus and the known answer.
 const EVERY: Duration = Duration::from_millis(250);
 
 static KEPT: Mutex<Option<Kept>> = Mutex::new(None);
@@ -115,7 +115,7 @@ static LOOKS: Mutex<Looks> = Mutex::new(Looks {
 
 /// The coordinator's own reader of the evidence, once: the voice's workers
 /// are other processes, so what the gate reads is taken from the bus and the
-/// eyes' known file here, in the process that publishes `voice/line`. It
+/// eyes' known answer here, in the process that publishes `voice/line`. It
 /// reads on a thread of its own; [`owner_alone_now`] only reads what it kept.
 pub fn keep(bus: pai_bus::Bus) {
     static STARTED: Once = Once::new();
@@ -123,12 +123,12 @@ pub fn keep(bus: pai_bus::Bus) {
         let known = pai_env::var_os(crate::known_faces::ENVIRONMENT)
             .map(PathBuf::from)
             .filter(|socket| socket.is_absolute())
-            .map(|socket| crate::known_faces::known_file_of(&socket));
+            .map(|socket| crate::known_faces::known_of(&socket));
         keep_reading(bus, known, crate::person::owner_ids, EVERY);
     });
 }
 
-/// [`keep`] with the known file, the owners' read and the pace given.
+/// [`keep`] with the known answer, the owners' read and the pace given.
 fn keep_reading(
     bus: pai_bus::Bus,
     known: Option<PathBuf>,
@@ -377,7 +377,7 @@ mod tests {
     }
 
     /// The whole path in this process: the faces and the room on a bus and
-    /// the eyes' known file in, the gate's answer out (the workers are other
+    /// the eyes' known answer in, the gate's answer out (the workers are other
     /// processes, so nothing of it may come from them; Reviewer-lead's P2).
     /// The owners are given as `person::owner_ids()` gives them, memory ids
     /// (Thirteen's P2: a name there hid that the owner never matched).
@@ -405,7 +405,7 @@ mod tests {
             )
             .unwrap();
         let known = root.join("known");
-        std::fs::write(&known, format!("{OWNER}\n")).unwrap();
+        crate::eyes_known::text(&known, &format!("{OWNER}\n"));
         let quiet = pai_msgs::RoomState {
             state: pai_msgs::Room::Quiet,
             another_voice: Some(false),
@@ -425,7 +425,7 @@ mod tests {
             "the owner alone, a quiet room"
         );
         // A look with no face (camera closed, privacy on, the owner gone)
-        // takes it at once, though the known file is still there.
+        // takes it at once, though the known answer is still there.
         faces
             .publish_json(3, &pai_msgs::Faces { faces: vec![] })
             .unwrap();
@@ -479,7 +479,7 @@ mod tests {
             )
             .unwrap();
         let known = root.join("known");
-        std::fs::write(&known, format!("{OWNER}\n")).unwrap();
+        crate::eyes_known::text(&known, &format!("{OWNER}\n"));
         room.publish_json(
             1,
             &pai_msgs::RoomState {
@@ -499,9 +499,9 @@ mod tests {
         read_once(&bus, Some(&known), owner_ids);
         assert!(owner_alone_now(Some(began)), "a fresh quiet room");
         // The room is not said again (its publisher stopped); the faces and
-        // the known file go on.
+        // the known answer go on.
         std::thread::sleep(Duration::from_millis(3_300));
-        std::fs::write(&known, format!("{OWNER}\n")).unwrap();
+        crate::eyes_known::text(&known, &format!("{OWNER}\n"));
         faces
             .publish_json(
                 3,
@@ -546,7 +546,7 @@ mod tests {
             )
             .unwrap();
         let known = root.join("known");
-        std::fs::write(&known, format!("{OWNER}\n")).unwrap();
+        crate::eyes_known::text(&known, &format!("{OWNER}\n"));
         let mut said = |at: u64, another_voice: Option<bool>| {
             room.publish_json(
                 at,
@@ -601,7 +601,7 @@ mod tests {
             )
             .unwrap();
         let known = root.join("known");
-        std::fs::write(&known, format!("{OWNER}\n")).unwrap();
+        crate::eyes_known::text(&known, &format!("{OWNER}\n"));
         room.publish_json(
             1,
             &pai_msgs::RoomState {
@@ -683,9 +683,9 @@ mod tests {
             )
             .unwrap();
             match who {
-                Some(who) => std::fs::write(&known, format!("{who}\n")).unwrap(),
+                Some(who) => crate::eyes_known::text(&known, &format!("{who}\n")),
                 None => {
-                    let _ = std::fs::remove_file(&known);
+                    crate::eyes_known::nobody(&known);
                 }
             }
             faces

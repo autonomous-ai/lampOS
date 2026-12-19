@@ -78,7 +78,7 @@ case $command in
         [[ ! -f $r/bad-exec ]] || path=/unreviewed/pai-$part
         args='--unchanged-argument generated'
         if [[ $part == eyes ]]; then
-          args="$args --people /var/lib/pai-eyes/people.json --known-file /run/pai-eyes/known --who-socket /run/pai-eyes/who.sock"
+          args="$args --people /var/lib/pai-eyes/people.json --who-socket /run/pai-eyes/who.sock"
         fi
         if [[ -f $r/service/$unit.legacy-exec ]]; then
           cat "$r/service/$unit.legacy-exec"
