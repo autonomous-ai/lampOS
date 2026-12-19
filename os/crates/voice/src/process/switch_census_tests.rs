@@ -134,6 +134,12 @@ const NOT_PASSED: &[(&str, &str)] = &[
         "PAI_SECOND_SEARCH",
         "the coordinator's route flag, an argument",
     ),
+    // `pai_msgs::known`, on the worker side for its wire names: pai-eyes
+    // alone reads this one, as it starts (#10152).
+    (
+        "PAI_EYES_WHO_SERVICE",
+        "pai-eyes' own, which of eyes/who and eyes/eval_who it serves",
+    ),
 ];
 
 /// Every role a worker is started as.
@@ -716,7 +722,7 @@ fn session_read_access_is_owned_by_the_coordinator_and_never_given_to_a_worker()
 fn remember_speaker_arguments_survive_both_workers_cleared_environments() {
     let boot = super::new_boot().unwrap();
     let flags = [
-        "--who-socket",
+        "--who-bus",
         "/tmp/eyes.sock",
         "--names-checked",
         crate::remember_speaker::FLAG,
@@ -734,7 +740,7 @@ fn remember_speaker_arguments_survive_both_workers_cleared_environments() {
             .get_args()
             .map(|arg| arg.to_str().unwrap().to_owned())
             .collect();
-        let at = args.iter().position(|arg| arg == "--who-socket").unwrap();
+        let at = args.iter().position(|arg| arg == "--who-bus").unwrap();
         let (settings, rest) = crate::tools::take(&args[at..]).unwrap();
         assert!(settings.remember_speaker && settings.names_checked);
         assert!(rest.is_empty());

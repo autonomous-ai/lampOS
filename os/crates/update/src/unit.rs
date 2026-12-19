@@ -351,8 +351,8 @@ mod tests {
     /// The product's "who it answers" switches, and the bus they read the
     /// name and the faces from: the generic voice unit carries each, so a
     /// lamp moved from V1 answers only when spoken to (Migrate on #2602,
-    /// 22 Oct). Not `PAI_NAMES`: it needs the eyes' who socket, which the
-    /// generic eyes unit does not serve.
+    /// 22 Oct). Not `PAI_NAMES`: it needs the eyes' who service on the bus
+    /// (`eyes/who`), which the generic eyes unit does not serve.
     const WHO_IT_ANSWERS: [&str; 11] = [
         "PAI_BUS",
         "PAI_BUS_AUDIO",

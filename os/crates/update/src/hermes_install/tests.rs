@@ -831,7 +831,6 @@ fn no_lampos_service_folder_is_visible_to_hermes() {
         "/var/lib/pai-tasks",
         "/var/lib/pai-cloud",
         "/run/pai-bus",
-        "/run/pai-photos",
         SKILLS_SOCKET,
     ] {
         assert!(folders.iter().any(|f| f == wanted), "{wanted} not read");

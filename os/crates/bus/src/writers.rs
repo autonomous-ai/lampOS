@@ -32,9 +32,41 @@ pub struct Writer {
     pub user: &'static str,
 }
 
+/// [`Writer::by_hand`]'s unit: no system service is named so (a unit's name
+/// ends in `.service`), so no unit's sender is ever taken for it.
+pub const BY_HAND: &str = "a login session";
+
+/// [`Writer::same_user`]'s unit and user: no system service or user is named
+/// so.
+pub const SAME_USER: &str = "the service's own user";
+
 impl Writer {
     pub const fn new(unit: &'static str, user: &'static str) -> Self {
         Self { unit, user }
+    }
+
+    /// Root in a login session, a person's own root shell on the lamp
+    /// ([`crate::caller::in_login_session`], read as each call comes): an
+    /// asker a service may take (`service::Server`), for a tool run by hand
+    /// (#10557's rule for the eyes' who service). A subscriber's writer list
+    /// never takes it: a topic's writer is a part.
+    pub const fn by_hand() -> Self {
+        Self {
+            unit: BY_HAND,
+            user: "root",
+        }
+    }
+
+    /// Any process of the user the service itself runs as, whatever its
+    /// unit, as the kernel names it: a service's asker for a developer's
+    /// stand-in alone (the simulator's eyes, `docs/bus.md`, "On a
+    /// developer's machine"), never a product service, which lists its parts
+    /// by unit. A subscriber's writer list never takes it.
+    pub const fn same_user() -> Self {
+        Self {
+            unit: SAME_USER,
+            user: SAME_USER,
+        }
     }
 }
 

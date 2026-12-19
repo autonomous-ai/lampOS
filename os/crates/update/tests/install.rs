@@ -3933,8 +3933,9 @@ fn the_product_runs_bedtime_and_morning_with_its_night_caps() {
 }
 
 /// A face from the app's photo is on in the product (#5750): pai-cloud
-/// writes the app's photo into the folder made at boot, the eyes read it
-/// from there, and the voice asks its person once at the lamp. Each needs
+/// sends the app's photo to the eyes in parts on the bus's eyes/photo
+/// (#10152), the eyes take its face, and the voice asks its person once at
+/// the lamp. Each needs
 /// the others, so all three are pinned together; the eyes' speaker id
 /// (`PAI_PHOTO_SPEAKER`) stays off until the voice's yes carries one.
 #[test]
@@ -3947,15 +3948,27 @@ fn the_product_takes_a_face_from_the_apps_photo_in_all_three_parts() {
             .1
     };
     let cloud = section(unit("pai-cloud.service"), "Service");
-    for on in [
-        "Environment=PAI_PHOTO_FACES=on",
-        "Environment=PAI_EYES_PHOTO_DIR=/run/pai-photos",
-        "Environment=PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock",
-    ] {
-        assert!(cloud.contains(&on), "pai-cloud.service lacks {on}");
-    }
+    assert!(
+        cloud.contains(&"Environment=PAI_PHOTO_FACES=on"),
+        "pai-cloud.service lacks PAI_PHOTO_FACES=on"
+    );
+    // The eyes are asked on the bus (#10152): no unit names their who socket.
+    assert!(
+        !cloud
+            .iter()
+            .any(|line| line.contains("PAI_EYES_WHO_SOCKET")),
+        "pai-cloud.service names the eyes' who socket"
+    );
+    // The photo goes to the eyes in parts on the bus's eyes/photo (#10152):
+    // no folder shared between them.
+    assert!(
+        !cloud.iter().any(|line| line.contains("pai-photos")),
+        "pai-cloud.service names the old photo folder"
+    );
     let voice = section(unit("pai-voice.service"), "Service");
     assert!(voice.contains(&"Environment=PAI_PHOTO_FACES=on"));
+    // Set: the voice is given eyes, asked on its bus (#10152); the socket's
+    // path still, for an older voice one build apart.
     assert!(voice.contains(&"Environment=PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock"));
     let eyes = section(unit("pai-eyes.service"), "Service");
     let start: Vec<&str> = eyes
@@ -3965,11 +3978,11 @@ fn the_product_takes_a_face_from_the_apps_photo_in_all_three_parts() {
     assert_eq!(start.len(), 1, "{start:?}");
     let words: Vec<&str> = start[0].split_whitespace().collect();
     assert!(
-        words
-            .windows(2)
-            .any(|pair| pair == ["--photo-dir", "/run/pai-photos"]),
-        "pai-eyes.service lacks --photo-dir /run/pai-photos"
+        !words.contains(&"--photo-dir"),
+        "pai-eyes.service still passes --photo-dir"
     );
+    // Kept one build (#10152): an older pai-eyes will not start with the
+    // recogniser and no --who-socket; a newer one takes it and ignores it.
     assert!(
         words
             .windows(2)
@@ -3981,13 +3994,9 @@ fn the_product_takes_a_face_from_the_apps_photo_in_all_three_parts() {
             .any(|line| line.starts_with("Environment=PAI_PHOTO_SPEAKER=")),
         "pai-eyes.service sets PAI_PHOTO_SPEAKER"
     );
-    let tmpfiles = install::TMPFILES;
     assert!(
-        tmpfiles
-            .lines()
-            .any(|line| line.split_whitespace().collect::<Vec<_>>()
-                == ["d", "/run/pai-photos", "0700", "pai", "pai", "-"]),
-        "pai.conf does not make /run/pai-photos"
+        !install::TMPFILES.contains("pai-photos"),
+        "pai.conf still makes the old photo folder"
     );
 }
 
@@ -5017,9 +5026,10 @@ fn a_blank_lamp_runs_every_product_skill_as_the_skill() {
     // Dance's tool reaches the model from pai-skills' own folder, which the
     // voice reads at each session (#1656), not the actions part's.
     assert!(skills.contains("--tools-dir /run/pai-skills"));
-    // The eyes' known file for a watch (#1685), as an `Environment=` line:
-    // an older pai-skills would end at its start on `--known-file` (#2157).
-    assert!(skills.contains("\nEnvironment=PAI_SKILLS_KNOWN_FILE=/run/pai-eyes/known\n"));
+    // Who is known for a watch and a hello (#1685) is asked of the eyes on
+    // pai-skills' own bus (#10152): no line names them.
+    assert!(!skills.contains("PAI_EYES_WHO_SOCKET"));
+    assert!(!skills.contains("PAI_SKILLS_KNOWN_FILE"));
     let start = skills
         .lines()
         .find(|line| line.starts_with("ExecStart="))

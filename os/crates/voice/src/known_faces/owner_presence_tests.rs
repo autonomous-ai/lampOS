@@ -1,7 +1,9 @@
 //! Process-isolated production refresh regressions: no direct cache publication.
 use super::*;
-use std::io::{BufRead, BufReader, Write};
-use std::os::unix::net::UnixListener;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 
 const CHILD: &str = "PAI_OWNER_PRESENCE_TEST_CHILD";
 
@@ -44,30 +46,33 @@ impl Fixture {
         std::fs::create_dir_all(&root).unwrap();
         let root = std::fs::canonicalize(root).unwrap();
         let file = root.join("progress.json");
-        let socket = root.join("who.sock");
+        // The eyes' address: a bus of its own (#10152).
+        let socket = pai_ipc::eyes_who::test_root();
         std::fs::write(&file, br#"{"steps":{},"owner":"Example Name"}"#).unwrap();
         Self { root, file, socket }
     }
-    fn answer(&self, answer: Value) -> std::thread::JoinHandle<()> {
-        let listener = UnixListener::bind(&self.socket).unwrap();
-        std::thread::spawn(move || {
-            let (mut stream, _) = listener.accept().unwrap();
-            stream
-                .set_read_timeout(Some(Duration::from_secs(5)))
-                .unwrap();
-            let mut line = String::new();
-            BufReader::new(&stream).read_line(&mut line).unwrap();
-            assert_eq!(
-                serde_json::from_str::<Value>(&line).unwrap(),
-                json!({"list":true})
-            );
-            writeln!(stream, "{answer}").unwrap();
+    fn answer(&self, answer: Value) -> std::thread::JoinHandle<Vec<Value>> {
+        pai_ipc::eyes_who::fake_eyes_by(&self.socket, "pai-voice.service", 1, move |asked| {
+            assert_eq!(asked, &json!({"list":true}));
+            Some(answer.clone())
         })
+    }
+    /// The eyes on the bus, noting whether anything was asked of them: a
+    /// check made before any ask leaves it false.
+    fn asked_nothing(&self) -> Arc<AtomicBool> {
+        let asked = Arc::new(AtomicBool::new(false));
+        let noted = Arc::clone(&asked);
+        let _ = pai_ipc::eyes_who::fake_eyes_by(&self.socket, "pai-voice.service", 1, move |_| {
+            noted.store(true, Ordering::SeqCst);
+            None
+        });
+        asked
     }
 }
 impl Drop for Fixture {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.root);
+        let _ = std::fs::remove_dir_all(&self.socket);
     }
 }
 
@@ -109,18 +114,10 @@ impl Fixture {
     fn serve(
         &self,
         reply: impl FnOnce(Value) -> Value + Send + 'static,
-    ) -> std::thread::JoinHandle<()> {
-        let _ = std::fs::remove_file(&self.socket);
-        let listener = UnixListener::bind(&self.socket).unwrap();
-        std::thread::spawn(move || {
-            let (mut stream, _) = listener.accept().unwrap();
-            stream
-                .set_read_timeout(Some(Duration::from_secs(5)))
-                .unwrap();
-            let mut line = String::new();
-            BufReader::new(&stream).read_line(&mut line).unwrap();
-            let answer = reply(serde_json::from_str(&line).unwrap());
-            let _ = writeln!(stream, "{answer}");
+    ) -> std::thread::JoinHandle<Vec<Value>> {
+        let mut reply = Some(reply);
+        pai_ipc::eyes_who::fake_eyes_by(&self.socket, "pai-voice.service", 1, move |asked| {
+            reply.take().map(|reply| reply(asked.clone()))
         })
     }
     fn refresh(&self, reply: Value) {
@@ -149,11 +146,6 @@ impl Fixture {
 }
 const PERSON: &str = "p-0123456789abcdef";
 const OTHER: &str = "p-fedcba9876543210";
-fn trust_fixture() {
-    // Only this process/thread's transport fixture: production still requires
-    // the lampos UID and pai-eyes.service. A separate test refuses the host.
-    owner_presence::TRUST_TEST_PEER.with(|trust| trust.set(true));
-}
 fn target_reply(request: Value, present: bool) -> Value {
     use pai_msgs::required_face::{Reply, Request};
     let Request::InspectTarget { query, target } =
@@ -208,7 +200,6 @@ fn bound_owner_requires_verified_target_and_matching_stable_alias() {
         || {
             let f = Fixture::new();
             f.bind_owner();
-            trust_fixture();
             f.inspect(true);
             assert_eq!(
                 owner_now(),
@@ -229,30 +220,6 @@ fn bound_owner_requires_verified_target_and_matching_stable_alias() {
             f.inspect(false);
             assert_eq!(owner_now(), None, "absent A cannot borrow B's same alias");
             assert!(!crate::onboarding::mailbox_of(&f.file).exists());
-        },
-    );
-}
-
-#[test]
-fn bound_presence_refuses_unqualified_host_peer_before_request() {
-    isolated(
-        "bound_presence_refuses_unqualified_host_peer_before_request",
-        || {
-            let f = Fixture::new();
-            f.bind_owner();
-            note_seen("Example Name", Some(PERSON));
-            let listener = UnixListener::bind(&f.socket).unwrap();
-            let server = std::thread::spawn(move || {
-                let (stream, _) = listener.accept().unwrap();
-                stream
-                    .set_read_timeout(Some(Duration::from_secs(2)))
-                    .unwrap();
-                let mut line = String::new();
-                assert_eq!(BufReader::new(stream).read_line(&mut line).unwrap(), 0);
-            });
-            refresh_owner(Some(&f.file), Some(&f.socket));
-            server.join().unwrap();
-            assert_eq!(owner_now(), None);
         },
     );
 }
@@ -519,7 +486,6 @@ fn owner_snapshot_keeps_ids_across_alias_change_for_all_readers() {
         || {
             let f = Fixture::new();
             f.bind_owner();
-            trust_fixture();
             note_seen("Example Name", Some(PERSON));
             f.inspect(true);
             let snapshot = owner_snapshot().unwrap();
@@ -668,13 +634,12 @@ fn actual_app_forget_clears_presence_without_legacy_erasure_or_resurrection() {
                 )
                 .unwrap(),
             );
-            let _ = std::fs::remove_file(&f.socket);
-            let listener = UnixListener::bind(&f.socket).unwrap();
-            listener.set_nonblocking(true).unwrap();
+            let asked = f.asked_nothing();
             refresh_owner(Some(&f.file), Some(&f.socket));
             assert_eq!(owner_now(), None);
+            std::thread::sleep(Duration::from_millis(50));
             assert!(
-                listener.accept().is_err(),
+                !asked.load(Ordering::SeqCst),
                 "marker must reject before inventory exchange"
             );
             assert_eq!(std::fs::read(&f.file).unwrap(), before);
@@ -689,7 +654,6 @@ fn bound_presence_rejects_mismatched_and_older_replies() {
         || {
             let f = Fixture::new();
             f.bind_owner();
-            trust_fixture();
             note_seen("Example Name", Some(PERSON));
             f.inspect(true);
             for case in ["query", "target", "revision", "authority"] {
@@ -727,20 +691,18 @@ fn bound_without_matching_checkpoint_never_falls_back_to_names() {
         || {
             let f = Fixture::new();
             f.bind_owner();
-            trust_fixture();
             note_seen("Example Name", Some(PERSON));
+            let asked = f.asked_nothing();
             for bytes in [None, Some(b"legacy".as_slice())] {
                 if let Some(bytes) = bytes {
                     f.put_checkpoint(bytes);
                 } else {
                     std::fs::remove_file(f.checkpoint()).unwrap();
                 }
-                let _ = std::fs::remove_file(&f.socket);
-                let listener = UnixListener::bind(&f.socket).unwrap();
-                listener.set_nonblocking(true).unwrap();
                 refresh_owner(Some(&f.file), Some(&f.socket));
                 assert_eq!(owner_now(), None);
-                assert!(listener.accept().is_err());
+                std::thread::sleep(Duration::from_millis(50));
+                assert!(!asked.load(Ordering::SeqCst));
             }
         },
     );
@@ -769,7 +731,6 @@ fn bound_delayed_progress_and_slow_auth_do_not_renew_owner() {
         || {
             let f = Fixture::new();
             f.bind_owner();
-            trust_fixture();
             note_seen("Example Name", Some(PERSON));
             let mut elapsed = Vec::new();
             for _ in 0..3 {

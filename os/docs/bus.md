@@ -515,6 +515,7 @@ for public observers and recording. Use opaque references for private output.
     pai-bus logs --part body --level warn           # validated operational logs, warn and above
     pai-bus keep-logs /var/lib/pai/logs          # the same, kept on disk in bounded files (logging.md)
     pai-bus latest body/joint_states               # status 1 if the topic keeps none
+    pai-bus call eyes/known pai_msgs/EyesKnown '{"known_wait":null}' --private on   # one call, its answer
     pai-bus pub room/state latest '"quiet"'        # as lamp_bus_cli, at_us 0 unless --at-us
     pai-bus pub room/state latest '"quiet"' --type pai_msgs/RoomState
     pai-bus record /var/tmp/rec mic2/audio body/joint_states --seconds 60
@@ -565,6 +566,15 @@ has expired. `pub --type NAME` publishes as a publisher that declares the
 topic: it joins a topic already declared as that type and kind without
 changing what was promised of it, and exits 1 where the topic is declared
 otherwise.
+
+`call NAME TYPE JSON` calls a service once as `lamp_bus_cli`, with an id of
+its own, and prints its answer on one line (`--private on` for a private
+service; `--seconds`, 5). The server decides whether it takes the call from
+this process's unit and user, as for any caller: the eyes' `eyes/who` takes
+root in a login session (`Writer::by_hand`), so `sudo pai-bus call …` over
+ssh is a person's ask by hand, and `camera/reauthorize` takes none. It exits
+1, saying why, for no server, a refusal (`not allowed`), an error answer of
+the bus, or none in time.
 
 `record` appends to `DIR/<topic with / as _>.jsonl` until killed or
 `--seconds` have passed, and stops a file at `--max-mb` (64 MiB) saying so.
@@ -729,6 +739,12 @@ goal service. Keep the words out of feedback, status, cancellation and
 results. The `actions/call`, `schedule/call` and `eyes/who` services also
 use private calls.
 
+A caller may give a call up while it waits (`Client::call_while`, which
+reads whether the call is still wanted every 20 ms, `KEEP_EVERY`): it ends
+`Interrupted` and the client is free for its next call at once. The server
+is not told; its late answer is passed over by the next call, as any reply
+to another call is.
+
 ### Attachments
 
 A private call can carry bytes that never go inside a message: a frame, a
@@ -790,6 +806,21 @@ files, timed alone, are 0.160 ms of that at p50 (0.180 ms at p95); the rest
 was not timed apart. The call with nothing attached takes 0.106 ms at p50. A
 Mac number says nothing about a lamp: its temporary files and its descriptor
 passing are far slower than a memory file.
+
+### On a developer's machine
+
+A private service takes a call only from the callers it lists, as the
+kernel names each one (`SCM_CREDENTIALS` and the caller's cgroup). Only
+Linux names callers. For a developer's own stand-in, the simulator's eyes
+under `make sim` for instance, a service may list `Writer::same_user()`:
+any process of the user it runs as, whatever its unit. On Linux that is
+the uid the kernel names. Off Linux (a Mac), where the kernel names nobody,
+such a service takes the caller its reply socket names (the one
+`rpc.<pid>.<boot>.sock` for the request's boot, which must be owned by the
+same user). That guess is **dev-only**: it is compiled only off Linux
+(`#[cfg(not(target_os = "linux"))]`, `service::GUESSES_SAME_USER_CALLERS`,
+and a Linux test build that had it would not compile), and no product service lists
+`Writer::same_user()`. Every lamp runs Linux, where it does not exist.
 
 ### Moving from sockets
 

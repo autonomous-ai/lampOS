@@ -3,8 +3,8 @@
 //!
 //! The loop turned every 5 ms whatever came, 150 to 170 times a second on
 //! lamp-6baf. Each turn asks the camera for a frame (with its real-time
-//! raise), reads the bus and the who socket, renews the eyes' entries and
-//! the like. On the looptimers diagnostic (15 Dec 19:32) those turns took
+//! raise), reads the bus (and the who socket, until #10152), renews the
+//! eyes' entries and the like. On the looptimers diagnostic (15 Dec 19:32) those turns took
 //! about 4 points of a core with or without a face: the reads 1.36, the
 //! upkeep 0.88, the who socket 0.73, the rest about 1.3. A frame comes only
 //! every 40 ms (25 a second), and a look only follows one.
@@ -29,7 +29,7 @@
 //!   their cadence and take the newest frame, as on the old pace; one begun
 //!   within [`POLL`] of its due time counts from that time ([`look_start`]),
 //!   so a turn's own work never pushes the next one later.
-//! - **At most [`MOST`] apart**, so the who socket and the bus wait at most
+//! - **At most [`MOST`] apart**, so the bus waits at most
 //!   that long for a turn. Once something is due or late, every turn is
 //!   [`POLL`] apart, as before; with no frame read yet, the same.
 //!

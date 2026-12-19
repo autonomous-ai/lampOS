@@ -304,7 +304,9 @@ mod tests {
         assert_eq!(root.join("run").read_dir().unwrap().count(), 0);
         // Old-only and new-only destinations must both be checked even
         // when a particular direction would never touch the conflict.
-        for name in ["lampos-photos", "pai-photos"] {
+        // The photo folder is gone from the new profile (#10152: the app's
+        // photo comes to the eyes on the bus), so its folder here is another.
+        for name in ["lampos-photos", "pai-attachments"] {
             let conflict = root.join("run").join(name);
             fs::write(&conflict, b"untouched").unwrap();
             let before = conflict.symlink_metadata().unwrap();

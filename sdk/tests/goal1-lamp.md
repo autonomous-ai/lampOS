@@ -107,7 +107,7 @@ spoken word and the two list services:
 
 | Service | Result on the lamp |
 |---|---|
-| `actions/call`, `actions/tools`, `skills/tools`, `schedule/call`, `eyes/who`, `tasks/call`, `think/fast`, `lamp/socket` | answered as documented |
+| `actions/call`, `actions/tools`, `skills/tools`, `schedule/call`, `eyes/who`, `tasks/call`, `think/fast`, `lamp/socket` (on a kit stream socket: the eyes' who socket is gone, #10152) | answered as documented |
 | `apps/list`, `skills/list` | answered |
 | `memory/call` | refused, as by design |
 | `voice/say` | `refused`, "the lamp is muted": the call arrived; nothing was spoken |

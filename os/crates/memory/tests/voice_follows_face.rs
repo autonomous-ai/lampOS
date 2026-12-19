@@ -153,18 +153,24 @@ const BRAMBLE: [f32; 2] = [1.0, 0.0];
 const BRAMBLE_AGAIN: [f32; 2] = [0.8, 0.6];
 const SOMEONE_ELSE: [f32; 2] = [0.1, 0.995];
 
-/// The eyes' known file, naming Bramble with their face's passing id `f1`
-/// beside it, as the eyes write them once the face is saved; read by the
-/// writer for whose face said the saving line. Written again at each save,
-/// as the eyes keep writing them: the files are read as known for 3 s
-/// after they are written, and a slow run's second save comes later.
+/// The eyes naming Bramble with their face's passing id `f1` beside it, as
+/// they answer the voice's waits once the face is saved (`{"known_wait":REV}`
+/// on the bus's `eyes/known`, #10152): a stand-in on
+/// its own thread, each heartbeat just written, so a slow run's second save
+/// still finds it fresh. Read by the writer for whose face said the saving
+/// line.
 fn eyes_know_bramble() {
-    let dir = std::env::temp_dir().join(format!("lamp-ff-known-{}", std::process::id()));
-    fs::create_dir_all(&dir).unwrap();
-    let known = dir.join("known");
-    fs::write(&known, "Bramble\n").unwrap();
-    fs::write(dir.join("known-face"), "f1\n").unwrap();
-    follows_face::reading_known(known);
+    static EYES: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+    let who = EYES.get_or_init(|| {
+        let who = pai_ipc::eyes_who::test_root();
+        pai_ipc::eyes_who::fake_known_eyes(
+            &who,
+            "pai-voice.service",
+            serde_json::json!({"name": "Bramble", "face": "f1", "age_ms": 0, "names_rev": 0}),
+        );
+        who
+    });
+    follows_face::reading_known(pai_voice::known_faces::known_of(who));
 }
 
 /// "My name is Bramble" (request 1), a second voice's line (request 2) if

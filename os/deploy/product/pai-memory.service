@@ -21,7 +21,7 @@ RuntimeDirectoryMode=0755
 PrivateNetwork=yes
 SupplementaryGroups=pai
 # The app's narrow socket (A8, #6852; docs/memory.md "Forgetting a person"): `forget_person` only, 0660 for
-# lampos, pai-cloud's group, so a person removed in the app goes from memory too. The same trust as the eyes' who.sock (anything running as lampos).
+# lampos, pai-cloud's group, so a person removed in the app goes from memory too. The same trust the eyes' who.sock once gave (anything running as lampos; #10152 moved it to the bus).
 # --zone system: the lamp's zone from /etc/localtime, which setup points at the person's (#820), across summer time.
 # The tiered store beside Days (PAI_MEMORY_TIERS, docs/memory.md "The tiered store beside Days"): `shadow` mirrors
 # each known person's exchanges and kept things into memory-tiers.d/, every forget reaching it, and every answer stays

@@ -446,7 +446,7 @@ fn inspection_socket_refuses_unqualified_host_peer_before_transmitting() {
             "private query transmitted to unknown peer"
         );
     });
-    let mut socket = Socket {
+    let mut socket = LineSocket {
         path,
         eyes_uid: Some(rustix::process::geteuid().as_raw()),
         verifier: None,
@@ -764,13 +764,7 @@ fn erased_marker_waits_for_current_confirmed_redo_before_fresh_enrollment() {
     assert!(!f.shared.as_ref().unwrap().lock().unwrap().privacy_held());
     // The person chooses an anonymous fresh identity. Complete the real face
     // worker and ensure a delayed old association cannot attach its old name.
-    let mut known_sidecar = f.known.as_os_str().to_owned();
-    known_sidecar.push("-required-face-v2");
-    match std::fs::remove_file(PathBuf::from(known_sidecar)) {
-        Ok(()) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => panic!("generated known file: {error}"),
-    }
+    crate::eyes_known::v2(&f.known, None);
     let walk = f.walk.as_mut().unwrap();
     walk.desired.owner = None;
     walk.desired.walk_v2_name_decided = true;
@@ -1158,13 +1152,12 @@ fn authenticated_present_target_populates_owner_alias_and_late_present_is_fenced
     // observed stable ID through the real typed-known reader, as the reply
     // worker's face refresher does, rather than publishing an owner directly.
     f.known_source(0);
-    let mut known_path = f.known.as_os_str().to_owned();
-    known_path.push("-required-face-v2");
-    let known_path = PathBuf::from(known_path);
-    let mut known: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(&known_path).unwrap()).unwrap();
-    known["required_face_known_v2"]["display_name"] = json!("Generated Face Alias");
-    std::fs::write(&known_path, serde_json::to_vec(&known).unwrap()).unwrap();
+    crate::eyes_known::change(&f.known, |known| {
+        if let Some((observation, _)) = known.v2.as_mut() {
+            observation.display_name =
+                Some(pai_msgs::required_face::Name::new("Generated Face Alias").unwrap());
+        }
+    });
     crate::onboarding::walk_v2::set_on_for_test(true);
     let observed = crate::known_faces::FaceObservation::read_required(&f.known).unwrap();
     crate::onboarding::walk_v2::set_on_for_test(false);
@@ -1315,29 +1308,18 @@ fn scrub_waits_for_validated_producer_append_then_removes_identity() {
 
 #[test]
 fn authenticated_inspection_slow_peer_uses_existing_half_second_bound() {
-    let f = Fixture::new();
-    let path = f.root.join("slow-inspection.sock");
-    let listener = UnixListener::bind(&path).unwrap();
-    let (release, wait) = std::sync::mpsc::sync_channel(1);
-    let server = std::thread::spawn(move || {
-        let (stream, _) = listener.accept().unwrap();
-        let mut line = String::new();
-        BufReader::new(&stream).read_line(&mut line).unwrap();
+    // The eyes on the bus (#10152), holding the inspection unanswered.
+    let root = pai_ipc::eyes_who::test_root();
+    let (noticed, seen) = std::sync::mpsc::sync_channel(1);
+    let server = pai_ipc::eyes_who::fake_eyes_by(&root, "pai-voice.service", 1, move |asked| {
         assert!(matches!(
-            wire::decode_request(line.trim().as_bytes()),
+            wire::decode_request(&serde_json::to_vec(asked).unwrap()),
             Ok(Request::InspectTarget { .. })
         ));
-        wait.recv_timeout(Duration::from_secs(2)).unwrap();
+        noticed.send(()).unwrap();
+        None
     });
-    let mut socket = Socket {
-        path,
-        eyes_uid: Some(rustix::process::geteuid().as_raw()),
-        verifier: Some(|peer, uid| peer.is_some_and(|p| Some(p.uid) == uid)),
-        runtime: tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap(),
-    };
+    let mut socket = Socket { root: root.clone() };
     let query = wire::encode_request(&Request::InspectTarget {
         query: boot(22),
         target: [7; 32],
@@ -1349,13 +1331,14 @@ fn authenticated_inspection_slow_peer_uses_existing_half_second_bound() {
         Err(TransportFault::Timeout)
     );
     let elapsed = started.elapsed();
-    release.send(()).unwrap();
+    seen.recv_timeout(Duration::from_secs(1)).unwrap();
     server.join().unwrap();
     eprintln!(
         "authenticated slow-peer transport deadline_ms=500 elapsed_us={}",
         elapsed.as_micros()
     );
     assert!(elapsed >= Duration::from_millis(450) && elapsed < Duration::from_secs(1));
+    let _ = std::fs::remove_dir_all(root);
 }
 
 #[test]

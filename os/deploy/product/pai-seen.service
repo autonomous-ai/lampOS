@@ -77,7 +77,7 @@ ReadWritePaths=/run/pai-bus
 # for a system unit) so no file names it whole (the voice's
 # nothing_but_the_reset_names_the_print). /run/pai-eyes is made at boot by pai.conf and the eyes keep it
 # across a stop (#10243): this part starts before the eyes, and "-" would skip a folder not there yet.
-InaccessiblePaths=-/run/pai-eyes -%S/pai-eyes -/run/pai-eyes-kept -/run/pai-photos -/var/lib/pai-control
+InaccessiblePaths=-/run/pai-eyes -%S/pai-eyes -/run/pai-eyes-kept -/var/lib/pai-control
 ProtectHome=yes
 PrivateTmp=yes
 # No device: /dev/urandom, for the boots, is among the few PrivateDevices= keeps.

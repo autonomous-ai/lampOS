@@ -71,7 +71,8 @@ rustix = { version = "=1.1.5", features = ["pipe", "fs", "event", "net", "proces
 [dev-dependencies]
 # Release-pair fixtures write their bus as the installed one (`compat`), and
 # pai-body's writer-checked look is named by the test seam (main.rs,
-# `the_body_takes_a_look_sent_as_pai_skills_and_no_other`).
+# `the_body_takes_a_look_sent_as_pai_skills_and_no_other`), as is a test's
+# eyes on the bus, which names its caller itself (`Server::bind_private_for_test`).
 pai-bus = { path = "../bus", features = ["test-seam"] }
 tempfile = "3"
 hound.workspace = true

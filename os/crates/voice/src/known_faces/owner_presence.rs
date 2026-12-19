@@ -1,5 +1,6 @@
 //! Read-only owner presence in each process. This is never erasure authority.
-//! All disk/socket work runs on keep_owner_fresh's single background thread.
+//! All disk work and asks of the eyes (calls on the bus, #10152) run on
+//! keep_owner_fresh's single background thread.
 use super::*;
 use crate::onboarding::{Progress, required_face::Checkpoint};
 use pai_msgs::required_face::{self as wire, Authority, Reply, Request};
@@ -8,16 +9,11 @@ use std::{
     io::{self, Read},
     os::unix::fs::{MetadataExt, OpenOptionsExt},
 };
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt};
 
 const MAX_FILE: usize = 16 * 1024;
 const MAX_REPLY: usize = 8192;
 thread_local! {
-    static RUNTIME: Option<tokio::runtime::Runtime> = tokio::runtime::Builder::new_current_thread()
-        .enable_all().build().ok();
     static OBSERVED: RefCell<Option<([u8; 32], Authority, u64)>> = const { RefCell::new(None) };
-    #[cfg(test)]
-    pub(super) static TRUST_TEST_PEER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 #[derive(PartialEq)]
@@ -132,45 +128,24 @@ impl Snapshot {
     }
 }
 
+/// One request to the eyes at `socket` (their address: the bus root), as a
+/// call on `eyes/who` (#10152), and their answer as a line, within
+/// `deadline`. Until #10152 an `authenticate`d request first checked the
+/// socket's peer was `pai-eyes.service` as `pai`; the bus checks only
+/// that the private service is one uid's (`pai`), so `authenticate` is
+/// kept for what it marks and checks nothing more (`crate::eyes_bus`).
 fn exchange(
     socket: &Path,
     request: &[u8],
     authenticate: bool,
     deadline: Duration,
 ) -> Option<Vec<u8>> {
-    // The production identity check is identical to required-face maintenance.
-    let uid = authenticate
-        .then(|| pai_ipc::caller::uid_named("pai"))
-        .flatten();
-    RUNTIME.with(|runtime| {
-        runtime.as_ref()?.block_on(async {
-            tokio::time::timeout(deadline, async {
-                let mut stream = tokio::net::UnixStream::connect(socket).await.ok()?;
-                if authenticate {
-                    let standard = stream.into_std().ok()?;
-                    let peer = pai_ipc::caller::of_stream(&standard);
-                    let trusted =
-                        pai_ipc::caller::is_unit_as(peer.as_ref(), uid, "pai-eyes.service");
-                    #[cfg(test)]
-                    let trusted = trusted || TRUST_TEST_PEER.with(std::cell::Cell::get);
-                    if !trusted {
-                        return None;
-                    }
-                    stream = tokio::net::UnixStream::from_std(standard).ok()?;
-                }
-                stream.write_all(request).await.ok()?;
-                stream.write_all(b"\n").await.ok()?;
-                let mut bytes = Vec::new();
-                tokio::io::BufReader::new(stream.take(MAX_REPLY as u64 + 1))
-                    .read_until(b'\n', &mut bytes)
-                    .await
-                    .ok()?;
-                (bytes.len() <= MAX_REPLY && bytes.last() == Some(&b'\n')).then_some(bytes)
-            })
-            .await
-            .ok()?
-        })
-    })
+    let _ = authenticate;
+    let asked: Value = serde_json::from_slice(request).ok()?;
+    let answer = crate::eyes_bus::ask(socket, &asked, deadline)?;
+    let mut bytes = serde_json::to_vec(&answer).ok()?;
+    bytes.push(b'\n');
+    (bytes.len() <= MAX_REPLY).then_some(bytes)
 }
 
 /// Legacy names are presence only, never proof of removal or stable identity.

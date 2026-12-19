@@ -355,7 +355,8 @@ if [ "$KIT_SWITCH" = on ] && [ -x /usr/local/bin/pai-bridge ]; then
   # tasks/call, with the agent (pai-tasks serves it); think/fast is bound by pai-tasks itself in the same folder.
   # With no key the think stand-in owns request.sock there.
   [ "$runsteps" = yes ] || [ ! -w /run/pai-tasks ] || ln -sfn "$dir/tasks/request.sock" /run/pai-tasks/request.sock
-  node /opt/lampos/lampOS/tools/virtual-lamp/who-standin.mjs "$KIT/lampos-eyes/who.sock" >> "$PRIV/who-standin.log" 2>&1 &
+  # eyes/who: the bridge asks the eyes on the bus (#10152), so pai-sim's stand-in answers there as eyes that know nobody.
+  ( exec /usr/local/bin/pai-sim kit-who "$dir/bus" >> "$PRIV/who-standin.log" 2>&1 ) &
   KITPIDS+=($!)
   # A program of yours on the lamp (apps/deploy) runs as this container's one user, with no sandbox, and the door asks no pairing: ON only while the lamp holds
   # no relay key for it to read. With a key it is refused, saying why (the apps folder's name is the refusal).
