@@ -172,6 +172,13 @@ pub const NS: &str = "/usr/local/lib/pai/hermes-ns";
 /// (`pai_cloud::hermes_llm::TOKEN_FILE` in its state folder, `lampos`'s,
 /// 0600). The only secret Hermes is given.
 pub const TOKEN: &str = "/var/lib/pai-cloud/hermes-token";
+/// Each task engine's own forwarder token, `<ENGINE_TOKEN><engine>` beside
+/// [`TOKEN`] (`pai_cloud::hermes_llm::ENGINE_TOKEN_PREFIX`, #10758 part 2):
+/// the token Codex's, Claude Code's and OpenClaw's wrappers send, so the
+/// forwarder routes that engine's chats to its own model. Missing or empty
+/// (an older pai-cloud), each wrapper sends [`TOKEN`], the shared route, as
+/// before. Hermes itself always sends [`TOKEN`].
+pub const ENGINE_TOKEN: &str = "/var/lib/pai-cloud/engine-token-";
 /// The variable Hermes reads its forwarder key from: Hermes's
 /// `providers.lamp.key_env`, as pai-tasks' `hermes_config::TOKEN_ENV`
 /// writes it.
