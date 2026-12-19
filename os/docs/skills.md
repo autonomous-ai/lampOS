@@ -10295,32 +10295,45 @@ example dot com web page and tell me what it says" was made as `moon-time`,
 a say on "moon time", and as `morning-skip`, a dance at 04:15, and each was
 kept and put on). While the lamp's language is English, a
 voice make's skill is held to the person's own line for it
-(`thread.heard_in_own_line`, never the newest words heard) and the request,
+(`thread.heard_in_own_line`, never the newest words heard),
 in `made_skill::keep_asked`, before anything is kept, a said start too:
 
-- A fast pass, of no cost: when the skill's name, asks and step words (its
-  say text, gesture, task words; never a step's kind, trigger, times or
-  permissions) share a content word with the line, it is kept as before.
-  The request counts only when the line has fewer than three content
-  words: a request the voice model filled from an earlier ask would share
-  its words with the skill made of it. Content words are lowercase words of three letters or
-  more, without a trailing `s`, never small words nor words of when it
-  runs (day, morning, every, the numbers, digits) and verbs any ask holds (look, find, get, show, see, keep, want, need), counted once; two are
-  one when the shorter has five letters or more and they share all of it
-  but its last (`stretch` and `stretching`; `good` is not `goodnight`).
-  Fewer than three distinct content words in the line and the request: no
-  check.
-- With no shared word, one short call to the make's own DeepSeek chat,
-  bound to 1.5 seconds and about 300 tokens (`make_skill_local::JUDGE_WITHIN`):
-  "Asked: <line>. Made: <name and step words>. Does the made skill do what
-  was asked? Answer yes or no." A clear no refuses it; a yes or any other
-  answer keeps it; a timeout or an error keeps it too, as
-  `made_skill::on_judge_lost` says (the first builder's ruling: kept when the skill runs only when asked and never moves the body; asked again when it runs on its own, by a trigger or a time, or moves the body), journaled as
-  `judge=yes|no|unclear|timeout|error` with counts only, never words. So a
-  paraphrase ("remind me to drink water" made as `hydration-nudge`) is kept.
-  The 1.5 seconds are added at most, and only on this no-overlap path. The
-  person's own line goes to DeepSeek in this call, which the make's brief
-  (the request alone) does not send.
+- Every such make is judged in one short call to the make's own DeepSeek
+  chat, bound to 6 seconds and about 300 tokens
+  (`make_skill_local::JUDGE_WITHIN`, a measuring bound for #10680's ROW,
+  to be set to the judge's p90 plus room from the journal line below; the
+  1.5 s it was copied the voice's Live-era tool deadline and cut the very
+  times to be measured, `make_core_offer::JUDGE_WITHIN` already allows 2 s,
+  and a make already says it is making): "Asked: <line>. Made: <name>: <its
+  whole skill.toml>. Does the made skill do what was asked? Answer yes or
+  no.", its system prompt telling it to judge what the skill does and when
+  it runs, however its words differ from the ask (a colour as a code, a
+  time as a trigger). A clear no refuses it; a yes or any other answer
+  keeps it; a timeout or an error keeps it too, whatever the skill does
+  (Leo's ruling (b), 17 Dec, #10680, replacing the 18 Nov rule that asked
+  again of a skill that runs on its own or moves the body): its say-back
+  (`made_skill::on_line`, as for every kept make) tells what was made,
+  when it runs and what it moves ("It starts on its own …", "its head and
+  arm"), so the person can remove it with one plain ask. Journaled in one
+  line per judged answer with the call's time in ms, answered or lost
+  (`pai-voice: a made skill judged in <ms> ms: judge=yes|no|unclear|timeout|error: kept`,
+  or, for a no, `: asked again, nothing kept or put on`), counts only,
+  never words; the ROW reports the judge's p50/p90 and its lost rate
+  (timeout, error) from it. So a paraphrase ("remind me to drink water"
+  made as `hydration-nudge`) is kept. The person's own line and the whole
+  skill.toml go to DeepSeek in this call, which the make's brief (the
+  request alone) does not send. Every answer that reaches the keep is
+  judged, before the checks that send it back for a repair, so a repaired
+  make is judged again, one journal line and at most about 6 seconds (the
+  bound, plus 0.1 s of slack) each.
+- The word-overlap fast pass that once kept a skill sharing a content word
+  with the line uncalled, judged only one sharing none (and only its name
+  and step words), and skipped lines of fewer than three content words, was
+  removed (#10680, the team's rule against in-code word and count rules):
+  on 21434 OpenClaw's lamp made "Every morning at seven, turn the light
+  warm white." as a morning light sharing none of the line's words, the
+  judge saw its name and say words alone, said no, and the person was asked
+  again.
 - A refusal is not repaired nor handed to the lamp's agent: the voice
   model is told to say exactly "I didn't catch which skill to make. Could
   you say it again?", never what was nearly made.
