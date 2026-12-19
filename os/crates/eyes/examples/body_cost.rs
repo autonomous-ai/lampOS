@@ -4,9 +4,9 @@
 //! frames (the look's decode itself is not added). For comparison, each
 //! frame of a capture decoded by libjpeg-turbo's DCT scaling (a quarter of 1280 by 960)
 //! and fitted into MoveNet's 192 by 192 (`pai_eyes::bodies::input`), the
-//! whole of the eyes' added work but the socket's write and read. And the
-//! look's copy of its picture for the body's thread, on the look's own
-//! thread. Numbers only: no frame is kept or shown.
+//! whole of the eyes' added work but the call on `npu/body` (its input
+//! attached). And the look's copy of its picture for the body's thread, on
+//! the look's own thread. Numbers only: no frame is kept or shown.
 //!
 //! ```text
 //! cargo run --release -p pai-eyes --example body_cost -- FRAMES.bin

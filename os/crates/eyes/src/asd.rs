@@ -2078,7 +2078,7 @@ pub trait Encoders: Send {
     fn audio(&mut self, mfcc: &[f32]) -> Result<Vec<f32>, Failure>;
 
     /// [`Encoders::visual`], `go_on` asked as late as the encoder can: for
-    /// pai-npu, just before the first byte is written. `false` asks
+    /// pai-npu, just before the call is sent. `false` asks
     /// nothing ([`Failure::Withdrawn`]).
     fn visual_gated(
         &mut self,
@@ -2928,7 +2928,7 @@ impl<E: Encoders> Asker<E> {
             return None;
         }
         // Each encoder asks `go_on` again at its last moment, for pai-npu
-        // just before the first byte goes: a read withdrawn there sends
+        // just before the call is sent: a read withdrawn there sends
         // nothing and says nothing of pai-npu.
         let gate = || go_on().is_ok();
         let withdrawn = |counts: &Arc<Mutex<Counts>>| {

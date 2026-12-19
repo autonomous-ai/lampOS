@@ -87,7 +87,7 @@ fn ask(
 ) -> Result<Embeddings, Failure> {
     let began = Instant::now();
     // The ask's bytes are built first, so `go_on` is the last thing asked
-    // before the first byte is written.
+    // before the call is sent.
     let bytes = f32_bytes(input);
     let (answer, bytes) = exchange_gated(link, line, &bytes, wait, go_on)?;
     let numbers = embeddings_of(&answer, &bytes).map_err(Failure::Failed)?;
@@ -103,8 +103,8 @@ pub fn ask_visual(link: &Link, crops: &[f32], wait: Duration) -> Result<Embeddin
     ask_visual_gated(link, crops, wait, &|| true)
 }
 
-/// [`ask_visual`], `go_on` asked just before the first byte is written:
-/// `false` sends nothing ([`Failure::Withdrawn`]).
+/// [`ask_visual`], `go_on` asked just before the call is sent: `false`
+/// sends nothing ([`Failure::Withdrawn`]).
 pub fn ask_visual_gated(
     link: &Link,
     crops: &[f32],
@@ -123,7 +123,7 @@ pub fn ask_audio(link: &Link, mfcc: &[f32], wait: Duration) -> Result<Embeddings
     ask_audio_gated(link, mfcc, wait, &|| true)
 }
 
-/// [`ask_audio`], `go_on` asked just before the first byte is written.
+/// [`ask_audio`], `go_on` asked just before the call is sent.
 pub fn ask_audio_gated(
     link: &Link,
     mfcc: &[f32],

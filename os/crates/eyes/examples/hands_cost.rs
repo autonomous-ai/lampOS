@@ -3,8 +3,8 @@
 //! that finds a near face and two hands: the palm detector's 192 square cut
 //! from a 1280 by 960 frame, its outputs decoded, two hands' 224 crops cut
 //! and their points mapped back, the fingers' rules and the judging. Not
-//! the asks themselves (pai-npu's time, and the socket's), nor the frame's
-//! decode, which the look makes anyway. Synthetic numbers only: no picture,
+//! the asks themselves (pai-npu's time, and the call's on `npu/look`), nor
+//! the frame's decode, which the look makes anyway. Synthetic numbers only: no picture,
 //! no model, nothing written.
 //!
 //! `cargo run --release -p pai-eyes --example hands_cost [-- LOOKS]`

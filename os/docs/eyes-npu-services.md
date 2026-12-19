@@ -27,8 +27,8 @@ which takes it only from `pai-npu.service` as `pai`. pai-control's
 `pose` attaches the app's JPEG, and the eyes' asks attach their picture,
 crop, aligned face, second of crops or MFCCs, or body input, the tensors
 coming back attached (bus.md, "Attachments"). pai-npu has no socket of its own
-(#10152). Each reply's body is the line pai-npu's sockets answered: `ok`
-true, or false with its `code`. The calls have names of their own:
+(#10152). Each reply's body is pai-npu's answer: `ok` true, or false with
+its `code`. The calls have names of their own:
 released builds serve `npu/infer` and `npu/faces` public (#10823), and
 the bus refuses a public server on a call made private, so a private
 `npu/infer` or `npu/faces` would keep a released lamp-npu from starting

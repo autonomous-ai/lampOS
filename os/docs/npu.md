@@ -200,9 +200,11 @@ on the NPU"). `serve` runs it in one of two ways (`faces::Settings`):
   development Mac under load (`bench-npu-mac.txt`): faces.sock 0.936 /
   3.054 ms, `npu/look` 1.113 / 3.010 ms, 0.18 ms slower at p50 and level at
   p95. The transport alone is in [bus.md](bus.md#attachments): about a
-  quarter of a millisecond more than a stream on Linux. No lamp has measured
-  it yet: on a lamp the kit (lamp-vision-evals `data/npu-bus-20261216/`)
-  measures the eyes' own NPU p50 and p95 against the build before.
+  quarter of a millisecond more than a stream on Linux. On a lamp, the check
+  is the kit lamp-vision-evals `data/faces-sock-bus-20261220/`: the eyes' own
+  NPU p50 and p95 against the build before, on a lamp-named twin of this
+  change (build 21233's eyes, so no hands, gaze, body or pace wait). Its
+  figures are on #11710.
 
 One ask per call:
 

@@ -27,11 +27,14 @@ sau lệnh đóng mới hơn. Chấp nhận yêu cầu biên nhận chỉ đưa 
 `pose` của pai-control đính kèm JPEG của ứng dụng, các yêu cầu của mắt
 đính kèm ảnh, ảnh cắt, khuôn mặt đã căn, một giây ảnh cắt hoặc MFCC, hoặc
 đầu vào thân người, và các tensor trả về cũng đính kèm (bus.md,
-"Attachments"). pai-npu không có socket riêng (#10152). Các lệnh gọi có
+"Attachments"). pai-npu không có socket riêng (#10152). Phần thân của mỗi
+câu trả lời là câu trả lời của pai-npu: `ok` là true, hoặc false kèm
+`code`. Các lệnh gọi có
 tên riêng: các bản đã phát hành phục vụ `npu/infer` và `npu/faces` công
 khai (#10823), và bus từ chối máy chủ công khai trên một lệnh gọi đã được
 đặt riêng, nên một `npu/infer` hay `npu/faces` riêng sẽ khiến pai-npu của
-bản đã phát hành không khởi động được sau khi quay lại bản cũ. Bản này
+bản đã phát hành không khởi động được sau khi quay lại bản cũ
+(lamp-9e5f, 17/12). Bản này
 không phục vụ hai tên đó; các yêu cầu theo tham chiếu được hỏi trên
 `npu/app` và `npu/look`. pai-npu khai báo từng lệnh gọi riêng: lệnh nào
 bị bus từ chối thì được báo, thử lại mỗi 10 giây, và các lệnh khác vẫn

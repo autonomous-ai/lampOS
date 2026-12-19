@@ -139,7 +139,7 @@ pub const FRAME_BYTES: usize = 3 * WIDTH * HEIGHT;
 pub const LAYOUT: &str = "bgr_planar";
 /// YuNet's twelve outputs.
 pub const OUTPUTS: usize = 12;
-/// The one unit that may ask, run as `lampos`.
+/// The one unit that may ask, run as `pai`.
 pub const EYES_UNIT: &str = "pai-eyes.service";
 
 /// A run longer than this has hung (one takes about 2 ms on lamp-6baf):
