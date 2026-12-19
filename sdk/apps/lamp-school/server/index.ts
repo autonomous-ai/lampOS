@@ -5,11 +5,11 @@
 // person's browser.
 //
 //   node server/index.ts
-//     LAMP_SCHOOL_PORT     where it listens (8810)
-//     LAMP_SCHOOL_EFFORT   how hard the lamp thinks (low); which AI it thinks with is the person's choice (ais.ts,
+//     PAI_SCHOOL_PORT     where it listens (8810)
+//     PAI_SCHOOL_EFFORT   how hard the lamp thinks (low); which AI it thinks with is the person's choice (ais.ts,
 //                          where the free AI's key and the usual Claude model are set)
-//     LAMP_SCHOOL_CLAUDE   the Claude Code to run, where it is not `claude` on the path
-//     LAMP_SCHOOL_LOG      set: every tool call the lamp makes is printed, with the move it wrote
+//     PAI_SCHOOL_CLAUDE   the Claude Code to run, where it is not `claude` on the path
+//     PAI_SCHOOL_LOG      set: every tool call the lamp makes is printed, with the move it wrote
 
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
@@ -23,6 +23,7 @@ import { chatOf, chatOfToken, noted, open } from './chats.ts';
 import { json, sent } from './http.ts';
 import { relay } from './llm.ts';
 import { LARGEST, answer } from './mcp.ts';
+import { setting } from './setting.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SAID_MOST = 4000;                 // letters of one message
@@ -210,7 +211,7 @@ export function serve(options: { port?: number; agent?: (port: number) => Agent;
   }
   return new Promise((done, failed) => {
     server.once('error', failed);
-    server.listen(options.port ?? Number(process.env.LAMP_SCHOOL_PORT || 8810), '127.0.0.1', () => {
+    server.listen(options.port ?? Number(setting('PORT') || 8810), '127.0.0.1', () => {
       const port = (server.address() as AddressInfo).port;
       agent = (options.agent ?? claude)(port);
       done({ server, port, close: () => new Promise<void>((closed) => { server.closeAllConnections(); server.close(() => closed()); }) });
@@ -222,10 +223,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   serve().then(async ({ port }) => {
     const can = await ready(), mine = usual();
     console.log(`Lamp School's backend is on http://127.0.0.1:${port}  (the lamp thinks with ${mine.model}${mine.kind === 'deepseek' ? ', free' : ''}, effort ${EFFORT})`);
-    if (!deepseek.key) console.log('  No free AI here: put a key for the lamp project\'s relay in data/deepseek.key (or set LAMP_SCHOOL_DEEPSEEK_KEY), and DeepSeek is offered in the chat\'s menu.');
+    if (!deepseek.key) console.log('  No free AI here: put a key for the lamp project\'s relay in data/deepseek.key (or set PAI_SCHOOL_DEEPSEEK_KEY), and DeepSeek is offered in the chat\'s menu.');
     if (!can.ready) console.log(`  ${can.why}`);
   }).catch((error: NodeJS.ErrnoException) => {
-    console.error(error.code === 'EADDRINUSE' ? `Port ${process.env.LAMP_SCHOOL_PORT || 8810} is taken: another Lamp School backend may be running. Stop it, or set LAMP_SCHOOL_PORT.` : error);
+    console.error(error.code === 'EADDRINUSE' ? `Port ${setting('PORT') || 8810} is taken: another Lamp School backend may be running. Stop it, or set PAI_SCHOOL_PORT.` : error);
     process.exit(1);
   });
 }

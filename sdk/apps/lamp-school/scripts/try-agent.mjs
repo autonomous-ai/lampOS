@@ -2,12 +2,14 @@
 // in order, in one chat. Every event is printed with its time since that turn began; a try is one line (what it is), not
 // its poses. At the end, each turn's seconds to the lamp's first word, to its try, and to the end.
 //   node scripts/try-agent.mjs "a sneaky peek round the corner" "slower at the start, then pop out" "good lamp"
-//   LAMP_SCHOOL_PORT=8811 node scripts/try-agent.mjs --reads "nod like you really mean it"
+//   PAI_SCHOOL_PORT=8811 node scripts/try-agent.mjs --reads "nod like you really mean it"
 //   node scripts/try-agent.mjs --ai=deepseek "a sneaky peek"       (which AI answers: an id GET /api/health lists)
 // --reads prints what each try is, joint by joint. --json prints each event as it came (poses left out).
+import { setting } from '../server/setting.ts';
+
 const flags = new Set(process.argv.slice(2).filter((one) => one.startsWith('--')));
 const turns = process.argv.slice(2).filter((one) => !one.startsWith('--'));
-const at = `http://127.0.0.1:${process.env.LAMP_SCHOOL_PORT || 8810}`;
+const at = `http://127.0.0.1:${setting('PORT') || 8810}`;
 const ai = [...flags].find((one) => one.startsWith('--ai='))?.slice(5);
 if (!turns.length) {
   console.error('Say something: node scripts/try-agent.mjs "a sneaky peek round the corner" "slower" "good lamp"');

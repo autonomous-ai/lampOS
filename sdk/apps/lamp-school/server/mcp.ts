@@ -9,6 +9,7 @@ import { BOUNDS, CLIPS, EASES, LONGEST, SOUNDS, clipSeconds, made, reads, record
 import { FITS, MARKS, lampsOwn, shortName, wordOf, type Mark } from '../src/lamp/moves.ts';
 import { send, tried, type Chat } from './chats.ts';
 import { clipLines } from './prompt.ts';
+import { setting } from './setting.ts';
 
 export const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 export const LARGEST = 1_000_000;      // bytes of one request: a move's draft, the largest thing a tool is given, is a few thousand
@@ -192,7 +193,7 @@ function lookAt(given: Record<string, unknown>): Result {
   ].join('\n'));
 }
 
-/** One of the tools, called for a chat. With LAMP_SCHOOL_LOG set, each call and what it was answered is printed: how
+/** One of the tools, called for a chat. With PAI_SCHOOL_LOG set, each call and what it was answered is printed: how
     the lamp writes its moves is read there while what it is told (prompt.ts) is worked on. */
 export function call(chat: Chat, name: string, given: unknown): Result {
   const args = given && typeof given === 'object' && !Array.isArray(given) ? (given as Record<string, unknown>) : {};
@@ -206,7 +207,7 @@ export function call(chat: Chat, name: string, given: unknown): Result {
     // (a draft so far from one that it could not be read at all: said, so that it is written again)
     result = says(`That could not be read as written (${error instanceof Error ? error.message : String(error)}). Write it again as the tool describes.`, true);
   }
-  if (process.env.LAMP_SCHOOL_LOG) console.log(`[tool] ${chat.id} ${name} ${JSON.stringify(given)}\n[tool]   ${result.isError ? 'refused' : 'answered'}: ${result.content[0].text.split('\n')[0]}`);
+  if (setting('LOG')) console.log(`[tool] ${chat.id} ${name} ${JSON.stringify(given)}\n[tool]   ${result.isError ? 'refused' : 'answered'}: ${result.content[0].text.split('\n')[0]}`);
   return result;
 }
 

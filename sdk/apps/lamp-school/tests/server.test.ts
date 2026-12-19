@@ -80,7 +80,7 @@ process.stdin.on('end', async () => {
 `;
 const house = mkdtempSync(join(tmpdir(), 'lamp-school-fake-'));
 writeFileSync(join(house, 'claude'), FAKE, { mode: 0o755 });
-process.env.LAMP_SCHOOL_CLAUDE = join(house, 'claude');
+process.env.PAI_SCHOOL_CLAUDE = join(house, 'claude');
 const { argumentsOf, plainly } = await import('../server/agent.ts');
 const { chatOf, forgetAll, open } = await import('../server/chats.ts');
 const { serve, turnsRunning } = await import('../server/index.ts');

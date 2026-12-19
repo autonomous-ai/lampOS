@@ -163,18 +163,19 @@ class Bridge:
             3: "body/mood",
             4: "lamp/socket",
         }
-        # The bridge's default names for one release: lamp_msgs/, as a browser cannot ask for pai_msgs/.
+        # The names the bridge's crate gives its types: pai_msgs/. (A browser cannot ask a bridge for them while its
+        # default is still the older ones, so Mirror takes both.)
         for topic, schema in [
-            ("body/joint_states", "lamp_msgs/JointState"), ("body/limits", "lamp_msgs/BodyLimits"),
-            ("light/state", "lamp_msgs/Light"), ("light/drawn", "lamp_msgs/Light"), ("camera/jpeg", "foxglove.CompressedImage"),
-            ("mic1/audio", "lamp_msgs/Audio"), ("mic2/audio", "lamp_msgs/Audio"), ("mic2/sleep_audio", "lamp_msgs/Audio"),
-            ("voice/heard", "lamp_msgs/Speech"), ("voice/said", "lamp_msgs/Speech"), ("voice/state", "lamp_msgs/VoiceState"),
+            ("body/joint_states", "pai_msgs/JointState"), ("body/limits", "pai_msgs/BodyLimits"),
+            ("light/state", "pai_msgs/Light"), ("light/drawn", "pai_msgs/Light"), ("camera/jpeg", "foxglove.CompressedImage"),
+            ("mic1/audio", "pai_msgs/Audio"), ("mic2/audio", "pai_msgs/Audio"), ("mic2/sleep_audio", "pai_msgs/Audio"),
+            ("voice/heard", "pai_msgs/Speech"), ("voice/said", "pai_msgs/Speech"), ("voice/state", "pai_msgs/VoiceState"),
             ("voice/privacy", "json"),
-            ("air/state", "lamp_msgs/Air"), ("room/presence", "json"), ("world/state", "json"), ("ears/level", "lamp_msgs/Level"),
-            ("humans/faces/tracked", "lamp_msgs/Faces"), ("diagnostics", "lamp_msgs/Diagnostic"),
-            ("body/gesture", "lamp_msgs/BodyGesture"), ("health/state", "json"), ("tasks/status", "json"),
-            ("schedule/next", "json"), ("controls/state", "lamp_msgs/ControlsState"), ("ears/classes", "lamp_msgs/SoundClasses"),
-            ("lamp/did", "lamp_msgs/LampDid"),
+            ("air/state", "pai_msgs/Air"), ("room/presence", "json"), ("world/state", "json"), ("ears/level", "pai_msgs/Level"),
+            ("humans/faces/tracked", "pai_msgs/Faces"), ("diagnostics", "pai_msgs/Diagnostic"),
+            ("body/gesture", "pai_msgs/BodyGesture"), ("health/state", "json"), ("tasks/status", "json"),
+            ("schedule/next", "json"), ("controls/state", "pai_msgs/ControlsState"), ("ears/classes", "pai_msgs/SoundClasses"),
+            ("lamp/did", "pai_msgs/LampDid"),
         ]:
             if topic not in without:
                 self.channel(topic, schema)
