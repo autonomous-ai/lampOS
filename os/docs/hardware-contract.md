@@ -229,9 +229,10 @@ it because a camera may share its USB device with a microphone. lampOS's
 pai-eyes resets the ZVCAI camera (01da:5875) when it is stuck: by
 USBDEVFS_RESET itself (#2126), which needs root's node under `/dev/bus/usb`,
 and on the product, whose eyes run as `pai`, through the root helper
-behind `pai-eyes-camera.socket`, which re-authorizes the device (sysfs
-`authorized` 0 then 1, as an unplug and a plug), asked after three failed
-opens and at most once a minute (#2892, `camera_helper.rs`). The
+`pai-eyes-camera-helper.service`, which re-authorizes the device (sysfs
+`authorized` 0 then 1, as an unplug and a plug), asked on the bus's private
+call `camera/reauthorize` (#10152; the helper's socket is gone) after three
+failed opens and at most once a minute (#2892, `camera_helper.rs`). The
 microphones lampOS uses are other USB devices (the voice's
 Jieli 4c4a:4155 and the room's C-Media 0d8c:0014), so a reset of the camera
 cuts neither; whether 01da:5875 carries an audio interface of its own is to

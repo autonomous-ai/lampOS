@@ -1,0 +1,9 @@
+
+running 1 test
+pai-eyes camera-helper: camera 01da:5875 at any port: answering camera/reauthorize on the bus for pai-eyes.service only
+test the_resident_helper_costs_little_while_it_waits has been running for over 60 seconds
+camera-helper idle: bound in 10 ms; RSS 7172 KiB settled, 7172 KiB after 300 s idle, 7236 KiB after 20 refused asks (peak 7236 KiB); CPU 10 ticks at 100 Hz over 300 s = 0.0333% of a core; refused ask p50 0.214 ms, max 1.783 ms
+camera-helper idle: thread lamp-log-relay: ran 111.144 ms, 2990 context switches over 300 s
+camera-helper idle: thread pai-eyes: ran 0.151 ms, 4 context switches over 300 s
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 302.02s

@@ -140,6 +140,27 @@ nêu `npu/app` của bus thay cho `npu.sock` (#10152: `npu.sock` chuyển sang
 bus). Phép thử chỉ áp dụng đúng những thay đổi này (`stable_writes.rs`,
 `CHANGED`) sau các thay đổi ở trên.
 
+Trình hỗ trợ camera của mắt cũng chuyển sang bus (#10152): `pai-eyes.service`
+truyền `--camera-helper on` thay cho socket của trình hỗ trợ, và chú thích
+của nó nêu `camera/reauthorize` của bus. Phép thử chỉ áp dụng đúng hai thay
+đổi này (`CHANGED`). Trình hỗ trợ là một unit mà 21233 không có,
+`pai-eyes-camera-helper.service`, chạy thường trực và thuộc target; vì không
+có tệp mẫu để so, phép thử ghim nội dung đã duyệt của nó bằng SHA-256
+(`added_digest`). `pai-eyes-camera.socket` và `pai-eyes-camera@.service` của
+21233 không còn được cài.
+
+Không vòng cập nhật nào xóa một unit, và bước chuyển sang tên mới cũng không:
+unit mà đèn có nhưng bản dựng không còn mang theo được để nguyên, dù có bật
+hay không. Vì vậy một đèn cập nhật từ bản cũ vẫn giữ `pai-eyes-camera.socket`
+(hoặc `lamp-eyes-camera.socket` của 21233) đang lắng nghe, cùng mẫu của nó.
+Phần còn lại đó không làm gì: socket có `Accept=yes`, nên một kết nối chỉ
+khởi chạy mẫu, mà lệnh của mẫu (`pai-eyes reauthorize-camera`) không còn
+trong chương trình mắt mới; nó kết thúc bị từ chối, không trả lời gì và không
+bao giờ chạm vào camera. Mắt mới không bao giờ kết nối tới đó, và không gì
+trong phần còn lại nêu tên, khởi chạy hay chuyển socket cho trình hỗ trợ mới,
+vì thế tên của nó là tên riêng. Việc gỡ những unit như vậy là một bước của
+trình cập nhật chưa được làm.
+
 `pai-cloud.service` chạy được khi không có tài khoản của bước cài đặt
 (#11536, #10751: robot được cài trên mạng nó đang dùng sẽ chỉ chạy bộ
 chuyển tiếp cho các agent, bằng khóa của giọng nói). Tệp bỏ dòng
@@ -346,7 +367,13 @@ bản sao đã thu hồi, khóa và bằng chứng kiểm tra từng người. T
 cũ có thể đặt lại các kho gốc. Nếu dọn dẹp thất bại, dịch vụ vẫn dừng để
 chờ khôi phục.
 
-Trình cập nhật đối chiếu 61 tên unit tĩnh trong `migration/original-units.txt`.
+Trình cập nhật đối chiếu 60 tên unit tĩnh trong `migration/original-units.txt`.
+Một trong số đó, `lamp-eyes-camera-helper.service`, không đèn nào có: unit
+mới của nó được thêm sau 21233 (#10152), nên bước chuyển thêm nó như thêm
+trình theo dõi vùng mà một đèn cũ thiếu (`catalog::ADDED`,
+`Graph::adding_unit`): tệp và liên kết `pai.target` của nó, cả hai được rút
+lại khi quay về. Socket và mẫu camera của 21233 không có dòng nào: bước
+chuyển để nguyên chúng.
 Các ảnh xuất xưởng có thể chứa các phiên bản khác nhau của cùng một unit.
 Tác vụ chỉ đọc tệp thường thuộc root, từ 1 đến 65.536 byte, không cho phép
 nhóm hay người khác ghi. Tác vụ lưu tên và mã băm SHA-256 vào biên nhận,

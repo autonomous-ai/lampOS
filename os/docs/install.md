@@ -225,9 +225,10 @@ lamp-a63e's and lamp-dbda's is `3-1.3.4`, and the hardware can't change
 that. So the product's eyes name the camera by its ids alone, `--usb
 01da:5875`, with no port and no `--device`, and take the one camera with
 those ids on whichever port it is, refusing none or two (eyes.md, #2190,
-#4074). Their camera helper names `01da:5875` with no port too, which every
-channel's helper takes since stable 8250 (#4077). The install test holds
-both units to it.
+#4074). Their camera helper (`pai-eyes-camera-helper.service`, enabled as a
+part of the target since #10152, when its socket went) names `01da:5875` with
+no port too, which every channel's helper takes since stable 8250 (#4077).
+The install test holds both units to it.
 
 **Different: one lamp behind the other.** lamp-4ace has switches lamp-52e6
 lacks: the voice's `PAI_TASKS_DIR`, `PAI_SCHEDULE_TOOLS`,
@@ -1296,8 +1297,8 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
    `lamp-update-back.timer`, `pai-setup-done.path`, `pai-body-port.service`
    (#8594, the table above), `pai-region.service`
    and `pai-region.path` (#6256, below), and the helpers'
-   sockets `pai-skills-manage.socket`, `pai-apps-manage.socket`, `pai-setup-change.socket`,
-   `pai-setup-wifi.socket` and `pai-eyes-camera.socket` (`install::enabled`;
+   sockets `pai-skills-manage.socket`, `pai-apps-manage.socket`, `pai-setup-change.socket`
+   and `pai-setup-wifi.socket` (`install::enabled`;
    a test holds this list to it; #2853; each template is started by its socket,
    never enabled; each timer's service is started by the timer
    alone; lamp-update-back's also by lamp-update's `OnFailure=`, #1680;

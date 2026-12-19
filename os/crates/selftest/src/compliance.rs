@@ -132,7 +132,9 @@ fn runs_part(unit: &str, part: Part) -> bool {
     };
     name == part.as_str()
         || match part {
-            Part::Eyes => name.starts_with("eyes-camera@"),
+            // The camera helper (#10152), and an older build's per-ask
+            // template instances.
+            Part::Eyes => name == "eyes-camera-helper" || name.starts_with("eyes-camera@"),
             Part::Body => name == "body-port",
             Part::Air => name == "air-clock",
             _ => false,
@@ -204,6 +206,7 @@ mod tests {
         for prefix in ["pai", "lamp"] {
             for name in [
                 "body",
+                "eyes-camera-helper",
                 "eyes-camera@42",
                 "body-port",
                 "air-clock",

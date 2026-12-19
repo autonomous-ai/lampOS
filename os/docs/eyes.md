@@ -32,7 +32,7 @@ driver = "rpicam"
 
 Leave out `eyes.usb` and `--device`. Release Pollen's camera before starting
 `pai-eyes.service`. The unit needs access to the sensor and
-`/usr/bin/rpicam-vid`. Its legacy `--usb` and `--camera-helper` defaults
+`/usr/bin/rpicam-vid`. Its legacy `--usb` and `--camera-helper on` defaults
 are ignored on CSI. This mode never searches USB, resets a USB device or
 falls back to a second camera. It requests 1280 by 720 at 15 frames per
 second, with the usual working-size fallback. Readers share the frame
@@ -615,19 +615,49 @@ lamp-52e6 on 22 Oct (11:11, Sixth) a voice restart that dropped the camera's
 permit left every open refused (`DeadlineExceeded` at `StreamOn` or
 `Controls`) until the camera's USB device was **re-authorized** by hand, a
 step stronger than the reset, and lamps whose udev rule predates the line
-above (lamp-75c9's) can't reset it at all. So with `--camera-helper` (the
-product's, `/run/pai-eyes-camera/camera.sock`), after three opens in a
+above (lamp-75c9's) can't reset it at all. So with `--camera-helper on` (the
+product's), after three opens in a
 row that did not open (about 10 s at the 5 s retry) while seeing is
 permitted, the eyes ask the camera's helper, on a thread of their own so the
 loop never waits (at most 5 s for its answer), then at most once a minute
 while they go on failing (`camera_helper::ask_now`), and say its answer once
-("its helper asked to re-authorize its USB device: …"). The reset above runs
-as before.
-- **The helper** is `pai-eyes reauthorize-camera --usb
-  VENDOR:PRODUCT[@TOPOLOGY]`, root's, started by `pai-eyes-camera.socket`
-  (`deploy/product/`, root and the group `pai` may connect) for each ask
-  as `pai-eyes-camera@.service`, with the same camera as pai-eyes' own
-  unit (`01da:5875`, held by the install test). With a port
+("its helper asked to re-authorize its USB device: …", or "its helper could
+not be asked: …" with why). The reset above runs as before.
+- **On the bus** (#10152, "100% of vision data over bus topics"; the owner,
+  19 Dec: "move camera.sock to the bus too, no keep"). The eyes ask on the
+  bus's private call `camera/reauthorize` (`pai_msgs::CameraReauthorize`,
+  [bus.md](bus.md), "Private calls"), with nothing in the ask. The helper
+  takes it only from `pai-eyes.service` run as `pai`, as the kernel names
+  the caller; anyone else is answered `not allowed` by the bus and nothing
+  is done. The eyes send only to a service socket root owns and take the
+  answer only from `pai-eyes-camera-helper.service` run as root
+  (`Client::new_private_from`). Fail-closed: no helper on the bus is a failed
+  ask at once (`NotConnected`), no answer in 5 s one at its deadline
+  (`TimedOut`), each said in that line; the eyes go on, and ask again a
+  minute later while the camera still fails. The helper's socket
+  (`camera.sock`) and the socket unit and template that started a helper for
+  each connection are gone. A socket's path on `--camera-helper`, which units
+  from before pass, is taken as `on`. The answer reads as the socket's line
+  did (`pai_msgs::CameraReauthorized`, its fields in the same order). Each
+  ask has its own call id, so the helper never takes one for a retry of the
+  last and answers it afresh.
+- **The helper** is `pai-eyes camera-helper --usb
+  VENDOR:PRODUCT[@TOPOLOGY]`, run by its own unit
+  `pai-eyes-camera-helper.service` (`deploy/product/`: root, group `pai`,
+  no capabilities, `PartOf=` and `WantedBy=pai.target`), with the same
+  camera as pai-eyes' own unit (`01da:5875`, held by the install test).
+  It is resident, since a bus call needs its server bound: it binds the
+  call, says so once ("answering camera/reauthorize on the bus for
+  pai-eyes.service only"), and waits. Its cost while it waits, measured on
+  Linux (a release build on an x86 build box, 300 s idle, 19 Dec;
+  `cargo test -p pai-eyes --release --test camera_helper_idle -- --ignored
+  --nocapture`): 7,172 KiB resident, the same after 300 s and 7,236 KiB
+  after 20 asks; 0.033% of a core (10 ticks in 300 s). Its own thread woke
+  4 times in those 300 s (0.15 ms); the rest, 111 ms, is the log relay every
+  lampOS program runs (`pai_ipc::log_relay`, about ten wakes a second). An
+  ask refused at the bus took 0.21 ms (p50 of 20). The output is in
+  [verification/camera-helper-idle-20261219](verification/camera-helper-idle-20261219/README.md);
+  the lamp's own figures come from its lamp check. With a port
   named it acts at that port only, never at a camera with the same ids
   elsewhere, and checks that the device there under `/sys/bus/usb/devices`
   has that `idVendor` and `idProduct`. With none (#4074: the camera is on
@@ -637,17 +667,32 @@ as before.
   interface's `3-1.1.4:1.0`), and touches none when there is none or two
   (`camera_helper::reauthorize_any`), the eyes' own rule. Then it writes
   its `authorized` 0, then 1 half a second later, as an unplug and a plug
-  would, and answers one line: `{"reauthorized":true}`, or `false` with why
+  would, and answers: `{"reauthorized":true}`, or `false` with why
   (`too_soon` with `ago_s`, `no_device`, `not_the_camera`, `several`,
-  `error`). The product's helper unit names `01da:5875` with no port, as
-  the eyes do: every channel carries a helper that takes the ids alone since
-  stable 8250 (#4077), so a lamp whose camera is on another port is
-  re-authorized too.
-- **Narrow:** it reads nothing from whoever connects, so it can't be pointed
-  at another device; a port that isn't digits, `-` and `.` makes no path; at
-  most once a minute by the time it keeps in `/run/pai-eyes-camera/last`,
+  `error`), each said once in its own journal line as before. The product's
+  helper unit names `01da:5875` with no port, as the eyes do: every channel
+  carries a helper that takes the ids alone since stable 8250 (#4077), so a
+  lamp whose camera is on another port is re-authorized too.
+- **A check's ask:** `pai-eyes ask-camera-helper` asks the helper once as
+  the eyes do (`camera_helper::ask`), for a check on a lamp. It is answered
+  only when run in `pai-eyes.service`'s cgroup as `pai`, and then the helper
+  does what it would for the eyes. The answer's line goes to standard
+  output, and how long it took, or why there was none, to standard error.
+- **Narrow:** it reads nothing from the ask, so it can't be pointed at
+  another device; a port that isn't digits, `-` and `.` makes no path; at
+  most once a minute by the time it keeps in `/run/pai-eyes-camera/last`
+  (its unit's runtime folder, kept across its restarts so the minute holds),
   written before the device is touched; no capabilities, no network, nothing
-  else writable but that folder and sysfs.
+  else writable but that folder, the bus and sysfs.
+- **A lamp updated from an older build** keeps `pai-eyes-camera.socket` and
+  `pai-eyes-camera@.service` (or 21233's `lamp-eyes-camera.*`): no update
+  removes a unit ([updates.md](updates.md), "A unit a build no longer
+  carries"). That leftover is inert. Its socket has `Accept=yes`, so a
+  connection starts only its template, whose `pai-eyes reauthorize-camera`
+  this build no longer has: it is refused (exit 2), answers nothing and
+  never touches the camera. The eyes never connect there, and the new helper
+  has a name of its own, so the leftover can neither start it nor hand it a
+  socket.
 
 The size is at most 3264 by 2448, the camera runtime's bound
 ([camera-runtime.md](camera-runtime.md)); larger is refused at start. On

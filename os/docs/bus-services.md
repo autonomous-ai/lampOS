@@ -43,6 +43,14 @@ kernel pid and request boot and checks the socket owner's uid. Only
 microseconds. Trust the bus directory administrators and processes sharing
 the service accounts. Ordinary services are observable.
 
+A private server may run as root with no capabilities, as the eyes' camera
+helper does for `camera/reauthorize` (#10152). Run its unit in the bus's
+group (`Group=pai`): connecting to a caller's reply socket (0660, the
+caller's) needs the group's write permission, which root without
+`CAP_DAC_OVERRIDE` has only through its group. Name that unit as root in the
+callers' `Client::new_private_from`, so they send only to a service socket
+root owns and take answers only from it.
+
 After a successful forget on any transport call `clear_replies()` on the
 recall server before accepting further work. This discards cached outcomes
 and invalidates pending handles. It cannot withdraw answers already sent.

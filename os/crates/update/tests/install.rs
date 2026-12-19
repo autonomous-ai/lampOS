@@ -1464,14 +1464,13 @@ fn section<'a>(text: &'a str, name: &str) -> Vec<&'a str> {
     lines
 }
 
-const HARDWARE_UNITS: [(&str, &str); 15] = [
+const HARDWARE_UNITS: [(&str, &str); 14] = [
     ("pai-voice.service", "voice"),
     ("pai-name.service", "voice"),
     ("pai-phonon.service", "voice"),
     ("pai-ears.service", "ears"),
     ("pai-eyes.service", "eyes"),
-    ("pai-eyes-camera.socket", "eyes"),
-    ("pai-eyes-camera@.service", "eyes"),
+    ("pai-eyes-camera-helper.service", "eyes"),
     ("pai-seen.service", "eyes"),
     ("pai-body.service", "body"),
     ("pai-body-port.service", "body"),
@@ -1656,7 +1655,7 @@ fn every_part_of_the_lamp_waits_for_setups_marker_itself() {
             }
         }
     }
-    assert_eq!(gated.len(), 34, "{gated:?}");
+    assert_eq!(gated.len(), 35, "{gated:?}");
     for outside in ["lamp-update.service", "pai-records.timer"] {
         assert!(!gated.contains(&outside), "{outside}");
     }

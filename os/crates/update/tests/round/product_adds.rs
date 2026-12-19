@@ -7,8 +7,11 @@ use super::*;
 const MOOD: &str = "pai-mood.service";
 const RECORDS: &str = "pai-records.service";
 const RECORDS_TIMER: &str = "pai-records.timer";
-const TEMPLATE: &str = "pai-eyes-camera@.service";
-const SOCKET: &str = "pai-eyes-camera.socket";
+// A helper of a part the lamp has: the skills' manage socket and its
+// template (the eyes' camera socket was this until #10152 put its helper on
+// the bus; no product socket of the eyes is left).
+const TEMPLATE: &str = "pai-skills-manage@.service";
+const SOCKET: &str = "pai-skills-manage.socket";
 const LEFT_OUT: &str = "pai-keeper-restart.socket";
 
 fn mood() -> String {
@@ -24,11 +27,11 @@ fn records_timer() -> String {
 }
 
 fn template() -> String {
-    "[Service]\nExecStart=/opt/pai/eyes/current/pai-eyes reauthorize-camera\n".into()
+    "[Service]\nExecStart=/opt/pai/skills/current/pai-skills asked\n".into()
 }
 
 fn socket() -> String {
-    "[Socket]\nListenStream=/run/pai-eyes-camera/camera.sock\nAccept=yes\n[Install]\nWantedBy=sockets.target\n".into()
+    "[Socket]\nListenStream=/run/pai-skills-manage/manage.sock\nAccept=yes\n[Install]\nWantedBy=sockets.target\n".into()
 }
 
 fn product_eyes_unit() -> String {
@@ -50,11 +53,22 @@ fn with_product_eyes() -> Lamp {
     lamp
 }
 
-/// A lamp installed as the product: its eyes started through their link,
-/// no unit of its own, a managed updater, its users, and setup done (so
-/// `pai.target` runs).
+/// A lamp installed as the product: its eyes and its skills started through
+/// their links, no unit of its own, a managed updater, its users, and setup
+/// done (so `pai.target` runs).
 fn product_lamp() -> Lamp {
     let mut lamp = with_product_eyes();
+    let hash = sha("skills 1");
+    let folder = lamp.root.join(format!("opt/pai/skills/{hash}"));
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("pai-skills"), "skills 1").unwrap();
+    std::os::unix::fs::symlink(hash, lamp.root.join("opt/pai/skills/current")).unwrap();
+    fs::write(
+        lamp.root.join("etc/systemd/system/pai-skills.service"),
+        "[Service]\nExecStart=/opt/pai/skills/current/pai-skills serve\nRestart=on-failure\n",
+    )
+    .unwrap();
+    lamp.systemd.start("pai-skills.service");
     manage_updater(&mut lamp);
     fs::write(
         lamp.root.join("etc/passwd"),

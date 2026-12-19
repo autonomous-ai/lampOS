@@ -33,7 +33,7 @@
 /run/pai-exits	own	a folder
 /run/pai-eyes	own	a folder
 /run/pai-eyes-camera	own	a folder
-/run/pai-eyes-camera/camera.sock	keep	a root helper's socket (camera re-authorise)
+/run/pai-eyes-camera/camera.sock	moved	camera: pai-eyes asks its root camera helper (pai-eyes-camera-helper.service, resident) on the bus's private call camera/reauthorize, taken only from pai-eyes.service and answered only by the helper's unit; the socket and its template are gone (#10152; the owner, 19 Dec: "move camera.sock to the bus too, no keep")
 /run/pai-eyes-camera/last	own	one program's own (the camera helper's last run; the PM, Queue c7643304063)
 /run/pai-eyes-frames/camera.frames	moved	camera: lamp-seen reads camera/image (#10393); the eyes' frame link removed (#10541)
 /run/pai-eyes-image	own	the eyes' folder for camera/image's file, hidden from every unit but the eyes', lamp-seen's, the voice's, lamp-control's and the developer bridge's (#10303, #10242, #10547, #10152; ruled c7643304063)

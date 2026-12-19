@@ -222,6 +222,9 @@ impl Baseline {
                     .lines()
                     .filter_map(|line| line.split_ascii_whitespace().next())
                     .filter(|name| !self.add_region_watch || *name != "lamp-region.path")
+                    // A unit the move adds has no activation to replay: its
+                    // target starts it.
+                    .filter(|name| !catalog::ADDED.contains(name))
                     .filter(|name| {
                         !name.contains('@')
                             && !name.ends_with(".slice")
@@ -289,6 +292,9 @@ impl Baseline {
         let mut graph = catalog::graph(root, sequence, &self.enabled, &generated)?;
         if self.add_region_watch {
             graph = graph.adding_unit("lamp-region.path")?;
+        }
+        for old in catalog::ADDED {
+            graph = graph.adding_unit(old)?;
         }
         graph.original_links = Some(self.enabled.clone());
         graph.sdk = self.sdk;

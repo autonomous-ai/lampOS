@@ -502,10 +502,11 @@ pai-setup reset-now`). That unit, in this order:
    cloud.md), `/run/pai-eyes-kept` (the eyes' sitting kept
    across a restart, eyes.md) and `/run/pai-eyes-image`
    (`camera/image`'s newest frame, a picture of the room, eyes.md), and the voice's, the records',
-   pai-seen's, pai-controls' and the eyes' own folders
+   pai-seen's, pai-controls', the eyes' and the camera helper's own folders
    (`RuntimeDirectoryPreserve=yes`: the thread's set-aside words, the room,
-   the eyes' visits file, the touch strip's device claim, and the eyes'
-   frames, full look, known name and sockets; `/run/pai-eyes` is made at
+   the eyes' visits file, the touch strip's device claim, the eyes'
+   frames, full look, known name and sockets, and the time the camera
+   helper last re-authorized the camera; `/run/pai-eyes` is made at
    boot too and kept across the eyes' stop so pai-seen's and pai-npu's
    hides hold, eyes.md, "The runtime folder", #10243).
    Every other part's `RuntimeDirectory=` goes as its unit stops. If they
