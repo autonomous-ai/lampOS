@@ -50,8 +50,8 @@ body.c #log,body.c .bar,body.c #chips{display:none} body.c #convo{display:block}
   <div class="bar">
     <input type="search" id="q" placeholder="Filter text (e.g. heard, refused, error)">
     <button id="pause">Pause</button>
-    <button id="lamp" class="on" title="Only lampOS services">lamp-* only</button>
-    <button id="noisy" title="Hide lamp-body's per-step lines">Hide body steps</button>
+    <button id="lamp" class="on" title="Only the lamp's own services (pai-*, and lamp-* such as the updater)">pai-* only</button>
+    <button id="noisy" title="Hide pai-body's per-step lines">Hide body steps</button>
     <button id="clear">Clear</button>
   </div>
   <div class="chips" id="chips"></div>
@@ -65,11 +65,13 @@ const MAX = 5000;
 let paused = false, lampOnly = true, hideSteps = false, held = [], count = 0;
 const hidden = new Set(), seen = new Map();
 
+// The lamp's own services: pai-*, and lamp-* (the updater, and a lamp not yet moved to the new OS).
+function own(unit){return /^(pai|lamp)-/.test(unit)}
 function fmt(ms){const d=new Date(ms);return d.toLocaleTimeString('en-GB',{hour12:false})+'.'+String(d.getMilliseconds()).padStart(3,'0')}
 function visible(l){
-  if (lampOnly && !l.unit.startsWith('lamp-')) return false;
+  if (lampOnly && !own(l.unit)) return false;
   if (hidden.has(l.unit)) return false;
-  if (hideSteps && l.unit==='lamp-body' && /^lamp-body: step \d+/.test(l.m)) return false;
+  if (hideSteps && /^(pai|lamp)-body$/.test(l.unit) && /^(pai|lamp)-body: step \d+/.test(l.m)) return false;
   const s=q.value.trim().toLowerCase(); if (s && !(l.m.toLowerCase().includes(s)||l.unit.includes(s))) return false;
   return true;
 }
@@ -92,7 +94,7 @@ function row(l){
 function atBottom(){return window.innerHeight+window.scrollY>=document.body.scrollHeight-40}
 function add(l){
   all.push(l); if(all.length>MAX) all.shift();
-  if (l.unit.startsWith('lamp-') || !lampOnly) chip(l.unit);
+  if (own(l.unit) || !lampOnly) chip(l.unit);
   if (!visible(l)) return;
   const stick=atBottom(); log.appendChild(row(l));
   while (log.children.length>MAX) log.firstChild.remove();
@@ -115,7 +117,7 @@ document.getElementById('clear').onclick=()=>{ all.length=0; log.textContent='';
 q.oninput=redraw;
 connect();
 
-// The conversation: lamp-memory's store on the lamp (heard and said), read only, new turns every 3 s.
+// The conversation: pai-memory's store on the lamp (heard and said), read only, new turns every 3 s.
 const turns=document.getElementById('turns'), cstatus=document.getElementById('cstatus');
 let last=0, lastDay='', polling=null;
 function dayOf(ms){return new Date(ms).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})}

@@ -26,10 +26,11 @@ test('a skill\'s run connects on the control socket with its token: its grants a
     }
     const saved = { ...process.env };
     try {
+      delete process.env.PAI_CONTROL_TOKEN;
       delete process.env.LAMP_CONTROL_TOKEN;
-      await assert.rejects(Lamp.local(undefined, { path: fake.localPath }), (error) => /LAMP_CONTROL_TOKEN/.test(error.message));
-      process.env.LAMP_CONTROL_TOKEN = fake.mintToken(['body'], 'r2');
-      process.env.LAMP_CONTROL_SOCKET = fake.localPath;
+      await assert.rejects(Lamp.local(undefined, { path: fake.localPath }), (error) => /PAI_CONTROL_TOKEN/.test(error.message));
+      process.env.PAI_CONTROL_TOKEN = fake.mintToken(['body'], 'r2');
+      process.env.PAI_CONTROL_SOCKET = fake.localPath;
       const viaEnv = await Lamp.local();
       assert.deepEqual([viaEnv.grants, viaEnv.run], [['body'], 'r2']);
       await viaEnv.close();
@@ -86,21 +87,45 @@ test('connect() with no pairing and a run token is the run\'s local connection; 
   try {
     await withLocal(['body', 'light'], async (fake) => {
       const keyring = () => new Keyring(mkdtempSync(join(tmpdir(), 'lampos-token-')));
-      process.env.LAMPOS_AGENT_SOCKET = join(tmpdir(), 'lampos-no-agent.sock');
-      process.env.LAMP_CONTROL_SOCKET = fake.localPath;
-      process.env.LAMP_CONTROL_TOKEN = fake.mintToken(['light'], 'r1', 'water');
+      process.env.PAI_AGENT_SOCKET = join(tmpdir(), 'pai-no-agent.sock');
+      process.env.PAI_CONTROL_SOCKET = fake.localPath;
+      process.env.PAI_CONTROL_TOKEN = fake.mintToken(['light'], 'r1', 'water');
       const lamp = await Lamp.connect(undefined, { keyring: keyring() });
       assert.deepEqual([lamp.grants, lamp.run, lamp.skill], [['light'], 'r1', 'water']);
       await lamp.close();
       for (const unset of ['', '   ']) {
-        process.env.LAMP_CONTROL_TOKEN = unset;
+        process.env.PAI_CONTROL_TOKEN = unset;
         await assert.rejects(Lamp.connect(undefined, { keyring: keyring() }), NotPaired);
       }
-      process.env.LAMP_CONTROL_TOKEN = fake.mintToken(['light'], 'r2');
+      process.env.PAI_CONTROL_TOKEN = fake.mintToken(['light'], 'r2');
       await assert.rejects(Lamp.connect(undefined, { host: '127.0.0.1', keyring: keyring() }), NotPaired);
       const bad = 'B'.repeat(43);
-      process.env.LAMP_CONTROL_TOKEN = bad;
+      process.env.PAI_CONTROL_TOKEN = bad;
       await assert.rejects(Lamp.connect(undefined, { keyring: keyring() }), (error) => error instanceof byCode.no_grant && !String(error.message).includes(bad) && !String(error.why).includes(bad));
+    });
+  } finally { process.env = saved; }
+});
+
+test('for one release a run still finds its token and socket by their names before the rename; the new name wins, even empty', async () => {
+  const saved = { ...process.env };
+  try {
+    await withLocal(['light'], async (fake) => {
+      for (const name of ['PAI_CONTROL_TOKEN', 'PAI_CONTROL_SOCKET']) delete process.env[name];
+      process.env.LAMP_CONTROL_SOCKET = fake.localPath;
+      process.env.LAMP_CONTROL_TOKEN = fake.mintToken(['light'], 'r1', 'water');
+      const old = await Lamp.local();
+      assert.deepEqual([old.grants, old.run], [['light'], 'r1']);
+      await old.close();
+      process.env.LAMP_CONTROL_SOCKET = '/missing/control.sock';
+      process.env.PAI_CONTROL_SOCKET = fake.localPath;
+      process.env.LAMP_CONTROL_TOKEN = 'C'.repeat(43);
+      process.env.PAI_CONTROL_TOKEN = fake.mintToken(['light'], 'r2');
+      const current = await Lamp.local();
+      assert.equal(current.run, 'r2');
+      await current.close();
+      process.env.PAI_CONTROL_TOKEN = '';
+      process.env.LAMP_CONTROL_TOKEN = fake.mintToken(['light'], 'r3');
+      await assert.rejects(Lamp.local(), (error) => error instanceof byCode.no_grant && /PAI_CONTROL_TOKEN/.test(error.message));
     });
   } finally { process.env = saved; }
 });

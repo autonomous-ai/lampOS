@@ -2128,7 +2128,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Actor<S> {
             // said once.
             let shape = wire::shape(bytes);
             if shape != self.last_shape {
-                eprintln!("lamp-gemini session {}: {shape}", self.session.get());
+                eprintln!("pai-gemini session {}: {shape}", self.session.get());
                 self.last_shape = shape;
             }
         }
@@ -2627,7 +2627,7 @@ fn transport_error(error: tungstenite::Error) -> Error {
     // `Transport` keeps no cause, so it is said here (#705: lamp-4ace's 166
     // transport drops could not be told apart).
     if mapped == Error::Transport {
-        eprintln!("lamp-gemini: the link failed: {}", transport_cause(&error));
+        eprintln!("pai-gemini: the link failed: {}", transport_cause(&error));
     }
     mapped
 }

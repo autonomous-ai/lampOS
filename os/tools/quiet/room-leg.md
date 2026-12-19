@@ -86,7 +86,7 @@ that observation. Both `privacy-stale` (expired before the read) and
 `privacy-expired-during-read` stop immediately without retry.
 
 The observer follows journal cursors every 15 s. Only status and totals
-leave the lamp. Count each lamp-name hearing at score ≥0.900 from the
+leave the lamp. Count each pai-name hearing at score ≥0.900 from the
 ready signal through confirmation of player exit. The Mac starts afplay on receipt, so the boundary
 includes SSH and player startup skew. Hold the lock and watch for the first detector report covering player exit (80 s timeout). Any loss in that report voids the run. Allow 10 s after playback for late
 voice delivery. Count distinct played requests including carried lines,

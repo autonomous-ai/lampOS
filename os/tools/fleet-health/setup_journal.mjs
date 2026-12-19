@@ -1,6 +1,9 @@
 // Journal grammar pinned to PR #9013 source 0bc0d7355a9f9e8d8b8a8ba457119c9d81c2430d.
 // These are diagnostic line counts, never setup attempts or verified successes.
 // The caller supplies only entries inside its declared observation window.
+// A moved lamp's parts log as pai-*; a lamp not yet moved to the new OS logs the
+// same lines as lamp-*. Both are read, from either unit name.
+const VOICE='(?:pai|lamp)-voice', EYES='(?:pai|lamp)-eyes', CLOUD='(?:pai|lamp)-cloud';
 
 // crates/voice/src/onboarding.rs:210-265, 405-422, 7473-7480. Tool arguments
 // can contain arbitrary words: accept only these mechanism IDs and outcomes.
@@ -14,15 +17,15 @@ const REFUSED='refused \\([^\\r\\n]{1,2048}\\)';
 const toolStep=`(?:${STEP}|none)?`;
 const redoStep=`(?:${STEP}|all|none)?`;
 const voicePatterns=[
-  ['toolNoted',new RegExp(`^lamp-voice: onboarding: setup_step step ${toolStep} outcome ${TOOL_OUTCOME}: noted$`)],
-  ['toolRefused',new RegExp(`^lamp-voice: onboarding: setup_step step ${toolStep} outcome ${TOOL_OUTCOME}: ${REFUSED}$`)],
-  ['redoToolNoted',new RegExp(`^lamp-voice: onboarding: redo_setup step ${redoStep} outcome ${TOOL_OUTCOME}: noted$`)],
-  ['redoToolRefused',new RegExp(`^lamp-voice: onboarding: redo_setup step ${redoStep} outcome ${TOOL_OUTCOME}: ${REFUSED}$`)],
+  ['toolNoted',new RegExp(`^${VOICE}: onboarding: setup_step step ${toolStep} outcome ${TOOL_OUTCOME}: noted$`)],
+  ['toolRefused',new RegExp(`^${VOICE}: onboarding: setup_step step ${toolStep} outcome ${TOOL_OUTCOME}: ${REFUSED}$`)],
+  ['redoToolNoted',new RegExp(`^${VOICE}: onboarding: redo_setup step ${redoStep} outcome ${TOOL_OUTCOME}: noted$`)],
+  ['redoToolRefused',new RegExp(`^${VOICE}: onboarding: redo_setup step ${redoStep} outcome ${TOOL_OUTCOME}: ${REFUSED}$`)],
   // crates/voice/src/onboarding.rs:4491, 5354, 5907, 5919.
-  ['reasked',new RegExp(`^lamp-voice: onboarding: ${STEP} not done \\(${OUTCOME}\\): asked again, coached, time ${UINT}: every walk step is needed$`)],
-  ['reasked',new RegExp(`^lamp-voice: onboarding: ${STEP}: nothing said in ${UINT} s: asked again, coached, time ${UINT}$`)],
-  ['paused',/^lamp-voice: onboarding: paused by voice: nothing asked until they carry on$/],
-  ['resumed',/^lamp-voice: onboarding: carried on by voice$/]
+  ['reasked',new RegExp(`^${VOICE}: onboarding: ${STEP} not done \\(${OUTCOME}\\): asked again, coached, time ${UINT}: every walk step is needed$`)],
+  ['reasked',new RegExp(`^${VOICE}: onboarding: ${STEP}: nothing said in ${UINT} s: asked again, coached, time ${UINT}$`)],
+  ['paused',new RegExp(`^${VOICE}: onboarding: paused by voice: nothing asked until they carry on$`)],
+  ['resumed',new RegExp(`^${VOICE}: onboarding: carried on by voice$`)]
 ];
 
 // crates/eyes/src/required_face/runtime.rs:41-61, 1073, 1358 and
@@ -31,9 +34,9 @@ const voicePatterns=[
 const GEOMETRY='(?:NoFace|MultipleFaces|Invalid|NativeUnavailable|LowScore|Small|Clipped|Turned)';
 const STALL=`(?:Notice|CuePlayback|Camera|Geometry\\(${GEOMETRY}\\)|Pose|Distance|Print|Gallery|Capture|Storage)`;
 const eyesPatterns=[
-  ['faceAdmitted',new RegExp(`^lamp-eyes: required-face Admitted \\{ at_us: ${UINT} \\}$`)],
-  ['faceStalled',new RegExp(`^lamp-eyes: required-face Stalled \\{ reason: ${STALL} \\}$`)],
-  ['faceFailed',new RegExp(`^lamp-eyes: required-face Failed \\{ reason: ${STALL} \\}$`)]
+  ['faceAdmitted',new RegExp(`^${EYES}: required-face Admitted \\{ at_us: ${UINT} \\}$`)],
+  ['faceStalled',new RegExp(`^${EYES}: required-face Stalled \\{ reason: ${STALL} \\}$`)],
+  ['faceFailed',new RegExp(`^${EYES}: required-face Failed \\{ reason: ${STALL} \\}$`)]
 ];
 
 // crates/cloud/src/onboarding_step.rs:175-190, onboarding_done.rs:127-137,
@@ -43,10 +46,10 @@ const eyesPatterns=[
 const stepWriteFailure='(?:, not kept \\([^\\r\\n]{1,2048}\\): tried again after a restart)?';
 const doneKept='(?:kept|not kept \\([^\\r\\n]{1,2048}\\): said again after a restart)';
 const cloudPatterns=[
-  ['cloudStepHanded',new RegExp(`^lamp-cloud: onboarding\\.step: ${STEP} handed to the client, walk ${UINT}${stepWriteFailure}$`)],
-  ['cloudStepNotHanded',new RegExp(`^lamp-cloud: onboarding\\.step: ${STEP} not handed to the client, not tried again, walk ${UINT}${stepWriteFailure}$`)],
-  ['cloudDoneHanded',new RegExp(`^lamp-cloud: onboarding\\.done: handed to the client, at ${UINT}$`)],
-  ['cloudDoneAcked',new RegExp(`^lamp-cloud: onboarding\\.done: acked by the broker, at ${UINT} ${doneKept}$`)]
+  ['cloudStepHanded',new RegExp(`^${CLOUD}: onboarding\\.step: ${STEP} handed to the client, walk ${UINT}${stepWriteFailure}$`)],
+  ['cloudStepNotHanded',new RegExp(`^${CLOUD}: onboarding\\.step: ${STEP} not handed to the client, not tried again, walk ${UINT}${stepWriteFailure}$`)],
+  ['cloudDoneHanded',new RegExp(`^${CLOUD}: onboarding\\.done: handed to the client, at ${UINT}$`)],
+  ['cloudDoneAcked',new RegExp(`^${CLOUD}: onboarding\\.done: acked by the broker, at ${UINT} ${doneKept}$`)]
 ];
 
 const COUNT_KEYS=Object.freeze([
@@ -55,6 +58,8 @@ const COUNT_KEYS=Object.freeze([
   'cloudStepHanded','cloudStepNotHanded','cloudDoneHanded','cloudDoneAcked'
 ]);
 const MAX_COUNT=1_000_000_000;
+const PATTERNS=new Map([['pai-voice',voicePatterns],['lamp-voice',voicePatterns],['pai-eyes',eyesPatterns],
+  ['lamp-eyes',eyesPatterns],['pai-cloud',cloudPatterns],['lamp-cloud',cloudPatterns]]);
 
 export function createSetupReducer() {
   const counts=Object.fromEntries(COUNT_KEYS.map(key=>[key,0]));
@@ -65,7 +70,7 @@ export function createSetupReducer() {
       // No input entry, timestamp, PID, walk ID, face timing or message is kept.
       const {unit,message}=input;
       if(typeof message!=='string' || message.length>4096 || /[\u0000-\u001f\u007f-\u009f]/.test(message))return;
-      const patterns=unit==='lamp-voice'?voicePatterns:unit==='lamp-eyes'?eyesPatterns:unit==='lamp-cloud'?cloudPatterns:null;
+      const patterns=PATTERNS.get(unit);
       if(!patterns)return;
       for(const [key,pattern] of patterns) {
         if(!pattern.test(message))continue;

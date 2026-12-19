@@ -173,7 +173,7 @@ impl Handover {
             Err(_) => {
                 if !self.dropping.swap(true, Ordering::Relaxed) {
                     eprintln!(
-                        "lamp-ipc: monitor words dropped: pai-peek is not taking them (queue of {QUEUED} full)"
+                        "pai-ipc: monitor words dropped: pai-peek is not taking them (queue of {QUEUED} full)"
                     );
                 }
                 false

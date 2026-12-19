@@ -43,7 +43,7 @@ def rot_quat(q) -> np.ndarray:
     ])
 
 
-# ---- the centre of mass: lamp-lean's Model::check_pose, as cog.rs builds it ----
+# ---- the centre of mass: pai-lean's Model::check_pose, as cog.rs builds it ----
 
 class Lean:
     """`crates/lean/src/model.rs` `check_pose` on the body's own geometry
@@ -65,7 +65,7 @@ class Lean:
         self.total = g["base"]["mass_kg"] + sum(p["mass"] for p in self.parts)
 
     def centre(self, radians: np.ndarray) -> np.ndarray:
-        """(N, 5) servo angles (radians, lamp-lean's `from_encoder_counts`) to
+        """(N, 5) servo angles (radians, pai-lean's `from_encoder_counts`) to
         (N, 3) centres of mass."""
         n = len(radians)
         rot = np.broadcast_to(np.eye(3), (n, 3, 3)).copy()

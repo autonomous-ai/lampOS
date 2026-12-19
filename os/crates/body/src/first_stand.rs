@@ -439,7 +439,7 @@ impl HandRun {
             std::thread::sleep(Duration::from_millis(50));
         }
         eprintln!(
-            "lamp-first-stand: the body did not end within {} s of its stop: killed",
+            "pai-first-stand: the body did not end within {} s of its stop: killed",
             within.as_secs()
         );
         let _ = self.0.kill();
@@ -646,7 +646,7 @@ mod run {
     }
 
     fn say(line: &str) {
-        eprintln!("lamp-first-stand: {line}");
+        eprintln!("pai-first-stand: {line}");
     }
 
     /// The touch now, from the bus's kept `controls/state`.

@@ -9,18 +9,20 @@ import re
 import sys
 from wake_score import timestamp
 
-PREFIX = r'lamp-voice(?: (?P<route>second|provider))?: '
+# pai-voice on a new-OS lamp; journal exports from before the rename name the same program lamp-voice.
+VOICES = ('pai-voice', 'lamp-voice')
+PREFIX = r'(?:pai|lamp)-voice(?: (?P<route>second|provider))?: '
 HEARD = re.compile(PREFIX + r'request (?P<request>\d+) heard (?P<words>\d+) words(?:, the last \d+ ms after the line ended)?')
 VERDICT = re.compile(PREFIX + r'request (?P<request>\d+): its answer is (?P<decision>played|held back): (?P<reason>.+)')
 TEXT = re.compile(r'(?P<time>\S+)\s+(?P<host>\S+)\s+(?P<unit>[\w.-]+?)(?:\[(?P<pid>\d+)\])?:\s+(?P<message>.*)')
 # Exact producer literals. Never copy an arbitrary journal reason to output.
 REASONS = {
  'the lamp began this turn itself': ('answered','simple_owned'),
- 'begun within 20 s of the end of the lamp\'s last words (LAMP_SIMPLE_CALL)': ('answered','simple_window_20s'),
+ 'begun within 20 s of the end of the lamp\'s last words (PAI_SIMPLE_CALL)': ('answered','simple_window_20s'),
  'lamp-name heard "Hey Lamp" at its start, or a tap or a computer\'s turn called it': ('answered','simple_called'),
- 'begun within 15 s of "Hey Lamp" (LAMP_SIMPLE_CALL)': ('answered','simple_call_carry_15s'),
- 'not "Hey Lamp", and no conversation going on (LAMP_SIMPLE_CALL)': ('held','simple_held'),
- 'no words heard in it (LAMP_SIMPLE_CALL)': ('held','simple_no_words'),
+ 'begun within 15 s of "Hey Lamp" (PAI_SIMPLE_CALL)': ('answered','simple_call_carry_15s'),
+ 'not "Hey Lamp", and no conversation going on (PAI_SIMPLE_CALL)': ('held','simple_held'),
+ 'no words heard in it (PAI_SIMPLE_CALL)': ('held','simple_no_words'),
  'its name was heard close to the lamp': ('answered','name_near'),
  'its name was heard in the room\'s sound': ('answered','name_heard'),
  'the lamp\'s name was heard in the room\'s sound': ('answered','name_heard'),
@@ -52,13 +54,16 @@ REASONS = {
  'held': ('held','reason_lost'),
 }
 SUFFIXES = (
- ", only as the conversation going on, with no tie to the lamp: the model is told it may be people's talk, and its answer keeps no conversation going (LAMP_UNTIED_GOING_ON)",
+ ", only as the conversation going on, with no tie to the lamp: the model is told it may be people's talk, and its answer keeps no conversation going (PAI_UNTIED_GOING_ON)",
  ", only as the conversation going on, begun over the lamp's answer: the model is not told it may be people's talk",
  ", only as the conversation going on: the model is told so",
 )
 
 
 def reason_of(raw, decision):
+    # The literals above name a reason's switch as a new-OS lamp does; an export saved before the rename named it
+    # by its old prefix, which reads the same.
+    raw = raw.replace('(LAMP_', '(PAI_')
     base = raw
     qualifier = None
     for index, suffix in enumerate(SUFFIXES):
@@ -78,7 +83,7 @@ def events(lines):
             if raw.lstrip().startswith('{'):
                 item=json.loads(raw)
                 if not isinstance(item,dict): raise ValueError()
-                if item.get('_SYSTEMD_UNIT') != 'lamp-voice.service': continue
+                if item.get('_SYSTEMD_UNIT') not in {voice + '.service' for voice in VOICES}: continue
                 message=item.get('MESSAGE')
                 if not isinstance(message,str): raise ValueError()
                 stamp=item.get('__REALTIME_TIMESTAMP')
@@ -87,10 +92,10 @@ def events(lines):
             else:
                 m=TEXT.fullmatch(raw.rstrip('\n'))
                 if not m:
-                    if re.search(r'lamp-voice(?: second| provider)?: request \d+(?: heard |: its answer is )',raw):
+                    if re.search(r'(?:pai|lamp)-voice(?: second| provider)?: request \d+(?: heard |: its answer is )',raw):
                         raise ValueError()
                     continue
-                if m['unit'] != 'lamp-voice': continue
+                if m['unit'] not in VOICES: continue
                 message=m['message']; stamp=m['time'];pid=m['pid'];host=m['host']
                 boot=host[5:] if host.startswith('boot-') else None
             heard=HEARD.fullmatch(message);verdict=VERDICT.fullmatch(message)

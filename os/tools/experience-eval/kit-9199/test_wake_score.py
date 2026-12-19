@@ -65,6 +65,12 @@ class WakeScoreTests(unittest.TestCase):
         self.assertEqual(r['blocks'][0]['wakes'],[{'at':'101.123456','score':'0.900'}])
         self.assertNotIn('private content',json.dumps(r))
 
+    def test_new_os_pai_name_lines(self):
+        raw=json.dumps({'_SYSTEMD_UNIT':'pai-name.service','__REALTIME_TIMESTAMP':'101500000',
+                        'MESSAGE':'pai-name: heard its name: score=0.950 began_ms_ago=200'})
+        r=w.score([line(101,'0.900',unit='pai-name').replace('lamp-name:','pai-name:'),raw],[block()])
+        self.assertEqual(r['blocks'][0]['wakes'],[{'at':'101','score':'0.900'},{'at':'101.5','score':'0.950'}])
+
     def test_wrong_json_service_ignored(self):
         r=w.score([json.dumps({'_SYSTEMD_UNIT':'lamp-voice.service','MESSAGE':'lamp-name: heard its name: score=0.900'})],[block()])
         self.assertEqual(r['blocks'][0]['logged_wakes'],0)

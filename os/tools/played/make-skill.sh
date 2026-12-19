@@ -240,7 +240,7 @@ restore_script | "$PAI_SSH" "sudo -n sh -s -- check" || { echo "make-skill.sh: t
 "$QUIET_GATE" 45 || { echo "make-skill.sh: the lamp is not quiet: nothing played" >&2; exit 3; }
 
 # The stand-in's answer: the two files of one small skill, as an agent asked for one writes them
-# (`lamp_voice::made_skill::files`), within what a made skill may use and through `pai-skills pack`.
+# (`pai_voice::made_skill::files`), within what a made skill may use and through `pai-skills pack`.
 SKILL_TOML='kind = "installable"
 version = "1.0.0"
 needs = ["light"]

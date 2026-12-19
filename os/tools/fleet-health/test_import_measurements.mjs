@@ -53,6 +53,13 @@ try {
       assert.equal(fs.readFileSync(isolatedOutput,'utf8'),sentinel,`${label} changed the output`);
     }
   }
+  // A moved lamp reports pai-* units; one not yet moved lamp-*; the updater keeps lamp-update*.
+  const unitRow=id=>({id,activeState:'active',subState:'running',restarts:0});
+  const withUnits=ids=>({...base,lamps:[{...base.lamps[0],units:ids.map(unitRow)}]});
+  const ids=['pai-voice.service','lamp-voice.service','lamp-update.service','pai-eyes-camera@.service'];
+  assert.deepEqual(mergeMeasurements(withUnits(ids),envelope([record()])).lamps[0].units.map(row=>row.id),ids);
+  for(const id of ['pai-update.service','pai-private.service'])
+    assert.throws(()=>mergeMeasurements(withUnits([id]),envelope([record()])),/supported fixed ID/);
   console.log('PASS atomic local import, exact deduplication, conflicting facts, private fields, permissions and prototype guards');
   console.log('PASS actual CLI malformed measurement/dashboard and forbidden-field diagnostics contain no rejected content');
 } finally {fs.rmSync(directory,{recursive:true,force:true});}

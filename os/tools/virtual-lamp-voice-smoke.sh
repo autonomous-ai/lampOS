@@ -2,7 +2,7 @@
 # The real voice's smoke on the virtual lamp, no key needed (h3, 1 Dec): starts tools/virtual-lamp-voice.sh with a DUMMY relay key and
 # passes when the voice starts on its FIRST try and the ears are listening; it fails on `did not start`, on ReferenceBacklog (the first
 # microphone block came too late: see mic_feed.rs) or after 90 s. The dummy key is never sent anywhere that matters: a spoken turn is not
-# part of it (that needs the person's real relay key, in a .env as LAMP_RELAY_KEY).
+# part of it (that needs the person's real relay key, in a .env as PAI_RELAY_KEY).
 #   os/tools/virtual-lamp-voice-smoke.sh [extra arguments for try.js, e.g. a body flag]     BUILD=yes builds first (default: no)
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."

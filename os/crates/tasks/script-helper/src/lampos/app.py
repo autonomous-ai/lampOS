@@ -211,7 +211,7 @@ def _language_ok(key: str) -> bool:
 
 
 def _help_errors(help_: object) -> list[str]:
-    """`help` as the lamp and the Store take it (`lamp_msgs::app_help::help_ok`, the Store's own words): English is
+    """`help` as the lamp and the Store take it (`pai_msgs::app_help::help_ok`, the Store's own words): English is
     required when help is given, at most 8 languages, each 1 to 300 bytes on at most 3 lines, and no quote, markup or
     link. Empty is no help."""
     if not isinstance(help_, dict):

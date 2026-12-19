@@ -20,12 +20,13 @@ def run(coroutine):
 def alone(monkeypatch, tmp_path, fake=None, token=None):
     """No agent socket, no pairing folder, and the run's environment (or none)."""
     monkeypatch.setenv(AGENT_SOCKET_ENV, str(tmp_path / "no-agent.sock"))
-    monkeypatch.delenv("LAMP_CONTROL_TOKEN", raising=False)
-    monkeypatch.delenv("LAMP_CONTROL_SOCKET", raising=False)
+    for prefix in ("PAI", "LAMP"):
+        monkeypatch.delenv(f"{prefix}_CONTROL_TOKEN", raising=False)
+        monkeypatch.delenv(f"{prefix}_CONTROL_SOCKET", raising=False)
     if fake is not None:
-        monkeypatch.setenv("LAMP_CONTROL_SOCKET", fake.local_path)
+        monkeypatch.setenv("PAI_CONTROL_SOCKET", fake.local_path)
     if token is not None:
-        monkeypatch.setenv("LAMP_CONTROL_TOKEN", token)
+        monkeypatch.setenv("PAI_CONTROL_TOKEN", token)
     return Keyring(tmp_path / "keys")
 
 

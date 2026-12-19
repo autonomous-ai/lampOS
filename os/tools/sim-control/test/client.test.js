@@ -227,7 +227,7 @@ test('LAMPOS_LOG=debug logs each frame with its secrets redacted', async () => {
   }
 });
 
-// Moves the body would drop, and its words for each (lamp_body::moves::check;
+// Moves the body would drop, and its words for each (pai_body::moves::check;
 // the Python SDK's test has the same list).
 const UNPLAYABLE = [
   [[[0, 0, 0, 0, 0], [20, 0, 0, 0, 0], [20, 0, 0, 0, 0], [0, 0, 0, 0, 0]], 200, 'frames: a move this body cannot play: it lasts 600 ms, not 1500 to 10000'],
@@ -1416,7 +1416,7 @@ test('pose checks the size before sending and keeps the lamp\'s refusals', () =>
     && error.name === 'PreparingError' && error.whatToDo.includes('retry_ms'));
   fake.refuseNext('pose', 'unavailable', 'this lamp has no NPU');
   await assert.rejects(lamp.pose(FAKE_JPEG), (error) => error instanceof byCode.unavailable && error.retryMs === undefined);
-  fake.refuseNext('pose', 'off', 'the NPU service is off on this lamp: switch LAMP_NPU');
+  fake.refuseNext('pose', 'off', 'the NPU service is off on this lamp: switch PAI_NPU');
   await assert.rejects(lamp.pose(FAKE_JPEG), byCode.off);
   // A code from a newer lamp is still a LampError with its code.
   fake.refuseNext('pose', 'warming_up', 'a code this SDK has never heard');

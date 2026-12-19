@@ -13,7 +13,7 @@ base=/lamp; [ -d "$base" ] && [ -w "$base" ] || { base=/home/lamp/run; mkdir -p 
 PRIV="$(mktemp -d "$base/h.XXXXXX")"; chmod 700 "$PRIV"
 ln -s "$KEYS_HOME/.config" "$PRIV/.config"
 export HOME="$PRIV"
-unset XDG_CONFIG_HOME # lamp-sim would look for the keys there, where the no-key rule below does not
+unset XDG_CONFIG_HOME # pai-sim would look for the keys there, where the no-key rule below does not
 # The zone the launcher gave (-e TZ), where the lamp's parts read it; none or an odd name: UTC.
 zone=/usr/share/zoneinfo/Etc/UTC
 [[ "${TZ:-}" =~ ^[A-Za-z0-9_+/-]+$ ]] && [ -f "/usr/share/zoneinfo/$TZ" ] && zone="/usr/share/zoneinfo/$TZ"
@@ -100,7 +100,7 @@ if [ -x /usr/local/bin/pai-expression ]; then
   export PAI_EXPRESSION_BODY="${PAI_EXPRESSION_BODY-${LAMP_EXPRESSION_BODY-on}}"
   export PAI_EXPRESSION_OUT="${PAI_EXPRESSION_OUT-${LAMP_EXPRESSION_OUT-on}}"
 fi
-# Phonon, the lamp's own voice on the CPU: a keyless lamp talks with it. Not started with a relay key (the real voice speaks) or on a silent run (`LAMP_SIM_SPEAKER=silent`, nobody listening).
+# Phonon, the lamp's own voice on the CPU: a keyless lamp talks with it. Not started with a relay key (the real voice speaks) or on a silent run (`PAI_SIM_SPEAKER=silent`, nobody listening).
 # pai-phonon is the product's binary built for this machine (crates/phonon, pure Rust, no key, no cloud): its first start fetches the model (about 65 MB, from its pinned
 # commit, every file checked against its pinned SHA-256) into /phonon when a folder is mounted there (the launcher mounts ~/.lampos-virtual/phonon), else into a folder of
 # this run. The stand-in voice (a keyless lamp) then says a line through it and the page plays the sound, as the page plays the real voice. Until it
@@ -115,7 +115,7 @@ if [ "$phonon" = yes ]; then
     PHSTATE="$PH/state"; [ -d /phonon ] && [ -w /phonon ] && PHSTATE=/phonon; mkdir -p -m 700 "$PHSTATE"
     printf '%s\n' "${LAMP_PHONON_VOICE:-Freya}" > "$PH/cred/own_phonon.voice"; chmod 600 "$PH/cred/own_phonon.voice"
     export PAI_SIM_PHONON_SOCKET="$PH/phonon.sock" PAI_SIM_PHONON_VOICE="${LAMP_PHONON_VOICE:-Freya}"
-    echo "lamp-container: Phonon is on: the stand-in voice speaks through lamp-phonon once it serves (its first start fetches the model, about 65 MB; log: $PH.log)" >&2
+    echo "lamp-container: Phonon is on: the stand-in voice speaks through pai-phonon once it serves (its first start fetches the model, about 65 MB; log: $PH.log)" >&2
     (
       for _ in 1 2 3 4 5; do
         PAI_PHONON_THREADS=1 PAI_PHONON_PIN=all CREDENTIALS_DIRECTORY="$PH/cred" \
@@ -123,16 +123,16 @@ if [ "$phonon" = yes ]; then
         pid=$!
         while kill -0 "$pid" 2>/dev/null; do
           rss=$(awk '/^VmRSS:/{print $2}' "/proc/$pid/status" 2>/dev/null || true)
-          if [ "${rss:-0}" -gt 614400 ]; then echo "lamp-phonon: above its 600 MB ceiling, ended" >&2; kill -KILL "$pid" 2>/dev/null || true; fi
+          if [ "${rss:-0}" -gt 614400 ]; then echo "pai-phonon: above its 600 MB ceiling, ended" >&2; kill -KILL "$pid" 2>/dev/null || true; fi
           sleep 2
         done
         wait "$pid" 2>/dev/null || true; rm -f "$PH/phonon.sock"; sleep 5
       done
-      : > "$PH/phonon.failed"   # lamp-sim then lets the stand-in speak again instead of answering "not ready"
-      echo "lamp-phonon: stopped five times in a row; the stand-in voice speaks as before" >&2
+      : > "$PH/phonon.failed"   # pai-sim then lets the stand-in speak again instead of answering "not ready"
+      echo "pai-phonon: stopped five times in a row; the stand-in voice speaks as before" >&2
     ) >> "$PH.log" 2>&1 &
   else
-    echo "lamp-container: this image has no lamp-phonon: the stand-in voice speaks as before" >&2
+    echo "lamp-container: this image has no pai-phonon: the stand-in voice speaks as before" >&2
   fi
 fi
 node "$SIM/try.js" --lamp-sim /usr/local/bin/pai-sim --bin-dir /usr/local/bin --glb /opt/lampos/robots/lamp/hardware/cad/glb/lamp.glb \
@@ -207,7 +207,7 @@ if [ -x /usr/local/bin/pai-skills ] && [ -d /opt/lampos/builtin-skills ]; then
   ( [ "$runsteps" != yes ] || export PAI_SKILLS_TASKS_SOCKET=/run/pai-tasks/skill-task.sock PAI_SKILLS_DEV_DIR=/var/lib/pai/skills-dev
     PAI_SKILLS_ASK=skip PAI_SKILL_ROUTINES=on PAI_OUTPUT_CAPS=on PAI_LIGHT_REQUESTS=on PAI_SKILL_READS=on PAI_PRIVATE_ROOM=on PAI_TOLD_WHEN_ASKED=on PAI_REQUESTED_AUDIO=on \
     exec /usr/local/bin/pai-skills --dir "$skills" --bus-root "$dir/bus" --gaze-socket "$dir/gaze.sock" --mood-socket "$dir/mood.sock" --say-socket "$dir/say.sock" --actions-socket "$dir/actions/call.sock" \
-      --tools-dir "$dir/skills-tools" --state-dir "$dir/skills-state" --zone system >> "$PRIV/lamp-skills.log" 2>&1 ) &
+      --tools-dir "$dir/skills-tools" --state-dir "$dir/skills-state" --zone system >> "$PRIV/pai-skills.log" 2>&1 ) &
   SKILLSPID=$!
   # pai-policy beside pai-skills, as the product's unit runs it (pai-policy.service). It answers one thing here, Welcome back's hello, by the hard rules in code
   # (never over talk, 20 minutes between hellos, one an hour to a person, the people's quiet-hours rules): pai-skills runs with PAI_SKILLS_ASK=skip as on a lamp, so every
@@ -217,11 +217,11 @@ if [ -x /usr/local/bin/pai-skills ] && [ -d /opt/lampos/builtin-skills ]; then
   if [ -x /usr/local/bin/pai-policy ]; then
     POL="$PRIV/policy"; mkdir -p -m 700 "$POL/log"
     ( umask 077; printf '%s\n' 'placeholder-no-judge-key-in-the-virtual-lamp' > "$POL/judge-key.placeholder" )
-    /usr/local/bin/pai-policy --zone system --hello --act hello --gate --hello-by-rule --rules --key-file "$POL/judge-key.placeholder" --endpoint http://127.0.0.1:9/decisions --log-dir "$POL/log" --bus-root "$dir/bus" >> "$PRIV/lamp-policy.log" 2>&1 &
+    /usr/local/bin/pai-policy --zone system --hello --act hello --gate --hello-by-rule --rules --key-file "$POL/judge-key.placeholder" --endpoint http://127.0.0.1:9/decisions --log-dir "$POL/log" --bus-root "$dir/bus" >> "$PRIV/pai-policy.log" 2>&1 &
     KITPIDS+=($!)
-    echo "lamp-container: lamp-policy decides Welcome back's hello by its rules, no judge model is asked (log: $PRIV/lamp-policy.log)" >&2
+    echo "lamp-container: pai-policy decides Welcome back's hello by its rules, no judge model is asked (log: $PRIV/pai-policy.log)" >&2
   else
-    echo "lamp-container: this image has no lamp-policy: Welcome back's hello is not said" >&2
+    echo "lamp-container: this image has no pai-policy: Welcome back's hello is not said" >&2
   fi
 fi
 
@@ -240,7 +240,7 @@ ln -sfn "$PRIV" "$base/current"
 if [ "${#agent[@]}" -gt 0 ]; then
   relay_key="$(sed -n '/^\[relay\]/,/^\[/{s/^key *= *"\(.*\)" *$/\1/p}' "$RELAY_FILE" | head -n 1)"
   if [ -z "$relay_key" ]; then
-    echo "lamp-container: no relay key (lamp-sim keys set relay): OpenClaw's model calls have no key, so no agent runs" >&2
+    echo "lamp-container: no relay key (pai-sim keys set relay): OpenClaw's model calls have no key, so no agent runs" >&2
   else
     PAI_RELAY_KEY="$relay_key" /usr/local/bin/lamp-forwarder --state /var/lib/pai-cloud >> "$PRIV/forwarder.log" 2>&1 &
     AGENTPIDS+=($!)
@@ -252,7 +252,7 @@ if [ "${#agent[@]}" -gt 0 ]; then
     # A reused state folder must lose the old paired server even with --no-kit.
     kit_agent=off
     if [ "${LAMP_KIT:-on}" = on ] && [ -x /usr/local/bin/pai-bridge ]; then kit_agent=on; fi
-    WORK=/var/lib/pai-tasks/harnesses/lamp-tasks/lamp
+    WORK=/var/lib/pai-tasks/harnesses/pai-tasks/lamp
     mkdir -p -m 700 "$WORK"
     node - "$OC/state/openclaw.json" "$kit_agent" "$WORK/AGENTS.md" <<'JS'
 const fs = require("fs");
@@ -289,7 +289,7 @@ JS
     # pai-tasks' own rules (found by running it as a plain user): its socket folder is private to this user (0700), the targets file is the user's own (0600) and names the
     # lamp's one target, OpenClaw, which the Harness stub cannot provide.
     mkdir -p -m 700 "$dir/tasks" /var/lib/pai-tasks/store; chmod 700 /var/lib/pai-tasks/store
-    ( umask 077; printf '%s\n' '{"version":1,"targets":{"lamp":{"machine_id":"0123456789abcdef0123456789abcdef","project":"~/harnesses/lamp-tasks/lamp","engine":"openclaw"}}}' > /var/lib/pai-tasks/targets.json )
+    ( umask 077; printf '%s\n' '{"version":1,"targets":{"lamp":{"machine_id":"0123456789abcdef0123456789abcdef","project":"~/harnesses/pai-tasks/lamp","engine":"openclaw"}}}' > /var/lib/pai-tasks/targets.json )
     PAI_HARNESS_HOLD_UPDATES=on PAI_OPENCLAW_ON_LAMP=on \
       PAI_TASKS_OPENCLAW_DIRECT=on HOME=/var/lib/pai-tasks \
       /usr/local/bin/pai-tasks serve --enable --progress --engines-from-machines --targets-from-machines claude --set-up-later --sign-in-by-code --bus-root "$dir/bus" --app-socket "$dir/tasks/app.sock" --socket "$dir/tasks/request.sock" \
@@ -304,16 +304,16 @@ if [ "$runsteps" = yes ]; then
   rmdir /var/lib/pai/skills /var/lib/pai/skills-dev 2>/dev/null || true
   ln -sfn "$dir/skills" /var/lib/pai/skills; ln -sfn "$dir/skills-dev" /var/lib/pai/skills-dev
   ln -sfn "$dir/a.sock" "$PRIV/run-control/admin.sock"
-  ( umask 077; printf '%s\n' '{"version":1,"targets":{"lamp":{"machine_id":"0123456789abcdef0123456789abcdef","project":"~/harnesses/lamp-tasks/lamp","engine":"openclaw"}}}' > /var/lib/pai-tasks/targets.json )
+  ( umask 077; printf '%s\n' '{"version":1,"targets":{"lamp":{"machine_id":"0123456789abcdef0123456789abcdef","project":"~/harnesses/pai-tasks/lamp","engine":"openclaw"}}}' > /var/lib/pai-tasks/targets.json )
   # Test environment of the virtual lamp only, never in a product unit: no fence, no own cgroup, pai-skills is no systemd unit here.
   PAI_TASKS_RUN_FENCE=off PAI_TASKS_RUN_KEY_FILE="$RELAY_FILE" PAI_TASKS_RUN_CGROUP=off PAI_TASKS_SKILL_CALLER=same-user HOME=/var/lib/pai-tasks \
     /usr/local/bin/pai-tasks serve --enable --bus-root "$dir/bus" --socket "$dir/tasks/request.sock" \
     --voice-socket "$dir/tasks/voice.sock" --dir /var/lib/pai-tasks/store --targets /var/lib/pai-tasks/targets.json --harness /usr/local/bin/harness >> "$PRIV/tasks.log" 2>&1 &
   AGENTPIDS+=($!)
-  if [ -z "$SKILLSPID" ]; then # no lamp-skills above (this image lacks a part): one for the run steps alone
+  if [ -z "$SKILLSPID" ]; then # no pai-skills above (this image lacks a part): one for the run steps alone
     PAI_SKILLS_TASKS_SOCKET=/run/pai-tasks/skill-task.sock PAI_SKILLS_ASK=skip PAI_SKILLS_DEV_DIR=/var/lib/pai/skills-dev \
       /usr/local/bin/pai-skills --dir /var/lib/pai/skills --bus-root "$dir/bus" --gaze-socket "$dir/gaze.sock" --mood-socket "$dir/mood.sock" \
-      --actions-socket "$dir/actions/call.sock" --say-socket "$dir/say.sock" --tools-dir "$dir/skills-tools" --state-dir "$dir/skills-state" >> "$PRIV/lamp-skills.log" 2>&1 &
+      --actions-socket "$dir/actions/call.sock" --say-socket "$dir/say.sock" --tools-dir "$dir/skills-tools" --state-dir "$dir/skills-state" >> "$PRIV/pai-skills.log" 2>&1 &
     AGENTPIDS+=($!)
   fi
   echo "lamp-container: a skill's run steps run here with no fence (this lamp holds no relay key; the container is the boundary)" >&2
@@ -324,7 +324,7 @@ if [ "$runsteps" = yes ]; then
   echo "lamp-container: think slow is a stand-in here: no agent runs, every task is answered with one fixed plan after 3 s (no relay key)" >&2
 fi
 # pai-memory as the product unit starts it, once the lamp's bus folder exists (the voice asks its socket per call): --dir the mounted folder, the tiered store
-# in `shadow`, word searches by match count, a recall fused, the correction pull, about_me's 24 lines and its fact and thread lines on, as the unit has them. Not given here: --forget-socket/--forget-group lampos (the app's narrow forget socket, a group this container has not).
+# in `shadow`, word searches by match count, a recall fused, the correction pull, about_me's 24 lines and its fact and thread lines on, as the unit has them. Not given here: --forget-socket/--forget-group pai (the app's narrow forget socket, a group this container has not).
 if [ -n "${PAI_SIM_MEMORY_SOCKET:-}" ]; then
   for _ in $(seq 1 100); do [ -d "$dir/bus" ] && break; sleep 0.2; done
   PAI_MEMORY_TIERS=shadow PAI_MEMORY_ABOUT_ME_MORE=on PAI_MEMORY_ABOUT_ME_THREADS=on /usr/local/bin/pai-memory --dir "$MEM" --socket "$PAI_SIM_MEMORY_SOCKET" --keep-days 30 --zone system --memory-days --bus-root "$dir/bus" >> "$PRIV/memory.log" 2>&1 &

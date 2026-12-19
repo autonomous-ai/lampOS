@@ -12,7 +12,7 @@ import make_voice_arm_receipt as writer
 
 class ReceiptWriterTests(unittest.TestCase):
     def setup_files(self,root):
-        binary=root/'lamp-voice';header=bytearray(64);header[:7]=b'\x7fELF\x02\x01\x01'
+        binary=root/'pai-voice';header=bytearray(64);header[:7]=b'\x7fELF\x02\x01\x01'
         header[16:18]=(3).to_bytes(2,'little');header[18:20]=(183).to_bytes(2,'little')
         binary.write_bytes(header+b'synthetic artifact')
         metadata={'id':123,'expired':False,'workflow_run':{'head_sha':'b'*40},
@@ -22,15 +22,15 @@ class ReceiptWriterTests(unittest.TestCase):
         return binary,metadata
 
     def write(self,root):
-        return writer.write_receipt(root/'lamp-voice',root/'artifact.json',root/'pr.json',17097,'a'*40,
-                                    {'LAMP_ENDPOINT_CALLED_QUESTION':'on'},root/'receipt.json')
+        return writer.write_receipt(root/'pai-voice',root/'artifact.json',root/'pr.json',17097,'a'*40,
+                                    {'PAI_ENDPOINT_CALLED_QUESTION':'on'},root/'receipt.json')
 
     def test_receipt_pins_elf_hash_and_metadata_and_never_overwrites(self):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory);binary,_=self.setup_files(root)
             with patch.object(writer.subprocess,'run',return_value=SimpleNamespace(returncode=0)) as run:
                 value=self.write(root)
-                self.assertEqual(value['sha256']['lamp-voice'],hashlib.sha256(binary.read_bytes()).hexdigest())
+                self.assertEqual(value['sha256']['pai-voice'],hashlib.sha256(binary.read_bytes()).hexdigest())
                 self.assertEqual(value['artifact_id'],123);self.assertEqual(value['pr'],9216)
                 original=(root/'receipt.json').read_bytes()
                 self.assertEqual(json.loads(original)['repo'], 'autonomous-ai/physical-ai')

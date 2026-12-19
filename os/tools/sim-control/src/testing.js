@@ -22,8 +22,8 @@ import { join } from 'node:path';
 import { WebSocketServer } from './ws.js';
 import * as schema from './schema.js';
 
-// The lamp's own words for a call with no answer of the app's (pai_msgs::AppCalled::LAMP_WORDS).
-const LAMP_WORDS = ['timeout', 'too_long', 'busy', 'private', 'stopped', 'unknown tool', 'not running'];
+// The lamp's own words for a call with no answer of the app's (pai_msgs::AppCalled::PAI_WORDS).
+const PAI_WORDS = ['timeout', 'too_long', 'busy', 'private', 'stopped', 'unknown tool', 'not running'];
 import { HELLO, b64, pinOf, proof, unb64 } from './keys.js';
 import { LAMP_FARTHEST, MOVE_FARTHEST, MOVE_FRAMES_MIN, MOVE_STEP_MS, moveWhy } from './moves.js';
 
@@ -451,7 +451,7 @@ export class FakeLamp {
     // `local`: also serve pai-control's control socket (a unix socket, `localPath`) for a skill's run, where a
     // one-run token from `mintToken` is what lets a connection in (`Lamp.local`).
     this.local = local;
-    // `app`: also serve an installed app's socket (a unix socket, `appPath`, what LAMP_APP_SOCKET names on the lamp)
+    // `app`: also serve an installed app's socket (a unix socket, `appPath`, what PAI_APP_SOCKET names on the lamp)
     // for `Lamp.connectApp`: no token and no key, the kernel's word on who connects is the trust, so a connection IS
     // the app `appName` with `appGrants` (the installed manifest's, never the app's own word). The messages are
     // nine's (#7415, piece 3): phrases.set, app.took, app.settings.get, app.panel.set, and the events phrase.heard,
@@ -517,7 +517,7 @@ export class FakeLamp {
     this.pushed = new Map();
     this.pushing = null;
     // Pushed apps by name (`app.push`, docs/apps.md), and the one app push in flight. `storeApps` false is a lamp
-    // without LAMP_STORE_APPS, `appsHelper` false one without the apps helper: every app op is refused, in the lamp's
+    // without PAI_STORE_APPS, `appsHelper` false one without the apps helper: every app op is refused, in the lamp's
     // words. `storeAppNames` are the Store apps installed here, whose names a push may not take.
     this.storeApps = storeApps;
     this.appsHelper = appsHelper;
@@ -1097,7 +1097,7 @@ export class FakeLamp {
     });
   }
 
-  // `app.push`, `app.list` and `app.remove`, as pai-control and the apps helper take them: only with LAMP_STORE_APPS
+  // `app.push`, `app.list` and `app.remove`, as pai-control and the apps helper take them: only with PAI_STORE_APPS
   // and the helper, and only this computer's own apps.
   appPushedOp(ws, client, id, request) {
     if (!this.storeApps) return this.refuse(ws, id, 'refused', 'apps are off on this lamp');
@@ -1434,7 +1434,7 @@ export class FakeLamp {
     if (typeof call !== 'string' || (result === undefined) === (error === undefined)) return this.refuse(ws, id, 'bad_request', shape);
     if (result !== undefined && !isObject(result)) return this.refuse(ws, id, 'bad_request', shape);
     if (error !== undefined && (typeof error !== 'string' || error === '' || /\p{Cc}/u.test(error))) return this.refuse(ws, id, 'bad_request', shape);
-    if (error !== undefined && LAMP_WORDS.includes(error)) return this.refuse(ws, id, 'bad_request', "error: the app's own words, never one of the lamp's");
+    if (error !== undefined && PAI_WORDS.includes(error)) return this.refuse(ws, id, 'bad_request', "error: the app's own words, never one of the lamp's");
     let end;
     if (error !== undefined) end = { error: [...error].length > 200 ? 'too_long' : error };
     else end = Buffer.byteLength(JSON.stringify(result)) > 2048 ? { error: 'too_long' } : { result };

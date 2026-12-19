@@ -7695,7 +7695,7 @@ fn login_lookup(rig: &Rig, profile: &str) -> skill_task::LoginLookup {
 }
 
 /// #6685 (the reviewer's P2 on #6817): with the switch on, the `<engine>`
-/// lampos's login shell finds at the run's start must be the wrapper.
+/// pai's login shell finds at the run's start must be the wrapper.
 /// An engine's own program earlier on that `PATH` is refused in words,
 /// with nothing asked of Harness and no token file written; a link to the
 /// wrapper earlier is the wrapper and passes; a lookup that fails or runs
@@ -7791,7 +7791,7 @@ fn a_skill_run_needs_the_login_shell_to_find_the_wrapper_first() {
         Some(&ns),
     );
     runner.login = Some(login_lookup(&rig, "exit 3\n"));
-    refused(&rig, runner, "lampos's login shell ended 3");
+    refused(&rig, runner, "pai's login shell ended 3");
     let rig = Rig::new();
     skill_ok_plan(&rig, "stopped");
     let mut runner = one_path_runner(
@@ -7803,7 +7803,7 @@ fn a_skill_run_needs_the_login_shell_to_find_the_wrapper_first() {
     let mut gone = login_lookup(&rig, "");
     gone.shell = rig.root.path().join("no-shell");
     runner.login = Some(gone);
-    refused(&rig, runner, "lampos's login shell can't be asked");
+    refused(&rig, runner, "pai's login shell can't be asked");
     // No lookup at all is a refusal too.
     let rig = Rig::new();
     skill_ok_plan(&rig, "stopped");
@@ -10084,7 +10084,7 @@ impl Runner for MakeHermesStandIn {
 fn make_line(one_path: Option<bool>, within_ms: u64) -> Vec<u8> {
     let mut line = json!({
         "op":"skill_make",
-        "rules":"RULES\n/opt/lampOS/skills/current/pai-skills pack --out /tmp/lamp-check draft/NAME\n",
+        "rules":"RULES\n/opt/pai/skills/current/pai-skills pack --out /tmp/lamp-check draft/NAME\n",
         "within_ms":within_ms,
         "guide":true,
     });

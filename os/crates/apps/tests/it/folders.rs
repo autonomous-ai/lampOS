@@ -79,7 +79,7 @@ fn a_second_run_changes_nothing_and_puts_a_wrong_mode_right() {
 fn a_failed_handover_is_an_error() {
     let root = tempfile::tempdir().unwrap();
     let layout = Layout::under(root.path());
-    assert!(make(&layout, |_| Err("no lampos".into())).is_err());
+    assert!(make(&layout, |_| Err("no pai".into())).is_err());
 }
 
 /// The real binary: anything after the name is refused with exit 2 before a

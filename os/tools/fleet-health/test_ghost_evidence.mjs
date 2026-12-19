@@ -268,6 +268,27 @@ test('ordinary face summaries and unrelated unit lifecycles do not alter coverag
     at(3,'lamp-eyes: camera failed: unrelated source',{unit:'lamp-cloud'})]),9);
 });
 
+test('a moved lamp names its eyes pai-eyes: markers, service, camera and PID changes count the same',()=>{
+  const moved=entry=>({...entry,unit:entry.unit==='lamp-eyes'?'pai-eyes':entry.unit,
+    message:entry.message.replaceAll('lamp-eyes','pai-eyes')});
+  const runs=[
+    [at(0),at(50,voice),at(100,nothing),at(160.000001)],
+    [at(3601,'Stopping lamp-eyes.service - lampOS eyes (lamp-eyes)...',{unit:'systemd'}),
+      at(7201),at(10801,'Started lamp-eyes.service - lampOS eyes (lamp-eyes).',{unit:'systemd'})],
+    [at(3601,'lamp-eyes.service: Main process exited, code=killed, status=9/KILL',{unit:'systemd'})],
+    [at(3601,'Starting lampOS eyes (lamp-eyes)...',{unit:'systemd'})],
+    [at(3601,`lamp-eyes: camera failed: ${CANARY}; closing it`),at(14401,'lamp-eyes: camera open, 320 by 240, in 120 ms')],
+    [at(3601,'lamp-eyes: ready; the camera stays closed until it is permitted')],
+    [at(3601,'ordinary',{pid:PID}),at(10801,'ordinary',{pid:PID-1})]
+  ];
+  for(const entries of runs)assert.deepEqual(reduce(evidence(),entries.map(moved)),reduce(evidence(),entries));
+  eligible(reduce(evidence(),runs[0].map(moved)),9,2);
+  eligible(reduce(evidence(),runs[1].map(moved)),6);
+  for(const index of [2,3,5])assert.equal(reduce(evidence(),runs[index].map(moved)).diagnostics.evidence.hours.healthUnknown,8);
+  assert.equal(reduce(evidence(),runs[4].map(moved)).diagnostics.evidence.cameraTransitions,2);
+  assert.equal(reduce(evidence(),runs[6].map(moved)).diagnostics.evidence.pidChanges,1);
+});
+
 test('rising markers merge transitively through sixty seconds, with a precise boundary',()=>{
   const result=reduce(evidence(),[at(0),at(50,voice),at(100,nothing),at(160.000001)]);eligible(result,9,2);
   assert.equal(result.diagnostics.evidence.markers.eligible,4);

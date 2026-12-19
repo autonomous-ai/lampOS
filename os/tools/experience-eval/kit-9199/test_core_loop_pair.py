@@ -29,7 +29,7 @@ def snapshot(arm='R'):
         for n in guard.NAMES:
             running[n].update(source='installed', sha256=installed[n])
     if arm in ('R0', 'baseline'):
-        running['lamp-world'] = {'pid': 0, 'active': False, 'source': 'none', 'sha256': None}
+        running['pai-world'] = {'pid': 0, 'active': False, 'source': 'none', 'sha256': None}
     return {'installed': m['base'], 'installed_sha256': installed, 'staged': m['sha256'], 'running': running}
 
 
@@ -37,19 +37,19 @@ def show(arm='R'):
     lines = []
     for n in guard.NAMES:
         running = snapshot(arm)['running'][n]
-        stopped = n == 'lamp-world' and arm == 'R0'
+        stopped = n == 'pai-world' and arm == 'R0'
         values = {k: 'on' if arm == 'R' else 'off' for k in pair.KEYS[n]}
         if stopped: values[pair.WORLD] = 'not-running'
-        if n == 'lamp-voice':
+        if n == 'pai-voice':
             values[pair.SECOND] = 'off'
             values[pair.SIMPLE] = 'on'
-        if n == 'lamp-skills': values[pair.SKILLS] = 'policy' if arm == 'R' else 'skip'
+        if n == 'pai-skills': values[pair.SKILLS] = 'policy' if arm == 'R' else 'skip'
         lines.append(n+': '+('inactive' if stopped else 'active')+
                      ' pid='+str(running['pid'])+' path='+('-' if stopped else pair.PATHS[n])+
                      ' running_sha256='+(running['sha256'] or '-')+
                      ' values_from='+('none' if stopped else 'process')+' '+
                      ' '.join(k+'='+v for k, v in sorted(values.items()))+
-                     (' gate-by-rule=off' if n == 'lamp-policy' else ''))
+                     (' gate-by-rule=off' if n == 'pai-policy' else ''))
     return '\n'.join(lines)+'\n'
 
 
@@ -72,10 +72,10 @@ class GuardPairTests(unittest.TestCase):
 
     def test_world_running_in_r0_or_missing_in_r_rejected(self):
         for arm, other in [('R0', 'R'), ('R', 'R0')]:
-            data = snapshot(arm); data['running']['lamp-world'] = snapshot(other)['running']['lamp-world']
+            data = snapshot(arm); data['running']['pai-world'] = snapshot(other)['running']['pai-world']
             with self.assertRaises(guard.Refusal): guard.verify_snapshot(data, manifest(), arm, 'after_block')
         for change in ({'pid': 1}, {'active': True}, {'sha256': '4'*64}, {'source': 'integration'}):
-            data = snapshot('R0'); data['running']['lamp-world'].update(change)
+            data = snapshot('R0'); data['running']['pai-world'].update(change)
             with self.assertRaises(guard.Refusal): guard.verify_snapshot(data, manifest(), 'R0', 'after_block')
 
     def test_installed_base_and_all_staged_hash_gates_remain(self):
@@ -120,20 +120,20 @@ class ShowTests(unittest.TestCase):
 
     def test_duplicate_missing_extra_unknown_and_secret_tokens_refused(self):
         cases = [show()+'PRIVATE_CANARY\n', show().replace('=on', '=PRIVATE_CANARY', 1),
-                 show().replace('lamp-policy:', 'lamp-voice:'), '\n'.join(show().splitlines()[:3]),
+                 show().replace('pai-policy:', 'pai-voice:'), '\n'.join(show().splitlines()[:3]),
                  show().replace(pair.SECOND+'=off', pair.SECOND+'=off '+pair.SECOND+'=on'),
                  show().replace(pair.SECOND+'=off', 'SECRET=PRIVATE_CANARY'),
-                 show().replace(pair.PATHS['lamp-voice'], '/private/PRIVATE_CANARY')]
+                 show().replace(pair.PATHS['pai-voice'], '/private/PRIVATE_CANARY')]
         for text in cases:
             with self.assertRaises(guard.Refusal) as caught: pair.parse_show(text)
             self.assertNotIn('PRIVATE_CANARY', str(caught.exception)+json.dumps(caught.exception.evidence))
 
     def test_world_and_gate_contradictions(self):
-        cases = [('R0', show('R0').replace('lamp-world: inactive', 'lamp-world: active')),
-                 ('R0', show('R0').replace('LAMP_WORLD=not-running', 'LAMP_WORLD=on')),
-                 ('R', show().replace('lamp-world: active', 'lamp-world: inactive')),
+        cases = [('R0', show('R0').replace('pai-world: inactive', 'pai-world: active')),
+                 ('R0', show('R0').replace('PAI_WORLD=not-running', 'PAI_WORLD=on')),
+                 ('R', show().replace('pai-world: active', 'pai-world: inactive')),
                  ('R', show().replace('gate-by-rule=off', 'gate-by-rule=on')),
-                 ('R0', show('R0').replace('LAMP_SKILLS_ASK=skip', 'LAMP_SKILLS_ASK=policy'))]
+                 ('R0', show('R0').replace('PAI_SKILLS_ASK=skip', 'PAI_SKILLS_ASK=policy'))]
         for arm, text in cases:
             with self.assertRaises(guard.Refusal): pair.verify_show(pair.parse_show(text), proof(arm), arm)
 
@@ -141,15 +141,15 @@ class ShowTests(unittest.TestCase):
         for old, new in [('pid=100', 'pid=999'), ('running_sha256='+'1'*64, 'running_sha256='+'f'*64),
                          ('values_from=process', 'values_from=none'),
                          ('values_from=process', 'values_from=unreadable'),
-                         ('LAMP_SECOND_PREPARED=off', 'LAMP_SECOND_PREPARED=unreadable'),
-                         ('LAMP_SIMPLE_CALL=on', 'LAMP_SIMPLE_CALL=off')]:
+                         ('PAI_SECOND_PREPARED=off', 'PAI_SECOND_PREPARED=unreadable'),
+                         ('PAI_SIMPLE_CALL=on', 'PAI_SIMPLE_CALL=off')]:
             with self.assertRaises(guard.Refusal):
                 pair.verify_show(pair.parse_show(show().replace(old, new, 1)), proof(), 'R')
 
     def test_unset_always_refuses_including_known_source_and_skills_skip(self):
         for arm in ('R0', 'R'):
             for name in guard.NAMES:
-                if arm == 'R0' and name == 'lamp-world':
+                if arm == 'R0' and name == 'pai-world':
                     continue
                 for key in pair.KEYS[name]:
                     observed = pair.parse_show(show(arm))
@@ -268,7 +268,7 @@ class SessionTests(unittest.TestCase):
         self.assertNotIn('arm_verification', caught.exception.evidence)
 
     def test_restart_during_show_is_not_labelled(self):
-        changed = proof(); changed['running']['lamp-voice']['pid'] += 1
+        changed = proof(); changed['running']['pai-voice']['pid'] += 1
         with patch.object(guard, 'verify', side_effect=[proof(), changed]), \
              patch.object(self.session, '_shell', return_value=SimpleNamespace(stdout=show())):
             with self.assertRaisesRegex(guard.Refusal, 'changed_during_show'):

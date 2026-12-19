@@ -42,7 +42,7 @@ CHAIN = {("base", "base_yaw"), ("base_yaw", "base_pitch"), ("base_pitch", "elbow
 PARTS = ["base"] + body.BONES
 PAIRS = [(a, b) for a, b in itertools.combinations(PARTS, 2) if (a, b) not in CHAIN]
 # Today's fixed box, the product's `--reach 150,15,1,250` around home (pitch up,
-# pitch down, roll, yaw; deploy/product/lamp-body.service), the arm only between
+# pitch down, roll, yaw; deploy/product/pai-body.service), the arm only between
 # folded and the stand.
 TODAY = {"pitch_up": 150, "pitch_down": 15, "roll": 1, "yaw": 250}
 # Refusal codes, a bit each.

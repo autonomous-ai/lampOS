@@ -116,7 +116,7 @@ def test_cases_go_on_the_lines_and_the_page(tmp_path, capsys):
     from lamp_doctor import local
     micros = int(_dt.datetime(2026, 11, 26, 14, 0, 1).timestamp() * 1_000_000)
     journal = tmp_path / "j.json"
-    journal.write_text(_json.dumps({"MESSAGE": "lamp-voice second: request 7 chat round 2 had not begun in 4500 ms; the turn ends unanswered",
+    journal.write_text(_json.dumps({"MESSAGE": "pai-voice second: request 7 chat round 2 had not begun in 4500 ms; the turn ends unanswered",
                                     "__REALTIME_TIMESTAMP": str(micros)}) + "\n")
     rows = tmp_path / "rows.json"
     rows.write_text("[]")
@@ -133,7 +133,7 @@ def _case(message, request_at=None):
 
 
 SIX = [row(n, 9, 1500) for n in range(1, 7)]
-ENDS = "lamp-voice second: request 382 chat round 1 had not begun in 3001 ms; the turn ends unanswered"
+ENDS = "pai-voice second: request 382 chat round 1 had not begun in 3001 ms; the turn ends unanswered"
 
 
 def test_a_had_not_begun_case_is_a_no_answer_question_that_lowers_the_score():
@@ -153,18 +153,18 @@ def test_a_had_not_begun_case_is_a_no_answer_question_that_lowers_the_score():
 
 
 def test_a_failed_round_or_stt_is_an_error_and_a_fallback_stays_a_case_only():
-    failed = _case("lamp-voice second: request 383 chat round 1 failed after 900 ms: service answered HTTP 503")
-    stt = _case("lamp-voice second: request 384 speech to text failed: speech-to-text connect failed")
-    relay = _case("lamp-voice second: DeepSeek: the person's own key was refused (HTTP 401); this request goes through the relay (LAMP_OWN_KEYS)")
-    onboarding = _case("lamp-voice second: request 385 chat round 1 had not begun in 4500 ms; the onboarding line's own words are said")
-    look = _case("lamp-voice second: request 386 look round had not begun in 4500 ms; the lamp says it could not look")
+    failed = _case("pai-voice second: request 383 chat round 1 failed after 900 ms: service answered HTTP 503")
+    stt = _case("pai-voice second: request 384 speech to text failed: speech-to-text connect failed")
+    relay = _case("pai-voice second: DeepSeek: the person's own key was refused (HTTP 401); this request goes through the relay (PAI_OWN_KEYS)")
+    onboarding = _case("pai-voice second: request 385 chat round 1 had not begun in 4500 ms; the onboarding line's own words are said")
+    look = _case("pai-voice second: request 386 look round had not begun in 4500 ms; the lamp says it could not look")
     assert [c.problem for c in (failed, stt, relay, onboarding, look)] == ["error", "error", None, None, None]
     qs, _ = local._view(SIX, [failed, stt, relay, onboarding, look])
     assert sorted(q["problem"] for q in qs if q["problem"]) == ["error", "error"] and len(qs) == 8
 
 
 def test_one_request_counts_once_and_an_answered_request_stays_a_case():
-    twice = [_case(ENDS), _case("lamp-voice second: request 382 chat round 1 failed after 900 ms: service answered HTTP 503")]
+    twice = [_case(ENDS), _case("pai-voice second: request 382 chat round 1 failed after 900 ms: service answered HTTP 503")]
     assert len(local.all_turns(SIX, twice)) == 7
     answered_too = [row(382, 9, 1500)]
     assert len(local.all_turns(answered_too, [_case(ENDS)])) == 1

@@ -23,18 +23,18 @@ LIMIT = 128 * 1024
 FILE_LIMIT = 1024 * 1024
 BINARY_LIMIT = 512 * 1024 * 1024
 SHOW_SHA256 = 'c62258cd50e46ff73625090aa53b4d2b211b2da50696e575a7a1b4d32fb784cf'
-NAMES = ('lamp-voice', 'lamp-policy', 'lamp-skills', 'lamp-world', 'lamp-name')
+NAMES = ('pai-voice', 'pai-policy', 'pai-skills', 'pai-world', 'pai-name')
 LOOP_NAMES = NAMES[:4]
 TAG = 'zzzz-eval-installed-loop.conf'
-LOOP_FLAGS = ('LAMP_HEARD_CALL_TAKES_NEXT_LINE', 'LAMP_REMINDER_WAITS_FOR_POLICY',
-              'LAMP_VOICE_WORLD_CONTEXT', 'LAMP_VOICE_ASK_POLICY', 'LAMP_VOICE_GOALS')
+LOOP_FLAGS = ('PAI_HEARD_CALL_TAKES_NEXT_LINE', 'PAI_REMINDER_WAITS_FOR_POLICY',
+              'PAI_VOICE_WORLD_CONTEXT', 'PAI_VOICE_ASK_POLICY', 'PAI_VOICE_GOALS')
 FLAGS = {
-    'lamp-voice': LOOP_FLAGS + ('LAMP_SECOND_PREPARED', 'LAMP_SIMPLE_CALL',
-                               'LAMP_ENDPOINT_CALLED_QUESTION'),
-    'lamp-policy': ('LAMP_REMINDER_WAITS_FOR_POLICY',),
-    'lamp-skills': ('LAMP_SKILLS_ASK', 'LAMP_REMINDER_WAITS_FOR_POLICY'),
-    'lamp-world': ('LAMP_WORLD',),
-    'lamp-name': (),
+    'pai-voice': LOOP_FLAGS + ('PAI_SECOND_PREPARED', 'PAI_SIMPLE_CALL',
+                               'PAI_ENDPOINT_CALLED_QUESTION'),
+    'pai-policy': ('PAI_REMINDER_WAITS_FOR_POLICY',),
+    'pai-skills': ('PAI_SKILLS_ASK', 'PAI_REMINDER_WAITS_FOR_POLICY'),
+    'pai-world': ('PAI_WORLD',),
+    'pai-name': (),
 }
 PROPERTIES = ('LoadState', 'ActiveState', 'MainPID', 'FragmentPath', 'SourcePath',
               'DropInPaths', 'Transient', 'NeedDaemonReload')
@@ -97,12 +97,12 @@ def arm_flags(arm):
         fail('invalid_arm')
     value = 'on' if arm == 'R' else 'off'
     return {
-        'lamp-voice': {**dict.fromkeys(LOOP_FLAGS, value),
-                       'LAMP_SECOND_PREPARED': 'off', 'LAMP_SIMPLE_CALL': 'on'},
-        'lamp-policy': {'LAMP_REMINDER_WAITS_FOR_POLICY': value},
-        'lamp-skills': {'LAMP_SKILLS_ASK': 'policy' if arm == 'R' else 'skip',
-                        'LAMP_REMINDER_WAITS_FOR_POLICY': value},
-        'lamp-world': {'LAMP_WORLD': value},
+        'pai-voice': {**dict.fromkeys(LOOP_FLAGS, value),
+                       'PAI_SECOND_PREPARED': 'off', 'PAI_SIMPLE_CALL': 'on'},
+        'pai-policy': {'PAI_REMINDER_WAITS_FOR_POLICY': value},
+        'pai-skills': {'PAI_SKILLS_ASK': 'policy' if arm == 'R' else 'skip',
+                        'PAI_REMINDER_WAITS_FOR_POLICY': value},
+        'pai-world': {'PAI_WORLD': value},
     }
 
 
@@ -144,7 +144,7 @@ class System:
         return self.root / absolute.lstrip('/')
 
     def installed_path(self, name):
-        return self.path('/opt/lampOS/' + name.removeprefix('lamp-') + '/current/' + name)
+        return self.path('/opt/pai/' + name.removeprefix('pai-') + '/current/' + name)
 
     def own_path(self, name):
         return self.path('/run/systemd/system/' + name + '.service.d/' + TAG)
@@ -305,7 +305,7 @@ class System:
                 if runtime and os.path.lexists(direct):
                     foreign = True
                     remember(direct, self.observe_file(direct))
-            for dirname in [n + '.service.d' for n in NAMES] + ['lamp-.service.d', 'service.d']:
+            for dirname in [n + '.service.d' for n in NAMES] + ['pai-.service.d', 'service.d']:
                 directory = root / dirname
                 if not os.path.lexists(directory):
                     continue
@@ -314,7 +314,7 @@ class System:
                 if observation[1] != 'directory':
                     foreign = True
                     continue
-                shared = dirname in ('lamp-.service.d', 'service.d')
+                shared = dirname in ('pai-.service.d', 'service.d')
                 # Bound enumeration even for a directory full of irrelevant files.
                 with os.scandir(directory) as entries:
                     count = 0
@@ -357,7 +357,7 @@ class System:
             result.update(source='installed' if target == os.path.realpath(self.installed_path(name)) else 'other',
                           sha256=executable_sha, starttime=before,
                           flags=parse_flags(name, env) if active else dict.fromkeys(FLAGS[name], 'unset'),
-                          gate_by_rule=name == 'lamp-policy' and b'--gate-by-rule' in argv.split(b'\0'))
+                          gate_by_rule=name == 'pai-policy' and b'--gate-by-rule' in argv.split(b'\0'))
             private = (target, digest(env), digest(argv), before)
         return result, private
 
@@ -586,7 +586,7 @@ class Session:
                 fail('gate_by_rule_present')
             if any(value == 'other' for value in running['flags'].values()):
                 fail('process_flags_unverified')
-            inactive_world = name == 'lamp-world' and not running['active'] and running['pid'] == 0
+            inactive_world = name == 'pai-world' and not running['active'] and running['pid'] == 0
             if not inactive_world and (not running['active'] or running['pid'] <= 0
                                        or running['source'] != 'installed'
                                        or running['sha256'] != first['installed_sha256'][name]):
@@ -606,10 +606,10 @@ class Session:
 
     def restart(self, world_active):
         self.system.call('systemctl', 'daemon-reload')
-        for name in ('lamp-policy', 'lamp-skills'):
+        for name in ('pai-policy', 'pai-skills'):
             self.system.call('systemctl', 'restart', name + '.service')
-        self.system.call('systemctl', 'restart' if world_active else 'stop', 'lamp-world.service')
-        self.system.call('systemctl', 'restart', 'lamp-voice.service')
+        self.system.call('systemctl', 'restart' if world_active else 'stop', 'pai-world.service')
+        self.system.call('systemctl', 'restart', 'pai-voice.service')
 
     def arm(self, arm, approved):
         if self.initial is None:
@@ -634,13 +634,13 @@ class Session:
         for name, flags in arm_flags(arm).items():
             if snapshot['own'].get(name) != {'owned': True, 'sha256': digest(self.canonical[arm][name])}:
                 fail('arm_unverified')
-            if name == 'lamp-world' and arm == 'R0':
+            if name == 'pai-world' and arm == 'R0':
                 if snapshot['running'][name]['active'] or snapshot['running'][name]['pid']:
                     fail('arm_unverified')
             elif any(snapshot['running'][name]['flags'][key] != value for key, value in flags.items()):
                 fail('arm_unverified')
-        endpoint = 'LAMP_ENDPOINT_CALLED_QUESTION'
-        if snapshot['running']['lamp-voice']['flags'][endpoint] != self.initial['running']['lamp-voice']['flags'][endpoint]:
+        endpoint = 'PAI_ENDPOINT_CALLED_QUESTION'
+        if snapshot['running']['pai-voice']['flags'][endpoint] != self.initial['running']['pai-voice']['flags'][endpoint]:
             fail('covariate_changed')
         return reply
 
@@ -679,7 +679,7 @@ class Session:
                 observed_hash = digest(json.dumps(records, separators=(',', ':')).encode())
                 if observed_hash != self.initial['units'][name]['config_sha256']:
                     fail('cleanup_failed')
-            self.restart(self.initial['running']['lamp-world']['active'])
+            self.restart(self.initial['running']['pai-world']['active'])
         except Exception:
             fail('cleanup_failed')
 

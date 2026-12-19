@@ -267,7 +267,7 @@ class Receipts(unittest.TestCase):
             log.close()
 
     def test_restore_shell_propagates_receipt_failure(self):
-        source = (HERE / 'lamp/restore.sh').read_text().replace('U=/run/lampos-eval', f'U={self.tmp.name}')
+        source = (HERE / 'lamp/restore.sh').read_text().replace('U=/run/pai-eval', f'U={self.tmp.name}')
         header = 'call() { :; }; sudo() { return 1; }; receipt() { return 9; };\n'
         result = subprocess.run(['bash'], input=header + source, text=True, capture_output=True, timeout=3)
         self.assertNotEqual(result.returncode, 0)

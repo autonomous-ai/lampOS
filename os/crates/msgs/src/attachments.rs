@@ -147,7 +147,7 @@ mod tests {
                 ..photo()
             },
             AttachRef {
-                path: "run/lampos-attachments/0123456789abcdef".into(),
+                path: "run/pai-attachments/0123456789abcdef".into(),
                 ..photo()
             },
             AttachRef {

@@ -45,6 +45,17 @@ for(const value of [NaN,Infinity,-Infinity,true,undefined,()=>1]) {
   candidate.records[0].board.hottest_c=value;
   refuses(candidate);
 }
+// A moved lamp reports pai-* units; the updater keeps lamp-update* on both sides.
+{
+  const moved=clone(fixture.valid[0]);
+  moved.records[0].restarts=[{unit:'pai-eyes.service',count:1},{unit:'pai-voice.service',count:2}];
+  moved.records[0].failed_units=['lamp-update.service','pai-eyes.service'];
+  const result=safe(moved);
+  assert.deepEqual(result.records.find(row=>row.seq===moved.records[0].seq).failed_units,['lamp-update.service','pai-eyes.service']);
+  for(const unit of ['pai-update.service','pai-private.service']) {
+    const candidate=clone(fixture.valid[0]);candidate.records[0].failed_units=[unit];refuses(candidate);
+  }
+}
 const cycle={};cycle.self=cycle;refuses(cycle);
 const huge=clone(fixture.valid[0]);huge.private_canary='x'.repeat(1000000);refuses(huge);
 const proto=clone(fixture.valid[0]);

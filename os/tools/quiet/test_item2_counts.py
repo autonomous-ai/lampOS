@@ -16,7 +16,7 @@ import item2_counts as ic  # noqa: E402
 
 S = 1_000_000
 VOICE_BASE = 1_796_805_058_245_000  # µs, Unix minus the voice's at_us
-NAME_BEHIND = 21_603_912_000  # lamp-name's at_us base, this much further
+NAME_BEHIND = 21_603_912_000  # pai-name's at_us base, this much further
 
 
 def vh(at):
@@ -25,7 +25,7 @@ def vh(at):
 
 
 def nh(at):
-    """A lamp-name topic's header for voice-clock `at`: its own at_us base."""
+    """A pai-name topic's header for voice-clock `at`: its own at_us base."""
     return {"at_us": at - NAME_BEHIND, "at_unix_ms": (at + VOICE_BASE) // 1000}
 
 

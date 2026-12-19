@@ -183,7 +183,7 @@ pub struct Plan {
     pub reboot: Vec<String>,
     /// How `watch-reset` hands the reset to a unit of its own, outside
     /// `pai.target`, so stopping the lamp cannot stop the reset
-    /// (`systemd-run --no-block --collect --unit=lamp-setup-wipe`). Empty:
+    /// (`systemd-run --no-block --collect --unit=pai-setup-wipe`). Empty:
     /// the reset runs in the watcher itself (tests).
     #[serde(default)]
     pub detach: Vec<String>,
@@ -1945,7 +1945,7 @@ pub const STARTERS: [&str; 9] = [
 /// [`forget_agents`] empties that state (#6343), started again by the
 /// lamp's next boot or the updater's next round. Beside them, `lampos`'s own
 /// manager ([`agent_manager_unit`], [`Effects::agent_manager`]). Patterns
-/// name only loaded units, and none matches `lamp-setup-wipe.service`, the
+/// name only loaded units, and none matches `pai-setup-wipe.service`, the
 /// reset's own unit.
 pub const WRITERS: [&str; 15] = [
     "pai-setup.service",

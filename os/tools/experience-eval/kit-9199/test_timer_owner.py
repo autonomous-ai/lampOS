@@ -23,11 +23,11 @@ class Owner(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
         source = SOURCE
-        for old, new in [('/run/lampos-eval/timer-receipts', 'receipts'),
+        for old, new in [('/run/pai-eval/timer-receipts', 'receipts'),
                          ('/var/lib/ee9784-ab/receipts', 'stage'),
                          ('/run/ee9784-ab-putback.lock', 'putback.lock'),
-                         ('/run/lampos-actions/call.sock', 'actions.sock'),
-                         ('/run/lampos-schedule/call.sock', 'schedule.sock')]:
+                         ('/run/pai-actions/call.sock', 'actions.sock'),
+                         ('/run/pai-schedule/call.sock', 'schedule.sock')]:
             source = source.replace(old, str(self.root / new))
         self.m = types.ModuleType('owner')
         exec(compile(source, 'owner.py', 'exec'), self.m.__dict__)

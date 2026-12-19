@@ -15,7 +15,7 @@ import score
 def candidate():
     return {'schema':'voice-arm/1','repo':'autonomous-ai/physical-ai','pr':9216,
             'artifact_id':123,'commit':'b'*40,'base':{'sequence':17097,'commit':'a'*40},
-            'sha256':{'lamp-voice':'c'*64},'switches':{'LAMP_ENDPOINT_CALLED_QUESTION':'on'}}
+            'sha256':{'pai-voice':'c'*64},'switches':{'PAI_ENDPOINT_CALLED_QUESTION':'on'}}
 
 
 def session():
@@ -58,7 +58,7 @@ class NewArmTests(unittest.TestCase):
                   ('before_transition','before_playback','before_diagnostics','after_block')]
         self.assertEqual([c.args for c in arm.verify.call_args_list],expected+[('baseline','after_restore')])
         self.assertTrue(all(b['builds']['candidate']==candidate() for b in value['blocks']))
-        self.assertIn('LAMP_ENDPOINT_CALLED_QUESTION',report)
+        self.assertIn('PAI_ENDPOINT_CALLED_QUESTION',report)
         self.assertNotIn('integration ',report)
 
     def test_preflight_failure_never_transitions_or_plays(self):
