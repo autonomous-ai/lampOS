@@ -18,11 +18,11 @@ TEXT = re.compile(r'(?P<time>\S+)\s+(?P<host>\S+)\s+(?P<unit>[\w.-]+?)(?:\[(?P<p
 # Exact producer literals. Never copy an arbitrary journal reason to output.
 REASONS = {
  'the lamp began this turn itself': ('answered','simple_owned'),
- 'begun within 20 s of the end of the lamp\'s last words (LAMP_SIMPLE_CALL)': ('answered','simple_window_20s'),
+ 'begun within 20 s of the end of the lamp\'s last words (PAI_SIMPLE_CALL)': ('answered','simple_window_20s'),
  'lamp-name heard "Hey Lamp" at its start, or a tap or a computer\'s turn called it': ('answered','simple_called'),
- 'begun within 15 s of "Hey Lamp" (LAMP_SIMPLE_CALL)': ('answered','simple_call_carry_15s'),
- 'not "Hey Lamp", and no conversation going on (LAMP_SIMPLE_CALL)': ('held','simple_held'),
- 'no words heard in it (LAMP_SIMPLE_CALL)': ('held','simple_no_words'),
+ 'begun within 15 s of "Hey Lamp" (PAI_SIMPLE_CALL)': ('answered','simple_call_carry_15s'),
+ 'not "Hey Lamp", and no conversation going on (PAI_SIMPLE_CALL)': ('held','simple_held'),
+ 'no words heard in it (PAI_SIMPLE_CALL)': ('held','simple_no_words'),
  'its name was heard close to the lamp': ('answered','name_near'),
  'its name was heard in the room\'s sound': ('answered','name_heard'),
  'the lamp\'s name was heard in the room\'s sound': ('answered','name_heard'),
@@ -54,15 +54,16 @@ REASONS = {
  'held': ('held','reason_lost'),
 }
 SUFFIXES = (
- ", only as the conversation going on, with no tie to the lamp: the model is told it may be people's talk, and its answer keeps no conversation going (LAMP_UNTIED_GOING_ON)",
+ ", only as the conversation going on, with no tie to the lamp: the model is told it may be people's talk, and its answer keeps no conversation going (PAI_UNTIED_GOING_ON)",
  ", only as the conversation going on, begun over the lamp's answer: the model is not told it may be people's talk",
  ", only as the conversation going on: the model is told so",
 )
 
 
 def reason_of(raw, decision):
-    # A new-OS lamp names the switch in a reason PAI_; the literals above are the older exports' LAMP_ form.
-    raw = raw.replace('(PAI_', '(LAMP_')
+    # The literals above name a reason's switch as a new-OS lamp does; an export saved before the rename named it
+    # by its old prefix, which reads the same.
+    raw = raw.replace('(LAMP_', '(PAI_')
     base = raw
     qualifier = None
     for index, suffix in enumerate(SUFFIXES):

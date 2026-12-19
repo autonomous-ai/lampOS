@@ -4,7 +4,7 @@ Read from `os/crates/` on `origin/lamp-voice` at `a7f39e23d9` (26 Nov), before t
 as they were then. Paths are under `os/crates/`; `{x}` is a value the line prints; a quoted part is the exact text.
 Only production code (not tests). The journal tag is now `pai-voice` (voice), `[pai-tasks]` (tasks) or `pai-control`,
 and a switch a line names is `PAI_*` (`PAI_OWN_KEYS`); a journal saved on the old OS has `lamp-voice`, `[lamp-tasks]`,
-`lamp-control` and `LAMP_*`, as below. `lamp_doctor/cases.py` parses exactly these, under either tag, and only these:
+`lamp-control` and the switches' old prefix, as the tables below show. `lamp_doctor/cases.py` parses exactly these, under either tag, and only these:
 its tests are built from the formats below, with the current tags.
 
 **What `{error}` is** (`voice/src/second_provider/net.rs:65-92`, `net::Error`'s Display, a fixed vocabulary, never the
