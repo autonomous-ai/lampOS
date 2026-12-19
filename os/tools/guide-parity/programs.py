@@ -79,6 +79,10 @@ KNOWN_STALE: dict[str, tuple[str, str]] = {
                                  "test lamp on the renamed build"),
     "cli02": ("3afd2e97b7fa8b66", "recorded before lesson 2 read a few topics (pai echo ears/level, pai hz camera/jpeg, "
                                   "pai hz mic1/audio, pai echo voice/heard); a staffed re-recording follows"),
+    "py05": ("f1ccdea751dd592a", "recorded before lesson 5 waited out room/presence's 20 s hold of nobody (#11135); "
+                                 "owed again by a staffed test lamp whose build serves pai-bridge"),
+    "p4-sitting-nudge": ("650883bc5b3a1768", "recorded before the nudge read present() with HELD_S = 20 (#11135); "
+                                             "owed again by a staffed test lamp whose build serves pai-bridge"),
 }
 
 # Differences the container is known to show now and then: a row's difference that begins as one of these does
