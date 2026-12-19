@@ -192,9 +192,18 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #9774 (#11489) also folds the about-me switch lines into one, in the
         // product unit only; the lamp-4ace unit never had them. #10529 group 8
         // (#11530) drops the PAI_MEMORY_NOTE_ABOUT_MOST line, product only.
+        // #10529 group 7 (#11528) drops `PAI_MEMORY_NOTICED_IN_RANK`, product
+        // only.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "dbdec0c7fafbcc7565789f06941dab0ed48ec4b529553e8eedb6ba73c6b1334e",
+            "9c3d522efcf636841905c7fda52f9c432b8aee648c4af6b03ed31add1aedf48a",
+        )),
+        // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
+        // recall keeps fusion's order. Pin the mapped 21233 unit and its
+        // replacement.
+        "product/pai-memory.service" => Some((
+            "4154624237f75c48190be71e36c5e065ed90178b132a976f4212988d13bc8881",
+            "8bcb6193ae0945d1a8b2b75e68bd9b9f1310a0cb5ed595099a47b68588c24bea",
         )),
         "lamp-4ace/pai-voice.service" => Some((
             "8fb512a48975ebf68ff943838fe0cd02b1409e0a488b29f8d89e3d011fb04ebe",

@@ -431,40 +431,14 @@ thoại mới hơn, để một ngày bận không che hết các ghi chú cũ (
 một dị ứng ghi ngày 21/10 bị sáu lượt mới che mất). Kết quả vẫn trả theo thứ tự
 thời gian.
 
-pai-memory xếp theo số từ khớp (#9762): một lần tìm hay truy xuất có từ khóa đọc tối đa 200
-kết quả khớp của chỉ mục (`days::RANK_POOL`) và xếp chúng theo số từ nội dung
-khác nhau của câu hỏi mà mỗi mục chứa (`search::content_words`), nhiều nhất
-trước. Các mục cùng số giữ thứ tự của chỉ mục (điểm, rồi mới nhất), mỗi ngày
-địa phương một mục trước rồi đến phần còn lại, để một ngày bận không chiếm hết
-câu trả lời. Giới hạn, mức trần 50 và giới hạn byte không đổi, các bộ lọc người,
-phạm vi, ngày và loại cũng vậy: chỉ thứ tự của những gì SQL đã tìm thấy thay
-đổi. Bộ kiểm 30 ngày thấy dòng đã lưu có trong lần tra cứu của lượt ở 59% câu
-hỏi dưới 15 ngày và 41% câu hỏi cũ hơn, mà trên đường đi không có cửa sổ ngày
-nào: các lần trượt dài hạn là do dòng mới hơn chứa một trong các từ xếp trên.
-Tắt thì cùng truy vấn, giới hạn và thứ tự như trước, giống hệt từng byte. Câu
-hỏi tiếng Việt: `content_words` bỏ các từ dưới 3 ký tự, nên phần lớn từ tiếng
-Việt được tính 0 và thứ tự quay về điểm cũ rồi mới nhất; một cách đếm từ hiểu
-tiếng Việt là việc tiếp theo trước khi bật công tắc.
-
-Một lần tìm fused của một người đã
-biết (có tìm theo nghĩa) mà danh sách gộp có một
-dòng chỉ tìm theo nghĩa mới thấy (không có trong danh sách từ khóa) thì được xếp
-theo số từ khớp trên cả danh sách gộp, và 2 dòng tốt nhất như vậy (theo thứ hạng
-gộp) được đưa lên chỗ thứ 2 và thứ 4, không bao giờ bị đẩy xuống
-(`days::meaning_in`): chỗ thứ 1 là dòng chứa nhiều từ được hỏi nhất (không có
-từ nào thì theo thứ tự gộp), phần còn lại giữ thứ tự theo số từ khớp. Quy tắc
-đầu của công tắc (3 chỗ cuối trong mỗi 10) đưa được những dòng này vào top 10
-nhưng không bao giờ vào 5 dòng được kể (C-MISSES-1209 R2, 9 Dec). Một dòng chỉ tìm
-theo nghĩa thấy thì không chứa từ nào của câu hỏi, nên nếu chỉ xếp theo số từ
-khớp nó luôn đứng sau mọi dòng chung một từ, và mười dòng như vậy lấp đầy câu
-trả lời (BOUNDS-AUDIT-1208 mục 3). Chỉ một `search` có `"fused":true` (recall có
-từ của voice, #9771; gợi ý của một lượt chỉ khi có `PAI_MEMORY_HITS_MEANING`, có
-giới hạn) mới được gộp, và công tắc này không bao giờ xếp lại gợi ý có giới hạn
-của một lượt (việc xếp lại đọc lại từng dòng, ngoài giới hạn đó). Danh sách gộp
-không có dòng nào chỉ tìm theo nghĩa mới thấy (tìm theo nghĩa tắt, lỗi, không
-thấy gì trên 0, hoặc chỉ thấy dòng mà tìm theo từ cũng thấy) thì giữ thứ tự
-gộp, kể cả khi chỉ gộp theo một cái tên. Tắt công tắc thì thứ tự giống hệt
-trước.
+Một lần tìm hay truy xuất có từ khóa giữ thứ tự của chỉ mục (điểm, rồi mới
+nhất), và một lần tìm fused của một người đã biết (có tìm theo nghĩa) giữ thứ
+tự gộp (#10529: bỏ việc xếp lại theo số từ khớp của #9762, nhóm 200 dòng của
+nó, và chỗ thứ 2 và thứ 4 cố định cho dòng chỉ tìm theo nghĩa mới thấy,
+`meaning_in`). Chỉ một `search` có `"fused":true` (recall có từ của voice,
+#9771; gợi ý của một lượt chỉ khi có `PAI_MEMORY_HITS_MEANING`, có giới hạn)
+mới được gộp. Gộp chỉ theo một cái tên cũng giữ thứ tự gộp
+(`a_names_only_fusion_keeps_its_order`).
 
 pai-memory kéo theo các thay đổi về sau (#9813): lần tìm (`search`) và
 truy xuất (`recall`) của một người đã biết đưa thêm thay đổi về sau của một
@@ -474,10 +448,9 @@ thoại về sau của chính người đó trong vòng 30 ngày, có một dấ
 ít nhất một từ riêng, thường là một cái tên, với dòng đó (`search::follows_up`). Mỗi dòng kéo vào đứng ngay trước dòng nó thay
 đổi; một thay đổi mà lần tìm đã thấy nhưng xếp dưới dòng đó cũng được chuyển
 lên ngay trước nó, còn nếu đã xếp trên thì giữ nguyên; giới hạn và số byte giữ nguyên, phần đuôi bị cắt và `more` nói điều đó.
-Việc kéo chạy sau thứ hạng của lần tìm gộp (kể cả vị trí thứ 2 và thứ 4 của
-phần xen kẽ): các dòng sau một thay đổi được kéo vào bị đẩy
-xuống đúng bằng số dòng kéo vào, và phần đuôi bị cắt về giới hạn
-(`semantic::tests::a_correction_pull_after_the_interleave_moves_the_meaning_places_down`).
+Việc kéo chạy sau thứ hạng của lần tìm gộp: các dòng sau một thay đổi được
+kéo vào bị đẩy xuống đúng bằng số dòng kéo vào, và phần đuôi bị cắt về giới hạn
+(`semantic::tests::a_correction_pull_in_a_fused_search_puts_the_change_before_its_line`).
 Không bao giờ áp dụng cho phạm vi của phòng, và không bao giờ kéo một dòng
 trong `not_ids` (cuộc trò chuyện đang diễn ra). Lần đọc có giới hạn vì nó chạy
 trong lần tìm có giới hạn của mỗi lượt: tối đa 200 lượt về sau
@@ -513,16 +486,15 @@ lần tìm được kể của lượt kế có thể bị cắt và báo ký �
 (`remember::HITS_SLOW_NOTE`).
 
 Một lần `search` có thể kèm `also` (#9773, the recall's other words của giọng
-nói, bật trong sản phẩm): tối đa 3 từ khác cho cùng câu hỏi, mỗi từ được tìm như
+nói, bật trong sản phẩm): mọi từ khác không rỗng cho cùng câu hỏi (#10529:
+không giới hạn số từ hay số byte riêng, ở đây lẫn ở giọng nói; giới hạn dòng
+yêu cầu `MOST_LINE_BYTES` chặn chúng), mỗi từ được tìm như
 câu hỏi (cùng người, phạm vi, ngày và loại) rồi gộp thành một danh sách theo thứ
 hạng tốt nhất; hòa thì ưu tiên dòng chính câu hỏi tìm thấy, rồi dòng mới hơn.
-Giới hạn và số byte giữ nguyên (pai-memory không giới hạn byte của từng từ;
-giọng nói không gửi từ nào quá 60 byte). Với xếp hạng theo số từ khớp của pai-memory, danh sách gộp được xếp lại theo số từ
-khớp, từ của `also` tính như từ của câu hỏi (`rank_match_first`), nên ưu tiên
-dòng của chính câu hỏi khi hòa chỉ còn giữa các bản ghi cùng số từ khớp. Lần tìm
+Giới hạn và số byte giữ nguyên. Lần tìm
 có `fused` (#9681) của một người đã biết gộp danh sách đó (có cả dòng `also` tìm
 thấy) với danh sách theo nghĩa và theo tên chỉ đọc câu hỏi, và thứ tự gộp thay
-cho thứ tự theo số từ khớp; với phần xen kẽ của pai-memory, lần xếp lại đó cũng tính từ của `also` như từ của câu hỏi. Có `also` thì chỉ trả về rỗng khi cả câu hỏi lẫn mọi từ khác
+cho thứ tự đã gộp. Có `also` thì chỉ trả về rỗng khi cả câu hỏi lẫn mọi từ khác
 đều không có từ tìm được và không hỏi một ngày kèm `day_lines`; có `day_lines`
 và một ngày thì câu hỏi chỉ gồm từ thông dụng trả về các bản ghi của ngày đó khi
 không từ khác nào tìm thấy bản ghi nào ở đó, như khi không có `also`; câu hỏi không có từ tìm được thì chỉ tìm các từ khác;
@@ -2649,18 +2621,13 @@ dòng mới nhất của khoảng ngày (mức tối đa của ký ức), trư�
 một hai ngày gần nhất chỉ được kể tối đa 2 đến 4 dòng của những ngày ấy và
 không dòng nào của những ngày trước đó trong khoảng. Tắt thì như trước.
 
-Với `PAI_MEMORY_NOTICED_IN_RANK=on` (tắt nếu không đặt, bật trong unit
-sản phẩm `pai-voice.service` nhưng chỉ có tác dụng khi `PAI_MEMORY_HITS_TOLD` bật, đi cùng `PAI_MEMORY_LOOKUP_FOCUS`, được truyền cho worker second),
-các dòng được kể của lượt là 6 dòng đầu theo thứ hạng lần tìm của ký ức; một
-điều đã nhận thấy (sở thích, lời hứa, mạch chuyện) nằm trong số đó vẫn được kể
-trước, nhưng một điều xếp hạng dưới mức 6 không còn chiếm chỗ của dòng xếp
-trên nó. Ngày 10/12 (corpus 1208k, câu noor-a09) lần tìm xếp dòng trả lời ở
-hạng 6, một điều đã nhận thấy hạng 9 chiếm chỗ thứ sáu, và đèn nói không
-biết. Dưới mức giới hạn thì giữ nguyên các dòng và thứ tự, trừ câu hỏi tổng
-quát, vốn không có thứ hạng tìm kiếm: đó là một lần recall không có từ hỏi, kể
-mới nhất trước, nên một điều đã nhận thấy được giữ hay bị bỏ theo đúng thời
-điểm của nó (vẫn được kể trước) và một ngày đã đủ dòng giữ 2 dòng mới nhất. Tắt
-thì giữ nguyên từng byte.
+Các dòng được kể của lượt giữ thứ hạng lần tìm của ký ức: một điều đã nhận
+thấy (sở thích, lời hứa, mạch chuyện) được kể ở đúng chỗ theo thứ hạng của nó,
+không bao giờ bị đưa lên trước (#10529; trước đây `PAI_MEMORY_NOTICED_IN_RANK`
+đưa chúng lên trước sau khi lấy 6 dòng đầu, còn khi tắt thì một điều xếp dưới
+mức 6 chiếm chỗ trước). Câu hỏi tổng quát, vốn không có thứ hạng tìm kiếm (một
+lần recall không có từ hỏi, kể mới nhất trước), giữ điều đã nhận thấy theo đúng
+thời điểm của nó, và một ngày đã đủ dòng giữ 2 dòng mới nhất.
 
 ## Một lời «có» nói lại sau khi đã xong (`PAI_MEMORY_DONE_YES_AGAIN`, #8570)
 

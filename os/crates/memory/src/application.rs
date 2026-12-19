@@ -267,8 +267,6 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
         )
         .map_err(io::Error::other)?;
         let server = bind_bus(arguments, server)?;
-        // #9762: word searches rank by match count.
-        store.enable_rank_match_first();
         // #9388: about_me answers up to 24 lines, off unless exactly `on`.
         if pai_memory::summaries::about_me_more_set(
             pai_env::var(pai_memory::summaries::ABOUT_ME_MORE_SWITCH)
@@ -303,8 +301,6 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
         }
         // Keyword, meaning and names ranked together (#9681).
         store.enable_recall_fused();
-        // The 2nd and 4th places of a fused search go to lines only meaning found.
-        store.enable_fused_interleave();
         // A found line's later change joins the answer.
         store.enable_correction_pull();
         if let Some(health) = health {

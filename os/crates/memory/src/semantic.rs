@@ -1145,104 +1145,6 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
-    /// Ranked by match count, ten lines sharing an asked word fill the answer
-    /// and the lines only meaning finds go last, past it; with
-    /// the interleave the best two take the 2nd and 4th
-    /// places, and the line holding most of the asked words keeps the 1st.
-    #[test]
-    fn fused_interleave_puts_meaning_only_lines_in_the_top_five() {
-        const SOAP: &str = "the dish soap is under the sink";
-        const MEAL: &str = "crab salad for dinner, a lovely meal";
-        const CLASS: &str = "a cooking class on Tuesday evening";
-        for interleave in [false, true] {
-            let (mut store, dir) = open(&format!("fused-interleave-{interleave}"));
-            on(&mut store);
-            store.enable_recall_fused();
-            store.enable_rank_match_first();
-            if interleave {
-                store.enable_fused_interleave();
-            }
-            store.remember(&olivia(), NOW, SOAP).unwrap();
-            for n in 0..12 {
-                let line = format!("dish rack number {n} by the window needs a screw");
-                store.remember(&olivia(), NOW, &line).unwrap();
-            }
-            store.remember(&olivia(), NOW, MEAL).unwrap();
-            store.remember(&olivia(), NOW, CLASS).unwrap();
-            ready(&mut store);
-            let found = searched(&mut store, &olivia(), "dish soap", 10);
-            assert_eq!(found.len(), 10);
-            assert_eq!(found[0], SOAP, "{found:?}");
-            if interleave {
-                assert_eq!([&found[1], &found[3]], [MEAL, CLASS], "{found:?}");
-            } else {
-                assert!(
-                    !found.iter().any(|text| text == MEAL || text == CLASS),
-                    "{found:?}"
-                );
-            }
-            drop(store);
-            fs::remove_dir_all(dir).unwrap();
-        }
-    }
-
-    /// #9773 (pre-review of #9923, P3-1): with the interleave, the fused
-    /// re-rank counts an `also` word's matches as the query's, so a line only
-    /// an `also` word found ranks by its count, above lines holding fewer of
-    /// the words. Without `also` (the recall's other words off) it is not
-    /// found, as before.
-    #[test]
-    fn fused_interleave_counts_also_words_like_the_query_s() {
-        const SOAP: &str = "the dish soap is under the sink";
-        const SPONGE: &str = "the green sponge is by the tap";
-        const MEAL: &str = "crab salad for dinner, a lovely meal";
-        const CLASS: &str = "a cooking class on Tuesday evening";
-        for also in [vec![], vec!["sponge".to_owned(), "green".to_owned()]] {
-            let (mut store, dir) = open(&format!("fused-also-{}", also.len()));
-            on(&mut store);
-            store.enable_recall_fused();
-            store.enable_rank_match_first();
-            store.enable_fused_interleave();
-            store.remember(&olivia(), NOW, SOAP).unwrap();
-            store.remember(&olivia(), NOW, SPONGE).unwrap();
-            for n in 0..12 {
-                let line = format!("dish rack number {n} by the window needs a screw");
-                store.remember(&olivia(), NOW, &line).unwrap();
-            }
-            store.remember(&olivia(), NOW, MEAL).unwrap();
-            store.remember(&olivia(), NOW, CLASS).unwrap();
-            ready(&mut store);
-            let ask = crate::store::Ask {
-                query: Some("dish soap"),
-                day: None,
-                limit: 5,
-                max_bytes: 2400,
-            };
-            let recall = crate::days::Wider {
-                fused: true,
-                ..Default::default()
-            };
-            let found: Vec<String> = store
-                .search_wider_more(&olivia(), &ask, &also, false, recall)
-                .unwrap()
-                .0
-                .into_iter()
-                .map(|record| record.text)
-                .collect();
-            assert_eq!([&found[1], &found[3]], [MEAL, CLASS], "{found:?}");
-            if also.is_empty() {
-                assert_eq!(found[0], SOAP, "{found:?}");
-                assert!(!found.iter().any(|text| text == SPONGE), "{found:?}");
-            } else {
-                let mut top = [found[0].as_str(), found[2].as_str()];
-                top.sort();
-                assert_eq!(top, [SOAP, SPONGE], "{found:?}");
-            }
-            drop(store);
-            fs::remove_dir_all(dir).unwrap();
-        }
-    }
-
     /// #9773 (pre-review of #9923, P3-1): a query of only common words,
     /// searched for its `also` words, asks no meaning search (fusion reads
     /// the query alone and needs its own words); a query with a word of its
@@ -1286,23 +1188,20 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
-    /// The product's pairing (pre-review of #9924, P2-3): with
-    /// the correction pull on too, it runs after the
-    /// interleave. The change goes just before its line, the lines after it
-    /// (the 2nd and 4th meaning places included) move down by the pulled
-    /// count, and the tail is cut back to the limit.
+    /// The product's pairing (pre-review of #9924, P2-3): a fused search with
+    /// the correction pull on. The change goes just before its line, and the
+    /// tail is cut back to the limit (#10529: fusion's order, no match-count
+    /// re-rank nor fixed meaning places).
     #[test]
-    fn a_correction_pull_after_the_interleave_moves_the_meaning_places_down() {
+    fn a_correction_pull_in_a_fused_search_puts_the_change_before_its_line() {
         const SOAP: &str = "the dish soap is under the sink";
         const CHANGE: &str = "I moved it from the sink to the cupboard instead";
         const MEAL: &str = "crab salad for dinner, a lovely meal";
         const CLASS: &str = "a cooking class on Tuesday evening";
         const DAY: u64 = 86_400_000;
-        let (mut store, dir) = open("fused-interleave-pull");
+        let (mut store, dir) = open("fused-pull");
         on(&mut store);
         store.enable_recall_fused();
-        store.enable_rank_match_first();
-        store.enable_fused_interleave();
         store.enable_correction_pull();
         store.remember(&olivia(), NOW - 2 * DAY, SOAP).unwrap();
         // An exchange: its words are `heard`, so `searched` gives its empty
@@ -1319,43 +1218,28 @@ mod tests {
         ready(&mut store);
         let found = searched(&mut store, &olivia(), "dish soap", 5);
         assert_eq!(found.len(), 5, "{found:?}");
-        assert_eq!([&found[0], &found[1]], ["", SOAP], "{found:?}");
-        assert_eq!([&found[2], &found[4]], [MEAL, CLASS], "{found:?}");
+        let soap = found.iter().position(|text| text == SOAP).unwrap();
+        assert!(soap > 0 && found[soap - 1].is_empty(), "{found:?}");
         drop(store);
         fs::remove_dir_all(dir).unwrap();
     }
 
     /// RL's HOLD at cb2250e34e, P2 2: a recall fused on a name alone, with
-    /// meaning search finding nothing above 0, keeps fusion's order with
-    /// the interleave on as off. By match count alone the
-    /// boat line (two asked words) would go first; fusion puts the line the
-    /// name and a word both found first.
+    /// meaning search finding nothing above 0, keeps fusion's order: the line
+    /// the name and a word both found first.
     #[test]
-    fn a_names_only_fusion_keeps_its_order_with_the_interleave_on() {
+    fn a_names_only_fusion_keeps_its_order() {
         const BOAT: &str = "a long boat trip on the lake, the boat trip of the year";
         const ODILE: &str = "Odile came along with us";
-        let mut orders = vec![];
-        for interleave in [false, true] {
-            let (mut store, dir) = open(&format!("names-only-{interleave}"));
-            let boat = store.remember(&olivia(), NOW, BOAT).unwrap();
-            store.remember(&olivia(), NOW, ODILE).unwrap();
-            store.enable_semantic(Box::new(Unlike(boat))).unwrap();
-            store.enable_recall_fused();
-            store.enable_rank_match_first();
-            if interleave {
-                store.enable_fused_interleave();
-            }
-            orders.push(searched(
-                &mut store,
-                &olivia(),
-                "Did Odile enjoy the boat trip",
-                5,
-            ));
-            drop(store);
-            fs::remove_dir_all(dir).unwrap();
-        }
-        assert_eq!(orders[0], [ODILE, BOAT]);
-        assert_eq!(orders[1], orders[0]);
+        let (mut store, dir) = open("names-only");
+        let boat = store.remember(&olivia(), NOW, BOAT).unwrap();
+        store.remember(&olivia(), NOW, ODILE).unwrap();
+        store.enable_semantic(Box::new(Unlike(boat))).unwrap();
+        store.enable_recall_fused();
+        let order = searched(&mut store, &olivia(), "Did Odile enjoy the boat trip", 5);
+        assert_eq!(order, [ODILE, BOAT]);
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     /// A meaning search whose one line is no closer than unrelated (0).
