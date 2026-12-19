@@ -6875,6 +6875,39 @@ trong khi các binary test đã thay vào file cài đặt vẫn còn, nên hãy
 `--lock-session`, hoặc `PAI_LOCK_HOLDER` và `PAI_LOCK_SESSION`):
 [tools/played/README.md](../../tools/played/README.md#the-work-records-row-7930-part-1).
 
+## Các bước của brain trên bus (`brain/turn`, `brain/reply`, `brain/run`, #10724 bước 3)
+
+`pai-tasks serve` chép mỗi bước giữa đèn và brain lên ba topic sự kiện,
+luôn bật (không có công tắc), bên cạnh đường truyền riêng của bước đó, vẫn
+giữ nguyên (`crates/tasks/src/brain_bus.rs`):
+
+- `brain/turn`: mỗi lượt một engine trực tiếp nhận (OpenClaw, Hermes, Codex,
+  Claude Code: việc nói, `do.task` của kỹ năng, một lần make; sau khi
+  `Direct::hand_over` gửi xong), và mỗi lần pai-tasks chạy `harness new`,
+  `harness reply` hoặc `harness close`.
+- `brain/reply`: kết thúc của mỗi lượt trực tiếp như engine báo
+  (`Direct::after_wait`: answered, failed, aborted, stopped, lost; kết thúc
+  do chính pai-tasks tạo ra, như huỷ, hết hạn hay đổi agent, không phải lời
+  trả lời của brain nên không được chép), và mỗi lần đọc `harness show` hoặc
+  `harness wait` (kèm id agent khi lệnh nêu một agent).
+- `brain/run`: mỗi bước của một lượt trực tiếp (pha mới, công cụ bắt đầu
+  hoặc xong, số công cụ đã xong; chỉ có chữ mới thì không tính là bước), và
+  mỗi sự kiện `harness watch`.
+
+Các bước Harness là bước của chính đèn (phán quyết c7728352461 của Lead):
+những gì chạy trong phiên của máy tính không được chép. Nội dung chỉ là số,
+id và mã ([`BrainTurn`, `BrainReply`, `BrainRun`](../msgs.md)): không bao giờ
+có lời giao hay lời trả lời, cũng không có đối số của công cụ (phán quyết 2
+của Lead trên #10724).
+
+**Không bao giờ nằm trên đường của lượt.** Mỗi bước chỉ thử đưa vào một
+hàng đợi 64 bản (`try_send`) sau khi bước đã xảy ra; một luồng worker, khởi
+động khi `serve` bắt đầu, giữ ba publisher và làm mọi lần ghi. Hàng đợi đầy,
+bus chậm hoặc không có bus (worker chưa chạy) thì bản chép bị bỏ và không bao
+giờ chờ (worker ghi số bản bị bỏ vào journal vào giây yên đầu tiên sau khi số đó đổi): lượt vẫn được giao và trả lời như trước
+(`a_stalled_bus_never_holds_a_turn`, `a_stalled_or_gone_worker_never_blocks_a_hop`).
+Khai báo topic lỗi lúc khởi động thì tắt các bản chép, phần vẫn chạy.
+
 ## Các bước của agent (`tasks/step`, #7267, khi pai-peek ở chế độ monitor (`peek/monitor`))
 
 Khi một việc do pai-tasks giao cho OpenClaw của chính đèn đang được theo
