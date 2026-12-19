@@ -1036,8 +1036,9 @@ switch `tap`; else refused by pai-cloud as above, or dropped with a line). An un
 with a journal line. A tap for OpenClaw opens `Window::Asked` for the next
 round's OpenClaw step in the same way, which takes its turn after Hermes's
 in Harness's one-shot. The next round's Hermes step then
-opens `Window::Asked`: never while the setup walk is under way (as any
-round's, #5978), and a recent failure does not hold it (a tap is a
+opens `Window::Asked`: never while the setup walk is under way on a lamp
+(as any round's, #5978; a robot whose installed profile names another id,
+such as Reachy Mini, is not held: `walk::holds_agents`, #11537), and a recent failure does not hold it (a tap is a
 deliberate retry; an install under way is still left alone). The install
 is the same one-shot, with its memory and disk floors, its freeze while
 someone speaks and its stop when the privacy reading is lost. The tap is

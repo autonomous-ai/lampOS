@@ -463,3 +463,53 @@ fn renamed_voice_uses_its_own_override_and_default_without_a_legacy_alias() {
     assert!(!walk::under_way(&lamp.config));
     assert!(walk::begun(&lamp.config));
 }
+
+/// A robot that is not a lamp isn't onboarded through the app's walk (the
+/// product owner, Queue #11258): its walk never holds its agents' installs,
+/// which it needs to take a task. Its updates keep the walk's own bound.
+/// A lamp's walk, and a profile missing or not read, still hold them.
+#[test]
+fn a_robots_walk_does_not_hold_its_agents_and_a_lamps_still_does() {
+    use pai_update::hermes_schedule::{self, Moment, Window};
+    let window = |lamp: &Lamp| {
+        hermes_schedule::window(&Moment {
+            walk_under_way: walk::holds_agents(&lamp.config),
+        })
+    };
+    let lamp = Lamp::new();
+    set_up(&lamp);
+    put(&lamp, walk::PROGRESS, TWO_STEPS_IN);
+    assert!(walk::under_way(&lamp.config));
+    // No profile: the lamp's.
+    assert_eq!(window(&lamp), Err(walk::UNDER_WAY.to_owned()));
+    // The lamp's own profile.
+    put(
+        &lamp,
+        "/etc/pai/robot.toml",
+        include_str!("../../../../deploy/robots/lamp/robot.toml"),
+    );
+    put(
+        &lamp,
+        "/etc/pai/ROBOT.md",
+        include_str!("../../../../deploy/robots/lamp/ROBOT.md"),
+    );
+    assert_eq!(window(&lamp), Err(walk::UNDER_WAY.to_owned()));
+    // The Reachy Mini's.
+    put(
+        &lamp,
+        "/etc/pai/robot.toml",
+        "id = \"reachy-mini\"\nname = \"Reachy Mini\"\n\n[voice]\n",
+    );
+    put(
+        &lamp,
+        "/etc/pai/ROBOT.md",
+        "# Reachy Mini\n\nIts parts are in robot.toml.\n",
+    );
+    assert_eq!(window(&lamp), Ok(Window::Reached));
+    // Its updates are still held by the walk, at most eight rounds.
+    assert!(walk::under_way(&lamp.config));
+    // A profile that doesn't read (no ROBOT.md beside it) is no proof of a
+    // robot: held.
+    fs::remove_file(lamp.root.join("etc/pai/ROBOT.md")).unwrap();
+    assert_eq!(window(&lamp), Err(walk::UNDER_WAY.to_owned()));
+}
