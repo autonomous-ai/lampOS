@@ -3914,9 +3914,16 @@ after a take-over, but now for every turn:
   place's time (`worker::time_elsewhere`): with `PAI_TIME_PLACES` it is
   told `worker::TIME_ELSEWHERE` and needs its place; without it, it is
   not given. Whether DeepSeek then answers with no call is not yet shown
-  on a lamp. All this is with `PAI_CLOCK` on; with it off, the request is
+  on a lamp. Since #9959 (no switch of its own), the line ends with the last two weeks by date, newest first,
+  each with its days_ago ("Fri 18 Dec (today, days_ago 0), Thu 17 Dec
+  (yesterday, days_ago 1), Wed 16 Dec (days_ago 2), ..."), the rule that
+  "last <weekday>" is the latest such day before today, and that one day
+  is recalled by its days_ago, never a span (`local_time::days_told`,
+  about 520 bytes, ~130 tokens, a request); none while the clock is not
+  set. All this is with `PAI_CLOCK` on; with it off, the request is
   told the time as a Live session without it is, roughly
-  (`local_time::told`), as before (the first builder on #1921).
+  (`local_time::told`), with no last two weeks, as before (the first
+  builder on #1921).
 - **The lamp's place.** Without a saved place the model is told "You don't
   know where you are beyond your time zone." It also receives the rule
   for the area near the person
