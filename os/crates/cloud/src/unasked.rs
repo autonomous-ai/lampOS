@@ -21,10 +21,12 @@
 //! on reconnect; a restart of `pai-cloud` loses them.
 //!
 //! A named text (older senders, #2562) is sent
-//! named only when it can go at once, with the broker there, and the eyes'
-//! `tellable` file, read just then, still has a yes from each one it names
-//! (`pai_msgs::known::still_tellable`, [`Outbox::due_checked`]): a text
-//! that waited on the bus while a yes was taken back goes unnamed. Held
+//! named only when it can go at once, with the broker there, and the eyes,
+//! asked just then on the bus's `eyes/who` (`{"tellable_check":[ids]}`,
+//! [`still_tellable`], [`Outbox::due_checked`]; #10152: no longer a file),
+//! say each one it names still said yes: a text that waited on the bus
+//! while a yes was taken back goes unnamed, and so does one the eyes don't
+//! answer in time, refuse, or can't be reached for. Held
 //! instead, because the broker is away or the send failed or was lost
 //! before its ack, it holds its `unnamed` words in place of its text: a held
 //! or retried text never names anyone. The journal says so once each time
@@ -32,6 +34,8 @@
 use pai_msgs::MessageOut;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::path::Path;
+use std::time::Duration;
 
 /// `pai-skills`' publisher name (`pai-skills`' `publisher_declared(..,
 /// "skills")`): anything else on `messages/out` is not a skill's.
@@ -51,6 +55,28 @@ pub fn on_from_environment() -> bool {
 /// exactly `on`, nothing else.
 pub fn on_from(value: Option<&str>) -> bool {
     value == Some("on")
+}
+
+/// The longest pai-cloud waits for the eyes' word on a named text, as it
+/// goes on the broker's loop: connecting, writing and reading together, as
+/// pai-skills waits for them. The eyes answer between their camera looks.
+pub const TELLABLE_WITHIN: Duration = pai_skills::known::ANSWER_WITHIN;
+
+/// Whether each of `named`, person ids, still said yes to being named, as
+/// the eyes on the bus at `bus` say now (`eyes/who`,
+/// `{"tellable_check":[ids]}`, #2562, #10152), one ask within
+/// [`TELLABLE_WITHIN`]; and how they answered, a word for the journal,
+/// never a name. No bus given, no eyes serving it, no answer in time, a
+/// refusal, eyes too old to know the ask, or anything but their yes: no,
+/// and the text goes as its unnamed words.
+pub fn still_tellable(bus: Option<&Path>, named: &[String]) -> (bool, &'static str) {
+    let Some(bus) = bus else {
+        return (false, "not given");
+    };
+    match pai_skills::known::tellable_now(bus, named, TELLABLE_WITHIN) {
+        Ok(yes) => (yes, "answering"),
+        Err(how) => (false, how.said()),
+    }
 }
 /// The most other publishers the journal names, once each.
 const REFUSED_NAMED: usize = 8;
@@ -87,8 +113,8 @@ pub struct Piece {
     /// A named text's words with no name (`MessageOut::unnamed`): put in
     /// `data` in place of the text when the piece is held (#2562).
     pub unnamed: Option<String>,
-    /// Who it names, as person ids (`MessageOut::named`), checked against
-    /// the eyes' `tellable` as it goes.
+    /// Who it names, as person ids (`MessageOut::named`), checked with the
+    /// eyes as it goes ([`still_tellable`]).
     pub named: Vec<String>,
 }
 
@@ -202,7 +228,7 @@ impl Outbox {
 
     /// The pieces to send now, oldest first: a named one as it is only if
     /// `still` says each one it names still said yes, asked now, as it goes
-    /// (`pai_msgs::known::still_tellable`); else as its unnamed words.
+    /// ([`still_tellable`]); else as its unnamed words.
     pub fn due_checked(&mut self, still: impl Fn(&[String]) -> bool) -> Vec<Piece> {
         let mut due: Vec<Piece> = self.waiting.drain(..).collect();
         for piece in &mut due {
@@ -527,5 +553,95 @@ mod tests {
             assert!(!on_from(value), "{value:?}");
         }
         assert_eq!(ENVIRONMENT, "PAI_SKILL_MESSAGES");
+    }
+
+    /// A stand-in for the eyes on the bus's `eyes/who`: each ask's body
+    /// kept, and answered `answer(body)`; `None`, nothing said.
+    fn eyes(
+        answer: impl Fn(&str) -> Option<String> + Send + 'static,
+    ) -> (
+        tempfile::TempDir,
+        std::path::PathBuf,
+        std::sync::mpsc::Receiver<String>,
+    ) {
+        // Short: a socket's whole path has to fit in 103 bytes.
+        let dir = tempfile::Builder::new()
+            .prefix("ey")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let bus = dir.path().to_path_buf();
+        let (heard, asked) = std::sync::mpsc::channel();
+        pai_ipc::eyes_who::fake_eyes_by(&bus, "pai-cloud.service", usize::MAX, move |body| {
+            let line = body.to_string();
+            let _ = heard.send(line.clone());
+            answer(&line).and_then(|reply| serde_json::from_str(&reply).ok())
+        });
+        (dir, bus, asked)
+    }
+
+    /// #10152: a named text's yes is asked of the eyes on the bus, by the
+    /// ids it names, one ask, never a name: their yes goes named; their no,
+    /// a refusal, eyes too old to know the ask, no answer within the bound,
+    /// no eyes or no socket given: unnamed.
+    #[test]
+    fn a_named_texts_yes_is_asked_of_the_eyes_and_anything_but_a_yes_is_no() {
+        let ids = vec![
+            pai_msgs::known::person_id("Minh"),
+            pai_msgs::known::person_id("Lan"),
+        ];
+        let reply = std::sync::Arc::new(std::sync::Mutex::new(Some(
+            r#"{"tellable":true}"#.to_owned(),
+        )));
+        let replied = std::sync::Arc::clone(&reply);
+        let (_dir, socket, asked) = eyes(move |_| replied.lock().unwrap().clone());
+        assert_eq!(still_tellable(Some(&socket), &ids), (true, "answering"));
+        assert_eq!(
+            asked.try_recv().unwrap(),
+            serde_json::from_str::<serde_json::Value>(&pai_msgs::known::tellable_ask(&ids))
+                .unwrap()
+                .to_string(),
+            "one ask, by id"
+        );
+        for (answer, how) in [
+            (Some(r#"{"tellable":false}"#), "answering"),
+            (
+                Some(r#"{"error":"authority"}"#),
+                "refusing the ask or too old to know it",
+            ),
+            (
+                Some(r#"{"error":"not_understood"}"#),
+                "refusing the ask or too old to know it",
+            ),
+            (Some("{}"), "refusing the ask or too old to know it"),
+        ] {
+            *reply.lock().unwrap() = answer.map(str::to_owned);
+            assert_eq!(
+                still_tellable(Some(&socket), &ids),
+                (false, how),
+                "{answer:?}"
+            );
+        }
+        *reply.lock().unwrap() = None;
+        let began = std::time::Instant::now();
+        assert_eq!(still_tellable(Some(&socket), &ids), (false, "late"));
+        assert!(began.elapsed() < TELLABLE_WITHIN + Duration::from_millis(500));
+        let gone = socket.join("gone");
+        assert_eq!(still_tellable(Some(&gone), &ids), (false, "not reached"));
+        assert_eq!(still_tellable(None, &ids), (false, "not given"));
+        // Nothing an id: no, and nothing asked.
+        while asked.try_recv().is_ok() {}
+        *reply.lock().unwrap() = Some(r#"{"tellable":true}"#.to_owned());
+        assert!(!still_tellable(Some(&socket), &["Minh".to_owned()]).0);
+        assert!(!still_tellable(Some(&socket), &[]).0);
+        assert!(asked.try_recv().is_err());
+        // Through the outbox: the yes names, the no goes unnamed.
+        let mut outbox = Outbox::default();
+        for (seq, yes, words) in [(1, true, NAMED), (2, false, UNNAMED)] {
+            *reply.lock().unwrap() = Some(json!({ "tellable": yes }).to_string());
+            outbox.take(("skills", "b1", seq), &named(), seq, event);
+            let due = outbox.due_checked(|named| still_tellable(Some(&socket), named).0);
+            assert_eq!(due.len(), 1);
+            assert_eq!(message(&due[0]), (&json!(words), &json!(words)), "{yes}");
+        }
     }
 }

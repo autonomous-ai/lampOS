@@ -615,7 +615,7 @@ async fn earlier_words_told_first_are_kept_as_the_rooms() {
             std::process::id(),
             heard.len()
         ));
-        std::fs::write(&path, "Maya").unwrap();
+        crate::eyes_known::text(&path, "Maya");
         let cache = Arc::new(FaceCache::holding_gaps(Some(GAP)));
         let seen = crate::known_faces::FaceObservation::read(&path).unwrap();
         let scopes: Arc<Mutex<Vec<RanIn>>> = Arc::default();
@@ -646,7 +646,7 @@ async fn earlier_words_told_first_are_kept_as_the_rooms() {
             },
         )
         .await;
-        std::fs::remove_file(&path).unwrap();
+        crate::eyes_known::nobody(&path);
         let scopes = scopes.lock().unwrap().clone();
         (outcome, scopes)
     };

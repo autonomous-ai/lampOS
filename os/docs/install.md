@@ -90,7 +90,7 @@ differs. Folders are what the unit makes or names.
 | bridge | `pai-bridge` (port 8765 on the local network, no pairing) | pai | `/var/lib/pai-bridge` (0700) | setup complete and Connect SDK on by default | bus and local service sockets |
 | voice | `pai-voice serve` | root | `/var/lib/pai/voice/` (sessions, first output, reminder delivery); `/run/pai-voice/` (0700, kept across restarts) | `/etc/pai/voice/provider.json` and the credential it names; the character file | the thread `/run/pai-voice/thread.json` |
 | body | `pai-body` | orangepi, `dialout` | `/run/pai-body/` (0755); the servo lock folder | none: its poses are options | `mood.sock`, `gaze.sock` |
-| eyes | `pai-eyes` | orangepi, `video` | `/var/lib/pai-eyes/` (0700, `people.json`); `/run/pai-eyes/` (0755); the camera lock folder | two models, `/opt/pai/eyes/*.onnx`, outside the build's folder | `permit.sock`, `who.sock`, `present`, `known`; `camera/image`'s file, `/run/pai-eyes-image/camera.jpg` (no `sight.jpg` since #10152; lamp-4ace's and lamp-52e6's pinned builds still write it) |
+| eyes | `pai-eyes` | orangepi, `video` | `/var/lib/pai-eyes/` (0700, `people.json`); `/run/pai-eyes/` (0755); the camera lock folder | two models, `/opt/pai/eyes/*.onnx`, outside the build's folder | `permit.sock`, `who.sock`, `present` (who is known is asked on `who.sock`, no file, #10152); `camera/image`'s file, `/run/pai-eyes-image/camera.jpg` (no `sight.jpg` since #10152; lamp-4ace's and lamp-52e6's pinned builds still write it) |
 | name | `pai-name` | orangepi | none | models, `/opt/pai/name/models`, outside the build's folder | the bus |
 | expression | `pai-expression serve` | orangepi | none | a catalogue; the product's is `/etc/pai/expression/expression.json` (install's, then each build's settings) | the bus |
 | actions | `pai-actions` | orangepi, `audio` (product: pai, `audio`) | `/run/pai-actions/` (0755, kept across restarts); product: `/var/lib/pai-output-caps/` (0700) | none | its folder; the bus |
@@ -565,8 +565,7 @@ What steps 2 and 3 build, unless an answer on #811 changes it.
   `local_agent`). Both were found on lamp-06c1 on
   2026-10-16: with the locks 0775 the body never opened the servo port, and
   without the sessions folder the voice could not start.
-  It also makes `/run/pai-photos` (`pai`'s, 0700), the app's photos
-  for the eyes when `PAI_PHOTO_FACES` is on (cloud.md),
+  It also makes
   `/run/pai-attachments` (`pai`'s, 0700), a photo or a text from the
   app for the voice when `PAI_ATTACHMENTS` is on (cloud.md), and
   `/run/pai-eyes-kept` (`pai`'s, 0700), where the eyes keep a sitting

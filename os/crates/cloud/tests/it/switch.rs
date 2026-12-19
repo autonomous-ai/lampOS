@@ -233,24 +233,14 @@ fn lamp_4aces_cloud_on_writes_the_units_whole_drop_in() {
     );
 }
 
-/// Reviewer-lead's P3 on #2273: the photo folder pai-cloud's unit may
-/// write is the one the product's tmpfiles makes at boot, `lampos`'s at
-/// 0700 as the eyes require, and no unit's own runtime folder.
+/// The photo folder pai-cloud's unit wrote (Reviewer-lead's P3 on #2273)
+/// is gone: no unit or tmpfiles line names it (#10152).
 #[test]
-fn the_photo_folder_the_unit_may_write_is_the_one_made_at_boot() {
-    let writable: Vec<&str> = UNIT
-        .lines()
-        .filter_map(|line| line.strip_prefix("ReadWritePaths="))
-        .flat_map(str::split_whitespace)
-        .collect();
-    assert!(writable.contains(&"-/run/pai-photos"), "{writable:?}");
-    let made: Vec<Vec<&str>> = TMPFILES
-        .lines()
-        .map(|line| line.split_whitespace().collect::<Vec<_>>())
-        .filter(|fields| fields.get(1) == Some(&"/run/pai-photos"))
-        .collect();
-    assert_eq!(made, [["d", "/run/pai-photos", "0700", "pai", "pai", "-"]]);
-    assert!(!UNIT.contains("RuntimeDirectory=pai-photos"));
+fn no_photo_folder_is_shared_with_the_eyes() {
+    // #10152: the photo goes to the eyes in parts on the bus's eyes/photo.
+    assert!(!UNIT.contains("pai-photos"));
+    assert!(!UNIT.contains("PAI_EYES_PHOTO_DIR"));
+    assert!(!TMPFILES.contains("pai-photos"));
 }
 
 /// #7659: the attachments folder pai-cloud's unit may write is the one the
@@ -366,11 +356,13 @@ fn the_unit_names_memorys_forget_socket_for_its_own_group() {
     assert!(UNIT.lines().any(|line| line == given), "{given}");
     let group = flag("--forget-group").unwrap();
     assert!(UNIT.lines().any(|line| line == format!("Group={group}")));
-    let eyes = pai_cloud::faces::Eyes::from(|name| match name {
-        "PAI_EYES_WHO_SOCKET" => Some("/run/pai-eyes/who.sock".to_owned()),
-        "PAI_MEMORY_FORGET_SOCKET" => Some(socket.clone()),
-        _ => None,
-    })
+    let eyes = pai_cloud::faces::Eyes::from(
+        |name| match name {
+            "PAI_MEMORY_FORGET_SOCKET" => Some(socket.clone()),
+            _ => None,
+        },
+        Some(pai_bus::DEFAULT_ROOT.into()),
+    )
     .unwrap();
     assert_eq!(eyes.memory, Some(socket.into()));
 }

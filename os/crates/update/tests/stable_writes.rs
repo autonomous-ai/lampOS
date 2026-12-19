@@ -240,7 +240,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         )),
         "lamp-4ace/pai-voice.service" => Some((
             "8fb512a48975ebf68ff943838fe0cd02b1409e0a488b29f8d89e3d011fb04ebe",
-            "dd0f0154a30e4dfe5fedb498f49692466482341ab356aa787fe38f661492247e",
+            "b03988188812be499a15aa9f1a9be0d7f4b876db1b19e5338d04356559aca0f0",
         )),
         // #11137 and the FAQ rename change 46 of 84 bundled skill files.
         // #10682 changes only the FAQ when line in that installed bundle, and
@@ -347,6 +347,147 @@ const OLD_NAMES: &str = concat!(
     "for n in \"$H\" \"$W\"; do on=${n#/var/lib/}; on=${on%%/*}; case $on in pai-?*) [ -L \"/var/lib/lampos-${on#pai-}\" ] || ln -s \"$on\" \"/var/lib/lampos-${on#pai-}\" || fail \"old name of $n not shown\" ;; esac; done; unset n on\n",
     "if [ -n \"$K\" ]; then mkdir /var/lib/lampOS && ln -s ../pai/skills /var/lib/lampOS/skills || fail \"old name of $K not shown\"; fi\n",
 );
+
+/// Deliberate edits of installed files since 21233, each reviewed with its
+/// effect on updates and recovery (docs/updates.md): the file's name, a
+/// piece of its replayed historical bytes, and what replaces it. Each piece
+/// is there exactly once, so an edit never matches by accident.
+const EDITED: &[(&str, &str, &str)] = &[
+    // #10152, the eyes' known files retired (#10686): who is known is asked on
+    // the who socket. pai-eyes takes an old line's --known-file once and
+    // ignores it; pai-cloud asks the eyes, not `tellable`; pai-skills is
+    // given the eyes' who socket in place of the known file; and two
+    // comments that named the known file say the eyes' answer.
+    (
+        "product/pai-eyes.service",
+        " --known-file /run/pai-eyes/known",
+        "",
+    ),
+    (
+        "lamp-4ace/pai-eyes.service",
+        " --known-file /run/pai-eyes/known",
+        "",
+    ),
+    (
+        "product/pai-cloud.service",
+        "# The eyes' known file: beside it, their `tellable`, read just before guard mode's named text\n\
+         # goes to the broker, so a yes taken back while it waited names nobody (#2562). Read only, as\n\
+         # lampos, under ProtectSystem=strict (/run/pai-eyes is 0755, `tellable` the eyes' 0600 file\n\
+         # of the same user); missing or unreadable, the text goes unnamed.\n\
+         Environment=PAI_CLOUD_KNOWN_FILE=/run/pai-eyes/known\n",
+        "",
+    ),
+    (
+        "product/pai-skills.service",
+        "# The eyes' known file (pai-eyes --known-file, 0600 to lampos), so a watch's own asker ends it by\n\
+         # their face (#1685, docs/guard-mode.md); read only while a watch is on.\n\
+         # An Environment= line too, as --known-file is as new as guard mode\n\
+         # (19 Oct) and would end an older pai-skills at its start (#2157).\n\
+         Environment=PAI_SKILLS_KNOWN_FILE=/run/pai-eyes/known\n",
+        "# The eyes' who socket, subscribed to for who is known at the lamp ({\"known_subscribe\":true}: the name and its\n\
+         # id alone, pushed on each change) so a watch's own asker ends it by their face (#1685, docs/guard-mode.md)\n\
+         # and a hello is asked for its person:\n\
+         # the eyes take it from this unit as pai alone (#10152, docs/eyes.md \"Who may ask\"). An Environment=\n\
+         # line, as an older pai-skills ignores it.\n\
+         Environment=PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock\n",
+    ),
+    (
+        "product/pai-skills.service",
+        "# leaves the old name, which fails closed: the eyes' known file no longer shows that name, so the read stops at\n",
+        "# leaves the old name, which fails closed: the eyes no longer name that person, so the read stops at\n",
+    ),
+    (
+        "product/pai-eyes.service",
+        "# One memory id per person, kept in people.json through a rename and said on the known file's second line (#2176\n\
+         # row 3);",
+        "# One memory id per person, kept in people.json through a rename and given in the eyes' answer of who is known\n\
+         # (`id`, #2176 row 3);",
+    ),
+    (
+        "lamp-4ace/pai-skills.service",
+        "# PAI_SKILLS_KNOWN_FILE: the eyes' known file, for the person a hello is asked for (one an hour\n\
+         # each), as the product unit; an older binary ignores it.\n",
+        "# PAI_EYES_WHO_SOCKET: as the product unit gave it (#10686); pai-skills no longer reads it, as it asks the eyes\n\
+         # on the bus (#10152), and the binary pinned below never did. The eyes answer pai-skills.service run as\n\
+         # pai alone, so here, as orangepi, they would refuse it and nobody is known.\n",
+    ),
+    (
+        "lamp-4ace/pai-skills.service",
+        "Environment=PAI_SKILLS_KNOWN_FILE=/run/pai-eyes/known\n",
+        "Environment=PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock\n",
+    ),
+    // #10152, the app's photo of a person comes to the eyes in parts on the bus's
+    // eyes/photo, held in their memory only: the folder pai-cloud and the eyes
+    // shared (/run/pai-photos) is gone from tmpfiles and every unit. pai-eyes
+    // takes an old line's --photo-dir once and ignores it; pai-cloud no longer
+    // reads PAI_EYES_PHOTO_DIR.
+    (
+        "pai.conf",
+        "# A face from the app's photo (#1968, docs/cloud.md): pai-cloud writes it, the eyes read and remove\n\
+         # it. Neither unit's own folder, so neither one's stop or restart removes it under the other, and it\n\
+         # is there before both start (Reviewer-lead on #2263). 0700, as the eyes require.\n\
+         d /run/pai-photos 0700 pai pai -\n",
+        "",
+    ),
+    (
+        "product/pai-eyes.service",
+        "# A face from the app's photo (#5750, cloud.md and eyes.md, \"A face from a photo\"): --photo-dir reads the photo\n\
+         # pai-cloud put in /run/pai-photos (made at boot by pai.conf) once, removes it, and keeps its one face's print\n",
+        "# A face from the app's photo (#5750, cloud.md and eyes.md, \"A face from a photo\"): pai-cloud sends it in parts on\n\
+         # the bus's eyes/photo (#10152), held in memory only, and the eyes keep its one face's print\n",
+    ),
+    (
+        "product/pai-eyes.service",
+        " --photo-dir /run/pai-photos",
+        "",
+    ),
+    (
+        "product/pai-cloud.service",
+        "# The app's faces.add_photo (#1968, cloud.md \"A face from the app's photo\"; on with the eyes' --photo-dir and the\n\
+         # voice's asking, #5750): a JPEG of at most 8 MiB from the lamp's own account written as a new 0600 file in the\n\
+         # photo folder, the eyes asked, and the file removed after, answered or not; nothing of a photo leaves the lamp.\n",
+        "# The app's faces.add_photo (#1968, cloud.md \"A face from the app's photo\"; on with PAI_PHOTO_FACES and the\n\
+         # voice's asking, #5750): a JPEG of at most 8 MiB from the lamp's own account handed to the eyes in parts on the\n\
+         # bus's eyes/photo (#10152), held in their memory only; nothing of a photo leaves the lamp.\n",
+    ),
+    (
+        "product/pai-cloud.service",
+        "Environment=PAI_EYES_PHOTO_DIR=/run/pai-photos\n",
+        "",
+    ),
+    (
+        "product/pai-cloud.service",
+        "# The bus (the microphones, health and the light) and pai-actions' socket (the volume); the\n\
+         # app's photos, for the eyes, with PAI_PHOTO_FACES=on (docs/cloud.md; made by pai.conf at boot);\n",
+        "# The bus (the microphones, health and the light, the app's photos for the eyes) and pai-actions'\n\
+         # socket (the volume);\n",
+    ),
+    (
+        "product/pai-cloud.service",
+        " -/run/pai-photos -/run/pai-attachments",
+        " -/run/pai-attachments",
+    ),
+    (
+        "product/pai-bridge.service",
+        " -/run/pai-records -/run/pai-photos\n",
+        " -/run/pai-records\n",
+    ),
+    (
+        "product/pai-bridge.service",
+        "# the voice's, waking's and the records'; the photos, attachments, the eyes' kept sitting, the camera\n",
+        "# the voice's, waking's and the records'; attachments, the eyes' kept sitting, the camera\n",
+    ),
+    (
+        "product/pai-npu.service",
+        " -/run/pai-eyes-kept -/run/pai-photos -/var/lib/pai-control",
+        " -/run/pai-eyes-kept -/var/lib/pai-control",
+    ),
+    (
+        "product/pai-seen.service",
+        " -/run/pai-eyes-kept -/run/pai-photos -/var/lib/pai-control",
+        " -/run/pai-eyes-kept -/var/lib/pai-control",
+    ),
+];
 
 fn difference(name: &str, actual: &[u8]) -> Option<String> {
     let stripped;
@@ -574,6 +715,10 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
             );
             expected = expected.replacen(from, to, 1);
         }
+    }
+    for (_, from, to) in EDITED.iter().filter(|(edited, ..)| *edited == name) {
+        assert_eq!(expected.matches(from).count(), 1, "{name}: {from:?}");
+        expected = expected.replacen(from, to, 1);
     }
     let expected = expected.into_bytes();
     (actual != expected).then(|| {

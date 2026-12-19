@@ -787,7 +787,7 @@ fn bad_input_prints_the_usage_and_is_status_2_with_nothing_touched() {
     let root = Root::new();
     let elsewhere = root.0.join("recordings");
     let elsewhere = elsewhere.to_str().unwrap();
-    let cases: [&[&str]; 32] = [
+    let cases: [&[&str]; 36] = [
         &[],
         &["frobnicate"],
         &["topics", "extra"],
@@ -819,6 +819,17 @@ fn bad_input_prints_the_usage_and_is_status_2_with_nothing_touched() {
         &["hz", "servos", "--seconds", "soon"],
         &["hz", "servos", "--count", "3"],
         &["pub", "servos", "latest", "1", "--type", "joints"],
+        &["call", "eyes/who", "pai_msgs/EyesWho"],
+        &["call", "eyes/who", "pai_msgs/EyesWho", "{not json"],
+        &[
+            "call",
+            "eyes/who",
+            "pai_msgs/EyesWho",
+            "{}",
+            "--private",
+            "yes",
+        ],
+        &["call", "eyes", "pai_msgs/EyesWho", "{}"],
         &["tap", "servos", "--type", "pai_msgs/JointState"],
     ];
     for arguments in cases {
@@ -1292,4 +1303,62 @@ fn services_and_actions_discover_only_complete_typed_declarations() {
         fs::write(&status, serde_json::to_vec(&wrong).unwrap()).unwrap();
         assert_eq!(list("actions"), "");
     }
+}
+
+/// `call`: one call of a service, its answer printed; no server, or a server
+/// that does not take this process, is status 1 with why, at once.
+#[test]
+fn a_call_is_answered_or_said_why_not() {
+    let root = Root::new();
+    let started = Instant::now();
+    let none = run(
+        &root,
+        &[
+            "call",
+            "eyes/who",
+            "pai_msgs/EyesWho",
+            r#"{"list":true}"#,
+            "--private",
+            "on",
+        ],
+    );
+    assert_eq!(none.status.code(), Some(1));
+    assert!(
+        text(&none.stderr).contains("eyes/who"),
+        "{}",
+        text(&none.stderr)
+    );
+    assert!(started.elapsed() < WAIT);
+    // A server that takes only another unit: this process is refused.
+    let server = std::thread::spawn({
+        let bus = root.bus();
+        move || {
+            let mut server = pai_bus::service::Server::bind_private(
+                &bus,
+                "camera/reauthorize",
+                "pai_msgs/CameraReauthorize",
+                "eyes_camera",
+                &[pai_bus::Writer::new("pai-eyes.service", "pai")],
+            )
+            .unwrap();
+            // Refused before it is taken: nothing comes through.
+            server.recv(WAIT).unwrap()
+        }
+    });
+    thread::sleep(Duration::from_millis(200));
+    let refused = run(
+        &root,
+        &[
+            "call",
+            "camera/reauthorize",
+            "pai_msgs/CameraReauthorize",
+            "{}",
+            "--private",
+            "on",
+            "--seconds",
+            "2",
+        ],
+    );
+    assert_eq!(refused.status.code(), Some(1), "{}", text(&refused.stderr));
+    assert!(server.join().unwrap().is_none());
 }

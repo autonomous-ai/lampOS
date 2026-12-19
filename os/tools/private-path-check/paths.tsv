@@ -43,7 +43,7 @@
 /run/pai-eyes-kept/sitting.json	own	one program's own
 /run/pai-eyes/frames.sock	moved	camera: lamp-control's fast stream reads camera/image (#10547; the PM's c7688637392)
 /run/pai-eyes/full-look.jpg	moved	camera: take a look's picture is a camera/image frame (#10242); the eyes write no still (#10548)
-/run/pai-eyes/known	move	who
+/run/pai-eyes/known	moved	who: an ask on who.sock ({"known":true}, {"tellable_check":[ids]}), the siblings with it (#10152)
 /run/pai-eyes/look.jpg	moved	camera: take a look's picture is a camera/image frame (#10242); the eyes write no still (#10548)
 /run/pai-eyes/permit.sock	keep	the product no longer names it: the camera's grant is voice/camera_permit, taken only from lamp-voice.service as root by each message's kernel-named sender (#10764; the owner's strict topics, #10152 c7726864919). Only lamp-4ace's and lamp-52e6's own units still name it: they pin October voice and eyes builds that pair over it; moved once their owners (first, fifth) re-pin both parts together (ruled c7722683408)
 /run/pai-eyes/present	moved	who: eyes/near (#10353)
@@ -68,7 +68,7 @@
 /run/pai-peek/words.sock	move	voice
 /run/pai-phonon	own	a folder
 /run/pai-phonon/phonon.sock	move	voice
-/run/pai-photos	own	a folder
+/run/pai-photos	moved	photo: the app's photo goes to the eyes in parts on eyes/photo, held in memory only (#10152)
 /run/pai-records	own	the records program's own report folder; was /run/lamp-records, outside the family this list read (ruled c7765367041)
 /run/pai-records/last.json	own	the records program's last report, read back by its own report run; was /run/lamp-records/last.json (ruled c7765367041)
 /run/pai-say	own	a folder

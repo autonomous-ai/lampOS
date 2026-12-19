@@ -47,3 +47,18 @@ After a successful forget on any transport call `clear_replies()` on the
 recall server before accepting further work. This discards cached outcomes
 and invalidates pending handles. It cannot withdraw answers already sent.
 Leave write deduplication intact on remember and forget.
+
+A read service that keeps some requests for a later answer (a wait for a
+change) calls `forget_kept()` instead. It discards the cached outcomes and
+keeps the pending handles valid. The eyes' `eyes/who` calls it after each
+turn's answers.
+
+## Root by hand
+
+`Writer::by_hand()` in a server's list admits root in a login session, a
+person's root shell (`sudo` over ssh). The kernel names root and no unit,
+and the caller's cgroup, read as the call arrives, is exactly
+`/user.slice/user-N.slice/session-M.scope` (`caller::login_session`). It
+suits a tool run by hand, such as the eyes' `eyes/who`. A subscriber's
+writer list never admits it. A test names such a caller by the unit
+`service::TEST_BY_HAND`.

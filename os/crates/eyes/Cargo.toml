@@ -68,6 +68,10 @@ pai-turn-owner = { path = "../turn-owner" }
 # pai-npu's faces socket (`net`).
 rustix = { version = "=1.1.5", features = ["process", "net"] }
 
+# A photo's parts on the bus's eyes/photo (`photo_parts`), and the
+# recorded bus messages a replay test reads.
+base64 = "0.22"
+
 [dev-dependencies]
 # The permit's tests name the voice's service as the sender in the kernel's
 # place (`Bus::subscribe_from_naming`); the eyes' own build never has it.
@@ -75,8 +79,6 @@ pai-bus = { path = "../bus", features = ["test-seam"] }
 # The offline hands benchmark compares tract with the pinned ONNX runtime.
 pai-turn-end = { path = "../turn-end" }
 ort = { version = "=2.0.0-rc.14", default-features = false, features = ["std", "load-dynamic", "api-30"] }
-# Decodes the recorded bus messages a replay test reads.
-base64 = "0.22"
 
 [lints]
 workspace = true

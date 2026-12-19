@@ -18,7 +18,7 @@
 //! rule that a sitting kept through a short closing goes on only for the
 //! same face ([`crate::keep`]).
 //!
-//! Nothing here is the eyes' private files (`--known-file`): the bus only.
+//! Nothing here asks the eyes who is known: the public bus topics only.
 use crate::gate::Inputs;
 use pai_msgs::{ExpressionState, Faces, MicrophonePrivacy, RoomPresence};
 

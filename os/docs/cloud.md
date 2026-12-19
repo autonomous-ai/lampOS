@@ -288,11 +288,18 @@ skill's text whole, as the voice's unasked task news (`crate::unasked`,
 order, one heard again dropped; at most 4 wait while the broker is away and
 go on reconnect, each kept until the broker's ack. A named text (guard mode
 with `PAI_GUARD_NAMES=on`, `MessageOut::unnamed` and `named`, #2562) goes
-named only when it is sent as it is taken and the eyes' `tellable`, read
-just then beside `PAI_CLOUD_KNOWN_FILE` (`pai_msgs::known::still_tellable`),
-still has a yes from each one it names; else, and held or owed, it goes as
-its unnamed words, so a late, held or retried text never names anyone who
-took their yes back. It is also sent unnamed when a send of pai-cloud's own
+named only when it is sent as it is taken and the eyes, asked just then on
+the bus (`eyes/who` on pai-cloud's own bus root, one
+`{"tellable_check":[ids]}` with the ids it names, within 1.5 s;
+`pai_cloud::unasked::still_tellable`, #10152), say each one it names still
+said yes; else, and held or owed, it
+goes as its unnamed words, so a late, held or retried text never names
+anyone who took their yes back. Eyes that refuse the ask, are too old to
+know it, don't answer in time or serve no `eyes/who`, send it unnamed
+too; the journal says each change of how the eyes answer that ask, never a
+name. The names themselves go only to the callers the eyes take by the
+kernel's naming:
+pai-cloud is told a yes or a no, never a name. It is also sent unnamed when a send of pai-cloud's own
 is still not acknowledged, since the MQTT client may hold it behind that one
 (a broker's receive maximum) past the eyes' word. The journal says each
 once: "a named text sent as unnamed: the eyes did not confirm each yes as it
@@ -351,12 +358,12 @@ is the same light. Two differences from V1 the page should know:
 - **The unit** (`deploy/product/pai-cloud.service`) runs it as `pai` and
   hands it those two files and `lamp-update`'s `state.json` (for the build
   until `lamp-update` says one on the bus) through `LoadCredential=`, so no file is widened. It starts only once all
-  three are there and setup is done. It sets
-  `PAI_CLOUD_KNOWN_FILE=/run/pai-eyes/known` (#2562): beside it, the
-  eyes' `tellable`, read as guard mode's named text goes. Read only, as
-  `pai`, under `ProtectSystem=strict` (`/run/pai-eyes` is 0755 and
-  `tellable` the eyes' 0600 file of the same user); missing or unreadable,
-  the text goes unnamed.
+  three are there and setup is done. A named text from an older sender is
+  checked as it goes on the bus (#2562, #10152): the eyes take
+  `{"tellable_check":[ids]}` on `eyes/who` from `pai-cloud.service` and
+  answer a yes or a no; with no eyes there, or no yes, the text goes
+  unnamed. The unit's `PAI_EYES_WHO_SOCKET` is no longer read. There is no known file and no
+  `PAI_CLOUD_KNOWN_FILE` any more.
 - **On in the product (#1815).** The unit itself carries
   `Environment=PAI_CLOUD=on`. V1's `os-server` holds the same client id,
   so the unit stops it as `pai-cloud` really starts:
@@ -472,63 +479,40 @@ Pinned in `tests/it/app_contract.rs` with the stand-in helper.
 
 ## A face from the app's photo (#1968, `faces.add_photo`)
 
-Off unless `PAI_PHOTO_FACES=on`, with the photo folder
-(`PAI_EYES_PHOTO_DIR`, the folder given to `pai-eyes --photo-dir`) and
-the eyes' request socket (`PAI_EYES_WHO_SOCKET`). On in the product
-since 9 Nov (#5750): pai-cloud's, the eyes' and the voice's product units
-set all of it, pinned by `crates/update/tests/install.rs`.
-
-- **The folder is `/run/pai-photos`**, `pai`'s at 0700, made at boot
-  by the product's tmpfiles (`deploy/product/pai.conf`), and pai-cloud's
-  unit may write it (`ReadWritePaths=-/run/pai-photos`). It belongs to
-  neither unit, so it is there before both start, and an eyes or pai-cloud
-  stop, crash or update removes it from under neither (Reviewer-lead on
-  #2263). A folder in the eyes' own `/run/pai-eyes` was made by the eyes
-  after pai-cloud's namespace could be set up, and went with every eyes
-  restart: then read-only to pai-cloud under `ProtectSystem=strict`, and
-  every `faces.add_photo` failed until pai-cloud restarted (reviewer-two
-  and Reviewer-lead on #2263, Mobile on lamp-0c89).
-- **A lamp switching it on** without the product units (a lamp-4ace or a
-  moved lamp) sets both units, each in a drop-in. pai-cloud's takes the
-  three variables:
-
-      [Service]
-      Environment=PAI_PHOTO_FACES=on
-      Environment=PAI_EYES_PHOTO_DIR=/run/pai-photos
-      Environment=PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock
-
-  The eyes' unit gives `--photo-dir` on its command line, so its drop-in
-  clears `ExecStart=` and repeats the product's line (`systemctl cat
-  pai-eyes`) with `--photo-dir /run/pai-photos` at its end:
-
-      [Service]
-      ExecStart=
-      ExecStart=/opt/pai/eyes/current/pai-eyes ... --photo-dir /run/pai-photos
-
-  The voice's asking at the lamp is its own switch (`PAI_PHOTO_FACES` on
-  pai-voice, `docs/switches.md`).
-- **On a lamp whose tmpfiles aren't yet the update's**, the folder isn't
-  there: the `-` lets pai-cloud start anyway, the eyes start without photos
-  (they answer `photos_off`, and their camera, presence and recognition run
-  as before), and `systemd-tmpfiles --create /etc/tmpfiles.d/pai.conf`
-  then a restart of pai-cloud makes it work. Run that before setting the
-  eyes' `--photo-dir`.
-
-pai-cloud and the eyes are both `pai`; the eyes refuse a folder open
-to others, and make it at 0700 if it is missing (`photo::ready`).
+Off unless `PAI_PHOTO_FACES=on`, with a bus, where the eyes take the photo
+(their private `eyes/photo`, #10152). On in the product since 9 Nov
+(#5750): pai-cloud's and the voice's product units set it, pinned by
+`crates/update/tests/install.rs`. The eyes take a photo whenever they
+remember faces; the voice's asking at the lamp is its own switch
+(`PAI_PHOTO_FACES` on pai-voice, `docs/switches.md`).
 
 - **Only the lamp's own account:** the kind comes over the lamp's `fa_channel`
   like every other, which only its signed-in account may publish to
   (`crate::online`).
 - **The photo** is checked: a name of 1 to 40 characters, and base64 that
-  decodes to a JPEG (`FF D8`) of at most 8 MiB (`photos::asked`). Then it's
-  written as a **new** file, `app-<ms>.jpg`, at mode 0600 in the folder.
-  The eyes are asked `{"remember":NAME,"photo":FILE}` with a 2 s deadline,
-  kept short because it's waited for on the runtime that keeps the broker's
-  connection alive.
-- **Never kept:** the eyes read it once and remove it. pai-cloud removes it
-  too afterwards, answered or not, so a photo the eyes never took doesn't
-  stay (`photos::add`).
+  decodes to a JPEG (`FF D8`) of at most 8 MiB (`photos::asked`).
+- **It goes to the eyes on the bus, in parts** (`photos::add`,
+  `pai_ipc::eyes_who::photo`): `{"part":{"at":N,"of":TOTAL,"data":BASE64}}`
+  on `eyes/photo`, at most 36 KiB of the photo each (one bus datagram),
+  each where the last ended and answered `{"have":BYTES}`, all within 2 s;
+  then `{"remember":NAME}` within 2 s more (`photos::DEADLINE`), both kept
+  short because they are waited for on the runtime that keeps the
+  broker's connection alive: at most 2 s, 2 s and a cancel's 200 ms, where
+  the folder's way was 2 s. The parts' time is not measured (no lamp run,
+  no bench with parts); the 2 s is a bound. The eyes take it from `pai-cloud.service` as
+  `pai` alone, hold it in memory only, one photo at a time, and free it
+  once the remember is answered; a part they refuse is their answer, and
+  eyes not answering leave the photo cancelled (`{"cancel":true}`), which
+  they drop after 10 s in any case (`docs/eyes.md`, "A face from a photo").
+- **Why parts and not a file** (#10152, the owner's strict rule: every
+  private path between programs onto the bus): `camera/image` says a
+  frame's path on a topic because a frame is written four times a second
+  for many readers, from the eyes' own folder. A photo is rare, goes to one
+  reader, and was the one file in a folder two programs shared
+  (`/run/pai-photos`, gone from `pai.conf` and every unit with
+  this): carried in the calls, nothing of it is ever on disk.
+- **Never kept:** pai-cloud writes nothing; the eyes keep only the face's
+  print, unconfirmed.
 - **The answer** is the eyes': `added` (unconfirmed) or `remembered`.
   Otherwise their reason in the person's words: no face, more than one
   person, the face too small, not readable, known by another name, a name
@@ -537,16 +521,20 @@ to others, and make it at 0700 if it is missing (`photo::ready`).
 - **Then at the lamp** the voice asks the person once (`PAI_PHOTO_FACES=on`
   in the voice, `docs/eyes.md`, "A face from a photo"). No answer or no
   deletes the face, and so do 30 days unconfirmed.
+- **One build apart:** an older pai-eyes serves no `eyes/photo`, so the
+  app is told the eyes did not answer; a newer pai-eyes answers an older
+  pai-cloud's `{"remember":NAME,"photo":FILE}` `photos_off`.
 
-Tests (`photos.rs`): the switch needs both absolute places; the name and
-the JPEG checked, too long, empty, not base64, not a JPEG and too large
-refused; the photo written 0600 as a new file, the eyes asked for it by
-name, and gone afterwards, also when nobody answers; the eyes' reasons said
-plainly.
+Tests (`photos.rs`): the switch needs a bus; the name and the JPEG checked,
+too long, empty, not base64, not a JPEG and too large refused; the photo
+sent in parts, each where the last ended, then its remember, the eyes
+given back the whole photo; a part refused said; nobody answering said; the
+eyes' reasons said plainly. The eyes' side: `pai_eyes::photo_parts` and
+`services::a_photo_in_parts_goes_whole_to_the_loop_and_its_answer_is_replied`.
 
 ## The faces it knows (#2192, `face.list` and `face.remove`)
 
-There wherever the eyes' request socket (`PAI_EYES_WHO_SOCKET`) is named. The Lamp 2 page's list of faces, and removing one:
+There wherever pai-cloud has a bus, where the eyes are asked (`eyes/who`, #10152). The Lamp 2 page's list of faces, and removing one:
 the privacy half of the photo faces (Mobile on #1396, mobile-P3 item 3).
 pai-cloud keeps nothing; both go to the eyes as the voice's own asks do.
 
@@ -632,14 +620,14 @@ this scoped Eyes erasure as forgetting everywhere.
   `entirely: true` (`faces::remove`): the eyes' forget, then memory's
   `forget_person` for each id the eyes' answer names, and no reminders: it
   has no schedule, while the product's app Remove also cancels the reminders they set. No switch, no broker and no
-  socket of its own: it only connects to the eyes' socket
-  (`/run/pai-eyes/who.sock`, or `PAI_EYES_WHO_SOCKET`) and memory's
-  (`/run/pai-memory/memory.sock`, 0600 to memory's user, or
+  socket of its own: it only asks the eyes on the bus (`eyes/who` on
+  `/run/pai-bus`, or `PAI_BUS_ROOT`; #10152) and connects to memory's
+  socket (`/run/pai-memory/memory.sock`, 0600 to memory's user, or
   `PAI_MEMORY_FORGET_SOCKET`'s narrow one). So it runs as root, in a login
-  session (`sudo` over ssh), the one caller the eyes take a request from by
-  hand (their who socket's caller check, eyes.md "Who is there"): any other
-  user, `pai` included, is
-  refused before a socket is touched (`refused: run as root`). Memory's socket is checked first
+  session (`sudo` over ssh), the one caller the eyes take a call from by
+  hand (their caller check on the bus, eyes.md "Who is asked on the bus"):
+  any other user, `pai` included, is
+  refused before anything is asked (`refused: run as root`). Memory's socket is checked first
   (`access(2)`, write, as the real user): one this user can't open, or
   that isn't there (as root, only that), is refused before the eyes are
   asked anything, naming the socket and asking whether pai-memory is
@@ -653,16 +641,17 @@ this scoped Eyes erasure as forgetting everywhere.
   is 0 only when the face and memory both went, 1 otherwise (memory `kept`
   included), 2 for a wrong call. The units are left
   as they are.
-- **The eyes check who asks:** they take `{"list":true,"waiting":true}`,
-  `{"forget":NAME}` and `{"remember":NAME,"photo":FILE}` from pai-cloud as
+- **The eyes check who asks:** they take `{"list":true,"waiting":true}`
+  and `{"forget":NAME}` from pai-cloud as
   the kernel names it (`pai-cloud.service` run as `pai`). Of the other
   parts running as `pai`, only the developer kit's bridge may ask
   anything there, its four requests (`forget` among them) while Connect SDK
   is on; any other is answered `{"error":"authority"}` (eyes.md, "Who is
   there", who may ask).
-- **2 s** for the eyes' answer, as `faces.add_photo`'s, for the same reason.
+- **2 s** for the eyes' answer, as `faces.add_photo`'s remember (its parts
+  take up to 2 s more, "A face from the app's photo"), for the same reason.
 
-Tests (`faces.rs`): the switch needs the eyes' socket's absolute path; the
+Tests (`faces.rs`): the faces are there only with a bus for the eyes; the
 list as names and `waiting` only, an empty one, and the eyes' error
 refused; a remove's name checked, and each forget answer said; memory's id
 the voice's, asked for the person and their rules, and `forgotten` only

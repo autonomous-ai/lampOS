@@ -2722,7 +2722,7 @@ fn session_person_worker_environment(
 }
 
 // The sticky plan's voice part (the eyes' held mark), to both routes that
-// read the eyes' known file for memory and the owner's checks, the exact
+// read the eyes' known answer for memory and the owner's checks, the exact
 // `on`.
 fn face_sticky_worker_environment(
     role: &str,
@@ -3068,7 +3068,7 @@ fn second_route_worker_environment(
         // The owner's name kept on the paths that lost it on lamp-74ff (#7331).
         crate::known_faces::NAME_LEARN_FIX_ENVIRONMENT,
         // A new face past setup kept with nothing asked (the first builder 18:50).
-        // A new face's save past the face question on a known file kept
+        // A new face's save past the face question on a known answer kept
         // only for a face the eyes know (#7704).
         crate::known_faces::FACE_SAVE_KNOWN_ONLY_ENVIRONMENT,
         // A question whether the lamp knows them is no face save (lamp-74ff, 19 Nov).

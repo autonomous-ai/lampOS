@@ -1,7 +1,7 @@
 //! A face added from a photo, asked about once at the lamp
 //! (`PAI_PHOTO_FACES=on`, the first builder on #1968, 22:12): the eyes keep
-//! it unconfirmed (`pai-eyes --photo-dir`, `docs/eyes.md`, "A face from a
-//! photo") until its person says yes there.
+//! it unconfirmed (sent them on the bus's `eyes/photo`, `docs/eyes.md`, "A
+//! face from a photo") until its person says yes there.
 //!
 //! When the eyes say an unconfirmed face is at the lamp
 //! (`{"photo_here":true}`), the voice tells them it is asking
