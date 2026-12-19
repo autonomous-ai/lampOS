@@ -1,12 +1,19 @@
 # Intel's gaze-estimation-adas-0002 for the A733's NPU (converted, not yet on a lamp)
 
-The commercially clean gaze model for "is the person looking at the lamp": Intel's
-`gaze-estimation-adas-0002` from the Open Model Zoo, Apache-2.0. Intel's README
+A gaze model whose weights carry no non-commercial terms, for "is the person looking
+at the lamp": Intel's `gaze-estimation-adas-0002` from the Open Model Zoo, Apache-2.0. Intel's README
 describes only its validation set ("an internal dataset containing images of 60
 people"). That it was trained on Intel's own data is our inference: Intel names no
 public dataset. It replaces ptgaze's ETH-XGaze ResNet-18 (#10797's
 `models/training/npu-yunet/gaze/`), whose ETH-XGaze and MPIIFaceGaze training data
 are CC BY-NC-SA (non-commercial).
+
+**Not for customers' lamps yet.** Backend's rule (#8964 c7768224324 and c7819063471):
+a model trained, or a conversion calibrated, on data whose terms rule out commercial
+use is not published to customers' lamps. The pinned `.nb` was calibrated on generated
+faces most likely made by a generator trained on FFHQ (CC BY-NC-SA; "The sets" below).
+So it is a measuring tool on the test lamp until it is calibrated again on faces the
+product may use; the scripts take the faces as an argument, and nothing else changes.
 
 **Converted (16 Dec 2026)** with ACUITY 6.30.22 on the x86-64 host (`../convert_gaze_adas.sh`, "Run it"): the
 `one` and `eyes` graphs, each as int16 and as uint8.
@@ -28,7 +35,7 @@ are CC BY-NC-SA (non-commercial).
   - Columns 0-119 hold the two eye squares, as `eyes` has them.
   - Column 120's top row holds the head's yaw, pitch and roll as bytes, one per plane: whole degrees plus 128.
 - **Output:** `gaze_vector` `[1, 3, 1, 1]`, int16 dynamic fixed point at fl 14.
-- **Why it is the one to use.** Nothing runs on the CPU, and no weight ships beside the `.nb`. lamp-npu's `vip.rs`
+- **Why it is the one to use.** Nothing runs on the CPU, and no weight ships beside the `.nb`. pai-npu's `vip.rs`
   loads it as it is, since it takes one input.
 - **The cost of whole degrees.** The head angles go in as whole degrees.
   - The float graph fed whole degrees is equal to the full graph fed the same.
@@ -37,14 +44,14 @@ are CC BY-NC-SA (non-commercial).
 - **Why int16.** It is about float and 3.3 MB. uint8 is half the size, but its error (about 1.3° at p95) moved 2
   samples in 140 across the line.
 
-**Eye squares at 1.6.** The eyes cut each square 1.6 times the corners' distance across; Intel's demo uses 1.8.
-- **Where 1.6 comes from.** It was chosen held out by person on lamp-9e5f's re-record: all 15 folds picked it, and
-  with the vote it read 86.4% against 81.6% at 1.8.
-- **It is fitted on MPIIFaceGaze material.** The re-record was frames of MPIIFaceGaze photos (CC BY-NC-SA 4.0),
-  used under the product owner's 16 Dec ruling to ignore the licence for now. A clean-up would choose it again on
-  data the product may use, such as the consented sessions, or go back to the demo's 1.8.
-- **The pinned int16 was calibrated on 1.8 crops,** so it was checked again on 1.6 crops (`SCALE=1.6
-  make_gaze_adas_sets.py`, `WORK=` a fresh folder):
+**Eye squares at the demo's 1.8.** The eyes cut each square 1.8 times the corners' distance across, as Intel's
+demo does. No data of ours chose it, and the pinned `.nb` was calibrated on 1.8 crops.
+- **1.6 was measured, and does not ship.** Chosen held out by person on lamp-9e5f's re-record, all 15 folds picked
+  it, and with the vote it read 86.4% against 81.6% at 1.8 (run 2).
+- **Why it does not ship.** The re-record was frames of MPIIFaceGaze photos (CC BY-NC-SA 4.0), and a setting fitted
+  on them is not one a sold lamp may take (Backend's rule, above). The consented sessions may choose it again.
+- **The pinned int16 on 1.6 crops,** for that later choice, was checked too (`SCALE=1.6 make_gaze_adas_sets.py`,
+  `WORK=` a fresh folder):
 
 | Check, 140 held-out faces | Gaze against float | Crossed the 15° line |
 |---|---|---|
@@ -53,7 +60,7 @@ are CC BY-NC-SA (non-commercial).
 | uint8, 1.6 calibration | p95 1.89° | 3 |
 
 **On lamp-9e5f** (16 Dec). The material was 180 MPIIFaceGaze photos on a display: frames of photos, not people,
-about 1,920 a run. It ran with the float ONNX on the Mac, on the lamp's frames, not the `.nb`. Balanced per look:
+1,941 and 1,916 looks in the two runs. It ran with the float ONNX on the Mac, on the lamp's frames, not the `.nb`. Balanced per look:
 
 | Reader | Run 1 | Run 2 |
 |---|---|---|
@@ -65,8 +72,8 @@ about 1,920 a run. It ran with the float ONNX on the Mac, on the lamp's frames, 
 
 - Per person, Intel at 1.8 runs from 44% to 100%.
 - It **FAILS** the goal of 95%.
-- Runs differ by about ±1.5 points.
-- The kit and its numbers are in the vision evals' `data/looking-20261216/` (README section 0).
+- The two runs differ by 1.6 points at 1.8 with the vote (83.2% and 81.6%).
+- Each run's score lines are its `score.txt` in the pre-release `lampos-rows-11013` ("Sources", below).
 
 **`eyes`** gives the eye features alone, with the rest of the network on the CPU from `gaze_adas_tail.npz`. It is
 kept for comparison.
@@ -118,7 +125,7 @@ kept for comparison.
 
 These were read from the Open Model Zoo C++ gaze demo
 (`demos/gaze_estimation_demo/cpp`) and checked with numbers. MPIIFaceGaze was
-used to evaluate only.
+used to check them and to measure: nothing that ships is fitted on it.
 
 **Inputs**
 - **`left_eye_image`, `right_eye_image`:** `[1, 3, 60, 60]`, B, G, R planes,
@@ -184,7 +191,7 @@ The eyes port `frame_pose`, `demo_box` and `demo_eye`, then build `one`'s input
   515→320, fc2 320→80, a folded batch norm, fc3 80→3; 0.19 M MACs) run from
   `gaze_adas_tail.npz`.
 - **Ops:** Slice 2, Conv 14, Add 23, Mul 9, Relu 7, Concat 1.
-- **One input:** lamp-npu's `vip.rs` loads only models with one input ("the
+- **One input:** pai-npu's `vip.rs` loads only models with one input ("the
   model has N inputs: one frame is taken") of shape `[1, 3, H, W]` or
   `[1, H, W, 3]`, so this one loads as it is; `one` does too, with nothing on the CPU.
 - **Checked:** eyes + tail against the full ONNX, 100 random inputs: 4e-7.
@@ -213,7 +220,8 @@ The eyes port `frame_pose`, `demo_box` and `demo_eye`, then build `one`'s input
     trained on FFHQ, whose images are CC BY-NC-SA 4.0.
   - So they are most likely from the same generator.
 - **What they are used for.** Here they only set the quantisation's ranges and the held-out check. No weight is
-  trained on them. The PM has the question, with the gaze licence.
+  trained on them, but under Backend's rule a conversion calibrated on them is not published to customers'
+  lamps (above).
 - **Setting:** each face goes in a 1280×960 frame at two sizes (eyes about 80
   and 55 px apart), with its light scaled 0.5–1.15.
 - **Reading:** `lampface.Face` reads each face (YuNet on the 320 picture, Face
@@ -226,11 +234,11 @@ The eyes port `frame_pose`, `demo_box` and `demo_eye`, then build `one`'s input
 - **Float references for the held-out samples:** `float_3in.tsv`,
   `float_eyes.npy`, `float_eyes_head.npy` and, from `../make_gaze_adas_one_set.py`,
   `float_one.tsv`. `../compare_gaze_adas.py` compares a simulation against them.
-- **The eye squares' scale:** `SCALE`. The default 1.6 was chosen on MPIIFaceGaze material (above). Intel's demo,
-  and the pinned `.nb`'s calibration, use 1.8.
+- **The eye squares' scale:** `SCALE`. The default is Intel's demo's 1.8, as the pinned `.nb`'s calibration;
+  `SCALE=1.6` makes the measured variant's sets (above).
 - **Size:** about 144 MB. Generated faces only; no picture of a real person.
 
-## Proxy numbers (float, the Mac; MPIIFaceGaze only evaluates, nothing is fitted on it)
+## Proxy numbers (float, the Mac; MPIIFaceGaze only measures, and nothing that ships is fitted on it)
 
 These numbers come from the scratch `tools/eval_mpii.py`, `analyse_mpii.py`,
 `eval_probe.py` and `timing.py`.
@@ -268,7 +276,8 @@ left out; 33 + 33 looks)
 
 **Crop sensitivity** (the list set, @ 15°)
 - **The square's scale:** 1.6 gives 89.0%, the demo's 1.8 gives 87.9%, 2.0
-  gives 84.8%. Not tuned: MPIIFaceGaze only evaluates, and the demo's 1.8 ships.
+  gives 84.8%. Not tuned on: the demo's 1.8 ships, and 1.6 is the measured
+  variant above.
 - **One bilinear warp** straight to 60×60, instead of the demo's cut, turn and
   bicubic: 87.3%.
 - **No roll alignment:** 87.1%.
@@ -279,14 +288,14 @@ left out; 33 + 33 looks)
 
 ```sh
 python -I models/training/npu-yunet/gaze_adas_onnx.py gaze-estimation-adas-0002.xml gaze-estimation-adas-0002.bin <onnx dir>
-SCALE=1.8 python -I models/training/npu-yunet/make_gaze_adas_sets.py <strangers-big> <vision evals models/> <dir with lampface.py> <onnx dir> <sets dir>
+python -I models/training/npu-yunet/make_gaze_adas_sets.py <strangers-big> <vision evals models/> <dir with lampface.py> <onnx dir> <sets dir>
 python -I models/training/npu-yunet/make_gaze_adas_one_set.py <sets dir> <onnx dir>/gaze_adas_one.onnx
 ```
 
 - The first command reads the FP32 IR, writes the four ONNX graphs (the full one, `one`, `eyes`, `3in`) and the
   tail, and checks them.
-- The second writes `<sets dir>/{calib,heldout}`. `SCALE=1.8` rebuilds the pinned `.nb`'s sets; the default is
-  1.6.
+- The second writes `<sets dir>/{calib,heldout}`. Its default, 1.8, rebuilds the pinned `.nb`'s sets; `SCALE=1.6`
+  makes the measured variant's.
 - The third adds the `one` inputs and `heldout/float_one.tsv`.
 
 **On the x86-64 host.** Copy `gaze_adas_one.onnx`, `gaze_adas_eyes.onnx`,
@@ -307,6 +316,11 @@ models/training/npu-yunet/convert_gaze_adas.sh <work dir> <onnx dir> <sets dir>
      against the file it was fed, which catches a port fed the wrong eye.
   4. Compare with the float model (`<variant>_<type>_compare.txt`).
   5. Export with `--pack-nbg-unify --optimize VIP9000NANODI_PID0X1000003B`.
+- **Failures:** every variant asked is required. A failed import, quantisation,
+  simulation, comparison, export or copy stops that variant (each runs in a
+  subshell with errexit on, never in an OR list, where errexit would be
+  ignored); the others still run, and the script ends with `FAILED:` and the
+  variants, and exits non-zero.
 - **Results:** `<work dir>/work/run/$WORK/out/` (`gaze_adas` by default)
   - `gaze_adas_one_60x121_{uint8,int16}.nb`, `gaze_adas_eyes_60x120_{uint8,int16}.nb`, `gaze_adas_3in_{uint8,int16}.nb`
   - the `.nbg_meta.json` and `.quantize` files, the `.nb` files' `SHA256SUMS`, and the tail.
@@ -341,16 +355,52 @@ models/training/npu-yunet/convert_gaze_adas.sh <work dir> <onnx dir> <sets dir>
   - glasses, low light and closed eyes. The demo runs an eye-state network and
     skips closed eyes; this port does not.
 - **The eye square's scale:** Face Mesh's corners are not Intel's landmark
-  model's. 1.6 was chosen on MPIIFaceGaze material (above); the consented
-  sessions should choose it again.
+  model's. The demo's 1.8 ships; 1.6 read better on MPIIFaceGaze material
+  (above), and the consented sessions may choose it.
+- **A turned head in `one`'s int16:** its calibration used the generated faces'
+  own head angles, near frontal, so the head column's range was set by them. A
+  head turned well past them (40° or more) may saturate there. Not measured
+  yet; a check feeds random angles (yaw ±45°, pitch ±35°) to the `.nb` and its
+  float graph.
+- **The calibration faces:** calibrated again on faces the product may use,
+  before any publish to customers' lamps (above).
 
 ## Datasets and licences (for a later clean-up)
 
-Under the product owner's 16 Dec ruling, the licence is ignored for now. Recorded here so the clean-up knows what to
-replace:
+Backend's rule (#8964 c7768224324 and c7819063471) decides what reaches customers' lamps: nothing trained, tuned
+or calibrated on data whose terms rule out commercial use. Recorded here so the clean-up knows what to replace:
 
 | What | Where it is used | Licence |
 |---|---|---|
 | Intel's gaze-estimation-adas-0002 (weights) | the model | Apache-2.0 (Open Model Zoo); training data: Intel's internal set, by inference |
-| `strangers-big` (generated faces) | calibration and held-out sets | most likely thispersondoesnotexist.com (StyleGAN2 trained on FFHQ, CC BY-NC-SA 4.0); source not written down (above) |
-| MPIIFaceGaze | the proxy numbers, the re-records' photos, and the choice of the 1.6 scale | CC BY-NC-SA 4.0, non-commercial scientific use |
+| `strangers-big` (generated faces) | calibration and held-out sets: the pinned `.nb`'s calibration, so it stays a test-lamp tool until calibrated again | most likely thispersondoesnotexist.com (StyleGAN2 trained on FFHQ, CC BY-NC-SA 4.0); source not written down (above) |
+| MPIIFaceGaze | the proxy numbers, the re-records' photos, and the choice of the 1.6 variant, which does not ship | CC BY-NC-SA 4.0, non-commercial scientific use |
+
+## Sources
+
+Every figure above comes from a file in the pre-release `lampos-rows-11013` (one zip, numbers, logs and scripts
+only; local paths redacted). Where a run kept no file of its own (its scratch folder was deleted), its printout was
+recovered word for word from the session that ran it, under `recovered/`, each with a header saying so.
+
+| Figures | File in `lampos-rows-11013.zip` |
+|---|---|
+| The `.nb` table: gaze against float, crossings | `npu/{one,eyes}_{i16,u8}_compare.txt` |
+| Bytes, 659 calibration and 140 held-out samples, `3in`'s stop | `npu/convert.redacted.log`, `npu/convert-one.redacted.log` |
+| The pinned int16 and the new int16 and uint8 on 1.6 crops | `recovered/s16_recheck_host_logs.txt` |
+| 1.6 chosen by all 15 folds, 86.4% against 81.6% | `recovered/scale_held_out_run2.txt` |
+| lamp-9e5f runs 1 and 2: every reader's line, per person, `facing`, looks | `rerecord/run-20261216-151432/score.txt`, `rerecord/run-20261216-153037/score.txt` (method `rerecord/score.py`; deletions `kit.redacted.log`) |
+| Whole degrees: p95 0.42°, max 0.57° | `sets/heldout/float_3in.tsv` against `float_one.tsv` (recomputed: 0.418°, 0.570°, 0 crossed) |
+| The conventions (3,766 photos, r and slopes, sign and eye flips), proxy (a), crop sensitivity | `recovered/analyse_mpii.txt` |
+| 82.8% and per person 77–96% | `recovered/mpii_context_per_person.txt` |
+| Every MPIIFaceGaze face found | `proxy/eval_mpii.out.txt` |
+| Proxy (b): 98.5%, 100%, 7.5° / 24.8°, and 84.8% without the edge padding (90 faces, 71 angles: the 19 at the edge) | `recovered/eval_probe.txt`, `recovered/eval_probe_no_edge_padding.txt`, `proxy/probe-plan.json` |
+| Proxy (c): times and load | `recovered/timing.txt`, `recovered/timing_threads.txt` |
+| ONNX against the IR (8.2e-7, 5e-5°), eyes + tail (4e-7), the graphs' hashes | `recovered/gaze_adas_onnx_checks.txt`, `recovered/gaze_adas_onnx_checks_one.txt`, `onnx/SHA256SUMS` |
+| The sets' counts and size | `sets/make_gaze_adas_sets.out.txt`, `sets/make_gaze_adas_sets_s16.redacted.out.txt` |
+| Licence, model card and hashes; the PINTO archive's size | `source/omz/`, `recovered/source_sizes_hashes.txt` |
+| The conversion script's failures stop a variant | `checks/errexit-old-new.txt` |
+| The scripts behind the proxy numbers | `tools/` |
+
+No saved output holds: MPIIFaceGaze's head labels against Intel's head-pose network (r +0.38 in yaw; ours, +0.42,
+is line 8 of `recovered/analyse_mpii.txt`), and the tool versions (ACUITY 6.30.22, onnxruntime 1.19.2, OpenVINO 2025.3),
+which come from the hosts' installs.

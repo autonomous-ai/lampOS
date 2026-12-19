@@ -382,9 +382,11 @@ when recorded.
 ## Intel's gaze (`gaze-adas`, converted, not yet on a lamp)
 
 Intel's `gaze-estimation-adas-0002` from the Open Model Zoo is under Apache-2.0. Intel describes only its
-validation set (60 people, internal); that it was trained on Intel's own data is our inference. It is the gaze
-model a sold lamp may use for "is the person looking at the lamp". It replaces the ETH-XGaze ResNet-18 (#10797's
-`gaze/`), whose training data is CC BY-NC-SA.
+validation set (60 people, internal); that it was trained on Intel's own data is our inference. Its weights
+carry no non-commercial terms, so it is the candidate gaze model for "is the person looking at the lamp", in place
+of the ETH-XGaze ResNet-18 (#10797's `gaze/`), whose training data is CC BY-NC-SA. Its pinned conversion was
+calibrated on generated faces that most likely do (`gaze-adas/README.md`), so under Backend's rule it is not
+published to customers' lamps until it is calibrated again on faces the product may use.
 
 How the conversion is set up:
 - **No ONNX from Intel.** Intel ships OpenVINO IR only. `gaze_adas_onnx.py` rebuilds that IR as ONNX op for op;
@@ -400,7 +402,7 @@ How the conversion is set up:
   - `convert_gaze_adas.sh` makes uint8 and int16 builds of each graph.
   - `compare_gaze_adas.py` checks each simulation against the float model.
 - **One input for the whole network.** `one` carries the head's angles as bytes in a 121st column. So the whole
-  network runs on the NPU from one input, as lamp-npu loads models today, with no weight on the CPU.
+  network runs on the NPU from one input, as pai-npu loads models today, with no weight on the CPU.
   `make_gaze_adas_one_set.py` builds its sets from the `eyes` and `head` ones.
 - **Converted, 16 Dec.** On the x86-64 host, `one` is int16, 3.3 MB, the one to pin, its gaze within 0.024
   degrees of float at p95. `eyes` was converted too, as uint8 (1.35 MB) and int16 (3.0 MB).

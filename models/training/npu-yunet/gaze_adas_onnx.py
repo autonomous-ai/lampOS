@@ -17,9 +17,9 @@ Writes to OUT_DIR:
 - gaze_adas_eyes.onnx              one input, `eyes` [1, 3, 60, 120]: the left eye's 60x60 planes in columns 0-59 and
                                    the right eye's in 60-119 (B, G, R, 0..255), sliced apart in the graph; output the
                                    two towers' joint 512 features `eye_features` [1, 512, 1, 1] (the IR's tensor
-                                   "122", before the head angles join). For lamp-npu as it is: vip.rs takes one input.
+                                   "122", before the head angles join). For pai-npu as it is: vip.rs takes one input.
                                    Ops: Slice, Conv, Add, Mul, Relu, Concat.
-- gaze_adas_one.onnx               the whole network on ONE input, for lamp-npu as it is with no weight on the CPU:
+- gaze_adas_one.onnx               the whole network on ONE input, for pai-npu as it is with no weight on the CPU:
                                    `eyes_head` [1, 3, 60, 121], the two eyes' planes in columns 0-119 as `eyes` has
                                    them and, in column 120's top row, the head's yaw, pitch and roll as bytes (each
                                    angle in degrees plus 128, one per plane: B yaw, G pitch, R roll); the graph cuts
