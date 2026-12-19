@@ -1616,10 +1616,6 @@ fn worker_command(
             role,
             var(crate::remember::SEMANTIC_ENVIRONMENT).as_deref(),
         ))
-        .envs(memory_day_lines_no_word_worker_environment(
-            role,
-            var(crate::remember::DAY_LINES_NO_WORD_ENVIRONMENT).as_deref(),
-        ))
         .envs(memory_profile_worker_environment(
             role,
             var(crate::remember::PROFILE_ENVIRONMENT).as_deref(),
@@ -2147,16 +2143,6 @@ fn memory_journal_resumes_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::remember::JOURNAL_RESUMES_ENVIRONMENT, "on"))
-}
-
-// `PAI_MEMORY_DAY_LINES_NO_WORD`, the same narrow way: the exact `on`, to
-// the two routes that recall through the Days client.
-fn memory_day_lines_no_word_worker_environment(
-    role: &str,
-    value: Option<&std::ffi::OsStr>,
-) -> Option<(&'static str, &'static str)> {
-    (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((crate::remember::DAY_LINES_NO_WORD_ENVIRONMENT, "on"))
 }
 
 fn memory_strength_worker_environment(
@@ -2928,10 +2914,8 @@ fn second_route_worker_environment(
         // never as the asker's.
         crate::remember::heard::DONE_YES_AGAIN_ENVIRONMENT,
         crate::remember::LOOKUP_SALT_ENVIRONMENT,
-        // A turn's hits tell the same scope's journal of the week (#9390).
-        crate::remember::HITS_JOURNAL_ENVIRONMENT,
-        // And what was told over the keep window, and recall before a
-        // don't-know about their life (#9390, F1).
+        // A turn's hits tell what was told over the keep window, and recall
+        // before a don't-know about their life (#9390, F1).
         crate::remember::HITS_TOLD_ENVIRONMENT,
         // The bound of the turn's memory searches, a number of ms the
         // worker reads (Jade, 7 Dec: a 180-day store's searches past 60 ms).
@@ -2940,8 +2924,6 @@ fn second_route_worker_environment(
         crate::remember::HITS_MEANING_ENVIRONMENT,
         crate::remember::HITS_MEANING_MS_ENVIRONMENT,
         // An unplaced asker is the sole enrolled owner (Leo, 9 Nov).
-        // The told search by the words that name something (#9390 focus).
-        crate::remember::LOOKUP_FOCUS_ENVIRONMENT,
         // A finished exchange waits briefly for a busy context (#9674).
         crate::remember::EXCHANGE_WAIT_ENVIRONMENT,
         // And a fresh session before the sources bound (#9797).
@@ -3373,12 +3355,10 @@ mod tests {
             crate::second_provider::OWN_ECHO_ENVIRONMENT,
             crate::remember::heard::DONE_YES_AGAIN_ENVIRONMENT,
             crate::remember::LOOKUP_SALT_ENVIRONMENT,
-            crate::remember::HITS_JOURNAL_ENVIRONMENT,
             crate::remember::HITS_TOLD_ENVIRONMENT,
             crate::remember::HITS_WITHIN_MS_ENVIRONMENT,
             crate::remember::HITS_MEANING_ENVIRONMENT,
             crate::remember::HITS_MEANING_MS_ENVIRONMENT,
-            crate::remember::LOOKUP_FOCUS_ENVIRONMENT,
             crate::remember::EXCHANGE_WAIT_ENVIRONMENT,
             crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT,
             crate::remember::OVERALL_SPAN_ENVIRONMENT,
@@ -3780,11 +3760,6 @@ mod tests {
                     (
                         memory_semantic_worker_environment,
                         "PAI_MEMORY_SEMANTIC",
-                        ["provider", "second"].as_slice(),
-                    ),
-                    (
-                        memory_day_lines_no_word_worker_environment,
-                        "PAI_MEMORY_DAY_LINES_NO_WORD",
                         ["provider", "second"].as_slice(),
                     ),
                     (
@@ -4257,7 +4232,6 @@ mod tests {
                     crate::conversation_summary::ENVIRONMENT,
                     crate::nightly::ENVIRONMENT,
                     crate::nightly::CHAPTERS_ENVIRONMENT,
-                    crate::remember::DAY_LINES_NO_WORD_ENVIRONMENT,
                     crate::remember::STRENGTH_ENVIRONMENT,
                     crate::remember::SEMANTIC_ENVIRONMENT,
                     crate::remember::PROFILE_ENVIRONMENT,
@@ -4386,10 +4360,8 @@ mod tests {
                     || name == crate::second_provider::OWN_ECHO_ENVIRONMENT
                     || name == crate::remember::heard::DONE_YES_AGAIN_ENVIRONMENT
                     || name == crate::remember::LOOKUP_SALT_ENVIRONMENT
-                    || name == crate::remember::HITS_JOURNAL_ENVIRONMENT
                     || name == crate::remember::HITS_TOLD_ENVIRONMENT
                     || name == crate::remember::HITS_MEANING_ENVIRONMENT
-                    || name == crate::remember::LOOKUP_FOCUS_ENVIRONMENT
                     || name == crate::remember::EXCHANGE_WAIT_ENVIRONMENT
                     || name == crate::remember::RENEW_BEFORE_BOUND_ENVIRONMENT
                     || name == crate::remember::OVERALL_SPAN_ENVIRONMENT
@@ -4480,7 +4452,6 @@ mod tests {
                     "PAI_KERNEL_CLOCK=on",
                     "PAI_LEDGER_REFENCE=on",
                     "PAI_MEMORY_DAYS=on",
-                    "PAI_MEMORY_DAY_LINES_NO_WORD=on",
                     "PAI_MEMORY_EVENTS=on",
                     "PAI_MEMORY_JOURNAL_RESUMES=on",
                     "PAI_MEMORY_KEEP_HEARD=on",
@@ -4572,7 +4543,6 @@ mod tests {
                     "PAI_MAKE_WEB_JUDGED=on",
                     "PAI_MEMORY_ABOUT_ME_TOLD=on",
                     "PAI_MEMORY_DAYS=on",
-                    "PAI_MEMORY_DAY_LINES_NO_WORD=on",
                     "PAI_MEMORY_DONE_YES_AGAIN=on",
                     "PAI_MEMORY_DONT_KNOW_RECALLS=on",
                     "PAI_MEMORY_DONT_KNOW_WITHIN_MS=400",
@@ -4581,7 +4551,6 @@ mod tests {
                     "PAI_MEMORY_EXCHANGE_WAIT=on",
                     "PAI_MEMORY_FOLLOWS_FACE=on",
                     "PAI_MEMORY_GUEST_MARKED=on",
-                    "PAI_MEMORY_HITS_JOURNAL=on",
                     "PAI_MEMORY_HITS_MEANING=on",
                     "PAI_MEMORY_HITS_MEANING_MS=250",
                     "PAI_MEMORY_HITS_TOLD=on",
@@ -4589,7 +4558,6 @@ mod tests {
                     "PAI_MEMORY_JOURNAL_RESUMES=on",
                     "PAI_MEMORY_KEEP_ASKED=on",
                     "PAI_MEMORY_KEEP_HEARD=on",
-                    "PAI_MEMORY_LOOKUP_FOCUS=on",
                     "PAI_MEMORY_LOOKUP_SALT=on",
                     "PAI_MEMORY_NIGHTLY=on",
                     "PAI_MEMORY_NOTE_BYTES=4096",

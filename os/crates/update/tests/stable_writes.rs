@@ -193,10 +193,12 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // product unit only; the lamp-4ace unit never had them. #10529 group 8
         // (#11530) drops the PAI_MEMORY_NOTE_ABOUT_MOST line, product only.
         // #10529 group 7 (#11528) drops `PAI_MEMORY_NOTICED_IN_RANK`, product
-        // only.
+        // only. #10529 group 4 (#11352) drops the journal, lookup focus and
+        // day-lines switches from the product unit; the lamp-4ace unit is
+        // unchanged.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "9c3d522efcf636841905c7fda52f9c432b8aee648c4af6b03ed31add1aedf48a",
+            "933e29cc00ebbb7219c610bd483559efe6ba01176798d793227c7dc01d580f55",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. Pin the mapped 21233 unit and its

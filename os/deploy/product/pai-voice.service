@@ -415,8 +415,6 @@ Environment=PAI_MEMORY_ABOUT_ME_TOLD=on
 # A correction replaces the kept thing (#2510): on lamp-06c1 on 4 Nov (build 10012) "my favourite colour is green
 # now" after a kept violet called remember with replaces (answer=replaced), one green kept, violet gone from recall.
 Environment=PAI_MEMORY_REPLACES=on
-# PAI_MEMORY_DAY_LINES_NO_WORD: its why and rules are its row in docs/switches.md (#9674).
-Environment=PAI_MEMORY_DAY_LINES_NO_WORD=on
 # A keep the next round doubts is taken back (C37, docs/memory.md); needs the Days memory.
 Environment=PAI_MEMORY_DOUBT_UNDOES=on
 # An unsure line is not kept and nothing is asked (#7739, the owner's no-asks rule, 18 Nov).
@@ -457,17 +455,15 @@ Environment=PAI_MEMORY_ROLE=on
 # The measured memory profile, batch 1 (#9674): settings whose code is on pai-voice, as the corpus ON arms ran them
 # (#9390, #9395, #9396, #9674), each with its row in docs/switches.md. Owed: the ROW on the 1211 night ON arm (sets these
 # 9 via env) decides whether they stay on.
-Environment=PAI_MEMORY_HITS_JOURNAL=on
 Environment=PAI_MEMORY_HITS_TOLD=on
 Environment=PAI_MEMORY_NOTE_NIGHTLY_SUMMARY=on
 Environment=PAI_MEMORY_NIGHTLY_SUMMARY=on
 Environment=PAI_NIGHTLY_ANY_QUIET=on
 # PAI_MEMORY_HITS_WITHIN_MS: the bound the corpus measured, 1208g/1208h; the 60 ms code default cuts the person's search with HITS_TOLD on.
 Environment=PAI_MEMORY_HITS_WITHIN_MS=400
-Environment=PAI_MEMORY_LOOKUP_FOCUS=on
 # PAI_MEMORY_OVERALL_SPAN: its row in docs/switches.md.
 Environment=PAI_MEMORY_OVERALL_SPAN=on
-# HITS_MEANING (#9388, docs/switches.md): acts with HITS_TOLD or HITS_JOURNAL, HITS_WITHIN_MS over 250
+# HITS_MEANING (#9388, docs/switches.md): acts with HITS_TOLD, HITS_WITHIN_MS over 250
 # (#9933) and a same-build pai-memory.
 Environment=PAI_MEMORY_HITS_MEANING=on
 # PAI_SERVICE_RECORDS: its why and rules are its row in docs/switches.md.

@@ -457,7 +457,6 @@ trong lần tìm có giới hạn của mỗi lượt: tối đa 200 lượt v�
 (`days::PULL_SCAN_MOST`), nhật ký ghi số dòng đã đọc và số ms, không ghi chữ
 nào. Thời gian kéo tính vào giới hạn của lượt cho lần tìm đó,
 `remember::hits_within()` (60 ms trừ khi có `PAI_MEMORY_HITS_WITHIN_MS`): với
-`PAI_MEMORY_HITS_JOURNAL` là phần danh sách đã nhớ để lại, với
 `PAI_MEMORY_HITS_TOLD` là giới hạn riêng tính từ lúc nó bắt đầu (#9633); lần
 tìm trả lời quá giới hạn đó bị bỏ cả, lượt đó không kể dòng nào của người đó, chỉ những điều
 đã nhớ, và mô hình được báo rằng ký ức tìm chậm, nên điều không được kể chưa chắc
@@ -506,8 +505,8 @@ pai-memory cũ từ chối trường này và giọng nói hỏi lại một l�
 lần tìm có `also` ghi một dòng journal chỉ có số đếm, không có từ nào:
 `pai-memory: recall also: N other phrasings, M terms, E entries, search in K ms`.
 
-Một lần `search` hay `recall` có thể kèm `alias` (#9390, `PAI_MEMORY_LOOKUP_FOCUS`
-của giọng nói): một từ chỉ vai trong câu hỏi ("brother", "darts mate") hỏi luôn cái
+Một lần `search` hay `recall` có thể kèm `alias` (#9390; giọng nói gửi nó ở mọi
+lần recall và ở lần tìm dòng đã kể của chính người hỏi): một từ chỉ vai trong câu hỏi ("brother", "darts mate") hỏi luôn cái
 tên mà người đó đặt cho nó trong các dòng của chính họ ("my brother Soren": sau
 "my"/"our" hoặc trước "named"/"called", tối đa ba tên, đọc từ tối đa 400 dòng như
 vậy; `Days::alias_names`, `search::alias_names`). Một `search` có `alias` còn trả
@@ -1685,7 +1684,7 @@ Khi đèn không nhận ra người hỏi (không thấy mặt quen, không bi�
 lặng») chỉ người hỏi nhưng không phải trong «can/could/may I ask»; «của tôi»,
 «tôi», «mình», «em», «tớ» hay «tao» chỉ chính mình; không tính «ta» hay «con»,
 vốn là từ thường với nghĩa khác), dù câu còn nói gì khác. «I'll», «im», «ive»,
-«tớ» và «tao» chỉ được tính khi bật `PAI_MEMORY_HITS_JOURNAL` hay
+«tớ» và «tao» chỉ được tính khi bật
 `PAI_MEMORY_HITS_TOLD` (#9624, đi cùng #9623); tắt thì quy tắc như trước. Gợi
 ý ở mỗi lượt dùng cùng quy tắc từ này (#9624). Một
 câu không có từ như vậy cũng không được trả gì, trừ khi nó hỏi về căn phòng
@@ -1710,7 +1709,7 @@ cũng không xin nhìn mặt. Nhật ký ghi
 một dòng không có chữ nào của câu hỏi. Câu hỏi về căn phòng từ họ («what's the
 meeting room called?») vẫn được trả lời từ trí nhớ của căn phòng như trước.
 Gợi ý ở mỗi lượt không bao giờ kể nguyên văn dòng nhật ký nào cho họ, dù hỏi
-gì (#9623, với `PAI_MEMORY_HITS_JOURNAL` hay `PAI_MEMORY_HITS_TOLD`); điều
+gì (#9623, với `PAI_MEMORY_HITS_TOLD`); điều
 đã lưu thì vẫn như ở đây.
 Ghi chú phiên khi không nhận ra ai thêm `remember::UNPLACED_ROOM_RULE` (99
 byte) sau quy tắc của căn phòng: không kể những điều này như là của người hỏi,
@@ -2502,26 +2501,25 @@ lamp-06c1 (25/11, S15 req 484), lần hỏi duy nhất có gợi ý kể ghi ch�
 «cà phê ở đây pha với sữa yến mạch và mật ong» đã trả lời «Bạn uống theo cách
 căn phòng giữ»; hai lần không có gợi ý đều nói đó là điều được nói trong phòng.
 Chỉ là một ghi chú: mô hình tự đánh giá điều gì hợp. Với
-`PAI_MEMORY_HITS_JOURNAL` hay `PAI_MEMORY_HITS_TOLD`, một người hỏi mà đèn
+`PAI_MEMORY_HITS_TOLD`, một người hỏi mà đèn
 không nhận ra là ai, và lời hỏi nói về chính họ («my», «I», «tôi»), thì không
 được kể gợi ý nào của căn phòng (#4196). Với `PAI_MEMORY_HITS_TOLD`, một phiên
 mở ra khi không có ai quen cũng không được kể điều gì căn phòng đã ghi nhớ
 trong ghi chú của nó (#9624); câu hỏi về căn phòng vẫn tìm thấy chúng qua gợi ý
-ở mỗi lượt và recall. Tắt cả hai thì như trước.
+ở mỗi lượt và recall. Tắt nó thì như trước.
 
 Với `PAI_MEMORY_HITS_TOLD=on` (tắt nếu không đặt, bật trong sản phẩm (#9674), #9390 F1, mở rộng và thay
 nửa bước 7 ngày của #9393), sau danh sách đã lưu, gợi ý mỗi lượt còn hỏi
 `search` của ký ức trên mọi thứ ký ức còn giữ (không giới hạn ngày; từ #10529
 giọng nói không tự cắt ở 30 ngày nữa, cửa sổ lưu giữ của kho quyết định; lần
 tìm của chính họ hỏi 20 mục trong 8.192 byte, của căn phòng 8, 10 với the stemmed recall, trong 4.096):
-phạm vi của chính lượt ấy, rồi với người đã biết là của căn phòng. Tối đa 3
-dòng, mỗi dòng «nói trước đây vào» ngày của nó. Dòng của chính họ kết thúc
+phạm vi của chính lượt ấy, rồi với người đã biết thì tìm cả trong phòng. Mỗi mục trả về cho tối đa một dòng, không có giới hạn số dòng riêng. Dòng của người hỏi kết thúc
 bằng `HITS_OWN_NOTE`; dòng của căn phòng đến sau và kết thúc bằng
 `HITS_ROOM_NOT_ASKER_NOTE`, không bao giờ kể như của người hỏi. Không bao giờ
 có dòng của cuộc trò chuyện đang diễn ra, dòng đã quên, dòng về sức khỏe,
 thuốc men hay tiền bạc (danh sách riêng tư của chính ký ức), và người hỏi mà
 đèn không nhận ra là ai không bao giờ được kể nguyên văn dòng nào, dù hỏi gì
-(#9623, cả với `PAI_MEMORY_HITS_JOURNAL`); điều căn phòng đã lưu vẫn như
+(#9623); điều căn phòng đã lưu vẫn như
 trước: câu hỏi về căn phòng hay về người khác vẫn được kể điều đã lưu của căn
 phòng. Lưới
 «không biết» (`dont_know`) đọc giống thế, chỉ trong phạm
@@ -2590,8 +2588,8 @@ hay không, kể cả cho chính người hỏi
 (`remember::tests::a_ranked_secret_sharing_no_word_is_never_told`)
 (`remember::tests::a_ranked_line_is_told_in_its_rank_whatever_words_it_shares`). Tắt thì như trước.
 
-Với `PAI_MEMORY_OVERALL_SPAN=on` (tắt nếu không đặt, bật trong sản phẩm; đi
-cùng `PAI_MEMORY_LOOKUP_FOCUS`, có tác dụng khi `PAI_MEMORY_HITS_TOLD` bật,
+Với `PAI_MEMORY_OVERALL_SPAN=on` (tắt nếu không đặt, bật trong sản phẩm;
+có tác dụng khi `PAI_MEMORY_HITS_TOLD` bật,
 #9933; #9390), một câu hỏi tổng quát bằng tiếng Anh về những ngày gần đây của
 chính một người đã biết, có nêu người hỏi (I, me, my hay myself: «how has my
 week been?», «how's my week going?», «what's happened to me over the past few
@@ -2602,9 +2600,9 @@ không kèm chữ nào, không bao giờ gửi `fused` (kể cả khi
 `PAI_MEMORY_HITS_MEANING` bật), bỏ ra cuộc trò chuyện đang diễn ra (bảy ngày trước hôm nay
 và hôm nay; ngày gần nhất tính đến hôm nay của thứ được nêu, lùi một tuần nếu
 đó là hôm nay mà câu hỏi nói «last» hay «since» trước nó; 14 ngày đến hôm nay
-với «fortnight», «couple of weeks», «two weeks»; «yesterday», «last night» và
-«last week» như lần tìm điều đã kể vẫn đọc; có «since» thì kéo đến hôm nay),
-rồi kể tối đa 6 dòng, mới nhất trước, mỗi ngày tối đa 2 dòng, không kể câu hỏi
+với «fortnight», «couple of weeks», «two weeks»; «yesterday» và «last night» là
+hôm trước, «last week» là bảy ngày trước hôm nay; có «since» thì kéo đến hôm nay),
+rồi kể các dòng đó, mới nhất trước (không còn con số dòng từ #10529 nhóm 4), mỗi ngày tối đa 2 dòng, không kể câu hỏi
 của người ấy (dòng kết thúc bằng «?», theo dấu câu mà phần nhận dạng giọng nói
 ghi) hay dòng chứa điều bí mật (một dòng có, chẳng hạn, mã PIN, mật mã, tên đăng
 nhập, OTP/CVV/IBAN, hay bất kỳ số nào từ 6 chữ số trở lên trừ số tiền, giờ,

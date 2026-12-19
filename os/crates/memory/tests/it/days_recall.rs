@@ -565,7 +565,7 @@ mod newer_first {
 /// goal): "what was my best dish yesterday?" while the person's line of the
 /// day before is "the crab salad at the Gull and Lantern was lovely, I'd go
 /// again." No word is shared, so both lookups came back empty. With
-/// `day_lines` (the voice's `PAI_MEMORY_DAY_LINES_NO_WORD`) a day or span
+/// `day_lines` (#9706; sent by no voice since #10529 group 4) a day or span
 /// asked gives its lines, the asker's only. Synthetic words only.
 mod day_lines_no_word {
     use super::*;
