@@ -239,6 +239,73 @@ mỗi lần giải mã từ 3,25 còn 1,30 ms, pai-eyes từ 38,5% còn 32,4% c�
 lõi. Chi
 tiết: `docs/eyes.md`, mục "The frame" và "Only the rows the crops read".
 
+## Light-ASD chỉ giải mã và đọc khi có một câu nói (#10784)
+
+Không có công tắc. Với `PAI_EYES_SPEAKING_SPAN`, mọi khung hình có khuôn
+mặt ở gần đều được gửi tới luồng cắt mặt của Light-ASD, và trước đây luồng
+này giải mã mỗi khung hình và đọc mỗi giây, dù có ai nói hay không. Nhưng
+quyền phủ quyết của SPAN và CARRY chỉ dùng các lần đọc có giây kết thúc sau
+khi câu nói bắt đầu (`asd::Verdicts::running_mean`, `evidence`). Nay mỗi
+khung hình mang theo câu nói mà mắt biết khi khung hình đến (`asd::Job::line`:
+lúc bắt đầu của đoạn nói bao trùm khung hình, `own_speech::Shared::span_at`,
+cũng là đoạn mà SPAN của mỗi lần nhìn đọc). Hộp khuôn mặt vẫn được chốt như
+trước, 5 khung hình sau; rồi, khi chưa có câu nói nào cần, khung hình được
+giữ nguyên như camera tạo ra và bị bỏ mà không giải mã khi đã cũ hơn khung
+hình mới nhất đến luồng cắt mặt 1,5 giây (`asd::LAZY_HOLD_US`); khi không có
+khung hình nào đến (camera ngừng), tuổi 2 giây của ảnh cắt mặt (`RING_US`,
+kiểm tra mỗi 200 ms) sẽ bỏ nó. Một giây của một khuôn mặt chỉ được đọc khi có câu nói
+bắt đầu trước lúc giây đó kết thúc, và khung hình mới nhất đi kèm câu nói đó
+cách lúc kết thúc tối đa một giây (`asd::LINE_TAIL_US`). Khi đó các khung
+hình của giây đó mới được giải mã, theo thứ tự, giống như khi mỗi khung hình
+được giải mã lúc cắt mặt. Giây nào đến hạn trước khi mắt biết câu nói (đoạn
+nói của mắt được tìm ra sau khi bắt đầu 224 ms, p50, tối đa 272 ms, trên
+`mic2.wav` của ba lần chạy màn hình) thì được đọc muộn, ngay khi biết câu nói
+(`asd::Cropper::line`). Giây nào mà khung hình đã bị bỏ thì không được đọc,
+thay vì đọc khi thiếu khung hình, và được đếm. Không có SPAN, khung hình chỉ
+đến khi có câu nói và mọi giây được đọc như trước. Bản phát lại và bộ đọc
+một luồng của các bài kiểm thử (`asd::Reader`) vẫn đọc mọi giây.
+
+Mọi giây được đọc giống từng byte với khi không có thay đổi này (25 ảnh cắt
+và 100 khung MFCC), và không bỏ sót giây nào mà một câu nói cần
+(`docs/verification/eyes-asd-lazy-20261215/`). Các giây không câu nói nào
+đọc, cùng khung hình của chúng, không bao giờ được giải mã. Dòng mỗi phút kết
+thúc bằng `N frames not decoded for no line, N seconds read late as their
+line began, N let go, the longest catch-up N frames in N ms` (lần đọc bù dài
+nhất trong phút: số khung hình đã giải mã và thời gian). Trên lamp-9e5f
+(16/12, pai-eyes của main 7feece2914 so với bản này, hai cặp khối 5 phút với
+đoạn phim khuôn mặt tắt tiếng; các tệp của lần chạy được đính kèm PR dưới
+dạng bản phát hành thử `lampos-rows-10784`, tệp cho từng số liệu có trong
+README của `docs/verification/eyes-asd-lazy-20261215/`): lần 1 đạt 8/8 tiêu
+chí, pai-eyes giảm 3,6 điểm của một lõi (36,5 xuống 32,9, trung vị của 60
+mẫu của mỗi bản, gộp cả hai khối; theo cặp 36,1 xuống 31,4 và 37,5 xuống
+34,2, trung bình của hai cặp giảm 4,0), 6.099 trên 11.838 khung hình (52%)
+không được giải mã. Lần 2, trên bản có các sửa của lần duyệt: đạt 8/8,
+pai-eyes giảm 5,4 điểm (30,1 xuống 24,7; theo cặp 30,9 xuống 24,9 và 29,4
+xuống 24,6), 10.843 trên 11.854 khung hình (91%) không được giải mã. Không
+giây nào bị bỏ, không giây nào được đọc muộn, không khung hình nào bị bỏ
+qua hàng đợi ở cả hai lần. Thời gian đọc bù đã được đo trên đèn ở lần 2: lần
+đọc bù dài nhất là 20 khung hình trong 60,3 ms, 3,0 ms mỗi khung hình, khoảng
+gấp đôi thời gian giải mã ước tính (1,27 ms); với tốc độ đó, câu nói tệ nhất
+của các khung hình đã ghi (muộn 2 khung hình, giải mã 28) mất khoảng 165 ms.
+Con số đó vượt hàng đợi 4 khung hình của luồng cắt mặt (160 ms,
+`asd::QUEUE`), nên trong một câu như vậy một khung hình camera có thể bị bỏ
+khi đang đọc bù, được đếm trong `dropped` của dòng mỗi phút, không bao giờ
+phải chờ; cả hai lần chạy trên đèn đếm 0. Việc đọc bù chạy trên luồng cắt
+mặt, không bao giờ trên vòng nhìn của mắt hay trên giọng nói. Số `seconds
+read` của Light-ASD mỗi phút nay chỉ đếm các giây của câu nói, nên giảm khi không ai
+nói. Quy tắc mất kết quả đọc (`asd::READS_LOST_AFTER_US`) vẫn đếm qua các
+câu nói như trước; vì các giây giữa hai câu không còn được đọc, hai giây đọc
+lỗi cách nhau từ 30 s trở lên, mỗi giây ở một câu, sẽ đánh dấu mất kết quả
+đọc, và SPAN đọc như khi không có nó cho đến khi có lần đọc tiếp theo, khoảng
+một giây sau khi câu bắt đầu. Khung hình đang chờ là cả khung hình JPEG màu
+của camera, chỉ trong bộ nhớ: 5 khung hình chờ cắt mặt, và khi không có câu
+nói thì thêm những khung hình trong 1,5 giây tính từ khung hình mới nhất đến
+luồng cắt mặt (khoảng 37); khi camera ngừng gửi khung hình, chúng bị bỏ theo
+tuổi 2 giây (`RING_US`) như ảnh cắt mặt, và bị bỏ ngay khi xoá. Khoảng 42
+khung hình là khoảng 5,7 MB với kích thước trung vị 136 KB mỗi khung hình
+(ước tính từ các bản ghi của mắt, chưa đo trên đèn). Chi
+tiết: `docs/eyes.md`, mục "Only for a line".
+
 ## Các công tắc đã bỏ ngày 11/12/2026
 
 Ngày 11/12, chủ sản phẩm quyết định: công tắc nào đã bật sẵn trong sản phẩm

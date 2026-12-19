@@ -111,6 +111,20 @@ pub const FORGET_US: u64 = RING_US;
 /// Jobs that may wait for the worker: a few frames; a frame past that is
 /// dropped and counted, never waited for.
 pub const QUEUE: usize = 4;
+/// How long the crop thread keeps frames undecoded, as the camera made
+/// them, while no line wants their crops ([`Cropper::lazy`]): a read's
+/// second and half a second more, so a line found up to about half a
+/// second after it began still has every frame of the seconds it reads.
+/// Within [`RING_US`], the crops' own bound.
+pub const LAZY_HOLD_US: u64 = 1_500_000;
+/// A line's seconds are read this long past the newest frame offered with
+/// it ([`Job::line`]): its last looks' reads, whose frames the crop thread
+/// reaches [`LOOKAHEAD_FRAMES`] after they came.
+pub const LINE_TAIL_US: u64 = WINDOW_US;
+/// How long a face's seconds that no line read are remembered
+/// ([`Cropper::lazy`]): a line found later that wants one whose frames are
+/// gone counts it let go ([`Counts::let_go`]) rather than forgetting it.
+pub const SKIPPED_KEPT_US: u64 = 10_000_000;
 
 use crate::npu::asd::{EMBEDDING, FRAMES, MFCC, MFCC_FRAMES, SIDE};
 
@@ -1429,6 +1443,13 @@ pub struct Job {
     /// [`Asd::clear`]'s generation when the frame was offered: a frame from
     /// before a clear is never decoded.
     pub generation: u64,
+    /// When the line the speaking read is on began, as the eyes know it when
+    /// the frame is offered (`PAI_EYES_SPEAKING_SPAN`'s span covering the
+    /// frame, `own_speech::Shared::span_at`); `None` with no line. A face's
+    /// second is read only if a line began before its end and was heard
+    /// within [`LINE_TAIL_US`] of it, and a frame is decoded only for such a
+    /// second ([`Cropper::lazy`]); `Some(0)` reads every second.
+    pub line: Option<u64>,
 }
 
 /// One face's last read second.
@@ -1711,13 +1732,27 @@ pub struct Counts {
     /// Looks `PAI_EYES_SPEAKING_SPAN` read as without it, the reads lost
     /// ([`Verdicts::reads_lost`]).
     pub span_fell_back: u64,
+    /// Frames let go undecoded, no line wanting their crops
+    /// ([`Cropper::lazy`]): counted among the frames, never decoded.
+    pub not_decoded: u64,
+    /// Seconds read only once their line was found, after they were due
+    /// ([`Cropper::line`]).
+    pub read_late: u64,
+    /// Seconds a line wanted whose frames had been let go undecoded: not
+    /// read, rather than read short of frames.
+    pub let_go: u64,
+    /// The longest catch-up of the minute ([`Cropper::line`], a line's
+    /// waiting frames decoded at once): how long it took, in microseconds,
+    /// and how many frames it decoded.
+    pub catch_up_us: u64,
+    pub catch_up_frames: u64,
 }
 
 impl Counts {
     /// The minute's line, numbers only.
     pub fn line(&self) -> String {
         format!(
-            "{ENVIRONMENT}, last minute: {} frames cropped ({} dropped, {} undecoded, {:.1} ms a decode and crop{}{}{}), {} seconds read ({} yes, {} slots filled), {} reads skipped while the NPU was busy, {} cleared, {} aged, fell back for no sound {}, too few frames {}, the NPU {}; {} MFCC records; {} looks without SPAN for no read",
+            "{ENVIRONMENT}, last minute: {} frames cropped ({} dropped, {} undecoded, {:.1} ms a decode and crop{}{}{}), {} seconds read ({} yes, {} slots filled), {} reads skipped while the NPU was busy, {} cleared, {} aged, fell back for no sound {}, too few frames {}, the NPU {}; {} MFCC records; {} looks without SPAN for no read; {} frames not decoded for no line, {} seconds read late as their line began, {} let go, the longest catch-up {} frames in {:.1} ms",
             self.frames,
             self.dropped,
             self.undecoded,
@@ -1752,6 +1787,11 @@ impl Counts {
             self.npu_failed,
             self.mfcc_records,
             self.span_fell_back,
+            self.not_decoded,
+            self.read_late,
+            self.let_go,
+            self.catch_up_frames,
+            self.catch_up_us as f64 / 1000.0,
         )
     }
 }
@@ -1768,6 +1808,10 @@ struct Face {
     past: VecDeque<(f64, f64, f64)>,
     /// Its box at the last look already cropped, and that look's time.
     last_look: Option<(u64, (f64, f64, f64))>,
+    /// The ends of its seconds that came due while no line wanted them
+    /// ([`Cropper::lazy`]): read late if a line that began before them is
+    /// found while their frames are still held.
+    skipped: VecDeque<u64>,
 }
 
 /// A read second's frame scores, each the mean with the previous read's
@@ -2066,6 +2110,22 @@ pub struct Cropper {
     not_cut: NotCut,
     /// Each reason a frame's crops' rows were not decoded, said once.
     whole_region_said: Vec<&'static str>,
+    /// Whether frames are decoded and seconds read only for a line
+    /// ([`Cropper::lazy`]); off, every frame is decoded and every due
+    /// second read as it comes.
+    lazy: bool,
+    /// The line known now: when it began and the newest frame offered with
+    /// it ([`Cropper::line`]).
+    line: Option<(u64, u64)>,
+    /// Frames past their lookahead, their boxes settled, waiting undecoded
+    /// for a line ([`Cropper::lazy`]), oldest first.
+    undecoded: VecDeque<(Pending, Vec<Centre>)>,
+    /// The capture time of the newest frame let go undecoded: a second that
+    /// reads back to it is never read ([`Counts::let_go`]).
+    let_go_us: u64,
+    /// [`Asd::clear`]'s generation and the one this cropper's frames are of
+    /// ([`Cropper::with_generation`]): a clear stops a line's catch-up.
+    generation: Option<(Arc<std::sync::atomic::AtomicU64>, u64)>,
 }
 
 impl Cropper {
@@ -2080,7 +2140,55 @@ impl Cropper {
             cut: Vec::new(),
             not_cut: NotCut::default(),
             whole_region_said: Vec::new(),
+            lazy: false,
+            line: None,
+            undecoded: VecDeque::new(),
+            let_go_us: 0,
+            generation: None,
         }
+    }
+
+    /// [`Asd::clear`]'s generation (the crop thread's): once it moves past
+    /// the one this cropper's frames are of ([`Cropper::cleared_to`]), the
+    /// frames waiting for a line go undecoded at once, so a clear never
+    /// waits on a line's catch-up and nothing from before it is decoded
+    /// after it returns, save the one frame being decoded then.
+    pub fn with_generation(mut self, generation: Arc<std::sync::atomic::AtomicU64>) -> Self {
+        let now = generation.load(std::sync::atomic::Ordering::SeqCst);
+        self.generation = Some((generation, now));
+        self
+    }
+
+    /// The frames from now on are of `generation` (the crop thread, after a
+    /// clear's [`Cropper::line_over`]).
+    pub fn cleared_to(&mut self, generation: u64) {
+        if let Some((_, mine)) = self.generation.as_mut() {
+            *mine = generation;
+        }
+    }
+
+    /// Whether a clear came since this cropper's frames' generation.
+    fn cleared(&self) -> bool {
+        self.generation
+            .as_ref()
+            .is_some_and(|(now, mine)| now.load(std::sync::atomic::Ordering::SeqCst) != *mine)
+    }
+
+    /// Frames decoded, and faces' seconds read, only for a line (the eyes'
+    /// crop thread). Each frame's boxes are settled as before, once its
+    /// lookahead's frames have come; then, while no line wants it, it waits
+    /// as the camera made it, at most [`LAZY_HOLD_US`], and goes undecoded.
+    /// A second is read when a line began before its end and the newest
+    /// frame offered with that line ([`Cropper::line`]) is at most
+    /// [`LINE_TAIL_US`] before it: its frames are decoded then, in order,
+    /// the same crops as each decoded as it was cropped. A second that came
+    /// due before its line was known is read late, once it is
+    /// ([`Cropper::line`]). Every second a line reads is the same bytes as
+    /// without this; the seconds no line reads, and their frames, are never
+    /// decoded.
+    pub fn lazy(mut self) -> Self {
+        self.lazy = true;
+        self
     }
 
     pub fn with_smoothing(mut self, smoothing: Smoothing) -> Self {
@@ -2101,6 +2209,7 @@ impl Cropper {
             .map(|face| face.ring.len())
             .sum::<usize>()
             + self.pending.len()
+            + self.undecoded.len()
     }
 
     /// Every crop and waiting frame captured before `cutoff_us` goes, each
@@ -2113,12 +2222,23 @@ impl Cropper {
         self.faces
             .retain(|_, face| !face.ring.is_empty() || face.last_us >= cutoff_us);
         self.pending.retain(|p| p.at_us >= cutoff_us);
+        while self
+            .undecoded
+            .front()
+            .is_some_and(|(p, _)| p.at_us < cutoff_us)
+        {
+            let (gone, _) = self.undecoded.pop_front().expect("not empty");
+            self.let_go(gone.at_us);
+        }
     }
 
     /// The oldest crop or waiting frame held, by its capture time.
     pub fn oldest_us(&self) -> Option<u64> {
         let rings = self.faces.values().filter_map(|face| face.ring.oldest_us());
-        rings.chain(self.pending.front().map(|p| p.at_us)).min()
+        rings
+            .chain(self.pending.front().map(|p| p.at_us))
+            .chain(self.undecoded.front().map(|(p, _)| p.at_us))
+            .min()
     }
 
     /// The newest frame held, by its capture time.
@@ -2288,36 +2408,45 @@ impl Cropper {
             }
             centres.push(centre);
         }
-        let read = match self.decode(&this, &centres) {
-            Some(read) => read,
-            None => return Vec::new(),
-        };
-        let mut asks = Vec::new();
-        for ((id, _), centre) in this.faces.iter().zip(centres) {
-            let face = self.faces.entry(*id).or_default();
-            let cropped = match &read {
-                CropFrom::Grey(grey, origin) => crop(grey, *origin, this.frame, centre),
-                CropFrom::Decoded(decoded) => crop(
-                    &Grey {
-                        width: decoded.width,
-                        height: decoded.height,
-                        bytes: &decoded.bytes,
-                    },
-                    decoded.origin,
-                    this.frame,
-                    centre,
-                ),
-                CropFrom::Rows(rows) => crop_rows(rows.as_ref(), this.frame, centre),
-            };
-            if let Some(crop) = cropped {
-                face.ring.push(at_us, crop);
-                self.counts.lock().expect("counts").crops += 1;
+        let ids: Vec<u32> = this.faces.iter().map(|(id, _)| *id).collect();
+        if self.decodes_now(at_us) {
+            // A line wants this frame's crops: the frames that waited for a
+            // line and its seconds read first, in order, then this one.
+            if let Some((began, _)) = self.line {
+                self.catch_up(began.saturating_sub(WINDOW_US + FRAME_US / 2));
             }
-            let hop = if this.faces.len() > 1 {
+            // A clear meanwhile: this frame, from before it, is not decoded
+            // either (`Asd::clear`).
+            if self.cleared() {
+                return Vec::new();
+            }
+            if !self.cut_crops(&this, &centres) {
+                return Vec::new();
+            }
+        } else {
+            // No line wants it yet: it waits as it came, its boxes settled,
+            // and goes undecoded past the hold.
+            self.undecoded.push_back((this, centres));
+            let newest = self.pending.back().map_or(at_us, |p| p.at_us);
+            let cutoff = newest.saturating_sub(LAZY_HOLD_US);
+            while self
+                .undecoded
+                .front()
+                .is_some_and(|(p, _)| p.at_us < cutoff)
+            {
+                let (gone, _) = self.undecoded.pop_front().expect("not empty");
+                self.let_go(gone.at_us);
+            }
+        }
+        let wanted = self.wants(at_us);
+        let mut asks = Vec::new();
+        for id in &ids {
+            let hop = if ids.len() > 1 {
                 WINDOW_US
             } else {
                 self.smoothing.hop_us
             };
+            let face = self.faces.entry(*id).or_default();
             let due = *face.due_us.get_or_insert(at_us + WINDOW_US);
             if at_us < due {
                 continue;
@@ -2331,36 +2460,199 @@ impl Cropper {
             } else {
                 at_us + hop
             });
-            let every = self.smoothing.every.max(1);
-            let most_missing = MOST_MISSING_FRAMES + FRAMES - FRAMES.div_ceil(every);
-            let Some((crops, filled)) = face.ring.second_filled(at_us, most_missing) else {
-                self.counts.lock().expect("counts").few_frames += 1;
-                continue;
-            };
-            let start = at_us - WINDOW_US;
-            let Some(mfcc) = sound.second(start) else {
-                self.counts.lock().expect("counts").no_sound += 1;
-                // The eyes' own sound is made whatever the line, so a second
-                // with none is the sound's source missing: a failed read.
-                if self
-                    .verdicts
-                    .as_ref()
-                    .is_some_and(|verdicts| verdicts.read_failed(at_us))
+            if !wanted {
+                // No line reads it now; a line found later that began
+                // before its end reads it then (`Cropper::line`).
+                face.skipped.push_back(at_us);
+                while face
+                    .skipped
+                    .front()
+                    .is_some_and(|end| at_us.saturating_sub(*end) > SKIPPED_KEPT_US)
                 {
-                    say_reads(true);
+                    face.skipped.pop_front();
                 }
                 continue;
-            };
-            self.counts.lock().expect("counts").filled += filled as u64;
-            asks.push(Ask {
-                id: *id,
-                end_us: at_us,
-                crops,
-                mfcc,
-                generation: 0,
-            });
+            }
+            if let Some(ask) = self.read(*id, at_us, sound) {
+                asks.push(ask);
+            }
         }
         asks
+    }
+
+    /// Whether frame `at_us`'s crops are cut as it is cropped: always unless
+    /// [`Cropper::lazy`]; lazy, while a line known at most [`LINE_TAIL_US`]
+    /// before it may read it (it is at most a second, and half a frame,
+    /// before the line began).
+    fn decodes_now(&self, at_us: u64) -> bool {
+        !self.lazy
+            || self.line.is_some_and(|(began, seen)| {
+                at_us <= seen + LINE_TAIL_US && at_us + WINDOW_US + FRAME_US / 2 >= began
+            })
+    }
+
+    /// Whether the second ending at `end_us` is read: always unless
+    /// [`Cropper::lazy`]; lazy, when the line known began before its end and
+    /// was heard at most [`LINE_TAIL_US`] before it.
+    fn wants(&self, end_us: u64) -> bool {
+        !self.lazy
+            || self
+                .line
+                .is_some_and(|(began, seen)| end_us > began && end_us <= seen + LINE_TAIL_US)
+    }
+
+    /// The line known as frame `seen_us` is offered: when it began, or
+    /// `None` with no line ([`Job::line`]). Each face's seconds that came due
+    /// before it was known, and end after it began, are read now: their
+    /// frames, waiting undecoded, are decoded first, in order, the same
+    /// crops as each decoded as it was cropped ([`Cropper::lazy`]). Nothing
+    /// unless lazy.
+    pub fn line(&mut self, line: Option<u64>, seen_us: u64, sound: &Sound) -> Vec<Ask> {
+        let Some(began) = line.filter(|_| self.lazy) else {
+            return Vec::new();
+        };
+        self.line = Some((began, seen_us));
+        let wanted = |end: u64| end > began && end <= seen_us + LINE_TAIL_US;
+        let mut late: Vec<(u64, u32)> = self
+            .faces
+            .iter()
+            .flat_map(|(id, face)| {
+                face.skipped
+                    .iter()
+                    .filter(|end| wanted(**end))
+                    .map(|end| (*end, *id))
+            })
+            .collect();
+        if late.is_empty() {
+            return Vec::new();
+        }
+        late.sort_unstable();
+        for face in self.faces.values_mut() {
+            face.skipped.retain(|end| !wanted(*end));
+        }
+        // Every frame those seconds read, from the earliest's start.
+        self.catch_up(began.saturating_sub(WINDOW_US + FRAME_US / 2));
+        if self.cleared() {
+            return Vec::new();
+        }
+        let mut asks = Vec::new();
+        for (end, id) in late {
+            self.counts.lock().expect("counts").read_late += 1;
+            if let Some(ask) = self.read(id, end, sound) {
+                asks.push(ask);
+            }
+        }
+        asks
+    }
+
+    /// The frames waiting undecoded for a line, decoded and cropped in
+    /// order from `from_us` on; those before it go undecoded.
+    /// The longest, its frames and time, is the minute line's.
+    fn catch_up(&mut self, from_us: u64) {
+        let began = Instant::now();
+        let mut decoded = 0u64;
+        while let Some((pending, centres)) = self.undecoded.pop_front() {
+            // A clear meanwhile: none of them is decoded (`Asd::clear`).
+            if self.cleared() {
+                self.undecoded.clear();
+                break;
+            }
+            if pending.at_us < from_us {
+                self.let_go(pending.at_us);
+                continue;
+            }
+            self.cut_crops(&pending, &centres);
+            decoded += 1;
+        }
+        if decoded > 0 {
+            let took_us = u64::try_from(began.elapsed().as_micros()).unwrap_or(u64::MAX);
+            let mut counts = self.counts.lock().expect("counts");
+            if took_us >= counts.catch_up_us {
+                counts.catch_up_us = took_us;
+                counts.catch_up_frames = decoded;
+            }
+        }
+    }
+
+    /// A frame let go undecoded at `at_us`, counted.
+    fn let_go(&mut self, at_us: u64) {
+        self.let_go_us = self.let_go_us.max(at_us);
+        self.counts.lock().expect("counts").not_decoded += 1;
+    }
+
+    /// Frame `this` decoded at its faces' settled `centres` and each face's
+    /// crop kept in its ring; `false` when it does not decode (counted).
+    fn cut_crops(&mut self, this: &Pending, centres: &[Centre]) -> bool {
+        let Some(read) = self.decode(this, centres) else {
+            return false;
+        };
+        for ((id, _), centre) in this.faces.iter().zip(centres) {
+            let cropped = match &read {
+                CropFrom::Grey(grey, origin) => crop(grey, *origin, this.frame, *centre),
+                CropFrom::Decoded(decoded) => crop(
+                    &Grey {
+                        width: decoded.width,
+                        height: decoded.height,
+                        bytes: &decoded.bytes,
+                    },
+                    decoded.origin,
+                    this.frame,
+                    *centre,
+                ),
+                CropFrom::Rows(rows) => crop_rows(rows.as_ref(), this.frame, *centre),
+            };
+            if let Some(crop) = cropped {
+                self.faces
+                    .entry(*id)
+                    .or_default()
+                    .ring
+                    .push(this.at_us, crop);
+                self.counts.lock().expect("counts").crops += 1;
+            }
+        }
+        true
+    }
+
+    /// Face `id`'s second ending at `end_us` as an [`Ask`], from its ring
+    /// and `sound`; `None`, counted, with too few frames or no sound for
+    /// it, and when a frame it reads was let go undecoded.
+    fn read(&mut self, id: u32, end_us: u64, sound: &Sound) -> Option<Ask> {
+        if self.lazy && self.let_go_us + WINDOW_US + FRAME_US / 2 >= end_us && self.let_go_us > 0 {
+            self.counts.lock().expect("counts").let_go += 1;
+            return None;
+        }
+        let every = self.smoothing.every.max(1);
+        let most_missing = MOST_MISSING_FRAMES + FRAMES - FRAMES.div_ceil(every);
+        let filled_second = self
+            .faces
+            .get(&id)
+            .and_then(|face| face.ring.second_filled(end_us, most_missing));
+        let Some((crops, filled)) = filled_second else {
+            self.counts.lock().expect("counts").few_frames += 1;
+            return None;
+        };
+        let start = end_us - WINDOW_US;
+        let Some(mfcc) = sound.second(start) else {
+            self.counts.lock().expect("counts").no_sound += 1;
+            // The eyes' own sound is made whatever the line, so a second
+            // with none is the sound's source missing: a failed read.
+            if self
+                .verdicts
+                .as_ref()
+                .is_some_and(|verdicts| verdicts.read_failed(end_us))
+            {
+                say_reads(true);
+            }
+            return None;
+        };
+        self.counts.lock().expect("counts").filled += filled as u64;
+        Some(Ask {
+            id,
+            end_us,
+            crops,
+            mfcc,
+            generation: 0,
+        })
     }
 
     /// The waiting frame `this` to crop at `centres`: its grey as it came,
@@ -2483,6 +2775,9 @@ impl Cropper {
     pub fn line_over(&mut self) {
         self.faces.clear();
         self.pending.clear();
+        self.undecoded.clear();
+        self.line = None;
+        self.let_go_us = 0;
         forget_cut(&mut self.cut);
     }
 }
@@ -2943,8 +3238,11 @@ impl Asd {
                 }
             })?;
         // The crop thread: decode, crop, and a due second handed on, never
-        // waited for.
-        let mut cropper = Cropper::new(counts.clone()).with_verdicts(verdicts.clone());
+        // waited for; frames decoded and seconds read only for a line.
+        let mut cropper = Cropper::new(counts.clone())
+            .with_verdicts(verdicts.clone())
+            .with_generation(generation.clone())
+            .lazy();
         let crop_sound = sound.clone();
         let crop_counts = counts.clone();
         let crop_generation = generation.clone();
@@ -2965,6 +3263,7 @@ impl Asd {
                         // Its waiting frames, crops and the cut's room
                         // (zeroed after every frame already) go.
                         cropper.line_over();
+                        cropper.cleared_to(now_gen);
                         crop_sound.lock().expect("sound").clear();
                         seen = now_gen;
                     }
@@ -3001,11 +3300,14 @@ impl Asd {
                         continue;
                     }
                     heard.copy_from(&crop_sound.lock().expect("sound"));
+                    // The line as the frame came: seconds due before it was
+                    // known, and ending after it began, are read now.
+                    let mut asks = cropper.line(job.line, job.at_us, &heard);
                     // A frame whose header libjpeg reads waits as the camera
                     // made it, decoded when it is cropped in the rows its
                     // crops read (counted then); one it can't is decoded as
                     // it comes, as before.
-                    let asks = match header_size(&job.jpeg) {
+                    asks.extend(match header_size(&job.jpeg) {
                         Ok(size) => {
                             crop_counts.lock().expect("counts").frames += 1;
                             cropper.frame_jpeg(
@@ -3018,31 +3320,31 @@ impl Asd {
                                 &heard,
                             )
                         }
-                        Err(_) => {
-                            let Some(decoded) = cropper.decode_as_it_comes(&job.jpeg, &job.faces)
-                            else {
-                                heard.clear();
-                                continue;
-                            };
-                            crop_counts.lock().expect("counts").frames += 1;
-                            let picture = Grey {
-                                width: decoded.width,
-                                height: decoded.height,
-                                bytes: &decoded.bytes,
-                            };
-                            let faces = to_pixels(&job.faces, decoded.frame.0, decoded.frame.1);
-                            cropper.frame(
-                                job.at_us,
-                                &picture,
-                                decoded.origin,
-                                decoded.frame,
-                                &faces,
-                                job.look,
-                                job.look_us,
-                                &heard,
-                            )
-                        }
-                    };
+                        Err(_) => match cropper.decode_as_it_comes(&job.jpeg, &job.faces) {
+                            // Not decoded: counted undecoded, nothing cropped;
+                            // the line's late seconds still go.
+                            None => Vec::new(),
+                            Some(decoded) => {
+                                crop_counts.lock().expect("counts").frames += 1;
+                                let picture = Grey {
+                                    width: decoded.width,
+                                    height: decoded.height,
+                                    bytes: &decoded.bytes,
+                                };
+                                let faces = to_pixels(&job.faces, decoded.frame.0, decoded.frame.1);
+                                cropper.frame(
+                                    job.at_us,
+                                    &picture,
+                                    decoded.origin,
+                                    decoded.frame,
+                                    &faces,
+                                    job.look,
+                                    job.look_us,
+                                    &heard,
+                                )
+                            }
+                        },
+                    });
                     // Nothing of the sound outlasts the frame here: a clear
                     // empties the ring alone.
                     heard.clear();
