@@ -47,7 +47,7 @@
     "colours": ["yellow", "red", "green", "blue", "cyan", "purple", "orange", "pink", "white", "warm"],
     "levels": [1, 2, 3, 4, 5],
     "brightness_cap": "software-capped: full white on all 32 is 1.92 A and is not allowed",
-    "source": "docs: components.md, power.md; code: lamp_msgs::Light (COLOURS, BRIGHTEST)"
+    "source": "docs: components.md, power.md; code: pai_msgs::Light (COLOURS, BRIGHTEST)"
   },
   "touch": {
     "base_strip": "MPR121, 12 electrodes, I²C 0x5A: tap, swipe, hold; thresholds calibrated per unit",
