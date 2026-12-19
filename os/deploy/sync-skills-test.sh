@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Tests for sync-skills.sh with no lamp: folders standing for /var/lib/lampOS/skills and
-# lamp-skills' state, and stand-ins for ssh, sshpass and sudo for --lamp. Runs on bash 3.2.
+# Tests for sync-skills.sh with no lamp: folders standing for /var/lib/pai/skills and
+# pai-skills' state, and stand-ins for ssh, sshpass and sudo for --lamp. Runs on bash 3.2.
 # Run: os/deploy/sync-skills-test.sh
 set -uo pipefail
+# The runner's own ssh and sudo settings never reach a case.
+unset PAI_SSH PAI_SUDO LAMP_SSH LAMP_SUDO
 
 SYNC=$(cd "$(dirname "$0")" && pwd)/sync-skills.sh
 REPO=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
@@ -24,6 +26,12 @@ out=$(sync)
 check "a dry run lists startle and reminders to add" '[[ $out == *"add: startle/skill.toml"* && $out == *"add: reminders/skill.toml"* ]]'
 check "a dry run writes nothing" '[[ ! -e $D ]]'
 check "a dry run says so" '[[ $out == *"dry run: nothing written"* ]]'
+
+# The skills folder is never made: --apply to a folder that isn't there writes nothing.
+out=$(sync --apply); code=$?
+check "apply to a missing folder fails" '[[ $code -ne 0 && $out == *"is not a folder: nothing written"* ]]'
+check "apply to a missing folder makes none" '[[ ! -e $D ]]'
+mkdir -p "$D"
 
 # Applied: every product skill's files, no tests, the off line on off skills, 0644 files.
 out=$(sync --apply)
@@ -62,6 +70,7 @@ check "an off skill turned on is written without the off line" 'cmp -s "$D/light
 
 # Use the last revision before Bedtime and Morning shipped enabled.
 D=$T/disabled
+mkdir -p "$D"
 sync_off() { "$SYNC" --rev 43db5a8f15^ --dir "$D" --state-dir "$S" "$@" 2>&1; }
 sync_off --apply >/dev/null
 cp "$D/bedtime-morning/skill.toml" "$T/default-off"
@@ -101,7 +110,7 @@ check "--rev takes that build's PRODUCT_SKILLS" '[[ $out != *"startle/"* && $out
 "$SYNC" --rev no-such-rev --dir "$T/older" --state-dir "$S" >/dev/null 2>&1; code=$?
 check "an unknown --rev fails and writes nothing" '[[ $code -ne 0 && ! -e $T/older ]]'
 
-# --lamp: over stand-in ssh and sudo, password from LAMP_SUDO on sudo's stdin only.
+# --lamp: over stand-in ssh and sudo, password from PAI_SUDO on sudo's stdin only.
 mkdir -p "$T/bin" "$T/tmp"
 printf '%s\n' '#!/usr/bin/env bash' 'while [[ $1 == -o ]]; do shift 2; done' \
   'echo "ssh $1" >>"$FAKE_LOG"; shift' 'exec bash -c "$*"' >"$T/bin/ssh"
@@ -111,28 +120,39 @@ printf '%s\n' '#!/usr/bin/env bash' \
 printf '%s\n' '#!/usr/bin/env bash' 'echo "sshpass $1" >>"$FAKE_LOG"; shift' 'exec "$@"' >"$T/bin/sshpass"
 chmod +x "$T/bin/ssh" "$T/bin/sudo" "$T/bin/sshpass"
 L=$T/lamp-skills
+mkdir -p "$L"
 export FAKE_LOG=$T/log
 : >"$FAKE_LOG"
 out=$(PATH=$T/bin:$PATH "$SYNC" --lamp pi@lamp --dir relative 2>&1); code=$?
 check "a relative --dir is refused" '[[ $code -eq 2 ]]'
-out=$(PATH=$T/bin:$PATH TMPDIR=$T/tmp LAMP_SUDO=pw "$SYNC" --apply --lamp pi@lamp --dir "$L" --state-dir "$S" 2>&1 </dev/null); code=$?
+out=$(PATH=$T/bin:$PATH TMPDIR=$T/tmp PAI_SUDO=pw LAMP_SUDO=old "$SYNC" --apply --lamp pi@lamp --dir "$L" --state-dir "$S" 2>&1 </dev/null); code=$?
 check "--lamp --apply writes the lamp's folder" '[[ $code -eq 0 && -f $L/startle/skill.toml ]]'
 check "--lamp says where it wrote" '[[ $out == *"in $L on pi@lamp"* ]]'
 check "--lamp --apply leaves nothing in either temp folder" '[[ -z $(ls -A "$T/tmp") ]]'
 check "--lamp goes over ssh to the target" 'grep -q "^ssh pi@lamp" "$FAKE_LOG"'
-check "LAMP_SUDO reaches sudo on its stdin" 'grep -q "^sudo password: pw" "$FAKE_LOG"'
+check "PAI_SUDO reaches sudo on its stdin, over the old LAMP_SUDO" 'grep -q "^sudo password: pw" "$FAKE_LOG" && ! grep -q "^sudo password: old" "$FAKE_LOG"'
 check "the password is not in any command line" '! grep -E "^ssh .*pw" "$FAKE_LOG" >/dev/null'
+# The old name is read only while PAI_SUDO is unset.
+rm -rf "$L" && mkdir -p "$L"
+: >"$FAKE_LOG"
+out=$(PATH=$T/bin:$PATH TMPDIR=$T/tmp LAMP_SUDO=old "$SYNC" --apply --lamp pi@lamp --dir "$L" --state-dir "$S" 2>&1 </dev/null); code=$?
+check "LAMP_SUDO reaches sudo while PAI_SUDO is unset" '[[ $code -eq 0 ]] && grep -q "^sudo password: old" "$FAKE_LOG"'
 
 # A refused sudo (Fourteen's P3) writes nothing and leaves no copy on the lamp.
 printf '%s\n' '#!/usr/bin/env bash' 'echo "sudo refused" >>"$FAKE_LOG"; exit 1' >"$T/bin/sudo"
-rm -rf "$L"
+rm -rf "$L" && mkdir -p "$L"
 out=$(PATH=$T/bin:$PATH TMPDIR=$T/tmp "$SYNC" --apply --lamp pi@lamp --dir "$L" --state-dir "$S" 2>&1 </dev/null); code=$?
 check "a refused sudo fails and writes nothing" '[[ $code -ne 0 && ! -e $L/startle ]]'
 check "a refused sudo leaves no copy behind" '[[ -z $(ls -A "$T/tmp") ]]'
 
-# LAMP_SSH replaces the ssh command (Jarvis's P3: sshpass for a lamp reached by password).
+# PAI_SSH replaces the ssh command (Jarvis's P3: sshpass for a lamp reached by password).
+: >"$FAKE_LOG"
+out=$(PATH=$T/bin:$PATH PAI_SSH="sshpass -e ssh" LAMP_SSH=ssh "$SYNC" --lamp pi@lamp --dir "$L" --state-dir "$S" 2>&1 </dev/null)
+check "PAI_SSH replaces the ssh command, over the old LAMP_SSH" 'grep -q "^sshpass -e" "$FAKE_LOG"'
+# The old name is read only while PAI_SSH is unset.
+: >"$FAKE_LOG"
 out=$(PATH=$T/bin:$PATH LAMP_SSH="sshpass -e ssh" "$SYNC" --lamp pi@lamp --dir "$L" --state-dir "$S" 2>&1 </dev/null)
-check "LAMP_SSH replaces the ssh command" 'grep -q "^sshpass -e" "$FAKE_LOG"'
+check "LAMP_SSH replaces the ssh command while PAI_SSH is unset" 'grep -q "^sshpass -e" "$FAKE_LOG"'
 
 # AppleDouble and Finder files (Jarvis's 09:04 on 06c1: a Mac's tar wrote seven `._*`) are never
 # carried, whether macOS tar adds them to the archive or a source tree holds them.
@@ -149,6 +169,7 @@ printf '%s\n' '#!/usr/bin/env bash' \
 chmod +x "$T/bin/tar"
 export REAL_TAR=$(command -v tar)
 A=$T/apple
+mkdir -p "$A"
 : >"$FAKE_LOG"
 out=$(PATH=$T/bin:$PATH "$SYNC" --apply --dir "$A" --state-dir "$S" 2>&1); code=$?
 check "apply through a tar that adds ._ files still writes the skills" '[[ $code -eq 0 && -f $A/startle/skill.toml ]]'
@@ -180,10 +201,34 @@ printf '%s\n' '#!/usr/bin/env bash' \
   'fi' \
   'exec "$REAL_TAR" "$@"' >"$T/bin/tar"
 chmod +x "$T/bin/tar"
+mkdir -p "$T/fromrepo"
 out=$(PATH=$T/bin:$PATH "$G/os/deploy/sync-skills.sh" --apply --dir "$T/fromrepo" --state-dir "$S" 2>&1); code=$?
 rm "$T/bin/tar"
 check "a source tree with ._x syncs through a Mac's tar" '[[ $code -eq 0 && -f $T/fromrepo/startle/skill.toml ]]'
 check "a source tree's ._x and .DS_Store are not carried" '[[ ! -e $T/fromrepo/startle/._x && ! -e $T/fromrepo/startle/.DS_Store ]]'
+
+# The defaults follow the lamp's layout (Reviewer 4 on #11593). A lamp not yet moved has only the
+# old OS's folders: written there, its `on` read there, and the new folder never made (the move
+# refuses a store whose new name is already there).
+R=$T/root-old
+mkdir -p "$R/var/lib/lampOS/skills" "$R/var/lib/lampos-skills-state"
+echo bedtime-morning >"$R/var/lib/lampos-skills-state/on"
+out=$(SYNC_SKILLS_ROOT=$R "$SYNC" --rev 43db5a8f15^ --apply 2>&1); code=$?
+check "a lamp not yet moved is said so" '[[ $code -eq 0 && $out == *"this lamp is not yet moved"* ]]'
+check "a lamp not yet moved gets its skills in the old OS's folder" '[[ -f $R/var/lib/lampOS/skills/startle/skill.toml ]]'
+check "a lamp not yet moved gets no new skills folder" '[[ ! -e $R/var/lib/pai ]]'
+check "a lamp not yet moved has on read from the old OS's state" '[[ $out == *"kept on: bedtime-morning (named in $R/var/lib/lampos-skills-state/on"* ]]'
+# A moved lamp: the new folders, even with the old ones still there.
+R=$T/root-moved
+mkdir -p "$R/var/lib/pai/skills" "$R/var/lib/pai-skills-state" "$R/var/lib/lampOS/skills"
+out=$(SYNC_SKILLS_ROOT=$R "$SYNC" --apply 2>&1); code=$?
+check "a moved lamp is said so" '[[ $code -eq 0 && $out == *"this lamp is moved to the new names"* ]]'
+check "a moved lamp gets its skills in the new folder" '[[ -f $R/var/lib/pai/skills/startle/skill.toml && ! -e $R/var/lib/lampOS/skills/startle ]]'
+# Neither folder: refused, nothing made.
+R=$T/root-none
+mkdir -p "$R"
+out=$(SYNC_SKILLS_ROOT=$R "$SYNC" --apply 2>&1); code=$?
+check "a lamp with no skills folder is refused" '[[ $code -ne 0 && $out == *"no skills folder found"* && -z $(ls -A "$R") ]]'
 
 echo
 if [[ $failures -eq 0 ]]; then echo "all passed"; else echo "$failures failed"; exit 1; fi
