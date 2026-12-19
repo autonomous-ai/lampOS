@@ -12,24 +12,41 @@
 //! the next quiet second after it changes. Numbers, ids and codes only (the Lead's ruling
 //! 2 on #10724): never the words handed over or answered, nor a tool's
 //! arguments.
+//!
+//! Steps 4-6 put receipts on the same queue: `brain/calls` (a skill's run
+//! started on `start.sock`, pai-tasks' Harness status and readiness calls,
+//! the computers' engines file written), `brain/cut` (each abort sent to an
+//! engine), `tasks/approvals` (each approval prompt the fence policy
+//! answered), and `brain/config`, a kept value the worker looks at every
+//! [`CONFIG_EVERY`] (each engine's settings, guidance, skills and memory by
+//! their files, the store, the copies lost).
 use crate::harness::{EngineKind, WatchEvent};
 use pai_agent_gateway::{Phase, Progress, TurnKind};
 use pai_bus::{Bus, Publisher};
-use pai_msgs::{BrainHop, BrainReply, BrainRun, BrainTurn, brain_agent_named, brain_tool_named};
+use pai_msgs::{
+    BrainCall, BrainCallKind, BrainConfig, BrainCut, BrainFile, BrainHop, BrainReply, BrainRun,
+    BrainSetup, BrainTurn, TaskApproval, brain_agent_named, brain_tool_named,
+};
 use std::ffi::OsString;
 use std::io;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// The most copies waiting for the worker; one more is dropped.
 pub const QUEUE: usize = 64;
+/// How often the worker looks at the brain's files for `brain/config`.
+pub const CONFIG_EVERY: Duration = Duration::from_secs(30);
 
 pub enum Mirror {
     Turn(BrainTurn),
     Reply(BrainReply),
     Run(BrainRun),
+    Call(BrainCall),
+    Cut(BrainCut),
+    Approval(TaskApproval),
 }
 
 /// The queue's sending end, and how many copies it dropped.
@@ -49,6 +66,9 @@ impl Mirror {
             Mirror::Turn(turn) => (BrainTurn::TOPIC, turn.agent.as_deref()),
             Mirror::Reply(reply) => (BrainReply::TOPIC, reply.agent.as_deref()),
             Mirror::Run(run) => (BrainRun::TOPIC, Some(run.agent.as_str())),
+            Mirror::Call(call) => (BrainCall::TOPIC, Some(call.caller.as_str())),
+            Mirror::Cut(cut) => (BrainCut::TOPIC, cut.agent.as_deref()),
+            Mirror::Approval(approval) => (TaskApproval::TOPIC, Some(approval.engine.as_str())),
         }
     }
 }
@@ -86,16 +106,65 @@ impl Mirrors {
 
 static MIRRORS: OnceLock<Mirrors> = OnceLock::new();
 
-/// Declares the three topics and starts the worker (`serve`'s start). An
-/// error leaves the mirrors off; the turns go on as ever.
-pub fn start(bus: &Bus) -> io::Result<()> {
+/// The worker's publishers, one a topic.
+struct Publishers {
+    turn: Publisher,
+    reply: Publisher,
+    run: Publisher,
+    call: Publisher,
+    cut: Publisher,
+    approval: Publisher,
+    config: Publisher,
+}
+
+/// The worker's publishers, each topic declared (`serve`'s start).
+fn publishers(bus: &Bus) -> io::Result<Publishers> {
     let turn = bus.publisher_declared(BrainTurn::TOPIC, &BrainTurn::declaration(), "tasks")?;
     let reply = bus.publisher_declared(BrainReply::TOPIC, &BrainReply::declaration(), "tasks")?;
     let run = bus.publisher_declared(BrainRun::TOPIC, &BrainRun::declaration(), "tasks")?;
+    let call = bus.publisher_declared(BrainCall::TOPIC, &BrainCall::declaration(), "tasks")?;
+    let cut = bus.publisher_declared(BrainCut::TOPIC, &BrainCut::declaration(), "tasks")?;
+    let approval =
+        bus.publisher_declared(TaskApproval::TOPIC, &TaskApproval::declaration(), "tasks")?;
+    let config =
+        bus.publisher_declared(BrainConfig::TOPIC, &BrainConfig::declaration(), "tasks")?;
+    Ok(Publishers {
+        turn,
+        reply,
+        run,
+        call,
+        cut,
+        approval,
+        config,
+    })
+}
+
+impl Publishers {
+    fn alive(&mut self) {
+        for publisher in [
+            &mut self.turn,
+            &mut self.reply,
+            &mut self.run,
+            &mut self.call,
+            &mut self.cut,
+            &mut self.approval,
+            &mut self.config,
+        ] {
+            let _ = publisher.alive();
+        }
+    }
+}
+
+/// Declares the topics and starts the worker (`serve`'s start); `store` is
+/// pai-tasks' state folder, whose store `brain/config` names. An error
+/// leaves the mirrors off; the turns go on as ever.
+pub fn start(bus: &Bus, store: &Path) -> io::Result<()> {
+    let publishers = publishers(bus)?;
+    let store = store.join(crate::store::DATABASE);
     let (send, receive) = mpsc::sync_channel(QUEUE);
     std::thread::Builder::new()
         .name("brain-mirrors".into())
-        .spawn(move || publish_loop(receive, turn, reply, run))?;
+        .spawn(move || publish_loop(receive, publishers, &store))?;
     let _ = MIRRORS.set(Mirrors::new(send));
     Ok(())
 }
@@ -113,28 +182,60 @@ fn tell(mirror: Mirror) {
     }
 }
 
-fn publish_loop(
-    receive: Receiver<Mirror>,
-    mut turn: Publisher,
-    mut reply: Publisher,
-    mut run: Publisher,
-) {
+fn publish_loop(receive: Receiver<Mirror>, mut out: Publishers, store: &Path) {
     let mut errors = 0u64;
     let mut said = (0u64, 0u64);
+    let mut config: Option<BrainConfig> = None;
+    let mut looked: Option<Instant> = None;
     loop {
+        // The config looked at first, then every CONFIG_EVERY, between
+        // copies: the files' stats and the folders' entries counted,
+        // published when it changed (a change that fails its check counted
+        // as not published, said with the others).
+        if looked.is_none_or(|at| at.elapsed() >= CONFIG_EVERY) {
+            looked = Some(Instant::now());
+            let dropped = MIRRORS.get().map_or(0, Mirrors::dropped);
+            let now = brain_config(&lamp_files(), store, dropped, errors);
+            // A change of the files or the store, never of the losses
+            // alone (a failed check counted would otherwise feed itself).
+            let same = |old: &BrainConfig| old.engines == now.engines && old.store == now.store;
+            if !config.as_ref().is_some_and(same) {
+                // A write that failed is tried again at the next look; a
+                // check that failed is not (it would fail again).
+                let before = errors;
+                let checked = now.check().is_ok();
+                if checked {
+                    crate::runtime::publish(&mut out.config, &now, &mut errors);
+                } else {
+                    errors = errors.saturating_add(1);
+                }
+                if !checked || errors == before {
+                    config = Some(now);
+                }
+            }
+        }
         match receive.recv_timeout(Duration::from_secs(1)) {
             Ok(Mirror::Turn(value)) if value.check().is_ok() => {
-                crate::runtime::publish(&mut turn, &value, &mut errors)
+                crate::runtime::publish(&mut out.turn, &value, &mut errors)
             }
             Ok(Mirror::Reply(value)) if value.check().is_ok() => {
-                crate::runtime::publish(&mut reply, &value, &mut errors)
+                crate::runtime::publish(&mut out.reply, &value, &mut errors)
             }
             Ok(Mirror::Run(value)) if value.check().is_ok() => {
-                crate::runtime::publish(&mut run, &value, &mut errors)
+                crate::runtime::publish(&mut out.run, &value, &mut errors)
+            }
+            Ok(Mirror::Call(value)) if value.check().is_ok() => {
+                crate::runtime::publish(&mut out.call, &value, &mut errors)
+            }
+            Ok(Mirror::Cut(value)) if value.check().is_ok() => {
+                crate::runtime::publish(&mut out.cut, &value, &mut errors)
+            }
+            Ok(Mirror::Approval(value)) if value.check().is_ok() => {
+                crate::runtime::publish(&mut out.approval, &value, &mut errors)
             }
             Ok(_) => errors = errors.saturating_add(1),
             Err(RecvTimeoutError::Timeout) => {
-                let _ = (turn.alive(), reply.alive(), run.alive());
+                out.alive();
                 // Copies lost, said once a change: a full queue or a write
                 // that failed.
                 let dropped = MIRRORS.get().map_or(0, Mirrors::dropped);
@@ -261,8 +362,9 @@ pub fn run(engine: EngineKind, agent: &str, kind: TurnKind, progress: &Progress)
 
 /// One of pai-tasks' Harness calls, once it answered: `new`, `reply` and
 /// `close` go to the agent (`brain/turn`), `show` and `wait` read a result
-/// back (`brain/reply`); others (`ps`, `machines`, `login` …) are not
-/// mirrored (`watch`'s events are, one by one: [`harness_watch`]).
+/// back (`brain/reply`), `ps` (status), `machines` and `login`
+/// (readiness) are said as calls (`brain/calls`); others are not mirrored
+/// (`watch`'s events are, one by one: [`harness_watch`]).
 pub fn harness_call(args: &[OsString], outcome: &str, out_bytes: usize, took: Duration) {
     if let Some(mirror) = harness_mirror(args, outcome, out_bytes, took) {
         tell(mirror);
@@ -276,6 +378,23 @@ fn harness_mirror(
     took: Duration,
 ) -> Option<Mirror> {
     let verb = args.first().and_then(|arg| arg.to_str());
+    let kind = match verb {
+        Some("ps") => Some(BrainCallKind::HarnessPs),
+        Some("machines") => Some(BrainCallKind::HarnessMachines),
+        Some("login") => Some(BrainCallKind::HarnessLogin),
+        _ => None,
+    };
+    if let Some(kind) = kind {
+        return Some(Mirror::Call(BrainCall {
+            kind,
+            caller: "tasks".into(),
+            outcome: outcome.into(),
+            bytes_in: args.iter().map(|arg| arg.len() as u64).sum(),
+            bytes_out: out_bytes as u64,
+            ms: ms(took),
+            at_unix_ms: crate::works::unix_ms(),
+        }));
+    }
     let hop = match verb {
         Some("new") => BrainHop::HarnessNew,
         Some("reply") => BrainHop::HarnessReply,
@@ -340,10 +459,182 @@ pub fn harness_watch(agent: &str, event: WatchEvent) {
     }));
 }
 
+/// Each engine's files on the lamp, as lamp-update installs them and
+/// pai-tasks writes them: (engine, settings, guidance, skills, memory).
+type EngineFiles = (
+    &'static str,
+    PathBuf,
+    Option<PathBuf>,
+    PathBuf,
+    Option<PathBuf>,
+);
+
+/// The lamp's: OpenClaw's and Hermes' settings and guidance (`AGENTS.md`
+/// in the lamp's work folder), their own memory folders; Codex and Claude
+/// Code keep no memory (a fresh process each task) and read no guidance
+/// file pai-tasks writes. ponytail: the memory folders are the engines'
+/// defaults (OpenClaw's is `<workspace>/memory`, the workspace being
+/// the lamp's work folder `lamp`, not its state folder; Hermes'
+/// `memories` in its home); a lamp's check says whether they are there.
+fn lamp_files() -> Vec<EngineFiles> {
+    use pai_update::{claude_install, codex_install, hermes_install, openclaw_install};
+    let workspace = Path::new(hermes_install::WORK).join("lamp");
+    let guidance = workspace.join(crate::hermes_config::GUIDANCE_FILE);
+    let skills = PathBuf::from(crate::hermes_config::SKILLS_DIR);
+    vec![
+        (
+            "openclaw",
+            openclaw_install::CONFIG.into(),
+            Some(guidance.clone()),
+            skills.clone(),
+            Some(workspace.join("memory")),
+        ),
+        (
+            "hermes",
+            Path::new(hermes_install::HERMES_HOME).join("config.yaml"),
+            Some(guidance),
+            skills.clone(),
+            Some(Path::new(hermes_install::HERMES_HOME).join("memories")),
+        ),
+        (
+            "codex",
+            codex_install::CONFIG.into(),
+            None,
+            skills.clone(),
+            None,
+        ),
+        ("claude", claude_install::NS.into(), None, skills, None),
+    ]
+}
+
+/// `path` as it is now: a file's bytes, a folder's entries, its last
+/// change; not there, all 0.
+fn file_seen(path: &Path) -> BrainFile {
+    let metadata = std::fs::metadata(path).ok();
+    let there = metadata.is_some();
+    let size = match &metadata {
+        Some(metadata) if metadata.is_dir() => {
+            std::fs::read_dir(path).map_or(0, |dir| dir.count() as u64)
+        }
+        Some(metadata) => metadata.len(),
+        None => 0,
+    };
+    let modified_unix_ms = metadata
+        .and_then(|metadata| metadata.modified().ok())
+        .and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, ms);
+    BrainFile {
+        path: path.to_string_lossy().into_owned(),
+        there,
+        size,
+        modified_unix_ms,
+    }
+}
+
+/// `brain/config` now, from `files`, the store and the copies lost.
+fn brain_config(
+    files: &[EngineFiles],
+    store: &Path,
+    dropped: u64,
+    not_published: u64,
+) -> BrainConfig {
+    BrainConfig {
+        engines: files
+            .iter()
+            .map(|(engine, config, guidance, skills, memory)| BrainSetup {
+                engine: (*engine).into(),
+                config: file_seen(config),
+                guidance: guidance.as_deref().map(file_seen),
+                skills: file_seen(skills),
+                memory: memory.as_deref().map(file_seen),
+            })
+            .collect(),
+        store: file_seen(store),
+        dropped,
+        not_published,
+    }
+}
+
+/// A call's receipt (`brain/calls`), once it answered; `caller` as
+/// [`pai_msgs::brain_caller`] names it.
+pub fn call(
+    kind: BrainCallKind,
+    caller: &str,
+    outcome: &str,
+    bytes_in: usize,
+    bytes_out: usize,
+    took: Duration,
+) {
+    tell(Mirror::Call(BrainCall {
+        kind,
+        caller: caller.into(),
+        outcome: outcome.into(),
+        bytes_in: bytes_in as u64,
+        bytes_out: bytes_out as u64,
+        ms: ms(took),
+        at_unix_ms: crate::works::unix_ms(),
+    }));
+}
+
+/// An abort sent to `engine`'s run of `agent`'s turn, once it answered
+/// (`brain/cut`): `reason` `stop`, `cancel`, `stuck` or `switch`.
+pub fn cut<T, E>(
+    engine: EngineKind,
+    agent: &str,
+    reason: &'static str,
+    aborted: &Result<T, E>,
+    took: Duration,
+) {
+    tell(Mirror::Cut(BrainCut {
+        engine: engine.bus_name(),
+        agent: agent_of(agent),
+        reason: reason.into(),
+        outcome: if aborted.is_ok() { "ok" } else { "failed" }.into(),
+        ms: ms(took),
+        at_unix_ms: crate::works::unix_ms(),
+    }));
+}
+
+/// `policy` as it is, each answer said on `tasks/approvals` once given
+/// (`allows`: its allow-once answer). Never the prompt's command.
+#[allow(clippy::type_complexity)]
+pub fn said_policy<A: 'static, D: Copy + PartialEq + Send + Sync + 'static>(
+    engine: EngineKind,
+    policy: std::sync::Arc<dyn Fn(&A) -> D + Send + Sync>,
+    allows: D,
+) -> std::sync::Arc<dyn Fn(&A) -> D + Send + Sync> {
+    std::sync::Arc::new(move |ask| {
+        let decision = policy(ask);
+        approval(engine, decision == allows);
+        decision
+    })
+}
+
+/// An approval prompt of `engine` answered (`tasks/approvals`).
+fn approval(engine: EngineKind, allowed: bool) {
+    tell(Mirror::Approval(TaskApproval {
+        engine: engine.bus_name(),
+        decision: if allowed { "allow_once" } else { "deny" }.into(),
+        at_unix_ms: crate::works::unix_ms(),
+    }));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::time::Instant;
+
+    /// OpenClaw's memory is `<workspace>/memory` (the lamp's work folder),
+    /// never under its state folder, which has no such folder.
+    #[test]
+    fn openclaw_memory_is_in_its_workspace() {
+        let files = lamp_files();
+        let (_, _, guidance, _, memory) = files.iter().find(|f| f.0 == "openclaw").unwrap();
+        let memory = memory.as_ref().unwrap();
+        assert_eq!(memory.parent(), guidance.as_ref().unwrap().parent());
+        assert!(memory.ends_with("lamp/memory"));
+        assert!(!memory.starts_with(pai_update::openclaw_install::STATE));
+    }
 
     fn turn_message() -> Mirror {
         Mirror::Turn(BrainTurn {
@@ -423,26 +714,53 @@ mod tests {
         let mut turns = bus
             .subscribe_typed(BrainTurn::TOPIC, "check", BrainTurn::TYPE)
             .unwrap();
-        let turn = bus
-            .publisher_declared(BrainTurn::TOPIC, &BrainTurn::declaration(), "tasks")
+        let mut cuts = bus
+            .subscribe_typed(BrainCut::TOPIC, "check", BrainCut::TYPE)
             .unwrap();
-        let reply = bus
-            .publisher_declared(BrainReply::TOPIC, &BrainReply::declaration(), "tasks")
-            .unwrap();
-        let run = bus
-            .publisher_declared(BrainRun::TOPIC, &BrainRun::declaration(), "tasks")
-            .unwrap();
+        let publishers = publishers(&bus).unwrap();
+        let store = root.join("tasks.sqlite3");
+        std::fs::write(&store, b"12345").unwrap();
         let (send, receive) = mpsc::sync_channel(QUEUE);
-        let worker = std::thread::spawn(move || publish_loop(receive, turn, reply, run));
+        let looked = store.clone();
+        let worker = std::thread::spawn(move || publish_loop(receive, publishers, &looked));
         let mirrors = Mirrors::new(send);
         mirrors.tell(turn_message());
         let message = turns.recv(Duration::from_secs(2)).unwrap().unwrap();
         let got: BrainTurn = message.parse().unwrap();
         assert_eq!(got.engine, "hermes");
         assert_eq!(got.bytes, 1);
+        mirrors.tell(Mirror::Cut(BrainCut {
+            engine: "codex".into(),
+            agent: None,
+            reason: "stop".into(),
+            outcome: "ok".into(),
+            ms: 4,
+            at_unix_ms: 1,
+        }));
+        let cut: BrainCut = cuts
+            .recv(Duration::from_secs(2))
+            .unwrap()
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert_eq!(
+            (cut.engine.as_str(), cut.reason.as_str()),
+            ("codex", "stop")
+        );
+        // The config was published at the worker's start, the store by its
+        // path and size, never its content.
+        let config: BrainConfig = bus
+            .latest(BrainConfig::TOPIC)
+            .unwrap()
+            .expect("brain/config is kept")
+            .parse()
+            .unwrap();
+        assert_eq!(config.store.path, store.to_string_lossy());
+        assert_eq!((config.store.there, config.store.size), (true, 5));
+        assert_eq!(config.engines.len(), 4);
         drop(mirrors);
         worker.join().unwrap();
-        drop(turns);
+        drop((turns, cuts));
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -459,11 +777,20 @@ mod tests {
             ]
         };
         let took = Duration::from_millis(3);
-        assert!(
-            harness_mirror(&args("ps"), "ok", 10, took).is_none(),
-            "ps is not mirrored"
-        );
-        assert!(harness_mirror(&args("machines"), "ok", 10, took).is_none());
+        for (verb, kind) in [
+            ("ps", BrainCallKind::HarnessPs),
+            ("machines", BrainCallKind::HarnessMachines),
+            ("login", BrainCallKind::HarnessLogin),
+        ] {
+            let Some(Mirror::Call(call)) = harness_mirror(&args(verb), "ok", 10, took) else {
+                panic!("{verb} is said as a call");
+            };
+            assert_eq!((call.kind, call.bytes_out), (kind, 10));
+            assert!(call.check().is_ok());
+            let text = serde_json::to_string(&call).unwrap();
+            assert!(!text.contains("private") && !text.contains("m1"), "{text}");
+        }
+        assert!(harness_mirror(&args("watch"), "ok", 10, took).is_none());
         let Some(Mirror::Turn(turn)) = harness_mirror(&args("reply"), "ok", 10, took) else {
             panic!("a reply is a turn handed over");
         };

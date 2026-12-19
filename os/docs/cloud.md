@@ -3857,6 +3857,14 @@ adds the key itself (`pai_cloud::hermes_llm`).
   Hermes's are. Shown only in tests
   (`hermes_llm::tests::either_engines_switch_serves_the_forwarder`,
   `hermes_llm::tests::the_product_unit_turns_on_both_switches`).
+- **Receipts** (#10724 step 5): each request answered is said on
+  `cloud/model_calls` after the answer's end: its route (`chat`,
+  `responses`, `messages`, `count_tokens`, `gemini`, `models`, `search`, `other`), the
+  HTTP status written, the body's bytes and the milliseconds; never a body,
+  a query, a token or a key. A 64-receipt queue and one worker
+  (`pai_ipc::receipts`, started at pai-cloud's start with its bus) keep
+  it off the request's path; without a bus, nothing is said
+  (`hermes_llm::tests::each_answered_request_is_said_on_model_calls_without_its_words`).
 - **Where:** `127.0.0.1:7741`, loopback only, and a peer that isn't loopback
   is never answered. 7741 is used by no other lampOS part and by neither of
   Hermes' own ports (8642, 8645).

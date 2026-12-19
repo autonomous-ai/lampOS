@@ -6908,6 +6908,36 @@ giờ chờ (worker ghi số bản bị bỏ vào journal vào giây yên đầu
 (`a_stalled_bus_never_holds_a_turn`, `a_stalled_or_gone_worker_never_blocks_a_hop`).
 Khai báo topic lỗi lúc khởi động thì tắt các bản chép, phần vẫn chạy.
 
+## Biên nhận và cấu hình của brain trên bus (#10724 bước 4-6)
+
+Cùng hàng đợi và worker đó cũng mang, luôn bật (không có công tắc):
+
+- `brain/calls`: mỗi lần chạy skill được khởi động trên `start.sock`
+  (`Server::one`, báo khi kết nối kết thúc: `refused`, `claimed` hoặc
+  `started`, bên gọi theo unit của nó), mỗi `harness ps`, `harness machines`
+  và `harness login` pai-tasks chạy (trạng thái và mức sẵn sàng), và mỗi lần
+  ghi file engine của các máy tính (`targets.engines.json`). pai-skills báo
+  mỗi lần brain gọi công cụ skill trên `call.sock` của nó trên cùng topic.
+- `brain/cut`: mỗi lệnh dừng gửi tới lượt chạy của một engine trực tiếp
+  (người dùng dừng, huỷ, lượt bị kẹt, đổi agent), sau khi engine trả lời.
+- `tasks/approvals`: mỗi lời hỏi phê duyệt exec mà fence policy đã quyết cho
+  OpenClaw hoặc Hermes: `allow_once` hoặc `deny`, không bao giờ kèm lệnh. Nó
+  được báo lúc quyết định, trước khi câu trả lời gửi tới engine, nên một câu
+  trả lời engine không nhận được vẫn đọc là đã quyết. Lời hỏi phê duyệt plugin
+  của OpenClaw, do session gateway tự từ chối không qua policy, không được báo.
+- `brain/config`, một giá trị giữ lại: file cấu hình, hướng dẫn
+  (`AGENTS.md`), thư mục skills và thư mục bộ nhớ của từng engine theo đường
+  dẫn (có hay không, kích thước, lần đổi cuối), store của pai-tasks và số
+  bản sao bị mất. Worker xem các file (stat và đếm mục trong thư mục) lúc
+  khởi động và mỗi 30 giây, chỉ đăng khi file hoặc store thay đổi (số bản
+  sao bị mất đi kèm), và ghi lại ở lần xem sau nếu lần ghi trước thất bại;
+  không bao giờ nằm trên đường đi của một lượt.
+
+pai-cloud báo mỗi lần gọi model và tìm kiếm mà forwarder của nó đã trả lời
+trên `cloud/model_calls` (route, mã trạng thái, số byte, thời gian; không bao
+giờ có body, câu truy vấn hay token), từ một hàng đợi riêng cùng dạng
+(`pai_ipc::receipts`). Mọi payload chỉ là mã, số và đường dẫn.
+
 ## Các bước của agent (`tasks/step`, #7267, khi pai-peek ở chế độ monitor (`peek/monitor`))
 
 Khi một việc do pai-tasks giao cho OpenClaw của chính đèn đang được theo
