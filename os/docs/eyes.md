@@ -4367,12 +4367,15 @@ read's thread marks its ask in flight, `npu::ask_activity_marked`):
 - `Npu::looks_on_npu` says whether the looks go to the NPU; a look held
   when the camera closes is forgotten with it.
 
-Modelled at lamp-9e5f's pace (lamp-vision-evals `tools/activity/npu_share.py`;
-the ask's start set to give the desk run's 1.08 busy looks a read), one look
-a read begins about 230 ms late and none falls to the CPU for the run: about
-230 looks a minute instead of 240 while a face is followed. The read keeps
-its pace, so no read is older. Reading every 10 s instead would leave 97.3%
-on the NPU and make the four reads' mean span about 40 s instead of 21.
+Modelled at lamp-9e5f's pace (lamp-vision-evals `tools/activity/npu_share.py`,
+its table `data/activity-b16-20261216/npu-share/npu-share.txt`; the ask's
+start set to give the desk run's 1.08 busy looks a read), one look a read
+begins about 230 ms late and none falls to the CPU for the run: about 230
+looks a minute instead of 240 while a face is followed. The read keeps its
+pace, so no read is older. Reading every 10 s instead would leave 97.3% on
+the NPU, and the four pictures a read is the mean of would span 30.0 s
+instead of 15.8 s at the read (three reads apart), and be 20.0 s old on
+average instead of 10.5 s over the time to the next read.
 The look that offers the picture still has its gaze and its print asked
 just after it, while the run begins, and those can still be answered `busy`
 (the gaze falls back to the mesh alone, the print to the CPU's).
