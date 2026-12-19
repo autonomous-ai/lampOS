@@ -2426,8 +2426,10 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     line for the request (a line the lamp wrote is not read) and sets
     `where`/`who` itself (and drops any `engine`), so a model that leaves them out can't
     send the task elsewhere. The names come only from what this lamp has:
-    the lamp's engines as last read plus Hermes and OpenClaw (by id or the
-    name it is called) and
+    the lamp's engines as last read plus Hermes and OpenClaw (by id, the
+    name it is called, or a form speech to text gives for it in `KINDS`'
+    `heard` list: "open clause", "open close", "open clow", "open klaw" or
+    "open claws" for OpenClaw, "codecs" or "code x" for Codex) and
     the computer staff (Claude Code when none is read); never a fixed list
     of agents. A name counts only as the doer: after "ask", "have", "tell",
     "get" or "let", or "with", "using", "via" or "use" (not "don't ask …",

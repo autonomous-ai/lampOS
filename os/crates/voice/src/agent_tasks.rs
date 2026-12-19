@@ -1076,10 +1076,24 @@ fn named_in_with_rest(
     }
     let mut agents: Vec<Agent> = Vec::new();
     for engine in lamp_engines {
-        let forms: Vec<String> = [plain(engine), plain(display_name(engine))]
+        // Its id, its display name, and the forms speech to text gives for
+        // it ([`KINDS`]' `heard`: "open clause" for OpenClaw), so the lamp's
+        // own engine is known as a computer's agent is (core-loop-m2 on
+        // #9961, lamp-dbda's "Ask OpenClaw …" that named no agent).
+        let heard = KINDS
+            .iter()
+            .filter(|kind| kind.engine == engine.as_str())
+            .flat_map(|kind| kind.heard.iter().copied());
+        let mut forms: Vec<String> = Vec::new();
+        for form in [engine.as_str(), display_name(engine)]
             .into_iter()
-            .filter(|form| !form.is_empty())
-            .collect();
+            .chain(heard)
+            .map(plain)
+        {
+            if !form.is_empty() && !forms.contains(&form) {
+                forms.push(form);
+            }
+        }
         if forms.is_empty() {
             continue;
         }
@@ -1209,6 +1223,9 @@ fn named_in_with_rest(
         let found = (1..=MOST_NAME_WORDS.min(words.len() - at))
             .rev()
             .filter(|&count| together(at, count))
+            // A possessive's "s" is never a name's last word: "OpenClaw's"
+            // is "openclaw" and "s", not the heard form "open claws".
+            .filter(|&count| count == 1 || words[at + count - 1] != "s")
             .find_map(|count| {
                 let said = words[at..at + count].concat();
                 agents
@@ -18141,6 +18158,20 @@ pub(crate) mod tests {
             ("Plan my week using OpenClaw", lamp("openclaw")),
             ("send it via open claw", lamp("openclaw")),
             ("get Open Claw to tidy up my notes", lamp("openclaw")),
+            // The lamp's own engine as speech to text gives it (KINDS'
+            // `heard`), one line per form.
+            ("Ask Open Clause to write a two line poem", lamp("openclaw")),
+            ("ask open close to plan my day", lamp("openclaw")),
+            ("Tell open clow to check the weather", lamp("openclaw")),
+            ("have open klaw write a packing list", lamp("openclaw")),
+            ("get open claws to tidy up my notes", lamp("openclaw")),
+            ("Hey Lamp, open clause, plan my day.", lamp("openclaw")),
+            ("ask codecs to fix the tests", lamp("codex")),
+            // The same words as everyday words name nothing.
+            ("open the blinds and close the door", none.clone()),
+            ("Open, close, open again.", none.clone()),
+            ("Tell me about Open Claw's update.", none.clone()),
+            ("what does open clause mean?", none.clone()),
             ("can you ask Hermes to turn on the light", lamp("hermes")),
             // First in the line before a comma, after an opening.
             ("Hermes, write me a haiku.", lamp("hermes")),

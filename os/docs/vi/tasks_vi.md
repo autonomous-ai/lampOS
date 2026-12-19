@@ -5162,8 +5162,10 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   có target riêng, voice đọc câu chính người nói trong request đó (câu do
   đèn viết thì không) và tự đặt `where`/`who` (và bỏ mọi `engine`), để model bỏ sót
   cũng không gửi việc đi nơi khác. Tên chỉ lấy từ những gì đèn này có: các
-  engine của đèn như lần đọc gần nhất cùng Hermes và OpenClaw (theo id hoặc
-  tên gọi) và staff trên
+  engine của đèn như lần đọc gần nhất cùng Hermes và OpenClaw (theo id, tên
+  gọi, hoặc một dạng speech to text nghe ra trong danh sách `heard` của
+  `KINDS`: "open clause", "open close", "open clow", "open klaw" hoặc "open
+  claws" cho OpenClaw, "codecs" hoặc "code x" cho Codex) và staff trên
   máy tính (Claude Code khi chưa đọc được); không bao giờ là danh sách agent
   cố định. Tên chỉ tính khi là người làm: sau "ask", "have", "tell", "get"
   hoặc "let", hoặc "with", "using", "via" hoặc "use" (không tính "don't ask
