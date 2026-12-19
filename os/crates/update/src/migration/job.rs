@@ -27,7 +27,9 @@ use crate::{
 };
 use std::{fs, io, path::Path};
 pub(super) use switch::{ACTIVE, HELD};
-pub use switch::{cleanup_completed, held_health, migrate, recover_if_abandoned, restore};
+pub use switch::{
+    cleanup_completed, held_health, migrate, recover_if_abandoned, restore, return_gone,
+};
 
 pub(super) fn absent(path: &Path) -> bool {
     fs::symlink_metadata(path).is_err_and(|e| e.kind() == io::ErrorKind::NotFound)
