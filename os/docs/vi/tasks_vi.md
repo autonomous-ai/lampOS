@@ -176,6 +176,54 @@ tuyến thứ hai (`second_provider/tests/task_yes_in_code.rs`)
 `a_yes_over_the_lamps_voice_is_not_taken_in_code`,
 `a_typed_yes_is_not_taken_in_code`. Chưa được phát thử trên đèn.
 
+### Tiếng có nói ra chỉ bắt đầu việc sau khi câu trước đó của đèn được nghe trọn (#11309)
+
+Trên Nova (lamp-74ff, 17/12, kit-10766), lời đọc lại của việc 6 bị cắt sau
+1 trong 30 từ bởi một âm thanh 1 từ bắt đầu chồng lên nó (request 7). Tiếng
+có lấy trong code đã từ chối nó (`read_back_heard`), nhưng
+`start_agent_task` của mô hình trên tiếng đó bị biến thành một lần xác nhận
+(#8022 case 2) và việc đã bắt đầu.
+
+Nay một phép kiểm duy nhất, `agent_tasks::yes_may_start`, được
+`confirm_agent_task`, một start trên tiếng có đơn thuần (#8022 case 2) và
+tiếng có lấy trong code (`yes_in_code`) cùng đọc. Nó là `may_confirm`, và
+với tiếng có nói ra (không gõ trong app) thì câu ngay trước đó của đèn, như
+luồng của tiến trình này giữ (`Thread::answered_last_but_cut`), được nói
+trong 120 s và không bị đánh dấu cắt (`heard_whole`). Luồng đánh dấu cắt khi:
+
+- một câu sau đã cắt nó, và chỉ giữ những từ đã phát (`Thread::heard_only`);
+  hoặc
+- tiếng có bắt đầu chồng lên chính giọng của đèn, sau một lần Stop, hoặc
+  bằng cách cắt câu đó (`over_the_lamps_voice`, `after_stop` hay
+  `heard_of_cut` trên Start của tiếng có: provider worker của cả hai tuyến
+  gọi `mark_cut_read_back`). Âm thanh như vậy có thể là tiếng vọng của chính
+  đèn không kém gì một người.
+
+Chỉ câu cuối đó được tính, nói bằng lời nào cũng được: lời của nó vẫn do mô
+hình phán đoán. Phép so khớp lời đọc lại chặt (`read_back_heard`) vẫn chỉ
+thuộc quy tắc một tiếng có và tiếng có lấy trong code, như trước. Không biết
+câu nào thì tiếng có nói ra không bắt đầu gì. **Không hỏi ai đã nói tiếng
+có**: trong phòng riêng, ai nói cũng là chủ (luật ngày 9/11), nên một tiếng
+có từ một giọng không có dấu giọng, không có khuôn mặt, sau một lời đọc lại
+được nghe trọn, vẫn bắt đầu việc.
+
+Khi phép kiểm không đạt, `confirm_agent_task` trả lời đúng câu cũ "Not
+started: the person has not said yes to it since you asked. Ask again if
+they still want it.", và một start trên tiếng có đó chuẩn bị lại việc và đọc
+lại. Không thêm câu mới nào. Người nói có chồng lên lời đọc lại sẽ nghe đọc
+lại thêm một lần. Tiếng có gõ trong khung chat của app chỉ theo
+`may_confirm` như trước. Không thêm luật nào về từ, số đếm hay thời gian.
+
+Chưa xử lý: trên Alex (lamp-4ace, 17/12 11:24) một âm thanh 1 từ bắt đầu
+1,7 s sau một lời đọc lại được nghe trọn, ngay sau khi động cơ của chính đèn
+dừng, và đã xác nhận việc. Câu trước nó được nghe trọn, nên phép kiểm này
+cho qua. Coi chuyển động của chính đèn như giọng của nó là một thay đổi sau
+(#11309, phương án 2). Test:
+`a_later_spoken_yes_needs_the_line_before_it_heard_whole`,
+`a_yes_to_a_cut_read_back_starts_nothing_until_it_is_read_back_whole`,
+`a_yes_begun_over_the_lamps_voice_after_a_whole_read_back_starts_nothing`,
+`in_the_private_room_an_unplaced_yes_after_a_whole_read_back_starts_it`.
+
 ### Cùng một lần bắt đầu lặp lại trong một request (#8556, luôn bật)
 
 Trên lamp-06c1 (25/11, build 15903), một lời nhờ viết bài thơ về mưa đã
@@ -5256,12 +5304,17 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   `confirm_agent_task`: việc đang chờ không bao giờ tới phần tasks. Giờ
   `start_agent_task` trong một request mà câu nghe được của chính nó là yes
   đơn thuần (`plain_yes`), khi đang có việc chờ mà request này được phép
-  xác nhận (`may_confirm`), với cùng việc (`same_work`: cùng lời, hoặc một
+  xác nhận (`yes_may_start`: `may_confirm`, và với tiếng yes nói ra thì
+  câu của đèn ngay trước đó được nghe trọn, #11309), với cùng việc
+  (`same_work`: cùng lời, hoặc một
   việc có ít nhất `WHOLE_ASK_FEWEST` từ nhờ việc giữ được ít nhất một nửa
   số từ đó) hoặc không có task, chính là lần xác nhận việc đó, qua đường
   của `confirm_agent_task` (journal `pai-voice: tasks: request N:
   start_agent_task on a plain yes while task <id> waits for it: confirmed
-  instead (#8022)`). Một start trong request mà tiếng yes đã khởi động
+  instead (#8022)`). Một tiếng yes đơn thuần sau một câu của đèn không
+  được nghe trọn (bị cắt, hoặc tiếng yes bắt đầu chồng lên nó) thì không
+  phải là xác nhận: start vẫn là start, chuẩn bị và đọc lại lần nữa. Một
+  start trong request mà tiếng yes đã khởi động
   việc (trong code trước vòng chat, hoặc theo luật này) trả lời
   `already_handed_over` và không hỏi gì.
   Và một việc khác được chuẩn bị từ request sau, được phép xác nhận việc

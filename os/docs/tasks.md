@@ -2572,12 +2572,17 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     called `start_agent_task` again, not `confirm_agent_task`: the task
     waiting never reached the tasks part. Now `start_agent_task` in a
     request whose own heard line is a plain yes (`plain_yes`), while a task
-    waits that this request may confirm (`may_confirm`), with the same work
+    waits that this request may confirm (`yes_may_start`: `may_confirm`,
+    and for a spoken yes the lamp's line before it heard whole, #11309),
+    with the same work
     (`same_work`: the same words, or a task of at least `WHOLE_ASK_FEWEST`
     ask words that keeps at least half of them) or no task, is that task's
     confirm, through `confirm_agent_task`'s own path (journal `pai-voice:
     tasks: request N: start_agent_task on a plain yes while task <id> waits
-    for it: confirmed instead (#8022)`). A start in a request whose yes already
+    for it: confirmed instead (#8022)`). A plain yes after a lamp's line not
+    heard whole (cut, or the yes begun over it) is no confirm: the start
+    goes on as a start, prepared and read back again. A start in a request
+    whose yes already
     started the task (in code before the chat round, or by this rule)
     answers `already_handed_over` and asks nothing.
     And a different task prepared from a later request that may confirm the
@@ -7804,7 +7809,9 @@ of two functions:
 - `confirm_agent_task()`: the voice, not the model, decides whether it may.
   Only when a task is waiting, in a request after the one that prepared it,
   which the lamp heard rather than wrote itself (`attention::own_request()`), within two
-  minutes of preparing it. Then `status` again and `confirm` on the voice
+  minutes of preparing it, and, for a spoken yes, only when the lamp's line
+  just before it was heard whole (`yes_may_start`, #11309, below). Who said
+  the yes is not asked. Then `status` again and `confirm` on the voice
   socket with that store's guard and session. The model is told it has
   started and that the answer will be on that computer.
 
@@ -8451,6 +8458,52 @@ corrected ask, read back again, and started only on a yes:
   `a_plain_no_drops_the_task_in_code`, `a_yes_with_more_in_it_goes_to_the_model`,
   `a_yes_over_the_lamps_voice_is_not_taken_in_code`,
   `a_typed_yes_is_not_taken_in_code`. Not yet played on a lamp.
+- **A spoken yes starts a task only after the lamp's line before it was
+  heard whole (#11309).** On Nova (lamp-74ff, 17 Dec, kit-10766) task 6's
+  read-back was cut after 1 of its 30 words by a 1-word sound that began
+  over it (request 7). The yes taken in code refused it (`read_back_heard`),
+  but the model's `start_agent_task` on it was turned into a confirm (#8022
+  case 2, above) and the task started.
+
+  Now one check, `agent_tasks::yes_may_start`, is read by
+  `confirm_agent_task`, by a start on a plain yes (#8022 case 2) and by the
+  yes taken in code (`yes_in_code`). It is `may_confirm`, and for a spoken
+  yes (not typed in the app) the lamp's line just before it, as this
+  process's thread has it (`Thread::answered_last_but_cut`), was said within
+  120 s and is not marked cut (`heard_whole`). The thread marks it cut
+  when:
+  - a later line cut it, and only its played words are kept
+    (`Thread::heard_only`); or
+  - the yes began over the lamp's own voice, after a Stop, or by cutting
+    the line (`over_the_lamps_voice`, `after_stop` or `heard_of_cut` on the
+    yes's Start: either route's provider worker calls
+    `mark_cut_read_back`). Such a sound is the lamp's own echo as likely as
+    a person.
+
+  Only that last line counts, in whatever words: they stay the model's to
+  judge. The strict read-back match (`read_back_heard`) stays only the
+  one-yes rule's and the yes taken in code's, as before. With no line known,
+  a spoken yes starts nothing. **Who said the yes is not asked**: in the
+  private room whoever speaks is the owner (the 9 Nov rule), so a yes from a
+  voice with no print and no face after a read-back heard whole starts the
+  task.
+
+  When the check fails, `confirm_agent_task` answers the same "Not started:
+  the person has not said yes to it since you asked. Ask again if they
+  still want it.", and a start on that yes prepares the task again and
+  reads it back. No new text is added. A person who says yes over the
+  read-back hears it once more. A typed yes in the app's chat keeps
+  `may_confirm` alone. No word, count or timer is added.
+
+  Not covered: on Alex (lamp-4ace, 17 Dec 11:24) a 1-word sound began
+  1.7 s after a read-back heard whole, just after the lamp's own motors
+  stopped, and confirmed the task. The line before it was whole, so this
+  check lets it through. Treating the lamp's own motion like its own voice
+  is a later change (#11309, option 2). Tests:
+  `a_later_spoken_yes_needs_the_line_before_it_heard_whole`,
+  `a_yes_to_a_cut_read_back_starts_nothing_until_it_is_read_back_whole`,
+  `a_yes_begun_over_the_lamps_voice_after_a_whole_read_back_starts_nothing`,
+  `in_the_private_room_an_unplaced_yes_after_a_whole_read_back_starts_it`.
 - a `start_agent_task` that prepares while another task still waits for its
   yes replaces it, but only from a request that could say yes to it
   (`may_confirm`): a later request than the one that prepared it, heard (or
