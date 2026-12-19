@@ -861,7 +861,7 @@ fn not_the_default_in(
 /// journal line (#11694 on lamp-dbda, 19 Dec: the rule-2b branch didn't
 /// fire, and the journal couldn't say why). The heard words by count only,
 /// never the words (#8556): the agent of the lamp's they name for work,
-/// what `who` is, and the lamp's `default`.
+/// what `who` and `where` are, and the lamp's `default`.
 fn unpaired_why(args: &Value, words: Option<&str>, names: &[String], default: &str) -> String {
     let heard = words.map_or_else(
         || "no heard words".to_owned(),
@@ -894,8 +894,18 @@ fn unpaired_why(args: &Value, words: Option<&str>, names: &[String], default: &s
             }
         }
     };
+    let place = match args
+        .get("where")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|place| !place.is_empty())
+    {
+        None => "no where".to_owned(),
+        Some(PAI_TARGET) => "where the lamp".to_owned(),
+        Some(place) => format!("where {} bytes, not the lamp", place.len()),
+    };
     format!(
-        "{heard}, {by_the_words}, {who}, the lamp's default {}",
+        "{heard}, {by_the_words}, {who}, {place}, the lamp's default {}",
         display_name(default)
     )
 }
@@ -16611,11 +16621,11 @@ pub(crate) mod tests {
                 &names,
                 "hermes"
             ),
-            "7 heard words, naming no agent for work, who an unknown name of 8 bytes, the lamp's default Hermes"
+            "7 heard words, naming no agent for work, who an unknown name of 8 bytes, no where, the lamp's default Hermes"
         );
         assert_eq!(
             unpaired_why(&json!({"where": "computer"}), None, &names, "hermes"),
-            "no heard words, naming no agent for work, no who, the lamp's default Hermes"
+            "no heard words, naming no agent for work, no who, where 8 bytes, not the lamp, the lamp's default Hermes"
         );
         let why = unpaired_why(
             &json!({"who": "Codex"}),
@@ -16625,7 +16635,7 @@ pub(crate) mod tests {
         );
         assert_eq!(
             why,
-            "6 heard words, naming OpenClaw for work, who Codex, a computer's agent, the lamp's default OpenClaw"
+            "6 heard words, naming OpenClaw for work, who Codex, a computer's agent, no where, the lamp's default OpenClaw"
         );
         // Never the words themselves.
         assert!(!why.contains("poem"));
