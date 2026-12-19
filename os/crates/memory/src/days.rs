@@ -434,12 +434,17 @@ impl Days {
         // FULL alone can lose the most recent commit on power failure here.
         db.execute_batch("PRAGMA foreign_keys=ON; PRAGMA journal_mode=DELETE; PRAGMA synchronous=EXTRA; PRAGMA fullfsync=ON; PRAGMA secure_delete=ON; PRAGMA temp_store=MEMORY;")?;
         db.execute_batch(include_str!("days.sql"))?;
-        // #10672: an `agent_asks` made before it kept how each task ended.
-        if !db
-            .prepare("SELECT 1 FROM pragma_table_info('agent_asks') WHERE name='state'")?
-            .exists([])?
-        {
-            db.execute_batch("ALTER TABLE agent_asks ADD COLUMN state TEXT NOT NULL DEFAULT ''")?;
+        // An `agent_asks` made before it kept how each task ended (#10672)
+        // or which agent did it and how to ask it again (#10738).
+        for column in ["state", "engine", "machine", "agent_id", "engine_session"] {
+            if !db
+                .prepare("SELECT 1 FROM pragma_table_info('agent_asks') WHERE name=?1")?
+                .exists([column])?
+            {
+                db.execute_batch(&format!(
+                    "ALTER TABLE agent_asks ADD COLUMN {column} TEXT NOT NULL DEFAULT ''"
+                ))?;
+            }
         }
         crate::service_records::migrate(&mut db)?;
         let set_aside = kept_aside(&options.dir)?;
@@ -769,7 +774,7 @@ impl Days {
         rules: &[u64],
         speaker: Option<&str>,
         keeper: Option<(&str, &[u64])>,
-        agent_task: Option<&[(String, u64, String)]>,
+        agent_task: Option<&[AgentAsk]>,
     ) -> Result<u64> {
         let speaker = speaker_of(person, speaker)?;
         let keeper = keeper_of(person, keeper)?;
@@ -791,12 +796,9 @@ impl Days {
                 keeper: keeper.as_ref().map(|(keeper, ids)| (keeper, *ids)),
                 agent_task: agent_task.map(|asks| {
                     asks.iter()
-                        .map(|(asked, handoff, state)| {
-                            (
-                                store::tidy(asked, store::HEARD_BYTES),
-                                *handoff,
-                                state.clone(),
-                            )
+                        .map(|ask| AgentAsk {
+                            asked: store::tidy(&ask.asked, store::HEARD_BYTES),
+                            ..ask.clone()
                         })
                         .collect()
                 }),
@@ -1234,18 +1236,27 @@ impl Days {
                 "UPDATE entries SET category=?2 WHERE rid=?1",
                 params![news, pai_msgs::known::AGENT_TASK],
             )?;
-            for (asked, handoff, state) in asks {
+            for ask in asks {
                 let handoff: i64 = tx
                     .query_row(
                         "SELECT rid FROM entries WHERE person=?1 AND id=?2 AND kind='exchange' AND rid!=?3",
-                        params![person.as_str(), handoff, news],
+                        params![person.as_str(), ask.handoff_id, news],
                         |r| r.get(0),
                     )
                     .optional()?
                     .ok_or_else(|| bad("a hand-off ID is not an exchange of this person"))?;
                 tx.execute(
-                    "INSERT OR IGNORE INTO agent_asks(rid,handoff,asked,state) VALUES(?1,?2,?3,?4)",
-                    params![news, handoff, asked, state],
+                    "INSERT OR IGNORE INTO agent_asks(rid,handoff,asked,state,engine,machine,agent_id,engine_session) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)",
+                    params![
+                        news,
+                        handoff,
+                        ask.asked,
+                        ask.state,
+                        ask.engine,
+                        ask.machine,
+                        ask.agent_id,
+                        ask.engine_session
+                    ],
                 )?;
             }
         }
@@ -1605,6 +1616,37 @@ impl Days {
             Ok((row.get::<_, u64>(0)?, row.get::<_, u64>(1)?))
         })?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+    /// #10738: each of `person`'s agent task news lines, by id, with the
+    /// tasks it tells: what was asked, how it ended, and the Harness agent
+    /// id it can be asked again by, when kept (the voice reads no other
+    /// handle: `engine`, `machine` and `engine_session` stay in the table). In one query, as [`Self::event_days`];
+    /// none for the room's scope, which keeps no task news.
+    pub fn agent_tasks(
+        &self,
+        person: &Person,
+    ) -> Result<std::collections::HashMap<u64, Vec<serde_json::Value>>> {
+        let mut tasks: std::collections::HashMap<u64, Vec<serde_json::Value>> =
+            std::collections::HashMap::new();
+        if person.as_str() == Person::EVERYONE {
+            return Ok(tasks);
+        }
+        let mut statement = self.db.prepare(
+            "SELECT e.id,a.asked,a.state,a.agent_id FROM agent_asks a JOIN entries e ON e.rid=a.rid WHERE e.person=?1 ORDER BY a.rowid",
+        )?;
+        let rows = statement.query_map(params![person.as_str()], |row| {
+            let mut task = serde_json::json!({"asked":row.get::<_, String>(1)?,"state":row.get::<_, String>(2)?});
+            let agent_id: String = row.get(3)?;
+            if !agent_id.is_empty() {
+                task["agent_id"] = agent_id.into();
+            }
+            Ok((row.get::<_, u64>(0)?, task))
+        })?;
+        for row in rows {
+            let (id, task) = row?;
+            tasks.entry(id).or_default().push(task);
+        }
+        Ok(tasks)
     }
     /// The ids of the room's lines and kept facts marked a guest's (#8639,
     /// [`pai_msgs::known::GUEST_SPEAKER`]); none for a person's own scope,
@@ -4073,7 +4115,37 @@ struct Said<'a> {
     on: Option<Day>,
     speaker: Option<&'a str>,
     keeper: Option<(&'a Person, &'a [u64])>,
-    agent_task: Option<Vec<(String, u64, String)>>,
+    agent_task: Option<Vec<AgentAsk>>,
+}
+
+/// One task an agent's news tells (#10672, `append_linked`'s `asks`): the
+/// task as the voice named it ("<agent>: <task>"), the person's exchange
+/// they asked it in, how it ended, and (#10738) which agent did it and how
+/// it can be asked again (`agent_asks`). The handle fields are '' when not
+/// known.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct AgentAsk {
+    pub asked: String,
+    pub handoff_id: u64,
+    /// How the task ended, the task engine's own state word (`idle`,
+    /// `needs-input`, `stopped`, `failed`, or a hand-over's dispatch
+    /// state): given to the night beside the ask, never the news line.
+    pub state: String,
+    /// The task engine's name for the agent ("claude", "codex", "hermes").
+    #[serde(default)]
+    pub engine: String,
+    /// For a hand-off to a computer through Harness: the computer's
+    /// machine id and the Harness agent id, which `harness resume` reopens.
+    #[serde(default)]
+    pub machine: String,
+    #[serde(default)]
+    pub agent_id: String,
+    /// The engine's own resume id (a Codex thread id, a Claude Code
+    /// session_id, a Hermes or OpenClaw session key): '' until the task
+    /// part keeps one.
+    #[serde(default)]
+    pub engine_session: String,
 }
 fn on_said(on: Option<Day>, speaker: Option<&str>) -> Said<'_> {
     Said {
