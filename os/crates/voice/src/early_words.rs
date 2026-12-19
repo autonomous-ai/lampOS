@@ -21,7 +21,7 @@
 //! camera off, no fresh look, a gap between looks over [`LOOK_GAP`]) keeps
 //! everything the room's, as before. The same person who leaves and comes
 //! back has a new id, so that too moves nothing. The faces
-//! are read with the known file, twice a second, by the Live route's
+//! are read with the known answer, twice a second, by the Live route's
 //! person switch (`provider_worker`); a route that doesn't read them never
 //! adopts anything.
 use std::{
@@ -98,7 +98,7 @@ fn note(list: &mut Vec<(String, Instant)>, key: String, now: Instant) -> bool {
 impl Seen {
     /// One look: `None` when the eyes could not be read, else each face's
     /// track id in it (`None` for a face whose id can't be read) and whose
-    /// memory id the known file named.
+    /// memory id the known answer named.
     pub fn look(&mut self, look: Option<(Vec<Option<String>>, Option<String>)>, now: Instant) {
         let Some((faces, named)) = look else {
             self.run_from = None;
@@ -171,7 +171,7 @@ pub static SEEN: Mutex<Seen> = Mutex::new(Seen {
 
 /// With the switch, one look into [`SEEN`]: the camera allowed, the eyes'
 /// newest faces on the bus (none when it has no bus), and the memory id the
-/// known file names. Never waits on anything but the bus's file.
+/// known answer names. Never waits on anything but the bus's file.
 pub fn look(camera: bool, bus: Option<&pai_bus::Bus>, named: Option<String>, now: Instant) {
     if !on() {
         return;

@@ -2951,7 +2951,7 @@ pub const ROOM_SPEAKER_NO_EYES: &str =
 /// of the known person whose face, and no other, the eyes saw saying it
 /// ([`crate::speaking_faces::seen_saying`]), as the line was read when it
 /// was heard (`line`). A face merely in view, two faces speaking, another
-/// face, a stale known file, or a line not read is nobody: `None`. Voice
+/// face, a stale known answer, or a line not read is nobody: `None`. Voice
 /// alone never names anyone.
 pub fn speaker_of(line: Option<&crate::speaking_faces::LineSeen>) -> Option<String> {
     let line = line?;
@@ -7797,7 +7797,7 @@ enum Job {
     Refresh,
 }
 
-/// The eyes' known file, when the voice has eyes that remember faces.
+/// The eyes' known answer, when the voice has eyes that remember faces.
 static KNOWN_FILE: OnceLock<PathBuf> = OnceLock::new();
 
 /// The memory's person id for a name the eyes know: `p-` and the first 16
@@ -7842,7 +7842,7 @@ const GAP_HELD_MOST: usize = 64;
 static MEMORY_CALLED: Mutex<VecDeque<(u64, bool)>> = Mutex::new(VecDeque::new());
 
 /// Begin journalling to the memory on this socket, and keeping the note
-/// for new sessions; `known` is the eyes' known file, when the lamp knows
+/// for new sessions; `known` is the eyes' known answer, when the lamp knows
 /// faces. Once for a process; a second call changes nothing.
 pub fn start(socket: PathBuf, known: Option<PathBuf>) {
     if let Some(known) = known {
@@ -9726,7 +9726,7 @@ pub struct DaysClient {
     /// the eyes knew them then, with [`FORGOT_MOST`]'s rule: at
     /// most [`FORGOT_MOST`] people, in this process only.
     forgot_everything: Mutex<HashMap<String, (i64, Option<String>)>>,
-    /// The eyes' known file for [`Self::known_name_of`], in place of the
+    /// The eyes' known answer for [`Self::known_name_of`], in place of the
     /// voice's ([`KNOWN_FILE`]): for tests.
     known: Mutex<Option<PathBuf>>,
     /// The household's room sounds yes ([`crate::onboarding::ROOM_SOUNDS_PATH`]),
@@ -21447,7 +21447,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let who = dir.join("eyes.sock");
-        std::fs::write(crate::known_faces::known_file_of(&who), "Ann\n").unwrap();
+        crate::eyes_known::name(&crate::known_faces::known_of(&who), "Ann", None);
         let emptied = (json!({"forgotten": true, "everything": true}), true);
         let switches = crate::known_faces::FaceSwitches::default();
         let listener = UnixListener::bind(&who).unwrap();
@@ -21997,7 +21997,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let memory = dir.join("memory.sock");
         let eyes = dir.join("eyes.sock");
-        std::fs::write(crate::known_faces::known_file_of(&eyes), "Ann\n").unwrap();
+        crate::eyes_known::name(&crate::known_faces::known_of(&eyes), "Ann", None);
         // The memory: every forget of everything empties four things, and
         // anything else (the client's own opening) finds nothing.
         let listener = UnixListener::bind(&memory).unwrap();
@@ -23814,16 +23814,11 @@ mod tests {
     fn scoped_request(name: Option<&str>, request: u64) -> crate::memory_scope::RequestScope {
         let cache = crate::memory_scope::FaceCache::default();
         if let Some(name) = name {
-            // The face reader refuses symlinked parent directories. Resolve
-            // only the fixture root (on macOS the temporary root is a link).
-            let path = std::env::temp_dir()
-                .canonicalize()
-                .unwrap()
-                .join(format!("lms-face-{}-{request}", std::process::id()));
-            std::fs::write(&path, name).unwrap();
+            let path = PathBuf::from(format!("/tmp/lms-face-{}-{request}", std::process::id()));
+            crate::eyes_known::text(&path, name);
             let refresh = cache.begin_refresh();
             cache.replace(refresh, crate::known_faces::FaceObservation::read(&path));
-            std::fs::remove_file(path).unwrap();
+            crate::eyes_known::nobody(&path);
         }
         crate::memory_scope::RequestScope::new(
             crate::memory_scope::RequestKey {
@@ -23903,11 +23898,8 @@ mod tests {
     fn admitted_identity_stays_ann_when_the_face_cache_moves_to_bob() {
         for days in [false, true] {
             let cache = crate::memory_scope::FaceCache::default();
-            let file = std::env::temp_dir()
-                .canonicalize()
-                .unwrap()
-                .join(format!("lms-current-{}-{days}", std::process::id()));
-            std::fs::write(&file, "Ann").unwrap();
+            let file = PathBuf::from(format!("/tmp/lms-current-{}-{days}", std::process::id()));
+            crate::eyes_known::text(&file, "Ann");
             let refresh = cache.begin_refresh();
             cache.replace(refresh, crate::known_faces::FaceObservation::read(&file));
             let owner = crate::memory_scope::RequestScope::new(
@@ -23919,7 +23911,7 @@ mod tests {
                 cache.snapshot(Instant::now()),
             );
             let lease = owner.lease();
-            std::fs::write(&file, "Bob").unwrap();
+            crate::eyes_known::text(&file, "Bob");
             let refresh = cache.begin_refresh();
             cache.replace(refresh, crate::known_faces::FaceObservation::read(&file));
             assert_eq!(
@@ -23958,7 +23950,7 @@ mod tests {
             };
             assert!(result.1);
             assert_eq!(served.join().unwrap()[0]["person"], person_id("Ann"));
-            std::fs::remove_file(file).unwrap();
+            crate::eyes_known::nobody(&file);
             std::fs::remove_file(socket).unwrap();
         }
     }
@@ -25845,7 +25837,7 @@ mod tests {
                 "lamp-remember-known-{label}-{}",
                 std::process::id()
             ));
-            std::fs::write(&known, format!("{name}\n")).unwrap();
+            crate::eyes_known::text(&known, &format!("{name}\n"));
             known
         };
         let client_for = |label: &str, requests, name: &str| {
@@ -25905,7 +25897,7 @@ mod tests {
         assert_eq!(served.join().unwrap().len(), 7);
         drop(client);
         std::fs::remove_file(&socket).unwrap();
-        std::fs::remove_file(&known).unwrap();
+        crate::eyes_known::nobody(&known);
 
         {
             let (label, name) = ("raf-name-lan", "Lan");
@@ -25916,7 +25908,7 @@ mod tests {
             assert_eq!(served.join().unwrap().len(), 3, "{label}");
             drop(client);
             std::fs::remove_file(&socket).unwrap();
-            std::fs::remove_file(&known).unwrap();
+            crate::eyes_known::nobody(&known);
         }
     }
 
@@ -31018,7 +31010,7 @@ mod tests {
         let _one = crate::provider_worker::tests::one_thread();
         let kept = std::mem::take(&mut *crate::thread::THREAD.lock().unwrap());
         let known = std::env::temp_dir().join(format!("asked-held-{}", std::process::id()));
-        std::fs::write(&known, "A").unwrap();
+        crate::eyes_known::text(&known, "A");
         let cache = FaceCache::holding_gaps(Some(GAP));
         let a = person_id("A");
         {
@@ -31109,7 +31101,7 @@ mod tests {
             .unwrap()
             .finished(first + 3, Instant::now());
         *crate::thread::THREAD.lock().unwrap() = kept;
-        std::fs::remove_file(known).unwrap();
+        crate::eyes_known::nobody(&known);
         hand_on_days(done, NOW, &client);
         let (marks, heard) = jobs_of(&work);
         assert_eq!(marks, vec![(a.clone(), 12)]);
@@ -41805,7 +41797,7 @@ mod tests {
         let _one = crate::provider_worker::tests::one_thread();
         let kept = std::mem::take(&mut *crate::thread::THREAD.lock().unwrap());
         let known = std::env::temp_dir().join(format!("journal-scope-{}", std::process::id()));
-        std::fs::write(&known, "A").unwrap();
+        crate::eyes_known::text(&known, "A");
         let cache = FaceCache::default();
         let a = person_id("A");
         // A is the one at the lamp, named by the eyes, and the session was
@@ -41861,7 +41853,7 @@ mod tests {
             .unwrap()
             .finished(first + 3, Instant::now());
         *crate::thread::THREAD.lock().unwrap() = kept;
-        std::fs::remove_file(known).unwrap();
+        crate::eyes_known::nobody(&known);
         let whose: Vec<_> = done.iter().map(|done| done.whose.clone()).collect();
         assert_eq!(
             whose,
@@ -41932,7 +41924,7 @@ mod tests {
         let _one = crate::provider_worker::tests::one_thread();
         let kept = std::mem::take(&mut *crate::thread::THREAD.lock().unwrap());
         let known = std::env::temp_dir().join(format!("journal-held-{}", std::process::id()));
-        std::fs::write(&known, "A").unwrap();
+        crate::eyes_known::text(&known, "A");
         let cache = FaceCache::holding_gaps(Some(GAP));
         let a = person_id("A");
         {
@@ -41983,7 +41975,7 @@ mod tests {
             .unwrap()
             .finished(first + 2, Instant::now());
         *crate::thread::THREAD.lock().unwrap() = kept;
-        std::fs::remove_file(known).unwrap();
+        crate::eyes_known::nobody(&known);
         // The spoken thread still has all three, each under A.
         assert_eq!(done.len(), 3);
 

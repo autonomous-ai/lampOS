@@ -76,6 +76,14 @@ skills service keeps its historical comment to avoid a unit rewrite.
 The test checks the original and installed bundles against separate SHA-256
 digests.
 
+The eyes' known files are retired (#10686, #10152): `pai-eyes.service` (the
+product's and lamp-4ace's) drops `--known-file`, `pai-cloud.service` drops
+`PAI_CLOUD_KNOWN_FILE` and its comment, and `pai-skills.service` (both) is
+given `PAI_EYES_WHO_SOCKET` in place of `PAI_SKILLS_KNOWN_FILE`
+(`stable_writes.rs`, `EDITED`). An older binary on a newer unit, or a newer
+one on an older unit, takes the line it does not know or misses one it does
+not need, as updates.md's one-build-apart rule asks.
+
 The product units `pai-eyes.service` and `pai-npu.service` each add `,gaze`
 to `PAI_EYES_NPU` and a comment (#10797). The test applies just those edits
 to the historical units before comparing them. While the Store lacks the
@@ -3872,6 +3880,22 @@ nobody reads the topic (no subscriber took the message) and refuses with
 started when none will. An older pai-cloud never says a check, and a newer
 lamp-update waits as before. Even when one is taken, the app follows the
 round on `update.status`, not on the check's reply.
+
+Who is known at the lamp (#10152) is another. The eyes no longer write
+their known file and its siblings in `/run/pai-eyes`; they answer
+`{"known":true}`, `{"known_subscribe":true}` and `{"tellable_check":[ids]}`
+on their who socket
+([eyes.md](eyes.md#who-is-known-asked-10152)). New eyes beside an older
+voice, pai-skills or pai-cloud: the old readers find no file and read
+nobody known, and the cloud sends a named text unnamed, until
+they are switched too. An older unit that still passes `--known-file` to
+new eyes starts them: the flag is taken and ignored, with a journal line.
+A new voice, pai-skills or pai-cloud beside older eyes: the eyes answer
+each ask and the subscription with an error (`{"error":"not_understood"}`; or `authority` to
+pai-skills, from eyes that check callers but took nothing from it), which
+reads as nobody known and nothing tellable, never a stale name, and the voice's journal says
+the eyes refuse the ask or are too old to know it. Either way a known
+person is not named for that while, and nobody is named who should not be.
 
 Dependency order changes which side moves first; it does not remove the
 compatibility rule. The updater reads the managed base service files:

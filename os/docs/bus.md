@@ -515,6 +515,7 @@ for public observers and recording. Use opaque references for private output.
     pai-bus logs --part body --level warn           # validated operational logs, warn and above
     pai-bus keep-logs /var/lib/pai/logs          # the same, kept on disk in bounded files (logging.md)
     pai-bus latest body/joint_states               # status 1 if the topic keeps none
+    pai-bus call eyes/known pai_msgs/EyesKnown '{"known_wait":null}' --private on   # one call, its answer
     pai-bus pub room/state latest '"quiet"'        # as lamp_bus_cli, at_us 0 unless --at-us
     pai-bus pub room/state latest '"quiet"' --type pai_msgs/RoomState
     pai-bus record /var/tmp/rec mic2/audio body/joint_states --seconds 60
@@ -565,6 +566,15 @@ has expired. `pub --type NAME` publishes as a publisher that declares the
 topic: it joins a topic already declared as that type and kind without
 changing what was promised of it, and exits 1 where the topic is declared
 otherwise.
+
+`call NAME TYPE JSON` calls a service once as `lamp_bus_cli`, with an id of
+its own, and prints its answer on one line (`--private on` for a private
+service; `--seconds`, 5). The server decides whether it takes the call from
+this process's unit and user, as for any caller: the eyes' `eyes/who` takes
+root in a login session (`Writer::by_hand`), so `sudo pai-bus call …` over
+ssh is a person's ask by hand, and `camera/reauthorize` takes none. It exits
+1, saying why, for no server, a refusal (`not allowed`), an error answer of
+the bus, or none in time.
 
 `record` appends to `DIR/<topic with / as _>.jsonl` until killed or
 `--seconds` have passed, and stops a file at `--max-mb` (64 MiB) saying so.

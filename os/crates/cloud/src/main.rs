@@ -288,7 +288,7 @@ fn main() -> ExitCode {
         // Skills' lines alone (#1685): only with PAI_SKILL_MESSAGES=on.
         texts: Texts::on(pai_cloud::chat::on_from_environment())
             .carrying_skill_lines(pai_cloud::unasked::on_from_environment())
-            .knowing(pai_env::var_os(pai_cloud::lamp::KNOWN_FILE_ENVIRONMENT).map(PathBuf::from)),
+            .checking_names_at(pai_cloud::lamp::who_socket_from_environment()),
         reports: shared,
         // The app's skills page (#1722).
         skills: skills::on_from_environment().then(skills::Places::product),

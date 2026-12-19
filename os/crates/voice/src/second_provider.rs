@@ -2515,7 +2515,7 @@ struct Shared {
     /// ([`Engine::cutting_first_at_mark`]).
     first_at_mark: bool,
     /// Seeing someone speak (`PAI_SECOND_SPEAKING_FACE=on`,
-    /// [`crate::speaking_faces`]): the eyes' looks and their known file.
+    /// [`crate::speaking_faces`]): the eyes' looks and their known answer.
     speaking: Option<(
         Arc<crate::speaking_faces::SpeakingFaces>,
         std::path::PathBuf,
@@ -2563,7 +2563,7 @@ struct Shared {
     /// asks no face question ([`yes_save`]).
     face_no_ask: bool,
     /// Where the eyes read speaking (`PAI_EYES_SPEAKING=on`): the eyes'
-    /// looks and their known file, and a held keep's yes counts only from
+    /// looks and their known answer, and a held keep's yes counts only from
     /// the held person's face seen saying it (#2377). A held forget's yes
     /// is the line's person's: no mouth is asked of it (#10529).
     forget_sight: Option<(
@@ -6104,7 +6104,7 @@ impl Engine {
 
     /// A line any face other than the known person's was seen speaking
     /// through is told and kept as the room's (`PAI_SECOND_SPEAKING_FACE=on`,
-    /// [`crate::speaking_faces`]): `known` is the eyes' known file, with its
+    /// [`crate::speaking_faces`]): `known` is the eyes' known answer, with its
     /// face beside it. Only after [`Self::with_memory_scope`] with a scoped
     /// builder, as every lamp's is; refused otherwise (a test's).
     pub fn seeing_who_speaks(
@@ -6396,7 +6396,7 @@ impl Engine {
 
     /// A held forget's yes counts only from the held person's face seen
     /// saying it (`PAI_EYES_SPEAKING=on`, #2377): `eyes` are the eyes'
-    /// looks and `known` their known file, with its face beside it. Without
+    /// looks and `known` their known answer, with its face beside it. Without
     /// it, the yes runs it while their face is the one at the lamp, as
     /// #2340 did.
     pub fn confirming_forgets_by_sight(
@@ -11308,10 +11308,10 @@ async fn spoken(
     // itself, not once the words are back, which on a lamp is often past the
     // end plus `KEEPER_WAIT` (reviewer-three's P2 on #3108). Whether it is
     // armed (the cache cold at its start, or gone cold by the end plus
-    // `KEEPER_WAIT`: on lamp-c0a4 the eyes' known file changed mid-line) is
+    // `KEEPER_WAIT`: on lamp-c0a4 the eyes' known answer changed mid-line) is
     // decided there too; with the eyes' view (their passing id beside the
-    // known file, `PAI_EYES_SPEAKING=on`) it keeps only for a face they saw
-    // in view as the line began, cold at its start or not: the known file
+    // known answer, `PAI_EYES_SPEAKING=on`) it keeps only for a face they saw
+    // in view as the line began, cold at its start or not: the known answer
     // also changes when a known person walks in (El's and reviewer-three's
     // P2s on #3108). Without the eyes' view, a line armed mid-line keeps for
     // nobody, and one begun cold only for a face named within one refresh
@@ -11689,7 +11689,7 @@ async fn spoken(
                 // No face seen speaking it, in their conversation going on,
                 // and no other face in view through it: carried as that
                 // conversation's, never memory's (#4339, lamp-3e83).
-                // Their own face only: a known file naming someone else
+                // Their own face only: a known answer naming someone else
                 // names no face that may be in view.
                 let own_face = pair
                     .as_ref()
@@ -12211,7 +12211,7 @@ async fn spoken(
         } else if crate::remember::room_speaker_on() {
             // Who said a room line (#2849, the room speaker): the
             // same reading, kept for the line's own writes (its exchange,
-            // a remember it asks for), never waited for: the known file is
+            // a remember it asks for), never waited for: the known answer is
             // read beside the turn, and a line whose reading isn't in yet
             // when it is written simply has no speaker.
             let speakers = eyes.speakers_with_boot(begun, finishing);
@@ -27394,7 +27394,7 @@ mod requested_audio_tests {
             let face = directory.path.join("face");
             let cache = Arc::new(crate::memory_scope::FaceCache::default());
             let observe = |name: &str| {
-                std::fs::write(&face, name).unwrap();
+                crate::eyes_known::text(&face, name);
                 assert!(cache.replace(
                     cache.begin_refresh(),
                     crate::known_faces::FaceObservation::read(&face)
