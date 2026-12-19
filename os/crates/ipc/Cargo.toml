@@ -18,6 +18,15 @@ sha2.workspace = true
 pai-bus = { path = "../bus" }
 pai-msgs = { path = "../msgs" }
 
+[features]
+# A test's eyes on the bus (`eyes_who::fake_eyes`), for the parts that ask them.
+# Only tests turn it on; no part's build does.
+test-seam = ["pai-bus/test-seam"]
+
+[dev-dependencies]
+# A test's eyes/who server names its caller itself (`Server::bind_private_for_test`).
+pai-bus = { path = "../bus", features = ["test-seam"] }
+
 [lints]
 workspace = true
 

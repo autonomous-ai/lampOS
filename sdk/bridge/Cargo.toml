@@ -21,6 +21,8 @@ path = "src/main.rs"
 pai-env = { path = "../../os/crates/pai-env" }
 pai-robot-file = { path = "../../os/crates/robot-file" }
 pai-bus = { path = "../../os/crates/bus" }
+# `eyes/who`, asked of the eyes on the bus (#10152).
+pai-ipc = { path = "../../os/crates/ipc" }
 # `Audio::ENCODING` and `ImageRef` (`camera/image`), one definition.
 pai-msgs = { path = "../../os/crates/msgs" }
 serde.workspace = true
@@ -45,6 +47,8 @@ rustix = { version = "1.1", features = ["process"] }
 # The camera's test frames (`camera_topic::test_frame`, `tests/bridge.rs`),
 # pure Rust, as pai-control, the voice and pai-eyes pin it.
 jpeg-encoder = "=0.7.1"
+# A test's eyes on the bus for `eyes/who` (`pai_ipc::eyes_who::fake_eyes`).
+pai-ipc = { path = "../../os/crates/ipc", features = ["test-seam"] }
 
 [lints]
 workspace = true

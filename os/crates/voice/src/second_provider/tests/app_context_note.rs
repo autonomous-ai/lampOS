@@ -28,7 +28,7 @@ enum InView {
 /// switch `private`: every chat message's words.
 async fn told(in_view: InView, before: impl FnOnce(), private: bool) -> Vec<String> {
     let path = std::env::temp_dir().join(format!("app-context-face-{}", std::process::id()));
-    std::fs::write(&path, "Maya").unwrap();
+    crate::eyes_known::text(&path, "Maya");
     let maya = crate::known_faces::memory_person("Maya");
     crate::app_context::set_owners_for_test(Some(match in_view {
         InView::Guest => vec!["p-0123456789abcdef".to_owned()],
@@ -67,7 +67,7 @@ async fn told(in_view: InView, before: impl FnOnce(), private: bool) -> Vec<Stri
     engine.submit(audio(1, 1));
     engine.submit(end(1));
     turn(&mut engine).await;
-    let _ = std::fs::remove_file(&path);
+    crate::eyes_known::nobody(&path);
     crate::app_context::set_owners_for_test(None);
     let asked = script.asked.lock().unwrap();
     asked

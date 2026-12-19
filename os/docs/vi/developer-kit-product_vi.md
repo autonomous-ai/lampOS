@@ -145,9 +145,10 @@ test của crate updater yêu cầu đường dẫn lắng nghe của mọi sock
 bridge ba yêu cầu của kit, và chỉ khi Connect SDK bật (docs/skills.md, mục
 "Skills pushed from the developer kit").
 
-Socket who của mắt cũng kiểm tra người gọi theo cách đó (eyes.md, mục "Who is
-there", phần ai được hỏi): nó nhận `eyes/who` của bridge, và một dòng
-`robot/socket` gửi tới socket đó, từ `pai-bridge.service` chạy bằng `pai`,
+Mắt cũng kiểm tra người gọi theo cách đó (eyes.md, mục "Who is
+there", phần ai được hỏi): chúng nhận `eyes/who` của bridge, một lời gọi trên
+`eyes/who` của bus (#10152), và một dòng `robot/socket` gửi tới socket who
+của chúng, từ `pai-bridge.service` chạy bằng `pai`,
 chỉ khi Connect SDK bật (đọc lại ở mỗi yêu cầu), và chỉ bốn yêu cầu mà kit mô
 tả: `remember` (cả dạng `one_face` của nó, vốn chỉ thu hẹp cách giữ khuôn
 mặt), `forget`, `list` và `who`. Chương trình do kit triển khai chạy

@@ -3,9 +3,8 @@
 
 use std::{
     fs,
-    io::{self, BufRead, BufReader, Write},
+    io::{self, BufReader, Write},
     os::unix::fs::OpenOptionsExt,
-    os::unix::net::UnixStream,
     path::{Path, PathBuf},
     thread,
     time::Duration,
@@ -23,7 +22,7 @@ use pai_vision_eval::{
     settle::{self, ASK_AFTER_MS, FIXED_S, NO_LOOKS_MS, Settle, Shows},
 };
 
-const USAGE: &str = "pai-vision-eval session --people ID:enrolled|stranger[:glasses],... [--day N] [--remember] [--script guided|solo|empty] [--minutes N] [--photo-minutes M] [--from STEP] [--who-socket PATH] [--out DIR]
+const USAGE: &str = "pai-vision-eval session --people ID:enrolled|stranger[:glasses],... [--day N] [--remember] [--script guided|solo|empty] [--minutes N] [--photo-minutes M] [--from STEP] [--who-service eyes/who|eyes/eval_who] [--out DIR]
 pai-vision-eval score [--as-stamped] [--arrivals] SESSION_DIR...
 pai-vision-eval bands [--as-stamped] SESSION_DIR...
 pai-vision-eval agree SESSION_DIR [--replayed DIR]
@@ -33,7 +32,7 @@ session runs the identity script (docs/vision-eval.md) beside an eyes recording 
 someone sits down or leaves, and stamps every step and change of the seat in timeline.jsonl
 in --out (by default the newest folder under /var/lib/pai-eyes/record, 0600, made new).
 With --remember (day 1), each enrolled person is first remembered by the eyes through
---who-socket ({\"remember\":ID}), once one clear face sits still in the recording's looks (one
+--who-service on the bus ({\"remember\":ID}; eyes/who by default, eyes/eval_who in a session), once one clear face sits still in the recording's looks (one
 face a tenth of the picture high or more, nobody else in view, its detector score 0.80 or more,
 clear of the picture's edges, still for 2 s, and 5 s after the step began; counted down on the
 screen, or a fixed 8 s when no look can be read). IDs are never names: 1 to 16 letters, as PA
@@ -153,7 +152,7 @@ fn newest(root: &Path) -> Result<PathBuf, String> {
 
 fn session(args: &[String]) -> Result<(), String> {
     let (mut people, mut day, mut remember) = (Vec::new(), 1, false);
-    let mut who_socket = PathBuf::from("/run/pai-eyes/who.sock");
+    let mut who_service = pai_ipc::eyes_who::WHO_SERVICE;
     let (mut out, mut from, mut chosen) = (None, None, Script::Guided);
     let (mut minutes, mut photo_minutes) = (None, None);
     let read_minutes = |key: &str, value: &str| -> Result<u32, String> {
@@ -182,7 +181,19 @@ fn session(args: &[String]) -> Result<(), String> {
                     .map_err(|_| "--day is a number".to_owned())?
             }
             "--remember" => remember = true,
-            "--who-socket" => who_socket = PathBuf::from(value()?),
+            "--who-service" => {
+                who_service = match value()?.as_str() {
+                    pai_ipc::eyes_who::WHO_SERVICE => pai_ipc::eyes_who::WHO_SERVICE,
+                    pai_ipc::eyes_who::EVAL_WHO_SERVICE => pai_ipc::eyes_who::EVAL_WHO_SERVICE,
+                    _ => return Err("--who-service is eyes/who or eyes/eval_who".to_owned()),
+                }
+            }
+            // The eyes are asked on the bus now (#10152): said, not taken.
+            "--who-socket" => {
+                return Err(format!(
+                    "--who-socket is gone: the eyes are asked on the bus, --who-service eyes/eval_who in a session\n\n{USAGE}"
+                ));
+            }
             "--out" => out = Some(PathBuf::from(value()?)),
             "--script" => chosen = Script::parse(value()?)?,
             "--minutes" => minutes = Some(read_minutes(key, value()?)?),
@@ -290,7 +301,7 @@ fn session(args: &[String]) -> Result<(), String> {
                 Do::Remember => remember_person(
                     &mut timeline,
                     &input,
-                    &who_socket,
+                    who_service,
                     &folder.join("looks.jsonl"),
                     person,
                 )?,
@@ -346,7 +357,7 @@ fn enter(input: &Input) -> Result<bool, String> {
 fn remember_person(
     timeline: &mut Timeline,
     input: &Input,
-    who_socket: &Path,
+    who_service: &'static str,
     looks: &Path,
     person: &Person,
 ) -> Result<bool, String> {
@@ -356,7 +367,7 @@ fn remember_person(
             Settled::Skip => return Ok(true),
             Settled::Stop => return Ok(false),
         }
-        let answer = ask_to_remember(who_socket, &person.id);
+        let answer = ask_to_remember(who_service, &person.id);
         let (at_unix_ms, at_us) = Timeline::now();
         timeline.write(&Event::Remembered {
             at_unix_ms,
@@ -508,17 +519,22 @@ fn count_down(seconds: u32, input: &Input) -> bool {
 }
 
 /// Ask the eyes to remember `id`; their one-line answer, or what failed.
-fn ask_to_remember(socket: &Path, id: &str) -> String {
-    let asked = || -> io::Result<String> {
-        let mut stream = UnixStream::connect(socket)?;
-        stream.set_read_timeout(Some(Duration::from_secs(20)))?;
-        let ask = serde_json::json!({ "remember": id });
-        writeln!(stream, "{ask}")?;
-        let mut answer = String::new();
-        BufReader::new(stream).read_line(&mut answer)?;
-        Ok(answer.trim().to_owned())
-    };
-    asked().unwrap_or_else(|error| format!("{{\"error\":\"{error}\"}}"))
+fn ask_to_remember(service: &'static str, id: &str) -> String {
+    let root = std::env::var_os("PAI_BUS_ROOT")
+        .map(PathBuf::from)
+        .filter(|root| root.is_absolute())
+        .unwrap_or_else(|| PathBuf::from(pai_ipc::eyes_who::DEFAULT_ROOT));
+    pai_ipc::eyes_who::ask_service(
+        &root,
+        service,
+        "vision_eval",
+        &serde_json::json!({ "remember": id }),
+        Duration::from_secs(20),
+    )
+    .map_or_else(
+        |error| format!("{{\"error\":\"{error}\"}}"),
+        |answer| answer.to_string(),
+    )
 }
 
 /// Read one session folder: its labels, with the seat empty from the start
@@ -728,6 +744,26 @@ fn print_agreement(folder: &Path, replayed: &Path, agreement: &Agreement) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #10152: a session asks one of the eyes' two who services on the bus,
+    /// and the old socket flag is refused with why, before anything is read.
+    #[test]
+    fn the_who_service_is_one_of_two_and_the_old_socket_flag_is_refused() {
+        let refused = |args: &[&str]| {
+            session(&args.iter().map(|a| (*a).to_owned()).collect::<Vec<_>>()).unwrap_err()
+        };
+        // Either name is taken: what stops the session is the missing --people.
+        for name in ["eyes/who", "eyes/eval_who"] {
+            let why = refused(&["--who-service", name]);
+            assert!(why.starts_with("--people is required"), "{name}: {why}");
+        }
+        assert_eq!(
+            refused(&["--who-service", "eyes/known"]),
+            "--who-service is eyes/who or eyes/eval_who"
+        );
+        let why = refused(&["--who-socket", "/run/pai-eyes/who.sock"]);
+        assert!(why.starts_with("--who-socket is gone"), "{why}");
+    }
 
     #[test]
     fn options_come_before_the_folders() {

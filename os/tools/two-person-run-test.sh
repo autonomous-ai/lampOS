@@ -73,10 +73,18 @@ run() { # run [ENV...]: the whole run against the fake lamp, its output in $T/ou
   mkdir -p "$T/proc"
   printf 'PAI_SECOND_DEEPSEEK_BASE_URL=x\0' >"$T/proc/environ"
   printf 'pai-voice\0worker\0second\0--memory-socket\0/m.sock\0--who-socket\0%s\0' "$T/run/who.sock" >"$T/proc/cmdline"
-  env PATH="$T/bin:$PATH" FAKE="$T" LAMP_SH="sh -s" RUN_DIR="$T/run" THREAD="$T/thread.json" \
+  env TWO_PERSON_PARKED=0 PATH="$T/bin:$PATH" FAKE="$T" LAMP_SH="sh -s" RUN_DIR="$T/run" THREAD="$T/thread.json" \
     UNIT_DIR="$T/units" WORKER_PROC="$T/proc" SLEEP=sleep WAIT_S=3 PAUSE_S=0 SAY="$T/bin/say" "$@" \
     bash "$SCRIPT" >"$T/out" 2>&1
 }
+
+# Parked (#10152): by default it stops before it touches the lamp.
+rm -rf "$T/run" "$T/units" "$T/systemctl.log"
+env PATH="$T/bin:$PATH" FAKE="$T" LAMP_SH="sh -s" RUN_DIR="$T/run" THREAD="$T/thread.json" \
+  UNIT_DIR="$T/units" SLEEP=true SAY=false bash "$SCRIPT" >"$T/out" 2>&1
+status=$?
+check "parked, it stops at once and touches nothing" \
+  bash -c "[[ $status == 5 && ! -e '$T/run' && ! -e '$T/units' && ! -e '$T/systemctl.log' ]] && grep -q 'is PARKED (#10152)' '$T/out'"
 
 run
 status=$?
@@ -103,7 +111,7 @@ rm -rf "$T/run" "$T/units" "$T/systemctl.log"
 mkdir -p "$T/proc.eyes"
 printf 'PATH=/usr/bin\0' >"$T/proc.eyes/environ"
 printf 'pai-voice\0worker\0second\0--memory-socket\0/m.sock\0--who-socket\0/run/pai-eyes/who.sock\0' >"$T/proc.eyes/cmdline"
-env PATH="$T/bin:$PATH" FAKE="$T" LAMP_SH="sh -s" RUN_DIR="$T/run" THREAD="$T/thread.json" \
+env TWO_PERSON_PARKED=0 PATH="$T/bin:$PATH" FAKE="$T" LAMP_SH="sh -s" RUN_DIR="$T/run" THREAD="$T/thread.json" \
   UNIT_DIR="$T/units" WORKER_PROC="$T/proc.eyes" SLEEP=true SAY=false \
   bash "$SCRIPT" >"$T/out" 2>&1
 status=$?
@@ -115,7 +123,7 @@ rm -rf "$T/run" "$T/units" "$T/systemctl.log"
 mkdir -p "$T/proc.off"
 : >"$T/proc.off/environ"
 : >"$T/proc.off/cmdline"
-env PATH="$T/bin:$PATH" FAKE="$T" LAMP_SH="sh -s" RUN_DIR="$T/run" THREAD="$T/thread.json" \
+env TWO_PERSON_PARKED=0 PATH="$T/bin:$PATH" FAKE="$T" LAMP_SH="sh -s" RUN_DIR="$T/run" THREAD="$T/thread.json" \
   UNIT_DIR="$T/units" WORKER_PROC="$T/proc.off" SLEEP=true SAY=false \
   bash "$SCRIPT" >"$T/out" 2>&1
 status=$?

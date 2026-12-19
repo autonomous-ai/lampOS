@@ -28,7 +28,7 @@ Environment=PAI_BUS=on
 # and served only the still the voice asked for, and nothing asks now (the voice unit here names no
 # PAI_EYES_FULL_LOOK_FILE). The camera runs at 320x240, as before #836 and as on lamp-52e6. --full-look
 # 1280x960 returns alone with an eyes binary that takes it so (camera/image's frame, take a look's picture).
-ExecStart=/opt/pai/eyes/bee4cb54e005008073cbcb1bd575e63674d6286120e55368f3aa0fd917d69658/pai-eyes --device /dev/video0 --lock-directory /home/orangepi/.local/share/pai-voice/camera-locks --usb 01da:5875@3-1.1.4 --model /opt/pai/eyes/face_detection_yunet_2023mar.onnx --permit-socket /run/pai-eyes/permit.sock --body-socket /run/pai-body/gaze.sock --recogniser /opt/pai/eyes/face_recognition_sface_2021dec.onnx --people /var/lib/pai-eyes/people.json --who-socket /run/pai-eyes/who.sock --known-file /run/pai-eyes/known --leave-still-faces on
+ExecStart=/opt/pai/eyes/bee4cb54e005008073cbcb1bd575e63674d6286120e55368f3aa0fd917d69658/pai-eyes --device /dev/video0 --lock-directory /home/orangepi/.local/share/pai-voice/camera-locks --usb 01da:5875@3-1.1.4 --model /opt/pai/eyes/face_detection_yunet_2023mar.onnx --permit-socket /run/pai-eyes/permit.sock --body-socket /run/pai-body/gaze.sock --recogniser /opt/pai/eyes/face_recognition_sface_2021dec.onnx --people /var/lib/pai-eyes/people.json --who-socket /run/pai-eyes/who.sock --leave-still-faces on
 Restart=on-failure
 RestartSec=5s
 StandardInput=null

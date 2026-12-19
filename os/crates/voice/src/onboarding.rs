@@ -10338,7 +10338,7 @@ mod tests {
         assert_eq!(yes_or_no("Yes, I can't wait."), Some(false));
     }
 
-    /// With a face to keep (the eyes' who socket), a name and a yes leave
+    /// With a face to keep (the eyes on the bus), a name and a yes leave
     /// "who you are" open: the yes is the face question's, and the face
     /// saved ends it (lamp-29e7, 28 Oct: ended on the yes, no face kept).
     #[test]

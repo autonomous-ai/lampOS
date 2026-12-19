@@ -1,6 +1,6 @@
 //! A text from the Autonomous app keeps and reads the room's memory, never
 //! that of the person the eyes see at the lamp (#1673, the reviewer on
-//! #1713). Its own test binary, since the eyes' known file is the process's.
+//! #1713). Its own test binary, since the eyes' answers are the process's.
 use pai_gemini::ToolCall;
 use pai_voice::tools::{Settings, answer, answer_typed};
 use serde_json::{Value, json};
@@ -36,9 +36,20 @@ fn a_text_keeps_and_reads_the_rooms_memory_not_the_person_at_the_lamp() {
             }
         });
     }
-    // Sam is at the lamp, as the eyes say.
-    let known = dir.join("known");
-    std::fs::write(&known, "Sam").unwrap();
+    // Sam is at the lamp, as the eyes answer the voice's waits on the bus's
+    // `eyes/known` (#10152): at once, then each heartbeat, just seen. The
+    // eyes' address is the bus root.
+    let who = pai_ipc::eyes_who::test_root();
+    pai_ipc::eyes_who::fake_known_eyes(
+        &who,
+        "pai-voice.service",
+        json!({"name": "Sam", "age_ms": 0, "names_rev": 0}),
+    );
+    let known = pai_voice::known_faces::known_of(&who);
+    assert_eq!(
+        pai_voice::known_faces::known_now(&known).as_deref(),
+        Some("Sam")
+    );
     // The memory as it is without the Days switch, whose own client this
     // stand-in doesn't speak.
     assert_ne!(

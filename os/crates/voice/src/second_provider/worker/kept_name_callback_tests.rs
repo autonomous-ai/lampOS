@@ -246,7 +246,7 @@ impl Memory {
 
     fn held(&self) -> ScopeSnapshot {
         let known = self.directory.join("known");
-        std::fs::write(&known, OWNER).unwrap();
+        crate::eyes_known::text(&known, OWNER);
         let cache = FaceCache::holding_gaps(Some(Duration::from_secs(12)));
         assert!(cache.replace_seen(
             cache.begin_refresh(),

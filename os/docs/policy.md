@@ -1791,8 +1791,8 @@ unanswered would leave the hello to its rule.
   its last hello, or the last `say_now` this acted on.
 - **No hello to the same person within an hour** (`ONCE_PER_PERSON`), for a
   skill's ask (`--gate`): by the ask's `person`, the memory's id of the
-  known face at the lamp, which pai-skills reads from the eyes' known file
-  as it asks (never the name); every ask without one, a face not known,
+  known face at the lamp, which pai-skills asks the eyes on the bus for
+  (`{"known":true}` on `eyes/who`, #10152) as it asks (never the name); every ask without one, a face not known,
   shares one key, `someone`. Counted from the last `say_now` this acted on
   for that person, as the twenty minutes are, so nothing in shadow starts
   it. Guard `greeted_person`, checked after the two above and before a kept

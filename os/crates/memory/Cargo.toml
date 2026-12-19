@@ -46,6 +46,8 @@ workspace = true
 
 [dev-dependencies]
 pai-bus = { path = "../bus", features = ["test-seam"] }
+# A test's eyes on the bus (`pai_ipc::eyes_who::fake_known_eyes`, #10152).
+pai-ipc = { path = "../ipc", features = ["test-seam"] }
 # Exercise Voice's actual client through this process's real temporary store.
 # Runtime ownership stays separate; Memory does not link Voice in production.
 pai-voice = { path = "../voice" }

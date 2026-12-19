@@ -159,8 +159,7 @@ fn supervise_with_checkpoint(
             Err(error) => storage_failed(trace, error),
         }
         if crate::onboarding::walk_v2::on() {
-            let result = pai_env::var_os(crate::known_faces::ENVIRONMENT)
-                .map(PathBuf::from)
+            let result = crate::eyes_bus::from_environment()
                 .ok_or_else(|| io::Error::other("required-face Eyes endpoint unavailable"))
                 .and_then(|socket| {
                     crate::onboarding::required_face_flow::start(&paths.progress, socket)

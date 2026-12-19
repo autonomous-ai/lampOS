@@ -12,7 +12,7 @@ use super::unplug_guard::Guard;
 /// private room) as it was read, taken or said.
 pub const NOT_ALONE: &str = "owner_not_alone";
 /// How often the client's thread looks again, at most: each look reads the
-/// eyes' known file.
+/// eyes' known answer.
 const LOOK_EVERY_US: u64 = 250_000;
 /// How long one look holds: a stalled client thread never keeps a say
 /// allowed past it.
