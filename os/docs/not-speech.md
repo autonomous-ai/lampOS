@@ -946,5 +946,5 @@ With the loose rule everywhere, a lamp in a busy room opened a listening
 session every 10 to 13 s all day with nobody talking to it, about four times
 as many a day as before, each empty or other people's talk (Backend on
 #11258, c7860297380; the PM's 10:59). Quiet speech heard while the gate is
-closed is not counted once it opens. `PAI_QUIET_START_GATE=off` lets quiet
-openings start a line at any time again, for an A/B on one build.
+closed is not counted once it opens. The trace's `quiet_start_policy` gives
+both windows.

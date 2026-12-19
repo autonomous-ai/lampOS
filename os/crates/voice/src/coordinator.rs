@@ -6246,9 +6246,6 @@ fn conversation_with_gate_inner(
     let mut own_theirs_for: Option<crate::admission::CandidateId> = None;
     // When the lamp’s name was last heard beginning.
     let mut name_began_us: Option<u64> = None;
-    // Quiet openings only in a conversation or after the name
-    // (`PAI_QUIET_START_GATE`, on unless `off`).
-    let quiet_start_gate = crate::activity::quiet_start_gate_from_environment();
     // The turn whose speech last ended and when, and the turn for which the
     // floor was last held, so that the record says so once.
     let mut speech_ended: Option<(u64, u64)> = None;
@@ -6886,10 +6883,10 @@ fn conversation_with_gate_inner(
     }
     record(
         trace,
-        json!({"kind":"quiet_start_policy","at_us":monotonic_us(),"gated":quiet_start_gate,
+        json!({"kind":"quiet_start_policy","at_us":monotonic_us(),
             "after_spoke_ms":crate::activity::QUIET_STARTS_AFTER_SPOKE_US / 1_000,
             "after_name_ms":crate::activity::QUIET_STARTS_AFTER_NAME_US / 1_000,
-            "basis":"a quiet opening starts a line only within these of the lamp's last words or its name; otherwise six blocks in a row at 0.80 (PAI_QUIET_START_GATE)"}),
+            "basis":"a quiet opening starts a line only within these of the lamp's last words or its name; otherwise six blocks in a row at 0.80"}),
     )?;
     // The end sent early, if that is switched on: the request is ended to
     // the provider after a short quiet, and its answer held until the
@@ -9900,7 +9897,7 @@ fn conversation_with_gate_inner(
             // 0.80 (`activity::quiet_starts_open`, the PM's 10:59 on #11258).
             let gate_us = frame.read_completed_at_us;
             let open = crate::activity::quiet_starts_open(gate_us, last_spoke_us, name_began_us);
-            detector.quiet_starts(open || !quiet_start_gate);
+            detector.quiet_starts(open);
             let (update, input_ended) = observe_prospective_heard(
                 &mut playback_mask,
                 &mut detector,

@@ -1832,8 +1832,7 @@ Khi đèn phát tiếng, dừng hoặc bỏ phần đầu, lịch sử này bị
 Câu nói nhỏ chỉ mở lượt nói trong một cuộc trò chuyện: trong 20 giây sau
 khi đèn nói xong, hoặc 15 giây sau khi tên đèn bắt đầu được gọi. Ngoài
 khoảng đó, lượt nói chỉ mở khi có sáu khối liền nhau đạt 0,80, như trước
-bản 20760. Đặt `PAI_QUIET_START_GATE=off` để câu nói nhỏ mở lượt nói bất
-cứ lúc nào, dùng cho thử nghiệm A/B trên cùng một bản.
+bản 20760.
 
 ## Nhịp thở chung (#10529)
 

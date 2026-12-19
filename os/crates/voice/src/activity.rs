@@ -33,16 +33,6 @@ pub const QUIET_STARTS_AFTER_SPOKE_US: u64 = crate::follows_on::WITHIN_US;
 /// (`second_provider::worker::CALL_CARRIES_FOR`, 15 s).
 pub const QUIET_STARTS_AFTER_NAME_US: u64 =
     crate::second_provider::worker::CALL_CARRIES_FOR.as_micros() as u64;
-/// `PAI_QUIET_START_GATE`: `off` lets a quiet opening start a line at any
-/// time, as from 20760 until this gate, for an interleaved A/B on one
-/// build; anything else, or unset, gates it ([`quiet_starts_open`]).
-pub const QUIET_START_GATE_ENVIRONMENT: &str = "PAI_QUIET_START_GATE";
-
-/// Whether the gate is on: not `off` exactly ([`QUIET_START_GATE_ENVIRONMENT`]).
-pub fn quiet_start_gate_from_environment() -> bool {
-    pai_env::var(QUIET_START_GATE_ENVIRONMENT).ok().as_deref() != Some("off")
-}
-
 /// Whether a quiet opening (#10529: [`START_BLOCKS`] blocks at
 /// [`SILENCE_PROBABILITY`] anywhere in the pre-roll) may start a line at
 /// `at_us`: only inside a conversation, the lamp's words having ended within
@@ -54,7 +44,8 @@ pub fn quiet_start_gate_from_environment() -> bool {
 /// [`START_PROBABILITY`], as before 20760: with the loose rule a lamp in a
 /// busy room opened a listening session every 10 to 13 s all day with
 /// nobody talking to it, about four times as many a day as before, each
-/// heard as nothing or as other people's talk (Backend on #11258, c7860297380; the PM's 10:59).
+/// heard as nothing or as other people's talk (Backend on #11258,
+/// c7860297380; the PM's 10:59).
 /// Times by the capture's monotonic clock, in us.
 pub fn quiet_starts_open(
     at_us: u64,
