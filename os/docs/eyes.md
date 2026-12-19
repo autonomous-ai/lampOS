@@ -813,6 +813,11 @@ A frame libjpeg-turbo refuses, warns on or gives fewer rows of is
 `zune-jpeg`'s whole frame, as before, and counted in the ten-second line's
 `M whole frames for want of libjpeg-turbo's`.
 
+A look the hands want (`hands_look`, #10791's palm and hand, which came to main
+after this section's lamp figures were taken) decodes the same whole frame, so
+it is libjpeg-turbo's too, with the gaze on or off. The figures below were
+measured with the gaze's whole frame only.
+
 - **Its cost on the lamp** (lamp-9e5f, 18 Dec 09:13, `examples/decode_bench.rs`
   on 30 of the camera's own 1280 by 960 frames, read in memory from
   `camera/image`'s file and never written; CPU ms a frame, p50, the eyes
