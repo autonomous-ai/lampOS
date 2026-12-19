@@ -32,6 +32,8 @@ The Store sign-in and the simulator's background mode are set by `PAI_STORE_TOKE
 
 - `pai sim` can tell its own runner from a program. Started with a token (`PAI_SIM_TRUST`, or `PAI_SIM_TRUST_FILE`: a file it reads once and removes), it trusts only the clients that open with it (`pai` sends it from `PAI_SIM_TRUST`, or `pai.client.connect(..., trust=)`; no deployed program is given it). Any other client can't publish what the simulated robot says (`light/state`, `light/drawn`, `light/mark_drawn`, `voice/said`, `sim/...`). While a moment that a trusted client started plays, it also can't publish what the room says (people, their words, the camera, the senses, the moment's own events), nor change the scene or the moment. Its publish is dropped with one error status, before the room, the moment's goals or a recorder hear it. A program's own commands (`light/command`, `photo/take`, `home/scene`...) go as before. Without a token, every client may do everything, as before.
 
+- `pai hello` on a robot with no body (an Intern) says it connected and cannot nod, `"moved": false`, instead of failing with "body/mood failed: no such socket". On a lamp, or a robot that doesn't say its kind, that answer means its body program isn't answering, and `pai hello` still fails and says so.
+
 ## 0.1.113rc8 · release candidate 8
 
 `pai sim` says each line once, in Mirror when a page can play it or on your computer otherwise, and muting the speaker in Mirror mutes both. Mirror's first run asks the lamp's name and skin, and `pai sim` keeps them.
