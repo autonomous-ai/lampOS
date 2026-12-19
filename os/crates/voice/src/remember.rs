@@ -3275,6 +3275,27 @@ fn send_with_keeper(mut line: Value, send: impl Fn(&Value) -> Option<Value>) -> 
     send(&line)
 }
 
+/// #10672: how many requests' exchanges the writer keeps the ids of, for
+/// an agent's news of work handed over in one: well past the tasks a
+/// person hands over between a hand-off and its news.
+const HANDOFFS_KEPT: usize = 256;
+
+/// #10672: a line marked as an agent's task news; an older memory refuses
+/// the mark (`bad_request`) and the line goes once more without it, kept
+/// short-term as before.
+fn send_with_agent_task(mut line: Value, send: impl Fn(&Value) -> Option<Value>) -> Option<Value> {
+    let answer = send(&line);
+    let refused = answer.as_ref().is_some_and(|answer| {
+        answer["ok"] == false && answer["error"] == "bad_request" && !source_gone(answer)
+    });
+    if !refused || line.as_object_mut()?.remove("category").is_none() {
+        return answer;
+    }
+    line.as_object_mut()?.remove("asks");
+    eprintln!("pai-voice provider: the memory refused an agent's task news mark; kept without it");
+    send(&line)
+}
+
 /// The memory's refusal of a line citing a source or rule it does not hold
 /// for that person (`days::validate_sources`), word for word.
 const SOURCE_GONE: &str = "a source ID does not exist for this person";
@@ -20908,6 +20929,10 @@ fn days_writer(
     let mut forgets_seen = follows.map_or(0, |early| early.forgets.load(Ordering::Acquire));
     // Folds handed to the writer, for each one's job name (#9399).
     let mut folds = 0u64;
+    // #10672: each request's exchange written in a person's scope, by its
+    // id there, the newest HANDOFFS_KEPT: the hand-off an agent's later news
+    // of that work is linked to.
+    let mut handoffs: VecDeque<(u64, String, u64)> = VecDeque::new();
     loop {
         // With the lines heard kept, woken at least every `KEPT_FOR` to drop
         // the old ones.
@@ -21053,6 +21078,28 @@ fn days_writer(
                 } else if guest && hand_ons.room_speaker.guest(person.as_deref()) {
                     line["speaker"] = json!(pai_msgs::known::GUEST_SPEAKER);
                 }
+                // The lamp's news of what became of an agent's task, in
+                // its asker's own scope (#10672): the night is given, for
+                // each task, the person's own words of the exchange they
+                // asked it in and how the task engine says it ended, never
+                // this line, while that hand-off is not forgotten. One whose hand-off
+                // this writer did not write in their scope goes unmarked.
+                if let Some(asks) = person.as_deref().and_then(|whose| {
+                    crate::task_news::asked_in(request, whose)?
+                        .into_iter()
+                        .map(|(asked, asked_in, state)| {
+                            handoffs
+                                .iter()
+                                .find(|(written, by, _)| *written == asked_in && by == whose)
+                                .map(|(_, _, id)| {
+                                    json!({"asked":asked,"handoff_id":id,"state":state})
+                                })
+                        })
+                        .collect::<Option<Vec<Value>>>()
+                }) {
+                    line["category"] = json!(pai_msgs::known::AGENT_TASK);
+                    line["asks"] = json!(asks);
+                }
                 // The known person whose kept things a room line cites.
                 if let (None, Some((keeper, ids))) = (&person, keeper) {
                     line["keeper"] = json!(keeper);
@@ -21062,7 +21109,9 @@ fn days_writer(
                     .then(|| {
                         send_with_speaker(&hand_ons.room_speaker, line, |line| {
                             send_with_keeper(line.clone(), |line| {
-                                bounded_exchange(socket, line, WRITER_DEADLINE)
+                                send_with_agent_task(line.clone(), |line| {
+                                    bounded_exchange(socket, line, WRITER_DEADLINE)
+                                })
                             })
                         })
                     })
@@ -21092,6 +21141,12 @@ fn days_writer(
                     .filter(|answer| answer["ok"] == true)
                     .and_then(|answer| answer["id"].as_u64())
                     .filter(|id| *id > 0 && *id <= i64::MAX as u64);
+                if let (Some(id), Some(whose)) = (id, person.as_deref()) {
+                    if handoffs.len() == HANDOFFS_KEPT {
+                        handoffs.pop_front();
+                    }
+                    handoffs.push_back((request, whose.to_owned(), id));
+                }
                 conversation.person = person;
                 if !unwritten {
                     report(id.is_some());
@@ -32805,6 +32860,151 @@ mod tests {
         let read = served.join().unwrap();
         std::fs::remove_file(socket).unwrap();
         read
+    }
+
+    /// #10672: the lamp's news of what became of an agent's task is sent
+    /// marked `agent_task`, with what was asked and the id of the exchange
+    /// it was asked in, in its asker's own scope, so the night reads it. The
+    /// same news in the room's scope, another person's task news in the
+    /// owner's scope, news whose hand-off this writer never wrote, and any
+    /// other line the lamp said itself go unmarked, short-term as before.
+    #[test]
+    fn agent_task_news_is_marked_only_in_its_askers_scope() {
+        const MARKED: u64 = 10_672_001;
+        const ROOM: u64 = 10_672_002;
+        const REMARK: u64 = 10_672_003;
+        const NOT_THEIRS: u64 = 10_672_004;
+        const NO_HAND_OFF: u64 = 10_672_005;
+        const HAND_OFF: u64 = 10_672_000;
+        crate::task_stop::keep_handed_by(
+            "s10672w",
+            1,
+            Some("p-a"),
+            ("Claude Code: sum up my inbox", HAND_OFF),
+        );
+        crate::task_stop::keep_handed_by(
+            "s10672w",
+            2,
+            Some("p-b"),
+            ("Codex: fix the build", HAND_OFF),
+        );
+        crate::task_stop::keep_handed_by(
+            "s10672w",
+            3,
+            Some("p-a"),
+            ("Codex: tidy notes", 10_672_009),
+        );
+        for (request, task) in [(MARKED, 1), (ROOM, 1), (NOT_THEIRS, 2), (NO_HAND_OFF, 3)] {
+            let note =
+                format!("(Agent task news: s10672w:{task}:idle.) (Nobody has spoken. News.)");
+            assert_eq!(
+                crate::task_news::kept_here(request, note),
+                "(Nobody has spoken. News.)"
+            );
+        }
+        let (socket, served) = memory_within("days-agent-task", 64, |request| match request["op"]
+            .as_str()
+        {
+            Some("append_linked") => json!({"ok":true,"id":1}),
+            _ => json!({"ok":true,"submitted":false,"reason":"model_unconfigured"}),
+        });
+        let (send, receive) = sync_channel(8);
+        let now = Instant::now();
+        for (request, person) in [
+            (HAND_OFF, Some("p-a")),
+            (MARKED, Some("p-a")),
+            (REMARK, Some("p-a")),
+            (NOT_THEIRS, Some("p-a")),
+            (NO_HAND_OFF, Some("p-a")),
+            (ROOM, None),
+        ] {
+            send.send(DaysJob::Exchange {
+                request,
+                at_unix_ms: NOW,
+                finished: now,
+                heard: String::new(),
+                said: format!("line {request}"),
+                sources: vec![],
+                rules: vec![],
+                person: person.map(str::to_owned),
+                forgotten: 0,
+                observe_forgets: 0,
+                keeper: None,
+                guest: false,
+            })
+            .unwrap();
+        }
+        send.send(DaysJob::End).unwrap();
+        send.send(DaysJob::Close("barrier".into(), None)).unwrap();
+        drop(send);
+        days_writer(
+            &socket,
+            "voice-test",
+            &receive,
+            Duration::from_secs(45),
+            &Mutex::new(Current::default()),
+            &HandOns::default(),
+            None,
+        );
+        let read = served.join().unwrap();
+        std::fs::remove_file(socket).unwrap();
+        let line = |request: u64| {
+            read.iter()
+                .find(|line| {
+                    line["op"] == "append_linked" && line["said"] == format!("line {request}")
+                })
+                .unwrap_or_else(|| panic!("{request}: {read:?}"))
+                .clone()
+        };
+        let marked = line(MARKED);
+        assert_eq!(marked["category"], json!(pai_msgs::known::AGENT_TASK));
+        assert_eq!(
+            marked["asks"],
+            json!([{"asked":"Claude Code: sum up my inbox","handoff_id":1,"state":"idle"}])
+        );
+        for request in [HAND_OFF, REMARK, NOT_THEIRS, NO_HAND_OFF, ROOM] {
+            let line = line(request);
+            assert!(line.get("category").is_none(), "{request}: {line}");
+            assert!(line.get("asks").is_none(), "{request}: {line}");
+        }
+    }
+
+    /// #10672: a newer memory takes an agent's task news mark; an older one
+    /// refuses it (`bad_request`) and the line goes once more without it; a
+    /// line with no mark is never sent twice.
+    #[test]
+    fn an_agent_task_mark_falls_back_for_an_older_memory() {
+        let line = json!({"op":"append_linked","said":"Done.","source_ids":[],
+            "category":"agent_task","asks":[{"asked":"Claude Code: sum up my inbox","handoff_id":3,"state":"idle"}]});
+        for older in [false, true] {
+            let sent = std::cell::RefCell::new(Vec::new());
+            let answer = send_with_agent_task(line.clone(), |line| {
+                sent.borrow_mut().push(line.clone());
+                Some(if older && line.get("category").is_some() {
+                    json!({"ok":false,"error":"bad_request","message":"invalid fields for this operation"})
+                } else {
+                    json!({"ok":true,"id":1})
+                })
+            });
+            assert_eq!(answer, Some(json!({"ok":true,"id":1})));
+            let want = if older {
+                vec![
+                    line.clone(),
+                    json!({"op":"append_linked","said":"Done.","source_ids":[]}),
+                ]
+            } else {
+                vec![line.clone()]
+            };
+            assert_eq!(sent.into_inner(), want, "older {older}");
+        }
+        let plain = json!({"op":"append_linked","said":"Done.","source_ids":[]});
+        let sent = std::cell::Cell::new(0);
+        let answer = send_with_agent_task(plain, |_| {
+            sent.set(sent.get() + 1);
+            Some(json!({"ok":false,"error":"bad_request"}))
+        });
+        assert_eq!(answer.unwrap()["error"], "bad_request");
+        assert_eq!(sent.get(), 1);
     }
 
     #[test]

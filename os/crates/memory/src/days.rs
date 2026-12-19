@@ -506,6 +506,13 @@ impl Days {
         // FULL alone can lose the most recent commit on power failure here.
         db.execute_batch("PRAGMA foreign_keys=ON; PRAGMA journal_mode=DELETE; PRAGMA synchronous=EXTRA; PRAGMA fullfsync=ON; PRAGMA secure_delete=ON; PRAGMA temp_store=MEMORY;")?;
         db.execute_batch(include_str!("days.sql"))?;
+        // #10672: an `agent_asks` made before it kept how each task ended.
+        if !db
+            .prepare("SELECT 1 FROM pragma_table_info('agent_asks') WHERE name='state'")?
+            .exists([])?
+        {
+            db.execute_batch("ALTER TABLE agent_asks ADD COLUMN state TEXT NOT NULL DEFAULT ''")?;
+        }
         crate::service_records::migrate(&mut db)?;
         let set_aside = kept_aside(&options.dir)?;
         let mut this = Self {
@@ -810,7 +817,16 @@ impl Days {
         rules: &[u64],
         speaker: Option<&str>,
     ) -> Result<u64> {
-        self.append_keeper(person, at, (heard, said), sources, rules, speaker, None)
+        self.append_keeper(
+            person,
+            at,
+            (heard, said),
+            sources,
+            rules,
+            speaker,
+            None,
+            None,
+        )
     }
 
     /// [`Self::append_ruled_by`], citing `keeper`'s kept things (the
@@ -823,7 +839,13 @@ impl Days {
     /// in the room's log after Henry's forget), and their forget everything
     /// takes it whole ([`empty`]). No other room line is reached: only one
     /// that cites what goes. Nothing of theirs is told in the room's reads:
-    /// a record's `source_ids` are its own scope's only.
+    /// a record's `source_ids` are its own scope's only. `agent_task`, when
+    /// some, marks the exchange as the lamp's news of what became of work
+    /// handed to the person's agent (#10672, `category`
+    /// [`pai_msgs::known::AGENT_TASK`]), which the night reads in a known
+    /// person's own scope (`nightly::NIGHT_READS`) while the exchange they
+    /// asked it in is not forgotten: each task's ask, that hand-off's id and
+    /// how the task engine says it ended (`agent_asks`).
     #[allow(clippy::too_many_arguments)]
     pub fn append_keeper(
         &mut self,
@@ -834,6 +856,7 @@ impl Days {
         rules: &[u64],
         speaker: Option<&str>,
         keeper: Option<(&str, &[u64])>,
+        agent_task: Option<&[(String, u64, String)]>,
     ) -> Result<u64> {
         let speaker = speaker_of(person, speaker)?;
         let keeper = keeper_of(person, keeper)?;
@@ -853,6 +876,17 @@ impl Days {
                 on: None,
                 speaker,
                 keeper: keeper.as_ref().map(|(keeper, ids)| (keeper, *ids)),
+                agent_task: agent_task.map(|asks| {
+                    asks.iter()
+                        .map(|(asked, handoff, state)| {
+                            (
+                                store::tidy(asked, store::HEARD_BYTES),
+                                *handoff,
+                                state.clone(),
+                            )
+                        })
+                        .collect()
+                }),
             },
         )
     }
@@ -1214,6 +1248,7 @@ impl Days {
             on,
             speaker,
             keeper,
+            agent_task,
         }: Said<'_>,
     ) -> Result<u64> {
         if Day::at(at, &self.local).is_none() {
@@ -1270,6 +1305,37 @@ impl Days {
             )?;
         }
         insert_record(&tx, &record, &self.local, self.now)?;
+        // An agent's task news (#10672): marked, with what was asked and
+        // the person's own exchange it was asked in, in the entry's
+        // transaction; a hand-off that is no exchange of theirs refuses it.
+        // A forget of a hand-off takes the news by this row ([`forget_in`]),
+        // never by a source link: one would walk on to every later line
+        // whose session was shown the news.
+        if let Some(asks) = &agent_task {
+            let news: i64 = tx.query_row(
+                "SELECT rid FROM entries WHERE person=?1 AND id=?2",
+                params![person.as_str(), id],
+                |r| r.get(0),
+            )?;
+            tx.execute(
+                "UPDATE entries SET category=?2 WHERE rid=?1",
+                params![news, pai_msgs::known::AGENT_TASK],
+            )?;
+            for (asked, handoff, state) in asks {
+                let handoff: i64 = tx
+                    .query_row(
+                        "SELECT rid FROM entries WHERE person=?1 AND id=?2 AND kind='exchange' AND rid!=?3",
+                        params![person.as_str(), handoff, news],
+                        |r| r.get(0),
+                    )
+                    .optional()?
+                    .ok_or_else(|| bad("a hand-off ID is not an exchange of this person"))?;
+                tx.execute(
+                    "INSERT OR IGNORE INTO agent_asks(rid,handoff,asked,state) VALUES(?1,?2,?3,?4)",
+                    params![news, handoff, asked, state],
+                )?;
+            }
+        }
         // An exchange linked to a kept thing said again (#4753) is the line
         // that said it: the time is recorded now, with this line its origin.
         let mut said = Vec::new();
@@ -4167,17 +4233,20 @@ impl Days {
 /// What an entry keeps beside it in side tables ([`Days::add`]): the day
 /// it is about (`event_days`), who said it (`speakers`, #2849), and, for a
 /// room line, the kept things of the one known person whose keep it was
-/// that it cites (`keeper`, [`Days::append_keeper`]).
+/// that it cites (`keeper`, [`Days::append_keeper`]), and, for an agent's
+/// task news, what the person asked for (`agent_task`, #10672).
 struct Said<'a> {
     on: Option<Day>,
     speaker: Option<&'a str>,
     keeper: Option<(&'a Person, &'a [u64])>,
+    agent_task: Option<Vec<(String, u64, String)>>,
 }
 fn on_said(on: Option<Day>, speaker: Option<&str>) -> Said<'_> {
     Said {
         on,
         speaker,
         keeper: None,
+        agent_task: None,
     }
 }
 
@@ -4701,6 +4770,13 @@ fn forget_in(
     for rid in evidence {
         tx.execute("INSERT OR IGNORE INTO doomed VALUES (?1)", [rid])?;
     }
+    // An agent's task news whose hand-off goes (#10672): the news line, and
+    // below what was made from it (its talk notes, the night's items);
+    // nothing else, never a later line that only cites the news.
+    tx.execute(
+        "INSERT OR IGNORE INTO doomed SELECT rid FROM agent_asks WHERE handoff IN (SELECT rid FROM doomed)",
+        [],
+    )?;
     if !origins_kept {
         keep_origins(tx)?;
     }
