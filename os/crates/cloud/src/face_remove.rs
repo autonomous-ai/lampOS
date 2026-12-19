@@ -67,7 +67,8 @@ pub fn memory_reachable(eyes: &Eyes) -> Result<(), String> {
     })
 }
 
-/// `face-remove NAME` as the user running it, on the lamp's sockets.
+/// `face-remove NAME` as the user running it: the eyes asked on the lamp's
+/// bus (`eyes/who`), memory on its socket.
 pub fn command(arguments: &[String]) -> (String, u8) {
     if !may_run(rustix::process::getuid().as_raw()) {
         return ("refused: run as root".to_owned(), 1);

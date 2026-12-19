@@ -745,6 +745,26 @@ fn print_agreement(folder: &Path, replayed: &Path, agreement: &Agreement) {
 mod tests {
     use super::*;
 
+    /// #10152: a session asks one of the eyes' two who services on the bus,
+    /// and the old socket flag is refused with why, before anything is read.
+    #[test]
+    fn the_who_service_is_one_of_two_and_the_old_socket_flag_is_refused() {
+        let refused = |args: &[&str]| {
+            session(&args.iter().map(|a| (*a).to_owned()).collect::<Vec<_>>()).unwrap_err()
+        };
+        // Either name is taken: what stops the session is the missing --people.
+        for name in ["eyes/who", "eyes/eval_who"] {
+            let why = refused(&["--who-service", name]);
+            assert!(why.starts_with("--people is required"), "{name}: {why}");
+        }
+        assert_eq!(
+            refused(&["--who-service", "eyes/known"]),
+            "--who-service is eyes/who or eyes/eval_who"
+        );
+        let why = refused(&["--who-socket", "/run/pai-eyes/who.sock"]);
+        assert!(why.starts_with("--who-socket is gone"), "{why}");
+    }
+
     #[test]
     fn options_come_before_the_folders() {
         let args: Vec<String> = ["--as-stamped", "--arrivals", "a", "b"]
