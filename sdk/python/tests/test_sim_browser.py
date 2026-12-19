@@ -122,7 +122,7 @@ def test_the_speaker_is_lent_and_comes_back():
 @pytest.fixture
 def one_say(bridge, monkeypatch):
     """One ``voice/said`` through the real speaker and Mirror's side; what each output played."""
-    for name in ("PAI_SIM_SPEAKER", "LAMP_SIM_SPEAKER", "CI", "LAMP_SIM_BACKGROUND"):
+    for name in ("PAI_SIM_SPEAKER", "LAMP_SIM_SPEAKER", "CI", "PAI_SIM_BACKGROUND", "LAMP_SIM_BACKGROUND"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(sim_voice, "at_a_terminal", lambda: True)
     monkeypatch.setattr(sim_browser, "TAKE_SECONDS", 1.0)
@@ -298,7 +298,7 @@ def test_muted_in_mirror_a_line_is_played_nowhere(bridge, one_say):
 
 @pytest.mark.parametrize("why", ["PAI_SIM_SPEAKER=silent", "CI", "no terminal"])
 def test_silent_is_silent_with_a_page_holding_the_speaker(bridge, monkeypatch, why):
-    for name in ("PAI_SIM_SPEAKER", "LAMP_SIM_SPEAKER", "CI", "LAMP_SIM_BACKGROUND"):
+    for name in ("PAI_SIM_SPEAKER", "LAMP_SIM_SPEAKER", "CI", "PAI_SIM_BACKGROUND", "LAMP_SIM_BACKGROUND"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(sim_voice, "at_a_terminal", lambda: why != "no terminal")
     if why == "CI":

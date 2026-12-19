@@ -1191,9 +1191,11 @@ def _sim(args: argparse.Namespace) -> int:
     try:
         # Noted for pai sim stop; the background one is held by its own lock, so not noted twice.
         with sim_background.session(at) as stop:
+            from . import sim_voice  # the fake bridge and the voice: where a simulator runs
+
             if args.json:
                 ready = {"robot": at}
-                if os.name == "nt" and os.environ.get("LAMP_SIM_BACKGROUND"):
+                if os.name == "nt" and sim_voice.in_background(os.environ):
                     ready["pid"] = os.getpid()  # a venv launcher may have its own PID
                 _print_json(ready)
             else:
@@ -1205,11 +1207,9 @@ def _sim(args: argparse.Namespace) -> int:
                                  name="relay key check", daemon=True).start()
             sim_shows.show(bridge, sys.stderr)  # after the lines above: they stay first
             if not args.fast:
-                from . import sim_voice
-
                 sim_voice.speak(bridge, relay, sys.stderr, browser)
             if relay is not None:
-                if sys.stdin is not None and sys.stdin.isatty() and not os.environ.get("LAMP_SIM_BACKGROUND"):
+                if sys.stdin is not None and sys.stdin.isatty() and not sim_voice.in_background(os.environ):
                     threading.Thread(target=sim_voice.talk, name="simulated robot's ears", daemon=True,
                                      args=(bridge, relay, iter(sys.stdin.readline, ""), sys.stderr,
                                            sim_voice.microphone())).start()

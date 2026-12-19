@@ -701,8 +701,8 @@ computer; `login` and `submit` talk to the Store. None of them needs a robot.
   `logout` forgets the sign-in.
 
 `pai login` keeps its sign-in where the SDK keeps it: `~/.config/lampos/store.json`, or under
-`LAMPOS_HOME`, with mode 0600. A sign-in from either tool works for both. `LAMP_STORE_TOKEN`
-overrides the kept sign-in. `--staging`, or `--store URL` and `--account URL`, choose another Store
+`LAMPOS_HOME`, with mode 0600. A sign-in from either tool works for both. `PAI_STORE_TOKEN`
+(or the older `LAMP_STORE_TOKEN`) overrides the kept sign-in. `--staging`, or `--store URL` and `--account URL`, choose another Store
 than production's. The SDK's `lamp app status` follows the review. Checking a `skill.toml` needs
 `jsonschema`: `pip install 'physical-ai-sdk[check]==0.1.113rc8'`.
 
