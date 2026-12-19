@@ -83,6 +83,15 @@ bus's `npu/app` instead of `npu.sock` (#10152: `npu.sock` moved onto the
 bus). The test applies just those edits (`stable_writes.rs`, `CHANGED`)
 after the edits above.
 
+`pai-cloud.service` runs without setup's account (#11536, #10751: a robot
+set up on the network it is already on runs the agents' forwarder alone,
+with the voice's key). It loses its `ConditionPathExists` on setup's
+account, with a comment saying why, and gets an empty `account` credential
+(`SetCredential=account:\n`) that pai-cloud reads as none. Its
+`ExecStartPre` stops os-server only when setup's account is there. The test
+applies just those three edits (`CHANGED`). Returning to 21233 restores its
+unit, which again needs the account.
+
 For a future intentional change, review the exact difference and
 its effect on updates and recovery. Keep the historical fixtures unchanged.
 A passing comparison alone does not prove a downgrade on a lamp.
