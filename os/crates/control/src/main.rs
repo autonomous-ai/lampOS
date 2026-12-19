@@ -261,11 +261,14 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         .unwrap_or_else(|| pai_control::services::SOCKET.to_owned());
     eprintln!("pai-control: a skill run's linked services go to {services}");
     door = door.with_skill_services(PathBuf::from(services));
-    // `pose` (#7415), sent on to pai-npu's socket (`--npu-socket`).
-    let npu = PathBuf::from(
-        option(arguments, "--npu-socket").unwrap_or_else(|| pai_control::npu::SOCKET.to_owned()),
-    );
-    eprintln!("pai-control: poses go to {}", npu.display());
+    // `pose` (#7415), asked of pai-npu on the bus's `npu/app`; a unit
+    // from before #10152 still passes `--npu-socket`, taken and ignored.
+    if option(arguments, "--npu-socket").is_some() {
+        eprintln!(
+            "pai-control: --npu-socket is no longer used: poses are asked on the bus's {}",
+            pai_msgs::NpuApp::NAME
+        );
+    }
     let actions = option(arguments, "--actions-socket").map(PathBuf::from);
     let bus = match option(arguments, "--bus-root") {
         Some(root) => Some(pai_bus::Bus::new(root).map_err(|e| format!("bus: {e}"))?),
@@ -509,6 +512,8 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         microphone: hearing.is_some() && microphone,
         speaker: speaker_for_door.is_some() && speaker_switch,
     };
+    // `pose`, asked of pai-npu on the bus's npu/app, only with a bus.
+    let npu = bus.as_ref().map(pai_control::npu::Npu::new);
     let shared = server::Shared::new_with(door, identity.pin.clone(), move |events| {
         let lamp = parts::Lamp::new(body, light, say, clock_id, events)
             .watching(watching)
@@ -527,7 +532,13 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         if let Some(actions) = actions {
             lamp = lamp.volume_through(actions);
         }
-        lamp = lamp.posing(npu);
+        if let Some(npu) = npu {
+            eprintln!(
+                "pai-control: poses are asked of pai-npu on the bus's {}",
+                pai_msgs::NpuApp::NAME
+            );
+            lamp = lamp.posing(npu);
+        }
         let on_demand = arguments.iter().any(|a| a == "--camera-opens-on-demand");
         let lamp = match camera {
             Some((topic, mark)) => lamp
