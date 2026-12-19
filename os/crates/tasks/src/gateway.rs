@@ -2027,6 +2027,8 @@ pub const HIDDEN: [&str; 4] = [
 /// (lamp-c0a4), so a mount that writes libmount's utab fails after it has
 /// mounted, and the fence would fail closed. The gateway namespace already
 /// exposes the granted socket under both names before making /run read-only.
+/// The older `*_CONTROL_*` names beside the `PAI_` ones are a backup for skills
+/// written before the rename.
 pub const FENCE_TEXT: &str = r#"u=$1 g=$2 p=$3 r=$4 k=$5 so=$6 py=$7 i=$8 s=$9
 shift 9
 no() { echo "the run's fence was not made ($1): the script was not run" >&2; exit 1; }

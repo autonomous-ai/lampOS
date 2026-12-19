@@ -421,7 +421,7 @@ def test_a_clear_with_for_ms_is_a_bad_request():
     run(go())
 
 
-# An app's tools (#8406, LAMP_APP_TOOLS): the model's call comes as `app.call`, the app answers with `app.answer`.
+# An app's tools (#8406): the model's call comes as `app.call`, the app answers with `app.answer`.
 
 
 def test_app_call_events_are_known_and_hello_says_tools():

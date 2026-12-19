@@ -168,7 +168,7 @@ def _feeling_move(request: dict) -> str | None:
     return name if step == 4 else f"{name}-{step * 25}"
 
 
-# A light's pattern, as lamp-control checks it before the ring (lamp_msgs'
+# A light's pattern, as pai-control checks it before the ring (pai_msgs'
 # LightPattern::check, with the breath's low at 1): the least level each is
 # seen at, and the words it refuses with.
 PATTERN_LEAST_LEVEL = {
@@ -177,7 +177,7 @@ PATTERN_LEAST_LEVEL = {
     "pulse": (2, "a pulse is seen at level 2 and up"),
 }
 # The ring plays one pulse a minute for one asker, and shows a second steady,
-# without its pulse (lamp_msgs' PULSE_GAP_US): the door has answered by then.
+# without its pulse (pai_msgs' LightPattern::PULSE_GAP_US): the door has answered by then.
 PULSE_GAP_S = 60.0
 
 # Hello's `limits`, as lamp-control says them with its rates off (session.rs
@@ -593,9 +593,10 @@ class FakeLamp:
         self.app_name = app_name
         self.app_version = app_version
         self.app_grants = list(app_grants)
-        # `app_tools`: LAMP_APP_TOOLS on (#8406): hello says `tools: true`, `call_tool` sends the model's call as
-        # `app.call`, and `app.answer` is taken (refused `off` without it). The calls in flight, and each call's end as
-        # the voice would be told it (`{"result": ...}`, or `{"error": ...}` with the app's words or the lamp's).
+        # `app_tools`: a lamp that sends the model's calls (every lamp since #8406; False is one built before it):
+        # hello says `tools: true`, `call_tool` sends the model's call as `app.call`, and `app.answer` is taken
+        # (refused `off` without it). The calls in flight, and each call's end as the voice would be told it
+        # (`{"result": ...}`, or `{"error": ...}` with the app's words or the lamp's).
         self.app_tools = app_tools
         self.app_calls: dict[str, dict[str, Any]] = {}
         self.app_answers: dict[str, dict[str, Any]] = {}

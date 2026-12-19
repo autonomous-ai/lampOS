@@ -261,7 +261,8 @@ pub struct Unfenced {
 /// caps of [`CAPS_EDIT`] but the process cap, then the fence's own last
 /// line: a clean environment, the token read from fd 3, `started` said on
 /// fd 4. Its arguments: the run's folder, the socket, the SDK, the
-/// interpreter and the script.
+/// interpreter and the script. The older `*_CONTROL_*` names beside the `PAI_`
+/// ones are a backup for skills written before the rename.
 pub const UNFENCED_TEXT: &str = concat!(
     "ulimit -c 0 && ulimit -v 786432 && ulimit -t 30 || { echo \"the script's caps were not set\" >&2; exit 1; }\n",
     "cd \"$1\" || exit 1\n",
