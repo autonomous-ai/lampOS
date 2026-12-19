@@ -165,7 +165,9 @@ pub const NS: &str = "/usr/local/lib/pai/openclaw-ns";
 /// ([`WANTS`]) on fresh installs and started when selected, restarted by an
 /// install; disabled and stopped by the round with the switch off.
 pub const UNIT: &str = "pai-openclaw-gateway.service";
-/// pai-cloud's forwarder token, the one Hermes is given.
+/// pai-cloud's shared forwarder token, the one Hermes is given: OpenClaw's
+/// fallback when its own ([`hermes_install::ENGINE_TOKEN`]`openclaw`) is
+/// missing or empty (#10758 part 2).
 pub const TOKEN: &str = hermes_install::TOKEN;
 /// The variable the forwarder's key is given in: the same as Hermes's, so
 /// pai-tasks' provider entry names `${PAI_HERMES_TOKEN}`.
