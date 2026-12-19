@@ -102,8 +102,10 @@ const FADES: &str = "n.kind IN ('episode','feeling','pattern') AND e.active=1 AN
 /// through its news. Such a news is given as its tasks only (each
 /// hand-off's `heard` and the task's ended `state`), never its `said`.
 /// Every other said-only line (the lamp's own remarks, a reminder, a
-/// skill's say) is passed over, as before.
-const NIGHT_READS: &str = "(trim(heard)!='' OR (category='agent_task' AND person LIKE 'p-%' AND rid IN (SELECT rid FROM agent_asks) AND rid NOT IN (SELECT a.rid FROM agent_asks a WHERE NOT EXISTS (SELECT 1 FROM entries h WHERE h.rid=a.handoff AND h.active=1 AND NOT EXISTS (SELECT 1 FROM nightly_forgets f WHERE f.person=h.person AND f.day=h.day AND h.at_unix_ms<=f.at_unix_ms+60000)))))";
+/// skill's say) is passed over, as before. A news the person answered
+/// ("thanks": `heard` set) meets the same hand-off and forget test: words
+/// heard never let a forgotten ask back in.
+const NIGHT_READS: &str = "((trim(heard)!='' AND category IS NOT 'agent_task') OR (category='agent_task' AND person LIKE 'p-%' AND rid IN (SELECT rid FROM agent_asks) AND rid NOT IN (SELECT a.rid FROM agent_asks a WHERE NOT EXISTS (SELECT 1 FROM entries h WHERE h.rid=a.handoff AND h.active=1 AND NOT EXISTS (SELECT 1 FROM nightly_forgets f WHERE f.person=h.person AND f.day=h.day AND h.at_unix_ms<=f.at_unix_ms+60000)))))";
 pub const PROFILE_KINDS: [&str; 7] = [
     "identity",
     "relationship",
@@ -4807,6 +4809,61 @@ mod tests {
                 .query_row("SELECT count(*) FROM agent_asks", [], |r| r.get(0))
                 .unwrap();
         assert_eq!(asks, 0);
+    }
+
+    /// #10672, Reviewer 4's HOLD: a news the person answered ("thanks",
+    /// `heard` set) whose hand-off a forget mark covers is not read by the
+    /// night, so the forgotten ask never comes back as its task; the same
+    /// news without the forget is read, its task with it.
+    #[test]
+    fn an_answered_news_of_a_forgotten_hand_off_is_not_read_by_the_night() {
+        let local = crate::store::LocalTime::Offset(0);
+        let day_two = Day::at(NOW - DAY_MS, &local).unwrap().to_string();
+        for forgotten in [true, false] {
+            let mut s = Scratch::new(&format!("agent-task-answered-{forgotten}"));
+            // Day one: the hand-off, then (or not) a forget of that day.
+            let handoff = hand_off(&mut s, NOW - 2 * DAY_MS);
+            if forgotten {
+                s.ask(
+                    json!({"op":"forget_mark","person":MAI}),
+                    NOW - 2 * DAY_MS + 1,
+                );
+            }
+            // Day two: the news, and the person's "thanks" in the same exchange.
+            let told = s.ask(
+                json!({"op":"append_linked","person":MAI,"at_unix_ms":NOW - DAY_MS,
+                    "heard":"Thanks.","said":ANSWER,"source_ids":[],
+                    "category":pai_msgs::known::AGENT_TASK,
+                    "asks":[{"asked":ASKED,"handoff_id":handoff,"state":"idle"}]}),
+                NOW - DAY_MS,
+            );
+            assert_eq!(told["ok"], true, "{told}");
+            let news = told["id"].as_u64().unwrap();
+            let pending = s.ask(json!({"op":"nightly_pending","days_back":3}), NOW + 10);
+            let listed = pending["pending"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|p| p["person"] == MAI && p["day"] == day_two.as_str());
+            assert_eq!(listed, !forgotten, "forgotten {forgotten}: {pending}");
+            let input = s.prepare(NOW - DAY_MS, NOW);
+            let records = input["input"]["records"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
+            let read = records.iter().find(|record| record["id"] == news);
+            if forgotten {
+                assert!(read.is_none(), "{input}");
+                assert!(!input.to_string().contains("inbox"), "{input}");
+            } else {
+                let read = read.unwrap_or_else(|| panic!("{input}"));
+                assert_eq!(
+                    read["tasks"],
+                    json!([{"asked":HANDED,"state":"idle"}]),
+                    "{input}"
+                );
+            }
+        }
     }
 
     /// #10672: two tasks asked in the same exchange, or one ask sent twice,
