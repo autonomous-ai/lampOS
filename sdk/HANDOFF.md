@@ -313,7 +313,7 @@ reference are Builder #3's.
   sdk/bridge/src/apps.rs does (its name rule, 5 MiB, plain relative paths, the entry among the
   files, restart on-failure or always, the last 200 lines, a failed program again after 1 s
   doubling to 30 s, a finished one kept so), each
-  program run for real as `python -I -u` with ROBOT the simulated lamp's and LAMP_APP its name,
+  program run for real as `python -I -u` with ROBOT the simulated lamp's and PAI_APP (and, for an older bridge's programs, LAMP_APP) its name,
   its lines and the bridge's on apps/<name>/log, all ended with the simulated lamp. However a
   program ends (a stop, a removal, a redeploy, the simulated lamp's end or its own exit), all of
   its process group ends with it, as the bridge's end_group: SIGTERM, SIGKILL 2 s later to what
@@ -365,7 +365,7 @@ reference are Builder #3's.
    `PYTHONPATH` DESIGN gives is never read, and it leaves the program's own folder off
    `sys.path`, so a program of several files can't import its own modules either. What works,
    still isolated (`test_a_deployed_program_needs_no_host_and_reaches_its_lamp`):
-   `python3 -I -c "import runpy, sys; sys.path[:0] = [APP, LAMP_SRC, VENDOR]; runpy.run_path('main.py', run_name='__main__')"`,
+   `python3 -I -c "import runpy, sys; sys.path[:0] = [APP, PAI_SRC, VENDOR]; runpy.run_path('main.py', run_name='__main__')"`,
    with the program's folder as cwd and `ROBOT=127.0.0.1:8765`.
 2. **A log line's shape:** `pai logs` reads `{"stream", "line", "ts"}` (a plain string works too),
    and `apps/logs` `{name}` → `{lines}` for the kept tail (done on first/kit-deploy).
