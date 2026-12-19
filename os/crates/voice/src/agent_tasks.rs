@@ -4266,9 +4266,67 @@ fn take_in_code(request: u64, yes: bool) {
 /// one-yes rule ([`yes_in_the_same_turn`]) and the yes taken in code
 /// ([`yes_in_code`]).
 fn read_back_heard(pending: &Pending, read_back: Option<(&str, Duration, bool)>) -> bool {
-    read_back.is_some_and(|(line, ago, cut)| {
-        ago <= CONFIRM_WITHIN && !cut && asks(line) && reads_back(line, pending)
-    })
+    heard_whole(read_back)
+        && read_back.is_some_and(|(line, _, _)| asks(line) && reads_back(line, pending))
+}
+
+/// Whether the lamp's line just before a spoken yes (`read_back`: the line,
+/// how long ago it was said, whether it was cut) was heard whole (#11309):
+/// said within [`CONFIRM_WITHIN`] and not cut. Not cut means both of these,
+/// as the thread marks them:
+///
+/// - the line was played to its end: a line that cut it has its played
+///   words kept ([`crate::thread::Thread::heard_only`]);
+/// - the yes did not begin over the lamp's own voice, after a Stop, or by
+///   cutting the line (`over_the_lamps_voice`, `after_stop` or
+///   `heard_of_cut` on the yes's Start): either route's provider worker
+///   then marks the line before it cut
+///   ([`crate::thread::Thread::began_over_the_lamps_voice`]).
+///
+/// Only that last line counts, whatever it said: its words are the
+/// model's to judge. No line known, not heard whole. On 17 Dec (Nova
+/// lamp-74ff, kit-10766) task 6's read-back was cut after 1 of its 30
+/// words by a 1-word sound that began over it, and that sound went to the
+/// model as a plain yes and started the task.
+fn heard_whole(read_back: Option<(&str, Duration, bool)>) -> bool {
+    read_back.is_some_and(|(_, ago, cut)| ago <= CONFIRM_WITHIN && !cut)
+}
+
+/// Whether a yes in `request`, a later request than the one that prepared
+/// `pending`, may start it (#11309): [`may_confirm`]'s rule, and for a
+/// spoken yes the lamp's line before it [`heard_whole`]. Who said the yes
+/// is not asked: in the private room whoever speaks is the owner (9 Nov).
+/// A typed yes in the same chat keeps [`may_confirm`]'s rule alone. The one
+/// check of a later yes: [`CONFIRM`], a [`START`] on a plain yes (#8022
+/// case 2) and the yes taken in code ([`yes_in_code`]) all read it.
+fn yes_may_start(
+    pending: &Pending,
+    request: u64,
+    heard: bool,
+    read_back: Option<(&str, Duration, bool)>,
+    now: Instant,
+) -> bool {
+    may_confirm(pending, request, heard, now)
+        && (!heard || crate::messages::is_text(request) || heard_whole(read_back))
+}
+
+/// [`yes_may_start`] with the lamp's line before `request` as this
+/// process's thread has it, the source [`yes_taken`] reads. A poisoned
+/// thread knows no line: no spoken yes.
+fn yes_may_start_now(pending: &Pending, request: u64, heard: bool, now: Instant) -> bool {
+    let read_back = crate::thread::THREAD
+        .lock()
+        .ok()
+        .and_then(|thread| thread.answered_last_but_cut(request, now));
+    yes_may_start(
+        pending,
+        request,
+        heard,
+        read_back
+            .as_ref()
+            .map(|(line, ago, cut)| (line.as_str(), *ago, *cut)),
+        now,
+    )
 }
 
 /// Whether the person's heard line `words` in `request` is a yes code takes
@@ -4278,8 +4336,9 @@ fn read_back_heard(pending: &Pending, read_back: Option<(&str, Duration, bool)>)
 /// a model that answered in words and called nothing. Every one of these
 /// must hold, or the line is the model's, as before:
 ///
-/// - [`may_confirm`]'s rule, heard: a later request than the prepare,
-///   within [`CONFIRM_WITHIN`], and not typed in the app;
+/// - [`yes_may_start`], heard: a later request than the prepare, within
+///   [`CONFIRM_WITHIN`], not typed in the app, after a lamp's line
+///   [`heard_whole`];
 /// - the words are a whole plain yes (`services::plain_yes`, the one
 ///   deterministic test, no word added): "Yes, but make it six fruits." is
 ///   the model's to judge;
@@ -4299,7 +4358,7 @@ fn yes_in_code(
     now: Instant,
 ) -> bool {
     !crate::messages::is_text(request)
-        && may_confirm(pending, request, true, now)
+        && yes_may_start(pending, request, true, read_back, now)
         && pending.session.is_none()
         && crate::services::plain_yes(words)
         && read_back_heard(pending, read_back)
@@ -5528,7 +5587,10 @@ fn run_for_asked(
             // again, and the task waiting for it never reached the tasks
             // part): its yes already taken in code, it is that hand-over;
             // with the same work waiting for its yes, it is that task's
-            // confirm, never a new task that leaves it behind.
+            // confirm, never a new task that leaves it behind. A spoken yes
+            // after a lamp's line not heard whole, cut or begun over, is no
+            // yes (#11309, [`yes_may_start`]): the start goes on as a
+            // start, prepared and read back again.
             if taken_in_code(request) == Some(true) {
                 return (
                     json!({"already_handed_over": true, "next": YES_TAKEN_CONFIRM}),
@@ -5536,7 +5598,7 @@ fn run_for_asked(
                 );
             }
             if let Some(waiting) = PENDING.lock().ok().and_then(|pending| pending.clone())
-                && may_confirm(&waiting, request, heard, Instant::now())
+                && yes_may_start_now(&waiting, request, heard, Instant::now())
                 && heard_ask(request, heard).is_some_and(|words| plain_yes(&words))
                 && call
                     .args
@@ -6080,7 +6142,9 @@ fn run_for_asked(
             // prepared in its own request (#5169; switch or not, #6547 A).
             let same_turn = !may_confirm(&pending, request, heard, Instant::now())
                 && yes_in_the_same_turn_now(&pending, request, heard);
-            if !same_turn && !may_confirm(&pending, request, heard, Instant::now()) {
+            // A later yes, spoken, only after a lamp's line heard whole:
+            // not cut, and the yes not begun over it (#11309).
+            if !same_turn && !yes_may_start_now(&pending, request, heard, Instant::now()) {
                 return (
                     json!({"error": "Not started: the person has not said yes to it since you asked. Ask again if they still want it."}),
                     true,
@@ -8360,6 +8424,71 @@ pub(crate) mod tests {
         ));
     }
 
+    /// #11309: a later spoken yes starts a task only after the lamp's line
+    /// just before it was heard whole, not cut and not begun over, in
+    /// whatever words (the strict read-back match stays the one-yes
+    /// rule's) ([`yes_may_start`]). A typed yes in the same chat keeps
+    /// [`may_confirm`]'s rule alone.
+    #[test]
+    fn a_later_spoken_yes_needs_the_line_before_it_heard_whole() {
+        let at = Instant::now();
+        let pending = moon(at);
+        let now = at + Duration::from_secs(1);
+        let said = |line: &'static str, cut: bool| Some((line, Duration::from_secs(1), cut));
+        for line in [
+            MOON_BACK,
+            // The model's own words: a question without the task's words,
+            // a statement, and one without the agent's name.
+            "Want me to have Claude look into it?",
+            "I'll send that to Claude Code.",
+            "Okay, I can hand that over for you.",
+            // Other words for the task, no name, the question alone (as
+            // `prepared_next` may ask), and a statement after the question.
+            "Claude Code will write a short moon poem. Shall I start it?",
+            "I'll have it write a two-line poem about the moon. Shall I start it?",
+            "Shall I start it?",
+            "Shall I start it? It runs on your office computer.",
+        ] {
+            assert!(
+                yes_may_start(&pending, 10, true, said(line, false), now),
+                "{line}"
+            );
+            assert!(
+                !yes_may_start(&pending, 10, true, said(line, true), now),
+                "cut: {line}"
+            );
+        }
+        assert!(
+            !yes_may_start(&pending, 10, true, None, now),
+            "no line known"
+        );
+        let old = Some((MOON_BACK, CONFIRM_WITHIN + Duration::from_secs(1), false));
+        assert!(
+            !yes_may_start(&pending, 10, true, old, now),
+            "said too long ago"
+        );
+        assert!(
+            !yes_may_start(&pending, 9, true, said(MOON_BACK, false), now),
+            "the request that prepared it"
+        );
+        // Typed in the same chat: unchanged, whatever the lamp said.
+        let mut chats = crate::messages::Chats::default();
+        let asked = chats.next_request("s1");
+        let yes = chats.next_request("s1");
+        let typed = Pending {
+            request: asked,
+            ..moon(at)
+        };
+        assert!(yes_may_start(&typed, yes, false, None, now));
+        assert!(yes_may_start(
+            &typed,
+            yes,
+            false,
+            said(MOON_BACK, true),
+            now
+        ));
+    }
+
     /// #5169: the task as the model prepared it on its yes turn, after a
     /// read-back said only in words.
     fn moon(at: Instant) -> Pending {
@@ -10395,6 +10524,7 @@ pub(crate) mod tests {
         let (told, _) = run(&place, &call(CONFIRM, json!({})), 3, true, deadline);
         assert!(told.get("error").is_some(), "{told}");
         // The next thing the person said can.
+        let _back = heard_back(3);
         let (told, answered) = run(&place, &call(CONFIRM, json!({})), 4, true, deadline);
         assert!(answered && told["handing_over"] == json!(true), "{told}");
         assert_eq!(seen.recv().unwrap()["op"], "status");
@@ -10488,6 +10618,7 @@ pub(crate) mod tests {
             PEER_WAIT,
         );
         assert!(told["prepared"] == json!(true), "{told}");
+        let _back = heard_back(20);
         let (told, _) = run(&place, &call(CONFIRM, json!({})), 21, true, PEER_WAIT);
         assert!(told["handing_over"] == json!(true), "{told}");
         let nowhere = directory.join("no-typed-file");
@@ -10568,6 +10699,7 @@ pub(crate) mod tests {
         let first = seen.recv().unwrap();
         assert_eq!(first["op"], "prepare");
         assert_eq!(seen.recv().unwrap(), first, "asked again exactly");
+        let _back = heard_back(3);
         let (told, answered) = run(&place, &call(CONFIRM, json!({})), 4, true, DEADLINE);
         assert!(answered && told["handing_over"] == json!(true), "{told}");
         assert_eq!(seen.recv().unwrap()["op"], "status");
@@ -12170,6 +12302,40 @@ pub(crate) mod tests {
         }
     }
 
+    /// The lamp's read-back of the task waiting, heard whole (not cut), as
+    /// its line in `prepared_in` (#11309: a later spoken yes needs it,
+    /// [`yes_may_start`]), none with nothing waiting. Said in the model's
+    /// own words, never the task's, with or without a question or the
+    /// agent's name, or the bare question alone (by `prepared_in`): only
+    /// that it was not cut counts. Holds this process's thread for the test
+    /// until dropped, then leaves it empty.
+    struct HeardBack(#[allow(dead_code)] crate::provider_worker::tests::OneThread);
+
+    impl Drop for HeardBack {
+        fn drop(&mut self) {
+            if let Ok(mut thread) = crate::thread::THREAD.lock() {
+                *thread = crate::thread::Thread::new();
+            }
+        }
+    }
+
+    fn heard_back(prepared_in: u64) -> HeardBack {
+        let held = crate::provider_worker::tests::one_thread();
+        let who = PENDING.lock().unwrap().as_ref().map(|pending| pending.who);
+        let mut thread = crate::thread::THREAD.lock().unwrap();
+        *thread = crate::thread::Thread::new();
+        if let Some(who) = who {
+            let said = match prepared_in % 4 {
+                0 => "Okay, I can hand that over for you.".to_owned(),
+                1 => format!("I'll send that to {who}."),
+                2 => format!("Want me to have {who} take care of it?"),
+                _ => "Shall I start it?".to_owned(),
+            };
+            thread.lamp(prepared_in, &said, Instant::now());
+        }
+        HeardBack(held)
+    }
+
     /// One task prepared and started through a tasks part of one socket
     /// pair: what the tasks part was sent (each guard's request id, made
     /// new each time, left out) and what the model was told.
@@ -12218,14 +12384,21 @@ pub(crate) mod tests {
         };
         let deadline = PEER_WAIT;
         let calls = [(call(START, start), 3), (call(CONFIRM, json!({})), 4)];
+        let mut back = None;
         let told: Vec<Value> = calls
             .iter()
-            .map(|(call, request)| match staff {
-                // As the provider worker runs it, staff and all.
-                None => run(&place, call, *request, true, deadline).0,
-                Some(staff) => run_for(&place, staff, call, *request, true, deadline).0,
+            .map(|(call, request)| {
+                if *request == 4 {
+                    back = Some(heard_back(3));
+                }
+                match staff {
+                    // As the provider worker runs it, staff and all.
+                    None => run(&place, call, *request, true, deadline).0,
+                    Some(staff) => run_for(&place, staff, call, *request, true, deadline).0,
+                }
             })
             .collect();
+        drop(back);
         let sent = (0..4)
             .map(|_| {
                 let mut line = seen.recv_timeout(PEER_WAIT).unwrap();
@@ -14565,6 +14738,7 @@ pub(crate) mod tests {
         assert!(next.starts_with(REPLACED_NEXT), "{next}");
         assert!(next.ends_with(CORRECTED_NEXT), "{next}");
         // The yes starts the tea, never the coffee.
+        let _back = heard_back(2);
         let (told, _) = run(&place, &call(CONFIRM, json!({})), 3, true, PEER_WAIT);
         assert!(told["handing_over"] == json!(true), "{told}");
         let sent: Vec<Value> = seen.try_iter().collect();
@@ -14740,6 +14914,7 @@ pub(crate) mod tests {
             PEER_WAIT,
         );
         assert!(prepared["prepared"] == json!(true), "{prepared}");
+        let _back = heard_back(3);
         let (told, _) = run(&place, &call(CONFIRM, json!({})), 4, true, PEER_WAIT);
         assert!(told["handing_over"] == json!(true), "{told}");
         let ops = seen
@@ -18027,6 +18202,7 @@ pub(crate) mod tests {
         HEARD_HERE.with(|here| here.set(None));
         assert!(told["prepared"] == json!(true), "{told}");
         // The yes starts the plants, never the fruits.
+        let _back = heard_back(2);
         let (told, _) = run(&place, &call(CONFIRM, json!({})), 3, true, PEER_WAIT);
         assert!(told["handing_over"] == json!(true), "{told}");
         let sent: Vec<Value> = seen.try_iter().collect();
@@ -18097,6 +18273,7 @@ pub(crate) mod tests {
         assert!(new_ask(question));
         assert!(pending_note(2, question, Instant::now(), |_| {}).is_some());
         // Answered in words, no START; then "Yes.": the fruits start.
+        let _back = heard_back(1);
         let (told, _) = run(&place, &call(CONFIRM, json!({})), 3, true, PEER_WAIT);
         assert!(told["handing_over"] == json!(true), "{told}");
         let sent: Vec<Value> = seen.try_iter().collect();
@@ -18167,6 +18344,7 @@ pub(crate) mod tests {
             person: Some("p-0123456789abcdef".into()),
             lease: None,
         };
+        let _back = heard_back(1);
         let (told, _) = run_asked(&place, &call(CONFIRM, json!({})), 3, &owner, PEER_WAIT);
         assert!(told["handing_over"] == json!(true), "{told}");
         let rows = crate::service_records::linked::waiting();
@@ -18241,6 +18419,7 @@ pub(crate) mod tests {
                 assert!(told["prepared"] == json!(true), "{line}: {told}");
                 let note = pending_note(2, line, Instant::now(), |_| {}).unwrap();
                 assert!(note.contains("If they say yes now"), "{line}: {note}");
+                let _back = heard_back(1);
                 HEARD_HERE.with(|here| here.set(Some(line)));
                 let (told, _) = run(&place, &call(CONFIRM), 2, true, PEER_WAIT);
                 HEARD_HERE.with(|here| here.set(None));
@@ -18307,6 +18486,7 @@ pub(crate) mod tests {
         let handed =
             |request, stage| pai_msgs::VoiceDecision::handed(request, 7, Some("claude"), stage);
         assert_eq!(decided_here(), [handed(1, pai_msgs::HandStage::Prepared)]);
+        let _back = heard_back(1);
         HEARD_HERE.with(|here| here.set(Some("Yes, go ahead and start it now.")));
         let (told, _) = run(&place, &call(CONFIRM), 2, true, PEER_WAIT);
         HEARD_HERE.with(|here| here.set(None));
@@ -18743,6 +18923,7 @@ pub(crate) mod tests {
             PEER_WAIT,
         );
         assert!(told["prepared"] == json!(true), "{told}");
+        let _back = heard_back(3);
         HEARD_IN_TEST.with(|words| *words.borrow_mut() = Some("Yes.".to_owned()));
         let (told, _) = run(
             &place,
@@ -18784,6 +18965,258 @@ pub(crate) mod tests {
         assert!(seen.try_recv().is_err(), "nothing more asked");
         set_handed(None);
         std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    /// A tasks part for the #11309 tests: a prepare of task 4, a second
+    /// prepare (task 5) and a confirm of 5, each after a status.
+    fn yes_tasks_part(directory: &std::path::Path) -> std::sync::mpsc::Receiver<Value> {
+        let status =
+            json!({"ok":true,"store_id":"s1","revision":0,"summary":{"session_id":"sess"}});
+        tasks_part(
+            directory,
+            vec![
+                ("request.sock", status.clone()),
+                (
+                    "request.sock",
+                    json!({"ok":true,"id":4,"prepared_digest":"moon","revision":1}),
+                ),
+                ("request.sock", status.clone()),
+                (
+                    "request.sock",
+                    json!({"ok":true,"id":5,"prepared_digest":"moon2","revision":2}),
+                ),
+                ("request.sock", status),
+                (
+                    "voice.sock",
+                    json!({"ok":true,"id":5,"queued":true,"revision":3}),
+                ),
+            ],
+        )
+    }
+
+    /// #11309: the lamp's line before a spoken yes not heard whole starts
+    /// nothing, through `confirm_agent_task` or a start on a plain yes
+    /// (#8022 case 2), which prepares and reads it back again; a yes to
+    /// that read-back, heard whole in the model's own words, starts it
+    /// through the #8022 path. `not_whole` marks request 8's line on the
+    /// thread as the provider worker does for the yes that is request 9.
+    fn a_yes_to_a_line_not_heard_whole_starts_nothing(
+        tag: &str,
+        not_whole: impl Fn(&mut crate::thread::Thread),
+    ) {
+        let _one = ONE_AT_A_TIME
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _thread = crate::provider_worker::tests::one_thread();
+        *PENDING.lock().unwrap() = None;
+        decided_here();
+        let directory =
+            std::env::temp_dir().join(format!("agent-tasks-{tag}-yes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        let seen = yes_tasks_part(&directory);
+        let place = correcting(&directory, false);
+        let moon_task = "Write a two-line poem about the moon";
+        let call = |name: &str, args: Value| ToolCall {
+            id: "c".into(),
+            name: name.into(),
+            args,
+        };
+        let (told, _) = run(
+            &place,
+            &call(START, json!({"task": moon_task})),
+            8,
+            true,
+            PEER_WAIT,
+        );
+        assert!(told["prepared"] == json!(true), "{tag}: {told}");
+        {
+            let now = Instant::now();
+            let mut thread = crate::thread::THREAD.lock().unwrap();
+            *thread = crate::thread::Thread::new();
+            thread.person(
+                "Ask Claude Code for a two-line poem about the moon",
+                true,
+                now,
+            );
+            thread.lamp(8, MOON_BACK, now);
+            not_whole(&mut thread);
+            thread.line_of(9, "Yes.");
+        }
+        assert!(yes_taken(&place, 9, "Yes.", None).is_none(), "{tag}");
+        let (told, _) = run(&place, &call(CONFIRM, json!({})), 9, true, PEER_WAIT);
+        assert!(
+            told["error"]
+                .as_str()
+                .is_some_and(|error| error.starts_with("Not started: the person has not said yes")),
+            "{tag}: {told}"
+        );
+        assert_eq!(PENDING.lock().unwrap().as_ref().map(|p| p.id), Some(4));
+        // A start on that plain yes is no confirm: prepared and read back
+        // again, never told the yes was given.
+        HEARD_IN_TEST.with(|words| *words.borrow_mut() = Some("Yes.".to_owned()));
+        let (told, _) = run(
+            &place,
+            &call(START, json!({"task": moon_task})),
+            9,
+            true,
+            PEER_WAIT,
+        );
+        HEARD_IN_TEST.with(|words| *words.borrow_mut() = None);
+        assert!(told["prepared"] == json!(true), "{tag}: {told}");
+        assert!(told.get("handing_over").is_none(), "{tag}: {told}");
+        assert_ne!(told["next"], ALREADY_YES, "{tag}: {told}");
+        assert_eq!(PENDING.lock().unwrap().as_ref().map(|p| p.id), Some(5));
+        // Read back whole this time, in the model's own words (no question,
+        // not every word of the task), and the yes begun after the lamp's
+        // words ended: a start on it is its confirm (#8022 case 2).
+        {
+            let mut thread = crate::thread::THREAD.lock().unwrap();
+            thread.lamp(9, "I'll send the moon poem to Claude Code.", Instant::now());
+            thread.line_of(10, "Yes.");
+        }
+        HEARD_IN_TEST.with(|words| *words.borrow_mut() = Some("Yes.".to_owned()));
+        let (told, _) = run(
+            &place,
+            &call(START, json!({"task": moon_task})),
+            10,
+            true,
+            PEER_WAIT,
+        );
+        HEARD_IN_TEST.with(|words| *words.borrow_mut() = None);
+        assert_eq!(told["handing_over"], json!(true), "{tag}: {told}");
+        assert!(PENDING.lock().unwrap().is_none(), "nothing waits after it");
+        let ops: Vec<String> = std::iter::from_fn(|| seen.recv_timeout(PEER_WAIT).ok())
+            .take(6)
+            .map(|line| line["op"].as_str().unwrap().to_owned())
+            .collect();
+        assert_eq!(
+            ops,
+            [
+                "status", "prepare", "status", "prepare", "status", "confirm"
+            ],
+            "{tag}"
+        );
+        assert!(seen.try_recv().is_err(), "{tag}: nothing more asked");
+        decided_here();
+        *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    /// #11309, Nova lamp-74ff on 17 Dec (kit-10766): task 6's read-back
+    /// was cut after 1 of its 30 words by the 1-word sound that is request
+    /// 7 ("request 7 is asked with only those as the lamp's"), and that
+    /// sound, a plain yes to the model, started the task. As the second
+    /// route's worker marks it: the played word kept (`keep_heard`) and the
+    /// line begun by cutting it (`mark_cut_read_back`).
+    #[test]
+    fn a_yes_to_a_cut_read_back_starts_nothing_until_it_is_read_back_whole() {
+        a_yes_to_a_line_not_heard_whole_starts_nothing("cut", |thread| {
+            thread.heard_only(8, "Claude");
+            thread.began_over_the_lamps_voice(9);
+        });
+    }
+
+    /// #11309: a read-back played to its end, then a yes begun over the
+    /// lamp's own voice (`over_the_lamps_voice` on its Start, so the
+    /// worker marks the line before it cut,
+    /// `a_start_over_the_lamps_voice_or_after_a_stop_marks_the_read_back_cut`)
+    /// is the lamp's own echo as much as a person: it starts nothing.
+    #[test]
+    fn a_yes_begun_over_the_lamps_voice_after_a_whole_read_back_starts_nothing() {
+        a_yes_to_a_line_not_heard_whole_starts_nothing("over", |thread| {
+            thread.began_over_the_lamps_voice(9);
+        });
+    }
+
+    /// #11309 and the 9 Nov rule: in the private room whoever speaks is the
+    /// owner, with no voice-print check. A yes from a voice nobody placed
+    /// (no print, no face) after a read-back heard whole starts the task,
+    /// taken in code or through `confirm_agent_task`.
+    #[test]
+    fn in_the_private_room_an_unplaced_yes_after_a_whole_read_back_starts_it() {
+        let _one = ONE_AT_A_TIME
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _thread = crate::provider_worker::tests::one_thread();
+        crate::person::set_private_room_for_test(Some(true));
+        let call = |name: &str, args: Value| ToolCall {
+            id: "c".into(),
+            name: name.into(),
+            args,
+        };
+        // Each way in its own requests: a yes taken in code is kept for its
+        // request.
+        for (in_code, asked) in [(true, 8), (false, 18)] {
+            *PENDING.lock().unwrap() = None;
+            decided_here();
+            let directory = std::env::temp_dir().join(format!(
+                "agent-tasks-room-yes-{in_code}-{}",
+                std::process::id()
+            ));
+            let _ = std::fs::remove_dir_all(&directory);
+            std::fs::create_dir_all(&directory).unwrap();
+            let status =
+                json!({"ok":true,"store_id":"s1","revision":0,"summary":{"session_id":"sess"}});
+            let seen = tasks_part(
+                &directory,
+                vec![
+                    ("request.sock", status.clone()),
+                    (
+                        "request.sock",
+                        json!({"ok":true,"id":4,"prepared_digest":"moon","revision":1}),
+                    ),
+                    ("request.sock", status),
+                    (
+                        "voice.sock",
+                        json!({"ok":true,"id":4,"queued":true,"revision":2}),
+                    ),
+                ],
+            );
+            let place = correcting(&directory, false);
+            // No print and no face: in the private room, the owner.
+            let unplaced = Asker::of(true, None);
+            let (told, _) = run_asked(
+                &place,
+                &call(
+                    START,
+                    json!({"task": "Write a two-line poem about the moon"}),
+                ),
+                asked,
+                &unplaced,
+                PEER_WAIT,
+            );
+            assert!(told["prepared"] == json!(true), "{told}");
+            {
+                let mut thread = crate::thread::THREAD.lock().unwrap();
+                *thread = crate::thread::Thread::new();
+                thread.lamp(asked, MOON_BACK, Instant::now());
+                thread.line_of(asked + 1, "Yes.");
+            }
+            if in_code {
+                let owner = unplaced.person.clone();
+                assert!(yes_taken(&place, asked + 1, "Yes.", owner.as_deref()).is_some());
+            } else {
+                let (told, _) = run_asked(
+                    &place,
+                    &call(CONFIRM, json!({})),
+                    asked + 1,
+                    &unplaced,
+                    PEER_WAIT,
+                );
+                assert_eq!(told["handing_over"], json!(true), "{told}");
+            }
+            assert!(PENDING.lock().unwrap().is_none(), "nothing waits after it");
+            let ops: Vec<String> = std::iter::from_fn(|| seen.recv_timeout(PEER_WAIT).ok())
+                .take(4)
+                .map(|line| line["op"].as_str().unwrap().to_owned())
+                .collect();
+            assert_eq!(ops, ["status", "prepare", "status", "confirm"]);
+            decided_here();
+            *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
+            std::fs::remove_dir_all(directory).unwrap();
+        }
+        crate::person::set_private_room_for_test(None);
     }
 
     /// #8022 case 2 (V2 on #8043): a second, different start in a later

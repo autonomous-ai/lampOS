@@ -8870,6 +8870,14 @@ fn a_yes_after_a_hand_over_on_this_route_starts_it() {
     let _one = crate::agent_tasks::tests::ONE_AT_A_TIME
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
+    // The read-back heard whole, not cut, before the yes (#11309): this
+    // engine keeps no thread of its own, so the test sets the process's.
+    let _thread = crate::provider_worker::tests::one_thread();
+    {
+        let mut thread = crate::thread::THREAD.lock().unwrap();
+        *thread = crate::thread::Thread::new();
+        thread.lamp(1, "Shall I start it?", std::time::Instant::now());
+    }
     let directory = std::env::temp_dir().join(format!("second-yes-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&directory);
     std::fs::create_dir_all(&directory).unwrap();
@@ -8987,6 +8995,7 @@ fn a_yes_after_a_hand_over_on_this_route_starts_it() {
     let ops: Vec<Value> = seen.try_iter().collect();
     let ops: Vec<&str> = ops.iter().filter_map(|op| op["op"].as_str()).collect();
     assert_eq!(ops, ["status", "prepare", "status", "confirm"]);
+    *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
 }
 
 /// #1712's map, item 6 (`PAI_AIR_FACTS` on the second route): a spoken
