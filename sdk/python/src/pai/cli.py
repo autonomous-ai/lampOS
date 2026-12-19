@@ -614,14 +614,27 @@ def _hello(args: argparse.Namespace) -> int:
         return _fail(USAGE, f"one robot here, {shown}, and it was not moved. No robot of your own (this may be "
                      f"someone else's)? Run pai sim. Yours (see the name on its label)? pai hello {name}", args.json)
     with client.connect(address, timeout=5) as lamp:
-        if "body/mood" not in lamp.services():
+        bodiless = "body/mood" not in lamp.services()
+        if not bodiless:
+            asleep = lamp._asleep()
+            try:
+                lamp.gesture("nod", timeout=15)
+            except ServiceError as error:
+                # The product's bridge offers body/mood on every robot; on one with no body part
+                # (an Intern) the socket isn't there (#11086). A lamp has a body, and so may a robot
+                # that doesn't say its kind: there the same answer means its body program has
+                # stopped, failed or is restarting, which is an error, never "cannot nod".
+                if "no such socket" not in str(error):
+                    raise
+                if robots.kind(lamp.server_info) in ("lamp", "unknown"):
+                    raise ServiceError(f"its body program isn't answering ({error}); see pai ls --services") from error
+                bodiless = True
+        if bodiless:
             if args.json:
                 _print_json({"robot": name, "address": address, "moved": False})
             else:
                 return terminal.problem(OK, "Saying hello", "Connected, but this robot cannot nod.", "pai ls --services")
             return OK
-        asleep = lamp._asleep()
-        lamp.gesture("nod", timeout=15)
     if args.json:
         _print_json({"robot": name, "address": address, "moved": True})
         return OK

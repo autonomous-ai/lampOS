@@ -72,6 +72,45 @@ def test_hello_without_body_never_moves(capsys):
         assert not bridge.calls
 
 
+def _bridge_whose_body_socket_is_gone(metadata):
+    """A bridge that offers body/mood, as the product's does on every robot, and answers it
+    "no such socket", as when the body program's socket isn't there."""
+    def no_body(request):
+        raise RuntimeError("no such socket")
+
+    bridge = lamp_bridge(metadata=metadata)
+    bridge.remove_service("body/mood")
+    bridge.add_topic("body/gesture", "pai_msgs/BodyGesture", kind="event")
+    bridge.add_service("body/mood", no_body)
+    return bridge
+
+
+def test_hello_on_a_bridge_that_offers_a_body_it_lacks_never_fails(capsys):
+    """On a bodiless Intern the product's bridge answers body/mood "no such socket" (#11086):
+    connected, nothing moved, not an error."""
+    with closing(_bridge_whose_body_socket_is_gone({"robot_kind": "intern"})) as bridge:
+        at = f"127.0.0.1:{bridge.port}"
+        assert cli.main(["hello", "--robot", at, "--json"]) == 0
+        assert json.loads(capsys.readouterr().out) == {"robot": at, "address": at, "moved": False}
+        assert cli.main(["hello", "--robot", at]) == 0
+        assert "cannot nod" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("metadata", [{"robot_kind": "lamp"}, {}])
+def test_hello_on_a_lamp_whose_body_is_down_fails(capsys, metadata):
+    """A lamp has a body, and a robot that doesn't say its kind may: "no such socket" there means
+    its body program has stopped, failed or is restarting, so hello fails and says so, never
+    "cannot nod" (#11450's review)."""
+    with closing(_bridge_whose_body_socket_is_gone(metadata)) as bridge:
+        at = f"127.0.0.1:{bridge.port}"
+        assert cli.main(["hello", "--robot", at, "--json"]) != 0
+        said = json.loads(capsys.readouterr().out)
+        assert said.get("moved") is None and "body program isn't answering" in said["error"]
+        assert cli.main(["hello", "--robot", at]) != 0
+        err = capsys.readouterr().err
+        assert "body program isn't answering" in err and "cannot nod" not in err
+
+
 @pytest.mark.parametrize("argv", [["--lamp", "desk", "ls"], ["--robot", "a", "ls", "--robot", "b"]])
 def test_invalid_targets_are_usage_errors(argv):
     with pytest.raises(SystemExit) as error:
