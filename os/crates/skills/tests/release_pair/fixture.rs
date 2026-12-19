@@ -471,6 +471,8 @@ impl Daemon {
         let private = case.root.join(stage);
         directory(&private);
         let traps = Traps::new(&private);
+        // Written as the installed shared bus is, with the names a release reads.
+        pai_bus::compat::share_with_releases_for_test(&private.join("b"));
         let bus = Bus::new(private.join("b"))
             .unwrap()
             .rescan_every(Duration::ZERO);

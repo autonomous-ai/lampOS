@@ -133,7 +133,7 @@ pub(crate) fn expected(topic: &str, declared: &Declaration, expected: &str) -> i
 // return must let the old publisher read the file without an alias map.
 fn disk_declaration(root: &Path, topic: &str, value: &Declaration) -> Declaration {
     let mut disk = value.clone();
-    if (root == Path::new(crate::DEFAULT_ROOT) || root == Path::new("/run/lampos-bus"))
+    if crate::compat::shared_with_releases(root)
         && crate::compat::topic_for(topic, false) == crate::compat::topic_for(topic, true)
     {
         disk.type_name = crate::compat::schema_for(&value.type_name, false).into_owned();
@@ -237,6 +237,32 @@ mod tests {
         }
         assert_eq!(
             disk_declaration(Path::new("/tmp/custom"), "speaker/state", &current),
+            current
+        );
+    }
+
+    #[test]
+    fn a_root_shared_with_releases_for_a_test_is_written_as_the_installed_bus() {
+        let current = Declaration::new("pai_msgs/BodyGesture", 1, Kind::Event);
+        let root = Path::new("/tmp/release-pair-shared");
+        assert_eq!(disk_declaration(root, "body/gesture", &current), current);
+        assert_eq!(
+            crate::compat::header_type(root, &current.type_name),
+            current.type_name
+        );
+        crate::compat::share_with_releases_for_test(root);
+        let disk = disk_declaration(root, "body/gesture", &current);
+        assert_eq!(disk.type_name, "lamp_msgs/BodyGesture");
+        assert_eq!(
+            crate::compat::header_type(root, &current.type_name),
+            "lamp_msgs/BodyGesture"
+        );
+        assert_eq!(
+            disk_declaration(
+                Path::new("/tmp/release-pair-other"),
+                "body/gesture",
+                &current
+            ),
             current
         );
     }
