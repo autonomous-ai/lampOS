@@ -29,7 +29,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// The socket of `pai-phonon`: set, Phonon is the stand-in's voice when it is up.
+/// The socket of `pai-phonon`: set, Phonon is the stand-in's voice when it is up. This and [`VOICE_ENVIRONMENT`]
+/// are read through `pai_env`, so their 21233 names still work when the new one is unset.
 pub const SOCKET_ENVIRONMENT: &str = "PAI_SIM_PHONON_SOCKET";
 /// The voice's name (one of `pai_msgs::phonon::VOICES`); anything else, or none: the first, Freya.
 pub const VOICE_ENVIRONMENT: &str = "PAI_SIM_PHONON_VOICE";
@@ -79,8 +80,8 @@ impl Phonon {
     pub fn from_environment(bus: &Bus) -> Option<Self> {
         let (socket, voice) = chosen(
             crate::voice::silent(),
-            std::env::var_os(SOCKET_ENVIRONMENT),
-            std::env::var(VOICE_ENVIRONMENT).ok(),
+            pai_env::var_os(SOCKET_ENVIRONMENT),
+            pai_env::var(VOICE_ENVIRONMENT).ok(),
             crate::phonon_run::started(),
         )?;
         let native = crate::phonon_run::started().is_some_and(|(own, _)| own == socket);
