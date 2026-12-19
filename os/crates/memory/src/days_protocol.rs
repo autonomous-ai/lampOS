@@ -10,6 +10,18 @@ use crate::{
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+/// #10672: one task an agent's news tells (`append_linked`'s `asks`).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AgentAsk {
+    asked: String,
+    handoff_id: u64,
+    /// How the task ended, the task engine's own state word (`idle`,
+    /// `needs-input`, `stopped`, `failed`, or a hand-over's dispatch
+    /// state): given to the night beside the ask, never the news line.
+    state: String,
+}
+
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 enum Extra {
@@ -38,6 +50,20 @@ enum Extra {
         keeper: Option<String>,
         #[serde(default)]
         keeper_ids: Vec<u64>,
+        /// #10672: `agent_task` ([`pai_msgs::known::AGENT_TASK`]) on the
+        /// lamp's news of work handed to the person's agent, so the night
+        /// reads it in a known person's own scope; any other value is
+        /// `bad_request`. Absent, as before.
+        #[serde(default)]
+        category: Option<String>,
+        /// With `category`, one for each task the news tells: the task as
+        /// the lamp named it ("<agent>: <task>"), `handoff_id`, their
+        /// exchange they asked it in, and `state`, how the task engine says
+        /// it ended (1 to 32 of `a-z`, `-`, `_`). The night is given each
+        /// hand-off's own words and that state, never the news line. At
+        /// least one with `category`, at most 8, none without it.
+        #[serde(default)]
+        asks: Vec<AgentAsk>,
     },
     /// #2849 (the first builder's yes, 23 Oct 09:37): the room's lines
     /// `speaker` said, and what was made only from them, removed
@@ -1094,7 +1120,33 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             speaker,
             keeper,
             keeper_ids,
+            category,
+            asks,
         } => {
+            if category
+                .as_deref()
+                .is_some_and(|category| category != pai_msgs::known::AGENT_TASK)
+                || category.is_some() == asks.is_empty()
+                || asks.len() > 8
+                || asks.iter().any(|ask| {
+                    ask.state.is_empty()
+                        || ask.state.len() > 32
+                        || !ask
+                            .state
+                            .bytes()
+                            .all(|b| b.is_ascii_lowercase() || b == b'-' || b == b'_')
+                })
+            {
+                return Err(Error::new(
+                    "bad_request",
+                    "an exchange's category is agent_task with 1 to 8 asks, each with its state, or none without any",
+                ));
+            }
+            let asks: Vec<(String, u64, String)> = asks
+                .into_iter()
+                .map(|ask| (ask.asked, ask.handoff_id, ask.state))
+                .collect();
+            let agent_task = category.map(|_| asks.as_slice());
             if keeper.is_none() && !keeper_ids.is_empty() {
                 return Err(Error::new(
                     "bad_request",
@@ -1102,7 +1154,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 ));
             }
             let keeper = keeper.as_deref().map(|keeper| (keeper, &keeper_ids[..]));
-            json!({"ok":true,"id":store.append_keeper(&one(person)?,at_unix_ms,(&heard,&said),&source_ids,&rule_ids,speaker.as_deref(),keeper)?})
+            json!({"ok":true,"id":store.append_keeper(&one(person)?,at_unix_ms,(&heard,&said),&source_ids,&rule_ids,speaker.as_deref(),keeper,agent_task)?})
         }
         Extra::ForgetSaid { person, speaker } => {
             if one(person)?.as_str() != Person::EVERYONE {
