@@ -9561,7 +9561,7 @@ nothing is added to a turn's prompt but the one open-work line below.
   task to hear more of it." Then, listed, or empty and not lost, `next` ends with
   `agent_tasks::EARLIER_WORK_RECALL`: " Only recent work is listed here:
   for earlier work they asked about, call recall before saying there is
-  none." (#10672: on Alex on 19 Dec, #10703's ROW, two asks that called
+  none." (#10672: in #10703's ROW on Alex on 19 Dec, asks that called
   only `check_agent_task` said there was nothing.) An empty list: "Tell
   them there is no work handed over just now." with that sentence, except
   while the work the voice handed over last is within 30 minutes of its
@@ -9569,8 +9569,9 @@ nothing is added to a turn's prompt but the one open-work line below.
   The older answer's "no work handed over (to Codex) just now" gains the
   same sentence. Only these do: an answer about one piece of work (by id,
   or someone's newest when named), a lost, unreached or unknown one is as
-  before. The sentence names `recall`, which the product's route always
-  declares. `recall` itself is told what became of earlier work is
+  before. The sentence names `recall`, which the product's units
+  declare; a unit with tasks but without memory would name a recall it
+  does not have. `recall` itself is told what became of earlier work is
   its own while work can be handed over
   ([memory.md](memory.md), `remember::RECALL_TASKS_TOLD`).
 - **One piece of work told whole.** A task the tasks part still keeps is
