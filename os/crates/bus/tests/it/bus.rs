@@ -2236,6 +2236,63 @@ fn a_publisher_whose_sixty_four_died_takes_the_live_newcomer() {
     assert_eq!(publisher.subscribers().len(), 1);
 }
 
+/// Names goal 5 (the owner, 19 Dec; #9961): every old name in the bridge
+/// table still reaches its new one. Walked from the table, so a pair added
+/// there is checked here too. A message on either spelling of a topic is
+/// heard on the other, on the one folder of the new name; a declaration
+/// with an old type is read with its new type.
+#[test]
+fn every_old_name_in_the_bridge_table_reaches_its_new_one() {
+    let (topics, types) = pai_bus::compat::pairs();
+    assert!(!topics.is_empty() && !types.is_empty());
+    for &(old, new) in topics {
+        for (write, read) in [(old, new), (new, old)] {
+            let root = Root::new();
+            let bus = root.bus();
+            let mut sub = bus.subscribe(read, "reader").unwrap();
+            let mut publisher = bus.publisher(write, Kind::Event, "writer").unwrap();
+            publisher.publish_json(1, &json!(write)).unwrap();
+            let heard = sub.recv(WAIT).unwrap().expect(write);
+            assert_eq!(heard.header.topic, new, "{write} heard on {read}");
+            assert_eq!(heard.json().unwrap(), json!(write));
+            assert!(!root.0.join(old).exists(), "{old} made a folder of its own");
+        }
+    }
+    for &(old, new) in types {
+        // A package moves whole, so one of its messages stands for it.
+        let (old, new) = if old.contains('/') {
+            (old.to_owned(), new.to_owned())
+        } else {
+            (format!("{old}/Probe"), format!("{new}/Probe"))
+        };
+        for (declared, expected) in [(&old, &new), (&new, &old)] {
+            let root = Root::new();
+            let bus = root.bus();
+            let mut sub = bus
+                .subscribe_typed("probe/types", "reader", expected)
+                .unwrap();
+            let mut publisher = bus
+                .publisher_declared(
+                    "probe/types",
+                    &Declaration::new(declared, 1, Kind::Latest),
+                    "writer",
+                )
+                .unwrap();
+            publisher.publish_json(1, &json!(1)).unwrap();
+            let heard = sub.recv(WAIT).unwrap().expect(declared);
+            assert_eq!(
+                heard.header.type_name.as_deref(),
+                Some(new.as_str()),
+                "{declared}"
+            );
+            assert_eq!(
+                bus.declaration("probe/types").unwrap().unwrap().type_name,
+                new
+            );
+        }
+    }
+}
+
 #[test]
 fn both_robot_topic_spellings_share_one_typed_bus_directory() {
     for (suffix, message) in [

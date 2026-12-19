@@ -8,6 +8,16 @@ pub fn native_robot() -> bool {
     "robot/health".starts_with("robot/")
 }
 
+/// The bridge table's pairs, each old name then its new one: the topics,
+/// then the types. What the tests walk, so a pair added to the table is
+/// checked without a test changing (Names goal 5, #9961).
+pub fn pairs() -> (Pairs, Pairs) {
+    (TOPICS, TYPES)
+}
+
+/// One column of the bridge table: each old name, then its new one.
+pub type Pairs = &'static [(&'static str, &'static str)];
+
 /// One physical topic, even if a caller speaks the other generation.
 pub fn native(topic: &str) -> &str {
     topic_for(topic, native_robot())
