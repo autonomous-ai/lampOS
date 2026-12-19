@@ -279,6 +279,77 @@ fn only_the_allowed_unit_as_its_user_can_take_a_kept_answer() {
     }
 }
 
+/// A wait answered later stays valid while the saved answers go: no retry
+/// is answered from them (`forget_kept`), unlike `clear_replies`.
+#[test]
+fn forgetting_kept_answers_keeps_a_waiting_call() {
+    let root = Root::new();
+    let mut server = root.server(true);
+    let first = call(root.client(true), "old");
+    let req = server.recv(WAIT).unwrap().unwrap();
+    server.reply(req, Ok(json!(1))).unwrap();
+    assert_eq!(first.join().unwrap().unwrap(), json!(1));
+    let waiting = call(root.client(true), "wait");
+    let held = server.recv(WAIT).unwrap().unwrap();
+    server.forget_kept();
+    // The same id again is a new call, not the kept answer.
+    let retry = call(root.client(true), "old");
+    let again = server.recv(WAIT).unwrap().unwrap();
+    server.reply(again, Ok(json!(2))).unwrap();
+    assert_eq!(retry.join().unwrap().unwrap(), json!(2));
+    // The held call is still answered.
+    server.reply(held, Ok(json!(3))).unwrap();
+    assert_eq!(waiting.join().unwrap().unwrap(), json!(3));
+}
+
+/// Root by hand (`Writer::by_hand`) is an asker only where the list names
+/// it, and only as root; a unit's caller is never taken for it.
+#[test]
+fn root_by_hand_asks_only_where_listed() {
+    let root = Root::new();
+    let by_hand = |uid| Caller {
+        uid,
+        pid: 1,
+        unit: Some(TEST_BY_HAND.into()),
+    };
+    let listed = [Writer::new(UNIT, "root"), Writer::by_hand()];
+    let mut server =
+        Server::bind_private_for_test(&root.0, NAME, TY, "memory", &listed, by_hand(0)).unwrap();
+    let asked = call(root.client(true), "hand");
+    let req = server.recv(WAIT).unwrap().unwrap();
+    assert_eq!(req.caller.unit.as_deref(), Some(TEST_BY_HAND));
+    server.reply(req, Ok(json!("taken"))).unwrap();
+    assert_eq!(asked.join().unwrap().unwrap(), json!("taken"));
+    // Not root: refused.
+    server.fixture = Some(by_hand(1000));
+    let denied = call(root.client(true), "hand2");
+    assert!(server.recv(WAIT).unwrap().is_none());
+    assert_eq!(
+        denied.join().unwrap().unwrap_err().kind(),
+        E::PermissionDenied
+    );
+    drop(server);
+    // Not listed: refused.
+    let mut server = root.server(true);
+    server.fixture = Some(by_hand(0));
+    let denied = call(root.client(true), "hand3");
+    assert!(server.recv(WAIT).unwrap().is_none());
+    assert_eq!(
+        denied.join().unwrap().unwrap_err().kind(),
+        E::PermissionDenied
+    );
+    // A unit's caller by the sentinel's own name is no unit's.
+    assert!(!crate::caller::is_unit_as(
+        Some(&Caller {
+            uid: 0,
+            pid: 1,
+            unit: Some(crate::writers::BY_HAND.into()),
+        }),
+        Some(0),
+        UNIT
+    ));
+}
+
 #[test]
 fn a_lost_reply_is_replayed_without_a_second_write() {
     let root = Root::new();

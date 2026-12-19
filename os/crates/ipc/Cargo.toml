@@ -18,6 +18,10 @@ sha2.workspace = true
 pai-bus = { path = "../bus" }
 pai-msgs = { path = "../msgs" }
 
+[dev-dependencies]
+# A test's eyes/who server names its caller itself (`Server::bind_private_for_test`).
+pai-bus = { path = "../bus", features = ["test-seam"] }
+
 [lints]
 workspace = true
 

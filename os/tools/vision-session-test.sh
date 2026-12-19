@@ -45,6 +45,7 @@ check "the drop-in clears the unit's ExecStart first" grep -qx 'ExecStart=' "$dr
 check "the test build runs" grep -q "^$T/pai-eyes --lock-directory" <<<"$line"
 check "the session's own people" grep -q -- "--people $T/eval-people.json" <<<"$line"
 check "the session's own who socket" grep -q -- '--who-socket /run/pai-eyes/eval-who.sock' <<<"$line"
+check "the session's own who service on the bus" grep -qx 'Environment=PAI_EYES_WHO_SERVICE=eyes/eval_who' "$dropin"
 check "no known file" bash -c '! grep -q -- --known-file <<<"$1"' _ "$line"
 check "the lamp's people untouched" bash -c '! grep -q -- "pai-eyes/people.json" <<<"$1"' _ "$line"
 check "recording on, at the end" grep -q -- '--record on$' <<<"$line"

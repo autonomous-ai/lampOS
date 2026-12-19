@@ -254,7 +254,7 @@ async fn a_held_reports_line_is_told_only_its_admitted_persons_context() {
     .doing_though_held(true);
     engine.memory_camera(true, 1);
     // B is at the lamp when the line is admitted.
-    std::fs::write(&path, "B").unwrap();
+    crate::eyes_known::text(&path, "B");
     cache.replace(
         cache.begin_refresh(),
         crate::known_faces::FaceObservation::read(&path),
@@ -270,5 +270,5 @@ async fn a_held_reports_line_is_told_only_its_admitted_persons_context() {
     );
     let round = serde_json::to_string(&asked[0]).unwrap();
     assert!(!round.contains(STICKY), "{round}");
-    std::fs::remove_file(path).unwrap();
+    crate::eyes_known::nobody(&path);
 }

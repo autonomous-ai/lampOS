@@ -15,7 +15,7 @@
 use super::*;
 use crate::memory_scope::{FaceCache, Gap, ScopeLease};
 
-/// The owner's name, as the eyes' known file names them.
+/// The owner's name, as the eyes' known answer names them.
 const OWNER: &str = "A";
 
 /// The private room on and `OWNER` the lamp's owner, for this thread, with
@@ -49,16 +49,16 @@ fn owner() -> String {
     crate::remember::person_id(OWNER)
 }
 
-/// The eyes' known file naming `OWNER`, read as a fresh sighting.
+/// The eyes' known answer naming `OWNER`, read as a fresh sighting.
 fn owner_seen(what: &str) -> crate::known_faces::FaceObservation {
     let path = std::env::temp_dir().join(format!(
         "guest-words-{what}-{}-{:?}",
         std::process::id(),
         std::thread::current().id()
     ));
-    std::fs::write(&path, OWNER).unwrap();
+    crate::eyes_known::text(&path, OWNER);
     let seen = crate::known_faces::FaceObservation::read(&path).unwrap();
-    std::fs::remove_file(&path).unwrap();
+    crate::eyes_known::nobody(&path);
     seen
 }
 

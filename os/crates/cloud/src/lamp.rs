@@ -205,15 +205,25 @@ pub struct Texts {
     /// listened for from the start, and those waiting to go.
     unasked: Option<Subscriber>,
     outbox: crate::unasked::Outbox,
-    /// The eyes' known file (`PAI_CLOUD_KNOWN_FILE`): beside it, their
-    /// `tellable`, read as a named text goes (#2562). None: no text goes
-    /// named.
-    known_file: Option<PathBuf>,
+    /// The eyes' who socket (`PAI_EYES_WHO_SOCKET`), asked whether each
+    /// one a named text names still said yes to being named as it goes
+    /// (#2562, #10152). None: no text goes named.
+    who_socket: Option<PathBuf>,
+    /// How the eyes last answered that ask, a word for the journal.
+    eyes_said: Option<&'static str>,
 }
 
-/// Where the eyes' known file is read from, for guard mode's named texts
-/// (#2562): the same file as `pai-skills`' `PAI_SKILLS_KNOWN_FILE`.
-pub const KNOWN_FILE_ENVIRONMENT: &str = "PAI_CLOUD_KNOWN_FILE";
+/// The eyes' who socket as the environment gives it
+/// (`crate::photos::SOCKET_ENVIRONMENT`, `PAI_EYES_WHO_SOCKET`): an
+/// absolute path only, else none.
+pub fn who_socket_from_environment() -> Option<PathBuf> {
+    who_socket_of(pai_env::var_os(crate::photos::SOCKET_ENVIRONMENT))
+}
+
+/// `value` as the eyes' who socket: an absolute path only, else none.
+pub fn who_socket_of(value: Option<std::ffi::OsString>) -> Option<PathBuf> {
+    value.map(PathBuf::from).filter(|path| path.is_absolute())
+}
 
 impl Texts {
     /// Taken, or not, as `PAI_MESSAGES` says (skills' lines with them).
@@ -231,10 +241,10 @@ impl Texts {
         self
     }
 
-    /// The eyes' known file, beside which their `tellable` is read as a
-    /// named text goes.
-    pub fn knowing(mut self, known_file: Option<PathBuf>) -> Self {
-        self.known_file = known_file;
+    /// The eyes' who socket, asked whether a named text may go named as it
+    /// goes; none, no text goes named.
+    pub fn checking_names_at(mut self, who_socket: Option<PathBuf>) -> Self {
+        self.who_socket = who_socket;
         self
     }
 }
@@ -1248,12 +1258,24 @@ impl Lamp for Real {
             }
         }
         if give {
-            // Read now, as it goes on to the broker: a yes taken back while
+            // Asked now, as it goes on to the broker: a yes taken back while
             // the text waited on the bus names nobody (#2562).
-            let known = texts.known_file.as_deref();
-            heard.due = texts
-                .outbox
-                .due_checked(|named| pai_msgs::known::still_tellable(known, named));
+            let socket = texts.who_socket.as_deref();
+            let said = std::cell::Cell::new(None);
+            heard.due = texts.outbox.due_checked(|named| {
+                let (yes, how) = crate::unasked::still_tellable(socket, named);
+                said.set(Some(how));
+                yes
+            });
+            // How the eyes answered, once each change: never a name.
+            if let Some(how) = said.get()
+                && texts.eyes_said != Some(how)
+            {
+                texts.eyes_said = Some(how);
+                heard.lines.push(format!(
+                    "the eyes' who socket is {how} for a yes to being named"
+                ));
+            }
         } else {
             // The broker is away: what waits is held, with no name (#2562).
             texts.outbox.hold();
@@ -2028,5 +2050,20 @@ mod tests {
         let lamp = bare(places, Some(now), "812+460a1a1aa2b3");
         assert_eq!(lamp.identity().version, "812+460a1a1aa2b3");
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// #10152: a named text's yes is asked of the eyes' who socket the unit
+    /// gives (`PAI_EYES_WHO_SOCKET`, the photos' and faces' own), an
+    /// absolute path only; none, nothing goes named.
+    #[test]
+    fn the_who_socket_is_an_absolute_path_or_none() {
+        assert_eq!(crate::photos::SOCKET_ENVIRONMENT, "PAI_EYES_WHO_SOCKET");
+        assert_eq!(
+            who_socket_of(Some("/run/pai-eyes/who.sock".into())),
+            Some(PathBuf::from("/run/pai-eyes/who.sock"))
+        );
+        assert_eq!(who_socket_of(Some("who.sock".into())), None);
+        assert_eq!(who_socket_of(Some("".into())), None);
+        assert_eq!(who_socket_of(None), None);
     }
 }

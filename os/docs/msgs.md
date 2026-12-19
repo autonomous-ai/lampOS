@@ -943,11 +943,14 @@ Same-authority storage recovery preserves the original staged proof and
 receipt ID; uncertain authority transitions cannot republish an assumed
 old pair.
 
-`KnownObservation` is a separate local file record, wrapped as
-`{"required_face_known_v2":...}` at `<known-file>-required-face-v2`.
+`KnownObservation` is a separate local record, kept in the eyes' memory
+and given to the voice alone as `v2` (`{observation, age_ms}`) in the eyes'
+answer to `{"known":true}` on the who socket (`pai_msgs::known::KnownV2`,
+[eyes.md](eyes.md#who-is-known-asked-10152); until #10152 a file,
+`{"required_face_known_v2":...}` at `<known-file>-required-face-v2`).
 It contains `person`, optional `display_name`, actual kernel `clock_id`,
-`camera_boot`, `camera_epoch` and original `capture`. A file write or held
-observation must not renew capture time. Eyes additionally fences its local
+`camera_boot`, `camera_epoch` and original `capture`. A rewrite of the
+record or a held observation must not renew capture time. Eyes additionally fences its local
 projection by the original runtime generation and permission hold, so a
 quick revoke/regrant cannot revive it. Consumers must check clock lineage
 and freshness; a missing name is never replaced by the stable ID. This is
