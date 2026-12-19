@@ -3353,19 +3353,24 @@ mod tests {
     /// patterns, at most `HABITS_MOST`, never one naming health, money or
     /// another person, never in the room's or anyone else's note; a forget
     /// of one cite takes them from the next note; without it, as before.
+    /// Each pattern is seen on 3 days spanning 14, the told bar.
     #[test]
     fn a_note_tells_the_persons_own_habits_only_with_the_field() {
         let mut s = Scratch::new("habits");
-        let first = s.say(NOW - DAY_MS, "I went running this morning.", "Nice.");
-        let input = s.prepare(NOW - DAY_MS, NOW);
-        let fact = s.apply(
-            &input["input"]["job"],
-            json!({"facts":[{"kind":"habit","claim":"Went running in the morning.","cites":[first]}]}),
-            false,
-            NOW,
-        )["ids"][0]
-            .as_u64()
-            .unwrap();
+        let kept = |s: &mut Scratch, at: u64, claim: &str| {
+            let said = s.say(at, "I went running this morning.", "Nice.");
+            let input = s.prepare(at, at + 10);
+            s.apply(
+                &input["input"]["job"],
+                json!({"facts":[{"kind":"habit","claim":claim,"cites":[said]}]}),
+                false,
+                at + 20,
+            )["ids"][0]
+                .as_u64()
+                .unwrap()
+        };
+        let fact = kept(&mut s, NOW - 14 * DAY_MS, "Went running in the morning.");
+        let later = kept(&mut s, NOW - 7 * DAY_MS, "Went running before work.");
         let second = s.say(NOW, "I went running again this morning.", "Nice.");
         let input = s.prepare(NOW, NOW + 10);
         let texts = [
@@ -3379,7 +3384,7 @@ mod tests {
         ];
         let patterns: Vec<Value> = texts
             .iter()
-            .map(|text| json!({"text":text,"cites":[second, fact]}))
+            .map(|text| json!({"text":text,"cites":[second, fact, later]}))
             .collect();
         let applied = s.apply(
             &input["input"]["job"],
@@ -3541,6 +3546,11 @@ mod tests {
     /// `person`'s jazz habit: a fact 21 days ago, the pattern 14 days ago
     /// citing it and that day's record. (fact, record, pattern).
     fn habit(s: &mut Scratch, person: &str) -> (u64, u64, u64) {
+        habit_at(s, person, NOW - 14 * DAY_MS)
+    }
+
+    /// As [`habit`], with the pattern made at `second_at`.
+    fn habit_at(s: &mut Scratch, person: &str, second_at: u64) -> (u64, u64, u64) {
         let first_at = NOW - 21 * DAY_MS;
         let first = say_as(s, person, first_at, "I'm home, put on some jazz.");
         let input = kprepare(s, person, first_at, false);
@@ -3551,7 +3561,6 @@ mod tests {
         )["ids"][0]
             .as_u64()
             .unwrap();
-        let second_at = NOW - 14 * DAY_MS;
         let second = say_as(s, person, second_at, "Home again, jazz please.");
         let input = kprepare(s, person, second_at, false);
         let made = papply(
@@ -3789,6 +3798,8 @@ mod tests {
     fn a_quiet_habit_is_not_told_and_comes_back_when_seen_again() {
         let mut s = Scratch::new("grow-quiet");
         let (_, _, pattern) = habit(&mut s, MAI);
+        // A third day 14 after the first: the told bar.
+        grow(&mut s, MAI, pattern, NOW - 7 * DAY_MS);
         let told = |s: &mut Scratch, at: u64| {
             let opened = s.ask(
                 json!({"op":"session_open","session":format!("s{at}"),"person":MAI,"habits":true}),
@@ -3797,11 +3808,11 @@ mod tests {
             opened["snapshot"]["note"].as_str().unwrap().contains(JAZZ)
         };
         let quiet = u64::from(crate::days::HABIT_QUIET_DAYS);
-        // Last seen 14 days before NOW.
+        // Last seen 7 days before NOW.
         assert!(told(&mut s, NOW));
-        assert!(told(&mut s, NOW + (quiet - 14) * DAY_MS));
-        assert!(!told(&mut s, NOW + (quiet - 13) * DAY_MS));
-        let at = NOW + (quiet - 13) * DAY_MS;
+        assert!(told(&mut s, NOW + (quiet - 7) * DAY_MS));
+        assert!(!told(&mut s, NOW + (quiet - 6) * DAY_MS));
+        let at = NOW + (quiet - 6) * DAY_MS;
         let record = s.say(at, "Home now, jazz please.", "Sure.");
         let input = kprepare(&mut s, MAI, at, true);
         let got = papply(
@@ -3815,6 +3826,46 @@ mod tests {
         assert!(told(&mut s, at + 30));
         s.1.maintain(at + 30 + (FADE_DAYS + 1) * DAY_MS).unwrap();
         assert_eq!(s.active(pattern), None, "unused for {FADE_DAYS} days");
+    }
+
+    /// Grows `person`'s jazz `pattern` with a record of `at`'s day.
+    fn grow(s: &mut Scratch, person: &str, pattern: u64, at: u64) {
+        let record = say_as(s, person, at, "Home now, jazz please.");
+        let input = kprepare(s, person, at, true);
+        let got = papply(
+            s,
+            person,
+            &input,
+            json!([{"text":JAZZ,"cites":[record, pattern]}]),
+            at,
+        );
+        assert_eq!(got["accepted"]["pattern"], 1, "{got}");
+    }
+
+    /// #9425's told bar: a pattern is stored at two days but told only at
+    /// `HABIT_LEAST_DAYS` days spanning `HABIT_LEAST_SPAN_DAYS`. Two days
+    /// are not told, three inside 13 days are not, three spanning 14 are.
+    #[test]
+    fn a_habit_is_told_only_at_three_days_spanning_fourteen() {
+        assert_eq!(crate::days::HABIT_LEAST_DAYS, 3);
+        assert_eq!(crate::days::HABIT_LEAST_SPAN_DAYS, 14);
+        // Days 21 and 14 before NOW.
+        let mut s = Scratch::new("told-bar-13");
+        let (_, _, pattern) = habit(&mut s, MAI);
+        assert!(!tells(&mut s, MAI, NOW), "two days");
+        grow(&mut s, MAI, pattern, NOW - 8 * DAY_MS);
+        assert_eq!(grown(&s, MAI, pattern).1.len(), 3);
+        assert!(!tells(&mut s, MAI, NOW + 1), "three days spanning 13");
+        // Days 21 and 0 before NOW: the span holds, the day count does not.
+        let mut s = Scratch::new("told-bar-2d");
+        let (_, _, pattern) = habit_at(&mut s, MAI, NOW);
+        assert_eq!(grown(&s, MAI, pattern).1.len(), 2);
+        assert!(!tells(&mut s, MAI, NOW + 1), "two days spanning 21");
+        let mut s = Scratch::new("told-bar-14");
+        let (_, _, pattern) = habit(&mut s, MAI);
+        grow(&mut s, MAI, pattern, NOW - 7 * DAY_MS);
+        assert_eq!(grown(&s, MAI, pattern).1.len(), 3);
+        assert!(tells(&mut s, MAI, NOW), "three days spanning 14");
     }
 
     /// Whether `person`'s note at `at` tells the jazz habit.
@@ -3869,17 +3920,8 @@ mod tests {
         let mut s = Scratch::new("grow-expiry");
         let (_, _, mine) = habit(&mut s, MAI);
         let (_, _, theirs) = habit(&mut s, BOB);
-        let at = NOW - 10 * DAY_MS;
-        let record = s.say(at, "Home now, jazz please.", "Sure.");
-        let input = kprepare(&mut s, MAI, at, true);
-        let got = papply(
-            &mut s,
-            MAI,
-            &input,
-            json!([{"text":JAZZ,"cites":[record, mine]}]),
-            at,
-        );
-        assert_eq!(got["accepted"]["pattern"], 1, "{got}");
+        // A third day 14 after the first: the told bar.
+        grow(&mut s, MAI, mine, NOW - 7 * DAY_MS);
         assert_eq!(grown(&s, MAI, mine).0, 3);
         assert_eq!(grown(&s, BOB, theirs).0, 2);
         // 31 days after the pattern's own exchange: the exchanges of the

@@ -705,7 +705,10 @@ nên voice và memory phải đi cùng nhau. Bản tiếng Anh:
 Với `habits:true` trong `session_open` (voice gửi khi có Days; chỉ gửi khi mở ghi chú riêng của chủ nhân, không bao giờ cho
 người khác hay căn phòng), ghi chú riêng của chủ nhân có thêm trường `"habits"`
 (`[{id,text}]`, `Days::session_open_habits`): các mẫu lặp lại hằng đêm còn
-hiệu lực của họ, mỗi mẫu được dẫn ít nhất hai lần trên ít nhất hai ngày.
+hiệu lực của họ, mỗi mẫu được dẫn ít nhất hai lần, trên ít nhất 3 ngày
+(`HABIT_LEAST_DAYS`) mà ngày mới nhất cách ngày cũ nhất ít nhất 14 ngày
+(`HABIT_LEAST_SPAN_DAYS`, #9425; mẫu vẫn được lưu từ hai ngày nhưng chỉ
+được kể khi đủ hai điều kiện này).
 Tối đa 3 (`HABITS_MOST`), thêm tối đa 300 byte (`HABITS_BYTES`), lấy từ giới
 hạn trước các điều. Mẫu nói về sức khỏe, thuốc, tiền (`nightly::private`)
 hay về người khác (`sensitive::sensitive_text`) không bao giờ được kể.
