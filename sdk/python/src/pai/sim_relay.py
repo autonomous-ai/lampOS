@@ -24,10 +24,10 @@ from typing import Any, Mapping, NamedTuple, Sequence
 
 URL = "https://campaign-api.autonomous.ai/api/v1/ai"
 MODEL = "deepseek-flash"  # what the lamp's agent asks on this path (os/crates/cloud hermes_llm.rs)
-KEY_NAMES = ("PAI_RELAY_KEY", "LAMPOS_VOICE_RELAY_KEY")  # the one that wins first
-URL_NAMES = ("PAI_RELAY_URL", "LAMPOS_VOICE_RELAY_URL")
+KEY_NAMES = ("PAI_RELAY_KEY", "LAMPOS_VOICE_RELAY_KEY", "LAMP_RELAY_KEY")  # the new name wins, then the older ones
+URL_NAMES = ("PAI_RELAY_URL", "LAMPOS_VOICE_RELAY_URL", "LAMP_RELAY_URL")
 # What no program deployed on the simulated robot gets from the environment.
-SECRET_NAMES = frozenset((*KEY_NAMES, *URL_NAMES, "LAMP_RELAY_KEY", "LAMP_RELAY_URL"))
+SECRET_NAMES = frozenset((*KEY_NAMES, *URL_NAMES))
 VOICE, SPEECH_MODEL, SPEECH_RATE = "21m00Tcm4TlvDq8ikWAM", "eleven_v4_turbo", 24000  # the lamp's (second.json's defaults)
 MOST_SPEECH_BYTES = 8 * 1024 * 1024  # under three minutes of sound
 MIC_RATE = 16000

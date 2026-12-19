@@ -97,8 +97,8 @@ embeds its built page from `sdk/apps/mirror/dist/`. On 2 Dec it was seen working
 
 ## Topics, fields and what Mirror sends (for the bridge's builder)
 
-The types below are named as the bridge's crate names them, `pai_msgs/`. For one release the bridge's default
-WebSocket names are still the older `lamp_msgs/`, and a client that sends `X-PAI-Names: robot` sees `pai_msgs/`; a
+The types below are named as the bridge's crate names them, `pai_msgs/`. A client that sends `X-PAI-Names: robot`
+sees `pai_msgs/`; for one release the bridge's default WebSocket names are still the older `lamp_msgs/`, and a
 browser cannot send that header, so Mirror takes both.
 
 - `body/joint_states` (`pai_msgs/JointState`): `name` and `position` only. Names `base_yaw`, `shoulder`, `elbow`,

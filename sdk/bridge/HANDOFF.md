@@ -562,7 +562,7 @@ the run (57 files built in) and taken out again: not committed on this branch.
   bootstrap above, since `python3 -I <entry>` ignores `PYTHONPATH` and leaves
   the app's folder off `sys.path` (the library's own finding, the
   coordinator's ruling); apps live in `/var/lib/pai-bridge/apps` (the kit's
-  unit), not `/var/lib/lampos-dev/apps`; `apps/deploy` starts the app as well
+  unit); `apps/deploy` starts the app as well
   (the library calls `apps/start` after it, which then changes nothing); and an
   app stopped with `apps/stop` stays stopped when the bridge starts again.
   `apps/logs` is the library's ask, not in DESIGN.md.
