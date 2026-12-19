@@ -2,7 +2,7 @@
 # The measurement before any cut-in bound changes (#2602, "Cutting in", piece 1): how often the lamp yields to nobody
 # while it tells a long story, and how fast it hears asides and cut-ins played into one. Run from the played kit:
 #
-#   LAMP_HOST=<lamp> os/tools/played/cutin.sh LABEL [IDLE_STORIES] [ROUNDS]
+#   PAI_HOST=<lamp> os/tools/played/cutin.sh LABEL [IDLE_STORIES] [ROUNDS]
 #
 # - (a) Idle: IDLE_STORIES (default 3) long stories asked for and let run about 100 s with nobody talking, then
 #   stopped. Every duplex_yield in them is a false yield; the rate is per minute of blocks the reply had something to
@@ -39,7 +39,7 @@
 # voice restarted without it. Without CUTIN_ENV nothing on the lamp is changed: it measures the voice as it runs.
 #
 # It plays sound in the room, about 2 minutes a story: about 25 minutes with the defaults. Not between 12:00 and 14:00
-# on weekdays. Settings: as the kit's (README.md); LAMP_SSH, CUTIN_SCENARIO and CUTIN_QUIET_GATE replace this kit's
+# on weekdays. Settings: as the kit's (README.md); PAI_SSH, CUTIN_SCENARIO and CUTIN_QUIET_GATE replace this kit's
 # lamp_ssh, scenario.py and quiet_gate.sh; CUTIN_LEAD (3 s) is the wait from the ask's end to the story's first audio
 # that the offsets assume; CUTIN_QUIET_MAX (600 s) is the longest wait for a quiet lamp before a story.
 set -uo pipefail
@@ -48,7 +48,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 cd "$HERE" || exit 9
 # shellcheck source=settings.sh
 . ./settings.sh
-LAMP_SSH=${LAMP_SSH:-$HERE/lamp_ssh}
+PAI_SSH=${PAI_SSH:-${LAMP_SSH:-$HERE/lamp_ssh}}
 SCENARIO=${CUTIN_SCENARIO:-$HERE/scenario.py}
 QUIET=${CUTIN_QUIET_GATE:-$HERE/quiet_gate.sh}
 QUIET_MAX=${CUTIN_QUIET_MAX:-600}
@@ -70,12 +70,12 @@ fi
 for pair in ${CUTIN_ENV:-}; do
   [[ $pair =~ ^(PAI|LAMP)_[A-Z0-9_]+=[A-Za-z0-9._-]+$ ]] || { echo "cutin.sh: CUTIN_ENV: '$pair' is not LAMP_NAME=value or PAI_NAME=value" >&2; exit 2; }
 done
-if [[ $(date +%u) -le 5 && $((10#$(date +%H))) -ge 12 && $((10#$(date +%H))) -lt 14 && ${LAMP_PLAY_AT_LUNCH:-} != yes ]]; then
+if [[ $(date +%u) -le 5 && $((10#$(date +%H))) -ge 12 && $((10#$(date +%H))) -lt 14 && ${PAI_PLAY_AT_LUNCH:-${LAMP_PLAY_AT_LUNCH:-}} != yes ]]; then
   echo "cutin.sh: not between 12:00 and 14:00 local, when the office rests" >&2
   exit 2
 fi
 
-lamp() { "$LAMP_SSH" "$@" </dev/null; }
+lamp() { "$PAI_SSH" "$@" </dev/null; }
 
 unit=$(lamp 'systemctl show -p ActiveState -p Environment -p ExecStart pai-voice') \
   || { echo "cutin.sh: no answer from the lamp" >&2; exit 3; }
@@ -118,7 +118,7 @@ tally=$work/tally.tsv
 : >"$report"
 : >"$tally"
 {
-  echo "cutin $LABEL  $(date -u +%Y-%m-%dT%H:%M:%SZ)  lamp $LAMP_HOST"
+  echo "cutin $LABEL  $(date -u +%Y-%m-%dT%H:%M:%SZ)  lamp ${PAI_HOST:-$LAMP_HOST}"
   echo "build: ${bin:-binary not found} sha256 $(lamp "sudo -n sha256sum ${bin:-/nonexistent} 2>/dev/null" | cut -c1-16)"
   echo "flags: $(grep -Eo '(PAI|LAMP)_[A-Z0-9_]+=[^ ]*' <<<"$unit" | grep -Ev '^[^=]*(_KEY|_TOKEN|_SECRET|_URL|_PASSWORD|_CREDENTIAL)[^=]*=' | sort -u | tr '\n' ' ')"
   echo "args: $(sed -n 's/.*argv\[\]=\([^;]*\);.*/\1/p' <<<"$unit" | head -n 1)"
@@ -151,7 +151,7 @@ episode() { # episode MODE OFFSET NAME LINE...: play the scene, read the events,
   [[ -n $scene ]] || { echo "$name: the scene wrote no file; not measured" | tee -a "$report" >&2; failed=1; sleep 5; return; }
   lamp "$READ" >"$work/events.jsonl" \
     || { echo "$name: the lamp's journal could not be read; not measured" | tee -a "$report" >&2; failed=1; sleep 5; return; }
-  python3 - "$mode" "$offset" "$name" "$scene" "$work/events.jsonl" "$tally" "$GEN" "${LAMP_SAY_RATE:-185}" <<'PY' | tee -a "$report" \
+  python3 - "$mode" "$offset" "$name" "$scene" "$work/events.jsonl" "$tally" "$GEN" "${PAI_SAY_RATE:-${LAMP_SAY_RATE:-185}}" <<'PY' | tee -a "$report" \
     || { echo "$name: its report failed" >&2; failed=1; }
 import hashlib, json, sys, wave
 mode, offset, name, scene, events, tally, gen, rate = sys.argv[1:9]

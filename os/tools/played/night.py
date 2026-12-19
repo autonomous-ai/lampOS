@@ -5,7 +5,7 @@ usage: night.py ROUND [SCENE ...]      (no SCENE: every scene in SCENES, in orde
        night.py --check [SCENE ...]    (the kit's lines and WAVs only: no lamp, nothing played)
 
 Plays desk-kit-2's lines (50 WAVs from eight made voices, rendered once through a lamp's own speech route; README.md
-"Night rounds") from this computer's speakers to the lamp at LAMP_HOST (lamp_ssh), one scene at a time. A follow-up waits for the lamp's real answer: `a+S` plays S s after
+"Night rounds") from this computer's speakers to the lamp at PAI_HOST (lamp_ssh), one scene at a time. A follow-up waits for the lamp's real answer: `a+S` plays S s after
 the lamp's last sample of its answer, `d+S` S s after its first sample (cutting in), `g+S` S s after the previous clip
 ended. Then it scores each played line from the session's events and the voice's journal: words heard against the
 script, lines split, cut-short words let go, answered or held as its kind says (desk talk must be held, every other
@@ -17,7 +17,7 @@ import difflib, hashlib, json, os, re, shutil, subprocess, sys, time, statistics
 import level
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SSH = [HERE + '/lamp_ssh']   # LAMP_HOST, LAMP_SSH_KEY, LAMP_KNOWN_HOSTS (README.md)
+SSH = [HERE + '/lamp_ssh']   # PAI_HOST, PAI_SSH_KEY, PAI_KNOWN_HOSTS (README.md)
 OUT = os.environ.get('PLAYED_OUT') or os.path.expanduser('~/lamp-played')
 LINES = HERE + '/desk-kit-2/lines.tsv'
 # The kit's audio is one versioned tar, fetched once into $PLAYED_OUT and checked against NIGHT_KIT_SHA256 before use.
@@ -350,10 +350,10 @@ def main():
         how = 'raw (NIGHT_LEVEL=off)' if LEVEL == 'off' else f'levelled to {level_summary()} LUFS ({capped} capped at -1 dBTP, {unlevelled} unlevelled) in {os.path.dirname(CLIPS[ids[0]]["path"])}'
         print(f'night.py: {len(names)} scenes, {len(ids)} lines, every one in {LINES} with its WAV in {WAV}, played {how}'); return
     hour, minute = time.localtime().tm_hour, time.localtime().tm_min
-    if time.localtime().tm_wday < 5 and (12, 0) <= (hour, minute) < (14, 0) and os.environ.get('LAMP_PLAY_AT_LUNCH') != 'yes':
+    if time.localtime().tm_wday < 5 and (12, 0) <= (hour, minute) < (14, 0) and (os.environ.get('PAI_PLAY_AT_LUNCH') or os.environ.get('LAMP_PLAY_AT_LUNCH')) != 'yes':
         sys.exit('night.py: not playing between 12:00 and 14:00 local, when the office rests')
     if subprocess.run(SSH + ['true'], stdin=subprocess.DEVNULL, timeout=30).returncode != 0:
-        sys.exit('night.py: the lamp did not answer over lamp_ssh (LAMP_HOST, README.md)')
+        sys.exit('night.py: the lamp did not answer over lamp_ssh (PAI_HOST, README.md)')
     os.makedirs(OUT + '/night', exist_ok=True)
     ev = Events(); hb = Heard(); nm = Names(); time.sleep(2); played = []; began = time.time()
     try:
