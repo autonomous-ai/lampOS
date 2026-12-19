@@ -813,8 +813,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         /// siblings.
         known_now: pai_eyes::known_now::KnownNow,
 
-        /// The bus's `eyes/who` (#10152), with `PAI_BUS=on`: every ask of
-        /// the socket, taken from the parts that ask it as the kernel names
+        /// The bus's `eyes/who` (#10152), with `PAI_BUS=on`: every who ask,
+        /// the bus's call, taken from the parts that ask it as the kernel names
         /// each call (`services::who_call`), answered here.
         service: Option<pai_bus::service::Server>,
         /// The bus's `eyes/known` (#10152): the waits for who is known
@@ -824,8 +824,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         /// The whole photos from the bus's `eyes/photo`, each to remember
         /// (#10152): one a turn of the loop.
         photos: Option<std::sync::mpsc::Receiver<pai_eyes::services::PhotoAsk>>,
-        /// The bus's waits for who is known (`{"known_wait":REV}`), the
-        /// subscription's form there.
+        /// The bus's waits for who is known (`{"known_wait":REV}`) on
+        /// `eyes/known`, each answered at a change or a heartbeat.
         waiters: pai_eyes::known_now::Waiters<pai_bus::service::Request>,
         /// Waits refused, as last said in the journal.
         waiters_said: u64,
@@ -1764,8 +1764,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     }
     eprintln!("pai-eyes: ready; the camera stays closed until it is permitted");
     loop {
-        // Who is known, sent to its subscribers as soon as it changed or was
-        // renewed, at each turn, and as their heartbeat (#10152).
+        // Who is known, given to the waits on eyes/known as soon as it changed
+        // or was renewed, at each turn, and as their heartbeat (#10152).
         if let Some(who) = who.as_mut() {
             push_known(who);
         }
@@ -2021,8 +2021,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 who.known = None;
                                 who.held.let_go();
                                 // Who is known goes with them now, fresh or held
-                                // unsure, for the next ask and every subscriber at
-                                // this turn, with no camera frame needed (Reviewer
+                                // unsure, for the next ask and the waits on
+                                // eyes/known at this turn, with no camera frame needed (Reviewer
                                 // 3's HOLD on #10686).
                                 who.known_now.keep(None, None, None);
                                 let mut answer = serde_json::json!({"forgot": forgot, "unsearched": unsearched, "name_id_free": name_id_free});
@@ -3762,8 +3762,8 @@ mod tests {
     }
 
     /// A forget lets go who is known in both its answers, before the answer
-    /// and the subscribers' push at that turn, so an ask right after it, or a
-    /// subscriber, hears nobody without another camera frame (Reviewer 3's
+    /// and the waits' answers at that turn, so an ask right after it, or a
+    /// wait on eyes/known, hears nobody without another camera frame (Reviewer 3's
     /// HOLD on #10686). The loop runs on Linux only: its own text is read, as
     /// above.
     #[test]

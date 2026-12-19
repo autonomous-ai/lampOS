@@ -315,7 +315,7 @@ with the room as it is then: the "Ghosts" row is read from it.
    `/opt/pai/vision-eval/<sha256>/`, then `sudo sync`.
 2. `sudo tools/vision-session.sh start /opt/pai/eyes/<sha256>/pai-eyes`
    points `pai-eyes.service` at the test build with a drop-in that keeps
-   the product's arguments and environment and changes four: `--record
+   the product's arguments and environment and changes three: `--record
    on` added, `--people /var/lib/pai-eyes/eval-people.json` in place of
    the lamp's own, and `Environment=PAI_EYES_WHO_SERVICE=eyes/eval_who`,
    so the eyes serve the session's `eyes/eval_who` in place of `eyes/who`

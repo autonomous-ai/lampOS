@@ -605,8 +605,8 @@ mod tests {
         std::fs::remove_dir_all(path).unwrap();
     }
 
-    /// #10152: each call is held to what its caller may ask, as a line on
-    /// the socket is; the kept subscription is the socket's alone; a v2 frame
+    /// #10152: each call is held to what its caller may ask; the old socket's
+    /// kept subscription is `not_understood` on the bus's call; a v2 frame
     /// is the voice's, and `disabled`.
     #[test]
     fn each_call_is_taken_only_from_the_part_that_asks_it() {
