@@ -58,7 +58,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::HumanPosture>(&mut failed, "topics.md humans/posture", r#"{"window_s": 1, "bad_share": 0.5, "region": "neck"}"#);
     check::<pai_msgs::HumanSeems>(&mut failed, "topics.md humans/seems", r#"{"kind": "positive", "confidence": 0.5, "from": "fer_plus"}"#);
     check::<pai_msgs::RoomActivity>(&mut failed, "topics.md room/activity", r#"{"state": "away", "for_s": 1, "sitting_s": 1, "baseline": true, "yawns": 1}"#);
-    check::<pai_msgs::RoomPresence>(&mut failed, "topics.md room/presence", r#"{"someone": true, "nobody_s": 1, "by": "face"}"#);
+    check::<pai_msgs::RoomPresence>(&mut failed, "topics.md room/presence", r#"{"someone": true, "someone_now": true, "nobody_s": 1, "by": "face"}"#);
     check::<pai_msgs::RoomState>(&mut failed, "topics.md room/state", r#"{"state": "unknown", "another_voice": true}"#);
     check::<pai_msgs::StoodUp>(&mut failed, "topics.md room/stood_up", r#"{"sitting_s": 1, "side": "left"}"#);
     check::<pai_msgs::SpeakerCheck>(&mut failed, "topics.md selftest/speaker", r#"{"id": "example", "verdict": "example", "reason": "example", "rise_db": 0.5, "delay_ms": 1, "cancelled_db": 0.5, "cancelled_median_db": 0.5, "cancelled_lower_bound": true, "turn_age_s": 1}"#);

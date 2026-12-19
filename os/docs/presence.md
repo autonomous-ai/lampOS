@@ -32,12 +32,13 @@ V1's `hal/drivers/sensing/presence_service.py`, read on 19 October:
 ## `room/presence`
 
 `pai_msgs::RoomPresence` (`crates/msgs/src/presence.rs`), kept (`latest`),
-said once a second while the eyes look and at once when `someone` changes,
-each good for 3 s ([msgs.md](msgs.md)):
+said once a second while the eyes look and at once when `someone` or
+`someone_now` changes, each good for 3 s ([msgs.md](msgs.md)):
 
 | Field | Meaning |
 |---|---|
 | `someone` | A face seen, or a voice heard, within the last 20 s (`RoomPresence::SOMEONE_WITHIN_S`: the voice's Arrival forgave a face lost for the same 20 s, until its hello was removed, #2825) |
+| `someone_now` | The same evidence within the last 5 s only (`RoomPresence::NOW_WITHIN_S`): whether someone is at the lamp now, not held through a pause. The lamp's exact reading, the one the presence goal is measured on ("How it is measured", below); never true while `someone` is false; absent from an older eyes' |
 | `nobody_s` | How long nobody has been at the lamp, in whole seconds, from the last face or voice, or from when the eyes began looking if neither came since; 0 while someone is there |
 | `by` | While someone is there, what last showed it: `face` or `voice`; absent while nobody is (and from an older eyes'). At each change to someone the eyes also write `pai-eyes: someone at the lamp (face, 0.21 of the picture tall)` or `(voice)` in their journal (the tallest face as `humans/faces/tracked` publishes it, clamped to the picture), so a run tells a passer-by from someone at the desk (the first builder's lamp check, 19 Oct: four `someone`s in 15 minutes of an office at lunch, cause unknown) |
 
@@ -46,9 +47,20 @@ Counts and times only: no picture, no face, nobody's identity.
 **Who says it.** The eyes (`pai-eyes`, `crates/eyes/src/away.rs`, through
 `bus_out.rs`), with `PAI_PRESENCE=on` beside `PAI_BUS=on` in their unit.
 They own the larger part of the evidence, the faces; the voice's lines come
-to them on `voice/heard`. Any face published on
-`humans/faces/tracked` contributes, near or far, as
-Expression counts nobody for its sleep (`alive.rs`). `room/state` says how
+to them on `voice/heard`. A face published on `humans/faces/tracked`
+counts when the detector is at least 0.70 sure of it
+(`away::SURE_SCORE`, the voice's own bar for a face at the desk) or it is
+at least 0.10 of the picture tall by its own height, before the picture's
+edge cuts it (`away::NEAR_TALL`, `who::NEAR_ENOUGH`):
+a sure face counts however far, a near one however unsure (on the lamp's
+desk sessions the tallest face of someone there scored under 0.70 in 56 of
+12,685 looks, and was 0.10 tall or more in 55 of them). A far face the
+detector is unsure of does not: on the empty desk's six evenings of 5 Dec,
+20 of the 23 faces found with nobody there scored under 0.70 (0.60 to 0.85
+in all; a face here is a run of looks with one, a new one after 1.5 s with
+none), and each had been read as someone for 20 s. Both are in #10725's
+pre-release asset `lampos-rows-10725`, `offline/presence-sources.txt`
+(parts B and C). `room/state` says how
 the room sounds and `attention/addressed` one request at a time, so neither
 carries this.
 
@@ -65,7 +77,7 @@ is that much slower; a face brings it back at once, and "Hey Lamp" from a
 dark doorway is still answered. Off unless set: unset, it is `voice/heard`
 as before.
 
-A detected face contributes to presence even at a distance and without movement.
+A face that counts (above) contributes even at a distance and without movement.
 
 **Never "nobody" when it is not known.** Nothing is said while the eyes are
 not looking: the camera closed by the privacy switch, a mute or the voice
@@ -97,6 +109,75 @@ who came and went while the eyes were shut is not known. A gap of under 5 s
   with the camera closed the lamp folds 90 s after talk, as before. It
   never stands a folded lamp, nor stands again one folded for a load or
   heat retreat or its seat ([body.md](body.md), "Someone at the lamp").
+
+**Two readings, and who reads which** (15 Dec, the presence goal). The same
+evidence is said two ways. `someone_now` is the exact reading: someone
+seen or heard in the last 5 s. `someone` holds it 20 s, so that what the
+lamp does on a leaving stays calm: a person who glances away, bends to a
+bag or turns to a colleague is not someone who left, and a lamp that folds
+or puts its light out 5 s after a glance acts like a machine (CLAUDE.md's
+rule 8). Every reader keeps the grace it needs; none reads `someone_now`
+yet, so none acts sooner than before:
+
+| Reader | Reads | What it does on nobody | Grace before it acts |
+|---|---|---|---|
+| The body (`presence_in.rs`) | `someone`, `nobody_s` | A standing lamp may fold once the quiet rule allows | 120 s (`GRACE_S`), its own |
+| Light out (`skills/light-out`) | `nobody_s` | Fades the light out | 600 s |
+| Messages (#1673) | `someone`, `nobody_s` | Sends a task's news to the app | 300 s |
+| Who was here (`pai-skills`, `visits.rs`) | `someone`, `nobody_s` | Ends a spell where the last face or voice was | 20 s (`someone`'s) |
+| Made skills ("when I come back to my desk") | `someone`, `nobody_s` | What the skill says, with its own `for` and `cooldown` | 20 s, plus the skill's |
+| pai-seen's gate (`gate.rs`) | `someone`, with a face in view | Asks for no frame; the sitting kept 120 s (`keep.rs`) | a face in view is needed anyway |
+| pai-world (`world/state`) | `someone`, `nobody_s` | Clears who was talking to whom after a while | 20 s, plus its own |
+| Guard mode and other watches (`pai-skills`, `watch.rs`; not in the product) | `someone` | Its own record | 20 s |
+| pai-peek (`view.rs`, `page.rs`) | `someone`, `nobody_s` | Shows "nobody for N s" on the developer's page; acts on nothing | none, a display |
+
+The voice is no reader: its answered turns are evidence
+(`PAI_PRESENCE_VOICE=addressed`, above), and it reads `eyes/near` for
+someone in front of the lamp. `room/activity` and `room/stood_up` are the
+eyes' own judge of the sitter (a near face followed by place, away 20 s
+after it is lost, [eyes.md](eyes.md)), not readers of this topic: they are
+as before. What changes for every reader is only the face rule above: a far
+face the detector is unsure of no longer brings the light back, opens
+pai-seen's gate or begins a spell, and no longer keeps a standing lamp up
+or the light on; a sure face, a near one (by the detector's own height, so
+one cut by the picture's edge still is) or a voice still does at once. The
+cost, a real person far from the lamp the detector is unsure of now read as
+nobody, is measured by no labelled set: on the empty desk's evenings every
+such face was nobody.
+
+**How it is measured** (the goal "99% of the time it knows if someone is
+there", team/goals/Goals.md). Truth is a label per second, someone at the desk
+or nobody, with the posture (sitting, turned, head down, leaning, standing,
+a back turned, away), from the session's own stamps or a dataset's labels,
+never from the lamp; 3 s either side of each change are not scored. The
+lamp's answer is `someone_now` as a reader of the newest value sees it at
+the end of each second; a value run out is not known and counted wrong.
+The score is the share of seconds right, with false present (of the
+seconds nobody was there) and false absent (of the seconds someone was)
+said apart, and each posture's n/N. Offline, with the eyes' own code on
+recorded looks (`crates/eyes/examples/presence_signals.rs` gives a
+recording's readings second by second through `away.rs` and
+`activity.rs`; `lamp-vision-evals` `data/presence-20261215` holds the sets,
+the truth and the scorer), on 15 Dec. The scorer's counts are in #10725's
+pre-release asset `lampos-rows-10725`: `offline/presence-baseline.txt` (each
+set's section: "as shipped: any face, 20 s", "face sure 0.70 or 0.10 tall,
+20 s" and "… 5 s") and `offline/grid.txt`:
+
+| Set | `someone` before (any face, 20 s) | `someone` now (a face that counts, 20 s) | `someone_now` (a face that counts, 5 s) |
+|---|---|---|---|
+| The lamp's desk sessions (facing, turned, head down, covered, leaning, dim, work, away 1 to 2 min) | 3,883 of 4,030 s (96.35%) | 3,891 (96.55%) | 4,008 (99.45%) |
+| The empty desk, six evenings | 28,420 of 28,808 (98.65%) | 28,578 (99.20%) | 28,743 (99.77%) |
+| AMI's meeting close-ups (24 seats) | 29,673 of 30,800 (96.34%) | 29,673 (96.34%) | 29,515 (95.83%) |
+
+Before, the misses were the seconds after someone left, held 20 s (the
+desk sessions' 6 departures read nobody 17.8 to 24.2 s after leaving,
+median 21.8 s; the 3 s after each change are not scored; `someone_now`
+read nobody 15 s sooner each time; `offline/presence-sources.txt`, part A)
+and far faces with nobody there, each held 20 s; a seated person at the
+lamp's desk was never missed. `someone_now` misses a face gone longer than
+5 s: on AMI, people at a meeting turned to a colleague or out of their
+close-up's frame. Standing at the desk and a back turned fully are in no
+labelled set yet; the monitor kit plays them from AVA.
 
 ## Who is at the desk
 
@@ -229,12 +310,16 @@ heard, so `someone` comes back and the skill's ask ends with it.
 
 ## Tests
 
-- `crates/msgs`: the type, its check and its declaration (`tests/it/presence.rs`);
+- `crates/msgs`: the type, its check and its declaration, `someone_now`
+  beside `someone` and never true without it (`tests/it/presence.rs`);
   `fade_ms`'s bounds and an older request without it (`arbitration.rs`).
-- `crates/eyes`: `away.rs`'s judge (someone within 20 s, nobody counted from
-  the last face or voice, nothing when the eyes stop, the count begun again
-  after), and `bus_out.rs`'s `room/presence` on a real bus from looks and
-  `voice/heard`; with `addressed`, a line heard and a turn held back nobody
+- `crates/eyes`: `away.rs`'s judge (someone within 20 s and now within 5,
+  nobody counted from the last face or voice, nothing when the eyes stop,
+  the count begun again after, said at once when either changes; a face
+  counted only when sure or near, `a_face_counts_when_sure_or_near`), and
+  `bus_out.rs`'s `room/presence` on a real bus from looks and
+  `voice/heard` (a far unsure face no one, a sure or near one someone,
+  `only_a_sure_or_near_face_is_someone`); with `addressed`, a line heard and a turn held back nobody
   and an answered turn someone by voice
   (`with_addressed_only_an_answered_turn_is_someone`).
 - `crates/voice`: the face fading into a light slowly, no frame falling by a
@@ -281,6 +366,17 @@ On a lamp with the switches above, the office empty, nothing played:
   still face keeps the light on (the reviewer on #1721).
 - A voice from a call or a television counts as someone: the light stays on
   then, which is the safe way to be wrong.
+- A voice anywhere in the room counts as someone, not only one at the desk:
+  with `PAI_PRESENCE_VOICE=addressed` a turn taken as said to the lamp
+  from across an office keeps `someone` (20 s) and `someone_now` (5 s)
+  true with nobody at the desk. In the presence kit's lamp run of 15 Dec
+  (17:46, the material muted), the office's voices held 279 of the 383
+  false-present seconds of `someone` and 100 of the 116 of `someone_now`;
+  the faces alone, replayed on the same looks, gave 82.4% and 95.7%
+  (`lamp-vision-evals` `data/presence-20261215/runs/presence-branch-1215-1746`,
+  `evidence-replay.txt`, also in #10725's asset `lampos-rows-10725` as
+  `runs/presence-branch-1215-1746/evidence-replay.txt`). Not changed yet: a voice's direction, or only a
+  near voice, would make it the desk's.
 - `light/reached` is said 350 ms into a fade, before the light is there; no
   reader waits for it on this skill.
 - A restart of `pai-skills` while the light is out lets the ask lapse

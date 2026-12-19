@@ -187,12 +187,17 @@ impl People {
 }
 
 /// `room/presence` at `now_us`: someone while last seen or heard within `RoomPresence::SOMEONE_WITHIN_S`, else nobody
-/// for as long as since then (or since the stand-in began, with nobody yet). Times by this boot's monotonic clock, in us.
+/// for as long as since then (or since the stand-in began, with nobody yet); `someone_now` within
+/// `RoomPresence::NOW_WITHIN_S`. Times by this boot's monotonic clock, in us.
 pub fn presence_at(now_us: u64, began_us: u64, last: Option<(u64, SeenBy)>) -> RoomPresence {
-    let within_us = u64::from(RoomPresence::SOMEONE_WITHIN_S) * 1_000_000;
+    let within =
+        |at_us: u64, seconds: u32| now_us.saturating_sub(at_us) < u64::from(seconds) * 1_000_000;
+    let someone_now =
+        Some(last.is_some_and(|(at_us, _)| within(at_us, RoomPresence::NOW_WITHIN_S)));
     match last {
-        Some((at_us, by)) if now_us.saturating_sub(at_us) < within_us => RoomPresence {
+        Some((at_us, by)) if within(at_us, RoomPresence::SOMEONE_WITHIN_S) => RoomPresence {
             someone: true,
+            someone_now,
             nobody_s: 0,
             by: Some(by),
         },
@@ -200,6 +205,7 @@ pub fn presence_at(now_us: u64, began_us: u64, last: Option<(u64, SeenBy)>) -> R
             let from_us = last.map_or(began_us, |(at_us, _)| at_us);
             RoomPresence {
                 someone: false,
+                someone_now,
                 nobody_s: u32::try_from(now_us.saturating_sub(from_us) / 1_000_000)
                     .unwrap_or(u32::MAX),
                 by: None,
@@ -225,15 +231,18 @@ mod tests {
             at(6),
             RoomPresence {
                 someone: true,
+                someone_now: Some(true),
                 nobody_s: 0,
                 by: Some(SeenBy::Voice)
             }
         );
         assert!(at(24).someone);
+        assert_eq!(at(24).someone_now, Some(false), "not seen now 5 s after");
         assert_eq!(
             at(26),
             RoomPresence {
                 someone: false,
+                someone_now: Some(false),
                 nobody_s: 21,
                 by: None
             }
