@@ -32,7 +32,9 @@ import json
 import math
 import mimetypes
 import os
+import queue
 import re
+import select
 import shutil
 import signal
 import socket
@@ -131,8 +133,20 @@ def _html(connection: ServerConnection, page: str) -> Response:
     return response
 
 
+SEND_QUEUE = 2048  # messages one client may have waiting to be sent: its own, never the bridge's
+SEND_QUEUE_BYTES = 64 * 1024 * 1024  # and their bytes together
+SEND_BLOCKED_FOR = 2.0  # seconds one send may block before the client is dropped
+
+
 class Client:
-    """One connected client: its subscriptions and the channels it advertised."""
+    """One connected client: its subscriptions and the channels it advertised.
+
+    Everything the bridge says to it goes through a bounded queue and this client's own sender
+    thread, so a client that stops reading holds up only itself: the bridge's lock is never held
+    across a socket write (a stuck client wedged the whole simulator, 18 Dec). A client whose
+    queue fills (SEND_QUEUE messages or SEND_QUEUE_BYTES bytes), or whose one send blocks for
+    SEND_BLOCKED_FOR seconds, is dropped with one log line.
+    """
 
     def __init__(self, ws: ServerConnection) -> None:
         self.ws = ws
@@ -141,14 +155,105 @@ class Client:
         self.channels: dict[int, dict[str, Any]] = {}  # client channel id -> its advertisement
         self.refused: set[int] = set()  # client channel ids the bridge would not take
         self.kinds: dict[int, str] = {}  # client channel id -> the kind it publishes as: latest or event
-        self._lock = threading.Lock()
+        self.dropped = False  # cut off by the bridge for not reading
+        self._queue: queue.Queue[str | bytes | None] = queue.Queue(SEND_QUEUE)
+        self._state = threading.Lock()  # pending, sending_since, dropped
+        self._pending = 0  # queued, or being sent now
+        self._queued_bytes = 0  # their bytes
+        self._sending_since: float | None = None  # monotonic start of the send in progress
+        self._sender = threading.Thread(target=self._send_loop, name="fake bridge sender", daemon=True)
+        self._sender.start()
 
     def send(self, message: str | bytes) -> None:
-        with self._lock:
+        """Queue a message, in order; never blocks. A full queue drops the client."""
+        with self._state:
+            if self.dropped:
+                return
+            full = None
+            if self._queued_bytes + len(message) > SEND_QUEUE_BYTES:
+                full = f"{self._queued_bytes // 1024} KB waiting"
+            else:
+                try:
+                    self._queue.put_nowait(message)
+                except queue.Full:
+                    full = f"{SEND_QUEUE} messages waiting"
+                else:
+                    self._pending += 1
+                    self._queued_bytes += len(message)
+        if full:
+            self.drop(full)
+
+    def _send_loop(self) -> None:
+        while True:
+            message = self._queue.get()
+            if message is None or self.dropped:
+                return
+            with self._state:
+                self._sending_since = time.monotonic()
             try:
                 self.ws.send(message)
-            except ConnectionClosed:
-                pass
+            except (ConnectionClosed, OSError):
+                self.drop(None)  # gone, or cut off by the watchdog: nothing more to say
+                return
+            finally:
+                with self._state:
+                    self._sending_since = None
+                    self._pending -= 1
+                    self._queued_bytes -= len(message)
+
+    def blocked_for(self) -> float:
+        """How long the send in progress has blocked, in seconds; 0 when none is."""
+        with self._state:
+            return 0.0 if self._sending_since is None else time.monotonic() - self._sending_since
+
+    def writable(self) -> bool:
+        """Whether the socket would take more bytes now. A send that has run long but could go on is
+        starved of CPU, or the peer is only slow: not a client that stopped reading."""
+        try:
+            return bool(select.select([], [self.ws.socket], [], 0)[1])
+        except (OSError, ValueError):
+            return False
+
+    def drop(self, why: str | None) -> None:
+        """Cut this client off: its socket shut (the connection's own thread then ends and the bridge
+        forgets it), its sender ended. Once only; ``why`` is logged as the one line, none for a client
+        that left by itself."""
+        with self._state:
+            if self.dropped:
+                return
+            self.dropped = True
+        if why is not None:
+            _SERVER_LOG.warning("dropped the client at %s: %s", self.ws.remote_address, why)
+        try:
+            self.ws.socket.shutdown(socket.SHUT_RDWR)  # unblocks a send in progress; takes no lock
+        except OSError:
+            pass
+        try:
+            self._queue.put_nowait(None)
+        except queue.Full:  # the sender sees ``dropped`` after its send
+            pass
+
+    def stop(self) -> None:
+        """The client is leaving: end its sender."""
+        with self._state:
+            self.dropped = True
+        try:
+            self._queue.put_nowait(None)
+        except queue.Full:
+            pass
+
+    def flush(self, timeout: float = 1.0) -> bool:
+        """Wait until what was queued has been sent, for a close that must not lose it. False if the
+        client is gone or still has some waiting at the timeout."""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            with self._state:
+                if self.dropped:
+                    return False
+                if self._pending <= 0:
+                    return True
+            time.sleep(0.002)
+        return False
 
     def json(self, message: dict[str, Any]) -> None:
         # An unmodified RC3 client gets one legacy view, including later rescans.
@@ -229,6 +334,7 @@ class FakeBridge:
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
         self._thread.start()
         threading.Thread(target=self._rescanning, name="fake bridge rescan", daemon=True).start()
+        threading.Thread(target=self._watching, name="fake bridge watchdog", daemon=True).start()
 
     # The robot's side: what a test makes happen.
 
@@ -315,7 +421,11 @@ class FakeBridge:
         with self.lock:
             clients = list(self.clients)
         for client in clients:
-            client.ws.close()
+            drained = client.flush(0.5)  # what was said before the bridge went still arrives
+            if not drained and client.blocked_for() > 0 and not client.writable():
+                client.drop(None)  # one that does not read gets no closing handshake to wait on
+            else:
+                client.ws.close()  # as always: a clean close, not a reset
 
     def subscribed(self) -> list[str]:
         """The topics clients are subscribed to now, sorted, once per subscription."""
@@ -366,6 +476,16 @@ class FakeBridge:
     def _rescanning(self) -> None:
         while not self._closed.wait(self.rescan):
             self.rescan_once()
+
+    def _watching(self) -> None:
+        """Drop a client whose one send has blocked for SEND_BLOCKED_FOR: it stopped reading."""
+        while not self._closed.wait(0.25):
+            with self.lock:
+                clients = list(self.clients)
+            for client in clients:
+                blocked = client.blocked_for()
+                if blocked >= SEND_BLOCKED_FOR and not client.writable():
+                    client.drop(f"a send blocked for {blocked:.1f} s")
 
     def _unpublishing(self, topics: set[str]) -> None:
         """Clients stopped publishing on ``topics`` (unadvertised, or gone): those they made that
@@ -426,6 +546,7 @@ class FakeBridge:
         except ConnectionClosed:
             pass
         finally:
+            client.stop()
             with self.lock:
                 self.clients.remove(client)
                 if self.camera:
