@@ -60,7 +60,7 @@
 /run/pai-memory/forget.sock	keep	Private deletion requests stay on this service socket. The service owner and the lampos group may call it (0660). #10554 reports only start time, duration and result on memory/forget_calls (PM ruled c7691466550).
 /run/pai-memory/memory.sock	move	memory
 /run/pai-npu	own	a folder
-/run/pai-npu/faces.sock	keep	a service, not a stream: lamp-npu's ask and answer for each look, only from lamp-eyes.service as lampos (npu::faces::EYES_UNIT), a direct ask as docs/bus.md's three patterns rule (ruled c7688637392)
+/run/pai-npu/faces.sock	keep	a service, not a stream: pai-npu's ask and answer for each look, and since #10739 its `pose` (a 192x192 picture for humans/bodies/tracked), only from pai-eyes.service as lampos (npu::faces::EYES_UNIT), a direct ask as docs/bus.md's three patterns rule (ruled c7688637392); #11196 moves faces.sock onto the bus (npu/faces, npu/asd and npu/body), `pose` with it
 /run/pai-npu/npu.sock	move	calls
 /run/pai-peek	own	a folder
 /run/pai-peek/admin.sock	move	voice
