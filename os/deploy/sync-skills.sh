@@ -27,8 +27,13 @@
 #                     `ssh -o BatchMode=yes` (key only): `PAI_SSH="sshpass -e ssh"` with SSHPASS
 #                     for a lamp reached by password. The old names, LAMP_SUDO and LAMP_SSH,
 #                     are read only when the new ones are unset
-#   --dir DIR         the skills folder (default /var/lib/pai/skills; another for a test)
-#   --state-dir DIR   pai-skills' --state-dir, where `on` is (default /var/lib/pai-skills-state)
+#   --dir DIR         the skills folder. Default: /var/lib/pai/skills on a lamp moved to the new
+#                     names (that folder is there), else the old OS's /var/lib/lampOS/skills
+#   --state-dir DIR   pai-skills' --state-dir, where `on` is. Default: /var/lib/pai-skills-state,
+#                     or the old OS's /var/lib/lampos-skills-state, by the same test
+#   The skills folder is never made here: a --dir that isn't a folder writes nothing. On a lamp
+#   not yet moved, a /var/lib/pai/skills made by hand would stop its move (the move refuses a
+#   store whose new name is already there: Reviewer 4 on #11593).
 # After --apply, restart the parts that read the folders at start (pai-voice, pai-expression;
 # pai-skills reloads by itself) and check their journals for "skill.toml: No such file".
 # Runs on bash 3.2 (a Mac's) as well; the lamp's side needs only POSIX sh and its own tools.
@@ -38,7 +43,7 @@ set -euo pipefail
 export COPYFILE_DISABLE=1
 
 usage="usage: sync-skills.sh [--apply] [--rev REV] [--lamp SSH_TARGET] [--dir DIR] [--state-dir DIR]"
-apply=0 rev=HEAD lamp= dir=/var/lib/pai/skills state=/var/lib/pai-skills-state
+apply=0 rev=HEAD lamp= dir= state=
 while [[ $# -gt 0 ]]; do
   case $1 in
     --apply) apply=1 ;;
@@ -51,7 +56,11 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 plain_path='^/[A-Za-z0-9/._-]*$'
-[[ $dir =~ $plain_path && $state =~ $plain_path ]] || { echo "sync-skills: --dir and --state-dir are absolute paths of letters, digits and /._-" >&2; exit 2; }
+# SYNC_SKILLS_ROOT: tests only, a folder standing for the lamp's / in the defaults below.
+root=${SYNC_SKILLS_ROOT:-}
+for path in "$dir" "$state" "$root"; do
+  [[ -z $path || $path =~ $plain_path ]] || { echo "sync-skills: --dir and --state-dir are absolute paths of letters, digits and /._-" >&2; exit 2; }
+done
 
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(git -C "$here" rev-parse --show-toplevel)
@@ -120,6 +129,22 @@ sudo_password=${PAI_SUDO:-${LAMP_SUDO:-}}
 on_lamp() {
   if [[ -n $lamp ]]; then $ssh_cmd "$lamp" "$1"; else sh -c "$1"; fi
 }
+# The defaults follow the lamp's layout: the new folders once it has moved, else the old OS's.
+if [[ -z $dir || -z $state ]]; then
+  found=$(on_lamp "if test -d $root/var/lib/pai/skills; then echo moved; elif test -d $root/var/lib/lampOS/skills; then echo old; fi" || true)
+  case $found in
+    moved)
+      layout="moved to the new names"
+      : "${dir:=$root/var/lib/pai/skills}" "${state:=$root/var/lib/pai-skills-state}" ;;
+    old)
+      layout="not yet moved: the old OS's folders"
+      : "${dir:=$root/var/lib/lampOS/skills}" "${state:=$root/var/lib/lampos-skills-state}" ;;
+    *)
+      echo "sync-skills: no skills folder found${lamp:+ on $lamp} (neither the new nor the old OS's): give --dir and --state-dir" >&2
+      exit 1 ;;
+  esac
+  echo "this lamp is $layout: skills in $dir, on in $state/on"
+fi
 lamp_sums=$(on_lamp "cd $dir 2>/dev/null && find . -type f -exec sh -c 'if command -v sha256sum >/dev/null; then sha256sum \"\$@\"; else shasum -a 256 \"\$@\"; fi' sh {} +" || true)
 turned_on_list=$(on_lamp "cat $state/on 2>/dev/null" || true)
 lamp_sum_of() {  # the lamp's sha256 of $1 (a path under the folder), or nothing
@@ -194,7 +219,7 @@ echo "build ${commit:0:9}: ${#product[@]} product skills; $adds to add, $changes
 # POSIX sh, given the folder, the archive and the folder's parent; no single quotes in it.
 put='umask 022
 dir=$1 archive=$2 parent=$3
-mkdir -p "$dir" || exit 1
+[ -d "$dir" ] || { echo "sync-skills: $dir is not a folder: nothing written (the skills folder is never made here)" >&2; exit 1; }
 in=$(mktemp -d "$parent/.sync-skills.XXXXXX") || exit 1
 s=0
 if tar -x --no-same-owner --no-same-permissions -C "$in" -f "$archive"; then
