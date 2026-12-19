@@ -167,7 +167,8 @@ class FakeStore:
 
 @pytest.fixture
 def fake(tmp_path, monkeypatch):
-    monkeypatch.setenv("LAMPOS_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("LAMPOS_HOME", raising=False)
+    monkeypatch.setenv("PAI_HOME", str(tmp_path / "home"))
     monkeypatch.delenv("LAMP_STORE_TOKEN", raising=False)
     monkeypatch.delenv("LAMP_STORE_URL", raising=False)
     monkeypatch.delenv("LAMP_ACCOUNT_URL", raising=False)
@@ -527,3 +528,15 @@ def test_a_new_setting_name_that_is_set_but_empty_is_the_one_chosen(monkeypatch)
     monkeypatch.setenv("LAMP_STORE_URL", "https://old.example.test")
     monkeypatch.setenv("PAI_STORE_URL", "")
     assert client.endpoints().store == client.PRODUCTION.store
+
+def test_the_sdk_folder_by_its_new_name_or_the_older_one(monkeypatch, tmp_path):
+    from pai.store import client
+
+    for name in ("PAI_HOME", "LAMPOS_HOME"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("LAMPOS_HOME", str(tmp_path / "old"))  # the older name alone still works
+    assert client.home() == tmp_path / "old"
+    monkeypatch.setenv("PAI_HOME", str(tmp_path / "new"))  # the new one wins
+    assert client.home() == tmp_path / "new"
+    monkeypatch.setenv("PAI_HOME", "")  # set but empty is chosen: the usual folder, not the older name's
+    assert client.home() == Path.home() / ".config" / "lampos"

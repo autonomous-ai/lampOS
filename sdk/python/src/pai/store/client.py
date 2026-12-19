@@ -8,7 +8,7 @@ constants, so a change on the Store's side is a change here only.
     store.app(app["id"])["review_status"]   # pending, approved or rejected
 
 The token is the developer's Autonomous account's, kept in
-~/.config/lampos/store.json (or $LAMPOS_HOME), 0600, one per account host,
+~/.config/lampos/store.json (or $PAI_HOME, or the older $LAMPOS_HOME), 0600, one per account host,
 so a staging token never goes to production. `PAI_STORE_TOKEN` (or `LAMP_STORE_TOKEN`, the older name) wins over
 the file. No password is ever asked or sent: the sign-in is the code the
 account's email gets.
@@ -100,7 +100,8 @@ ERRORS: dict[str, str] = {
 
 def home() -> Path:
     """The SDK's folder (lampos.keys.home), so `pai login` and the SDK's `lamp login` keep one sign-in."""
-    return Path(os.environ.get("LAMPOS_HOME") or Path.home() / ".config" / "lampos")
+    chosen = "PAI_HOME" if "PAI_HOME" in os.environ else "LAMPOS_HOME"  # a new name that is set at all is chosen
+    return Path(os.environ.get(chosen) or Path.home() / ".config" / "lampos")
 
 
 NOT_SIGNED_IN_TEXT = "not signed in to the Store: run `pai login` (or set PAI_STORE_TOKEN)"
