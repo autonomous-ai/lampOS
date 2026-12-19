@@ -2126,7 +2126,7 @@ pub struct Permissions {
     pub messages: bool,
     /// It may know whether a face at the lamp is one the eyes know, and
     /// whether it is the person who asked it, never whose (a watch's: the
-    /// eyes' known file, read by the program).
+    /// eyes' answer on the bus's `eyes/who`, asked by the program).
     #[serde(default)]
     pub known_faces: bool,
     /// Its note to the voice is told who is at the lamp, after it: a known
@@ -13490,8 +13490,9 @@ fn replay_skill(
     Ok(made)
 }
 
-/// In a watch's case, the eyes' known file from `at` on: the name of the
-/// known person at the lamp, or with no `name`, nobody known there.
+/// In a watch's case, what the eyes answer of who is known from `at` on:
+/// the name of the known person at the lamp, or with no `name`, nobody
+/// known there.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct KnownAt {
@@ -13502,8 +13503,8 @@ pub struct KnownAt {
 /// What a watch skill does in one case ([`watch`]): its recordings, the
 /// model's calls of its tool and the known faces, each in the order of its
 /// time (at one time, the messages first, then what the eyes know, then the
-/// call), the eyes' known file looked at after each, as the program looks at
-/// it as it goes. Its mark is `light`, the mark given back `ends`, a text
+/// call), the eyes' answer of who is known looked at after each, as the
+/// program looks at it as it goes. Its mark is `light`, the mark given back `ends`, a text
 /// `text`, a turn of the head `body.gaze` and its words aloud `say`. With
 /// `clock`, the case's first message is at that local time. Arrivals by
 /// sound are taken, as the program takes them.

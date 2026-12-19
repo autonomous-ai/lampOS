@@ -3053,8 +3053,8 @@ When the coordinator switches (below):
   it (every turn, on a lamp), never one with no lease or told by
   presence, such as an add-on's say.
   - **Nobody known** (#5750, with the same switch): with a face in the
-    eyes' newest look (`humans/faces/tracked`) and no known file nor an
-    unsure hold of one, any turn is told "(The face at the lamp is not
+    eyes' newest look (`humans/faces/tracked`) and no one known nor an
+    unsure hold of one in the eyes' answer, any turn is told "(The face at the lamp is not
     anyone the lamp knows.)" (`worker::nobody_known_told`). So "who is
     this?" is answered "I don't know them" with no call, and a face from a
     photo still waiting for its yes stays unnamed. Nothing else about who
@@ -3066,7 +3066,7 @@ When the coordinator switches (below):
     the forgotten name (`memory/tests/it/voice_name.rs`, #1722, 21 Oct
     15:28).
   - **Never told:** for the room's turn, another person's turn, or a face
-    gone, since the known file is fresh only 4 s. Nor for a line carried in
+    gone, since the eyes' name is fresh only 4 s. Nor for a line carried in
     a person's conversation (`PAI_CONVERSATION_CARRIES`): its scope is
     theirs, but no face was seen speaking it. A line narrowed to the room
     whose person's face was only alone in view is not named this way; the
@@ -3074,9 +3074,9 @@ When the coordinator switches (below):
   - **A line another face spoke** is narrowed to the room, and told none,
     with `PAI_SECOND_SPEAKING_FACE` on. A turn told by presence (an
     add-on's say) names nobody (Thirteen's P3 on #5325):
-    the session's person, read from the known file, would name a face in
+    the session's person, read from the eyes' answer, would name a face in
     view to a voice off camera (the reviewer-lead's P3 on #2559).
-  - **Right after `forget_my_face`,** a round within the known file's 4 s
+  - **Right after `forget_my_face`,** a round within the eyes' name's 4 s
     can still carry the name, as on the Live route.
   - **The name switch, not to be confused:** `PAI_SECOND_KNOWN_NAMES` is the
     speech to text's listening for names; this one tells the model the face's
@@ -6802,10 +6802,10 @@ switch on or a face dropped. A face not counted that read speaking in the
 last 10 s holds the name back (`a face not at the desk seen speaking`,
 `known_faces::spoke_not_at_desk_lately`): a far guest who is the only voice.
 the one screen face read as two). The face the eyes know is read from their
-known file while it is at most 8 s old (`known_faces::known_lately`): the
-eyes rewrite it at each check, every 2–3 s, and remove it as soon as the
+answer to `{"known":true}` while it is at most 8 s old (`known_faces::known_lately`): the
+eyes renew the name at each check, every 2–3 s, and let it go as soon as the
 near face matches nobody, so `known_now`'s read, then 3 s (4 s,
-`pai_msgs::known::FRESH`, since #7146), took a file still
+`pai_msgs::known::FRESH`, since #7146), took a name still
 there for nobody (16:49, "an unknown face in view" with the file present;
 #4118). On lamp-29e7 on 8545 (29 Oct) the owner,
 4.5 minutes after setup, asked "can you remember my name?" and was told
@@ -6850,8 +6850,8 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   told and kept as the room's`, the counts saying why (lamp-29e7, 28 Oct:
   18 of 20 lines so, with nothing to say why; `SpeakingFaces::sight_told`).
   A face seen speaking that is the known face itself, kept as the room's,
-  says the eyes' known file named someone else when read (29e7's request 35,
-  just after the file changed), or that no known face was read for this boot. A face seen speaking it gets one line too, by passing id
+  says the eyes named someone else when read (29e7's request 35,
+  just after the known file, now their answer, changed), or that no known face was read for this boot. A face seen speaking it gets one line too, by passing id
   only, never a name or the words (`speaking_faces::seen_speaking_note`):
   `request N: seen speaking it: the known person's face (id K): told and
   kept as theirs`, `request N: seen speaking it: a face not the known
@@ -6862,7 +6862,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   `PAI_FACE_KNOWN_HOLD=on` and `PAI_FACE_REFOUND=on`, both on in the
   product's eyes since C65, #4885, eyes.md "The followed id") is that face (and a line ending while the eyes mark their
   hold unsure waits up to 1 s for a print:
-  then the known file as it stands, or the room's at the bound, #5738,
+  then the eyes' answer as it stands, or the room's at the bound, #5738,
   eyes.md "Unsure until a print"), but only on the eyes' word as of the line's
   end: each link said in their looks up to it, kept as a chain (longer
   than the eyes, which drop a link 1.5 s after the old id was lost: the
@@ -6874,17 +6874,20 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   those links the old id's looks count as the new id's for
   `speakers_with_boot` and `no_other_face_in_view`, and a look with two
   faces in it is never one face. The known face is never mapped through a
-  link when read (`known_with_boot`): only the eyes' file moves it to the
+  link when read (`known_with_boot`): only the eyes' answer moves it to the
   new id, once a print of it passes their hold's bar. A link is position
   only, and someone else may sit where they were, so before the eyes'
   print decides the line is not theirs. When the eyes' links at the
   line's end still say a new id follows the known face, `line_sight`
   waits for that print (`known_once_decided`, #4966, the Reviewer-lead's
-  P2 on #4967): it reads the known file again every 100 ms, at most 1 s
+  P2 on #4967): it reads the eyes' last answer again every 100 ms, at most 1 s
   past the line's end (`FOLLOW_DECIDED_WITHIN`: the eyes check a new near
   id at most 0.5 s after their last check, `REFOUND_RETRY`, then a 152 ms
-  print, then the file). The file moved to the new id makes the line
-  theirs; still on the old id at the bound, or gone, the room's. Nothing
+  print, then the answer, 1 s with margin; the eyes push it to the voice at
+  the turn of their loop that made it, #10152, so nothing is added for
+  hearing it, and an unsure hold set just before the line ends is seen at
+  its end). The
+  name moved to the new id makes the line theirs; still on the old id at the bound, or gone, the room's. Nothing
   waits when no follow of the known face is pending. So a line across a turn away
   and back is one face's to `not_theirs` and `no_other_face_in_view`, not
   two; with the eyes' switches off no link is said and nothing changes. Every person scope taken from a line reads the lease this

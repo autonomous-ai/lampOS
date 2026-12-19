@@ -143,6 +143,9 @@ impl Protocol {
     }
 }
 
+/// How often [`Client::call_while`] reads whether its call is still wanted.
+pub const KEEP_EVERY: Duration = Duration::from_millis(20);
+
 /// One synchronous caller. Each instance has its own publisher boot and reply socket.
 pub struct Client {
     bus: Bus,
@@ -236,7 +239,23 @@ impl Client {
 
     /// The deadline includes serialization, queue retries and unrelated replies.
     pub fn call(&mut self, call_id: &str, body: &Value, limit: Duration) -> io::Result<Value> {
-        self.exchange(call_id, body, None, None, limit)
+        self.exchange(call_id, body, None, None, limit, None)
+            .map(|(body, _)| body)
+    }
+
+    /// [`Self::call`], given up as soon as `keep` is false, read every
+    /// [`KEEP_EVERY`] while the answer is waited for: `Interrupted`, and the
+    /// client free for its next call at once. The server is not told (a
+    /// call has no connection to close); its late answer is passed over by
+    /// the next call, as any reply to another call is.
+    pub fn call_while(
+        &mut self,
+        call_id: &str,
+        body: &Value,
+        limit: Duration,
+        keep: &dyn Fn() -> bool,
+    ) -> io::Result<Value> {
+        self.exchange(call_id, body, None, None, limit, Some(keep))
             .map(|(body, _)| body)
     }
 
@@ -260,7 +279,7 @@ impl Client {
                 "an attachment goes only with a private call",
             ));
         }
-        self.exchange(call_id, body, attachment, Some(most), limit)
+        self.exchange(call_id, body, attachment, Some(most), limit, None)
     }
 
     fn exchange(
@@ -270,6 +289,7 @@ impl Client {
         attachment: Option<&[u8]>,
         most: Option<usize>,
         limit: Duration,
+        keep: Option<&dyn Fn() -> bool>,
     ) -> io::Result<Attached> {
         let deadline = Instant::now().checked_add(limit).ok_or(E::InvalidInput)?;
         if call_id.is_empty() {
@@ -334,7 +354,18 @@ impl Client {
         drop(attached);
         let address = Address::from(&header);
         while Instant::now() < deadline {
-            let Some((header, payload, _, file)) = self.replies.reply(deadline)? else {
+            let until = match keep {
+                Some(_) => deadline.min(Instant::now() + KEEP_EVERY),
+                None => deadline,
+            };
+            let got = self.replies.reply(until)?;
+            if keep.is_some_and(|keep| !keep()) {
+                return Err(E::Interrupted.into());
+            }
+            let Some((header, payload, _, file)) = got else {
+                if until < deadline {
+                    continue;
+                }
                 break;
             };
             if header.kind != Kind::Event
@@ -542,6 +573,40 @@ struct Pending {
 }
 type Outcome = Result<Value, String>;
 
+/// Whether a private service on this build takes, for want of a kernel that
+/// names its callers, the caller its reply socket names, when it lists
+/// `Writer::same_user`: on a developer's machine off Linux alone, never on
+/// Linux (a test build fails to compile if it ever is).
+pub const GUESSES_SAME_USER_CALLERS: bool = cfg!(not(target_os = "linux"));
+
+/// A private caller with no kernel to name it (off Linux: a test's, or a
+/// developer's own process): the pid its reply socket's name gives for
+/// `boot`, if exactly one does. Of the server's bus and replies alone, so a
+/// request being read is not borrowed.
+#[cfg(any(test, feature = "test-seam", not(target_os = "linux")))]
+fn reply_pid(bus: &Bus, replies: &Publisher, boot: &str) -> Option<u32> {
+    let subs = bus.root().join(replies.topic()).join("subs");
+    let suffix = format!(".{boot}.sock");
+    let mut pids = std::fs::read_dir(subs).ok()?.filter_map(|entry| {
+        let name = entry.ok()?.file_name().into_string().ok()?;
+        name.strip_prefix("rpc.")?
+            .strip_suffix(&suffix)?
+            .parse::<u32>()
+            .ok()
+    });
+    let pid = pids.next()?;
+    pids.next().is_none().then_some(pid)
+}
+
+/// Whether a service's callers include its own user's processes
+/// (`Writer::same_user`).
+#[cfg(not(target_os = "linux"))]
+fn takes_same_user(allowed: &[(&'static str, Option<u32>)]) -> bool {
+    allowed
+        .iter()
+        .any(|(unit, _)| *unit == crate::writers::SAME_USER)
+}
+
 /// A single server per service name. Up to 64 requests can be deferred.
 pub struct Server {
     bus: Bus,
@@ -570,6 +635,21 @@ fn remaining(header: &Header, now: &crate::Now<'_>) -> Option<Duration> {
     };
     limit.checked_sub(age).filter(|left| !left.is_zero())
 }
+
+/// Root by hand ([`Writer::by_hand`]), as the kernel names the caller; a
+/// test's named caller, when the test says so.
+fn by_hand(caller: &Caller) -> bool {
+    #[cfg(any(test, feature = "test-seam"))]
+    if caller.unit.as_deref() == Some(TEST_BY_HAND) {
+        return caller.uid == 0;
+    }
+    caller::in_login_session(caller)
+}
+
+/// The unit a test names its caller to stand for root by hand
+/// (`bind_for_test`): a cgroup can't be faked.
+#[cfg(any(test, feature = "test-seam"))]
+pub const TEST_BY_HAND: &str = "test-login-session";
 
 impl Server {
     pub fn bind(
@@ -646,7 +726,13 @@ impl Server {
         };
         let allowed = allowed
             .iter()
-            .map(|w| (w.unit, crate::writers::uid_of(w.user)))
+            .map(|w| {
+                if w.unit == crate::writers::SAME_USER {
+                    (w.unit, Some(rustix::process::geteuid().as_raw()))
+                } else {
+                    (w.unit, crate::writers::uid_of(w.user))
+                }
+            })
             .collect();
         let requests = Subscriber::bind(
             &bus,
@@ -683,16 +769,55 @@ impl Server {
         let identity = kernel.as_ref().map(|c| (c.pid, c.uid));
         #[cfg(any(test, feature = "test-seam"))]
         let identity = identity.or_else(|| {
-            self.fixture
-                .as_ref()
-                .map(|_| (std::process::id(), rustix::process::geteuid().as_raw()))
+            self.fixture.as_ref()?;
+            // Off Linux no kernel names the caller: a test's caller in
+            // another process is found by its reply socket's name, which
+            // carries its pid beside the request's boot.
+            let pid =
+                reply_pid(&self.bus, &self.replies, &header.boot).unwrap_or_else(std::process::id);
+            Some((pid, rustix::process::geteuid().as_raw()))
         });
         #[cfg(any(test, feature = "test-seam"))]
         let kernel = self.fixture.clone().or(kernel);
-        let allowed = self
-            .allowed
-            .iter()
-            .any(|(unit, uid)| caller::is_unit_as(kernel.as_ref(), *uid, unit));
+        // Off Linux no kernel names a caller. On a developer's machine alone
+        // (the simulator on a Mac, docs/bus.md "On a developer's machine"), a
+        // private service that takes its own user's processes
+        // (`Writer::same_user`) takes the caller its reply socket names: the
+        // one socket for the request's boot, which must be this user's
+        // (checked below, as for any private caller). Never built for Linux,
+        // where the kernel names every caller and every product runs
+        // ([`GUESSES_SAME_USER_CALLERS`]).
+        #[cfg(not(target_os = "linux"))]
+        let (identity, kernel) = match kernel {
+            None if self.done.is_some() && takes_same_user(&self.allowed) => {
+                match reply_pid(&self.bus, &self.replies, &header.boot) {
+                    Some(pid) => {
+                        let uid = rustix::process::geteuid().as_raw();
+                        (
+                            Some((pid, uid)),
+                            Some(Caller {
+                                pid,
+                                uid,
+                                unit: None,
+                            }),
+                        )
+                    }
+                    None => (identity, None),
+                }
+            }
+            kernel => (identity, kernel),
+        };
+        let allowed = self.allowed.iter().any(|(unit, uid)| {
+            if *unit == crate::writers::BY_HAND {
+                kernel.as_ref().is_some_and(by_hand)
+            } else if *unit == crate::writers::SAME_USER {
+                kernel
+                    .as_ref()
+                    .is_some_and(|caller| Some(caller.uid) == *uid)
+            } else {
+                caller::is_unit_as(kernel.as_ref(), *uid, unit)
+            }
+        });
         let target = if self.done.is_some() {
             let Some((pid, uid)) = identity else {
                 return Ok(None);
@@ -741,7 +866,11 @@ impl Server {
         }
         let key = Key {
             uid: caller.uid,
-            unit: caller.unit.clone().expect("allowed unit"),
+            // Root by hand has no unit; no unit is named so.
+            unit: caller
+                .unit
+                .clone()
+                .unwrap_or_else(|| crate::writers::BY_HAND.to_owned()),
             id: call_id.clone(),
         };
         // Dropping a request loses the handler's outcome. Don't start a
@@ -791,6 +920,14 @@ impl Server {
     pub fn clear_replies(&mut self) {
         self.kept.clear();
         self.pending.clear();
+    }
+
+    /// Drop the saved replies alone: no retry is answered from them, and the
+    /// requests kept for a later reply stay valid. For a read service that
+    /// answers some calls later (a wait for a change), whose answers a retry
+    /// must never repeat once access may have changed.
+    pub fn forget_kept(&mut self) {
+        self.kept.clear();
     }
 
     fn keep(&mut self, key: Key, result: Outcome) {

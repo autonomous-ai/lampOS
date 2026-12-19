@@ -49,6 +49,8 @@ count=$(printf '%s\n' "$topics" | grep -c .)
 pai echo light/state --once --timeout 20 >/dev/null || fail "pai echo light/state: no message"
 pai echo expression/state --once --timeout 20 >/dev/null || fail "pai echo expression/state: pai-expression says nothing"
 same=$(pai call robot/socket '{"path":"/run/pai-eyes/who.sock","line":{"who":true}}' 2>&1) && case "$same" in *null*) ;; *) false;; esac || fail "pai call robot/socket on a lamp's own path: $same"
+# The kit's eyes/who, asked on the bus (#10152): pai-sim's stand-in, eyes that know nobody.
+who=$(pai call eyes/who '{"who":true}' 2>&1) && case "$who" in *null*) ;; *) false;; esac || fail "pai call eyes/who: $who"
 if out=$(pai fast 'Give me one short desk-break tip.' 2>&1); then fail "think fast answered on a virtual lamp that holds a (dummy) key: $out"; fi
 if out=$(pai slow --timeout 20 "Check tomorrow's weather." 2>&1); then fail "think slow answered on a virtual lamp that holds a (dummy) key: $out"; fi
 if out=$(pai call apps/deploy '{"name":"x","files":{"main.py":""}}' 2>&1); then fail "a program could be deployed to a virtual lamp that holds a key: $out"; fi

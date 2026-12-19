@@ -32,11 +32,6 @@ Environment=PAI_SKILL_NEEDS=on
 # PAI_NOTICING_BY_DEFAULT: its why and rules are its row in docs/switches.md (#7767). The same line in pai-seen,
 # pai-eyes, pai-ears, pai-skills, pai-cloud, pai-setup, lamp-setup-change@ and pai-voice.
 Environment=PAI_NOTICING_BY_DEFAULT=on
-# The eyes' known file: beside it, their `tellable`, read just before guard mode's named text
-# goes to the broker, so a yes taken back while it waited names nobody (#2562). Read only, as
-# lampos, under ProtectSystem=strict (/run/pai-eyes is 0755, `tellable` the eyes' 0600 file
-# of the same user); missing or unreadable, the text goes unnamed.
-Environment=PAI_CLOUD_KNOWN_FILE=/run/pai-eyes/known
 # What the app's Lamp 2 pages change after setup (25 Oct, for the first customer lamps: the app's setup
 # sends no time zone or name). Each passed from the app on lamp-0c89 (docs/lamp-runs.md): the time zone,
 # the person's name and the rename, through root's `pai-setup change` helper (#2851: the hello used the
@@ -114,11 +109,10 @@ Environment=PAI_TASKS_SIGN_IN_APP=on
 # The app told when an update starts and when it ends (#6284, update.started, update.ended; system.info's
 # update_events_supported), what is owed kept in the state folder below until the broker's ack. On after a run on
 # lamp-e82d (11 Nov: update.started 1.9 s after setup, update.ended at the round's end, both acked).
-# The app's faces.add_photo (#1968, cloud.md "A face from the app's photo"; on with the eyes' --photo-dir and the
-# voice's asking, #5750): a JPEG of at most 8 MiB from the lamp's own account written as a new 0600 file in the
-# photo folder, the eyes asked, and the file removed after, answered or not; nothing of a photo leaves the lamp.
+# The app's faces.add_photo (#1968, cloud.md "A face from the app's photo"; on with PAI_PHOTO_FACES and the
+# voice's asking, #5750): a JPEG of at most 8 MiB from the lamp's own account handed to the eyes in parts on the
+# bus's eyes/photo (#10152), held in their memory only; nothing of a photo leaves the lamp.
 Environment=PAI_PHOTO_FACES=on
-Environment=PAI_EYES_PHOTO_DIR=/run/pai-photos
 Environment=PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock
 # Memory's narrow socket (A8, #6852; cloud.md "The faces it knows"): face.remove forgets the person's memories
 # too, never reading them. pai-memory.service opens it for this group.
@@ -437,13 +431,13 @@ StandardError=journal
 SyslogIdentifier=pai-cloud
 NoNewPrivileges=yes
 ProtectSystem=strict
-# The bus (the microphones, health and the light) and pai-actions' socket (the volume); the
-# app's photos, for the eyes, with PAI_PHOTO_FACES=on (docs/cloud.md; made by pai.conf at boot);
+# The bus (the microphones, health and the light, the app's photos for the eyes) and pai-actions'
+# socket (the volume);
 # pai-voice's app-make socket, for a skill typed in the app (#2813);
 # pai-tasks' app route, for Harness signed in from the app with PAI_TASKS_SIGN_IN_APP=on (#5198);
 # pai-control's admin socket, while developer access is on; and pai-voice's say socket, for
 # the app's onboarding pages said done (#6076); and the apps' staging folder, where an install's package waits for the helper (#7415, #7956).
-ReadWritePaths=/run/pai-bus /run/pai-actions -/run/pai-photos -/run/pai-attachments -/run/pai-skills -/run/pai-app-make -/run/pai-services -/run/pai-tasks -/run/pai-control -/run/pai-say -/var/lib/pai-apps-staging
+ReadWritePaths=/run/pai-bus /run/pai-actions -/run/pai-attachments -/run/pai-skills -/run/pai-app-make -/run/pai-services -/run/pai-tasks -/run/pai-control -/run/pai-say -/var/lib/pai-apps-staging
 ProtectHome=yes
 PrivateTmp=yes
 # No capability is needed (Fourth on #1404): the broker, the ping and the bus. Netlink is for `iw`,

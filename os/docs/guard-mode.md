@@ -180,7 +180,7 @@ thing leaves `pai-skills`:
 | `topics`: `voice/privacy` | the privacy switch, looked at as it goes (the voice says it a hundred times a second, so it is read, never listened to) |
 | `topics`: `ears/classes` | a door, footsteps and speech, as scores (#2562); no sound is read or kept |
 | `topics`: `voice/state` | that the lamp wasn't speaking over a window the ears scored with its own voice unknown (#2562) |
-| `known_faces` | Whether the visitor is known or is the person who started the watch. Alerts omit names. |
+| `known_faces` | whether the face at the lamp is one the eyes know, and whether it's yours, asked of the eyes on the bus (`eyes/known`, `{"known_wait":REV}`; #10152); the name heard there stays in the program, never in a text, an event or the journal. Alerts omit names. |
 | `messages` | one short line on `messages/out` |
 | `light` | only its faint mark |
 | `body` | only one turn of the head to an arrival, at most one in 2 minutes |
@@ -227,14 +227,22 @@ mark = { colour = "blue", level = 1 }
 
 On a lamp it needs the eyes' `room/presence` (`PAI_PRESENCE=on`), the ring's
 light requests (`PAI_LIGHT_REQUESTS=on` in the voice and `pai-skills`), and
-for the known-face words and your face ending it, `pai-skills --known-file
-/run/pai-eyes/known` beside `pai-eyes --known-file` (both run as
-`pai`, and the file is 0600). The product's `pai-skills.service` gives
-it as `Environment=PAI_SKILLS_KNOWN_FILE=/run/pai-eyes/known`, not as the
-flag: `--known-file` is as new as guard mode, and an older `pai-skills`
-would end at its start on it (#2157), where it ignores the line. Without the
-file, the watch knows no face, says "someone I don't know" or "someone", and
-ends only when you say stop. Arrivals by sound need the room sound classes
+for the known-face words and your face ending it, the eyes on the bus
+(`eyes/known`, on `pai-skills`' own bus root; `PAI_EYES_WHO_SOCKET` is no
+longer read). The eyes keep who is known in their own memory and answer
+`pai-skills.service`'s waits (`{"known_wait":REV}`) with the name, its
+memory id and its age alone (#10152: there is no known file any more, and
+names go only to the callers the eyes take by the kernel's naming, of whom
+only the voice and `pai-skills` may ask who is known). `pai-skills` keeps
+a wait on a thread of its own for its life, the eyes answer each change at
+once and at least every second, and its loop reads the last answer, so a
+watch and its tool call never wait on the eyes; an answer older than 5 s, as the eyes gave
+its age and since, is nobody; eyes that refuse, serve no `eyes/known` or
+leave a wait unanswered for 1.5 s are nobody at once, and it waits again.
+An older unit's `--known-file PATH` is taken once and ignored, with one
+journal line, so `pai-skills` still starts under it. Without the eyes on
+the bus, the watch knows no face, says "someone I don't know" or "someone",
+and ends only when you say stop. Arrivals by sound need the room sound classes
 in `pai-ears`. The
 turn of the head needs a body with a measured gaze, which takes the look on
 `body/gaze_command` on a lamp and on its gaze socket (`--gaze-socket`)
@@ -263,18 +271,19 @@ off guard" the voice's say service (`PAI_SAY=on`).
   "I'm off guard" in `the_face_of_the_person_who_asked_ends_it`.
   The following tests cover compatibility with older message producers in
   `crates/cloud/src/unasked.rs`,
-  `a_named_text_goes_named_only_at_once_and_is_held_unnamed`;
+  `a_named_text_goes_named_only_at_once_and_is_held_unnamed`,
+  `a_named_texts_yes_is_asked_of_the_eyes_and_anything_but_a_yes_is_no`;
   `crates/cloud/tests/it/texts.rs`,
   `a_named_text_goes_named_only_while_its_yes_stands_as_it_goes` (on a real
   bus: named with the yes; the yes taken back before pai-cloud first
   reads the waiting text, then sent connected, unnamed; held while away,
-  unnamed; no known file, unnamed);
+  unnamed; no bus for the eyes, unnamed; a stand-in for the eyes on the bus);
   `crates/cloud/src/online.rs`,
   `a_named_text_behind_an_unacknowledged_publish_goes_unnamed` (the real
   client and event loop, a loopback broker with a receive maximum of 1 and
   `info`'s PUBACK held: unnamed; nothing ahead: named);
   `pai_msgs::chat::tests::a_named_text_carries_its_unnamed_words_and_older_readers_are_unaffected`,
-  `pai_msgs::known::tests::still_tellable_is_every_one_named_now_and_nothing_unverifiable`.
+  `pai_msgs::known::tests::tellable_is_every_one_named_now_and_nothing_unverifiable`.
 - `crates/skills/tests/it/skills.rs`,
   `guard_modes_new_words_come_only_with_their_switch` (#2827): `keep_watch`'s
   description and `turn` choice in the tools file are the new words, off
@@ -289,8 +298,9 @@ off guard" the voice's say service (`PAI_SAY=on`).
   mark that isn't faint and steady, a `[[do]]`, an unknown key such as
   `picture`), and the program on a bus of its own: a call with nothing
   heard refused, the mark on `light/request`, a visit's text on
-  `messages/out`, and the asker's face back in the known file ending it and
-  giving the mark back, with "I'm off guard" asked of a stand-in say
+  `messages/out`, and the asker's face known again by a stand-in for the
+  eyes on the bus ending it and giving the mark back (and an older unit's
+  `--known-file` taken and ignored), with "I'm off guard" asked of a stand-in say
   service; and the ring going quiet while the mark is renewed:
   after 30 s a visit isn't counted or texted, and the ring's next word
   counts again

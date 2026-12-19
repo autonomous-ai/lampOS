@@ -355,6 +355,10 @@ if [ "$KIT_SWITCH" = on ] && [ -x /usr/local/bin/pai-bridge ]; then
   # tasks/call, with the agent (pai-tasks serves it); think/fast is bound by pai-tasks itself in the same folder.
   # With no key the think stand-in owns request.sock there.
   [ "$runsteps" = yes ] || [ ! -w /run/pai-tasks ] || ln -sfn "$dir/tasks/request.sock" /run/pai-tasks/request.sock
+  # eyes/who: the bridge asks the eyes on the bus (#10152), so pai-sim's stand-in answers there as eyes that know nobody; the
+  # socket stand-in below is for `robot/socket` to the eyes' old who socket.
+  ( exec /usr/local/bin/pai-sim kit-who "$dir/bus" >> "$PRIV/who-standin.log" 2>&1 ) &
+  KITPIDS+=($!)
   node /opt/lampos/lampOS/tools/virtual-lamp/who-standin.mjs "$KIT/lampos-eyes/who.sock" >> "$PRIV/who-standin.log" 2>&1 &
   KITPIDS+=($!)
   # A program of yours on the lamp (apps/deploy) runs as this container's one user, with no sandbox, and the door asks no pairing: ON only while the lamp holds

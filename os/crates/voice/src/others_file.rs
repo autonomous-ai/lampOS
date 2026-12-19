@@ -5,7 +5,6 @@
 use std::ffi::OsStr;
 use std::io;
 use std::path::Path;
-use std::time::SystemTime;
 
 /// The folder's handle and the file's name in it; `None` when the folder isn't there (so neither is the file).
 /// The file's own folder is opened from the one above it without following a link (`dir_at`): that folder is
@@ -67,28 +66,6 @@ pub(crate) fn read_text(path: &Path, most: u64) -> io::Result<Option<String>> {
     read(path, most)?.map(text).transpose()
 }
 
-/// [`read_text`], and when the file was written: the time of the name in the same folder, never through a link.
-pub(crate) fn read_text_with_time(
-    path: &Path,
-    most: u64,
-) -> io::Result<Option<(String, SystemTime)>> {
-    let Some((folder, name)) = place(path)? else {
-        return Ok(None);
-    };
-    let Some(bytes) = read_in(&folder, name, most)? else {
-        return Ok(None);
-    };
-    let stat = rustix::fs::statat(&folder, name, rustix::fs::AtFlags::SYMLINK_NOFOLLOW)
-        .map_err(|error| io::Error::from_raw_os_error(error.raw_os_error()))?;
-    // `st_mtime_nsec` is signed on some targets and unsigned on others: a conversion that suits both.
-    let written = SystemTime::UNIX_EPOCH
-        + std::time::Duration::new(
-            u64::try_from(stat.st_mtime).unwrap_or(0),
-            u32::try_from(stat.st_mtime_nsec).unwrap_or(0),
-        );
-    Ok(Some((text(bytes)?, written)))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -113,9 +90,6 @@ mod tests {
         );
         fs::write(&file, "Ann\n").unwrap();
         assert_eq!(read_text(&file, 64).unwrap().as_deref(), Some("Ann\n"));
-        let (said, written) = read_text_with_time(&file, 64).unwrap().unwrap();
-        assert_eq!(said, "Ann\n");
-        assert_eq!(written, fs::metadata(&file).unwrap().modified().unwrap());
         fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -127,7 +101,6 @@ mod tests {
         fs::write(&elsewhere, "secret\n").unwrap();
         std::os::unix::fs::symlink(&elsewhere, &file).unwrap();
         assert!(read_text(&file, 64).is_err());
-        assert!(read_text_with_time(&file, 64).is_err());
         fs::remove_file(&file).unwrap();
         assert!(
             std::process::Command::new("mkfifo")
@@ -151,7 +124,6 @@ mod tests {
         let swapped = dir.join("swapped");
         std::os::unix::fs::symlink(&real, &swapped).unwrap();
         assert!(read_text(&swapped.join("known"), 64).is_err());
-        assert!(read_text_with_time(&swapped.join("known"), 64).is_err());
         assert_eq!(
             read_text(&real.join("known"), 64).unwrap().as_deref(),
             Some("Ann\n")

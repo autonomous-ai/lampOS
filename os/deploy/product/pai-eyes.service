@@ -44,8 +44,8 @@ Environment=PAI_ACTIVITY=place
 # Whether each face is speaking, from YuNet's five marks, on humans/faces/tracked: the voice's
 # PAI_SECOND_SPEAKING_FACE reads it (#720, #2008; the lead, 21 Oct 07:19 on #1711).
 Environment=PAI_EYES_SPEAKING=on
-# One memory id per person, kept in people.json through a rename and said on the known file's second line (#2176
-# row 3); the voice's unit sets it too. Anyone remembered before is given exactly `person_id` of their name, so no
+# One memory id per person, kept in people.json through a rename and given in the eyes' answer of who is known
+# (`id`, #2176 row 3); the voice's unit sets it too. Anyone remembered before is given exactly `person_id` of their name, so no
 # memory moves. The memory owner's yes on 4 Nov (#4710).
 Environment=PAI_MEMORY_STABLE_ID=on
 # Whether anyone is at the lamp, on room/presence (presence.md): a face seen, or a voice said to the
@@ -146,8 +146,8 @@ EnvironmentFile=-/run/pai-seen/eyes-visits.env
 # lamp-52e6, 3-1.3.4 on lamp-a63e and lamp-dbda), found at each open; none or two is refused.
 # A camera that stops opening (#2892, lamp-52e6 after a voice restart) is re-authorized by
 # pai-eyes-camera.socket's root helper, asked after three failed opens, at most once a minute.
-# A face from the app's photo (#5750, cloud.md and eyes.md, "A face from a photo"): --photo-dir reads the photo
-# pai-cloud put in /run/pai-photos (made at boot by pai.conf) once, removes it, and keeps its one face's print
+# A face from the app's photo (#5750, cloud.md and eyes.md, "A face from a photo"): pai-cloud sends it in parts on
+# the bus's eyes/photo (#10152), held in memory only, and the eyes keep its one face's print
 # unconfirmed in people.json.from-photos, never named or greeted, until that person says yes at the lamp; no, no
 # answer in that meeting, a forget or 30 days deletes it.
 # camera/image's frame never outlives the eyes (#10152): its folder is tmpfiles', not this unit's runtime folder,
@@ -159,7 +159,7 @@ ExecStopPost=-/usr/bin/rm -f /run/pai-eyes-image/camera.jpg /run/pai-eyes-image/
 # outlives the run that wrote it. As lampos, its owner.
 ExecStartPre=-/usr/bin/find /run/pai-eyes -mindepth 1 -delete
 ExecStopPost=-/usr/bin/find /run/pai-eyes -mindepth 1 -delete
-ExecStart=/opt/pai/eyes/current/pai-eyes --lock-directory /run/pai-locks/camera --usb 01da:5875 --model /opt/pai/eyes/models/face_detection_yunet_2023mar.onnx --recogniser /opt/pai/eyes/models/face_recognition_sface_2021dec.onnx --body-socket /run/pai-body/gaze.sock --people /var/lib/pai-eyes/people.json --who-socket /run/pai-eyes/who.sock --known-file /run/pai-eyes/known --mouth-model /opt/pai/eyes/models/face_mesh_v2.onnx --seems-blendshapes /opt/pai/eyes/models/face_blendshapes.onnx --full-look 1280x960 --camera-helper /run/pai-eyes-camera/camera.sock --photo-dir /run/pai-photos --visits environment
+ExecStart=/opt/pai/eyes/current/pai-eyes --lock-directory /run/pai-locks/camera --usb 01da:5875 --model /opt/pai/eyes/models/face_detection_yunet_2023mar.onnx --recogniser /opt/pai/eyes/models/face_recognition_sface_2021dec.onnx --body-socket /run/pai-body/gaze.sock --people /var/lib/pai-eyes/people.json --who-socket /run/pai-eyes/who.sock --mouth-model /opt/pai/eyes/models/face_mesh_v2.onnx --seems-blendshapes /opt/pai/eyes/models/face_blendshapes.onnx --full-look 1280x960 --camera-helper /run/pai-eyes-camera/camera.sock --visits environment
 Restart=on-failure
 RestartSec=5s
 StandardInput=null

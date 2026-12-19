@@ -99,6 +99,8 @@ workspace = true
 [dev-dependencies]
 # Only host tests name the authenticated caller of a private say goal.
 pai-bus = { path = "../bus", features = ["test-seam"] }
+# A test's eyes on the bus (`pai_ipc::eyes_who::fake_eyes_by`, #10152).
+pai-ipc = { path = "../ipc", features = ["test-seam"] }
 # Exercise the actual app erase writer in setup privacy regressions.
 pai-eyes = { path = "../eyes" }
 pai-ears = { path = "../ears" }

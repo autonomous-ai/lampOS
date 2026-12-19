@@ -197,7 +197,7 @@ fn the_product_voice_s_functions_in_a_process_of_their_own() {
     search.push(pai_voice::second_provider::net::weather::declaration());
     // A spoken turn's look, as the worker offers it: with a full look
     // (#2905), which a voice given eyes takes from `camera/image` (#10152);
-    // the product gives it the eyes' socket.
+    // the product gives it eyes (`PAI_EYES_WHO_SOCKET`).
     let look = pai_voice::sight::looks();
     let chat = pai_voice::second_provider::worker::chat_tools(&settings, &search, look);
     for (at, tool) in chat.iter().enumerate() {

@@ -4545,7 +4545,7 @@ Fields of `MessageOut` (`crates/msgs/src/chat.rs`):
 | `from` | string | — | Who sends it: `skill:<name>`, stamped by the part that publishes it, never by the skill's own files. |
 | `text` | string | — | One line, at most `MESSAGE_TEXT_BYTES`: never a picture, and a name of anyone the lamp saw only in guard mode's named text, for someone who said yes to being named (`PAI_GUARD_NAMES`, #2562). |
 | `unnamed` | string (may be absent) | — | With a name in `text`: the same line as it reads with no name, the words guard mode says with names off. |
-| `named` | list of string (may be absent) | — | With `unnamed`: who `text` names, as their `crate::known::person_id`s, never their names, for `pai-cloud` to check against the eyes' `tellable` as it sends (`crate::known::still_tellable`). |
+| `named` | list of string (may be absent) | — | With `unnamed`: who `text` names, as their `crate::known::person_id`s, never their names, for `pai-cloud` to ask the eyes about as it sends (`{"tellable_check":[ids]}` on their who socket, `crate::`… |
 
 Example values (made up from the type, not from a lamp):
 

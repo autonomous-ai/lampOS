@@ -76,10 +76,10 @@ InaccessiblePaths=-/var/lib/lamp-journal -/var/lib/pai-journal -/var/lib/pai/voi
 # The lamp's agents: their homes and their gateways' keys.
 InaccessiblePaths=-/var/lib/pai-openclaw -/var/lib/pai-hermes -/var/lib/pai-hermes-gateway -/var/lib/pai-agents
 # Private runtime folders: pai-control's and the Store apps' door, the NPU's, peek's, seen's, the linked services',
-# the voice's, waking's and the records'; the photos, attachments, the eyes' kept sitting, the camera
+# the voice's, waking's and the records'; attachments, the eyes' kept sitting, the camera
 # helper's door, the app's skill-making door, and the servo port's and camera's locks.
 InaccessiblePaths=-/run/pai-control -/run/pai-apps -/run/pai-npu -/run/pai-peek -/run/pai-phonon -/run/pai-seen
-InaccessiblePaths=-/run/pai-services -/run/pai-voice -/run/pai-waking -/run/pai-records -/run/pai-photos
+InaccessiblePaths=-/run/pai-services -/run/pai-voice -/run/pai-waking -/run/pai-records
 InaccessiblePaths=-/run/pai-attachments -/run/pai-eyes-kept -/run/pai-eyes-camera
 InaccessiblePaths=-/run/pai-app-make -/run/pai-locks -/run/pai-controls
 # Root's helpers, each a socket systemd holds: restart, Wi-Fi, own keys, settings and apps. The bridge calls none of

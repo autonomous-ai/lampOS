@@ -43,7 +43,7 @@ fn lamp_name(dir: &Path) -> String {
     format!("virtual-{:06x}", hash & 0xff_ffff)
 }
 
-const USAGE: &str = "usage: pai-sim people N DIR | hear TEXT DIR | hand DIR | sound music|laughter|door|footsteps DIR | touch tap|pet DIR | button press|long_press DIR | air KEY=VALUE... DIR | clap DIR | push DIR | sat MINUTES DIR (a person in front of the lamp, by hand) | pai-sim run DIR [--bin-dir BIN] [--listen ADDR] [--camera|--camera=always [--camera-gain N] [--camera-warp=off]] [--microphone] [--controls (the real pai-controls beside the lamp: controls/state, no slide)] [--kit[=PORT] (the developer kit door for pai and import pai, 127.0.0.1:8765, no pairing)] [--full (with --kit: the real memory and policy beside the lamp, and real faces on its camera)] [--tasks (a stand-in pai-tasks for agent.task: no real agent runs)] [--agent (the real agent on your relay key, OpenClaw with no command or file tool; the stand-in without a key)] [--models DIR] [--mujoco SOCKET (the servos follow a MuJoCo world, tools/mujoco)] [--mujoco-world DIR --mujoco-python PATH (pai-sim starts that world itself)] [--real-voice[=second] (the real pai-voice: the Live route with your Gemini key, or =second its second route with your team's relay key, or your own DeepSeek, Deepgram and ElevenLabs/OpenAI keys; needs --microphone) [--region CN (with =second: the voice's region file says mainland China, so its first-round limits are the China ones; sim only)]] | pai-sim code DIR [--grants a,b,...] (default: every grant) | pai-sim forget-faces DIR (removes the prints and names --faces=who kept) | pai-sim servo DIR | pai-sim speech DIR [--listen 127.0.0.1:PORT] [--engine resident|say] [--language en-US] (a local OpenAI-compatible /audio/speech in the host's voice, pcm only, for the real voice's second route; its token in DIR/speech.token; on macOS the resident synthesizer unless --engine say) | pai-sim listen DIR [--listen 127.0.0.1:PORT] [--whisper http://127.0.0.1:PORT] (a local speech-to-text socket in Deepgram's protocol, before your own whisper-server, for the real voice's second route; its token in DIR/listen.token) | pai-sim voice-keys (which of your voice keys are set, from the environment, a .env or the file; never a value) | pai-sim keys set NAME [--stdin] [--no-check] [--fix-mode] | keys remove NAME (an older way to put a voice key in your keys file from a hidden prompt, mode 0600; the relay key goes in a .env: PAI_RELAY_KEY=...)";
+const USAGE: &str = "usage: pai-sim people N DIR | hear TEXT DIR | hand DIR | sound music|laughter|door|footsteps DIR | touch tap|pet DIR | button press|long_press DIR | air KEY=VALUE... DIR | clap DIR | push DIR | sat MINUTES DIR (a person in front of the lamp, by hand) | pai-sim run DIR [--bin-dir BIN] [--listen ADDR] [--camera|--camera=always [--camera-gain N] [--camera-warp=off]] [--microphone] [--controls (the real pai-controls beside the lamp: controls/state, no slide)] [--kit[=PORT] (the developer kit door for pai and import pai, 127.0.0.1:8765, no pairing)] [--full (with --kit: the real memory and policy beside the lamp, and real faces on its camera)] [--tasks (a stand-in pai-tasks for agent.task: no real agent runs)] [--agent (the real agent on your relay key, OpenClaw with no command or file tool; the stand-in without a key)] [--models DIR] [--mujoco SOCKET (the servos follow a MuJoCo world, tools/mujoco)] [--mujoco-world DIR --mujoco-python PATH (pai-sim starts that world itself)] [--real-voice[=second] (the real pai-voice: the Live route with your Gemini key, or =second its second route with your team's relay key, or your own DeepSeek, Deepgram and ElevenLabs/OpenAI keys; needs --microphone) [--region CN (with =second: the voice's region file says mainland China, so its first-round limits are the China ones; sim only)]] | pai-sim code DIR [--grants a,b,...] (default: every grant) | pai-sim forget-faces DIR (removes the prints and names --faces=who kept) | pai-sim kit-who BUS (the kit's eyes/who on that bus root, eyes that know nobody: the virtual lamp's) | pai-sim servo DIR | pai-sim speech DIR [--listen 127.0.0.1:PORT] [--engine resident|say] [--language en-US] (a local OpenAI-compatible /audio/speech in the host's voice, pcm only, for the real voice's second route; its token in DIR/speech.token; on macOS the resident synthesizer unless --engine say) | pai-sim listen DIR [--listen 127.0.0.1:PORT] [--whisper http://127.0.0.1:PORT] (a local speech-to-text socket in Deepgram's protocol, before your own whisper-server, for the real voice's second route; its token in DIR/listen.token) | pai-sim voice-keys (which of your voice keys are set, from the environment, a .env or the file; never a value) | pai-sim keys set NAME [--stdin] [--no-check] [--fix-mode] | keys remove NAME (an older way to put a voice key in your keys file from a hidden prompt, mode 0600; the relay key goes in a .env: PAI_RELAY_KEY=...)";
 
 fn option(args: &[String], name: &str) -> Option<String> {
     args.iter()
@@ -115,6 +115,7 @@ fn main() {
         (Some("speech"), Some(dir)) => speech(&dir, &args),
         (Some("listen"), Some(dir)) => listen(&dir, &args),
         (Some("forget-faces"), Some(dir)) => forget_faces(&dir),
+        (Some("kit-who"), Some(bus_root)) => kit_who(&bus_root),
         _ => {
             eprintln!("{USAGE}");
             std::process::exit(2);
@@ -130,6 +131,18 @@ fn main() {
         }
         std::process::exit(1);
     }
+}
+
+/// `pai-sim kit-who BUS`: the kit's `eyes/who` on that bus root, as eyes that know nobody, until the bus ends. The virtual lamp
+/// starts its bridge itself, so its entrypoint starts this beside it (#10152: the bridge asks the eyes on the bus).
+fn kit_who(bus_root: &Path) -> std::io::Result<()> {
+    let eyes = pai_sim::kit_stand_ins::who_on_bus(bus_root)?;
+    eprintln!(
+        "pai-sim: eyes/who on {} answers as eyes that know nobody",
+        bus_root.display()
+    );
+    let _ = eyes.join();
+    Ok(())
 }
 
 /// `pai-sim forget-faces DIR`: removes the prints and names `--faces=who` kept in `DIR/faces`.
@@ -377,7 +390,7 @@ struct VoicePlan {
     /// The real pai-skills, pai-actions and pai-schedule run beside pai-sim (`--services-outside`, the container): only then are the voice's skills and
     /// schedule switches set, as a voice with nothing behind them would offer functions that fail.
     services_outside: bool,
-    /// `--faces=...who`: the eyes' request socket the voice asks to remember, forget and say who is at the lamp (who_here.rs).
+    /// `--faces=...who`: the eyes on the run's bus (`eyes/who`, `eyes/known`) the voice asks to remember, forget and say who is at the lamp (who_here.rs).
     who_socket: Option<PathBuf>,
     /// The same-voice model's path, once fetched (second route); the voice is set to use it (real_voice.rs).
     same_voice: Option<PathBuf>,
@@ -941,10 +954,10 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         );
         // A model that cannot be had (no network on the first run, a stalled one, a full disk) leaves the lamp running with its stand-in
         // face: real faces are an extra, and the rest of the lamp does not wait for them.
-        match pai_sim::faces::Eyes::start(&sight, &folder, switches, dir) {
+        match pai_sim::faces::Eyes::start(&sight, &folder, switches, dir, &bus_root) {
             Err(why) => {
                 eprintln!("{}", pai_sim::faces::off_line(&why, &folder, switches.who));
-                // Nothing serves the eyes' socket now, so the voice (not started yet) is not told of it, at this start or a later one.
+                // Nothing serves the eyes' who service now, so the voice (not started yet) is not told of eyes, at this start or a later one.
                 if let Some(plan) = &mut voice_plan {
                     plan.who_socket = None;
                 }
@@ -1352,7 +1365,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 }
             );
         }
-        if !recognising && let Err(error) = pai_sim::kit_stand_ins::who(&run) {
+        if !recognising && let Err(error) = pai_sim::kit_stand_ins::who(&run, &bus_root) {
             eprintln!("pai-sim: eyes/who has no stand-in: {error}");
         }
         kit = Some(

@@ -1933,7 +1933,8 @@ SERVICES = {
         "example": ({"op": "status"}, None),
     },
     "eyes/who": {
-        "socket": "who",
+        # The bridge asks the eyes on the bus (`eyes/who`, #10152), no socket.
+        "socket": None,
         "does": "Ask the eyes about faces they know. Common requests are below, one operation per call; [Who is there](../../os/docs/eyes.md#who-is-there) describes the full contract, consent and guarded enrollment. The eyes take these four from the kit only while Connect SDK is on, and answer any other request from it `{\"error\":\"authority\"}` ([who may ask](../../os/docs/eyes.md#who-is-there)). The eyes may refuse a request because of privacy or enrollment settings, including `speaker_required` for an unguarded remember.",
         "request": [("remember", "string", "Take the face at the lamp as this name (it takes a few seconds)."), ("forget", "string", "Forget everything kept of this name; inspect the reply for incomplete deletion."), ("list", "boolean", "`true`: list remembered names."), ("who", "boolean", "`true`: ask who is at the lamp now.")],
         "response": "The eyes' answer. Success includes `{\"remembered\":NAME,\"replaced\":[]}` or `{\"forgot\":true,\"name_id_free\":true}`. `forgot` and `name_id_free` can be false; `unsearched` counts files that still prevent a complete forget. Other operations and settings add fields; errors include `{\"error\":\"no_face\"}`, `{\"error\":\"too_far\"}` and `{\"error\":\"two_faces\"}`.",

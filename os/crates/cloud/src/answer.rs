@@ -167,7 +167,7 @@ pub trait Lamp {
         None
     }
     /// The eyes asked for the faces they know and to forget one (#2192,
-    /// `crate::faces`): there only with the eyes' request socket.
+    /// `crate::faces`): there only with a bus for the eyes.
     fn faces(&self) -> Option<crate::faces::Eyes> {
         None
     }
@@ -927,7 +927,7 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
         "faces.add_photo" if on(lamp, kind) => {
             let place = lamp.photos().ok_or_else(|| not_here(kind))?;
             let (name, photo) = crate::photos::asked(data)?;
-            crate::photos::add(&place, &name, &photo, crate::chat::now_ms()).map(Some)
+            crate::photos::add(&place, &name, &photo).map(Some)
         }
         // The faces the lamp knows, and removing one (#2192): names only,
         // and the eyes' own forget. Over the lamp's own account channel only.
@@ -2712,8 +2712,7 @@ pub mod tests {
                 "photos",
                 |f| {
                     f.photos = Some(crate::photos::Place {
-                        dir: std::path::PathBuf::from("/nowhere/photos"),
-                        socket: std::path::PathBuf::from("/nowhere/eyes.sock"),
+                        who: std::path::PathBuf::from("/nowhere/bus"),
                     })
                 },
                 &["faces.add_photo"],
@@ -2722,7 +2721,7 @@ pub mod tests {
                 "faces page",
                 |f| {
                     f.faces = Some(crate::faces::Eyes {
-                        socket: std::path::PathBuf::from("/nowhere/eyes.sock"),
+                        who: std::path::PathBuf::from("/nowhere/bus"),
                         memory: None,
                     })
                 },

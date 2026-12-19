@@ -278,6 +278,8 @@ fn main() -> ExitCode {
     let attachments = pai_cloud::attach::on_from_environment()
         .then(|| pai_cloud::attach::Attachments::product(&account, &key, bus.clone()))
         .flatten();
+    // The eyes are asked on this part's own bus (`eyes/who`, #10152).
+    let who_bus = bus.as_ref().map(|bus| bus.root().to_path_buf());
     let mut lamp = Real {
         places: Places::default(),
         bus,
@@ -288,7 +290,7 @@ fn main() -> ExitCode {
         // Skills' lines alone (#1685): only with PAI_SKILL_MESSAGES=on.
         texts: Texts::on(pai_cloud::chat::on_from_environment())
             .carrying_skill_lines(pai_cloud::unasked::on_from_environment())
-            .knowing(pai_env::var_os(pai_cloud::lamp::KNOWN_FILE_ENVIRONMENT).map(PathBuf::from)),
+            .checking_names_at(who_bus.clone()),
         reports: shared,
         // The app's skills page (#1722).
         skills: skills::on_from_environment().then(skills::Places::product),
@@ -306,9 +308,10 @@ fn main() -> ExitCode {
             .taking_the_voice(pai_cloud::settings::voice_on_from_environment())
         }),
         // A face from the app's photo (#1968): only with PAI_PHOTO_FACES=on.
-        photos: pai_cloud::photos::Place::from_environment(),
-        // The faces it knows, and removing one (#2192): where the eyes' request socket is.
-        faces: pai_cloud::faces::Eyes::from_environment(),
+        photos: pai_cloud::photos::Place::from_environment(who_bus.clone()),
+        // The faces it knows, and removing one (#2192): where the eyes can be
+        // asked, on the bus.
+        faces: pai_cloud::faces::Eyes::from_environment(who_bus),
         // The lamp's timers and reminders for the app (#2195).
         schedule: pai_cloud::schedule::from_environment(),
         // The lamp's software update for the app (#2194).

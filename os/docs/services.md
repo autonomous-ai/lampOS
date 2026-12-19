@@ -1949,12 +1949,12 @@ publishes, every 250 ms:
 
 | Holds when | Read from | Otherwise |
 |---|---|---|
-| An owner face is enrolled | The owner's typed setup name (`PAI_SKILLS_OWNER_FILE`; the product's `pai-skills.service` gives it as `%d/owner`, `LoadCredential=owner:/etc/pai/person/name` with `SetCredential=owner:\n` as its blank fallback, so a lamp with no name skips the read and still starts the unit; one newline, never empty, since systemd 252 fails an empty `SetCredential=` at CREDENTIALS with the file or its folder missing, lamp-75c9, 5 Nov) and the eyes' known file | "no owner's face enrolled": skipped at once (an empty name too) |
+| An owner face is enrolled | The owner's typed setup name (`PAI_SKILLS_OWNER_FILE`; the product's `pai-skills.service` gives it as `%d/owner`, `LoadCredential=owner:/etc/pai/person/name` with `SetCredential=owner:\n` as its blank fallback, so a lamp with no name skips the read and still starts the unit; one newline, never empty, since systemd 252 fails an empty `SetCredential=` at CREDENTIALS with the file or its folder missing, lamp-75c9, 5 Nov) and the eyes, asked on the bus's `eyes/who` (pai-skills' own bus root; in place of their known file since #10152) | "no owner's face enrolled": skipped at once (an empty name too) |
 | Not private: the microphones known open, the lamp not asleep or muted | `routine::kept_asleep`, `voice/privacy` (`permitted`) | "private" |
 | Not paused (the lamp's stand-in for do-not-disturb) | `robot/pause` | "paused" |
 | Not quiet hours: the owner's from the app (off by default), or the skill's `[quiet]`; an unknown local time counts as quiet while either is set | `pai_local_time::quiet_hours` | "quiet hours" |
 | One face in view, at most (`faces_at_most = 1`) | `humans/faces/tracked`, fresh within 3 s | "not alone" |
-| That face is the owner's known face | The eyes' known file (fresh within 2 s), its name the owner's, case aside | "not the owner" / "the owner not in view" |
+| That face is the owner's known face | The eyes' answer to `{"known":true}` on the bus's `eyes/who` (pai-skills' own bus root, #10152; fresh within 2 s), its name the owner's, case aside | "not the owner" / "the owner not in view" |
 | No voice heard in the last minute | Each line on `voice/heard`, marked as it comes by a thread of `pai-skills`' own (the topic is an event: the bus keeps no latest of it, so before this fix the row never held a read back; lamp-9adf, 5 Nov) | "a voice heard" |
 
 In the private room (`PAI_PRIVATE_ROOM=on`, set in the product's
@@ -3301,8 +3301,8 @@ still refused (`OWNER_ONLY`).
   another name by `who_you_are` never counts; once a day is kept in memory
   and lost on a restart; the owner's name is the credential copied at
   `pai-skills`' start, so a later rename or a forget-everything leaves the
-  old name until a restart, which fails closed: the eyes' known file no
-  longer shows that name, so the read stops at "not the owner". Writes from a made skill are not built.
+  old name until a restart, which fails closed: the eyes no longer
+  answer that name, so the read stops at "not the owner". Writes from a made skill are not built.
 - **A new Drive file is built, not yet run on a lamp** (#5385): it is
   made under the product's `drive.file` link (a link without a scope that
   makes files, or with none recorded, is told to link again before any

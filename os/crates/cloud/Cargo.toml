@@ -76,7 +76,8 @@ pai-setup = { path = "../setup" }
 # The voice's own ring, so a preview is tried against its arbitration
 # (tests/it/ring.rs, the reviewer on #1464).
 pai-voice = { path = "../voice" }
-pai-ipc = { path = "../ipc" }
+# A test's eyes on the bus (`eyes_who::fake_eyes_by`).
+pai-ipc = { path = "../ipc", features = ["test-seam"] }
 # A stand-in pai-schedule's times, as the store resolves them (#2195).
 pai-schedule = { path = "../schedule" }
 # The tests' broker reads and writes with rumqttc's own codec.

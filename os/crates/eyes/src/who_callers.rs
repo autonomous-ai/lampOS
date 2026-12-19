@@ -10,9 +10,18 @@
 //!   (plain, or one face), its forget, the names, who is
 //!   here, the questions about a face from a photo and a visitor's yes or no
 //!   to being named.
+//!   The voice also asks who is known at the lamp now (`{"known":true}`,
+//!   #10152), in full.
 //! - **pai-cloud**, `pai-cloud.service` run as `pai`: the app's face
 //!   from a photo (`faces.add_photo`), its remove (`face.remove`) and its
-//!   list with the faces that wait for a yes (`face.list`).
+//!   list with the faces that wait for a yes (`face.list`), and whether a
+//!   named text from an older sender may name those it names
+//!   (`{"tellable_check":[ids]}`: a yes or no, no name; #2562, #10152).
+//! - **pai-skills**, `pai-skills.service` run as `pai`: who is known at
+//!   the lamp now, for a watch and a hello (`{"known":true}`, given the name,
+//!   its id and its age alone, never the face, a hold or the one held
+//!   unsure; #10152). Guard mode names nobody, so it asks no yes to being
+//!   named.
 //! - **The developer kit's bridge**, `pai-bridge.service` run as `pai`,
 //!   and only while the app's Connect SDK is on ([`pai_msgs::kit::on`],
 //!   read at each of its requests, as the skills' manage helper reads it):
@@ -54,9 +63,38 @@ use pai_ipc::caller::{self, Caller};
 pub const VOICE_UNIT: &str = "pai-voice.service";
 /// pai-cloud's unit, run as `pai`.
 pub const CLOUD_UNIT: &str = "pai-cloud.service";
+/// pai-skills' unit, run as `pai`.
+pub const SKILLS_UNIT: &str = "pai-skills.service";
 /// The developer kit's bridge (`deploy/product/pai-bridge.service`), run
 /// as `pai`.
 pub const KIT_UNIT: &str = "pai-bridge.service";
+/// The callers the bus's `eyes/who` takes a call from at all, as the
+/// kernel names each (#10152; `pai_bus::service`): the parts that ask
+/// anything here, and root by hand (`Writer::by_hand`). Anyone else's call
+/// is answered `not allowed` by the bus before a byte of it is read; each
+/// call taken is then held to what its caller may ask ([`takes`]), as a
+/// line on the socket is.
+pub const ASKERS: &[pai_bus::Writer] = &[
+    pai_bus::Writer::new(VOICE_UNIT, "root"),
+    pai_bus::Writer::new(CLOUD_UNIT, "pai"),
+    pai_bus::Writer::new(SKILLS_UNIT, "pai"),
+    pai_bus::Writer::new(KIT_UNIT, "pai"),
+    pai_bus::Writer::by_hand(),
+];
+
+/// The callers the bus's `eyes/known` takes a call from at all: the parts
+/// that wait for who is known (the voice and pai-skills), and root by
+/// hand. Each call is then held to what its caller may ask ([`takes`]).
+pub const KNOWN_ASKERS: &[pai_bus::Writer] = &[
+    pai_bus::Writer::new(VOICE_UNIT, "root"),
+    pai_bus::Writer::new(SKILLS_UNIT, "pai"),
+    pai_bus::Writer::by_hand(),
+];
+
+/// The one caller the bus's `eyes/photo` takes a call from: pai-cloud, the
+/// app's photo of a person, as `pai` (#10152).
+pub const PHOTO_ASKERS: &[pai_bus::Writer] = &[pai_bus::Writer::new(CLOUD_UNIT, "pai")];
+
 /// Units whose refusals are counted, and said, each on its own; past this
 /// many the rest are counted together, so no caller can grow the count.
 pub const MOST_UNITS: usize = 16;
@@ -68,6 +106,8 @@ pub enum Asker {
     Voice,
     /// [`CLOUD_UNIT`] as `pai`.
     Cloud,
+    /// [`SKILLS_UNIT`] as `pai`.
+    Skills,
     /// [`KIT_UNIT`] as `pai`, while Connect SDK is on.
     Kit,
     /// Root in a login session: a person's own root shell.
@@ -90,6 +130,8 @@ pub fn asker_of(
         Some(Asker::Voice)
     } else if caller::is_unit_as(caller, pai, CLOUD_UNIT) {
         Some(Asker::Cloud)
+    } else if caller::is_unit_as(caller, pai, SKILLS_UNIT) {
+        Some(Asker::Skills)
     } else if caller::is_unit_as(caller, pai, KIT_UNIT) {
         kit_on().then_some(Asker::Kit)
     } else {
@@ -99,81 +141,21 @@ pub fn asker_of(
     }
 }
 
-/// Whether `/proc/<pid>/cgroup`'s text puts the process in a login
-/// session, and nothing else: its unified line (`0::…`), or systemd's on a
-/// hybrid hierarchy (`…:name=systemd:…`), is exactly
-/// `/user.slice/user-N.slice/session-M.scope`, as `pam_systemd` places an
-/// ssh login and what it runs (`sudo` included). A system unit, a scope
-/// under `system.slice` (`systemd-run --scope`, `docker-*.scope`),
-/// `init.scope`, a user's own manager (`user@N.service`) and anything under
-/// a session scope are not one.
-pub fn login_session(cgroup: &str) -> bool {
-    let numbered = |part: &str, before: &str, after: &str| {
-        part.strip_prefix(before)
-            .and_then(|rest| rest.strip_suffix(after))
-            .is_some_and(|middle| !middle.is_empty() && middle.bytes().all(|b| b.is_ascii_digit()))
-    };
-    cgroup
-        .lines()
-        .find_map(|line| {
-            let mut fields = line.splitn(3, ':');
-            let (Some(_), Some(controllers), Some(path)) =
-                (fields.next(), fields.next(), fields.next())
-            else {
-                return None;
-            };
-            (controllers.is_empty() || controllers == "name=systemd").then_some(path)
-        })
-        .is_some_and(|path| {
-            let parts: Vec<&str> = path.split('/').collect();
-            matches!(
-                parts.as_slice(),
-                ["", "user.slice", user, session]
-                    if numbered(user, "user-", ".slice")
-                        && session
-                            .strip_prefix("session-")
-                            .and_then(|rest| rest.strip_suffix(".scope"))
-                            .is_some_and(|id| {
-                                !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric())
-                            })
-            )
-        })
-}
-
-/// Whether `caller` is root in no system service whose cgroup, read now
-/// (at once when it connects), is a login session's ([`login_session`]).
-/// A cgroup that can't be read (the connector already gone, its pid in
-/// another namespace) is no evidence: false. Off Linux, always false.
-pub fn in_login_session(caller: &Caller) -> bool {
-    caller.uid == 0
-        && caller.unit.is_none()
-        && cgroup_of(caller.pid).is_some_and(|cgroup| login_session(&cgroup))
-}
-
-/// `/proc/<pid>/cgroup`'s text, if it can be read (Linux only).
-fn cgroup_of(pid: u32) -> Option<String> {
-    #[cfg(target_os = "linux")]
-    {
-        (pid != 0)
-            .then(|| std::fs::read_to_string(format!("/proc/{pid}/cgroup")).ok())
-            .flatten()
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        let _ = pid;
-        None
-    }
-}
+/// Whether a cgroup's text is a login session's, and whether a caller is
+/// root in one, read now: the bus's own check (`pai_bus::caller`), which
+/// takes root by hand as an asker of a service (`Writer::by_hand`).
+pub use pai_ipc::caller::{in_login_session, login_session};
 
 /// Whether `asker` may ask `ask`: each request from the parts that ask it
 /// on a product lamp, and root by hand any. Every request is named here, so
 /// a new one is nobody's until it is placed.
 pub fn may(asker: Asker, ask: &Ask) -> bool {
-    use Asker::{Cloud, Kit, Voice};
+    use Asker::{Cloud, Kit, Skills, Voice};
     let askers: &[Asker] = match ask {
         // The voice's remember_my_face; the kit's documented remember.
         Ask::Remember(_) | Ask::RememberOne { .. } => &[Voice, Kit],
-        // The app's faces.add_photo: the photo is in the eyes' folder.
+        // The old file ask from pai-cloud: answered photos_off (#10152); a
+        // photo comes on eyes/photo (PHOTO_ASKERS).
         Ask::RememberPhoto { .. } => &[Cloud],
         // Asked of the person at the lamp, by the voice alone.
         Ask::PhotoHere | Ask::PhotoAsked(_) | Ask::PhotoYes(_) | Ask::PhotoNo(_) => &[Voice],
@@ -185,8 +167,14 @@ pub fn may(asker: Asker, ask: &Ask) -> bool {
         Ask::List => &[Voice, Kit],
         // The owner's page alone (face.list).
         Ask::ListWaiting => &[Cloud],
-        // Who is here: what the voice's known file says; the kit's who.
+        // Who is here: the voice's; the kit's who.
         Ask::Who => &[Voice, Kit],
+        // The one known at the lamp (#10152): the voice's, in full; the
+        // skills', the name and id alone ([`known_in_full`]).
+        Ask::Known | Ask::KnownSubscribe | Ask::KnownWait(_) => &[Voice, Skills],
+        // A yes to being named, checked as a named text (from an older
+        // sender) goes to the broker: the cloud's alone (#2562, #10152).
+        Ask::TellableCheck(_) => &[Cloud],
     };
     asker == Asker::ByHand || askers.contains(&asker)
 }
@@ -196,6 +184,15 @@ pub fn may(asker: Asker, ask: &Ask) -> bool {
 /// `None`) from an asker, to be answered `not_understood` as before.
 pub fn takes(asker: Option<Asker>, ask: Option<&Ask>) -> bool {
     asker.is_some_and(|asker| ask.is_none_or(|ask| may(asker, ask)))
+}
+
+/// Whether `{"known":true}` from `asker` is answered in full (the face,
+/// the hold, the one held unsure and the v2 record with the name): the
+/// voice's and root's by hand. The skills are given the name, its id and
+/// its age alone ([`pai_msgs::known::KnownAnswer::for_skills`]), as they
+/// read the old known file.
+pub fn known_in_full(asker: Option<Asker>) -> bool {
+    matches!(asker, Some(Asker::Voice | Asker::ByHand))
 }
 
 /// A request's kind, for the journal: a word of its own, never a name it
@@ -216,6 +213,10 @@ pub fn kind(ask: Option<&Ask>) -> &'static str {
         Some(Ask::List) => "list",
         Some(Ask::ListWaiting) => "list with the waiting",
         Some(Ask::Who) => "who",
+        Some(Ask::Known) => "known",
+        Some(Ask::KnownSubscribe) => "known subscribe",
+        Some(Ask::KnownWait(_)) => "known wait",
+        Some(Ask::TellableCheck(_)) => "tellable check",
     }
 }
 
@@ -273,7 +274,7 @@ impl Refusals {
         };
         said.map(|said| {
             format!(
-                "pai-eyes: who socket: refused {} from {said}: only the voice, pai-cloud, the developer kit's bridge while Connect SDK is on and root by hand ask there, each its own requests; said once for this caller, {} refused in all",
+                "pai-eyes: who socket: refused {} from {said}: only the voice, pai-cloud, pai-skills, the developer kit's bridge while Connect SDK is on and root by hand ask there, each its own requests; said once for this caller, {} refused in all",
                 kind(ask),
                 self.all
             )
@@ -331,7 +332,7 @@ mod tests {
     /// Every legacy request on the wire, as its caller sends it, with the
     /// askers that may send it.
     fn requests() -> Vec<(&'static str, &'static [Asker])> {
-        use Asker::{Cloud, Kit, Voice};
+        use Asker::{Cloud, Kit, Skills, Voice};
         vec![
             (r#"{"remember":"Generated Person"}"#, &[Voice, Kit]),
             (
@@ -352,6 +353,9 @@ mod tests {
             (r#"{"list":true}"#, &[Voice, Kit]),
             (r#"{"list":true,"waiting":true}"#, &[Cloud]),
             (r#"{"who":true}"#, &[Voice, Kit]),
+            (r#"{"known":true}"#, &[Voice, Skills]),
+            (r#"{"known_subscribe":true}"#, &[Voice, Skills]),
+            (r#"{"tellable_check":["p-be9688998f085098"]}"#, &[Cloud]),
         ]
     }
 
@@ -361,6 +365,7 @@ mod tests {
         vec![
             (Asker::Voice, caller(0, Some(VOICE_UNIT)), false),
             (Asker::Cloud, caller(LAMPOS, Some(CLOUD_UNIT)), false),
+            (Asker::Skills, caller(LAMPOS, Some(SKILLS_UNIT)), false),
             (Asker::Kit, caller(LAMPOS, Some(KIT_UNIT)), false),
             (Asker::ByHand, caller(0, None), true),
         ]
@@ -370,7 +375,6 @@ mod tests {
     fn strangers() -> Vec<Option<Caller>> {
         vec![
             None,
-            Some(caller(LAMPOS, Some("pai-skills.service"))),
             Some(caller(LAMPOS, Some("pai-tasks.service"))),
             Some(caller(LAMPOS, Some("pai-app@weather.service"))),
             Some(caller(LAMPOS, Some("run-u42.service"))),
@@ -381,8 +385,10 @@ mod tests {
             // A unit's name as another user than its own.
             Some(caller(LAMPOS, Some(VOICE_UNIT))),
             Some(caller(0, Some(CLOUD_UNIT))),
+            Some(caller(0, Some(SKILLS_UNIT))),
             Some(caller(0, Some(KIT_UNIT))),
             Some(caller(1000, Some(CLOUD_UNIT))),
+            Some(caller(1000, Some(SKILLS_UNIT))),
         ]
     }
 
@@ -427,7 +433,7 @@ mod tests {
             None
         );
         // No pai user known: no part run as pai is an asker.
-        for unit in [CLOUD_UNIT, KIT_UNIT] {
+        for unit in [CLOUD_UNIT, SKILLS_UNIT, KIT_UNIT] {
             assert_eq!(
                 asker_of(Some(&caller(LAMPOS, Some(unit))), None, false, || true),
                 None
@@ -493,14 +499,14 @@ mod tests {
     #[test]
     fn each_request_kind_is_taken_only_from_its_askers() {
         let lines = requests();
-        assert_eq!(lines.len(), 13, "every request kind");
+        assert_eq!(lines.len(), 16, "every request kind");
         let mut kinds: Vec<&str> = lines
             .iter()
             .map(|(line, _)| kind(Some(&ask_of(line.as_bytes()).expect(line))))
             .collect();
         kinds.sort_unstable();
         kinds.dedup();
-        assert_eq!(kinds.len(), 13, "one line of each kind: {kinds:?}");
+        assert_eq!(kinds.len(), 16, "one line of each kind: {kinds:?}");
         for (line, allowed) in lines {
             let ask = ask_of(line.as_bytes()).expect(line);
             for (asker, named, in_session) in askers() {
@@ -539,6 +545,22 @@ mod tests {
         }
     }
 
+    /// The one known is told in full to the voice and root by hand alone;
+    /// the skills' answer has the name, its id and its age, and nobody else
+    /// may ask it at all.
+    #[test]
+    fn the_known_answer_is_in_full_only_for_the_voice_and_root_by_hand() {
+        assert!(known_in_full(Some(Asker::Voice)));
+        assert!(known_in_full(Some(Asker::ByHand)));
+        for asker in [Asker::Skills, Asker::Cloud, Asker::Kit] {
+            assert!(!known_in_full(Some(asker)), "{asker:?}");
+        }
+        assert!(!known_in_full(None));
+        let known = ask_of(br#"{"known":true}"#).unwrap();
+        assert!(may(Asker::Skills, &known));
+        assert!(!may(Asker::Cloud, &known) && !may(Asker::Kit, &known));
+    }
+
     /// A line that is no request is refused from a stranger before it is
     /// looked at, and left to be answered `not_understood` for an asker.
     #[test]
@@ -554,19 +576,19 @@ mod tests {
     #[test]
     fn each_callers_first_refusal_is_said_once_and_every_one_counted() {
         let mut refusals = Refusals::default();
-        let skills = caller(LAMPOS, Some("pai-skills.service"));
+        let tasks = caller(LAMPOS, Some("pai-tasks.service"));
         let list = ask_of(br#"{"list":true}"#);
         let forget = ask_of(br#"{"forget":"Generated Person"}"#);
         let line = refusals
-            .refused(Some(&skills), list.as_ref())
+            .refused(Some(&tasks), list.as_ref())
             .expect("the first said");
         assert!(
-            line.contains("refused list from pai-skills.service as uid 990"),
+            line.contains("refused list from pai-tasks.service as uid 990"),
             "{line}"
         );
         assert!(!line.contains("Generated"), "no name: {line}");
-        assert_eq!(refusals.refused(Some(&skills), forget.as_ref()), None);
-        assert_eq!(refusals.of("pai-skills.service"), 2);
+        assert_eq!(refusals.refused(Some(&tasks), forget.as_ref()), None);
+        assert_eq!(refusals.of("pai-tasks.service"), 2);
         let line = refusals
             .refused(Some(&caller(LAMPOS, None)), forget.as_ref())
             .expect("another caller's first");
