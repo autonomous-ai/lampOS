@@ -710,9 +710,11 @@ pub fn agent_model_line(kind: &str, data: &Value) -> Result<String, (String, &'s
                 .any(|model| model.id() == s)
         });
     if !model_service {
-        return Err(bad(
-            "service must be openai_compatible, openrouter, gemini, anthropic or deepseek",
-        ));
+        let ids: Vec<_> = pai_msgs::own_model::PRECEDENCE
+            .iter()
+            .map(|model| model.id())
+            .collect();
+        return Err(bad(&format!("service must be one of {}", ids.join(", "))));
     }
     let mut asked = data.clone();
     if let Some(asked) = asked.as_object_mut() {

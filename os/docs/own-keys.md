@@ -996,8 +996,9 @@ never land on the fast brain's.
   alone, whose forwarder reads the folder's files as `own_agents_<file>`
   credentials at its start; not the voice. A remove with nothing kept
   restarts nothing. The restart still waits for the quiet moment and
-  lamp-update's lock, as a key change's (`keys::restart_after`); not quiet
-  in time, the journal says `pai-cloud takes them at its next start`.
+  lamp-update's lock, as a key change's (`keys::settle_restarts_within`);
+  not made in time, the journal says the restart owed was not made and
+  stays owed, and the next request or pai-cloud's next start takes it.
 - **Nothing set** (the default): every chat routes exactly as before.
 - **Tests:** `tests/it/keys.rs`
   (`the_agents_own_model_is_kept_apart_and_never_said`,

@@ -1519,8 +1519,10 @@ pub fn refused(why: &str, code: &str) -> Value {
 pub struct Done {
     /// The voice must take the change at its next start.
     pub restart_voice: bool,
-    /// `pai-cloud` must take it too: a model key changed (#8735), which
-    /// #8742's forwarder loads by `LoadCredential=`, copied only at its start.
+    /// `pai-cloud` must take it: a model key changed (#8735), which #8742's
+    /// forwarder loads by `LoadCredential=`, copied only at its start. After
+    /// the voice's restart when `restart_voice` is set too, else alone (the
+    /// agents' model, #10758).
     pub restart_cloud: bool,
     /// `pai-phonon` must start or stop (#8754): Phonon was chosen or
     /// removed, which it reads only as it starts.
@@ -1544,7 +1546,8 @@ pub const CLOUD_AFTER_REPLY: std::time::Duration = std::time::Duration::from_sec
 /// it starts, so a removed choice stops it; the voice, restarted after it,
 /// says what Phonon can't until it is ready. A lamp without the unit says so
 /// here and the voice still restarts. `pai-cloud`, when `done.restart_cloud`, restarts
-/// [`CLOUD_AFTER_REPLY`] (5 s) after the voice's restart returns, with no
+/// [`CLOUD_AFTER_REPLY`] (5 s) after the voice's restart returns (or after the
+/// reply alone, for the agents' model, #10758), with no
 /// rest waited for, so its reply is relayed first while the link is up. With
 /// the link down at the change, the reply held in pai-cloud's memory is lost
 /// at its restart; the key is kept and `keys.get` says so. The journal's
