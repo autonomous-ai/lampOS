@@ -424,7 +424,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             environment(eyes).get("PAI_EYES_NPU"),
-            Some("on,mesh,print,asd,gaze")
+            Some("on,mesh,print,asd,gaze,expression")
         );
         assert_eq!(
             environment(npu).get("PAI_EYES_NPU"),

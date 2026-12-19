@@ -410,3 +410,50 @@ How the conversion is set up:
   - the conversion's record: `SHA256SUMS`, `SIZES` and the `.nbg_meta.json` files;
   - `README.md`: the licence, the provenance and the hashes, the input and output conventions (checked with
     numbers), the proxy numbers, and what is left to measure (time on the lamp, and real people).
+
+## The expression (`expression`)
+
+HSEmotion's EfficientNet-B0 with eight AffectNet expressions
+(`enet_b0_8_best_vgaf.onnx`, 16,039,595 bytes, SHA-256 `fa07e841…c898`,
+Apache-2.0 weights trained on AffectNet and VGGFace2; the product owner
+approved AffectNet-trained mood models on 15 Dec, as relayed on #10529:
+https://github.com/autonomous-ai/physical-ai/issues/10529#issuecomment-7726443908)
+is converted on the same host and toolkit, from faces
+made on the Mac. The record of what this build pins is
+`expression/README.md`, with the `.nb` file's hash, size and tensors.
+
+**The inputs** (`<sets>/expr`: `224/calib/`, `224/heldout/` and
+`heldout.tsv`) are RAF-DB faces shrunk to 66 px and enlarged to 224, u8,
+made on the Mac by the vision evals' `npu-tools/make_expression_set.py`
+(300 calibration faces from RAF-DB's train split, all 3,068 test faces held
+out).
+
+**The conversion**, on the x86-64 host where `convert_yunet.sh` made
+`~/scholes-npu`, in a work dir of its own beside it (its `env.sh` and
+`acu.sh` keep every file inside it), pushed, run and pulled from the Mac by
+the vision evals' `npu-tools/run_remote_mc.sh`:
+
+```sh
+models/training/npu-yunet/convert_expression.sh <work dir> enet_b0_8_best_vgaf.onnx <sets>/expr
+```
+
+(`SIDES`, `"224 112"` by default, as it was run: the 112 conversions were
+made and not used; `SIDES=224` makes only the 224 ones.) It cuts the
+model (`cut_static.py`: batch 1, the input side fixed, timm's dynamic
+padding and the BatchNorms folded), writes the IMAGE_RGB pre-process node
+with ImageNet's mean and standard deviation per channel
+(`make_inputmeta_rgb.py`), calibrates int16 dynamic fixed point and uint8
+asymmetric affine with `--algorithm normal`, simulates every held-out face
+in ACUITY (`acuity_run.py`, which takes a per-channel `--input-mean` and
+`--input-scale`), exports with `--pack-nbg-unify --optimize
+VIP9000NANODI_PID0X1000003B` and the driver's op table (`npu_targets.py`),
+runs the first 40 faces as the `.nb` itself on Vivante's simulator
+(`nbg_sim.sh`, `nbg_io.py`, `hands_npu_io.py`), compares each with float
+(`compare_expression.py`) and describes the tensors (`mc_npu_io.py`).
+
+**The result**, pinned by `pai_npu::faces`:
+`hsemotion_enet_b0_224_int16.nb`, 7,387,344 bytes, SHA-256
+`d222219c575ecbad4d6b8aeb840194fe1223ddfb7835ab6f9a257a752765e231`. Its top
+class is the float model's on 3,060 of 3,068 RAF-DB test faces in ACUITY's
+simulation, and on 40 of 40 as the `.nb` on Vivante's simulator; uint8 per
+tensor on 702 of 3,068, so it is not used.

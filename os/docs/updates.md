@@ -83,6 +83,14 @@ to the historical units before comparing them. While the Store lacks the
 30 minutes. The eyes use the face mesh alone. Returning to 21233 restores
 its units without `,gaze`.
 
+The same two units then add `,expression` after `,gaze`, each with its own
+comment after the gaze's (#10790). The test applies just those edits too.
+While the Store lacks the `expression/` model, pai-npu answers the op
+`unavailable` and retries the fetch after 30 seconds, doubling the delay up
+to 30 minutes; the eyes ask again every 5 minutes, and their seems read is
+Blendshape V2's alone. Returning to 21233 restores its units without
+`,expression`.
+
 pai-npu's unit takes no `--socket` and pai-control's comment names the
 bus's `npu/app` instead of `npu.sock` (#10152: `npu.sock` moved onto the
 bus). The test applies just those edits (`stable_writes.rs`, `CHANGED`)

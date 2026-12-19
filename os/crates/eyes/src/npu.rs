@@ -234,9 +234,10 @@ impl Mode {
 }
 
 /// The whole switch: the detector's mode, whether the mesh goes too, the
-/// print's mode, if it goes, and whether the eyes may ask Light-ASD's two
+/// print's mode, if it goes, whether the eyes may ask Light-ASD's two
 /// encoders (`,asd`, #9157; the speaking read asks them only with
-/// `PAI_EYES_SPEAKING_ASD`, [`crate::asd`]).
+/// `PAI_EYES_SPEAKING_ASD`, [`crate::asd`]), and whether the seems read
+/// asks the expression model (`,expression`, #1671).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Switch {
     pub mode: Mode,
@@ -250,6 +251,9 @@ pub struct Switch {
     /// the eyes' gaze worker asks for the largest face with `,mesh` `on`
     /// ([`crate::gaze_worker`]).
     pub gaze: bool,
+    /// `,expression`: the seems read (`--seems-blendshapes`) asks pai-npu's
+    /// `expression` op for the near face's mood ([`crate::expression`]).
+    pub expression: bool,
 }
 
 impl Switch {
@@ -259,17 +263,18 @@ impl Switch {
         print: None,
         asd: false,
         gaze: false,
+        expression: false,
     };
 
     /// `shadow` or `on`, then any of `,mesh`, `,print` or `,print=shadow`,
-    /// `,asd` and `,gaze`, each once, in any order: `shadow,mesh`,
-    /// `on,mesh,print=shadow`, `on,print`, `on,mesh,print,asd,gaze`. Unset, empty or `off` is off;
+    /// `,asd`, `,gaze` and `,expression`, each once, in any order: `shadow,mesh`,
+    /// `on,mesh,print=shadow`, `on,print`, `on,mesh,print,asd,gaze,expression`. Unset, empty or `off` is off;
     /// anything else (`mesh` or `print` alone, after `off`, twice, or
     /// another word) is off and said.
     pub fn parse(value: Option<&str>) -> Result<Self, String> {
         let refused = || {
             format!(
-                "{ENVIRONMENT}={:?} is not off, or shadow or on with ,mesh, ,print or ,print=shadow, ,asd and ,gaze: off",
+                "{ENVIRONMENT}={:?} is not off, or shadow or on with ,mesh, ,print or ,print=shadow, ,asd, ,gaze and ,expression: off",
                 value.unwrap_or("")
             )
         };
@@ -281,6 +286,7 @@ impl Switch {
             print: None,
             asd: false,
             gaze: false,
+            expression: false,
         };
         for part in parts {
             match part {
@@ -290,6 +296,7 @@ impl Switch {
                 "print=shadow" if switch.print.is_none() => switch.print = Some(Mode::Shadow),
                 "asd" if !switch.asd => switch.asd = true,
                 "gaze" if !switch.gaze => switch.gaze = true,
+                "expression" if !switch.expression => switch.expression = true,
                 _ => return Err(refused()),
             }
         }
@@ -360,6 +367,14 @@ pub struct Breaker {
     open_until: Option<Instant>,
     /// The one ask after a cool-off is under way.
     probing: bool,
+    /// What stands in while it is open: the CPU's model, or for the
+    /// expression read (no CPU model) Blendshape V2's read alone.
+    alone: &'static str,
+    /// Whether a failed try after a cool-off is said only when its word
+    /// changes (the expression read, which waits for the Store's model).
+    quiet: bool,
+    /// The word of the last failure said.
+    said: Option<String>,
     pub opened: u64,
     pub closed: u64,
 }
@@ -373,9 +388,25 @@ impl Breaker {
             open_since: None,
             open_until: None,
             probing: false,
+            alone: "the CPU's",
+            quiet: false,
+            said: None,
             opened: 0,
             closed: 0,
         }
+    }
+
+    /// For an op with no CPU model (the expression read, #1671): `alone`
+    /// stands in while it is open; a model pai-npu doesn't have
+    /// (`unavailable`) keeps it open for `cool_off` each time, any other
+    /// failure for [`COOL_OFF`] as the others; and a failed try after it is
+    /// said only when its word changes, so a lamp whose Store has no model
+    /// yet says so once, not every cool-off.
+    pub fn standing_in(mut self, alone: &'static str, cool_off: Duration) -> Self {
+        self.alone = alone;
+        self.cool_off = cool_off;
+        self.quiet = true;
+        self
     }
 
     /// Whether it is open now: the op the CPU's alone.
@@ -406,13 +437,26 @@ impl Breaker {
                 if self.probing || (self.open_until.is_none() && self.in_a_row >= BREAK_AFTER) {
                     let again = self.probing;
                     self.probing = false;
-                    self.open_until = Some(now + self.cool_off);
+                    // A standing-in op waits long only for a model pai-npu
+                    // doesn't have; a late answer (behind two faces'
+                    // Light-ASD runs) costs the usual cool-off.
+                    let cool_off = if self.quiet && failure.word() != "unavailable" {
+                        COOL_OFF
+                    } else {
+                        self.cool_off
+                    };
+                    self.open_until = Some(now + cool_off);
                     if !again {
                         self.open_since = Some(now);
                         self.opened += 1;
                     }
+                    let word = failure.word().to_owned();
+                    if self.quiet && again && self.said.as_deref() == Some(word.as_str()) {
+                        return None;
+                    }
+                    self.said = Some(word);
                     return Some(format!(
-                        "{ENVIRONMENT} {}: {} ({}): the CPU's alone for {} s (breaker open)",
+                        "{ENVIRONMENT} {}: {} ({}): {} alone for {} s (breaker open)",
                         self.op,
                         if again {
                             "the NPU failed again".to_owned()
@@ -420,7 +464,8 @@ impl Breaker {
                             format!("{} failures in a row", self.in_a_row)
                         },
                         failure.word(),
-                        self.cool_off.as_secs_f32()
+                        self.alone,
+                        cool_off.as_secs_f32()
                     ));
                 }
                 None
@@ -430,6 +475,7 @@ impl Breaker {
                 self.in_a_row = 0;
                 self.probing = false;
                 self.open_until = None;
+                self.said = None;
                 self.open_since.take().map(|since| {
                     self.closed += 1;
                     format!(
@@ -1311,6 +1357,50 @@ pub fn ask_gaze(socket: &Path, patch: &[u8], wait: Duration) -> Result<GazeAnswe
         angles,
         took: began.elapsed(),
     })
+}
+
+/// The ask's line for one face of the expression read (#1671).
+pub fn expression_ask_line() -> Value {
+    json!({"op": "expression", "width": crate::expression::SIDE, "height": crate::expression::SIDE, "layout": "rgb_interleaved", "bytes": crate::expression::BYTES})
+}
+
+/// The eight scores tensor an answer describes: `[1, 8]`.
+pub fn expression_scores_of(tensors: &[Value], bytes: &[u8]) -> Result<Vec<f32>, String> {
+    let [described] = tensors else {
+        return Err(format!("{} tensors, not 1", tensors.len()));
+    };
+    if described["dims"] != json!([1, 8]) {
+        return Err(format!("scores of {}, not [1, 8]", described["dims"]));
+    }
+    let scores = dequantise(described, bytes)?;
+    if scores.len() != 8 || scores.iter().any(|score| !score.is_finite()) {
+        return Err("not eight scores".to_owned());
+    }
+    Ok(scores)
+}
+
+/// How long the seems thread waits for pai-npu's expression answer: off
+/// the look, so longer than a look's [`WAIT`], and time to wait behind one
+/// Light-ASD encoder run (`asd_visual`: 354 ms at p50 and 397 ms at most,
+/// npu.md) before its own run, with room to spare. Other reads that may
+/// one day hold the NPU first are not timed here.
+pub const EXPRESSION_WAIT: Duration = Duration::from_millis(900);
+/// How long the expression read's breaker stays open: pai-npu answers
+/// `unavailable` until the Store has the model, which comes once, so a
+/// try each 5 minutes is enough.
+pub const EXPRESSION_COOL_OFF: Duration = Duration::from_secs(300);
+
+/// Asks the socket at `socket` for one face's eight expression scores
+/// (`face`: [`crate::expression::Cut::bytes`]), within `wait`.
+pub fn ask_expression(socket: &Path, face: &[u8], wait: Duration) -> Result<Vec<f32>, Failure> {
+    if face.len() != crate::expression::BYTES {
+        return Err(Failure::Failed(format!("a face of {} bytes", face.len())));
+    }
+    let (answer, bytes) = exchange(socket, &expression_ask_line(), face, wait)?;
+    let tensors = answer["tensors"]
+        .as_array()
+        .ok_or_else(|| Failure::Failed("an answer without tensors".to_owned()))?;
+    expression_scores_of(tensors, &bytes).map_err(Failure::Failed)
 }
 
 /// A face's eyes apart, in the pixels of the picture the detector ran on.

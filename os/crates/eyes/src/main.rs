@@ -1164,8 +1164,19 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     // two run side by side for the measure (the first builder, 09:51).
     /// One read's outcome, how long it took, and when its face was seen.
     type SeemsRead = (Result<pai_msgs::HumanSeems, String>, Duration, u64);
-    /// The look's mesh points or crop, the eye line and the time of the look.
-    type SeemsOffer = (pai_eyes::blendshapes::Input, (f32, f32), u64);
+    /// The look's mesh points or crop, the eye line, the time of the look,
+    /// with PAI_EYES_NPU's `,expression` the face's box as the look cut it
+    /// (`expression::Cut`, enlarged for the expression model on the seems
+    /// thread, #1671), and the face read and its passing id (for the friend's
+    /// judgement over seconds).
+    type SeemsOffer = (
+        pai_eyes::blendshapes::Input,
+        (f32, f32),
+        u64,
+        Option<pai_eyes::expression::Cut>,
+        pai_eyes::faces::Face,
+        Option<u32>,
+    );
     enum Reader {
         FerPlus(pai_eyes::seems::Reader),
         /// On its own thread: the look offers the face's mesh points, or
@@ -1180,21 +1191,45 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         reader: Reader,
         read_at: Option<Instant>,
         reads: u32,
+        /// Of them, those the expression model said (#1671).
+        by_model: u32,
         spent: Duration,
         /// The longest read: the most one look was held back by it.
         longest: Duration,
         told_at: Instant,
     }
     let mut readers = Vec::new();
+    // The sitting's reads (`friend.rs`): judged on the seems thread, and
+    // dropped by the look when the lamp has no yes to face reads or the
+    // camera closes; an ended sitting by the next read. Never written.
+    let friend = pai_eyes::friend::Shared::new();
     if let Some(model) = &arguments.seems {
         readers.push(Reader::FerPlus(pai_eyes::seems::Reader::load(model)?));
     }
+    // With PAI_EYES_NPU's `,expression` (#1671): the seems read asks
+    // pai-npu's expression model for the near face's mood, behind its own
+    // breaker; with no answer the read is Blendshape V2's alone, as before.
+    let expression_npu =
+        pai_eyes::npu::Switch::parse(std::env::var(pai_eyes::npu::ENVIRONMENT).ok().as_deref())
+            .is_ok_and(|switch| switch.mode != pai_eyes::npu::Mode::Off && switch.expression);
     if let Some(model) = &arguments.seems_blendshapes {
         let reader = pai_eyes::blendshapes::Reader::load(model)?;
         let mut mesh = load_mesh()?.ok_or("--seems-blendshapes needs --mouth-model")?;
+        let mut expression_breaker = expression_npu.then(|| {
+            pai_eyes::npu::Breaker::new("expression")
+                .standing_in("Blendshape V2's read", pai_eyes::npu::EXPRESSION_COOL_OFF)
+        });
+        if expression_npu {
+            eprintln!(
+                "pai-eyes: {} ,expression: the seems read asks pai-npu's expression model at {} for the near face's mood, and the friend at the desk judges the sitting's last seconds of reads together (friend.rs)",
+                pai_eyes::npu::ENVIRONMENT,
+                pai_eyes::npu::SOCKET
+            );
+        }
+        let friend = friend.clone();
         let (latest, done) = pai_eyes::latest::worker(
             "eyes-seems",
-            move |(input, eye_line, at_us): SeemsOffer| -> SeemsRead {
+            move |(input, eye_line, at_us, face_cut, face, id): SeemsOffer| -> SeemsRead {
                 let began = Instant::now();
                 let landmarks = match input {
                     pai_eyes::blendshapes::Input::Landmarks(landmarks) => Ok(landmarks),
@@ -1202,10 +1237,57 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         mesh.landmarks_of(crop).map_err(|error| error.to_string())
                     }
                 };
-                let read = landmarks.and_then(|landmarks| {
+                let movements = landmarks.and_then(|landmarks| {
                     let points = pai_eyes::blendshapes::points(&landmarks, eye_line)
                         .ok_or("no face to read")?;
-                    reader.read(&points).map_err(|error| error.to_string())
+                    reader.scores(&points).map_err(|error| error.to_string())
+                });
+                // The expression model's eight scores, when it answers.
+                let scores = match (expression_breaker.as_mut(), face_cut) {
+                    (Some(breaker), Some(face_cut)) if movements.is_ok() => {
+                        let now = Instant::now();
+                        if breaker.allows(now) {
+                            let answer = pai_eyes::npu::ask_expression(
+                                std::path::Path::new(pai_eyes::npu::SOCKET),
+                                &face_cut.bytes(),
+                                pai_eyes::npu::EXPRESSION_WAIT,
+                            );
+                            if let Some(said) =
+                                breaker.answered(answer.as_ref().err(), Instant::now())
+                            {
+                                eprintln!("pai-eyes: {said}");
+                            }
+                            answer.ok()
+                        } else {
+                            None
+                        }
+                    }
+                    _ => None,
+                };
+                // Without `,expression`, Blendshape V2's read exactly as
+                // before; with it, this read's kind from the yawn and the
+                // model, or else Blendshape V2's kind with its smile, and the
+                // mood the sitting's last seconds name together.
+                let read = movements.and_then(|movements| {
+                    if expression_npu {
+                        pai_eyes::expression::read(scores.as_deref(), &movements).map(|mut read| {
+                            let shares = scores.as_deref().and_then(pai_eyes::expression::shares);
+                            if let Some(glance) = pai_eyes::friend::Glance::of(
+                                at_us,
+                                shares.as_ref(),
+                                &movements,
+                                &face,
+                                id,
+                            ) {
+                                read.mood =
+                                    Some(friend.see(glance).unwrap_or(pai_msgs::SeemsMood::None));
+                            }
+                            read
+                        })
+                    } else {
+                        pai_eyes::blendshapes::judge(&movements)
+                    }
+                    .ok_or_else(|| "the model gave no 52 scores".to_owned())
                 });
                 (read, began.elapsed(), at_us)
             },
@@ -1218,6 +1300,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             reader,
             read_at: None,
             reads: 0,
+            by_model: 0,
             spent: Duration::ZERO,
             longest: Duration::ZERO,
             told_at: Instant::now(),
@@ -2283,6 +2366,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             }
             asd_faces.clear();
             asd_fresh = false;
+            // Nor does the friend: the sitting ends with the camera.
+            friend.clear();
             // After the stop has returned, never before (#1802).
             if let Some(closed) = receipt.due(port.is_none()) {
                 eprintln!(
@@ -2642,6 +2727,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             }
             asd_faces.clear();
             asd_fresh = false;
+            // Nor does the friend: the sitting ends with the camera.
+            friend.clear();
             tell(Seen { face: None });
             if let Some(image) = camera_image.as_mut() {
                 image.closed();
@@ -2703,6 +2790,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             }
             asd_faces.clear();
             asd_fresh = false;
+            // Nor does the friend: the sitting ends with the camera.
+            friend.clear();
             if let Some(image) = camera_image.as_mut() {
                 image.closed();
             }
@@ -3417,7 +3506,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         // How the near face seems, at most every 2 s and
                         // only with the lamp's kept yes, for everyone it sees
                         // (privacy-switch.md):
-                        // a kind and a confidence on the bus, nothing kept.
+                        // a kind and a confidence on the bus, no face or
+                        // picture kept (the friend's numbers for the sitting,
+                        // in memory, until it ends, the yes goes or the
+                        // camera closes).
                         // One reader a look, so two readers' times never
                         // add up in one look's delay (the reviewer on
                         // #2132): the other's turn comes on the next.
@@ -3446,6 +3538,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                     pai_eyes::seems::Due::NoYes => {
                                         // Asked again in 2 s, not every look.
                                         seems.read_at = Some(Instant::now());
+                                        // No yes: the sitting's reads go too.
+                                        friend.clear();
                                         if face_yes_told != Some(false) {
                                             eprintln!(
                                                 "pai-eyes: no yes to face reads in {}: no face is read",
@@ -3507,6 +3601,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 match read {
                                     Ok(read) => {
                                         seems.reads += 1;
+                                        if read.from == pai_msgs::SeemsReader::Expression {
+                                            seems.by_model += 1;
+                                        }
                                         seems.spent += took;
                                         seems.longest = seems.longest.max(took);
                                         // As of when the face was seen, so a
@@ -3527,8 +3624,12 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                         "pai-eyes: {} face reads by {} in the last minute, {} ms each, the longest {} ms ({})",
                                         seems.reads,
                                         match seems.reader {
-                                            Reader::FerPlus(_) => "FER+",
-                                            Reader::Blendshapes { .. } => "Blendshape V2",
+                                            Reader::FerPlus(_) => "FER+".to_owned(),
+                                            Reader::Blendshapes { .. } if expression_npu => format!(
+                                                "Blendshape V2 and the expression model ({} the model's)",
+                                                seems.by_model
+                                            ),
+                                            Reader::Blendshapes { .. } => "Blendshape V2".to_owned(),
                                         },
                                         seems.spent.as_millis() / u128::from(seems.reads),
                                         seems.longest.as_millis(),
@@ -3540,6 +3641,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 }
                                 seems.told_at = Instant::now();
                                 seems.reads = 0;
+                                seems.by_model = 0;
                                 seems.spent = Duration::ZERO;
                                 seems.longest = Duration::ZERO;
                             }
@@ -3557,6 +3659,22 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 .iter()
                                 .position(|(at, _)| *at == index)
                                 .map(|at| meshed.swap_remove(at));
+                            // The face's box for the expression model (#1671),
+                            // from the full look when the print uses it (the
+                            // picture's for a face too near), only when it is
+                            // asked: the look copies the square, the seems
+                            // thread enlarges it.
+                            let face_cut = expression_npu
+                                .then(|| {
+                                    full_frame
+                                        .as_ref()
+                                        .filter(|_| full_crop)
+                                        .and_then(|full| pai_eyes::expression::cut_full(full, face))
+                                        .or_else(|| pai_eyes::expression::cut(&picture, face))
+                                })
+                                .flatten();
+                            // Its passing id: another id ends the sitting.
+                            let id = bus_out.as_ref().and_then(|bus| bus.id_at(index));
                             match pai_eyes::blendshapes::input(points, index, || {
                                 if full_mouth {
                                     pixels.mesh_crop(picture.filled, face, true)
@@ -3567,7 +3685,14 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             .zip(pai_eyes::mesh::eye_line(face))
                             {
                                 Some((input, eye_line)) => {
-                                    latest.offer((input, eye_line, pai_ipc::monotonic_us()));
+                                    latest.offer((
+                                        input,
+                                        eye_line,
+                                        pai_ipc::monotonic_us(),
+                                        face_cut,
+                                        *face,
+                                        id,
+                                    ));
                                 }
                                 None => {
                                     eprintln!("pai-eyes: the face was not read: no face to read");

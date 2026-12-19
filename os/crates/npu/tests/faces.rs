@@ -134,6 +134,7 @@ const ON: Wanted = Wanted {
     print: false,
     asd: false,
     gaze: false,
+    expression: false,
 };
 const ON_MESH: Wanted = Wanted {
     faces: true,
@@ -141,6 +142,7 @@ const ON_MESH: Wanted = Wanted {
     print: false,
     asd: false,
     gaze: false,
+    expression: false,
 };
 const ON_PRINT: Wanted = Wanted {
     faces: true,
@@ -148,6 +150,7 @@ const ON_PRINT: Wanted = Wanted {
     print: true,
     asd: false,
     gaze: false,
+    expression: false,
 };
 const ALL: Wanted = Wanted {
     faces: true,
@@ -155,6 +158,7 @@ const ALL: Wanted = Wanted {
     print: true,
     asd: false,
     gaze: false,
+    expression: false,
 };
 
 #[test]
@@ -195,6 +199,7 @@ fn without_its_socket_or_with_the_switch_off_nothing_of_faces_runs() {
             asd_models: None,
             gaze_model: None,
             hands_models: Some((Origin::Store, Origin::Store)),
+            expression_model: None,
         }))
     );
     assert_eq!(
@@ -207,6 +212,7 @@ fn without_its_socket_or_with_the_switch_off_nothing_of_faces_runs() {
             asd_models: None,
             gaze_model: None,
             hands_models: Some((Origin::Store, Origin::Store)),
+            expression_model: None,
         }))
     );
     // Development: files by path, the flags alone deciding, as before.
@@ -221,6 +227,7 @@ fn without_its_socket_or_with_the_switch_off_nothing_of_faces_runs() {
                 asd_models: None,
                 gaze_model: None,
                 hands_models: None,
+                expression_model: None,
             }))
         );
         assert_eq!(
@@ -239,6 +246,7 @@ fn without_its_socket_or_with_the_switch_off_nothing_of_faces_runs() {
                 asd_models: None,
                 gaze_model: None,
                 hands_models: None,
+                expression_model: None,
             }))
         );
     }
@@ -285,6 +293,41 @@ fn the_print_model_comes_by_path_or_from_the_store_with_print_in_the_switch() {
         Settings::from_flags(None, Some("/opt/m.nb"), None, Some("/opt/print.nb"), ALL).is_err()
     );
     assert!(Settings::from_flags(None, None, None, Some("/opt/print.nb"), Wanted::OFF).is_err());
+}
+
+/// `,expression` asks for the expression read's model from the Store; by
+/// path, for development, only beside the detector's own (#1671).
+#[test]
+fn the_expression_model_comes_by_path_or_from_the_store_with_expression_in_the_switch() {
+    let socket = Some("/run/x.sock");
+    let wanted = Wanted::parse(Some("on,mesh,print,asd,expression")).unwrap();
+    assert!(wanted.expression && wanted.mesh && wanted.print && wanted.asd);
+    let store = Settings::from_flags(socket, None, None, None, wanted)
+        .unwrap()
+        .unwrap();
+    assert_eq!(store.expression_model, Some(Origin::Store));
+    assert!(store.from_store());
+    let without = Settings::from_flags(socket, None, None, None, ALL)
+        .unwrap()
+        .unwrap();
+    assert_eq!(without.expression_model, None);
+    let by_path = Settings::with_expression_path(
+        Settings::from_flags(socket, Some("/opt/m.nb"), None, None, Wanted::OFF).unwrap(),
+        Some("/opt/expression.nb"),
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(
+        by_path.expression_model,
+        Some(Origin::Path("/opt/expression.nb".into()))
+    );
+    assert!(!by_path.from_store());
+    // Without the detector's model by path, or without the socket: refused.
+    assert!(Settings::with_expression_path(Some(store), Some("/opt/expression.nb")).is_err());
+    assert!(Settings::with_expression_path(None, Some("/opt/expression.nb")).is_err());
+    for value in ["on,expression,expression", "expression", "off,expression"] {
+        assert!(Wanted::parse(Some(value)).is_err(), "{value}");
+    }
 }
 
 #[test]
@@ -379,12 +422,12 @@ fn the_product_units_turn_the_faces_on_in_both_with_every_model_from_the_store()
     // in both units, so pai-npu serves exactly what the eyes ask of it.
     assert_eq!(
         environment(&npu, SWITCH).as_deref(),
-        Some("on,mesh,print,asd,gaze")
+        Some("on,mesh,print,asd,gaze,expression")
     );
     assert_eq!(environment(&npu, SWITCH), environment(&eyes, SWITCH));
     let wanted = Wanted::parse(environment(&npu, SWITCH).as_deref()).unwrap();
-    // The faces, the mesh, the print and Light-ASD's encoders, each from the
-    // Store.
+    // The faces, the mesh, the print, Light-ASD's encoders and the
+    // expression read's model (#1671), each from the Store.
     assert_eq!(
         Settings::from_flags(socket, None, None, None, wanted),
         Ok(Some(Settings {
@@ -395,6 +438,7 @@ fn the_product_units_turn_the_faces_on_in_both_with_every_model_from_the_store()
             asd_models: Some((Origin::Store, Origin::Store)),
             gaze_model: Some(Origin::Store),
             hands_models: Some((Origin::Store, Origin::Store)),
+            expression_model: Some(Origin::Store),
         }))
     );
     // Off again (a drop-in's `off`, or the line removed): nothing of faces
@@ -1030,6 +1074,93 @@ fn a_mesh_crop_in_gives_its_landmarks_out_on_the_same_socket() {
         ),
         (1, 1)
     );
+}
+
+/// The expression read's one output as the int16 model gives it: `[1, 8]`,
+/// fixed point at fl 10.
+fn expression_outputs() -> Vec<Tensor> {
+    vec![Tensor {
+        dims: vec![1, 8],
+        format: Format::I16,
+        quant: Quant::Dfp { pos: 10 },
+        data: (0..8i16)
+            .flat_map(|value| (value * 100).to_le_bytes())
+            .collect(),
+    }]
+}
+
+/// A face in, its eight scores out, on the same socket as the detector;
+/// without its model the op is refused unrun (#1671).
+#[test]
+fn an_expression_face_in_gives_its_eight_scores_out_on_the_same_socket() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, config) = model(dir.path());
+    let expression_path = dir.path().join("expression.nb");
+    let bytes = b"a stand-in for the converted expression model".to_vec();
+    std::fs::write(&expression_path, &bytes).unwrap();
+    let config = Config {
+        expression_bytes: bytes.len() as u64,
+        expression_sha256: Sha256::digest(&bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect(),
+        ..config
+    };
+    let input = Input {
+        width: 224,
+        height: 224,
+        planar: false,
+        half: false,
+        raw: None,
+    };
+    let (detector, expression) = (fake(), Fake::new(input, expression_outputs()));
+    let faces = Faces::with_expression(
+        config,
+        path.clone(),
+        Some(expression_path.clone()),
+        Box::new(ByPath(vec![
+            (path, detector.clone()),
+            (expression_path, expression.clone()),
+        ])),
+    );
+    // A look's preload leaves the expression model to its own thread: its
+    // load never holds a look.
+    assert!(faces.preload(Instant::now()).is_ok());
+    assert_eq!(detector.loads.load(Ordering::SeqCst), 1);
+    assert_eq!(expression.loads.load(Ordering::SeqCst), 0);
+    assert!(faces.serves_expression());
+    let socket = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
+    assert_eq!(
+        faces::expression_ask_line(),
+        json!({"op": "expression", "width": 224, "height": 224, "layout": "rgb_interleaved", "bytes": 150_528})
+    );
+    let face: Vec<u8> = (0..faces::EXPRESSION_BYTES)
+        .map(|index| (index % 251) as u8)
+        .collect();
+    let (line, answer) = ask(&socket, &faces::expression_ask_line(), &face).unwrap();
+    assert_eq!(line["ok"], true, "{line}");
+    assert_eq!(line["op"], "expression");
+    assert_eq!(
+        line["tensors"],
+        json!([{"dims": [1, 8], "format": "i16", "quant": {"dfp": 10}}])
+    );
+    assert_eq!(answer, expression_outputs()[0].data);
+    assert_eq!(expression.runs.load(Ordering::SeqCst), 1);
+    assert_eq!(expression.loads.load(Ordering::SeqCst), 1);
+    // Where it is not served, it is refused and nothing runs.
+    let other = tempfile::tempdir().unwrap();
+    let (path, config) = model(other.path());
+    let lone = fake();
+    let faces = Faces::new(config, path, Box::new(lone.clone()));
+    let socket = served(other.path(), faces, Arc::new(|| OPEN), anyone());
+    let (answer, bytes) = ask(&socket, &faces::expression_ask_line(), &[]).unwrap();
+    assert_eq!(answer["code"], "bad_request");
+    assert!(
+        answer["why"].as_str().unwrap().contains("not served here"),
+        "{answer}"
+    );
+    assert!(bytes.is_empty());
+    assert_eq!(lone.runs.load(Ordering::SeqCst), 0);
 }
 
 #[test]
