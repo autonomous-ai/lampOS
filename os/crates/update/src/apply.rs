@@ -513,6 +513,11 @@ pub fn writes(steps: &[Step]) -> Vec<String> {
         .collect()
 }
 
+/// Whether a request is staged for the writer and not yet done.
+pub fn asked(records: &Path) -> bool {
+    fs::symlink_metadata(folder(records).join(REQUEST)).is_ok()
+}
+
 fn folder(records: &Path) -> PathBuf {
     records.join(FOLDER)
 }
@@ -731,6 +736,14 @@ pub fn run(
     let Some(request) = read_json::<Request>(&folder.join(REQUEST))
         .map_err(|e| failed(&folder.join(REQUEST), e))?
     else {
+        // A round starts this writer with no request when old settings
+        // names wait for their links and no settings change will start it
+        // (Reviewer 1 on #11655).
+        if crate::migration::job::return_gone_at(records, key) {
+            for line in crate::migration::settings_links::forward(root) {
+                say(&line);
+            }
+        }
         say("nothing is asked: no request");
         return Ok(());
     };

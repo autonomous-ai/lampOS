@@ -81,6 +81,30 @@ fn an_old_file_with_a_new_twin_becomes_its_link_and_reads_the_new() {
     assert!(forward(root).is_empty());
 }
 
+/// Reviewer 1 on #11655: a build that changes no settings never starts
+/// the writer, so a round looks, read only, and starts it while links wait.
+#[test]
+fn pending_is_what_forward_would_make_and_nothing_it_would_leave() {
+    let tmp = lamp();
+    let root = tmp.path();
+    assert!(!pending(root));
+    put(root, "etc/lampOS/only-old.env", "kept");
+    put(root, "etc/lampOS/kit", "a file");
+    put(root, "etc/pai/kit/x", "a folder");
+    put(root, "etc/lampOS/update.env", "old");
+    put(root, "etc/pai/update.env", "new");
+    assert!(!pending(root), "only what forward leaves");
+    put(root, "etc/lampOS/setup/display-name", "old");
+    put(root, "etc/pai/setup/display-name", "new");
+    assert!(pending(root));
+    forward(root);
+    assert!(!pending(root));
+    put(root, "etc/pai/zone.env", "new");
+    assert!(pending(root), "an old name with nothing there");
+    forward(root);
+    assert!(!pending(root));
+}
+
 #[test]
 fn an_old_name_with_nothing_there_leads_to_its_new_home() {
     let tmp = lamp();

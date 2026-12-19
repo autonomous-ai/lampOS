@@ -608,6 +608,28 @@ pub(crate) fn observed_round(
         run.say(&line);
         run.records.log("old-program-folder", &line);
     }
+    // Once no return can run, the old settings names lead to the new ones
+    // (Names goal 3, #9961 c7860464150). Only the settings writer may write
+    // /etc: a switch that writes settings has it make them, and while they
+    // wait with no such switch, the round starts it with nothing asked
+    // (Reviewer 1 on #11655). Never over a staged request.
+    if crate::migration::job::return_gone(config)
+        && !crate::apply::asked(run.records.folder())
+        && crate::migration::settings_links::pending(&config.root)
+    {
+        let started = crate::apply::writer(&config.root, run.world.systemd).and_then(|writer| {
+            run.world
+                .systemd
+                .restart(writer)
+                .map_err(|why| format!("{writer}: {why}"))
+        });
+        let line = match started {
+            Ok(()) => "the settings writer was started for the old settings names".to_owned(),
+            Err(why) => format!("the old settings names wait for their links: {why}"),
+        };
+        run.say(&line);
+        run.records.log("old-settings-name", &line);
+    }
     let developer = crate::developer::Paths::under(&config.root);
     if developer.installed() && developer.pending.exists() {
         let mut act = |args: &[&str]| match args {

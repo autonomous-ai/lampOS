@@ -127,6 +127,47 @@ pub fn forward(root: &Path) -> Vec<String> {
     said
 }
 
+/// Whether [`forward`] has a link or a folder to make: read only, as a
+/// round may look (its sandbox can't write `/etc`). What `forward` would
+/// leave and say is not pending.
+pub fn pending(root: &Path) -> bool {
+    entry(&root.join(OLD)).ok() == Some(Entry::Folder)
+        && entry(&root.join(NEW)).ok() == Some(Entry::Folder)
+        && due(root, "", 0)
+}
+
+fn due(root: &Path, under: &str, depth: usize) -> bool {
+    let Ok(read) = fs::read_dir(root.join(NEW).join(under)) else {
+        return false;
+    };
+    let names: Vec<String> = read
+        .filter_map(|e| e.ok())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| !n.starts_with('.'))
+        .collect();
+    names.into_iter().any(|name| {
+        let rel = if under.is_empty() {
+            name
+        } else {
+            format!("{under}/{name}")
+        };
+        if kept(&rel) {
+            return false;
+        }
+        match (
+            entry(&root.join(OLD).join(&rel)),
+            entry(&root.join(NEW).join(&rel)),
+        ) {
+            (Ok(Entry::Missing), Ok(Entry::Folder | Entry::File | Entry::Link(_))) => true,
+            (Ok(Entry::File), Ok(Entry::File)) => true,
+            (Ok(Entry::Folder), Ok(Entry::Folder)) => {
+                depth + 1 < DEPTH && due(root, &rel, depth + 1)
+            }
+            _ => false,
+        }
+    })
+}
+
 fn walk(root: &Path, under: &str, depth: usize, said: &mut Vec<String>) {
     let folder = root.join(NEW).join(under);
     let Ok(read) = fs::read_dir(&folder) else {
