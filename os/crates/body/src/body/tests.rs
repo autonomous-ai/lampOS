@@ -24336,3 +24336,101 @@ fn held_by_a_program_it_is_not_let_go() {
     assert_eq!(report.rest_releases, 0);
     assert_eq!(lamp.servos.map(|servo| servo.torque), [1; 5]);
 }
+
+/// Standing at rest with someone there (a settle is played only under presence), asked each clip at its time: what was
+/// playing and where the arm's goals were, every step.
+#[allow(clippy::type_complexity)]
+fn settling_run(
+    asks: Vec<(Duration, &'static Clip, Priority)>,
+    seconds: u64,
+) -> (BodyReport, Vec<(Duration, Option<&'static str>, [u16; 2])>) {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(seconds));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    let limits = Limits {
+        arbitration: true,
+        presence: true,
+        ..gesture_limits()
+    };
+    let (time, heard, seen_at) = (clock.time.clone(), clock.time.clone(), clock.time.clone());
+    let mut asks = VecDeque::from(asks);
+    let mut seen = Vec::new();
+    let report = run_arbitrated(
+        &mut lamp,
+        &mut clock,
+        limits,
+        Some(HOME),
+        Some(standing(100, 60)),
+        None,
+        move || {
+            Some(if heard.get() < Duration::from_secs(2) {
+                (Mood::Listening, 100)
+            } else {
+                (Mood::Resting, 0)
+            })
+        },
+        move || match asks.front() {
+            Some((at, clip, by)) if time.get() >= *at => {
+                let asked = Asked {
+                    gesture: Some(*clip),
+                    ..Asked::default()
+                };
+                let by = *by;
+                asks.pop_front();
+                (asked, by)
+            }
+            _ => (Asked::default(), Priority::Conversation),
+        },
+        |glimpse| seen.push((seen_at.get(), glimpse.gesture, glimpse.arm_goals)),
+    );
+    (report, seen)
+}
+
+/// A gesture asked in the middle of a shift at rest that holds the arm off its stand takes the arm over where it is: the
+/// shift's offset eases out under the gesture. It used to unwind at `GESTURE_STEP`, 21 counts a step (our test lamp, 17 Dec:
+/// a move asked as a settle held the arm 54 and 36 counts low put +60 and +42 on the shoulder and the elbow in one 80 ms
+/// reading, a jerk). The gesture still begins at once.
+#[test]
+fn a_gesture_asked_in_the_middle_of_a_settle_takes_the_arm_over_without_a_step() {
+    let at = Duration::from_millis;
+    let asked = at(14_600);
+    let asks = vec![
+        (at(12_000), &crate::clips::SETTLE, Priority::Idle),
+        (asked, &crate::clips::TILT_LEFT, Priority::Conversation),
+    ];
+    let (report, seen) = settling_run(asks, 20);
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let arm_at = |when: Duration| seen.iter().rfind(|step| step.0 < when).unwrap().2;
+    let stood = arm_at(at(12_000));
+    let held = arm_at(asked);
+    assert!(
+        held[0].abs_diff(stood[0]) >= 40 && held[1].abs_diff(stood[1]) >= 25,
+        "the settle holds the arm off its stand when the gesture is asked: {stood:?} {held:?}"
+    );
+    let nod = seen
+        .iter()
+        .find(|step| step.1 == Some(crate::clips::TILT_LEFT.name))
+        .expect("the tilt plays")
+        .0;
+    assert!(nod < asked + TICK * 5, "it does not wait: {nod:?}");
+    let around: Vec<_> = seen
+        .iter()
+        .filter(|step| step.0 + TICK >= asked && step.0 < asked + at(2_000))
+        .collect();
+    let largest = [0, 1].map(|joint| {
+        around
+            .windows(2)
+            .map(|pair| pair[1].2[joint].abs_diff(pair[0].2[joint]))
+            .max()
+            .unwrap()
+    });
+    assert!(
+        largest.iter().all(|step| *step <= 6),
+        "counts in one step, shoulder and elbow: {largest:?}"
+    );
+    assert_eq!(
+        arm_at(asked + at(2_000)),
+        stood,
+        "and it is back on its stand"
+    );
+}
