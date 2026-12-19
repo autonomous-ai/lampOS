@@ -4,7 +4,7 @@ Your robot can do real jobs beside you: check on the team's coding agent, notice
 long meeting, read a recipe aloud, look at the onion in the pan. This page shows you three
 rooms in Mirror, each with moments you can play, and how to make your own program pass them.
 
-You need the kit installed and `pai sim` running, as in [Your first moment](your-first-moment.md).
+You need the PhysicalAI SDK installed and `pai sim` running, as in [Your first moment](your-first-moment.md).
 
 ## 1. Open a room
 
@@ -30,7 +30,7 @@ From a terminal, `pai sim scene meeting-room` does the same.
 ## 2. Watch the example first
 
 Open **▶ Moments**, choose a moment and press **Watch the example**. The robot plays the moment
-with the kit's own small skill, so you see what success looks like. The card lists at most three
+with the PhysicalAI SDK's own small skill, so you see what success looks like. The card lists at most three
 goals in plain words, and they tick as the robot meets them.
 
 ## 3. Copy the starter and fill in the TODO

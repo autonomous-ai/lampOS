@@ -5,7 +5,7 @@ from the terminal, Python or JavaScript.
 
 ## Set up your robot
 
-[Install the kit](../README.md#1-set-up) to get the `pai` command and the
+[Install the PhysicalAI SDK](../README.md#1-set-up) to get the `pai` command and the
 Python package. Keep the same terminal open for the steps below.
 
 ### Use the simulator
@@ -17,8 +17,8 @@ pai sim --background
 ```
 
 The simulator prints an `export ROBOT=…` line. **Run that line** if you
-already selected a robot, have several simulators or use an older kit.
-Otherwise the kit finds the only local simulator automatically.
+already selected a robot, have several simulators or use an older PhysicalAI SDK.
+Otherwise the PhysicalAI SDK finds the only local simulator automatically.
 
 ```sh
 pai doctor
@@ -64,7 +64,7 @@ The simulator returns sample answers.
 
 ### Python
 
-Save this as `hello.py` and run `python hello.py` in the kit's environment.
+Save this as `hello.py` and run `python hello.py` in the environment where you installed the PhysicalAI SDK.
 
 ```python
 import pai

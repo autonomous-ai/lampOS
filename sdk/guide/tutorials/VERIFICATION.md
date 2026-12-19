@@ -135,7 +135,7 @@ including zero. No fabricated live response is presented as evidence.
 All nine Python programs and the test code are unchanged. The existing suite
 passed **29 tests in 5.91s** against the local-source 0.1.21 environment from
 bf2be1ca8949df3d4abbdbc76407e7fd077d3bb4, including exact program/output patterns,
-progress text and fallback checks. This does not attest a newer installed kit.
+progress text and fallback checks. This does not attest a newer installed PhysicalAI SDK.
 
 ```sh
 LAMP_PYTHON_SOURCE=/tmp/9445-progress-021/source/sdk/python \
@@ -444,7 +444,7 @@ still check raw `sent` replies; page 6 still waits for its named `over` result.
 No test fixture or assertion was changed.
 
 The pages now describe the first-release bridge, Mirror and Python helpers,
-the organizer's independent kit switch, and its separation from app Connect SDK.
+the organizer's independent SDK access switch, and its separation from app Connect SDK.
 Deployment, the skills framework, simulator and generated reference are marked
 COMING LATER. The no-lamp simulator setup route is removed. The added gesture,
 temporary-light and `latest=True` explanations were checked against the local

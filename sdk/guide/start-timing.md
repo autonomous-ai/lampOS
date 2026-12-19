@@ -16,7 +16,7 @@ allows 120 seconds for each run.
 These are single runs with no robots detected. The timer used a monotonic clock
 from launching `curl | sh` to reading each output line. The script was served
 over loopback from the working tree, so the public redirect and its network
-latency are excluded. The first home had no uv, installed kit or cached packages.
+latency are excluded. The first home had no uv, installed PhysicalAI SDK or cached packages.
 Both runs used the system PATH and included the PATH hint.
 
 The Ubuntu 24.04 container check took 6.557 s and 1.685 s with a locally built
@@ -33,11 +33,11 @@ iproute2 and libnss-mdns. The tester verified the lamp was awake, passed its
 label to the installer and timestamped the output from launch to `found` and
 `it nodded.` The second run reused the same container.
 
-### 9 December 2026, kit 0.1.87, our own lamp awake: 6.8 s, with the released kit
+### 9 December 2026, PhysicalAI SDK 0.1.87, our own lamp awake: 6.8 s, with the released PhysicalAI SDK
 
-The same steps on our own lamp (the 8 December lamp), with the kit the start script pinned that day, 0.1.87,
+The same steps on our own lamp (the 8 December lamp), with the PhysicalAI SDK version the start script pinned that day, 0.1.87,
 not the earlier pin. The lamp was awake (`muted: false`) and nobody was in the room for the 10 minutes
-before the run (`room/presence` every 20 s: `someone: false`). The kit was turned on for the run and off
+before the run (`room/presence` every 20 s: `someone: false`). SDK access was turned on for the run and off
 after, and the bridge was `inactive` before and after. One `ubuntu:24.04` container, clean as above, run
 twice; the lamp named on the command line.
 
@@ -53,12 +53,12 @@ The figures are read from the run's own stamped output, kept in
 [tutorials/evidence/start-timing-0.1.87-20261209.txt](tutorials/evidence/start-timing-0.1.87-20261209.txt)
 (the lamp's name replaced). Its `== start` and `== end` stamps are one clock and its idle and run stamps another, seven hours apart (Vietnam time and UTC); the seconds in the tables are the script's own, not read from either clock.
 
-### 9 December 2026, kit 0.1.58, a second team lamp: 8.7 s on a clean computer
+### 9 December 2026, PhysicalAI SDK 0.1.58, a second team lamp: 8.7 s on a clean computer
 
 The same steps on another lamp of ours, on the same network, awake (`voice/mute` said `muted: false`;
 diagnostics passed for 111 topics and 24 services). Its owner enabled SDK access in the app
 before the run and disabled it afterward. Neither action was timed. The CLI did not print the lamp's build and we did not
-use SSH to check it, so we cannot tell whether it was a test build. Kit 0.1.58, the
+use SSH to check it, so we cannot tell whether it was a test build. PhysicalAI SDK 0.1.58, the
 start script's pin on `lamp-voice` at the time. One `ubuntu:24.04` container, clean as above, run
 twice; the lamp named on the command line.
 
@@ -74,14 +74,14 @@ The figures are read from the run's own stamped output, kept in
 [tutorials/evidence/start-timing-second-lamp-20261209.txt](tutorials/evidence/start-timing-second-lamp-20261209.txt)
 (the lamp's name and address replaced).
 
-### 8 December 2026, kit 0.1.56, our own lamp awake: 12 s on one lamp
+### 8 December 2026, PhysicalAI SDK 0.1.56, our own lamp awake: 12 s on one lamp
 
 - **Clean:** a new `ubuntu:24.04` container each time (not a VM), with a new empty home: no uv, no
-  Python, no uv or pip cache, nothing of the kit's. `curl`, `ca-certificates`, `ip` and `.local`
+  Python, no uv or pip cache, nothing of the PhysicalAI SDK's. `curl`, `ca-certificates`, `ip` and `.local`
   lookup were put in first, not timed. Everything else came over the network inside the timed part.
 - **Clock:** starts as the one command is run; each output line is stamped. The lamp's first move
   falls between `found` and `it nodded.`, so it moved between 9 and 12.2 s on a clean computer.
-- **Kit:** 0.1.56, the start script's pin on `lamp-voice` at the time.
+- **PhysicalAI SDK:** 0.1.56, the start script's pin on `lamp-voice` at the time.
 
 Three containers, each with the command run twice.
 
@@ -98,7 +98,7 @@ The goal is 120 s. The timing excludes enabling SDK access before the first run 
 "Nodded" is the lamp's own report of the gesture; no one timed the motion by eye. One lamp, one
 network and one computer; a second lamp is above.
 
-### 7 December 2026, kit 0.1.53, our own lamp: found in time, no nod
+### 7 December 2026, PhysicalAI SDK 0.1.53, our own lamp: found in time, no nod
 
 | run | found | nodded |
 |---|---|---|
