@@ -2164,6 +2164,9 @@ fn a_subscriber_keeps_statistics_of_what_came_and_what_did_not() {
 /// killed or exec's before its Drop (`<name>.<pid>.<n>.sock`, #7439).
 fn dead_socket(path: &Path) {
     drop(UnixDatagram::bind(path).unwrap());
+    // A process another test spawned holds a copy until its exec: one still held
+    // would look alive to the publisher and be sent to instead of removed.
+    wait_until_dead(path);
     assert!(path.exists());
 }
 
