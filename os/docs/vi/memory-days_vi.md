@@ -552,7 +552,8 @@ của giọng nói): chỉ với lần tìm của chính một người đã bi�
 không nhận cái nào), mỗi lượt trao đổi tìm được (không bao giờ là điều được giữ hay
 quan sát) có thể kèm thêm hai bản ghi. Có `follow_ms` (ms) thì có `next`: lượt trao
 đổi còn hiệu lực kế tiếp theo id của chính người đó, khi nó được nói không quá
-`follow_ms` sau lượt tìm được (`Days::next_said`; giọng nói gửi 300.000). Có
+`follow_ms` sau lượt tìm được (`Days::next_said`; từ #10529 giọng nói gửi
+`u64::MAX`, tức bất cứ lúc nào sau đó; trước đây gửi 300.000). Có
 `changes:true` thì có `changed_by`: lượt trao đổi sau mới nhất của người đó đổi lượt
 tìm được theo luật của correction pull hoặc một câu hay một vế câu mở đầu bằng
 "scratch the" / "change of plans" (không tính khi chỉ nhắc tới: "the cat tried to
@@ -2540,7 +2541,9 @@ trong ghi chú của nó (#9624); câu hỏi về căn phòng vẫn tìm thấy 
 
 Với `PAI_MEMORY_HITS_TOLD=on` (tắt nếu không đặt, bật trong sản phẩm (#9674), #9390 F1, mở rộng và thay
 nửa bước 7 ngày của #9393), sau danh sách đã lưu, gợi ý mỗi lượt còn hỏi
-`search` của ký ức trên cả cửa sổ lưu giữ (30 ngày, không giới hạn ngày):
+`search` của ký ức trên mọi thứ ký ức còn giữ (không giới hạn ngày; từ #10529
+giọng nói không tự cắt ở 30 ngày nữa, cửa sổ lưu giữ của kho quyết định; lần
+tìm của chính họ hỏi 20 mục trong 8.192 byte, của căn phòng 8, 10 với the stemmed recall, trong 4.096):
 phạm vi của chính lượt ấy, rồi với người đã biết là của căn phòng. Tối đa 3
 dòng, mỗi dòng «nói trước đây vào» ngày của nó. Dòng của chính họ kết thúc
 bằng `HITS_OWN_NOTE`; dòng của căn phòng đến sau và kết thúc bằng
@@ -2988,8 +2991,9 @@ trong unit pai-memory (đèn chưa có model thì nói ra và tìm theo chữ).
   phòng, hoặc không có `fused`) thì không mục nào được đánh dấu; không có
   `meant` thì câu trả lời như trước, từng byte. Một trí nhớ cũ hơn từ chối
   `meant` (`bad_request`, `deny_unknown_fields`); khi đó giọng nói gửi lại lần
-  tìm một lần nữa không có nó. Giọng nói kể tối đa 2 dòng như
-  vậy vào chỗ còn trống của các dòng đã kể (memory.md, "Recall fused").
+  tìm một lần nữa không có nó. Giọng nói kể những dòng như vậy vào
+  mọi chỗ còn trống của các dòng đã kể, theo thứ tự của câu trả lời (#10529;
+  memory.md, "Recall fused").
 - **Dòng của một panic.** Hook panic của memory chỉ ghi vào journal `pai-memory:
   panicked at FILE:LINE (thread NAME)`, không bao giờ ghi thông điệp của panic,
   vì nó có thể mang lời của một người (kể cả từ tokenizer hay mô hình khi nhúng).
