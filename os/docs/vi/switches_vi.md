@@ -415,6 +415,43 @@ mỗi công tắc được xoá cùng mã, kiểm thử và dòng của nó (#91
   pai-control) cũng bị bỏ cùng nó (control.md, "The camera"; quy tắc
   topic, #10152; #10547).
 
+## Các công tắc đã bỏ ngày 17/12/2026
+
+Cả ba (bật trong sản phẩm) bị bỏ theo nhóm 4 của #10529 và mục tiêu "Không
+thêm quy tắc mới trong code" (Leo và PM, 15/12): không đoạn code nào chọn
+điều mô hình thấy bằng cách so từ, đếm hay hẹn giờ; mô hình tự quyết qua
+lời nhắc và định nghĩa công cụ (các tham số ngày và khoảng ngày của recall).
+
+- `PAI_MEMORY_HITS_JOURNAL`: bỏ tuần 7 ngày của nhật ký (tối đa 3 dòng của 7
+  ngày gần nhất sau những điều đã nhớ, `HITS_JOURNAL`, `HITS_JOURNAL_DAYS`,
+  `HITS_JOURNAL_NOTE`). Các dòng đã kể của một lượt nói chỉ còn đến từ
+  `PAI_MEMORY_HITS_TOLD`, và chốt chặn người hỏi không xác định của #4196
+  giữ nguyên chỉ với công tắc đó.
+- `PAI_MEMORY_LOOKUP_FOCUS`: bỏ các quy tắc theo từ của nó. Lần tìm dòng đã
+  kể không còn bỏ từ gọi, từ nhắc lại hay từ chỉ thời gian khỏi câu nghe
+  được, không cụm thời gian nào («yesterday», «last night», «last week»)
+  thành khoảng ngày của lần tìm, và câu hỏi về hôm nay không còn tìm thêm
+  «tomorrow» hay đọc «tomorrow» nói hôm trước thành tối nay. Những gì sản
+  phẩm đã chạy cùng nó vẫn giữ, không cần công tắc: `alias` ở mọi lần recall
+  và ở lần tìm dòng đã kể của chính người hỏi, ghi chú dòng đã kể về từ khác
+  và tên nghe nhầm, điều đã nhận thấy được kể trước, danh sách đã nhớ khớp
+  theo gốc từ, và mô tả `about` của recall (`RECALL_ABOUT`). Không còn con số dòng
+  nào: mọi dòng lần tìm trả lời mà các luật dòng đã kể giữ lại đều có thể
+  được kể, mỗi dòng cắt còn `HIT_CHARS` (160 ký tự), chỉ bị giới hạn bởi
+  giới hạn của từng yêu cầu (20 mục trong 8.192 byte cho người hỏi và
+  10 mục trong 4.096 byte cho phòng). Dòng nối dùng chung giới hạn ký tự
+  với các mục trả về. Câu hỏi tổng quát lấy tối đa hai dòng mỗi ngày. `PAI_MEMORY_OVERALL_SPAN` và
+  `PAI_MEMORY_NOTICED_IN_RANK` có tác dụng với `PAI_MEMORY_HITS_TOLD` và
+  công tắc riêng của chúng.
+- `PAI_MEMORY_DAY_LINES_NO_WORD`: không cụm thời gian nào trong `about` của
+  recall được đọc thành khoảng ngày, và giọng nói không gửi `day_lines`. Mô
+  hình đưa ngày qua `days_ago` của recall (hoặc `days_ago_from` và
+  `days_ago_to`); `about` giờ nói "Never a day or time: give that as
+  days_ago", và rằng có `days_ago` thì chỉ tìm các câu của ngày đó có chung
+  từ với nó (không có câu nào chung từ thì không có gì; bỏ `about` để nghe
+  cả ngày). pai-memory vẫn nhận `day_lines` (giao thức không đổi), nhưng
+  không giọng nói nào gửi nó nữa.
+
 ## Các công tắc đã bỏ ngày 15/12/2026
 
 - `pai-eyes --sight-from-look` (đặt `on` cùng `--full-look` trong unit sản
@@ -689,7 +726,7 @@ thêm gì và lần tìm không bao giờ lỗi.
 
 `PAI_MEMORY_HITS_MEANING` (#9771; tắt trừ khi đặt đúng `on`; unit pai-voice
 của sản phẩm có đặt cùng the told lines by meaning (#9388), chỉ có tác dụng
-khi unit đó cũng đặt `PAI_MEMORY_HITS_TOLD` (hoặc `PAI_MEMORY_HITS_JOURNAL`) và
+khi unit đó cũng đặt `PAI_MEMORY_HITS_TOLD` và
 `PAI_MEMORY_HITS_WITHIN_MS=400` (#9933); của voice, chỉ truyền cho worker second): lần tìm của chính
 người đã biết trong gợi ý một lượt cũng gửi `"fused":true` và
 `"meaning_within_ms":N` (`PAI_MEMORY_HITS_MEANING_MS`, 20 đến 1.000, ngoài
@@ -715,13 +752,14 @@ pai-voice của sản phẩm có đặt; của voice, chỉ truyền cho worker 
 có tác dụng cùng `PAI_MEMORY_HITS_MEANING`: lần tìm gộp của chính người đó
 trong gợi ý một lượt gửi thêm câu nghe được, bỏ tên đèn ở đầu, làm
 `"meaning_query"`, và pai-memory hỏi tìm theo nghĩa bằng câu đó thay cho
-`query` (chỉ gồm các từ trọng tâm); danh sách theo từ và theo tên vẫn đọc
+`query` (là cả câu nghe được như nó là; với `recall_v2` trí nhớ bỏ các từ
+thông dụng của nó; từ #10529 nhóm 4 không còn chọn từ trọng tâm); danh sách theo từ và theo tên vẫn đọc
 `query`. Vẫn chỉ một lần nhúng mỗi lượt, trong cùng giới hạn
 `PAI_MEMORY_HITS_MEANING_MS`; bị cắt thì chỉ có các kết quả theo từ, như trước. Trí nhớ từ chối
 trường này thì được hỏi lại không có nó (`remember::send_with_stem`). Lần tìm của
 căn phòng và lần recall của câu hỏi tổng quát không bao giờ được gộp, nên không
-bao giờ mang trường này. Lý do: câu nói khác chữ gần với cả câu
-hỏi hơn là với vài từ trọng tâm. Tên đèn chỉ được bỏ khi câu mở đầu bằng
+bao giờ mang trường này. Lý do (#9633, khi `query` chỉ gồm các từ trọng
+tâm): câu nói khác chữ gần với cả câu hỏi hơn là với vài từ trọng tâm. Tên đèn chỉ được bỏ khi câu mở đầu bằng
 "Lamp" hoặc "Lamb" có dấu phẩy hoặc dấu chấm theo sau, sau tối đa một lời chào
 (`second_provider::name_call_rest`); câu khác được gửi nguyên, chỉ làm nhúng kém
 hơn chứ không ảnh hưởng riêng tư (đó là câu của chính người đó, gửi tới trí nhớ
@@ -754,19 +792,9 @@ the told lines by meaning (#9388; tắt trừ khi đặt đúng `on`; unit pai-v
 của sản phẩm có đặt; của voice, chỉ truyền cho worker second): khi có
 `PAI_MEMORY_HITS_MEANING`, lần tìm dòng đã kể của chính người đó gửi thêm
 `"meant":true`, và pai-memory đánh dấu `"meant":true` cho mỗi mục mà lần tìm
-gộp chỉ tìm thấy theo nghĩa, không theo từ. Khi tắt `PAI_MEMORY_HITS_TOLD`,
-`remember::journal_told` kể một dòng không chung từ nào với câu nghe được chỉ
-khi nó được đánh dấu như vậy, phía `heard` của dòng, theo thứ tự của câu trả
-lời, vào mọi chỗ còn trống mà các dòng chung từ để lại dưới giới hạn 3
-(#10529: không có số đếm riêng; trước đây tối đa 2 dòng, `TOLD_MEANING_MOST`),
-kể cả của phòng: dòng chung từ của phòng vẫn giữ những chỗ mà dòng
-chung từ của chính người hỏi để lại, như trước, nên dòng được đánh dấu không
-bao giờ chiếm chỗ của một dòng chung từ ở phạm vi nào. Khi bật
-`PAI_MEMORY_HITS_TOLD` (sản phẩm), một dòng không đánh dấu và không chung từ
-nào được kể theo thứ hạng như một dòng chung từ (#10529), nên nó cũng chiếm
-chỗ; dòng được đánh dấu vẫn theo luật chỗ trống, nên còn ít chỗ trống cho nó.
-Với
-`PAI_MEMORY_LOOKUP_FOCUS`, giới hạn là 6 (`FOCUS_JOURNAL`), và một sở thích,
+gộp chỉ tìm thấy theo nghĩa, không theo từ. Khi bật `PAI_MEMORY_HITS_TOLD`,
+giới hạn là tổng số mục hai lần tìm trả về. Dòng chỉ tìm thấy theo nghĩa
+dùng chỗ còn lại sau các dòng khác, kể cả dòng của phòng. Một sở thích,
 lời hứa hay mạch chuyện đã ghi nhận chiếm một chỗ như một dòng chung từ (với
 `PAI_MEMORY_NOTICED_IN_RANK`, bật trong sản phẩm, thì ở đúng chỗ theo thứ
 hạng: điều xếp hạng quá giới hạn là điều bị bỏ ra, dù nó vẫn được tính khi
@@ -777,21 +805,21 @@ nên lần recall của nó không bao giờ được đánh dấu (#9996 cùng 
 #9921). Cuộc
 trò chuyện đang diễn ra, `private_line` và việc bỏ dòng trùng điều đã giữ vẫn
 áp dụng như mọi dòng; lần tìm của phòng không bao giờ gộp, nên dòng của phòng
-không bao giờ được đánh dấu. Nó có tác dụng với `PAI_MEMORY_HITS_TOLD` hoặc
-`PAI_MEMORY_HITS_JOURNAL`, và lưới "không biết" (`remember::dont_know_note`)
+không bao giờ được đánh dấu. Nó có tác dụng với
+`PAI_MEMORY_HITS_TOLD`, và lưới "không biết" (`remember::dont_know_note`)
 cũng nhận các dòng này. Cần pai-memory cùng bản build: bản cũ hơn từ chối
 `meant` (`bad_request`), và giọng nói gửi lại lần tìm một lần nữa không có nó
 (`remember::send_with_stem`). Lý do: memory-builder `score-v2/C-MISSES-1208j-partial.md`
 R7a: ở nhánh ON 1208j, lần tìm của chính lượt xếp dòng được hỏi ở hạng 1-5 mà
 không chung từ trong 17 trên 97 câu hỏi của chủ, và 16 câu không bao giờ được
-kể. Phát lại trên các journal đó ở giới hạn 6 của sản phẩm (`PAI_MEMORY_LOOKUP_FOCUS`)
+kể. Phát lại trên các journal đó ở giới hạn 6 của sản phẩm khi đó (`FOCUS_JOURNAL`, bỏ ở #10529 nhóm 4)
 kể được dòng được hỏi ở 5 trên 7 lần trượt như vậy, không đẩy ra dòng chung từ
 nào ở phạm vi nào; trong 2 lần còn lại, 1 lần đã đầy chỗ và 1 lần có 2 chỗ
 đánh dấu bị các dòng chỉ tìm theo nghĩa đứng trước lấy mất (memory-builder `score-v2/r7a-replay-1209/code-cap6-prod0.jsonl`). Tắt thì yêu cầu và các dòng
 được kể như trước, từng byte.
 
 the meaning fill không còn nữa (#10529): khi không còn số đếm dòng được đánh
-dấu, những chỗ mà các dòng chung từ để lại (6 với `PAI_MEMORY_LOOKUP_FOCUS`, trừ
+dấu, những chỗ mà các dòng chung từ để lại (trừ
 đi số dòng của phòng đã kể) đã nhận mọi dòng được đánh dấu, theo thứ tự của câu
 trả lời (`remember::journal_told_up_to`), nên lượt lấp chỗ riêng, vốn kể thêm
 các dòng đó ở cuối, không còn việc gì để làm. Một dòng được đánh dấu giờ tính vào
@@ -1055,8 +1083,7 @@ Công tắc `PAI_MEMORY_HITS_PLACES_20` đã bị gỡ (#10529), cùng các tầ
 của #10087 (`hits_first_places`). Lần tìm những gì chính người hỏi đã kể
 (`remember::hits_with_journal_told`, cả lượt nói lẫn lưới "không biết") hỏi
 `remember::HITS_PLACES_ASKED` (20) mục trong `remember::HITS_PLACES_BYTES`
-(8.192 byte) khi `PAI_MEMORY_HITS_TOLD` bật (chỉ journal 7 ngày, tức tắt told,
-thì vẫn 8, 10 với the stemmed recall, trong 4.096 như trước); lần tìm của căn phòng vẫn như trước (8, 10 với the stemmed recall,
+(8.192 byte) khi bật `PAI_MEMORY_HITS_TOLD`. Lần tìm của phòng vẫn hỏi 10 mục
 trong 4.096), và lần `recall` của một câu hỏi tổng quát giữ 50 chỗ của nó. Các
 dòng được kể theo thứ hạng của bộ nhớ trong một lượt: một dòng của họ mà bộ nhớ
 không đánh dấu chỉ tìm thấy theo nghĩa (chung từ, hoặc khi bật told là mọi dòng
