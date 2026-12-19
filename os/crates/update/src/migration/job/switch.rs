@@ -913,6 +913,44 @@ fn begin_return(
     Ok(())
 }
 
+/// Whether a kept move's chosen return can no longer run: the lamp has
+/// taken an ordinary update since its move, which [`restore`] refuses
+/// ("another build is installed"). Anything missing, unread or unclear
+/// answers no, so the old settings stay the return's copy (the PM's
+/// ruling, #9961 c7860464150).
+pub fn return_gone(config: &Config) -> bool {
+    let records = Records::new(config.on(&config.records));
+    let kept = record(&records, KEPT);
+    if super::absent(&kept)
+        || !super::absent(&record(&records, ACTIVE))
+        || !super::absent(&record(&records, HELD))
+    {
+        return false;
+    }
+    let Ok(bytes) = regular_file::read(&kept, MAX) else {
+        return false;
+    };
+    let Ok(job) = serde_json::from_slice::<Job>(&bytes) else {
+        return false;
+    };
+    let Ok((build, _)) = manifest::open(job.release.as_bytes(), &config.key) else {
+        return false;
+    };
+    records
+        .legacy_state()
+        .is_ok_and(|now| updated_since(build.sequence, &build.commit, &job.old, &now))
+}
+
+/// [`restore`]'s refusal said the other way: the receipt is not the old
+/// OS's own, and a build other than the move's is installed.
+fn updated_since(sequence: u64, commit: &str, old: &State, now: &State) -> bool {
+    now != old
+        && now
+            .installed
+            .as_ref()
+            .is_some_and(|b| b.sequence != sequence || b.commit != commit)
+}
+
 /// Offline reversal uses the original signed bytes even after the grant
 /// expires. A later ordinary update forbids rewind. Undo inventories live stores.
 pub fn restore(config: &Config, pin: &str, manager: &mut dyn Systemd) -> Result<(), String> {
@@ -1393,6 +1431,47 @@ mod tests {
     #[test]
     fn unsealable_memory_waits_for_restarting_voice_and_keeps_data_fenced() {
         held_memory(true);
+    }
+
+    #[test]
+    fn a_return_is_gone_only_once_another_build_than_the_moves_is_installed() {
+        let build = |sequence, commit: &str| Build {
+            sequence,
+            commit: commit.into(),
+        };
+        let old = State {
+            installed: Some(build(21233, "old")),
+            ..State::default()
+        };
+        let at = |installed: Option<Build>| State {
+            installed,
+            ..State::default()
+        };
+        // The old OS's own receipt: a return is possible.
+        assert!(!updated_since(22335, "moved", &old, &old));
+        // The move's own build: still possible.
+        assert!(!updated_since(
+            22335,
+            "moved",
+            &old,
+            &at(Some(build(22335, "moved")))
+        ));
+        // Nothing said installed: unclear, so no.
+        assert!(!updated_since(22335, "moved", &old, &at(None)));
+        // An ordinary update since the move (Nova, 22335 then 22337): gone.
+        assert!(updated_since(
+            22335,
+            "moved",
+            &old,
+            &at(Some(build(22337, "next")))
+        ));
+        // The same number from another commit is another build.
+        assert!(updated_since(
+            22335,
+            "moved",
+            &old,
+            &at(Some(build(22335, "other")))
+        ));
     }
 
     /// Reviewer 1 on #11546: a kept move's record says `Started`, and its
