@@ -11338,7 +11338,9 @@ fn send_with_stem(
     let follow = fields.remove("follow_ms").is_some() | fields.remove("changes").is_some();
     // And `meaning_query` (the sentence meaning question).
     let meaning_query = fields.remove("meaning_query").is_some();
-    if !(stem || not_ids || alias || meant || also || follow || meaning_query) {
+    // And `spread` (#9959): an older memory gives the day's newest lines.
+    let spread = fields.remove("spread").is_some();
+    if !(stem || not_ids || alias || meant || also || follow || meaning_query || spread) {
         return answer;
     }
     eprintln!("pai-voice provider: an older memory refused a stemmed search; sent as before");
@@ -37530,6 +37532,28 @@ mod tests {
         assert_eq!(
             sent.into_inner(),
             [line, json!({"op":"search","query":"kayak","person":"p-1"})]
+        );
+    }
+
+    /// #9959, hear-m2's P3 on #11706: a day recall whose `spread` an older
+    /// memory refuses is asked again without it, so it gets the day's
+    /// newest lines instead of nothing.
+    #[test]
+    fn a_day_recall_with_spread_an_older_memory_refuses_is_asked_again_without_it() {
+        let sent = std::cell::RefCell::new(vec![]);
+        let line = json!({"op":"recall","query":null,"day":"2026-10-12","spread":true});
+        let answer = send_with_stem(&line, &(None, vec![]), |line| {
+            sent.borrow_mut().push(line.clone());
+            Some(if line.get("spread").is_some() {
+                json!({"ok":false,"error":"bad_request"})
+            } else {
+                json!({"ok":true,"entries":[]})
+            })
+        });
+        assert_eq!(answer, Some(json!({"ok":true,"entries":[]})));
+        assert_eq!(
+            sent.into_inner(),
+            [line, json!({"op":"recall","query":null,"day":"2026-10-12"})]
         );
     }
 
