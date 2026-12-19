@@ -1310,9 +1310,9 @@ impl Store {
     }
 
     /// Remove a service's key, and its endpoint, model or voice after it.
-    /// One that is not there is removed already.
-    pub fn remove(&self, service: Service) -> io::Result<()> {
-        remove(&self.0.join(service.key_file()))?;
+    /// One that is not there is removed already. Whether any file was there.
+    pub fn remove(&self, service: Service) -> io::Result<bool> {
+        let mut removed = remove(&self.0.join(service.key_file()))?;
         for file in [
             service.url_file(),
             service.model_file(),
@@ -1321,10 +1321,10 @@ impl Store {
         .into_iter()
         .flatten()
         {
-            remove(&self.0.join(file))?;
+            removed |= remove(&self.0.join(file))?;
         }
-        remove(&self.0.join(service.checked_file()))?;
-        Ok(())
+        removed |= remove(&self.0.join(service.checked_file()))?;
+        Ok(removed)
     }
 
     /// The `.checked` record's two lines: the key's check, then a model
@@ -1468,16 +1468,18 @@ impl Store {
     }
 }
 
-fn remove(path: &Path) -> io::Result<()> {
+/// Remove `path`; one that is not there is removed already. Whether it was
+/// there.
+fn remove(path: &Path) -> io::Result<bool> {
     match fs::remove_file(path) {
         Ok(()) => {}
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
         Err(error) => return Err(error),
     }
     if let Some(parent) = path.parent() {
         fs::File::open(parent)?.sync_all()?;
     }
-    Ok(())
+    Ok(true)
 }
 
 /// Check a key and keep it only if it works. The plain answer, and whether
@@ -1517,8 +1519,10 @@ pub fn refused(why: &str, code: &str) -> Value {
 pub struct Done {
     /// The voice must take the change at its next start.
     pub restart_voice: bool,
-    /// `pai-cloud` must take it too: a model key changed (#8735), which
-    /// #8742's forwarder loads by `LoadCredential=`, copied only at its start.
+    /// `pai-cloud` must take it: a model key changed (#8735), which #8742's
+    /// forwarder loads by `LoadCredential=`, copied only at its start. After
+    /// the voice's restart when `restart_voice` is set too, else alone (the
+    /// agents' model, #10758).
     pub restart_cloud: bool,
     /// `pai-phonon` must start or stop (#8754): Phonon was chosen or
     /// removed, which it reads only as it starts.
@@ -1542,8 +1546,9 @@ pub const CLOUD_AFTER_REPLY: std::time::Duration = std::time::Duration::from_sec
 /// it starts, so a removed choice stops it; the voice, restarted after it,
 /// says what Phonon can't until it is ready. A lamp without the unit says so
 /// here and the voice still restarts. `pai-cloud`, when `done.restart_cloud`, restarts
-/// [`CLOUD_AFTER_REPLY`] (5 s) after the voice's restart returns, with no
-/// rest waited for, so its reply is relayed first while the link is up. With
+/// [`CLOUD_AFTER_REPLY`] (5 s) after the voice's restart returns (with no
+/// voice owed, the agents' model of #10758, 5 s after the quiet wait and the
+/// lock), with no further rest waited for, so its reply is relayed first while the link is up. With
 /// the link down at the change, the reply held in pai-cloud's memory is lost
 /// at its restart; the key is kept and `keys.get` says so. The journal's
 /// lines.
@@ -1566,13 +1571,14 @@ pub fn restart_after(
     ) {
         Ok(lock) => lock,
         Err(why) => {
+            let owed = Owed::of(done);
             return vec![format!(
                 "the lamp was not quiet with no update at work within {} min ({why}); {} at its next start",
                 change::QUIET_MOST.as_secs() / 60,
-                if done.restart_cloud {
-                    "the voice and pai-cloud take them"
-                } else {
-                    "the voice takes them"
+                match (owed.voice, owed.cloud) {
+                    (true, true) => "the voice and pai-cloud take them",
+                    (false, true) => "pai-cloud takes them",
+                    _ => "the voice takes them",
                 }
             )];
         }
@@ -1931,7 +1937,10 @@ pub fn publish_then_reply(
     owed_file: &Path,
     out: &mut impl io::Write,
 ) -> (Option<Done>, Published, io::Result<()>) {
-    let published = publish(done.as_ref().filter(|done| done.restart_voice), owed_file);
+    let published = publish(
+        done.as_ref().filter(|done| !Owed::of(done).is_empty()),
+        owed_file,
+    );
     let delivered = writeln!(out, "{reply}").and_then(|()| out.flush());
     (done, published, delivered)
 }
@@ -2275,7 +2284,15 @@ pub fn answer_speaking(
             None,
         );
     }
-    let asked = match parse(line.trim_end_matches(['\n', '\r'])) {
+    let line = line.trim_end_matches(['\n', '\r']);
+    // The reasoning agents' own model (#10758): its own lines, kept apart.
+    if let Some(asked) = parse_agents(line) {
+        return match asked {
+            Ok(asked) => answer_agents(asked, store, check),
+            Err(why) => (refused(&why, "bad_field"), None),
+        };
+    }
+    let asked = match parse(line) {
         Ok(asked) => asked,
         Err(why) => return (refused(&why, "bad_field"), None),
     };
@@ -2330,7 +2347,7 @@ pub fn answer_speaking(
             ),
         },
         Asked::Phonon(None) => match remove(&store.0.join(pai_msgs::phonon::CHOSEN_FILE)) {
-            Ok(()) => (
+            Ok(_) => (
                 json!({"done": {"service": pai_msgs::phonon::SERVICE, "uses": "lamp"}}),
                 Some(Done {
                     restart_voice: true,
@@ -2348,7 +2365,7 @@ pub fn answer_speaking(
             ),
         },
         Asked::Remove(service) => match store.remove(service) {
-            Ok(()) => (
+            Ok(_) => (
                 json!({"done": {"service": service.id(), "uses": "lamp"}}),
                 Some(Done {
                     restart_voice: true,
@@ -2440,6 +2457,243 @@ fn set(given: Given, store: &Store, check: &mut impl Check) -> (Value, Option<Do
         )
     } else {
         (refused(&verdict.words(&given), verdict.code()), done)
+    }
+}
+
+/// The reasoning agents' own model (#10758, the contract on #10762): kept
+/// in this folder, the keys' folder's sibling ([`Store::agents`]), root's,
+/// 0700, with the same file names as the fast brain's. Outside [`FOLDER`],
+/// which the voice loads whole by `LoadCredential=`, so the voice never
+/// loads it. One level for now, `for: "agents"`, every reasoning agent.
+pub const AGENTS_FOLDER: &str = "/etc/pai/voice/agents";
+
+/// What an `agents.model.*` line asks: pai-cloud's `{"for": "agents", …}`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AgentsAsked {
+    /// A model service's key, as `keys.set`'s, checked before it is kept.
+    Set(Given),
+    /// Back to shared: the agents follow the fast brain again.
+    Remove,
+    /// What the fast brain and the agents use (`agents.model.get`).
+    Which,
+}
+
+/// An `agents.model.*` line (`{"for": "agents", "set": service, "key",
+/// "base_url"?, "model"?}`, `{"for": "agents", "remove": true}` or `{"for":
+/// "agents", "which": true}`), or `None` for any other line. A set is
+/// [`parse`]d as `keys.set`'s, for a model service alone. Never echoes a key.
+pub fn parse_agents(line: &str) -> Option<Result<AgentsAsked, String>> {
+    let Ok(Value::Object(mut object)) = serde_json::from_str::<Value>(line) else {
+        return None;
+    };
+    let level = object.remove("for")?;
+    if level != "agents" {
+        return Some(Err("only for: agents is taken on this lamp".into()));
+    }
+    if object.len() == 1 && object.get("remove") == Some(&Value::Bool(true)) {
+        return Some(Ok(AgentsAsked::Remove));
+    }
+    if object.len() == 1 && object.get("which") == Some(&Value::Bool(true)) {
+        return Some(Ok(AgentsAsked::Which));
+    }
+    Some(match parse(&Value::Object(object).to_string()) {
+        Ok(Asked::Set(given)) if Service::MODELS.contains(&given.service) => {
+            Ok(AgentsAsked::Set(given))
+        }
+        Ok(_) => Err("the agents' model is a model service's key".into()),
+        Err(why) => Err(why),
+    })
+}
+
+impl Store {
+    /// The reasoning agents' own model's folder: this folder's sibling
+    /// `agents` ([`AGENTS_FOLDER`] beside [`FOLDER`]).
+    pub fn agents(&self) -> Store {
+        Store(self.0.with_file_name("agents"))
+    }
+
+    /// The model service whose key is kept here, in the shared precedence.
+    fn model_in_use(&self) -> Option<Service> {
+        Service::MODELS
+            .into_iter()
+            .find(|service| self.has(*service))
+    }
+
+    /// `agents.model.get`'s block for the model kept here, or the relay's:
+    /// `{"uses", "service", "model", "host"}`. Never a key.
+    fn model_block(&self) -> Value {
+        let Some(service) = self.model_in_use() else {
+            return relay_block();
+        };
+        let read = |file: Option<&str>| {
+            fs::read_to_string(self.0.join(file?))
+                .ok()
+                .map(|text| text.trim().to_owned())
+                .filter(|text| !text.is_empty())
+        };
+        let url = read(service.url_file()).or(service.endpoint().map(str::to_owned));
+        json!({
+            "uses": "own",
+            "service": service.id(),
+            "model": read(service.model_file()).unwrap_or_else(|| DEEPSEEK_MODEL.to_owned()),
+            "host": url.as_deref().map(host),
+        })
+    }
+
+    /// Why the model kept here does not serve an agent, as `keys.get`'s
+    /// `agent_why` (#8735): `None` when its tool check passed.
+    fn agent_why(&self, service: Service) -> Option<&'static str> {
+        match self.checked_lines(service) {
+            (Some(code), Some(tools)) if code == "works" && tools == "tools" => None,
+            (_, Some(tools)) if tools == "no_tools" => Some("no_tool_calls"),
+            (Some(code), _) if code == "refused" => Some("refused"),
+            _ => Some("unchecked"),
+        }
+    }
+}
+
+/// `agents.model.get`'s block for the relay: the lamp's own model.
+fn relay_block() -> Value {
+    json!({"uses": "relay", "service": null, "model": DEEPSEEK_MODEL, "host": null})
+}
+
+/// `agents.model.get`'s answer (#10758): what the fast brain uses, and what
+/// the reasoning agents use, as pai-cloud's forwarder routes them: their own
+/// model when one is kept, else the fast brain's when its tool check
+/// passed, else the relay. Never a key.
+pub fn agent_models(store: &Store) -> Value {
+    let fast = store.model_block();
+    let agents = store.agents();
+    let block = match agents.model_in_use() {
+        Some(service) => {
+            let mut block = agents.model_block();
+            block["mode"] = json!("own");
+            block["auth"] = json!("api_key");
+            block["why"] = json!(agents.agent_why(service));
+            block
+        }
+        None => {
+            let why = store
+                .model_in_use()
+                .and_then(|service| store.agent_why(service));
+            let mut block = if why.is_none() {
+                fast.clone()
+            } else {
+                relay_block()
+            };
+            block["mode"] = json!("shared");
+            block["auth"] = json!(if block["uses"] == "own" {
+                "api_key"
+            } else {
+                "relay"
+            });
+            block["why"] = json!(why);
+            block
+        }
+    };
+    json!({"version": 1, "fast": fast, "agents": block})
+}
+
+/// A check whose verdict is already known.
+struct Checked(Verdict);
+
+impl Check for Checked {
+    fn check(&mut self, _: &Given) -> Verdict {
+        self.0
+    }
+}
+
+/// [`AgentsAsked`] answered (#10758): a set checked as `keys.set`'s, but a
+/// model that made no tool call refused (`no_tool_calls`) and nothing kept;
+/// a remove with nothing kept changes nothing and restarts nothing; each
+/// change restarts pai-cloud alone, whose forwarder reads it at its
+/// start. The voice never reads this folder, so it does not restart.
+fn answer_agents(
+    asked: AgentsAsked,
+    store: &Store,
+    check: &mut impl Check,
+) -> (Value, Option<Done>) {
+    let agents = store.agents();
+    let done = |said: String| {
+        Some(Done {
+            restart_voice: false,
+            restart_cloud: true,
+            restart_phonon: false,
+            said,
+        })
+    };
+    match asked {
+        AgentsAsked::Which => (json!({"done": agent_models(store)}), None),
+        AgentsAsked::Remove => {
+            // Every service removed, so `?` before `||`; pai-cloud is owed a
+            // restart only when a file was there.
+            match Service::MODELS.into_iter().try_fold(false, |removed, service| {
+                Ok::<_, io::Error>(agents.remove(service)? || removed)
+            }) {
+                Ok(removed) => (
+                    json!({"done": {"for": "agents", "mode": "shared"}}),
+                    removed
+                        .then(|| {
+                            done(
+                                "the reasoning agents' own model was removed: they share the fast brain's"
+                                    .into(),
+                            )
+                        })
+                        .flatten(),
+                ),
+                Err(error) => (
+                    refused(
+                        &format!("the agents' model could not be removed: {}", error.kind()),
+                        "unavailable",
+                    ),
+                    None,
+                ),
+            }
+        }
+        AgentsAsked::Set(given) => {
+            let service = given.service;
+            let verdict = match check.check(&given) {
+                Verdict::WorksNoTools => {
+                    return (
+                        refused(
+                            "that key works, but its model made no tool call, so the agents can't use it; nothing changed",
+                            "no_tool_calls",
+                        ),
+                        None,
+                    );
+                }
+                verdict => verdict,
+            };
+            let (verdict, changed) = check_and_keep(&given, &agents, &mut Checked(verdict));
+            let said = format!(
+                "the reasoning agents' own {} key: {}",
+                service.said_name(),
+                match verdict {
+                    Verdict::Works => "it works, kept",
+                    Verdict::NotKept => "it works but could not be written, shared again",
+                    _ => "not kept",
+                }
+            );
+            let done = changed.then(|| done(said)).flatten();
+            if verdict == Verdict::Works {
+                let block = agents.model_block();
+                (
+                    json!({"done": {
+                        "for": "agents",
+                        "uses": "own",
+                        "auth": "api_key",
+                        "service": service.id(),
+                        "model": block["model"],
+                        "host": block["host"],
+                        "code": verdict.code(),
+                        "answer": verdict.words(&given),
+                    }}),
+                    done,
+                )
+            } else {
+                (refused(&verdict.words(&given), verdict.code()), done)
+            }
+        }
     }
 }
 

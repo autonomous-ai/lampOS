@@ -173,6 +173,7 @@ fn main() -> ExitCode {
     let hermes_state = std::env::var_os("STATE_DIRECTORY").map(PathBuf::from);
     // The person's own model for the agent too (#8735), with PAI_OWN_KEYS=on:
     // the model service's files the unit hands in, read once.
+    // The reasoning agents' own model too (#10758), when the app set one.
     let hermes_own = (pai_env::var(pai_cloud::settings::KEYS_ENVIRONMENT).as_deref() == Ok("on"))
         .then(|| pai_cloud::hermes_llm::OwnKeys::credentials(&credentials));
     let build = std::fs::read_to_string(credentials.join("build"))
