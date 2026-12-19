@@ -836,7 +836,8 @@ lamp](#whether-a-face-looks-at-the-lamp-gaze-10529)):
 - **on:** the NPU's faces are the look's. A look the NPU gives none for (no
   socket, a refusal such as `private`, `rate`, `busy` or `unavailable`, an
   answer later than 150 ms, cut short or of the wrong shape) is the CPU
-  detector's instead. Every 10 s the journal says how many looks each
+  detector's instead; a `faces` `rate` with 40 ms or less to wait is waited
+  out first ("Waiting out the pace", below). Every 10 s the journal says how many looks each
   answered and why the NPU failed.
 
 What goes and what comes back (`crates/eyes/src/npu.rs`):
@@ -1042,6 +1043,48 @@ op also has its own breaker (`npu::Breaker`):
   ask (`npu::exchange_gated`).
 - **Connecting:** the eyes connect without waiting (`npu::connect_now`), so
   a pai-npu whose queue is full fails at once.
+- **Waiting out the pace** (`on` only). pai-npu's heat budget lets one
+  look through each 250 ms when the board is warm, counted from the ask it
+  last took, and a look's jitter meets that a few ms early.
+  - **The wait:** a look's `faces` ask refused as `rate` waits the
+    `retry_ms` pai-npu said and 1 ms more (`npu::exchange_paced`,
+    `npu::pace_wait`), when that comes to at most `PACE_WAIT_MOST` (40 ms: a
+    `retry_ms` of 39 or less) and leaves at least `PACE_LEAST_ASK` (25 ms) of
+    the ask's `WAIT` (150 ms) for one more ask; then it asks once more, before
+    the CPU's. Answered, the look stays on the NPU and ends sooner than on
+    the CPU.
+  - **Else the CPU:** a longer wait (pai-npu hot, one look a second), too
+    little time left before or after the sleep, or a second refusal is the
+    CPU's. A longer wait, or too little time before the sleep, goes at once;
+    the others cost the wait as well as the CPU's run, at most 40 ms more.
+  - **The wait moves the look grid** (`npu::after_look`, `pace::look_moved`,
+    at the end of the look, after the gaze took its start): by the time from
+    the refused ask's start to the answered one's, the wait and the refused
+    ask's own round trip, which is what pai-npu saw between them. On the grid
+    as it was, the next look would come that much early and wait longer each
+    time, up to the CPU. A simulation of pai-npu's rule (lamp-vision-evals
+    `data/npu-ratewait-20261217/ratchet.py`, a look's jitter 1 to 10 ms, a
+    refused round trip 0.5 to 4 ms) puts half the looks waiting, 2 to 12 ms
+    on average, and 0.08% at most on the CPU; on the grid as it was, 67 to
+    93% waited about 21 ms each, and 2.6 to 10.8% still went to the CPU.
+  - **The mesh is never waited for:** a mesh `rate` is the CPU's, as before.
+    The look is pai-npu's only `mesh` asker (the Blendshape V2 read meshes
+    its crops on the CPU), and the look's own pace never meets the mesh's at
+    ok or warm (one each 50 and 125 ms, against the looks' 250); hot (500 ms),
+    a mesh waited for would move no grid and come later each time.
+  - **What it was for:** on lamp-6baf, warm, 15 Dec (before #10826's
+    pacing), 222 of 973 looks went to the CPU (811 of 974 with a face in the
+    ten-second lines), 221 of them for `rate`, at 66.8 to 90.2 ms each at p50
+    in each 10 s line; 0 to 4 meshes a minute went to the CPU at 112 to 154
+    ms at p50.
+  - **Not paced:** `shadow`, which keeps the CPU's, the mesh, and the gaze's
+    own asks, which have their own deadline (`gaze_worker`).
+  - **Counted** in the faces' line, the waits as slept: `; N asks waited out
+    pai-npu's pace (M ms in all, the longest K ms), A then answered by it, C
+    then on the CPU`. An ask counts as answered once its answer is read
+    whole and sane. The NPU's p50 and p95 there are the frame's making and
+    the answered ask's own time, as before; the look's detection p50 and
+    p95 hold the wait and the refused ask too.
 
 | What fails | What the eyes do | How long it costs | Journal |
 |---|---|---|---|
@@ -1049,7 +1092,9 @@ op also has its own breaker (`npu::Breaker`):
 | pai-npu hung (stopped by a signal, a stuck driver): it takes the ask and never answers | CPU after the wait; the breaker opens after 3 | 150 ms (`WAIT`) on each of the first 3 asks per op, then nothing, then one 150 ms ask each 30 s; its watchdog ends a run past 2 s and systemd restarts it | the same lines, `failed` |
 | pai-npu's queue full | CPU at once (`connect_now`) | nothing | `failed` |
 | a model missing, not the pinned one, or no `/dev/vipcore` | pai-npu refuses `unavailable` at once and tries the load again each 30 s; CPU; the breaker opens after 3 | nothing a look; back within about 30 s of the load working, plus the cool-off | `unavailable N`, the breaker's lines |
-| the heat budget (`rate`), a run under way (`busy`), private (`private`) | CPU for that look; the breaker stays closed | nothing | `rate N`, `busy N`, `private N` in the 10 s and minute lines |
+| the heat budget (`rate`), with `on`, a look's `faces`, a wait of 40 ms or less (`retry_ms` 39 or less) and 25 ms of the 150 ms left after it | waits it out and asks once more: the NPU's; the next look comes as much later; the breaker stays closed | that wait, at most 40 ms | `N asks waited out pai-npu's pace (M ms in all, the longest K ms), A then answered by it, C then on the CPU` in the 10 s line |
+| the same, refused again after the wait, or under 25 ms left once it is slept | CPU for that look; the breaker stays closed | the wait (at most 40 ms) and the CPU's run | `rate N`, and `C then on the CPU` |
+| the heat budget (`rate`) with more to wait or too little time left, the mesh, `shadow`, a run under way (`busy`), private (`private`) | CPU for that look; the breaker stays closed | nothing | `rate N`, `busy N`, `private N` in the 10 s and minute lines |
 | an answer malformed, of the wrong shape, or not sane: a value not a number, a box off the picture, landmarks off the crop, a print of no length | CPU for that look; counts toward the breaker | at most the answer's time | `failed N` |
 | an older pai-npu without `mesh` or `print` | `bad_request`; CPU; the breaker opens after 3 | nothing | `bad_request N`, the breaker's lines |
 | `print=on`, the NPU's likeness within 0.005 of a bar | the CPU prints that check and decides (not a failure) | one CPU print, about 165 ms | `N by the CPU within PRINT_BORDER (0.005) of a bar` |

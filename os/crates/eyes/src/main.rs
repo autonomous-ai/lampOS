@@ -3657,6 +3657,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     eprintln!("pai-eyes: {line}");
                 }
             }
+            // A look whose faces ask waited out pai-npu's pace moves the look
+            // grid (`npu::after_look`), after the gaze's offer took the
+            // look's own start.
+            looked_at = pai_eyes::npu::after_look(npu.as_ref(), looked_at);
         }
         turns += 1;
         if reported_at.elapsed() >= REPORT_EVERY {
