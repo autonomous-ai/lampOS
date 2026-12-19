@@ -4565,8 +4565,9 @@ fn an_openclaw_installed_before_the_launcher_gets_it() {
 
 /// lamp-dbda (#9961 c7846949514): the entry not added yet, no answer on
 /// the lamp's agent (Unknown) and the gateway down: nothing will start it,
-/// so no one-shot is asked for it, round after round. The gateway running,
-/// or OpenClaw wanted, asks as before.
+/// so no one-shot is asked for it, round after round. With the gateway
+/// running it still waits for pai-tasks to say the agent (#11316, #11333);
+/// OpenClaw wanted asks as before.
 #[test]
 fn no_one_shot_for_the_entry_while_the_agent_is_unknown_and_the_gateway_down() {
     let lamp = Lamp::new();
@@ -4604,9 +4605,15 @@ fn no_one_shot_for_the_entry_while_the_agent_is_unknown_and_the_gateway_down() {
         let said = lamp.said().unwrap();
         assert!(said.install == "installed" && !said.exec_allowlist);
     }
-    // Running with no answer: asked, as before.
+    // Running with no answer: #11316's rule (#11333) holds maintenance too
+    // until pai-tasks says the lamp's agent, so nothing is asked either.
     let mut systemd = Fake::default();
     at(&mut systemd, Gateway::Unknown, &Runs::new(&lamp));
+    assert_eq!(lamp.asked(), None, "running, agent unknown");
+    assert!(!systemd.asked.contains(&"start"), "{:?}", systemd.asked);
+    // OpenClaw wanted: asked, as before.
+    let mut systemd = Fake::default();
+    at(&mut systemd, Gateway::Wanted, &Runs::new(&lamp));
     assert!(lamp.asked().unwrap().one_path);
 }
 
