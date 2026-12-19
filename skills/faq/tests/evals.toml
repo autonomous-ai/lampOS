@@ -6,8 +6,7 @@
 # to say so when the notes don't. Held without a model by
 # `crates/skills/tests/it/faq.rs` (`every_eval_question_is_answered_by_its_section`).
 # An ask with `missing` names a skill the answer speaks of that is not on
-# this lamp: not installed, or installed disabled, as
-# `install::PRODUCT_SKILLS_OFF` leaves one (#5804's light skills). One with
+# this lamp because it is absent or disabled in its file. One with
 # `off` names a skill a person turned off. Either way the call is told so,
 # and the note tells the model to say it isn't on for this lamp.
 # Whether the model calls `use_skill` for each one is a played row's

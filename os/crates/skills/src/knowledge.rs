@@ -46,8 +46,7 @@ pub enum Here {
     /// Installed and enabled, but turned off or snoozed (in the app or by
     /// voice).
     Off,
-    /// Not installed, or installed disabled (`enabled = false`, as the
-    /// product's install leaves one of `PRODUCT_SKILLS_OFF`): the engine
+    /// Not installed, or disabled in its file (`enabled = false`). The engine
     /// holds enabled skills only.
     Missing,
 }

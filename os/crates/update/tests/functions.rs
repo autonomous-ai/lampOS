@@ -11,7 +11,7 @@
 //! voice's own from the product voice unit's environment, the actions
 //! part's whole catalog (its sound, its light and Schedule's), and the tools
 //! of `install::PRODUCT_SKILLS` as install writes them and `pai-skills`
-//! writes their tools (those of `install::PRODUCT_SKILLS_OFF` are off).
+//! writes their tools.
 use pai_update::install;
 use std::process::Command;
 

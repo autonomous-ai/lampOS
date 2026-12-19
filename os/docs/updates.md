@@ -66,10 +66,15 @@ still fails the ownership check and is left alone.
 The CDN migration drops the retired switch name from its drop-in (#10932).
 The skill schema title says PhysicalAI (#10971). The skills bundle includes
 the question “what can you do?” in the `faq` skill’s `when:` line (#10682).
-In `light-out`’s `skill.toml`, one comment now says that Messages reads no
-`room/presence` and that pai-skills holds it 20 s (#11135); nothing it does
-changes. The test checks the original and installed bundles against separate
-SHA-256 digests.
+The installer and bundle omit five disabled trials (#11243). The 71 files
+retained from the previous 84-file bundle are byte-identical. Removing
+the five skills without a trigger (#11244) leaves 59 files. Only
+`faq/knowledge.md` changes to describe the remaining nudges, and
+`welcome-back`'s `SKILL.md` gains its moment sentence (#10683). `light-out`'s
+comment change (#11135) left the bundle with it. The published
+skills service keeps its historical comment to avoid a unit rewrite.
+The test checks the original and installed bundles against separate SHA-256
+digests.
 
 The product units `pai-eyes.service` and `pai-npu.service` each add `,gaze`
 to `PAI_EYES_NPU` and a comment (#10797). The test applies just those edits
@@ -1482,9 +1487,8 @@ pai-skills, for good. `crates/update/src/product_skills.rs`:
   `lamp-product-skills` beside the binaries: JSON (`lampos-skills/1`) of
   every file of each `install::PRODUCT_SKILLS` folder but its `tests/` and
   hidden files, each as text, the bundle at most 1 MiB and 256 files
-  (`product_skills::MOST_BYTES`, `MOST_FILES`); the `skill.toml` of each of
-  `install::PRODUCT_SKILLS_OFF` with `enabled = false` above it
-  (`install::OFF_LINE`), as install writes it. It is listed in the manifest's
+  (`product_skills::MOST_BYTES`, `MOST_FILES`). Install and the bundle use
+  each included skill’s own enabled `skill.toml`. It is listed in the manifest's
   `files` with its SHA-256 and size, as a binary is, so it is signed with
   the manifest. No field is added to the manifest: it denies unknown
   fields, so a new one would make every older updater refuse every build.
@@ -1515,7 +1519,7 @@ pai-skills, for good. `crates/update/src/product_skills.rs`:
   written whole beside and renamed, 0644, read never through a link). One
   the lamp turned off again takes it out. A file a build wrote on (a build
   before shipped the skill on, then this one ships it off, as
-  `PRODUCT_SKILLS_OFF` does) is the build's, not a choice: it goes off
+  older builds with `PRODUCT_SKILLS_OFF` did) is the build's, not a choice: it goes off
   unless `on` names it (the app's turn-on, `skills.on`, which writes the
   name in `on` even when the file is already on, so an app off then on is
   kept).

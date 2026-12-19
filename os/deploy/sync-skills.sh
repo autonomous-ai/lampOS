@@ -5,7 +5,7 @@
 # added since its install (06c1 had no startle, 4ace no reminders). This puts each skill of
 # lamp-update's install::PRODUCT_SKILLS, as the build REV has it, into the lamp's
 # /var/lib/pai/skills, the way install does: every file but the skill's tests/ and hidden
-# files, 0644 in 0755 folders, and the skills of install::PRODUCT_SKILLS_OFF with
+# files, 0644 in 0755 folders, with older builds retaining install::PRODUCT_SKILLS_OFF and
 # install::OFF_LINE above their skill.toml. A skill the build ships off (the off line, or its
 # own `enabled = false`, as Bedtime and Morning) that the lamp has turned on stays on, as a
 # round keeps it (product_skills::keep_turned_on): when the lamp's skill.toml turns it on, or
@@ -79,10 +79,10 @@ if ! git -C "$repo" cat-file -e "$commit:$workspace/crates/update/src/install.rs
   workspace=lampOS
 fi
 source_dir=skills
-if git -C "$repo" cat-file -e "$commit:$workspace/skills"; then source_dir=$workspace/skills; fi
+if git -C "$repo" cat-file -e "$commit:$workspace/skills" 2>/dev/null; then source_dir=$workspace/skills; fi
 install_path=$workspace/crates/update/src/install.rs
 git -C "$repo" archive "$commit" "$source_dir" "$install_path" \
-  ':(exclude,glob)**/._*' ':(exclude,glob)**/.DS_Store' | tar -x -C "$work"
+  ":(exclude,glob)$source_dir/*/tests/**" ':(exclude,glob)**/._*' ':(exclude,glob)**/.DS_Store' | tar -x -C "$work"
 install_rs=$work/$install_path
 block() {  # the lines of install.rs's `pub const $1: …` list
   awk -v list="pub const $1:" 'index($0, list) == 1 { on = 1; next } on && /^\];/ { exit } on' "$install_rs"
@@ -95,19 +95,24 @@ while IFS= read -r name; do product+=("$name"); done < <(names PRODUCT_SKILLS)
 while IFS= read -r name; do off+=("$name"); done < <(names PRODUCT_SKILLS_OFF)
 # Every quoted name in PRODUCT_SKILLS was read (none two to a line), and every off skill is one.
 quoted=$(block PRODUCT_SKILLS | grep -v '^ *//' | grep -o '"[^"]*"' | wc -l | tr -d ' ')
-[[ ${#product[@]} -gt 0 && ${#off[@]} -gt 0 && $quoted -eq ${#product[@]} ]] || { echo "sync-skills: install.rs at ${commit:0:9}: PRODUCT_SKILLS read as ${#product[@]} names of $quoted quoted, PRODUCT_SKILLS_OFF as ${#off[@]}" >&2; exit 1; }
+[[ ${#product[@]} -gt 0 && $quoted -eq ${#product[@]} ]] || { echo "sync-skills: install.rs at ${commit:0:9}: PRODUCT_SKILLS read as ${#product[@]} names of $quoted quoted, PRODUCT_SKILLS_OFF as ${#off[@]}" >&2; exit 1; }
 listed() {  # whether $1 is one of the names after it
   local name=$1 each; shift
   for each in "$@"; do [[ $each == "$name" ]] && return 0; done
   return 1
 }
-for name in "${off[@]}"; do
-  listed "$name" "${product[@]}" || { echo "sync-skills: $name is in PRODUCT_SKILLS_OFF but not PRODUCT_SKILLS at ${commit:0:9}" >&2; exit 1; }
-done
-off_line=$(grep -o '"# Installed off until its lamp check[^"]*"' "$install_rs" | head -n 1)
-[[ -n $off_line ]] || { echo "sync-skills: install.rs at ${commit:0:9} has no OFF_LINE as read here" >&2; exit 1; }
-off_line=${off_line#\"}; off_line=${off_line%\"}
-printf '%b' "$off_line" >"$work/off-line"
+# Only older revisions have an off list. Fail closed if a legacy list
+# exists but its names or prefix cannot be parsed.
+if grep -q '^pub const PRODUCT_SKILLS_OFF:' "$install_rs"; then
+  [[ ${#off[@]} -gt 0 ]] || { echo "sync-skills: unreadable PRODUCT_SKILLS_OFF" >&2; exit 1; }
+  for name in "${off[@]}"; do
+    listed "$name" "${product[@]}" || { echo "sync-skills: $name is in PRODUCT_SKILLS_OFF but not PRODUCT_SKILLS at ${commit:0:9}" >&2; exit 1; }
+  done
+  off_line=$(grep -o '"# Installed off until its lamp check[^"]*"' "$install_rs" | head -n 1)
+  [[ -n $off_line ]] || { echo "sync-skills: install.rs at ${commit:0:9} has no OFF_LINE as read here" >&2; exit 1; }
+  off_line=${off_line#\"}; off_line=${off_line%\"}
+  printf '%b' "$off_line" >"$work/off-line"
+fi
 
 # skill.toml's top-level `enabled`, as pai-skills reads it (on when absent); and the file turned on.
 says_on() {
@@ -162,7 +167,7 @@ for skill in "${product[@]}"; do
     mkdir -p "$(dirname "$stage/$skill/$file")"
     cp "$from/$file" "$stage/$skill/$file"
   done
-  if listed "$skill" "${off[@]}"; then
+  if [[ ${#off[@]} -gt 0 ]] && listed "$skill" "${off[@]}"; then
     cat "$work/off-line" "$from/skill.toml" >"$stage/$skill/skill.toml"
   fi
   says_on "$stage/$skill/skill.toml" && continue
@@ -191,6 +196,14 @@ for skill in "${product[@]}"; do
     echo "kept on: $skill ($why; written as the build's file turned on)"
   fi
 done
+
+# The installer embeds these from outside the skill folders. Use REV's
+# declarations and bytes so a hand sync also satisfies each agent.toml.
+while IFS= read -r skill; do
+  listed "$skill" "${product[@]}" || { echo "sync-skills: unlisted brief $skill" >&2; exit 1; }
+  mkdir -p "$stage/$skill/scripts"
+  git -C "$repo" show "$commit:$workspace/crates/skills/src/core_agent/briefs/$skill.py" >"$stage/$skill/scripts/agent.py"
+done < <(sed -n 's/^ *core_brief!("\([a-z0-9-]*\)"),$/\1/p' "$install_rs")
 
 # What changes.
 adds=0 changes=0 same=0

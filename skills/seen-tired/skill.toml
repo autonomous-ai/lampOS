@@ -36,12 +36,8 @@
 # for a reading, so the line carries no number. No "say nothing" outcome
 # (B2): the guards below are the silence.
 needs = ["eyes", "body", "voice"]
-# A product skill (#6543, the owner's call at c6957458843: the four seen
-# reactions ship as product skills, on for every lamp whose owner said
-# yes): core, on, in the product's install (`install::PRODUCT_SKILLS`). It
-# says nothing without that yes: it reads only `humans/doing_more`, which
-# pai-seen says with `PAI_SEEN_MORE_DOINGS=on` and the owner's
-# `seen_more` use.
+# Excluded from new installs. Earlier copies still require the owner's
+# consent and a feed the product no longer supplies.
 kind = "core"
 version = "1.0.0"
 
