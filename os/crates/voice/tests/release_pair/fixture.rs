@@ -319,6 +319,8 @@ impl Fixture {
         directory(&root);
         directory(&root.join("ledger"));
         directory(&root.join("bus"));
+        // Written as the installed shared bus is, with the names a release reads.
+        pai_bus::compat::share_with_releases_for_test(&root.join("bus"));
         let listener = UnixListener::bind(root.join("s.sock")).unwrap();
         listener.set_nonblocking(true).unwrap();
         fs::set_permissions(root.join("s.sock"), fs::Permissions::from_mode(0o600)).unwrap();
