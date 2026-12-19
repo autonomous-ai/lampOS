@@ -2573,67 +2573,16 @@ chữ số đứng một mình không có nhãn ("1200", "4419", "12345", "44 19
 nhóm ba đọc như số tiền ("123.456.789"), và bốn từ chỉ số thông dụng không có
 nhãn hay "số" ngay trước ("không một hai ba")). Tắt, hoặc không có
 `PAI_MEMORY_HITS_TOLD`, thì như cũ từng byte. Với
-the ranked told lines (cũng bật trong sản phẩm, cùng điều kiện), một dòng lần tìm đã xếp hạng được kể dù không
-chung chữ nào với câu hỏi, miễn là có một từ nội dung của câu hỏi, hoặc dạng -ing, -ed hay số nhiều của
-nó, hoặc gốc mà nó là một dạng như thế (`remember::shares_a_root`). Cả hai bên
-đọc từng từ theo một luật (`remember::root_tokens`): từ đánh dấu của mỗi từ
-(`remember::hit_words`, đã gập, bỏ `s` số nhiều) bị bỏ nếu sau đó là từ nhỏ hay
-từ thông dụng ("likes" thành "like", "needs" thành "need", "chó" thành "cho"),
-và hai từ có cùng từ đánh dấu thì khớp; mỗi từ còn được giữ như khi viết, chữ
-thường, chỉ khi toàn chữ ASCII trước mọi lần gập (không phải "trường", không
-phải "đan") và không viết hoa (tên người như dịch vụ nghe viết ra: "Rob",
-"Mark", "Hope", "Burns", như `known_faces` đọc tên; khác `attention` vốn bỏ qua
-từ đầu câu, một từ viết hoa ở đầu câu cũng chỉ khớp với chính nó), và chỉ với
-từ có từ đánh dấu (từ nhỏ hay từ thông dụng không có dạng, chỉ có động từ của
-nó: "the" không phải "thing", "her" không phải "herring"), và hai từ như thế
-khớp khi một từ là dạng của từ kia theo chính tả tiếng Anh
-(`remember::inflected`, gốc từ ba chữ cái: số nhiều `s` trừ khi gốc tận cùng
-`s`, -es sau s, x, z, ch, sh, "glass"/"glasses", -ies sau phụ âm và `y`,
-"baby"/"babies"; phụ âm và `y` thì -ing hay -ied, "study"/"studied"; `ie` thì
--ying hay -d, "die"/"dying"; phụ âm hay `u` rồi `e` thì bỏ `e` trước -ing hay
--ed, "ride"/"riding", "argue"/"argued"; `ae`, `oe`, `ye` thì -d hay -ing,
-"dye"/"dyed", nên "dye" không phải "dying"; `ee` chỉ -ing, nên "seed" không
-phải dạng của "see"; phụ âm, nguyên âm, phụ âm (không phải w,
-x, y) thì gấp đôi chữ cuối, "run"/"running", và thêm thẳng chỉ khi nhiều hơn
-một âm tiết, "garden"/"gardening", "focus"/"focused", nên "rat" không phải
-"rating", "hat" không phải "hated"; còn lại thêm thẳng -ing hay -ed,
-"ask"/"asked", "guess"/"guessed"). Một từ tiếng Việt có dấu chỉ khớp khi giống
-hệt ("trường" không phải "trước"). Từ nhỏ chỉ tính khi nó thuộc
-`remember::ROOT_VERBS` (get, give, make, say, see, tell, know, think, want,
-need, like), hay động từ đó thêm `s`, ở phía dòng và từ hỏi là dạng -ing hay
--ed của chính nó, "get"/"getting". Không tiền tố trơn, không chung chữ đầu,
-không -er: "the" không phải "theatre", "need" không phải "needle", "show" không
-phải "shower", "bass" không phải "base", "Carrie" không phải "carry", "Burns"
-không phải "burned", còn "paint"/"painter" bị bỏ lỡ (phía an toàn), cũng như
-một dạng viết hoa ở đầu câu ("Gardening"). Chỉ theo chính tả nên
-"even"/"evening", "sing"/"singed", "shed"/"shedding", "fine"/"fined",
-"long"/"longing", "kid"/"kidding", "bar"/"barring", "last"/"lasted",
-"found"/"founded", "past"/"pasted", "new"/"news" vẫn khớp, và dạng bất quy
-tắc ("buy"/"bought") không bao giờ khớp; hai dạng của cùng một gốc, không dạng
-nào là chính gốc, cũng khớp (`remember::one_root`: "comes"/"coming",
-"lives"/"living", "burns"/"burned", theo cùng luật chính tả; mara-a26, ngày 12/12:
-"how does Wynn earn a living?" nghe thành "wind", không bao giờ được kể "my sister
-Wynn lives up north, she's a ferry pilot", dù nó đứng thứ 2 trong 10 id lần tìm trả
-về (~/lamp-rows/memory-builder/kit-corpus17f/out-rowbatch-0454424352/follow.journal,
-request 49); bench offline, base e480bb312b so với thay đổi này, kể đúng cùng các
-dòng trên cả 302 lượt của U (13 chủ ON của đêm 1211) và 350 lượt của V (16 chủ của
-1208m): 0 dòng mất và 0 dòng nối thêm; ref vẫn được kể như cũ, U 204/276 và V 236/317 câu hỏi của chủ; chạy lại
-base cũng khớp cả 302 lượt (U) và 350 lượt (V), nhiễu 0;
-runs/TF0u, TF1u, TF0v, TF1v và runs/tf-result.txt trong
-~/lamp-rows/memory-builder/bench-offline; bench dùng chữ của corpus, không qua STT,
-nên không đo được phần được thêm).
-Bên nào khớp thì kể bên đó ("you said"
-cho câu của đèn). Với `PAI_MEMORY_LOOKUP_FOCUS`, ngưỡng này đọc câu hỏi theo
-cùng luật như khi nghe, chỉ những từ làm nên các từ trọng tâm, không bao giờ ở
-dạng đã gập ("What did Mark say about the exam?" tìm "exam mark", nhưng ngưỡng
-không lấy "marked" cho "Mark", "resumed" cho "résumé", hay "talked" cho
-"talk-show";
-`remember::tests::the_ranked_floor_reads_the_ask_as_heard_under_lookup_focus`,
-`the_rooms_ranked_floor_reads_the_ask_as_heard_under_lookup_focus`). Khi bật
-the stemmed recall, bước so từ trước đó (`remember::same_root`) vẫn có
-thể kể "marked" cho "mark" hay "resumed" cho "résumé" trước khi tới ngưỡng: lỗ
-hổng đã biết của bước so từ ấy, theo dõi ở #10126.
-Không bao giờ chỉ vì những từ nhỏ. Tắt thì như trước.
+the ranked told lines (cũng bật trong sản phẩm, cùng điều kiện), một dòng lần tìm đã xếp hạng được kể
+theo thứ hạng của nó dù không chung chữ nào với câu hỏi, kể bên của người đó trừ khi
+chỉ có đèn nói; chính lần tìm của bộ nhớ (theo gốc từ, gộp với nghĩa và tên) đã tìm ra
+nó bằng chữ, và giọng nói không thêm bước so gốc từ nào của riêng mình (#10529 đã bỏ
+`remember::shares_a_root`, các luật chính tả của nó và `ROOT_VERBS`, ngưỡng của #9921).
+Một dòng bộ nhớ đánh dấu chỉ tìm ra nhờ nghĩa vẫn giữ chỗ told-meaning của nó.
+Một dòng chứa bí mật (`remember::secret_line`) không bao giờ được kể, riêng tư
+hay không, kể cả cho chính người hỏi
+(`remember::tests::a_ranked_secret_sharing_no_word_is_never_told`)
+(`remember::tests::a_ranked_line_is_told_in_its_rank_whatever_words_it_shares`). Tắt thì như trước.
 
 Với `PAI_MEMORY_OVERALL_SPAN=on` (tắt nếu không đặt, bật trong sản phẩm; đi
 cùng `PAI_MEMORY_LOOKUP_FOCUS`, có tác dụng khi `PAI_MEMORY_HITS_TOLD` bật,
