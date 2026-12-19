@@ -1837,8 +1837,12 @@ this room" until someone asks to be recognised.
   - The hello for someone known is by name. With no known face, it is by
     the name typed at setup, when `PAI_PERSON_NAME` gives one
     ([speaking-first.md](speaking-first.md), #806).
-  - What a known person says is told their name once a session ("The person
-    at the lamp now is Minh: you know their face.").
+  - What a known person says is told their name and role once a session
+    ("The person at the lamp now is Minh, the lamp's owner: you know their
+    face.", or "Minh, someone the lamp knows, not its owner" outside the
+    private room; on the product (`PAI_PRIVATE_ROOM=on`) only the owner's
+    face is told a role; no role while no owner is known,
+    `known_faces::note`).
   - With a memory, what a known person asks it to keep and what they say
     goes to their own scope, and a recall asks theirs first, then the
     room's (#764, [memory.md](memory.md#each-persons-own-764)). Forgetting
