@@ -516,7 +516,6 @@ fn the_bridge_reaches_no_other_parts_state_config_or_credentials() {
         "/var/lib/pai-tasks",
         "/run/credentials/pai-cloud.service",
         "/etc/pai/setup/backend.json",
-        "/run/pai-photos",
         "/run/pai-keeper-restart/restart.sock",
         "/run/pai-setup-wifi/wifi.sock",
         "/run/pai-setup-keys/keys.sock",

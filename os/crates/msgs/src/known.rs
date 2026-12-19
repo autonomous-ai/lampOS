@@ -69,6 +69,25 @@ pub const KNOWN_SERVICE: &str = "eyes/known";
 /// [`KNOWN_SERVICE`]'s type stem: `pai_msgs/EyesKnownRequest` and `...Reply`.
 pub const KNOWN_TYPE: &str = "pai_msgs/EyesKnown";
 
+/// The eyes' service for a face from the app's photo (`eyes/photo`, a
+/// private service; #10152, in place of the shared photo folder and
+/// `{"remember":NAME,"photo":FILE}`): pai-cloud sends the photo's bytes in
+/// parts, `{"part":{"at":N,"of":TOTAL,"data":BASE64}}` in order from 0, each
+/// answered `{"have":BYTES}`, then `{"remember":NAME}`, answered as a
+/// remembering from a photo is; `{"cancel":true}` drops a half-sent photo.
+/// Taken from `pai-cloud.service` as `pai` alone. One photo at a time,
+/// held in the eyes' memory only, until the remember is answered.
+pub const PHOTO_SERVICE: &str = "eyes/photo";
+/// [`PHOTO_SERVICE`]'s type stem: `pai_msgs/EyesPhotoRequest` and `...Reply`.
+pub const PHOTO_TYPE: &str = "pai_msgs/EyesPhoto";
+/// The most of a photo's bytes in one part: its base64 (48 KiB) well inside
+/// one bus datagram (60,000 bytes).
+pub const PHOTO_PART_BYTES: usize = 36 * 1024;
+/// The largest photo taken: 8 MiB, as the app may send.
+pub const PHOTO_MOST_BYTES: usize = 8 << 20;
+/// A half-sent photo is dropped this long after its last part.
+pub const PHOTO_HALF_SENT_FOR: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// The wait for who is known on [`KNOWN_SERVICE`], the subscription's form on
 /// the bus: `{"known_wait":REV}` is answered [`KnownAnswer`] with its
 /// [`KnownAnswer::rev`] as soon as the eyes' count of changes and renewals is

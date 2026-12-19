@@ -68,7 +68,7 @@
 /run/pai-peek/words.sock	move	voice
 /run/pai-phonon	own	a folder
 /run/pai-phonon/phonon.sock	move	voice
-/run/pai-photos	own	a folder
+/run/pai-photos	moved	photo: the app's photo goes to the eyes in parts on eyes/photo, held in memory only (#10152)
 /run/pai-records	own	the records program's own report folder; was /run/lamp-records, outside the family this list read (ruled c7765367041)
 /run/pai-records/last.json	own	the records program's last report, read back by its own report run; was /run/lamp-records/last.json (ruled c7765367041)
 /run/pai-say	own	a folder

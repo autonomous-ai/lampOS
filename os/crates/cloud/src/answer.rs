@@ -927,7 +927,7 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
         "faces.add_photo" if on(lamp, kind) => {
             let place = lamp.photos().ok_or_else(|| not_here(kind))?;
             let (name, photo) = crate::photos::asked(data)?;
-            crate::photos::add(&place, &name, &photo, crate::chat::now_ms()).map(Some)
+            crate::photos::add(&place, &name, &photo).map(Some)
         }
         // The faces the lamp knows, and removing one (#2192): names only,
         // and the eyes' own forget. Over the lamp's own account channel only.
@@ -2712,7 +2712,6 @@ pub mod tests {
                 "photos",
                 |f| {
                     f.photos = Some(crate::photos::Place {
-                        dir: std::path::PathBuf::from("/nowhere/photos"),
                         who: std::path::PathBuf::from("/nowhere/bus"),
                     })
                 },
