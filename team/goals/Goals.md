@@ -36,6 +36,19 @@ Our goals, in one place. Every goal heads to the north star above: the lamp live
 | Real use after the move: 100% covered | 100% | not measured | PM (deehw) | **Key result:** a conversation, a Hermes task, a reminder, the light and a look work after the move, checked on every moved lamp; covered = checks that pass out of all the changes in this area **Progress:** the coverage list is being built from the code (tests-9674), first counts tonight |
 | Stability after the move: 100% covered | 100% | not measured | PM (deehw) | **Key result:** no failed unit, restart, panic or out-of-memory for 24 hours after the move, checked on every moved lamp; covered = checks that pass out of all the changes in this area **Progress:** the coverage list is being built from the code (tests-9674), first counts tonight |
 
+## Names
+
+**Every old name is gone, and every old name still works** (the product owner, 19 Dec 07:4x: naming 100% done, with old names linked to the new ones so both always work)
+
+| Goal | Target | Current | Owner | Detail |
+|---|---|---|---|---|
+| 0 old names left in the repo, outside the kept list | 0 | 1552 | tests-9674 (deehw) | **Key result:** the old-name inventory on main counts 0 lines to rename; what stays is on the kept list, each with its reason (the updater's own names until after the customer move, the backup that still reads an old name, dated records). **Progress:** 18 Dec 23:58, 1552 lines in 294 files on main `76f2929109`; since then the docs, deploy files and switch checks merged, and the program code (#11596) and tools are in this morning's trains. **Next:** recount on main after trains 8.4 and 8.5. |
+| 0 new old names merged | 0 | not measured | Pipeline (deehw) | **Key result:** a CI check refuses any PR that adds an old name outside the kept list. **Progress:** #11581, READ-OK, in train 8.4. **Next:** count what it refuses in its first week. |
+| 100% of old paths on a moved lamp lead to the new ones | 100% | not measured | core-loop-m2 (deehw) | **Key result:** on every moved lamp, each old folder, file and program path that a program, a person or a script may use is a link to its new home, so both names work; none is left as a stale real copy. **Progress:** lamp-dbda on 22321 still has 7 old program folders as real folders. **Next:** the checker counts links per pair on every lamp. |
+| 100% of old setting names still read | 100% | not measured | Builder 3 (deehw) | **Key result:** every program reads its `PAI_` setting first and still reads the old `LAMP_` name when only that one is set, for one release after customers move. **Progress:** the code rename (#11596) keeps a fallback for each renamed setting. **Next:** a test per program that sets only the old name. |
+| 100% of old topic names still reach the new ones | 100% | not measured | core-loop-m2 (deehw) | **Key result:** a program written against an old topic name still gets and sends the same messages on a moved lamp, through the bus's old-name bridge. **Progress:** the bridge table lists 11 topic names and the bus root. **Next:** the checker publishes on each old name and reads it on the new one. |
+| The updater's own names on the new names | Tue 29 Dec | not started | core-loop-m2 (deehw) | **Key result:** after customers have moved, the updater's home, units and settings take the new names, and each old path stays a link to its new home. **Progress:** kept on purpose until customers move (the PM, 19 Dec 00:2x). **Next:** a design note before the customer move. |
+
 ## Voice
 
 **Lamp hears like a human**
