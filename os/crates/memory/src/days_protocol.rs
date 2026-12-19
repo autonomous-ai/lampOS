@@ -110,8 +110,9 @@ enum Extra {
         /// before.
         #[serde(default)]
         guest: bool,
-        /// The voice's `PAI_MEMORY_DAY_LINES_NO_WORD`: a day whose lines
-        /// share no word gives them (`Wider::day_lines`). Absent, as before.
+        /// #9706: a day whose lines share no word gives them
+        /// (`Wider::day_lines`). Absent, as before. No voice sends it since
+        /// #10529 group 4; accepted so an older voice is not refused.
         #[serde(default)]
         day_lines: bool,
         /// #9681: a recall's search, ranked by keyword, meaning and names
@@ -126,13 +127,13 @@ enum Extra {
         #[serde(default)]
         meaning_within_ms: Option<u64>,
         /// With `fused`, the voice's the sentence meaning question:
-        /// the meaning search's question in place of `query` (the words
-        /// heard, where `query` holds only the words that name something;
-        /// `Wider::meaning_query`). Keywords and names still read `query`.
+        /// the meaning search's question in place of `query` (the line
+        /// heard past the lamp's name; `Wider::meaning_query`). Keywords and names still read `query`.
         /// Absent or blank, `query` as before.
         #[serde(default)]
         meaning_query: Option<String>,
-        /// The voice's `PAI_MEMORY_LOOKUP_FOCUS`: a role the query names
+        /// #9390 (the voice sends it on every recall and its own told
+        /// search): a role the query names
         /// ("brother") also asks for the name the person gave it ("my
         /// brother Soren", `Wider::alias`). A `search` with it also answers
         /// those names as `aliases` (the voice's the role-name alias

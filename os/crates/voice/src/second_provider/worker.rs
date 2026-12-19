@@ -4041,16 +4041,8 @@ pub fn serve(
             );
             if crate::remember::hits_told_on() {
                 eprintln!(
-                    "pai-voice second: each spoken turn's hits also tell up to {} lines of what was told on any day the memory keeps, theirs and then the room's, after the kept things ({})",
-                    crate::remember::HITS_JOURNAL,
+                    "pai-voice second: each spoken turn's hits also tell lines of what was told on any day the memory keeps, theirs and then the room's, after the kept things ({})",
                     crate::remember::HITS_TOLD_ENVIRONMENT
-                );
-            } else if crate::remember::hits_journal_on() {
-                eprintln!(
-                    "pai-voice second: each spoken turn's hits also tell up to {} lines of the same scope's journal of the last {} days, after the kept things ({})",
-                    crate::remember::HITS_JOURNAL,
-                    crate::remember::HITS_JOURNAL_DAYS,
-                    crate::remember::HITS_JOURNAL_ENVIRONMENT
                 );
             }
             if crate::remember::about_me_told_on() {
@@ -4073,8 +4065,8 @@ pub fn serve(
                     .map_or(0, |since| since.as_millis() as u64);
                 // The lamp's own zone, as memory's other notes read the day
                 // (#820): each moment at its own offset. With
-                // `PAI_MEMORY_HITS_JOURNAL` (#9390), the same scope's
-                // journal of the last week after the kept things.
+                // `PAI_MEMORY_HITS_TOLD` (#9390), the lines said after the
+                // kept things.
                 let (note, journal, ids) = crate::remember::turn_hits_told(
                     &socket,
                     person.as_deref(),
