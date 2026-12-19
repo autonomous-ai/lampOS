@@ -48,7 +48,7 @@ Chỉ khi PCB sau đã sửa soft‑start (01 mục 3.1) mới quay lại dùng 
 - Không phụ thuộc chương trình phát, nên **không cần sửa lelamp**.
 
 ```bash
-sudo bash code/services/install_amp_auto.sh        # LAMP_AMP_CARDS=Lite (bản basic: Lite,lamp_dac)
+sudo bash code/services/install_amp_auto.sh        # PAI_AMP_CARDS=Lite (bản basic: Lite,lamp_dac)
 journalctl -u lamp-amp-auto -f
 python3 code/services/lamp_amp_auto.py --dry-run   # chỉ log, không đụng GPIO
 ```
@@ -194,7 +194,7 @@ echo 1 > $C/pwm5/enable
   |---|---|---|---|---|---|---|
   | Quạt | tắt | 40 % | 52 % | 70 % | 88 % | **100 %** |
 
-  Khi giảm tốc có trễ 3 °C. Không đọc được nhiệt độ thì quạt chạy 100 %. Đổi đường cong không cần sửa code: thêm `Environment=LAMP_FAN_CURVE=40:40,50:100` vào `lamp-fan.service`.
+  Khi giảm tốc có trễ 3 °C. Không đọc được nhiệt độ thì quạt chạy 100 %. Đổi đường cong không cần sửa code: thêm `Environment=PAI_FAN_CURVE=40:40,50:100` vào `lamp-fan.service`.
 - Lý do chọn 50 °C → 100 %: stress 90 % CPU, quạt 100 %, SoC ổn định 82–86 °C; ngưỡng hạ xung là 90 °C nên cần quạt mạnh sớm.
 - Service ghi lại PWM mỗi 2 s, nên nếu chương trình khác ghi đè, quạt tự về đúng mức trong ≤ 2 s.
 - Khi service dừng, quạt để ở 100 %.

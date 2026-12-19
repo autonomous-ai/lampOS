@@ -216,16 +216,16 @@ Lamp chỉ có 1 speaker chia sẻ giữa TTS và music:
 
 ```bash
 # Suggestion history hôm nay (cần admin auth)
-curl -s -H "Authorization: Bearer <admin-token>" "http://<LAMP_IP>:5000/api/agent/music-suggestion-history?user=gray&date=$(date +%Y-%m-%d)&last=50"
+curl -s -H "Authorization: Bearer <admin-token>" "http://<lamp-ip>:5000/api/agent/music-suggestion-history?user=gray&date=$(date +%Y-%m-%d)&last=50"
 
 # Mood history (cần admin auth)
-curl -s -H "Authorization: Bearer <admin-token>" "http://<LAMP_IP>:5000/api/agent/mood-history?user=gray&date=$(date +%Y-%m-%d)&last=50"
+curl -s -H "Authorization: Bearer <admin-token>" "http://<lamp-ip>:5000/api/agent/mood-history?user=gray&date=$(date +%Y-%m-%d)&last=50"
 
 # Audio status
-curl -s "http://<LAMP_IP>:5001/audio/status"
+curl -s "http://<lamp-ip>:5001/audio/status"
 
 # Audio history
-curl -s "http://<LAMP_IP>:5001/audio/history?person=gray&last=10"
+curl -s "http://<lamp-ip>:5001/audio/history?person=gray&last=10"
 ```
 
 ### Web UI
