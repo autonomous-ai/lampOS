@@ -119,9 +119,10 @@ ways (`faces::Settings`):
   the Store as `pose`'s does ("When the model is fetched", below). With the
   switch unset, `off` or anything else (said once), nothing of it runs: no
   second socket, no fetch, no file. The switch is the same line in both
-  units, `pai-npu.service` and `pai-eyes.service`: `on,mesh,print,asd` in
-  both (`on,mesh,print` since #9746, `,asd` since #9157's switch-on; "The
-  product unit", below).
+  units, `pai-npu.service` and `pai-eyes.service`:
+  `on,mesh,print,asd,gaze,expression` in both (`on,mesh,print` since #9746,
+  `,asd` since #9157's switch-on, `,gaze` since #10529's, `,expression`
+  since #1671's; "The product unit", below).
 - **Development: the models by path.** `--faces-model PATH` (and
   `--faces-mesh-model PATH` for `mesh`) names files copied by hand, for
   example to `/opt/pai/npu/models/`; then the flags alone decide, as
@@ -346,6 +347,66 @@ of a print and of the NPU's part) to `summary.txt`. The detector is never
 loaded. `models/training/npu-yunet/run_print_check.sh` runs it over a pack and
 removes the pack's faces after; `compare_print_lamp.py` compares the prints
 with the CPU's (`check:` source).
+
+### `expression`: the eyes' expression read on the same socket (#1671, on in the product)
+
+With `,expression` in `PAI_EYES_NPU` (the eyes take the same line), the
+model comes from the Store's `expression/` folder as the others come, and
+the same socket answers `expression`. With `--faces-expression-model PATH`
+beside `--faces-model PATH` it comes by path, for development.
+
+- **The model.** HSEmotion's EfficientNet-B0 (`enet_b0_8_best_vgaf`, eight
+  AffectNet expressions, the order anger, contempt, disgust, fear, happiness,
+  neutral, sadness, surprise), converted with ACUITY for the A733's NPU at
+  224 square, int16 dynamic fixed point inside, every op on the NPU:
+  `hsemotion_enet_b0_224_int16.nb`, 7,387,344 bytes, SHA-256
+  `d222219c575ecbad4d6b8aeb840194fe1223ddfb7835ab6f9a257a752765e231`
+  (`faces::EXPRESSION_MODEL_SHA256`), its manifest's head `hsemotion-8`.
+  The product owner approved AffectNet-trained mood models for the product
+  on 15 Dec, as relayed on #10529
+  ([c7726443908](https://github.com/autonomous-ai/physical-ai/issues/10529#issuecomment-7726443908)). The 8-bit conversion
+  matched the float model's top class on 23% of faces and is not used; the
+  int16 one on 3,060 of 3,068 RAF-DB faces (lamp-vision-evals
+  `models/npu-expression/check_report.md`, attached to the pre-release
+  `lampos-rows-10790`). The conversion:
+  `models/training/npu-yunet/convert_expression.sh`; its record, with the
+  `.nb` file's hash, size and tensors, is
+  `models/training/npu-yunet/expression/README.md`, and the commands are
+  that folder's README, "The expression".
+- **The ask.** `expression_ask_line()`: `{"op": "expression", "width": 224,
+  "height": 224, "layout": "rgb_interleaved", "bytes": 150528}`, then the
+  near face as the eyes cut it for this read: the detector's box, square on
+  its longer side (`expression::cut`, or `expression::cut_full` from the
+  full frame), enlarged to 224
+  square and sent as red, green and blue bytes interleaved, as the mesh's
+  crop is. The model's ImageNet normalisation is a pre-process node inside
+  the `.nb`.
+- **The answer.** The one tensor, `[1, 8]`, int16 at fl 10, sent raw with
+  its quantisation as the other ops' (`Answered::Tensors`): the eight
+  scores, which the eyes make shares and read (eyes.md, "The mood: the
+  expression model beside Blendshape V2").
+- **Its budget.** At most 2 a second at `ok`, 1 at `warm` and one each 4 s at
+  `hot` (`Config::expression_each`): the eyes ask at most one every 2 s.
+  Same peer check, privacy rule and framing as `faces`, but not a look's
+  op (`Spec::first` false): served on a thread of its own
+  (`faces-expression`, at most `EXPRESSION_QUEUE`, 1, waiting; one more is
+  `busy`), where its model is checked and loaded too
+  (`Faces::preload_expression`), so neither its 7.4 MB load (at the start,
+  once the Store's fetch ends, or a retry) nor its run ever makes a look
+  wait: a look that comes while it holds the NPU (one run each 2 s at most) is
+  answered `busy` and made on the CPU, as behind Light-ASD.
+  It waits for the NPU there, behind a Light-ASD encoder's run (354 ms at
+  p50, 397 ms at most, below), within the eyes' 900 ms
+  (`npu::EXPRESSION_WAIT`); the watchdog keeps its own clock for it.
+- **Until the Store has it**, the op is answered `unavailable` (the fetch
+  waits and tries again as the others do), and the eyes' read is Blendshape
+  V2's alone, as before: nothing about the mood falls back to the CPU.
+
+Tests (`crates/npu/tests/faces.rs`): a face in gives its eight scores out on
+the same socket, and where it is not served it is refused unrun; the switch
+reads `,expression` and refuses it twice, alone or after `off`; from the
+Store only with `,expression`, by path only beside the detector's; the
+product units' line asks for it.
 
 ### `asd_visual` and `asd_audio`: Light-ASD's encoders on the same socket (#9157, on in the product since its switch-on)
 
@@ -612,12 +673,17 @@ Store serves them).
   is fewer runs than a gesture's looks, so no gesture is said while the
   lamp is hot (eyes.md, "Gestures").
 
-### When the NPU doesn't work (`faces`, `mesh`, `print`, `gaze`, `palm`, `hand`, `asd_visual`, `asd_audio`)
+### When the NPU doesn't work (`faces`, `mesh`, `print`, `gaze`, `palm`, `hand`, `asd_visual`, `asd_audio`, `expression`)
 
-The eyes fall back to their CPU models for every op and every failure but
-`palm` and `hand`, which have no CPU path: a failed hand ask leaves that look
-without hands, behind the same kind of breaker (eyes.md, "When the NPU
-doesn't work", for the eyes' side, their breaker and its journal lines). The table gives pai-npu's side of each failure.
+The eyes fall back to their CPU models for every op and every failure
+(eyes.md, "When the NPU doesn't work", for the eyes' side, their breaker
+and its journal lines), but two kinds that have no CPU path. A failed
+`palm` or `hand` ask leaves that look without hands, behind the same kind
+of breaker. For `expression` the seems read is Blendshape V2's alone, its
+breaker opening after 3 failures, for 5 minutes each time while pai-npu
+answers `unavailable` (`EXPRESSION_COOL_OFF`) and 30 s for any other
+failure, a refusal kept at each try said once (eyes.md, "The mood"). The
+table gives pai-npu's side of each failure.
 
 | What fails | What pai-npu does | What the eyes do | How long |
 |---|---|---|---|
@@ -914,12 +980,13 @@ file, no NPU, no network.
 
 Since #8964's delivery it also gives `--faces-socket /run/pai-npu/faces.sock`
 and no model by path, and both units set
-`Environment=PAI_EYES_NPU=on,mesh,print,asd,gaze`, the same line (`on,mesh,print`
-since #9746, `,asd` since #9157's switch-on, `,gaze` since #10529's)
+`Environment=PAI_EYES_NPU=on,mesh,print,asd,gaze,expression`, the same line
+(`on,mesh,print` since #9746, `,asd` since #9157's switch-on, `,gaze` since
+#10529's, `,expression` since #1671's)
 (`the_product_units_turn_the_faces_on_in_both_with_every_model_from_the_store`
 in `crates/npu/tests/faces.rs`): pai-npu fetches the pinned models from the
-Store's `faces/`, `mesh/`, `print/`, `asd_visual/`, `asd_audio/` and `gaze/` folders,
-and `palm/` and `hand/` with `faces` (no token of their own), and serves the
+Store's `faces/`, `mesh/`, `print/`, `asd_visual/`, `asd_audio/`, `gaze/` and
+`expression/` folders, and `palm/` and `hand/` with `faces` (no token of their own), and serves the
 socket, and the eyes ask it. A drop-in with `PAI_EYES_NPU=off` (or the line cleared) in both
 units turns it off: no second socket, no fetch, no file. Off in pai-eyes
 alone, nobody asks the socket; off in pai-npu alone, the eyes find no socket

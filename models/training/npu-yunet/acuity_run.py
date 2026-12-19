@@ -29,20 +29,28 @@ def read(path):
 def main():
     """Options after the four paths: `--outputs a,b` (default YuNet's
     twelve) and `--input-scale S` (the input dump is the picture's .npy
-    times S, the input meta's scale: 1/255 for the mesh)."""
+    times S, the input meta's scale: 1/255 for the mesh). `--input-mean`
+    and `--input-scale` take one value or three, per channel (R, G, B), as
+    HSEmotion's ImageNet normalisation needs."""
     global OUTPUTS
     args = sys.argv[1:]
     inf, dataset, prefix, out = args[:4]
     scale, mean = 1.0, 0.0
     rest = args[4:]
+
+    def per_channel(value):
+        # One number, or three (per channel, R, G, B: the planes' axis 1).
+        vals = [float(v) for v in value.split(",")]
+        return vals[0] if len(vals) == 1 else np.array(vals).reshape(1, -1, 1, 1)
+
     while rest:
         flag, value, rest = rest[0], rest[1], rest[2:]
         if flag == "--outputs":
             OUTPUTS = value.split(",")
         elif flag == "--input-scale":
-            scale = float(value)
+            scale = per_channel(value)
         elif flag == "--input-mean":
-            mean = float(value)
+            mean = per_channel(value)
         else:
             sys.exit(f"unknown {flag}")
     os.makedirs(out, exist_ok=True)
@@ -61,7 +69,7 @@ def main():
         if inputs:
             fed = read(inputs[0])
             want = (np.load(line.replace("/work", prefix, 1)).reshape(fed.shape) - mean) * scale
-            worst_input = max(worst_input, float(np.abs(fed - want).max()) / scale)
+            worst_input = max(worst_input, float((np.abs(fed - want) / scale).max()))
         stem = os.path.splitext(os.path.basename(line))[0]
         np.savez(os.path.join(out, stem + ".npz"), **arrays)
     print(f"{len(lines)} pictures; worst input difference from the .npy fed: {worst_input:g}")
