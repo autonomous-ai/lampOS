@@ -3427,14 +3427,17 @@ desk video below, the thumbs-up's rules said 1.1 an hour and the point's 6.8
   neck (the face's bottom plus a quarter of its height) and beside the head,
   its centre at least 0.8 face widths across from the face's middle
   (`RAISED_BESIDE`): a hand over the face, at the mouth or in the hair is
-  not one. It is said when held five looks in a row (`HOLD_LOOKS`), the hand
-  moving no more than half its palm from look to look (`STILL_PALMS`): a
-  raised hand is held still, one passing on its way, or waving, is not.
+  not one. It is said when held six looks in a row (`HOLD_LOOKS`; five
+  before 19 Dec), the hand moving no more than a quarter of its palm from
+  look to look (`RAISED_STILL_PALMS`; half, `STILL_PALMS`, before): a
+  raised hand is held still; one passing on its way, waving, or resting
+  beside the face at a table and drifting, is not.
   Once, again only after the hand is seen without it three looks in a row
   (`RE_ARM_LOOKS`: a finger misread for a look says nothing twice) or is
   gone for 0.7 s; a hand missed for a look keeps what it said. A hand outside the square
-  around the near face is not theirs. At four looks a second it is said 1 to
-  1.25 s after the hand is first seen raised.
+  around the near face is not theirs. At four looks a second it is said
+  1.25 to 1.5 s after the hand is first seen raised (1 to 1.25 s before 19
+  Dec): still soon enough to read as noticing a raised hand.
 - **`humans/hands/tracked`** (`pai_msgs::HandTrack`, the hand a computer's
   `look` at `hand` follows, control.md): one a look while a hand is wanted
   and one is seen, the hand with the widest palm: its palm's centre (the
@@ -3450,14 +3453,16 @@ desk video below, the thumbs-up's rules said 1.1 an hour and the point's 6.8
   not sent and counted `out of time`, so a hung pai-npu holds a look at
   most 150 ms however many asks it has, before the breakers open and after,
   on each 30 s probe). At pai-npu's `hot` the palm and the hand get two
-  runs each 2 s (npu.md), fewer than a gesture's looks (four or five in a
-  row, each with a palm and a hand): while it is hot, no gesture can be
+  runs each 2 s (npu.md), fewer than a raised hand's six looks in a
+  row, each with a palm and a hand: while it is hot, no gesture can be
   said.
 - **The journal**, once a minute after a look that searched: `pai-eyes:
   hands: N of M looks searched, P palms, H hands; gestures said: ...; NPU
   failures: ... (an op's refusals, failures, open breaker and `out of
   time`); CPU a searching look p50 ... ms, p95 ... ms; NPU asks p50 ...
-  ms`.
+  ms`. At the start, one line says where the hands are asked for, whether
+  gestures are said on the bus, and the raised hand's hold: `... a raised
+  hand after 6 looks held within 0.25 of its palm`.
 - **Measured offline** (the same models in float on the Mac and
   `tools/gestures/lamp_rules.py`, this judging in Python, its numbers set on
   HaGRID's dev split and half the AMI and HMDB video; the score files are in
@@ -3470,7 +3475,33 @@ desk video below, the thumbs-up's rules said 1.1 an hour and the point's 6.8
   133 minutes of AMI's close-ups (ES2004a, IS1009a), 56 of HMDB51's talk,
   eat, drink, chew, smile, laugh and smoke, and 130 of this lamp's own
   recordings of people at its desk (seated, working, head down, in dim
-  light, covering their face, arriving, an empty seat). The CPU around the
+  light, covering their face, arriving, an empty seat). That was the path
+  #10791 was first measured on (a face guessed from MoveNet's points, every
+  palm found). **On the product's own path** (YuNet's near face, the two
+  surest palms in its square: `tools/gestures/product_video.py`,
+  `raised_score.py`; 19 Dec, `lamp-vision-evals/data/gestures-raised-20261219`,
+  the pre-release `lampos-rows-11607`), five looks within half a palm
+  said 10 false raised hands on held-out material: 1 in the desk video's
+  held-out half (2.3 h, an HMDB51 clip), 6 in AMI's held-out close-ups
+  (ES2002b, IS1009b, IS1008a, 5.6 h) and 3 in Charades' held-out part (2.7
+  h). Six looks within a quarter palm, chosen on tuning sets only (the
+  desk video's training half 1 to 0, Charades' training and dev parts 7 to
+  1 in 7.8 h, AMI's training meetings 2 and 2 in 9.4 h), say 6: 0, 5 and
+  1 (each a point estimate: AMI's 5, all in IS1009b, are 0.9 an hour, with
+  a 95% bound of 2.1). Six looks alone say 8 (0, 5, 3), a quarter palm
+  alone 9 (1, 6, 2). The held-out events were known before the choice (the
+  run is not blind). **What it costs is on video of held palms, not on
+  stills:** a still replays with no motion, so HaGRID's raised hands are
+  the same either way (350 of 372 fresh people at 384 pixels, 349 at 960,
+  455 of 485 old dev and test stills) and that check could not fail. On
+  Jester's "Stop Sign" clips (a palm held up to a webcam for about 3 s,
+  evaluation only) a raised hand is said on 25 of 150 test clips against
+  33 (32 of all 190 against 40; six looks alone 35), and on hi/bye's 1 s
+  "open" gestures of all 17 people on 54 of 95 against 68: about a fifth
+  fewer short raises, for 4 fewer false raised hands in 10.6 hours. On
+  those Jester clips it is said 1.25 s after the first raised look at the
+  median (1.0 before) and 1.97 s at p95 (1.25)
+  (`tools/gestures/raised_video_recall.py`). The CPU around the
   asks (`examples/hands_cost.rs`: the inputs cut, the outputs decoded, the
   rules) took 1.0 ms a searching look at the median (1.4 ms at p99) on the
   office Mac, about 0.4% of a core at four looks a second; nothing with

@@ -242,13 +242,15 @@ impl HandsLook {
             )
             .flatten();
         eprintln!(
-            "pai-eyes: hands looked for on the NPU (pai-npu's palm and hand at {}) while a near face is seen or a hand is wanted; gestures {}",
+            "pai-eyes: hands looked for on the NPU (pai-npu's palm and hand at {}) while a near face is seen or a hand is wanted; gestures {}; a raised hand after {} looks held within {} of its palm",
             npu::SOCKET,
             if out.is_some() {
                 "said on humans/gestures"
             } else {
                 "not said (no bus)"
-            }
+            },
+            gestures::HOLD_LOOKS,
+            gestures::RAISED_STILL_PALMS,
         );
         Some(Self::new(PathBuf::from(npu::SOCKET), out))
     }

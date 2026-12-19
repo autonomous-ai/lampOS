@@ -176,7 +176,7 @@ fn a_gesture_is_said_in_shares() {
 }
 
 #[test]
-fn nobody_near_asks_nothing_and_a_near_raised_hand_is_said_on_its_fifth_look() {
+fn nobody_near_asks_nothing_and_a_near_raised_hand_is_said_on_its_sixth_look() {
     let folder = std::env::temp_dir().join(format!("hands-look-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
@@ -192,28 +192,28 @@ fn nobody_near_asks_nothing_and_a_near_raised_hand_is_said_on_its_fifth_look() {
     }
     assert_eq!(asks.load(Ordering::SeqCst), 0);
     // A near face: one palm and one hand a look; the open palm beside the
-    // head, held still, said once, at the fifth look.
+    // head, held still, said once, at the sixth look.
     let faces = [near_face()];
-    for n in 0..4u64 {
+    for n in 0..5u64 {
         let at = 1_000_000 + n * 250_000;
         assert!(
             look.look(Some(&frame), &faces, Some(0), 0.25, at)
                 .is_empty()
         );
     }
-    assert_eq!(asks.load(Ordering::SeqCst), 8);
-    let said = look.look(Some(&frame), &faces, Some(0), 0.25, 2_000_000);
+    assert_eq!(asks.load(Ordering::SeqCst), 10);
+    let said = look.look(Some(&frame), &faces, Some(0), 0.25, 2_250_000);
     assert_eq!(said.len(), 1, "{said:?}");
     assert_eq!(said[0].kind, HumanGestureKind::RaisedHand);
     assert_eq!(said[0].from, HumanGestureFrom::Hand);
     assert!(said[0].check().is_ok());
     assert!(
-        look.look(Some(&frame), &faces, Some(0), 0.25, 2_250_000)
+        look.look(Some(&frame), &faces, Some(0), 0.25, 2_500_000)
             .is_empty()
     );
     let line = look.report(Instant::now() + REPORT_EVERY).unwrap();
     assert!(
-        line.contains("6 of 9 looks searched, 6 palms, 6 hands"),
+        line.contains("7 of 10 looks searched, 7 palms, 7 hands"),
         "{line}"
     );
     assert!(line.contains("raised_hand 1"), "{line}");
