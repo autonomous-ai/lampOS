@@ -4505,6 +4505,46 @@ mod tests {
         }
     }
 
+    /// The private calls' writer lists name the units the product ships,
+    /// run as the users their units run as (the Reviewer-lead's P3 on
+    /// #11721): the bus checks a caller's and a server's unit and uid against
+    /// these lists alone, and a unit renamed or a `User=` changed under them
+    /// would refuse every ask on a lamp while every unit test, which binds
+    /// lists of its own, still passed. The camera helper's `camera/reauthorize`
+    /// (#10152) and pai-npu's `npu/app` (#11189).
+    #[test]
+    fn the_private_calls_writers_are_the_product_units_as_their_users() {
+        let calls: [(&str, &[pai_bus::Writer]); 4] = [
+            (
+                "camera/reauthorize callers",
+                pai_msgs::CameraReauthorize::CALLERS,
+            ),
+            (
+                "camera/reauthorize server",
+                pai_msgs::CameraReauthorize::SERVER,
+            ),
+            ("npu/app callers", pai_msgs::NpuApp::CALLERS),
+            ("npu/app server", pai_msgs::NPU_SERVER),
+        ];
+        for (what, writers) in calls {
+            assert!(!writers.is_empty(), "{what}");
+            for writer in writers {
+                let text = PRODUCT
+                    .iter()
+                    .find(|(unit, _)| *unit == writer.unit)
+                    .map(|(_, text)| *text)
+                    .unwrap_or_else(|| panic!("{what}: {} is no product unit", writer.unit));
+                // systemd's default user is root.
+                let user = text
+                    .lines()
+                    .filter_map(|line| line.trim().strip_prefix("User="))
+                    .next_back()
+                    .unwrap_or("root");
+                assert_eq!(user, writer.user, "{what}: {}", writer.unit);
+            }
+        }
+    }
+
     /// #1815: the cloud is enabled with the lamp, so a Lamp 2 set up from
     /// the app is online at the next power-up too, not only after
     /// `cloud-on.sh`.

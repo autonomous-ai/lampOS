@@ -105,14 +105,28 @@ def legacy_voice_empty(root):
     ]
 
 
+# 21233's camera socket and its template: the rename table still maps them (it is the rename's record, and its
+# replay test holds it to 21233's units), but since #10152 the move leaves them as found under their old names, as an
+# update leaves any unit its build no longer carries (docs/updates.md, "A unit a build no longer carries").
+LEFT_AS_FOUND = ("lamp-eyes-camera.socket", "lamp-eyes-camera@.service")
+# The units the move adds, which no 21233 lamp has (the updater's catalog::ADDED), enabled and started with the
+# target: never counted as extra. #10152: the eyes' camera helper, resident on the bus in place of that socket.
+ADDED = ("pai-eyes-camera-helper.service",)
+
+
 def compare_units(before, after, manifest):
     # The installed image keeps this pair. Only fresh images rename it.
     mapping = manifest["unit"].copy()
     mapping.pop("lamp-journal-setup.timer", None)
     mapping.pop("lamp-journal-setup.service", None)
+    for name in LEFT_AS_FOUND:
+        mapping.pop(name, None)
     errors = []
     for field in ("enabled", "active"):
         expected = {renamed(n, mapping) for n in before[field]}
+        # A unit the move adds is never extra. It is not required here: the
+        # updater's own tests hold the add (Graph::adding_unit).
+        expected.update(set(ADDED) & set(after[field]))
         if field == "active":
             # The fixed updater still uses the old parent slices.
             expected.update(set(before[field]) & set(manifest["retain"]))
