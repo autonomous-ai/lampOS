@@ -1218,7 +1218,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     // pai-npu's expression model for the near face's mood, behind its own
     // breaker; with no answer the read is Blendshape V2's alone, as before.
     let expression_npu =
-        pai_eyes::npu::Switch::parse(std::env::var(pai_eyes::npu::ENVIRONMENT).ok().as_deref())
+        pai_eyes::npu::Switch::parse(pai_env::var(pai_eyes::npu::ENVIRONMENT).ok().as_deref())
             .is_ok_and(|switch| switch.mode != pai_eyes::npu::Mode::Off && switch.expression);
     if let Some(model) = &arguments.seems_blendshapes {
         let reader = pai_eyes::blendshapes::Reader::load(model)?;
