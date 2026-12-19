@@ -351,7 +351,12 @@ atomic read, `state()` the message while it lasts; an older message never
 replaces a newer one, and one that can't be read closes every yes at once,
 and one said before it does not open them again (two stamps on two clocks
 are ordered by when each was said here; the voice stamps every message on
-this boot's monotonic clock).
+this boot's monotonic clock). A subscription that hears nothing for 3 s
+(`ConsentFollow::SILENT_FIRST`: the voice says the topic once a second) is
+taken for lost, since a socket gone from under it says nothing, and is made
+again with the same sender check; while the topic stays silent each next
+silence is twice as long, at most 30 s (`SILENT_MOST`), and each says one
+line, `pai-bus: consent/state heard nothing for N s: subscribed to again`.
 
 ### Opt-in touch contracts (Task 33)
 

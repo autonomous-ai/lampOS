@@ -847,7 +847,15 @@ rule that data between programs goes over topics:
   pai-skills, root in another unit). A follower that can't subscribe as
   its part starts, or whose subscription can't be read any more, takes
   every yes for no at once and subscribes again after 1 s, then twice as
-  long each time, at most 30 s, until a message is taken.
+  long each time, at most 30 s, until a message is taken. One that hears
+  nothing for 3 s (the voice says the topic once a second) is taken for
+  lost, since a socket gone from under it says nothing, and is made again
+  with the same sender check, saying `pai-bus: consent/state heard nothing
+  for N s: subscribed to again`; while the topic stays silent each next
+  silence is twice as long, at most 30 s, so a stopped voice costs one
+  subscription each half minute. Its yeses have run out by then, as in any
+  silence (lamp-9e5f, 19 Dec: a reader that took no message for a whole
+  block until it was restarted).
 - **A voice restart closes every gate for a moment.** The voice's unit
   restarts after 4 s (`RestartSec`), longer than a message's 3 s, so while
   it is down every reader reads no: pai-seen closes its gate and lets go of

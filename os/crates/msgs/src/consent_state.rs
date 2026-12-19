@@ -330,6 +330,17 @@ impl ConsentFollow {
     /// The longest pause between tries to subscribe again.
     pub const AGAIN_MOST: Duration = Duration::from_secs(30);
 
+    /// Nothing heard on a subscription for this long means it is lost: the
+    /// voice says the topic once a second ([`ConsentState::EVERY`]), so this
+    /// is three sayings missed. It is then made again; while the topic stays
+    /// silent each next silence is twice as long, at most
+    /// [`Self::SILENT_MOST`], so a stopped voice costs a subscription every
+    /// half minute, never a spin. A message heard starts it again at this.
+    pub const SILENT_FIRST: Duration = Duration::from_secs(3);
+
+    /// The longest silence before a subscription is made again.
+    pub const SILENT_MOST: Duration = Duration::from_secs(30);
+
     /// The journal's line for what a follower holds: `view` the allowed
     /// keys' bits while a good message lasts. The same words in every part,
     /// so a lamp's run can time each reader by its own journal.
@@ -434,7 +445,11 @@ impl ConsentFollow {
     /// there is none: every yes is no meanwhile, tried after `first`, then
     /// each time twice as long, at most [`Self::AGAIN_MOST`], until a
     /// message is taken. A subscription that breaks at once is tried no more
-    /// often than one that can't be made.
+    /// often than one that can't be made. With `again`, a subscription that
+    /// hears nothing for [`Self::SILENT_FIRST`] is made again by it too (a
+    /// socket gone from under it never says so), as each silence after that
+    /// doubles, at most [`Self::SILENT_MOST`]; the sender check is `again`'s
+    /// own, as the first subscription's.
     fn follow<S: Hears>(
         subscriber: Option<S>,
         same_user: Option<u32>,
@@ -457,6 +472,10 @@ impl ConsentFollow {
                 };
                 let mut others = 0u64;
                 let mut pause = first;
+                // When this subscription last heard a message, and how long a
+                // silence makes it again.
+                let mut heard_at = Instant::now();
+                let mut silent = Self::SILENT_FIRST;
                 loop {
                     let Some(source) = subscriber.as_mut() else {
                         let Some(again) = again.as_mut() else {
@@ -472,6 +491,7 @@ impl ConsentFollow {
                         pause = (pause * 2).min(Self::AGAIN_MOST);
                         if let Ok(fresh) = again() {
                             subscriber = Some(fresh);
+                            heard_at = Instant::now();
                             eprintln!("pai-bus: {} subscribed to again", ConsentState::TOPIC);
                         }
                         continue;
@@ -516,7 +536,38 @@ impl ConsentFollow {
                             if let Some(message) = message {
                                 follow.heard(&message, &source.now(), Instant::now());
                                 pause = first;
+                                heard_at = Instant::now();
+                                silent = Self::SILENT_FIRST;
                                 tell(&follow);
+                            }
+                        }
+                    }
+                    // A subscription that has heard nothing for `silent` is
+                    // lost (the voice says the topic once a second): made
+                    // again, the next silence twice as long.
+                    if let Some(again) = again.as_mut()
+                        && subscriber.is_some()
+                        && heard_at.elapsed() >= silent
+                    {
+                        let quiet = silent;
+                        silent = (silent * 2).min(Self::SILENT_MOST);
+                        heard_at = Instant::now();
+                        match again() {
+                            Ok(fresh) => {
+                                subscriber = Some(fresh);
+                                eprintln!(
+                                    "pai-bus: {} heard nothing for {} s: subscribed to again",
+                                    ConsentState::TOPIC,
+                                    quiet.as_secs()
+                                );
+                            }
+                            Err(error) => {
+                                subscriber = None;
+                                eprintln!(
+                                    "pai-bus: {} heard nothing for {} s and can't be subscribed to ({error}): every yes is no until it is subscribed to again",
+                                    ConsentState::TOPIC,
+                                    quiet.as_secs()
+                                );
                             }
                         }
                     }
@@ -1437,6 +1488,350 @@ mod tests {
             std::thread::sleep(Duration::from_millis(50));
         }
         assert!(began.elapsed() >= ConsentFollow::AGAIN_FIRST / 2);
+        drop(follow);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// The product's follower as `ConsentFollow::start` makes it, the
+    /// kernel's naming of this test's own sender as `pai-voice.service` run
+    /// as root in its place (`named_as`): subscribed now, and again by the
+    /// same rule if that fails or breaks.
+    fn products_follower(bus: &pai_bus::Bus) -> ConsentFollow {
+        let make = {
+            let bus = bus.clone();
+            move || {
+                bus.subscribe_from_naming(
+                    ConsentState::TOPIC,
+                    "seen_consent",
+                    ConsentState::TYPE,
+                    ConsentState::WRITERS,
+                    named_as("pai-voice.service", 0),
+                )
+            }
+        };
+        let first = make.clone()().ok();
+        ConsentFollow::follow(
+            first,
+            None,
+            Some(Box::new(make)),
+            ConsentFollow::AGAIN_FIRST,
+        )
+        .unwrap()
+    }
+
+    /// The voice's writer as `consent_out.rs`'s `Out` makes it: declared,
+    /// stamped on this boot's monotonic clock.
+    fn voices_writer(bus: &pai_bus::Bus) -> pai_bus::Publisher {
+        let mut out = bus
+            .publisher_declared(ConsentState::TOPIC, &ConsentState::declaration(), "voice")
+            .unwrap();
+        out.stamp_monotonic_clock();
+        out
+    }
+
+    /// `state` said as the voice says a change (`consent_out.rs`'s `run`:
+    /// three times 10 ms apart, then once a second) until `follow` holds
+    /// `want` for seen activity, at most `most`: how long it took, or none.
+    fn said_until(
+        out: &mut pai_bus::Publisher,
+        state: &ConsentState,
+        follow: &ConsentFollow,
+        want: bool,
+        most: Duration,
+    ) -> Option<Duration> {
+        let began = Instant::now();
+        let mut said = 0u32;
+        let mut due = began;
+        while began.elapsed() < most {
+            if Instant::now() >= due {
+                out.publish_json(pai_bus::monotonic_us(), state).unwrap();
+                said += 1;
+                due = Instant::now()
+                    + if said < 3 {
+                        Duration::from_millis(10)
+                    } else {
+                        ConsentState::EVERY
+                    };
+            }
+            if follow.allowed(consent::SEEN_ACTIVITY) == want {
+                return Some(began.elapsed());
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        None
+    }
+
+    const RUNS: usize = 20;
+    const WITHIN: Duration = Duration::from_secs(2);
+
+    fn seen(on: bool) -> ConsentState {
+        ConsentState {
+            seen_activity: if on {
+                yes("voice", 7)
+            } else {
+                Consent::default()
+            },
+            ..ConsentState::default()
+        }
+    }
+
+    fn fresh_bus(case: &str, run: usize) -> (std::path::PathBuf, pai_bus::Bus) {
+        let root = std::env::temp_dir().join(format!("cr-{case}{run}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = pai_bus::Bus::new(&root).unwrap();
+        (root, bus)
+    }
+
+    /// Races hide: each order RUNS times (50 each when written, on Linux and the Mac: all taken), on a bus of its own each time with
+    /// no `consent/state` declared yet (as the kit's switch leaves it, and as
+    /// a lamp's boot does). The follower starts first, then the voice's
+    /// writer declares the topic and says a yes: taken within 2 s every time.
+    #[test]
+    fn a_follower_that_starts_before_the_voice_declares_takes_its_yes() {
+        let mut missed = Vec::new();
+        for run in 0..RUNS {
+            let (root, bus) = fresh_bus("f", run);
+            let follow = products_follower(&bus);
+            std::thread::sleep(Duration::from_millis(run as u64 % 7 * 5));
+            let mut out = voices_writer(&bus);
+            if said_until(&mut out, &seen(true), &follow, true, WITHIN).is_none() {
+                missed.push(run);
+            }
+            drop(follow);
+            let _ = std::fs::remove_dir_all(root);
+        }
+        assert!(
+            missed.is_empty(),
+            "missed in {} of {RUNS}: {missed:?}",
+            missed.len()
+        );
+    }
+
+    /// The other order: the voice declares and says its yes, then the
+    /// follower starts, as the voice keeps saying it once a second.
+    #[test]
+    fn a_follower_that_starts_after_the_voice_takes_its_yes() {
+        let mut missed = Vec::new();
+        for run in 0..RUNS {
+            let (root, bus) = fresh_bus("w", run);
+            let mut out = voices_writer(&bus);
+            for _ in 0..3 {
+                out.publish_json(pai_bus::monotonic_us(), &seen(true))
+                    .unwrap();
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            std::thread::sleep(Duration::from_millis(run as u64 % 7 * 5));
+            let follow = products_follower(&bus);
+            if said_until(&mut out, &seen(true), &follow, true, WITHIN).is_none() {
+                missed.push(run);
+            }
+            drop(follow);
+            let _ = std::fs::remove_dir_all(root);
+        }
+        assert!(
+            missed.is_empty(),
+            "missed in {} of {RUNS}: {missed:?}",
+            missed.len()
+        );
+    }
+
+    /// The voice restarting: its writer gone and a new one (a new boot
+    /// token, the same source) saying a no, then a yes: each taken within
+    /// 2 s, by a follower that heard the first writer's yes.
+    #[test]
+    fn a_follower_takes_a_restarted_voices_no_and_yes() {
+        let mut missed = Vec::new();
+        for run in 0..RUNS {
+            let (root, bus) = fresh_bus("r", run);
+            let follow = products_follower(&bus);
+            let mut first = voices_writer(&bus);
+            let heard = said_until(&mut first, &seen(true), &follow, true, WITHIN).is_some();
+            drop(first);
+            let mut second = voices_writer(&bus);
+            let no = said_until(&mut second, &seen(false), &follow, false, WITHIN).is_some();
+            let yes = said_until(&mut second, &seen(true), &follow, true, WITHIN).is_some();
+            if !(heard && no && yes) {
+                missed.push((run, heard, no, yes));
+            }
+            drop(follow);
+            let _ = std::fs::remove_dir_all(root);
+        }
+        assert!(
+            missed.is_empty(),
+            "missed in {} of {RUNS}: {missed:?}",
+            missed.len()
+        );
+    }
+
+    /// The product's follower ([`products_follower`]'s), its subscriptions
+    /// counted.
+    fn counted_follower(
+        bus: &pai_bus::Bus,
+        made: Arc<std::sync::atomic::AtomicUsize>,
+    ) -> ConsentFollow {
+        let make = {
+            let bus = bus.clone();
+            move || {
+                made.fetch_add(1, Ordering::Relaxed);
+                bus.subscribe_from_naming(
+                    ConsentState::TOPIC,
+                    "seen_consent",
+                    ConsentState::TYPE,
+                    ConsentState::WRITERS,
+                    named_as("pai-voice.service", 0),
+                )
+            }
+        };
+        let first = make.clone()().ok();
+        ConsentFollow::follow(
+            first,
+            None,
+            Some(Box::new(make)),
+            ConsentFollow::AGAIN_FIRST,
+        )
+        .unwrap()
+    }
+
+    /// A subscriber that hears nothing once `deaf` is set, as one whose
+    /// socket is gone from where the voice sends (19 Dec, lamp-9e5f: a
+    /// reader that took no message for a whole block, with nothing said).
+    struct Deafens {
+        inner: Subscriber,
+        deaf: Arc<std::sync::atomic::AtomicBool>,
+    }
+
+    impl Hears for Deafens {
+        fn next(&mut self, wait: Duration) -> io::Result<Option<(Message, Option<Caller>)>> {
+            if self.deaf.load(Ordering::Relaxed) {
+                std::thread::sleep(wait);
+                return Ok(None);
+            }
+            self.inner.recv_from(wait)
+        }
+
+        fn refused(&self) -> u64 {
+            self.inner.refused()
+        }
+
+        fn now(&self) -> Now<'_> {
+            self.inner.now()
+        }
+    }
+
+    /// A subscription lost under a follower says nothing. The follower
+    /// hears nothing for `SILENT_FIRST`, subscribes again by the product's
+    /// rule (the voice's writer alone), and takes the voice's next message:
+    /// within 5 s of the loss, subscribing once more and no more.
+    #[test]
+    fn a_follower_whose_subscription_goes_deaf_subscribes_again_within_5_s() {
+        let (root, bus) = fresh_bus("deaf", 0);
+        let made = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let deaf = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let make = {
+            let (bus, made, deaf) = (bus.clone(), made.clone(), deaf.clone());
+            move || {
+                // Only the first subscription goes deaf; the ones made again hear.
+                let first = made.fetch_add(1, Ordering::Relaxed) == 0;
+                bus.subscribe_from_naming(
+                    ConsentState::TOPIC,
+                    "seen_consent",
+                    ConsentState::TYPE,
+                    ConsentState::WRITERS,
+                    named_as("pai-voice.service", 0),
+                )
+                .map(|inner| Deafens {
+                    inner,
+                    deaf: if first {
+                        deaf.clone()
+                    } else {
+                        Arc::new(false.into())
+                    },
+                })
+            }
+        };
+        let first = make.clone()().ok();
+        let follow = ConsentFollow::follow(
+            first,
+            None,
+            Some(Box::new(make)),
+            ConsentFollow::AGAIN_FIRST,
+        )
+        .unwrap();
+        let mut out = voices_writer(&bus);
+        assert!(
+            said_until(&mut out, &seen(true), &follow, true, WITHIN).is_some(),
+            "the first yes not taken"
+        );
+        deaf.store(true, Ordering::Relaxed);
+        // A receive under way when it went deaf ends first (it could still
+        // take a message): only then is the change said.
+        std::thread::sleep(ConsentFollow::WAIT + Duration::from_millis(100));
+        // A change it can only take on a new subscription: face expressions too.
+        let both = ConsentState {
+            face_expressions: yes("voice", 8),
+            ..seen(true)
+        };
+        let began = Instant::now();
+        let mut said = 0u32;
+        let mut due = began;
+        while !follow.allowed(consent::FACE_EXPRESSIONS) && began.elapsed() < Duration::from_secs(5)
+        {
+            if Instant::now() >= due {
+                out.publish_json(pai_bus::monotonic_us(), &both).unwrap();
+                said += 1;
+                due = Instant::now()
+                    + if said < 3 {
+                        Duration::from_millis(10)
+                    } else {
+                        ConsentState::EVERY
+                    };
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(
+            follow.allowed(consent::FACE_EXPRESSIONS),
+            "not heard again within 5 s of the subscription going deaf"
+        );
+        assert_eq!(
+            made.load(Ordering::Relaxed),
+            2,
+            "subscribed once more, no more"
+        );
+        drop(follow);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// A voice gone quiet is no spin: over 10 s of silence the follower
+    /// subscribes again at 3 s and then 6 s later (each silence twice the
+    /// one before), every yes no throughout once the last message ran out.
+    #[test]
+    fn a_follower_whose_voice_is_quiet_for_10_s_does_not_spin() {
+        let (root, bus) = fresh_bus("quiet", 0);
+        let made = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let follow = counted_follower(&bus, made.clone());
+        let mut out = voices_writer(&bus);
+        assert!(
+            said_until(&mut out, &seen(true), &follow, true, WITHIN).is_some(),
+            "the first yes not taken"
+        );
+        drop(out);
+        let began = Instant::now();
+        let mut no_by = None;
+        while began.elapsed() < Duration::from_secs(10) {
+            if no_by.is_none() && !follow.allowed(consent::SEEN_ACTIVITY) {
+                no_by = Some(began.elapsed());
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let again = made.load(Ordering::Relaxed) - 1;
+        assert!(
+            (1..=3).contains(&again),
+            "{again} subscriptions made again over 10 s of silence (3 s, then 6 s later)"
+        );
+        assert!(
+            no_by.is_some_and(|by| by <= ConsentState::LASTS + Duration::from_millis(500)),
+            "the yes outlived its last message: {no_by:?}"
+        );
         drop(follow);
         let _ = std::fs::remove_dir_all(root);
     }
