@@ -11,7 +11,11 @@
 //! and the tasks' session note, [`crate::agent_tasks::noted`]), then the
 //! notes beside the words (the staff's, [`worker::staff_noting`], with
 //! `LAMP_STAFF_NOTE=on`, and the call's, [`worker::call_note`]), then the
-//! words. The functions are the voice's own and the actions part's, with
+//! words. Right after the system message comes the cold-start hand-over
+//! the product's chat is asked with while no start is in the conversation
+//! (`second_provider::cold_start_example`, #10766 C1), the same messages,
+//! so a run measures the cold start as the lamp asks it. The functions are
+//! the voice's own and the actions part's, with
 //! the tasks' ([`crate::agent_tasks::tools`], `start_agent_task` among
 //! them), `not_for_me`, the time elsewhere and the look, as a spoken turn
 //! declares them. It is asked of the chat the worker chooses
@@ -108,7 +112,8 @@ pub fn judged(calls: &[net::ToolCall], right: &str, default: &str) -> Outcome {
     }
 }
 
-/// The messages of a line's first round: the system message, the notes
+/// The messages of a line's first round: the system message, the
+/// cold-start hand-over (`second_provider::cold_start_told`), the notes
 /// beside the words, then the words.
 pub fn messages(
     told: crate::second_provider::Told,
@@ -116,6 +121,11 @@ pub fn messages(
     said: &str,
 ) -> Vec<Message> {
     let mut messages = told.messages();
+    let at = usize::from(messages.first().is_some_and(|first| first.role == "system"));
+    messages.splice(
+        at..at,
+        crate::second_provider::cold_start_told().unwrap_or_default(),
+    );
     let notes = staff(1, said).into_iter().chain(Some(
         worker::call_note(crate::attention::called_by_name_on(said, true)).to_owned(),
     ));
@@ -328,6 +338,24 @@ mod tests {
                 ("assistant", Some("Once there was a fox.".to_owned()))
             ]
         );
+    }
+
+    /// A line is asked as the product asks a cold start: the system
+    /// message, then the cold-start hand-over, then the notes and the
+    /// words.
+    #[test]
+    fn a_line_is_asked_with_the_cold_start_hand_over() {
+        let staff: crate::second_provider::StaffNote = Arc::new(|_, _| None);
+        let said = LINES[0].said;
+        let asked = messages(
+            crate::second_provider::Told::from("SYSTEM".to_owned()),
+            &staff,
+            said,
+        );
+        let example = crate::second_provider::cold_start_told().unwrap();
+        assert_eq!(asked[0], Message::system("SYSTEM"));
+        assert_eq!(asked[1..1 + example.len()], example[..]);
+        assert_eq!(asked.last(), Some(&Message::user(said)));
     }
 
     #[test]

@@ -13678,7 +13678,7 @@ fn messages(exchange: crate::thread::Recent) -> Vec<Message> {
 
 /// [`messages`], with the functions its turn ran told before the lamp's
 /// words ([`messages_marked`]).
-fn messages_told(exchange: crate::thread::Recent) -> Vec<Message> {
+pub(super) fn messages_told(exchange: crate::thread::Recent) -> Vec<Message> {
     let cut = crate::cut_in_told::cut_here(exchange.cut);
     messages_marked(exchange, cut)
 }

@@ -10,6 +10,7 @@ mod care_turn;
 mod checking_line;
 mod clash_note;
 mod code_yes_name_only;
+mod cold_start_example;
 mod cut_to_a_person;
 mod day_shed_held;
 mod decline_silent;
@@ -4450,6 +4451,7 @@ fn early_words_stand_only_for_the_same_line_asked_the_same_way() {
         at: Instant::now(),
         task: None,
         in_place: false,
+        example: false,
     };
     let base = [Message::system("SYSTEM".to_owned())];
     assert_eq!(prepared.misfit(&base, &[], "Lamp, what time is it?"), None);
