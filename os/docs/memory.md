@@ -1727,7 +1727,7 @@ never told to a turn in a name the eyes hold: that turn is told the room's; the 
 owner keep the owner's ("Second route context scope"; S5).
 With `"habits":true` (sent by the voice with the Days client,
 #9425), the owner's own session note also holds up to 3
-of their cited nightly patterns (each seen on at least two days, at most 300
+of their cited nightly patterns (each seen on at least 3 days spanning at least 14, #9425; at most 300
 bytes, never one naming health, money or another person, "they"/"their"
 or a capitalised name such as "Linh" included, even a place like
 "Saltmarsh": safety over recall) in its own
@@ -1887,7 +1887,10 @@ and their `sources` links with them, so without this a habit older than a
 month fell under the note's two-source bar.
 
 Told at session open as before (memory-days.md, "Habits in a person's
-note"), owner only, never spoken, listed or treated as an order. A habit
+note"), owner only, never spoken, listed or treated as an order. A pattern
+is stored at two days, but told only once its days hold at least 3
+(`days::HABIT_LEAST_DAYS`) and its newest day is at least 14 days after its
+oldest (`days::HABIT_LEAST_SPAN_DAYS`, #9425). A habit
 whose newest day is more than 28 days old (`days::HABIT_QUIET_DAYS`) is
 not told; grown on a new day it is told again; unused for 90 days it is
 deleted (`nightly::FADE_DAYS`). Patterns off: no `knowledge` is sent and the
