@@ -165,5 +165,35 @@ pub fn back(root: &Path) -> Vec<String> {
     lines
 }
 
+/// [`back`] before anything old starts, each line said. Called at every
+/// old start, not only the return's first (#11548's rule; Reviewer 1 on
+/// #11623): a retry past that step, or the held way back, must not start the
+/// old programs through a link, where `lamp-<part>` is not. An `Err` while a
+/// folder this move kept aside is still behind its link, so the return
+/// retries instead of starting an old OS without its parts. A link with no
+/// folder aside cannot be put back by waiting and does not hold the return.
+pub fn back_before_old_starts(root: &Path) -> Result<(), String> {
+    for line in back(root) {
+        eprintln!("lamp-update: {line}");
+    }
+    let old = root.join(OLD);
+    let behind: Vec<String> = names()
+        .into_iter()
+        .filter(|name| {
+            matches!(entry(&old.join(name)), Ok(Entry::Link(to)) if to == target(name))
+                && matches!(entry(&aside(&old, name)), Ok(Entry::Folder))
+        })
+        .map(|name| format!("/{OLD}/{name}"))
+        .collect();
+    if behind.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "old program folders still lead to /opt/pai, their own kept aside: {}",
+            behind.join(", ")
+        ))
+    }
+}
+
 #[cfg(test)]
 mod tests;

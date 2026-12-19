@@ -372,15 +372,14 @@ impl Baseline {
         }
         // Names goal 3 (#9961): each old program folder leads to its new
         // home while moved, and is the old folder again on a return.
-        let links = if forward {
-            super::program_links::forward(root)
+        if forward {
+            for line in super::program_links::forward(root) {
+                eprintln!("lamp-update: {line}");
+            }
+            Ok(())
         } else {
-            super::program_links::back(root)
-        };
-        for line in links {
-            eprintln!("lamp-update: {line}");
+            super::program_links::back_before_old_starts(root)
         }
-        Ok(())
     }
 
     /// Also safe before the first install or after a cut between files.

@@ -137,3 +137,28 @@ fn a_lamp_with_no_old_folders_is_left_as_it_is() {
     assert_eq!(back(lamp.path()), Vec::<String>::new());
     assert!(!lamp.path().join("opt").exists());
 }
+
+/// Every old start puts the folders back first (Reviewer 1 on #11623): a
+/// retry past the return's own step finds them linked and puts them back,
+/// and one already back says nothing. A link with no folder kept aside
+/// cannot be put back by waiting, so it does not hold the start.
+#[test]
+fn every_old_start_puts_the_folders_back_first() {
+    let part = part();
+    let lamp = lamp(&[&part]);
+    let root = lamp.path();
+    let at = root.join("opt/lampOS").join(&part);
+    assert_eq!(forward(root).len(), 1);
+    back_before_old_starts(root).unwrap();
+    assert!(fs::symlink_metadata(&at).unwrap().is_dir());
+    assert_eq!(
+        fs::read_to_string(at.join(format!("current/lamp-{part}"))).unwrap(),
+        "lamp"
+    );
+    back_before_old_starts(root).unwrap();
+    assert_eq!(back(root), Vec::<String>::new());
+    assert_eq!(forward(root).len(), 1);
+    fs::remove_dir_all(root.join("opt/lampOS").join(format!(".{part}.before-pai"))).unwrap();
+    back_before_old_starts(root).unwrap();
+    assert!(fs::symlink_metadata(&at).unwrap().file_type().is_symlink());
+}
