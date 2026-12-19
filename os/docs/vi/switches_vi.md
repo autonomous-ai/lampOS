@@ -559,6 +559,16 @@ cứu thông tin (tìm kiếm, đọc trang, thời tiết) hoặc chỉ đọc 
 danh sách lời nhắc) không tính, kể cả khi đã xong: “What's the weather like” có kết quả tìm kiếm rồi vẫn được nối với
 “in Saigon this weekend?”.
 
+## Nói chen lúc đèn tự nói không mở cửa sổ (#10684)
+
+Với `PAI_SIMPLE_CALL`, nếu một câu bắt đầu đè lên lượt đèn tự nói (lời nhắc,
+tin tức, lời chào) khi đó là lời cuối của đèn, lượt đó không mở cửa sổ 20 giây.
+Cửa sổ quay về như trước lượt đó (`Heeding::own_turn_talked_over`). Ví dụ: lời
+nhắc bị một cuộc gọi điện thoại cắt ngang không còn làm đèn trả lời cuộc gọi.
+Đánh đổi, chờ chủ sản phẩm xác nhận: câu người dùng đáp đè lên lời nhắc
+(“snooze it”, “ok thanks”) cũng bị giữ nếu không có “Hey Lamp”. Nói sau khi lời
+nhắc kết thúc vẫn được trả lời như trước, và lời nhắc bị cắt sẽ được nhắc lại.
+
 ## Thay đổi kỹ năng và báo tiến độ (#10529)
 
 Đèn dùng quy trình hỏi lại khi có xung đột hoặc yêu cầu xóa chưa rõ.

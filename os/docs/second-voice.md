@@ -5932,7 +5932,19 @@ after a take-over, but now for every turn:
       sent ahead (the Reviewer-lead's P2 on #8892). A line begun over the lamp's voice cuts it too (the
       coordinator cuts the answer to take the line), and its words end there
       the same way, in the route and in the rule (`Heeding::hear`), so the
-      window never runs on unplayed words. A stop ends only the call's carry
+      window never runs on unplayed words. A line begun over the lamp's own
+      turn (a reminder, news, a hello) while its words are the lamp's last
+      opens no window at all: the room was talking, not listening, so the
+      window goes back to where it stood before that turn
+      (`Heeding::own_turn_talked_over`, `begun over the lamp's own turn …
+      (PAI_SIMPLE_CALL, #10684)`). On lamp-4ace on 15 Dec a reminder said
+      over a phone call, cut after 3 words, let 3 of the call's lines in.
+      An own turn played to its end keeps its 20 s, and the cut reminder is
+      offered again as a repeat. Trade-off, pending the product owner's
+      word since it narrows the 27 Nov ruling: a person's own answer said
+      over the reminder ("snooze it", "ok thanks") is held the same way
+      unless it carries "Hey Lamp"; said after the reminder ends, it is
+      answered as before. A stop ends only the call's carry
       (`called_at`), which covers a line said right after "Hey Lamp" before
       the lamp spoke. A line with no
       words in it (a sound, a cough, room noise) is never answered, but as a
