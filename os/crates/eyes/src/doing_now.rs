@@ -1,5 +1,5 @@
 //! What the person at the desk is doing, read from the look's picture on
-//! the lamp's NPU (#10529): Perception Encoder Core S16's image tower (pai-npu's
+//! the lamp's NPU (#10529): Perception Encoder Core B16's image tower (pai-npu's
 //! `activity` op) and a linear head here, said on `humans/doing_now` with
 //! `PAI_BUS=on` and `PAI_EYES_NPU`'s `,activity`. Apart from
 //! `room/activity` ([`crate::activity`], read from the face's box alone).
@@ -54,7 +54,7 @@ pub const BYTES: usize = 3 * SIDE * SIDE;
 /// (the shipped head: 268 against 244 of 400 reads right).
 pub const AROUND: f32 = 7.0;
 /// Its output: the picture's embedding.
-pub const EMBEDDING: usize = 384;
+pub const EMBEDDING: usize = 768;
 /// The look offers its picture at most this often: 5 s, pai-npu's budget
 /// at ok, and a quarter second more. The looks come each quarter second, so
 /// one due at exactly 5 s would reach pai-npu a hair early as often as
@@ -71,11 +71,12 @@ pub const SPAN: Duration = Duration::from_millis(5_250 * (KEPT as u64 + 1));
 /// The largest share is named only at or over this; under it, the read is
 /// `none`. Set from the measure of [`head`] (lamp-vision-evals
 /// `data/activity-npu-20261216`): on 712 items it never saw (new Charades
-/// videos, Stanford 40, HMDB51 and HAR, each cut as the lamp cuts it), at
-/// 0.35 the five activities are read right 79.5% of the time and 18% of the
-/// named reads are wrong; at 0.5, 77.8% and 16%; with no line, 79.8% and
-/// 19%. Leave one subject out on MSR (4-frame means, the middle square),
-/// the six read 80% at 0.35, 78% at 0.5.
+/// videos, Stanford 40, HMDB51 and HAR, each cut as the lamp cuts it), in
+/// float, at 0.35 the five activities are read right 90.4% of the time and
+/// 8% of the named reads are wrong; at 0.5, 89.9% and 7%; with no line,
+/// 90.4% and 8% (every frame's middle square through the NPU's int16
+/// embedding: 90.2% and 8% at 0.35). Leave one subject out on MSR (4-frame
+/// means, the middle square), the six read 88% at 0.35.
 pub const NAMED_FROM: f32 = 0.35;
 /// The call cue's window, and how much of it the face must be read
 /// speaking (lamp-vision-evals `tools/activity/call_cue.py`).
