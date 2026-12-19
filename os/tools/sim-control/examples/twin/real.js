@@ -2,7 +2,7 @@
 // checklist with a banner, no stimuli, and every row that cannot run drawn off with its reason. Nothing here ever prints
 // or logs the code, the pin, the token's key or the keyring's path.
 //
-//   LAMP_TRY_CODE=12345678 LAMP_TRY_PIN=<the pin> node examples/twin/try.js --real --host H [--port N]
+//   PAI_TRY_CODE=12345678 PAI_TRY_PIN=<the pin> node examples/twin/try.js --real --host H [--port N]
 //   node examples/twin/try.js --real --keyring DIR            (a pairing made before; nothing is removed)
 //   ... --local   the page is served on 127.0.0.1 only (no network address, none printed), for a page that moves a real lamp
 //
@@ -32,7 +32,7 @@ export function parseReal(args) {
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
     const name = arg.split('=')[0];
-    if (name === '--code' || name === '--pin') throw new Error(`${name} on the command line shows in \`ps\`: give it as ${name === '--code' ? 'LAMP_TRY_CODE' : 'LAMP_TRY_PIN'} in the environment, or wait for the prompt`);
+    if (name === '--code' || name === '--pin') throw new Error(`${name} on the command line shows in \`ps\`: give it as ${name === '--code' ? 'PAI_TRY_CODE' : 'PAI_TRY_PIN'} in the environment, or wait for the prompt`);
     if (ONE_WORD.has(arg)) out.flags.add(arg.slice(2));
     else if (WITH_VALUE.has(arg) && args[i + 1] !== undefined) out[arg.slice(2)] = args[(i += 1)];
     else throw new Error(`unknown argument ${arg}`);
@@ -63,10 +63,11 @@ export function promptHidden(label, { input = process.stdin, output = process.st
   });
 }
 
-// The code and the pin: the environment first, then the hidden prompt.
+// The code and the pin: the environment first (PAI_TRY_*, or LAMP_TRY_*, their names before the rename), then the
+// hidden prompt.
 export async function credentials(env = process.env, ask = promptHidden) {
-  const code = env.LAMP_TRY_CODE ?? await ask('Pairing code (8 digits, not shown): ');
-  const pin = env.LAMP_TRY_PIN ?? await ask('Pin (the lamp\'s certificate fingerprint, not shown): ');
+  const code = env.PAI_TRY_CODE ?? env.LAMP_TRY_CODE ?? await ask('Pairing code (8 digits, not shown): ');
+  const pin = env.PAI_TRY_PIN ?? env.LAMP_TRY_PIN ?? await ask('Pin (the lamp\'s certificate fingerprint, not shown): ');
   return { code, pin };
 }
 
@@ -111,9 +112,9 @@ export async function startReal(options, folderOrKeyringPath) {
   const localOnly = options.flags.has('local');
   // `0` goes to the twin as it is: it binds a free port itself and prints it, so nothing can take it in between.
   const args = twinArguments(options, twinPort);
-  const { LAMP_TRY_CODE: _code, LAMP_TRY_PIN: _pin, ...clean } = process.env;
+  const { PAI_TRY_CODE: _code, PAI_TRY_PIN: _pin, LAMP_TRY_CODE: _oldCode, LAMP_TRY_PIN: _oldPin, ...clean } = process.env;
   // Its own process group: a terminal's Ctrl-C reaches this program alone, which then asks the twin to end (SIGTERM) and waits.
-  const twin = spawn(process.execPath, args, { env: { ...clean, LAMP_TRY_KEYRING: folderOrKeyringPath }, stdio: ['ignore', 'pipe', 'inherit'], detached: true });
+  const twin = spawn(process.execPath, args, { env: { ...clean, PAI_TRY_KEYRING: folderOrKeyringPath }, stdio: ['ignore', 'pipe', 'inherit'], detached: true });
   const urls = await new Promise((resolve, reject) => {
     let text = '';
     let timer;

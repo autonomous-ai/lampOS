@@ -112,8 +112,8 @@ run() { # run NAME EXPECTED_EXIT GREP...: the script with this test's FAKE_ sett
   shift 2
   rm -rf "$T/d"; mkdir -p "$T/d"
   [[ -n ${KEEP_OUT:-} ]] || rm -rf "$T/out"
-  out=$(PATH=$T/bin:$PATH FAKE_DIR=$T/d LAMP_HOST=fake LAMP_SSH=$T/lamp_ssh CUTIN_SCENARIO=$T/scenario.py \
-    CUTIN_QUIET_GATE=$T/quiet_gate.sh PLAYED_OUT=$T/out LAMP_PLAY_AT_LUNCH=yes "$SCRIPT" "$name" 1 1 2>&1)
+  out=$(PATH=$T/bin:$PATH FAKE_DIR=$T/d PAI_HOST=fake PAI_SSH=$T/lamp_ssh CUTIN_SCENARIO=$T/scenario.py \
+    CUTIN_QUIET_GATE=$T/quiet_gate.sh PLAYED_OUT=$T/out PAI_PLAY_AT_LUNCH=yes "$SCRIPT" "$name" 1 1 2>&1)
   got=$?
   [[ $got == "$want" ]] || { echo "FAIL $name: exit $got, wanted $want"; echo "$out"; fail=1; }
   for g in "$@"; do grep -qF -- "$g" <<<"$out" || { echo "FAIL $name: no '$g' in:"; echo "$out"; fail=1; }; done
@@ -182,9 +182,9 @@ FAKE_CASE=unsubmitted run unsubmitted 0 \
   'cutin 25 s: commit (onset->yield 150 ms, ->decision 100 ms, answer accepted - / acoustic - ms)'
 grep -qF '18.00' <<<"$out" && { echo "FAIL unsubmitted: a later spoken turn timed this cut-in's answer"; fail=1; }
 
-# Not duplex: nothing changed. No LAMP_HOST: nothing at all.
+# Not duplex: nothing changed. No PAI_HOST (nor LAMP_HOST): nothing at all.
 FAKE_TT=v1-baseline run baseline 3 "not on --turn-taking duplex"
-out=$(env -u LAMP_HOST "$SCRIPT" x 2>&1); [[ $? == 2 && $out == *"LAMP_HOST is not set"* ]] || { echo "FAIL no-host: $out"; fail=1; }
+out=$(env -u PAI_HOST -u LAMP_HOST "$SCRIPT" x 2>&1); [[ $? == 2 && $out == *"PAI_HOST is not set"* ]] || { echo "FAIL no-host: $out"; fail=1; }
 
 [[ $fail == 0 ]] && echo "cutin-test: all passed"
 exit $fail

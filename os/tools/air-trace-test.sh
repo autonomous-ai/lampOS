@@ -3,10 +3,11 @@
 # made-up air/state (80, then 400 from 5.5 s in), voice/state and (for dusty-air) a face. The case folder it writes
 # is checked, for smoky-air and dusty-air, and that nothing is left of the lamp's temp folder, the recording or its
 # raw copy on the Mac; and that a case that cannot be written keeps the raw recording, on the Mac and the lamp, and
-# exits nonzero. With LAMP_SKILLS=PATH (a built pai-skills), each written case, its verdict filled in as
+# exits nonzero. With PAI_SKILLS=PATH, a built pai-skills (or LAMP_SKILLS, its name before the rename), each written case, its verdict filled in as
 # none = true, is also run by `pai-skills test`.
 # Run: os/tools/air-trace-test.sh   (about 45 s)
 set -uo pipefail
+SKILLS_BIN=${PAI_SKILLS:-${LAMP_SKILLS:-}}
 
 SCRIPT=$(cd "$(dirname "$0")" && pwd)/air-trace.sh
 REAL_SKILLS=$(cd "$(dirname "$0")/../../skills" && pwd)
@@ -69,7 +70,7 @@ skills_copy() { # a fresh copy of smoky-air's and dusty-air's tests to write int
 run() { # run STDIN ARGS...: air-trace.sh against the stand-ins
   local input=$1; shift
   rm -f "$T/ssh.args"
-  printf "$input" | FAKE_DIR=$T LAMP_HOST=stand-in LAMP_SSH=$T/bin/ssh LAMP_BUS=$T/bin/pai-bus \
+  printf "$input" | FAKE_DIR=$T PAI_HOST=stand-in PAI_SSH=$T/bin/ssh PAI_BUS=$T/bin/pai-bus \
     AIR_REMOTE_TMP=$T/lamp-tmp AIR_SKILLS_DIR=$T/skills AIR_PRE_S=3 AIR_POST_S=5 AIR_FIRST_S=4 AIR_LINGER_S=${LINGER:-1} \
     PLAYED_OUT=$T/out "$SCRIPT" "$@" >"$T/stdout" 2>&1
 }
@@ -115,10 +116,10 @@ check "the recording is stopped" no_recorder
 check "only the side's commands ran on the lamp" only_lamp_bus_commands
 check "a log written" [ -n "$(ls "$T/out/air-trace/" 2>/dev/null)" ]
 check "the raw recording on the Mac is removed once the case is written" no_raw_left
-if [ -n "${LAMP_SKILLS:-}" ]; then
-  check "pai-skills fails it while the verdict is open" bash -c "! '$LAMP_SKILLS' test '$T/skills/smoky-air' >/dev/null 2>&1"
+if [ -n "$SKILLS_BIN" ]; then
+  check "pai-skills fails it while the verdict is open" bash -c "! '$SKILLS_BIN' test '$T/skills/smoky-air' >/dev/null 2>&1"
   printf 'none = true\n' >>"$C/expect.toml"
-  "$LAMP_SKILLS" test "$T/skills/smoky-air" >"$T/skills.out" 2>&1
+  "$SKILLS_BIN" test "$T/skills/smoky-air" >"$T/skills.out" 2>&1
   check "pai-skills reads the case ($(tail -1 "$T/skills.out"))" grep -q "cases pass" "$T/skills.out"
 fi
 
@@ -170,9 +171,9 @@ check "the note is in" grep -q "a duster shaken 1 m away" "$C/expect.toml"
 check "dusty-air's line is offered, not smoky-air's" bash -c "grep -q '^# args = { text = \"The air here has been very dusty' '$C/expect.toml' && ! grep -q 'reads like smoke' '$C/expect.toml'"
 check "and the lamp's temp folder is removed" lamp_tmp_empty
 check "and the raw recording on the Mac" no_raw_left
-if [ -n "${LAMP_SKILLS:-}" ]; then
+if [ -n "$SKILLS_BIN" ]; then
   printf 'none = true\n' >>"$C/expect.toml"
-  "$LAMP_SKILLS" test "$T/skills/dusty-air" >"$T/skills.out" 2>&1
+  "$SKILLS_BIN" test "$T/skills/dusty-air" >"$T/skills.out" 2>&1
   check "pai-skills reads the dusty-air case ($(tail -1 "$T/skills.out"))" grep -q "cases pass" "$T/skills.out"
 fi
 

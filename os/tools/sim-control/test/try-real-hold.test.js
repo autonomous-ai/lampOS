@@ -12,6 +12,7 @@ test('the slider\'s lease is still held 4 s after the last drag, and a let_go gi
   const fake = await FakeLamp.start({ name: 'Desk lamp', grants: ['body'] });
   const home = mkdtempSync(join(tmpdir(), 'try-real-home-'));
   t.after(async () => { await fake.stop(); rmSync(home, { recursive: true, force: true }); });
+  // The code and pin by their names from before the rename (#9961): try.js still takes them.
   const real = await run(t, { args: ['--host', fake.host, '--port', String(fake.port)], env: { LAMP_TRY_CODE: fake.code, LAMP_TRY_PIN: fake.pin }, fake, home });
   const page = await raw(real);
   t.after(() => page.socket.close());

@@ -34,6 +34,7 @@ run() { # run NAME EXPECTED_EXIT GREP...: the script with this test's FAKE_ sett
   local name=$1 want=$2 got out
   shift 2
   rm -rf "$T/d"; mkdir -p "$T/d"
+  # The names from before the rename (#9961): the kit still reads LAMP_HOST and LAMP_SSH; the other tests use PAI_.
   out=$(FAKE_DIR=$T/d LAMP_HOST=fake LAMP_SSH=$T/lamp_ssh PLAYED_OUT=$T/out ADDON_SAY_SETTLE=0 LAMP_PLAY_AT_LUNCH=yes \
     "$SCRIPT" "$name" "${TEXT:-The rain should stop by four this afternoon.}" 2>&1)
   got=$?
@@ -74,8 +75,8 @@ FAKE_ENV="PAI_VOICE_ROUTE=second" FAKE_OUTCOME= FAKE_EVENTS= run no-say 3 "say s
 TEXT=$(printf 'a%.0s' $(seq 301)) FAKE_OUTCOME= FAKE_EVENTS= run too-long 2 "1 to 300 bytes"
 [[ ! -e $T/d/calls ]] || { echo "FAIL too-long: the lamp was reached"; fail=1; }
 
-# No LAMP_HOST: nothing at all.
-out=$(env -u LAMP_HOST "$SCRIPT" x 2>&1); [[ $? == 2 && $out == *"LAMP_HOST is not set"* ]] || { echo "FAIL no-host: $out"; fail=1; }
+# No PAI_HOST (nor LAMP_HOST): nothing at all.
+out=$(env -u PAI_HOST -u LAMP_HOST "$SCRIPT" x 2>&1); [[ $? == 2 && $out == *"PAI_HOST is not set"* ]] || { echo "FAIL no-host: $out"; fail=1; }
 
 [[ $fail == 0 ]] && echo "addon-say-test: all passed"
 exit $fail

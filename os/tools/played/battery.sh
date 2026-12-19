@@ -1,7 +1,7 @@
 #!/bin/zsh
 # The played test (first the hourly "battery" on lamp-4ace, 16 Oct, the 80% day): two people (one round), the day, the hand-overs.
 # Since 18 Oct 11:0x also unnamed follow-ups that need a tool (#1465). PLAYS SOUND IN THE ROOM. About 17 minutes. argv: LABEL. Writes a summary to $PLAYED_OUT/scenarios/battery-LABEL.txt
-# (PLAYED_OUT defaults to ~/lamp-played). Needs LAMP_HOST, the lamp's address: see README.md.
+# (PLAYED_OUT defaults to ~/lamp-played). Needs PAI_HOST, the lamp's address: see README.md.
 cd "${0:A:h}" || exit 9
 . ./settings.sh
 L=$1; O=$PLAYED_OUT/scenarios/battery-$L.txt

@@ -8,14 +8,14 @@ usage: scenario.py NAME STEP [STEP ...]
 Speech is synthesised once with macOS `say`, kept in $PLAYED_OUT/prompts/generated/ and reused. A played voice is a smoke
 test: the lamp's voice microphone hears replayed speech worse than a person. Output is also saved under
 $PLAYED_OUT/scenarios/ (PLAYED_OUT defaults to ~/lamp-played). The lamp is reached with lamp_ssh beside this file
-(LAMP_HOST, LAMP_SSH_KEY, LAMP_USER: see README.md). The lamp's always-on service must be running; nothing on the
+(PAI_HOST, PAI_SSH_KEY, PAI_USER, or their LAMP_ names from before the rename: see README.md). The lamp's always-on service must be running; nothing on the
 lamp is changed."""
 import hashlib, json, os, subprocess, sys, time
 HOME = os.path.expanduser('~'); V = os.environ.get('PLAYED_OUT') or HOME + '/lamp-played'
 # The lamp, through the kit's lamp_ssh (its settings come from the environment), with the 5 s connect time this always had.
 SSH = [os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lamp_ssh')]
-SSH_ENV = dict(os.environ, LAMP_SSH_TIMEOUT='5')
-RATE = os.environ.get('LAMP_SAY_RATE', '185')
+SSH_ENV = dict(os.environ, PAI_SSH_TIMEOUT='5')
+RATE = os.environ.get('PAI_SAY_RATE') or os.environ.get('LAMP_SAY_RATE', '185')
 
 def wav_for(voice, text):
     key = hashlib.sha256(f'{voice}|{RATE}|{text}'.encode()).hexdigest()[:16]
@@ -34,13 +34,13 @@ KEEP = ('listening_ready', 'input_candidate', 'input_admitted', 'local_endpoint'
         'provider_ownership_assumed', 'provider_turn_complete', 'provider_terminal', 'service_provider_ended', 'provider_first_audio')
 
 def main():
-    if not os.environ.get('LAMP_HOST'):
-        sys.exit("scenario.py: LAMP_HOST is not set. Set it to your own lamp's address (see README.md). Nothing was played.")
+    if not (os.environ.get('PAI_HOST') or os.environ.get('LAMP_HOST')):
+        sys.exit("scenario.py: PAI_HOST is not set. Set it to your own lamp's address (see README.md). Nothing was played.")
     os.makedirs(V + '/prompts/generated', exist_ok=True); os.makedirs(V + '/scenarios', exist_ok=True)
     # The office naps from noon to two (the owner, 2026-10-15): no played audio then.
     hour = time.localtime().tm_hour
     # Weekdays only: on weekends nobody is in the office (the owner, 16 Oct 18:2x).
-    if time.localtime().tm_wday < 5 and 12 <= hour < 14 and os.environ.get("LAMP_PLAY_AT_LUNCH") != "yes":
+    if time.localtime().tm_wday < 5 and 12 <= hour < 14 and (os.environ.get("PAI_PLAY_AT_LUNCH") or os.environ.get("LAMP_PLAY_AT_LUNCH")) != "yes":
         sys.exit("scenario.py: not playing between 12:00 and 14:00 local, when the office rests")
     name, steps = sys.argv[1], sys.argv[2:]
     start = int(lamp("python3 -c 'import time; print(time.monotonic_ns()//1000)'").strip())

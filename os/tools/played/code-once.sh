@@ -15,7 +15,7 @@ L=${1:?LABEL}
 FIXTURE=${2:?FIXTURE: an ARM64 pai-tasks-harness-fixture}
 [[ -f $FIXTURE ]] || { echo "no file at $FIXTURE" >&2; exit 2; }
 [[ -z ${TASKS:-} || -f $TASKS ]] || { echo "no file at TASKS=$TASKS" >&2; exit 2; }
-RATE=${LAMP_SAY_RATE:-185}
+RATE=${PAI_SAY_RATE:-${LAMP_SAY_RATE:-185}}
 OUT="$PLAYED_OUT/scenarios/code-once-$L.txt"
 REMOTE=/usr/local/lib/played-stand-in   # /run may be noexec; this folder is removed when the run ends
 TOLD='tasks: sign-in [0-9]+: code (handed to a start|claimed)'

@@ -20,7 +20,7 @@ import hashlib, os, re, statistics, subprocess, sys, tempfile, time, wave
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.environ.get('PLAYED_OUT') or os.path.expanduser('~/lamp-played')
-RATE = os.environ.get('LAMP_SAY_RATE', '185')
+RATE = os.environ.get('PAI_SAY_RATE') or os.environ.get('LAMP_SAY_RATE', '185')
 ASKER = os.environ.get('DESK_KIT_ASKER', 'Daniel')
 COLLEAGUE = os.environ.get('DESK_KIT_COLLEAGUE', 'Samantha')
 AMI = os.environ.get('DESK_KIT_AMI') or os.path.expanduser('~/lamp-played/ami')

@@ -20,14 +20,15 @@
 # Exit codes: 0 done, 1 held by another (or our lock lost), 2 usage,
 # 3 the lamp could not be asked (ssh failed, or flock timed out).
 #
-# Reaching the lamp:
-#   LAMP_SSH        the ssh command (default: ssh -o BatchMode=yes, a 15 s
+# Reaching the lamp (each setting is also read by its LAMP_ name from before
+# the rename, #9961; the PAI_ name wins when both are set):
+#   PAI_SSH         the ssh command (default: ssh -o BatchMode=yes, a 15 s
 #                   connect timeout and a 15 s keepalive)
-#   LAMP_SSH_OPTS   extra options, e.g. "-J <host>" for a jump host
-#   LAMP_USER       the lamp's user (default: orangepi)
-#   LAMP_LOCK_POLL  seconds between tries while waiting (default: 30)
-#   LAMP_LOCK_RENEW seconds between renewals during run (default: 300)
-#   LAMP_LOCK_STOP  seconds after the start of the last confirmed take or
+#   PAI_SSH_OPTS    extra options, e.g. "-J <host>" for a jump host
+#   PAI_USER        the lamp's user (default: orangepi)
+#   PAI_LOCK_POLL   seconds between tries while waiting (default: 30)
+#   PAI_LOCK_RENEW  seconds between renewals during run (default: 300)
+#   PAI_LOCK_STOP   seconds after the start of the last confirmed take or
 #                   renewal at which run stops its command (default and
 #                   largest: 540, a minute inside the lamp's 600 s lease)
 set -euo pipefail
@@ -36,10 +37,12 @@ usage() { sed -n '4,11p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 [[ $# -ge 2 ]] || usage
 LAMP=$1 CMD=$2; shift 2
 [[ "$LAMP" =~ ^lamp-[0-9a-z]+$ ]] || { echo "not a lamp name: $LAMP" >&2; exit 2; }
-SSH=${LAMP_SSH:-ssh -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=5 -o ServerAliveCountMax=3}
-POLL=${LAMP_LOCK_POLL:-30}
-RENEW=${LAMP_LOCK_RENEW:-300}
-STOP=${LAMP_LOCK_STOP:-540}
+SSH=${PAI_SSH:-${LAMP_SSH:-ssh -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=5 -o ServerAliveCountMax=3}}
+SSH_OPTS=${PAI_SSH_OPTS:-${LAMP_SSH_OPTS:-}}
+SSH_USER=${PAI_USER:-${LAMP_USER:-orangepi}}
+POLL=${PAI_LOCK_POLL:-${LAMP_LOCK_POLL:-30}}
+RENEW=${PAI_LOCK_RENEW:-${LAMP_LOCK_RENEW:-300}}
+STOP=${PAI_LOCK_STOP:-${LAMP_LOCK_STOP:-540}}
 ((STOP <= 540)) || STOP=540
 # Holder and session go into a remote command line, so they stay plain.
 plain() { [[ "$1" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "holder and session: letters, digits, . _ - only" >&2; exit 2; }; }
@@ -126,7 +129,7 @@ ask() {
   local b64 rc=0
   b64=$(printf %s "$purpose" | base64 | tr -d '\n')
   # shellcheck disable=SC2086 # options are meant to split
-  printf %s "$REMOTE" | $SSH ${LAMP_SSH_OPTS:-} "${LAMP_USER:-orangepi}@$LAMP.local" \
+  printf %s "$REMOTE" | $SSH $SSH_OPTS "$SSH_USER@$LAMP.local" \
     bash -s -- "$step" "${holder:-_}" "${session:-_}" "$(hostname -s)" "${b64:-_}" || rc=$?
   return "$rc"
 }
@@ -262,7 +265,7 @@ case "$CMD" in
         ((now >= next)) || continue
         renew "$h" "$s" &
         # lamp-lock-test.sh only: hold after the fork, before its PID is kept.
-        [[ -z ${LAMP_LOCK_TEST_FORKED:-} ]] || { : >"$LAMP_LOCK_TEST_FORKED"; while :; do sleep 0.1; done; }
+        [[ -z ${PAI_LOCK_TEST_FORKED:-} ]] || { : >"$PAI_LOCK_TEST_FORKED"; while :; do sleep 0.1; done; }
         call=$!
         while kill -0 "$call" 2>/dev/null; do
           if (($(date +%s) >= confirmed + STOP)); then
