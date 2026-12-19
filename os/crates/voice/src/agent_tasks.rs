@@ -6088,18 +6088,24 @@ fn run_for_asked(
                     let cloud = member.is_some_and(|member| {
                         member.alias == sent_to && member.kind.engine == "devin-cloud"
                     });
+                    let named_as = session.map(|session| match kept_id(session) {
+                        Some(called) => called.to_owned(),
+                        None => format!("the session \"{session}\""),
+                    });
                     let place_said = if cloud {
                         format!("{who}, in Devin's cloud")
-                    } else if let Some(session) = session.filter(|_| sent_to == PAI_TARGET) {
+                    } else if let Some(session) =
+                        named_as.as_ref().filter(|_| sent_to == PAI_TARGET)
+                    {
                         // Looked for on the lamp first, then the computers
                         // (#5978): where it is found is said once it is.
                         format!(
-                            "the session \"{session}\", on the lamp or, found only there, on their computer, not a new one"
+                            "{session}, on the lamp or, found only there, on their computer, not a new one"
                         )
-                    } else if let Some(session) = session {
+                    } else if let Some(session) = named_as {
                         // The read-back says who, and where it goes (#5535).
                         format!(
-                            "{who}, in the session \"{session}\" on {}, not a new one",
+                            "{who}, in {session} on {}, not a new one",
                             where_done(&sent_to)
                         )
                     } else if who == OWN_ENGINE {
@@ -6553,12 +6559,16 @@ fn look_at(
 /// none to open or say (#6274): plainly, never a guess, nothing new
 /// started.
 fn not_looked(code: &str, said: &str) -> Value {
+    let fits = match kept_id(said) {
+        Some(called) => format!("is {called}"),
+        None => format!("fits \"{said}\""),
+    };
     let told = match code {
         "session_not_found" => format!(
-            "No session of theirs fits \"{said}\". Say so plainly in a few words; never guess one, and start nothing new."
+            "No session of theirs {fits}. Say so plainly in a few words; never guess one, and start nothing new."
         ),
         "session_ambiguous" => format!(
-            "More than one of their sessions fits \"{said}\": ask which one they mean, in a few words. Never guess."
+            "More than one of their sessions {fits}: ask which one they mean, in a few words. Never guess."
         ),
         "session_stopped" | "session_closed" => "That session is closed, and I can't open it again from here. Say so in a few words: they can open it in the Harness app and ask again, or ask for new work.".to_owned(),
         "cancelled" => "Nothing more: the conversation moved on before their sessions were read.".to_owned(),
@@ -6579,8 +6589,15 @@ fn session_said(found: &Value, said: &str) -> String {
             "the one asked to {}",
             crate::task_news::quoted(&without_paths(ask), MOST_NOW_ASKED_CHARS).0
         ),
-        _ => said.to_owned(),
+        _ => kept_id(said).unwrap_or(said).to_owned(),
     }
+}
+
+/// How a session named by a kept Harness agent id (#10738, a recalled
+/// task's `session`) is said in the words the model is given: as that
+/// task's session, never the id. `None` for a session named in words.
+fn kept_id(session: &str) -> Option<&'static str> {
+    pai_msgs::harness_agent_id(session.trim()).then_some("the session of that earlier task")
 }
 
 /// [`START`] with a session named and no work (#6274): the session is
@@ -9571,6 +9588,120 @@ pub(crate) mod tests {
             PEER_WAIT,
         );
         assert!(answered && told.get("error").is_some(), "{told}");
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    /// #10738: a session named by the Harness agent id the memory kept for
+    /// a past task goes to the tasks part as that id, and nothing the model
+    /// is given to say holds it: the read-back says the session of that
+    /// earlier task, for a computer's target and for the lamp's own (which
+    /// looks on the computers too), and so do a look's not found, ambiguous
+    /// and fallback.
+    #[test]
+    fn a_kept_agent_id_is_sent_and_never_put_in_words_to_say() {
+        const KEPT: &str = "11111111-1111-4111-8111-111111111111";
+        let _one = ONE_AT_A_TIME
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let directory =
+            std::env::temp_dir().join(format!("agent-tasks-kept-id-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        let status =
+            json!({"ok":true,"store_id":"s1","revision":0,"summary":{"session_id":"sess"}});
+        let seen = tasks_part(
+            &directory,
+            vec![
+                ("request.sock", status.clone()),
+                (
+                    "request.sock",
+                    json!({"ok":true,"id":7,"prepared_digest":"abc","revision":1}),
+                ),
+                ("request.sock", status),
+                (
+                    "request.sock",
+                    json!({"ok":true,"id":8,"prepared_digest":"abd","revision":1}),
+                ),
+            ],
+        );
+        let mut on = place(&directory, false);
+        on.reply_named = true;
+        let (told, answered) = run(
+            &on,
+            &ToolCall {
+                id: "c".into(),
+                name: START.into(),
+                args: json!({"task":"What did you find about the book club?","session":KEPT}),
+            },
+            3,
+            true,
+            PEER_WAIT,
+        );
+        assert!(answered && told["prepared"] == json!(true), "{told}");
+        assert!(!told.to_string().contains(KEPT), "{told}");
+        assert!(
+            told["where"]
+                .as_str()
+                .unwrap()
+                .contains("the session of that earlier task"),
+            "{told}"
+        );
+        assert_eq!(seen.recv().unwrap()["op"], "status");
+        assert_eq!(seen.recv().unwrap()["session"], KEPT);
+        // To the lamp's own target.
+        PAI_THERE_HERE.with(|here| here.set(Some(true)));
+        lamp_engines_here(Some(&["hermes", "openclaw"]));
+        let (told, answered) = run(
+            &on,
+            &ToolCall {
+                id: "c".into(),
+                name: START.into(),
+                args: json!({"task":"What did you find about the book club?","session":KEPT,"where":"lamp"}),
+            },
+            4,
+            true,
+            PEER_WAIT,
+        );
+        lamp_engines_here(None);
+        PAI_THERE_HERE.with(|here| here.set(None));
+        assert!(answered && told["prepared"] == json!(true), "{told}");
+        assert!(!told.to_string().contains(KEPT), "{told}");
+        assert!(
+            told["where"]
+                .as_str()
+                .unwrap()
+                .starts_with("the session of that earlier task, on the lamp or"),
+            "{told}"
+        );
+        assert_eq!(seen.recv().unwrap()["op"], "status");
+        let prepare = seen.recv().unwrap();
+        assert_eq!(
+            (&prepare["session"], &prepare["target"]),
+            (&json!(KEPT), &json!(PAI_TARGET)),
+            "{prepare}"
+        );
+        for code in ["session_not_found", "session_ambiguous", "look_failed"] {
+            let told = not_looked(code, KEPT).to_string();
+            assert!(!told.contains(KEPT), "{code}: {told}");
+        }
+        assert!(
+            not_looked("session_not_found", KEPT)["error"]
+                .as_str()
+                .unwrap()
+                .contains("the session of that earlier task")
+        );
+        assert_eq!(
+            session_said(&json!({}), KEPT),
+            "the session of that earlier task"
+        );
+        // A session named in words is said as before.
+        assert_eq!(session_said(&json!({}), "docs"), "docs");
+        assert!(
+            not_looked("session_not_found", "docs")["error"]
+                .as_str()
+                .unwrap()
+                .contains("fits \"docs\"")
+        );
         std::fs::remove_dir_all(directory).unwrap();
     }
 

@@ -2748,6 +2748,31 @@ bị bỏ và đếm theo lý do, mục tốt được ghi.
   gỡ thẻ của ghi chú trước khi đọc, nên mô hình nhận ghi chú như cũ. Memory
   từ chối (bản cũ, hoặc lượt nhờ đã bị quên) thì voice gửi lại lượt đó một
   lần không có các trường này.
+- `append_linked {…, asks:[{…, engine, machine, agent_id, engine_session}]}`,
+  `recall`, `search` (#10738): mỗi điều trong `asks` của tin việc có thể nói
+  thêm agent nào đã làm việc đó và cách hỏi lại nó: `engine`, tên bộ máy
+  task đặt cho agent (`claude`, `codex`, `hermes`, `openclaw`, …; một từ như
+  `state`), và các mã để mở lại, mỗi mã tối đa 128 ký tự ASCII in được, không
+  có dấu cách: với việc giao sang máy tính qua Harness là `agent_id` (agent
+  Harness) và `machine` (máy tính đã chạy), câu hỏi tiếp theo dùng mã này để
+  mở lại đúng phiên đó (`harness resume`, xem `docs/tasks.md`);
+  `engine_session` là mã mở lại của chính bộ máy (thread id của Codex,
+  `session_id` của Claude Code, khoá phiên của Hermes hay OpenClaw), để `''`
+  cho tới khi phần tasks giữ được nó (phía agent-gateway của #10738). Trường
+  vắng là `''`. Giữ trong các cột `engine`, `machine`, `agent_id`,
+  `engine_session` của `agent_asks` (`TEXT NOT NULL DEFAULT ''`; bảng tạo
+  trước đó được thêm cột bằng `ALTER TABLE` lúc mở). `engine` sai dạng, hoặc
+  mã quá giới hạn hay có dấu cách, ký tự điều khiển: `bad_request`, không ghi
+  gì. `recall` hay `search` trong phạm vi riêng của người đã biết trả mỗi
+  lượt tin việc kèm `agent_tasks:[{asked,state,agent_id?},…]`, mỗi việc
+  một, theo thứ tự đã gửi, `agent_id` chỉ có khi đã giữ (`Days::agent_tasks`;
+  `engine`, `machine`, `engine_session` chỉ nằm trong bảng, voice không đọc
+  chúng); phạm vi của phòng thì không bao giờ (phòng không giữ tin việc).
+  `agent_tasks` của mỗi lượt được tính vào `max_bytes` của yêu cầu, từ phần
+  các bản ghi để lại (sau `changed_by` và `next` khi `search`), và bị bỏ khi
+  không vừa, nên câu trả lời vẫn bị chặn như khi không có nó. Đêm không
+  nhận các trường này: đầu vào vẫn chỉ là `{asked,state}` (#10672). Câu trả
+  lời không có tin việc thì như cũ.
 - `search`/`recall` với `nightly:true` thêm `nightly:[…]`, các mục hiện tại
   khớp truy vấn, trong ngày hay khoảng ngày theo ngày của mục, tối đa 8 và
   4.096 byte. Không có trường này, câu trả lời giữ nguyên từng byte.

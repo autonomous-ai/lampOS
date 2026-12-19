@@ -4722,9 +4722,158 @@ mod tests {
             1
         );
         assert_eq!(count(&s, "PRAGMA user_version"), 1);
+        // And which agent did it (#10738).
+        assert_eq!(
+            count(
+                &s,
+                "SELECT count(*) FROM pragma_table_info('agent_asks') WHERE name IN ('engine','machine','agent_id','engine_session')"
+            ),
+            4
+        );
         let handoff = hand_off(&mut s, NOW - DAY_MS);
         let told = agent_news(&mut s, MAI, NOW - DAY_MS + 1, ANSWER, handoff);
         assert_eq!(told["ok"], true, "{told}");
+    }
+
+    /// #10738: each task an agent's news tells keeps which agent did it
+    /// and how it can be asked again (a computer hand-off's Harness agent
+    /// id and machine; an engine's own resume id, absent while none is
+    /// kept), and a recall or a search of the person's own lines tells them
+    /// beside the news line (`agent_tasks`); the night is never given them.
+    /// A handle that is no id, or an engine that is no word, is refused.
+    #[test]
+    fn a_task_keeps_its_agent_and_resume_handle_and_recall_tells_them() {
+        const AGENT: &str = "11111111-1111-4111-8111-111111111111";
+        const MACHINE: &str = "0123456789abcdef0123456789abcdef";
+        let mut s = Scratch::new("agent-task-handle");
+        let handoff = hand_off(&mut s, NOW - DAY_MS);
+        let news = |asks: Value| {
+            json!({"op":"append_linked","person":MAI,"at_unix_ms":NOW - DAY_MS + 1,
+                "said":ANSWER,"source_ids":[],"category":pai_msgs::known::AGENT_TASK,"asks":asks})
+        };
+        for bad in [
+            json!({"asked":ASKED,"handoff_id":handoff,"state":"idle","engine":"Claude"}),
+            json!({"asked":ASKED,"handoff_id":handoff,"state":"idle","agent_id":"an id"}),
+            json!({"asked":ASKED,"handoff_id":handoff,"state":"idle","machine":"m".repeat(129)}),
+        ] {
+            let refused = s.ask(news(json!([bad])), NOW);
+            assert_eq!(refused["error"], "bad_request", "{bad}: {refused}");
+        }
+        let told = s.ask(
+            news(json!([
+                {"asked":ASKED,"handoff_id":handoff,"state":"idle","engine":"claude",
+                    "machine":MACHINE,"agent_id":AGENT},
+                {"asked":"Hermes: tidy my notes","handoff_id":handoff,"state":"failed",
+                    "engine":"hermes","machine":"","agent_id":""}
+            ])),
+            NOW,
+        );
+        assert_eq!(told["ok"], true, "{told}");
+        let id = told["id"].as_u64().unwrap();
+        // Told: the ask, its end and the Harness agent; the other handles
+        // stay in the table.
+        let want = json!([
+            {"asked":ASKED,"state":"idle","agent_id":AGENT},
+            {"asked":"Hermes: tidy my notes","state":"failed"}
+        ]);
+        let kept: (String, String) =
+            s.1.db
+                .query_row(
+                    "SELECT engine,machine FROM agent_asks WHERE agent_id=?1",
+                    [AGENT],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .unwrap();
+        assert_eq!(kept, ("claude".to_owned(), MACHINE.to_owned()));
+        let day = Day::at(NOW - DAY_MS, &crate::store::LocalTime::Offset(0))
+            .unwrap()
+            .to_string();
+        for ask in [
+            json!({"op":"recall","person":MAI,"query":null,"day":day}),
+            json!({"op":"search","person":MAI,"query":"inbox summary","limit":8}),
+        ] {
+            let answer = s.ask(ask.clone(), NOW);
+            let entries = answer["entries"]
+                .as_array()
+                .unwrap_or_else(|| panic!("{answer}"));
+            let line = entries
+                .iter()
+                .find(|entry| entry["id"] == id)
+                .unwrap_or_else(|| panic!("{ask}: {answer}"));
+            assert_eq!(line["agent_tasks"], want, "{ask}");
+            // The hand-off itself is no task news.
+            let asked = entries.iter().find(|entry| entry["id"] == handoff);
+            assert!(
+                asked.is_none_or(|asked| asked.get("agent_tasks").is_none()),
+                "{ask}"
+            );
+        }
+    }
+
+    /// #10738: an answer with many agent task news lines stays within its
+    /// `max_bytes`: each line's tasks are counted in what the records left,
+    /// and those that do not fit are left out, never the answer, so the
+    /// voice's bounded read (8,192 bytes) still takes it.
+    #[test]
+    fn many_agent_tasks_stay_within_an_answers_bytes() {
+        const AGENT: &str = "11111111-1111-4111-8111-111111111111";
+        const MOST: usize = 2_400;
+        let mut s = Scratch::new("agent-task-bytes");
+        let handoff = hand_off(&mut s, NOW - DAY_MS);
+        for line in 0..20u64 {
+            let asks: Vec<Value> = (0..8)
+                .map(|n| json!({"asked":format!("Claude Code: sum up inbox folder {line}-{n} for the week"),
+                    "handoff_id":handoff,"state":"idle","engine":"claude",
+                    "machine":"0123456789abcdef0123456789abcdef","agent_id":AGENT}))
+                .collect();
+            let told = s.ask(
+                json!({"op":"append_linked","person":MAI,"at_unix_ms":NOW - DAY_MS + 1 + line,
+                    "said":format!("Claude Code finished inbox folder {line}."),"source_ids":[],
+                    "category":pai_msgs::known::AGENT_TASK,"asks":asks}),
+                NOW,
+            );
+            assert_eq!(told["ok"], true, "{told}");
+        }
+        let day = Day::at(NOW - DAY_MS, &crate::store::LocalTime::Offset(0))
+            .unwrap()
+            .to_string();
+        for ask in [
+            json!({"op":"recall","person":MAI,"query":null,"day":day,"limit":32,"max_bytes":MOST}),
+            json!({"op":"search","person":MAI,"query":"inbox folder","limit":32,"max_bytes":MOST}),
+        ] {
+            let answer = s.ask(ask.clone(), NOW);
+            let entries = answer["entries"]
+                .as_array()
+                .unwrap_or_else(|| panic!("{answer}"));
+            let text: usize = entries
+                .iter()
+                .map(|entry| {
+                    ["heard", "said", "text"]
+                        .iter()
+                        .map(|field| entry[field].as_str().map_or(0, str::len))
+                        .sum::<usize>()
+                })
+                .sum();
+            let tasks: usize = entries
+                .iter()
+                .filter_map(|entry| entry.get("agent_tasks"))
+                .map(|tasks| tasks.to_string().len())
+                .sum();
+            assert!(tasks > 0, "{ask}: {answer}");
+            assert!(text + tasks <= MOST, "{ask}: {text} + {tasks}");
+            assert!(
+                entries.iter().any(|entry| entry["said"]
+                    .as_str()
+                    .is_some_and(|said| said.starts_with("Claude Code finished"))
+                    && entry.get("agent_tasks").is_none()),
+                "{ask}: some left out"
+            );
+            assert!(
+                answer.to_string().len() < 8_192,
+                "{ask}: {}",
+                answer.to_string().len()
+            );
+        }
     }
 
     /// #10672: a forgotten hand-off never comes back through its news. One
