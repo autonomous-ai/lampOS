@@ -616,10 +616,10 @@ BUILD: list[Path] = []
 
 def build_folder() -> Path:
     """Where the small programs that read pai-msgs are built:
-    `LAMP_REFERENCE_BUILD`, else a folder of this run's own, removed when the
+    `PAI_REFERENCE_BUILD` (or the older `LAMP_REFERENCE_BUILD`), else a folder of this run's own, removed when the
     run ends, never a fixed one in the shared temporary folder."""
     if not BUILD:
-        given = os.environ.get("LAMP_REFERENCE_BUILD")
+        given = os.environ.get("PAI_REFERENCE_BUILD") or os.environ.get("LAMP_REFERENCE_BUILD")
         if given:
             BUILD.append(Path(given))
         else:
@@ -1553,7 +1553,7 @@ UNPLUG_TOPICS: dict[str, dict] = {
 # About how many topics a lamp lists (`pai ls`): 131 on the rc1 run, 3 Dec. It
 # changes with what runs on the lamp (a program's own topics, a part that is
 # off), so it is said as "about".
-LAMP_LISTS_ABOUT = 130
+ROBOT_LISTS_ABOUT = 130
 
 
 def off_on_product_checked() -> None:
@@ -2374,7 +2374,7 @@ def render_readme(examples: dict, count: int, services: dict) -> str:
         "# The lamp developer reference",
         "",
         f"- [topics.md](topics.md): every topic the lamp's sources name ({count}; a lamp lists about "
-        f"{LAMP_LISTS_ABOUT}, `pai ls`, as what runs on it adds its own and some are off on a product lamp), grouped "
+        f"{ROBOT_LISTS_ABOUT}, `pai ls`, as what runs on it adds its own and some are off on a product lamp), grouped "
         "by body, senses, people and the room, voice, light, "
         "brain, privacy and system, each with its type, kind, rate, fields (type, unit, meaning), who publishes and "
         "who listens, and an example: what a lamp really sent for its machine topics, a made-up one that says so "
