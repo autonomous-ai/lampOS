@@ -124,6 +124,16 @@ nêu `npu/app` của bus thay cho `npu.sock` (#10152: `npu.sock` chuyển sang
 bus). Phép thử chỉ áp dụng đúng những thay đổi này (`stable_writes.rs`,
 `CHANGED`) sau các thay đổi ở trên.
 
+`pai-cloud.service` chạy được khi không có tài khoản của bước cài đặt
+(#11536, #10751: robot được cài trên mạng nó đang dùng sẽ chỉ chạy bộ
+chuyển tiếp cho các agent, bằng khóa của giọng nói). Tệp bỏ dòng
+`ConditionPathExists` về tài khoản đó, thêm chú thích nêu lý do, và có thêm
+một credential `account` rỗng (`SetCredential=account:\n`), được pai-cloud
+hiểu là không có tài khoản. `ExecStartPre` chỉ dừng os-server khi có tài
+khoản của bước cài đặt. Phép thử chỉ áp dụng đúng ba thay đổi này
+(`CHANGED`). Khi quay về 21233, đèn khôi phục tệp của bản đó, tệp này lại
+cần tài khoản.
+
 Khi cần đổi nội dung, hãy rà soát phần khác
 biệt cùng tác động đến cập nhật và khôi phục, giữ nguyên các mẫu lịch sử.
 Kết quả khớp từng byte chưa chứng minh rằng có thể hạ phiên bản trên đèn.
