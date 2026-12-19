@@ -2709,6 +2709,9 @@ only two to choose from that would be strict turns, a pattern of its own.
 | `dip` | 3.2 s | the head lowers 40, a breath let out |
 | `settle` | 6.0 s | only under presence: the shoulder 45 and the elbow 30 toward the fold, the head lifting 20 so the light stays on the desk; eased out 2 s, held 1.5 s, back 2.5 s; not while a hand holds the arm. On a lamp with no `--stand-roll` the moves are then `idle`, `settle`, `look_up` and `dip`, half of them the arm's |
 
+A gesture asked in the middle of a shift at rest begins at once, and the offset the shift left (a settle holds the arm up to
+54 counts low) eases out under it over `EASE_OUT`: it is never unwound at `GESTURE_STEP`, which read as a jerk.
+
 Under presence the arm only sags in every shift, `idle`'s
 sway too: each arm offset goes toward the fold, scaled by the level's
 idle size, and stays between the fold and the stand (`idle::sag`).
