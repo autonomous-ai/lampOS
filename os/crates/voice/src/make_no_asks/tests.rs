@@ -912,8 +912,8 @@ fn a_make_near_a_skill_kept_aside_is_made_anew() {
         let told = removing(&kept.replace('-', " "), &keeping, || true, |_| Ok(()));
         assert_eq!(told["removed"], kept, "{kept}: {told}");
         let _ = fs::remove_dir_all(keeping.installed.join(kept));
-        // Every voice make is asked of the make's judge (#10680), which
-        // says yes.
+        // A make that reaches the keep is asked of the make's judge
+        // (#10680, #11340), which says yes.
         let replies = vec![(200, good()), (200, "Yes.".to_owned())];
         let (url, served) = service(replies);
         let asked = helper(&keeping.manage, 1);

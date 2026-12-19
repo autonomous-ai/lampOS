@@ -405,9 +405,12 @@ pub fn set_off_said_here(on: Option<bool>) {
 /// as `moon-time`, a say on "moon time", from an old ask the voice model
 /// wrote into `make_skill`'s `request`, and as `morning-skip`, a dance at
 /// 04:15). Always on since 11 Dec 2026 (the owner: features ship on): with
-/// the lamp in English, every voice make's skill is judged in one
-/// short call ([`made_for_judge`], [`Judge`], [`judge_ask`]); a clear no
-/// refuses it, before anything is kept, and the person is asked again ([`UNRELATED`]). Yes, an unclear answer, a
+/// the lamp in English, a voice make's skill that [`keep_asked`] would keep
+/// is judged in one short call ([`made_for_judge`], [`Judge`],
+/// [`judge_ask`]), once the lamp's own checks have passed (#11340); a clear
+/// no refuses it, before anything is kept, and the person is asked again
+/// ([`UNRELATED`]). A make kept by another path (the model's cannot made a
+/// task only asked for, `keep_agent_asked`) is not judged. Yes, an unclear answer, a
 /// timeout or an error keeps it (Leo's ruling (b), 17 Dec, #10680), and its
 /// say-back ([`on_line`]) tells what was made: when it runs and what it
 /// moves, so the person can remove it with one plain ask.
@@ -534,14 +537,14 @@ pub const UNRELATED: &str = "I didn't catch which skill to make. Could you say i
 /// three content words, was removed (#10680, the team's rule against
 /// in-code word and count rules): on 21434 OpenClaw's warm-white morning
 /// light shared none of its ask's words, went to the judge with its name
-/// and say words alone, and was refused. The judge now decides every voice
-/// make from the whole skill.
-fn made_for_judge(files: &Files) -> Option<String> {
+/// and say words alone, and was refused. The judge now decides each voice
+/// make that reaches [`keep_asked`]'s keep from the whole skill.
+fn made_for_judge(card: &str, toml: &str) -> Option<String> {
     if !unrelated_held() {
         return None;
     }
-    let name = card_name(&files.card).unwrap_or_default();
-    Some(format!("{name}: {}", files.toml.trim()))
+    let name = card_name(card).unwrap_or_default();
+    Some(format!("{name}: {}", toml.trim()))
 }
 
 /// What the judge answered of a voice make ([`Judge`]).
@@ -621,13 +624,21 @@ impl std::fmt::Debug for Judge<'_> {
     }
 }
 
-/// Whether a made skill is refused as unrelated to what was asked (#7621):
-/// a clear no of `judge` ([`made_for_judge`]) alone; none without a judge.
+/// [`judged_unrelated_as`] of `files` as they are, for tests.
+#[cfg(test)]
 fn judged_unrelated(files: &Files, request: &Asked<'_>) -> bool {
+    judged_unrelated_as(&files.card, &files.toml, request)
+}
+
+/// Whether a made skill is refused as unrelated to what was asked (#7621):
+/// a clear no of `judge` ([`made_for_judge`]) of the `skill.toml` that
+/// would be kept, `toml`, under `card`'s name, alone; none without a judge.
+/// Asked only in the keep ([`packed_and_kept`], #11340).
+fn judged_unrelated_as(card: &str, toml: &str, request: &Asked<'_>) -> bool {
     let Some(judge) = request.judge else {
         return false;
     };
-    let Some(made) = made_for_judge(files) else {
+    let Some(made) = made_for_judge(card, toml) else {
         return false;
     };
     let began = std::time::Instant::now();
@@ -638,7 +649,7 @@ fn judged_unrelated(files: &Files, request: &Asked<'_>) -> bool {
     refused
 }
 
-/// The journal line of a judged voice make ([`judged_unrelated`]): what the
+/// The journal line of a judged voice make ([`judged_unrelated_as`]): what the
 /// judge answered, `judge=timeout` and `judge=error` for a lost one, and the
 /// call's time in ms, answered or lost; counts only, never words.
 fn judged_line(judged: Judged, ms: u128, refused: bool) -> String {
@@ -9862,6 +9873,7 @@ fn keep_said(
     from: &str,
     keeping: &Keeping,
     (named, made_with): (Option<&str>, MadeWith),
+    unrelated: &dyn Fn(&str) -> bool,
 ) -> Result<Made, Refused> {
     // Who wrote it, always (#8157): the engine that really made it.
     let (name, marked) = card_asked(
@@ -9912,6 +9924,7 @@ fn keep_said(
         },
         Ok(said.said_back()),
         false,
+        unrelated,
     )
 }
 
@@ -10332,12 +10345,6 @@ pub fn keep_asked(
         return Err(Refused::new(MODEL_CUT_OFF));
     }
     let mut files = files(answer)?;
-    // A made skill the judge says isn't what was asked (#7621, its switch
-    // on): refused before a said start returns, so nothing is kept or put
-    // on, with no repair.
-    if judged_unrelated(&files, request) {
-        return Err(Refused(UNRELATED.into(), None));
-    }
     // A `do.task` running the agent's path is the agent's only with the
     // lamp's own script there, byte for byte (El's P2 on #7261).
     let _agent_script = AgentScript::set(agent_script_only(&files.scripts));
@@ -10368,6 +10375,7 @@ pub fn keep_asked(
             from,
             keeping,
             (request.named, request.made_with),
+            &|toml| judged_unrelated_as(&files.card, toml, request),
         );
     }
     // A getting up's wait, which [`tidied`] takes out: said with what it
@@ -10504,8 +10512,10 @@ pub fn keep_asked(
         let words = request.heard.unwrap_or(request.request);
         write_from_request(&files.toml, words, &request.own)?;
     }
+    let unrelated = |toml: &str| judged_unrelated_as(&files.card, toml, request);
     let ending = Ending {
         files: &files,
+        unrelated: &unrelated,
         waited: waited.as_deref(),
         asked,
         limits,
@@ -10541,6 +10551,9 @@ pub fn keep_asked(
 /// [`loosened`] gives.
 struct Ending<'a> {
     files: &'a Files,
+    /// The judge of a voice make ([`judged_unrelated_as`]), asked of the
+    /// `skill.toml` that would be kept, once its checks have passed.
+    unrelated: &'a dyn Fn(&str) -> bool,
     waited: Option<&'a str>,
     asked: &'a [(u32, u32)],
     /// Whether the request asked for limits ([`limits_asked`]), marked on
@@ -10560,6 +10573,7 @@ impl Ending<'_> {
     fn checked_and_kept(&self, toml: &str, left: &[String]) -> Result<Made, Refused> {
         let Self {
             files,
+            unrelated,
             waited,
             asked,
             limits,
@@ -10664,6 +10678,7 @@ impl Ending<'_> {
             },
             said,
             false,
+            unrelated,
         )
     }
 }
@@ -11285,6 +11300,7 @@ pub fn keep_added(files: &Files, from: &str, keeping: &Keeping) -> Result<Made, 
         },
         Ok(does),
         true,
+        &|_| false,
     )
 }
 
@@ -11335,6 +11351,7 @@ pub fn keep_agent(files: &Files, from: &str, keeping: &Keeping) -> Result<Made, 
         },
         Ok(does),
         true,
+        &|_| false,
     )?;
     index_locked(&keeping.directory, || {
         let mut entries = index(&keeping.directory);
@@ -11420,6 +11437,7 @@ pub fn keep_agent_asked(
         },
         Ok(does),
         true,
+        &|_| false,
     )?;
     index_locked(&keeping.directory, || {
         let mut entries = index(&keeping.directory);
@@ -11526,6 +11544,7 @@ fn packed_and_kept(
     card: Card,
     said: Result<String, Refused>,
     added: bool,
+    unrelated: &dyn Fn(&str) -> bool,
 ) -> Result<Made, Refused> {
     let unkept = |why: io::Error| {
         eprintln!("pai-voice: a made skill was not kept: {why}");
@@ -11585,6 +11604,20 @@ fn packed_and_kept(
     })()
     .map_err(unkept);
     let packed = made.and_then(|()| pack(&keeping.program, &folder, &out, &name));
+    // A voice make the judge says isn't what was asked (#7621): refused,
+    // nothing kept or put on, with no repair. Judged only here, once every
+    // check of the lamp's and pai-skills' has passed and its say-back was
+    // said plainly (`said`, #11340): a draft a check or the say-back refuses
+    // goes to its repair, the model's cannot or the internet's one task,
+    // never to the judge's no. A judge no on a first draft ended the make
+    // before the lamp's repair and the middle form's watch, so conditional
+    // "tell me if/when" asks were refused as unrelated (#11340, 22385). This
+    // order alone does not undo that: the kept watch is judged, and its yes
+    // rests on the judge's prompt.
+    let packed = packed.and_then(|()| match said.is_ok() && unrelated(toml) {
+        true => Err(Refused(UNRELATED.into(), None)),
+        false => Ok(()),
+    });
     // #8157: once its check has passed, a made skill with code is tried
     // once by pai-tasks, whichever agent made it, before it is kept; a
     // failed try goes to a repair with its words, a passed one is told in
@@ -22289,6 +22322,49 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
         let _ = fs::remove_dir_all(&root);
     }
 
+    /// #11340, the pre-review's P2-1: a skill pai-skills' check passes whose
+    /// say-back can't be said plainly (a `[[while]]`: "can't be said
+    /// plainly: parts while") goes to its repair with its lines, never to the
+    /// judge: a judge's no there would end a make a repair keeps.
+    #[test]
+    fn a_skill_its_say_back_cant_say_goes_to_its_repair_never_to_the_judge() {
+        set_english_here(Some(true));
+        let (root, keeping) = crate::make_skill_local::tests::keeping("unsaid-not-judged");
+        let line = "glow green when I come back to my desk";
+        let toml = "kind = \"installable\"\nversion = \"1.0.0\"\nneeds = [\"light\"]\n\n\
+                    [permissions]\ntopics = [\"room/presence\", \"voice/state\"]\nlight = true\n\n\
+                    [trigger]\ntopic = \"room/presence\"\nfield = \"someone\"\nequals = true\n\
+                    cooldown = \"20m\"\n\n[[while]]\ntopic = \"voice/state\"\nfield = \"state\"\n\
+                    equals = \"resting\"\n\n[ask]\npolicy = \"nudge\"\n\n[[do]]\nlight = { colour = \
+                    \"green\", level = 3, for = \"20s\" }\n";
+        let card = "---\nname: desk-glow\ndescription: Glows green.\n---\n\n# Desk glow\n";
+        let asked = std::cell::Cell::new(0);
+        let no = |_: &str| {
+            asked.set(asked.get() + 1);
+            Judged::No
+        };
+        let refused = keep_asked(
+            &answer(toml, card),
+            false,
+            "local:s1:unsaid:1",
+            &keeping,
+            &judged_by(line, line, &no),
+        )
+        .unwrap_err();
+        assert_eq!(refused.0, UNSAID, "{refused:?}");
+        assert!(
+            refused
+                .1
+                .as_deref()
+                .is_some_and(|lines| lines.contains("parts while")),
+            "its repair's lines: {refused:?}"
+        );
+        assert_eq!(asked.get(), 0, "never judged");
+        assert!(index(&keeping.directory).is_empty(), "nothing kept");
+        set_english_here(None);
+        let _ = fs::remove_dir_all(&root);
+    }
+
     /// #7621: the judge fails open. A yes, an unclear answer, a timeout or
     /// an error keeps the skill; a moon ask's moon-time is judged too (no
     /// word-overlap pass since #10680) and kept by a yes; in another
@@ -22384,8 +22460,8 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
     }
 
     /// #7621, the first builder's condition 3: ordinary makes are kept by
-    /// the judge's yes. Since #10680 no word overlap spares the call: every
-    /// voice make is judged, each once, from its name and whole skill.toml.
+    /// the judge's yes. Since #10680 no word overlap spares the call: a make
+    /// that reaches the keep is judged, each once, from its name and whole skill.toml.
     #[test]
     fn every_make_is_judged_and_a_yes_keeps_it() {
         set_english_here(Some(true));
