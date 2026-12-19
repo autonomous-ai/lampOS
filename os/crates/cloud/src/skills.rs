@@ -308,7 +308,7 @@ pub struct Use {
 }
 
 /// What a skill may use, by machine name, in the order the page shows it.
-pub const USES: [Use; 24] = [
+pub const USES: [Use; 25] = [
     use_of("speak", "speaks, or plays a short sound", false),
     use_of("light", "changes the light", false),
     use_of("body", "moves the lamp", false),
@@ -364,6 +364,14 @@ pub const USES: [Use; 24] = [
         "sees where your head, shoulders, arms and hands are, with the camera",
         true,
     ),
+    // A hand in view and a gesture seen (`humans/hands/tracked`,
+    // `humans/gestures`): the camera's, so private, and a use of its own,
+    // never the lamp's own state.
+    use_of(
+        "hands",
+        "sees your hands and the gestures you make, such as a raised hand, with the camera",
+        true,
+    ),
     // What the person at the desk was seen doing and how they sat, from
     // pictures sent to be labelled (#6543): the camera's, so private.
     use_of(
@@ -413,6 +421,7 @@ fn topic_use(topic: &str) -> &'static str {
         "humans/faces/tracked" => "faces",
         "room/presence" | "room/activity" => "presence",
         "humans/bodies/tracked" => "body_pose",
+        "humans/hands/tracked" | "humans/gestures" => "hands",
         "humans/doing" | "humans/doing_seen" | "humans/posture" => "seen",
         "humans/doing_more" => "seen_more",
         "voice/heard" | "name/heard" => "hearing",
@@ -1850,6 +1859,31 @@ pub mod tests {
         // Every name is the page's key, once.
         let names: BTreeSet<&str> = USES.iter().map(|used| used.name).collect();
         assert_eq!(names.len(), USES.len());
+    }
+
+    /// A hand in view and a gesture seen are the camera's: a private use of
+    /// their own, `hands`, never the lamp's own state, whichever a skill
+    /// names, one row for both.
+    #[test]
+    fn hands_and_gestures_are_the_cameras_and_private() {
+        for topics in [
+            vec!["humans/hands/tracked"],
+            vec!["humans/gestures"],
+            vec!["humans/gestures", "humans/hands/tracked"],
+        ] {
+            let used = may_use(&Permissions {
+                topics: topics.iter().map(|topic| (*topic).to_owned()).collect(),
+                ..Permissions::default()
+            });
+            assert_eq!(
+                used.iter()
+                    .map(|used| (used.name, used.privacy))
+                    .collect::<Vec<_>>(),
+                [("hands", Some(PRIVACY))],
+                "{topics:?}"
+            );
+        }
+        assert_eq!(topic_use("humans/hands/wanted"), "lamp_state");
     }
 
     #[test]

@@ -171,6 +171,8 @@ pub fn heads_for(op: &str) -> &'static [&'static str] {
         crate::faces::ASD_VISUAL_OP => &[crate::faces::ASD_VISUAL_HEAD],
         crate::faces::ASD_AUDIO_OP => &[crate::faces::ASD_AUDIO_HEAD],
         crate::faces::GAZE_OP => &[crate::faces::GAZE_HEAD],
+        crate::faces::PALM_OP => &[crate::faces::PALM_HEAD],
+        crate::faces::HAND_OP => &[crate::faces::HAND_HEAD],
         _ => &[],
     }
 }
