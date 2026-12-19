@@ -164,9 +164,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // and their replacements.
         // #10529 (#11329) also drops the PAI_MEMORY_HITS_PLACES_20 line and its
         // comment from the product unit only; the lamp-4ace unit never had it.
+        // #9774 (#11489) also folds the about-me switch lines into one, in the
+        // product unit only; the lamp-4ace unit never had them.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "233b6b13c34ec420f815f72341ab548006fa37ba7f642124dbe0c6625ba54c63",
+            "8a0d3fa0b74b3d5d89d168407d050e328eebeffa4b0a5c40a795b8f328122f9d",
         )),
         "lamp-4ace/pai-voice.service" => Some((
             "8fb512a48975ebf68ff943838fe0cd02b1409e0a488b29f8d89e3d011fb04ebe",
