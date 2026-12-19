@@ -134,6 +134,12 @@ const NOT_PASSED: &[(&str, &str)] = &[
         "PAI_SECOND_SEARCH",
         "the coordinator's route flag, an argument",
     ),
+    // `pai_msgs::known`, on the worker side for its wire names: pai-eyes
+    // alone reads this one, as it starts (#10152).
+    (
+        "PAI_EYES_WHO_SERVICE",
+        "pai-eyes' own, which of eyes/who and eyes/eval_who it serves",
+    ),
 ];
 
 /// Every role a worker is started as.

@@ -260,7 +260,7 @@ pub trait Lamp: Send {
     }
 }
 
-/// The lamp as [`stir`] and [`privacy`] tell it, and the eyes' known file.
+/// The lamp as [`stir`] and [`privacy`] tell it, and the eyes' known answer.
 pub struct Told;
 impl Lamp for Told {
     fn stirs(&self) -> u64 {

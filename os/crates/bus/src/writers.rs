@@ -32,9 +32,25 @@ pub struct Writer {
     pub user: &'static str,
 }
 
+/// [`Writer::by_hand`]'s unit: no system service is named so (a unit's name
+/// ends in `.service`), so no unit's sender is ever taken for it.
+pub const BY_HAND: &str = "a login session";
+
 impl Writer {
     pub const fn new(unit: &'static str, user: &'static str) -> Self {
         Self { unit, user }
+    }
+
+    /// Root in a login session, a person's own root shell on the lamp
+    /// ([`crate::caller::in_login_session`], read as each call comes): an
+    /// asker a service may take (`service::Server`), for a tool run by hand
+    /// (#10557's rule for the eyes' who service). A subscriber's writer list
+    /// never takes it: a topic's writer is a part.
+    pub const fn by_hand() -> Self {
+        Self {
+            unit: BY_HAND,
+            user: "root",
+        }
     }
 }
 

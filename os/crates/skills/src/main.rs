@@ -46,7 +46,7 @@ use std::{
 const USAGE: &str = "usage: pai-skills [--dir DIR] [--bus-root DIR] [--gaze-socket PATH] \
                      [--mood-socket PATH] [--actions-socket PATH] [--say-socket PATH] \
                      [--tools-dir DIR] [--state-dir DIR] [--boot-id ID] [--clock-control PATH] \
-                     [--known-file PATH] (or PAI_SKILLS_KNOWN_FILE) [--daily-state PATH] (or PAI_SKILLS_DAILY_FILE)\n       \
+                     [--daily-state PATH] (or PAI_SKILLS_DAILY_FILE)\n       \
                      [--dev-dir DIR] (or PAI_SKILLS_DEV_DIR) [--tasks-socket PATH] (or PAI_SKILLS_TASKS_SOCKET)\n       \
                      [--zone system|NAME | --utc-offset-minutes N|environment] [--trust-clock]\n       \
                      pai-skills test SKILL_DIR...\n       \
@@ -61,9 +61,6 @@ const USAGE: &str = "usage: pai-skills [--dir DIR] [--bus-root DIR] [--gaze-sock
 /// The daily journal's file, as the product unit passes it; `--daily-state`
 /// wins when both are given.
 const DAILY_ENVIRONMENT: &str = "PAI_SKILLS_DAILY_FILE";
-/// The eyes' known file, as the product unit passes it; `--known-file` wins
-/// when both are given.
-const KNOWN_ENVIRONMENT: &str = "PAI_SKILLS_KNOWN_FILE";
 /// The developer folder, as the product unit passes it; `--dev-dir` wins
 /// when both are given.
 const DEV_DIR_ENVIRONMENT: &str = "PAI_SKILLS_DEV_DIR";
@@ -229,7 +226,7 @@ fn main() -> ExitCode {
     let mut state = None;
     let mut boot_id = None;
     let mut clock_control = None;
-    let mut known_file = None;
+    let mut known_given = false;
     let mut dev_dir = None;
     let mut tasks_socket = None;
     let mut daily_state = None;
@@ -302,7 +299,15 @@ fn main() -> ExitCode {
             "--state-dir" => state = Some(value),
             "--boot-id" => boot_id = value.to_str().map(str::to_owned),
             "--clock-control" => clock_control = Some(value),
-            "--known-file" => known_file = Some(value),
+            "--known-file" if !known_given => {
+                // Units from before the eyes' known ask still pass it
+                // (#10152): skills must start under them. Taken once.
+                known_given = true;
+                eprintln!(
+                    "pai-skills: --known-file is no longer used: who is known at the lamp is asked of the eyes on the bus ({})",
+                    pai_msgs::known::WHO_SERVICE
+                );
+            }
             "--dev-dir" => dev_dir = Some(value),
             "--tasks-socket" => tasks_socket = Some(value),
             "--daily-state" if daily_state.is_none() => daily_state = Some(value),
@@ -333,9 +338,15 @@ fn main() -> ExitCode {
     // a pai-skills built before it ignores, where an unknown `--daily-state`
     // would end that older binary at its start (#2157). The flag wins.
     let daily_state = flag_or_environment(daily_state, DAILY_ENVIRONMENT);
-    // The eyes' known file comes so too, for a watch to tell the face of the
-    // person who asked (#1685): `--known-file` is as new as guard mode.
-    let known_file = flag_or_environment(known_file, KNOWN_ENVIRONMENT);
+    // The bus the eyes are asked on who is known at the lamp, for a watch to
+    // tell the face of the person who asked (#1685) and a hello whom it is
+    // for (#10152: no longer a file, nor the eyes' who socket): this
+    // program's own bus root. An old unit's PAI_EYES_WHO_SOCKET is not read.
+    let who_bus = root.clone().or_else(|| {
+        Bus::from_environment()
+            .ok()
+            .map(|bus| bus.root().to_path_buf())
+    });
     // The developer folder, the skills a paired computer pushed (#3869), as
     // the daily journal comes: an `Environment=` line an older binary
     // ignores, never a flag that would end it.
@@ -354,7 +365,7 @@ fn main() -> ExitCode {
         daily_state,
         trust_clock,
         local_time,
-        known_file,
+        who_bus,
         dev_dir,
         tasks_socket,
     };
@@ -953,10 +964,12 @@ struct Options {
     /// `--zone` or `--utc-offset-minutes`: the lamp's local time, for quiet
     /// hours.
     local_time: Option<Arc<pai_local_time::LocalTime>>,
-    /// `--known-file`: the eyes' file with the name of the known person at
-    /// the lamp (`pai-eyes --known-file`), for a watch to tell a known face
-    /// from one it does not know, and the person who asked from anyone else.
-    known_file: Option<PathBuf>,
+    /// The bus root the eyes are asked on who is known at the lamp
+    /// ([`pai_skills::known`], `eyes/who`), for a watch to tell a known face
+    /// from one it does not know and the person who asked from anyone else,
+    /// a hello whom it is for, and a read whether the owner is in view. None:
+    /// nobody is ever known.
+    who_bus: Option<PathBuf>,
     /// `--tasks-socket` or `PAI_SKILLS_TASKS_SOCKET`: pai-tasks' socket a
     /// skill's `do.task` is handed over on (#6305, #6306).
     tasks_socket: Option<PathBuf>,
@@ -1497,7 +1510,7 @@ fn serve(
             watches: Watches::hearing(true),
             marks: HashMap::new(),
             texts: None,
-            known_file: options.known_file.clone(),
+            eyes: pai_skills::known::Eyes::at(options.who_bus.clone()),
             signs: None,
             retaken: HashMap::new(),
         }),
@@ -2158,15 +2171,15 @@ fn dispatch(
         if let (Some(mut question), Some((asks, _))) = (run.ask.take(), &mut asking.gate) {
             // A hello is asked for whom it is, as the memory knows them, so
             // that the Policy holds one an hour to each person (the first
-            // builder, 30 Oct): a known face's id, read now from the eyes'
-            // known file, never its name; none for a face not known.
+            // builder, 30 Oct): a known face's id, as the eyes last pushed it
+            // (#10152), never its name; none for a face not known.
             if question["act"] == pai_skills::HELLO
                 && let Some(person) = runner
                     .watching
                     .borrow()
-                    .known_file
-                    .as_deref()
-                    .and_then(|path| pai_skills::known::person_in(path, KNOWN_FRESH))
+                    .eyes
+                    .now()
+                    .person(KNOWN_FRESH, Instant::now())
             {
                 question["person"] = json!(person);
             }
@@ -2553,13 +2566,16 @@ fn flag_or_environment(flag: Option<PathBuf>, name: &str) -> Option<PathBuf> {
 }
 
 /// The watch skills' watches ([`watch`]), the mark each shows while on,
-/// where their texts go, and the eyes' known file.
+/// where their texts go, and the eyes, asked who is known.
 struct Watching {
     watches: Watches,
     marks: HashMap<String, Glow>,
     /// `messages/out`, made when the first text goes.
     texts: Option<Publisher>,
-    known_file: Option<PathBuf>,
+    /// Kept on one thread of their own for the program's life
+    /// (`known::Eyes`), so the loop, a watch, a hello and a tool call never
+    /// wait on them.
+    eyes: pai_skills::known::Eyes,
     /// The ring's word on the marks: `light/outranked` and `light/reached`,
     /// subscribed to before the first mark is asked, so no answer is missed.
     signs: Option<(Option<Subscriber>, Option<Subscriber>)>,
@@ -2572,17 +2588,10 @@ struct Watching {
 /// counting, rather than asked for in a loop.
 const MARK_AGAIN: Duration = Duration::from_secs(30);
 
-/// The eyes renew their known file every 2 s while the known person is at
-/// the lamp and remove it when nobody is near: older than this, it says
-/// nothing.
+/// The eyes renew the one known every 2 s while they are at the lamp and
+/// let them go when nobody is near: older than this, as the eyes answered
+/// and since, it says nothing.
 const KNOWN_FRESH: Duration = Duration::from_secs(5);
-
-/// The name in the eyes' known file, if it is fresh: kept in the program
-/// only, to tell a known face from one it does not know and the person who
-/// asked from anyone else; never in a text, an event or the journal.
-fn known_now(path: &Path) -> Option<String> {
-    pai_skills::known::name_in(path, KNOWN_FRESH)
-}
 
 /// The lamp's local minute of the day, if its time is known.
 fn local_minute(runner: &Runner) -> Option<u16> {
@@ -2827,7 +2836,13 @@ fn watch_call(
     let mut watching = runner.watching.borrow_mut();
     let outs = privacy_now(&mut watching, runner);
     watched(outs, &mut watching, out, runner);
-    let asker = watching.known_file.as_deref().and_then(known_now);
+    // The name stays in the program only, to tell the person who asked
+    // from anyone else; never in a text, an event or the journal.
+    let asker = watching
+        .eyes
+        .now()
+        .name(KNOWN_FRESH, Instant::now())
+        .map(str::to_owned);
     let marks = can_mark(runner);
     match watching
         .watches
@@ -2858,7 +2873,9 @@ fn watch_call(
 }
 
 /// While a watch is on: the ring's word on its mark, its time limit, the
-/// known face at the lamp and the privacy switch, looked at.
+/// known face at the lamp and the privacy switch, looked at. Who is known
+/// is the last answer the eyes pushed to this program's subscription
+/// (#10152): the loop never waits on them.
 fn watch_look(out: &mut Publisher, runner: &Runner) {
     let mut watching = runner.watching.borrow_mut();
     if !watching.watches.any_on() {
@@ -2867,7 +2884,11 @@ fn watch_look(out: &mut Publisher, runner: &Runner) {
     let (now_us, minute) = (clock::now_us(), local_minute(runner));
     let mut outs = mark_signs(&mut watching, out, now_us);
     outs.extend(watching.watches.tick(now_us));
-    let known = watching.known_file.as_deref().and_then(known_now);
+    let known = watching
+        .eyes
+        .now()
+        .name(KNOWN_FRESH, Instant::now())
+        .map(str::to_owned);
     outs.extend(watching.watches.known(known.as_deref(), now_us, minute));
     outs.extend(privacy_now(&mut watching, runner));
     watched(outs, &mut watching, out, runner);
@@ -3120,10 +3141,10 @@ fn start(
             runner.bus.clone(),
             runner.local_time.clone(),
         );
-        let known_file = runner.watching.borrow().known_file.clone();
+        let who_bus = runner.watching.borrow().eyes.bus().map(Path::to_owned);
         let _ = made.send(());
         std::thread::spawn(move || {
-            let why = read_service(&skill, &read, &sockets, bus, known_file, local_time);
+            let why = read_service(&skill, &read, &sockets, bus, who_bus, local_time);
             let _ = finished.send(SkillEvent {
                 skill,
                 stage: SkillStage::Done,
@@ -6450,7 +6471,7 @@ fn read_service(
     read: &pai_skills::service_read::ReadStep,
     sockets: &Sockets,
     bus: Bus,
-    known_file: Option<PathBuf>,
+    who_bus: Option<PathBuf>,
     local_time: Option<Arc<pai_local_time::LocalTime>>,
 ) -> String {
     use pai_skills::service_read;
@@ -6475,7 +6496,7 @@ fn read_service(
             days.insert(skill.to_owned(), day);
         }
     }
-    let mut room = lamp_room(skill, sockets, bus, known_file, local_time, read.quiet);
+    let mut room = lamp_room(skill, sockets, bus, who_bus, local_time, read.quiet);
     let outcome = service_read::run(read, &mut room);
     tell_gate(&service_read::answer_news(skill, &outcome));
     outcome
@@ -6488,7 +6509,7 @@ fn lamp_room(
     skill: &str,
     sockets: &Sockets,
     bus: Bus,
-    known_file: Option<PathBuf>,
+    who_bus: Option<PathBuf>,
     local_time: Option<Arc<pai_local_time::LocalTime>>,
     quiet: Option<(u16, u16)>,
 ) -> LampRoom {
@@ -6503,7 +6524,7 @@ fn lamp_room(
         say: sockets.say.clone(),
         services,
         bus,
-        known_file,
+        who_bus,
         owner,
         local_time,
         quiet,
@@ -6521,7 +6542,7 @@ fn task_room(skill: &str, step: &pai_skills::task::TaskStep, runner: &Runner) ->
         skill,
         &runner.sockets_for(skill),
         runner.bus.clone(),
-        runner.watching.borrow().known_file.clone(),
+        runner.watching.borrow().eyes.bus().map(Path::to_owned),
         runner.local_time.clone(),
         step.quiet,
     )
@@ -7566,7 +7587,9 @@ struct LampRoom {
     say: PathBuf,
     services: PathBuf,
     bus: Bus,
-    known_file: Option<PathBuf>,
+    /// The bus root the eyes are asked on (`eyes/who`), whether the owner
+    /// is in view as the read's gate is judged (on the read's own thread).
+    who_bus: Option<PathBuf>,
     /// The owner's name as typed at setup, if known.
     owner: Option<String>,
     local_time: Option<Arc<pai_local_time::LocalTime>>,
@@ -7594,12 +7617,12 @@ impl pai_skills::service_read::Room for LampRoom {
         let faces = said_lately::<pai_msgs::Faces>(&self.bus, pai_msgs::Faces::TOPIC)
             .filter(|faces| faces.check().is_ok())
             .map(|faces| faces.faces.len());
-        // The eyes' known face at the lamp, fresh: the owner's own.
-        let owner_in_view = match (&self.owner, &self.known_file) {
-            (Some(owner), Some(file)) => {
-                pai_skills::known::name_in(file, pai_skills::known::MARK_FRESH)
-                    .is_some_and(|name| name.trim().to_lowercase() == owner.trim().to_lowercase())
-            }
+        // The eyes' known face at the lamp, fresh, asked now: the owner's
+        // own.
+        let owner_in_view = match (&self.owner, &self.who_bus) {
+            (Some(owner), Some(socket)) => pai_skills::known::heard_now(socket)
+                .name(pai_skills::known::MARK_FRESH, Instant::now())
+                .is_some_and(|name| name.trim().to_lowercase() == owner.trim().to_lowercase()),
             _ => false,
         };
         // Any voice heard, the owner's too: on the bus a voice is not told
@@ -7638,7 +7661,7 @@ impl pai_skills::service_read::Room for LampRoom {
         );
         let quiet = pai_voice::told_when_asked::quiet_holds(quiet, self.quiet_lifted, now_ms);
         pai_skills::service_read::Seen {
-            owner_known: self.owner.is_some() && self.known_file.is_some(),
+            owner_known: self.owner.is_some() && self.who_bus.is_some(),
             faces,
             owner_in_view,
             heard_ago,
@@ -8255,7 +8278,7 @@ mod tests {
                 watches: Watches::default(),
                 marks: HashMap::new(),
                 texts: None,
-                known_file: None,
+                eyes: pai_skills::known::Eyes::at(None),
                 signs: None,
                 retaken: HashMap::new(),
             }),
@@ -8538,7 +8561,7 @@ mod tests {
                 watches: Watches::default(),
                 marks: HashMap::new(),
                 texts: None,
-                known_file: None,
+                eyes: pai_skills::known::Eyes::at(None),
                 signs: None,
                 retaken: HashMap::new(),
             }),
@@ -8588,7 +8611,7 @@ mod tests {
             say: dir.path().join("say.sock"),
             services: dir.path().join("call.sock"),
             bus: Bus::new(dir.path().join("bus")).unwrap(),
-            known_file: None,
+            who_bus: None,
             owner: None,
             local_time: None,
             quiet: Some((22 * 60, 7 * 60)),
@@ -8644,7 +8667,7 @@ mod tests {
             bus,
             // No owner's face enrolled: news is given up at once here (its
             // quiet-hours drop is `service_read`'s test), never answered.
-            known_file: None,
+            who_bus: None,
             owner: None,
             local_time: None,
             quiet: None,
@@ -8769,7 +8792,7 @@ mod tests {
             say: say_path,
             services: dir.path().join("call.sock"),
             bus: Bus::new(dir.path().join("bus")).unwrap(),
-            known_file: None,
+            who_bus: None,
             owner: None,
             local_time: Some(local),
             quiet: Some((minute, (minute + 2) % (24 * 60))),
@@ -8852,7 +8875,7 @@ mod tests {
             say: dir.path().join("say.sock"),
             services: dir.path().join("call.sock"),
             bus: Bus::new(dir.path().join("bus")).unwrap(),
-            known_file: None,
+            who_bus: None,
             owner: None,
             local_time: None,
             quiet: None,
@@ -8906,7 +8929,7 @@ mod tests {
             say: dir.path().join("say.sock"),
             services: dir.path().join("call.sock"),
             bus: Bus::new(dir.path().join("bus")).unwrap(),
-            known_file: None,
+            who_bus: None,
             owner: None,
             local_time: None,
             quiet: None,
@@ -8970,7 +8993,7 @@ mod tests {
             say: dir.path().join("say.sock"),
             services: dir.path().join("call.sock"),
             bus: bus.clone(),
-            known_file: None,
+            who_bus: None,
             owner: None,
             local_time: None,
             quiet: None,
@@ -9088,12 +9111,12 @@ mod tests {
         assert!(!keeps_its_start(true, false, Some(true)));
     }
 
-    /// The known file and the daily journal come by their flag, or else by
-    /// the unit's `Environment=` line, which an older binary ignores where
-    /// it would end on an unknown flag (#2157); the flag wins.
+    /// The daily journal and the developer folder come by their flag, or
+    /// else by the unit's `Environment=` line, which an older binary ignores
+    /// where it would end on an unknown flag (#2157); the flag wins.
     #[test]
     fn a_path_comes_by_its_flag_or_else_the_environment() {
-        let flag = Some(PathBuf::from("/run/pai-eyes/known"));
+        let flag = Some(PathBuf::from("/var/lib/pai/skills/daily.json"));
         assert_eq!(flag_or_environment(flag.clone(), "HOME"), flag);
         assert_eq!(
             flag_or_environment(None, "HOME"),
@@ -10178,7 +10201,7 @@ mod tests {
                 watches: Watches::default(),
                 marks: HashMap::new(),
                 texts: None,
-                known_file: None,
+                eyes: pai_skills::known::Eyes::at(None),
                 signs: None,
                 retaken: HashMap::new(),
             }),
@@ -11029,7 +11052,7 @@ mod tests {
                         watches: Watches::default(),
                         marks: HashMap::new(),
                         texts: None,
-                        known_file: None,
+                        eyes: pai_skills::known::Eyes::at(None),
                         signs: None,
                         retaken: HashMap::new(),
                     }),
@@ -11205,7 +11228,7 @@ mod tests {
                 watches: Watches::default(),
                 marks: HashMap::new(),
                 texts: None,
-                known_file: None,
+                eyes: pai_skills::known::Eyes::at(None),
                 signs: None,
                 retaken: HashMap::new(),
             }),
@@ -11275,7 +11298,7 @@ mod tests {
                 watches: Watches::default(),
                 marks: HashMap::new(),
                 texts: None,
-                known_file: None,
+                eyes: pai_skills::known::Eyes::at(None),
                 signs: None,
                 retaken: HashMap::new(),
             }),
@@ -11321,7 +11344,7 @@ mod tests {
                 watches: Watches::default(),
                 marks: HashMap::new(),
                 texts: None,
-                known_file: None,
+                eyes: pai_skills::known::Eyes::at(None),
                 signs: None,
                 retaken: HashMap::new(),
             }),
@@ -12461,7 +12484,7 @@ mod tests {
                     watches: Watches::default(),
                     marks: HashMap::new(),
                     texts: None,
-                    known_file: None,
+                    eyes: pai_skills::known::Eyes::at(None),
                     signs: None,
                     retaken: HashMap::new(),
                 }),

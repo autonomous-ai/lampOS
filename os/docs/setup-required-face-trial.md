@@ -49,7 +49,8 @@ verification contract cannot be repaired by replacing Voice alone. Record the
 actual CI checkout, artifact and each binary's SHA256. Eyes and Voice need the exact existing
 `PAI_ONBOARDING_WALK_V2=on`; Voice also needs `PAI_ONBOARDING=on`, its installed
 onboarding skill and its normal private progress path. Eyes uses its existing
-`--recogniser`, `--people`, `--who-socket` and `--known-file` arguments. Voice's
+`--recogniser`, `--people` and `--who-socket` arguments (it keeps who is known in
+memory and answers it there, #10152; a `--known-file` from an older unit is ignored). Voice's
 `PAI_EYES_WHO_SOCKET` must name that endpoint. Keep the existing camera-permission
 route (always on since 11 Dec, no switch) and the actual Controls/ring workers.
 `PAI_MAKE_SKILL=on` and the normal skill/dependency services are needed for the

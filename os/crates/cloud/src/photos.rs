@@ -8,7 +8,9 @@
 //! the eyes never take it, pai-cloud removes it: the photo is never kept.
 //!
 //! Off unless `PAI_PHOTO_FACES=on`, with the eyes' folder
-//! (`PAI_EYES_PHOTO_DIR`) and request socket (`PAI_EYES_WHO_SOCKET`).
+//! (`PAI_EYES_PHOTO_DIR`); the eyes are asked on pai-cloud's own bus (the
+//! private `eyes/who`, `pai_ipc::eyes_who`; #10152, no longer their who
+//! socket), which takes the ask from `pai-cloud.service` alone.
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
 use std::{
@@ -20,7 +22,8 @@ use std::{
 
 pub const ENVIRONMENT: &str = "PAI_PHOTO_FACES";
 pub const DIR_ENVIRONMENT: &str = "PAI_EYES_PHOTO_DIR";
-pub const SOCKET_ENVIRONMENT: &str = "PAI_EYES_WHO_SOCKET";
+/// pai-cloud's name as it asks on the bus.
+pub const SOURCE: &str = "cloud";
 /// The largest photo taken, as the eyes take it.
 pub const MOST_BYTES: usize = 8 << 20;
 /// A name as the eyes keep one, at most.
@@ -36,26 +39,24 @@ pub const DEADLINE: Duration = Duration::from_secs(2);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Place {
     pub dir: PathBuf,
-    pub socket: PathBuf,
+    /// The bus root the eyes are asked on (`eyes/who`).
+    pub who: PathBuf,
 }
 
 impl Place {
-    /// From the environment: `None` unless the switch is on and both paths
-    /// are absolute.
-    pub fn from_environment() -> Option<Self> {
-        Self::from(|name| pai_env::var(name).ok())
+    /// From the environment and pai-cloud's bus root `who`: `None` unless
+    /// the switch is on, the folder's path is absolute and there is a bus.
+    pub fn from_environment(who: Option<PathBuf>) -> Option<Self> {
+        Self::from(|name| pai_env::var(name).ok(), who)
     }
 
-    pub fn from(var: impl Fn(&str) -> Option<String>) -> Option<Self> {
+    pub fn from(var: impl Fn(&str) -> Option<String>, who: Option<PathBuf>) -> Option<Self> {
         (var(ENVIRONMENT).as_deref() == Some("on")).then_some(())?;
-        let absolute = |name| {
-            var(name)
-                .map(PathBuf::from)
-                .filter(|path| path.is_absolute())
-        };
         Some(Self {
-            dir: absolute(DIR_ENVIRONMENT)?,
-            socket: absolute(SOCKET_ENVIRONMENT)?,
+            dir: var(DIR_ENVIRONMENT)
+                .map(PathBuf::from)
+                .filter(|path| path.is_absolute())?,
+            who: who?,
         })
     }
 }
@@ -122,8 +123,8 @@ pub fn add(place: &Place, name: &str, photo: &[u8], stamp: u64) -> Result<Value,
         let _ = std::fs::remove_file(&path);
         return Err("the photo could not be handed to the lamp's eyes".to_owned());
     }
-    let answer = exchange(
-        &place.socket,
+    let answer = ask_eyes(
+        &place.who,
         &json!({"remember": name, "photo": file}),
         DEADLINE,
     );
@@ -135,6 +136,14 @@ pub fn add(place: &Place, name: &str, photo: &[u8], stamp: u64) -> Result<Value,
     }
 }
 
+/// One ask of the eyes on the bus at `bus` (`eyes/who`), answered within
+/// `deadline`, or none: no eyes serving it, a refusal of the bus, or no
+/// answer in time.
+pub(crate) fn ask_eyes(bus: &Path, line: &Value, deadline: Duration) -> Option<Value> {
+    pai_ipc::eyes_who::ask(bus, SOURCE, line, deadline).ok()
+}
+
+/// One line to the socket at `socket` (memory's) and its answer line.
 pub(crate) fn exchange(socket: &Path, line: &Value, deadline: Duration) -> Option<Value> {
     let mut stream = UnixStream::connect(socket).ok()?;
     stream.set_read_timeout(Some(deadline)).ok()?;
@@ -172,25 +181,26 @@ mod tests {
     }
 
     #[test]
-    fn it_is_off_unless_switched_on_with_both_places() {
+    fn it_is_off_unless_switched_on_with_its_folder_and_a_bus() {
         let env = |on: &'static str, dir: &'static str| {
             move |name: &str| match name {
                 ENVIRONMENT => Some(on.to_owned()),
                 DIR_ENVIRONMENT => Some(dir.to_owned()),
-                SOCKET_ENVIRONMENT => Some("/run/pai-eyes/who.sock".to_owned()),
                 _ => None,
             }
         };
+        let bus = || Some(PathBuf::from("/run/pai-bus"));
         assert_eq!(
-            Place::from(env("on", "/run/pai-photos")),
+            Place::from(env("on", "/run/pai-photos"), bus()),
             Some(Place {
                 dir: "/run/pai-photos".into(),
-                socket: "/run/pai-eyes/who.sock".into()
+                who: "/run/pai-bus".into()
             })
         );
-        assert_eq!(Place::from(env("off", "/run/pai-photos")), None);
-        assert_eq!(Place::from(env("on", "photos")), None);
-        assert_eq!(Place::from(|_| None), None);
+        assert_eq!(Place::from(env("on", "/run/pai-photos"), None), None);
+        assert_eq!(Place::from(env("off", "/run/pai-photos"), bus()), None);
+        assert_eq!(Place::from(env("on", "photos"), bus()), None);
+        assert_eq!(Place::from(|_| None, bus()), None);
     }
 
     #[test]
@@ -217,38 +227,33 @@ mod tests {
     fn the_photo_goes_to_the_eyes_and_is_never_kept() {
         use std::os::unix::fs::PermissionsExt;
         let dir = folder("add");
-        let socket = dir.join("who.sock");
-        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        let who = pai_ipc::eyes_who::test_root();
         let seen = dir.clone();
-        let eyes = std::thread::spawn(move || {
-            let (stream, _) = listener.accept().unwrap();
-            let mut line = String::new();
-            BufReader::new(&stream).read_line(&mut line).unwrap();
-            let asked: Value = serde_json::from_str(line.trim()).unwrap();
+        let (took, taken) = std::sync::mpsc::channel();
+        let eyes = pai_ipc::eyes_who::fake_eyes_by(&who, "pai-cloud.service", 1, move |asked| {
             let file = seen.join(asked["photo"].as_str().unwrap());
             // The eyes find it there, the person's own, and take it.
             let mode = std::fs::metadata(&file).unwrap().permissions().mode() & 0o777;
             let bytes = std::fs::read(&file).unwrap();
             std::fs::remove_file(&file).unwrap();
-            writeln!(
-                &stream,
-                "{}",
-                json!({"added": asked["remember"], "unconfirmed": true})
-            )
-            .unwrap();
-            (asked, mode, bytes)
+            took.send((asked.clone(), mode, bytes)).unwrap();
+            Some(json!({"added": asked["remember"], "unconfirmed": true}))
         });
         let place = Place {
             dir: dir.clone(),
-            socket: socket.clone(),
+            who: who.clone(),
         };
         let told = add(&place, "Lan", JPEG, 7).unwrap();
         assert_eq!(told, json!({"added": "Lan", "unconfirmed": true}));
-        let (asked, mode, bytes) = eyes.join().unwrap();
+        eyes.join().unwrap();
+        let (asked, mode, bytes) = taken.recv().unwrap();
         assert_eq!(asked, json!({"remember": "Lan", "photo": "app-7.jpg"}));
         assert_eq!((mode, bytes.as_slice()), (0o600, JPEG));
         // With nobody answering, the photo still goes.
-        std::fs::remove_file(&socket).unwrap();
+        let place = Place {
+            dir: dir.clone(),
+            who: who.join("gone"),
+        };
         assert_eq!(
             add(&place, "Lan", JPEG, 8),
             Err("the lamp's eyes did not answer".to_owned())

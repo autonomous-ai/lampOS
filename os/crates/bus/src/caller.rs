@@ -115,6 +115,72 @@ pub fn uid_named(name: &str) -> Option<u32> {
     uid_in_passwd(&std::fs::read_to_string("/etc/passwd").ok()?, name)
 }
 
+/// Whether `/proc/<pid>/cgroup`'s text puts the process in a login
+/// session, and nothing else: its unified line (`0::…`), or systemd's on a
+/// hybrid hierarchy (`…:name=systemd:…`), is exactly
+/// `/user.slice/user-N.slice/session-M.scope`, as `pam_systemd` places an
+/// ssh login and what it runs (`sudo` included). A system unit, a scope
+/// under `system.slice` (`systemd-run --scope`, `docker-*.scope`),
+/// `init.scope`, a user's own manager (`user@N.service`) and anything under
+/// a session scope are not one (#10557).
+pub fn login_session(cgroup: &str) -> bool {
+    let numbered = |part: &str, before: &str, after: &str| {
+        part.strip_prefix(before)
+            .and_then(|rest| rest.strip_suffix(after))
+            .is_some_and(|middle| !middle.is_empty() && middle.bytes().all(|b| b.is_ascii_digit()))
+    };
+    cgroup
+        .lines()
+        .find_map(|line| {
+            let mut fields = line.splitn(3, ':');
+            let (Some(_), Some(controllers), Some(path)) =
+                (fields.next(), fields.next(), fields.next())
+            else {
+                return None;
+            };
+            (controllers.is_empty() || controllers == "name=systemd").then_some(path)
+        })
+        .is_some_and(|path| {
+            let parts: Vec<&str> = path.split('/').collect();
+            matches!(
+                parts.as_slice(),
+                ["", "user.slice", user, session]
+                    if numbered(user, "user-", ".slice")
+                        && session
+                            .strip_prefix("session-")
+                            .and_then(|rest| rest.strip_suffix(".scope"))
+                            .is_some_and(|id| {
+                                !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric())
+                            })
+            )
+        })
+}
+
+/// Whether `caller` is root in no system service whose cgroup, read now, is
+/// a login session's ([`login_session`]): a person's own root shell on the
+/// lamp (`sudo` over ssh). A cgroup that can't be read (the caller already
+/// gone, off Linux) is no evidence, and so not one.
+pub fn in_login_session(caller: &Caller) -> bool {
+    caller.uid == 0
+        && caller.unit.is_none()
+        && cgroup_of(caller.pid).is_some_and(|cgroup| login_session(&cgroup))
+}
+
+/// `/proc/<pid>/cgroup`'s text, if it can be read (Linux only).
+fn cgroup_of(pid: u32) -> Option<String> {
+    #[cfg(target_os = "linux")]
+    {
+        (pid != 0)
+            .then(|| std::fs::read_to_string(format!("/proc/{pid}/cgroup")).ok())
+            .flatten()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = pid;
+        None
+    }
+}
+
 /// The caller `pid` and `uid` name, its unit read now.
 #[cfg(target_os = "linux")]
 pub(crate) fn named(pid: u32, uid: u32) -> Caller {
@@ -263,6 +329,35 @@ pub fn recv_with_caller(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #10557: a login session's scope alone, on either hierarchy's line.
+    #[test]
+    fn a_login_session_is_a_session_scope_and_nothing_else() {
+        for (cgroup, session) in [
+            ("0::/user.slice/user-0.slice/session-12.scope\n", true),
+            (
+                "1:name=systemd:/user.slice/user-1000.slice/session-c3.scope\n",
+                true,
+            ),
+            ("0::/system.slice/pai-voice.service\n", false),
+            (
+                "0::/user.slice/user-0.slice/user@0.service/app.slice\n",
+                false,
+            ),
+            ("0::/user.slice/user-0.slice/session-12.scope/sub\n", false),
+            ("0::/system.slice/run-u5.scope\n", false),
+            ("0::/init.scope\n", false),
+            ("", false),
+        ] {
+            assert_eq!(login_session(cgroup), session, "{cgroup}");
+        }
+        // No unit and root, but no cgroup to read: no evidence.
+        assert!(!in_login_session(&Caller {
+            pid: 0,
+            uid: 0,
+            unit: None
+        }));
+    }
 
     /// A unit and its user, both, from the kernel's naming only.
     #[test]

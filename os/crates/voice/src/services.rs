@@ -4863,9 +4863,9 @@ mod tests {
         let cache =
             crate::memory_scope::FaceCache::holding(Some(crate::memory_scope::Gap::no_face()));
         let path = std::env::temp_dir().join(format!("held-owner-t1-{}", std::process::id()));
-        std::fs::write(&path, "A").unwrap();
+        crate::eyes_known::text(&path, "A");
         let seen = crate::known_faces::FaceObservation::read(&path).unwrap();
-        std::fs::remove_file(&path).unwrap();
+        crate::eyes_known::nobody(&path);
         let until = seen.valid_until();
         assert!(cache.replace_seen(cache.begin_refresh(), Some(seen), Some(1)));
         cache.answered(&ScopeSnapshot::of("A"), until);
@@ -4887,32 +4887,28 @@ mod tests {
         // The same name matched is the owner's, as before.
         let seen = RequestScope::new(key, ScopeSnapshot::of("A"));
         assert_eq!(owner_among(Some(&seen.lease()), &owners), Some(a.clone()));
-        // The eyes' held mark beside the known file.
+        // The eyes' held mark with their name.
         let directory = std::env::temp_dir().join(format!("held-owner-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&directory);
         std::fs::create_dir_all(&directory).unwrap();
         let socket = directory.join("who.sock");
-        let known = crate::known_faces::known_file_of(&socket);
-        std::fs::write(&known, "A\n").unwrap();
+        let known = crate::known_faces::known_of(&socket);
+        crate::eyes_known::text(&known, "A\n");
         assert!(
             !crate::known_faces::held_in(true, Some(&socket)),
             "no mark: matched"
         );
-        std::fs::write(crate::known_faces::known_held_of(&known), b"").unwrap();
+        crate::eyes_known::held(&known, true);
         assert!(crate::known_faces::held_in(true, Some(&socket)), "held");
         assert!(
             !crate::known_faces::held_in(false, Some(&socket)),
             "off: not read"
         );
         assert!(!crate::known_faces::held_in(true, None));
-        // A stale mark (over 3 s) is not held.
-        let old = std::time::SystemTime::now() - Duration::from_secs(4);
-        std::fs::File::options()
-            .write(true)
-            .open(crate::known_faces::known_held_of(&known))
-            .unwrap()
-            .set_modified(old)
-            .unwrap();
+        // A stale mark (answered over 4 s ago) is not held.
+        crate::eyes_known::change(&known, |seen| {
+            seen.heard = Instant::now().checked_sub(Duration::from_secs(4));
+        });
         assert!(!crate::known_faces::held_in(true, Some(&socket)));
         std::fs::remove_dir_all(&directory).unwrap();
     }
