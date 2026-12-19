@@ -598,7 +598,10 @@ pub(crate) const SKILL_KEPT_FIELDS: [&str; 4] = ["skill", "choice", "flag", "kin
 /// A new ask, even one in the same words, is a task of its own: on b028
 /// (kit-9646 AT, 11 Dec) the same spoken ask 2 min after a done task got
 /// `check_agent_task` and the old task read back, 3 of 13 tries (#10207).
-pub(crate) const TASK_HANDED_OVER: &str = "(done earlier: handed over then, runs on its own. A bare \"how far is it\", \"is it done\" or \"how's it going\" is about it: call check_agent_task. A new ask, even in the same words, needs its own start_agent_task.)";
+/// Earlier work it does not list is recall's: on Alex on 19 Dec (#10703's
+/// ROW) two asks that called only `check_agent_task` said there was
+/// nothing (#10672).
+pub(crate) const TASK_HANDED_OVER: &str = "(done earlier: handed over then, runs on its own. A bare \"how far is it\", \"is it done\" or \"how's it going\" is about it: call check_agent_task, or recall for earlier work it does not list. A new ask, even in the same words, needs its own start_agent_task.)";
 
 /// A kept skill's call, as told in a later turn's history ([`kept_result`]):
 /// it ran then, and a new ask for it is a call of its own (#7076).
