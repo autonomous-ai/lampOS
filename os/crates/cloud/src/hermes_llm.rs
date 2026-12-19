@@ -1266,11 +1266,13 @@ impl Forwarder {
             })
         };
         let shared = holds(&self.token);
-        let engine = self
-            .engine_tokens
-            .iter()
-            .rfind(|(_, token)| holds(token))
-            .map(|(engine, _)| *engine);
+        let engine =
+            self.engine_tokens.iter().fold(
+                None,
+                |found, (engine, token)| {
+                    if holds(token) { Some(*engine) } else { found }
+                },
+            );
         if !shared && engine.is_none() {
             return Err(Refusal::Unauthorized);
         }
