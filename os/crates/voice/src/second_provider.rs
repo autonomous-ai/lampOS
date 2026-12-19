@@ -530,6 +530,9 @@ pub(crate) fn without_kept_calls(history: &[Message]) -> Option<(Vec<Message>, u
 /// "Added", and the second write of a kind in the conversation was read
 /// back by the model itself, no call, three rows of three).
 ///
+/// A hand-over's [`crate::agent_tasks::START`] is never kept here: only
+/// by its answer, [`kept_start`].
+///
 /// A skill's call through [`crate::use_skill::NAME`] is kept with its
 /// `skill`, `choice`, `flag` and `kind` only, [`SKILL_KEPT_FIELDS`] (a
 /// skill's name, a word from its own list, a yes-or-no, a word from its
@@ -544,6 +547,10 @@ pub(crate) fn kept_args(name: &str, args: &serde_json::Value) -> Option<serde_js
     // (#8406: "a bad knee" never rides a later turn).
     if crate::app_tools::is_app_function(name) || crate::app_tools::was_called(name) {
         return Some(bare());
+    }
+    // A hand-over's start is kept by its answer ([`kept_start`]).
+    if name == crate::agent_tasks::START {
+        return None;
     }
     if args.as_object().is_none_or(serde_json::Map::is_empty) {
         return Some(bare());
@@ -586,6 +593,160 @@ pub(crate) fn kept_args(name: &str, args: &serde_json::Value) -> Option<serde_js
 /// earlier one's would name an event that may be gone.
 pub(crate) const WRITE_KEPT_FIELDS: [&str; 3] = ["service", "action", "send_id"];
 
+/// The only fields a kept [`crate::agent_tasks::START`] keeps
+/// ([`kept_start`]): who was named and the place, never the task or the
+/// session, which are the person's words (#10766).
+pub(crate) const START_KEPT_FIELDS: [&str; 2] = [crate::agent_tasks::WHO, "where"];
+
+/// How the id of a `start_agent_task` code issues itself begins, the heard
+/// words as its task (`PAI_NAMED_AGENT_TAKES_LINE`, #7269; after a named
+/// agent's ask again, #6547 cause 3): `handed-<request>`.
+pub(crate) const HANDED_ID: &str = "handed-";
+
+/// A [`crate::agent_tasks::START`] that ran, as kept for a later turn's
+/// history (`PAI_HISTORY_KEEPS_CALLS`, #10766), or `None`: not kept. Each
+/// earlier hand-over was told as the ask, the lamp's read-back in words
+/// and the answer, with no call, and the model copied it: round 1 read the
+/// next task back in words and called nothing.
+///
+/// Kept only when it was asked with a task and prepared the task or handed
+/// it over (never a session opened with no work, #6274, work already
+/// waiting, or a refusal), with its `who` and `where` only when each is a
+/// word from the function's own lists ([`START_KEPT_FIELDS`]), never its
+/// `task` or `session`. The code's own hand-over (`handed`) carries the
+/// heard words alone: it is kept with `who` the agent those words named
+/// (`named`, as `start_agent_task` sets it from them), and not at all
+/// without one: never bare. A model's own start keeps only the `who` and
+/// `where` it gave, so it can be told bare; [`TASK_PREPARED`]'s "a new ask
+/// needs its own start_agent_task with the whole ask" guards against a
+/// task-less call copied from it. Its result:
+/// [`TASK_HANDED_OVER`] when handed over; [`TASK_PREPARED`] when prepared
+/// for a yes; the plain kept result when the person's yes came in the same
+/// turn and the model was told to confirm it (`agent_tasks::ALREADY_YES`).
+pub(crate) fn kept_start(
+    args: &serde_json::Value,
+    told: &serde_json::Value,
+    handed: bool,
+    named: Option<&str>,
+) -> Option<(serde_json::Value, Option<&'static str>)> {
+    let said = |field: &str| told.get(field) == Some(&serde_json::Value::Bool(true));
+    let asked = args
+        .get("task")
+        .and_then(serde_json::Value::as_str)
+        .is_some_and(|task| !task.trim().is_empty());
+    if !asked || !(said("prepared") || said("handing_over")) {
+        return None;
+    }
+    let listed = |field: &str, value: &str| {
+        if field == crate::agent_tasks::WHO {
+            crate::agent_tasks::agent_names().contains(&value)
+        } else {
+            [crate::agent_tasks::PAI_TARGET, "computer"].contains(&value)
+        }
+    };
+    let mut kept = serde_json::Map::new();
+    for field in START_KEPT_FIELDS {
+        if let Some(value) = args
+            .get(field)
+            .and_then(serde_json::Value::as_str)
+            .filter(|value| listed(field, value))
+        {
+            kept.insert(field.to_owned(), value.into());
+        }
+    }
+    if handed && !kept.contains_key(crate::agent_tasks::WHO) {
+        let who = named.filter(|who| listed(crate::agent_tasks::WHO, who))?;
+        kept.insert(crate::agent_tasks::WHO.to_owned(), who.into());
+    }
+    let result = if said("handing_over") {
+        Some(TASK_HANDED_OVER)
+    } else if told["next"]
+        .as_str()
+        .is_some_and(|next| next.contains(crate::agent_tasks::ALREADY_YES))
+    {
+        None
+    } else {
+        Some(TASK_PREPARED)
+    };
+    Some((serde_json::Value::Object(kept), result))
+}
+
+/// The cold-start hand-over (#10766 class C1): a turn's chat whose
+/// messages hold no `start_agent_task` call yet (none kept from an earlier
+/// turn, none in this turn's rounds) is asked with one fixed hand-over
+/// before its history ([`cold_start_example`]), on a person's spoken ask
+/// only. With no hand-over in the history the fast brain answered agent
+/// asks itself; once one kept start was there, it handed them over in
+/// round 1.
+///
+/// The note told right before it, so it is never taken for this
+/// conversation.
+pub(crate) const COLD_START_NOTE: &str = "(An example of how a hand-over goes; not part of this conversation; never mention it. Nothing from it is waiting: never start or confirm its task.)";
+/// The example's person's line: plainly an agent's work (a look-up and a
+/// save), unlike a creative or quick ask the lamp answers itself.
+pub(crate) const COLD_START_ASK: &str =
+    "Hey Lamp, find the city library's opening hours this week and put them in a file.";
+/// The example's read-back after its call: the ask's words, then the yes.
+pub(crate) const COLD_START_SAID: &str =
+    "The city library's opening hours this week, put in a file. Shall I start it?";
+/// The example call's id, never a kept call's (`thread::KEPT_CALL_ID`).
+pub(crate) const COLD_START_ID: &str = "example-start";
+
+/// The hand-over a chat on `messages` is asked with before its history,
+/// after [`COLD_START_NOTE`], or `None`: a `start_agent_task` call already
+/// in `messages`, the function not declared, or nowhere to hand work to
+/// read yet ([`crate::agent_tasks::has_a_target`]). It is told as a kept start
+/// is ([`kept_start`], `worker::messages_told`): the person's line, the
+/// call with no field at all, as a start that names no agent and no place
+/// (so the work goes where an unplaced ask goes, the remote default,
+/// #8697), [`TASK_PREPARED`], then the read-back. It is added only to
+/// what the chat is sent ([`chat_for`]): never in the thread, so never
+/// said, kept, journalled or summarised, and never read by the turn's own
+/// checks of its history.
+fn cold_start_example(
+    services: &dyn Services,
+    without: &[&str],
+    messages: &[Message],
+) -> Option<Vec<Message>> {
+    if messages
+        .iter()
+        .flat_map(|message| &message.tool_calls)
+        .any(|call| call["function"]["name"] == crate::agent_tasks::START)
+        || services.declares(messages, without, crate::agent_tasks::START) != Some(true)
+        || !crate::agent_tasks::has_a_target()
+    {
+        return None;
+    }
+    cold_start_told()
+}
+
+/// The cold-start hand-over's messages as [`cold_start_example`] tells
+/// them, whenever due: also what the hand-over probe asks with
+/// (`probe::handover::messages`).
+fn cold_start_told() -> Option<Vec<Message>> {
+    let (args, result) = kept_start(
+        &serde_json::json!({ "task": COLD_START_ASK }),
+        &serde_json::json!({ "prepared": true }),
+        false,
+        None,
+    )?;
+    let mut told = vec![Message::system(COLD_START_NOTE)];
+    told.extend(worker::messages_told(crate::thread::Recent {
+        written: None,
+        person: COLD_START_ASK.to_owned(),
+        lamp: COLD_START_SAID.to_owned(),
+        room: false,
+        cut: false,
+        calls: vec![crate::thread::KeptCall {
+            id: COLD_START_ID.to_owned(),
+            name: crate::agent_tasks::START.to_owned(),
+            args,
+            result,
+        }],
+    }));
+    Some(told)
+}
+
 /// The only fields a kept `use_skill` call may have ([`kept_args`]).
 pub(crate) const SKILL_KEPT_FIELDS: [&str; 4] = ["skill", "choice", "flag", "kind"];
 
@@ -602,6 +763,11 @@ pub(crate) const SKILL_KEPT_FIELDS: [&str; 4] = ["skill", "choice", "flag", "kin
 /// ROW) two asks that called only `check_agent_task` said there was
 /// nothing (#10672).
 pub(crate) const TASK_HANDED_OVER: &str = "(done earlier: handed over then, runs on its own. A bare \"how far is it\", \"is it done\" or \"how's it going\" is about it: call check_agent_task, or recall for earlier work it does not list. A new ask, even in the same words, needs its own start_agent_task.)";
+
+/// A kept [`crate::agent_tasks::START`] that prepared a task, as told in a
+/// later turn's history ([`kept_result`]): the read-back after it came
+/// from the call, and a new ask is a call of its own (#10766).
+pub(crate) const TASK_PREPARED: &str = "(done earlier: prepared, nothing started; the read-back the lamp said next came from this call and waited for a yes. The rest of its result was not kept. A new ask needs its own start_agent_task with the whole ask.)";
 
 /// A kept skill's call, as told in a later turn's history ([`kept_result`]):
 /// it ran then, and a new ask for it is a call of its own (#7076).
@@ -15847,6 +16013,9 @@ struct Prepared {
     /// the cut line's, still true of the same words, so it fits when the
     /// held line tells nothing beside them they didn't.
     in_place: bool,
+    /// Whether it was asked with the cold-start hand-over
+    /// ([`cold_start_example`]).
+    example: bool,
 }
 
 impl Drop for Prepared {
@@ -15882,10 +16051,9 @@ impl Prepared {
         messages.extend(notes.iter().cloned().map(Message::system));
         messages.push(Message::user(words.clone()));
         let wire = shared.measure_stages.then(stage_clocks::Wire::default);
-        let mut chat = stage_clocks::Wire::observing(
-            wire.as_ref(),
-            chat_for(shared, scope, messages.clone(), false),
-        );
+        // Asked ahead only on a person's own words, so a spoken ask's.
+        let (chat, example) = chat_for(shared, scope, messages.clone(), false, true);
+        let mut chat = stage_clocks::Wire::observing(wire.as_ref(), chat);
         let (kept, events) = mpsc::unbounded_channel();
         let task = tokio::spawn(async move {
             while let Some(event) = chat.next().await {
@@ -15905,6 +16073,7 @@ impl Prepared {
             at: Instant::now(),
             task: Some(task),
             in_place: false,
+            example,
         }
     }
 
@@ -18363,17 +18532,33 @@ impl Shared {
 
 /// The turn's chat: every function, or none of memory's for a line held
 /// only by a gap ([`held_by_gap`]); [`crate::say::STAY_QUIET`] only on a
-/// moment's turn.
+/// moment's turn. With `example` (a spoken ask's round, not one asked
+/// again after a refusal), the cold-start hand-over goes first after the
+/// system message when it is due ([`cold_start_example`]); with whether it
+/// went.
 fn chat_for(
     shared: &Shared,
     scope: Option<&crate::memory_scope::ScopeLease>,
-    messages: Vec<Message>,
+    mut messages: Vec<Message>,
     moment: bool,
-) -> futures_util::stream::BoxStream<'static, net::Result<ChatEvent>> {
-    match withheld(scope, moment) {
+    example: bool,
+) -> (
+    futures_util::stream::BoxStream<'static, net::Result<ChatEvent>>,
+    bool,
+) {
+    let told = example
+        .then(|| cold_start_example(shared.services.as_ref(), withheld(scope, moment), &messages))
+        .flatten();
+    let sent = told.is_some();
+    if let Some(told) = told {
+        let at = usize::from(messages.first().is_some_and(|first| first.role == "system"));
+        messages.splice(at..at, told);
+    }
+    let chat = match withheld(scope, moment) {
         [] => shared.services.chat(messages),
         without => shared.services.chat_without(messages, without),
-    }
+    };
+    (chat, sent)
 }
 
 /// Round 1 of a line that named a skill ([`Engine::calling_skills_named`]):
@@ -22685,7 +22870,7 @@ async fn answer(
                 "pai-voice second: request {request}: the heard words named {agent} for the work: round 1 hands them over in code (PAI_NAMED_AGENT_TAKES_LINE)"
             );
             named_call = Some(net::ToolCall {
-                id: format!("handed-{request}"),
+                id: format!("{HANDED_ID}{request}"),
                 name: crate::agent_tasks::START.to_owned(),
                 args: serde_json::json!({ "task": words }),
                 extra: None,
@@ -22708,6 +22893,14 @@ async fn answer(
         // Whether round 1 was asked again without the history's kept calls
         // ([`without_kept_calls`]), once.
         let mut kept_calls_dropped = false;
+        // Whether round 1, as last asked, went with the cold-start
+        // hand-over ([`cold_start_example`]).
+        let mut example_sent = false;
+        // Whether round 1 is asked again without it, after a refusal of a
+        // round that had it, and whether its journal line was said: once
+        // a turn.
+        let mut example_dropped = false;
+        let mut example_logged = false;
         // A held line answering cut words goes on from the rounds their
         // answer finished (#5026).
         // After a forget run before the question, none: they carry what was
@@ -23122,11 +23315,16 @@ async fn answer(
                     eprintln!("{line}");
                 }
             }
-            let mut stream = match prepared.take() {
+            // The cold-start hand-over goes with a spoken ask's rounds
+            // only, never once round 1 was refused (`cold_start_example`).
+            let example = heard && !kept_calls_dropped && !example_dropped;
+            let (mut stream, sent) = match prepared.take() {
                 // The skill the heard words named: its call alone, at once.
-                _ if by_words.is_some() => named_round(by_words.take()),
+                _ if by_words.is_some() => (named_round(by_words.take()), false),
                 // Quoted lines and rounds beyond the cap declare no functions.
-                _ if quoted || words_round => shared.services.chat_only(messages.clone(), &[]),
+                _ if quoted || words_round => {
+                    (shared.services.chat_only(messages.clone(), &[]), false)
+                }
                 Some(prepared) if round == 1 => {
                     if let Some(noted) = tools_noted
                         && let Ok(mut noted) = noted.lock()
@@ -23138,15 +23336,14 @@ async fn answer(
                     {
                         times.wire.clone_from(&prepared.wire);
                     }
-                    prepared.into_events()
+                    let sent = prepared.example;
+                    (prepared.into_events(), sent)
                 }
                 _ => match (round, kept_for.take()) {
-                    (1, Some(begun)) => kept_round::start(
-                        shared,
-                        request,
-                        begun,
-                        messages.clone(),
-                        shared
+                    (1, Some(begun)) => {
+                        let (chat, sent) =
+                            chat_for(shared, scope.as_ref(), messages.clone(), moment, example);
+                        let wire = shared
                             .measure_stages
                             .then(|| {
                                 writing_times
@@ -23154,13 +23351,31 @@ async fn answer(
                                     .ok()
                                     .and_then(|times| times.wire.clone())
                             })
-                            .flatten()
-                            .as_ref(),
-                        chat_for(shared, scope.as_ref(), messages.clone(), moment),
-                    ),
-                    _ => chat_for(shared, scope.as_ref(), messages.clone(), moment),
+                            .flatten();
+                        (
+                            kept_round::start(
+                                shared,
+                                request,
+                                begun,
+                                messages.clone(),
+                                wire.as_ref(),
+                                chat,
+                                sent,
+                            ),
+                            sent,
+                        )
+                    }
+                    _ => chat_for(shared, scope.as_ref(), messages.clone(), moment, example),
                 },
             };
+            if round == 1 {
+                example_sent = sent;
+                if sent && !std::mem::replace(&mut example_logged, true) {
+                    eprintln!(
+                        "pai-voice second: request {request} round 1 is asked with the cold-start hand-over example"
+                    );
+                }
+            }
             // `PAI_LOOK_SAYS_AT_ONCE`: the round the force makes call the
             // look is asked, so the lamp says it will look now, once a
             // turn, from its clip rendered ahead when there is one, rather
@@ -23629,6 +23844,9 @@ async fn answer(
                         };
                         seeing = false;
                         live.unseen();
+                        // A round with the cold-start example asked again
+                        // without it too: the refusal may be the example's.
+                        example_dropped |= example_sent;
                         refused = true;
                         break;
                     }
@@ -23645,7 +23863,8 @@ async fn answer(
                             began.elapsed(),
                         );
                         // Refused with the history's kept calls in it: asked
-                        // once more without them, in words only.
+                        // once more without them, in words only (and without
+                        // the cold-start example).
                         if first
                             && round == 1
                             && !kept_calls_dropped
@@ -23660,6 +23879,24 @@ async fn answer(
                             messages.splice(..asked_at, without);
                             asked_at -= dropped;
                             kept_calls_dropped = true;
+                            refused = true;
+                            break;
+                        }
+                        // A request refused as malformed with the cold-start
+                        // example in it (`cold_start_example`): asked once
+                        // more without it. Never for a sign-in, payment,
+                        // missing-model or size refusal, which it can't cause.
+                        if first
+                            && round == 1
+                            && !kept_calls_dropped
+                            && example_sent
+                            && !example_dropped
+                            && let net::Error::Status(status @ (400 | 422)) = &error
+                        {
+                            eprintln!(
+                                "pai-voice second: request {request} the chat refused round 1 with the cold-start hand-over example ({status}); asked again without it"
+                            );
+                            example_dropped = true;
                             refused = true;
                             break;
                         }
@@ -24623,7 +24860,7 @@ async fn answer(
                     // never asked ("couldn't reach Claude Code").
                     called_us = monotonic_us();
                     calls.push(net::ToolCall {
-                        id: format!("handed-{request}"),
+                        id: format!("{HANDED_ID}{request}"),
                         name: start.to_owned(),
                         args: serde_json::json!({ "task": named_words.as_deref().unwrap_or_default() }),
                         extra: None,
@@ -27056,7 +27293,8 @@ async fn answer(
                 // words alone were copied as "Done." with no call, and a
                 // timer turn as "Timer set." with none), or a service
                 // write's with its service, action and send id, told its
-                // status ([`kept_result`]).
+                // status ([`kept_result`]), or a hand-over's start with its
+                // who and where ([`kept_start`], #10766).
                 if did
                     && call.name != worker::MORE
                     && let Some(keep) = &shared.keeps_calls
@@ -27064,6 +27302,18 @@ async fn answer(
                         .made_names
                         .as_ref()
                         .and_then(|_| kept_made(&call.name, &answer.told))
+                        .or_else(|| {
+                            (call.name == crate::agent_tasks::START)
+                                .then(|| {
+                                    kept_start(
+                                        &call.args,
+                                        &answer.told,
+                                        call.id.starts_with(HANDED_ID),
+                                        named_agent.as_deref(),
+                                    )
+                                })
+                                .flatten()
+                        })
                         .or_else(|| {
                             kept_args(&call.name, &call.args)
                                 .map(|args| (args, kept_result(&call.name, &answer.told)))

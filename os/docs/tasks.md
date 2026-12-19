@@ -9472,6 +9472,65 @@ nothing is added to a turn's prompt but the one open-work line below.
   "How far is what?"
   (`a_yes_taken_in_code_is_kept_as_a_handed_over_confirm_for_the_next_turn`,
   `a_confirm_that_handed_over_is_kept_as_handed_over`).
+- **The start is kept too (#10766).** A `start_agent_task` asked with a
+  task that prepared the task or handed it over is kept in the history
+  (`second_provider::kept_start`); a session opened with no work (#6274),
+  work already waiting and a refusal are not. It keeps only its `who` and
+  `where`, each only when it is on the function's own list, never its
+  `task` or `session` (the person's words). The code's own hand-over
+  (`handed-<request>`) is kept with `who` the agent the heard words named,
+  and not at all without one: never bare. A model's own start keeps only
+  the `who` and `where` it gave, so it can be told bare; `TASK_PREPARED`'s
+  "a new ask needs its own start_agent_task with the whole ask" is the
+  guard against a task-less call copied from it.
+  Its result is
+  told as `TASK_PREPARED` ("prepared, nothing started; the read-back the
+  lamp said next came from this call and waited for a yes … A new ask
+  needs its own start_agent_task with the whole ask"), `TASK_HANDED_OVER`
+  if it handed the task over, or the plain kept result when the person's
+  yes came in the same turn and the model was told to confirm it. Before,
+  each earlier hand-over was told as the ask, the read-back in words and
+  the answer, with no call, and the model copied it: round 1 read the next
+  task back in words and called nothing
+  (`a_start_is_handed_on_with_no_ones_words`,
+  `a_start_handed_over_in_code_is_handed_on_with_the_agent_named`,
+  `a_starts_status_and_fields_are_kept`).
+- **A cold start is shown one hand-over (#10766 C1).** Before any start
+  was kept, the fast brain answered agent asks itself; once one was kept,
+  it handed them over in round 1: the history's momentum decided it. So a
+  person's spoken ask (never a written turn, a hello, a "Sorry?", task
+  news, or a reminder) whose chat messages hold no `start_agent_task` call
+  (none kept, none in this turn's rounds), that declares the function,
+  with somewhere to hand work to read (the lamp's own target or a
+  computer, `agent_tasks::has_a_target`), is asked with one fixed exchange right
+  after its system message (`second_provider::cold_start_example`): the
+  note "(An example of how a hand-over goes; not part of this
+  conversation; never mention it. Nothing from it is waiting: never start
+  or confirm its task.)", then "Hey Lamp, find the city library's opening
+  hours this week and put them in a file." (plainly an agent's work, a
+  look-up and a file; never a note the lamp keeps itself, and never a creative or quick ask the lamp answers
+  itself), a `start_agent_task` call with no field at all (no task, no
+  agent, no place, the shape of a start that names nothing, so an
+  unplaced ask still goes to the remote default, #8697), made by
+  `kept_start` as a kept start is, its `TASK_PREPARED`, then the
+  read-back "The city library's opening hours this week, put in a file.
+  Shall I start it?". It is added only to what the chat is
+  sent (`chat_for`), never to the thread: never said, kept, journalled as
+  a turn, summarised or read by the turn's own checks of its history; the
+  prompt log (`PAI_CUT_IN_PROMPT_LOG`) and its byte count leave it out. A
+  quoted line's round and the round past the cap, which declare no
+  functions, go without it. Once a real start is in the messages it is
+  gone. A round 1 sent with it and refused as malformed (400 or 422) is
+  asked once more without it, and so is one asked again because the chat
+  refused a look's picture. The journal says `request <n> round 1 is
+  asked with the cold-start hand-over example` when the round asked with
+  it is the one used as round 1 (never for a chat begun on early words
+  and dropped), once a turn, and `request <n> the chat refused round 1 with the
+  cold-start hand-over example` for that retry. The hand-over probe
+  (`cargo run --example probe_handover`, `probe::handover::messages`)
+  asks each line with the same exchange, so a cold start can be measured
+  off the lamp. No words, counts or timers are matched
+  (`second_provider::tests::cold_start_example`).
 - **The open-work note.** The kept history line alone did not steer
   DeepSeek: on c0a4 (ROW c0a4-6) the model's own confirm was kept, and
   "Hey Lamp, how far is it?" still got `calls=none` and "How far is
