@@ -4209,9 +4209,10 @@ name, face or picture (`crate::doing_now`). Apart from `room/activity`
 nothing on the lamp reads it yet.
 
 - **Which pictures:** while at least one face is in the look and the
-  owner's seen-activity yes holds (`/var/lib/pai/consent/seen-activity.json`,
-  read by `pai_msgs::consent::allowed` with `noticing_by_default()`, as the
-  seems read reads its yes; `doing_now::due`), the look offers its picture
+  owner's seen-activity yes holds on `consent/state` (the eyes' one
+  follower, `pai_msgs::ConsentFollow` from pai-voice.service alone, as the
+  seems read takes its yes; none heard, the last run out or a no is no;
+  `doing_now::due`), the look offers its picture
   at most every 5.25 s (`doing_now::READ_EVERY`: pai-npu's 5 s budget at
   `ok` and a quarter second more, so the looks' jitter never makes it
   `rate`) to the `eyes-activity` thread (`latest::worker`, newest only).
@@ -4455,9 +4456,10 @@ averaged, one older than the span left out; the head's seven shares as
 was made from; a read come back after the yes went dropped with the window;
 the call cue forgetting its looks; the window forgotten after 30 s
 with no face, a late read dropped;
-the seen-activity yes as every reader reads it, and no picture offered
-without it (`due_by`: a kept no, another key's yes, or no file with the
-default off); the square's edge at 34.3 px (240 wide: the middle square); the call cue's 10 of 20 s,
+no picture offered without the seen-activity yes (`due`: no yes, or a
+follower that heard none), and the yes as `consent/state` says it from a
+test's publisher (no message, a stale one, the face-expressions yes alone,
+or a kept no beside a yes to the rest offer nothing); the square's edge at 34.3 px (240 wide: the middle square); the call cue's 10 of 20 s,
 the voice speaking and two faces. `npu/tests.rs`: `,activity` in the switch,
 its answer's 768 numbers, its breaker's words. `bus_out.rs`: said only when
 switched on, a kind and a confidence, good for 15 s.

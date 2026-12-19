@@ -678,9 +678,9 @@ the app"). Existing revocation and reset paths still apply.
 product's unit; `humans/doing_now`, eyes.md, "The activity read") offers
 the look's picture to pai-npu only while a face is in view and seen
 activity's yes holds: when a read is due (at most every 5.25 s),
-`doing_now::due` reads `/var/lib/pai/consent/seen-activity.json` by the
-rule below (`consent::allowed` with `consent::SEEN_ACTIVITY` and the
-default), and with no yes no picture goes and the embeddings kept are
+`doing_now::due` asks the seen-activity yes as `consent/state` holds it
+now (the eyes' one follower, the face reads' own; none heard, run out or a
+no is no), and with no yes no picture goes and the embeddings kept are
 dropped at once. The journal says once each time the yes comes or goes.
 Nothing of a read is kept but the last 4 embeddings, in memory, dropped
 after 30 s with no face or when the camera closes; no picture outlives its

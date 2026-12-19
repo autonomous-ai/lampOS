@@ -5,7 +5,7 @@
 //! `room/activity` ([`crate::activity`], read from the face's box alone).
 //!
 //! - **Which pictures:** while at least one face is in the look and the
-//!   seen-activity yes holds ([`seen_activity_yes`]), the look offers its
+//!   seen-activity yes holds on `consent/state` ([`due`]), the look offers its
 //!   picture at most every [`READ_EVERY`] to the `eyes-activity` thread; no
 //!   look waits on it.
 //! - **The picture ([`picture_bytes`]):** from the look's own (320 by 240 in
@@ -32,10 +32,9 @@
 //!   ever written anywhere, and the journal says only how many reads there
 //!   were, never what they named.
 use crate::picture::{HEIGHT, Picture, WIDTH};
-use pai_msgs::{DoingNow, HumanDoingNow, consent};
+use pai_msgs::{DoingNow, HumanDoingNow};
 use std::{
     collections::VecDeque,
-    path::Path,
     time::{Duration, Instant},
 };
 
@@ -83,38 +82,19 @@ pub const NAMED_FROM: f32 = 0.35;
 pub const CUE_WINDOW_US: u64 = 20_000_000;
 pub const CUE_SPEAKING_S: usize = 10;
 
-/// Where the owner's yes to seen activity is kept (`pai_msgs::consent`'s
-/// `seen-activity.json`, beside the face-expressions yes the seems read
-/// reads).
-pub const SEEN_ACTIVITY_FILE: &str = "/var/lib/pai/consent/seen-activity.json";
-
-/// Whether the person at the desk may be read by `path` (#6543's yes), by
-/// `pai_msgs::consent`'s one rule with `PAI_NOTICING_BY_DEFAULT`'s
-/// default, as the seems read checks its own yes.
-pub fn seen_activity_yes(path: &Path) -> bool {
-    seen_activity_allowed(path, consent::noticing_by_default())
-}
-
-/// [`seen_activity_yes`] with the default given.
-pub fn seen_activity_allowed(path: &Path, by_default: bool) -> bool {
-    consent::allowed(path, consent::SEEN_ACTIVITY, by_default)
-}
-
 /// [`crate::seems::Due`] for the activity read last offered (or last
-/// asked) at `read_at`; the yes in `consent` is read only once the time has
-/// come, with `PAI_NOTICING_BY_DEFAULT`'s default.
-pub fn due(read_at: Option<Instant>, consent: &Path) -> crate::seems::Due {
-    due_by(read_at, consent, consent::noticing_by_default())
-}
-
-/// [`due`] with the default given: the gate at the offer. No picture is
-/// offered without the yes in `file` (a kept no, another key's yes, or no
-/// file with the default off are all [`crate::seems::Due::NoYes`]).
-pub fn due_by(read_at: Option<Instant>, file: &Path, by_default: bool) -> crate::seems::Due {
+/// asked) at `read_at`: the gate at the offer. `yes`, the owner's
+/// seen-activity yes as `consent/state` holds it now
+/// (`pai_msgs::ConsentFollow::allowed` with `consent::SEEN_ACTIVITY`, one
+/// atomic read of the eyes' one follower, `crate::seems::CONSENT_SUBSCRIBER`,
+/// taken from the voice's service alone, never from the consent folder), is
+/// asked only once the time has come. No picture is offered without it: none
+/// heard, the last run out, or a no are all [`crate::seems::Due::NoYes`].
+pub fn due(read_at: Option<Instant>, yes: impl FnOnce() -> bool) -> crate::seems::Due {
     use crate::seems::Due;
     if read_at.is_some_and(|at| at.elapsed() < READ_EVERY) {
         Due::NotYet
-    } else if seen_activity_allowed(file, by_default) {
+    } else if yes() {
         Due::Now
     } else {
         Due::NoYes
@@ -958,99 +938,98 @@ mod tests {
         assert!(!window.forget_if_gone(start + Duration::from_secs(500)));
     }
 
-    #[test]
-    fn the_seen_activity_yes_is_read_as_every_reader_reads_it() {
-        assert_eq!(
-            consent::file_in(Path::new(consent::FOLDER), consent::SEEN_ACTIVITY).unwrap(),
-            Path::new(SEEN_ACTIVITY_FILE)
-        );
-        let folder = std::env::temp_dir().join(format!("lamp-doing-now-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(&folder).unwrap();
-        let file = folder.join("seen-activity.json");
-        assert!(!seen_activity_allowed(&file, false));
-        std::fs::write(
-            &file,
-            consent::bytes(consent::SEEN_ACTIVITY, 9, consent::BY_APP),
-        )
-        .unwrap();
-        assert!(seen_activity_allowed(&file, false));
-        std::fs::write(
-            &file,
-            consent::no_bytes(consent::SEEN_ACTIVITY, 9, consent::BY_VOICE),
-        )
-        .unwrap();
-        assert!(!seen_activity_allowed(&file, true));
-        // Another key's yes is not this one.
-        std::fs::write(
-            &file,
-            consent::bytes(consent::FACE_EXPRESSIONS, 9, consent::BY_APP),
-        )
-        .unwrap();
-        assert!(!seen_activity_allowed(&file, false));
-        // No file: a yes only by default, and only once the old noes are
-        // done (`consent::OLD_NOS_DONE` beside it), as every reader takes it.
-        std::fs::remove_file(&file).unwrap();
-        assert!(!seen_activity_allowed(&file, true));
-        std::fs::write(folder.join(consent::OLD_NOS_DONE), b"").unwrap();
-        assert!(seen_activity_allowed(&file, true));
-        assert!(!seen_activity_allowed(&file, false));
-        // A kept no stays a no by default.
-        std::fs::write(
-            &file,
-            consent::no_bytes(consent::SEEN_ACTIVITY, 9, consent::BY_VOICE),
-        )
-        .unwrap();
-        assert!(!seen_activity_allowed(&file, true));
-        std::fs::remove_dir_all(folder).unwrap();
-    }
-
     /// The gate at the offer: no picture is offered without the seen-activity
-    /// yes, and the yes is read only once the read is due.
+    /// yes, and the yes is asked only once the read is due.
     #[test]
     fn the_read_is_offered_only_with_the_seen_activity_yes() {
         use crate::seems::Due;
-        let folder =
-            std::env::temp_dir().join(format!("lamp-doing-now-due-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(&folder).unwrap();
-        let file = folder.join("seen-activity.json");
-        // No file and the default off: no yes, nothing offered.
-        assert_eq!(due_by(None, &file, false), Due::NoYes);
-        // No file and the default on, once the old noes are done: offered.
-        std::fs::write(folder.join(consent::OLD_NOS_DONE), b"").unwrap();
-        assert_eq!(due_by(None, &file, true), Due::Now);
-        assert_eq!(due_by(None, &file, false), Due::NoYes);
-        // A kept no: nothing offered, whatever the default.
-        std::fs::write(
-            &file,
-            consent::no_bytes(consent::SEEN_ACTIVITY, 9, consent::BY_VOICE),
-        )
-        .unwrap();
-        assert_eq!(due_by(None, &file, true), Due::NoYes);
-        assert_eq!(due_by(None, &file, false), Due::NoYes);
-        assert_eq!(due(None, &file), Due::NoYes);
-        // Another key's yes is not this one.
-        std::fs::write(
-            &file,
-            consent::bytes(consent::FACE_EXPRESSIONS, 9, consent::BY_APP),
-        )
-        .unwrap();
-        assert_eq!(due_by(None, &file, false), Due::NoYes);
-        // The yes: offered once the time has come, never sooner.
-        std::fs::write(
-            &file,
-            consent::bytes(consent::SEEN_ACTIVITY, 9, consent::BY_APP),
-        )
-        .unwrap();
-        assert_eq!(due_by(None, &file, false), Due::Now);
-        assert_eq!(due(None, &file), Due::Now);
-        assert_eq!(due_by(Some(Instant::now()), &file, false), Due::NotYet);
+        assert_eq!(due(None, || false), Due::NoYes);
+        assert_eq!(due(None, || true), Due::Now);
+        assert_eq!(due(Some(Instant::now()), || panic!("asked")), Due::NotYet);
         let long_ago = Instant::now().checked_sub(READ_EVERY);
         if long_ago.is_some() {
-            assert_eq!(due_by(long_ago, &file, false), Due::Now);
+            assert_eq!(due(long_ago, || true), Due::Now);
         }
-        std::fs::remove_dir_all(folder).unwrap();
+        // As the eyes hold it: a follower that heard no yes offers nothing.
+        let follow = pai_msgs::ConsentFollow::default();
+        assert_eq!(
+            due(None, || follow.allowed(pai_msgs::consent::SEEN_ACTIVITY)),
+            Due::NoYes
+        );
+    }
+
+    /// The seen-activity yes as `consent/state` says it, from the voice's
+    /// service (here a test's publisher), as every reader takes it: no
+    /// message and a stale one offer nothing; a yes offers the picture; the
+    /// face-expressions yes alone, or a kept no beside a yes to the rest,
+    /// offers nothing.
+    #[test]
+    fn the_read_is_offered_only_with_the_seen_activity_yes_on_the_topic() {
+        use crate::seems::Due;
+        use pai_msgs::{Consent, ConsentFollow, ConsentState, consent};
+        let root = std::env::temp_dir().join(format!("doing-now-consent-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = pai_bus::Bus::new(&root)
+            .unwrap()
+            .boot_id(Some("consent-test"));
+        let follow = ConsentFollow::hear(
+            bus.subscribe_typed(
+                ConsentState::TOPIC,
+                crate::seems::CONSENT_SUBSCRIBER,
+                ConsentState::TYPE,
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let yes = || follow.allowed(consent::SEEN_ACTIVITY);
+        assert_eq!(due(None, yes), Due::NoYes, "no message");
+        let mut out = bus
+            .publisher_declared(ConsentState::TOPIC, &ConsentState::declaration(), "voice")
+            .unwrap();
+        out.stamp_monotonic_clock();
+        let a_yes = Consent {
+            allowed: true,
+            by: Some(consent::BY_APP.into()),
+            at_unix_s: Some(7),
+            ..Consent::default()
+        };
+        let given = ConsentState {
+            seen_activity: a_yes.clone(),
+            ..ConsentState::default()
+        };
+        // Said 5 s ago: run out before it is read.
+        out.publish_json(pai_bus::monotonic_us().saturating_sub(5_000_000), &given)
+            .unwrap();
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(due(None, yes), Due::NoYes, "a stale message");
+        let until = |want: Due, state: &ConsentState, out: &mut pai_bus::Publisher| {
+            let began = Instant::now();
+            while due(None, yes) != want {
+                out.publish_json(pai_bus::monotonic_us(), state).unwrap();
+                assert!(began.elapsed() < Duration::from_secs(5), "{want:?}");
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        };
+        until(Due::Now, &given, &mut out);
+        // Another yes is not this one.
+        let faces_only = ConsentState {
+            face_expressions: a_yes.clone(),
+            ..ConsentState::default()
+        };
+        until(Due::NoYes, &faces_only, &mut out);
+        until(Due::Now, &given, &mut out);
+        // A kept no, and a yes to everything else: nothing offered.
+        let no = ConsentState {
+            seen_activity: Consent {
+                no: true,
+                by: Some(consent::BY_VOICE.into()),
+                ..Consent::default()
+            },
+            face_expressions: a_yes.clone(),
+            room_sounds: a_yes,
+        };
+        until(Due::NoYes, &no, &mut out);
+        let _ = std::fs::remove_dir_all(root);
     }
 
     /// Four looks a second for `seconds` from `from_s`.
