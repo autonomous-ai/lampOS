@@ -539,7 +539,11 @@ impl Job {
             // The held way back starts the old OS too: the new roots in the
             // stores' text files go back first, wherever the stores are.
             host::texts::back(root);
-            let result = starts::replay(root, &units, &running, required.as_ref(), false, manager);
+            // And the old program folders (Names goal 3), before any old start.
+            let result =
+                crate::migration::program_links::back_before_old_starts(root).and_then(|()| {
+                    starts::replay(root, &units, &running, required.as_ref(), false, manager)
+                });
             // A held store stays closed to Harness's agents too.
             let result = result.and_then(|()| {
                 if self.isolating {
@@ -659,6 +663,8 @@ impl Job {
         // the new roots back (lamp-dbda, 22108): again before the old OS
         // starts. It does nothing more when they are.
         host::texts::back(root);
+        // The old program folders too (Names goal 3, Reviewer 1 on #11623).
+        crate::migration::program_links::back_before_old_starts(root)?;
         starts::replay(
             root,
             &self.baseline.independent(),
