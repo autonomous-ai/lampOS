@@ -107,10 +107,11 @@ def soc_temp_c():
 # (°C, tốc độ %). Dưới điểm đầu → 0 % (tắt); giữa các điểm nội suy tuyến tính; từ điểm cuối → 100 %.
 # Hiện tại: < 40 °C tắt · 40 °C → 40 % · 45 °C → 70 % · ≥ 50 °C → 100 %.
 # (Stress 90 % CPU với quạt 100 %: SoC ổn định 82–86 °C, ngưỡng hạ xung 90 °C → cần quạt mạnh sớm.)
-# Ghi đè không cần sửa code: biến môi trường LAMP_FAN_CURVE="40:40,50:100".
+# Ghi đè không cần sửa code: biến môi trường PAI_FAN_CURVE="40:40,50:100" (tên cũ LAMP_FAN_CURVE vẫn được đọc).
 CURVE = [(40, 40), (50, 100)]
-if os.environ.get("LAMP_FAN_CURVE"):
-    CURVE = [tuple(float(x) for x in p.split(":")) for p in os.environ["LAMP_FAN_CURVE"].split(",")]
+_curve = os.environ.get("PAI_FAN_CURVE") or os.environ.get("LAMP_FAN_CURVE")
+if _curve:
+    CURVE = [tuple(float(x) for x in p.split(":")) for p in _curve.split(",")]
 
 
 def speed_for_temp(t):

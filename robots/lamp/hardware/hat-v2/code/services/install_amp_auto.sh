@@ -15,8 +15,8 @@ Before=lamp-lelamp.service
 [Service]
 Type=simple
 # Bản ReSpeaker: Lite. Bản basic: thêm id card USB DAC, vd. Lite,lamp_dac
-Environment=LAMP_AMP_CARDS=Lite
-Environment=LAMP_AMP_HOLD=2.0
+Environment=PAI_AMP_CARDS=Lite
+Environment=PAI_AMP_HOLD=2.0
 ExecStart=/usr/bin/python3 /usr/local/bin/lamp_amp_auto.py
 Restart=always
 RestartSec=1

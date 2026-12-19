@@ -113,7 +113,7 @@ for part in voice ears eyes; do
         echo '[Service]'
         case $part in
             ears) echo 'ExecStartPre=' ;;
-            eyes) echo 'UnsetEnvironment=PAI_EYES_NPU LAMP_EYES_NPU' ;;
+            eyes) echo 'UnsetEnvironment=PAI_EYES_NPU' ;;
         esac
     } | dropin "pai-$part.service"
 done

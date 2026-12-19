@@ -156,7 +156,7 @@ update-alternatives --set regulatory.db.p7s /lib/firmware/regulatory.db.p7s-upst
   || { echo "regulatory.db is not the upstream one" >&2; exit 1; }
 
 # The hardware team's base has /etc 0775. Parts that trust a root-owned setting check every
-# ancestor for group or other write, so lamp-records refused /etc/lampOS/records.json
+# ancestor for group or other write, so the records part refused its records.json
 # ("untrusted JSON file directory", lamp-dbda 26 Oct). V1's lamps have /etc 0755.
 chown root:root /etc
 chmod 0755 /etc

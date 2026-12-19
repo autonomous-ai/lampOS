@@ -89,18 +89,23 @@ def is_playing(files):
     return False
 
 
+def _env(key, default):
+    """PAI_<key>, or the old LAMP_<key> a unit installed before the rename still sets."""
+    return os.environ.get("PAI_" + key) or os.environ.get("LAMP_" + key) or default
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--card", action="append",
                     help="id card ALSA cần theo dõi (lặp lại được). Mặc định: Lite. "
-                         "Có thể đặt qua env LAMP_AMP_CARDS=Lite,lamp_dac")
-    ap.add_argument("--hold", type=float, default=float(os.environ.get("LAMP_AMP_HOLD", 2.0)),
+                         "Có thể đặt qua env PAI_AMP_CARDS=Lite,lamp_dac")
+    ap.add_argument("--hold", type=float, default=float(_env("AMP_HOLD", 2.0)),
                     help="giây im lặng trước khi mute (mặc định 2.0)")
     ap.add_argument("--poll", type=float, default=0.02, help="chu kỳ kiểm tra, giây (mặc định 0.02)")
     ap.add_argument("--dry-run", action="store_true", help="không điều khiển GPIO, chỉ log")
     a = ap.parse_args()
 
-    cards = a.card or [c for c in os.environ.get("LAMP_AMP_CARDS", "").split(",") if c] or DEFAULT_CARDS
+    cards = a.card or [c for c in _env("AMP_CARDS", "").split(",") if c] or DEFAULT_CARDS
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s: %(message)s", stream=sys.stdout)
 
     pin = MutePin(a.dry_run)
