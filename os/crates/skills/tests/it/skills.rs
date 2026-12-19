@@ -855,6 +855,13 @@ fn a_skill_reads_and_does_only_what_its_permissions_declare() {
             "\"voice/state\", \"brain/run\"]",
             "[permissions] topics: brain/run is never a skill's to read",
         ),
+        // A receipt of a skill's own start or tool call: the same.
+        (
+            "welcome-back",
+            "\"voice/state\"]",
+            "\"voice/state\", \"brain/calls\"]",
+            "[permissions] topics: brain/calls is never a skill's to read",
+        ),
         (
             "welcome-back",
             "speak = true\n",
@@ -1178,6 +1185,13 @@ fn in_format_2_look_is_presence_alone_and_camera_the_only_picture() {
     );
     assert_eq!(skill.permissions.refuses_reading("room/stood_up"), None);
     assert!(skill.permissions.refuses_reading("voice/heard").is_some());
+    // The brain's mirrors and receipts, whatever a skill lists (#10724).
+    assert!(
+        skill
+            .permissions
+            .refuses_reading("brain/calls")
+            .is_some_and(|why| why.contains("never a skill's"))
+    );
     assert!(skill.permissions.said().contains("look"));
     assert!(!skill.permissions.said().contains("camera"));
     assert!(

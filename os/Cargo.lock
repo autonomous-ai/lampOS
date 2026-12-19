@@ -3253,6 +3253,7 @@ dependencies = [
  "pai-bus",
  "pai-msgs",
  "rustix",
+ "serde",
  "serde_json",
  "sha2",
 ]

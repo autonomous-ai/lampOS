@@ -333,7 +333,16 @@ pub fn lamp_session(engine: EngineKind) -> Option<Box<dyn DirectSession>> {
             if let Ok(path) = pai_env::var(DESK_GATEWAY_TOKEN) {
                 cfg.token_path = path.into();
             }
-            Some(Box::new(pai_agent_gateway::openclaw::Session::new(cfg)))
+            // The fence policy as it is, each answer said on
+            // `tasks/approvals` (#10724 step 5).
+            let policy = crate::brain_bus::said_policy(
+                engine,
+                pai_agent_gateway::openclaw::fence_policy(cfg.fence.clone()),
+                pai_agent_gateway::openclaw::Decision::AllowOnce,
+            );
+            Some(Box::new(
+                pai_agent_gateway::openclaw::Session::new(cfg).with_policy(policy),
+            ))
         }
         EngineKind::Hermes => {
             let cfg = pai_agent_gateway::hermes::Config {
@@ -341,7 +350,14 @@ pub fn lamp_session(engine: EngineKind) -> Option<Box<dyn DirectSession>> {
                 key_path: HERMES_KEY_PATH.into(),
                 ..pai_agent_gateway::hermes::Config::default()
             };
-            Some(Box::new(pai_agent_gateway::hermes::Session::new(cfg)))
+            let policy = crate::brain_bus::said_policy(
+                engine,
+                pai_agent_gateway::hermes::fence_policy(cfg.fence.clone()),
+                pai_agent_gateway::hermes::Decision::Once,
+            );
+            Some(Box::new(
+                pai_agent_gateway::hermes::Session::new(cfg).with_policy(policy),
+            ))
         }
         // Every turn, a spoken one too, only while the agent's program is
         // lamp-update's namespaced one ([`fenced_here`]): never ready
@@ -1082,7 +1098,7 @@ impl Direct {
         let mut names = Vec::new();
         for run in inner.runs.iter_mut().filter(|run| run.end.is_none()) {
             if let Some(id) = run.run.clone() {
-                aborts.push(id);
+                aborts.push((run.agent.clone(), id));
             }
             run.end = Some(End::Failed(SWITCHED.into()));
             names.push(run.name.clone());
@@ -1101,8 +1117,12 @@ impl Direct {
             let spawned = std::thread::Builder::new()
                 .name(format!("{}-switch", self.engine.argument()))
                 .spawn(move || {
-                    for run in aborts {
-                        if let Err(error) = me.session().abort(&run) {
+                    for (agent, run) in aborts {
+                        let began = Instant::now();
+                        let aborted = me.session().abort(&run);
+                        let took = began.elapsed();
+                        crate::brain_bus::cut(me.engine, &agent, "switch", &aborted, took);
+                        if let Err(error) = aborted {
                             eprintln!(
                                 "tasks: direct: run {} not aborted at the agent switch: {error}",
                                 run.0
@@ -1281,7 +1301,11 @@ impl Direct {
                         matches!(waited, Err(Error::TimedOut)) && self.is_stuck(progress.as_ref());
                     if stuck {
                         // Best effort: the run ends here whatever the abort.
-                        if let Err(error) = session.abort(&run) {
+                        let began = Instant::now();
+                        let aborted = session.abort(&run);
+                        let took = began.elapsed();
+                        crate::brain_bus::cut(self.engine, &agent, "stuck", &aborted, took);
+                        if let Err(error) = aborted {
                             eprintln!("tasks: direct: stuck run {} not aborted: {error}", run.0);
                         }
                     }
@@ -1786,7 +1810,7 @@ impl Direct {
                 }
                 drop(inner);
                 if let Some(run) = cancelled
-                    && let Err(error) = self.session().abort(&run)
+                    && let Err(error) = self.cut(agent, &run, "cancel")
                 {
                     eprintln!("tasks: direct: run {} not aborted: {error}", run.0);
                 }
@@ -2218,7 +2242,7 @@ impl Direct {
             }
         };
         if let Some(run) = run
-            && let Err(error) = self.session().abort(&run)
+            && let Err(error) = self.cut(agent, &run, "cancel")
         {
             eprintln!(
                 "tasks: direct: cancelled run {} not aborted on the gateway: {error}",
@@ -2389,6 +2413,15 @@ impl Direct {
         Stop::Unconfirmed
     }
 
+    /// `agent`'s `run` aborted on the session, the abort said on
+    /// `brain/cut` with `reason` once answered.
+    fn cut(&self, agent: &str, run: &RunId, reason: &'static str) -> Result<(), Error> {
+        let began = Instant::now();
+        let aborted = self.session().abort(run);
+        crate::brain_bus::cut(self.engine, agent, reason, &aborted, began.elapsed());
+        aborted
+    }
+
     /// The abort of `run` for the person's stop of `agent`'s turn, on the
     /// session: whether the gateway took it is kept before the session is
     /// let go, so the pump (waiting on the session) reads the run's end
@@ -2399,7 +2432,9 @@ impl Direct {
         let mut session = self.session();
         self.lock().stops_waiting -= 1;
         self.changed.notify_all();
+        let began = Instant::now();
         let aborted = session.abort(run);
+        crate::brain_bus::cut(self.engine, agent, "stop", &aborted, began.elapsed());
         self.stop_answered(agent, !refused(&aborted));
         drop(session);
         self.changed.notify_all();
