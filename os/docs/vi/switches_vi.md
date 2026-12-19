@@ -1530,9 +1530,10 @@ về true, và không gì đọc biến đó nữa.
   có phần tasks, giọng nói luôn truyền `--tasks-one-yes` cho worker:
   `start_agent_task` được gọi trước khi đọc lại việc.
 - **Kỹ năng tạo ra phải khớp lời đã nghe** (trước là
-  `PAI_MADE_UNRELATED_REFUSED`, #7621): khi đèn dùng tiếng Anh, mọi kỹ năng
-  tạo bằng giọng nói được xét bằng một lời gọi ngắn từ tên và toàn bộ
-  skill.toml (không còn bước đối chiếu từ từ #10680); câu trả lời "không" rõ
+  `PAI_MADE_UNRELATED_REFUSED`, #7621): khi đèn dùng tiếng Anh, kỹ năng
+  tạo bằng giọng nói mà `keep_asked` sẽ giữ được xét bằng một lời gọi ngắn
+  từ tên và toàn bộ skill.toml, sau khi các bước kiểm tra của chính đèn đã
+  qua (#11340; không còn bước đối chiếu từ từ #10680); câu trả lời "không" rõ
   ràng sẽ từ chối nó và hỏi lại người dùng; hết giờ hay lỗi thì giữ nó và câu
   nói lại cho biết nó chạy khi nào và cử động gì (phán quyết (b) của Leo,
   17/12, #10680).

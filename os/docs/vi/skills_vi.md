@@ -6161,7 +6161,8 @@ không bao giờ lấy lời mới nhất nghe được), trong
 `made_skill::keep_asked`, trước khi giữ bất cứ gì, kể cả kỹ năng bắt đầu
 bằng lời nói:
 
-- Mọi lần tạo như vậy đều được xét bằng một lần gọi ngắn tới chính chat
+- Lần tạo tới được bước giữ, sau khi mọi bước kiểm tra của đèn và của
+  pai-skills đã qua, được xét bằng một lần gọi ngắn tới chính chat
   DeepSeek của lần tạo, giới hạn 6 giây và khoảng 300 token
   (`make_skill_local::JUDGE_WITHIN`, giới hạn để đo cho ROW của #10680, sẽ
   đặt bằng p90 của judge cộng khoảng dư, lấy từ dòng nhật ký bên dưới; mức
@@ -6170,7 +6171,25 @@ bằng lời nói:
   đang tạo): "Asked: <câu>. Made: <tên>: <toàn bộ skill.toml>. Does the
   made skill do what was asked? Answer yes or no.", system prompt bảo nó
   xét kỹ năng làm gì và chạy khi nào, dù lời khác với yêu cầu (màu viết
-  bằng mã, giờ viết thành trigger). Một câu "no" rõ ràng thì từ chối; yes
+  bằng mã, giờ viết thành trigger), và các phần của một việc theo dõi
+  nghĩa là gì (#11340): bước task `[[do]]` là agent của đèn làm theo lời
+  của nó mỗi lần chạy; nó không phán về quyền của kỹ năng hay đèn có tới
+  được dữ liệu cần không, việc các bước kiểm tra và đường đi của chính đèn
+  quyết định (việc theo dõi trên web của #8079, `net` của dạng giữa), vì câu
+  no của nó sẽ kết thúc lần tạo trước chúng; trigger `clock/local` với
+  field `known` chạy mỗi cooldown khi có cooldown và không có `during`, và
+  khi có `during` một phút thì chạy một lần vào giờ đó mỗi ngày, hoặc chỉ
+  vào các ngày `days` nếu nó ghi các ngày;
+  `tell = "once_while_holding"` báo người dùng một lần mỗi khi điều task
+  kiểm tra trở nên đúng; nên "tell me if" hay "tell me when" là yêu cầu một
+  việc theo dõi. Judge không định tuyến lần tạo: bản nháp có trigger, không
+  `net`, không script ("no watch on the web" của #8079) mà bước task không
+  có code, hoặc câu nói có con số, bị các bước kiểm tra của đèn từ chối và
+  đi sửa, và bản sửa là việc theo dõi trên web thành việc theo dõi trên đồng
+  hồ có `net` của dạng giữa; câu nói cố định ("Time to check the Bitcoin
+  price.") qua mọi bước kiểm tra và được giữ như đã tạo khi judge nói yes
+  (`make_skill_local::tests::a_no_net_watch_draft_judged_yes_goes_where_the_lamps_checks_send_it`).
+  Một câu "no" rõ ràng thì từ chối; yes
   hay câu khác thì giữ; hết giờ hay lỗi cũng giữ, dù kỹ năng làm gì (phán
   quyết (b) của Leo, 17/12, #10680, thay luật 18/11 hỏi lại khi kỹ năng tự
   chạy hoặc cử động thân): câu nói lại (`made_skill::on_line`, như mọi kỹ
@@ -6183,10 +6202,29 @@ bằng lời nói:
   dòng này. Vì vậy kỹ năng diễn đạt lại ("remind me to drink water" thành
   `hydration-nudge`) vẫn được giữ. Lần gọi này gửi chính câu của người dùng
   và toàn bộ skill.toml tới DeepSeek, điều mà phần brief của lần tạo (chỉ có
-  request) không gửi. Mọi câu trả lời tới bước giữ đều được xét, trước các
-  bước kiểm tra trả nó về để sửa, nên một lần tạo phải sửa sẽ được xét lại,
-  mỗi lần một dòng nhật ký và tối đa khoảng 6 giây (giới hạn, cộng 0,1 giây
-  dư).
+  request) không gửi. Judge chạy bên trong bước giữ
+  (`made_skill::packed_and_kept`), sau bước kiểm tra của pai-skills và trước
+  lần chạy thử code và chỉ mục, nên bản nháp bị bất kỳ bước kiểm tra nào từ
+  chối sẽ đi sửa, đi đường cannot của model hay một task internet trước, và
+  chỉ thẻ sẽ được giữ mới được xét, và chỉ khi câu nói lại của nó nói được
+  bằng lời thường (một `[[while]]` không nói được sẽ đi sửa trước): mỗi lần
+  một dòng nhật ký và tối đa khoảng 6 giây (giới hạn, cộng 0,1 giây dư);
+  thẻ chạy thử hỏng sẽ được xét lại sau khi sửa. Lần tạo được giữ theo
+  đường khác (cannot của model thành một task chỉ khi được hỏi,
+  `keep_agent_asked`) không được xét. Trước #11340 mọi câu trả lời tới
+  `keep_asked` đều được xét trước các bước kiểm tra đó, và câu no của judge
+  kết thúc lần tạo, không sửa: câu no của judge với bản nháp đầu kết thúc
+  lần tạo trước khi đèn kịp sửa và trước việc theo dõi của dạng giữa, nên
+  các yêu cầu có điều kiện "tell me if/when" bị từ chối là không liên quan
+  (#11340, 22385), kể cả việc theo dõi trên đồng hồ có `net` của chính dạng
+  giữa, mà judge chỉ được dạy về màu và giờ không đọc được. Riêng thứ tự mới
+  không sửa được điều đó: việc theo dõi được giữ giờ bị xét, nên nó phụ
+  thuộc vào prompt
+  (`make_skill_local::tests::a_draft_a_check_refuses_goes_to_its_repair_and_only_the_kept_watch_is_judged`,
+  `a_kept_watch_judged_no_is_refused_and_nothing_kept`,
+  `a_repair_judged_no_is_asked_again_and_never_handed_to_the_agent`,
+  `the_judges_prompt_says_what_a_watch_means`;
+  `made_skill::tests::a_skill_its_say_back_cant_say_goes_to_its_repair_never_to_the_judge`).
 - Bước nhanh đối chiếu từ (giữ ngay kỹ năng chung một từ nội dung với câu,
   chỉ xét kỹ năng không chung từ nào và chỉ với tên và lời các bước, bỏ qua
   câu ít hơn ba từ nội dung) đã bị gỡ (#10680, luật của nhóm không thêm luật
@@ -6194,7 +6232,9 @@ bằng lời nói:
   morning at seven, turn the light warm white." thành một đèn buổi sáng
   không chung từ nào với câu, bước phán xét chỉ thấy tên và lời nói, trả
   lời no, và người dùng bị hỏi lại.
-- Bị từ chối thì không sửa lại và không chuyển cho agent của đèn: mô hình
+- Bị từ chối, dù là câu trả lời đầu, của một lần sửa hay của agent, thì
+  không sửa lại, không chuyển cho agent của đèn, cũng không thành task
+  internet hay đường cannot (`make_skill_local::judged_no`, #11340): mô hình
   giọng nói được bảo nói đúng câu "I didn't catch which skill to make.
   Could you say it again?", không bao giờ nói kỹ năng suýt được tạo.
 
