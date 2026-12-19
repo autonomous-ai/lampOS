@@ -3,14 +3,15 @@
 ## Background
 
 A reflex reacts to a message, with no model in between.
-This one nods when someone sits down.
+This one nods when someone sits down. It counts the room empty only after nobody for 20 seconds
+(`nobody_s`), so someone who turns away for a moment and back gets no nod.
 
 ## Before you start
 
 Finish [Publish](04-publish.md).
 
-- **With a robot:** stand it fully (100% in the app), space clear. Start the program, leave until it
-  sees nobody, then come back within a minute.
+- **With a robot:** stand it fully (100% in the app), space clear. Start the program, leave for half a
+  minute, then come back within the minute.
 - **With `pai sim`:** start the program and wait for its first message. In a second terminal with the same `ROBOT`, publish each transition after the listener starts.
 
 ## React once
@@ -33,8 +34,8 @@ def main():
                 if time.monotonic() >= deadline:
                     print("No transition in the window")
                     break
-                if message.get("someone") is False:
-                    saw_empty = True
+                if message.get("someone") is False and message.get("nobody_s", 0) >= 20:
+                    saw_empty = True  # Nobody for 20 s: a glance away is not a leaving.
                 elif saw_empty and message.get("someone") is True:
                     reply = pai.call("body/mood", {"gesture": "nod"}, timeout=5)
                     if reply.get("sent") is not True:

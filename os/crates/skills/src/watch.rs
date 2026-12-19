@@ -988,6 +988,10 @@ pub struct Watches {
     /// and the newest's time, on the monotonic clock in µs, as the ears'
     /// windows are. None: speaking, or nothing fresh read (#2562).
     quiet: Option<(u64, u64)>,
+    /// `room/presence` held 20 s, as a watch read it before the eyes could
+    /// see the room empty: a turn away to pack is no leaving, so it never
+    /// starts the watch or ends a visit (`pai_msgs::HeldPresence`).
+    presence_held: pai_msgs::HeldPresence,
 }
 
 /// What a watch skill does, by skill.
@@ -1125,6 +1129,21 @@ impl Watches {
         now_us: u64,
         minute: Option<u16>,
     ) -> Outs {
+        self.observe_said(topic, payload, now_us, now_us, minute)
+    }
+
+    /// As [`Watches::observe`], the message said at `said_us` (its header's
+    /// `at_us`): `room/presence`'s gaps are measured on the eyes' own times.
+    pub fn observe_said(
+        &mut self,
+        topic: &str,
+        payload: &[u8],
+        now_us: u64,
+        said_us: u64,
+        minute: Option<u16>,
+    ) -> Outs {
+        let held = self.presence_held.payload(topic, payload, said_us);
+        let payload = held.as_deref().unwrap_or(payload);
         let Ok(value) = serde_json::from_slice::<Value>(payload) else {
             return Vec::new();
         };
@@ -2353,6 +2372,134 @@ mod tests {
             None,
         ));
         outs.into_iter().map(|(_, out)| out).collect()
+    }
+
+    /// #11135's review: the eyes end `room/presence`'s someone 3.5 or 5 s
+    /// after the last evidence once they see the room empty. The asker turning away
+    /// for 6 s to pack is no leaving: the watch keeps its 20 s
+    /// (`pai_msgs::HeldPresence`), so their face back is no "I'm off guard".
+    /// Gone for good, nobody 20 s on, it counts as it did.
+    #[test]
+    fn a_turn_away_of_six_seconds_is_no_leaving() {
+        let said = |someone: bool, nobody_s: u32| {
+            json!({ "someone": someone, "someone_now": someone, "nobody_s": nobody_s })
+                .to_string()
+                .into_bytes()
+        };
+        let mut watches = guard();
+        watches.observe("voice/heard", HEARD, 0, None);
+        watches
+            .tool(
+                "keep_watch",
+                &json!({"turn":"on"}),
+                SECOND,
+                Some("known-a"),
+                true,
+            )
+            .unwrap()
+            .unwrap();
+        let mut outs: Outs = watches.ring_said(GUARD, true, None, SECOND);
+        // At the desk, said each second; turned away to pack from 10 s, the
+        // room seen empty from 15 s (nobody_s 5), back at 17 s.
+        for second in 2..=14 {
+            outs.extend(watches.observe("room/presence", &said(true, 0), second * SECOND, None));
+        }
+        for (second, nobody_s) in [(15, 5), (16, 6)] {
+            outs.extend(watches.observe(
+                "room/presence",
+                &said(false, nobody_s),
+                second * SECOND,
+                None,
+            ));
+        }
+        outs.extend(watches.observe("room/presence", &said(true, 0), 17 * SECOND, None));
+        outs.extend(watches.known(Some("known-a"), 17 * SECOND, None));
+        let said_aloud: Vec<_> = outs
+            .iter()
+            .filter_map(|(_, out)| match out {
+                Out::Say(words) => Some(words.words.clone()),
+                Out::Said(why) => Some(why.clone()),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            !said_aloud
+                .iter()
+                .any(|line| line.contains("off guard") || line.contains("desk is empty")),
+            "{said_aloud:?}"
+        );
+        // Gone: nobody each second from 18 s; the desk empty once nobody_s
+        // is 20, at 37 s, not before.
+        let mut empty_at = None;
+        for second in 18..=40u64 {
+            let nobody_s = u32::try_from(second - 17).unwrap();
+            let got = watches.observe(
+                "room/presence",
+                &said(false, nobody_s),
+                second * SECOND,
+                None,
+            );
+            if empty_at.is_none()
+                && got
+                    .iter()
+                    .any(|(_, out)| matches!(out, Out::Said(why) if why.contains("desk is empty")))
+            {
+                empty_at = Some(second);
+            }
+        }
+        assert_eq!(empty_at, Some(37));
+    }
+
+    /// Keep watch measures `room/presence`'s gaps on the eyes' clock, the
+    /// header's `at_us` (`Watches::observe_said`): a value read 6 s after the
+    /// one before, said 1 s after it, keeps the asker held, so the desk is
+    /// not empty. On the reader's own clock that gap would have let go.
+    #[test]
+    fn a_late_read_keeps_the_hold_on_the_eyes_clock() {
+        let said = |someone: bool, nobody_s: u32| {
+            json!({ "someone": someone, "someone_now": someone, "nobody_s": nobody_s })
+                .to_string()
+                .into_bytes()
+        };
+        let empty = |on_the_eyes_clock: bool| {
+            let mut watches = guard();
+            watches.observe("voice/heard", HEARD, 0, None);
+            watches
+                .tool(
+                    "keep_watch",
+                    &json!({"turn":"on"}),
+                    SECOND,
+                    Some("known-a"),
+                    true,
+                )
+                .unwrap()
+                .unwrap();
+            let mut outs: Outs = watches.ring_said(GUARD, true, None, SECOND);
+            // At the desk, said each second; the room seen empty at 15 s
+            // (nobody_s 5); the next value, said at 16 s, read at 21 s.
+            for second in 2..=14 {
+                outs.extend(watches.observe(
+                    "room/presence",
+                    &said(true, 0),
+                    second * SECOND,
+                    None,
+                ));
+            }
+            outs.extend(watches.observe("room/presence", &said(false, 5), 15 * SECOND, None));
+            let read = 21 * SECOND;
+            let said_at = if on_the_eyes_clock { 16 * SECOND } else { read };
+            outs.extend(watches.observe_said(
+                "room/presence",
+                &said(false, 6),
+                read,
+                said_at,
+                None,
+            ));
+            outs.iter()
+                .any(|(_, out)| matches!(out, Out::Said(why) if why.contains("desk is empty")))
+        };
+        assert!(!empty(true));
+        assert!(empty(false));
     }
 
     /// No visitor name is kept or sent.

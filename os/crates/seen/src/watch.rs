@@ -59,6 +59,9 @@ pub struct Readings {
     /// list; `None` while not exactly one valid face with a non-empty id.
     alone: Option<(String, [f32; 4])>,
     asleep: Option<(Option<bool>, u64)>,
+    /// `room/presence` held 20 s, as the gate read it before the eyes could
+    /// see the room empty (`pai_msgs::HeldPresence`).
+    presence_held: pai_msgs::HeldPresence,
 }
 
 fn fresh<T: Copy>(kept: Option<(T, u64)>, last_us: u64, now_us: u64) -> Option<T> {
@@ -74,8 +77,13 @@ impl Readings {
         self.privacy = Some((open, now_us));
     }
 
-    pub fn presence(&mut self, presence: &RoomPresence, now_us: u64) {
-        let someone = presence.check().is_ok().then_some(presence.someone);
+    /// `room/presence`, said at `said_us` (its header's `at_us`, the clock
+    /// [`pai_msgs::HeldPresence`] measures its gaps on), read at `now_us`.
+    pub fn presence(&mut self, presence: &RoomPresence, said_us: u64, now_us: u64) {
+        let someone = presence
+            .check()
+            .is_ok()
+            .then(|| self.presence_held.read(*presence, said_us).someone);
         self.presence = Some((someone, now_us));
     }
 
@@ -206,6 +214,7 @@ mod tests {
                 by: Some(SeenBy::Face),
             },
             at,
+            at,
         );
         readings.faces(
             &Faces {
@@ -308,6 +317,7 @@ mod tests {
                 by: None,
             },
             S,
+            S,
         );
         assert_eq!(
             may_request(&readings.inputs(true, true, S)),
@@ -331,6 +341,28 @@ mod tests {
         );
         assert_eq!(may_request(&readings.inputs(true, true, S)), Ok(()));
         assert_eq!(readings.on_track(S).track, None);
+    }
+
+    /// A turn away of a few seconds is no leaving: the gate reads someone
+    /// through it (`pai_msgs::HeldPresence`), though the eyes say nobody 3.5
+    /// or 5 s after the last evidence once they see the room empty; 20 s of nobody
+    /// is nobody, as before (#11135's review).
+    #[test]
+    fn a_turn_away_is_still_someone_and_twenty_seconds_of_nobody_is_nobody() {
+        let presence = |someone: bool, nobody_s: u32| RoomPresence {
+            someone,
+            someone_now: Some(someone),
+            nobody_s,
+            by: someone.then_some(SeenBy::Face),
+        };
+        let mut readings = all_clear(S);
+        readings.presence(&presence(true, 0), 2 * S, 2 * S);
+        readings.presence(&presence(false, 6), 3 * S, 3 * S);
+        assert_eq!(readings.inputs(true, true, 3 * S).someone, Some(true));
+        readings.presence(&presence(false, 19), 4 * S, 4 * S);
+        assert_eq!(readings.inputs(true, true, 4 * S).someone, Some(true));
+        readings.presence(&presence(false, 20), 5 * S, 5 * S);
+        assert_eq!(readings.inputs(true, true, 5 * S).someone, Some(false));
     }
 
     #[test]

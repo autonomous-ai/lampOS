@@ -150,12 +150,17 @@ fn unix_s() -> u64 {
 /// The newest message of `subscriber` that parses as `T`, reading at most
 /// [`DRAIN`].
 fn newest<T: serde::de::DeserializeOwned>(subscriber: &mut Subscriber) -> Option<T> {
+    newest_said(subscriber).map(|(value, _)| value)
+}
+
+/// As [`newest`], with when it was said (its header's `at_us`).
+fn newest_said<T: serde::de::DeserializeOwned>(subscriber: &mut Subscriber) -> Option<(T, u64)> {
     let mut newest = None;
     for _ in 0..DRAIN {
         match subscriber.recv(Duration::ZERO) {
             Ok(Some(message)) => {
                 if let Ok(value) = message.parse::<T>() {
-                    newest = Some(value);
+                    newest = Some((value, message.header.at_us));
                 }
             }
             Ok(None) | Err(_) => break,
@@ -234,8 +239,8 @@ impl Inputs {
         if let Some(lease) = newest::<MicrophonePrivacy>(&mut self.privacy) {
             readings.privacy(&lease, now);
         }
-        if let Some(presence) = newest::<RoomPresence>(&mut self.presence) {
-            readings.presence(&presence, now);
+        if let Some((presence, said_us)) = newest_said::<RoomPresence>(&mut self.presence) {
+            readings.presence(&presence, said_us, now);
         }
         if let Some(faces) = newest::<Faces>(&mut self.faces) {
             readings.faces(&faces, now);
