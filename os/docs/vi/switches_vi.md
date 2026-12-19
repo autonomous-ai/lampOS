@@ -1860,6 +1860,11 @@ Khi đèn im lặng, sáu khối tiếng nói 10 ms trong 300 ms gần nhất c�
 mở lượt nói dù bị ngắt quãng. Ngưỡng là 0,35 như trong lượt đang nói.
 Khi đèn phát tiếng, dừng hoặc bỏ phần đầu, lịch sử này bị xóa.
 
+Câu nói nhỏ chỉ mở lượt nói trong một cuộc trò chuyện: trong 20 giây sau
+khi đèn nói xong, hoặc 15 giây sau khi tên đèn bắt đầu được gọi. Ngoài
+khoảng đó, lượt nói chỉ mở khi có sáu khối liền nhau đạt 0,80, như trước
+bản 20760.
+
 ## Nhịp thở chung (#10529)
 
 Khi chạy, `pai-mood` luôn gửi `mood/state` cho vòng sáng và phần đầu.

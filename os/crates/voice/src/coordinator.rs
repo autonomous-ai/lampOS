@@ -6881,6 +6881,13 @@ fn conversation_with_gate_inner(
                 "basis":"the first sign of the lamp's name from pai-name on the bus (name/rising) in an utterance that is only that so far"}),
         )?;
     }
+    record(
+        trace,
+        json!({"kind":"quiet_start_policy","at_us":monotonic_us(),
+            "after_spoke_ms":crate::activity::QUIET_STARTS_AFTER_SPOKE_US / 1_000,
+            "after_name_ms":crate::activity::QUIET_STARTS_AFTER_NAME_US / 1_000,
+            "basis":"a quiet opening starts a line only within these of the lamp's last words or its name; otherwise six blocks in a row at 0.80"}),
+    )?;
     // The end sent early, if that is switched on: the request is ended to
     // the provider after a short quiet, and its answer held until the
     // detector's own end of speech confirms it (`early_end`).
@@ -9885,6 +9892,12 @@ fn conversation_with_gate_inner(
                 keeping_answer,
                 reply_sounding(&playback_mask, reply, frame.read_completed_at_us),
             ));
+            // A quiet opening starts a line only inside a conversation or
+            // right after the lamp's name; otherwise six blocks in a row at
+            // 0.80 (`activity::quiet_starts_open`, the PM's 10:59 on #11258).
+            let gate_us = frame.read_completed_at_us;
+            let open = crate::activity::quiet_starts_open(gate_us, last_spoke_us, name_began_us);
+            detector.quiet_starts(open);
             let (update, input_ended) = observe_prospective_heard(
                 &mut playback_mask,
                 &mut detector,
