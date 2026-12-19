@@ -3585,6 +3585,52 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   no word answers nothing: there is no `day_lines` fallback. pai-memory
   still accepts `day_lines` (memory-days.md), but no voice sends it. Test:
   `remember::tests::recall_asks_only_the_day_and_words_the_model_gave`.
+- **A day asked by date, and its lines spread over it** (#9959, no switch;
+  `PAI_MEMORY_DAY_LINES_NO_WORD` stays removed, above).
+  - **The days by date, for the model to pick from (#9959):** on lamp-52e6
+    on Friday 18 Dec the owner asked "what did I ask you last Thursday?",
+    "last Monday?" and "what did I talk to you about on Wednesday?". The
+    model picks a recall's day itself, told only today's date: it asked
+    "last Monday" as a span ending 11 Dec, "Wednesday" first as a word
+    (lines of 19 Nov and 10 Dec) and then as Tuesday 15 Dec. Now each
+    request's time line (`local_time::told_asked_here`) ends
+    with the last two weeks by date, newest first, each with its days_ago
+    (`local_time::days_told`: "Fri 18 Dec (today, days_ago 0), Thu 17 Dec
+    (yesterday, days_ago 1), Wed 16 Dec (days_ago 2), ..."), and one rule:
+    "last <weekday>" is the latest such day before today, so asked the day
+    after that weekday it is yesterday ("last Thursday" on a Friday) and
+    asked on that weekday a week back. For one day the model gives that
+    day's days_ago, never a span; the recall's `days_ago` says the same.
+    The lamp reads no day words itself: the model's day is the day asked. The list is about 520 bytes (~130
+    tokens) a request (517 B for 18 Dec), only with `PAI_CLOCK` on and the
+    clock set ([second-voice.md](second-voice.md), "The time, as it is
+    asked"). The lamp-52e6 figures here are from its journal of 18 Dec
+    09:00-09:32, `~/lamp-rows/memory-builder/kit-corpus17f/realuse/kai-1218-0900-0932.log`,
+    and the store's day counts the memory owner read that day, with Leo's
+    leave.
+  - **A busy day's lines spread over it (#9959):** a recall with a day or span
+    sends `spread:true`, so a day or span read with no words gives its
+    lines evenly spread from its first to its last (its kept facts first, a
+    line too long for the answer skipped), not only its newest: on
+    lamp-52e6 the owner had no line on 17 Dec (no face placed him) and the
+    room had 402, and the room's newest 10, its last 40 minutes, were all the
+    lamp was told. The owner's own day comes first, then the room's lines of
+    that day in what is left, as recall reads both; another placed person's
+    lines are never read. Words that match rank as before. The choice is
+    made in SQLite (`days::spread_sql`: a window over the day's or span's
+    no-word rows, `row_number()` and `count(*)`), so only `limit` ids leave
+    it, however many lines the span holds. Cost, a store the size of
+    lamp-52e6's (22,000 room lines, a day of 2,003; owner then room, as
+    recall asks both): on the Mac
+    Studio, 30 repeated asks each, `spread` off vs on: a 2,003-line day p50
+    22.2 vs 24.5 ms, p90 22.8 vs 25.1 ms; a 402-line day p50 22.0 vs 22.9
+    ms, p90 24.0 vs 27.0 ms; a 14-day span p50 22.7 vs 36.0 ms, p90 23.1
+    vs 36.6 ms; 0 of 31 over the recall's 1.5 s in every case
+    (`~/lamp-rows/memory-builder/bench-11534/`, README and run-1.txt). A
+    lamp's eMMC is slower; its ROW measures it.
+  - Tests: `crates/memory/tests/it/days_recall.rs` (`spread_day`),
+    `remember::tests::a_days_recall_asks_that_day_spread_over_it`,
+    `local_time::tests::the_last_two_weeks_name_each_days_weekday_across_a_year`.
 
 - **A role a person gives the lamp** (the memory owner's design, 6 Nov,
   `PAI_MEMORY_ROLE=on`, with the Days client only, the second route only;
