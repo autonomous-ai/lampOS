@@ -295,6 +295,7 @@ refresh goes to the lamp's backend, never to Google).
 | `asana` | Asana | `app.asana.com` | `me`, `workspaces`, `projects {workspace}`, `tasks {project \| workspace}` | `create_task {project \| workspace, title, text}` |
 | `ahrefs` | Ahrefs | `api.ahrefs.com` | `get {path, params}` (any `GET /v3/…`) | none |
 | `facebook` | Facebook Page | `graph.facebook.com` | `page`, `posts {count}` | `page_post {text}` (needs the link's `page_id`) |
+| `grokbot` | Ask Grok | `api.x.ai` | `ask {query}` | none |
 | `slack` | Slack | `mcp.slack.com` | `tools`, `call {tool, arguments}` (a read tool) | `call {tool, arguments}` (a write tool) |
 | `mondaydotcom` | monday.com | `mcp.monday.com` | as Slack | as Slack |
 | `hubspot` | HubSpot | `mcp.hubspot.com` | as Slack | as Slack |
@@ -359,6 +360,42 @@ or an `api_key` with no access token) with no time given never expires. Gmail's 
 email (a Google sign-in's is read from Gmail at `set` when the link has
 none; a `gmail-app` link's must be in it); a Facebook write needs `credentials.page_id` (reads fall back to
 `me`).
+
+## Ask Grok: the person's own xAI key (#11312)
+
+`grokbot` is Grok, the X chatbot, asked by voice with the person's own xAI
+API key: the person pays xAI, with no relay and no company key. It is not
+the Grok agent engine, which takes handed-off work. The app links it as
+any key: `connector.set.grokbot` with `{"connector": "grokbot",
+"auth_type": "api_key", "api_key": "<the key>"}`; the key is kept as
+Gmail's app password is, never ends by time, and goes only to `api.x.ai`
+(as `Authorization: Bearer`). `connector.remove.grokbot` deletes it.
+
+Its one read, `ask {query}` (the question, one line of at most 300
+characters), is one `POST https://api.x.ai/v1/responses`: model
+`grok-4.7`, tools `web_search` and `x_search` on, `include:
+["no_inline_citations"]`, `max_turns` 2 (few search rounds, as the whole call has the read's 15 s;
+how long it takes is measured on a lamp, kit-11312), `store: false`, and instructions to answer in at most three short,
+plain sentences that name their sources in words, with no links
+(`reads::grok_ask`). xAI's search tools are on its Responses API only; Live
+Search on Chat Completions (`search_parameters`) is deprecated
+(https://docs.x.ai/docs/guides/tools/search-tools,
+https://docs.x.ai/developers/tools/x-search,
+https://docs.x.ai/developers/tools/citations). The answer is passed on as
+one item, `{"summary": <the answer>}` (`reads::grok_items`): the
+`output_text` of its `message`, at most 1,200 characters, which names its
+sources in words. xAI's `citations` and `url_citation` annotations list
+every source its search came across, used or not, so none is passed on,
+and no link is there to read out. `summary` is one of the keys the voice keeps when
+someone else may be here: it is the web's news, not the owner's mail.
+
+`ask` is a free-form read (`spoken::FREE_FORM`): the model writes the
+question and the answer is any text from the web, so a made skill's read
+step never reads it, and a skill can't list `grokbot` in `[permissions]
+services`. Not linked, a read says "Ask Grok isn't linked to this lamp
+yet. It can be linked in the app: …"; a refused key (xAI's 400 that names the API key,
+https://docs.x.ai/developers/debugging, or a 401) "Ask Grok
+refused the lamp's link: it may need linking again in the app".
 
 ## Gmail: an app password over IMAP and SMTP, or a Google sign-in over its API
 
@@ -2872,7 +2909,7 @@ Replies are V1's shape, `{"type":"data","kind":"connector.set.<code>",
 "the lamp's services are busy: try again in a moment"), waited on 30 s (the
 Gmail check, an IMAP login or a profile read, is in it); its result goes out on the next tick and is said
 again if the connection is lost before the broker's ack. Failures in plain
-words: "not a service this lamp knows" (a code not among the 15, at once),
+words: "not a service this lamp knows" (a code not among the 17, at once),
 "the lamp's services are not running", "the lamp's services did not answer
 in time", "fetch privacy data: http <status>" / "backend rejected: …" /
 "backend response missing data block", "connector is required",
@@ -2944,7 +2981,10 @@ service takes ("what, by service: …" for the read, "action, by service: …"
 for the write), when the description has no room for it, is told on that
 parameter's own description instead (`list_in_parameter`, within the
 parameters' 4,096 bytes), so the model still knows, say, a calendar's
-`create_event`. A call waits at most 20 s (`DEADLINE`), and up
+`create_event`. Ask Grok's `ask {query}` is left out of the read's
+"what, by service" list, which has no room for it, and told on `query`
+instead (`reads::GROK_QUERY`, #11312); `grokbot` and `ask` are in
+`service` and `what`'s enums as every service's are. A call waits at most 20 s (`DEADLINE`), and up
 to 16 KB of the answer is read; one that can't go to the model whole is
 "That part of me is not running right now". On the second route, a call
 heard at the lamp that hasn't answered by the wait sound's time makes that
@@ -3250,7 +3290,7 @@ Claude Code, Codex or another agent is an agent the lamp can run, not a
 service to link: never send the person to the app's accounts for it. Which
 agent the lamp runs now, and where it is chosen in the app, is the lamp_help
 skill's agent topic. A service the
-lamp can link (Gmail, Google Calendar, Google Drive, Figma, GitHub, Linear, Asana, Ahrefs, Facebook Page, Slack, monday.com, HubSpot, Amplitude, Notion) but not in this list isn't linked to this lamp yet. It
+lamp can link (Gmail, Google Calendar, Google Drive, Figma, GitHub, Linear, Asana, Ahrefs, Facebook Page, Ask Grok, Slack, monday.com, HubSpot, Amplitude, Notion) but not in this list isn't linked to this lamp yet. It
 can be linked in the app: open this lamp, then Settings, then Linked
 accounts. Any other service the lamp can't link yet: say so. The services
 it can link are in the app: open this lamp, then Settings, then Linked
