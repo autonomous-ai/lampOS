@@ -31,7 +31,7 @@ def add(command: Callable[[str, Run, str], argparse.ArgumentParser], common: arg
     login = _store_options(command("login", _login, "sign in to the Store with your Autonomous account's emailed code"))
     login.add_argument("--email", help="the account's email (asked if left out)")
     login.add_argument("--code", help="the emailed code, when you already have one (asked if left out)")
-    login.add_argument("--token", help="keep this account token instead of signing in (also LAMP_STORE_TOKEN)")
+    login.add_argument("--token", help="keep this account token instead of signing in (also PAI_STORE_TOKEN)")
     _store_options(command("logout", _logout, "forget the Store sign-in kept here"))
 
     app = command("app", _which, "an app for the Store, from a folder: check, pack and submit")
@@ -58,8 +58,8 @@ def add(command: Callable[[str, Run, str], argparse.ArgumentParser], common: arg
 
 def _store_options(sub: argparse.ArgumentParser) -> argparse.ArgumentParser:
     sub.add_argument("--staging", action="store_true", help="the staging Store and account, not production's")
-    sub.add_argument("--store", help="the Store developer API's base URL (LAMP_STORE_URL)")
-    sub.add_argument("--account", help="the account sign-in's base URL (LAMP_ACCOUNT_URL)")
+    sub.add_argument("--store", help="the Store developer API's base URL (PAI_STORE_URL)")
+    sub.add_argument("--account", help="the account sign-in's base URL (PAI_ACCOUNT_URL)")
     return sub
 
 

@@ -81,7 +81,7 @@ def test_a_relay_that_fails_leaves_it_to_this_computer(monkeypatch, can, last):
 
 @pytest.fixture(autouse=True)
 def someone_is_here(monkeypatch):
-    for name in ("PAI_SIM_SPEAKER", "LAMP_SIM_SPEAKER", "CI", "LAMP_SIM_BACKGROUND"):
+    for name in ("PAI_SIM_SPEAKER", "LAMP_SIM_SPEAKER", "CI", "PAI_SIM_BACKGROUND", "LAMP_SIM_BACKGROUND"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(sim_voice, "at_a_terminal", lambda: True)
 
@@ -195,7 +195,7 @@ with wave.open(sys.argv[-1]) as sound, open({str(said)!r}, "ab") as out:
             program.write_text(text)
             program.chmod(0o755)
     env = {key: value for key, value in os.environ.items()
-           if key not in (*sim_relay.SECRET_NAMES, "PAI_SIM_SPEAKER", "LAMP_SIM_SPEAKER", "CI", "LAMP_SIM_BACKGROUND", "ROBOT")}
+           if key not in (*sim_relay.SECRET_NAMES, "PAI_SIM_SPEAKER", "LAMP_SIM_SPEAKER", "CI", "PAI_SIM_BACKGROUND", "LAMP_SIM_BACKGROUND", "ROBOT")}
     env.update(environ, PATH=f"{programs}{os.pathsep}{env['PATH']}", HOME=str(tmp_path), XDG_STATE_HOME=str(tmp_path / "state"),
                PYTHONPATH=str(Path(sim_voice.__file__).resolve().parents[1]))
 
@@ -229,3 +229,28 @@ def test_without_a_key_say_uses_the_computer_once(monkeypatch):
     monkeypatch.setattr(sim_voice, "_run", lambda commands, words: calls.append((commands, words)) or True)
     sim_voice.say_aloud(None, "Hello, world", pytest.fail)
     assert calls == [(sim_voice.own_voices(), "Hello, world")]
+
+
+@pytest.mark.parametrize(
+    ("given", "background"),
+    [
+        ({}, False),
+        ({"PAI_SIM_BACKGROUND": "1"}, True),
+        ({"PAI_SIM_BACKGROUND": ""}, False),
+    ],
+)
+def test_the_background_setting_is_the_simulators_own(given, background):
+    assert sim_voice.in_background(given) is background
+
+
+def test_a_simulator_session_reads_the_background_setting_from_the_one_reader(monkeypatch, tmp_path):
+    from pai import sim_background
+
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    for name in ("PAI_SIM_BACKGROUND", "LAMP_SIM_BACKGROUND"):
+        monkeypatch.delenv(name, raising=False)
+    seen = []
+    monkeypatch.setattr(sim_voice, "in_background", lambda environ: seen.append(environ) or False)
+    with sim_background.session("127.0.0.1:1"):
+        pass
+    assert seen == [os.environ]
