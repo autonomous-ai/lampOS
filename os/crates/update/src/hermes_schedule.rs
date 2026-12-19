@@ -96,7 +96,8 @@ pub const NO_LEASE_SAID_AFTER: Duration = Duration::from_secs(1);
 /// What [`window`] is told.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Moment {
-    /// The setup walk under way (`crate::walk::under_way`).
+    /// The setup walk under way on a lamp (`crate::walk::holds_agents`):
+    /// a robot's walk never holds its agents.
     pub walk_under_way: bool,
 }
 

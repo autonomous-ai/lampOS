@@ -1775,8 +1775,10 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      the walk to end, whatever the voice is doing; Hermes's install rides
      after Harness's in Harness's one-shot, at the build's Harness pin.
      The one exception is the setup walk itself: while it is under way
-     (the voice's onboarding file, as the round's own walk hold reads it,
-     `crates/update/src/walk.rs`) the round waits.
+     on a lamp (the voice's onboarding file, as the round's own walk hold
+     reads it, `crates/update/src/walk.rs`) the round waits. A robot whose
+     installed profile names another id (Reachy Mini) is not held
+     (`walk::holds_agents`, #11537).
      Harness's own install is not held by it. **The app's tap** (#6240,
      always on,
      `crates/update/src/engines.rs`; docs/cloud.md, "The lamp's agents"):
@@ -3352,7 +3354,9 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      switch `tap` and the agent missing or failed, marks it pending
      (`engines::Tap::pending`, as OpenClaw's). The next round's step
      (`tap_install::after_round`) then opens `Window::Asked` (never while
-     the setup walk is under way), writes the ask (`codex-ask.json`,
+     the setup walk is under way on a lamp; a robot whose installed profile
+     names another id, such as Reachy Mini, is not held:
+     `walk::holds_agents`, #11537), writes the ask (`codex-ask.json`,
      `claude-ask.json`), records `installing` and starts Harness's
      one-shot, which installs it after Hermes and OpenClaw. A round with no
      tap records a missing agent `absent` and asks nothing; a failure waits
