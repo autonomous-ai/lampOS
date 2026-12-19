@@ -1882,6 +1882,7 @@ are by the step that says them, with `…` for what changes (`round.rs`'s
 | `Update now: no quiet in 10 s (…); switching anyway` | an Update now round's 10 s for the voice passed without 3 s of quiet: the switch goes on anyway |
 | `Auto update is on: the switch waits for no quiet moment` | the owner's Auto update (#8769, "Auto update" below) takes this round's switch: it gives way as Update now does, then `Auto update: the voice gave way; switching` or `Auto update: no quiet in 10 s (…); switching anyway` |
 | `not switched: Auto update is off: the new build waits for the owner's Update now` | the owner turned Auto update off (#8769): the round ends `not-quiet` and only Update now switches |
+| `adding <unit>` | the updater is about to publish the staged path or slice and any missing enablement links. A local entry can still prevent publication |
 | `switching to build N` | the parts' switch begins |
 | `… is moved aside to …, the build's pai-body taking the servo's own acceleration cap (#7946)` | a switch that changes pai-body, after its journal is saved: the factory's acceleration drop-in (`head_touch::acceleration_only`) is copied into the records' `aside/` folder, never deleted, and taken from its place |
 | `… is put back where it was (#7946)` | a build put back, or a round cut short: that drop-in written back where it was, before the reload, for the old pai-body |
@@ -2786,6 +2787,21 @@ for at least level 8 (9 since second-P1, above), so an updater of level 7 climbs
   one reads as missing, which fails safe. A round can't write
   `/etc/passwd`, so one that runs as a user or a group the lamp lacks is not
   added, and that is said. `lamp-update install` makes them.
+
+**Missing paths and slices (#11395).** On a managed lamp already using
+`pai.target`, the running updater supplies missing product paths and slices
+from its embedded install table only if its size and SHA-256 match the
+signed release. If the old updater already recorded that build, the new
+updater can finish these additions on the next authorized round for the
+same sequence and commit. It keeps the previous build and its unit backups.
+A path needs its target, follows the install enablement list and starts
+after the watch if the product is active. Existing files, masks and valid
+links stay in place. The round rechecks vacancies after waiting for quiet.
+The journal names a private directory for each addition. Each new file
+or symlink is published with an exclusive hard link to the staged inode.
+Until the journal clears, recovery can distinguish the same inode from a
+local file with identical bytes or a link with the same target. Recovery
+never stops a slice, which may already contain running services.
 
 **A unit newer than the updater that runs the round.** A round runs under
 the updater the lamp already has, whose `install::PRODUCT` is as old as that

@@ -57,6 +57,25 @@ vẫn được tính là lần cài thứ hai. Khi cài thành công,
 ghi số thứ tự bản cập nhật (`sequence`), nguyên nhân ban đầu
 (`cause` là `part_unwell`) và số lần cài đặt (`attempts` là 1 hoặc 2).
 
+## Bổ sung các tệp .path và .slice còn thiếu (#11395)
+
+Trên đèn đã dùng `pai.target` và có trình cập nhật được quản lý, trình
+cập nhật chỉ bổ sung các tệp còn thiếu từ bảng cài đặt tích hợp khi kích
+thước và mã SHA-256 của chính nó khớp với bản phát hành đã ký. Nếu trình
+cập nhật cũ đã ghi nhận bản này, trình mới có thể bổ sung trong lượt được
+phép tiếp theo có cùng số thứ tự và commit. Đèn vẫn giữ bản trước và các
+tệp sao lưu. Mỗi tệp .path cần có unit đích, được bật theo danh sách cài
+đặt và bắt đầu sau thời gian theo dõi nếu sản phẩm đang chạy. Đèn giữ
+nguyên tệp có sẵn, unit bị khóa và liên kết hợp lệ. Sau khi chờ yên
+lặng, đèn kiểm tra lại các vị trí còn trống. Nhật ký ghi tên thư mục
+riêng của mỗi mục. Dòng `adding <unit>` cho biết đèn sắp cài tệp và
+các liên kết còn thiếu. Nếu đã có mục khác ở vị trí đó, thao tác sẽ dừng.
+Đèn dùng liên kết cứng để đưa từng tệp hoặc liên kết
+tượng trưng vào vị trí trống. Đến khi xóa nhật ký, đèn vẫn phân biệt
+được inode đã cài với tệp khác có cùng nội dung hoặc liên kết khác có
+cùng đích. Khi khôi phục, đèn không dừng slice vì có thể vẫn có dịch vụ
+đang chạy bên trong.
+
 ## Giữ nguyên tệp đã cài khi đổi cấu trúc kho mã
 
 Trình cập nhật so sánh toàn bộ nội dung tệp, kể cả chú thích. Vì vậy, đổi

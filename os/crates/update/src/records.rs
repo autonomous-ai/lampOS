@@ -345,6 +345,10 @@ pub struct Added {
     /// `/etc/systemd/system/lampos.target.wants/lamp-x.service`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub wants: Vec<String>,
+    /// Private directory holding hard links to this addition until the
+    /// journal clears. Only an embedded path or slice can name one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_stage: Option<String>,
     /// The `current` link made for a part new to the lamp:
     /// `/opt/lampOS/x/current`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -420,6 +424,18 @@ impl Journal {
     /// recovery excludes units already restored. It is never guessed from
     /// a malformed list, nor replaced with the current installed graph.
     fn validate_rollback_order(&self) -> io::Result<()> {
+        for entry in &self.units {
+            if (entry.unit.ends_with(".slice")
+                || entry.unit.ends_with(".path")
+                || entry
+                    .added
+                    .as_ref()
+                    .is_some_and(|a| a.image_stage.is_some()))
+                && (self.rollback_order.is_none() || !crate::added::image::valid_addition(entry))
+            {
+                return Err(io::Error::other("invalid image unit addition"));
+            }
+        }
         let Some(order) = &self.rollback_order else {
             return Ok(());
         };
@@ -429,7 +445,9 @@ impl Journal {
             || saved.len() != order.len()
             || saved != units
             || units.iter().any(|name| {
-                !(crate::manifest::is_unit_name(name) || crate::companion::kind(name).is_some())
+                !(crate::manifest::is_unit_name(name)
+                    || crate::companion::kind(name).is_some()
+                    || crate::added::image::text(name).is_some())
                     || *name == crate::round::OWN_UNIT
             })
         {
