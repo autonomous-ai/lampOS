@@ -132,6 +132,7 @@ for p in voice ears eyes; do
     grep -q '^Requires=pai-reachy-media.service' "/etc/systemd/system/pai-$p.service.d/reachy.conf"
 done
 grep -qx '# preserve' /etc/asound.conf
+grep -qx 'CPUAffinity=' /etc/systemd/system/pai-name.service.d/reachy-cpu.conf
 privacy=/etc/systemd/system/pai-reachy-privacy.service
 grep -qx 'Environment=PAI_PRIVACY_CONTROLS=no-slide' "$privacy"
 grep -qx 'ExecStart=/opt/pai/controls/current/pai-controls serve --enable --bus-root /run/pai-bus' "$privacy"
@@ -150,6 +151,8 @@ aplay -L >/tmp/alsa
 for pcm in device_micro1 device_micro2 device_speaker; do
     grep -qx "$pcm" /tmp/alsa
 done
+# Voice renders 24 kHz into a 16 kHz-only card: the speaker must convert.
+grep -qx 'pcm.device_speaker { type plug slave.pcm "pai_playback" }' /opt/pai/robots/reachy-mini/asound.conf
 /usr/bin/systemd-analyze verify /etc/systemd/system/pai-reachy-media.service "$privacy"
 touch /tmp/fail
 if run; then exit 1; fi

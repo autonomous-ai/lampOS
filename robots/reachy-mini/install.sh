@@ -170,6 +170,9 @@ done
 for part in voice ears; do
     dropin "pai-$part.service" reachy-privacy <"$deploy/privacy.conf"
 done
+# The product pins Name to cores 6 and 7 of the lamp's eight; a Raspberry Pi 5
+# has four, and systemd refuses the start (status 216/CPUAFFINITY).
+printf '[Service]\nCPUAffinity=\n' | dropin pai-name.service reachy-cpu
 # No Lamp serial driver, UVC reset, NPU, setup AP or Lamp board peripherals.
 for unit in body-port eyes-camera@ npu setup setup-recover setup-wifi-restore \
     setup-wifi@ controls waking air air-clock expression; do
