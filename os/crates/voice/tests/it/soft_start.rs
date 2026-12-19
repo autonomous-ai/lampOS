@@ -174,7 +174,10 @@ fn quiet_speech_starts_a_line_only_while_quiet_starts_are_open() {
     let mut closed = TurnDetector::v1_baseline();
     for n in 1..=PRE_ROLL_BLOCKS as u64 {
         detector_quiet(&mut closed, false);
-        assert!(matches!(closed.push(frame(n), 0.7), Activity::Quiet), "block {n}");
+        assert!(
+            matches!(closed.push(frame(n), 0.7), Activity::Quiet),
+            "block {n}"
+        );
     }
 }
 
@@ -208,7 +211,10 @@ fn quiet_speech_heard_while_closed_does_not_count_once_open() {
     }
     for n in 6..=10 {
         detector_quiet(&mut detector, true);
-        assert!(matches!(detector.push(frame(n), 0.5), Activity::Quiet), "block {n}");
+        assert!(
+            matches!(detector.push(frame(n), 0.5), Activity::Quiet),
+            "block {n}"
+        );
     }
     detector_quiet(&mut detector, true);
     assert!(matches!(detector.push(frame(11), 0.5), Activity::Start(_)));
@@ -226,7 +232,14 @@ fn quiet_starts_are_open_only_near_the_lamps_words_or_its_name() {
     assert!(!quiet_starts_open(at, Some(at - 20_000_001), None));
     assert!(quiet_starts_open(at, None, Some(at - 15_000_000)));
     assert!(!quiet_starts_open(at, None, Some(at - 15_000_001)));
-    assert!(quiet_starts_open(at, Some(at - 60_000_000), Some(at - 2_000_000)));
-    assert!(!quiet_starts_open(at, Some(at - 60_000_000), Some(at - 60_000_000)));
+    assert!(quiet_starts_open(
+        at,
+        Some(at - 60_000_000),
+        Some(at - 2_000_000)
+    ));
+    assert!(!quiet_starts_open(
+        at,
+        Some(at - 60_000_000),
+        Some(at - 60_000_000)
+    ));
 }
-
