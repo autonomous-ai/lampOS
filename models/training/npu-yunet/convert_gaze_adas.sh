@@ -227,23 +227,34 @@ if missing:
 P
       rm -rf "$D/inf"
     fi
-    $PY "$TOOLS/compare_gaze_adas.py" "$V" "$M/${V}_${T}_sim.npy" "$M/sets/heldout" "$M/out/gaze_adas_tail.npz" | tee "$M/out/${V}_${T}_compare.txt"
+    $PY "$TOOLS/compare_gaze_adas.py" "$V" "$M/${V}_${T}_sim.npy" "$M/sets/heldout" "$M/out/gaze_adas_tail.npz" | tee "$M/out/${V}_${T}_compare.txt" \
+      || { echo "COMPARE FAILED: $V $T"; return 1; }
     if [ ! -f "$D/wksp/${N}_${T}_nbg_unify/network_binary.nb" ]; then
       log "export $V $T for $TARGET"
       $ACU "cd $W/$V/$T && rm -rf wksp && $PEG export ovxlib --model $N.json --model-data $N.data --dtype quantized --model-quantize ${N}_$T.quantize --target-ide-project linux64 --with-input-meta calib.yml --output-path wksp/${N}_$T/${N}_$T --save-fused-graph --pack-nbg-unify --optimize $TARGET --viv-sdk \$VIV_SDK > export.log 2>&1" || true
       test -s "$D/wksp/${N}_${T}_nbg_unify/network_binary.nb" || { echo "EXPORT FAILED: $V $T"; grep -iE 'error|fatal' "$D/export.log" | tail -8; return 1; }
     fi
     name=$N$([ "$V" = eyes ] && echo _60x120 || true)$([ "$V" = one ] && echo _60x121 || true)_$([ "$T" = i16 ] && echo int16 || echo uint8)
-    cp "$D/wksp/${N}_${T}_nbg_unify/network_binary.nb" "$M/out/$name.nb"
-    cp "$D/wksp/${N}_${T}_nbg_unify/nbg_meta.json" "$M/out/$name.nbg_meta.json"
-    cp "$D/${N}_$T.quantize" "$M/out/$name.quantize"
+    cp "$D/wksp/${N}_${T}_nbg_unify/network_binary.nb" "$M/out/$name.nb" \
+      && cp "$D/wksp/${N}_${T}_nbg_unify/nbg_meta.json" "$M/out/$name.nbg_meta.json" \
+      && cp "$D/${N}_$T.quantize" "$M/out/$name.quantize" \
+      || { echo "COPY FAILED: $V $T (the .nb, its .nbg_meta.json or its .quantize)"; return 1; }
     ls -la "$M/out/$name.nb"
   done
 }
 
+# Each variant asked is required. `one` runs in a subshell of its own with errexit on, never in an OR list: there
+# errexit would be ignored inside it, so a failed step (a comparison, a copy) would go on to export and look like
+# success. The other variants still run; any that failed is named at the end and the script exits non-zero.
+FAILED=""
 for V in $VARIANTS; do
-  one "$V" || echo "$V: not converted (see above)"
+  set +e
+  ( set -e; one "$V" )
+  rc=$?
+  set -e
+  [ "$rc" -eq 0 ] || { echo "$V: not converted (see above)"; FAILED="$FAILED $V"; }
 done
 ( cd "$M/out" && sha256sum *.nb > SHA256SUMS 2>/dev/null || true )
 log "done: $M/out"
 ls -la "$M/out"
+if [ -n "$FAILED" ]; then echo "FAILED:$FAILED"; exit 1; fi
