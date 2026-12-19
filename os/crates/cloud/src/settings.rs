@@ -142,7 +142,10 @@ pub const KEYS_KINDS: [&str; 3] = ["keys.set", "keys.remove", "keys.get"];
 /// The reasoning agents' own model (#10758, the contract on #10762), taken
 /// with [`KEYS_KINDS`] (`PAI_OWN_KEYS`) by the same keys helper: set (`{"for": "agents", "auth": "api_key",
 /// "service", "key", "model"?, "base_url"?, "request_id"?}`), removed
-/// (`{"for": "agents", "request_id"?}`, back to shared) and read.
+/// (`{"for": "agents", "request_id"?}`, back to shared) and read. `for` may
+/// name one engine instead (#10758 part 2, `pai_msgs::own_model::ENGINES`):
+/// that engine's own model, refused `engine_not_installed` by the helper
+/// while its install record does not say installed.
 pub const AGENT_MODEL_KINDS: [&str; 3] = [
     "agents.model.set",
     "agents.model.remove",
@@ -666,30 +669,28 @@ pub fn keys_line(kind: &str, data: &Value) -> Result<(String, Option<String>), S
 }
 
 /// The keys helper's request line for one of [`AGENT_MODEL_KINDS`] with the
-/// app's `data` (#10758), or why not with its `data.code`. Only `for:
-/// "agents"` with `auth: "api_key"` for now; one engine's model and a
-/// subscription are `auth_not_supported`. A set is `keys.set`'s line, with
-/// its checks, for a model service alone, marked `"for": "agents"` so the
-/// helper keeps it apart from the fast brain's key. No error holds a value.
+/// app's `data` (#10758), or why not with its `data.code`. `for:
+/// "agents"` or one engine's name (`pai_msgs::own_model::level`, #10758
+/// part 2) with `auth: "api_key"`; a subscription is `auth_not_supported`.
+/// A set is `keys.set`'s line, with its checks, for a model service alone,
+/// marked with its `for` so the helper keeps it apart from the fast brain's
+/// key. No error holds a value.
 pub fn agent_model_line(kind: &str, data: &Value) -> Result<String, (String, &'static str)> {
     let bad = |why: &str| (why.to_owned(), "bad_field");
     request_id(data).map_err(|why| bad(&why))?;
     if kind == AGENT_MODEL_KINDS[2] {
         return Ok(json!({"for": "agents", "which": true}).to_string());
     }
-    match data.get("for").and_then(Value::as_str) {
-        Some("agents") => {}
-        Some(_) => {
-            return Err((
-                "not yet: one agent's own model".into(),
-                "auth_not_supported",
-            ));
-        }
-        None => return Err(bad("for must be agents or an agent's name")),
-    }
+    let Some(level) = data
+        .get("for")
+        .and_then(Value::as_str)
+        .and_then(pai_msgs::own_model::level)
+    else {
+        return Err(bad("for must be agents or an agent's name"));
+    };
     match (kind, data.get("auth").and_then(Value::as_str)) {
         ("agents.model.remove", _) => {
-            return Ok(json!({"for": "agents", "remove": true}).to_string());
+            return Ok(json!({"for": level, "remove": true}).to_string());
         }
         ("agents.model.set", Some("api_key")) => {}
         ("agents.model.set", Some("subscription")) => {
@@ -723,7 +724,7 @@ pub fn agent_model_line(kind: &str, data: &Value) -> Result<String, (String, &'s
     }
     let (line, _) = keys_line("keys.set", &asked).map_err(|why| bad(&why))?;
     let mut line: Value = serde_json::from_str(&line).map_err(|_| bad("not a request"))?;
-    line["for"] = json!("agents");
+    line["for"] = json!(level);
     Ok(line.to_string())
 }
 
@@ -1922,9 +1923,10 @@ mod tests {
 
     /// #10758: the agents' model kinds only with the keys helper
     /// (`PAI_OWN_KEYS`); without it, each says "not on this lamp", as an older lamp.
-    /// On, a set is `keys.set`'s line marked `for: agents`; one engine, a
-    /// subscription and a hearing or voice service are refused at once with
-    /// their code; no refusal or result holds the key.
+    /// On, a set is `keys.set`'s line marked `for: agents` or an engine's
+    /// (#10758 part 2); a name neither, a subscription and a hearing or
+    /// voice service are refused at once with their code; no refusal or
+    /// result holds the key.
     #[test]
     fn the_agents_model_needs_its_switch_and_its_lines_hold_the_key_for_the_helper_alone() {
         let keys = Some((PathBuf::from("/nowhere/keys.sock"), Duration::from_secs(1)));
@@ -1952,11 +1954,23 @@ mod tests {
             agent_model_line("agents.model.get", &json!({})).unwrap(),
             r#"{"for":"agents","which":true}"#
         );
+        // One engine's own model (#10758 part 2): the same line, its name
+        // as `for`; whether it is installed is the helper's to say.
+        let engine = json!({"for": "codex", "auth": "api_key", "service": "openrouter", "key": "sk-planted-10758", "model": "m"});
+        assert_eq!(
+            serde_json::from_str::<Value>(&agent_model_line("agents.model.set", &engine).unwrap())
+                .unwrap(),
+            json!({"for": "codex", "set": "openrouter", "key": "sk-planted-10758", "model": "m"})
+        );
+        assert_eq!(
+            agent_model_line("agents.model.remove", &json!({"for": "grok"})).unwrap(),
+            r#"{"for":"grok","remove":true}"#
+        );
         let identity = identity();
         for (data, code) in [
             (
-                json!({"for": "codex", "auth": "api_key", "service": "openrouter", "key": "sk-planted-10758", "model": "m"}),
-                "auth_not_supported",
+                json!({"for": "hermes", "auth": "api_key", "service": "openrouter", "key": "sk-planted-10758", "model": "m"}),
+                "bad_field",
             ),
             (
                 json!({"for": "claude", "auth": "subscription", "token": "sk-planted-10758"}),

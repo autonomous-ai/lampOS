@@ -40,6 +40,22 @@ pub const PRECEDENCE: [Model; 5] = [
     Model::DeepSeek,
 ];
 
+/// The task engines that may have a model of their own (#10758 part 2),
+/// beside every reasoning agent's (`for: "agents"`): each a `for:` name, a
+/// folder `<agents folder>/<engine>` the keys helper keeps, credentials
+/// `own_engine_<engine>_<file>` and a forwarder token
+/// `engine-token-<engine>`. Hermes keeps the shared `hermes-token`.
+pub const ENGINES: [&str; 6] = ["codex", "claude", "openclaw", "gemini", "opencode", "grok"];
+
+/// The level a `for:` names (#10758): `agents`, every reasoning agent, or
+/// one of the [`ENGINES`]; `None` for any other name. The one rule the keys
+/// helper and pai-cloud read.
+pub fn level(name: &str) -> Option<&'static str> {
+    std::iter::once("agents")
+        .chain(ENGINES)
+        .find(|level| *level == name)
+}
+
 impl Model {
     /// The service's name, as the app and the reply say it and as its files
     /// are named in the own folder (`<id>.key`, `<id>.model`, `<id>.url`,
