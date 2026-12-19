@@ -3346,7 +3346,9 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      switch `tap` and the agent missing or failed, marks it pending
      (`engines::Tap::pending`, as OpenClaw's). The next round's step
      (`tap_install::after_round`) then opens `Window::Asked` (never while
-     the setup walk is under way), writes the ask (`codex-ask.json`,
+     the setup walk is under way on a lamp; a robot whose installed profile
+     names another id, such as Reachy Mini, is not held:
+     `walk::holds_agents`, #11537), writes the ask (`codex-ask.json`,
      `claude-ask.json`), records `installing` and starts Harness's
      one-shot, which installs it after Hermes and OpenClaw. A round with no
      tap records a missing agent `absent` and asks nothing; a failure waits

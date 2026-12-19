@@ -1903,7 +1903,8 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
             }
             // Codex and Claude Code after OpenClaw (#9646, #9647): only a
             // tap the round has not taken up yet installs one; its window
-            // is then `Asked`, never while the setup walk is under way.
+            // is then `Asked`, never while the setup walk is under way on
+            // a lamp (a robot of another id is not held, `walk::holds_agents`).
             for (engine, on) in pai_update::tap_install::ENGINES.into_iter().zip(taps) {
                 use pai_update::hermes_schedule;
                 if !on || hermes_watch.is_none() {
