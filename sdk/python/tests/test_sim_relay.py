@@ -250,3 +250,11 @@ def test_a_background_start_says_when_the_key_is_no_good(fake, monkeypatch, caps
     about = [each for each in said.err.splitlines() if "the relay" in each and "relay key set" not in each]
     assert about == ([line] if line else [])
     assert KEY not in said.out + said.err
+
+
+def test_the_relay_key_and_address_by_their_older_names_still_work_and_the_new_ones_win(tmp_path):
+    url = "https://own.invalid/ai"
+    older = sim_relay.find({"LAMPOS_VOICE_RELAY_KEY": KEY, "LAMPOS_VOICE_RELAY_URL": url}, tmp_path, tmp_path)
+    assert older.relay._key == KEY and older.relay.chat_url.startswith(url)
+    both = sim_relay.find({"PAI_RELAY_KEY": "new" + KEY, "LAMPOS_VOICE_RELAY_KEY": KEY}, tmp_path, tmp_path)
+    assert both.relay._key == "new" + KEY

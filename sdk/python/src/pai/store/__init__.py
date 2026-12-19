@@ -8,7 +8,7 @@ words of the SDK's `lamp app check|pack|submit` (os/sdk/python, lampos.app and l
     store.Store.signed_in().submit(package.data, filename=f"{package.name}-{package.version}.tar")
 
 `pai app check|pack|submit` and `pai login|logout` are these from a terminal. The sign-in is kept
-where the SDK keeps it ($LAMPOS_HOME, or ~/.config/lampos/store.json, 0600), so one sign-in serves
+where the SDK keeps it ($PAI_HOME, the older $LAMPOS_HOME, or ~/.config/lampos/store.json, 0600), so one sign-in serves
 both. Nothing here talks to a robot.
 """
 

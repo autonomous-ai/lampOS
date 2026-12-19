@@ -9,7 +9,7 @@ python3 -m venv /tmp/build
 /tmp/build/bin/pip install -q build
 /tmp/build/bin/python -m build -q --wheel -o /tmp/wheel /tmp/sdk/python >/dev/null
 set -- /tmp/wheel/*.whl
-export LAMPOS_KIT="$1" HOME=/tmp/new
+export PAI_SDK="$1" HOME=/tmp/new
 mkdir -p "$HOME"
 export ROBOT=127.0.0.1:9
 
@@ -38,7 +38,7 @@ for run in first second; do
 done
 
 # Running the file from a clone must rebuild that checkout, even with no named wheel.
-unset LAMPOS_KIT
+unset PAI_SDK
 sh /tmp/sdk/start.sh lamp-1a2b > /tmp/clone.log 2>&1
 diff -u /tmp/start.log /tmp/clone.log
 pai --version
@@ -46,7 +46,7 @@ pai --version
 # With XDG data outside the default home, find uv and show a usable tool path.
 for data in /tmp/x/.local/share /tmp/elsewhere/share; do
     home=$(mktemp -d)
-    env -i HOME="$home" XDG_DATA_HOME="$data" PATH=/usr/bin:/bin LAMPOS_KIT="$1" \
+    env -i HOME="$home" XDG_DATA_HOME="$data" PATH=/usr/bin:/bin PAI_SDK="$1" \
         sh /repo/sdk/start.sh > /tmp/xdg.log 2>&1 || { cat /tmp/xdg.log; exit 1; }
     grep -Fxq 'Installing the PhysicalAI CLI... done' /tmp/xdg.log
     hint=$(sed -n 's/^  export PATH=/export PATH=/p' /tmp/xdg.log)

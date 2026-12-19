@@ -105,9 +105,20 @@ def test_a_copy_with_no_kit_beside_it_installs_the_release(run, tmp_path):
 
 
 def test_a_named_wheel_wins_over_the_checkout(run):
+    out, install = run(str(START), PAI_SDK="other.whl")
+    assert install.endswith(" other.whl")
+    assert out == DONE + NEXT
+
+
+def test_the_older_name_of_that_setting_still_names_the_wheel(run):
     out, install = run(str(START), LAMPOS_KIT="other.whl")
     assert install.endswith(" other.whl")
     assert out == DONE + NEXT
+
+
+def test_the_new_name_of_that_setting_wins_over_the_older_one(run):
+    out, install = run(str(START), PAI_SDK="new.whl", LAMPOS_KIT="old.whl")
+    assert install.endswith(" new.whl")
 
 
 @pytest.mark.parametrize(
