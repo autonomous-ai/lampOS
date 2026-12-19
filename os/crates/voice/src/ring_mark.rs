@@ -394,7 +394,6 @@ mod tests {
         marks.kept(12 * S + 500_000);
         assert_eq!(said(&mut heard), ["control:c_1"], "renewed, unbroken");
         // The stream lapses, then asks again: a new claim, not in the frame.
-        marks.kept(13 * S);
         marks.take(&mark("control:c_1", 15 * S, false), 13 * S + 10_000);
         marks.kept(13 * S + 20_000);
         assert!(said(&mut heard).is_empty(), "nothing once lapsed");
