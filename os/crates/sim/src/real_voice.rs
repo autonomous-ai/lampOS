@@ -567,7 +567,6 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("PAI_MEMORY_KEEP_HEARD", "on"),
     ("PAI_MEMORY_ABOUT_ME_TOLD", "on"),
     ("PAI_MEMORY_REPLACES", "on"),
-    ("PAI_MEMORY_DAY_LINES_NO_WORD", "on"),
     ("PAI_MEMORY_DOUBT_UNDOES", "on"),
     ("PAI_MEMORY_UNSURE_NOT_KEPT", "on"),
     ("PAI_MEMORY_GUEST_MARKED", "on"),
@@ -589,14 +588,11 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("PAI_TOLD_DATES", "on"),
     ("PAI_NEXT_WEEKDAY_NEXT_WEEK", "on"),
     ("PAI_MEMORY_ROLE", "on"),
-    ("PAI_MEMORY_HITS_JOURNAL", "on"),
     ("PAI_MEMORY_HITS_TOLD", "on"),
     ("PAI_MEMORY_NOTE_NIGHTLY_SUMMARY", "on"),
     ("PAI_MEMORY_NIGHTLY_SUMMARY", "on"),
     ("PAI_NIGHTLY_ANY_QUIET", "on"),
     ("PAI_MEMORY_HITS_WITHIN_MS", "400"),
-    ("PAI_MEMORY_LOOKUP_FOCUS", "on"),
-    ("PAI_MEMORY_OVERALL_SPAN", "on"),
     ("PAI_MEMORY_HITS_MEANING", "on"),
 ];
 
