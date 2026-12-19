@@ -180,17 +180,31 @@ class HostedProcess:
         err_read, err_write = os.pipe()
         self.connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         try:
+            # A host that refuses this user says why and closes at once, maybe before the
+            # request is all sent: the send then fails (a broken pipe on macOS) though its
+            # answer is already here to read. Read it before saying the send failed.
+            unsent: OSError | None = None
             try:
                 self.connection.settimeout(ANSWER_WITHIN)
                 self.connection.connect(path)
                 said = json.dumps({"argv": argv, "cwd": cwd, "env": env}).encode() + b"\n"
-                sent = socket.send_fds(self.connection, [said[:65536]], [out_write, err_write])
-                self.connection.sendall(said[sent:])
+                try:
+                    sent = socket.send_fds(self.connection, [said[:65536]], [out_write, err_write])
+                    self.connection.sendall(said[sent:])
+                except (BrokenPipeError, ConnectionResetError) as error:
+                    unsent = error
             finally:
                 os.close(out_write)
                 os.close(err_write)
             self._lines = _Lines(self.connection)
-            answer = self._lines.read(ANSWER_WITHIN)
+            try:
+                answer = self._lines.read(ANSWER_WITHIN)
+            except OSError:
+                if unsent is None:
+                    raise
+                answer = None
+            if unsent is not None and not (answer and "error" in answer):
+                raise unsent
         except (OSError, ValueError) as error:
             for fd in (out_read, err_read):
                 os.close(fd)

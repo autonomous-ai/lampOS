@@ -178,3 +178,14 @@ def test_pai_sim_programs_needs_a_socket(capsys):
     from pai import cli
 
     assert cli.main(["sim", "programs"]) != 0
+
+
+def test_a_refusal_is_read_though_the_request_could_not_all_be_sent(host, tmp_path):
+    # The host refuses this user and closes before reading the request. A request bigger than the
+    # socket's buffer then can't all be sent (a broken pipe), and its answer is still the refusal:
+    # the race macOS CI met in test_the_host_takes_no_other_user, made certain here.
+    from pai.sim_programs import HostedProcess
+
+    path, _process, _home = host(allowed=os.getuid() + 1)
+    with pytest.raises(OSError, match=f"only user {os.getuid() + 1}"):
+        HostedProcess(path, [sys.executable, "-c", "pass"], str(tmp_path), {"BIG": "x" * 4_000_000})
