@@ -472,6 +472,13 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
                 "LoadCredential=own_agents_deepseek.checked:/etc/pai/voice/agents/deepseek.checked\n",
             ),
             1,
+        )
+        // #10758 part 2: then each task engine's own model, from its folder
+        // under the agents', each file with its blank fallback.
+        .replacen(
+            "LoadCredential=own_agents_deepseek.checked:/etc/pai/voice/agents/deepseek.checked\n",
+            &engine_credentials(),
+            1,
         ),
         // #10758: the keys helper also writes the agents' folder beside its own.
         "product/pai-setup-keys@.service" => text.replacen(
@@ -602,4 +609,42 @@ fn the_staged_python_tree_keeps_its_paths_and_bytes() {
             &fs::read(dir.join(name)).unwrap(),
         );
     }
+}
+
+/// The lines #10758 part 2 adds to pai-cloud's unit after the agents'
+/// last: each engine's model files, each with its blank fallback first.
+fn engine_credentials() -> String {
+    let files = [
+        "openai_compatible.key",
+        "openai_compatible.url",
+        "openai_compatible.model",
+        "openai_compatible.checked",
+        "openrouter.key",
+        "openrouter.model",
+        "openrouter.checked",
+        "gemini.key",
+        "gemini.model",
+        "gemini.checked",
+        "anthropic.key",
+        "anthropic.model",
+        "anthropic.checked",
+        "deepseek.key",
+        "deepseek.url",
+        "deepseek.checked",
+    ];
+    let mut lines = String::from(concat!(
+        "LoadCredential=own_agents_deepseek.checked:/etc/pai/voice/agents/deepseek.checked\n",
+        "# Each task engine's own model (#10758 part 2, docs/cloud.md), when the app set one: the same files from the keys\n",
+        "# helper's /etc/pai/voice/agents/<engine>, as own_engine_<engine>_<file>, each with its blank fallback first. One line per file,\n",
+        "# not one directory credential: systemd 252 fails the start on a missing LoadCredential= directory, and an engine's folder\n",
+        "# exists only once the helper kept a key there; a per-file blank fallback keeps pai-cloud starting either way.\n",
+    ));
+    for engine in ["codex", "claude", "openclaw", "gemini", "opencode", "grok"] {
+        for file in files {
+            lines.push_str(&format!(
+                "SetCredential=own_engine_{engine}_{file}:\\n\nLoadCredential=own_engine_{engine}_{file}:/etc/pai/voice/agents/{engine}/{file}\n"
+            ));
+        }
+    }
+    lines
 }

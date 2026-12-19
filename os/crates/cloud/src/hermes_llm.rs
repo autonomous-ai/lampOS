@@ -60,6 +60,14 @@
 //! default): the agents share it, exactly as before. Said once at the start
 //! too; never a key.
 //!
+//! One engine's own model (#10758 part 2, `pai_msgs::own_model::ENGINES`,
+//! credentials `own_engine_<engine>_<file>`) takes that engine's chats but
+//! a think-fast one. An engine is known by its own token
+//! ([`ENGINE_TOKEN_PREFIX`]`<engine>`, beside [`TOKEN_FILE`]): its chat goes
+//! to its own model, else the agents' above, else the fast brain's, else the
+//! relay. [`TOKEN_FILE`]'s token, Hermes', takes the agents' route as
+//! before; none set, every token routes exactly as before.
+//!
 //! Think-fast requests carry the local-only `x-lamp-think-fast: 1` header.
 //! Only these requests get `thinking:{type:disabled}` on a DeepSeek route
 //! (including a relay fallback); own non-DeepSeek bodies stay plain. The
@@ -86,6 +94,11 @@ pub const TOKEN_FILE: &str = "hermes-token";
 /// same way: a token of its own, as it is sent in the search's path, where
 /// the chat's token must never be.
 pub const SEARCH_TOKEN_FILE: &str = "search-token";
+/// Each task engine's own token's file (#10758 part 2), beside
+/// [`TOKEN_FILE`] and made the same way: `engine-token-<engine>`, one per
+/// `pai_msgs::own_model::ENGINES`, each unlike the chat's, the search's and
+/// every other engine's, so the forwarder knows which engine asks.
+pub const ENGINE_TOKEN_PREFIX: &str = "engine-token-";
 /// The paths served, under Hermes' base `http://127.0.0.1:7741/v1/deepseek`.
 pub const CHAT_PATH: &str = "/v1/deepseek/chat/completions";
 pub const MODELS_PATH: &str = "/v1/deepseek/models";
@@ -195,12 +208,31 @@ pub fn token(dir: &Path) -> io::Result<String> {
 /// [`token`] is; never the chat's token (one equal to it is made anew).
 pub fn search_token(dir: &Path) -> io::Result<String> {
     let chat = token(dir)?;
-    let search = kept_token(dir, SEARCH_TOKEN_FILE)?;
-    if search != chat {
-        return Ok(search);
+    kept_apart(dir, SEARCH_TOKEN_FILE, &[chat])
+}
+
+/// Each engine's token in `dir`'s [`ENGINE_TOKEN_PREFIX`]`<engine>`, kept
+/// or made as [`token`] is (#10758 part 2); never the chat's, the search's
+/// or another engine's (one equal is made anew).
+pub fn engine_tokens(dir: &Path) -> io::Result<Vec<(&'static str, String)>> {
+    let mut taken = vec![token(dir)?, search_token(dir)?];
+    let mut tokens = Vec::new();
+    for engine in own_model::ENGINES {
+        let token = kept_apart(dir, &format!("{ENGINE_TOKEN_PREFIX}{engine}"), &taken)?;
+        taken.push(token.clone());
+        tokens.push((engine, token));
     }
-    std::fs::remove_file(dir.join(SEARCH_TOKEN_FILE))?;
-    kept_token(dir, SEARCH_TOKEN_FILE)
+    Ok(tokens)
+}
+
+/// [`kept_token`], made anew once when it equals one of `taken`.
+fn kept_apart(dir: &Path, file: &str, taken: &[String]) -> io::Result<String> {
+    let token = kept_token(dir, file)?;
+    if !taken.contains(&token) {
+        return Ok(token);
+    }
+    std::fs::remove_file(dir.join(file))?;
+    kept_token(dir, file)
 }
 
 fn kept_token(dir: &Path, file: &str) -> io::Result<String> {
@@ -301,9 +333,10 @@ pub const OWN_FOLDER: &str = "/etc/pai/voice/own";
 #[derive(Debug, Clone)]
 pub struct OwnKeys {
     dir: PathBuf,
-    /// The credentials' prefix: `own_`, or [`AGENTS_PREFIX`] for the
-    /// reasoning agents' own model (#10758).
-    prefix: &'static str,
+    /// Whose files: `None` the fast brain's (`own_`), `agents` the
+    /// reasoning agents' ([`AGENTS_PREFIX`], #10758), or an engine's
+    /// ([`ENGINE_PREFIX`]`<engine>_`, #10758 part 2).
+    level: Option<&'static str>,
 }
 
 /// The reasoning agents' own model (#10758): the keys helper keeps it in
@@ -313,6 +346,10 @@ pub struct OwnKeys {
 pub const AGENTS_FOLDER: &str = "/etc/pai/voice/agents";
 /// Its credentials' prefix.
 pub const AGENTS_PREFIX: &str = "own_agents_";
+/// One engine's own model (#10758 part 2): the keys helper keeps it in
+/// `<AGENTS_FOLDER>/<engine>`, and pai-cloud's unit hands each file in as
+/// `own_engine_<engine>_<file>`.
+pub const ENGINE_PREFIX: &str = "own_engine_";
 
 /// The files of each model service pai-cloud's unit hands in, each the
 /// credential `own_<file>` ([`OwnKeys`]).
@@ -338,22 +375,37 @@ impl OwnKeys {
     pub fn credentials(dir: &Path) -> Self {
         Self {
             dir: dir.to_path_buf(),
-            prefix: "own_",
+            level: None,
+        }
+    }
+
+    /// A level's own model's files: `agents` (#10758) or an engine's
+    /// (#10758 part 2).
+    fn level(&self, level: &'static str) -> Self {
+        Self {
+            dir: self.dir.clone(),
+            level: Some(level),
         }
     }
 
     /// The reasoning agents' own model's files (#10758).
     fn agents(&self) -> Self {
-        Self {
-            dir: self.dir.clone(),
-            prefix: AGENTS_PREFIX,
+        self.level("agents")
+    }
+
+    /// The credentials' prefix.
+    fn prefix(&self) -> String {
+        match self.level {
+            None => "own_".to_owned(),
+            Some("agents") => AGENTS_PREFIX.to_owned(),
+            Some(engine) => format!("{ENGINE_PREFIX}{engine}_"),
         }
     }
 
     /// One file's text, trimmed; `None` when there is none, or it is the
     /// unit's blank fallback.
     fn read(&self, name: &str) -> Result<Option<String>, ()> {
-        match std::fs::read_to_string(self.dir.join(format!("{}{name}", self.prefix))) {
+        match std::fs::read_to_string(self.dir.join(format!("{}{name}", self.prefix()))) {
             Ok(text) if text.trim().is_empty() => Ok(None),
             Ok(text) => Ok(Some(text.trim().to_owned())),
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
@@ -406,7 +458,7 @@ impl OwnKeys {
             chat_base: model.chat_base(&base),
             name,
             key,
-            agents: self.prefix == AGENTS_PREFIX,
+            level: self.level,
         })
     }
 }
@@ -423,8 +475,8 @@ struct OwnRoute {
     chat_base: String,
     name: String,
     key: String,
-    /// The reasoning agents' own (#10758), not the fast brain's.
-    agents: bool,
+    /// Whose: `None` the fast brain's, else the [`OwnKeys`] level's.
+    level: Option<&'static str>,
 }
 
 impl OwnRoute {
@@ -438,11 +490,11 @@ impl OwnRoute {
     }
 
     /// Which route it is, in the journal (#10758).
-    fn whose(&self) -> &'static str {
-        if self.agents {
-            "the reasoning agents' own"
-        } else {
-            "the shared (the fast brain's)"
+    fn whose(&self) -> String {
+        match self.level {
+            None => "the shared (the fast brain's)".to_owned(),
+            Some("agents") => "the reasoning agents' own".to_owned(),
+            Some(engine) => format!("the {engine} agent's own"),
         }
     }
 
@@ -476,6 +528,12 @@ pub struct Forwarder {
     /// `PAI_OWN_KEYS=on`; `None` (none set): they share [`Forwarder::own`]'s
     /// route. Every chat but a think-fast one takes it.
     agents: Option<OwnRoute>,
+    /// Each engine's token (#10758 part 2, [`ENGINE_TOKEN_PREFIX`]), taken
+    /// as [`Forwarder::token`] is; it names the engine that asks.
+    engine_tokens: Vec<(&'static str, String)>,
+    /// Each engine's own model, read at the start with `PAI_OWN_KEYS=on`;
+    /// an engine with none takes [`Forwarder::agents`]'s route.
+    engines: Vec<(&'static str, OwnRoute)>,
     /// The own route's refusal was said.
     said_refused: Mutex<String>,
     /// The chats in flight, by number, and when each began; and set once a
@@ -682,6 +740,9 @@ struct Request {
     body: Vec<u8>,
     /// Local-only intent; never forwarded as an upstream HTTP header.
     think_fast: bool,
+    /// The engine whose token it came on (#10758 part 2); `None` on
+    /// Hermes' shared token.
+    engine: Option<&'static str>,
     /// Asked on [`RESPONSES_PATH`]: `body` is already the chat made of it,
     /// and this is whether its answer is a stream, and its model.
     responses: Option<(bool, Value)>,
@@ -854,6 +915,8 @@ impl Forwarder {
             meter: None,
             own: None,
             agents: None,
+            engine_tokens: Vec::new(),
+            engines: Vec::new(),
             said_refused: Mutex::default(),
             flights: Arc::default(),
             next_flight: Default::default(),
@@ -896,19 +959,50 @@ impl Forwarder {
         };
         eprintln!("pai-cloud: the Hermes forwarder: the reasoning agents' model: {line}");
         self.agents = route.ok();
+        // Each engine's own (#10758 part 2): those set, said in one line.
+        self.engines = own_model::ENGINES
+            .into_iter()
+            .filter_map(|engine| Some((engine, own.level(engine).route().ok()?)))
+            .collect();
+        if !self.engines.is_empty() {
+            let told: Vec<String> = self
+                .engines
+                .iter()
+                .map(|(engine, route)| format!("{engine} {}", route.told()))
+                .collect();
+            eprintln!(
+                "pai-cloud: the Hermes forwarder: the engines' own models: {}",
+                told.join("; ")
+            );
+        }
+        self
+    }
+
+    /// Each engine's token taken too (#10758 part 2): a chat on one is that
+    /// engine's.
+    pub fn with_engine_tokens(mut self, tokens: Vec<(&'static str, String)>) -> Self {
+        self.engine_tokens = tokens
+            .into_iter()
+            .filter(|(_, token)| plain(token))
+            .collect();
         self
     }
 
     /// The route a chat takes: a think-fast one (`x-lamp-think-fast: 1`,
     /// the lamp's own quick judge, never an agent) the fast brain's,
-    /// [`Forwarder::own`]; every other, an agent's, the reasoning agents'
-    /// own model when one is set, else the same (#10758).
-    fn route(&self, think_fast: bool) -> Option<&OwnRoute> {
+    /// [`Forwarder::own`]; every other, an agent's: on an `engine`'s token
+    /// that engine's own model when one is set (#10758 part 2), else the
+    /// reasoning agents' own model when one is set, else the same (#10758).
+    fn route(&self, think_fast: bool, engine: Option<&str>) -> Option<&OwnRoute> {
         if think_fast {
-            self.own.as_ref()
-        } else {
-            self.agents.as_ref().or(self.own.as_ref())
+            return self.own.as_ref();
         }
+        self.engines
+            .iter()
+            .find(|(named, _)| Some(*named) == engine)
+            .map(|(_, route)| route)
+            .or(self.agents.as_ref())
+            .or(self.own.as_ref())
     }
 
     /// A chat sent to the person's own model, `model` made theirs. `None`
@@ -1163,11 +1257,22 @@ impl Forwarder {
                 .ask(method, target, rest, bearer.as_deref())
                 .map(Asked::Search);
         }
-        let authorized = bearer
+        // Hermes' token, or an engine's, which names the engine (#10758
+        // part 2); every token is compared, so the time says none of them.
+        let given: Vec<&String> = bearer.iter().chain(&api_keys).collect();
+        let holds = |token: &str| {
+            given.iter().fold(false, |held, given| {
+                same(given.as_bytes(), token.as_bytes()) | held
+            })
+        };
+        let shared = holds(&self.token);
+        let engine = self
+            .engine_tokens
             .iter()
-            .chain(&api_keys)
-            .any(|given| same(given.as_bytes(), self.token.as_bytes()));
-        if !authorized {
+            .filter(|(_, token)| holds(token))
+            .last()
+            .map(|(engine, _)| *engine);
+        if !shared && engine.is_none() {
             return Err(Refusal::Unauthorized);
         }
         match (method, path.as_str(), gemini::asked_path(&path)) {
@@ -1247,6 +1352,7 @@ impl Forwarder {
             path,
             body,
             think_fast: think_fast.unwrap_or(false),
+            engine,
             responses,
             messages: asked_messages,
             gemini: asked_gemini,
@@ -1341,7 +1447,7 @@ impl Forwarder {
             flight => flight.flatten(),
         };
         // The person's own model (#8735): no relay, so no meter.
-        if let Some(route) = self.route(request.think_fast) {
+        if let Some(route) = self.route(request.think_fast, request.engine) {
             if !chat {
                 said.status = 200;
                 return Self::models_here(&mut stream).await;
@@ -1671,6 +1777,14 @@ pub async fn serve_at(
         );
         let mut forwarder = Forwarder::new(&base, key, &token)?;
         forwarder = forwarder.with_meter(state);
+        // Each engine's own token (#10758 part 2), for its wrapper to send;
+        // without them, every engine shares Hermes' token as before.
+        match engine_tokens(state) {
+            Ok(tokens) => forwarder = forwarder.with_engine_tokens(tokens),
+            Err(_) => {
+                eprintln!("pai-cloud: the Hermes forwarder: the engines' tokens can't be kept")
+            }
+        }
         if let Some(own) = &own {
             forwarder = forwarder.with_own(own);
         }

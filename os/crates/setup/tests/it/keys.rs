@@ -2015,7 +2015,16 @@ fn the_agents_own_model_is_kept_apart_and_never_said() {
     let store = Store(folder("agents"));
     let mut works = Told(Verdict::Works, vec![]);
     let line = r#"{"for":"agents","which":true}"#;
-    let (reply, done) = keys::answer(line, &store, &mut works, true);
+    let (mut reply, done) = keys::answer(line, &store, &mut works, true);
+    // Each engine's row (#10758 part 2) is read in its own test.
+    assert_eq!(
+        reply["done"]
+            .as_object_mut()
+            .unwrap()
+            .remove("engines")
+            .map(|engines| engines.as_array().unwrap().len()),
+        Some(6)
+    );
     assert_eq!(
         reply,
         json!({"done": {"version": 1,
@@ -2089,10 +2098,10 @@ fn the_agents_own_model_is_kept_apart_and_never_said() {
         json!({"uses": "own", "service": "openrouter", "model": "openai/gpt-5", "host": "openrouter.ai", "mode": "own", "auth": "api_key", "why": null})
     );
     assert_eq!(reply["done"]["fast"]["uses"], "relay");
-    // Only a model service, and only for: agents, are taken.
+    // Only a model service, and only for: agents or an engine, are taken.
     for line in [
         format!(r#"{{"for":"agents","set":"deepgram","key":"{PLANTED}"}}"#),
-        format!(r#"{{"for":"codex","set":"openrouter","key":"{PLANTED}","model":"m"}}"#),
+        format!(r#"{{"for":"hermes","set":"openrouter","key":"{PLANTED}","model":"m"}}"#),
     ] {
         let (reply, done) = keys::answer(&line, &store, &mut works, true);
         never_said(&reply, &done);
@@ -2132,4 +2141,158 @@ fn a_model_with_no_tool_calls_is_refused_for_the_agents() {
         true,
     );
     assert_eq!(reply["done"]["code"], "works_no_tools");
+}
+
+/// An install record in `records` for `engine`, as lamp-update writes one.
+fn record(records: &std::path::Path, engine: &str, install: &str) {
+    fs::create_dir_all(records).unwrap();
+    fs::write(
+        records.join(format!("{engine}-install.json")),
+        format!(r#"{{"install":"{install}","revision":1,"at_unix_ms":1}}"#),
+    )
+    .unwrap();
+}
+
+/// #10758 part 2: `for: "<engine>"` keeps that engine's own model in its
+/// folder under the agents' (`/etc/pai/voice/agents/<engine>`, never in the
+/// voice's), apart from the agents' and the fast brain's; only pai-cloud
+/// restarts; remove is back to shared. No reply or journal line holds the
+/// key.
+#[test]
+fn an_engines_own_model_is_kept_in_its_folder_and_never_said() {
+    let store = Store(folder("engine"));
+    let records = store.0.with_file_name("records");
+    record(&records, "codex", "installed");
+    let mut works = Told(Verdict::Works, vec![]);
+    let set =
+        format!(r#"{{"for":"codex","set":"openrouter","key":"{PLANTED}","model":"openai/gpt-5"}}"#);
+    let (reply, done) = keys::answer_agents_line(&set, &store, &mut works, &records).unwrap();
+    never_said(&reply, &done);
+    let done = done.unwrap();
+    assert!(done.restart_cloud && !done.restart_voice && !done.restart_phonon);
+    assert!(
+        done.said.starts_with("the codex agent's own"),
+        "{}",
+        done.said
+    );
+    assert_eq!(
+        (
+            &reply["done"]["for"],
+            &reply["done"]["model"],
+            &reply["done"]["code"]
+        ),
+        (&json!("codex"), &json!("openai/gpt-5"), &json!("works"))
+    );
+    let codex = store.level("codex").0;
+    assert_eq!(
+        Store(keys::FOLDER.into()).level("codex").0,
+        std::path::Path::new(keys::AGENTS_FOLDER).join("codex")
+    );
+    assert!(!codex.starts_with(&store.0));
+    assert_eq!(
+        fs::read_to_string(codex.join("openrouter.key")).unwrap(),
+        PLANTED
+    );
+    for (path, mode) in [
+        (codex.join("openrouter.key"), 0o600),
+        (codex.clone(), 0o700),
+    ] {
+        assert_eq!(
+            fs::metadata(path).unwrap().permissions().mode() & 0o777,
+            mode
+        );
+    }
+    // The agents' and the fast brain's folders are untouched.
+    assert!(!store.agents().0.join("openrouter.key").exists());
+    assert!(!store.0.join("openrouter.key").exists());
+    let (reply, done) = keys::answer_agents_line(
+        r#"{"for":"codex","remove":true}"#,
+        &store,
+        &mut works,
+        &records,
+    )
+    .unwrap();
+    assert_eq!(reply, json!({"done": {"for": "codex", "mode": "shared"}}));
+    let done = done.unwrap();
+    assert!(done.restart_cloud && !done.restart_voice && !done.restart_phonon);
+    assert!(!codex.join("openrouter.key").exists());
+    let (_, done) = keys::answer_agents_line(
+        r#"{"for":"codex","remove":true}"#,
+        &store,
+        &mut works,
+        &records,
+    )
+    .unwrap();
+    assert!(done.is_none(), "{done:?}");
+}
+
+/// #10758 part 2: an engine whose install record does not say installed
+/// (none, or `failed`) is refused `engine_not_installed` before any check:
+/// nothing kept, nothing restarts, the key in no reply.
+#[test]
+fn an_engine_not_installed_is_refused_before_its_key_is_checked() {
+    let store = Store(folder("engine-absent"));
+    let records = store.0.with_file_name("records");
+    record(&records, "claude", "failed");
+    let mut works = Told(Verdict::Works, vec![]);
+    for engine in ["claude", "grok"] {
+        let set =
+            format!(r#"{{"for":"{engine}","set":"anthropic","key":"{PLANTED}","model":"m"}}"#);
+        let (reply, done) = keys::answer_agents_line(&set, &store, &mut works, &records).unwrap();
+        never_said(&reply, &done);
+        assert_eq!(reply["code"], "engine_not_installed", "{reply}");
+        assert!(done.is_none());
+        assert!(!store.level(engine).0.exists());
+    }
+    assert!(works.1.is_empty(), "no key was checked");
+}
+
+/// #10758 part 2: `agents.model.get` lists every engine, whether its
+/// record says installed, and its own model when kept, else the agents'
+/// route as `mode: shared`. Never a key.
+#[test]
+fn the_agents_models_list_each_engine_installed_and_its_model() {
+    let store = Store(folder("engine-list"));
+    let records = store.0.with_file_name("records");
+    record(&records, "claude", "installed");
+    let mut works = Told(Verdict::Works, vec![]);
+    let set = format!(
+        r#"{{"for":"claude","set":"anthropic","key":"{PLANTED}","model":"claude-sonnet"}}"#
+    );
+    keys::answer_agents_line(&set, &store, &mut works, &records).unwrap();
+    let (reply, done) = keys::answer_agents_line(
+        r#"{"for":"agents","which":true}"#,
+        &store,
+        &mut works,
+        &records,
+    )
+    .unwrap();
+    never_said(&reply, &done);
+    assert!(done.is_none());
+    let engines = reply["done"]["engines"].as_array().unwrap();
+    let names: Vec<_> = engines.iter().map(|row| row["engine"].clone()).collect();
+    assert_eq!(
+        names,
+        pai_msgs::own_model::ENGINES.map(|engine| json!(engine))
+    );
+    let claude = &engines[1];
+    assert_eq!(
+        (
+            &claude["installed"],
+            &claude["mode"],
+            &claude["service"],
+            &claude["model"]
+        ),
+        (
+            &json!(true),
+            &json!("own"),
+            &json!("anthropic"),
+            &json!("claude-sonnet")
+        )
+    );
+    let codex = &engines[0];
+    assert_eq!(
+        (&codex["installed"], &codex["mode"], &codex["uses"]),
+        (&json!(false), &json!("shared"), &json!("relay"))
+    );
 }
