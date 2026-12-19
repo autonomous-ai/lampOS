@@ -192,9 +192,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #9774 (#11489) also folds the about-me switch lines into one, in the
         // product unit only; the lamp-4ace unit never had them. #10529 group 8
         // (#11530) drops the PAI_MEMORY_NOTE_ABOUT_MOST line, product only.
+        // #10529 group 4 drops the journal, lookup focus and day-lines
+        // switches from the product unit. The lamp-4ace unit is unchanged.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "dbdec0c7fafbcc7565789f06941dab0ed48ec4b529553e8eedb6ba73c6b1334e",
+            "9beef8c363345149441d2cdfc4cd753f1bdbf03b1cb1e867a5ec1b018f046619",
         )),
         "lamp-4ace/pai-voice.service" => Some((
             "8fb512a48975ebf68ff943838fe0cd02b1409e0a488b29f8d89e3d011fb04ebe",
