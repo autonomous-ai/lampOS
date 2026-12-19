@@ -77,6 +77,8 @@ KNOWN: dict[str, str] = {
 KNOWN_STALE: dict[str, tuple[str, str]] = {
     "py07": ("67ebbfc653629e2c", "recorded from an earlier lesson 7 program; owed again by capture_py07.py on a staffed "
                                  "test lamp on the renamed build"),
+    "cli02": ("3afd2e97b7fa8b66", "recorded before lesson 2 read a few topics (pai echo ears/level, pai hz camera/jpeg, "
+                                  "pai hz mic1/audio, pai echo voice/heard); a staffed re-recording follows"),
 }
 
 # Differences the container is known to show now and then: a row's difference that begins as one of these does
