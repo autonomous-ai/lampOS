@@ -2007,8 +2007,9 @@ fn a_phonon_choice_that_fails_to_remove_another_voice_leaves_the_old_one_alone()
 /// #10758: `agents.model.set` keeps a model key for the reasoning agents in
 /// `/etc/pai/voice/agents/` (beside the keys' folder, never in it), apart from the fast brain's, whose keys stay as they
 /// were; only pai-cloud restarts. `agents.model.get` says both brains'
-/// models and `version: 1`; remove is back to shared. No reply or journal
-/// line holds the key.
+/// models and `version: 1`; remove is back to shared, and restarts
+/// pai-cloud only when a model was kept. No reply or journal line holds the
+/// key.
 #[test]
 fn the_agents_own_model_is_kept_apart_and_never_said() {
     let store = Store(folder("agents"));
@@ -2022,6 +2023,11 @@ fn the_agents_own_model_is_kept_apart_and_never_said() {
             "agents": {"uses": "relay", "service": null, "model": "deepseek-flash", "host": null, "mode": "shared", "auth": "relay", "why": null}}})
     );
     assert!(done.is_none());
+    let remove = r#"{"for":"agents","remove":true}"#;
+    // A remove with nothing kept: shared already, nothing owed.
+    let (reply, done) = keys::answer(remove, &store, &mut works, true);
+    assert_eq!(reply, json!({"done": {"for": "agents", "mode": "shared"}}));
+    assert!(done.is_none(), "{done:?}");
     let set = format!(
         r#"{{"for":"agents","set":"openrouter","key":"{PLANTED}","model":"openai/gpt-5"}}"#
     );
@@ -2093,15 +2099,14 @@ fn the_agents_own_model_is_kept_apart_and_never_said() {
         assert_eq!(reply["code"], "bad_field", "{reply}");
         assert!(done.is_none());
     }
-    let (reply, done) = keys::answer(
-        r#"{"for":"agents","remove":true}"#,
-        &store,
-        &mut works,
-        true,
-    );
+    let (reply, done) = keys::answer(remove, &store, &mut works, true);
     assert_eq!(reply, json!({"done": {"for": "agents", "mode": "shared"}}));
-    assert!(done.unwrap().restart_cloud);
+    let done = done.unwrap();
+    assert!(done.restart_cloud && !done.restart_voice && !done.restart_phonon);
     assert!(!agents.join("openrouter.key").exists());
+    // Removed again: nothing was there, nothing owed.
+    let (_, done) = keys::answer(remove, &store, &mut works, true);
+    assert!(done.is_none(), "{done:?}");
 }
 
 /// #10758: a model that makes no tool call is refused for the agents

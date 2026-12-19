@@ -4088,8 +4088,13 @@ adds the key itself (`pai_cloud::hermes_llm`).
   - **When a change takes effect:** the forwarder reads the credentials
     once, at pai-cloud's start, and says the route then. After a model
     key's `keys.set` or `keys.remove`, the keys helper restarts pai-cloud
-    (#8741), so the change takes effect then. **The cloud link drops for a
-    few seconds on purpose** while pai-cloud restarts.
+    (#8741), so the change takes effect then. After `agents.model.set` or
+    `agents.model.remove` (#10758) it restarts pai-cloud alone, not the
+    voice, and only when a file changed: a remove with no agents' model kept
+    restarts nothing. Either restart still waits for the lamp to be quiet
+    and for lamp-update's lock (`keys::restart_after`, docs/own-keys.md).
+    **The cloud link drops for a few seconds on purpose** while pai-cloud
+    restarts.
   - **A chat in flight at the stop:** on systemd's stop (SIGTERM), the
     forwarder stops taking connections and new chats (a 503, "the lamp's
     link is restarting") and gives the chats in flight up to 10 s

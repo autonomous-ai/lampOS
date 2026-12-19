@@ -1310,9 +1310,9 @@ impl Store {
     }
 
     /// Remove a service's key, and its endpoint, model or voice after it.
-    /// One that is not there is removed already.
-    pub fn remove(&self, service: Service) -> io::Result<()> {
-        remove(&self.0.join(service.key_file()))?;
+    /// One that is not there is removed already. Whether any file was there.
+    pub fn remove(&self, service: Service) -> io::Result<bool> {
+        let mut removed = remove(&self.0.join(service.key_file()))?;
         for file in [
             service.url_file(),
             service.model_file(),
@@ -1321,10 +1321,10 @@ impl Store {
         .into_iter()
         .flatten()
         {
-            remove(&self.0.join(file))?;
+            removed |= remove(&self.0.join(file))?;
         }
-        remove(&self.0.join(service.checked_file()))?;
-        Ok(())
+        removed |= remove(&self.0.join(service.checked_file()))?;
+        Ok(removed)
     }
 
     /// The `.checked` record's two lines: the key's check, then a model
@@ -1468,16 +1468,18 @@ impl Store {
     }
 }
 
-fn remove(path: &Path) -> io::Result<()> {
+/// Remove `path`; one that is not there is removed already. Whether it was
+/// there.
+fn remove(path: &Path) -> io::Result<bool> {
     match fs::remove_file(path) {
         Ok(()) => {}
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
         Err(error) => return Err(error),
     }
     if let Some(parent) = path.parent() {
         fs::File::open(parent)?.sync_all()?;
     }
-    Ok(())
+    Ok(true)
 }
 
 /// Check a key and keep it only if it works. The plain answer, and whether
@@ -1566,13 +1568,14 @@ pub fn restart_after(
     ) {
         Ok(lock) => lock,
         Err(why) => {
+            let owed = Owed::of(done);
             return vec![format!(
                 "the lamp was not quiet with no update at work within {} min ({why}); {} at its next start",
                 change::QUIET_MOST.as_secs() / 60,
-                if done.restart_cloud {
-                    "the voice and pai-cloud take them"
-                } else {
-                    "the voice takes them"
+                match (owed.voice, owed.cloud) {
+                    (true, true) => "the voice and pai-cloud take them",
+                    (false, true) => "pai-cloud takes them",
+                    _ => "the voice takes them",
                 }
             )];
         }
@@ -2341,7 +2344,7 @@ pub fn answer_speaking(
             ),
         },
         Asked::Phonon(None) => match remove(&store.0.join(pai_msgs::phonon::CHOSEN_FILE)) {
-            Ok(()) => (
+            Ok(_) => (
                 json!({"done": {"service": pai_msgs::phonon::SERVICE, "uses": "lamp"}}),
                 Some(Done {
                     restart_voice: true,
@@ -2359,7 +2362,7 @@ pub fn answer_speaking(
             ),
         },
         Asked::Remove(service) => match store.remove(service) {
-            Ok(()) => (
+            Ok(_) => (
                 json!({"done": {"service": service.id(), "uses": "lamp"}}),
                 Some(Done {
                     restart_voice: true,
@@ -2599,7 +2602,8 @@ impl Check for Checked {
 
 /// [`AgentsAsked`] answered (#10758): a set checked as `keys.set`'s, but a
 /// model that made no tool call refused (`no_tool_calls`) and nothing kept;
-/// each change restarts pai-cloud alone, whose forwarder reads it at its
+/// a remove with nothing kept changes nothing and restarts nothing; each
+/// change restarts pai-cloud alone, whose forwarder reads it at its
 /// start. The voice never reads this folder, so it does not restart.
 fn answer_agents(
     asked: AgentsAsked,
@@ -2618,16 +2622,21 @@ fn answer_agents(
     match asked {
         AgentsAsked::Which => (json!({"done": agent_models(store)}), None),
         AgentsAsked::Remove => {
-            match Service::MODELS
-                .into_iter()
-                .try_for_each(|service| agents.remove(service))
-            {
-                Ok(()) => (
+            // Every service removed, so `?` before `||`; pai-cloud is owed a
+            // restart only when a file was there.
+            match Service::MODELS.into_iter().try_fold(false, |removed, service| {
+                Ok::<_, io::Error>(agents.remove(service)? || removed)
+            }) {
+                Ok(removed) => (
                     json!({"done": {"for": "agents", "mode": "shared"}}),
-                    done(
-                        "the reasoning agents' own model was removed: they share the fast brain's"
-                            .into(),
-                    ),
+                    removed
+                        .then(|| {
+                            done(
+                                "the reasoning agents' own model was removed: they share the fast brain's"
+                                    .into(),
+                            )
+                        })
+                        .flatten(),
                 ),
                 Err(error) => (
                     refused(

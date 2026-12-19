@@ -992,9 +992,12 @@ never land on the fast brain's.
   (`reset-plan-product.json`).
 - **Check:** as `keys.set`'s for a model service, but a model that makes no
   tool call is refused (`no_tool_calls`) and nothing is kept.
-- **Restart:** a set or remove restarts pai-cloud alone, whose forwarder
-  reads the folder's files as `own_agents_<file>` credentials at its start;
-  not the voice.
+- **Restart:** a set or remove that changed a file restarts pai-cloud
+  alone, whose forwarder reads the folder's files as `own_agents_<file>`
+  credentials at its start; not the voice. A remove with nothing kept
+  restarts nothing. The restart still waits for the quiet moment and
+  lamp-update's lock, as a key change's (`keys::restart_after`); not quiet
+  in time, the journal says `pai-cloud takes them at its next start`.
 - **Nothing set** (the default): every chat routes exactly as before.
 - **Tests:** `tests/it/keys.rs`
   (`the_agents_own_model_is_kept_apart_and_never_said`,

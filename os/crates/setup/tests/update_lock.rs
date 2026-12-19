@@ -1344,6 +1344,20 @@ fn a_model_key_change_restarts_the_voice_then_lamp_cloud_once_quiet() {
         said[0].contains("the voice and pai-cloud take them at its next start"),
         "{said:?}"
     );
+    // A cloud-only change (`agents.model.set` or `remove`, #10758) names
+    // pai-cloud alone.
+    let cloud_only = keys::Done {
+        restart_voice: false,
+        restart_cloud: true,
+        restart_phonon: false,
+        said: "the agents' model was set".to_owned(),
+    };
+    let said = keys::restart_after(&cloud_only, &mut ears, &records, &mut units);
+    assert!(units.calls.is_empty());
+    assert!(
+        said[0].contains("; pai-cloud takes them at its next start"),
+        "{said:?}"
+    );
     drop(update);
     let _ = fs::remove_dir_all(folder);
 }
