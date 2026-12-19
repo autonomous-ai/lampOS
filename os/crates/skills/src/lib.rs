@@ -2126,7 +2126,7 @@ pub struct Permissions {
     pub messages: bool,
     /// It may know whether a face at the lamp is one the eyes know, and
     /// whether it is the person who asked it, never whose (a watch's: the
-    /// eyes' answer on their who socket, asked by the program).
+    /// eyes' answer on the bus's `eyes/who`, asked by the program).
     #[serde(default)]
     pub known_faces: bool,
     /// Its note to the voice is told who is at the lamp, after it: a known

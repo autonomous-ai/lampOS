@@ -86,7 +86,7 @@ pub struct Real {
     /// (#1968, `crate::photos`).
     pub photos: Option<crate::photos::Place>,
     /// The eyes asked for the faces they know and to forget one, where
-    /// their request socket is (#2192, `crate::faces`).
+    /// pai-cloud has a bus to ask them on (#2192, `crate::faces`).
     pub faces: Option<crate::faces::Eyes>,
     /// The lamp's timers and reminders for the app (#2195,
     /// `crate::schedule`).
@@ -205,24 +205,12 @@ pub struct Texts {
     /// listened for from the start, and those waiting to go.
     unasked: Option<Subscriber>,
     outbox: crate::unasked::Outbox,
-    /// The eyes' who socket (`PAI_EYES_WHO_SOCKET`), asked whether each
+    /// The bus root the eyes are asked on (`eyes/who`, #10152) whether each
     /// one a named text names still said yes to being named as it goes
-    /// (#2562, #10152). None: no text goes named.
-    who_socket: Option<PathBuf>,
+    /// (#2562). None: no text goes named.
+    who_bus: Option<PathBuf>,
     /// How the eyes last answered that ask, a word for the journal.
     eyes_said: Option<&'static str>,
-}
-
-/// The eyes' who socket as the environment gives it
-/// (`crate::photos::SOCKET_ENVIRONMENT`, `PAI_EYES_WHO_SOCKET`): an
-/// absolute path only, else none.
-pub fn who_socket_from_environment() -> Option<PathBuf> {
-    who_socket_of(pai_env::var_os(crate::photos::SOCKET_ENVIRONMENT))
-}
-
-/// `value` as the eyes' who socket: an absolute path only, else none.
-pub fn who_socket_of(value: Option<std::ffi::OsString>) -> Option<PathBuf> {
-    value.map(PathBuf::from).filter(|path| path.is_absolute())
 }
 
 impl Texts {
@@ -241,10 +229,10 @@ impl Texts {
         self
     }
 
-    /// The eyes' who socket, asked whether a named text may go named as it
-    /// goes; none, no text goes named.
-    pub fn checking_names_at(mut self, who_socket: Option<PathBuf>) -> Self {
-        self.who_socket = who_socket;
+    /// The bus root the eyes are asked on whether a named text may go named
+    /// as it goes (pai-cloud's own); none, no text goes named.
+    pub fn checking_names_at(mut self, who_bus: Option<PathBuf>) -> Self {
+        self.who_bus = who_bus;
         self
     }
 }
@@ -1260,7 +1248,7 @@ impl Lamp for Real {
         if give {
             // Asked now, as it goes on to the broker: a yes taken back while
             // the text waited on the bus names nobody (#2562).
-            let socket = texts.who_socket.as_deref();
+            let socket = texts.who_bus.as_deref();
             let said = std::cell::Cell::new(None);
             heard.due = texts.outbox.due_checked(|named| {
                 let (yes, how) = crate::unasked::still_tellable(socket, named);
@@ -1273,7 +1261,7 @@ impl Lamp for Real {
             {
                 texts.eyes_said = Some(how);
                 heard.lines.push(format!(
-                    "the eyes' who socket is {how} for a yes to being named"
+                    "the eyes' who service is {how} for a yes to being named"
                 ));
             }
         } else {
@@ -2050,20 +2038,5 @@ mod tests {
         let lamp = bare(places, Some(now), "812+460a1a1aa2b3");
         assert_eq!(lamp.identity().version, "812+460a1a1aa2b3");
         let _ = std::fs::remove_dir_all(root);
-    }
-
-    /// #10152: a named text's yes is asked of the eyes' who socket the unit
-    /// gives (`PAI_EYES_WHO_SOCKET`, the photos' and faces' own), an
-    /// absolute path only; none, nothing goes named.
-    #[test]
-    fn the_who_socket_is_an_absolute_path_or_none() {
-        assert_eq!(crate::photos::SOCKET_ENVIRONMENT, "PAI_EYES_WHO_SOCKET");
-        assert_eq!(
-            who_socket_of(Some("/run/pai-eyes/who.sock".into())),
-            Some(PathBuf::from("/run/pai-eyes/who.sock"))
-        );
-        assert_eq!(who_socket_of(Some("who.sock".into())), None);
-        assert_eq!(who_socket_of(Some("".into())), None);
-        assert_eq!(who_socket_of(None), None);
     }
 }

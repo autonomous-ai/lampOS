@@ -233,10 +233,12 @@ with the room as it is then: the "Ghosts" row is read from it.
   [eyes.md](eyes.md), "Recording looks for measuring".
 - **`pai-vision-eval`** (`crates/vision-eval`, built):
   - `session --people PA:enrolled:glasses,PB:enrolled,SA:stranger
-    [--remember] [--day 2] [--from STEP] [--who-socket PATH]` runs the
+    [--remember] [--day 2] [--from STEP] [--who-service eyes/eval_who]` runs the
     script on the lamp beside a recording: it shows each step, waits its
     seconds or for Enter when someone sits down or leaves, asks the eyes to
-    remember enrolled people with `--remember` once one clear face sits
+    remember enrolled people on the bus (`--who-service`: `eyes/who` by
+    default, the session's `eyes/eval_who`; `PAI_BUS_ROOT` or
+    `/run/pai-bus`; #10152, `--who-socket` is gone) with `--remember` once one clear face sits
     still ("Remembering a person"), and writes `timeline.jsonl`
     into the newest recording's folder. An id is letters only (the eyes
     remember a face under a name, and refuse a digit in one: the dry run's
@@ -323,15 +325,14 @@ with the room as it is then: the "Ghosts" row is read from it.
    is told one either (eyes.md "Who is asked on the bus"); a `--known-file` an older
    unit still passes is left out. It restarts the eyes and waits for the journal to say they are
    recording (`vision-session-test.sh` checks it with stand-ins).
-3. Run the session as root, so it can reach the socket and the folder, and
-   the eyes take its remembering: by hand they take a request from root in
-   a login session alone, `sudo` from the ssh shell itself (their who
-   socket's caller check, eyes.md "Who is there"; root in a tmux that
-   systemd placed in a scope of its own, or under `systemd-run`, is in no
-   login session's scope and is refused, and as `pai` each remember is
-   answered `{"error":"authority"}`):
-   `sudo pai-vision-eval session --people … --who-socket
-   /run/pai-eyes/eval-who.sock` (with `--remember` on day 1). Its
+3. Run the session as root, so it can reach the folder, and the eyes take
+   its remembering: by hand they take a call from root in a login session
+   alone, `sudo` from the ssh shell itself (their caller check on the bus,
+   eyes.md "Who is asked on the bus"; root in a tmux that systemd placed in
+   a scope of its own, or under `systemd-run`, is in no login session's
+   scope and is refused, and `pai` is refused too):
+   `sudo pai-vision-eval session --people … --who-service eyes/eval_who`
+   (with `--remember` on day 1). Its
    `timeline.jsonl` is then root's (0600), in the eyes' recording folder.
 4. `sudo tools/vision-session.sh stop` removes the drop-in and restarts the
    eyes: the product build is back, and it warns while recordings or the

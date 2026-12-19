@@ -407,9 +407,9 @@ const EDITED: &[(&str, &str, &str)] = &[
         "lamp-4ace/pai-skills.service",
         "# PAI_SKILLS_KNOWN_FILE: the eyes' known file, for the person a hello is asked for (one an hour\n\
          # each), as the product unit; an older binary ignores it.\n",
-        "# PAI_EYES_WHO_SOCKET: the eyes' who socket, asked who is known for the person a hello is asked for (one\n\
-         # an hour each), as the product unit; an older binary ignores it. The eyes answer pai-skills.service run as\n\
-         # pai alone (#10152), so here, as orangepi, they refuse it and nobody is known.\n",
+        "# PAI_EYES_WHO_SOCKET: as the product unit gave it (#10686); pai-skills no longer reads it, as it asks the eyes\n\
+         # on the bus (#10152), and the binary pinned below never did. The eyes answer pai-skills.service run as\n\
+         # pai alone, so here, as orangepi, they would refuse it and nobody is known.\n",
     ),
     (
         "lamp-4ace/pai-skills.service",

@@ -5419,8 +5419,8 @@ fn asking_the_policy_with(
 }
 
 /// [`asking_the_policy_with`] with `PAI_SKILLS_ASK` as `ask` says, and the
-/// eyes' who socket at `who.sock` in `root` (no eyes there unless a test puts
-/// them: [`KnownEyes`]).
+/// eyes asked on its bus (no eyes there unless a test puts them:
+/// [`KnownEyes`]).
 fn asking_with(
     root: &Path,
     clock: &Clock,
@@ -5475,7 +5475,6 @@ fn asking_with_env(
         ])
         .args(clock.args())
         .env("PAI_SKILLS_ASK", ask)
-        .env("PAI_EYES_WHO_SOCKET", root.join("who.sock"))
         .envs(envs.iter().copied());
     let running = Running(command.spawn().unwrap());
     clock.started();
@@ -5675,7 +5674,7 @@ fn skipping_the_ask_a_hello_is_still_asked_of_the_policy() {
         .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
         .unwrap();
     // A known face at the lamp, as the eyes answer it.
-    let known = KnownEyes::at(&root.join("who.sock"));
+    let known = KnownEyes::at(&root.join("bus"));
     known.know(Some("Alpha"));
     let deadline = Instant::now() + Duration::from_secs(30);
     let mut answered = Vec::new();
@@ -12642,80 +12641,125 @@ fn shows_again_after_expiry(
     still_shows(reached, mark, events, "refresh after expiry");
 }
 
-/// A stand-in for the eyes' who socket (#10152): each
-/// `{"known_subscribe":true}` kept and sent the one known it is given,
-/// renewed just now, or nobody: at once, on each change and every
-/// heartbeat, as the eyes push it.
+/// A stand-in for the eyes on the bus's `eyes/who` and `eyes/known`
+/// (#10152): each `{"known_wait":REV}` on `eyes/known`, and each ask on
+/// `eyes/who`, answered with the one known it is given, renewed
+/// just now, or nobody: at once for a count not its own, else at its next
+/// change or heartbeat, as the eyes answer the waits.
 struct KnownEyes {
-    known: Arc<std::sync::Mutex<Option<String>>>,
-    subscribed: Arc<std::sync::Mutex<Vec<UnixStream>>>,
+    /// The one known, and the count of its changes.
+    known: Arc<std::sync::Mutex<(Option<String>, u64)>>,
+    /// The waits held now.
+    waiting: Arc<std::sync::atomic::AtomicUsize>,
+    stop: Arc<AtomicBool>,
+}
+
+impl Drop for KnownEyes {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+    }
 }
 
 impl KnownEyes {
-    fn at(socket: &Path) -> Self {
-        let listener = UnixListener::bind(socket).unwrap();
-        let known: Arc<std::sync::Mutex<Option<String>>> = Arc::default();
-        let subscribed: Arc<std::sync::Mutex<Vec<UnixStream>>> = Arc::default();
-        let (said, kept) = (Arc::clone(&known), Arc::clone(&subscribed));
-        std::thread::spawn(move || {
-            for mut stream in listener.incoming().flatten() {
-                let mut line = String::new();
-                if BufReader::new(&stream).read_line(&mut line).is_err() {
-                    continue;
-                }
-                assert_eq!(line.trim(), pai_msgs::known::KNOWN_SUBSCRIBE);
-                let mut kept = kept.lock().unwrap();
-                if writeln!(stream, "{}", Self::line(&said)).is_ok() {
-                    kept.push(stream);
-                }
-            }
-        });
-        let (said, beating) = (Arc::clone(&known), Arc::downgrade(&subscribed));
-        std::thread::spawn(move || {
-            loop {
-                std::thread::sleep(pai_msgs::known::SUBSCRIBE_HEARTBEAT);
-                let Some(subscribed) = beating.upgrade() else {
-                    return;
-                };
-                let line = Self::line(&said);
-                subscribed
-                    .lock()
-                    .unwrap()
-                    .retain_mut(|stream| writeln!(stream, "{line}").is_ok());
-            }
-        });
-        Self { known, subscribed }
-    }
-
-    fn line(known: &std::sync::Mutex<Option<String>>) -> String {
-        let name = known.lock().unwrap().clone();
-        let answer = pai_msgs::known::KnownAnswer {
-            age_ms: name.as_ref().map(|_| 0),
-            name,
-            ..pai_msgs::known::KnownAnswer::default()
-        };
-        serde_json::to_string(&answer).unwrap()
-    }
-
-    /// From now on, `name` is the one known; none, nobody: sent to the
-    /// program at once, and waited for until it has heard it.
-    fn know(&self, name: Option<&str>) {
-        *self.known.lock().unwrap() = name.map(str::to_owned);
-        let line = Self::line(&self.known);
-        self.subscribed
-            .lock()
+    /// On the bus at `root`, the program's own (`--bus-root`).
+    fn at(root: &Path) -> Self {
+        use pai_bus::service::{Caller, Server, Writer};
+        let bind = |service, type_name| {
+            Server::bind_private_for_test(
+                &Bus::new(root).unwrap(),
+                service,
+                type_name,
+                "eyes",
+                &[Writer::new("pai-skills.service", "root")],
+                Caller {
+                    pid: 1,
+                    uid: 0,
+                    unit: Some("pai-skills.service".to_owned()),
+                },
+            )
             .unwrap()
-            .retain_mut(|stream| writeln!(stream, "{line}").is_ok());
+        };
+        // The asks on eyes/who, the waits on eyes/known.
+        let mut servers = [
+            bind(pai_msgs::known::WHO_SERVICE, pai_msgs::known::WHO_TYPE),
+            bind(pai_msgs::known::KNOWN_SERVICE, pai_msgs::known::KNOWN_TYPE),
+        ];
+        let known: Arc<std::sync::Mutex<(Option<String>, u64)>> = Arc::default();
+        let waiting: Arc<std::sync::atomic::AtomicUsize> = Arc::default();
+        let stop: Arc<AtomicBool> = Arc::default();
+        let (said, held, stopping) = (Arc::clone(&known), Arc::clone(&waiting), Arc::clone(&stop));
+        std::thread::spawn(move || {
+            let mut waits = Vec::new();
+            while !stopping.load(Ordering::SeqCst) {
+                let (name, rev) = said.lock().unwrap().clone();
+                let answer = |rev: Option<u64>| {
+                    serde_json::to_value(pai_msgs::known::KnownAnswer {
+                        age_ms: name.as_ref().map(|_| 0),
+                        name: name.clone(),
+                        rev,
+                        ..pai_msgs::known::KnownAnswer::default()
+                    })
+                    .unwrap()
+                };
+                for server in &mut servers {
+                    let Ok(Some(call)) = server.recv(Duration::from_millis(3)) else {
+                        continue;
+                    };
+                    match call.body.get(pai_msgs::known::KNOWN_WAIT) {
+                        Some(after) if after.as_u64() == Some(rev) => {
+                            waits.push((call, Instant::now()));
+                        }
+                        Some(_) => {
+                            let _ = server.reply(call, Ok(answer(Some(rev))));
+                        }
+                        None => {
+                            let _ = server.reply(call, Ok(answer(None)));
+                        }
+                    }
+                    server.forget_kept();
+                }
+                let mut kept = Vec::new();
+                for (call, since) in waits.drain(..) {
+                    if call.body[pai_msgs::known::KNOWN_WAIT].as_u64() != Some(rev)
+                        || since.elapsed() >= pai_msgs::known::SUBSCRIBE_HEARTBEAT
+                    {
+                        let _ = servers[1].reply(call, Ok(answer(Some(rev))));
+                    } else {
+                        kept.push((call, since));
+                    }
+                }
+                waits = kept;
+                held.store(waits.len(), Ordering::SeqCst);
+            }
+        });
+        Self {
+            known,
+            waiting,
+            stop,
+        }
+    }
+
+    /// From now on, `name` is the one known; none, nobody: answered to the
+    /// program's wait at once, and waited for until it has heard it.
+    fn know(&self, name: Option<&str>) {
+        {
+            let mut known = self.known.lock().unwrap();
+            known.0 = name.map(str::to_owned);
+            known.1 += 1;
+        }
         self.heard();
     }
 
-    /// Until the program has heard what the eyes now say: it has
-    /// subscribed (it subscribes again within 2 s of the socket appearing)
-    /// and had a moment to read the last push.
+    /// Until the program has heard what the eyes now say: it waits on them
+    /// (it asks again within 2 s of the eyes appearing) and had a moment to
+    /// read the last answer.
     fn heard(&self) {
         let until = Instant::now() + Duration::from_secs(10);
-        while self.subscribed.lock().unwrap().is_empty() {
-            assert!(Instant::now() < until, "the program did not subscribe");
+        while self.waiting.load(Ordering::SeqCst) == 0 {
+            assert!(
+                Instant::now() < until,
+                "the program did not wait on the eyes"
+            );
             std::thread::sleep(Duration::from_millis(20));
         }
         std::thread::sleep(Duration::from_millis(100));
@@ -12727,7 +12771,7 @@ impl KnownEyes {
 /// is asked of the ring, a visit gives one text on `messages/out`, and the
 /// face of the person who asked, known by the eyes again, ends it and gives
 /// the mark back, with no text, and "I'm off guard" said aloud through the
-/// voice's say service (#2562). The eyes are asked on their who socket
+/// voice's say service (#2562). The eyes are asked on the bus (`eyes/who`)
 /// (#10152); an older unit's `--known-file` is taken and ignored.
 #[test]
 fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
@@ -12756,7 +12800,7 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
         .publisher_declared(LightReached::TOPIC, &LightReached::declaration(), "ring")
         .unwrap();
     let known = root.join("known");
-    let eyes = KnownEyes::at(&root.join("who.sock"));
+    let eyes = KnownEyes::at(&root.join("bus"));
     let tools = root.join("tools");
     // The voice's say service: each ask, said at once.
     let voice = UnixListener::bind(root.join("say.sock")).unwrap();
@@ -12789,7 +12833,6 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
             ])
             .args(clock.args())
             .env("PAI_LIGHT_REQUESTS", "on")
-            .env("PAI_EYES_WHO_SOCKET", root.join("who.sock"))
             .env_remove("PAI_SKILLS_ASK")
             .spawn()
             .unwrap(),

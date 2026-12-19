@@ -366,11 +366,13 @@ fn the_unit_names_memorys_forget_socket_for_its_own_group() {
     assert!(UNIT.lines().any(|line| line == given), "{given}");
     let group = flag("--forget-group").unwrap();
     assert!(UNIT.lines().any(|line| line == format!("Group={group}")));
-    let eyes = pai_cloud::faces::Eyes::from(|name| match name {
-        "PAI_EYES_WHO_SOCKET" => Some("/run/pai-eyes/who.sock".to_owned()),
-        "PAI_MEMORY_FORGET_SOCKET" => Some(socket.clone()),
-        _ => None,
-    })
+    let eyes = pai_cloud::faces::Eyes::from(
+        |name| match name {
+            "PAI_MEMORY_FORGET_SOCKET" => Some(socket.clone()),
+            _ => None,
+        },
+        Some(pai_bus::DEFAULT_ROOT.into()),
+    )
     .unwrap();
     assert_eq!(eyes.memory, Some(socket.into()));
 }

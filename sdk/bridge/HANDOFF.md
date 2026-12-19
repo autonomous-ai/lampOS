@@ -179,8 +179,10 @@ See the [lifecycle boundary](../../os/docs/developer-kit-product.md).
   calls taken and the next refused (`16 calls are under way already`).
 - **Services** (ids 1 to 24, in this order): `voice/say`, `body/mood`,
   `body/gaze`, `actions/call`, `actions/tools`, `skills/call`, `skills/tools`,
-  `schedule/call`, `memory/call` (closed in this cut, below), `eyes/who`,
-  `tasks/call` (pai-tasks'
+  `schedule/call`, `memory/call` (closed in this cut, below), `eyes/who`
+  (asked of the eyes on the bus's private `eyes/who` as
+  `pai-bridge.service`, #10152; `robot/socket` still reaches their who
+  socket until it goes), `tasks/call` (pai-tasks'
   `request.sock`), `think/fast`, `think/slow`, `robot/socket`, and deploy's
   `apps/deploy`, `apps/start`, `apps/stop`, `apps/remove`, `apps/list`,
   `apps/logs` (below), and the kit's skills, `skills/check`, `skills/push`,

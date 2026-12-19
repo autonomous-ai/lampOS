@@ -22,7 +22,7 @@
 //!
 //! A named text (older senders, #2562) is sent
 //! named only when it can go at once, with the broker there, and the eyes,
-//! asked just then on their who socket (`{"tellable_check":[ids]}`,
+//! asked just then on the bus's `eyes/who` (`{"tellable_check":[ids]}`,
 //! [`still_tellable`], [`Outbox::due_checked`]; #10152: no longer a file),
 //! say each one it names still said yes: a text that waited on the bus
 //! while a yes was taken back goes unnamed, and so does one the eyes don't
@@ -63,17 +63,17 @@ pub fn on_from(value: Option<&str>) -> bool {
 pub const TELLABLE_WITHIN: Duration = pai_skills::known::ANSWER_WITHIN;
 
 /// Whether each of `named`, person ids, still said yes to being named, as
-/// the eyes at `socket` say now on their who socket
-/// (`{"tellable_check":[ids]}`, #2562, #10152), one ask within
+/// the eyes on the bus at `bus` say now (`eyes/who`,
+/// `{"tellable_check":[ids]}`, #2562, #10152), one ask within
 /// [`TELLABLE_WITHIN`]; and how they answered, a word for the journal,
-/// never a name. No socket, no answer in time, a refusal, eyes too old to
-/// know the ask, or anything but their yes: no, and the text goes as its
-/// unnamed words.
-pub fn still_tellable(socket: Option<&Path>, named: &[String]) -> (bool, &'static str) {
-    let Some(socket) = socket else {
+/// never a name. No bus given, no eyes serving it, no answer in time, a
+/// refusal, eyes too old to know the ask, or anything but their yes: no,
+/// and the text goes as its unnamed words.
+pub fn still_tellable(bus: Option<&Path>, named: &[String]) -> (bool, &'static str) {
+    let Some(bus) = bus else {
         return (false, "not given");
     };
-    match pai_skills::known::tellable_now(socket, named, TELLABLE_WITHIN) {
+    match pai_skills::known::tellable_now(bus, named, TELLABLE_WITHIN) {
         Ok(yes) => (yes, "answering"),
         Err(how) => (false, how.said()),
     }
@@ -555,8 +555,8 @@ mod tests {
         assert_eq!(ENVIRONMENT, "PAI_SKILL_MESSAGES");
     }
 
-    /// A stand-in for the eyes' who socket: each ask's line kept, and
-    /// answered `answer(line)`; `None`, nothing said.
+    /// A stand-in for the eyes on the bus's `eyes/who`: each ask's body
+    /// kept, and answered `answer(body)`; `None`, nothing said.
     fn eyes(
         answer: impl Fn(&str) -> Option<String> + Send + 'static,
     ) -> (
@@ -564,36 +564,22 @@ mod tests {
         std::path::PathBuf,
         std::sync::mpsc::Receiver<String>,
     ) {
-        use std::io::{BufRead, BufReader, Write};
         // Short: a socket's whole path has to fit in 103 bytes.
         let dir = tempfile::Builder::new()
             .prefix("ey")
             .tempdir_in("/tmp")
             .unwrap();
-        let socket = dir.path().join("who.sock");
-        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        let bus = dir.path().to_path_buf();
         let (heard, asked) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            let mut held = Vec::new();
-            for stream in listener.incoming() {
-                let Ok(mut stream) = stream else { break };
-                let mut line = String::new();
-                if BufReader::new(&stream).read_line(&mut line).is_err() {
-                    continue;
-                }
-                let _ = heard.send(line.trim().to_owned());
-                match answer(line.trim()) {
-                    Some(reply) => {
-                        let _ = writeln!(stream, "{reply}");
-                    }
-                    None => held.push(stream),
-                }
-            }
+        pai_ipc::eyes_who::fake_eyes_by(&bus, "pai-cloud.service", usize::MAX, move |body| {
+            let line = body.to_string();
+            let _ = heard.send(line.clone());
+            answer(&line).and_then(|reply| serde_json::from_str(&reply).ok())
         });
-        (dir, socket, asked)
+        (dir, bus, asked)
     }
 
-    /// #10152: a named text's yes is asked of the eyes' who socket, by the
+    /// #10152: a named text's yes is asked of the eyes on the bus, by the
     /// ids it names, one ask, never a name: their yes goes named; their no,
     /// a refusal, eyes too old to know the ask, no answer within the bound,
     /// no eyes or no socket given: unnamed.
@@ -611,7 +597,9 @@ mod tests {
         assert_eq!(still_tellable(Some(&socket), &ids), (true, "answering"));
         assert_eq!(
             asked.try_recv().unwrap(),
-            pai_msgs::known::tellable_ask(&ids),
+            serde_json::from_str::<serde_json::Value>(&pai_msgs::known::tellable_ask(&ids))
+                .unwrap()
+                .to_string(),
             "one ask, by id"
         );
         for (answer, how) in [
@@ -637,7 +625,7 @@ mod tests {
         let began = std::time::Instant::now();
         assert_eq!(still_tellable(Some(&socket), &ids), (false, "late"));
         assert!(began.elapsed() < TELLABLE_WITHIN + Duration::from_millis(500));
-        let gone = socket.with_file_name("gone.sock");
+        let gone = socket.join("gone");
         assert_eq!(still_tellable(Some(&gone), &ids), (false, "not reached"));
         assert_eq!(still_tellable(None, &ids), (false, "not given"));
         // Nothing an id: no, and nothing asked.

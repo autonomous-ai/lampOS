@@ -303,11 +303,12 @@ gone) closes the camera on time
 
 `/run/pai-eyes` holds what the eyes write while they run:
 `who.sock` (no `frames.sock` since #10547; no `known` or `tellable` since
-#10152: who is known is asked on `who.sock`; no sight file, `sight.jpg`, and
+#10152: who is known is asked of the eyes, on `who.sock` by the voice and on
+the bus's `eyes/who` and `eyes/known` by the other parts; no sight file, `sight.jpg`, and
 no full look, `look.jpg`, since #10152). pai-seen and pai-npu
 run as the same user (`pai`) and must not read it, so they hide it
-(`InaccessiblePaths=-/run/pai-eyes`); pai-cloud and pai-skills reach
-`who.sock` there by design. A `-` path is skipped when it
+(`InaccessiblePaths=-/run/pai-eyes`); pai-cloud and pai-skills, which
+reached `who.sock` there, ask the eyes on the bus now. A `-` path is skipped when it
 is not there as the part starts, so the folder is made at boot by the
 product's tmpfiles (`pai.conf`, `pai`'s, 0755), before any part
 starts: pai-seen starts before the eyes. And the eyes' unit keeps it
@@ -1966,8 +1967,9 @@ this room" until someone asks to be recognised.
   memory alone (`known_now::KnownNow`) and renewed every two seconds while
   they are there; nobody is kept when nobody is near (with
   `PAI_FACE_KNOWN_HOLD=on`, once the hold is over, [below](#held-through-a-miss)).
-  It is asked on the who socket, `{"known":true}`, never read from a file
-  ([below](#who-is-known-asked-10152)). With `PAI_MEMORY_STABLE_ID=on`
+  It is asked of the eyes, `{"known":true}` (on the who socket by the
+  voice, on the bus's `eyes/who` by the other parts), never read from a
+  file ([below](#who-is-known-asked-10152)). With `PAI_MEMORY_STABLE_ID=on`
   the person's memory id is given beside the name (`id`); off, the name
   alone, as before.
 - **Their face.** With `PAI_EYES_SPEAKING=on` and `PAI_BUS=on` too, the
@@ -2041,7 +2043,9 @@ after 1.5 s: the same request was answered 3.5 s after the end of speech.
 
 ### Who is known, asked (#10152)
 
-Who is known at the lamp is an ask on the who socket, never a file. The
+Who is known at the lamp is an ask of the eyes, never a file: on the who
+socket by the voice, on the bus by the other parts (#10152,
+[below](#who-is-asked-on-the-bus-10152)). The
 PM's ruling on the topic rule (#10152, Queue c7688637392): "`known` does
 not become a topic. A name does not go in front of every reader. It
 becomes an ask on the who service". Until then the eyes wrote the files
@@ -2124,13 +2128,15 @@ no longer pass it.
   change of that, with no name, and once a minute, while any change was
   heard, how many and how late after the eyes made them (`changes of who
   is known heard in the last minute: N, after p50 X ms, most Y ms`).
-- **pai-skills** subscribes on one thread for its life
-  (`pai_skills::known::Eyes`), so a watch, a hello and a watch's tool call
-  read the last answer and never wait on the eyes; a service's read, on a
-  thread of its own, asks `{"known":true}` once.
-- **pai-skills** uses `PAI_EYES_WHO_SOCKET` in place of reading
-  `PAI_SKILLS_KNOWN_FILE`, and **pai-cloud** asks `tellable_check` in
-  place of reading `tellable` beside `PAI_CLOUD_KNOWN_FILE`
+- **pai-skills** keeps a wait on `eyes/known`, on its own bus root, on one
+  thread for its life (`pai_skills::known::Eyes`), so a watch, a hello and
+  a watch's tool call read the last answer and never wait on the eyes; a
+  service's read, on a thread of its own, asks `{"known":true}` once on
+  `eyes/who`.
+- **pai-skills** asks the eyes on the bus in place of reading
+  `PAI_SKILLS_KNOWN_FILE` (`PAI_EYES_WHO_SOCKET` is no longer read), and
+  **pai-cloud** asks `tellable_check` on `eyes/who` in place of reading
+  `tellable` beside `PAI_CLOUD_KNOWN_FILE`
   ([skills.md](skills.md), [guard-mode.md](guard-mode.md),
   [cloud.md](cloud.md)). The simulator's eyes answer `{"known":true}` and
   keep `{"known_subscribe":true}` too
@@ -2235,6 +2241,15 @@ goes.
 
   On a lamp both wait for a turn of the eyes' loop, up to 250 ms while a
   face is in view, which dominates; the lamp's figure is the kit's.
+- **Who asks there now:** pai-skills (who is known: its waits on
+  `eyes/known` and its read's one ask, on its own bus root; skills.md),
+  pai-cloud (a named
+  text's yes, `tellable_check`; the app's photo faces, the faces it knows
+  and their removal; cloud.md), and by hand `pai-cloud face-remove` and
+  `pai-vision-eval` (a session's `eyes/eval_who`, vision-eval.md), and the
+  kit's bridge for its `eyes/who` service (`sdk/bridge/src/services.rs`).
+  The voice and the simulator still ask the socket, and the kit's
+  `robot/socket` still reaches it; it goes when they have moved.
 
 ### Held through a miss
 

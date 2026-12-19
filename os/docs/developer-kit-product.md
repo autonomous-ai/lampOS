@@ -145,9 +145,10 @@ or kept for a reason. One is kept: the skills manage helper's
 bridge, and only while Connect SDK is on (docs/skills.md, "Skills pushed from
 the developer kit").
 
-The eyes' who socket checks its caller the same way (eyes.md, "Who is
-there", who may ask): it takes the bridge's `eyes/who`, and a `robot/socket`
-line to that socket, from `pai-bridge.service` run as `pai`, only while
+The eyes check their caller the same way (eyes.md, "Who is
+there", who may ask): they take the bridge's `eyes/who`, a call on the bus's
+`eyes/who` (#10152), and a `robot/socket` line to their who socket, from
+`pai-bridge.service` run as `pai`, only while
 Connect SDK is on (read at each request), and only the four requests the
 kit documents: `remember` (its `one_face` form too, which only narrows how
 the face is kept), `forget`, `list` and `who`. A program the kit

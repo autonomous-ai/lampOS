@@ -13,7 +13,7 @@
 //! this process or another: the eyes keep no answer for a retry, so none is
 //! ever given back to another call.
 use pai_bus::{Bus, service::Client};
-use pai_msgs::known::{KNOWN_SERVICE, KNOWN_TYPE, WHO_SERVICE, WHO_TYPE};
+use pai_msgs::known::{KNOWN_SERVICE, KNOWN_TYPE, WHO_TYPE};
 use serde_json::Value;
 use std::{
     collections::VecDeque,
@@ -119,6 +119,12 @@ fn turn(shared: &Shared, deadline: Instant) -> Option<Turn<'_>> {
     }
 }
 
+/// The bus's own root on a lamp (`PAI_BUS_ROOT` unset), for a part run by
+/// hand that asks the eyes there.
+pub use pai_bus::DEFAULT_ROOT;
+/// The lamp's who service, and a recording session's in its place.
+pub use pai_msgs::known::{EVAL_WHO_SERVICE, WHO_SERVICE};
+
 /// Calls made by this process, for each call's own id.
 static CALLS: AtomicU64 = AtomicU64::new(0);
 
@@ -164,6 +170,19 @@ pub fn wait(root: &Path, source: &str, rev: Option<u64>, within: Duration) -> io
     )
 }
 
+/// [`ask`] of the eyes serving `service`: `eyes/who`, or a recording
+/// session's `eyes/eval_who` (`pai_msgs::known::EVAL_WHO_SERVICE`), which
+/// only `pai-vision-eval` asks.
+pub fn ask_service(
+    root: &Path,
+    service: &'static str,
+    source: &str,
+    body: &Value,
+    within: Duration,
+) -> io::Result<Value> {
+    ask_at(root, (service, WHO_TYPE), source, body, within)
+}
+
 fn ask_at(
     root: &Path,
     (service, type_name): (&'static str, &'static str),
@@ -203,6 +222,84 @@ fn ask_at(
     answer
 }
 
+/// For tests of the parts that ask: a bus root of its own under `/tmp`, short
+/// enough for a socket's whole path (103 bytes) even on a Mac, whose
+/// temporary folder (`$TMPDIR`, under `/var/folders`) is too long for it;
+/// removed by the caller.
+#[cfg(any(test, feature = "test-seam"))]
+pub fn test_root() -> PathBuf {
+    static MADE: AtomicU64 = AtomicU64::new(0);
+    let root = Path::new("/tmp").join(format!(
+        "w{}_{}",
+        std::process::id(),
+        MADE.fetch_add(1, Ordering::Relaxed)
+    ));
+    let _ = std::fs::remove_dir_all(&root);
+    root
+}
+
+/// For tests of the parts that ask: eyes on the bus at `root` that take each
+/// call as from `unit` run as root (the kernel's naming is a test's here),
+/// answer the calls in turn with `answers`, and give back each call's body.
+/// Bound before it returns, so an ask made then finds it; a call past the
+/// answers, or none within 20 s, ends it.
+#[cfg(any(test, feature = "test-seam"))]
+pub fn fake_eyes(
+    root: &Path,
+    unit: &str,
+    answers: Vec<Value>,
+) -> std::thread::JoinHandle<Vec<Value>> {
+    let mut answers = answers.into_iter();
+    let calls = answers.len();
+    fake_eyes_by(root, unit, calls, move |_| answers.next())
+}
+
+/// [`fake_eyes`] answering each of `calls` calls with what `answer` makes of
+/// its body, as it comes (a test that looks at what the eyes would find);
+/// `None` answers nothing, as eyes that hold a call and never reply.
+#[cfg(any(test, feature = "test-seam"))]
+pub fn fake_eyes_by(
+    root: &Path,
+    unit: &str,
+    calls: usize,
+    mut answer: impl FnMut(&Value) -> Option<Value> + Send + 'static,
+) -> std::thread::JoinHandle<Vec<Value>> {
+    use pai_bus::service::{Caller, Server, Writer};
+    let bus = Bus::new(root).expect("a test's bus");
+    let listed: &'static str = Box::leak(unit.to_owned().into_boxed_str());
+    let mut eyes = Server::bind_private_for_test(
+        &bus,
+        WHO_SERVICE,
+        WHO_TYPE,
+        "eyes",
+        &[Writer::new(listed, "root")],
+        Caller {
+            pid: 1,
+            uid: 0,
+            unit: Some(unit.to_owned()),
+        },
+    )
+    .expect("a test's eyes");
+    std::thread::spawn(move || {
+        let (mut asked, mut held) = (Vec::new(), Vec::new());
+        for _ in 0..calls {
+            let Ok(Some(call)) = eyes.recv(Duration::from_secs(20)) else {
+                break;
+            };
+            asked.push(call.body.clone());
+            match answer(&call.body) {
+                Some(said) => {
+                    let _ = eyes.reply(call, Ok(said));
+                }
+                None => held.push(call),
+            }
+            eyes.forget_kept();
+        }
+        drop(held);
+        asked
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -211,7 +308,8 @@ mod tests {
 
     /// The bus in a folder of its own, removed after.
     fn root(name: &str) -> PathBuf {
-        let root = std::env::temp_dir().join(format!("who-{name}-{}", std::process::id()));
+        // Under /tmp: a Mac's temporary folder is too long for a socket's path.
+        let root = Path::new("/tmp").join(format!("who-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         root
     }

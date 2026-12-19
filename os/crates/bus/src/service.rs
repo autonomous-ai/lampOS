@@ -542,6 +542,24 @@ struct Pending {
 }
 type Outcome = Result<Value, String>;
 
+/// A test's private caller with no kernel to name it (off Linux): the pid
+/// its reply socket's name gives for `boot`, if exactly one does. Of the
+/// server's bus and replies alone, so a request being read is not borrowed.
+#[cfg(any(test, feature = "test-seam"))]
+fn test_caller_pid(bus: &Bus, replies: &Publisher, boot: &str) -> Option<u32> {
+    let subs = bus.root().join(replies.topic()).join("subs");
+    let suffix = format!(".{boot}.sock");
+    let mut pids = std::fs::read_dir(subs).ok()?.filter_map(|entry| {
+        let name = entry.ok()?.file_name().into_string().ok()?;
+        name.strip_prefix("rpc.")?
+            .strip_suffix(&suffix)?
+            .parse::<u32>()
+            .ok()
+    });
+    let pid = pids.next()?;
+    pids.next().is_none().then_some(pid)
+}
+
 /// A single server per service name. Up to 64 requests can be deferred.
 pub struct Server {
     bus: Bus,
@@ -698,9 +716,13 @@ impl Server {
         let identity = kernel.as_ref().map(|c| (c.pid, c.uid));
         #[cfg(any(test, feature = "test-seam"))]
         let identity = identity.or_else(|| {
-            self.fixture
-                .as_ref()
-                .map(|_| (std::process::id(), rustix::process::geteuid().as_raw()))
+            self.fixture.as_ref()?;
+            // Off Linux no kernel names the caller: a test's caller in
+            // another process is found by its reply socket's name, which
+            // carries its pid beside the request's boot.
+            let pid = test_caller_pid(&self.bus, &self.replies, &header.boot)
+                .unwrap_or_else(std::process::id);
+            Some((pid, rustix::process::geteuid().as_raw()))
         });
         #[cfg(any(test, feature = "test-seam"))]
         let kernel = self.fixture.clone().or(kernel);

@@ -10,14 +10,15 @@
 //! there is the name alone, as before, and memory's id is [`person_id`] of
 //! the name.
 //!
-//! Who is at the lamp is an ask on the eyes' who socket (`pai-eyes
-//! --who-socket`, `/run/pai-eyes/who.sock`), never a file (the PM's
+//! Who is at the lamp is an ask of the eyes, never a file (the PM's
 //! ruling on the topic rule, #10152, Queue c7688637392: "`known` does not
 //! become a topic. A name does not go in front of every reader. It becomes
 //! an ask on the who service"): [`KNOWN_ASK`], answered [`KnownAnswer`], to
 //! the voice and the skills alone, and [`tellable_ask`], answered
 //! [`TellableAnswer`], a yes or no and no name, to the cloud alone
-//! (`pai_eyes::who_callers`).
+//! (`pai_eyes::who_callers`). The skills and the cloud ask on the bus
+//! ([`WHO_SERVICE`], the skills' waits on [`KNOWN_SERVICE`]); the voice on
+//! the eyes' who socket (`pai-eyes --who-socket`, `/run/pai-eyes/who.sock`).
 
 /// How often the eyes ask whose the near face is (`pai-eyes`'
 /// `who::RECOGNISE_EVERY`): a print takes a tenth of a second or more on
@@ -31,7 +32,8 @@ pub const RECOGNISE_EVERY: std::time::Duration = std::time::Duration::from_secs(
 /// voice, so the two can't drift apart.
 pub const FRESH: std::time::Duration = RECOGNISE_EVERY.saturating_mul(2);
 
-/// The ask for the one known at the lamp on the eyes' who socket, one line.
+/// The ask for the one known at the lamp, one line: a call's body on the
+/// bus's [`WHO_SERVICE`], or a line on the eyes' who socket.
 pub const KNOWN_ASK: &str = r#"{"known":true}"#;
 
 /// The subscription to the one known on the eyes' who socket, one line: the
