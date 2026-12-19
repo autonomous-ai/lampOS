@@ -55,6 +55,10 @@ def tutorial_bridge(monkeypatch):
     bridge.kept["room/presence"] = {"someone": False, "nobody_s": 4410}
     bridge.add_topic("light/state", "lamp_msgs/Light", kept={"on": False, "colour": "warm", "level": 1}, kind="latest")
     bridge.add_topic("demo/team_event", "json", kind="event")
+    # Lesson 2's "Reading a few topics": the sound level kept, frames, raw sound and heard words.
+    bridge.add_topic("ears/level", "pai_msgs/EarsLevel", kept={"level_db": -58, "floor_db": -60, "own_voice": False}, kind="latest")
+    bridge.add_topic("camera/jpeg", "pai_msgs/CompressedImage", kind="event")
+    bridge.add_topic("mic1/audio", "pai_msgs/Audio", kind="event")
     # Lesson 5: the colour asked, the person's own put back, then off; as e82d answered (3 Dec), and
     # off in the executive's own words (crates/actions light.rs OFF), as pai sim says it.
     said = {
@@ -74,6 +78,9 @@ def tutorial_bridge(monkeypatch):
     def joints():
         while not stop.wait(0.05):
             bridge.emit("body/joint_states", STANDING)
+            bridge.emit("camera/jpeg", {"frame_id": "camera", "data": ""})
+            bridge.emit("mic1/audio", {"data": ""})
+            bridge.emit("voice/heard", {"text": "Good morning", "finished": True})
 
     worker = threading.Thread(target=joints, daemon=True)
     worker.start()
@@ -133,3 +140,16 @@ def test_cli_lesson(name, tutorial_bridge, capsys):
         else:  # pai slow too: the page shows the whole run, states and answer
             assert checker.check_output(expected, out, 0), f"{argv}\nexpected: {expected!r}\nactual: {out!r}"
     assert len(opened) == sum(argv[1] == "mirror" and "--no-open" not in argv for argv, _ in steps)
+
+
+def test_the_topics_lesson_list_is_what_the_reference_says():
+    """The collapsed list in 02-topics.md is made from sdk/reference/topics.md; an edit to either alone fails."""
+    import importlib.util
+
+    source = PAGES.parents[2] / "reference" / "lesson_topics.py"
+    spec = importlib.util.spec_from_file_location("lesson_topics", source)
+    made = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(made)
+    page = made.LESSON.read_text()
+    assert made.lesson(page, made.REFERENCE.read_text()) == page, "run python3.12 sdk/reference/lesson_topics.py"
+    assert page.count(made.BEGIN) == 1 and page.count(made.END) == 1
