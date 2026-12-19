@@ -1240,10 +1240,11 @@ pub fn after_round_with(
     // launcher) are still kept, so a switch back to OpenClaw is fast.
     // What the one-shot does through the gateway is asked only of one that
     // may serve: wanted (started above), or running with no answer on the
-    // lamp's agent. Unknown and down, nothing starts it, and the one-shot
-    // would only find no gateway, every round (lamp-dbda, #9961
-    // c7846949514: eight one-shots in two hours, each "waits for a gateway
-    // past startup"); a round that wants OpenClaw asks then.
+    // lamp's agent, which only a reclaim still asks of (the rest waits for
+    // pai-tasks, #11316, below). Unknown and down, nothing starts it, and
+    // the one-shot would only find no gateway, every round (lamp-dbda,
+    // #9961 c7846949514: eight one-shots in two hours, each "waits for a
+    // gateway past startup"); a round that wants OpenClaw asks then.
     let may_serve =
         gateway == Gateway::Wanted || (gateway == Gateway::Unknown && gateway_active(run));
     let reclaim_due = there && staged::pending(root) && may_serve;
