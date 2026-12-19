@@ -22353,7 +22353,10 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
         .unwrap_err();
         assert_eq!(refused.0, UNSAID, "{refused:?}");
         assert!(
-            refused.1.as_deref().is_some_and(|lines| lines.contains("parts while")),
+            refused
+                .1
+                .as_deref()
+                .is_some_and(|lines| lines.contains("parts while")),
             "its repair's lines: {refused:?}"
         );
         assert_eq!(asked.get(), 0, "never judged");

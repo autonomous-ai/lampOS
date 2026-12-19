@@ -8304,7 +8304,10 @@ light = { dim = 1 }
             body["messages"][0]["content"].as_str().unwrap(),
             body["messages"][1]["content"].as_str().unwrap(),
         );
-        assert!(question.starts_with(&format!("Asked: {line}")), "{question}");
+        assert!(
+            question.starts_with(&format!("Asked: {line}")),
+            "{question}"
+        );
         for written in [
             "task = { task = \"Tell me if Avalanche goes above seven dollars\"",
             "tell = \"once_while_holding\"",
@@ -17813,9 +17816,14 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
     /// before the lamp's own checks saw it (#11340, 22385).
     #[test]
     fn a_draft_a_check_refuses_goes_to_its_repair_and_only_the_kept_watch_is_judged() {
-        let (told, sent, _, copy, root) = a_conditional_ask_judged("judged-after-checks-yes", "Yes.");
+        let (told, sent, _, copy, root) =
+            a_conditional_ask_judged("judged-after-checks-yes", "Yes.");
         assert_eq!(sent.len(), 4, "{told}");
-        assert!(sent[1].contains(made_skill::REPAIR_MARK), "the draft's repair: {}", sent[1]);
+        assert!(
+            sent[1].contains(made_skill::REPAIR_MARK),
+            "the draft's repair: {}",
+            sent[1]
+        );
         assert!(
             sent[2].contains("You choose, for a lamp, when a skill runs and what it needs"),
             "the middle form's call: {}",
@@ -17843,9 +17851,14 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
     /// decides the card that would be kept (#7621).
     #[test]
     fn a_kept_watch_judged_no_is_refused_and_nothing_kept() {
-        let (told, sent, keeping, _, root) = a_conditional_ask_judged("judged-after-checks-no", "No.");
+        let (told, sent, keeping, _, root) =
+            a_conditional_ask_judged("judged-after-checks-no", "No.");
         assert_eq!(sent.len(), 4, "{told}");
-        assert!(sent[3].contains("Does the made skill do what was asked?"), "{}", sent[3]);
+        assert!(
+            sent[3].contains("Does the made skill do what was asked?"),
+            "{}",
+            sent[3]
+        );
         assert_eq!(told["error"], made_skill::UNRELATED, "{told}");
         assert!(told.get("made").is_none(), "{told}");
         assert!(made_skill::entries(&keeping.directory).is_empty());
@@ -17887,7 +17900,11 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         lamp_c0a4_here(None);
         made_skill::set_english_here(None);
         assert_eq!((sent.len(), tasks.hand_overs()), (3, 0), "{told}");
-        assert!(sent[1].contains(made_skill::REPAIR_MARK), "the draft's repair: {}", sent[1]);
+        assert!(
+            sent[1].contains(made_skill::REPAIR_MARK),
+            "the draft's repair: {}",
+            sent[1]
+        );
         assert!(
             sent[2].contains("Does the made skill do what was asked?")
                 && sent[2].contains("sip-at-desk"),
