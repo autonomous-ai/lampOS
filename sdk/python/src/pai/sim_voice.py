@@ -27,6 +27,11 @@ LINES = 20  # waiting to be spoken; more are left out
 MOST_SECONDS = 180
 
 
+def in_background(environ: Mapping[str, str]) -> bool:
+    """A simulator started by `pai sim --background`, which sets `PAI_SIM_BACKGROUND` for its own child."""
+    return bool(environ.get("PAI_SIM_BACKGROUND"))
+
+
 def silent(environ: Mapping[str, str]) -> bool:
     return environ.get("PAI_SIM_SPEAKER", environ.get("LAMP_SIM_SPEAKER")) == "silent"
 
@@ -162,7 +167,7 @@ def speak(bridge: FakeBridge, relay: Relay | None, out: TextIO, page: Any = None
         note("speaker silent (PAI_SIM_SPEAKER=silent): what it says is only shown on Mirror")
         return
     # A background sim's starter has decided already (child_environ).
-    if unattended(os.environ, at_a_terminal() or bool(os.environ.get("LAMP_SIM_BACKGROUND"))):
+    if unattended(os.environ, at_a_terminal() or in_background(os.environ)):
         note("speaker silent (CI, or nobody at a terminal): what it says is only shown on Mirror. Run pai sim in a terminal to hear it")
         return
     waiting: queue.Queue[tuple[str, Any, Callable[[], bool]]] = queue.Queue(LINES)

@@ -118,7 +118,7 @@ def _start(options: Sequence[str]) -> tuple[dict, bool]:
                 [sys.executable, "-m", "pai", "--json", "sim", *options],
                 stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
                 env={**sim_voice.child_environ(os.environ, sim_voice.at_a_terminal()),
-                     "PYTHONUNBUFFERED": "1", "LAMP_SIM_BACKGROUND": "1"},
+                     "PYTHONUNBUFFERED": "1", "PAI_SIM_BACKGROUND": "1"},
                 **detached,
             )
         until = time.monotonic() + START_SECONDS
@@ -144,7 +144,9 @@ def _start(options: Sequence[str]) -> tuple[dict, bool]:
 @contextlib.contextmanager
 def session(lamp: str) -> Iterator[Path | None]:
     """Windows has no Unix process groups. Let the simulator close its own bridge on stop."""
-    background = os.environ.get("LAMP_SIM_BACKGROUND")
+    from . import sim_voice
+
+    background = sim_voice.in_background(os.environ)
     stop = folder() / f"{os.getpid()}.stop" if os.name == "nt" else None
     if stop is not None:
         stop.unlink(missing_ok=True)
