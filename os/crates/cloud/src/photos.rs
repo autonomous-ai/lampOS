@@ -1,26 +1,29 @@
 //! A face from a photo the app sends (`faces.add_photo`, the first builder on
 //! #1968, 22:19): pai-cloud's side. The photo comes over the lamp's own
 //! account channel (`fa_channel`, which only the lamp's signed-in account
-//! may publish to), is written into the eyes' photo folder (mode 0600, a new
-//! file), and the eyes are asked `{"remember":NAME,"photo":FILE}`. The eyes
-//! read it once and remove it, and keep its face **unconfirmed** until its
-//! person says yes at the lamp (`docs/eyes.md`, "A face from a photo"). If
-//! the eyes never take it, pai-cloud removes it: the photo is never kept.
+//! may publish to), and is handed to the eyes on pai-cloud's own bus, in
+//! parts on their private `eyes/photo` (#10152, `pai_ipc::eyes_who::photo`;
+//! until then a file in a folder the two shared), then asked
+//! `{"remember":NAME}`. The eyes hold it in memory only, one photo at a
+//! time, and keep its face **unconfirmed** until its person says yes at the
+//! lamp (`docs/eyes.md`, "A face from a photo"). pai-cloud keeps nothing
+//! of it; one left half sent is cancelled, and dropped by the eyes after
+//! 10 s whatever comes.
 //!
-//! Off unless `PAI_PHOTO_FACES=on`, with the eyes' folder
-//! (`PAI_EYES_PHOTO_DIR`) and request socket (`PAI_EYES_WHO_SOCKET`).
+//! Off unless `PAI_PHOTO_FACES=on`, with a bus; `eyes/photo` takes the
+//! photo from `pai-cloud.service` alone.
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
 use std::{
     io::{BufRead, BufReader, Write},
-    os::unix::{fs::OpenOptionsExt, net::UnixStream},
+    os::unix::net::UnixStream,
     path::{Path, PathBuf},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 pub const ENVIRONMENT: &str = "PAI_PHOTO_FACES";
-pub const DIR_ENVIRONMENT: &str = "PAI_EYES_PHOTO_DIR";
-pub const SOCKET_ENVIRONMENT: &str = "PAI_EYES_WHO_SOCKET";
+/// pai-cloud's name as it asks on the bus.
+pub const SOURCE: &str = "cloud";
 /// The largest photo taken, as the eyes take it.
 pub const MOST_BYTES: usize = 8 << 20;
 /// A name as the eyes keep one, at most.
@@ -31,32 +34,35 @@ pub const MOST_NAME_CHARS: usize = 40;
 /// reviewer on #1979, 22:56). A photo the eyes take after it is still kept
 /// unconfirmed, and the person is asked at the lamp as for any other.
 pub const DEADLINE: Duration = Duration::from_secs(2);
+/// The most the photo's parts take, all of them, before its remember: each
+/// part (at most 36 KiB) is a datagram each way on the bus, and the largest
+/// photo is 228 of them. Not measured with parts: the one figure is a small
+/// who ask's round trip on a Mac, p50 236 µs (n = 300,
+/// `who-bus-round-trip-20261216.txt` in `lampos-rows-11252`), so this is a
+/// bound, not an expectation. On the runtime that keeps the broker's
+/// connection alive the most an add waits is this, then [`DEADLINE`], then a
+/// cancel's 200 ms.
+pub const PARTS_WITHIN: Duration = Duration::from_secs(2);
+/// A cancel of a photo left half sent is waited for this long at most.
+const CANCEL_WITHIN: Duration = Duration::from_millis(200);
 
-/// Where the photo goes and whom to ask.
+/// Whom to ask.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Place {
-    pub dir: PathBuf,
-    pub socket: PathBuf,
+    /// The bus root the eyes are asked on (`eyes/photo`).
+    pub who: PathBuf,
 }
 
 impl Place {
-    /// From the environment: `None` unless the switch is on and both paths
-    /// are absolute.
-    pub fn from_environment() -> Option<Self> {
-        Self::from(|name| pai_env::var(name).ok())
+    /// From the environment and pai-cloud's bus root `who`: `None` unless
+    /// the switch is on and there is a bus.
+    pub fn from_environment(who: Option<PathBuf>) -> Option<Self> {
+        Self::from(|name| pai_env::var(name).ok(), who)
     }
 
-    pub fn from(var: impl Fn(&str) -> Option<String>) -> Option<Self> {
+    pub fn from(var: impl Fn(&str) -> Option<String>, who: Option<PathBuf>) -> Option<Self> {
         (var(ENVIRONMENT).as_deref() == Some("on")).then_some(())?;
-        let absolute = |name| {
-            var(name)
-                .map(PathBuf::from)
-                .filter(|path| path.is_absolute())
-        };
-        Some(Self {
-            dir: absolute(DIR_ENVIRONMENT)?,
-            socket: absolute(SOCKET_ENVIRONMENT)?,
-        })
+        Some(Self { who: who? })
     }
 }
 
@@ -103,38 +109,47 @@ pub fn told(answer: &Value) -> Result<Value, String> {
     })
 }
 
-/// Writes the photo as a new file in the folder (0600), asks the eyes, and
-/// removes the file if it is still there: answered or not, nothing of it is
-/// kept by pai-cloud. `stamp` names the file.
-pub fn add(place: &Place, name: &str, photo: &[u8], stamp: u64) -> Result<Value, String> {
-    let file = format!("app-{stamp}.jpg");
-    let path = place.dir.join(&file);
-    let written = (|| -> std::io::Result<()> {
-        let mut out = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&path)?;
-        out.write_all(photo)?;
-        out.sync_all()
-    })();
-    if written.is_err() {
-        let _ = std::fs::remove_file(&path);
-        return Err("the photo could not be handed to the lamp's eyes".to_owned());
-    }
-    let answer = exchange(
-        &place.socket,
-        &json!({"remember": name, "photo": file}),
-        DEADLINE,
-    );
-    // The eyes remove it once read; if they never read it, it goes here.
-    let _ = std::fs::remove_file(&path);
-    match answer {
+/// Hands the photo to the eyes in parts on `eyes/photo` and asks them to
+/// remember it under `name`: what to tell the app. Nothing of it is kept by
+/// pai-cloud.
+pub fn add(place: &Place, name: &str, photo: &[u8]) -> Result<Value, String> {
+    match send(&place.who, name, photo) {
         Some(answer) => told(&answer),
         None => Err("the lamp's eyes did not answer".to_owned()),
     }
 }
 
+/// The photo in parts, each where the last ended, within [`PARTS_WITHIN`],
+/// then its remember within [`DEADLINE`]: the eyes' answer, a part they
+/// refused included (they drop the photo then), or none when they could not
+/// be asked, the photo left half sent then cancelled.
+fn send(bus: &Path, name: &str, photo: &[u8]) -> Option<Value> {
+    let until = Instant::now() + PARTS_WITHIN;
+    let mut at = 0;
+    for part in photo.chunks(pai_msgs::known::PHOTO_PART_BYTES) {
+        let body = json!({"part": {"at": at, "of": photo.len(), "data": STANDARD.encode(part)}});
+        let left = until.saturating_duration_since(Instant::now());
+        match pai_ipc::eyes_who::photo(bus, SOURCE, &body, left) {
+            Ok(answer) if answer["have"] == json!(at + part.len()) => at += part.len(),
+            Ok(answer) => return Some(answer),
+            Err(_) => {
+                let _ =
+                    pai_ipc::eyes_who::photo(bus, SOURCE, &json!({"cancel": true}), CANCEL_WITHIN);
+                return None;
+            }
+        }
+    }
+    pai_ipc::eyes_who::photo(bus, SOURCE, &json!({"remember": name}), DEADLINE).ok()
+}
+
+/// One ask of the eyes on the bus at `bus` (`eyes/who`), answered within
+/// `deadline`, or none: no eyes serving it, a refusal of the bus, or no
+/// answer in time.
+pub(crate) fn ask_eyes(bus: &Path, line: &Value, deadline: Duration) -> Option<Value> {
+    pai_ipc::eyes_who::ask(bus, SOURCE, line, deadline).ok()
+}
+
+/// One line to the socket at `socket` (memory's) and its answer line.
 pub(crate) fn exchange(socket: &Path, line: &Value, deadline: Duration) -> Option<Value> {
     let mut stream = UnixStream::connect(socket).ok()?;
     stream.set_read_timeout(Some(deadline)).ok()?;
@@ -164,33 +179,24 @@ mod tests {
 
     const JPEG: &[u8] = &[0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3];
 
-    fn folder(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("cloud-photos-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
-    }
-
     #[test]
-    fn it_is_off_unless_switched_on_with_both_places() {
-        let env = |on: &'static str, dir: &'static str| {
+    fn it_is_off_unless_switched_on_with_a_bus() {
+        let env = |on: &'static str| {
             move |name: &str| match name {
                 ENVIRONMENT => Some(on.to_owned()),
-                DIR_ENVIRONMENT => Some(dir.to_owned()),
-                SOCKET_ENVIRONMENT => Some("/run/pai-eyes/who.sock".to_owned()),
                 _ => None,
             }
         };
+        let bus = || Some(PathBuf::from("/run/pai-bus"));
         assert_eq!(
-            Place::from(env("on", "/run/pai-photos")),
+            Place::from(env("on"), bus()),
             Some(Place {
-                dir: "/run/pai-photos".into(),
-                socket: "/run/pai-eyes/who.sock".into()
+                who: "/run/pai-bus".into()
             })
         );
-        assert_eq!(Place::from(env("off", "/run/pai-photos")), None);
-        assert_eq!(Place::from(env("on", "photos")), None);
-        assert_eq!(Place::from(|_| None), None);
+        assert_eq!(Place::from(env("on"), None), None);
+        assert_eq!(Place::from(env("off"), bus()), None);
+        assert_eq!(Place::from(|_| None, bus()), None);
     }
 
     #[test]
@@ -211,50 +217,62 @@ mod tests {
         }
     }
 
-    /// The photo is written as a new 0600 file, the eyes are asked for it
-    /// by name, and it is gone afterwards whether they answered or not.
+    /// The photo goes to the eyes on `eyes/photo` in parts, each where the
+    /// last ended, then its remember; nobody answering is said, and a part
+    /// the eyes refuse is their answer.
     #[test]
-    fn the_photo_goes_to_the_eyes_and_is_never_kept() {
-        use std::os::unix::fs::PermissionsExt;
-        let dir = folder("add");
-        let socket = dir.join("who.sock");
-        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
-        let seen = dir.clone();
-        let eyes = std::thread::spawn(move || {
-            let (stream, _) = listener.accept().unwrap();
-            let mut line = String::new();
-            BufReader::new(&stream).read_line(&mut line).unwrap();
-            let asked: Value = serde_json::from_str(line.trim()).unwrap();
-            let file = seen.join(asked["photo"].as_str().unwrap());
-            // The eyes find it there, the person's own, and take it.
-            let mode = std::fs::metadata(&file).unwrap().permissions().mode() & 0o777;
-            let bytes = std::fs::read(&file).unwrap();
-            std::fs::remove_file(&file).unwrap();
-            writeln!(
-                &stream,
-                "{}",
-                json!({"added": asked["remember"], "unconfirmed": true})
-            )
-            .unwrap();
-            (asked, mode, bytes)
-        });
-        let place = Place {
-            dir: dir.clone(),
-            socket: socket.clone(),
-        };
-        let told = add(&place, "Lan", JPEG, 7).unwrap();
-        assert_eq!(told, json!({"added": "Lan", "unconfirmed": true}));
-        let (asked, mode, bytes) = eyes.join().unwrap();
-        assert_eq!(asked, json!({"remember": "Lan", "photo": "app-7.jpg"}));
-        assert_eq!((mode, bytes.as_slice()), (0o600, JPEG));
-        // With nobody answering, the photo still goes.
-        std::fs::remove_file(&socket).unwrap();
+    fn the_photo_goes_to_the_eyes_in_parts_then_its_remember() {
+        use pai_msgs::known::PHOTO_PART_BYTES;
+        let who = pai_ipc::eyes_who::test_root();
+        let photo: Vec<u8> = [0xFF, 0xD8]
+            .into_iter()
+            .chain((0..PHOTO_PART_BYTES * 2).map(|n| n as u8))
+            .collect();
+        let parts = photo.chunks(PHOTO_PART_BYTES).count();
+        let (took, taken) = std::sync::mpsc::channel();
+        let mut held = Vec::new();
+        let eyes = pai_ipc::eyes_who::fake_photo_eyes_by(
+            &who,
+            "pai-cloud.service",
+            parts + 1,
+            move |asked| {
+                if let Some(part) = asked.get("part") {
+                    assert_eq!(part["at"], held.len());
+                    held.extend(STANDARD.decode(part["data"].as_str().unwrap()).unwrap());
+                    return Some(json!({"have": held.len()}));
+                }
+                took.send((asked.clone(), std::mem::take(&mut held)))
+                    .unwrap();
+                Some(json!({"added": asked["remember"], "unconfirmed": true}))
+            },
+        );
+        let place = Place { who: who.clone() };
         assert_eq!(
-            add(&place, "Lan", JPEG, 8),
+            add(&place, "Lan", &photo),
+            Ok(json!({"added": "Lan", "unconfirmed": true}))
+        );
+        assert_eq!(eyes.join().unwrap().len(), parts + 1);
+        let (asked, bytes) = taken.recv().unwrap();
+        assert_eq!(asked, json!({"remember": "Lan"}));
+        assert_eq!(bytes, photo);
+        // A part refused: the eyes' answer, said plainly.
+        let eyes = pai_ipc::eyes_who::fake_photo_eyes_by(&who, "pai-cloud.service", 1, |_| {
+            Some(json!({"error": "too_large"}))
+        });
+        assert_eq!(
+            add(&place, "Lan", &photo),
+            Err("the lamp's eyes could not take that photo".to_owned())
+        );
+        eyes.join().unwrap();
+        // With nobody answering.
+        let gone = Place {
+            who: who.join("gone"),
+        };
+        assert_eq!(
+            add(&gone, "Lan", &photo),
             Err("the lamp's eyes did not answer".to_owned())
         );
-        assert!(!dir.join("app-8.jpg").exists());
-        std::fs::remove_dir_all(dir).unwrap();
+        let _ = std::fs::remove_dir_all(who);
     }
 
     #[test]

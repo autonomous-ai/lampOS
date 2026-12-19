@@ -60,6 +60,12 @@ usage: pai-bus [--root PATH] COMMAND ...
   latest TOPIC
       Print the topic's current value, expired or not. Status 1 if it keeps
       none.
+  call NAME TYPE JSON [--private on] [--seconds S]
+      Call the service NAME (its type stem TYPE, pai_msgs/...) once as
+      lamp_bus_cli with the JSON body and print its answer; with --private
+      on, as a private call, its answer to this process alone. The server
+      decides whether it takes the call from this process's unit and user.
+      Status 1 if it is refused, fails or has no answer within S seconds (5).
   pub TOPIC latest|event JSON [--at-us N] [--type NAME]
       Publish one JSON message as lamp_bus_cli. With --type, as a publisher
       that declares the topic to carry NAME: status 1 if the topic is
@@ -79,9 +85,9 @@ The root is --root, else $PAI_BUS_ROOT, else /run/pai-bus.
 ";
 
 /// Every option takes one value.
-const OPTIONS: [&str; 12] = [
+const OPTIONS: [&str; 13] = [
     "root", "name", "count", "seconds", "max-mb", "speed", "at-us", "type", "part", "level",
-    "file-kb", "files",
+    "file-kb", "files", "private",
 ];
 
 /// A wait is cut into pieces this long: an empty one is when a subscriber
@@ -311,6 +317,37 @@ fn run(given: impl Iterator<Item = String>) -> Result<ExitCode, Failure> {
                 }
                 None => Err(Failure::Failed(format!("{} keeps no value", words[0]))),
             }
+        }
+        "call" => {
+            let private = match arguments.option::<String>("private", "on")?.as_deref() {
+                None => false,
+                Some("on") => true,
+                Some(other) => {
+                    return Err(Failure::Usage(format!("--private is on, not {other}")));
+                }
+            };
+            let seconds = arguments.amount("seconds")?.unwrap_or(5.0);
+            let words = arguments.words(3, 3)?;
+            let body: serde_json::Value = serde_json::from_str(&words[2])
+                .map_err(|error| Failure::Usage(format!("{:?} is not JSON: {error}", words[2])))?;
+            let mut client = if private {
+                pai_bus::service::Client::new_private(&bus, &words[0], &words[1], "lamp_bus_cli")?
+            } else {
+                pai_bus::service::Client::new(&bus, &words[0], &words[1], "lamp_bus_cli")?
+            };
+            // An id of its own: this process and when it called.
+            let id = format!(
+                "cli.{}.{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |since| since.as_nanos())
+            );
+            let answer = client
+                .call(&id, &body, Duration::from_secs_f64(seconds))
+                .map_err(|error| Failure::Failed(format!("{}: {error}", words[0])))?;
+            println!("{answer}");
+            Ok(ExitCode::SUCCESS)
         }
         "pub" => {
             let at_us = arguments.option::<u64>("at-us", "a whole number")?;

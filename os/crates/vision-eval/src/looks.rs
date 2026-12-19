@@ -2,7 +2,7 @@
 //!
 //! The answer is the name a reader of the eyes would take as said: the name
 //! held after a look, except while the last check left it unsure (the eyes
-//! move the known file aside then, so the voice takes no name).
+//! move the known answer aside then, so the voice takes no name).
 
 use serde::Deserialize;
 

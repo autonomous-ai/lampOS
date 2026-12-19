@@ -219,8 +219,8 @@ stream`, `microphone.stream`, privacy rules) run on them unchanged.
   picture, print or name is kept or said, and no face is recognised. `who` is its own word (no other implies it)
   and the only one that keeps anything about a person: it runs the eyes' SFace recogniser and print store behind
   the eyes' request socket (`DIR/faces/who.sock`, which the real voice is told as `PAI_EYES_WHO_SOCKET`), so
-  `remember_my_face`, `forget_my_face` and who is at the lamp work as on a lamp (the known file beside the
-  socket says who). A print is kept only when the person asks the lamp to remember them, as the voice's consent
+  `remember_my_face`, `forget_my_face` and who is at the lamp work as on a lamp (the socket answers
+  `{"known":true}` and keeps `{"known_subscribe":true}` as the eyes do, from memory alone, #10152). A print is kept only when the person asks the lamp to remember them, as the voice's consent
   rules require; it is 128 numbers, never a picture (no camera frame is written anywhere by this), in
   `DIR/faces/people.json` (0600) on the developer's own computer, and `pai-sim forget-faces DIR` removes
   every print and name with one command. The speaker-bound, photo and visits asks of the product are not in the

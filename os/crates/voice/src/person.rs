@@ -1645,12 +1645,13 @@ mod tests {
     fn scoped(name: Option<&str>, request: u64) -> crate::memory_scope::RequestScope {
         let cache = crate::memory_scope::FaceCache::default();
         if let Some(name) = name {
-            let path = std::env::temp_dir()
+            // The one known as the eyes answer it (#10152: no known file),
+            // under a key of the test's own.
+            let key = std::env::temp_dir()
                 .join(format!("lamp-person-face-{}-{request}", std::process::id()));
-            fs::write(&path, name).unwrap();
+            crate::eyes_known::text(&key, name);
             let refresh = cache.begin_refresh();
-            cache.replace(refresh, crate::known_faces::FaceObservation::read(&path));
-            fs::remove_file(path).unwrap();
+            cache.replace(refresh, crate::known_faces::FaceObservation::read(&key));
         }
         crate::memory_scope::RequestScope::new(
             crate::memory_scope::RequestKey {

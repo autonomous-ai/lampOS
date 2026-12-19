@@ -1,43 +1,16 @@
-//! A face remembered from a photo (`pai-eyes --photo-dir`, the first builder
-//! on #1722, 19 Oct 21:51): the app sends a picture of the person, something
-//! on the lamp puts it in the eyes' photo folder, and the eyes are asked
-//! `{"remember":"NAME","photo":"FILE"}` on their `who` socket.
+//! A face remembered from a photo (the first builder on #1722, 19 Oct
+//! 21:51): the app sends a picture of the person, pai-cloud hands its bytes
+//! to the eyes in parts on the bus's private `eyes/photo` (#10152,
+//! [`crate::photo_parts`]; until then a file in a shared photo folder), and
+//! asks them to remember it.
 //!
-//! The file is read once and removed whatever follows ([`take`]): no
+//! The bytes are held in memory only, until the remember is answered: no
 //! picture is kept. Its one face ([`one_face`]) is cut out upright and
 //! printed as recognition does (`who::align`, `Recogniser::print`), and only
 //! the print is kept, with the name, as a face remembered at the lamp is.
 use crate::faces::Face;
-use std::{
-    fs::File,
-    io::{self, Read},
-    os::unix::fs::MetadataExt,
-    path::Path,
-};
+use std::{io, path::Path};
 
-/// The photo folder, made (0700) if it isn't there; a
-/// folder already there is refused unless it is a folder, not a link, and
-/// no one else's to read (#1968: pai-cloud, the same user, writes into
-/// it).
-pub fn ready(dir: &Path) -> io::Result<()> {
-    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
-    match std::fs::symlink_metadata(dir) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            std::fs::DirBuilder::new().mode(0o700).create(dir)
-        }
-        Err(error) => Err(error),
-        Ok(meta) if !meta.file_type().is_dir() => {
-            Err(io::Error::other("the photo folder is not a folder"))
-        }
-        Ok(meta) if meta.permissions().mode() & 0o077 != 0 => Err(io::Error::other(
-            "the photo folder is open to others; it must be 0700",
-        )),
-        Ok(_) => Ok(()),
-    }
-}
-
-/// The largest photo read.
-pub const MOST_BYTES: u64 = 8 << 20;
 /// A second face this share of the first's height or more makes the photo
 /// two people's.
 pub const SECOND_FACE: f32 = 0.5;
@@ -45,7 +18,7 @@ pub const SECOND_FACE: f32 = 0.5;
 /// Why a photo gave no face to remember, in the eyes' own words.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NotTaken {
-    /// No file, a link, not a plain file, too large or not a picture.
+    /// Too large, or not a picture.
     Unreadable,
     NoFace,
     /// The one face is under `who::NEAR_ENOUGH` of the picture's height.
@@ -62,50 +35,6 @@ impl NotTaken {
             Self::TwoFaces => "two_faces",
         }
     }
-}
-
-/// Whether `name` is a plain file name in the photo folder: no folder of
-/// its own, not hidden, at most 128 bytes.
-pub fn plain_file(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= 128
-        && !name.starts_with('.')
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
-}
-
-/// The photo's bytes, read once from `dir`, and the file removed whatever
-/// they are: no picture is kept. A link, anything but a plain file and a
-/// file over [`MOST_BYTES`] are refused, and removed too.
-pub fn take(dir: &Path, name: &str) -> Result<Vec<u8>, NotTaken> {
-    if !plain_file(name) {
-        return Err(NotTaken::Unreadable);
-    }
-    let path = dir.join(name);
-    let read = (|| -> io::Result<Vec<u8>> {
-        // The entry itself, not what a link names; then the file opened is
-        // checked to be that same entry. The folder is the eyes' own (0700).
-        let entry = std::fs::symlink_metadata(&path)?;
-        if !entry.file_type().is_file() || entry.len() > MOST_BYTES {
-            return Err(io::Error::other("not a photo"));
-        }
-        let file = File::open(&path)?;
-        let meta = file.metadata()?;
-        if meta.dev() != entry.dev() || meta.ino() != entry.ino() || meta.len() > MOST_BYTES {
-            return Err(io::Error::other("not a photo"));
-        }
-        let mut bytes = Vec::with_capacity(meta.len() as usize);
-        File::take(file, MOST_BYTES + 1).read_to_end(&mut bytes)?;
-        if bytes.len() as u64 > MOST_BYTES {
-            return Err(io::Error::other("not a photo"));
-        }
-        Ok(bytes)
-    })();
-    // Gone whatever it was, a link included (the link, not what it names);
-    // a folder is left.
-    let _ = std::fs::remove_file(&path);
-    read.map_err(|_| NotTaken::Unreadable)
 }
 
 /// The photo's one face: the largest, if it is at least `near` of the
@@ -551,73 +480,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
-    }
-
-    #[test]
-    fn a_photo_is_read_once_and_removed_whatever_it_is() {
-        let dir = folder("take");
-        std::fs::write(dir.join("one.jpg"), b"picture").unwrap();
-        assert_eq!(take(&dir, "one.jpg").unwrap(), b"picture");
-        assert!(!dir.join("one.jpg").exists());
-        // Gone, so a second ask finds nothing.
-        assert_eq!(take(&dir, "one.jpg"), Err(NotTaken::Unreadable));
-        // Too large: refused, and removed.
-        let big = std::fs::File::create(dir.join("big.jpg")).unwrap();
-        big.set_len(MOST_BYTES + 1).unwrap();
-        assert_eq!(take(&dir, "big.jpg"), Err(NotTaken::Unreadable));
-        assert!(!dir.join("big.jpg").exists());
-        // A link is not followed: refused, the link removed, what it names kept.
-        let outside = folder("take-outside").join("kept.jpg");
-        std::fs::write(&outside, b"not ours").unwrap();
-        std::os::unix::fs::symlink(&outside, dir.join("link.jpg")).unwrap();
-        assert_eq!(take(&dir, "link.jpg"), Err(NotTaken::Unreadable));
-        assert!(std::fs::symlink_metadata(dir.join("link.jpg")).is_err());
-        assert_eq!(std::fs::read(&outside).unwrap(), b"not ours");
-        // A folder is not a photo, and is left.
-        std::fs::create_dir(dir.join("sub")).unwrap();
-        assert_eq!(take(&dir, "sub"), Err(NotTaken::Unreadable));
-        std::fs::remove_dir_all(outside.parent().unwrap()).unwrap();
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn the_photo_folder_is_made_the_eyes_own_or_refused() {
-        use std::os::unix::fs::PermissionsExt;
-        let dir = folder("ready");
-        let photos = dir.join("photos");
-        ready(&photos).unwrap();
-        assert_eq!(
-            std::fs::metadata(&photos).unwrap().permissions().mode() & 0o777,
-            0o700
-        );
-        ready(&photos).unwrap();
-        std::fs::set_permissions(&photos, std::fs::Permissions::from_mode(0o755)).unwrap();
-        assert!(ready(&photos).is_err());
-        std::fs::write(dir.join("file"), b"").unwrap();
-        assert!(ready(&dir.join("file")).is_err());
-        std::os::unix::fs::symlink(&dir, dir.join("link")).unwrap();
-        assert!(ready(&dir.join("link")).is_err());
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn only_a_plain_file_name_is_taken() {
-        for good in ["photo.jpg", "a-b_c.1.jpeg"] {
-            assert!(plain_file(good), "{good}");
-        }
-        for bad in [
-            "",
-            "../people.json",
-            "a/b.jpg",
-            ".hidden",
-            "with space.jpg",
-            &"x".repeat(129),
-        ] {
-            assert!(!plain_file(bad), "{bad}");
-        }
-        let dir = folder("names");
-        assert_eq!(take(&dir, "../x.jpg"), Err(NotTaken::Unreadable));
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     /// With the pinned detector and recogniser in `PAI_EYES_MODELS`: a

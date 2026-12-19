@@ -57,7 +57,7 @@
 //! No picture or sound is read or kept: only `room/presence` (counts and
 //! times), the faces' sizes and places on `humans/faces/tracked`, the ears'
 //! scores for a door, footsteps and speech, and whether the face at the
-//! lamp is known, from the eyes' known file, which the program reads. A
+//! lamp is known, from the eyes on the bus (`known.rs`). A
 //! name read there is kept in the program only to tell the person who asked
 //! from anyone else. A visit never includes their name.
 use crate::{Call, LightFile, Skill, Words as SayWords, duration_us, light_call, words};

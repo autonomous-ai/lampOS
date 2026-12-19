@@ -1949,11 +1949,7 @@ pub async fn run_with_continuation(
         crate::remember::on_the_live_route();
         crate::remember::start(
             socket.clone(),
-            files
-                .tools
-                .who
-                .as_deref()
-                .map(crate::known_faces::known_file_of),
+            files.tools.who.as_deref().map(crate::known_faces::known_of),
         );
         // The rules' typed fact for the policy, when rules are on.
         if let Some(root) = files.bus_root.as_deref().filter(|_| crate::rules::on()) {
@@ -1998,11 +1994,7 @@ pub async fn run_with_continuation(
     // face, when each session is one person's (the switch below). The
     // switch's count starts from the same reading.
     if files.tools.memory.is_some()
-        && let Some(path) = files
-            .tools
-            .who
-            .as_deref()
-            .map(crate::known_faces::known_file_of)
+        && let Some(path) = files.tools.who.as_deref().map(crate::known_faces::known_of)
     {
         let known = crate::known_faces::known_now(&path);
         if let Ok(mut thread) = crate::thread::THREAD.lock() {
@@ -2183,7 +2175,7 @@ async fn serve_with_visual<C: Connect>(
         .tools
         .who
         .as_deref()
-        .map(crate::known_faces::known_file_of);
+        .map(crate::known_faces::known_of);
     let mut known_read_at: Option<Instant> = None;
     let mut known_told: Option<(SessionId, String)> = None;
     // What the owner linked in the app's Connectors, with PAI_SERVICES_TOLD=on
@@ -2243,7 +2235,7 @@ async fn serve_with_visual<C: Connect>(
     }
     let mut presence_read_at: Option<Instant> = None;
     // With PAI_MEMORY_EARLY_WORDS=on, how many faces the eyes see, read
-    // with the known file, for whether the room's early words may follow a
+    // with the known answer, for whether the room's early words may follow a
     // lone face once known (#2176, 5a).
     let faces_bus = BUS_ROOT
         .get()
@@ -7910,12 +7902,12 @@ pub(crate) mod tests {
     fn cache_face(handoff: &InputHandoff, name: &str) {
         let path =
             std::env::temp_dir().join(format!("live-memory-scope-{}-{name}", std::process::id()));
-        std::fs::write(&path, name).unwrap();
+        crate::eyes_known::text(&path, name);
         let refresh = handoff.memory_face.begin_refresh();
         handoff
             .memory_face
             .replace(refresh, crate::known_faces::FaceObservation::read(&path));
-        std::fs::remove_file(path).unwrap();
+        crate::eyes_known::nobody(&path);
     }
 
     #[test]

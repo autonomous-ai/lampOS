@@ -2142,7 +2142,8 @@ same request's line with `enrollment: None`; a deterministic regression
 reproduced loss of an existing microphone-bound proof. Carry only that
 proof and its lease, retaining cancellation under the existing cache lock.
 No new I/O, inference, polling, topic, switch or protocol field is added.
-The known-file read remains background work; the immediate publish target
+The known-file read (since #10152 the who socket's `{"known":true}`, asked
+on the voice's own thread) remains background work; the immediate publish target
 is under 1 ms without added I/O, with no device latency claim. The combined
 switches still need the physical two-person/cancellation enrollment trial.
 

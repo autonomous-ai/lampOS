@@ -70,7 +70,7 @@ ReadWritePaths=/run/pai-bus
 # What the eyes keep as the same user (frames, faces, the known name, photos) and pai-control's state are
 # not this part's. The eyes' runtime folder is made at boot by pai.conf and kept across the eyes' stop, so this
 # hide always applies (#10243).
-InaccessiblePaths=-/run/pai-eyes -%S/pai-eyes -/run/pai-eyes-kept -/run/pai-photos -/var/lib/pai-control
+InaccessiblePaths=-/run/pai-eyes -%S/pai-eyes -/run/pai-eyes-kept -/var/lib/pai-control
 ProtectHome=yes
 PrivateTmp=yes
 # The NPU and nothing else of /dev.

@@ -76,6 +76,29 @@ skills service keeps its historical comment to avoid a unit rewrite.
 The test checks the original and installed bundles against separate SHA-256
 digests.
 
+The eyes' known files are retired (#10686, #10152): `pai-eyes.service` (the
+product's and lamp-4ace's) drops `--known-file`, `pai-cloud.service` drops
+`PAI_CLOUD_KNOWN_FILE` and its comment, and `pai-skills.service` (both) is
+given `PAI_EYES_WHO_SOCKET` in place of `PAI_SKILLS_KNOWN_FILE`
+(`stable_writes.rs`, `EDITED`). An older binary on a newer unit, or a newer
+one on an older unit, takes the line it does not know or misses one it does
+not need, as updates.md's one-build-apart rule asks.
+
+The app's photo of a person comes to the eyes in parts on the bus's
+`eyes/photo` (#10152): the folder pai-cloud and the eyes shared,
+`/run/pai-photos`, goes from `pai.conf` and from every unit that named
+it (`pai-eyes` drops `--photo-dir` and its comment's words for it,
+`pai-cloud` drops `PAI_EYES_PHOTO_DIR`, the folder from `ReadWritePaths=`
+and its comment's words for the eyes' `--photo-dir`, `pai-bridge`,
+`pai-npu` and `pai-seen` drop it from `InaccessiblePaths=`, and
+`pai-bridge`'s comment no longer names the photos). A newer pai-eyes takes an older unit's `--photo-dir`
+once and ignores it. An older pai-eyes serves no `eyes/photo`, so a newer
+pai-cloud's parts reach nobody and the app is told the eyes did not answer.
+A newer pai-eyes answers an older pai-cloud's file ask `photos_off`, told as
+the eyes don't take photos; and an older pai-cloud writes into a folder that
+is no longer made (its write fails) and is told the photo could not be
+handed on.
+
 The product units `pai-eyes.service` and `pai-npu.service` each add `,gaze`
 to `PAI_EYES_NPU` and a comment (#10797). The test applies just those edits
 to the historical units before comparing them. While the Store lacks the
@@ -3888,6 +3911,25 @@ started when none will. An older pai-cloud never says a check, and a newer
 lamp-update waits as before. Even when one is taken, the app follows the
 round on `update.status`, not on the check's reply.
 
+Who is known at the lamp (#10152) is another. The eyes no longer write
+their known file and its siblings in `/run/pai-eyes`; they answer
+`{"known":true}`, `{"known_subscribe":true}` and `{"tellable_check":[ids]}`
+on their who socket, and the asks on the bus's `eyes/who` with the waits on
+`eyes/known`
+([eyes.md](eyes.md#who-is-known-asked-10152)). New eyes beside an older
+voice, pai-skills or pai-cloud: the old readers find no file and read
+nobody known, and the cloud sends a named text unnamed, until
+they are switched too. An older unit that still passes `--known-file` to
+new eyes starts them: the flag is taken and ignored, with a journal line.
+A new voice beside older eyes: the eyes answer
+each ask and the subscription with an error (`{"error":"not_understood"}`), which
+reads as nobody known, never a stale name, and the voice's journal says
+the eyes refuse the ask or are too old to know it. A new pai-skills or
+pai-cloud asks on the bus, so older eyes, which serve no `eyes/who` or
+`eyes/known`, are not reached: the same outcome, nobody known and nothing
+tellable. Either way a known
+person is not named for that while, and nobody is named who should not be.
+
 Dependency order changes which side moves first; it does not remove the
 compatibility rule. The updater reads the managed base service files:
 drop-ins, aliases, symlinked units and dependency paths through external,
@@ -4015,7 +4057,7 @@ the file is never read back.
 | skills | skills the person turned off, `/var/lib/pai-skills-state/off` (cloud reads it too, `cloud/src/skills.rs:81`) | text lines | none | n/a | n/a | a line that isn't a plain name is skipped with no line (`skills/src/lib.rs:3158-3170`) and gone at the next rewrite (`lib.rs:3178-3190`) |
 | cloud | login a ping rotated, `/var/lib/pai-cloud/rotated.json` | JSON | none | read (`cloud/src/account.rs:14`) | n/a | unreadable falls back to setup's account silently (`main.rs:124-128`); the next rotation overwrites it whole |
 | records | voice sessions, `/var/lib/pai/voice/sessions` | folders | n/a | an extra file in a session is refused (`records/src/store.rs:22-28`, `394-396`) | n/a | that session is kept and reported and the run exits 1 (`run.rs:253-261`); a newer voice's sessions are never pruned |
-| eyes | faces from photos, `<people>.from-photos` (only with `--photo-dir`, in the product unit since 9 Nov, #5750) | JSON | `version` 1; any other **deletes the file** (`eyes/src/photo.rs:195-209`) | read | n/a | dropped with a line. On in the product |
+| eyes | faces from photos, `<people>.from-photos` (whenever the eyes remember faces since #10152; before, only with `--photo-dir`, in the product unit since 9 Nov, #5750) | JSON | `version` 1; any other **deletes the file** (`eyes/src/photo.rs:136-150`) | read | n/a | dropped with a line. On in the product |
 | voice | person's light, `/var/lib/pai/light/person.json` (`PAI_LIGHT_KEEP`, on in the product since #8634; read by the ring and by sleep, `ring_asleep.rs`) | JSON | none | read (`msgs/src/lib.rs:597`) | an unknown colour filtered (`ring_light.rs:170-175`) | dropped silently, overwritten at the next change. On |
 | voice | made skills index, `/var/lib/pai/voice/made-skills/made.json` (`PAI_MAKE_SKILL`, on in the product since fourteen-P15) | JSON | none | `Value` | n/a | unreadable reads as `[]` (`made_skill.rs:510-515`) and is overwritten (`547-575`). On |
 | tasks | mark of machine-written targets, `targets.json.from-machines` (only `--targets-from-machines`, on in the product unit since 3 Nov) | text | none | n/a | n/a | may overwrite a newer build's targets file whose hash is marked (`runtime.rs:1186-1220`) |

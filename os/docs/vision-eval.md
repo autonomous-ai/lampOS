@@ -48,7 +48,7 @@ measured yet: the dry run tested the tools, not the lamp.
   `passer_behind`, `screen_face` (a face on a poster or screen).
 - **The lamp's answer** is the name it holds at the end of each second,
   read from the recording's decision log (the same decision the voice
-  reads from the eyes' known-face file), or none.
+  reads from the eyes' answer to `{"known":true}`, #10152), or none.
 
 ### The rubric, defined
 
@@ -233,10 +233,12 @@ with the room as it is then: the "Ghosts" row is read from it.
   [eyes.md](eyes.md), "Recording looks for measuring".
 - **`pai-vision-eval`** (`crates/vision-eval`, built):
   - `session --people PA:enrolled:glasses,PB:enrolled,SA:stranger
-    [--remember] [--day 2] [--from STEP] [--who-socket PATH]` runs the
+    [--remember] [--day 2] [--from STEP] [--who-service eyes/eval_who]` runs the
     script on the lamp beside a recording: it shows each step, waits its
     seconds or for Enter when someone sits down or leaves, asks the eyes to
-    remember enrolled people with `--remember` once one clear face sits
+    remember enrolled people on the bus (`--who-service`: `eyes/who` by
+    default, the session's `eyes/eval_who`; `PAI_BUS_ROOT` or
+    `/run/pai-bus`; #10152, `--who-socket` is gone) with `--remember` once one clear face sits
     still ("Remembering a person"), and writes `timeline.jsonl`
     into the newest recording's folder. An id is letters only (the eyes
     remember a face under a name, and refuse a digit in one: the dry run's
@@ -313,21 +315,24 @@ with the room as it is then: the "Ghosts" row is read from it.
    `/opt/pai/vision-eval/<sha256>/`, then `sudo sync`.
 2. `sudo tools/vision-session.sh start /opt/pai/eyes/<sha256>/pai-eyes`
    points `pai-eyes.service` at the test build with a drop-in that keeps
-   the product's arguments and environment and changes three: `--record
+   the product's arguments and environment and changes four: `--record
    on` added, `--people /var/lib/pai-eyes/eval-people.json` and
    `--who-socket /run/pai-eyes/eval-who.sock` in place of the lamp's
-   own, and `--known-file` left out so the voice is told no participant's
-   name. It restarts the eyes and waits for the journal to say they are
+   own, so the voice, asking the lamp's own who socket who is known
+   (#10152), finds no eyes there and is told no participant's name; and
+   `Environment=PAI_EYES_WHO_SERVICE=eyes/eval_who`, so the eyes' who
+   service on the bus is the session's too and no part asking `eyes/who`
+   is told one either (eyes.md "Who is asked on the bus"); a `--known-file` an older
+   unit still passes is left out. It restarts the eyes and waits for the journal to say they are
    recording (`vision-session-test.sh` checks it with stand-ins).
-3. Run the session as root, so it can reach the socket and the folder, and
-   the eyes take its remembering: by hand they take a request from root in
-   a login session alone, `sudo` from the ssh shell itself (their who
-   socket's caller check, eyes.md "Who is there"; root in a tmux that
-   systemd placed in a scope of its own, or under `systemd-run`, is in no
-   login session's scope and is refused, and as `pai` each remember is
-   answered `{"error":"authority"}`):
-   `sudo pai-vision-eval session --people … --who-socket
-   /run/pai-eyes/eval-who.sock` (with `--remember` on day 1). Its
+3. Run the session as root, so it can reach the folder, and the eyes take
+   its remembering: by hand they take a call from root in a login session
+   alone, `sudo` from the ssh shell itself (their caller check on the bus,
+   eyes.md "Who is asked on the bus"; root in a tmux that systemd placed in
+   a scope of its own, or under `systemd-run`, is in no login session's
+   scope and is refused, and `pai` is refused too):
+   `sudo pai-vision-eval session --people … --who-service eyes/eval_who`
+   (with `--remember` on day 1). Its
    `timeline.jsonl` is then root's (0600), in the eyes' recording folder.
 4. `sudo tools/vision-session.sh stop` removes the drop-in and restarts the
    eyes: the product build is back, and it warns while recordings or the

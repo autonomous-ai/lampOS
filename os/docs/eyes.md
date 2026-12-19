@@ -302,11 +302,13 @@ gone) closes the camera on time
 ### The runtime folder (#10243)
 
 `/run/pai-eyes` holds what the eyes write while they run:
-`who.sock` (no `frames.sock` since #10547), `known` and `tellable` (no
-sight file, `sight.jpg`, and no full look, `look.jpg`, since #10152). pai-seen and pai-npu
+`who.sock` (no `frames.sock` since #10547; no `known` or `tellable` since
+#10152: who is known is asked of the eyes, on `who.sock` by the voice and on
+the bus's `eyes/who` and `eyes/known` by the other parts; no sight file, `sight.jpg`, and
+no full look, `look.jpg`, since #10152). pai-seen and pai-npu
 run as the same user (`pai`) and must not read it, so they hide it
-(`InaccessiblePaths=-/run/pai-eyes`); pai-cloud and pai-skills read
-`known` there by design. A `-` path is skipped when it
+(`InaccessiblePaths=-/run/pai-eyes`); pai-cloud and pai-skills, which
+reached `who.sock` there, ask the eyes on the bus now. A `-` path is skipped when it
 is not there as the part starts, so the folder is made at boot by the
 product's tmpfiles (`pai.conf`, `pai`'s, 0755), before any part
 starts: pai-seen starts before the eyes. And the eyes' unit keeps it
@@ -1282,8 +1284,9 @@ second row and column. In office light the camera holds it near 120.
   - **The hold while only the lift finds the face.** Who is held is
     decided by a check, and no check is made from a lifted look or a
     passed-over try. So while the lift follows the face the hold neither
-    renews nor lets go: the known file keeps what the last check wrote, and
-    is not removed. Its readers judge it by its age, so for them the name
+    renews nor lets go: who is known stays as the last check kept it in the
+    eyes' memory (`known_now`), not renewed and not let go. Every ask and
+    subscriber is told its age and judges it by that, so for them the name
     lapses as it would with no look at all, and no one else can be named
     meanwhile, since nobody is checked. The next plain look with the face
     checks it again; a closed camera lets the hold go at once.
@@ -1623,13 +1626,17 @@ its observation while preserving the durable gallery for later fresh looks.
 Permission/generation changes still revoke the foreground snapshot.
 Fresh `Who` exposes a stable ID with an optional display name. Legacy List
 and ListWaiting expose only actual names, never an anonymous ID inventory.
-Beside `--known-file`, `-required-face-v2` contains a strict
+The eyes keep, in their own memory, a strict
 `required_face_known_v2` observation with the actual kernel clock ID,
-camera lineage and original capture time. A short same-candidate hold never
-renews that timestamp. Its projection also requires the original runtime
-generation and permission hold: revoke-and-regrant, a changed camera epoch
-or unavailable storage clears the file even if the camera is permitted
-again. Main checks this after polling and before returning Who/list.
+camera lineage and original capture time, and give it to the voice alone
+as `v2` in their answer to `{"known":true}`
+([below](#who-is-known-asked-10152); until #10152 it was the file
+`known-required-face-v2` beside `--known-file`; the eyes give none since
+their required-face trial was removed). A short same-candidate
+hold never renews that timestamp. Its projection also requires the
+original runtime generation and permission hold: revoke-and-regrant, a
+changed camera epoch or unavailable storage clears the record even if the
+camera is permitted again. Main checks this after polling and before returning Who/list.
 A missing name stays absent; this observation says
 neither who is speaking nor that the person is live. See the exact
 [local wire contract](msgs.md#required-face-local-contract-8971-not-a-bus-topic).
@@ -1665,7 +1672,7 @@ this room" until someone asks to be recognised.
   of the picture's height (people at lamp-4ace's desk were 0.12 to 0.27).
   At most every two seconds, or at every look while someone is being
   remembered, and at the first look after someone is remembered at the
-  lamp, so the known file names them within one look, not two seconds
+  lamp, so the eyes' answer of who is known names them within one look, not two seconds
   later (#3108; `who::recognise_due`). With `PAI_FACE_REFOUND=on` (off
   unless set, #4486; on in the product unit since C65) a check is also due at once when the near face's
   passing id is not among the ids a print was read for (the newest 16), so
@@ -1829,25 +1836,26 @@ this room" until someone asks to be recognised.
     of the known person whose line it is, the voice empties their memory as
     their `forget_everything` would (their scope only, never the room's;
     memory.md). The voice asks the eyes for that person under the name the
-    eyes keep, read from the known file, never the model's guess, and never
+    eyes keep, read from their answer to `{"known":true}`, never the model's guess, and never
     for anyone else's face (voice-side, `known_faces::forget_name`). A
     room's line (no known person's) sends a forget only when it is that
     person's own: the eyes judged speaking through it (`PAI_EYES_SPEAKING=on`,
     which the voice needs in its own unit too: without it every room's
     forget is refused; the product's `pai-voice.service` pins it, #3038),
-    the known file, fresh when the line was heard, named the person the
-    model asked for, and their face (`known-face`, beside it) was the only
+    the eyes' answer, fresh when the line was heard, named the person the
+    model asked for, and their face (the answer's `face`) was the only
     one seen saying it. The ids are compared with the eyes' boot: the
     speaking faces' with the boot their frames came under, and
-    `known-face`'s, which holds the bare id, with the newest boot the voice
-    read a frame of strictly before the file was written, with no tolerance:
-    after the eyes start again a still-fresh file, or one written at the new
+    the answer's face, a bare id, with the newest boot the voice
+    read a frame of strictly before the eyes wrote it (its age back from
+    when the answer came), with no tolerance:
+    after the eyes start again a name heard before, or one written at the new
     boot's first frame, names none of the new faces, and in doubt the forget
     is refused (#3037, Fourth's P2 on #3038). The eyes' own `known-speaker`
     file (Fourth's) is to replace this binding. The second route only: Live never records who was seen saying
     a line, so there a room's forget is always refused. A visitor or a screen saying it while they sit
     nearest, two faces speaking, no face read speaking, a line not judged,
-    or a known file stale when it was heard sends nothing, and the model
+    or an eyes' name stale when it was heard sends nothing, and the model
     hears that only the asker's face, seen at the lamp, can be forgotten
     (the first builder on #2602, El's P2 and P3 on #3018). The words are
     judged at the line's end, so someone who sat down during a slow turn
@@ -1858,6 +1866,9 @@ this room" until someone asks to be recognised.
     their name's hash, so until person ids are stable (#2176 row 3), a new
     face kept under the same name would be given those memories.
   - `{"who":true}` answers who is at the lamp now, or `null`.
+  - `{"known":true}` answers the one known at the lamp as the eyes keep
+    them, and `{"tellable_check":[IDS]}` whether each still said yes to
+    being named ([below](#who-is-known-asked-10152), #10152).
   - Remembering someone already known replaces their prints.
 - **Who may ask.** Each request on the socket is taken only from the part
   that asks it on a product lamp, as the kernel names the connector
@@ -1869,18 +1880,20 @@ this room" until someone asks to be recognised.
   | Request | Who may ask | Why |
   |---|---|---|
   | `remember` (plain, or `one_face`) | the voice; the kit's bridge | `remember_my_face`; the kit's documented `eyes/who` remember |
-  | `remember` with `photo` | pai-cloud | the app's `faces.add_photo` |
+  | `remember` with `photo` | pai-cloud | an older pai-cloud's file ask, answered `photos_off` since #10152; the app's photo comes on `eyes/photo` |
   | `photo_here`, `photo_asked`, `photo_yes`, `photo_no` | the voice | asked of the person at the lamp |
   | `visits_yes`, `visits_no` | the voice | a yes or no said at the lamp; nothing sends them today |
   | `forget` | the voice; pai-cloud; the kit's bridge | `forget_my_face`; the app's `face.remove`; the kit's forget |
   | `list` | the voice; the kit's bridge | the voice's names (`known_faces::names_known`); the kit's list |
   | `list` with `waiting` | pai-cloud | the owner's page (`face.list`) |
-  | `who` | the voice; the kit's bridge | what the known file the voice reads says; the kit's who |
+  | `who` | the voice; the kit's bridge | the voice's who is here; the kit's who |
+  | `known` | the voice (in full); pai-skills (the name, its id, its age and `names_rev` alone) | who is known at the lamp, read in place of the old known file ([below](#who-is-known-asked-10152)) |
+  | `tellable_check` | pai-cloud | whether a named text from an older sender may name those it names: a yes or no, no name |
 
   - The voice is `pai-voice.service` run as root; pai-cloud is
-    `pai-cloud.service` and the kit's bridge `pai-bridge.service`, each
-    run as `pai` (its uid read from `/etc/passwd` at start: with none,
-    neither may ask). The bridge only while the app's Connect SDK is on
+    `pai-cloud.service`, pai-skills `pai-skills.service` and the kit's
+    bridge `pai-bridge.service`, each run as `pai` (its uid read from
+    `/etc/passwd` at start: with none, none of them may ask). The bridge only while the app's Connect SDK is on
     (`pai_msgs::kit::on`, read at each of its requests, as the skills'
     manage helper reads it; [developer-kit-product.md](developer-kit-product.md)).
     The programs the kit deploys run in its unit, and are taken as it is.
@@ -1930,8 +1943,9 @@ this room" until someone asks to be recognised.
   - **What the check can't stop.** It holds against a part that connects
     itself, not against one that controls an asker or reaches what the eyes
     keep another way:
-    - A `pai` process that can attach to `pai-cloud` or `pai-bridge`
-      (same user, with `kernel.yama.ptrace_scope` at 0) can make it ask,
+    - A `pai` process that can attach to `pai-cloud`, `pai-skills`
+      (who is known, #10152) or `pai-bridge` (same user, with
+      `kernel.yama.ptrace_scope` at 0) can make it ask,
       as [own-keys.md](own-keys.md) says of its own check.
     - The people file itself. The eyes run as `pai` and keep it in
       their own folder (`/var/lib/pai-eyes/people.json`, the folder
@@ -1949,24 +1963,22 @@ this room" until someone asks to be recognised.
     - Root can do anything here anyway.
   - The v2 frames ([above](#required-face-setup-trial-8971)) keep their
     own check, the voice's alone, and are then refused as disabled.
-- **Said.** With `--known-file` (on lamp-4ace `/run/pai-eyes/known`,
-  beside the socket), the name of the known person at the lamp is kept
-  there and renewed every two seconds while they are there. The file is
-  removed when nobody is near (with `PAI_FACE_KNOWN_HOLD=on`, once the hold is over, [below](#held-through-a-miss)). With `PAI_MEMORY_STABLE_ID=on` the
-  person's memory id is on the line after the name (`NAME\nID\n`,
-  `pai_msgs::known`); off, the name alone, as before. Every reader (the
-  voice's `known_faces`, the skills' `known::name_in`) reads the first
-  line as the name and passes over an id on the second; any other second
-  line is no name.
-- **Their face.** With `PAI_EYES_SPEAKING=on` and `PAI_BUS=on` too,
-  `known-face` beside the known file (mode 0600) holds the passing id
-  their face has on `humans/faces/tracked` (`f3`), written just after the
-  name and removed with it (`who::keep_known`). Only that id: no picture,
-  print or name. It is what lets the voice tell whether the face seen
-  speaking is the known person's ([memory.md](memory.md#how-the-voice-uses-it)).
-  The voice reads it as it reads `known`, so whatever access a deploy gives
-  the voice to `known` it needs to `known-face` too (the voice runs as root
-  on lamp-4ace and in the product unit).
+- **Said.** The name of the known person at the lamp is kept in the eyes'
+  memory alone (`known_now::KnownNow`) and renewed every two seconds while
+  they are there; nobody is kept when nobody is near (with
+  `PAI_FACE_KNOWN_HOLD=on`, once the hold is over, [below](#held-through-a-miss)).
+  It is asked of the eyes, `{"known":true}` (on the who socket by the
+  voice, on the bus's `eyes/who` by the other parts), never read from a
+  file ([below](#who-is-known-asked-10152)). With `PAI_MEMORY_STABLE_ID=on`
+  the person's memory id is given beside the name (`id`); off, the name
+  alone, as before.
+- **Their face.** With `PAI_EYES_SPEAKING=on` and `PAI_BUS=on` too, the
+  answer's `face` is the passing id their face has on
+  `humans/faces/tracked` (`f3`), kept with the name and gone with it
+  (`KnownNow::keep`). Only that id: no picture, print or name. It is what
+  lets the voice tell whether the face seen speaking is the known
+  person's ([memory.md](memory.md#how-the-voice-uses-it)). Only the voice
+  is given it.
 - **Permission to name a visitor in guard mode** (#1997, #2562).
   The eyes still accept these socket requests, from the voice (or root by
   hand: who may ask, above). The voice does not offer tools to make them.
@@ -1976,19 +1988,21 @@ this room" until someone asks to be recognised.
     the known face at the lamp now (`photo::is_here`'s rule, `not_here`
     otherwise), so nothing elsewhere can say yes for someone.
   - `{"visits_no":NAME}` takes it back, at any time, since a no only narrows.
-  - Answers: `{"visits":"yes"|"no"}`, or `not_known`, `tellable_off` (no
-    `--known-file`) or `storage`. The journal says yes or no, never the name.
-  - With `--known-file`, `tellable` beside it (mode 0600) holds the names of
-    those who said yes, one a line, rewritten at start and after every
-    request on the socket. So a no, a forget or a rename is there at once.
-    The same names are not written again (#4493): the voice takes the
-    file's time as a change of who said yes, which makes its face cache
-    cold, so a `who` or `list` ask leaves the file as it was.
-    There's no file when nobody said yes. A new remembering, even under a
-    name that had a yes, starts without one: the prints are whoever is at
-    the lamp then. The reset wipes their record,
-    and `tellable` lives in `/run`.
-  - pai-skills reads `tellable`, read-only, for [guard mode](guard-mode.md).
+  - Answers: `{"visits":"yes"|"no"}`, or `not_known` or `storage`. The
+    journal says yes or no, never the name.
+  - The eyes keep the names of those who said yes in their memory
+    (`KnownNow::keep_tellable`), taken from the people file at start and
+    after every request on the socket. So a no, a forget or a rename
+    counts at once. They are counted only when they change (#4493): the
+    answer's `names_rev` is that count, which the voice takes as a change
+    of who said yes and which makes its face cache cold, so a `who` or
+    `list` ask leaves it as it was. Nothing of them is written to a file.
+    A new remembering, even under a name that had a yes, starts without
+    one: the prints are whoever is at the lamp then. The reset wipes their
+    record.
+  - pai-cloud asks `{"tellable_check":[IDS]}` for a named text from an
+    older sender ([cloud.md](cloud.md)): a yes or no, never a name
+    ([below](#who-is-known-asked-10152)). Guard mode names nobody now.
 - **The voice** (`crates/voice/src/known_faces.rs`, when
   `PAI_EYES_WHO_SOCKET` names the socket):
   - The model has two functions, `remember_my_face` and `forget_my_face`,
@@ -2027,6 +2041,217 @@ can you remember my face? I'm Sam." (played, nobody in view) was answered
 again?", the eyes having looked for 4.2 s. Since 08:39 the eyes say no face
 after 1.5 s: the same request was answered 3.5 s after the end of speech.
 
+### Who is known, asked (#10152)
+
+Who is known at the lamp is an ask of the eyes, never a file: on the who
+socket by the voice, on the bus by the other parts (#10152,
+[below](#who-is-asked-on-the-bus-10152)). The
+PM's ruling on the topic rule (#10152, Queue c7688637392): "`known` does
+not become a topic. A name does not go in front of every reader. It
+becomes an ask on the who service". Until then the eyes wrote the files
+`known`, `known-face`, `known-held`, `known-unsure`, `known-unsure-face`,
+`known-required-face-v2` and `tellable` in `/run/pai-eyes`
+(`--known-file`). Now they keep the same state in their own memory
+(`crates/eyes/src/known_now.rs`, `KnownNow`), each part with the time it
+was written or renewed, as each file kept its modified time. The changes
+are the files' own (`keep`, `keep_held`, `keep_found`, `hold_unsure`,
+`renew`, `mark_held`, `keep_tellable`), made at once, so
+no reader sees half of one. A restart of the eyes empties it, as it
+emptied `/run/pai-eyes`. A forget the eyes answer (`{"forget":NAME}`,
+`forgot` true or false) lets go who is known before its answer, known
+fresh or held unsure, as the camera closing does: the next ask is answered
+nobody, and each subscriber hears it at that turn, with no camera frame
+needed. `--known-file`, which units from before still
+pass, is taken once and ignored, with a journal line; the product units
+no longer pass it.
+
+- **`{"known":true}`** is answered in one line
+  (`pai_msgs::known::KnownAnswer`):
+
+  | Field | What it is |
+  |---|---|
+  | `name` | the one known at the lamp; `null` when nobody is, and while they are held unsure (their name is then in `unsure`) |
+  | `id` | their memory id, with `PAI_MEMORY_STABLE_ID=on` |
+  | `face` | their face's passing id (`f3`) while speaking is judged |
+  | `held` | the name is kept by a hold, not matched, marked within 4 s (`PAI_FACE_STICKY`, [below](#held-through-a-miss)) |
+  | `unsure` | the one held unsure, `{name, id, face, age_ms}` (**Unsure until a print**, below) |
+  | `v2` | the required-face v2 record, `{observation, age_ms}`, for the voice's required-face walk; the eyes give none since their trial was removed |
+  | `age_ms` | how long ago the name was written or renewed, with the name only |
+  | `names_rev` | a count of changes of who said yes to being named; never the names |
+
+  Each age is as of the answer, and each reader keeps its own bound on it
+  (`pai_msgs::known::FRESH`, 4 s; the voice's 8 s `known_lately`; the
+  skills' 2 s for the owner). `names_rev` is in every answer, so an error
+  line is never read as nobody known.
+- **`{"known_subscribe":true}`** keeps the connection open: the eyes send
+  the same answer at once, again at the turn of their loop after any part
+  changes or is renewed (the place the files were written: a recognition's
+  decision, a request, the camera closing), and at least every second
+  (`pai_msgs::known::SUBSCRIBE_HEARTBEAT`), so a reader tells eyes that
+  stopped from eyes with nothing new. Each answer also carries `changed_us`,
+  when who is known last changed on the host's monotonic clock (a renewal
+  is no change), for the voice's count of how late it heard a change. The
+  eyes keep at most 8 subscribers (`known_now::MOST_SUBSCRIBERS`), each
+  caller within its own share (`known_now::Of::most`): 5 for the voice, 2
+  for pai-skills and 1 for root by hand. A caller past its own share is
+  answered `{"error":"busy"}`, so a pai-skills that subscribes again and
+  again never takes the voice's room. A write never waits: one that can't be
+  made whole at once (a reader that stopped reading, or one gone) drops
+  that subscriber, who subscribes again. A subscription takes one of the
+  four connections a pass takes as it comes, never one after. Once a
+  minute, while any were, the journal counts the subscribers dropped and
+  refused, numbers only.
+- **`{"tellable_check":[IDS]}`**, 1 to 20 memory ids (`person_id` of a
+  name: `p-` and 16 hex), is answered `{"tellable":true}` only when each is
+  someone who said yes to being named, else `false`; never a name. Any
+  other shape is `not_understood`.
+- **Who may ask** ([the table above](#who-is-there)): `known` and
+  `known_subscribe` from the voice, in full, and from pai-skills, given
+  the name, its id, its age and `names_rev` alone
+  (`KnownAnswer::for_skills`): never the face, the hold, the one held
+  unsure, the v2 record or `changed_us`. `tellable_check` from pai-cloud
+  alone. Root by hand may ask all three, in full. None is journaled.
+- **The voice** subscribes on one thread a process
+  (`crates/voice/src/eyes_known.rs`) and keeps the last answer. Every
+  reader reads that copy: none asks, waits or opens a file.
+  `coordinator::run_serve` subscribes at the service's start, and
+  `known_faces::known_of` keys the reads by the socket. The first
+  subscription of a process waits up to 300 ms (`FIRST_WITHIN`) for its
+  first answer. A change is heard at the turn of the eyes' loop that made
+  it, as the file was written then, so the line's end wait adds nothing
+  for hearing it (`speaking_faces::FOLLOW_DECIDED_WITHIN`, 1 s). Nothing
+  for 3 s (`SUBSCRIBE_SILENT`, three heartbeats), the connection closed,
+  eyes not reached, a refusal, or old eyes that answer `not_understood`
+  read as nobody at once, never a stale name, and the thread subscribes
+  again after 100 ms, doubling to at most 2 s (`RESUBSCRIBE_FIRST`,
+  `RESUBSCRIBE_MOST`); an answer sets the wait back. The journal says each
+  change of that, with no name, and once a minute, while any change was
+  heard, how many and how late after the eyes made them (`changes of who
+  is known heard in the last minute: N, after p50 X ms, most Y ms`).
+- **pai-skills** keeps a wait on `eyes/known`, on its own bus root, on one
+  thread for its life (`pai_skills::known::Eyes`), so a watch, a hello and
+  a watch's tool call read the last answer and never wait on the eyes; a
+  service's read, on a thread of its own, asks `{"known":true}` once on
+  `eyes/who`.
+- **pai-skills** asks the eyes on the bus in place of reading
+  `PAI_SKILLS_KNOWN_FILE` (`PAI_EYES_WHO_SOCKET` is no longer read), and
+  **pai-cloud** asks `tellable_check` on `eyes/who` in place of reading
+  `tellable` beside `PAI_CLOUD_KNOWN_FILE`
+  ([skills.md](skills.md), [guard-mode.md](guard-mode.md),
+  [cloud.md](cloud.md)). The simulator's eyes answer `{"known":true}` and
+  keep `{"known_subscribe":true}` too
+  ([simulator-lamp.md](simulator-lamp.md)).
+- **One build apart**, see
+  [updates.md](updates.md#what-parts-say-to-each-other-one-build-apart).
+
+### Who is asked on the bus (#10152)
+
+The product owner's rule is strict: every private socket between programs
+moves onto the bus. The eyes answer every ask of the who socket on the
+bus's private service `eyes/who` too (`pai_msgs/EyesWho`,
+`pai_msgs::known::WHO_SERVICE`; [bus.md](bus.md), "Private calls"), with
+`PAI_BUS=on` (the product's): the line, as JSON, is the call's body, and
+the answer is the reply's, as on the socket. The socket stays until its
+last caller has moved ([bus.md](bus.md), "Moving from sockets"); then it
+goes.
+
+- **Who may call.** The bus takes a call only from the parts that ask
+  anything here, as the kernel names each call's sender
+  (`who_callers::ASKERS`: `pai-voice.service` as root, `pai-cloud`,
+  `pai-skills` and `pai-bridge` as `pai`, and root by hand,
+  `pai_bus::Writer::by_hand`, on a login session's cgroup read as the call
+  comes). Anyone else is answered `not allowed` before a byte of the call
+  is read. Each call taken is then held to what its caller may ask, by the
+  table above (`services::who_call`, the same `who_callers::takes` as a
+  socket line), and refused `{"error":"authority"}` otherwise, counted and
+  said as on the socket. A v2 frame is the voice's alone, and `disabled`.
+- **The camera loop answers.** Up to 16 calls a turn (`MOST_WHO_CALLS`),
+  before the socket's four connections, through the same handling: a
+  remembering is answered once its prints are taken, the call kept till
+  then. `{"who":true}` on the bus is answered only while the camera is
+  permitted, as the bus's answer always was.
+- **No answer is given again.** The bus keeps no answer for a retry past
+  the turn that gave it (`Server::forget_kept`): who is known may have
+  changed since. A caller gives each call its own id
+  (`pai_ipc::eyes_who::ask`). The bus names a private caller's reply socket
+  by its process, so a process keeps one client for each service, shared
+  by its threads one call at a time, first come first served: a thread
+  waits its turn within its own bound. The waits have a service of their
+  own (below), so an ask never queues behind its own part's wait.
+- **The wait for who is known**, the subscription's form on the bus, on
+  its own private service `eyes/known` (`pai_msgs/EyesKnown`,
+  `pai_msgs::known::KNOWN_SERVICE`; `pai_ipc::eyes_who::wait`), which takes
+  a call only from `pai-voice.service` as root, `pai-skills` as `pai`
+  and root by hand (`who_callers::KNOWN_ASKERS`), then holds it to what its
+  caller may ask as `eyes/who` does: `{"known_wait":REV}`
+  (`pai_msgs::known::KNOWN_WAIT`) is answered the
+  known answer with `rev`, the eyes' count of changes and renewals
+  (`KnownNow::revision`), at once when `REV` is not that count (a first
+  wait sends `null`), else at the turn of the loop after any change or
+  renewal, and at the latest a second on (`SUBSCRIBE_HEARTBEAT`; after an
+  eyes restart, a wait whose `REV` happens to equal the new count waits
+  for that second too). A reader
+  asks again with the `rev` it was given, so it hears each change at the
+  turn of the loop that made it, as a subscriber does. The waits keep the
+  subscribers' shares (`known_now::Waiters`: 5 for the voice, 2 for
+  pai-skills, 1 by hand; past it, `busy`), the skills' cut and the
+  heartbeat; the journal counts waits refused, numbers only.
+  `known_subscribe` is the socket's alone (`not_understood` on the bus),
+  and `known_wait` `eyes/known`'s alone (`not_understood` on `eyes/who` and
+  on the socket; anything else on `eyes/known` is `not_understood`), each
+  after the caller check: a caller asking what it may not ask is answered
+  `{"error":"authority"}` first. A call's body must name its key: `{}` is
+  no wait.
+- **One limit: a stop is heard at the wait's bound.** A socket
+  subscription closed the moment the eyes stopped, and its reader read
+  nobody at once. A wait has no connection to close: its reader learns the
+  eyes stopped when the wait is not answered within its bound, 1.5 s
+  (`pai_msgs::known::WAIT_WITHIN`, past the 1 s heartbeat), and reads
+  nobody then. While the eyes run, every change is heard at the turn of
+  their loop that made it, as before.
+- **A recording session's eyes serve it apart.** With
+  `PAI_EYES_WHO_SERVICE=eyes/eval_who` (the session's drop-in,
+  `tools/vision-session.sh`; `pai_msgs::known::EVAL_WHO_SERVICE`) the eyes
+  serve `eyes/eval_who` in place of `eyes/who`, and no `eyes/known` or
+  `eyes/photo`, as
+  their who socket is then the session's own, so no part asking the lamp's
+  eyes who is known is told a participant's name; any other value is
+  refused at start (`services::who_service`).
+- **Receipts.** Each answered call leaves the bus's content-free receipt
+  on the service's `done` topic (unit, status, reply size, time to
+  answer), public under the PM's receipt contract (#10152, 15 Dec). On
+  `eyes/known` a reply's size and time follow who is known (a name's
+  length; an arrival or a leaving), so a reader of the receipts can tell
+  when who is known changed, never who: the contract's design, kept as a
+  decision.
+- **Its cost**: a call is a datagram each way and one read of the
+  caller's cgroup (`/proc/<pid>/cgroup`), against a connection, a line
+  and the same read on the socket. Measured on a Mac
+  (`pai_ipc::eyes_who::tests::round_trip_before_and_after`, `--ignored`,
+  300 each, against a server that answers at once, so only the transport
+  is timed; load average about 17; the run's output is
+  `who-bus-round-trip-20261216.txt` in the pre-release asset
+  `lampos-rows-11252`):
+
+  | 300 each, a Mac | p50 | p95 | max |
+  |---|---|---|---|
+  | an ask on the socket (a connection, a line, its answer) | 10 µs | 21 µs | 38 µs |
+  | an ask on `eyes/who` (the process's client kept) | 236 µs | 374 µs | 1.50 ms |
+  | a change heard on the socket (a line pushed on a kept subscription) | 16 µs | 36 µs | 363 µs |
+  | a change heard on `eyes/known` (a `known_wait` answered) | 68 µs | 118 µs | 1.71 ms |
+
+  On a lamp both wait for a turn of the eyes' loop, up to 250 ms while a
+  face is in view, which dominates; the lamp's figure is the kit's.
+- **Who asks there now:** pai-skills (who is known: its waits on
+  `eyes/known` and its read's one ask, on its own bus root; skills.md),
+  pai-cloud (a named
+  text's yes, `tellable_check`; the app's photo faces, the faces it knows
+  and their removal; cloud.md), and by hand `pai-cloud face-remove` and
+  `pai-vision-eval` (a session's `eyes/eval_who`, vision-eval.md), and the
+  kit's bridge for its `eyes/who` service (`sdk/bridge/src/services.rs`).
+  The voice and the simulator still ask the socket, and the kit's
+  `robot/socket` still reaches it; it goes when they have moved.
+
 ### Held through a miss
 
 `PAI_FACE_KNOWN_HOLD=on` enables the hold and full-frame crop.
@@ -2034,7 +2259,7 @@ The product sets it (#5522). On lamp-4ace on 23 Oct a face just remembered was n
 known: with `--full-look 1280x960` the picture is the frame shrunk four
 times by taking every fourth pixel, so a face at the desk is 29 to 65
 pixels stretched to 112, the same person scored either side of 0.363 look
-to look, and each miss took their name and the known file away (Sixth's
+to look, and each miss took their name and the known file (now the eyes' answer) away (Sixth's
 analysis on #3126). With the switch on:
 
 - **The face from the full frame.** The near face's five marks, found in
@@ -2049,7 +2274,7 @@ analysis on #3126). With the switch on:
   (`PAI_ACTIVITY=on`), the expression read and photos are cut as before.
 - **Held through a miss.** The standard hold keeps a recent match in
   memory for up to 4 s (`who::KNOWN_HOLD`, `who::Held`). If the check
-  cannot read a print, the known file stays visible only for the same
+  cannot read a print, the name stays answered only for the same
   continuously tracked face. Otherwise the eyes move it aside until
   a print decides or the hold expires (see **Unsure until a print**).
   The match is stamped with its look's own time,
@@ -2057,10 +2282,10 @@ analysis on #3126). With the switch on:
   more on the same clock, always lets go (the Reviewer-lead's P2 on
   #5546; stamped after the print it held a third check, past 6 s). A held check
   does not count a visit. A sure hold on the same passing id leaves
-  the known file's words and `known-face` as they were and only
-  sets both their modified times to now (`who::renew_known`, #4493; the
-  face too since #7146): the voice takes both as fresh for 4 s after they
-  were written (`pai_msgs::known::FRESH`, twice the eyes' 2 s check,
+  the name and its face as they were and only renews their time to now
+  (`KnownNow::renew`, #4493; the face too since #7146; until #10152 the
+  known file's and `known-face`'s modified times): the voice takes both as
+  fresh for 4 s after they were written (`pai_msgs::known::FRESH`, twice the eyes' 2 s check,
   `pai_msgs::known::RECOGNISE_EVERY`), so without the renewal it stopped
   naming a held face before the next check. With only the name renewed,
   a held person's face went stale under it and their line was taken as
@@ -2089,32 +2314,32 @@ analysis on #3126). With the switch on:
   `pai-eyes: known hold: after a gap the near face is 0.412 to the last
   held print (same face at 0.363): same face` (or `: let go`). Then the hold goes on, on their id or on a new one their
   box took (no overlap with its last box, or another box taking it), which
-  that held print carries to the known file (`Held::carry`). Under it, as
+  that held print carries to the eyes' answer (`Held::carry`). Under it, as
   a close family face 0.30 alike or more to their kept prints sitting
   into their place after a gap and inheriting the id, it lets go at that
   check, as with the hold off (the Reviewer-lead's HOLD at 180cc84ebb).
   Anything else lets them go at once,
-  the known file with them, so a stranger sitting down is never named.
+  the eyes' answer naming nobody, so a stranger sitting down is never named.
   With no print, even an apparently familiar id after a gap cannot
   restore the public name. A new person may have inherited that id from
   overlapping boxes within 1.5 s (#5546). With `PAI_EYES_SPEAKING` off
   there is no passing id, so a missing print leaves the hold unsure.
-- **The camera closed lets them go at once**: the name and the known file
-  go as it closes, held or not.
+- **The camera closed lets them go at once**: the name and the one known
+  in the eyes' answer go as it closes, held or not.
 
 The hold also reduces churn in the voice cache (#4493).
 On lamp-52e6 on 27 Oct each missed check removed the known file
 and the next match wrote it back, and the voice journaled its face cache
 cold each time (8 to 23 times a run). On lamp-29e7 (#5522) it was 122
-times in a day and a half, and a line said while the file named nobody,
+times in a day and a half, and a line said while the eyes named nobody,
 with their face still in view, is the room's.
 
 **Held on their own id** (#7424), only with `PAI_FACE_KNOWN_ON_ID=on`
 and the hold on (off unless set; `who::known_on_id_on`). The shrunk
 picture's print of a seated person is poor: on lamp-74ff on 16 Nov the
 owner's face scored 0.71 then 0.12 within seconds at a steady height
-(#7331), and each print under the 0.30 bar let him go, the known file
-and `known-face` removed, though his face never left the view; a check
+(#7331), and each print under the 0.30 bar let him go, the name and its
+face gone, though his face never left the view; a check
 that could not print his face at all would have held him. With the
 switch on, a print under 0.30 keeps the held name as no print does: only
 while it is on the passing id their face had at the match and that id
@@ -2125,7 +2350,7 @@ still needs 0.30), a gap whose print is not read as theirs
 (`Held::printed`), a forgotten person or the bound let go as before.
 Off, nothing changes. The lamp check: on lamp-52e6, a seated known
 person for 3 min, quiet and talking, before and after a fresh save, the
-known file naming them in at least 9 of 10 looks; the #5546 swap row
+eyes' answer naming them in at least 9 of 10 looks; the #5546 swap row
 still sends the one who sat down to the room.
 
 **Sticky** (the sticky identity plan, face-recognition-sticky-identity-plan.md),
@@ -2178,7 +2403,7 @@ near-face-only read. With it on, once someone is matched:
   at `who::REMATCH_LIKENESS` (0.30) when nobody else enrolled scores higher
   (`who::Recent`); a match at the lower bar never renews the 10 min. A
   rematch is held, not a full match: it is written with the held mark
-  (`who::keep_found`, `keep_known_held`), so the voice reads and keeps it
+  (`KnownNow::keep_found`, `keep_held`), so the voice reads and keeps it
   as theirs but runs no forget, correction or rule on it, never counts it
   the owner present or alone, and anchors no `adopt`; only a print at
   `SAME_PERSON` is a real match and clears the mark (Friday's P1 on #7933,
@@ -2230,9 +2455,10 @@ near-face-only read. With it on, once someone is matched:
   on a new id lets the name go, on the same id keeps it. The cost: one
   print (152 ms on a lamp) per new face or jump.
 - **The held mark.** While a name is kept by a hold and not a match, the
-  eyes renew an empty file, the known file's name with `-held`, before the
-  known file (`who::mark_held`, `who::keep_known_held`); a match's write or a
-  let-go removes it. The voice reads and keeps such a name as theirs, with
+  eyes renew a held mark with the name (`KnownNow::mark_held`,
+  `KnownNow::keep_held`), answered `held` to `{"known":true}` while it is
+  under 4 s old (until #10152 an empty file, `known-held`); a match or a
+  let-go clears it. The voice reads and keeps such a name as theirs, with
   a face in view or none (memory.md, "A name the eyes hold"), but a held
   name runs no forget, correction or rule and is never the owner present
   or alone.
@@ -2258,15 +2484,15 @@ hold, which needs the match's id, let them go. With both on:
 - **The hold carried, only by a print.** Within the hold, with one near
   face whose new id follows the id at the match (`who::Held::follow`), a
   print of that face at least 0.30 alike to the held person makes the new
-  id the match's (`who::Held::carry`), and the known face beside the known
-  file is rewritten to it with the name as it was. A new id always comes
+  id the match's (`who::Held::carry`), and the known face in the eyes'
+  answer is rewritten to it with the name as it was. A new id always comes
   after a look with a near face but not the match's id, so that print must
   first read at least 0.363 (`SAME_PERSON`) to the eyes' own print of them
   (`who::Held::printed`, #5546): someone else beside their lost id, alike
   enough to their kept prints, is still let go
   (`a_followed_id_after_its_gap_carries_only_a_print_read_as_theirs`). Until such a print, the
   new id is another id: seen but not printed (turned, too small), it lets
-  them go at once and the known file is removed, as before the followed id,
+  them go at once and the eyes name nobody, as before the followed id,
   so their name never goes on an id no print has shown is theirs (the
   Reviewer-lead's P2 on #4917). Under 0.30 alike lets them go, someone else
   matched replaces them, and two near faces never follow.
@@ -2275,7 +2501,9 @@ hold, which needs the match's id, let them go. With both on:
   across the change as one face's ([second-voice.md](second-voice.md)).
   The link alone never makes a line the known person's: before the eyes'
   print decides, it is not theirs. A line ending while a follow of the
-  known face is pending waits, at most 1 s, for the known file, and is
+  known face is pending waits, at most 1 s
+  (`speaking_faces::FOLLOW_DECIDED_WITHIN`; the eyes push the change to the
+  voice at once, #10152), for the eyes' answer, and is
   theirs only once the hold is carried to the new id (#4966).
 
 With either switch off nothing is followed and no `follows` is said.
@@ -2283,7 +2511,7 @@ With either switch off nothing is followed and no `follows` is said.
 
 Off, nothing changes: each miss lets go, as before. The lamp check: on
 lamp-52e6, the lead's face from a seat with the switch on and off, the
-score in the journal, the known file held and `who` naming them.
+score in the journal, the eyes' answer held and `who` naming them.
 
 **Unsure until a print** (#5738) is part of the known-face hold in both
 the live camera loop and replay. It has no separate switch. Without the
@@ -2293,26 +2521,28 @@ a missing print keeps the match sure only while the near face meets
 near or a gap in tracking makes the hold unsure. The usual 4 s bound and
 the sticky hold's own expiry rules still apply.
 
-- **The known file moved aside.** An unsure check moves the known file to
-  `known-unsure` and its face to `known-unsure-face` (`who::hold_unsure`,
-  the name first), renewed there while it lasts. Every reader of the known
-  file (the first voice's name note, memory's person, the cloud's
-  tellable names, the skills, the second voice's face cache) sees nobody
-  known, as when the hold let go; only the second voice reads the hold.
-- **A print decides.** A match writes the known file as ever; a held print
+- **The name moved aside.** An unsure check moves the name and its face
+  to `unsure` in the eyes' answer (`KnownNow::hold_unsure`; until #10152
+  the files `known-unsure` and `known-unsure-face`), renewed there while it
+  lasts, and `name` is `null`. Every reader of the name (the first voice's
+  name note, memory's person, the skills, the second voice's face cache)
+  sees nobody known, as when the hold let go; only the second voice reads
+  the hold.
+- **A print decides.** A match keeps the name as ever; a held print
   writes it back with the name and the face held (or the carried id); a
-  let-go removes it. Only after that write or remove do the hold's files go
-  (`who::keep_known`, `who::clear_unsure`), so the voice, seeing them go,
-  reads the decision.
+  let-go names nobody. That one change also ends the hold
+  (`KnownNow::keep`), so no answer shows both, and the voice, seeing the
+  hold go, reads the decision.
   The existing match and hold rules decide which prints qualify
-  (`who::Held::keeps_print`). Moving the file aside changes no thresholds.
+  (`who::Held::keeps_print`). Moving the name aside changes no thresholds.
 - **Checked every half second.** While unsure with a near face, a check is
   due every 0.5 s (`who::recognise_due_unsure`). This gives the second
   voice a chance to resolve the name within its existing wait.
-- **The second voice waits for it.** A line ending while `known-unsure` is
-  fresh (4 s, as the known file) is tied to no one until it goes, at most
-  1 s past the line's end (`speaking_faces::known_once_printed`): then the
-  known file as it stands, theirs only if a print wrote it back; still
+- **The second voice waits for it.** A line ending while the answer's
+  `unsure` is fresh (4 s, as the name) is tied to no one until it goes, at
+  most 1 s past the line's end (`speaking_faces::known_once_printed`,
+  `FOLLOW_DECIDED_WITHIN`): then the eyes' answer as it stands, theirs
+  only if a print wrote it back; still
   unsure at the bound, the room's ([second-voice.md](second-voice.md)). A
   line begun while unsure was admitted as nobody's and stays the room's
   unless the late keeper finds their face.
@@ -2769,8 +2999,8 @@ With the switch:
   no or another answer, sends nothing, before the name's own checks, and
   the model is told to ask that question (`ASK_FACE_FIRST`). A name is no
   yes to keeping a face (the first builder on #7331). Setup asks its own
-  face question, and a rename takes its own yes. While the eyes' known
-  file names a face at the lamp (`known_faces::known_now`, the file the
+  face question, and a rename takes its own yes. While the eyes' answer
+  names a face at the lamp (`known_faces::known_now`, the answer the
   second voice's rename force reads), the save goes to the eyes as before:
   a known face's "Call me Jay." is answered "known as" and the rename is
   held for their yes, and two faces are the eyes' own refusal (#7653,
@@ -2784,11 +3014,12 @@ With the switch:
   is asked first as before. Off, a new face is kept
   on the call as before
   (`known_faces::tests::a_new_face_is_kept_only_on_a_yes_to_keeping_it`).
-- **A known face only, when the known file let the save past the face
-  question** (always, #7704). The known file stays up to its 3 s after a
+- **A known face only, when the eyes' name let the save past the face
+  question** (always, #7704). The eyes' name stays fresh up to its 4 s
+  (`FRESH`) after a
   known face leaves, so a stranger who steps in and gives a name in that
   gap was saved as a new person with no face question. Now
-  that save alone (the face question skipped only because the known file
+  that save alone (the face question skipped only because the eyes
   named a face) is sent with
   `"known_only":true`. The eyes refuse a capture recognised as nobody,
   under a name nobody is kept under, with `{"error":"not_known"}` before
@@ -2822,12 +3053,12 @@ With the switch:
   whether a line asks or only wonders is the model's call. In the handler
   (`known_faces::run_switched`), before any name check, a call with no
   `replace` past setup's first save, whatever the line says:
-  - for the face the eyes' known file names now, under that same name
+  - for the face the eyes name now (`{"known":true}`), under that same name
     (case, accents and spaces folded, `known_faces::already_known`), only
-    as a fresh real match (the owner, 20 Nov 02:18): the known file within
-    3 s, the eyes marking held names (`PAI_FACE_STICKY=on` in the voice,
-    #7933's `-held` mark) and no fresh held mark. A held name, or eyes whose
-    held names can't be told (`PAI_FACE_KNOWN_HOLD` renews the known file
+    as a fresh real match (the owner, 20 Nov 02:18): the eyes' name within
+    4 s (`FRESH`), the eyes marking held names (`PAI_FACE_STICKY=on` in the voice,
+    #7933's held mark, the answer's `held`) and no fresh held mark. A held name, or eyes whose
+    held names can't be told (`PAI_FACE_KNOWN_HOLD` renews the name
     with no mark), goes to the eyes, whose fresh look answers `already` or
     `not_like_them`. Otherwise it
     answers `{"already_known": <name>}` with a note to say the lamp already
@@ -3167,7 +3398,7 @@ With the switch:
   me Tove." from a face known as Kess called nothing, since the ask above
   needs "remember" said too. With the switch, names checked, the eyes'
   who socket and the bus, a line that gives a name (`gives_a_name`) not
-  the one in the eyes' known file (`said_by_them`), while the eyes'
+  the one the eyes name (`said_by_them`), while the eyes'
   newest fresh look holds exactly one face, has its first round sent with
   `tool_choice` naming `remember_my_face`
   (`known_faces::gives_another_name`, `worker::rename_asks`; both read
@@ -3596,31 +3827,44 @@ same way: before 2026-10-14 it was not given while the camera was not
 permitted, so the eyes read as gone from the bus whenever they were not
 looking.
 
-### A face from a photo (`--photo-dir`, faces from a photo)
+### A face from a photo (`eyes/photo`, faces from a photo)
 
-Off unless `pai-eyes --photo-dir ABSOLUTE_PATH` is given (the product unit
-gives `--photo-dir /run/pai-photos` since 9 Nov, #5750), which needs the
-recogniser (`--recogniser`, `--people`, `--who-socket`). On a lamp the
-folder is `/run/pai-photos` (`pai`'s, 0700), made at boot by the
-product's tmpfiles and belonging to neither the eyes' unit nor pai-cloud's
-(cloud.md, "A face from the app's photo"); the eyes make it at 0700 if they
-can, and refuse one open to others. One that isn't ready stops only photos:
-the eyes start without them, say so once, and check it again at each photo
-asked, answering `photos_off` while it isn't. pai-cloud puts the app's
-photo there (`faces.add_photo`), then asks on the
-`who` socket, as the voice does: `{"remember":"NAME","photo":"FILE"}`.
-`FILE` is a plain file name in the folder: letters, digits, `-`, `_` and
-`.`, not hidden, at most 128 bytes (`photo::plain_file`).
+On whenever the eyes remember faces (`--recogniser`, `--people`,
+`--who-socket`) with the bus (`PAI_BUS=on`). pai-cloud sends the app's
+photo (`faces.add_photo`, cloud.md "A face from the app's photo") in parts
+on the bus's private `eyes/photo` (`pai_msgs/EyesPhoto`,
+`pai_msgs::known::PHOTO_SERVICE`; #10152), taken from `pai-cloud.service`
+as `pai` alone, then asks it remembered:
+
+- **The parts** (`pai_eyes::photo_parts`, on a thread of their own,
+  `services::serve_photos`): `{"part":{"at":N,"of":TOTAL,"data":BASE64}}`,
+  each at most 36 KiB of the photo (`PHOTO_PART_BYTES`, one bus datagram)
+  and only where the last ended, answered `{"have":BYTES}`; at most 8 MiB
+  (`PHOTO_MOST_BYTES`). One photo at a time: a part at 0 starts a new one
+  and drops any other. A part out of order, too large or not base64
+  (`out_of_order`, `too_large`, `bad_part`), a `{"cancel":true}`, or 10 s
+  without a part (`PHOTO_HALF_SENT_FOR`) drops what was held.
+- **The remember:** `{"remember":"NAME"}` hands the whole photo, in memory,
+  to the camera loop, which answers it as below within 5 s
+  (`PHOTO_ANSWER_WITHIN`; past it, `busy`) and frees the bytes with the
+  answer. Half a photo is `incomplete`. No picture is ever written.
+- **Why parts, not a file:** until #10152 pai-cloud wrote the photo into a
+  folder it shared with the eyes (`--photo-dir`), and asked
+  `{"remember":"NAME","photo":"FILE"}` on the who socket. The owner's
+  strict rule moves every private path between programs onto the bus; a
+  photo is rare and has one reader, so it travels in the calls, where
+  `camera/image`'s frames, many a second for many readers, are a file in
+  the eyes' own folder named on a topic. That old ask is now answered
+  `photos_off`, and an older unit's `--photo-dir` is taken once and
+  ignored.
 
 **Only the prints of people who asked are kept, and a photo isn't their
 asking** (the first builder on #1968, 22:12). So a face from a photo is
 kept **unconfirmed**, until its person says yes at the lamp:
 
-- **Read once, then gone:** the file is read (a regular file, not a link,
-  checked to be the entry it opened; at most 8 MiB) and **removed whatever
-  follows**: a refusal, a bad name, a picture with no face. A link is
-  removed, not what it names. No picture is kept, only the print
-  (`photo::take`).
+- **Held in memory only, then gone:** the bytes are freed with the
+  remember's answer whatever it is: a refusal, a bad name, a picture with no
+  face. No picture is kept, only the print.
 - **Its one face:** decoded at the detector's size as a camera frame is,
   its faces found, and the largest taken. It must be at least `NEAR_ENOUGH`
   (0.10) of the picture's height, with no other face half its size or more
@@ -3630,7 +3874,7 @@ kept **unconfirmed**, until its person says yes at the lamp:
   `<people>.from-photos` (mode 0600, `photo::Unconfirmeds`), never in
   `people.json`. An older build never reads it, so never takes it for
   someone who asked. At most 20. It's **never named, counted, greeted or
-  used for "who is this?"**: recognition, the known file, `humans/familiar`
+  used for "who is this?"**: recognition, `{"known":true}`, `humans/familiar`
   and the hello read the people's file only. With such a face at the lamp the
   second voice is told only that it is not anyone the lamp knows
   (`worker::nobody_known_told`, #5750). The answer is
@@ -3682,7 +3926,7 @@ kept **unconfirmed**, until its person says yes at the lamp:
 - **The product reset** wipes `<people>.from-photos` and
   `<people>.from-photos.new` with `people.json` (`reset-plan-product.json`).
 - **The answers** are the voice's: `photos_off`, `not_a_name`, `unreadable`
-  (no file, a link, too large, not a JPEG), `no_face`, `too_far`,
+  (too large, not a JPEG), `no_face`, `too_far`,
   `two_faces`, `known_as`, `full`, `not_here`, `not_asked`, `not_that_face`,
   `not_unconfirmed`, `busy`, `eyes_shut` or `storage`; `peer_closed` is
   logged only, as no one is left to answer. The
@@ -3722,16 +3966,17 @@ socket; `crates/voice/src/photo_faces.rs`):
   `not_here`, and the model is told nothing changed.
 - No answer is the eyes' to let go, at the meeting's end.
 
-**From the app:** pai-cloud's `faces.add_photo` writes the app's photo into
-`--photo-dir` as a new 0600 file and sends the ask, only over the lamp's own
-account channel, and removes the file afterwards ([cloud.md](cloud.md), "A
-face from the app's photo"). The eyes make the folder theirs at 0700 when
-they start, and refuse one open to others (`photo::ready`).
+**From the app:** pai-cloud's `faces.add_photo` sends the app's photo in
+parts on `eyes/photo` and asks it remembered, only over the lamp's own
+account channel, writing nothing ([cloud.md](cloud.md), "A face from the
+app's photo").
 
-Tests (`photo.rs`):
-- the file read once and removed, a second ask finding nothing; one too
-  large refused and removed; a link refused and removed, and what it names
-  kept; a folder left; only plain file names;
+Tests (`photo.rs`, `photo_parts.rs`, `services.rs`):
+- parts in order make the photo and its remember takes it all, nothing held
+  after; a part out of place, too large or not base64, a remember of half a
+  photo and a cancel each drop it; one photo at a time, and a half-sent one
+  goes after 10 s; on the bus, a photo in parts goes whole to the camera
+  loop and its answer is replied;
 - the one face, or `no_face`, `two_faces` or `too_far`, on made-up faces;
 - the unconfirmed store: its own file, 0600, the people's untouched; found
   only by likeness; read back; yes takes it out; no deletes it; asked and
@@ -3741,7 +3986,8 @@ Tests (`photo.rs`):
   length one. That was run here with the two pinned models and NASA's
   public-domain astronaut portrait (scikit-image's sample, never committed).
 
-The asks' parsing is in `who.rs`, `--photo-dir` in `main.rs`, and the reset's
+The asks' parsing is in `who.rs`, the remember from a photo in `main.rs`
+(`remember_photo`), and the reset's
 wipe in `crates/setup/tests/it/reset.rs`. Not run on a lamp.
 
 ### How familiar a remembered person is (`--visits on`, #1670)
@@ -4579,8 +4825,9 @@ said, the eyes keep the sitting in `/run/pai-eyes-kept/sitting.json`
 folder is `pai`'s, 0700, made at boot by the product's tmpfiles
 (install.md), on tmpfs, so a reboot empties it. It is not the eyes'
 runtime folder `/run/pai-eyes`, which each start and stop still
-empty, the folder itself kept ("The runtime folder"), so no known file
-or socket outlives the run that wrote it. The
+empty, the folder itself kept ("The runtime folder"), so no socket
+outlives the run that wrote it, and the one known is kept in the eyes'
+memory alone (#10152). The
 file holds the boot id, when it was written, when the sitting began, when
 and where the sitter's face was last seen (its box and pitch), the
 sitting's baseline and the state said, on the bus's monotonic clock. Never
@@ -4913,8 +5160,8 @@ the score is on that one's scale: the corners' in eye distances a look
 (`yes` from 0.02), the mesh's in inner-lip gap over face height (`yes` from
 0.015, below). The second route reads it with
 `PAI_SECOND_SPEAKING_FACE=on` ([memory.md](memory.md#how-the-voice-uses-it)),
-with the known face's id the eyes keep beside the known file
-([Who is there](#who-is-there)).
+with the known face's id the eyes give with the name
+([Who is known, asked](#who-is-known-asked-10152)).
 
 - **The shape:** the mouth's width over the distance between the eyes.
   Moving, coming closer, turning and tilting scale both alike. A nod
@@ -6359,7 +6606,7 @@ and decides as the look loop did: matched, matched again at the lower bar
 (T7), a takeover's first look (T4), held through a miss, away (T3), let go,
 kept with no print (sure or unsure), or cleared. It reads no clock; it says
 its own journal lines in the same order. The loop makes the side effects
-from what it returns: the known file, the familiar level on the bus, the
+from what it returns: the one known (`KnownNow`), the familiar level on the bus, the
 faces from photos and the recording's path. What the loop does to the hold
 on every look and before a check (`Held::looked`, `Held::saw_near_at`,
 `Held::follow`, `Held::follow_near`) is unchanged, in place.
