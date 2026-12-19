@@ -12,6 +12,7 @@
 //! A round cannot make a user or a group: `/etc/passwd` is not its to
 //! write. A unit that runs as one the lamp lacks is not added, and is left
 //! to `lamp-update install`.
+pub(crate) mod image;
 use std::{fs, path::Path};
 
 /// Where the units are, as the lamp names it.

@@ -418,6 +418,7 @@ impl Adding {
     fn added(&self) -> Added {
         Added {
             wants: self.wants.clone(),
+            image_stage: None,
             link: self.link.as_ref().map(|(path, _)| path.clone()),
         }
     }
@@ -1160,7 +1161,10 @@ impl Run<'_, '_> {
         // instances run.
         let units: Vec<String> = changes
             .iter()
-            .filter(|change| change.kind != Some(companion::Kind::Template))
+            .filter(|change| {
+                change.kind != Some(companion::Kind::Template)
+                    && added::image::text(&change.unit).is_none()
+            })
             .map(|change| change.unit.clone())
             .collect();
         match self.world.systemd.states(&units) {
@@ -1371,6 +1375,53 @@ impl Run<'_, '_> {
         Ok((manifest, envelope))
     }
 
+    // The old updater may already have installed this product before
+    // handing over. Only fill vacant static slots, never reapply the build.
+    fn after_handover(
+        &mut self,
+        manifest: &Manifest,
+        state: &State,
+        envelope: &[u8],
+    ) -> Result<Vec<Change>, Outcome> {
+        let current = Outcome::UpToDate(manifest.sequence);
+        if !self.config.apply
+            || !self.managed_updater()
+            || manifest.rollout_bps.is_none()
+            || state
+                .installed
+                .as_ref()
+                .is_none_or(|b| b.commit != manifest.commit)
+        {
+            return Err(current);
+        }
+        let mut adding = BTreeMap::new();
+        added::image::collect(self.config, manifest, &mut adding);
+        if adding.is_empty() {
+            return Err(current);
+        }
+        let installed =
+            installed_units(self.config).map_err(|error| Outcome::Failed(error.to_string()))?;
+        if installed.is_empty() || !installed.iter().all(|part| part.program.linked) {
+            return Err(current);
+        }
+        let mut changes = Vec::new();
+        add_image_units(self.config, &adding, &mut changes).map_err(Outcome::Refused)?;
+        if changes.is_empty() {
+            return Err(current);
+        }
+        self.check_refusal(state, manifest)?;
+        crate::rollout::authorize(
+            self.config,
+            self.records.folder(),
+            self.world.channel,
+            envelope,
+        )
+        .map_err(|why| Outcome::Refused(why.into()))?;
+        self.envelope = envelope.to_vec();
+        self.rollback_order = Some(changes.iter().map(|c| c.unit.clone()).collect());
+        Ok(changes)
+    }
+
     /// Steps 2 to 5: what the newest build would change here, or why
     /// nothing will.
     fn look(
@@ -1389,7 +1440,8 @@ impl Run<'_, '_> {
         self.seen = Some(manifest.clone());
         if let Some(installed) = &state.installed {
             if manifest.sequence == installed.sequence {
-                return Err(Outcome::UpToDate(manifest.sequence));
+                let changes = self.after_handover(&manifest, state, &envelope)?;
+                return Ok((manifest, changes, None));
             }
             if manifest.sequence < installed.sequence {
                 return Err(Outcome::Refused(format!(
@@ -1928,6 +1980,7 @@ impl Run<'_, '_> {
             }
             adding.insert(name, text);
         }
+        added::image::collect(self.config, manifest, &mut adding);
         Ok(adding)
     }
 
@@ -3122,7 +3175,24 @@ impl Run<'_, '_> {
         Ok(())
     }
 
-    fn write_changes(&mut self, changes: &[Change]) -> Result<(), String> {
+    fn clear_switch(&self, backs: &[Back]) -> io::Result<()> {
+        self.records.clear_journal()?;
+        for addition in backs.iter().filter_map(|back| back.added.as_ref()) {
+            added::image::clear(self.config, addition);
+        }
+        Ok(())
+    }
+
+    fn write_changes(&mut self, changes: &[Change], backs: &[Back]) -> Result<(), String> {
+        for back in backs {
+            if let Some(addition) = &back.added
+                && addition.image_stage.is_some()
+            {
+                self.say(&format!("adding {}", back.unit));
+                added::image::publish(self.config, &back.unit, addition)
+                    .map_err(|error| format!("{} cannot be added: {error}", back.unit))?;
+            }
+        }
         // An added unit's enabling links, and any exit note a unit lacks,
         // before the reload reads them.
         self.enable_added(changes)
@@ -3131,7 +3201,10 @@ impl Run<'_, '_> {
                 self.write_units(
                     changes
                         .iter()
-                        .filter(|change| change.link.is_none() || change.after != change.before)
+                        .filter(|change| {
+                            added::image::text(&change.unit).is_none()
+                                && (change.link.is_none() || change.after != change.before)
+                        })
                         .map(|change| (change.unit.as_str(), change.after.as_str())),
                 )
             })
@@ -3569,6 +3642,9 @@ impl Run<'_, '_> {
             for link in change.added.iter().flat_map(|adding| &adding.wants) {
                 let path = self.config.on(link);
                 let to = Path::new(added::UNITS).join(&change.unit);
+                if added::image::text(&change.unit).is_some() {
+                    continue;
+                }
                 let made = path
                     .parent()
                     .map_or(Ok(()), fs::create_dir_all)
@@ -3589,11 +3665,31 @@ impl Run<'_, '_> {
             let Some(added) = &back.added else {
                 continue;
             };
-            if let Err(why) = self.world.systemd.stop(&back.unit) {
+            // systemd may have an implicit, populated slice. Stopping it
+            // would stop every process below it, including unchanged parts.
+            let unit = format!("{}/{}", added::UNITS, back.unit);
+            let image = added::image::text(&back.unit);
+            let owned = image.is_none_or(|text| {
+                added::image::owns(self.config, added, &unit)
+                    && added::image::installed(&self.config.on(&unit), text)
+            });
+            if owned
+                && !back.unit.ends_with(".slice")
+                && let Err(why) = self.world.systemd.stop(&back.unit)
+            {
                 troubles.push(format!("{} cannot be stopped: {why}", back.unit));
             }
-            let unit = format!("{}/{}", added::UNITS, back.unit);
             for path in added.wants.iter().chain([&unit]).chain(added.link.as_ref()) {
+                if image.is_some()
+                    && if path == &unit {
+                        !owned
+                    } else {
+                        !added::image::owns(self.config, added, path)
+                            || !added::image::created_link(&self.config.on(path), &back.unit)
+                    }
+                {
+                    continue;
+                }
                 match fs::remove_file(self.config.on(path)) {
                     Err(error) if error.kind() != io::ErrorKind::NotFound => {
                         troubles.push(format!("{path} cannot be removed: {error}"));
@@ -3751,7 +3847,20 @@ impl Run<'_, '_> {
             .iter()
             .map(|placing| placing.back.clone())
             .collect();
-        self.exit_notes = self.exit_notes_owed(&changes);
+        // Fetch and quiet can take minutes. Do not journal a local file
+        // or a newly inherited link as ours to remove.
+        for change in &changes {
+            if added::image::text(&change.unit).is_some() {
+                let plan = added::image::plan(self.config, &change.unit);
+                if plan.as_ref().ok() != change.added.as_ref().map(|a| &a.wants) {
+                    return Outcome::Failed(format!("{} changed while waiting", change.unit));
+                }
+            }
+        }
+        let handover = state.installed.as_ref() == Some(&build);
+        if !handover {
+            self.exit_notes = self.exit_notes_owed(&changes);
+        }
         self.aside = self.acceleration_drop_ins(&changes);
         self.aside.extend(self.hatv2_aside(&changes));
         self.stand_in_back = self.hatv2_back(&changes);
@@ -3780,6 +3889,19 @@ impl Run<'_, '_> {
         {
             return Outcome::Failed(format!("cannot record the second attempt: {error}"));
         }
+        let mut stages = Vec::new();
+        for back in &mut backs {
+            if let Some(adding) = &mut back.added
+                && added::image::text(&back.unit).is_some()
+            {
+                match added::image::stage(self.config, &back.unit, adding) {
+                    Ok(stage) => stages.push(stage),
+                    Err(error) => {
+                        return Outcome::Failed(format!("cannot stage {}: {error}", back.unit));
+                    }
+                }
+            }
+        }
         let journal = Journal {
             startup: retry,
             build: build.clone(),
@@ -3801,12 +3923,16 @@ impl Run<'_, '_> {
             stand_in_back: self.stand_in_back.is_some(),
             refusing: None,
         };
-        if let Err(error) = self
-            .records
-            .keep_previous(&previous)
-            .and_then(|()| self.records.save_journal(&journal))
-        {
+        let keep = if handover {
+            Ok(())
+        } else {
+            self.records.keep_previous(&previous)
+        };
+        if let Err(error) = keep.and_then(|()| self.records.save_journal(&journal)) {
             return Outcome::Failed(format!("the journal cannot be written: {error}"));
+        }
+        for stage in stages {
+            let _ = stage.keep();
         }
         // The factory's acceleration drop-in out of the way of the build's
         // own lamp-body unit, which takes the servo's cap itself (#7946):
@@ -3828,7 +3954,7 @@ impl Run<'_, '_> {
             .setting_writes
             .iter()
             .any(|path| crate::head_touch::is_pins(path));
-        if head_pins && let Err(why) = self.write_changes(&changes) {
+        if head_pins && let Err(why) = self.write_changes(&changes, &backs) {
             return self.put_back(state, &build, &backs, None, why, String::new());
         }
         // Read the candidate units now installed on disk, before restarting
@@ -3856,7 +3982,7 @@ impl Run<'_, '_> {
         if let Err(why) = self.stand_in_back_unless_bt3(&changes) {
             return self.put_back(state, &build, &backs, None, why, String::new());
         }
-        if !head_pins && let Err(why) = self.write_changes(&changes) {
+        if !head_pins && let Err(why) = self.write_changes(&changes, &backs) {
             return self.put_back(state, &build, &backs, None, why, String::new());
         }
         if let Err(why) = crate::head_touch::verify(
@@ -3881,11 +4007,9 @@ impl Run<'_, '_> {
                 .put_units_and_links_back(&backs, &state.models)
                 .and_then(|()| self.start_owed_stand_in().map_or(Ok(()), Err));
             self.settings_now(state);
-            if let Err(error) = restored.and_then(|()| {
-                self.records
-                    .clear_journal()
-                    .map_err(|error| error.to_string())
-            }) {
+            if let Err(error) =
+                restored.and_then(|()| self.clear_switch(&backs).map_err(|error| error.to_string()))
+            {
                 return Outcome::Failed(format!("the units could not be put back: {error}"));
             }
             return Outcome::NotQuiet(format!("someone spoke as the switch began: {why}"));
@@ -4029,7 +4153,9 @@ impl Run<'_, '_> {
         }
         record_skills(state, &steps);
         state.installed_retry(build.sequence);
-        state.previous = state.installed.replace(build.clone());
+        if !handover {
+            state.previous = state.installed.replace(build.clone());
+        }
         // A finished switch ends any count of cut-shorts (#6266).
         state.cut_short = None;
         if !self.placings.is_empty() {
@@ -4048,7 +4174,7 @@ impl Run<'_, '_> {
         if let Err(error) = self
             .records
             .save_state(state)
-            .and_then(|()| self.records.clear_journal())
+            .and_then(|()| self.clear_switch(&backs))
         {
             return Outcome::Failed(format!(
                 "switched, and the state cannot be written: {error}"
@@ -4240,7 +4366,15 @@ impl Run<'_, '_> {
             let link = format!("{}/{}.wants/{unit}", added::UNITS, target);
             fs::symlink_metadata(self.config.on(&link)).is_ok()
         };
-        let picked = added::to_start(&added, enabled);
+        let mut picked = added::to_start(&added, enabled);
+        picked.extend(
+            added
+                .iter()
+                .filter(|(name, _)| {
+                    name.ends_with(".path") && added::image::enabled(self.config, name)
+                })
+                .map(|(name, _)| name.clone()),
+        );
         let ended: Vec<String> = added::to_start(&ended, enabled)
             .into_iter()
             .filter(|unit| !picked.contains(unit))
@@ -4486,7 +4620,7 @@ impl Run<'_, '_> {
         if let Err(error) = self
             .records
             .save_state(state)
-            .and_then(|()| self.records.clear_journal())
+            .and_then(|()| self.clear_switch(backs))
         {
             return Outcome::Failed(format!(
                 "put back, and the state cannot be written: {error}"
@@ -4694,7 +4828,10 @@ impl Run<'_, '_> {
             if let Some(added) = &switching.added {
                 let unit = format!("{}/{}", added::UNITS, switching.unit);
                 let there = |path: &String| fs::symlink_metadata(self.config.on(path)).is_ok();
-                if !(there(&unit) || added.wants.iter().any(there) || added.link.iter().any(there))
+                if added.image_stage.is_none()
+                    && !(there(&unit)
+                        || added.wants.iter().any(there)
+                        || added.link.iter().any(there))
                 {
                     continue;
                 }
@@ -5768,6 +5905,48 @@ fn add_units(
             kind: companion::kind(name),
             added: Some(Adding {
                 wants: wants(name, text)?,
+                link: None,
+            }),
+        });
+    }
+    add_image_units(config, adding, changes)
+}
+
+fn add_image_units(
+    config: &Config,
+    adding: &BTreeMap<String, String>,
+    changes: &mut Vec<Change>,
+) -> Result<(), String> {
+    for (name, text) in adding {
+        if added::image::text(name).is_none() {
+            continue;
+        }
+        if name.ends_with(".path") {
+            let target = text
+                .lines()
+                .find_map(|line| line.strip_prefix("Unit="))
+                .ok_or("path has no target")?;
+            if !changes.iter().any(|change| change.unit == target)
+                && !fs::symlink_metadata(config.on(&config.units).join(target))
+                    .is_ok_and(|m| m.is_file())
+            {
+                continue;
+            }
+        }
+        changes.push(Change {
+            unit: name.clone(),
+            part: String::new(),
+            before: String::new(),
+            after: text.clone(),
+            old_folder: String::new(),
+            new_folder: String::new(),
+            make: None,
+            was_active: false,
+            was_held: false,
+            link: None,
+            kind: None,
+            added: Some(Adding {
+                wants: added::image::plan(config, name)?,
                 link: None,
             }),
         });
