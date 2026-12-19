@@ -460,43 +460,50 @@ tensor on 702 of 3,068, so it is not used.
 
 ## The activity read's encoder (`activity`)
 
-Meta's Perception Encoder Core S16 image tower at 256
-(`pe_core_s16_image_256.onnx`, from timm's `vit_pe_core_small_patch16_384.fb`
-made at 256, SHA-256 `b2470b0f…54b9`, Apache-2.0) is converted on the same
-host and toolkit as the expression model, from Charades frames made on the
-Mac. The record of what this build pins is `pe/README.md`, with the `.nb`
-file's hash, size and tensors.
+Meta's Perception Encoder Core B16 image tower at 256
+(`pe_core_b16_image_256.onnx`, from timm's `vit_pe_core_base_patch16_224.fb`
+made at 256 by `export_pe.py`, SHA-256 `ece6ed16…9950`, Apache-2.0) is
+converted on the same host and toolkit as the expression model, from
+Charades frames made on the Mac. The record of what this build pins is
+`pe-b16/README.md`, with the `.nb` file's hash, size and tensors. It
+replaced Core S16 at 256, the first pinned (`pe/README.md`, kept as its
+record), which read 564 of the 712 items no head trained on where B16
+reads 642.
 
 **The inputs** (`<sets>/pe`: `calib/` and `heldout/`, u8 `[256, 256, 3]`,
 with `calib.tsv`, `heldout.tsv` and the activity head as `head.json`) are
-made on the Mac by the vision evals' `npu-tools/make_pe_set.py`: 319
-calibration frames of 40 Charades segments and 476 check frames of 60 others,
-none of the lamp kit's. The 60 were in the first head's training, so they
-check the conversion against float, never the read's accuracy: that is 564
-of 712 items no head trained on (`pe/README.md`).
+made on the Mac by the vision evals' `npu-tools/make_pe_set.py`, the same
+sets for both: 319 calibration frames of 40 Charades segments and 476 check
+frames of 60 others, none of the lamp kit's. The 60 were in the heads'
+training, so they check the conversion against float, never the read's
+accuracy: that is 642 of 712 items no head trained on (`pe-b16/README.md`).
 
 **The conversion**, on the x86-64 host in the work dir the expression's
 used, pushed, run and pulled from the Mac by the vision evals'
 `npu-tools/run_remote_mc.sh` (its `pe` model):
 
 ```sh
-python -I models/training/npu-yunet/cut_static.py pe_core_s16_image_256.onnx pe256_cut.onnx 256
-python -I models/training/npu-yunet/pe_block0_split.py pe256_cut.onnx pe256_b0split.onnx <sets>/pe/calib \
+python -I models/training/npu-yunet/export_pe.py vit_pe_core_base_patch16_224.fb 256 pe_core_b16_image_256.onnx
+python -I models/training/npu-yunet/cut_static.py pe_core_b16_image_256.onnx pe_b16_cut.onnx 256
+python -I models/training/npu-yunet/pe_block0_split.py pe_b16_cut.onnx pe_b16_b0split.onnx <sets>/pe/calib \
   --check-dir <sets>/pe/heldout
-ONLY_SIM=1 models/training/npu-yunet/convert_pe.sh <work dir> pe256_b0split.onnx <sets>/pe <sets>/pe/head.json
+ONLY_SIM=1 models/training/npu-yunet/convert_pe.sh <work dir> pe_b16_b0split.onnx <sets>/pe <B16 head.json>
 touch <work dir>/work/pe/i16/quantized.done
 NOSIM=1 NBSIM=1 models/training/npu-yunet/pe_variant.sh <work dir> i16 dynamic_fixed_point int16
 ```
 
-The first two run on the Mac: the static cut, then block 0's attention
-rewritten for int16 without changing what it computes
+The first three run on the Mac: the export, the static cut, then block 0's
+attention rewritten for int16 without changing what it computes
 (`pe_block0_split.py`: each head's keys less their mean, and the product
-and softmax per head; `pe/README.md` says why). `convert_pe.sh` then cuts,
-imports, calibrates and simulates as below, and `pe_variant.sh` exports
-with the driver's performance model on (`NN_EXT_SHOW_PERF=1`, summed by
-`npu_perf.py`) and runs the `.nb` on Vivante's simulator. `pe_variant.sh`
-also makes the other variants measured (`--MLE`, float16, bfloat16, 8-bit,
-the hybrid with `HYBRID=`, other calibration sets with `CALIB=`).
+and softmax per head; `pe/README.md` says why, first found in S16).
+`convert_pe.sh` then cuts, imports, calibrates and simulates as below, and
+`pe_variant.sh` exports with the driver's performance model on
+(`NN_EXT_SHOW_PERF=1`, summed by `npu_perf.py`) and runs the `.nb` on
+Vivante's simulator. `pe_variant.sh` also makes the other variants measured
+(`--MLE`, float16, bfloat16, 8-bit, the hybrid with `HYBRID=`, other
+calibration sets with `CALIB=`). S16's commands were the same from the cut
+on, with `pe_core_s16_image_256.onnx` (timm's
+`vit_pe_core_small_patch16_384.fb` made at 256) and S16's head.
 
 It cuts the model (`cut_static.py`), writes the IMAGE_RGB pre-process node
 with the model's mean 127.5 and scale 1/127.5 per channel
@@ -509,11 +516,18 @@ Vivante's simulator (`nbg_sim.sh`, `nbg_io.py`), and compares each with
 float, cosine and the activity head's read (`compare_pe.py`).
 
 **The result**, pinned by `pai_npu::faces`:
-`pe_core_s16_image_256_b0split_int16.nb`, 47,276,976 bytes, SHA-256
-`1209c0b1c4b21acad5b621a631b31f459cde16a0d3139b83eb3d836c5b3692c0`. Its
-embeddings' cosine with float's is 0.9997 at the median and 0.9991 at
-worst on the 476 check frames in ACUITY's simulation (the first
-conversion without the rewrite: 0.977 and 0.920), and 0.9997 and 0.9969 on
-3,082 frames of the activity read's wider test set, where its reads equal
-float's on 1,543 of 1,558 items (the first conversion's 1,408). All 1,109
-operations run on the NPU.
+`pe_core_b16_image_256_b0split_int16.nb`, 161,861,088 bytes, SHA-256
+`657f54a5dd2a28556de72a7eef83768f50f61e2838f899afec14ae808cb6df7d`. Its
+embeddings' cosine with float's is 0.9994 at the median and 0.9953 at
+worst on the 476 check frames in ACUITY's simulation, and 0.9992 and
+0.9941 on 1,557 frames of the activity read's test fold, where its reads
+equal float's on 785 of 795 items. All 1,151 operations run on the NPU.
+
+**Before it, S16** (`pe/README.md`): `pe_core_s16_image_256_b0split_int16.nb`,
+47,276,976 bytes, SHA-256
+`1209c0b1c4b21acad5b621a631b31f459cde16a0d3139b83eb3d836c5b3692c0`, cosine
+with float 0.9997 at the median and 0.9991 at worst on the 476 check
+frames (the first conversion without the rewrite: 0.977 and 0.920), and
+0.9997 and 0.9969 on 3,082 frames of the activity read's wider test set,
+where its reads equal float's on 1,543 of 1,558 items (the first
+conversion's 1,408). All 1,109 of its operations ran on the NPU.

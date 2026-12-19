@@ -1,8 +1,9 @@
 # Perception Encoder Core S16 at 256 for the A733's NPU (`activity`, #10529)
 
 The conversion's record for `pai-npu`'s `activity` op (os/docs/npu.md, "`activity`"): what `../convert_pe.sh` and
-`../pe_variant.sh` wrote for the model this build pins (`pai_npu::faces`, `ACTIVITY_MODEL_FILE`,
-`ACTIVITY_MODEL_BYTES`, `ACTIVITY_MODEL_SHA256`), so the pin can be checked against it.
+`../pe_variant.sh` wrote for the model #10814 pinned first (`pai_npu::faces`, `ACTIVITY_MODEL_FILE`,
+`ACTIVITY_MODEL_BYTES`, `ACTIVITY_MODEL_SHA256`). Kept as its record: this build pins Core B16 instead
+(`../pe-b16/README.md`), which reads 642 of the 712 unseen items where S16 read 564.
 
 - `SHA256SUMS` and `SIZES`: `pe_core_s16_image_256_b0split_int16.nb`, 47,276,976 bytes, SHA-256
   `1209c0b1c4b21acad5b621a631b31f459cde16a0d3139b83eb3d836c5b3692c0` (ACUITY 6.30.22, int16 dynamic fixed point,
@@ -15,8 +16,9 @@ The conversion's record for `pai-npu`'s `activity` op (os/docs/npu.md, "`activit
   `{"format":1,"kind":"npu-model","id":"pe-core-s16-image-256-b0split-int16-1","op":"activity","head":"pe-core-s16-image","board":"VIP9000NANODI_PID0X1000003B","file":"pe_core_s16_image_256_b0split_int16.nb","size":47276976,"sha256":"1209c0b1c4b21acad5b621a631b31f459cde16a0d3139b83eb3d836c5b3692c0","licence":"Apache-2.0"}`.
   `pai-npu pack --key-file KEY --model pe_core_s16_image_256_b0split_int16.nb --id pe-core-s16-image-256-b0split-int16-1
   --head pe-core-s16-image --licence Apache-2.0 --op activity --out DIR` makes them, signed with the Store's key.
-  It is under the op's 46 MiB bound (`model::MOST_ACTIVITY_MODEL_BYTES`). Its calibration frames are Charades':
-  `models/activity/SOURCE.md`, "Shipping to customers' lamps", has every source and where the question stands.
+  It was under the op's 46 MiB bound then (`model::MOST_ACTIVITY_MODEL_BYTES`, 155 MiB for B16). Its calibration
+  frames are Charades': `models/activity/SOURCE.md`, "Shipping to customers' lamps", has every source and where the
+  question stands.
 - **The model:** Meta's Perception Encoder Core S16 image tower, `facebook/PE-Core-S16-384` through timm
   (`vit_pe_core_small_patch16_384.fb`, created at `img_size=256`), exported to ONNX with timm's fused attention off
   (`pe_core_s16_image_256.onnx`, SHA-256 `b2470b0f…54b9`; checked against torch, cosine 1.0). Weights Apache-2.0:
@@ -71,7 +73,7 @@ The `.nb` is `<HN>/work/pe/i16/wksp/c_i16_nbg_unify/network_binary.nb`, kept as
 
 (The wider set: lamp-vision-evals `data/activity-npu-20261216/wide`, Charades, Stanford 40, HMDB51 and HAR; reads by
 the first head.) **The read's accuracy** is measured there, on its test fold of 712 items no head trained on: the
-head this build pins names the five activities right on 564/712 (79.2%) through this `.nb`'s simulation, the first
+head #10814 pinned with it names the five activities right on 564/712 (79.2%) through this `.nb`'s simulation, the first
 head 503/712 through the first conversion's (`models/activity/SOURCE.md`, os/docs/eyes.md). The other routes tried, on the same 476 frames:
 
 | route | cosine p50 / min | read = float | the driver's estimate |
