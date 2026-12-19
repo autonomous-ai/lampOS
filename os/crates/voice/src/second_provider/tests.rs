@@ -18243,6 +18243,7 @@ fn start_cutting(request: u64, cut: u64, samples: u64) -> ProviderInput {
 }
 
 /// Request `answer`'s story as sent, three sentences of 1,000 samples each,
+/// its chat rounds over: the answer to a spoken line, written whole.
 fn story_sent(engine: &Engine, answer: u64) {
     for words in [
         "Once upon a time.",
@@ -18252,6 +18253,7 @@ fn story_sent(engine: &Engine, answer: u64) {
         engine.shared.said_piece(answer, Some(words));
         engine.shared.said_samples(answer, 1_000);
     }
+    engine.shared.words_whole.store(answer, Ordering::Relaxed);
 }
 
 /// A wordless cut-in `request`, its line over the lamp's voice, cutting
@@ -18263,9 +18265,25 @@ async fn wordless_cut_of(engine: &mut Engine, request: u64, cut: u64, samples: u
     turn(engine).await
 }
 
-/// Busy rooms stay quiet. In a quiet room only the first cut asks again.
+/// #11514 (Kai, 18 Dec 09:26: a 70 ms sound in a pause of the answer cut
+/// it after 7 of its 20 words, came back with no words, and the lamp went
+/// quiet): a line with no words that cut the answer mid-play has the rest
+/// said, from the start of the piece it was cut in, busy room or quiet, the
+/// model not asked and the wordless question not put. At most once: a line
+/// with no words that cuts the rest leaves it cut. Never for an answer
+/// none of which played, one played whole, one not yet written whole or
+/// not a spoken line's, after a Stop, for a line not begun over the lamp's
+/// voice, one with words on the way, or a line with words.
 #[tokio::test]
-async fn a_wordless_cut_never_resumes_the_answer() {
+async fn a_wordless_cut_says_the_rest_of_the_answer_once() {
+    let rest = ["said:The keeper lit the lamp.", "said: Then a ship came."];
+    let asks = format!("said:{}", crate::cut_in_wordless::LINE);
+    let said = |out: &[String]| -> Vec<String> {
+        out.iter()
+            .filter(|label| label.starts_with("said:"))
+            .cloned()
+            .collect()
+    };
     for busy in [true, false] {
         let script = Arc::new(Script::default());
         let (built, _, _) = scripted(script.clone());
@@ -18274,23 +18292,88 @@ async fn a_wordless_cut_never_resumes_the_answer() {
             .judging_busy(Arc::new(move |_| busy));
         story_sent(&engine, 1);
         let out = wordless_cut_of(&mut engine, 2, 1, 1_500).await;
-        let said: Vec<&String> = out
-            .iter()
-            .filter(|label| label.starts_with("said:"))
-            .collect();
-        if busy {
-            assert!(said.is_empty(), "{out:?}");
-        } else {
-            assert_eq!(said, [&format!("said:{}", crate::cut_in_wordless::LINE)]);
-        }
-        story_sent(&engine, 3);
-        let out = wordless_cut_of(&mut engine, 4, 3, 1_500).await;
+        assert_eq!(said(&out), rest, "busy {busy}: {out:?}");
         assert!(
-            !out.iter().any(|label| label.starts_with("said:")),
+            out.iter().any(|label| label.starts_with("audio:")),
             "{out:?}"
         );
+        assert_eq!(out.last().map(String::as_str), Some("complete"), "{out:?}");
+        // The rest, cut in turn by a line with no words: left cut. Only the
+        // wordless question, in a quiet room, as before.
+        let out = wordless_cut_of(&mut engine, 3, 2, 500).await;
+        assert!(!out.iter().any(|label| label.contains("keeper")), "{out:?}");
+        assert_eq!(out.contains(&asks), !busy, "busy {busy}: {out:?}");
+        // A new answer is said again when cut.
+        story_sent(&engine, 4);
+        let out = wordless_cut_of(&mut engine, 5, 4, 2_000).await;
+        assert_eq!(said(&out), ["said:Then a ship came."], "{out:?}");
         assert!(script.asked.lock().unwrap().is_empty());
     }
+    // None of it played, all of it played, after a Stop, not begun over the
+    // lamp's voice (a Stop's cut handed on, or only the wait sound), or an
+    // answer not written whole (still being made, or a fixed line): nothing
+    // said again.
+    for (samples, after_stop, over, whole) in [
+        (0, false, true, true),
+        (3_000, false, true, true),
+        (1_500, true, true, true),
+        (1_500, false, false, true),
+        (1_500, false, true, false),
+    ] {
+        let (built, _, _) = scripted(Arc::new(Script::default()));
+        let mut engine = built.judging_busy(Arc::new(|_| true));
+        story_sent(&engine, 1);
+        if !whole {
+            engine.shared.words_whole.store(0, Ordering::Relaxed);
+        }
+        let mut start = start_cutting(2, 1, samples);
+        if let ProviderInput::Start {
+            after_stop: stop,
+            over_the_lamps_voice,
+            over_the_lamp,
+            ..
+        } = &mut start
+        {
+            *stop = after_stop;
+            *over_the_lamps_voice = over;
+            *over_the_lamp = over;
+        }
+        engine.submit(start);
+        engine.submit(audio(2, 1));
+        engine.submit(end(2));
+        let out = turn(&mut engine).await;
+        assert!(
+            said(&out).is_empty(),
+            "{samples} {after_stop} {over} {whole}: {out:?}"
+        );
+    }
+    // Words on the way, the final empty: a person trying to cut in, never
+    // talked over with the rest (read with `PAI_SPOKEN_STOP_ENDS`, on in
+    // the product).
+    let script = Arc::new(Script {
+        heard: Mutex::new([Ok(String::new())].into()),
+        said: Mutex::new([vec!["Wait no".to_owned()]].into()),
+        ..Script::default()
+    });
+    let (built, _, _) = scripted(script);
+    let mut engine = built
+        .ending_spoken_stops(true)
+        .judging_busy(Arc::new(|_| true));
+    story_sent(&engine, 1);
+    let out = wordless_cut_of(&mut engine, 2, 1, 1_500).await;
+    assert!(!out.iter().any(|label| label.contains("keeper")), "{out:?}");
+    // A line with words is answered by the model, the rest not said.
+    let script = Arc::new(Script {
+        heard: Mutex::new([Ok("What about the ship?".to_owned())].into()),
+        chats: Mutex::new([vec![text("It sailed."), Ok(ChatEvent::Done)]].into()),
+        ..Script::default()
+    });
+    let (built, _, _) = scripted(script.clone());
+    let mut engine = built;
+    story_sent(&engine, 1);
+    let out = wordless_cut_of(&mut engine, 2, 1, 1_500).await;
+    assert!(!out.iter().any(|label| label.contains("keeper")), "{out:?}");
+    assert_eq!(script.asked.lock().unwrap().len(), 1, "{out:?}");
 }
 
 /// An interim stop still ends the turn. Other partial words allow a repeat question.
