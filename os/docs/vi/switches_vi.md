@@ -1601,7 +1601,11 @@ Không bao giờ của căn phòng hay của người khác; recall với `whole
 được nhận ra là một lần recall thường (không hỏi `about_me`; với
 `PAI_MEMORY_UNPLACED_SOLE_OWNER`, tắt trong sản phẩm, người hỏi không được
 nhận ra trong phòng chỉ có một chủ đã đăng ký là chủ đó). Các điều đã giữ
-trong đó được tính là đã cho xem, như các điều đã giữ của lượt, để một lời sửa
+trong đó được tính là đã cho xem, như các điều đã giữ của lượt, chỉ khi trang được
+kể (trang quá thời gian của lệnh gọi thì không điều nào), và khi một lượt trao đổi
+chỉ liên kết những gì lượt đó dùng (`remember::link_used_on`) thì mỗi điều được
+liên kết theo chính các từ của nó (`remember::tests::a_whole_recall_page_not_told_shows_none_of_its_kept_things`,
+`a_whole_recall_page_links_each_kept_thing_by_its_own_words`), để một lời sửa
 hay một lời "quên cái đó" sau đó gọi được một dòng; dòng sở thích hay hồ sơ thì
 không bao giờ, vì bộ nhớ chỉ thay một điều đã giữ. Độ trễ: không lượt nào gửi
 thêm yêu cầu (các dòng tìm của lượt không còn hỏi `about_me`); một câu trả lời

@@ -16275,6 +16275,10 @@ impl DaysClient {
             }) else {
                 return (gone(), false);
             };
+            // A test can hold the page up here, past the call's time
+            // ([`tests::STALL_AFTER_PAGE`]).
+            #[cfg(test)]
+            tests::stall_after_page();
             // Only its kept things are given as the call's: a preference
             // or profile line is told, never shown.
             let shown: Vec<u64> = answer["entries"]
@@ -21897,6 +21901,18 @@ mod tests {
         /// Per thread, so only that test's own calls stall (#8805).
         pub(super) static STALL_BEFORE_WRITE: std::cell::Cell<Duration> =
             const { std::cell::Cell::new(Duration::ZERO) };
+        /// How long the next whole recall on this thread is held up after
+        /// its page is read, before it is told: none unless a test says so.
+        pub(super) static STALL_AFTER_PAGE: std::cell::Cell<Duration> =
+            const { std::cell::Cell::new(Duration::ZERO) };
+    }
+
+    /// The whole recall on this thread held up once ([`STALL_AFTER_PAGE`]).
+    pub(super) fn stall_after_page() {
+        let takes = STALL_AFTER_PAGE.with(|stall| stall.replace(Duration::ZERO));
+        if !takes.is_zero() {
+            std::thread::sleep(takes);
+        }
     }
 
     /// The exchange on this thread held up once ([`STALL_BEFORE_WRITE`]).
@@ -36207,6 +36223,81 @@ mod tests {
             properties(&on)["page"],
             json!({"type":"integer","description":ABOUT_ME_PAGE_PARAMETER})
         );
+    }
+
+    /// The about-me answer of `a_whole_recall_tells_the_askers_own_about_me_page`:
+    /// a summary, two kept things and a preference line.
+    fn about_me_answer(request: &Value) -> Value {
+        const NOW: u64 = 1_792_000_000_000;
+        match request["op"].as_str() {
+            Some("about_me") => json!({"ok":true,
+            "summary":{"text":"Mai sails on weekends.","night":"2026-10-12","cites":[1]},
+            "entries":[
+                {"id":9,"at_unix_ms":NOW,"kind":"kept","text":"Likes short answers."},
+                {"id":8,"at_unix_ms":NOW,"kind":"kept","text":"Takes her coffee black."},
+                {"id":7,"at_unix_ms":NOW,"kind":"observation","category":"preference","text":"Prefers tea."}
+            ]}),
+            _ => json!({"ok":true,"entries":[]}),
+        }
+    }
+
+    /// #9774 (RL P2-1 on #11489): a whole recall's page read but not told,
+    /// its call's time spent before it is told, marks none of its kept
+    /// things shown; told within its time, both are.
+    #[test]
+    fn a_whole_recall_page_not_told_shows_none_of_its_kept_things() {
+        let (socket, served) = memory_within("about-me-late", 2, about_me_answer);
+        let client = DaysClient::new(socket.clone()).unwrap();
+        client.replaces.store(true, Ordering::Release);
+        let whole = call(RECALL, json!({"whole":true}));
+        let deadline = Duration::from_millis(300);
+        set_about_me_told_for_test(true);
+        STALL_AFTER_PAGE.with(|stall| stall.set(Duration::from_millis(400)));
+        let (late, answered) = client.run_for(&whole, deadline, Some("p-1"));
+        let shown_late = client.context.lock().unwrap().shown(Some("p-1"));
+        let (told, told_answered) = client.run_for(&whole, Duration::from_secs(2), Some("p-1"));
+        set_about_me_told_for_test(false);
+        assert_eq!((late, answered), (gone(), false));
+        assert!(shown_late.is_empty(), "{shown_late:?}");
+        assert!(told_answered, "{told}");
+        let mut shown = client.context.lock().unwrap().shown(Some("p-1"));
+        shown.sort_unstable();
+        assert_eq!(shown, [8, 9]);
+        served.join().unwrap();
+        let _ = std::fs::remove_file(&socket);
+    }
+
+    /// #9774 (RL P2-2 on #11489): with link-used on, a kept thing a whole
+    /// recall's page shows keeps its own words for linking (the page has no
+    /// `found` to read them from); a preference line is no source.
+    #[test]
+    fn a_whole_recall_page_links_each_kept_thing_by_its_own_words() {
+        let (socket, served) = memory_within("about-me-link", 1, about_me_answer);
+        let client = DaysClient::new(socket.clone()).unwrap();
+        client.link_used.store(true, Ordering::Release);
+        set_about_me_told_for_test(true);
+        let (told, answered) = client.run_for(
+            &call(RECALL, json!({"whole":true})),
+            Duration::from_secs(2),
+            Some("p-1"),
+        );
+        set_about_me_told_for_test(false);
+        assert!(answered, "{told}");
+        let context = client.context.lock().unwrap();
+        let words = |id: u64| {
+            context
+                .words
+                .iter()
+                .find(|(source, _)| *source == (Some("p-1".to_owned()), id))
+                .map(|(_, words)| words.clone())
+        };
+        assert_eq!(words(9), Some(content_words("Likes short answers.")));
+        assert_eq!(words(8), Some(content_words("Takes her coffee black.")));
+        assert!(!words(8).unwrap().is_empty());
+        assert_eq!(words(7), None);
+        drop(context);
+        served.join().unwrap();
+        let _ = std::fs::remove_file(&socket);
     }
 
     /// #9774: a recall with `whole` from someone placed asks `about_me` in
