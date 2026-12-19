@@ -10,6 +10,25 @@ import media
 @patch.object(media.time, "sleep")
 @patch.object(media, "request")
 class Handover(unittest.TestCase):
+    ready = {"available": True, "released": False, "no_media": False}
+
+    def test_existing_borrower_or_unknown_state_never_posts(self, request, sleep):
+        for state in ({"released": True}, {}, None, [], {"released": 0},
+                      dict(self.ready, available=False), dict(self.ready, no_media=True)):
+            with self.subTest(state=state):
+                request.reset_mock()
+                request.return_value = state
+                with self.assertRaises(RuntimeError):
+                    media.main(["release"])
+                self.assertEqual({c.args[0] for c in request.call_args_list}, {"status"})
+
+    def test_starting_daemon(self, request, sleep):
+        request.side_effect = [ConnectionRefusedError(), dict(self.ready, available=False),
+                               self.ready, {}, {"released": True}]
+        media.main(["release"])
+        self.assertEqual([c.args[0] for c in request.call_args_list],
+                         ["status", "status", "status", "release", "status"])
+
     def test_cold_boot_and_return(self, request, sleep):
         request.side_effect = [
             ConnectionRefusedError(), {}, {"released": True}, {}, {"released": False}
@@ -21,7 +40,7 @@ class Handover(unittest.TestCase):
         sleep.assert_called_once_with(2)
 
     def test_failed_confirmation(self, request, sleep):
-        request.return_value = {"released": False}
+        request.return_value = self.ready
         with self.assertRaises(RuntimeError):
             media.main(["release"])
         self.assertEqual(sleep.call_count, 4)
@@ -53,7 +72,8 @@ class ColdBoot(unittest.TestCase):
     def test_release_waits_for_the_daemon(self, request):
         clock = Clock()
         refused = [ConnectionRefusedError()] * 8  # about 16 s, as measured
-        request.side_effect = refused + [{"released": False}, {}, {"released": True}]
+        ready = {"available": True, "released": False, "no_media": False}
+        request.side_effect = refused + [ready, {}, {"released": True}]
         with patch.object(media.time, "monotonic", clock.monotonic), \
                 patch.object(media.time, "sleep", side_effect=clock.sleep) as sleep:
             media.main(["release"])
@@ -103,7 +123,7 @@ class Daemon(unittest.TestCase):
                 self.send_response(200)
                 self.end_headers()
                 self.wfile.write(b'{"released":true}' if calls and calls[-1].endswith("release")
-                                 else b'{"released":false}')
+                                 else b'{"available":true,"released":false,"no_media":false}')
 
             def assert_status(self):
                 if self.path != "/api/media/status":
