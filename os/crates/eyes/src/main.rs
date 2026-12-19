@@ -1645,8 +1645,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     }
     // The body in view (`humans/bodies/tracked`): MoveNet, pai-npu's `pose`
     // on its faces socket, on each look's own picture (at most one each
-    // 100 ms) while room/presence says someone; with the NPU's faces in use
-    // and presence said.
+    // 100 ms) while room/presence says someone, or while a sure body holds
+    // it, for up to 10 minutes after the last face or voice (`bodies::open`);
+    // with the NPU's faces in use and presence said.
     let mut bodies = if npu
         .as_ref()
         .is_some_and(|npu| npu.mode == pai_eyes::npu::Mode::On)

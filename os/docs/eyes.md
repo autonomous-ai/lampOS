@@ -3949,9 +3949,11 @@ face is out of view: standing at the desk, a back turned) and the gestures
   the looks' own rate, 2 to 4 a second. It is copied (the picture's planes,
   about a megabyte of floats, 0.03 ms of the look's own thread on the Mac)
   to a thread of its own that holds one; one it has no room for is
-  dropped, never waited for. pai-npu runs it on a thread of its own too,
-  so a look's own faces ask is never read or run behind a body
-  ([npu.md](npu.md), "`pose` on the faces socket").
+  dropped, never waited for. A look's picture is copied only when that
+  place is free (`busy`, cleared as the thread takes the one there), so a
+  look that would be dropped copies nothing. pai-npu runs it on a thread
+  of its own too, so a look's own faces ask is never read or run behind a
+  body ([npu.md](npu.md), "`pose` on the faces socket").
 - **MoveNet's input made there:** the picture fitted, bilinear, into 192 by
   192 centred on black (`bodies::fit`).
 - **Run on the NPU:** pai-npu's `pose` op on the eyes' own faces socket
@@ -3967,14 +3969,18 @@ face is out of view: standing at the desk, a back turned) and the gestures
   model source, no NPU or no pai-npu, an ask about each 8.5 minutes, never
   2 to 4 a second. A refusal that says its wait starts that count again
   (`bodies::failed_in_a_row`), so a slow first load after twelve
-  `preparing` waits 1 s, not 512 s. pai-npu drops unrun a body ask that
-  waited 300 ms for its thread (`faces::POSE_STALE`): the eyes have given
-  up on it by then.
+  `preparing` waits 1 s, not 512 s. A look already waiting for the thread
+  when a run fails was offered before that wait was set: it is dropped
+  unrun, as is any taken before the wait ends, unless its frame is from a
+  new camera (a clock gone back) (`bodies::waits`). pai-npu drops unrun a
+  body ask that waited 300 ms for its thread (`faces::POSE_STALE`): the
+  eyes have given up on it by then.
 - **On** wherever the eyes ask the NPU for their faces (`PAI_EYES_NPU=on`,
   the product's) and say `room/presence` (`PAI_PRESENCE=on`) on the bus:
   no switch of its own. A minute line in the journal counts runs, said,
   with a body and sure, the failures by kind (pai-npu's code, or
-  `failed`), and the time a run's fit took.
+  `failed`), the looks let go in a back-off (`bodies::waits`), and the
+  time a run's fit took.
 - **Cost, measured on the Mac** (`examples/body_cost.rs`, 300 of
   lamp-6baf's camera frames, the thread's own CPU time): the fit of a look's
   picture, 0.40 ms a run (p95 0.43). The lamp's processor took about 1.66
