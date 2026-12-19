@@ -107,7 +107,8 @@ Other front-matter lines and the body are for people.
 **`moves/NAME.json`** is a recorded move, held to the body's own check
 (`pai_body::moves`). The joints, the bounds and the timing are in
 [body.md](body.md), "Moves from files". It is at most 256 KiB, and its
-inner `name` is `NAME`.
+inner `name` is `NAME`. It may say `hand_over_at_ms`, where its way home
+begins and a newer gesture may take over.
 
 **`sounds/NAME.wav`** is 16-bit mono PCM at 24 kHz, 3 s at most, within the
 voice's loudness bounds (`pai_voice::say::read_sound`).

@@ -1399,9 +1399,11 @@ fn heard(
 /// The same, and who asked for a gesture or a move. A caller may always
 /// say so (`source`, `priority`); only under `--arbitration on` is it
 /// weighed, so callers and bodies need not switch together. Off, `source`
-/// is ignored and `priority` is kept only so that a skill's or idle
-/// gesture still ends when a conversation begins or a hand comes. Any
-/// other field is refused either way.
+/// is ignored, except a `skill:` source on one of the five long dances
+/// (`blend::repeats`), which the body keeps to know a dance's second; and
+/// `priority` is kept only so that a skill's or idle gesture still ends
+/// when a conversation begins or a hand comes. Any other field is refused
+/// either way.
 #[cfg(test)]
 fn heard_asked(
     datagram: &[u8],
@@ -1443,7 +1445,15 @@ fn heard_command(
         }
     };
     if let Some((clip, asker)) = gesture_asked(datagram, moves) {
-        return (Heard::Gesture(clip), weighed(asker), "gesture");
+        // A dance keeps the skill that names itself on it, arbitration or
+        // not: a long dance's second is known by it (`blend::REPEAT_TAILS`).
+        let dancer = pai_body::blend::repeats(clip.name)
+            && asker
+                .source
+                .as_deref()
+                .is_some_and(|source| source.starts_with("skill:"));
+        let asker = if dancer { asker } else { weighed(asker) };
+        return (Heard::Gesture(clip), asker, "gesture");
     }
     match sent.take_asked(datagram) {
         Some((Ok(clip), asker)) => (Heard::Gesture(clip), weighed(asker), "move"),
@@ -2773,7 +2783,8 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 ..asked
             };
             // The name the kept gesture's asker gave, under arbitration
-            // only (`heard_asked` keeps none without it), to tell an asker
+            // only (`heard_asked` keeps none without it, but a long dance's
+            // `skill:` one), to tell an asker
             // that lost the body and to whom (#940).
             let source = asked.gesture.and_then(|clip| {
                 asked_by
@@ -4804,6 +4815,40 @@ mod tests {
             let moved = r#"{"move":{"name":"control","step_ms":500,"frames":[[0,0,0,0,0],[20,0,30,0,0],[20,0,30,0,0],[0,0,0,0,0]]},"replace":true,"source":"control:c_1","priority":"skill"}"#;
             assert!(heard(moved).replace, "{on}");
         }
+    }
+
+    /// A long dance through the product's own intake: no `--arbitration`,
+    /// and the datagram `pai-skills` sends without `PAI_BODY_REQUESTS`
+    /// (its test `a_long_dance_sends_its_second_dance_when_the_first_begins`
+    /// pins the same bytes). The body holds a repeat by its source, so the
+    /// source has to come through, and with no priority of its own.
+    #[test]
+    fn a_long_dances_skill_is_known_without_arbitration() {
+        let moves = pai_body::moves::Loaded::default();
+        let mut sent = pai_body::moves::Sent::default();
+        let mut heard =
+            |datagram: &str| heard_asked(datagram.as_bytes(), &moves, &mut sent, false).1;
+        for (dance, _) in pai_body::blend::REPEAT_TAILS {
+            let asker = heard(&format!(
+                r#"{{"gesture":"{dance}","source":"skill:dance"}}"#
+            ));
+            assert_eq!(asker.source.as_deref(), Some("skill:dance"), "{dance}");
+            assert_eq!(
+                asker.priority(),
+                pai_body::moves::Priority::Conversation,
+                "{dance}"
+            );
+        }
+        // Only a skill's name, and only on a dance.
+        assert_eq!(
+            heard(r#"{"gesture":"dance_hype","source":"voice"}"#).source,
+            None
+        );
+        assert_eq!(heard(r#"{"gesture":"dance_hype"}"#).source, None);
+        assert_eq!(
+            heard(r#"{"gesture":"nod","source":"skill:dance"}"#).source,
+            None
+        );
     }
 
     /// `"lively": true` (an energy level's own start, #6893) is read on a

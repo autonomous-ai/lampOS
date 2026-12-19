@@ -13,6 +13,8 @@
 //! folded`), not always the larger count: [`direction`] gives +1 or -1 per joint, and the body gives the clip's offsets and takes the
 //! lead in that direction. The numbers (25 and 40 counts, 100 a second, 30 from a stored limit) are measured on our test lamp at its
 //! load only; a lamp with a different sag is led by the same amounts until it is measured.
+//!
+//! For the blend (nine): [`Lead::added`] is what the lead added to each arm goal, signed as written; the blend's `base_pose` takes it off, and a look-ahead over a move allows for the most the lead may add ([`most_added`]).
 
 /// Counts of a clip's offset a joint must turn back by before it counts as going the other way: a breath's small reversals do
 /// not make the lead hunt between rise and fall.
@@ -38,6 +40,11 @@ pub fn room(way: f32, offset: f32, low: f32, high: f32, goal: f32, bottom: f32, 
     } else {
         (offset + low).min(goal - bottom - EDGE)
     }
+}
+
+/// The most the lead may add to each arm joint's goal now, in counts as written (signed by `direction`): for a look-ahead.
+pub fn most_added(direction: [f32; 2]) -> [f32; 2] {
+    [CAP[0] * direction[0], CAP[1] * direction[1]]
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -277,6 +284,8 @@ mod tests {
         assert_eq!(lead.added(), CAP);
         lead.set_direction(down);
         assert_eq!(lead.added(), [-CAP[0], -CAP[1]]);
+        assert_eq!(most_added(down), [-CAP[0], -CAP[1]]);
+        assert_eq!(most_added([1.0, 1.0]), CAP);
     }
 
     #[test]

@@ -702,6 +702,18 @@ impl GestureSaid {
                 .iter()
                 .any(|(ended, why)| ended == name && why.starts_with("ended"))
         };
+        // A long dance's second laid over its first: both play under one
+        // name, in the same step, so the gesture made does not change. The
+        // first is told `dropped` (handed on) and the second is told
+        // `began`, or a skill waiting for the second's end would take its
+        // `over` for the first's.
+        let handed_on = glimpse.gesture.is_some_and(|name| {
+            glimpse.gesture == self.making
+                && glimpse
+                    .gesture_fates
+                    .iter()
+                    .any(|(handed, why)| handed == name && why == crate::moves::HANDED_ON)
+        });
         let mut said: Vec<ToldNews> = glimpse
             .gesture_fates
             .iter_told()
@@ -721,6 +733,8 @@ impl GestureSaid {
                 said.push(((name, GestureState::Began, None), Told::default()));
             }
             self.making = glimpse.gesture;
+        } else if handed_on && let Some(name) = glimpse.gesture {
+            said.push(((name, GestureState::Began, None), Told::default()));
         }
         said
     }
@@ -1922,6 +1936,56 @@ mod tests {
         // The run stops mid-nod: over for it, once.
         assert_eq!(said.stopped(), [("nod", GestureState::Over, None)]);
         assert!(said.stopped().is_empty());
+    }
+
+    /// A blend taken between two plays of one dance: the gesture made keeps
+    /// its name, so only the handed-on fate in the step tells that the
+    /// second began (a skill waiting for the second's end needs its `began`).
+    /// A fate for another name, or a refused ask, says no `began`.
+    #[test]
+    fn a_dance_handed_on_to_its_own_second_says_dropped_then_began() {
+        let mut said = GestureSaid::default();
+        let mut first = glimpse(1);
+        first.gesture = Some("dance_groove");
+        assert_eq!(
+            said.step(&first),
+            [("dance_groove", GestureState::Began, None)]
+        );
+        let mut taken = glimpse(2);
+        taken.gesture = Some("dance_groove");
+        taken
+            .gesture_fates
+            .push(("dance_groove", crate::moves::HANDED_ON));
+        assert_eq!(
+            said.step(&taken),
+            [
+                (
+                    "dance_groove",
+                    GestureState::Dropped,
+                    Some(crate::moves::HANDED_ON)
+                ),
+                ("dance_groove", GestureState::Began, None),
+            ]
+        );
+        let mut other = glimpse(3);
+        other.gesture = Some("dance_groove");
+        other
+            .gesture_fates
+            .push(("nod", "dropped: another was asked after it"));
+        assert_eq!(
+            said.step(&other),
+            [(
+                "nod",
+                GestureState::Dropped,
+                Some("dropped: another was asked after it")
+            )]
+        );
+        let mut over = glimpse(4);
+        over.gesture = None;
+        assert_eq!(
+            said.step(&over),
+            [("dance_groove", GestureState::Over, None)]
+        );
     }
 
     /// pai-body's step and its stop say the news through [`tell`]: its

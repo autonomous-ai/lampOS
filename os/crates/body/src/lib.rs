@@ -41,6 +41,7 @@ pub mod stand_in;
 #[cfg(unix)]
 pub mod stop_signal;
 
+pub mod blend;
 pub mod calibration;
 pub mod clips;
 pub mod cog;
@@ -67,6 +68,7 @@ pub mod trajectory;
 pub mod units;
 pub mod unplug;
 pub mod unseat_in;
+pub mod vary;
 
 /// The most a lamp may raise its head's pitch stall bound to
 /// (`--head-stall-load`, `body::Limits::head_stall_load`): under the head's
