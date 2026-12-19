@@ -153,7 +153,8 @@ fn sparse_opening(detector: &mut TurnDetector, from: u64, open: bool) -> Option<
     for n in from..from + 11 {
         detector.lamp_silent(true);
         detector.quiet_starts(open);
-        let probability = if (n - from) % 2 == 0 { 0.5 } else { 0.0 };
+        let speech = (n - from).is_multiple_of(2);
+        let probability = if speech { 0.5 } else { 0.0 };
         if matches!(detector.push(frame(n), probability), Activity::Start(_)) {
             started = started.or(Some(n));
         }
