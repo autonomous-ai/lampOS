@@ -42979,15 +42979,15 @@ mod tests {
         std::fs::remove_file(&socket).unwrap();
         assert_eq!(
             read[0],
-            json!({"op":"search","query":"best dish yesterday","day":null,"limit":6,"max_bytes":2400,"recall_v2":true,"stem":true,"alias":true})
+            json!({"op":"search","query":"best dish yesterday","day":null,"limit":RECALL_ENTRIES,"max_bytes":RECALL_BYTES,"recall_v2":true,"stem":true,"alias":true})
         );
         assert_eq!(
             read[1],
-            json!({"op":"search","query":"best dish","day":"2026-10-12","limit":6,"max_bytes":2400,"recall_v2":true,"stem":true,"alias":true})
+            json!({"op":"search","query":"best dish","day":"2026-10-12","limit":RECALL_ENTRIES,"max_bytes":RECALL_BYTES,"recall_v2":true,"stem":true,"alias":true})
         );
         assert_eq!(
             read[2],
-            json!({"op":"recall","query":null,"day":"2026-10-12","limit":6,"max_bytes":2400,"recall_v2":true,"stem":true,"alias":true})
+            json!({"op":"recall","query":null,"day":"2026-10-12","limit":RECALL_ENTRIES,"max_bytes":RECALL_BYTES,"recall_v2":true,"stem":true,"alias":true})
         );
     }
 
