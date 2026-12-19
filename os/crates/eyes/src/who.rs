@@ -1657,7 +1657,7 @@ fn repair_file(path: &Path) -> io::Result<(PathBuf, File)> {
     Ok((temporary, file))
 }
 
-/// What the voice service asks of the eyes on their request socket: one
+/// What the voice service asks of the eyes on the bus's `eyes/who`: one
 /// line of JSON, `{"remember":"A"}`, `{"forget":"A"}`,
 /// `{"list":true}` or `{"who":true}`. With one name for one face
 /// (`PAI_NAMES=checked`), `{"remember":"A","one_face":true}`, and

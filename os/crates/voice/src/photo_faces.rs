@@ -10,14 +10,14 @@
 //! the lamp's own words, never the model's.
 //! Their spoken answer calls [`YES`] or [`NO`], which tell the eyes
 //! (`photo_yes`, `photo_no`). No answer in that meeting is the eyes' to let
-//! go. Off unless set, and only with the eyes' request socket.
+//! go. Off unless set, and only with the eyes (asked on the bus, #10152).
 use crate::known_faces::DEADLINE;
 use pai_gemini::{Tool, ToolCall};
 use serde_json::{Value, json};
 use std::{path::Path, sync::Mutex, time::Duration};
 
 pub const ENVIRONMENT: &str = "PAI_PHOTO_FACES";
-/// The switch as the voice's workers are given it, after `--who-socket`.
+/// The switch as the voice's workers are given it, after `--who-bus`.
 pub const FLAG: &str = "--photo-faces";
 pub const YES: &str = "photo_face_yes";
 pub const NO: &str = "photo_face_no";
@@ -127,7 +127,7 @@ pub fn here(socket: &Path) -> Option<String> {
 /// The face from a photo here, and whether the eyes say it was asked about:
 /// `None` from eyes that don't say.
 pub fn here_asked(socket: &Path) -> Option<(String, Option<bool>)> {
-    let answer = crate::tools::exchange(socket, &json!({"photo_here": true}), HERE_DEADLINE)?;
+    let answer = crate::eyes_bus::ask(socket, &json!({"photo_here": true}), HERE_DEADLINE)?;
     let name = answer["photo_here"].as_str()?.to_owned();
     Some((name, answer["asked"].as_bool()))
 }
@@ -135,7 +135,7 @@ pub fn here_asked(socket: &Path) -> Option<(String, Option<bool>)> {
 /// Tell the eyes the voice is asking about `name`; `true` if they took it,
 /// and then a yes or a no is for that name.
 pub fn asking(socket: &Path, name: &str) -> bool {
-    let taken = crate::tools::exchange(socket, &json!({"photo_asked": name}), HERE_DEADLINE)
+    let taken = crate::eyes_bus::ask(socket, &json!({"photo_asked": name}), HERE_DEADLINE)
         .is_some_and(|answer| answer["asked"] == true);
     if taken && let Ok(mut asked) = ASKED.lock() {
         *asked = Some(name.to_owned());
@@ -277,7 +277,7 @@ pub fn run(socket: &Path, call: &ToolCall) -> (Value, bool) {
         NO => json!({"photo_no": name}),
         _ => return (crate::tools::unavailable(), false),
     };
-    let Some(answer) = crate::tools::exchange(socket, &line, DEADLINE) else {
+    let Some(answer) = crate::eyes_bus::ask(socket, &line, DEADLINE) else {
         return (
             json!({"error": "My eye is not answering right now, so I could not do that."}),
             false,
@@ -323,31 +323,22 @@ mod tests {
     /// A test's look at the eyes: every pass of the watch (100 ms), not the
     /// lamp's 2 s (#1806).
     const LOOKS: Duration = Duration::from_millis(100);
-    use std::io::{BufRead, BufReader, Write};
-
-    /// A stand-in for the eyes' socket: each line asked is kept, each
-    /// answered from `answer`.
+    /// A stand-in for the eyes on a bus of their own (#10152): each ask is
+    /// kept, each answered from `answer`; the bus root is their address.
     fn eyes(
-        name: &str,
+        _name: &str,
         answer: fn(&Value) -> Value,
     ) -> (std::path::PathBuf, std::sync::Arc<Mutex<Vec<Value>>>) {
-        let path =
-            std::env::temp_dir().join(format!("photo-faces-{name}-{}.sock", std::process::id()));
-        let _ = std::fs::remove_file(&path);
-        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        let root = pai_ipc::eyes_who::test_root();
         let asked = std::sync::Arc::new(Mutex::new(Vec::new()));
         let kept = asked.clone();
-        std::thread::spawn(move || {
-            for stream in listener.incoming().flatten() {
-                let mut line = String::new();
-                BufReader::new(&stream).read_line(&mut line).unwrap();
-                let value: Value = serde_json::from_str(line.trim()).unwrap();
-                let reply = answer(&value);
-                kept.lock().unwrap().push(value);
-                let _ = writeln!(&stream, "{reply}");
-            }
-        });
-        (path, asked)
+        let _ =
+            pai_ipc::eyes_who::fake_eyes_by(&root, "pai-voice.service", usize::MAX, move |value| {
+                let reply = answer(value);
+                kept.lock().unwrap().push(value.clone());
+                Some(reply)
+            });
+        (root, asked)
     }
 
     fn call(name: &str) -> ToolCall {
@@ -442,7 +433,7 @@ mod tests {
                 json!({"photo_no": "Lan"}),
             ]
         );
-        let _ = std::fs::remove_file(socket);
+        let _ = std::fs::remove_dir_all(socket);
     }
 
     /// The watch asks the eyes off the loop: the face here comes to it,
@@ -484,7 +475,7 @@ mod tests {
         );
         drop(watch);
         forget_asked();
-        let _ = std::fs::remove_file(socket);
+        let _ = std::fs::remove_dir_all(socket);
     }
 
     /// As the coordinator's loop drives it, which wants the face again on
@@ -533,7 +524,7 @@ mod tests {
             .count();
         assert_eq!((said, told), (1, 1));
         forget_asked();
-        let _ = std::fs::remove_file(socket);
+        let _ = std::fs::remove_dir_all(socket);
     }
 
     /// Mobile on #1968 (lamp-0c89): a face let go and added again under the
@@ -600,7 +591,7 @@ mod tests {
             .count();
         assert_eq!(told, 2);
         forget_asked();
-        let _ = std::fs::remove_file(socket);
+        let _ = std::fs::remove_dir_all(socket);
     }
 
     /// A voice started again finds the eyes' saved mark: a face they say was
@@ -635,17 +626,17 @@ mod tests {
                 .iter()
                 .all(|line| line.get("photo_asked").is_none())
         );
-        let _ = std::fs::remove_file(socket);
+        let _ = std::fs::remove_dir_all(socket);
     }
 
     /// The switch reaches a worker as `--photo-faces` after the eyes'
-    /// socket, declares the two functions, and routes them to the eyes;
+    /// address, declares the two functions, and routes them to the eyes;
     /// without it they are not declared.
     #[test]
     fn the_switch_reaches_the_worker_and_routes_to_the_eyes() {
         let flags: Vec<String> = vec![
             crate::known_faces::FLAG.into(),
-            "/run/pai-eyes/who.sock".into(),
+            "/run/pai-bus".into(),
             FLAG.into(),
         ];
         let (settings, rest) = crate::tools::take(&flags).unwrap();
@@ -694,7 +685,7 @@ mod tests {
             assert!(said.get("ok").is_none(), "{name}: {said}");
             assert!(said["error"].as_str().is_some(), "{name}: {said}");
             assert!(!said.to_string().contains("let it go"), "{name}: {said}");
-            let _ = std::fs::remove_file(socket);
+            let _ = std::fs::remove_dir_all(socket);
         }
     }
 
@@ -723,6 +714,6 @@ mod tests {
         );
         assert_eq!(*lines.lock().unwrap(), [json!({"photo_here": true})]);
         let _ = std::fs::remove_file(&empty);
-        let _ = std::fs::remove_file(socket);
+        let _ = std::fs::remove_dir_all(socket);
     }
 }

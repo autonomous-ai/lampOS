@@ -6041,7 +6041,7 @@ impl Engine {
             // `ScopeLease::face_at_end`), armed only if the face cache was
             // cold at its start or went cold before its end plus
             // `KEEPER_WAIT` (after a restart, a privacy change, a face
-            // remembered or a known-file change, for up to `COLD_FOR` with
+            // remembered or a change of who the eyes know, for up to `COLD_FOR` with
             // no face named), and if only during the line, only for a face
             // the eyes saw in view as it began; a warm cache with no change
             // through the line arms nothing (El's P2 on #3108).

@@ -4,7 +4,8 @@
 //! - think fast: one fixed line on `DIR/tasks/think.sock`, after the 0.8 s a model takes.
 //! - think slow: `DIR/tasks/{request,voice}.sock` keep a task that is queued, starting, working and, after 3 s, answered with one fixed
 //!   plan, so the real bridge publishes its own `think/slow/events`. Not with `--tasks` or `--tasks-outside`, which own `request.sock`.
-//! - who is there: `RUN/pai-eyes/who.sock` answers as eyes that know nobody (tools/virtual-lamp/who-standin.mjs). Not while
+//! - who is there: the bus's `eyes/who`, which the kit's bridge asks (#10152), and `RUN/pai-eyes/who.sock`, which `robot/socket` still
+//!   reaches, answer as eyes that know nobody (tools/virtual-lamp/who-standin.mjs). Not while
 //!   `--faces=who` recognises: this lamp then keeps faces, and the kit's door, which asks no pairing, is not led to them.
 //! - the camera: with none asked for, `pai sim`'s still test picture ([`test_card`]), which pai-sim's stand-in eyes say on `camera/image` while
 //!   the kit asks for the camera (eyes.rs `Frames::with_card`), so the kit's `camera/jpeg` shows it, and every other reader of the lamp's camera
@@ -225,9 +226,34 @@ fn who_answer(line: &str) -> Value {
     }
 }
 
-/// `eyes/who` for the kit: eyes that know nobody, in the kit's own run folder.
-pub fn who(run: &Path) -> io::Result<()> {
+/// `eyes/who` for the kit: eyes that know nobody, on the run's bus (the developer's own processes, `pai_bus::Writer::same_user`) and
+/// in the kit's own run folder.
+pub fn who(run: &Path, bus_root: &Path) -> io::Result<()> {
+    who_on_bus(bus_root)?;
     serve(run.join("pai-eyes/who.sock"), 4096, who_answer)
+}
+
+/// `eyes/who` on `bus_root` alone, eyes that know nobody, on a thread of its own until the bus ends. `pai-sim kit-who BUS` runs it
+/// for the virtual lamp, whose entrypoint starts the kit's bridge itself.
+pub fn who_on_bus(bus_root: &Path) -> io::Result<thread::JoinHandle<()>> {
+    let bus = pai_bus::Bus::new(bus_root)?;
+    let mut eyes = pai_bus::service::Server::bind_private(
+        &bus,
+        pai_msgs::known::WHO_SERVICE,
+        pai_msgs::known::WHO_TYPE,
+        "eyes",
+        &[pai_bus::Writer::same_user()],
+    )?;
+    thread::Builder::new()
+        .name("kit eyes/who".into())
+        .spawn(move || {
+            while let Ok(call) = eyes.recv(Duration::from_secs(1)) {
+                let Some(call) = call else { continue };
+                let answer = who_answer(&call.body.to_string());
+                let _ = eyes.reply(call, Ok(answer));
+                eyes.forget_kept();
+            }
+        })
 }
 
 /// The test picture's bytes: `CARD` in `sim_senses.py`, base64 in quoted pieces.
@@ -323,12 +349,35 @@ mod tests {
     fn the_eyes_stand_in_knows_nobody_and_keeps_nothing() {
         let run = folder("who");
         fs::create_dir_all(run.join("pai-eyes")).unwrap();
-        who(&run).unwrap();
+        // Short: a socket's whole path on a Mac.
+        let bus_root = std::env::temp_dir().join(format!("lsk{}", std::process::id()));
+        let _ = fs::remove_dir_all(&bus_root);
+        who(&run, &bus_root).unwrap();
         let socket = run.join("pai-eyes/who.sock");
         assert_eq!(ask(&socket, r#"{"who":true}"#), json!({"who": null}));
         assert_eq!(ask(&socket, r#"{"list":true}"#), json!({"people": []}));
         let refused = ask(&socket, r#"{"remember":"A"}"#);
         assert_eq!(refused["error"], "the virtual lamp keeps no faces");
+        // On the bus, as the kit's bridge asks (#10152).
+        let on_bus = |body: Value| {
+            pai_ipc::eyes_who::ask(&bus_root, "bridge", &body, Duration::from_secs(5)).unwrap()
+        };
+        assert_eq!(on_bus(json!({"list": true})), json!({"people": []}));
+        assert_eq!(on_bus(json!({"who": true})), json!({"who": null}));
+        let _ = fs::remove_dir_all(&bus_root);
+        // `pai-sim kit-who BUS`, the virtual lamp's: the bus alone.
+        let alone = std::env::temp_dir().join(format!("lsw{}", std::process::id()));
+        let _ = fs::remove_dir_all(&alone);
+        who_on_bus(&alone).unwrap();
+        let asked = pai_ipc::eyes_who::ask(
+            &alone,
+            "bridge",
+            &json!({"who": true}),
+            Duration::from_secs(5),
+        )
+        .unwrap();
+        assert_eq!(asked, json!({"who": null}));
+        let _ = fs::remove_dir_all(&alone);
         let container = include_str!("../../../tools/virtual-lamp/who-standin.mjs");
         assert!(container.contains(refused["error"].as_str().unwrap()));
         fs::remove_dir_all(&run).unwrap();

@@ -2296,7 +2296,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   the reviewer's P3 1 on #2340). Without that, the engine knows only the
   face at the lamp, not who spoke, so anyone in the room could say the
   yes. With `PAI_EYES_SPEAKING=on` in the voice's unit as well as the
-  eyes' (the product's units pin both, #3038; and the bus and the eyes' who socket), the voice reads the eyes'
+  eyes' (the product's units pin both, #3038; and the bus and the eyes on the bus), the voice reads the eyes'
   faces on its own thread ([`speaking_faces`](../crates/voice/src/speaking_faces.rs),
   as `PAI_SECOND_SPEAKING_FACE` does). The yes runs the call only when,
   over the yes line's own sound, from its start to its end, the held
@@ -4827,9 +4827,11 @@ night away).
 
 ### Each person's own (#764)
 
-When the voice has eyes that remember faces (`PAI_EYES_WHO_SOCKET`, the
-worker's `--who-socket`), it reads who of those people is at the lamp from
-the eyes' answer to `{"known":true}` on that socket (#10152), counted only while the name is under
+When the voice has eyes that remember faces (`PAI_EYES_WHO_SOCKET` set,
+the worker's `--who-bus`; an older coordinator's `--who-socket PATH` and
+the eyes' flags after it are taken and ignored, so its worker starts
+without the eyes), it reads who of those people is at the lamp from
+the eyes' answers to its waits on the bus's `eyes/known` (#10152), counted only while the name is under
 4 s old ([eyes.md](eyes.md#who-is-known-asked-10152)). Both clients, legacy and Days,
 then use that person's scope:
 
@@ -5421,7 +5423,7 @@ then use that person's scope:
     lamp-74ff the owner's "my name is ..." came back not kept while a
     recognition flicker held their face as nobody's. Any other personal
     line is still not kept. Set it only with `PAI_NAMES=checked` and the
-    eyes' who socket, which give the model that function.
+    eyes on the bus (`PAI_EYES_WHO_SOCKET` set), which give the model that function.
   - **The observation pass keeps only what rests on the person's words**
     (finding M on #3504): `OBSERVE_PROMPT` says `heard` is the person's and
     `said` the lamp's, never to propose what only the lamp said, and to keep
@@ -5954,7 +5956,7 @@ house, so the owner's first words begin with "remember my face".
 
 **A keep in a line admitted before the eyes named anyone** (#2807). A
 line's scope is taken from the face cache when the line starts, and the
-cache is filled from the eyes' last answer (pushed to the voice's `{"known_subscribe":true}`) every 200 ms. Right after a voice
+cache is filled from the eyes' last answer (the voice's wait on `eyes/known`) every 200 ms. Right after a voice
 restart, or just after a face is remembered, a known person's first line can
 start before the cache has their face, so it is admitted as the room's. On
 lamp-c0a4 on 23 October such a first line ("my sister's wedding is this
@@ -6008,7 +6010,7 @@ known person's face is tracked before their first line, so #2807 stays
 covered. The eyes' view needs `PAI_EYES_SPEAKING=on` and `PAI_BUS=on`
 (the eyes give the face only with both, [eyes.md](eyes.md), and the
 voice reads the tracked faces only with `PAI_EYES_SPEAKING=on`, the bus
-and the eyes' who socket). Without the eyes' view, a cold event mid-line gives
+and the eyes on the bus). Without the eyes' view, a cold event mid-line gives
 no keeper, and a line begun while the cache is cold is kept to a person
 only if they're named within one refresh (200 ms,
 `memory_scope::REFRESH_EVERY`) of its start, not anywhere in the 5 s: a

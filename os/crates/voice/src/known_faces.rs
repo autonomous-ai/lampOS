@@ -4,12 +4,13 @@
 //! voice gives the model two functions that ask the eyes to remember or
 //! forget the face in front of the lamp, and reads which of those people is
 //! at the lamp from what the eyes last answered to this process's ask of
-//! them (`crate::eyes_known`, `{"known":true}` on their who socket, #10152),
+//! them (`crate::eyes_known`, waits on the bus's `eyes/known`, #10152),
 //! so that a skill's note and what a person says can carry their name. With the required-face walk on, the separate v2
 //! observation carries the stable identity and an optional display name. Its
 //! original kernel-clock acquisition expiry is never renewed by a read.
-//! V2 forget runs on the existing tool worker, with two bounded local exchanges
-//! (500 ms each) and the request's live scope fence. No new worker is installed.
+//! V2 forget runs on the existing tool worker, with two bounded calls on the
+//! bus (500 ms each, `crate::eyes_bus`) and the request's live scope fence,
+//! read before each call and after its answer. No new worker is installed.
 use pai_gemini::{Tool, ToolCall};
 use serde_json::{Value, json};
 use std::{
@@ -17,17 +18,26 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// The eyes' request socket, from the voice service's environment.
+/// Whether the voice service is given eyes: set (any value) while the unit
+/// names them. Their socket, which it named, is no longer used: the eyes
+/// are asked on the voice's bus ([`crate::eyes_bus::from_environment`],
+/// #10152).
 pub const ENVIRONMENT: &str = "PAI_EYES_WHO_SOCKET";
-/// The provider worker's flag for it.
-pub const FLAG: &str = "--who-socket";
+/// The provider worker's flag for the eyes' address: the bus root they are
+/// asked on.
+pub const FLAG: &str = "--who-bus";
+/// The flag a worker of an older voice was given for the eyes' socket:
+/// taken once and ignored, with the eyes' flags that follow it (the names
+/// checked, the speaker's remembering, the photo's yes), so that worker
+/// starts without the eyes rather than being refused (`tools::take`).
+pub const OLD_FLAG: &str = "--who-socket";
 pub const REMEMBER: &str = "remember_my_face";
 pub const FORGET: &str = "forget_my_face";
 /// Where the coordinator reads whether a name is checked before it is
 /// kept (#829's names, the first builder at 13:24 on 16 October). `checked`
 /// only.
 pub const NAMES_ENVIRONMENT: &str = "PAI_NAMES";
-/// The provider worker's flag for it, right after the eyes' socket.
+/// The provider worker's flag for it, right after [`FLAG`] and its bus root.
 pub const NAMES_FLAG: &str = "--names-checked";
 /// Legacy tool names remain reserved so unsolicited calls are refused as before.
 pub const TELL: &str = "tell_others_i_was_here";
@@ -2353,10 +2363,9 @@ pub fn run_for(
 /// on someone's authority sends nothing once that authority is gone
 /// (Fourth's P2 on #3564: a line narrowed to the room, or revoked, between
 /// the scope's check and the send). `fence` is read before the request is
-/// sent, and the request goes on the guarded transport
-/// ([`crate::remember::bounded_exchange_fenced`]), which reads it again
-/// after the connect and before each write, and never blocks in the
-/// connect. Refused before the write, nothing reaches the eyes.
+/// sent and again after the eyes' answer, which is dropped if it fell
+/// meanwhile ([`crate::eyes_bus::ask_fenced`]: one call on the bus, #10152).
+/// Refused before the call, nothing reaches the eyes.
 pub fn run_for_fenced(
     socket: &Path,
     call: &ToolCall,
@@ -2611,17 +2620,12 @@ fn run_required_forget_into(
         fence,
         || FaceObservation::read_required(&known),
         |request, current| {
-            // This existing nonblocking-connect transport reads the scope fence
-            // before connect, before each write and on return. Its 8192-byte reply
-            // cap is stricter than the shared protocol's 16384-byte maximum.
+            // A call on the bus (#10152): the scope fence is read before it
+            // and after its answer, which is dropped if it fell.
             let bytes = pai_msgs::required_face::encode_request(request).ok()?;
             let value = serde_json::from_slice(&bytes).ok()?;
-            let answer = crate::remember::bounded_exchange_fenced(
-                socket,
-                &value,
-                REQUIRED_FORGET_DEADLINE,
-                current,
-            )?;
+            let answer =
+                crate::eyes_bus::ask_fenced(socket, &value, REQUIRED_FORGET_DEADLINE, current)?;
             let bytes = serde_json::to_vec(&answer).ok()?;
             pai_msgs::required_face::decode_reply(&bytes).ok()
         },
@@ -2852,7 +2856,11 @@ fn run_speaker(
         "apart": apart,
     }});
     let current = || proof.is_current(pai_ipc::monotonic_us());
-    match crate::remember::bounded_exchange_guarded(socket, &line, DEADLINE, lease, &current) {
+    // A call on the bus (#10152): the lease and the proof are read before it,
+    // every 20 ms while it is out and after its answer; either fallen, it is
+    // answered none at once and the eyes' answer dropped.
+    let guarded = || crate::remember::scope_current(Some(lease)) && current();
+    match crate::eyes_bus::ask_guarded(socket, &line, DEADLINE, &guarded) {
         // A similar face is not authority to disclose its stored name, and
         // this path cannot prove a later replacement confirmation.
         Some(answer) if answer.get("error").and_then(Value::as_str) == Some("known_as") => {
@@ -3306,8 +3314,8 @@ fn run_switched(
         return (json!({"error": AUTHORITY_GONE}), true);
     }
     let answer = match fence {
-        Some(fence) => crate::remember::bounded_exchange_fenced(socket, &line, DEADLINE, fence),
-        None => crate::tools::exchange(socket, &line, DEADLINE),
+        Some(fence) => crate::eyes_bus::ask_fenced(socket, &line, DEADLINE, fence),
+        None => crate::eyes_bus::ask(socket, &line, DEADLINE),
     };
     // With `PAI_NAME_LEARN_FIX`, a name kept from letters spelled to it,
     // after a spell ask or as a correction of a read-back, at setup and on
@@ -4270,21 +4278,21 @@ pub fn known_now(path: &Path) -> Option<String> {
         .filter(|name| !name.is_empty())
 }
 
-/// The names of everyone the eyes know (`{"list":true}` on their socket),
+/// The names of everyone the eyes know (`{"list":true}` on the bus),
 /// or `None` when they can't be asked within [`LIST_WITHIN`].
 pub fn names_known(socket: &Path) -> Option<Vec<String>> {
     names_reached(socket).flatten()
 }
 
 /// [`names_known`], told apart: `None` for eyes that can't be reached (none
-/// listening: stopped, crashed, never started), `Some(None)` for eyes
+/// serving `eyes/who`: stopped, crashed, never started), `Some(None)` for eyes
 /// reached that gave no answer within [`LIST_WITHIN`] (the Reviewer-lead's
 /// P2 on #4325).
 pub fn names_reached(socket: &Path) -> Option<Option<Vec<String>>> {
     if crate::onboarding::walk_v2::on() {
         return owner_presence::names(socket).map(Some);
     }
-    let answer = crate::tools::reached(socket, &serde_json::json!({"list": true}), LIST_WITHIN)?;
+    let answer = crate::eyes_bus::reached(socket, &serde_json::json!({"list": true}), LIST_WITHIN)?;
     Some(answer.and_then(|answer| {
         answer["people"].as_array().map(|people| {
             people
@@ -4782,10 +4790,11 @@ fn refresh_owner(file: Option<&Path>, socket: Option<&Path>) {
     }
 }
 
-/// The key the eyes' answers to who is known are read by for their request
-/// socket `socket`: the socket itself (`crate::eyes_known`, #10152). It
-/// starts this process's one ask of those eyes, once, so every reader that
-/// names the socket reads what the eyes last said.
+/// The key the eyes' answers to who is known are read by for the eyes at
+/// `socket` (their address: the bus root they are asked on): the address
+/// itself (`crate::eyes_known`, #10152). It starts this process's one run of
+/// waits on those eyes, once, so every reader that names them reads what the
+/// eyes last said.
 pub fn known_of(socket: &Path) -> PathBuf {
     crate::eyes_known::watch(socket);
     socket.to_owned()
@@ -5272,12 +5281,8 @@ pub fn known_lately(path: &Path) -> Option<String> {
 
 /// [`known_now`] for the eyes the environment names.
 pub fn known_from_environment() -> Option<String> {
-    let socket = pai_env::var_os(ENVIRONMENT)?;
-    let socket = Path::new(&socket);
-    socket
-        .is_absolute()
-        .then(|| known_now(&known_of(socket)))
-        .flatten()
+    let eyes = crate::eyes_bus::from_environment()?;
+    known_now(&known_of(&eyes))
 }
 
 /// Only the exact value `on`: the sticky identity plan's voice part
@@ -5314,17 +5319,15 @@ pub fn held_mark(known: &Path) -> bool {
     crate::eyes_known::now(known).held_fresh(Instant::now())
 }
 
-/// With [`STICKY_ENVIRONMENT`], whether the name the eyes give
-/// (`PAI_EYES_WHO_SOCKET`'s) is held, not matched, now ([`held_mark`]).
-/// Off, or with no socket, never.
+/// With [`STICKY_ENVIRONMENT`], whether the name the eyes give (the eyes
+/// `PAI_EYES_WHO_SOCKET` switches on) is held, not matched, now
+/// ([`held_mark`]). Off, or with no eyes, never.
 pub fn held_now() -> bool {
-    held_in(
-        sticky_on(),
-        pai_env::var_os(ENVIRONMENT).map(PathBuf::from).as_deref(),
-    )
+    held_in(sticky_on(), crate::eyes_bus::from_environment().as_deref())
 }
 
-/// [`held_now`] with the switch `sticky` and the eyes' socket `socket`.
+/// [`held_now`] with the switch `sticky` and the eyes' address `socket`
+/// (the bus root they are asked on).
 pub fn held_in(sticky: bool, socket: Option<&Path>) -> bool {
     sticky
         && socket
@@ -5763,10 +5766,10 @@ mod tests {
         eyes::nobody(&path);
         assert_eq!(known_now(&path), None);
         assert!(note("Minh").contains("Minh"));
-        // The eyes' answers are read by their socket.
+        // The eyes are asked on their bus root, which `known_of` keys as it is.
         assert_eq!(
-            known_of(Path::new("/run/pai-eyes/who.sock")),
-            PathBuf::from("/run/pai-eyes/who.sock")
+            known_of(Path::new("/run/pai-bus")),
+            PathBuf::from("/run/pai-bus")
         );
     }
 
@@ -6480,7 +6483,7 @@ mod tests {
             asked.join().unwrap(),
             [json!({"remember": "Marisol", "one_face": true, "replace": true})]
         );
-        let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+        let _ = std::fs::remove_dir_all(&socket);
     }
 
     /// What a held rename is held on: the eyes' `known_as` as the model is
@@ -6526,7 +6529,7 @@ mod tests {
             serde_json::json!({"people": ["Example Name"]}),
             serde_json::json!({"people": ["Example Name"]}),
         ]);
-        let file = socket.with_file_name("progress.json");
+        let file = socket.join("progress.json");
         std::fs::write(&file, r#"{"steps":{},"owner":"Example Name"}"#).unwrap();
         // Other tests' forgets share the count: a refresh they cut is tried again.
         for _ in 0..2 {
@@ -6550,7 +6553,7 @@ mod tests {
             serde_json::json!({"people": ["example name"]}),
             serde_json::json!({"people": ["Robin"]}),
         ]);
-        let file = socket.with_file_name("progress.json");
+        let file = socket.join("progress.json");
         std::fs::write(&file, r#"{"steps":{},"owner":"Example Name"}"#).unwrap();
         let mailbox = crate::onboarding::mailbox_of(&file);
         let told = || std::fs::read_to_string(&mailbox).unwrap_or_default();
@@ -6563,7 +6566,7 @@ mod tests {
         );
         // No eyes to ask: nothing is told.
         std::fs::remove_file(&mailbox).unwrap();
-        refresh_owner(Some(&file), Some(&socket.with_file_name("none.sock")));
+        refresh_owner(Some(&file), Some(&socket.join("none")));
         assert_eq!(told(), "");
     }
 
@@ -6620,7 +6623,7 @@ mod tests {
             // The refresh in flight: the eyes know B already.
             serde_json::json!({"people": ["Name B"]}),
         ]);
-        let file = socket.with_file_name("progress.json");
+        let file = socket.join("progress.json");
         std::fs::write(&file, r#"{"steps":{},"owner":"Name A"}"#).unwrap();
         let mailbox = crate::onboarding::mailbox_of(&file);
         let told = || std::fs::read_to_string(&mailbox).unwrap_or_default();
@@ -6726,7 +6729,7 @@ mod tests {
     #[test]
     fn a_refused_rename_after_the_owners_removal_leaves_the_refresh_to_drop_them() {
         let (socket, asked) = eyes(vec![serde_json::json!({"people": ["Visitor"]})]);
-        let file = socket.with_file_name("progress.json");
+        let file = socket.join("progress.json");
         std::fs::write(&file, r#"{"steps":{},"owner":"Original Owner"}"#).unwrap();
         let mailbox = crate::onboarding::mailbox_of(&file);
         let renaming = OwnerRename::begin(&rename_to("Rosa", true), Some(&file)).unwrap();
@@ -7143,9 +7146,8 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("progress.json");
         std::fs::write(&file, r#"{"steps":{},"owner":"Example Name"}"#).unwrap();
-        // Slow: a listener that takes the ask and never answers.
-        let slow = dir.join("slow.sock");
-        let _listener = std::os::unix::net::UnixListener::bind(&slow).unwrap();
+        // Slow: eyes on the bus that take the ask and never answer.
+        let (slow, _) = crate::eyes_bus::test_eyes(|_| None);
         // Other tests' forgets share the count: a refresh they cut is tried again.
         for _ in 0..3 {
             refresh_owner(Some(&file), Some(&slow));
@@ -7158,8 +7160,8 @@ mod tests {
             !crate::onboarding::mailbox_of(&file).exists(),
             "nothing is forgotten"
         );
-        // Down: a socket nobody listens on, then no eyes at all.
-        for socket in [Some(dir.join("down.sock")), None] {
+        // Down: a bus nobody serves the eyes on, then no eyes at all.
+        for socket in [Some(dir.join("down")), None] {
             for _ in 0..3 {
                 refresh_owner(Some(&file), socket.as_deref());
                 if owner_now().is_none() {
@@ -7173,6 +7175,7 @@ mod tests {
             );
         }
         std::fs::remove_dir_all(&dir).unwrap();
+        let _ = std::fs::remove_dir_all(&slow);
     }
 
     /// lamp-52e6, 29 Oct 16:49 (#4118): a name renewed every 2–3 s still
@@ -7191,39 +7194,12 @@ mod tests {
         assert_eq!(known_lately(&path), None);
     }
 
-    /// The eyes stand-in on a real socket: what each request sent, and the
-    /// answer it gives to each.
+    /// The eyes stand-in on a bus of their own (#10152): what each request
+    /// sent, and the answer it gives to each; the bus root is their address.
     fn eyes(answers: Vec<Value>) -> (PathBuf, std::thread::JoinHandle<Vec<Value>>) {
-        use std::io::{BufRead, BufReader, Write};
-        // One folder per call (#3792's P3: two tests with as many answers
-        // shared a socket).
-        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-        let directory = std::env::temp_dir().join(format!(
-            "lamp-voice-names-{}-{}-{}",
-            std::process::id(),
-            answers.len(),
-            NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-        ));
-        let _ = std::fs::remove_dir_all(&directory);
-        std::fs::create_dir_all(&directory).unwrap();
-        let socket = directory.join("who.sock");
-        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
-        let asked = std::thread::spawn(move || {
-            let mut asked = Vec::new();
-            for answer in answers {
-                let (mut stream, _) = listener.accept().unwrap();
-                let mut line = String::new();
-                BufReader::new(stream.try_clone().unwrap())
-                    .read_line(&mut line)
-                    .unwrap();
-                asked.push(serde_json::from_str(&line).unwrap());
-                let mut out = serde_json::to_vec(&answer).unwrap();
-                out.push(b'\n');
-                stream.write_all(&out).unwrap();
-            }
-            asked
-        });
-        (socket, asked)
+        let root = pai_ipc::eyes_who::test_root();
+        let asked = pai_ipc::eyes_who::fake_eyes(&root, "pai-voice.service", answers);
+        (root, asked)
     }
 
     /// The first builder's 13:24, with names checked: a name the person
@@ -7294,7 +7270,7 @@ mod tests {
                 json!({"remember": "B"}),
             ]
         );
-        let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+        let _ = std::fs::remove_dir_all(&socket);
     }
 
     /// #5140 row 5 (lamp-0c4e, 3 Nov): at setup the first name heard was
@@ -7393,7 +7369,7 @@ mod tests {
                 json!({"remember": "Lauren", "one_face": true, "replace": false}),
             ]
         );
-        let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+        let _ = std::fs::remove_dir_all(&socket);
     }
 
     /// #5140 row 6 (lamp-0c4e, 3 Nov): a misheard name never passed the
@@ -7438,7 +7414,7 @@ mod tests {
             asked.join().unwrap(),
             [json!({"remember": "Loren", "one_face": true, "replace": false})]
         );
-        let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+        let _ = std::fs::remove_dir_all(&socket);
     }
 
     /// #7331 (lamp-74ff, 16 Nov): a rename spelled after the lamp asked for
@@ -7513,7 +7489,7 @@ mod tests {
                 .map(|(_, _, _, word)| json!({"remember": word, "one_face": true, "replace": true}))
                 .collect::<Vec<_>>()
         );
-        let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+        let _ = std::fs::remove_dir_all(&socket);
     }
 
     /// #7331 (the first builder's question, the Reviewer-lead's P2-3 on
@@ -7584,7 +7560,7 @@ mod tests {
             sent.join().unwrap(),
             vec![json!({"remember": "Ada", "one_face": true, "replace": false}); 3]
         );
-        let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+        let _ = std::fs::remove_dir_all(&socket);
     }
 
     /// #7653 (row-7422c on lamp-52e6, 18 Nov): a known face's "Call me
@@ -7626,7 +7602,7 @@ mod tests {
             sent.join().unwrap(),
             vec![json!({"remember": "Jay", "one_face": true, "replace": false})]
         );
-        let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+        let _ = std::fs::remove_dir_all(&socket);
     }
 
     /// #7704: the face question is skipped while the eyes' known answer names
@@ -7668,7 +7644,7 @@ mod tests {
                 json!({"remember": "Jay", "one_face": true, "replace": false, "known_only": true})
             ]
         );
-        let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+        let _ = std::fs::remove_dir_all(&socket);
         // Off: no `known_only`, and the stranger is kept as the eyes answer.
         let (socket, sent) = eyes(vec![json!({"remembered": "Jay"})]);
         crate::eyes_known::name(&known_of(&socket), "Walter", None);
@@ -7685,7 +7661,7 @@ mod tests {
             sent.join().unwrap(),
             vec![json!({"remember": "Jay", "one_face": true, "replace": false})]
         );
-        let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+        let _ = std::fs::remove_dir_all(&socket);
     }
 
     /// `PAI_FACE_QUESTION_NOT_ASK` (lamp-74ff, 19 Nov): the face in view
@@ -7729,7 +7705,7 @@ mod tests {
                 &mut None,
             );
             let sent = sent.join().unwrap();
-            let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+            let _ = std::fs::remove_dir_all(&socket);
             (told, sent)
         };
         // Known as Ana, asked again as Ana (any case and spacing), with a
@@ -7821,7 +7797,7 @@ mod tests {
             run_switched(&socket, &save, setup(true), &said, None, &mut None),
             run_switched(&socket, &save, setup(false), &said, None, &mut None)
         );
-        let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+        let _ = std::fs::remove_dir_all(&socket);
     }
 
     /// The tests that read or write the confirmed name and the faces read
@@ -7932,7 +7908,7 @@ mod tests {
                 assert_eq!(told["error"], ASK_FACE_FIRST, "{told}");
                 assert!(sent.is_empty());
             }
-            let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+            let _ = std::fs::remove_dir_all(&socket);
         };
         // A later "Remember my face." with no name in it, against eyes
         // answering `answers`.
@@ -7947,7 +7923,7 @@ mod tests {
                 &mut None,
             );
             let sent = sent.join().unwrap();
-            let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+            let _ = std::fs::remove_dir_all(&socket);
             (told, sent)
         };
         let kept = || vec![json!({"remembered": "Ana", "replaced": []})];
@@ -8002,7 +7978,7 @@ mod tests {
             None,
             &mut None,
         );
-        let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+        let _ = std::fs::remove_dir_all(&socket);
         unkept(again(true, true, vec![]));
         // The question switch off: as today, never reused.
         confirm(false, false);
@@ -8044,7 +8020,7 @@ mod tests {
                 &mut None,
             );
             assert_eq!(sent.join().unwrap().len(), 1);
-            let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+            let _ = std::fs::remove_dir_all(&socket);
             told
         };
         let on = run(true);
@@ -8109,7 +8085,7 @@ mod tests {
                 &mut None,
             );
             let sent = sent.join().unwrap();
-            let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+            let _ = std::fs::remove_dir_all(&socket);
             (told, sent)
         };
         // Known as Ana: told so, nothing sent.
@@ -8174,7 +8150,7 @@ mod tests {
                 None,
             );
             let sent = sent.join().unwrap();
-            let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+            let _ = std::fs::remove_dir_all(&socket);
             (told, sent)
         };
         let (told, sent) = speaker(Some("Ana"), Some(Some("eyes/f1")));
@@ -8268,7 +8244,7 @@ mod tests {
                 sent.join().unwrap(),
                 vec![json!({"remember": "Ben", "one_face": true, "replace": true})]
             );
-            let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+            let _ = std::fs::remove_dir_all(&socket);
             told
         };
         let on = run(true, json!(["Ana"]));
@@ -8334,7 +8310,7 @@ mod tests {
                 &mut None,
             );
             let sent = sent.join().unwrap();
-            let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+            let _ = std::fs::remove_dir_all(&socket);
             TEST_HELD_MARKS.with(|on| on.set(false));
             (told, sent)
         };
@@ -8383,7 +8359,7 @@ mod tests {
             crate::eyes_known::name(&known_of(&socket), "Ana", None);
             let (told, _) = run_switched(&socket, &call(args), switches(on), said, None, &mut None);
             let sent = sent.join().unwrap();
-            let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+            let _ = std::fs::remove_dir_all(&socket);
             (told, sent)
         };
         // "Call me Jay." from the face known as Ana: the eyes ask.
@@ -8502,7 +8478,7 @@ mod tests {
                     &mut None,
                 );
                 let sent = sent.join().unwrap();
-                let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+                let _ = std::fs::remove_dir_all(&socket);
                 assert_eq!(told["error"], NO_NAME, "{args} {told}");
                 assert!(refused_here(&told), "{told}");
                 assert!(sent.is_empty(), "{sent:?}");
@@ -8549,7 +8525,7 @@ mod tests {
             sent.join().unwrap(),
             vec![json!({"remember": "Jay", "one_face": true, "replace": false})]
         );
-        let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+        let _ = std::fs::remove_dir_all(&socket);
     }
 
     /// `PAI_FACE_NO_ASK` on the route with no speaking-face proof
@@ -8702,7 +8678,7 @@ mod tests {
                 json!({"remember": "Ada", "one_face": true, "replace": true}),
             ]
         );
-        let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+        let _ = std::fs::remove_dir_all(&socket);
     }
 
     /// #7331 (V2 on lamp-74ff, 16 Nov): a name that sounds like a letter
@@ -8799,7 +8775,7 @@ mod tests {
                 .map(|(name, _)| json!({"remember": name, "one_face": true, "replace": true}))
                 .collect::<Vec<_>>()
         );
-        let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+        let _ = std::fs::remove_dir_all(&socket);
     }
 
     /// #7331 (the Reviewer-lead's P2-1 on #7343, the first builder at
@@ -8880,7 +8856,7 @@ mod tests {
             assert!(refused_here(&on), "{name}, {this}: {on}");
         }
         assert_eq!(sent.join().unwrap().len(), 6);
-        let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+        let _ = std::fs::remove_dir_all(&socket);
     }
 
     /// #5564 (lamp-3e83, 6 Nov): a spelled name came back to the person as
@@ -8967,7 +8943,7 @@ mod tests {
 
         let sent = asked.join().unwrap();
         assert_eq!(sent, [json!({"forget": "Walter"})], "{sent:?}");
-        let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+        let _ = std::fs::remove_dir_all(&socket);
     }
 
     /// #5564: with names checked, a name the model gives as its letters is
@@ -9028,7 +9004,7 @@ mod tests {
                 json!({"remember": "J-A-N-E"}),
             ]
         );
-        let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+        let _ = std::fs::remove_dir_all(&socket);
     }
 
     /// #5564 (lamp-3e83): the lamp asked people to spell their name too
@@ -9121,7 +9097,7 @@ mod tests {
             asked.join().unwrap(),
             [json!({"remember": "Loren", "one_face": true, "replace": false})]
         );
-        let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+        let _ = std::fs::remove_dir_all(&socket);
     }
 
     /// #5564: where the model decides, its words ask for a spelling only
@@ -9231,7 +9207,7 @@ mod tests {
             "Henry",
             &after(READ_BACK, "Yes. That's right. Please remember my face.")
         ));
-        let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+        let _ = std::fs::remove_dir_all(&socket);
     }
 
     /// Fifth's cause on #5415 (5 Nov): the walk's own "who you are" script
@@ -9294,7 +9270,7 @@ mod tests {
         let (words, _) = run_at_setup(&socket, &call, &folded);
         assert!(refused_for_the_read_back(&words), "{words}");
         assert_eq!(asked.join().unwrap().len(), 1, "only the walk's call");
-        let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+        let _ = std::fs::remove_dir_all(&socket);
     }
 
     /// lamp-52e6, 5 Nov, #5391's check: "My name is Walter." with a call
@@ -9397,7 +9373,7 @@ mod tests {
                 json!({"remember": "Walter", "one_face": true, "replace": false}),
             ]
         );
-        let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+        let _ = std::fs::remove_dir_all(&socket);
     }
 
     /// El's HOLD on #5159: at setup, letters are the name only after the
@@ -9453,7 +9429,7 @@ mod tests {
             asked.join().unwrap(),
             [json!({"remember": "Loren", "one_face": true, "replace": false})]
         );
-        let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+        let _ = std::fs::remove_dir_all(&socket);
     }
 
     /// On lamp-4ace on 24 October the owner's "Lamp, remember my face, and
@@ -9627,7 +9603,7 @@ mod tests {
                 json!({"remember": "Minh", "one_face": true, "replace": false}),
             ]
         );
-        let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+        let _ = std::fs::remove_dir_all(&socket);
     }
 
     /// #3739, a tester's lamp on 27 Oct: one face was kept twice, under its
@@ -9694,7 +9670,7 @@ mod tests {
                 json!({"remember": "Kemal", "one_face": true, "replace": false, "apart": true}),
             ]
         );
-        let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+        let _ = std::fs::remove_dir_all(&socket);
     }
 
     /// #2176 row 3: with the stable id on, a renamed person's memory is the
@@ -9856,15 +9832,9 @@ mod tests {
     #[test]
     fn a_rooms_forget_needs_the_named_face_seen_saying_it() {
         use crate::speaking_faces::{LineSeen, known_with_face};
-        use std::io::{BufRead, BufReader, Write};
-        let directory =
-            std::env::temp_dir().join(format!("lamp-voice-room-forget-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&directory);
-        std::fs::create_dir_all(&directory).unwrap();
-        let socket = directory.join("who.sock");
+        // The eyes on a bus of their own (#10152): each ask kept.
+        let (socket, asked) = crate::eyes_bus::test_eyes(|_| Some(json!({"forgot": true})));
         let known = known_of(&socket);
-        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
-        listener.set_nonblocking(true).unwrap();
         let call = |name: &str| ToolCall {
             id: "1".into(),
             name: FORGET.into(),
@@ -9905,28 +9875,10 @@ mod tests {
         let before = heard(&["f1"]);
         at_the_lamp("Alex\n", "f1");
         refused(Some(&before));
-        assert_eq!(
-            listener.accept().map(|_| ()).unwrap_err().kind(),
-            std::io::ErrorKind::WouldBlock,
-            "the eyes were asked"
-        );
+        assert!(asked.lock().unwrap().is_empty(), "the eyes were asked");
         // Alex's own face seen saying it: forgotten under the eyes' name; and
         // so with the eyes' memory id after the name
         // (`PAI_MEMORY_STABLE_ID=on`, #2176).
-        listener.set_nonblocking(false).unwrap();
-        let asked = std::thread::spawn(move || {
-            (0..2)
-                .map(|_| {
-                    let (mut stream, _) = listener.accept().unwrap();
-                    let mut line = String::new();
-                    BufReader::new(stream.try_clone().unwrap())
-                        .read_line(&mut line)
-                        .unwrap();
-                    stream.write_all(b"{\"forgot\":true}\n").unwrap();
-                    serde_json::from_str::<Value>(&line).unwrap()
-                })
-                .collect::<Vec<_>>()
-        });
         let theirs = heard(&["f1"]);
         let told = run_for(&socket, &call("alex"), switches, None, Some(&theirs));
         assert_eq!(told, (json!({"ok": true}), true));
@@ -9937,10 +9889,10 @@ mod tests {
         let told = run_for(&socket, &call("Alex"), switches, None, Some(&theirs));
         assert_eq!(told, (json!({"ok": true}), true));
         assert_eq!(
-            asked.join().unwrap(),
+            asked.lock().unwrap().as_slice(),
             [json!({"forget": "Alex"}), json!({"forget": "Alex"})]
         );
-        std::fs::remove_dir_all(&directory).unwrap();
+        let _ = std::fs::remove_dir_all(&socket);
     }
 
     /// #2850 through a real socket: the line is Alex's and the eyes' known
@@ -9949,22 +9901,8 @@ mod tests {
     /// naming them too, nothing is sent and the model is told why.
     #[test]
     fn forget_my_face_sends_the_name_the_eyes_keep() {
-        use std::io::{BufRead, BufReader, Write};
-        let directory =
-            std::env::temp_dir().join(format!("lamp-voice-forget-face-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&directory);
-        std::fs::create_dir_all(&directory).unwrap();
-        let socket = directory.join("who.sock");
-        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
-        let asked = std::thread::spawn(move || {
-            let (mut stream, _) = listener.accept().unwrap();
-            let mut line = String::new();
-            BufReader::new(stream.try_clone().unwrap())
-                .read_line(&mut line)
-                .unwrap();
-            stream.write_all(b"{\"forgot\":true}\n").unwrap();
-            serde_json::from_str::<Value>(&line).unwrap()
-        });
+        // The eyes on a bus of their own (#10152).
+        let (socket, asked) = crate::eyes_bus::test_eyes(|_| Some(json!({"forgot": true})));
         let call = |name: &str| ToolCall {
             id: "1".into(),
             name: FORGET.into(),
@@ -9980,7 +9918,10 @@ mod tests {
             None,
         );
         assert_eq!(told, (json!({"ok": true}), true));
-        assert_eq!(asked.join().unwrap(), json!({"forget": "Alex"}));
+        assert_eq!(
+            asked.lock().unwrap().as_slice(),
+            [json!({"forget": "Alex"})]
+        );
         crate::eyes_known::name(&known_of(&socket), "Bo", None);
         let told = run_for(
             &socket,
@@ -9990,7 +9931,7 @@ mod tests {
             None,
         );
         assert_eq!(told, (json!({"error": NOT_THEIRS}), true));
-        std::fs::remove_dir_all(&directory).unwrap();
+        let _ = std::fs::remove_dir_all(&socket);
     }
 
     #[test]

@@ -51,7 +51,8 @@ actual CI checkout, artifact and each binary's SHA256. Eyes and Voice need the e
 onboarding skill and its normal private progress path. Eyes uses its existing
 `--recogniser`, `--people` and `--who-socket` arguments (it keeps who is known in
 memory and answers it there, #10152; a `--known-file` from an older unit is ignored). Voice's
-`PAI_EYES_WHO_SOCKET` must name that endpoint. Keep the existing camera-permission
+`PAI_EYES_WHO_SOCKET` must be set (its on-switch for the eyes: it asks them on its
+bus root's `eyes/who`, not at that path, #10152). Keep the existing camera-permission
 route (always on since 11 Dec, no switch) and the actual Controls/ring workers.
 `PAI_MAKE_SKILL=on` and the normal skill/dependency services are needed for the
 last two exercises. Cloud needs its existing app-onboarding gate to advertise

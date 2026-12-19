@@ -31,7 +31,9 @@
 # The journal is read with grep for the proof, never dumped, except the
 # unit's last 15 lines on a FAIL.
 #
-# Exit: 0 pass, 1 fail, 2 usage, 3 the lamp could not be set up or put back.
+# Exit: 0 pass, 1 fail, 2 usage, 3 the lamp could not be set up or put back,
+# 4 a parked row (PARKED: its stand-in no longer reaches the part it tries;
+# nothing is done, and `list` and --dry say why).
 #
 # Settings (the lamp needs none; the tests in trials-test.sh set them):
 #   TRIALS_SKILLS_SRC  the build's skills folder (../../skills beside this)
@@ -46,6 +48,7 @@
 #   TRIALS_ETC         where the lamp's settings are read (/etc)
 #   PAI_BUS_BIN        pai-bus (on PATH, else /usr/local/bin/pai-bus; LAMP_BUS_BIN still read)
 #   TRIALS_MOOD_BIN    pai-mood, for the mood row (/opt/pai/mood/current/pai-mood)
+#   TRIALS_RUN_PARKED  runs a parked row anyway: for trials-test.sh only
 set -euo pipefail
 
 usage() { sed -n '7,9p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
@@ -86,9 +89,12 @@ MOOD_BIN=${TRIALS_MOOD_BIN:-/opt/pai/mood/current/pai-mood}
 #            latest JSON TYPE" (published every second until the end),
 #            "keepfile PATH TEXT" (TEXT written to PATH every second until
 #            the end, as a file another part keeps fresh), "keepwho SOCKET
-#            NAME" (with the eyes paused, a stand-in on their who socket
-#            sending the voice's {"known_subscribe":true} NAME, just seen,
-#            each second until the end; socat on the lamp), "call NAME JSON"
+#            NAME" (PARKED, #10152: with the eyes paused, a stand-in on their
+#            who socket sending {"known_subscribe":true} NAME, just seen,
+#            each second until the end; socat on the lamp. Since #10152 the
+#            voice waits for who is known on the bus's eyes/known, not on
+#            that socket, so this stand-in no longer reaches it, and the
+#            thread row that uses it is parked), "call NAME JSON"
 #            (a skill's function called on pai-skills' call.sock, as the
 #            voice calls it), "send SOCKET LINE" (one line to a part's
 #            socket as root with socat; a reply without "done" fails, and
@@ -145,7 +151,7 @@ mood       Mood's minute with the body moving: os/tools/mood-minute.sh --clap (#
 updates    the update stack (#1680: #1788 to #1945, open): updates.md's rehearsal, a file channel and a test key, not a switch"
 
 define() {
-  ABOUT= NOTE= SETASIDE= SETUP= PAUSE= SWITCHES= CAUSE= AFTER= FIRST= THEN= FIRSTEX= PROOF= EXAMPLE= IN= WAIT= PROOFS= ABSENT= UNCHECKED=
+  ABOUT= NOTE= SETASIDE= SETUP= PAUSE= SWITCHES= CAUSE= AFTER= FIRST= THEN= FIRSTEX= PROOF= EXAMPLE= IN= WAIT= PROOFS= ABSENT= UNCHECKED= PARKED=
   case $1 in
     light-out)
       # #1721 and #1747 (on pai-voice and #1712). The skill's trigger is
@@ -246,7 +252,13 @@ play What about my umbrella?"
       # nc -U): an exchange 7 h ago, its conversation's end, and one thread
       # observation citing it.
       ABOUT="a thread brought up once: a session for its person is told one open thread (#1733, #2023)"
-      NOTE="the second route, PAI_VOICE_ROUTE=second, with PAI_MEMORY_DAYS=on in the voice, and a build with #2023 (its proof line); socat on the lamp. The person is made up: a stand-in on the eyes' who socket names them to the voice's ask while the eyes are paused, never a camera (#10152). The memory store is set aside and put back"
+      NOTE="the second route, PAI_VOICE_ROUTE=second, with PAI_MEMORY_DAYS=on in the voice, and a build with #2023 (its proof line); socat on the lamp. The person is made up: a stand-in on the eyes' who socket named them to the voice while the eyes were paused, never a camera. The memory store is set aside and put back"
+      # Parked: the voice waits for who is known on the bus's eyes/known
+      # (#10152), so keepwho's stand-in on the who socket names nobody and
+      # the row cannot pass. To turn it back on, give keepwho a bus form
+      # (the simulator's who_here answers eyes/who and eyes/known on a bus),
+      # say so in NOTE, and empty PARKED.
+      PARKED="#10152: the voice no longer asks the eyes' who socket, where this row's stand-in names the person; it waits on the bus's eyes/known"
       SETASIDE="copy @MEMORY_DIR@ pai-memory.service"
       SETUP='s=@MEMORY_SOCKET@; p=p-$(printf %s "trial person" | sha256sum | cut -c1-16); at=$(( $(date +%s) * 1000 - 25200000 )); send() { local a i; for i in 1 2 3 4 5 6 7 8 9 10; do if command -v socat >/dev/null; then a=$(printf "%s\n" "$1" | socat -t 10 - "UNIX-CONNECT:$s"); else a=$(printf "%s\n" "$1" | nc -U -w 10 "$s"); fi; [ -n "$a" ] && { printf "%s\n" "$a"; return 0; }; sleep 1; done; return 1; }; id=$(send "{\"op\":\"append\",\"person\":\"$p\",\"at_unix_ms\":$at,\"heard\":\"my sister wedding is on Saturday\",\"said\":\"That sounds lovely\"}" | sed -n "s/.*\"id\":\([0-9]*\).*/\1/p"); [ -n "$id" ] || exit 1; job=$(send "{\"op\":\"conversation_end\",\"person\":\"$p\",\"conversation\":\"trial-thread\",\"source_ids\":[$id]}" | sed -n "s/.*\"job\":\"\(j[0-9]*\)\".*/\1/p"); [ -n "$job" ] || exit 1; send "{\"op\":\"tidy_apply\",\"person\":\"$p\",\"job\":\"$job\",\"observations\":[{\"text\":\"Their sister wedding is on Saturday\",\"category\":\"thread\",\"source_ids\":[$id],\"supersedes\":null}]}" | grep -q "\"ok\":true"'
       PAUSE="pai-eyes.service"
@@ -844,7 +856,8 @@ act() { # WHEN LINE
       KEEPERS="$KEEPERS $!"
       ;;
     keepwho)
-      # keepwho SOCKET NAME: with the eyes paused, a stand-in on their who
+      # keepwho SOCKET NAME (PARKED, #10152: the voice no longer asks this
+      # socket): with the eyes paused, a stand-in on their who
       # socket sends each subscriber ({"known_subscribe":true}, the voice's)
       # NAME, written just now, at once and every second until the end, as
       # the eyes push it (#10152; the voice takes a name as seen for 4 s,
@@ -1009,7 +1022,12 @@ trial() { # ROW [--dry]
   define "$row" || { echo "no row '$row'; trials.sh list shows them" >&2; exit 2; }
   WAIT=${TRIALS_WAIT:-$WAIT}
   say "row $row: $ABOUT"
+  if [[ -n $PARKED && $dry != --dry && -z ${TRIALS_RUN_PARKED:-} ]]; then
+    say "row $row is PARKED ($PARKED): nothing done"
+    exit 4
+  fi
   if [[ $dry == --dry ]]; then
+    [[ -z $PARKED ]] || printf '  PARKED: %s\n' "$PARKED"
     [[ -z $NOTE ]] || printf '  needs: %s\n' "$NOTE"
     lines "$SETASIDE" | sed 's/^/  set aside: /'
     lines "$SETUP" | sed 's/^/  setup: /'
@@ -1177,7 +1195,11 @@ case ${1:-} in
   list)
     for row in $ROWS; do
       define "$row"
-      printf '%-12s %s\n' "$row" "$ABOUT"
+      if [[ -n $PARKED ]]; then
+        printf '%-12s PARKED (%s): %s\n' "$row" "$PARKED" "$ABOUT"
+      else
+        printf '%-12s %s\n' "$row" "$ABOUT"
+      fi
     done
     if [[ -n $NOT_HERE ]]; then
       echo

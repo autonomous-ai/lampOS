@@ -11,7 +11,7 @@ const TOLD: &str = "gave their name as";
 const NAME: &str = "Example Name";
 
 /// The lamp's eyes and its memory, for one test: a bus with their faces,
-/// the known answer beside their socket, and a memory that answers anything.
+/// their answer of who is known on it, and a memory that answers anything.
 struct Scene {
     root: std::path::PathBuf,
     known: std::path::PathBuf,

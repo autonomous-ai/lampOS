@@ -120,10 +120,8 @@ static LOOKS: Mutex<Looks> = Mutex::new(Looks {
 pub fn keep(bus: pai_bus::Bus) {
     static STARTED: Once = Once::new();
     STARTED.call_once(|| {
-        let known = pai_env::var_os(crate::known_faces::ENVIRONMENT)
-            .map(PathBuf::from)
-            .filter(|socket| socket.is_absolute())
-            .map(|socket| crate::known_faces::known_of(&socket));
+        let known =
+            crate::eyes_bus::from_environment().map(|eyes| crate::known_faces::known_of(&eyes));
         keep_reading(bus, known, crate::person::owner_ids, EVERY);
     });
 }

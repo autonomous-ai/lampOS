@@ -32,7 +32,8 @@ const LINKS: [(&str, &str); 7] = [
 /// The eyes' folder for `camera/image`'s file under the bridge's `/run`, as a lamp's (`pai_eyes::camera_image::PATH`'s folder): a link to the
 /// stand-in eyes' (eyes.rs `image_folder`), so the bridge's `camera/jpeg`, which takes a frame only from this folder, reads their frames.
 const IMAGE_FOLDER: &str = "pai-eyes-image";
-/// The eyes' own runtime folder under the bridge's `/run`, where `eyes/who` asks (kit_stand_ins.rs `who`).
+/// The eyes' own runtime folder under the bridge's `/run`, where the stand-in's old who socket is kept for `robot/socket` and an
+/// older bridge (kit_stand_ins.rs `who`); the kit's `eyes/who` is asked on the bus (#10152).
 const EYES_FOLDER: &str = "pai-eyes";
 
 /// The port `--kit` (8765) or `--kit=PORT` asks for; `None` without the flag.

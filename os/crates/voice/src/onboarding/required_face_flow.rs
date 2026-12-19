@@ -16,6 +16,7 @@ use std::{
     sync::{Arc, Mutex},
     time::Duration,
 };
+#[cfg(test)]
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 pub(crate) type Shared = Arc<Mutex<ServiceDriver>>;
@@ -87,21 +88,16 @@ pub(crate) const FAULT: &str = "I couldn't finish learning your face just now. L
 /// Construct once before input starts, retained by SessionState across cycles.
 /// The journal has a separate private directory and never replaces setup data.
 pub(crate) fn start(progress: &Path, socket: PathBuf) -> io::Result<Shared> {
-    pai_schedule::client::validate_socket(&socket).map_err(io::Error::other)?;
+    // The eyes' address: the bus root they are asked on (#10152).
+    if !socket.is_absolute() {
+        return Err(io::Error::other("the eyes' bus root is not absolute"));
+    }
     let path = checkpoint_path(progress)?;
     private_directory(path.parent().expect("checkpoint has parent"))?;
     // Also validates every ancestor without following symlinks.
     let _ = required_face::store::load(&path)?;
     let known = crate::known_faces::known_of(&socket);
-    let transport = Socket {
-        path: socket,
-        eyes_uid: pai_ipc::caller::uid_named("pai"),
-        #[cfg(test)]
-        verifier: None,
-        runtime: tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()?,
-    };
+    let transport = Socket { root: socket };
     let boot = crate::process::new_boot()?;
     let worker = Worker::start_with_known(path, Some(known), transport)?;
     Ok(Arc::new(Mutex::new(ServiceDriver::new(Driver::new(
@@ -181,18 +177,80 @@ pub(crate) fn finish(shared: Shared) -> io::Result<()> {
     driver.driver.into_executor().stop_and_join()
 }
 
+/// The eyes on the bus (#10152): each frame a call on their `eyes/who` at
+/// `root` (their address), the reply the call's, within the frame's
+/// deadline. No eyes there is `Unavailable`, no answer in time `Timeout`.
+/// The bus checks that the private service is one uid's (`pai`); the
+/// socket's check that its peer was `pai-eyes.service` is gone with it
+/// (`crate::eyes_bus`), so `inspect` and `exchange` are the same call.
+struct Socket {
+    root: PathBuf,
+}
+
+impl Transport for Socket {
+    fn inspect(
+        &mut self,
+        request: &[u8],
+        reply: &mut [u8],
+        deadline: Duration,
+    ) -> Result<usize, TransportFault> {
+        self.call(request, reply, deadline)
+    }
+    fn exchange(
+        &mut self,
+        request: &[u8],
+        reply: &mut [u8],
+        deadline: Duration,
+    ) -> Result<usize, TransportFault> {
+        self.call(request, reply, deadline)
+    }
+}
+
+impl Socket {
+    /// The frame `request` (one JSON value) as a call, its reply written
+    /// into `reply` without a line's end: its length, as a line read was.
+    fn call(
+        &mut self,
+        request: &[u8],
+        reply: &mut [u8],
+        deadline: Duration,
+    ) -> Result<usize, TransportFault> {
+        use std::io::ErrorKind;
+        let asked: serde_json::Value =
+            serde_json::from_slice(request).map_err(|_| TransportFault::Protocol)?;
+        let answer = pai_ipc::eyes_who::ask(&self.root, crate::eyes_bus::SOURCE, &asked, deadline)
+            .map_err(|error| match error.kind() {
+                ErrorKind::TimedOut => TransportFault::Timeout,
+                ErrorKind::NotConnected | ErrorKind::NotFound | ErrorKind::ConnectionRefused => {
+                    TransportFault::Unavailable
+                }
+                _ => TransportFault::Io,
+            })?;
+        let bytes = serde_json::to_vec(&answer).map_err(|_| TransportFault::Protocol)?;
+        // Room for it and a line's end, as the socket's read had.
+        if bytes.len() >= reply.len() {
+            return Err(TransportFault::Protocol);
+        }
+        reply[..bytes.len()].copy_from_slice(&bytes);
+        Ok(bytes.len())
+    }
+}
+
+/// The eyes' old who socket, for this module's tests of the flow alone: a
+/// line out and one back, an inspection's peer checked.
 #[cfg(test)]
 type PeerVerifier = fn(Option<&pai_ipc::caller::Caller>, Option<u32>) -> bool;
 
-struct Socket {
+#[cfg(test)]
+struct LineSocket {
     path: PathBuf,
     eyes_uid: Option<u32>,
-    #[cfg(test)]
     verifier: Option<PeerVerifier>,
     runtime: tokio::runtime::Runtime,
 }
 
-impl Transport for Socket {
+#[cfg(test)]
+impl Transport for LineSocket {
     fn inspect(
         &mut self,
         request: &[u8],
@@ -210,7 +268,8 @@ impl Transport for Socket {
         self.exchange_checked(request, reply, deadline, false)
     }
 }
-impl Socket {
+#[cfg(test)]
+impl LineSocket {
     fn exchange_checked(
         &mut self,
         request: &[u8],
@@ -231,7 +290,6 @@ impl Socket {
                         self.eyes_uid,
                         "pai-eyes.service",
                     );
-                    #[cfg(test)]
                     let permitted = self
                         .verifier
                         .map_or(permitted, |verify| verify(peer.as_ref(), self.eyes_uid));
@@ -1212,7 +1270,7 @@ pub(super) mod tests {
                 .inspection_socket
                 .clone()
                 .ok_or(TransportFault::Unavailable)?;
-            let mut socket = Socket {
+            let mut socket = LineSocket {
                 path,
                 eyes_uid: Some(rustix::process::geteuid().as_raw()),
                 verifier: Some(|peer, uid| peer.is_some_and(|p| Some(p.uid) == uid)),

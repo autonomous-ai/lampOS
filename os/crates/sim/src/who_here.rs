@@ -1,35 +1,41 @@
-//! Who is at the lamp, on `--faces=who`: the eyes' own recogniser (SFace), print store and request socket, on the lamp's picture.
+//! Who is at the lamp, on `--faces=who`: the eyes' own recogniser (SFace), print store and who service, on the lamp's picture. The voice
+//! asks it on the run's bus as it asks the eyes on a lamp (#10152): `eyes/who` for each ask, `eyes/known` for its waits on who is known.
+//! Both are private services that take the developer's own processes (`pai_bus::Writer::same_user`; on a Mac, where no kernel names a
+//! caller, by the caller's reply socket, `docs/bus.md` "On a developer's machine").
 //!
 //! This is the one part of `--faces` that keeps anything about a person, so it is the only one that needs its own word. With it, the real
 //! voice's `remember_my_face` and `forget_my_face` work as they do on a lamp: the person asks, the lamp takes a few prints of the one face
 //! in front of it (128 numbers each, never a picture: no camera frame is written anywhere), and says who it is. Without it nothing is kept.
 //! The prints are in `DIR/faces/people.json` (0600), on the developer's own computer, and `pai-sim forget-faces DIR` removes them (and the
 //! rest of `DIR/faces`) with one command. The pictures are read from `sight.jpg`, which the camera already keeps and removes as it always has.
+use pai_bus::{
+    Bus, Writer,
+    service::{Request, Server},
+};
 use pai_eyes::who::{
     Ask, NEAR_ENOUGH, People, RECOGNISE_EVERY, Refused, Remembered, Taking, ask_of, plain_name,
 };
 use std::{
-    io::{BufRead, BufReader},
-    os::unix::net::{UnixListener, UnixStream},
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
 
-/// The voice's name for the eyes' request socket (`pai-voice`'s `known_faces::ENVIRONMENT`; the simulator does not link the voice).
+/// The voice's word that it has eyes to ask (`pai-voice`'s `known_faces::ENVIRONMENT`; the simulator does not link the voice): its
+/// presence turns the face asks on, and its value, the old socket's path, is no longer read (#10152).
 pub const ENVIRONMENT: &str = "PAI_EYES_WHO_SOCKET";
 
-/// The voice's environment without the eyes' socket, for a run where recognition did not start: told of a socket nothing serves, the voice
-/// would offer `remember_my_face`, `forget_my_face` and "who is there" and each would fail.
+/// The voice's environment without the eyes, for a run where recognition did not start: told of eyes nothing serves, the voice would
+/// offer `remember_my_face`, `forget_my_face` and "who is there" and each would fail.
 pub fn not_told(set: &mut Vec<(String, String)>) {
     set.retain(|(name, _)| name != ENVIRONMENT);
 }
 
-/// The folder the prints and the socket are in, under the lamp's folder.
+/// The folder the prints are in, under the lamp's folder.
 pub fn folder(dir: &Path) -> PathBuf {
     dir.join("faces")
 }
 
-/// The request socket the voice is told (`PAI_EYES_WHO_SOCKET`); the voice asks it who is known (`{"known":true}`), as on a lamp.
+/// What the voice is told in [`ENVIRONMENT`]: the old socket's path, which nothing serves; the voice asks the run's bus.
 pub fn socket_of(dir: &Path) -> PathBuf {
     folder(dir).join("who.sock")
 }
@@ -53,21 +59,28 @@ pub struct Seen<'a> {
     pub print: &'a mut dyn FnMut() -> Option<Vec<f32>>,
 }
 
+/// The most calls taken from each service in a turn, as the eyes take them.
+const MOST_CALLS: usize = 16;
+
 pub struct Recognition {
     people: People,
-    listener: UnixListener,
+    /// `eyes/who`: each ask, as on a lamp.
+    asks: Server,
+    /// `eyes/known`: the voice's waits for who is known.
+    waits: Server,
     /// The one known, as the eyes answer `{"known":true}` (`pai_eyes::known_now`), in memory only.
     known: pai_eyes::known_now::KnownNow,
-    /// Those subscribed to it (`{"known_subscribe":true}`), sent each change at the next turn, as the eyes send them.
-    subscribers: pai_eyes::known_now::Subscribers<UnixStream>,
-    taking: Option<(Taking, UnixStream)>,
+    /// The waits held (`{"known_wait":REV}`), each answered at a change or the heartbeat, as the eyes answer them.
+    waiters: pai_eyes::known_now::Waiters<Request>,
+    taking: Option<(Taking, Request)>,
     here: Option<(String, f32, Instant)>,
     printed_at: Option<Instant>,
 }
 
 impl Recognition {
-    /// The folder made 0700, the people file opened (made on the first print), the socket bound.
-    pub fn open(dir: &Path) -> Result<Recognition, String> {
+    /// The folder made 0700, the people file opened (made on the first print), `eyes/who` and `eyes/known` bound on the bus at
+    /// `bus_root`.
+    pub fn open(dir: &Path, bus_root: &Path) -> Result<Recognition, String> {
         use std::os::unix::fs::DirBuilderExt;
         let folder = folder(dir);
         std::fs::DirBuilder::new()
@@ -76,18 +89,17 @@ impl Recognition {
             .create(&folder)
             .map_err(|error| format!("{}: {error}", folder.display()))?;
         let people = People::open(folder.join("people.json")).map_err(|e| e.to_string())?;
-        let socket = socket_of(dir);
-        let _ = std::fs::remove_file(&socket);
-        let listener = UnixListener::bind(&socket)
-            .map_err(|error| format!("{}: {error}", socket.display()))?;
-        listener
-            .set_nonblocking(true)
-            .map_err(|error| error.to_string())?;
+        let bus = Bus::new(bus_root).map_err(|error| format!("{}: {error}", bus_root.display()))?;
+        let bind = |service, type_name| {
+            Server::bind_private(&bus, service, type_name, "eyes", &[Writer::same_user()])
+                .map_err(|error| format!("{service} on {}: {error}", bus_root.display()))
+        };
         Ok(Recognition {
             people,
-            listener,
+            asks: bind(pai_msgs::known::WHO_SERVICE, pai_msgs::known::WHO_TYPE)?,
+            waits: bind(pai_msgs::known::KNOWN_SERVICE, pai_msgs::known::KNOWN_TYPE)?,
             known: pai_eyes::known_now::KnownNow::default(),
-            subscribers: pai_eyes::known_now::Subscribers::default(),
+            waiters: pai_eyes::known_now::Waiters::default(),
             taking: None,
             here: None,
             printed_at: None,
@@ -102,20 +114,37 @@ impl Recognition {
                 .is_none_or(|at| at.elapsed() >= RECOGNISE_EVERY)
     }
 
-    /// One turn, every tick: the requests that came in, then the look (`None`: no new picture) and whether the camera is open.
+    /// One turn, every tick: the calls that came in, then the look (`None`: no new picture) and whether the camera is open.
     pub fn turn(&mut self, look: Option<Seen<'_>>, camera_open: bool) {
-        while let Ok((stream, _)) = self.listener.accept() {
-            self.asked(stream);
+        for _ in 0..MOST_CALLS {
+            let Ok(Some(call)) = self.asks.recv(Duration::ZERO) else {
+                break;
+            };
+            self.asked(call);
+        }
+        for _ in 0..MOST_CALLS {
+            let Ok(Some(call)) = self.waits.recv(Duration::ZERO) else {
+                break;
+            };
+            self.wait(call);
         }
         if let Some(look) = look {
             self.looked(look);
-        } else if let Some((taking, stream)) = self.taking.take() {
+        } else if let Some((taking, call)) = self.taking.take() {
             if !camera_open {
-                reply(&stream, serde_json::json!({"error": "eyes_shut"}));
+                reply(
+                    &mut self.asks,
+                    call,
+                    serde_json::json!({"error": "eyes_shut"}),
+                );
             } else if let Some(why) = taking.given_up(pai_ipc::monotonic_us()) {
-                reply(&stream, serde_json::json!({"error": why.code()}));
+                reply(
+                    &mut self.asks,
+                    call,
+                    serde_json::json!({"error": why.code()}),
+                );
             } else {
-                self.taking = Some((taking, stream));
+                self.taking = Some((taking, call));
             }
         }
         if self
@@ -126,7 +155,40 @@ impl Recognition {
             self.here = None;
             self.known.keep(None, None, None);
         }
-        self.subscribers.turn(&self.known, Instant::now());
+        let waits = &mut self.waits;
+        self.waiters
+            .turn(&self.known, Instant::now(), &mut |call, said| {
+                reply(waits, call, answered(&said));
+            });
+        // No answer is given again: who is known may have changed since.
+        self.asks.forget_kept();
+        self.waits.forget_kept();
+    }
+
+    /// A wait for who is known (`{"known_wait":REV}`), held as the eyes hold it; anything else on `eyes/known` is not understood.
+    fn wait(&mut self, call: Request) {
+        let ask = serde_json::to_vec(&call.body)
+            .ok()
+            .and_then(|line| ask_of(&line));
+        let Some(Ask::KnownWait(after)) = ask else {
+            reply(
+                &mut self.waits,
+                call,
+                serde_json::json!({"error": "not_understood"}),
+            );
+            return;
+        };
+        let waits = &mut self.waits;
+        if let Err(call) = self.waiters.add(
+            call,
+            pai_eyes::known_now::Of::Voice,
+            after,
+            &self.known,
+            Instant::now(),
+            &mut |call, said| reply(waits, call, answered(&said)),
+        ) {
+            reply(&mut self.waits, call, serde_json::json!({"error": "busy"}));
+        }
     }
 
     fn looked(&mut self, look: Seen<'_>) {
@@ -137,7 +199,7 @@ impl Recognition {
         } else {
             None
         };
-        if let Some((mut taking, stream)) = self.taking.take() {
+        if let Some((mut taking, call)) = self.taking.take() {
             taking.look(look.heights, print.clone());
             let now_us = pai_ipc::monotonic_us();
             if let Some(prints) = taking.taken() {
@@ -163,12 +225,16 @@ impl Recognition {
                         taking.apart,
                     ),
                 };
-                reply(&stream, kept_reply(kept));
+                reply(&mut self.asks, call, kept_reply(kept));
                 self.printed_at = None;
             } else if let Some(why) = taking.given_up(now_us) {
-                reply(&stream, serde_json::json!({"error": why.code()}));
+                reply(
+                    &mut self.asks,
+                    call,
+                    serde_json::json!({"error": why.code()}),
+                );
             } else {
-                self.taking = Some((taking, stream));
+                self.taking = Some((taking, call));
             }
         }
         // Who is there: the near face's print against the kept ones, answered to `{"known":true}` as the eyes answer it.
@@ -190,38 +256,20 @@ impl Recognition {
         // Nobody near, or two: a known name already said is held for [`KNOWN_FOR`], then let go, in `turn`.
     }
 
-    /// One request: a line of JSON, answered at once or, for a remember, when the prints are taken.
-    fn asked(&mut self, stream: UnixStream) {
-        let _ = stream.set_nonblocking(false);
-        let _ = stream.set_read_timeout(Some(Duration::from_millis(500)));
-        let mut line = Vec::new();
-        if BufReader::new(&stream).take_line(&mut line).is_none() {
-            return;
-        }
-        let ask = ask_of(line.trim_ascii());
-        // A subscription, kept and sent the answer at once and each change after, as the eyes do (#10152).
-        if ask == Some(Ask::KnownSubscribe) {
-            let _ = stream.set_nonblocking(true);
-            if let Err(refused) = self.subscribers.add(
-                stream,
-                pai_eyes::known_now::Of::Voice,
-                &self.known,
-                Instant::now(),
-            ) {
-                let _ = refused.set_nonblocking(false);
-                reply(&refused, serde_json::json!({"error": "busy"}));
-            }
-            return;
-        }
+    /// One call on `eyes/who`: its body as a line of the old socket, answered at once or, for a remember, when the prints are taken.
+    fn asked(&mut self, call: Request) {
+        let ask = serde_json::to_vec(&call.body)
+            .ok()
+            .and_then(|line| ask_of(&line));
         let answer = match ask {
-            Some(Ask::Who) => Some(match &self.here {
+            Some(Ask::Who) => match &self.here {
                 Some((name, likeness, _)) => serde_json::json!({"who": name, "likeness": likeness}),
                 None => serde_json::json!({"who": null}),
-            }),
-            Some(Ask::List) => Some(serde_json::json!({"people": self.people.names()})),
+            },
+            Some(Ask::List) => serde_json::json!({"people": self.people.names()}),
             // The one known, as the eyes answer the voice (#10152).
-            Some(Ask::Known) => serde_json::to_value(self.known.answer(Instant::now())).ok(),
-            Some(Ask::Forget(name)) => Some(match self.people.forget(&name) {
+            Some(Ask::Known) => answered(&self.known.answer(Instant::now())),
+            Some(Ask::Forget(name)) => match self.people.forget(&name) {
                 Ok(forgot) if forgot.forgot => {
                     self.here = None;
                     self.known.keep(None, None, None);
@@ -229,63 +277,50 @@ impl Recognition {
                 }
                 Ok(_) => serde_json::json!({"error": "not_known"}),
                 Err(error) => serde_json::json!({"error": error.to_string()}),
-            }),
+            },
             Some(Ask::Remember(_) | Ask::RememberOne { .. }) if self.taking.is_some() => {
-                Some(serde_json::json!({"error": "busy"}))
+                serde_json::json!({"error": "busy"})
             }
-            Some(Ask::Remember(name)) => self.take(name, None, false, stream.try_clone()),
+            Some(Ask::Remember(name)) => return self.take(name, None, false, call),
             Some(Ask::RememberOne {
                 name,
                 replace,
                 apart,
                 known_only,
-            }) => self.take(name, Some((replace, known_only)), apart, stream.try_clone()),
+            }) => return self.take(name, Some((replace, known_only)), apart, call),
+            // The waits are `eyes/known`'s, as on a lamp.
+            Some(Ask::KnownWait(_)) => serde_json::json!({"error": "not_understood"}),
             // The speaker-bound, photo and visits asks are the product's; the simulator keeps none of them.
-            Some(_) | None => Some(serde_json::json!({"error": "not_in_the_simulator"})),
+            Some(_) | None => serde_json::json!({"error": "not_in_the_simulator"}),
         };
-        if let Some(answer) = answer {
-            reply(&stream, answer);
-        }
+        reply(&mut self.asks, call, answer);
     }
 
-    fn take(
-        &mut self,
-        name: String,
-        one_face: Option<(bool, bool)>,
-        apart: bool,
-        stream: std::io::Result<UnixStream>,
-    ) -> Option<serde_json::Value> {
-        let (Some(name), Ok(stream)) = (plain_name(&name), stream) else {
-            return Some(serde_json::json!({"error": "not_a_name"}));
+    fn take(&mut self, name: String, one_face: Option<(bool, bool)>, apart: bool, call: Request) {
+        let Some(name) = plain_name(&name) else {
+            reply(
+                &mut self.asks,
+                call,
+                serde_json::json!({"error": "not_a_name"}),
+            );
+            return;
         };
         let mut taking = Taking::new(name, pai_ipc::monotonic_us());
         taking.one_face = one_face.map(|(replace, _)| replace);
         taking.known_only = one_face.is_some_and(|(_, known_only)| known_only);
         taking.apart = apart;
-        self.taking = Some((taking, stream));
-        None
+        self.taking = Some((taking, call));
     }
 }
 
-/// Reads one line, up to a small bound.
-trait TakeLine {
-    fn take_line(self, into: &mut Vec<u8>) -> Option<()>;
+/// `value` as the reply to `call`; a caller gone changes nothing here.
+fn reply(service: &mut Server, call: Request, value: serde_json::Value) {
+    let _ = service.reply(call, Ok(value));
 }
 
-impl<R: BufRead + std::io::Read> TakeLine for R {
-    fn take_line(self, into: &mut Vec<u8>) -> Option<()> {
-        let mut limited = self.take(4096);
-        limited
-            .read_until(b'\n', into)
-            .ok()
-            .filter(|n| *n > 0)
-            .map(|_| ())
-    }
-}
-
-fn reply(mut stream: &UnixStream, value: serde_json::Value) {
-    use std::io::Write;
-    let _ = writeln!(stream, "{value}");
+/// A wait's answer as the voice reads it.
+fn answered(said: &pai_msgs::known::KnownAnswer) -> serde_json::Value {
+    serde_json::to_value(said).unwrap_or_else(|_| serde_json::json!({"error": "not_understood"}))
 }
 
 fn unix_now() -> u64 {
@@ -310,8 +345,8 @@ fn kept_reply(kept: Result<Remembered, Refused>) -> serde_json::Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::{Read, Write};
     use std::os::unix::fs::PermissionsExt;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     /// A synthetic print (no face, no picture): 128 numbers from a seed, of length one as a recogniser's are.
     fn print_of(seed: f32) -> Vec<f32> {
@@ -327,16 +362,20 @@ mod tests {
         dir
     }
 
-    /// Asks over the real socket on a thread; the recognition's turns run here until the answer is in.
-    fn ask(recognition: &mut Recognition, dir: &Path, line: &str, seed: f32) -> String {
-        let (socket, line) = (socket_of(dir), line.to_owned());
-        let client = std::thread::spawn(move || {
-            let mut stream = UnixStream::connect(socket).unwrap();
-            writeln!(stream, "{line}").unwrap();
-            let mut answer = String::new();
-            stream.read_to_string(&mut answer).unwrap();
-            answer
-        });
+    /// A bus root of the test's own, short enough for a socket's whole path on a Mac.
+    fn bus_root() -> PathBuf {
+        static MADE: AtomicUsize = AtomicUsize::new(0);
+        let root = std::env::temp_dir().join(format!(
+            "lsw{}_{}",
+            std::process::id(),
+            MADE.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        root
+    }
+
+    /// The recognition's turns run here, the look giving the print of `seed`, until `asked` (on its own thread) is done.
+    fn turned<T>(recognition: &mut Recognition, seed: f32, asked: std::thread::JoinHandle<T>) -> T {
         let mut give = move || Some(print_of(seed));
         // The test does not wait the two seconds between recognitions.
         recognition.printed_at = None;
@@ -348,56 +387,86 @@ mod tests {
                 }),
                 true,
             );
-            if client.is_finished() {
+            if asked.is_finished() {
                 break;
             }
             std::thread::sleep(Duration::from_millis(5));
         }
-        client.join().unwrap().trim().to_owned()
+        asked.join().unwrap()
     }
 
+    /// Asks as the voice asks, on the bus's `eyes/who` (`pai_ipc::eyes_who::ask`), the recognition's turns running here.
+    fn ask(recognition: &mut Recognition, root: &Path, line: &str, seed: f32) -> String {
+        let (root, body) = (
+            root.to_owned(),
+            serde_json::from_str::<serde_json::Value>(line).unwrap(),
+        );
+        let client = std::thread::spawn(move || {
+            pai_ipc::eyes_who::ask(&root, "voice", &body, Duration::from_secs(5)).map_or_else(
+                |error| format!("error {error}"),
+                |answer| answer.to_string(),
+            )
+        });
+        turned(recognition, seed, client)
+    }
+
+    /// On every computer the simulator runs on, a Mac too (where the bus takes the developer's own process by its reply socket,
+    /// `pai_bus::service::GUESSES_SAME_USER_CALLERS`): the voice's asks and its wait on who is known reach the stand-in, so the voice
+    /// knows a face remembered there.
     #[test]
     fn a_face_asked_to_be_remembered_is_known_again_and_forgotten_on_one_command() {
-        let dir = lamp("round");
-        let mut recognition = Recognition::open(&dir).unwrap();
-        let said = ask(&mut recognition, &dir, r#"{"remember":"Ada"}"#, 0.37);
+        let (dir, root) = (lamp("round"), bus_root());
+        let mut recognition = Recognition::open(&dir, &root).unwrap();
+        let said = ask(&mut recognition, &root, r#"{"remember":"Ada"}"#, 0.37);
         assert!(said.contains(r#""remembered":"Ada""#), "{said}");
         let who: serde_json::Value =
-            serde_json::from_str(&ask(&mut recognition, &dir, r#"{"who":true}"#, 0.37)).unwrap();
+            serde_json::from_str(&ask(&mut recognition, &root, r#"{"who":true}"#, 0.37)).unwrap();
         assert_eq!(who["who"], "Ada");
         assert!(who["likeness"].as_f64().unwrap() > 0.99);
         // Asked as the voice asks it, never written to a file (#10152).
         let known = pai_msgs::known::known_answer(&ask(
             &mut recognition,
-            &dir,
+            &root,
             pai_msgs::known::KNOWN_ASK,
             0.37,
         ))
         .expect("an answer");
         assert_eq!(known.name.as_deref(), Some("Ada"));
         assert!(!folder(&dir).join("known").exists());
-        // Subscribed as the voice subscribes: the answer at once.
-        let mut subscribed = UnixStream::connect(socket_of(&dir)).unwrap();
-        writeln!(subscribed, "{}", pai_msgs::known::KNOWN_SUBSCRIBE).unwrap();
-        subscribed
-            .set_read_timeout(Some(Duration::from_secs(5)))
-            .unwrap();
-        recognition.turn(None, true);
-        let mut pushed = std::io::BufReader::new(subscribed);
-        let mut next = || {
-            let mut line = String::new();
-            std::io::BufRead::read_line(&mut pushed, &mut line).unwrap();
-            pai_msgs::known::known_answer(&line).expect("an answer")
-        };
-        assert_eq!(next().name.as_deref(), Some("Ada"));
-        // Somebody else's print is nobody, and so pushed at that turn.
+        // Waited for as the voice waits (`eyes/known`): the answer at once for a first wait.
+        let waiting = root.clone();
+        let first = turned(
+            &mut recognition,
+            0.37,
+            std::thread::spawn(move || {
+                pai_ipc::eyes_who::wait(&waiting, "voice", None, Duration::from_secs(5)).unwrap()
+            }),
+        );
+        let first = pai_msgs::known::known_answer(&first.to_string()).expect("an answer");
+        assert_eq!(first.name.as_deref(), Some("Ada"));
+        // Somebody else's print is nobody, and the next wait hears the let-go.
         assert_eq!(
-            ask(&mut recognition, &dir, r#"{"who":true}"#, 2.9),
+            ask(&mut recognition, &root, r#"{"who":true}"#, 2.9),
             r#"{"who":null}"#
         );
-        assert!((0..50).any(|_| next().name.is_none()), "the let-go pushed");
+        let waiting = root.clone();
+        let rev = first.rev;
+        let next = turned(
+            &mut recognition,
+            2.9,
+            std::thread::spawn(move || {
+                pai_ipc::eyes_who::wait(&waiting, "voice", rev, Duration::from_secs(5)).unwrap()
+            }),
+        );
+        assert!(
+            pai_msgs::known::known_answer(&next.to_string())
+                .expect("an answer")
+                .name
+                .is_none(),
+            "{next}"
+        );
         assert_eq!(
-            ask(&mut recognition, &dir, r#"{"list":true}"#, 2.9),
+            ask(&mut recognition, &root, r#"{"list":true}"#, 2.9),
             r#"{"people":["Ada"]}"#
         );
         // Kept on this computer only, owner-only, and numbers only: nothing in the folder is a picture.
@@ -414,21 +483,27 @@ mod tests {
         assert!(forget_all(&dir).unwrap());
         assert!(!folder(&dir).exists());
         assert!(!forget_all(&dir).unwrap());
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
     fn a_name_that_is_not_one_and_a_busy_lamp_are_refused_and_the_products_other_asks_are_not_here()
     {
-        let dir = lamp("refused");
-        let mut recognition = Recognition::open(&dir).unwrap();
+        let (dir, root) = (lamp("refused"), bus_root());
+        let mut recognition = Recognition::open(&dir, &root).unwrap();
         assert!(
-            ask(&mut recognition, &dir, r#"{"remember":"1234!!"}"#, 0.5).contains("not_a_name")
+            ask(&mut recognition, &root, r#"{"remember":"1234!!"}"#, 0.5).contains("not_a_name")
         );
         assert!(
-            ask(&mut recognition, &dir, r#"{"photo_here":true}"#, 0.5)
+            ask(&mut recognition, &root, r#"{"photo_here":true}"#, 0.5)
                 .contains("not_in_the_simulator")
         );
-        assert!(ask(&mut recognition, &dir, r#"{"forget":"Nobody"}"#, 0.5).contains("not_known"));
+        assert!(ask(&mut recognition, &root, r#"{"forget":"Nobody"}"#, 0.5).contains("not_known"));
+        // A wait is `eyes/known`'s alone, as on a lamp.
+        assert!(
+            ask(&mut recognition, &root, r#"{"known_wait":null}"#, 0.5).contains("not_understood")
+        );
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
@@ -445,15 +520,20 @@ mod tests {
 
     #[test]
     fn with_no_picture_a_remembering_ends_with_the_eyes_shut() {
-        let dir = lamp("shut");
-        let mut recognition = Recognition::open(&dir).unwrap();
-        let socket = socket_of(&dir);
+        let (dir, root) = (lamp("shut"), bus_root());
+        let mut recognition = Recognition::open(&dir, &root).unwrap();
+        let asking = root.clone();
         let client = std::thread::spawn(move || {
-            let mut stream = UnixStream::connect(socket).unwrap();
-            writeln!(stream, r#"{{"remember":"Ada"}}"#).unwrap();
-            let mut answer = String::new();
-            stream.read_to_string(&mut answer).unwrap();
-            answer
+            pai_ipc::eyes_who::ask(
+                &asking,
+                "voice",
+                &serde_json::json!({"remember": "Ada"}),
+                Duration::from_secs(5),
+            )
+            .map_or_else(
+                |error| format!("error {error}"),
+                |answer| answer.to_string(),
+            )
         });
         for _ in 0..400 {
             recognition.turn(None, false);
@@ -463,5 +543,6 @@ mod tests {
             std::thread::sleep(Duration::from_millis(5));
         }
         assert!(client.join().unwrap().contains("eyes_shut"));
+        let _ = std::fs::remove_dir_all(root);
     }
 }

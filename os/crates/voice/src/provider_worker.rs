@@ -2170,7 +2170,7 @@ async fn serve_with_visual<C: Connect>(
     let mut health_told = crate::health_told::HealthTold::default();
     let mut health_read_at: Option<Instant> = None;
     // Someone who asked the lamp to know their face, at the lamp: the eyes'
-    // file beside their socket, read twice a second; told once a session.
+    // answer of who is known, read twice a second; told once a session.
     let known_file = options
         .tools
         .who

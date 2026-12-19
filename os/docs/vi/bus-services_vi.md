@@ -30,6 +30,9 @@ Tên dịch vụ phải có ít nhất hai thành phần, ví dụ `part/verb` h
   đợi đầy, thử lại ba lần sau 1, 2 và 4 ms trong thời hạn rồi trả về
   `WouldBlock`. Hết thời hạn thì chưa biết kết quả. Khi thử ghi lại, dùng
   cùng mã khác rỗng. Trường `to` khớp source, boot và seq của yêu cầu.
+- `call_while(call_id, &body, limit, keep)` bỏ yêu cầu khi `keep` trả về
+  false, đọc mỗi 20 ms (`KEEP_EVERY`): trả về `Interrupted`, và máy khách
+  rảnh ngay. Máy chủ không được báo; lần gọi sau bỏ qua câu trả lời muộn.
 - Máy chủ giữ 128 kết quả gần nhất theo đơn vị, uid và call_id trong bộ
   nhớ. Khởi động lại hoặc loại kết quả cũ sẽ mất bảo vệ chống ghi lặp.
   Nếu cần bảo vệ lâu hơn, lưu mã cùng dữ liệu. Tối đa 64 yêu cầu đang xử lý.
@@ -64,3 +67,13 @@ gọi là root, không thuộc đơn vị nào, và cgroup của nó, đọc khi
 Nó dành cho công cụ chạy tay, như `eyes/who` của mắt. Danh sách người ghi của
 một bên đăng ký không bao giờ nhận nó. Bài kiểm tra đặt tên người gọi như vậy
 bằng đơn vị `service::TEST_BY_HAND`.
+
+## Chính người dùng của nhà phát triển
+
+`Writer::same_user()` cho phép mọi tiến trình của người dùng mà máy chủ đang
+chạy, bất kể đơn vị nào: chỉ dành cho bản thay thế của nhà phát triển, như mắt
+giả lập của trình mô phỏng, không bao giờ cho một dịch vụ sản phẩm. Trên Linux,
+nhân cho biết uid. Ngoài Linux, nơi nhân không cho biết ai, máy chủ riêng có
+liệt kê nó nhận người gọi mà socket trả lời của nó chỉ ra, do cùng người dùng
+sở hữu: chỉ được biên dịch ngoài Linux (`service::GUESSES_SAME_USER_CALLERS`,
+bus.md "On a developer's machine").

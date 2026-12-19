@@ -4566,7 +4566,7 @@ pub fn serve(
             }
         } else {
             eprintln!(
-                "pai-voice second: {} is on but names are not checked or the eyes' socket is not known: renames are as before",
+                "pai-voice second: {} is on but names are not checked or the voice is given no eyes: renames are as before",
                 crate::known_faces::RENAME_YES_ENVIRONMENT
             );
         }

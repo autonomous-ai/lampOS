@@ -739,6 +739,12 @@ goal service. Keep the words out of feedback, status, cancellation and
 results. The `actions/call`, `schedule/call` and `eyes/who` services also
 use private calls.
 
+A caller may give a call up while it waits (`Client::call_while`, which
+reads whether the call is still wanted every 20 ms, `KEEP_EVERY`): it ends
+`Interrupted` and the client is free for its next call at once. The server
+is not told; its late answer is passed over by the next call, as any reply
+to another call is.
+
 ### Attachments
 
 A private call can carry bytes that never go inside a message: a frame, a
@@ -800,6 +806,21 @@ files, timed alone, are 0.160 ms of that at p50 (0.180 ms at p95); the rest
 was not timed apart. The call with nothing attached takes 0.106 ms at p50. A
 Mac number says nothing about a lamp: its temporary files and its descriptor
 passing are far slower than a memory file.
+
+### On a developer's machine
+
+A private service takes a call only from the callers it lists, as the
+kernel names each one (`SCM_CREDENTIALS` and the caller's cgroup). Only
+Linux names callers. For a developer's own stand-in, the simulator's eyes
+under `make sim` for instance, a service may list `Writer::same_user()`:
+any process of the user it runs as, whatever its unit. On Linux that is
+the uid the kernel names. Off Linux (a Mac), where the kernel names nobody,
+such a service takes the caller its reply socket names (the one
+`rpc.<pid>.<boot>.sock` for the request's boot, which must be owned by the
+same user). That guess is **dev-only**: it is compiled only off Linux
+(`#[cfg(not(target_os = "linux"))]`, `service::GUESSES_SAME_USER_CALLERS`,
+and a Linux test build that had it would not compile), and no product service lists
+`Writer::same_user()`. Every lamp runs Linux, where it does not exist.
 
 ### Moving from sockets
 

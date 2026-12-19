@@ -303,8 +303,8 @@ gone) closes the camera on time
 
 `/run/pai-eyes` holds what the eyes write while they run:
 `who.sock` (no `frames.sock` since #10547; no `known` or `tellable` since
-#10152: who is known is asked of the eyes, on `who.sock` by the voice and on
-the bus's `eyes/who` and `eyes/known` by the other parts; no sight file, `sight.jpg`, and
+#10152: who is known is asked of the eyes on the bus's `eyes/who` and
+`eyes/known`; no sight file, `sight.jpg`, and
 no full look, `look.jpg`, since #10152). pai-seen and pai-npu
 run as the same user (`pai`) and must not read it, so they hide it
 (`InaccessiblePaths=-/run/pai-eyes`); pai-cloud and pai-skills, which
@@ -1967,8 +1967,8 @@ this room" until someone asks to be recognised.
   memory alone (`known_now::KnownNow`) and renewed every two seconds while
   they are there; nobody is kept when nobody is near (with
   `PAI_FACE_KNOWN_HOLD=on`, once the hold is over, [below](#held-through-a-miss)).
-  It is asked of the eyes, `{"known":true}` (on the who socket by the
-  voice, on the bus's `eyes/who` by the other parts), never read from a
+  It is asked of the eyes on the bus, `{"known":true}` on `eyes/who` and the
+  waits on `eyes/known` (the voice's and pai-skills'), never read from a
   file ([below](#who-is-known-asked-10152)). With `PAI_MEMORY_STABLE_ID=on`
   the person's memory id is given beside the name (`id`); off, the name
   alone, as before.
@@ -1980,8 +1980,8 @@ this room" until someone asks to be recognised.
   person's ([memory.md](memory.md#how-the-voice-uses-it)). Only the voice
   is given it.
 - **Permission to name a visitor in guard mode** (#1997, #2562).
-  The eyes still accept these socket requests, from the voice (or root by
-  hand: who may ask, above). The voice does not offer tools to make them.
+  The eyes still take these requests on `eyes/who`, from the voice (or root
+  by hand: who may ask, above). The voice does not offer tools to make them.
   - `{"visits_yes":NAME}` keeps a remembered person's yes to being named to
     others: `tell_visits` on their record, absent for no, an optional field
     that an older build drops (which only narrows). It's taken only from
@@ -2004,7 +2004,8 @@ this room" until someone asks to be recognised.
     older sender ([cloud.md](cloud.md)): a yes or no, never a name
     ([below](#who-is-known-asked-10152)). Guard mode names nobody now.
 - **The voice** (`crates/voice/src/known_faces.rs`, when
-  `PAI_EYES_WHO_SOCKET` names the socket):
+  `PAI_EYES_WHO_SOCKET` is set, its on-switch for the eyes: it asks them
+  on the bus, #10152):
   - The model has two functions, `remember_my_face` and `forget_my_face`,
     each with the name. They are called only when the person asks.
   - A forget that waits for set-aside files (#1586) is told as what it is,
@@ -2043,8 +2044,8 @@ after 1.5 s: the same request was answered 3.5 s after the end of speech.
 
 ### Who is known, asked (#10152)
 
-Who is known at the lamp is an ask of the eyes, never a file: on the who
-socket by the voice, on the bus by the other parts (#10152,
+Who is known at the lamp is an ask of the eyes, never a file: on the bus
+(#10152,
 [below](#who-is-asked-on-the-bus-10152)). The
 PM's ruling on the topic rule (#10152, Queue c7688637392): "`known` does
 not become a topic. A name does not go in front of every reader. It
@@ -2105,24 +2106,27 @@ no longer pass it.
   name: `p-` and 16 hex), is answered `{"tellable":true}` only when each is
   someone who said yes to being named, else `false`; never a name. Any
   other shape is `not_understood`.
-- **Who may ask** ([the table above](#who-is-there)): `known` and
-  `known_subscribe` from the voice, in full, and from pai-skills, given
+- **Who may ask** ([the table above](#who-is-there)): `known` and the
+  waits (`{"known_wait":REV}` on `eyes/known`) from the voice, in full, and
+  from pai-skills, given
   the name, its id, its age and `names_rev` alone
   (`KnownAnswer::for_skills`): never the face, the hold, the one held
   unsure, the v2 record or `changed_us`. `tellable_check` from pai-cloud
   alone. Root by hand may ask all three, in full. None is journaled.
-- **The voice** subscribes on one thread a process
-  (`crates/voice/src/eyes_known.rs`) and keeps the last answer. Every
-  reader reads that copy: none asks, waits or opens a file.
-  `coordinator::run_serve` subscribes at the service's start, and
-  `known_faces::known_of` keys the reads by the socket. The first
+  `known_subscribe` is the who socket's, and no product part asks it now.
+- **The voice** keeps a wait on `eyes/known` on one thread a process
+  (`crates/voice/src/eyes_known.rs`, #10152) and keeps the last answer.
+  Every reader reads that copy: none asks, waits or opens a file.
+  `coordinator::run_serve` starts it at the service's start, and
+  `known_faces::known_of` keys the reads by the bus root. The first
   subscription of a process waits up to 300 ms (`FIRST_WITHIN`) for its
   first answer. A change is heard at the turn of the eyes' loop that made
   it, as the file was written then, so the line's end wait adds nothing
-  for hearing it (`speaking_faces::FOLLOW_DECIDED_WITHIN`, 1 s). Nothing
-  for 3 s (`SUBSCRIBE_SILENT`, three heartbeats), the connection closed,
-  eyes not reached, a refusal, or old eyes that answer `not_understood`
-  read as nobody at once, never a stale name, and the thread subscribes
+  for hearing it (`speaking_faces::FOLLOW_DECIDED_WITHIN`, 1 s). A wait
+  unanswered for 3 s (`SUBSCRIBE_SILENT`, three heartbeats, as the socket
+  subscription's silence was, so a pass of the eyes' loop slowed by a
+  look is no gap), eyes not on the bus, a refusal, or old eyes that answer
+  `not_understood` read as nobody at once, never a stale name, and the thread subscribes
   again after 100 ms, doubling to at most 2 s (`RESUBSCRIBE_FIRST`,
   `RESUBSCRIBE_MOST`); an answer sets the wait back. The journal says each
   change of that, with no name, and once a minute, while any change was
@@ -2138,8 +2142,8 @@ no longer pass it.
   **pai-cloud** asks `tellable_check` on `eyes/who` in place of reading
   `tellable` beside `PAI_CLOUD_KNOWN_FILE`
   ([skills.md](skills.md), [guard-mode.md](guard-mode.md),
-  [cloud.md](cloud.md)). The simulator's eyes answer `{"known":true}` and
-  keep `{"known_subscribe":true}` too
+  [cloud.md](cloud.md)). The simulator's eyes answer `{"known":true}` on
+  `eyes/who` and the waits on `eyes/known`, on the run's bus
   ([simulator-lamp.md](simulator-lamp.md)).
 - **One build apart**, see
   [updates.md](updates.md#what-parts-say-to-each-other-one-build-apart).
@@ -2205,8 +2209,10 @@ goes.
 - **One limit: a stop is heard at the wait's bound.** A socket
   subscription closed the moment the eyes stopped, and its reader read
   nobody at once. A wait has no connection to close: its reader learns the
-  eyes stopped when the wait is not answered within its bound, 1.5 s
-  (`pai_msgs::known::WAIT_WITHIN`, past the 1 s heartbeat), and reads
+  eyes stopped when the wait is not answered within its bound, 1.5 s for
+  pai-skills (`pai_msgs::known::WAIT_WITHIN`, past the 1 s heartbeat) and
+  3 s for the voice (`SUBSCRIBE_SILENT`, the socket subscription's
+  silence, so a loop pass slowed by a look reads no gap), and reads
   nobody then. While the eyes run, every change is heard at the turn of
   their loop that made it, as before.
 - **A recording session's eyes serve it apart.** With
@@ -2248,9 +2254,32 @@ goes.
   text's yes, `tellable_check`; the app's photo faces, the faces it knows
   and their removal; cloud.md), and by hand `pai-cloud face-remove` and
   `pai-vision-eval` (a session's `eyes/eval_who`, vision-eval.md), and the
-  kit's bridge for its `eyes/who` service (`sdk/bridge/src/services.rs`).
-  The voice and the simulator still ask the socket, and the kit's
-  `robot/socket` still reaches it; it goes when they have moved.
+  kit's bridge for its `eyes/who` service (`sdk/bridge/src/services.rs`),
+  and the voice (`pai_voice::eyes_bus`, on its own bus root: every ask of
+  its face tools, its photo watch, its owner check and required-face
+  frames on `eyes/who`, who is known by waits on `eyes/known`). The kit's
+  `robot/socket` still reaches the socket until it goes.
+  - **What the voice gave up with the socket.** A forget sent on someone's
+    authority is checked before its call and after the eyes' answer, which
+    is dropped if the authority fell meanwhile; the socket also checked
+    between its connect and its write. A remembering on the speaker's own
+    evidence stops waiting within 20 ms of its lease or proof falling
+    (`pai_bus::service::Client::call_while`), and the process's one client
+    for `eyes/who` is free for its next ask at once, so a forget right after
+    is never kept out; but the eyes are not told (a call has no connection
+    to close), and their late answer is passed over. The socket's
+    peer check before a required-face frame (`pai-eyes.service` as
+    `pai`) is gone: the bus checks only that a private service is one
+    uid's, so any program running as `pai` could serve `eyes/who` while
+    the eyes are stopped. The eyes answer those frames `disabled` today.
+  - **The laptop simulator** (`pai-sim --faces=who`) serves `eyes/who`
+    and `eyes/known` on the run's bus, taking the developer's own
+    processes (`pai_bus::Writer::same_user`). Only Linux names a caller
+    (`SCM_CREDENTIALS`); on a Mac the bus takes such a service's caller by
+    its reply socket, owned by the same user, compiled only off Linux
+    (bus.md "On a developer's machine"), so `--faces=who` remembers faces
+    for the voice on both. The kit's stand-in (`--kit` without `who`)
+    answers `eyes/who` on the bus too, knowing nobody.
 
 ### Held through a miss
 
@@ -2761,7 +2790,8 @@ separate gates.
 
 Off unless `PAI_NAMES=checked` in the voice's environment, beside
 `PAI_EYES_WHO_SOCKET` (the worker's `--names-checked`, right after
-`--who-socket`); built by the fourth builder on 16 October.
+`--who-bus`, or after an older coordinator's `--who-socket`, taken and
+ignored since #10152); built by the fourth builder on 16 October.
 
 **Why** (the first builder, #705, 13:24): on lamp-4ace at 12:11, "How do
 you spell my name?" was answered "It's just the single letter …". Then
@@ -3396,8 +3426,8 @@ With the switch:
   unit since #6859, after 9 of 9 on lamp-52e6 on 9 Nov and the re-run on
   15 Nov). Without it, "Call
   me Tove." from a face known as Kess called nothing, since the ask above
-  needs "remember" said too. With the switch, names checked, the eyes'
-  who socket and the bus, a line that gives a name (`gives_a_name`) not
+  needs "remember" said too. With the switch, names checked and the eyes
+  asked on the bus, a line that gives a name (`gives_a_name`) not
   the one the eyes name (`said_by_them`), while the eyes'
   newest fresh look holds exactly one face, has its first round sent with
   `tool_choice` naming `remember_my_face`
@@ -3442,7 +3472,7 @@ and the ask's two new lines (the eyes);
 `a_yes_is_any_ordinary_one_and_any_no_takes_it_back`,
 `a_yes_to_the_read_back_holds_nothing_but_the_yes_and_the_name` and
 `with_names_checked_only_a_name_they_said_reaches_the_eyes_and_one_face_keeps_one`
-(the voice, against a stand-in for the eyes on a real socket);
+(the voice, against a stand-in for the eyes on a bus root);
 `provider_worker::tests::names::with_names_checked_a_name_given_is_told_to_be_kept_and_plain_talk_is_not`
 (through the worker's own loop). Not
 exercised: a played name in a busy room on a lamp, and how often the
@@ -3932,8 +3962,8 @@ kept **unconfirmed**, until its person says yes at the lamp:
   logged only, as no one is left to answer. The
   journal says only which, never the name or the file.
 
-**The voice's asking** (`PAI_PHOTO_FACES=on` in the voice, with the eyes'
-socket; `crates/voice/src/photo_faces.rs`):
+**The voice's asking** (`PAI_PHOTO_FACES=on` in the voice, with the eyes on
+the bus, `PAI_EYES_WHO_SOCKET` set; `crates/voice/src/photo_faces.rs`):
 - A thread asks the eyes `photo_here` every 2 s, off the voice's loop, so
   the loop never waits on them (`photo_faces::Watch`).
 - When an unconfirmed face is here and wasn't asked about yet, and the lamp

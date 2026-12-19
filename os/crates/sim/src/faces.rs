@@ -8,7 +8,7 @@
 //! - `seems`: Blendshape V2 on the near face's mesh, said on `humans/seems` at most every 2 s, as the eyes do. Off unless asked for: it reads a person's
 //!   expression, which a lamp reads only on its owner's yes (consent/face-expressions.json); here the yes is the developer's own flag.
 //!
-//! - `who` (never by default, and not implied by any other word): the eyes' SFace recogniser and print store, and their request socket, so that the real
+//! - `who` (never by default, and not implied by any other word): the eyes' SFace recogniser and print store, and the eyes on the run's bus (`eyes/who`, `eyes/known`), so that the real
 //!   voice's `remember_my_face` and `forget_my_face` work (who_here.rs). It is the one word that keeps anything about a person, so it is its own.
 //!
 //! Without `who`, no picture, print or name is kept or said: a box, a number and a yes or no, as on a lamp. Nothing here steers the body: the head does not follow a
@@ -118,7 +118,11 @@ struct Worker {
 }
 
 impl Worker {
-    fn load(folder: &Path, switches: Switches, who_dir: Option<&Path>) -> Result<Worker, String> {
+    fn load(
+        folder: &Path,
+        switches: Switches,
+        who_dir: Option<(&Path, &Path)>,
+    ) -> Result<Worker, String> {
         let detector = Detector::load(&models::ensure(folder, models::DETECTOR)?)
             .map_err(|error| format!("the face detector: {error}"))?;
         let mesh = if switches.mouth {
@@ -138,10 +142,10 @@ impl Worker {
             None
         };
         let who = match who_dir.filter(|_| switches.who) {
-            Some(dir) => Some((
+            Some((dir, bus_root)) => Some((
                 Recogniser::load(&models::ensure(folder, models::SFACE)?)
                     .map_err(|error| format!("the face recogniser: {error}"))?,
-                Recognition::open(dir)?,
+                Recognition::open(dir, bus_root)?,
             )),
             None => None,
         };
@@ -247,14 +251,16 @@ pub struct Eyes {
 }
 
 impl Eyes {
-    /// Loads the models (fetching the missing ones, once) and starts looking at `sight`. An error says what is missing and how to have it.
+    /// Loads the models (fetching the missing ones, once) and starts looking at `sight`; with `who`, recognition answers the voice on
+    /// the run's bus at `bus_root`. An error says what is missing and how to have it.
     pub fn start(
         sight: &Path,
         models_folder: &Path,
         switches: Switches,
         lamp_dir: &Path,
+        bus_root: &Path,
     ) -> Result<Eyes, String> {
-        let mut worker = Worker::load(models_folder, switches, Some(lamp_dir))?;
+        let mut worker = Worker::load(models_folder, switches, Some((lamp_dir, bus_root)))?;
         let latest = Arc::new(Mutex::new(None));
         let stop = Arc::new(AtomicBool::new(false));
         let (sight, shared, flag) = (sight.to_owned(), Arc::clone(&latest), Arc::clone(&stop));
