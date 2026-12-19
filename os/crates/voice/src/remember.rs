@@ -4132,10 +4132,10 @@ pub(crate) const RECALL_OWN_PREFERENCE: &str = " For their own life (a preferenc
 pub(crate) const RECALL_NOT_FOR: &str = "Not for what you still see of this talk.";
 
 /// What recall's description gains while work can be handed over
-/// (`tools::core_tools_within`, #10672): on Alex on 19 Dec (#10703's ROW)
-/// "what became of the X task" called recall and was right 14 of 15
-/// times; with no call, mostly mid-talk after other tasks were told, it
-/// made outcomes up (6 could-not tasks told as finished). Told only when it
+/// (`tools::core_tools_within`, #10672): in #10703's ROW on Alex on 19 Dec,
+/// answers to "what became of the X task" that did not call recall,
+/// mostly mid-talk after other tasks were told, told outcomes they had not
+/// read. Told only when it
 /// fits the route's bound, so Live's 1,024 never drops recall for it. Words
 /// for the model, not a guarantee of a call.
 pub const RECALL_TASKS_TOLD: &str = " For what became of work handed over earlier, call this for each piece they ask about, \

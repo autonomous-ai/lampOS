@@ -4315,16 +4315,17 @@ không thêm gì vào prompt của lượt ngoài một dòng việc-còn-mở b
   Sau đó, khi có việc, hoặc rỗng mà không bị mất dấu, `next` kết thúc bằng
   `agent_tasks::EARLIER_WORK_RECALL`: " Only recent work is listed here:
   for earlier work they asked about, call recall before saying there is
-  none." (#10672: trên Alex ngày 19/12, ROW của #10703, hai câu hỏi chỉ gọi
-  `check_agent_task` đã nói là không có gì.) Danh sách rỗng: "Tell them
+  none." (#10672: trong ROW của #10703 trên Alex ngày 19/12, các câu hỏi chỉ
+  gọi `check_agent_task` đã nói là không có gì.) Danh sách rỗng: "Tell them
   there is no work handed over just now." kèm câu đó, trừ khi việc mà giọng
   nói giao gần nhất còn trong 30 phút sau khi giao: khi đó là câu trả lời
   "mất dấu" ở trên, không bao giờ là "không có gì đang chạy". Câu "no work
   handed over (to Codex) just now" của câu trả lời cũ cũng có thêm câu đó.
   Chỉ những câu này có: câu trả lời về một việc (theo id, hay việc mới nhất
   của người được nêu tên), một việc mất dấu, không liên lạc được hay không
-  rõ thì như trước. Câu đó nêu tên `recall`, hàm mà tuyến của sản phẩm luôn
-  khai báo.
+  rõ thì như trước. Câu đó nêu tên `recall`, hàm mà các unit của sản
+  phẩm khai báo; một unit có tasks mà không có memory sẽ nêu tên một
+  `recall` mà nó không có.
   Bản thân `recall` được dặn rằng chuyện gì đã xảy ra với việc giao trước
   đó là việc của nó, khi có thể giao việc
   ([memory-days_vi.md](memory-days_vi.md), `remember::RECALL_TASKS_TOLD`).

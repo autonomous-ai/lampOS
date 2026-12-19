@@ -7065,8 +7065,8 @@ fn lost_after_restart(id: &str) -> Option<Value> {
 const WORKS_NEXT: &str = " works lists the work you handed over lately, newest first, this one among them: speak of another only if they asked about it, by its label, and call this again with its id as task to hear more of it.";
 
 /// What [`CHECK`]'s list and its "none" gain (#10672): only recent work is
-/// listed, and earlier work is recall's. On Alex on 19 Dec (#10703's ROW)
-/// two asks after an earlier task that called only this said there was
+/// listed, and earlier work is recall's. In #10703's ROW on Alex on 19 Dec,
+/// asks after an earlier task that called only this said there was
 /// nothing. The model judges which work was asked about; no word is
 /// matched.
 pub(crate) const EARLIER_WORK_RECALL: &str = " Only recent work is listed here: for earlier work they asked about, call recall before saying there is none.";

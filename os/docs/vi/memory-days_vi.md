@@ -1638,10 +1638,10 @@ chuyện dài, nay đã nằm trong ghi chú cuộc trò chuyện. Khi có thể
 việc giao trước đó là việc của nó: gọi nó cho từng việc được hỏi, kể cả khi
 cuộc trò chuyện này đã kể về những việc khác, và không bao giờ kể một kết
 quả mà không lệnh gọi nào đưa ra
-(`remember::RECALL_TASKS_TOLD`, #10672). Trên Alex ngày 19/12 (ROW của
-#10703), các câu hỏi có gọi `recall` đúng 14 trên 15 lần; khi không gọi, phần
-lớn là giữa cuộc trò chuyện sau khi đã kể các việc khác, 6 việc không làm
-được bị kể là đã xong. Câu này chỉ được thêm trong giới hạn mô tả của tuyến,
+(`remember::RECALL_TASKS_TOLD`, #10672). Trong ROW của #10703 trên Alex
+ngày 19/12, các câu trả lời không gọi `recall`, phần lớn là giữa cuộc trò
+chuyện sau khi đã kể các việc khác, đã kể những kết quả mà chúng chưa đọc.
+Câu này chỉ được thêm trong giới hạn mô tả của tuyến,
 nên giới hạn 1.024 của Live không bao giờ làm mất `recall` vì nó; tuyến thứ
 hai của sản phẩm có 16.384. Danh sách và các câu trả lời «không có» của
 `check_agent_task` cũng để việc trước đó cho `recall` ([tasks_vi.md](tasks_vi.md)). Lượt nói cũng nói điều
