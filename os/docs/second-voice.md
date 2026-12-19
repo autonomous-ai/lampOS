@@ -1161,6 +1161,18 @@ order is kept. A written turn is the same from the chat on.
   time right after the character. A text's request is unchanged. Each turn's
   journal says how much the cache held (above): the A/B is the played check
   both ways, by H and by the first event's time.
+- **A spoken ask's chat, while no hand-over is in it, gets the cold-start
+  example right after the system message** (#10766 C1, always on;
+  `second_provider::cold_start_example`). One fixed exchange, before the
+  exchanges: a note that it is an example and nothing of it waits, a
+  look-up-and-file ask, a `start_agent_task` call with no field, its
+  `TASK_PREPARED`, and the read-back. It goes only in the request sent
+  (`chat_for`), never in the thread, the prompt log or its byte count, so
+  it stays the same from one request to the next and the prefix the cache
+  holds is unchanged by it until a real start is in the messages, when it
+  is gone. A written turn, a reminder, a quoted line and the round past
+  the cap never get it. Details: [tasks.md](tasks.md), "A cold start is
+  shown one hand-over".
 - **With `PAI_SECOND_SAID_ONCE=on` words said before a call are not said
   again after it** (off unless set; the first builder at 06:56 on #1722). On
   lamp-4ace "Set a timer for one minute." got "A minute, starting now. One
@@ -2089,7 +2101,11 @@ order is kept. A written turn is the same from the chat on.
   events kept, with nothing said and no tool run. When the words are final
   it's kept only if all three hold:
   - the words are the early ones, as letters, digits and spaces in any case;
-  - the turn's system message and history are as they were;
+  - the turn's system message and history are as they were (the
+    cold-start example, when due, is added only to the request as it is
+    sent, never to what this check compares; a round begun
+    early with it and refused as malformed is asked again without it,
+    see [tasks.md](tasks.md));
   - no note goes beside the words, but the name note on words that name the
     lamp, which tells nothing new.
 
@@ -2314,7 +2330,13 @@ order is kept. A written turn is the same from the chat on.
   person's history with its words. A chat that refuses round 1 (a status
   not 429 or 5xx) with kept calls in the history is asked once more
   without them, in words only (`without_kept_calls`, the Reviewer-lead's
-  P2 on #5018). Off, the history is as before, byte for byte.
+  P2 on #5018). Off, the history is as before, byte for byte. While no
+  start is in the history or the turn's rounds, a spoken ask's request
+  also gets one fixed hand-over before the exchanges, built by
+  `kept_start` as a kept start is but with no field at all (the
+  cold-start example, #10766 C1, `cold_start_example`); it is never kept
+  or told as a turn, and a round 1 sent with it and refused with a 400 or
+  422 is asked once more without it. Details: [tasks.md](tasks.md).
   The system message also carries the scope's thread text, its exchanges
   of the last ten minutes as "Person: …"/"You: …" lines after a note
   ("A moment ago…", `Thread::recall_for`), so without more each exchange

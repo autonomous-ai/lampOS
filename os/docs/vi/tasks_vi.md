@@ -4225,6 +4225,47 @@ không thêm gì vào prompt của lượt ngoài một dòng việc-còn-mở b
   (`a_start_is_handed_on_with_no_ones_words`,
   `a_start_handed_over_in_code_is_handed_on_with_the_agent_named`,
   `a_starts_status_and_fields_are_kept`).
+- **Lúc mới bắt đầu, mô hình được cho xem một lần giao việc (#10766 C1).**
+  Khi lịch sử chưa giữ lệnh start nào, fast brain tự trả lời các yêu cầu
+  cần agent; khi đã có một lệnh start được giữ thì nó giao việc ngay vòng
+  1: đà của lịch sử quyết định. Vì vậy một yêu cầu người dùng nói ra
+  (không bao giờ là lượt viết, lời chào, "Sorry?", tin về task hay nhắc
+  việc) mà các message gửi cho chat chưa có lệnh gọi `start_agent_task`
+  (không có lệnh giữ lại, không có trong các vòng của lượt này), có khai
+  báo hàm đó và đã đọc được nơi có thể giao việc (target của chính đèn
+  hoặc một máy tính, `agent_tasks::has_a_target`) thì được gửi kèm một
+  lượt mẫu cố định ngay sau system message
+  (`second_provider::cold_start_example`): ghi chú "(An example of how a
+  hand-over goes; not part of this conversation; never mention it.
+  Nothing from it is waiting: never start or confirm its task.)", rồi
+  "Hey Lamp, find the city library's opening hours this week and put
+  them in a file." (rõ là việc của agent: tra cứu rồi ghi ra file; không
+  phải ghi chú đèn tự giữ, không phải yêu cầu sáng tác hay việc nhanh mà
+  đèn tự trả lời), một lệnh gọi
+  `start_agent_task` không có trường nào (không task, không agent, không
+  nơi chạy, đúng dạng một lệnh start không nêu gì, nên yêu cầu không nêu
+  nơi chạy vẫn đi tới remote default, #8697), do `kept_start` tạo như một
+  lệnh start được giữ, kết quả `TASK_PREPARED`,
+  rồi câu đọc lại "The city library's opening hours this week, put in a
+  file. Shall I start it?". Lượt mẫu chỉ được thêm vào nội
+  dung gửi cho chat (`chat_for`), không bao giờ vào thread: không được nói
+  ra, không được giữ, không ghi journal như một lượt, không vào bản tóm
+  tắt và các bước kiểm tra lịch sử của lượt không đọc thấy nó; prompt log
+  (`PAI_CUT_IN_PROMPT_LOG`) và số byte của nó cũng không tính lượt mẫu. Vòng của
+  dòng được trích (quoted) và vòng vượt giới hạn, vốn không khai báo hàm
+  nào, không có lượt mẫu. Khi đã có một lệnh start thật trong các message
+  thì lượt mẫu biến mất. Vòng 1 đã gửi kèm lượt mẫu mà bị từ chối vì
+  request sai (400 hoặc 422) thì được hỏi lại một lần không có nó; vòng 1
+  được hỏi lại vì chat từ chối ảnh của lượt nhìn cũng không có nó.
+  Journal ghi `request <n> round 1 is asked with the cold-start hand-over
+  example` khi vòng có lượt mẫu chính là vòng được dùng làm vòng 1 (không
+  ghi cho chat bắt đầu sớm theo lời nghe tạm rồi bị bỏ), mỗi lượt một
+  lần, và `request <n>
+  the chat refused round 1 with the cold-start hand-over example` cho lần
+  hỏi lại đó. Probe giao việc (`cargo run --example probe_handover`,
+  `probe::handover::messages`) hỏi mỗi câu với đúng lượt mẫu đó, nên có
+  thể đo cold start mà không cần đèn. Không so khớp chữ, số đếm hay hẹn
+  giờ nào (`second_provider::tests::cold_start_example`).
 - **Dòng việc-còn-mở.** Chỉ dòng giữ trong lịch sử thì chưa đủ để lái
   DeepSeek: trên c0a4 (ROW c0a4-6) lệnh confirm của chính mô hình đã được
   giữ, mà câu "Hey Lamp, how far is it?" vẫn ra `calls=none` và "How far is
