@@ -8071,8 +8071,10 @@ và vì sao, #7757) và `voice/exchange` (trao đổi của một lượt với 
 tool theo thứ tự gọi và thời gian từng chặng, #9211), `brain/events` và
 `tasks/engines` (việc giao cho brain và độ sẵn sàng của các engine, trạng
 thái brain của chủ; kỹ năng có lần chạy giao việc sẽ bị chính nó đánh thức,
-#10724) nằm trong `NEVER_READ`
-(#7267): không kỹ năng nào được đọc, và kỹ năng nào ghi một trong sáu chủ đề
+#10724) cùng các bản sao của bộ não `brain/turn`, `brain/reply` và
+`brain/run` (#10724, chính `do.task` của một kỹ năng tạo ra cả ba, nên kỹ
+năng bị chúng kích sẽ bị chính lượt chạy của mình kích) nằm trong `NEVER_READ`
+(#7267): không kỹ năng nào được đọc, và kỹ năng nào ghi một trong các chủ đề
 này trong `[permissions] topics` đều bị từ chối lúc nạp
 (`[permissions] topics: <topic> is never a skill's to read`). Từ #9211 không
 chủ đề nào trong số đó mang lời trên bus: lời của một bước và của một trao

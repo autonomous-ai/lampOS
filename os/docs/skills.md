@@ -3390,14 +3390,16 @@ core = []       # a core skill's alone (kind = "core"): its core-only grants
   what it lacks: `pai-skills: not loaded: /var/lib/pai/skills/x: not
   permitted: a [[while]] reads voice/state, and voice/state is not in
   [permissions] topics`. A topic in `NEVER_READ` is no skill's to read,
-  whatever it lists (#7267). There are six: `tasks/step`, an agent's
+  whatever it lists (#7267). There are nine: `tasks/step`, an agent's
   steps ([tasks.md](tasks.md), "An agent's steps"); `voice/decision`, the
   tools a turn called for what was said; `robot/did`, what the lamp did and
-  why (#7757); and `voice/exchange`, a turn's exchange with the model, its
+  why (#7757); `voice/exchange`, a turn's exchange with the model, its
   tools in order and its stages' times (#9211); `brain/events` and
   `tasks/engines`, the tasks handed to a brain and the engines' readiness,
   the owner's brain state, which a skill whose run hands work over would be
-  woken by (#10724). Since #9211 none of them
+  woken by (#10724); and the brain's mirrors `brain/turn`, `brain/reply`
+  and `brain/run` (#10724), which a skill's own `do.task` makes, so a skill
+  triggered by them would be triggered by its own runs. Since #9211 none of them
   carries words on the bus: a step's and an exchange's words go only to
   pai-peek's own socket in monitor mode ([peek.md](peek.md)). The
   steps, decisions and exchanges are shown only on the owner's dev
