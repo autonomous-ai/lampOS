@@ -10792,7 +10792,7 @@ the timing of a run are still told (`privacy-switch.md`). Tests:
 through `start` with the body's socket read back:
 `each_feelings_run_a_trigger_held_hides_its_move_and_light` (glad-lift, perk and
 low-droop as their recorded cases make them), `a_hidden_run_whose_move_is_refused_names_no_clip`
-(the move refused without `body`), `a_feelings_move_asked_by_voice_is_named_as_ever` and
+(the same three, each move refused without `body`), `a_feelings_move_asked_by_voice_is_named_as_ever` and
 `a_trigger_held_run_of_a_skill_that_reads_nothing_that_stays_is_said_as_ever` (head pat's
 wiggle, loaded beside feelings).
 A due chance any other gate drops or holds back, for every trigger kind,

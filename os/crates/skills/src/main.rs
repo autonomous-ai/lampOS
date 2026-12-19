@@ -12543,6 +12543,14 @@ mod tests {
         pai_skills::replayed_calls(&skills_dir().join("feelings"), case).unwrap()
     }
 
+    /// The feelings skill's three recorded cases: each one's clip, and the
+    /// period of its breath, if it breathes. Their runs last 12, 8 and 20 s.
+    const FEELINGS_RUNS: [(&str, &str, Option<u64>); 3] = [
+        ("glad-lifts-and-breathes-warm", "glad-lift", Some(6000)),
+        ("lively-perks-and-breathes-quicker", "perk", Some(4000)),
+        ("low-droops-and-dims", "low-droop", None),
+    ];
+
     /// The feelings skill's runs as a trigger held them (#1671), each of its
     /// three recorded cases: the move goes to the body as `unnamed`, so
     /// `body/gesture` says that, the light is asked as `skill:unnamed`, and
@@ -12557,14 +12565,9 @@ mod tests {
             hidden_skills(&[feelings, welcome]),
             HashSet::from(["feelings".to_owned()])
         );
-        let cases = [
-            ("glad-lifts-and-breathes-warm", "glad-lift", Some(6000)),
-            ("lively-perks-and-breathes-quicker", "perk", Some(4000)),
-            ("low-droops-and-dims", "low-droop", None),
-        ];
         // Each on its own bus and thread: the runs last 12, 8 and 20 s.
         std::thread::scope(|scope| {
-            for (case, clip, breath) in cases {
+            for (case, clip, breath) in FEELINGS_RUNS {
                 scope.spawn(move || {
                     let feelings = pai_skills::load(&skills_dir().join("feelings")).unwrap();
                     let mut rig = HidingRig::new(&[feelings]);
@@ -12619,25 +12622,34 @@ mod tests {
     }
 
     /// A hidden run whose move is refused (a feelings skill without `body`)
-    /// names no clip either: the refusal is said of `body.move`, nothing
-    /// reaches the body, and `skills/events` is told only `HIDDEN_DONE`;
-    /// its allowed light is still asked as `skill:unnamed`.
+    /// names no clip either, in each of the three recorded cases: the
+    /// refusal is said of `body.move`, nothing reaches the body, and
+    /// `skills/events` is told only `HIDDEN_DONE`; its allowed light is still
+    /// asked as `skill:unnamed`.
     #[test]
     fn a_hidden_run_whose_move_is_refused_names_no_clip() {
-        let mut feelings = pai_skills::load(&skills_dir().join("feelings")).unwrap();
-        feelings.permissions.body = false;
-        let mut rig = HidingRig::new(&[feelings]);
-        let told = rig.run(
-            "feelings",
-            feelings_case("lively-perks-and-breathes-quicker"),
-            true,
-        );
-        assert!(told.whole.contains("body.move: refused"), "{}", told.whole);
-        assert!(!told.whole.contains("perk"), "{}", told.whole);
-        assert!(!told.whole.contains("told the body"), "{}", told.whole);
-        assert_eq!(told.said, pai_skills::HIDDEN_DONE);
-        assert!(told.moves.is_empty(), "{:?}", told.moves);
-        assert_eq!(told.sources, HashSet::from(["skill:unnamed".to_owned()]));
+        // Each on its own bus and thread, as above.
+        std::thread::scope(|scope| {
+            for (case, clip, _) in FEELINGS_RUNS {
+                scope.spawn(move || {
+                    let mut feelings = pai_skills::load(&skills_dir().join("feelings")).unwrap();
+                    feelings.permissions.body = false;
+                    let mut rig = HidingRig::new(&[feelings]);
+                    let told = rig.run("feelings", feelings_case(case), true);
+                    let whole = &told.whole;
+                    assert!(whole.contains("body.move: refused"), "{case}: {whole}");
+                    assert!(!whole.contains(clip), "{case}: {whole}");
+                    assert!(!whole.contains("told the body"), "{case}: {whole}");
+                    assert_eq!(told.said, pai_skills::HIDDEN_DONE, "{case}");
+                    assert!(told.moves.is_empty(), "{case}: {:?}", told.moves);
+                    assert_eq!(
+                        told.sources,
+                        HashSet::from(["skill:unnamed".to_owned()]),
+                        "{case}"
+                    );
+                });
+            }
+        });
     }
 
     /// A trigger-held run of a skill that reads nothing that stays on the
