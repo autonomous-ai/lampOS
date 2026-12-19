@@ -14124,6 +14124,38 @@ fn keep_written(
     }
 }
 
+/// What a written request's note is rewritten to before anything reads
+/// it, the engine and the thread's note too: each part that marks its own
+/// note takes its request here (#10672's agent task news first).
+fn written_here(command: &mut ProviderInput) {
+    // Never an add-on's quoted line.
+    if let ProviderInput::Written {
+        request,
+        text,
+        quoted: false,
+        ..
+    } = command
+    {
+        // What became of an agent's task, its tag taken off
+        // before anything reads the note (#10672).
+        *text = crate::task_news::kept_here(*request, std::mem::take(text));
+        // A skill with code of its own made from the app, said back
+        // in this written request (#6307): its yes awaited from it
+        // on, as a voice make's is, or, outside the private room
+        // with the owner not seen alone, not said back. Before the
+        // thread keeps the note.
+        *text = crate::make_skill_local::app_code_asked_here(*request, std::mem::take(text));
+        // A skill's task with no yes, said back unasked as its
+        // trigger fired (#6071's V2): its yes awaited from this
+        // request on, only for the very note the say service
+        // kept.
+        *text = crate::skill_task_yes::asked_in_here(*request, std::mem::take(text));
+        // A long make's news, told by the coordinator at its
+        // person's idle moment: acted on here (#6811).
+        *text = crate::long_make::told_here(*request, std::mem::take(text));
+    }
+}
+
 /// A sign-in's news marks its request, before anything of it is kept
 /// (#1676, `crate::sign_in::written`).
 fn sign_in_written(command: &ProviderInput) {
@@ -14260,32 +14292,8 @@ async fn run_routed(
                 break;
             };
             if gate.admits(monotonic_us(), &command)? {
-                // A skill with code of its own made from the app, said back
-                // in this written request (#6307): its yes awaited from it
-                // on, as a voice make's is, or, outside the private room
-                // with the owner not seen alone, not said back. Before the
-                // thread keeps the note. Never an add-on's quoted line.
                 let mut command = command;
-                if let ProviderInput::Written {
-                    request,
-                    text,
-                    quoted: false,
-                    ..
-                } = &mut command
-                {
-                    *text = crate::make_skill_local::app_code_asked_here(
-                        *request,
-                        std::mem::take(text),
-                    );
-                    // A skill's task with no yes, said back unasked as its
-                    // trigger fired (#6071's V2): its yes awaited from this
-                    // request on, only for the very note the say service
-                    // kept.
-                    *text = crate::skill_task_yes::asked_in_here(*request, std::mem::take(text));
-                    // A long make's news, told by the coordinator at its
-                    // person's idle moment: acted on here (#6811).
-                    *text = crate::long_make::told_here(*request, std::mem::take(text));
-                }
+                written_here(&mut command);
                 // A written request is kept for the thread as the note it
                 // is, with the answer to it (`Thread::written`).
                 sign_in_written(&command);
@@ -19830,6 +19838,43 @@ mod tests {
         );
         drop(making);
         assert!(next_output(&mut off).is_none());
+    }
+
+    /// #10672, through the worker's intake: a tagged note of what became
+    /// of an agent's task reaches the engine untagged, as the note it was,
+    /// its tasks kept for its request, so its line is its asker's.
+    #[test]
+    fn an_agent_task_news_note_reaches_the_engine_untagged() {
+        crate::task_stop::keep_handed_by(
+            "s10672r",
+            8,
+            Some("p-owner"),
+            ("Claude Code: sum up my inbox", 77),
+        );
+        let mut command = ProviderInput::Written {
+            request: 10_672_201,
+            session: 1,
+            privacy_generation: 1,
+            text: "(Agent task news: s10672r:8:failed.) (Nobody has spoken. News.)".into(),
+            look: false,
+            search: false,
+            quoted: false,
+            look_of: None,
+            news: true,
+        };
+        written_here(&mut command);
+        let ProviderInput::Written { text, .. } = &command else {
+            unreachable!()
+        };
+        assert_eq!(text, "(Nobody has spoken. News.)");
+        assert_eq!(
+            crate::task_news::asked_in(10_672_201, "p-owner"),
+            Some(vec![(
+                "Claude Code: sum up my inbox".to_owned(),
+                77,
+                "failed".to_owned()
+            )])
+        );
     }
 
     /// #2137's redesign, step 5: the second worker's own path, not only

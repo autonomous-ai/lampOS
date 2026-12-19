@@ -90,6 +90,20 @@ pub const FADE_DAYS: u64 = 90;
 /// live entry (a profile line resting on it keeps it), and resting on no
 /// kept thing, directly or through an item (the person asked for that).
 const FADES: &str = "n.kind IN ('episode','feeling','pattern') AND e.active=1 AND NOT EXISTS (SELECT 1 FROM sources s JOIN entries c ON c.rid=s.child WHERE s.parent=e.rid AND c.active=1) AND NOT EXISTS (SELECT 1 FROM sources s JOIN entries p ON p.rid=s.parent WHERE s.child=e.rid AND (p.kind='kept' OR EXISTS (SELECT 1 FROM sources s2 JOIN entries q ON q.rid=s2.parent WHERE s2.child=p.rid AND q.kind='kept')))";
+/// The one rule of which exchanges the night reads (#10672), as a
+/// condition on `entries`' own columns, unqualified, for a query over one
+/// `entries` row: the person's words heard, or a said-only line that is
+/// the lamp's news of work the person handed to their agent
+/// (`pai_msgs::known::AGENT_TASK`) in a known person's own scope, never
+/// the room's or a rules scope, and only while every exchange they asked
+/// it in (`agent_asks.handoff`) is still there, active and said after any
+/// forget mark of its day (as `nightly_prepare` reads a heard line, the
+/// 60 000 ms being [`FORGET_TURN_MS`]): a forgotten ask never comes back
+/// through its news. Such a news is given as its tasks only (each
+/// hand-off's `heard` and the task's ended `state`), never its `said`.
+/// Every other said-only line (the lamp's own remarks, a reminder, a
+/// skill's say) is passed over, as before.
+const NIGHT_READS: &str = "(trim(heard)!='' OR (category='agent_task' AND person LIKE 'p-%' AND rid IN (SELECT rid FROM agent_asks) AND rid NOT IN (SELECT a.rid FROM agent_asks a WHERE NOT EXISTS (SELECT 1 FROM entries h WHERE h.rid=a.handoff AND h.active=1 AND NOT EXISTS (SELECT 1 FROM nightly_forgets f WHERE f.person=h.person AND f.day=h.day AND h.at_unix_ms<=f.at_unix_ms+60000)))))";
 pub const PROFILE_KINDS: [&str; 7] = [
     "identity",
     "relationship",
@@ -1151,7 +1165,7 @@ impl Days {
         let oldest = today.before(days_back.min(DAYS_BACK)).unwrap_or(today);
         let rows = self
             .db
-            .prepare("SELECT DISTINCT e.person,e.day FROM entries e WHERE e.kind='exchange' AND e.active=1 AND trim(e.heard)!='' AND e.person LIKE 'p-%' AND e.day>=?1 AND e.day<=?2 AND NOT EXISTS (SELECT 1 FROM nightly_nights n WHERE n.person=e.person AND n.day=e.day) ORDER BY e.day DESC,e.person")?
+            .prepare(&format!("SELECT DISTINCT e.person,e.day FROM entries e WHERE e.kind='exchange' AND e.active=1 AND {NIGHT_READS} AND e.person LIKE 'p-%' AND e.day>=?1 AND e.day<=?2 AND NOT EXISTS (SELECT 1 FROM nightly_nights n WHERE n.person=e.person AND n.day=e.day) ORDER BY e.day DESC,e.person"))?
             .query_map(
                 params![oldest.to_string(), today.to_string()],
                 |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
@@ -1213,9 +1227,29 @@ impl Days {
         let (lines, changes, adds) = allowance(&tx, person, &day)?;
         let generation = generation(&tx, person)?;
         let rows = tx
-            .prepare("SELECT id,at_unix_ms,kind,heard,said,text FROM entries WHERE person=?1 AND day=?2 AND id>?3 AND active=1 AND ((kind='exchange' AND trim(heard)!='' AND at_unix_ms>coalesce((SELECT f.at_unix_ms+?4 FROM nightly_forgets f WHERE f.person=?1 AND f.day=?2),-1)) OR (kind='kept' AND rid NOT IN (SELECT rid FROM app_facts))) ORDER BY id")?
-            .query_map(params![person.as_str(), day, after_id, FORGET_TURN_MS], |r| {
-                Ok(json!({"id":r.get::<_,u64>(0)?,"at_unix_ms":r.get::<_,u64>(1)?,"kind":r.get::<_,String>(2)?,"heard":r.get::<_,String>(3)?,"said":r.get::<_,String>(4)?,"text":r.get::<_,String>(5)?}))
+            .prepare(&format!("SELECT id,at_unix_ms,kind,heard,said,text,coalesce(category,'')=?5,(SELECT json_group_array(json_object('asked',t.heard,'state',t.state)) FROM (SELECT h.heard,a.state FROM agent_asks a JOIN entries h ON h.rid=a.handoff WHERE a.rid=entries.rid ORDER BY a.rowid) t) FROM entries WHERE person=?1 AND day=?2 AND id>?3 AND active=1 AND ((kind='exchange' AND {NIGHT_READS} AND at_unix_ms>coalesce((SELECT f.at_unix_ms+?4 FROM nightly_forgets f WHERE f.person=?1 AND f.day=?2),-1)) OR (kind='kept' AND rid NOT IN (SELECT rid FROM app_facts))) ORDER BY id"))?
+            .query_map(params![person.as_str(), day, after_id, FORGET_TURN_MS, pai_msgs::known::AGENT_TASK], |r| {
+                let mut row = json!({"id":r.get::<_,u64>(0)?,"at_unix_ms":r.get::<_,u64>(1)?,"kind":r.get::<_,String>(2)?});
+                // An agent's task news (#10672, the PM's ruling of 16 Dec):
+                // for each task it tells, only the person's own words in
+                // the exchange they asked it in (`asked`) and how the task
+                // engine says it ended (`state`), with any words of theirs
+                // in this exchange. The line the lamp said (`said`) is
+                // never given, so what the agent came back with cannot
+                // reach the night through it.
+                if r.get::<_, bool>(6)? {
+                    let tasks = r.get::<_, Option<String>>(7)?.unwrap_or_default();
+                    row["tasks"] = serde_json::from_str(&tasks).unwrap_or_else(|_| json!([]));
+                    let heard = r.get::<_, String>(3)?;
+                    if !heard.trim().is_empty() {
+                        row["heard"] = json!(heard);
+                    }
+                } else {
+                    row["heard"] = json!(r.get::<_, String>(3)?);
+                    row["said"] = json!(r.get::<_, String>(4)?);
+                    row["text"] = json!(r.get::<_, String>(5)?);
+                }
+                Ok(row)
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         let mut input = json!({"job":"n0000000000000000000","person":person.as_str(),"day":day,"generation":generation,"records":[],"existing":existing,"profile_lines":lines,"profile_changes_left":changes,"profile_adds_left":adds,"more":false});
@@ -1344,7 +1378,16 @@ impl Days {
                     source.item.is_none()
                         && match source.kind.as_str() {
                             "kept" => true,
-                            "exchange" => !marked(&tx, person, &source.day, source.at)?,
+                            // A news whose hand-off was forgotten since
+                            // (#10672) is left out as a forgotten line is.
+                            "exchange" => {
+                                !marked(&tx, person, &source.day, source.at)?
+                                    && tx.query_row(
+                                        &format!("SELECT EXISTS(SELECT 1 FROM entries WHERE rid=?1 AND {NIGHT_READS})"),
+                                        [source.rid],
+                                        |r| r.get(0),
+                                    )?
+                            }
                             _ => false,
                         }
                 } else {
@@ -4371,5 +4414,552 @@ mod tests {
         let listed = pending["pending"].as_array().unwrap();
         assert_eq!(listed.len(), PENDING_MOST as usize, "{pending}");
         assert!(!pending.to_string().contains("p-guest"));
+    }
+
+    /// What Mai asked her agent for, as the voice sends it beside its news.
+    const ASKED: &str = "Claude Code: sum up my inbox";
+
+    /// The lamp's news of an agent's task (#10672) as the voice sends it:
+    /// said only, marked `agent_task` with what was asked in `handoff`, the
+    /// person's own exchange, and how the task ended (`idle`: finished), in
+    /// `person`'s scope.
+    fn agent_news(s: &mut Scratch, person: &str, at: u64, said: &str, handoff: u64) -> Value {
+        s.ask(
+            json!({"op":"append_linked","person":person,"at_unix_ms":at,"said":said,
+                "source_ids":[],"category":pai_msgs::known::AGENT_TASK,
+                "asks":[{"asked":ASKED,"handoff_id":handoff,"state":"idle"}]}),
+            at,
+        )
+    }
+
+    /// Mai's words handing the inbox task over ([`hand_off`]).
+    const HANDED: &str = "Ask Claude Code to sum up my inbox.";
+
+    /// Mai's hand-off at `at`: her ask of the agent, its id.
+    fn hand_off(s: &mut Scratch, at: u64) -> u64 {
+        s.say(at, HANDED, "Handing it to Claude Code.")
+    }
+
+    /// The agent's news, its answer in it.
+    const ANSWER: &str =
+        "Claude Code finished your inbox summary: Lan moved the book club to Thursday.";
+
+    /// #10672: `nightly_pending` names a day whose only line of the person's
+    /// is an agent's task news, never one whose only line is the lamp's own
+    /// unmarked remark.
+    #[test]
+    fn nightly_pending_names_a_day_of_agent_task_news_alone_and_not_one_of_a_lamp_remark() {
+        let mut s = Scratch::new("pending-agent-task");
+        let local = crate::store::LocalTime::Offset(0);
+        let name = |at: u64| Day::at(at, &local).unwrap().to_string();
+        // Asked on a day past the pending window.
+        let handoff = hand_off(&mut s, NOW - 5 * DAY_MS);
+        let told = agent_news(&mut s, MAI, NOW - DAY_MS, ANSWER, handoff);
+        assert_eq!(told["ok"], true, "{told}");
+        s.say(NOW - 2 * DAY_MS, "", "Time for a sip of water.");
+        let pending = s.ask(json!({"op":"nightly_pending","days_back":3}), NOW + 10);
+        assert_eq!(
+            pending["pending"],
+            json!([{"person":MAI,"day":name(NOW - DAY_MS)}]),
+            "{pending}"
+        );
+    }
+
+    /// #10672: the night reads the hand-off and the agent's task news in
+    /// the person's own scope; a said-only line without the mark (the
+    /// lamp's own remark) is still passed over.
+    #[test]
+    fn nightly_prepare_reads_agent_task_news_and_passes_over_other_said_only_lines() {
+        let mut s = Scratch::new("prepare-agent-task");
+        let asked = hand_off(&mut s, NOW - DAY_MS);
+        let remark = s.say(NOW - DAY_MS + 1, "", "Time for a sip of water.");
+        let news = agent_news(&mut s, MAI, NOW - DAY_MS + 2, ANSWER, asked)["id"]
+            .as_u64()
+            .unwrap();
+        let input = s.prepare(NOW - DAY_MS, NOW);
+        let ids: Vec<u64> = input["input"]["records"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|record| record["id"].as_u64())
+            .collect();
+        assert_eq!(ids, [asked, news], "{input}");
+        assert!(!ids.contains(&remark));
+        // The news's record is what was asked and how it ended, never the
+        // lamp's line; the hand-off's is as every exchange's.
+        let records = input["input"]["records"].as_array().unwrap();
+        assert_eq!(
+            records[1],
+            json!({"id":news,"at_unix_ms":NOW - DAY_MS + 2,"kind":"exchange",
+                "tasks":[{"asked":HANDED,"state":"idle"}]}),
+            "{input}"
+        );
+        assert!(records[0].get("tasks").is_none(), "{input}");
+        assert_eq!(records[0]["heard"], HANDED, "{input}");
+    }
+
+    /// #10672: the same news in the room's scope, or in a rules scope, is
+    /// never read by the night: only a known person's own.
+    #[test]
+    fn agent_task_news_outside_a_persons_scope_is_not_read_by_the_night() {
+        let mut s = Scratch::new("room-agent-task");
+        for scope in [Person::EVERYONE, "r-0123456789abcdef"] {
+            let handoff = s.ask(
+                json!({"op":"append_linked","person":scope,"at_unix_ms":NOW - DAY_MS,
+                    "heard":"Ask Claude Code to sum up the inbox.","source_ids":[]}),
+                NOW - DAY_MS,
+            )["id"]
+                .as_u64()
+                .unwrap();
+            let told = agent_news(&mut s, scope, NOW - DAY_MS + 1, ANSWER, handoff);
+            assert_eq!(told["ok"], true, "{scope}: {told}");
+        }
+        let read: u64 = s
+            .1
+            .db
+            .query_row(
+                &format!("SELECT count(*) FROM entries WHERE kind='exchange' AND trim(heard)='' AND {NIGHT_READS}"),
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(read, 0);
+        let marked: u64 =
+            s.1.db
+                .query_row(
+                    "SELECT count(*) FROM entries WHERE category=?1",
+                    [pai_msgs::known::AGENT_TASK],
+                    |r| r.get(0),
+                )
+                .unwrap();
+        assert_eq!(marked, 2, "kept, but not read");
+        let pending = s.ask(json!({"op":"nightly_pending","days_back":3}), NOW + 10);
+        assert_eq!(pending["pending"], json!([]), "{pending}");
+        // The one rule names the one mark, and a forget mark's turn.
+        assert!(NIGHT_READS.contains(&format!("'{}'", pai_msgs::known::AGENT_TASK)));
+        assert!(NIGHT_READS.contains(&format!("+{FORGET_TURN_MS})")));
+    }
+
+    /// #10672: a fact or profile line citing the agent's task news is
+    /// never kept as the person's (`lamp_words`, `tidy::said_by_the_person`:
+    /// the news has no words of theirs); the task is kept as an episode's
+    /// line over the hand-off and its news.
+    #[test]
+    fn an_agents_returned_content_is_never_kept_as_a_fact_about_the_person() {
+        let mut s = Scratch::new("agent-task-content");
+        let asked = hand_off(&mut s, NOW - DAY_MS);
+        let news = agent_news(&mut s, MAI, NOW - DAY_MS + 1, ANSWER, asked)["id"]
+            .as_u64()
+            .unwrap();
+        let input = s.prepare(NOW - DAY_MS, NOW);
+        let applied = s.apply(
+            &input["input"]["job"],
+            json!({
+                "episodes":[
+                    {"first":asked,"last":news,"topic":"agent task",
+                        "gist":"Asked Claude Code to sum up the inbox; it finished.","importance":0.5}
+                ],
+                "facts":[
+                    {"kind":"other","claim":"Lan moved the book club to Thursday.","cites":[news]},
+                    {"kind":"other","claim":"Lan moved the book club to Thursday.","cites":[asked, news]}
+                ],
+                "profile":[{"kind":"relationship","text":"Book club friend: Lan.","cites":[news]}]
+            }),
+            false,
+            NOW + 10,
+        );
+        assert_eq!(applied["accepted"]["episode"], 1, "{applied}");
+        assert_eq!(applied["accepted"]["fact"], 0, "{applied}");
+        assert_eq!(applied["accepted"]["profile"], 0, "{applied}");
+        assert_eq!(applied["reasons"], json!({"lamp_words":3}), "{applied}");
+        let kept: String = s
+            .1
+            .db
+            .query_row(
+                "SELECT e.text FROM nightly_items n JOIN entries e ON e.rid=n.rid WHERE n.person=?1",
+                [MAI],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(kept, "Asked Claude Code to sum up the inbox; it finished.");
+    }
+
+    /// #10672, the ROW FAIL of 16 Dec on lamp-b028: a task the engine
+    /// ended as could-not (`failed`) reaches the night, on a day without
+    /// its hand-off, as what was asked and `failed`, and its episode is
+    /// kept. The reason the lamp told ("the site login failed") is in the
+    /// news line only, which the night is no longer given (the PM's ruling
+    /// of 16 Dec): the episode says it could not finish, never why; a fact
+    /// of the reason is still not the person's.
+    #[test]
+    fn a_could_not_finish_news_survives_the_night() {
+        const BOOKING: &str = "Claude Code: book a table at the harbor";
+        const ASKED_ALOUD: &str = "Ask Claude Code to book a table at the harbor.";
+        const NEWS: &str = "Claude Code could not finish: the site login failed.";
+        let mut s = Scratch::new("agent-task-could-not-finish");
+        let handoff = s.say(NOW - 3 * DAY_MS, ASKED_ALOUD, "Handing it to Claude Code.");
+        let news = s.ask(
+            json!({"op":"append_linked","person":MAI,"at_unix_ms":NOW - DAY_MS,"said":NEWS,
+                "source_ids":[],"category":pai_msgs::known::AGENT_TASK,
+                "asks":[{"asked":BOOKING,"handoff_id":handoff,"state":"failed"}]}),
+            NOW - DAY_MS,
+        )["id"]
+            .as_u64()
+            .unwrap();
+        let input = s.prepare(NOW - DAY_MS, NOW);
+        assert_eq!(
+            input["input"]["records"],
+            json!([{"id":news,"at_unix_ms":NOW - DAY_MS,"kind":"exchange",
+                "tasks":[{"asked":ASKED_ALOUD,"state":"failed"}]}]),
+            "{input}"
+        );
+        assert!(!input.to_string().contains("login"), "{input}");
+        let gist = "Asked Claude Code to book a table at the harbor; it could not finish.";
+        let applied = s.apply(
+            &input["input"]["job"],
+            json!({
+                "episodes":[{"first":news,"last":news,"topic":"harbor booking","gist":gist,"importance":0.5}],
+                "facts":[{"kind":"other","claim":"The site login failed.","cites":[news]}]
+            }),
+            false,
+            NOW + 10,
+        );
+        assert_eq!(applied["accepted"]["episode"], 1, "{applied}");
+        assert_eq!(applied["reasons"], json!({"lamp_words":1}), "{applied}");
+        let kept: String = s
+            .1
+            .db
+            .query_row(
+                "SELECT e.text FROM nightly_items n JOIN entries e ON e.rid=n.rid WHERE n.person=?1",
+                [MAI],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(kept, gist);
+    }
+
+    /// #10672, the PM's ruling of 16 Dec: a marked news whose line carries
+    /// a sentence the agent wrote reaches the night with what was asked
+    /// and how it ended, and without that sentence, on `nightly_prepare`;
+    /// the apply re-check of the same job keeps the news eligible and
+    /// still drops a fact of the agent's words.
+    #[test]
+    fn the_night_gets_an_agent_tasks_ask_and_end_state_never_its_news_line() {
+        const AGENT_WROTE: &str = "Your flight code is QX7731 and the gate opens at 06:40.";
+        let mut s = Scratch::new("agent-task-ask-and-state");
+        let handoff = hand_off(&mut s, NOW - DAY_MS);
+        let news = agent_news(
+            &mut s,
+            MAI,
+            NOW - DAY_MS + 1,
+            &format!("Claude Code finished: {AGENT_WROTE}"),
+            handoff,
+        )["id"]
+            .as_u64()
+            .unwrap();
+        let input = s.prepare(NOW - DAY_MS, NOW);
+        let records = input["input"]["records"].as_array().unwrap();
+        assert_eq!(
+            records[1],
+            json!({"id":news,"at_unix_ms":NOW - DAY_MS + 1,"kind":"exchange",
+                "tasks":[{"asked":HANDED,"state":"idle"}]}),
+            "{input}"
+        );
+        for word in ["QX7731", "06:40", "flight", "gate"] {
+            assert!(!input.to_string().contains(word), "{word}: {input}");
+        }
+        // The apply re-check of the same job: the news is still one the
+        // night reads (`NIGHT_READS`), its episode kept; a fact carrying
+        // the agent's words is not the person's (`lamp_words`).
+        let applied = s.apply(
+            &input["input"]["job"],
+            json!({
+                "episodes":[{"first":handoff,"last":news,"topic":"inbox",
+                    "gist":"Asked Claude Code to sum up the inbox; it finished.","importance":0.5}],
+                "facts":[{"kind":"other","claim":"Flight code QX7731.","cites":[handoff, news]}]
+            }),
+            false,
+            NOW + 10,
+        );
+        assert_eq!(applied["accepted"]["episode"], 1, "{applied}");
+        assert_eq!(applied["reasons"], json!({"lamp_words":1}), "{applied}");
+    }
+
+    /// #10672: an `agent_asks` made before it kept how each task ended (an
+    /// art build of this change) takes the column on open, `user_version`
+    /// unchanged, its rows' state empty.
+    #[test]
+    fn an_agent_asks_table_without_state_takes_it_on_open() {
+        let s = Scratch::new("agent-task-old-table");
+        s.1.db
+            .execute_batch(
+                "DROP TABLE agent_asks; CREATE TABLE agent_asks (rid INTEGER NOT NULL REFERENCES entries(rid) ON DELETE CASCADE, handoff INTEGER NOT NULL, asked TEXT NOT NULL, PRIMARY KEY(rid,handoff,asked));",
+            )
+            .unwrap();
+        // Closed (its lock let go) by another scratch's drop, then opened again.
+        let mut s = s;
+        let mut other = Scratch::new("agent-task-old-table-other");
+        std::mem::swap(&mut s.1, &mut other.1);
+        drop(other);
+        s.1 = Days::open(
+            Options {
+                dir: s.0.clone(),
+                keep_days: 30,
+                local: crate::store::LocalTime::Offset(0),
+            },
+            NOW,
+        )
+        .unwrap();
+        let count =
+            |s: &Scratch, sql: &str| -> u64 { s.1.db.query_row(sql, [], |r| r.get(0)).unwrap() };
+        assert_eq!(
+            count(
+                &s,
+                "SELECT count(*) FROM pragma_table_info('agent_asks') WHERE name='state'"
+            ),
+            1
+        );
+        assert_eq!(count(&s, "PRAGMA user_version"), 1);
+        let handoff = hand_off(&mut s, NOW - DAY_MS);
+        let told = agent_news(&mut s, MAI, NOW - DAY_MS + 1, ANSWER, handoff);
+        assert_eq!(told["ok"], true, "{told}");
+    }
+
+    /// #10672: a forgotten hand-off never comes back through its news. One
+    /// forgotten before the news comes refuses the news's mark (the voice
+    /// keeps the line short-term, unmarked); one said before a forget of
+    /// its day, before or after the news came, leaves the news unread by
+    /// the night, so no word of the ask reaches it; one forgotten after the
+    /// night kept an item from its news takes the news and that item.
+    #[test]
+    fn a_forgotten_hand_off_never_comes_back_through_its_news() {
+        // Forgotten, then the news.
+        let mut s = Scratch::new("agent-task-forgot-first");
+        let handoff = hand_off(&mut s, NOW - DAY_MS);
+        let forgot = s.ask(
+            json!({"op":"forget","person":MAI,"id":handoff}),
+            NOW - DAY_MS + 1,
+        );
+        assert_eq!(forgot["ok"], true, "{forgot}");
+        let refused = agent_news(&mut s, MAI, NOW - DAY_MS + 2, ANSWER, handoff);
+        assert_eq!(refused["error"], "bad_request", "{refused}");
+        let asks: u64 =
+            s.1.db
+                .query_row("SELECT count(*) FROM agent_asks", [], |r| r.get(0))
+                .unwrap();
+        assert_eq!(asks, 0);
+        // Its day marked by a forget, then the news; and the news, then a
+        // forget of the hand-off's day.
+        for forget_first in [true, false] {
+            let mut s = Scratch::new(&format!("agent-task-forgot-{forget_first}"));
+            let handoff = hand_off(&mut s, NOW - DAY_MS);
+            if forget_first {
+                s.ask(json!({"op":"forget_mark","person":MAI}), NOW - DAY_MS + 1);
+            }
+            let told = agent_news(&mut s, MAI, NOW - DAY_MS + 70_000, ANSWER, handoff);
+            assert_eq!(told["ok"], true, "{told}");
+            let news = told["id"].as_u64().unwrap();
+            if !forget_first {
+                s.ask(
+                    json!({"op":"forget_mark","person":MAI}),
+                    NOW - DAY_MS + 80_000,
+                );
+            }
+            let input = s.prepare(NOW - DAY_MS, NOW);
+            let records = input["input"]["records"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
+            assert!(
+                records.iter().all(|record| record["id"] != news),
+                "forget first {forget_first}: {input}"
+            );
+            assert!(!input.to_string().contains("inbox"), "{input}");
+        }
+
+        // Kept by the night from its news, then the hand-off forgotten: the
+        // forget takes the news line and the episode made from it.
+        let mut s = Scratch::new("agent-task-forgot-after-night");
+        let handoff = hand_off(&mut s, NOW - 3 * DAY_MS);
+        let news = agent_news(&mut s, MAI, NOW - DAY_MS, ANSWER, handoff)["id"]
+            .as_u64()
+            .unwrap();
+        let input = s.prepare(NOW - DAY_MS, NOW);
+        let applied = s.apply(
+            &input["input"]["job"],
+            json!({"episodes":[
+                {"first":news,"last":news,"topic":"inbox",
+                    "gist":"Claude Code finished: sum up my inbox.","importance":0.5}
+            ]}),
+            false,
+            NOW + 10,
+        );
+        assert_eq!(applied["accepted"]["episode"], 1, "{applied}");
+        let episode = applied["ids"][0].as_u64().unwrap();
+        assert_eq!(s.active(episode), Some(true));
+        let forgot = s.ask(json!({"op":"forget","person":MAI,"id":handoff}), NOW + 20);
+        assert_eq!(forgot["ok"], true, "{forgot}");
+        for id in [handoff, news, episode] {
+            assert_eq!(s.active(id), None, "{id} stayed");
+        }
+        let asks: u64 =
+            s.1.db
+                .query_row("SELECT count(*) FROM agent_asks", [], |r| r.get(0))
+                .unwrap();
+        assert_eq!(asks, 0);
+    }
+
+    /// #10672: two tasks asked in the same exchange, or one ask sent twice,
+    /// share a hand-off: the mark is kept, each ask once, and no source link
+    /// is made (a forget takes the news by its asks, never by a walk).
+    #[test]
+    fn asks_sharing_a_hand_off_keep_the_mark() {
+        let mut s = Scratch::new("agent-task-shared-hand-off");
+        let handoff = hand_off(&mut s, NOW - DAY_MS);
+        let told = s.ask(
+            json!({"op":"append_linked","person":MAI,"at_unix_ms":NOW - DAY_MS + 1,"said":ANSWER,
+            "source_ids":[],"category":pai_msgs::known::AGENT_TASK,
+            "asks":[
+                {"asked":ASKED,"handoff_id":handoff,"state":"idle"},
+                {"asked":ASKED,"handoff_id":handoff,"state":"idle"},
+                {"asked":"Codex: tidy my notes","handoff_id":handoff,"state":"stopped"}
+            ]}),
+            NOW - DAY_MS + 1,
+        );
+        assert_eq!(told["ok"], true, "{told}");
+        let count = |sql: &str| -> u64 { s.1.db.query_row(sql, [], |r| r.get(0)).unwrap() };
+        assert_eq!(count("SELECT count(*) FROM agent_asks"), 2);
+        assert_eq!(count("SELECT count(*) FROM sources"), 0);
+        assert_eq!(
+            count("SELECT count(*) FROM entries WHERE category='agent_task'"),
+            1
+        );
+        // Each task its own state, both asked in the one hand-off.
+        let input = s.prepare(NOW - DAY_MS, NOW);
+        assert_eq!(
+            input["input"]["records"][1]["tasks"],
+            json!([{"asked":HANDED,"state":"idle"},{"asked":HANDED,"state":"stopped"}]),
+            "{input}"
+        );
+    }
+
+    /// #10672: forgetting a hand-off takes the news line and what the night
+    /// made from it, nothing else: a later line of the person's whose
+    /// session was shown the news (it cites the news) stays.
+    #[test]
+    fn a_later_line_citing_the_news_survives_forgetting_the_hand_off() {
+        let mut s = Scratch::new("agent-task-later-line");
+        let handoff = hand_off(&mut s, NOW - 3 * DAY_MS);
+        let news = agent_news(&mut s, MAI, NOW - DAY_MS, ANSWER, handoff)["id"]
+            .as_u64()
+            .unwrap();
+        let later = s.ask(
+            json!({"op":"append_linked","person":MAI,"at_unix_ms":NOW - DAY_MS + 10,
+                "heard":"I am allergic to peanuts.","said":"Noted.","source_ids":[news]}),
+            NOW - DAY_MS + 10,
+        )["id"]
+            .as_u64()
+            .unwrap();
+        let forgot = s.ask(json!({"op":"forget","person":MAI,"id":handoff}), NOW);
+        assert_eq!(forgot["ok"], true, "{forgot}");
+        assert_eq!(s.active(handoff), None);
+        assert_eq!(s.active(news), None);
+        assert_eq!(s.active(later), Some(true), "an unrelated line went");
+    }
+
+    /// #10672: a news of two tasks is read only while both hand-offs are;
+    /// forgetting one takes the whole news line and what the night made
+    /// from it, the other task's part too (accepted: one line tells both).
+    #[test]
+    fn a_news_of_two_tasks_goes_with_either_hand_off() {
+        let mut s = Scratch::new("agent-task-two-tasks");
+        let first = hand_off(&mut s, NOW - 3 * DAY_MS);
+        let second = s.say(
+            NOW - 3 * DAY_MS + 1,
+            "Ask Codex to tidy my notes.",
+            "Handing it to Codex.",
+        );
+        let told = s.ask(
+            json!({"op":"append_linked","person":MAI,"at_unix_ms":NOW - DAY_MS,"said":ANSWER,
+            "source_ids":[],"category":pai_msgs::known::AGENT_TASK,
+            "asks":[
+                {"asked":ASKED,"handoff_id":first,"state":"idle"},
+                {"asked":"Codex: tidy my notes","handoff_id":second,"state":"failed"}
+            ]}),
+            NOW - DAY_MS,
+        );
+        let news = told["id"].as_u64().unwrap();
+        let input = s.prepare(NOW - DAY_MS, NOW);
+        // Two tasks in one news line, each with its own ask and state.
+        assert_eq!(
+            input["input"]["records"],
+            json!([{"id":news,"at_unix_ms":NOW - DAY_MS,"kind":"exchange","tasks":[
+                {"asked":HANDED,"state":"idle"},
+                {"asked":"Ask Codex to tidy my notes.","state":"failed"}
+            ]}]),
+            "{input}"
+        );
+        let applied = s.apply(
+            &input["input"]["job"],
+            json!({"episodes":[
+                {"first":news,"last":news,"topic":"notes",
+                    "gist":"Codex finished: tidy my notes.","importance":0.5}
+            ]}),
+            false,
+            NOW + 10,
+        );
+        assert_eq!(applied["accepted"]["episode"], 1, "{applied}");
+        let episode = applied["ids"][0].as_u64().unwrap();
+        s.ask(json!({"op":"forget","person":MAI,"id":first}), NOW + 20);
+        assert_eq!(s.active(news), None);
+        assert_eq!(s.active(episode), None, "the second task's line goes too");
+        assert_eq!(s.active(second), Some(true));
+    }
+
+    /// #10672: an exchange's `category` is `agent_task` with its asks, each
+    /// with how its task ended, or none without any; anything else is
+    /// refused, and nothing is written.
+    #[test]
+    fn an_exchange_category_other_than_agent_task_is_refused() {
+        let mut s = Scratch::new("agent-task-category");
+        for line in [
+            json!({"op":"append_linked","person":MAI,"at_unix_ms":NOW,"said":"Hi.",
+                "source_ids":[],"category":"fact","asks":[{"asked":ASKED,"handoff_id":1,"state":"idle"}]}),
+            json!({"op":"append_linked","person":MAI,"at_unix_ms":NOW,"said":"Hi.",
+                "source_ids":[],"asks":[{"asked":ASKED,"handoff_id":1,"state":"idle"}]}),
+            json!({"op":"append_linked","person":MAI,"at_unix_ms":NOW,"said":"Hi.",
+                "source_ids":[],"category":pai_msgs::known::AGENT_TASK}),
+            json!({"op":"append_linked","person":MAI,"at_unix_ms":NOW,"said":"Hi.",
+                "source_ids":[],"category":pai_msgs::known::AGENT_TASK,
+                "asks":[{"asked":ASKED,"handoff_id":99,"state":"idle"}]}),
+        ] {
+            let refused = s.ask(line.clone(), NOW);
+            assert_eq!(refused["error"], "bad_request", "{line}: {refused}");
+        }
+        let written: u64 =
+            s.1.db
+                .query_row("SELECT count(*) FROM entries", [], |r| r.get(0))
+                .unwrap();
+        assert_eq!(written, 0);
+        // An ask without how its task ended, or with a state that is no
+        // engine word, is refused too, the hand-off being Mai's.
+        let handoff = hand_off(&mut s, NOW - DAY_MS);
+        for ask in [
+            json!({"asked":ASKED,"handoff_id":handoff}),
+            json!({"asked":ASKED,"handoff_id":handoff,"state":""}),
+            json!({"asked":ASKED,"handoff_id":handoff,"state":"Done: QX7731"}),
+        ] {
+            let refused = s.ask(
+                json!({"op":"append_linked","person":MAI,"at_unix_ms":NOW,"said":"Hi.",
+                    "source_ids":[],"category":pai_msgs::known::AGENT_TASK,"asks":[ask]}),
+                NOW,
+            );
+            assert_eq!(refused["error"], "bad_request", "{ask}: {refused}");
+        }
+        let asks: u64 =
+            s.1.db
+                .query_row("SELECT count(*) FROM agent_asks", [], |r| r.get(0))
+                .unwrap();
+        assert_eq!(asks, 0);
     }
 }
