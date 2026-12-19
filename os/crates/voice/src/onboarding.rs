@@ -15,14 +15,17 @@
 //! Off unless `PAI_ONBOARDING=on` and `PAI_ONBOARDING_FILE` names an
 //! absolute path: then nothing here runs, no function is declared and no
 //! file is read or written.
+pub(crate) mod app_leads;
 #[cfg(test)]
 mod explicit_start_tests;
+pub mod face_angles;
 pub(crate) mod forget;
 pub(crate) mod giving_way;
 pub(crate) mod hardware;
 pub(crate) mod harness_line;
 mod in_language;
 pub(crate) mod learn_later;
+pub(crate) mod name_offer;
 #[cfg(test)]
 pub(crate) mod legacy_words;
 pub(crate) mod near;
@@ -33,6 +36,7 @@ pub(crate) mod required_face_flow;
 pub mod skill;
 pub(crate) mod storage;
 pub(crate) mod walk_v2;
+pub(crate) mod who_words;
 
 /// Initial mailbox/storage settling time. App progress is published only
 /// when the current ask reaches accepted speaker playback, not while queued.
@@ -226,6 +230,28 @@ pub enum Step {
     MakeSkill,
 }
 
+/// Whether setup takes the four-angle face photos here, inside "where you
+/// sit" and saved under the name "who you are" confirms (`PAI_FACE_ANGLES`,
+/// walk v1; the owner, 9 Dec): the switch on, walk v1.
+pub(crate) fn face_photos_on() -> bool {
+    #[cfg(test)]
+    if let Some(on) = FACE_PHOTOS_FOR_TEST.get() {
+        return on;
+    }
+    face_angles::on() && !walk_v2::on()
+}
+
+#[cfg(test)]
+thread_local! {
+    static FACE_PHOTOS_FOR_TEST: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+/// The face photos at setup, on or off on this test's thread.
+#[cfg(test)]
+pub(crate) fn set_face_photos_for_test(on: Option<bool>) {
+    FACE_PHOTOS_FOR_TEST.set(on);
+}
+
 impl Step {
     /// Stable mechanism IDs for validation and the tool schema, not walk order.
     /// lamp-update reads them too, to hold a round while a walk is under way.
@@ -342,6 +368,51 @@ impl Step {
             _ => "nod",
         }
     }
+}
+
+/// The face photos in "where you sit" this walk ([`Onboarding::begin_sit_photos`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum SitPhotos {
+    /// Not taken: the sitting seen begins them.
+    #[default]
+    Idle,
+    /// Being taken: the step ends when they end.
+    Running,
+    /// Taken (kept pending a name, or none): the step ended.
+    Taken,
+}
+
+#[cfg(test)]
+thread_local! {
+    /// A test's photos: begun or not, with no eyes.
+    static SIT_PHOTOS_FOR_TEST: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+    /// The names the photos were settled under (`None`: let go).
+    static SIT_PHOTOS_SETTLED: std::cell::RefCell<Vec<Option<String>>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+    /// A test's pending photos: all four kept for the walk or not.
+    static SIT_PHOTOS_COMPLETE_FOR_TEST: std::cell::Cell<Option<bool>> =
+        const { std::cell::Cell::new(None) };
+}
+
+/// Whether all four angles are kept pending for walk `walk_id`
+/// ([`face_angles::pending_complete`]).
+fn sit_photos_complete(walk_id: Option<u64>) -> bool {
+    #[cfg(test)]
+    if let Some(complete) = SIT_PHOTOS_COMPLETE_FOR_TEST.get() {
+        return complete && walk_id.is_some();
+    }
+    walk_id.is_some_and(face_angles::pending_complete)
+}
+
+/// What [`Onboarding::app_gate`] lets the walk lead now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AppGate {
+    /// The lamp's own choice, as without the app.
+    Lamp,
+    /// This step, the app's.
+    Step(Step),
+    /// Nothing now: the lamp waits for the app.
+    Hold,
 }
 
 /// The room sounds step (#1722 item 1): asked only on a lamp with no
@@ -510,6 +581,11 @@ pub struct Progress {
     /// Strict spoken Hey Lamp evidence, separate from acoustic calibration.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub walk_v2_call_accepted: bool,
+    /// "How you sound" ended done with nothing asked: the walk led from the
+    /// app (`PAI_ONBOARDING_APP_LEADS`) has no such step, and an older
+    /// app's `go how_you_sound` ends it so (`near::near_told_only`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub call_told_only: bool,
     /// First Call Lamp opportunity; restart cannot renew the three-minute bound.
     #[serde(default, skip_serializing_if = "is_zero_u64")]
     pub walk_v2_call_started_unix_ms: u64,
@@ -689,6 +765,13 @@ pub struct Progress {
     /// A reset wipes it with the file. An older build reads past it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub walk_id: Option<u64>,
+    /// The walk's steps in order as it began (with its id): a restart on a
+    /// build whose order differs never adds a step to it nor runs one it
+    /// never had (lamp-0c89, 9 Dec 15:44: a finished walk took a new step as
+    /// owed and said its closing again). Empty for a walk from before; an
+    /// older build reads past it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub order: Vec<String>,
     /// "What should I call you?" on a lamp whose eyes know nobody
     /// (`PAI_FACE_LEARN_LATER`, #7876): when it was last asked, its asks
     /// unanswered, and whether a no or "forget my face" stopped it for good.
@@ -955,6 +1038,7 @@ impl Progress {
                     && self.sentence_prompts == 0
                     && tries.is_empty()
                     && !self.walk_v2_call_accepted
+                    && !self.call_told_only
             })
         {
             return Err(invalid());
@@ -1458,11 +1542,20 @@ pub struct Onboarding {
     /// Set only after the receipt-backed success line played completely.
     /// Legacy mailbox/tool reports never set this completion capability.
     required_face_complete: bool,
+    /// Why each step that failed this voice cycle failed, with its end in
+    /// Unix ms: told to the app as `onboarding.step`'s `why` while the
+    /// step's kept end is that one. Memory only.
+    failed_why: Vec<(Step, u64, &'static str)>,
     face_flow: required_face_flow::Flow,
     /// The walk step told to the app as asked (#8871), with when in Unix
     /// ms ([`pai_msgs::OnboardingPending::asking`]), observed only when
     /// the current ask actually starts accepted playback.
     asked_told: Option<(Step, u64)>,
+    /// The face photos taken in "where you sit" (`PAI_FACE_ANGLES`).
+    sit_photos: SitPhotos,
+    /// The walk led from the app (`PAI_ONBOARDING_APP_LEADS`): who leads,
+    /// the step the app let run, and since when the lamp waits for it.
+    pub(crate) app: app_leads::Lead,
     /// Bounded current playback evidence for app ask timing.
     playing: Option<(BootId, u64)>,
     words_turn: Option<u64>,
@@ -1817,6 +1910,85 @@ pub(crate) fn under_way_now() -> bool {
     UNDER_WAY.get()
 }
 
+/// The face question in the skill's "who you are" note, which the
+/// four-angle photos leave out ([`PHOTOS_ON_THE_NAMES_YES`]).
+pub(crate) const FACE_QUESTION_ASKED: &str = "Only after a clear yes to their name, and only if you have remember_my_face, ask exactly this: \"May I remember your face, so I know you next time?\", and only after a clear yes call remember_my_face with their name.";
+/// What the "who you are" note says instead with `PAI_FACE_ANGLES`: the
+/// name's yes is the one yes, and the lamp takes the photos itself.
+pub(crate) const PHOTOS_ON_THE_NAMES_YES: &str = "Only after a clear yes to their name, call setup_step with step \"who_you_are\", outcome \"done\" and name, their name as they confirmed it, and ask nothing about their face: the lamp takes their photos itself next.";
+
+/// The walk's focus (the owner, 9 Dec): while setup's walk is under way
+/// the lamp does not chat; it stays on the walk until it is done. On unless
+/// set to `off` exactly, in walk v1 (walk v2 has its own runtime and steer,
+/// [`walk_v2::steer_note`]).
+pub const FOCUS_ENVIRONMENT: &str = "PAI_ONBOARDING_FOCUS";
+
+/// Whether the walk's focus is on in this process ([`FOCUS_ENVIRONMENT`]).
+/// A test's own thread says it ([`set_focus_for_test`]), off unless set.
+pub(crate) fn focus_on() -> bool {
+    #[cfg(test)]
+    return FOCUS_FOR_TEST.get();
+    #[cfg(not(test))]
+    return std::env::var(FOCUS_ENVIRONMENT).ok().as_deref() != Some("off");
+}
+
+#[cfg(test)]
+thread_local! {
+    static FOCUS_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// The walk's focus on or off on this test's thread.
+#[cfg(test)]
+pub(crate) fn set_focus_for_test(on: bool) {
+    FOCUS_FOR_TEST.set(on);
+}
+
+/// Whether the focus holds now: on, walk v1, and the walk under way.
+pub(crate) fn focused_now() -> bool {
+    focus_on() && !walk_v2::on() && under_way_now()
+}
+
+/// The model's note for every turn while the walk's focus holds
+/// ([`focused_now`]): the walk's own answers go on; anything else is not
+/// done now, said so in one short sentence, and the step asked again.
+pub(crate) const FOCUS_NOTE: &str = "(Setup is under way, and nothing else is done until it is finished. If their words answer what you last asked for setup, such as their name, a yes or a no, or that they touched you or called you, go on with setup as told. Never begin a setup question you were not given yourself, such as asking their name or about their face: the lamp asks each step itself. Never say you remembered or saved their face or name: the lamp keeps them itself. If they ask for anything else, do not do it and call no function for it: say in one short sentence, in their language, that you will get to it once setup is done, then ask your last setup question again, in the same words; if you have asked none yet, say only that setup begins in a moment.)";
+
+/// [`FOCUS_NOTE`] while the focus holds; none otherwise.
+pub(crate) fn focus_note() -> Option<String> {
+    focused_now().then(|| FOCUS_NOTE.to_owned())
+}
+
+/// Whether `name` is a function the walk itself needs while its focus
+/// holds: its own two, the face and name the walk keeps, the name declined,
+/// a line not for the lamp, the name heard, the volume, and the few-tools
+/// door to them. Nothing else: no search, weather, skills, tasks, memory,
+/// timers, made skills, lights or apps' tools.
+pub(crate) fn walk_tool(name: &str) -> bool {
+    is_tool(name)
+        || (!face_photos_on()
+            && matches!(
+                name,
+                crate::known_faces::REMEMBER | crate::known_faces::FORGET
+            ))
+        || matches!(
+            name,
+            learn_later::DECLINED
+                | crate::tools::NOT_FOR_ME
+                | crate::attention::HEARD_MY_NAME
+                | crate::second_provider::worker::MORE
+        )
+        || (name.starts_with("volume_") && !pai_actions::is_app_call(name))
+}
+
+/// `tools` with only the walk's own ([`walk_tool`]) while `walk` and the
+/// focus is on in walk v1; as they are otherwise.
+pub(crate) fn focused(mut tools: Vec<Tool>, walk: bool) -> Vec<Tool> {
+    if walk && focus_on() && !walk_v2::on() {
+        tools.retain(|tool| walk_tool(&tool.name));
+    }
+    tools
+}
+
 /// The model's words for a turn on `line`: while the walk is under way,
 /// without any step word ("Step three: ", "Last step: ", in any language)
 /// that `line` does not say itself (#5809: answering a name, the model said
@@ -1928,8 +2100,15 @@ impl Onboarding {
             walk.set_walk_v2();
             walk.start_gate = WalkStartGate::probe();
         }
+        walk.set_app_leads_order();
         walk.face_kept =
             pai_env::var(crate::known_faces::ENVIRONMENT).is_ok_and(|socket| !socket.is_empty());
+        // The face photos as their own step (`PAI_FACE_ANGLES`, walk v1):
+        // "who you are" keeps the name only, with no face question, and the
+        // photos keep the face right after it (the owner, 9 Dec).
+        if face_photos_on() && !walk.walk_v2 {
+            walk.face_kept = false;
+        }
         // The head pads' touches, from `--touch` Controls, only with the
         // voice's bus on.
         if pai_env::var(crate::bus_out::ENVIRONMENT).ok().as_deref() == Some("on") {
@@ -1979,6 +2158,17 @@ impl Onboarding {
         // Existing acoustic calibration is neither replaced nor erased.
         self.near.three_calls = false;
         self.near.v2 = true;
+    }
+
+    /// With `PAI_ONBOARDING_APP_LEADS` on (`app.on`), the walk's order
+    /// without "how you sound" ([`app_leads::walk_order`]).
+    pub(crate) fn set_app_leads_order(&mut self) {
+        if !self.app.on || !self.definition.order.contains(&Step::HowYouSound) {
+            return;
+        }
+        let mut definition = (*self.definition).clone();
+        definition.order = app_leads::walk_order(&definition.order, true);
+        self.definition = Arc::new(definition);
     }
 
     pub(crate) fn with_definition(
@@ -2054,8 +2244,11 @@ impl Onboarding {
             name_answer_since_us: None,
             name_invitation: None,
             required_face_complete: false,
+            failed_why: Vec::new(),
             face_flow: required_face_flow::Flow::default(),
             asked_told: None,
+            sit_photos: SitPhotos::Idle,
+            app: app_leads::Lead::from_environment(),
             playing: None,
             words_turn: None,
             playing_words: String::new(),
@@ -2469,7 +2662,8 @@ impl Onboarding {
     fn step_available(&self, step: Step) -> bool {
         match step {
             Step::Privacy => self.privacy_available(),
-            Step::HowYouSound => self.walk_v2 || self.near_available(),
+            // Led from the app, it says and hears nothing: always there.
+            Step::HowYouSound => self.app.on || self.walk_v2 || self.near_available(),
             Step::RoomSounds => self.no_slide,
             Step::FaceExpressions => false,
             Step::GivingWay => self.giving_way_available(),
@@ -3046,27 +3240,69 @@ impl Onboarding {
         pending.walk = self.pet_response_until_us.is_none() && self.under_way().unwrap_or(true);
         pending.walk_id = self.committed.walk_id;
         pending.steps_ended = self.steps_ended();
-        // The walk Lamp leads by voice (#8871): its steps, for the app,
-        // and the one asked while the walk is under way.
+        // The four-angle face photos (`PAI_FACE_ANGLES`): what pai-cloud
+        // pushes to the app, while the phase runs and a minute after.
+        pending.face_capture = face_angles::heartbeat_now();
+        // "Who you are"'s name offered to the app: each offer's id and how
+        // it settled, never the name.
+        pending.name_offers = name_offer::heartbeat_now();
+        // The walk Lamp leads by voice (#8871): its steps, for the app.
         if self.walk_v2 {
             pending.walk_steps = self.walk_steps();
-            pending.asking = self
-                .asked_told
-                .filter(|_| self.under_way() == Some(true))
-                .filter(|(step, _)| {
-                    !self.desired.steps.contains_key(step.name())
-                        && self.led.as_ref().is_some_and(|led| led.step == *step)
-                })
-                .map(|(step, at)| pai_msgs::OnboardingStepAsked {
-                    step: step.name().to_owned(),
-                    at,
-                    // "How you sound"'s calls counted (#8871 phase 2).
-                    tries: (step == Step::HowYouSound).then(|| pai_msgs::OnboardingTries {
+        }
+        // The walk led from the app (`PAI_ONBOARDING_APP_LEADS`).
+        if self.app.on && !self.walk_v2 {
+            let running = self.app_running();
+            app_leads::set_view(app_leads::View {
+                walk_id: self.desired.walk_id,
+                order: self.definition.order.clone(),
+                under_way: self.under_way() == Some(true),
+                running,
+                app_leads: self.app.app,
+                paused: self.app.paused,
+            });
+            app_leads::set_leads_now(self.app.app);
+            app_leads::set_paused_now(self.app.app && self.app.paused);
+            pending.app_walk = Some(pai_msgs::AppWalk {
+                order: self
+                    .definition
+                    .order
+                    .iter()
+                    .map(|step| step.name().to_owned())
+                    .collect(),
+                controlled_by: self.app.controlled_by().to_owned(),
+                running: running.map(|step| step.name().to_owned()),
+                asked: self
+                    .app
+                    .asked
+                    .clone()
+                    .map(|(redo, at)| pai_msgs::RedoAsked { redo, at }),
+                paused: self.app.app && self.app.paused,
+                skipped: self.app.skipped,
+            });
+        }
+        // The step asked while the walk is under way, in both walks: the
+        // app shows a step only once the lamp begins saying it (Mobile, 9
+        // Dec: on walk v1 the phone moved on the step before's end, while
+        // the lamp had not begun the next).
+        pending.asking = self
+            .asked_told
+            .filter(|_| self.under_way() == Some(true))
+            .filter(|(step, _)| {
+                !self.desired.steps.contains_key(step.name())
+                    && self.led.as_ref().is_some_and(|led| led.step == *step)
+            })
+            .map(|(step, at)| pai_msgs::OnboardingStepAsked {
+                step: step.name().to_owned(),
+                at,
+                // "How you sound"'s calls counted (#8871 phase 2).
+                tries: (self.walk_v2 && step == Step::HowYouSound).then(|| {
+                    pai_msgs::OnboardingTries {
                         ok: u8::from(self.desired.walk_v2_call_accepted),
                         need: 1,
-                    }),
-                });
-        }
+                    }
+                }),
+            });
         pending
     }
 
@@ -3087,6 +3323,16 @@ impl Onboarding {
     /// Only with a walk id, and never a `later` step, which is offered
     /// again; a step ended on a build from before this has no date and is
     /// left out.
+    /// Why `step` failed, one short word for the app (`onboarding.step`'s
+    /// `why`): "how you sound", its last call try's refusal. None for a
+    /// step with none known.
+    fn why_failed(&self, step: Step) -> Option<&'static str> {
+        match step {
+            Step::HowYouSound => self.near.why,
+            _ => None,
+        }
+    }
+
     fn steps_ended(&self) -> Vec<pai_msgs::OnboardingStepEnded> {
         if self.committed.walk_id.is_none() {
             return Vec::new();
@@ -3117,17 +3363,40 @@ impl Onboarding {
                     .steps
                     .get(step.name())
                     .filter(|kept| walk_v2 || kept.outcome != Outcome::Later)?;
+                let at = kept.ended_at_unix_ms?;
+                let why = (kept.outcome == Outcome::Failed)
+                    .then(|| {
+                        self.failed_why
+                            .iter()
+                            .find(|(failed, ended, _)| *failed == step && *ended == at)
+                    })
+                    .flatten()
+                    .map(|(_, _, why)| (*why).to_owned());
                 Some(pai_msgs::OnboardingStepEnded {
                     step: step.name().to_owned(),
                     outcome: serde_json::to_value(kept.outcome)
                         .ok()?
                         .as_str()?
                         .to_owned(),
-                    at: kept.ended_at_unix_ms?,
+                    at,
                     tries: None,
+                    why,
                 })
             })
             .collect();
+        // The step the app's `stop` cut, told `stopped` (Mobile on #9839)
+        // until a step runs again; never over an end it has since had.
+        if let Some((step, at)) = self.app.stopped.filter(|_| !walk_v2)
+            && !ended.iter().any(|end| end.step == step.name())
+        {
+            ended.push(pai_msgs::OnboardingStepEnded {
+                step: step.name().to_owned(),
+                outcome: app_leads::STOPPED.to_owned(),
+                at,
+                tries: None,
+                why: None,
+            });
+        }
         ended.sort_by_key(|ended| ended.at);
         ended
     }
@@ -3344,9 +3613,6 @@ impl Onboarding {
     /// every poll while it plays): if it asks the step led, the app is told
     /// that step asked now ([`Self::ask_playing`]).
     pub(crate) fn turn_sounded(&mut self, voice_boot: BootId, turn: u64) {
-        if !self.walk_v2 {
-            return;
-        }
         self.playing = Some((voice_boot, turn));
         self.ask_playing(voice_boot, turn);
     }
@@ -3382,9 +3648,13 @@ impl Onboarding {
     /// while the ask is only queued (run 12 on lamp-9adf: told 15:57:18.74,
     /// before Lamp's line), never for another step's words (run 11:
     /// make a skill told on "Step 6 of 7", its own ask never said).
+    ///
+    /// Walk v1 (`PAI_ONBOARDING_WALK_V2` off) too, any step in the
+    /// installed order, and only by its own first line (or "how you sound"'s
+    /// call prompt) playing: the app is told a step asked once the lamp
+    /// begins saying it, never on the step before's end (Mobile, 9 Dec).
     fn ask_playing(&mut self, voice_boot: BootId, turn: u64) {
-        if !self.walk_v2
-            || self.under_way() != Some(true)
+        if self.under_way() != Some(true)
             || self.voice_paused
             || self.storage_failed
             || !self.walk_start_allowed()
@@ -3395,7 +3665,7 @@ impl Onboarding {
             .led
             .as_ref()
             .map(|led| led.step)
-            .filter(|step| walk_v2::WALK.contains(step))
+            .filter(|step| !self.walk_v2 || walk_v2::WALK.contains(step))
         else {
             return;
         };
@@ -3412,7 +3682,8 @@ impl Onboarding {
             .state_key
             .filter(|(keyed, ..)| *keyed == step)
             .map(|(_, at, of, ..)| (at, of));
-        let said = self.words_turn == Some(turn)
+        let said = self.walk_v2
+            && self.words_turn == Some(turn)
             && place.is_some()
             && !self.playing_words.trim().is_empty()
             && walk_v2::model_turn_misses(step, &self.playing_words, place).is_none();
@@ -3658,6 +3929,7 @@ impl Onboarding {
         }
         let nudge = self.nudge;
         let face_kept = self.face_kept || self.walk_v2;
+        let photos_step = !self.walk_v2 && face_photos_on();
         let language = self.language;
         let Some(led) = self.led.as_mut().filter(|led| led.asked_us.is_some()) else {
             return;
@@ -3713,6 +3985,11 @@ impl Onboarding {
         }
         let done = match led.step {
             Step::WhoYouAre if nudge => false,
+            // With the face photos as a step, "who you are" ends only on the
+            // name confirmed (`name_confirmed`, or `setup_step` with the
+            // name), never on the walk's own reading of a yes (lamp-0c89,
+            // 9 Dec 15:52: ended with no name, the photos failed for it).
+            Step::WhoYouAre if photos_step => false,
             Step::WhoYouAre => {
                 // With a face to keep, the yes after a name is most often the
                 // yes to "May I remember your face?": the step ends when the
@@ -3785,6 +4062,19 @@ impl Onboarding {
                     }
                     false
                 } else if face_kept && led.heard.name && read.refuses {
+                    // Counts only, never the words (lamp-0c89, 9 Dec 12:05:
+                    // an 11-word line read as a no).
+                    eprintln!(
+                        "pai-voice: onboarding: who_you_are read: {} words, agrees {}, refuses {}, asks {}, again {}, puts off {}, read back {}, language {}",
+                        text.split_whitespace().count(),
+                        read.agrees,
+                        read.refuses,
+                        read.asks,
+                        read.again,
+                        read.puts_off,
+                        read_back,
+                        language.map_or("en", crate::language::Language::code)
+                    );
                     // With a face to keep, a no after a name neither ends the
                     // step nor erases the name (the Reviewer-lead's P2 on
                     // #3992): a no to "Marie, right?" ended it before the
@@ -4155,6 +4445,12 @@ impl Onboarding {
         face: Option<Framing>,
         still: bool,
     ) -> Option<String> {
+        // The app's asks (`PAI_ONBOARDING_APP_LEADS`), walk v1 only.
+        if self.app.on && !self.walk_v2 {
+            for command in app_leads::take_commands() {
+                self.app_command(command, now_us);
+            }
+        }
         if self.walk_v2 {
             if !self.walk_start_allowed() {
                 // Keep the bounded storage mailbox available for a direct
@@ -4427,7 +4723,15 @@ impl Onboarding {
             }
             self.pet_response_until_us = None;
         }
-        let Some(step) = self.next_step() else {
+        // A walk begun without the face photos never gains them.
+        self.order_as_begun();
+        // The walk led from the app: only the step it let run, then a wait.
+        let step = match self.app_gate(now_us, can_speak) {
+            AppGate::Hold => return None,
+            AppGate::Step(step) => Some(step),
+            AppGate::Lamp => self.next_step(),
+        };
+        let Some(step) = step else {
             if !self.finished_recorded && !self.desired.steps.is_empty() {
                 self.finished_recorded = true;
                 self.records
@@ -4443,6 +4747,7 @@ impl Onboarding {
         // step waits on it; the app reads it only beside an ended step.
         if self.desired.walk_id.is_none() && !self.walk_over() {
             self.desired.walk_id = Some(unix_ms());
+            self.desired.order = self.order_names();
         }
         if !self.step_available(step) {
             self.finish(step, Outcome::NotAvailable, None, now_us);
@@ -4513,6 +4818,11 @@ impl Onboarding {
                 self.owed = Some(line.to_owned());
                 return None;
             }
+        }
+        // The face photos in "where you sit": the step's own guides, waits
+        // and give-up rest while they are taken.
+        if step == Step::WhereYouSit && self.sit_photos == SitPhotos::Running {
+            return None;
         }
         if step == Step::Privacy {
             if self
@@ -4808,6 +5118,7 @@ impl Onboarding {
         }
         if step == Step::WhoYouAre
             && !self.walk_v2
+            && !face_photos_on()
             && quiet_us >= START_QUIET_US
             && !save_held
             && (led.heard.done_while_held
@@ -4985,10 +5296,15 @@ impl Onboarding {
         // (row 10 try 4 on lamp-52e6).
         let guided = led.guided_us.is_some_and(|at| at > asked_us);
         led.looked_since = face.and(led.looked_since.or(Some(now_us)));
-        let settled = self.nudge && guided;
+        // With the face photos, a face held steady 3 s is taken where it
+        // is, from the first look: the photos' own countdown frames it, and
+        // the body's gaze keeps the head moving, so "still" never came and a
+        // face in the middle heard "at the edge" (lamp-0c89, 10 Dec 10:51).
+        let photos = face_photos_on();
+        let settled = (self.nudge && guided) || photos;
         let released = self.released;
         let held = if settled {
-            face.filter(|_| released)
+            face.filter(|face| released && (!photos || face.size >= NEAR))
         } else {
             face.filter(|face| still && (face.good() || guided))
         };
@@ -5003,8 +5319,12 @@ impl Onboarding {
                 }
                 let since = *led.held_since.get_or_insert(now_us);
                 if now_us.saturating_sub(since) >= HOLD_US {
+                    // Said once: never again while the photos it began run.
+                    let photos_before = self.sit_photos;
                     self.finish(step, Outcome::Done, Some(framing), now_us);
-                    self.owed = Some(self.definition.words.sit_done.clone());
+                    if photos_before != SitPhotos::Running {
+                        self.owed = Some(self.definition.words.sit_done.clone());
+                    }
                     return None;
                 }
                 // Settled, a face that never stays still fails at 60 s.
@@ -5015,6 +5335,22 @@ impl Onboarding {
             None => {
                 led.held_since = None;
                 led.held_at = None;
+                // Why the seat is not taken yet, every 5 s (lamp-0c89, 10
+                // Dec: 31 s from the ask's end to the photos, a face there).
+                static LAST_SEAT_LOG_US: std::sync::atomic::AtomicU64 =
+                    std::sync::atomic::AtomicU64::new(0);
+                let last = LAST_SEAT_LOG_US.load(std::sync::atomic::Ordering::Relaxed);
+                if now_us.saturating_sub(last) >= 5_000_000 {
+                    LAST_SEAT_LOG_US.store(now_us, std::sync::atomic::Ordering::Relaxed);
+                    eprintln!(
+                        "pai-voice: onboarding: where_you_sit: no seat yet {} ms after the ask: face {}, still {still}, hand off {released}, settled {settled}",
+                        now_us.saturating_sub(asked_us) / 1_000,
+                        face.map_or("none".to_owned(), |face| format!(
+                            "size {:.2} at {:.2},{:.2}",
+                            face.size, face.x, face.y
+                        )),
+                    );
+                }
             }
         }
         if now_us.saturating_sub(asked_us) >= SIT_GIVE_UP_US {
@@ -5034,6 +5370,9 @@ impl Onboarding {
             && quiet_us >= GUIDE_EVERY_US
             && led.guided_us == Some(asked_us)
             && (!off_middle || looked)
+            // With the photos, a face in the middle is never told it is at
+            // the edge: held back only by a hand on the lamp, it waits.
+            && !(photos && face.is_some_and(|face| face.good()))
         {
             led.guided_us = Some(now_us);
             let note = match face {
@@ -5066,6 +5405,12 @@ impl Onboarding {
                 .find(|step| !self.desired.steps.contains_key(step.name()));
         }
         let unix_s = unix_ms() / 1_000;
+        // With the app leading (`PAI_ONBOARDING_APP_LEADS`) the lamp never
+        // picks a step up by itself: no `later` or not-available step is
+        // offered again by voice, only by the app's `start`/`go` (the owner,
+        // 10 Dec: on lamp-0c89, 30 min after the app's `stop skipped`, the
+        // name was asked three times unbidden).
+        let reoffer = !self.app.on;
         if self.privacy_flow.context.is_some()
             && self.definition.order.contains(&Step::Privacy)
             && self.desired.steps.get("privacy").is_none_or(|kept| {
@@ -5094,7 +5439,8 @@ impl Onboarding {
             })
             .or_else(|| {
                 self.definition.order.iter().copied().find(|step| {
-                    self.step_available(*step)
+                    reoffer
+                        && self.step_available(*step)
                         && self.desired.steps.get(step.name()).is_some_and(|kept| {
                             kept.outcome == Outcome::NotAvailable
                                 // One that came from `later` and has had its
@@ -5118,7 +5464,8 @@ impl Onboarding {
                     .max()
                     .unwrap_or(0);
                 self.definition.order.iter().copied().find(|step| {
-                    self.step_available(*step)
+                    reoffer
+                        && self.step_available(*step)
                         && self.desired.steps.get(step.name()).is_some_and(|kept| {
                             kept.outcome == Outcome::Later
                                 && kept.later_offers < MOST_LATER_OFFERS
@@ -5388,6 +5735,33 @@ impl Onboarding {
     }
 
     fn finish(&mut self, step: Step, outcome: Outcome, framing: Option<Framing>, now_us: u64) {
+        // With the face photos at setup (walk v1), "where you sit" seen is
+        // where they are taken: the step ends once they end (the owner, 9
+        // Dec).
+        // While they are taken nothing else ends the step, whatever its own
+        // checks say (lamp-0c89, 9 Dec 16:38: the person turning for the
+        // angles ended "where you sit" mid-photos, told to the app).
+        if step == Step::WhereYouSit && self.sit_photos == SitPhotos::Running {
+            return;
+        }
+        if step == Step::WhereYouSit
+            && outcome == Outcome::Done
+            && face_photos_on()
+            && !self.walk_v2
+            && self.sit_photos == SitPhotos::Idle
+            && self.begin_sit_photos(now_us)
+        {
+            return;
+        }
+        // "Who you are" ended: the photos kept under its name, or let go.
+        if step == Step::WhoYouAre
+            && face_photos_on()
+            && !self.walk_v2
+            && self.sit_photos == SitPhotos::Taken
+        {
+            self.settle_sit_photos(outcome);
+            self.sit_photos = SitPhotos::Idle;
+        }
         if self.walk_v2
             && step == Step::WhoYouAre
             && (outcome != Outcome::Done
@@ -5485,6 +5859,13 @@ impl Onboarding {
         if outcome == Outcome::Skipped {
             self.desired.took_back(step.name());
         }
+        let ended_at_unix_ms = unix_ms();
+        self.failed_why.retain(|(failed, ..)| *failed != step);
+        if outcome == Outcome::Failed
+            && let Some(why) = self.why_failed(step)
+        {
+            self.failed_why.push((step, ended_at_unix_ms, why));
+        }
         self.desired.steps.insert(
             step.name().to_owned(),
             Kept {
@@ -5493,7 +5874,7 @@ impl Onboarding {
                 framing,
                 offered_at_unix_s,
                 later_offers,
-                ended_at_unix_ms: Some(unix_ms()),
+                ended_at_unix_ms: Some(ended_at_unix_ms),
             },
         );
         // The owner's #841 decision: giving way is the only onboarding
@@ -5526,8 +5907,11 @@ impl Onboarding {
                 .order
                 .iter()
                 .any(|step| self.desired.steps.get(step.name()).is_some_and(answered));
-        if (outcome == Outcome::Done && step == Step::Preferences)
-            || (step != Step::Preferences && !ended_before && (last || ended_the_walk))
+        // While the app leads, the closing waits for its `finish` (or the
+        // lamp's own lead once the app goes quiet, [`Self::app_gate`]).
+        if !self.app.app
+            && ((outcome == Outcome::Done && step == Step::Preferences)
+                || (step != Step::Preferences && !ended_before && (last || ended_the_walk)))
         {
             // Kept without a name: the name is the one known when it is said.
             // The walk Lamp leads by voice says what it learned (#8871).
@@ -5637,12 +6021,469 @@ impl Onboarding {
     /// the walk knows at this moment (#4080), the nameless line once their
     /// face is forgotten (the reviewers' P1 on #5809).
     fn closing_line(&self) -> Option<String> {
-        self.closing
-            .as_deref()
-            .map(|done| in_language::with_name(done, self.desired.owner.as_deref()))
+        self.closing.as_deref().map(|done| {
+            in_language::with_name(&self.with_call_guide(done), self.desired.owner.as_deref())
+        })
+    }
+
+    /// With the switch on, the walk's closing (done, or ended by the app's
+    /// stop) ends with how to call the lamp ([`app_leads::CALL_GUIDE`]),
+    /// inside its quoted line; never the paused walk's line.
+    fn with_call_guide(&self, done: &str) -> String {
+        if !self.app.on
+            || done == app_leads::STOPPED_CLOSED
+            || fixed_words(done).is_none()
+        {
+            return done.to_owned();
+        }
+        match done.strip_suffix("\")") {
+            Some(line) => format!("{line} {}\")", app_leads::CALL_GUIDE),
+            None => done.to_owned(),
+        }
     }
 
     /// Every step in the skill's order has an outcome.
+    /// The walk's steps' names, as its file keeps them ([`Progress::order`]).
+    fn order_names(&self) -> Vec<String> {
+        self.definition
+            .order
+            .iter()
+            .map(|step| step.name().to_owned())
+            .collect()
+    }
+
+    /// A walk keeps the order it began with ([`Progress::order`]): a step
+    /// of today's order it never had is kept as skipped, silently, never led
+    /// nor told to the app, so a restart on another build adds nothing to a
+    /// walk under way or over. A walk from before it, ended, is kept so too.
+    fn order_as_begun(&mut self) {
+        if self.desired.walk_id.is_none() {
+            return;
+        }
+        let begun: Vec<String> = if self.desired.order.is_empty() {
+            // A walk from before the order was kept: as it is, if it ended.
+            let ended = self
+                .definition
+                .order
+                .iter()
+                .filter(|step| **step != Step::Privacy)
+                .all(|step| self.desired.steps.contains_key(step.name()));
+            if !ended {
+                self.desired.order = self.order_names();
+                self.save();
+                return;
+            }
+            self.desired.steps.keys().cloned().collect()
+        } else {
+            self.desired.order.clone()
+        };
+        let missing: Vec<Step> = self
+            .definition
+            .order
+            .iter()
+            .copied()
+            .filter(|step| {
+                !begun.iter().any(|name| name == step.name())
+                    && !self.desired.steps.contains_key(step.name())
+                    && self.led.as_ref().is_none_or(|led| led.step != *step)
+            })
+            .collect();
+        if missing.is_empty() {
+            return;
+        }
+        let at_unix_s = unix_ms() / 1_000;
+        for step in missing {
+            eprintln!(
+                "pai-voice: onboarding: {}: not in the order this walk began with: not owed",
+                step.name()
+            );
+            self.desired.steps.insert(
+                step.name().to_owned(),
+                Kept {
+                    outcome: Outcome::Skipped,
+                    at_unix_s,
+                    framing: None,
+                    offered_at_unix_s: None,
+                    later_offers: 0,
+                    ended_at_unix_ms: None,
+                },
+            );
+        }
+        self.save();
+    }
+
+    /// "Where you sit" seen done, with the face photos at setup: the four
+    /// angles begin there, the person sat facing the lamp (the owner, 9
+    /// Dec), and the step ends once they do ([`face_angles::BY_PHOTOS`]).
+    /// The photos are kept pending in the eyes, under no name, until "who
+    /// you are" confirms one. False when they can't begin (no eyes here,
+    /// one running): the step ends as before.
+    fn begin_sit_photos(&mut self, now_us: u64) -> bool {
+        #[cfg(test)]
+        if let Some(begun) = SIT_PHOTOS_FOR_TEST.get() {
+            self.sit_photos = SitPhotos::Running;
+            let _ = now_us;
+            return begun;
+        }
+        let Some(eyes) = std::env::var_os(crate::known_faces::ENVIRONMENT)
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+        else {
+            return false;
+        };
+        let save = face_angles::Save {
+            name: String::new(),
+            one_face: std::env::var(crate::known_faces::NAMES_ENVIRONMENT).as_deref()
+                == Ok("checked"),
+            apart: false,
+            known_only: false,
+            pending: true,
+        };
+        if !face_angles::begin(&eyes, &self.file, save) {
+            return false;
+        }
+        self.sit_photos = SitPhotos::Running;
+        self.records
+            .push(json!({"kind":"onboarding_sit_photos","state":"begun","at_us":now_us}));
+        eprintln!("pai-voice: onboarding: where_you_sit: seen; the face photos begin");
+        true
+    }
+
+    /// The face photos taken at setup, with "who you are" ended: kept under
+    /// the name it confirmed (replacing any face kept for that name or
+    /// face), or let go with no name, so nothing unnamed stays.
+    fn settle_sit_photos(&mut self, outcome: Outcome) {
+        let name = (outcome == Outcome::Done)
+            .then(|| self.desired.owner.clone())
+            .flatten();
+        #[cfg(test)]
+        {
+            SIT_PHOTOS_SETTLED.with(|settled| settled.borrow_mut().push(name.clone()));
+            return;
+        }
+        #[cfg(not(test))]
+        {
+            let Some(eyes) = std::env::var_os(crate::known_faces::ENVIRONMENT).map(PathBuf::from)
+            else {
+                return;
+            };
+            match name {
+                Some(name) => face_angles::attach_pending(
+                    &eyes,
+                    &name,
+                    std::env::var(crate::known_faces::NAMES_ENVIRONMENT).as_deref()
+                        == Ok("checked"),
+                ),
+                None => face_angles::discard_pending(&eyes),
+            }
+        }
+    }
+
+    /// The step running now: led and not ended.
+    fn app_running(&self) -> Option<Step> {
+        self.led
+            .as_ref()
+            .map(|led| led.step)
+            .filter(|step| !self.desired.steps.contains_key(step.name()))
+            .filter(|_| self.under_way() == Some(true))
+    }
+
+    /// One of the app's asks ([`app_leads::Command`]), taken at `now_us`.
+    pub(crate) fn app_command(&mut self, command: app_leads::Command, now_us: u64) {
+        let lead_back = |app: &mut app_leads::Lead| {
+            app.app = true;
+            app.lamp = false;
+            app.waiting_since_us = None;
+            app.heard_us = Some(now_us);
+            app.paused = false;
+            app.stopped = None;
+            app.skipped = false;
+        };
+        match command {
+            app_leads::Command::Lead { walk_id } => {
+                lead_back(&mut self.app);
+                if self.desired.walk_id.is_none() {
+                    self.desired.walk_id = Some(walk_id);
+                    self.desired.order = self.order_names();
+                    self.save();
+                }
+            }
+            app_leads::Command::Over { walk_id } => {
+                // Start over: no name check of before stays (Mobile on
+                // #9839, 14 Dec).
+                name_offer::reset();
+                self.app.by_app = true;
+                self.apply_mailbox("{\"redo\":true}", now_us);
+                self.app.by_app = false;
+                lead_back(&mut self.app);
+                self.app.permitted = None;
+                self.app.asked = None;
+                self.desired.walk_id = Some(walk_id);
+                self.desired.order = self.order_names();
+                self.save();
+            }
+            app_leads::Command::Go { step } => {
+                // An older app's `go how_you_sound`, out of the order with
+                // the switch on: taken, and done at once (`near_told_only`).
+                if !self.definition.order.contains(&step) && step != Step::HowYouSound {
+                    return;
+                }
+                if self.app_running().is_some_and(|running| running != step) {
+                    return;
+                }
+                // "Who you are" begun (again) by the app: its name check
+                // starts anew, never one already settled.
+                let again = self.app_running() == Some(step);
+                if step == Step::WhoYouAre && !again {
+                    name_offer::reset();
+                }
+                lead_back(&mut self.app);
+                // The step running asked again (the app's Retry, Mobile on
+                // #9839, 14 Dec): cut, as a stop cuts it, and run anew from
+                // its first line; the walk and the other steps' ends stay.
+                if again {
+                    eprintln!(
+                        "pai-voice: onboarding: the app asked {} again while it ran: begun anew",
+                        step.name()
+                    );
+                    self.drop_led();
+                    if step == Step::WhereYouSit && face_angles::running() {
+                        face_angles::stop(false);
+                    }
+                    self.app.by_app = true;
+                    self.redo_step(step, now_us);
+                    self.app.by_app = false;
+                }
+                if self.desired.steps.contains_key(step.name()) {
+                    self.app.by_app = true;
+                    self.redo_step(step, now_us);
+                    self.app.by_app = false;
+                } else if step == Step::WhereYouSit
+                    && face_photos_on()
+                    && !self.walk_v2
+                    && self.sit_photos == SitPhotos::Idle
+                    && sit_photos_complete(self.desired.walk_id)
+                {
+                    // "Where you sit" cut by `stop closed` with all four
+                    // photos already kept this walk: done at once, not
+                    // taken again (Mobile's question on #9839, 10 Dec).
+                    eprintln!(
+                        "pai-voice: onboarding: where_you_sit: the four photos are kept from before: done"
+                    );
+                    self.records.push(json!({"kind":"onboarding_sit_photos",
+                        "state":"kept_from_before","at_us":now_us}));
+                    self.sit_photos = SitPhotos::Taken;
+                    self.finish(step, Outcome::Done, None, now_us);
+                    self.owed = Some(app_leads::PHOTOS_ALREADY.to_owned());
+                    // The name already confirmed: kept under it at once.
+                    if self
+                        .desired
+                        .steps
+                        .get(Step::WhoYouAre.name())
+                        .is_some_and(|kept| kept.outcome == Outcome::Done)
+                        && self.desired.owner.is_some()
+                    {
+                        self.settle_sit_photos(Outcome::Done);
+                        self.sit_photos = SitPhotos::Idle;
+                    }
+                    self.records.push(json!({"kind":"onboarding_app",
+                        "command":format!("{command:?}"),"at_us":now_us}));
+                    return;
+                }
+                self.app.permitted = Some(step);
+            }
+            app_leads::Command::Finish => {
+                // Each finish of the app's is told it (`onboarding.done`),
+                // a redo's too (Mobile, 9 Dec): dated again once its
+                // closing has played, so pai-cloud sends the new date.
+                if self.desired.done_at_unix_ms.is_some() {
+                    self.desired.done_at_unix_ms = None;
+                    self.desired.done_waits_closing = true;
+                    if self.closing.is_none() {
+                        self.closing = Some(self.preferences_done().to_owned());
+                    }
+                }
+                let left: Vec<Step> = self
+                    .definition
+                    .order
+                    .iter()
+                    .copied()
+                    .filter(|step| !self.desired.steps.contains_key(step.name()))
+                    .collect();
+                self.drop_led();
+                for step in left {
+                    self.finish(step, Outcome::Later, None, now_us);
+                }
+                self.app_closing();
+                // The walk is over: later offers go on as the lamp's own.
+                self.app = app_leads::Lead {
+                    on: self.app.on,
+                    lamp: true,
+                    ..app_leads::Lead::default()
+                };
+            }
+            // Any stop of the app's ends onboarding for good, `closed` as
+            // `skipped` (the owner, 11 Dec): `onboarding.done` with
+            // `skipped`, nothing resumed or offered again, the photos still
+            // pending dropped. Only the app's silence pauses the walk.
+            app_leads::Command::Stop { .. } => self.app_stop(true, now_us),
+            app_leads::Command::Seen => {
+                if self.app.app {
+                    self.app.heard_us = Some(now_us);
+                }
+                // Not a record: it comes every 10 s.
+                return;
+            }
+        }
+        self.records.push(
+            json!({"kind":"onboarding_app","command":format!("{command:?}"),
+            "at_us":now_us}),
+        );
+    }
+
+    /// The app stopped the walk (`onboarding.stop`, Mobile on #9839, 10
+    /// Dec), or went quiet while it led (as `closed`): the step running is
+    /// cut and its face photos ended, the step told `stopped`. `closed`
+    /// pauses the walk with one short line, nothing more until the app's
+    /// `start` or `go`; `skipped` ends it as `finish` does, with its own
+    /// line for the closing and `onboarding.done` saying `skipped`.
+    fn app_stop(&mut self, skipped: bool, now_us: u64) {
+        let cut = self.app_running();
+        let led = self.drop_led();
+        self.app.permitted = None;
+        // The photos are stopped whenever they run in this process, even
+        // when this walk's state no longer says so (lamp-e82d, 14 Dec: a
+        // skip with "no step cut" left them taking angles for a minute).
+        if self.sit_photos == SitPhotos::Running || face_angles::running() {
+            // Paused, the angles kept so far stay pending for this walk.
+            face_angles::stop(!skipped);
+            self.sit_photos = SitPhotos::Idle;
+        }
+        // A name offered to the app is void.
+        name_offer::stopped();
+        let stopped = cut
+            .or(led.map(|led| led.step))
+            .filter(|step| !self.desired.steps.contains_key(step.name()))
+            .map(|step| (step, unix_ms()));
+        eprintln!(
+            "pai-voice: onboarding: the app stopped the walk ({}), {} cut",
+            if skipped { "skipped" } else { "closed" },
+            stopped.map_or("no step", |(step, _)| step.name())
+        );
+        if !skipped {
+            self.app.paused = true;
+            self.app.stopped = stopped;
+            self.owed = Some(app_leads::STOPPED_CLOSED.to_owned());
+            return;
+        }
+        // Dated (again) once its line has played, as a finish's is: the
+        // app's `onboarding.done` with `skipped`, a first walk's too.
+        self.desired.done_at_unix_ms = None;
+        self.desired.done_waits_closing = true;
+        self.closing = Some(app_leads::STOPPED_SKIPPED.to_owned());
+        let left: Vec<Step> = self
+            .definition
+            .order
+            .iter()
+            .copied()
+            .filter(|step| !self.desired.steps.contains_key(step.name()))
+            .collect();
+        for step in left {
+            self.finish(step, Outcome::Later, None, now_us);
+        }
+        self.app_closing();
+        self.app = app_leads::Lead {
+            on: self.app.on,
+            lamp: true,
+            stopped,
+            skipped: true,
+            ..app_leads::Lead::default()
+        };
+    }
+
+    /// The walk's closing, said once the app ends the walk (or the lamp
+    /// takes the lead back with every step ended).
+    fn app_closing(&mut self) {
+        if self.closing.is_none() {
+            self.closing = Some(self.preferences_done().to_owned());
+            if self.desired.done_at_unix_ms.is_none() {
+                self.desired.done_waits_closing = true;
+            }
+            self.save();
+        }
+    }
+
+    /// A redo asked by voice while the app leads: told to the app
+    /// (`onboarding.asked`), nothing redone here.
+    fn app_redo_asked(&mut self, what: &str) {
+        let what = if what == REDO_ALL {
+            Some(REDO_ALL.to_owned())
+        } else {
+            Step::named(what)
+                .filter(|step| self.definition.order.contains(step))
+                .map(|step| step.name().to_owned())
+        };
+        if let Some(what) = what {
+            eprintln!("pai-voice: onboarding: a redo of {what} asked by voice, left to the app");
+            self.app.asked = Some((what, unix_ms()));
+        }
+        // Its own fixed line, never the model's: where in the app to go.
+        self.owed = Some(app_leads::REDO_IN_THE_APP.to_owned());
+    }
+
+    /// Which step the walk may lead now, with `PAI_ONBOARDING_APP_LEADS`:
+    /// the lamp's own choice ([`AppGate::Lamp`]) with the switch off or the
+    /// lamp leading; while the app leads, the step running or the one its
+    /// `go` let run, else nothing until it says ([`AppGate::Hold`]). A walk
+    /// not yet begun waits [`app_leads::WAIT_US`] for the app's `start`,
+    /// then the lamp leads it. Once an app led, the lamp never goes on by
+    /// itself (the owner, 10 Dec): no word from it for
+    /// [`app_leads::WAIT_US`] (`start`, `go`, `stop` or its `get`, `seen`)
+    /// pauses the walk as its `stop closed` would.
+    fn app_gate(&mut self, now_us: u64, _quiet: bool) -> AppGate {
+        if !self.app.on || self.walk_v2 {
+            return AppGate::Lamp;
+        }
+        if !self.app.app {
+            let not_begun = self.led.is_none()
+                && self.desired.steps.is_empty()
+                && self.under_way() == Some(true);
+            if self.app.lamp || !not_begun {
+                return AppGate::Lamp;
+            }
+            let since = *self.app.waiting_since_us.get_or_insert(now_us);
+            if now_us.saturating_sub(since) < app_leads::WAIT_US {
+                return AppGate::Hold;
+            }
+            self.app.lamp = true;
+            self.app.waiting_since_us = None;
+            eprintln!("pai-voice: onboarding: no app asked to lead the walk: the lamp leads it");
+            return AppGate::Lamp;
+        }
+        if self.app.paused {
+            return AppGate::Hold;
+        }
+        let heard = *self.app.heard_us.get_or_insert(now_us);
+        if now_us.saturating_sub(heard) >= app_leads::WAIT_US {
+            eprintln!("pai-voice: onboarding: no word from the app that leads: the walk paused");
+            self.records.push(
+                json!({"kind":"onboarding_app","command":"quiet: paused","at_us":now_us}),
+            );
+            self.app_stop(false, now_us);
+            return AppGate::Hold;
+        }
+        if let Some(running) = self.app_running() {
+            return AppGate::Step(running);
+        }
+        if let Some(step) = self.app.permitted {
+            if !self.desired.steps.contains_key(step.name()) {
+                return AppGate::Step(step);
+            }
+            self.app.permitted = None;
+        }
+        AppGate::Hold
+    }
+
     fn walk_over(&self) -> bool {
         self.definition
             .order
@@ -5735,11 +6576,18 @@ impl Onboarding {
         if step == Step::WhoYouAre && self.face_no_ask {
             return skill::WHO_YOU_ARE_NO_ASK.to_owned();
         }
-        if visit {
+        let note = if visit {
             self.definition.visit_reoffer(step).to_owned()
         } else {
             self.definition.note(step, again).to_owned()
+        };
+        // The four-angle photos (`PAI_FACE_ANGLES`, walk v1): one yes, the
+        // name's, and no face question (lamp-0c89, 9 Dec 14:18: the name's
+        // yes, then "May I remember your face?" and its yes, looped).
+        if step == Step::WhoYouAre && face_angles::on() && !self.walk_v2 {
+            return note.replace(FACE_QUESTION_ASKED, PHOTOS_ON_THE_NAMES_YES);
         }
+        note
     }
 
     /// "Who you are" just ended done with no face saved, on a lamp that
@@ -5998,6 +6846,18 @@ impl Onboarding {
     /// every other step keeps what it ended with.
     fn redo_step(&mut self, step: Step, now_us: u64) {
         self.storage_failed = false;
+        // The step redone is told asked again once its ask plays.
+        self.asked_told = None;
+        if step == Step::WhoYouAre {
+            name_offer::reset();
+        }
+        if step == Step::WhereYouSit {
+            // Photos still running from before end first, their angles let go.
+            if self.sit_photos == SitPhotos::Running || face_angles::running() {
+                face_angles::stop(false);
+            }
+            self.sit_photos = SitPhotos::Idle;
+        }
         if self.walk_v2 {
             self.fence_walk_evidence();
             if let Some(index) = walk_v2::WALK
@@ -6022,6 +6882,7 @@ impl Onboarding {
             Step::HowYouSound => {
                 self.forget_near();
                 self.near.generation = 0;
+                self.desired.call_told_only = false;
                 self.desired.near_call_prompts = 0;
                 self.desired.walk_v2_call_started_unix_ms = 0;
                 self.near.v2_started_us = None;
@@ -6295,6 +7156,26 @@ impl Onboarding {
                 }
                 continue;
             }
+            // A redo by voice while the app leads is the app's to decide
+            // (`PAI_ONBOARDING_APP_LEADS`): asked of it, nothing redone.
+            if let Some(what) = told.get("redo_asked").and_then(Value::as_str) {
+                self.app_redo_asked(what);
+                continue;
+            }
+            // With the switch on, a redo by voice is never done here,
+            // whoever leads and walk or none (re-onboarding starts from
+            // the app, the owner, 9 Dec).
+            if self.app.on && !self.walk_v2 && !self.app.by_app {
+                if told.get("redo").and_then(Value::as_bool) == Some(true) {
+                    self.app_redo_asked(REDO_ALL);
+                    continue;
+                }
+                if let Some(step) = told.get("redo_step").and_then(Value::as_str) {
+                    let step = step.to_owned();
+                    self.app_redo_asked(&step);
+                    continue;
+                }
+            }
             if told.get("redo").and_then(Value::as_bool) == Some(true) {
                 if self.walk_v2
                     && (told.get("walk_confirmed").and_then(Value::as_bool) != Some(true)
@@ -6355,6 +7236,13 @@ impl Onboarding {
                 self.redoing_one = None;
                 self.opener_turn = None;
                 self.opener_unsaid = 0;
+                // The new walk's first step is told asked again, with its id.
+                self.asked_told = None;
+                // Photos waiting for a name from the walk before: let go.
+                if self.sit_photos == SitPhotos::Taken {
+                    self.settle_sit_photos(Outcome::Skipped);
+                }
+                self.sit_photos = SitPhotos::Idle;
                 self.led = None;
                 self.owed = None;
                 self.owed_after = None;
@@ -6424,6 +7312,26 @@ impl Onboarding {
                 }
                 continue;
             }
+            // No name in the walk's own "who you are" answers (`who_words`,
+            // the face photos on): the step it leads ends `later`.
+            if step == Some(Step::WhoYouAre)
+                && !self.walk_v2
+                && told.get("by").and_then(Value::as_str) == Some("read_back")
+                && told.get("outcome").and_then(Value::as_str) == Some("later")
+            {
+                if self
+                    .led
+                    .as_ref()
+                    .is_some_and(|led| led.step == Step::WhoYouAre)
+                {
+                    eprintln!(
+                        "pai-voice: onboarding: who_you_are: no name in {} lines: later",
+                        who_words::MOST_TRIES
+                    );
+                    self.finish(Step::WhoYouAre, Outcome::Later, None, now_us);
+                }
+                continue;
+            }
             let outcome = told
                 .get("outcome")
                 .and_then(Value::as_str)
@@ -6437,9 +7345,85 @@ impl Onboarding {
                     "why":"required_receipt_only","at_us":now_us}));
                 continue;
             }
+            // The face photos' end in "where you sit" ([`face_angles::BY_PHOTOS`]):
+            // the step ends done, the sitting seen before them.
+            if step == Step::WhereYouSit
+                && told.get("by").and_then(Value::as_str) == Some(face_angles::BY_PHOTOS)
+            {
+                if self.sit_photos == SitPhotos::Running && outcome == Outcome::Failed {
+                    self.sit_photos = SitPhotos::Idle;
+                    self.records.push(json!({"kind":"onboarding_sit_photos",
+                        "state":"camera_fault","at_us":now_us}));
+                    self.finish(step, Outcome::Failed, None, now_us);
+                } else if self.sit_photos == SitPhotos::Running {
+                    self.sit_photos = SitPhotos::Taken;
+                    self.finish(step, Outcome::Done, None, now_us);
+                    // Taken again with the name already confirmed (the
+                    // app's go of "where you sit" after "who you are"):
+                    // kept under it at once.
+                    if self
+                        .desired
+                        .steps
+                        .get(Step::WhoYouAre.name())
+                        .is_some_and(|kept| kept.outcome == Outcome::Done)
+                        && self.desired.owner.is_some()
+                    {
+                        self.settle_sit_photos(Outcome::Done);
+                        self.sit_photos = SitPhotos::Idle;
+                    }
+                }
+                continue;
+            }
+            // "Who you are" done with no name and none confirmed before, with
+            // the photos as a step: not taken, the step waits for the name
+            // (lamp-0c89, 9 Dec 15:52).
+            if step == Step::WhoYouAre
+                && outcome == Outcome::Done
+                && face_photos_on()
+                && !self.walk_v2
+                && self.desired.owner.is_none()
+                && told
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .is_none_or(|name| name.trim().is_empty())
+            {
+                eprintln!(
+                    "pai-voice: onboarding: who_you_are done with no name: not taken, the face photos need it"
+                );
+                continue;
+            }
+            // "Who you are" done with the name confirmed: the photos keep the
+            // face under it (`PAI_FACE_ANGLES`).
+            if step == Step::WhoYouAre
+                && outcome == Outcome::Done
+                && face_photos_on()
+                && let Some(name) = told
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|name| !name.is_empty() && name.len() <= 64)
+            {
+                self.desired.owner = Some(name.to_owned());
+            }
             // Only the step being led, and a measured step only skipped:
             // "where you sit" is done by what the eyes see and "touch" by
             // what Controls feels, never by a word.
+            // "Who you are" answered by the walk's own lines (the name said
+            // back and one yes) before its ask began playing counts as asked:
+            // the name is the step's (lamp-e82d, 12 Dec 10:25: the yes was
+            // refused twice as not asked yet, and the name asked again).
+            if step == Step::WhoYouAre
+                && told.get("by").and_then(Value::as_str) == Some("read_back")
+                && let Some(held) = self
+                    .led
+                    .as_mut()
+                    .filter(|held| held.step == Step::WhoYouAre && held.asked_us.is_none())
+            {
+                held.asked_us = Some(now_us);
+                eprintln!(
+                    "pai-voice: onboarding: who_you_are answered before its ask played: taken as asked"
+                );
+            }
             let led = self
                 .led
                 .as_ref()
@@ -6641,6 +7625,13 @@ impl Onboarding {
                 {
                     self.owed_after = self.owed.replace(line.to_owned());
                 }
+            } else if by_face && step == Step::WhoYouAre && face_angles::on() && !self.walk_v2 {
+                // The four-angle photos take the face when "who you are"
+                // comes (lamp-0c89, 9 Dec 14:19: a save before it was asked
+                // ended it at once, and no photos were taken).
+                eprintln!(
+                    "pai-voice: onboarding: a face saved before \"who you are\" was asked: not kept for it, the photos take it (PAI_FACE_ANGLES)"
+                );
             } else if by_face && step == Step::WhoYouAre {
                 // Saved while another step was led, or before this one was
                 // asked (a tester's 7071 lamp, 27 Oct: the name told while
@@ -7666,7 +8657,8 @@ pub fn tools() -> Vec<Tool> {
                 "type": "object",
                 "properties": {
                     "step": {"type": "string"},
-                    "outcome": {"type": "string", "enum": ["done", "skipped", "failed"]}
+                    "outcome": {"type": "string", "enum": ["done", "skipped", "failed"]},
+                    "name": {"type": "string", "description": "Their name as they confirmed it, when you asked it and they said yes to it."}
                 },
                 "required": ["outcome"]
             })),
@@ -7723,11 +8715,13 @@ pub(crate) fn installed_order() -> Option<&'static [Step]> {
                 .ok()
                 // The walk Lamp leads by voice (#8871): the runner's order.
                 .map(|definition| {
-                    if walk_v2::on() {
+                    let order = if walk_v2::on() {
                         walk_v2::with_steps(&definition.order)
                     } else {
                         definition.order
-                    }
+                    };
+                    // Led from the app: no "how you sound".
+                    app_leads::walk_order(&order, app_leads::on())
                 })
         })
         .as_deref()
@@ -7780,7 +8774,29 @@ fn refuse_redo(order: Option<&[Step]>) -> (Value, bool) {
     (json!({ "error": error }), true)
 }
 
+/// What the model is told of a redo by voice while the app leads the walk
+/// (`PAI_ONBOARDING_APP_LEADS`): the app decides, the lamp says so.
+pub(crate) const APP_REDO_NOTE: &str = "Setup is redone only from the app: nothing was redone here. The lamp tells them where in the app itself, so say nothing about it.";
+
 fn answer(file: &Path, call: &ToolCall, order: Option<&[Step]>) -> (Value, bool) {
+    // The walk led from the app (`PAI_ONBOARDING_APP_LEADS`): a redo is
+    // asked of it, never done here, whoever leads and walk or none.
+    if call.name == REDO && app_leads::on() && !walk_v2::on() {
+        let said = call.args.get("step").and_then(Value::as_str);
+        let what = match said {
+            Some(REDO_ALL) => Some(REDO_ALL.to_owned()),
+            Some(said) => Some(
+                Step::spoken(said)
+                    .map_or_else(|| REDO_ALL.to_owned(), |step| step.name().to_owned()),
+            ),
+            // Unclear which: the whole setup, for the app to offer.
+            None => Some(REDO_ALL.to_owned()),
+        };
+        if let Some(what) = what {
+            let _ = post(file, &json!({ "redo_asked": what }));
+        }
+        return (json!({"ok": true, "note": APP_REDO_NOTE}), true);
+    }
     if call.name == REDO && walk_v2::on() {
         // A model proposal cannot stand in for the person's fresh answer to
         // the local start-over confirmation. In particular, repetition is
@@ -7827,8 +8843,31 @@ fn answer(file: &Path, call: &ToolCall, order: Option<&[Step]>) -> (Value, bool)
             }
             // No step named: the step the runner leads now, which only it
             // knows (#5499). It takes it only for that step, as it may end.
+            // Their name as confirmed, for the face photos (`PAI_FACE_ANGLES`).
+            let name = call
+                .args
+                .get("name")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|name| !name.is_empty() && name.len() <= 64);
+            // With the face photos as a step, "who you are" is done only
+            // with the name confirmed, for the photos to keep the face under.
+            if step == Some(Step::WhoYouAre.name())
+                && outcome == Some("done")
+                && name.is_none()
+                && face_photos_on()
+            {
+                return (
+                    json!({"error": "Give name too: their name as they confirmed it, then call this again."}),
+                    true,
+                );
+            }
             if step.is_none_or(str::is_empty) && outcome.and_then(Outcome::named).is_some() {
-                if post(file, &json!({"outcome": outcome})).is_err() {
+                let mut line = json!({ "outcome": outcome });
+                if let Some(name) = name {
+                    line["name"] = json!(name);
+                }
+                if post(file, &line).is_err() {
                     return (
                         json!({"error": "I could not note that just now. Go on all the same."}),
                         false,
@@ -7865,7 +8904,11 @@ fn answer(file: &Path, call: &ToolCall, order: Option<&[Step]>) -> (Value, bool)
                     return (json!({"ok": true, "note": PREFERENCES_ANSWER}), true);
                 }
                 (Some(step), Some(told)) if step.reportable(told) => {
-                    json!({"step": step.name(), "outcome": outcome})
+                    let mut line = json!({"step": step.name(), "outcome": outcome});
+                    if let Some(name) = name.filter(|_| step == Step::WhoYouAre) {
+                        line["name"] = json!(name);
+                    }
+                    line
                 }
                 (Some(Step::Privacy), Some(_)) => {
                     return (
@@ -7913,6 +8956,57 @@ fn answer(file: &Path, call: &ToolCall, order: Option<&[Step]>) -> (Value, bool)
             json!({"error": "I could not note that just now. Go on all the same."}),
             false,
         ),
+    }
+}
+
+/// The face photos in "where you sit" ended (`face_angles::run`, pending
+/// mode): the step done, the sitting seen before them; `kept` whether any
+/// photo waits for the name.
+/// The face photos stopped by the camera (`why`): "where you sit" ends
+/// failed, never a silent success (the owner, 9 Dec).
+pub fn photos_failed(file: &Path, why: &str) {
+    let line = json!({"step": Step::WhereYouSit.name(), "outcome": "failed",
+        "by": face_angles::BY_PHOTOS, "why": why});
+    if let Err(error) = post(file, &line) {
+        eprintln!("pai-voice: onboarding: the face photos' fault not noted: {error}");
+    }
+}
+
+pub fn photos_ended(file: &Path, kept: bool) {
+    let line = json!({"step": Step::WhereYouSit.name(), "outcome": "done",
+        "by": face_angles::BY_PHOTOS, "kept": kept});
+    if let Err(error) = post(file, &line) {
+        eprintln!("pai-voice: onboarding: the face photos' end not noted: {error}");
+    }
+}
+
+/// The walk's own reading of a line, for its fixed "who you are" answers
+/// ([`who_words`]): a yes and a no, in the owner's language or English.
+pub(crate) fn yes_and_no(language: Option<crate::language::Language>, text: &str) -> (bool, bool) {
+    let read = reading(language, text);
+    (
+        read.agrees || crate::known_faces::plain_agreement(text),
+        read.refuses,
+    )
+}
+
+/// "Who you are" ended `later` by the walk's own answers: no name came in
+/// [`who_words::MOST_TRIES`] lines ([`who_words`]).
+pub fn name_not_given(file: &Path) {
+    let line = json!({"step": Step::WhoYouAre.name(), "outcome": "later", "by": "read_back"});
+    if let Err(error) = post(file, &line) {
+        eprintln!("pai-voice: onboarding: no name given, not noted: {error}");
+    }
+}
+
+/// The name "who you are" confirmed by the person's plain yes to it said
+/// back (the second route's `yes_save` with `PAI_FACE_ANGLES`): the step
+/// done with it, the photos keeping the face under it next.
+pub fn name_confirmed(file: &Path, name: &str) {
+    let line = json!({"step": Step::WhoYouAre.name(), "outcome": "done", "by": "read_back",
+        "name": name});
+    if let Err(error) = post(file, &line) {
+        eprintln!("pai-voice: onboarding: a name confirmed, not noted: {error}");
     }
 }
 
@@ -16201,6 +17295,895 @@ mod tests {
         let mut off = Room::new("v2-asked-off");
         off.wait(4 * S, Some(NEAR_MIDDLE));
         assert!(off.walk.pending().asking.is_none());
+    }
+
+    /// The walk's next note handed out, bound to `turn`: what it said.
+    fn next_note_bound(room: &mut Room, boot: BootId, turn: u64) -> String {
+        let until = room.at + 20 * S;
+        while room.at < until {
+            room.walk.drain_storage_for_test(room.at);
+            if let Some(note) = room.walk.tick(
+                room.at,
+                room.at - room.said,
+                true,
+                false,
+                Some(NEAR_MIDDLE),
+                room.still,
+            ) {
+                room.said = room.at;
+                assert!(room.walk.bind_opener(boot, turn), "{note}");
+                return note;
+            }
+            room.at += S / 4;
+        }
+        panic!("no note handed out");
+    }
+
+    fn asking(room: &Room) -> Option<(String, u64)> {
+        room.walk
+            .pending()
+            .asking
+            .map(|asked| (asked.step, asked.at))
+    }
+
+    /// Mobile, 9 Dec: on walk v1 the app moved to step N on N-1's end,
+    /// while the lamp had not begun N. Each step is told asked only once its
+    /// own first line plays, in walk v1 too, with no v2 fields; a redo of
+    /// one step tells it again, and a redo of the whole walk tells its first
+    /// step with the new walk's id.
+    #[test]
+    fn walk_v1_tells_each_step_asked_as_its_first_line_plays() {
+        let mut room = Room::new("v1-asked");
+        let boot = BootId::new([3; 16]).unwrap();
+        next_note_bound(&mut room, boot, 1);
+        assert_eq!(asking(&room), None, "bound, not playing");
+        room.walk.turn_sounded(boot, 7);
+        assert_eq!(asking(&room), None, "another turn playing");
+        room.walk.turn_sounded(boot, 1);
+        let (step, first_at) = asking(&room).expect("told");
+        assert_eq!(step, "where_you_sit");
+        let wire = serde_json::to_value(room.walk.pending()).unwrap();
+        assert_eq!(wire["asking"]["step"], "where_you_sit");
+        assert!(wire["asking"].get("tries").is_none(), "{wire}");
+        assert!(
+            wire.get("walk_steps")
+                .is_none_or(|steps| steps.as_array().is_some_and(Vec::is_empty))
+        );
+        room.walk
+            .invitation_finished(boot, 1, Delivery::Whole, room.at);
+        room.walk
+            .finish(Step::WhereYouSit, Outcome::Done, Some(NEAR_MIDDLE), room.at);
+        room.walk.drain_storage_for_test(room.at);
+        assert_eq!(asking(&room), None, "its end closes it");
+        let walk_id = room.walk.pending().walk_id.expect("dated");
+        // The next step: nothing until its own first line plays.
+        let note = next_note_bound(&mut room, boot, 2);
+        assert_eq!(note, WHO_NOTE);
+        assert_eq!(
+            asking(&room),
+            None,
+            "the step before's end alone moves nothing"
+        );
+        room.walk.turn_sounded(boot, 2);
+        assert_eq!(
+            asking(&room).map(|(step, _)| step).as_deref(),
+            Some("who_you_are")
+        );
+        room.walk
+            .invitation_finished(boot, 2, Delivery::Whole, room.at);
+        room.walk.finish(
+            Step::WhoYouAre,
+            Outcome::Skipped,
+            Some(NEAR_MIDDLE),
+            room.at,
+        );
+        room.walk.drain_storage_for_test(room.at);
+        // A redo of one step: asked again, the same walk.
+        post(&room.walk.file, &json!({"redo_step": "who_you_are"})).unwrap();
+        let note = next_note_bound(&mut room, boot, 3);
+        assert_eq!(note, WHO_NOTE);
+        room.walk.turn_sounded(boot, 3);
+        let (step, again_at) = asking(&room).expect("asked again");
+        assert_eq!(step, "who_you_are");
+        assert!(again_at >= first_at);
+        assert_eq!(room.walk.pending().walk_id, Some(walk_id));
+        // A redo of the whole walk: its first step asked, a new walk.
+        post(&room.walk.file, &json!({"redo": true})).unwrap();
+        let note = next_note_bound(&mut room, boot, 4);
+        assert_eq!(note, SIT_NOTE);
+        room.walk.turn_sounded(boot, 4);
+        assert_eq!(
+            asking(&room).map(|(step, _)| step).as_deref(),
+            Some("where_you_sit")
+        );
+        let new_walk = room.walk.desired.walk_id.expect("dated");
+        assert_ne!(new_walk, walk_id);
+    }
+
+    fn controlled_by(room: &Room) -> String {
+        room.walk
+            .pending()
+            .app_walk
+            .map(|walk| walk.controlled_by)
+            .unwrap_or_default()
+    }
+
+    /// The owner, 11 Dec: led from the app the walk has no "how you sound"
+    /// (where you sit, who you are, touch, then the closing). An older
+    /// app's `go how_you_sound` is still taken: told asked, then done, with
+    /// nothing said or listened for, no near-call bar written and no why.
+    /// Switch off: the step stays in the order.
+    #[test]
+    fn led_from_the_app_how_you_sound_is_out_of_the_walk_and_an_old_go_ends_it_done() {
+        use app_leads::Command;
+        let mut off = Room::new("app-leads-call-off");
+        off.walk.set_app_leads_order();
+        assert!(off.walk.definition.order.contains(&Step::HowYouSound));
+
+        let mut room = Room::new("app-leads-no-call");
+        room.walk.app.on = true;
+        room.walk.set_app_leads_order();
+        assert!(!room.walk.definition.order.contains(&Step::HowYouSound));
+        assert!(room.walk.definition.order.contains(&Step::Touch));
+        room.walk
+            .app_command(Command::Lead { walk_id: 77 }, room.at);
+        room.wait(S, Some(SIDE));
+        let pending = room.walk.pending();
+        assert!(!pending.walk_steps.iter().any(|step| step == "how_you_sound"));
+        assert!(
+            !pending
+                .app_walk
+                .expect("the app's walk")
+                .order
+                .iter()
+                .any(|step| step == "how_you_sound")
+        );
+        // An older app's go: asked first, nothing said, then done.
+        room.walk.app_command(
+            Command::Go {
+                step: Step::HowYouSound,
+            },
+            room.at,
+        );
+        let notes = room.wait(S, Some(SIDE));
+        assert_eq!(notes, NONE);
+        assert!(room.walk.near_pending().is_none(), "no prompt offered");
+        assert!(!room.walk.near_waits_for_call(), "a call is a request");
+        assert_eq!(
+            asking(&room).map(|(step, _)| step).as_deref(),
+            Some("how_you_sound")
+        );
+        assert_eq!(room.outcome(Step::HowYouSound), None);
+        let notes = room.wait(4 * S, Some(SIDE));
+        assert_eq!(notes, NONE, "nothing said, no re-prompt");
+        assert_eq!(room.outcome(Step::HowYouSound), Some(Outcome::Done));
+        assert!(room.walk.desired.near_call_tries.is_empty());
+        let ended = room.walk.pending().steps_ended;
+        let call = ended
+            .iter()
+            .find(|end| end.step == "how_you_sound")
+            .expect("told ended");
+        assert_eq!((call.outcome.as_str(), call.why.as_deref()), ("done", None));
+        assert_eq!(asking(&room), None);
+        // A "Hey Lamp" line is never the step's.
+        assert!(room.walk.near_text_call(room.at, room.at + S).is_err());
+    }
+
+    /// The owner, 11 Dec: led from the app, the closing of a finished walk,
+    /// and the line of one the app stopped, end with how to call the lamp,
+    /// the call and the question in one breath, in the owner's language;
+    /// never with the switch off.
+    #[test]
+    fn led_from_the_app_the_closing_ends_with_how_to_call_the_lamp() {
+        let mut room = Room::new("app-leads-closing");
+        room.walk.closing = Some(skill::PREFERENCES_DONE.to_owned());
+        assert_eq!(
+            room.walk.closing_line().as_deref(),
+            Some(skill::PREFERENCES_DONE),
+            "switch off"
+        );
+        room.walk.app.on = true;
+        let line = room.walk.closing_line().expect("closing");
+        assert!(
+            line.ends_with(&format!(" {}\")", app_leads::CALL_GUIDE)),
+            "{line}"
+        );
+        assert!(line.starts_with(FIXED_OPENING) && fixed_words(&line).is_some());
+        let vietnamese = in_language::said(line, Some(crate::language::Language::Vietnamese));
+        assert!(
+            vietnamese.ends_with(
+                " Khi cần mình, bạn chỉ cần nói 'Hey Lamp' rồi hỏi luôn điều bạn muốn, ví dụ 'Hey Lamp, mấy giờ rồi?'\")"
+            ),
+            "{vietnamese}"
+        );
+        assert!(!vietnamese.contains("All done"), "{vietnamese}");
+        // The app's stop: its own line, then the same sentence.
+        room.walk.closing = Some(app_leads::STOPPED_SKIPPED.to_owned());
+        let stopped = room.walk.closing_line().expect("stop's line");
+        assert!(
+            stopped.ends_with(&format!(
+                "any time. {}\")",
+                app_leads::CALL_GUIDE
+            )),
+            "{stopped}"
+        );
+        assert_eq!(
+            in_language::said(stopped, Some(crate::language::Language::Vietnamese)),
+            "(Say only this, nothing before or after it: \"Không sao, bạn có thể làm lại phần cài đặt trong app bất cứ lúc nào. Khi cần mình, bạn chỉ cần nói 'Hey Lamp' rồi hỏi luôn điều bạn muốn, ví dụ 'Hey Lamp, mấy giờ rồi?'\")"
+        );
+    }
+
+    /// The owner, 9 Dec (`PAI_ONBOARDING_APP_LEADS`): the phone leads the
+    /// walk step by step and the lamp only runs the step it is told, then
+    /// waits. A step again after its end is a redo of it; a redo by voice is
+    /// asked of the app; no word from the app for 30 s and the lamp goes on
+    /// by itself; a later ask takes the lead back from the next step; the
+    /// closing waits for the app's finish.
+    #[test]
+    fn the_app_leads_the_walk_step_by_step_and_the_lamp_waits() {
+        use app_leads::Command;
+        let mut room = Room::new("app-leads");
+        room.walk.app.on = true;
+        // Not begun: the lamp waits for the app's start, saying nothing.
+        assert_eq!(room.wait(10 * S, Some(SIDE)), NONE);
+        room.walk
+            .app_command(Command::Lead { walk_id: 42 }, room.at);
+        assert_eq!(room.wait(10 * S, Some(SIDE)), NONE, "no go yet");
+        assert_eq!(controlled_by(&room), "app");
+        assert_eq!(room.walk.desired.walk_id, Some(42));
+        // The step it is told, and nothing after it.
+        room.walk.app_command(
+            Command::Go {
+                step: Step::WhereYouSit,
+            },
+            room.at,
+        );
+        assert_eq!(room.wait(4 * S, Some(SIDE)), [SIT_NOTE]);
+        report(&room.walk, "where_you_sit", "skipped");
+        assert_eq!(room.wait(10 * S, Some(SIDE)), [WHERE_YOU_SIT_SKIPPED]);
+        room.walk.app_command(
+            Command::Go {
+                step: Step::WhoYouAre,
+            },
+            room.at,
+        );
+        assert_eq!(room.wait(4 * S, Some(SIDE)), [WHO_NOTE]);
+        // Another step while one runs is not taken.
+        room.walk.app_command(
+            Command::Go {
+                step: Step::Preferences,
+            },
+            room.at,
+        );
+        assert_eq!(room.walk.app.permitted, Some(Step::WhoYouAre));
+        // A redo by voice meanwhile: asked of the app, nothing redone.
+        post(&room.walk.file, &json!({"redo": true})).unwrap();
+        room.wait(S, Some(SIDE));
+        assert_eq!(
+            room.walk.app.asked.as_ref().map(|(what, _)| what.as_str()),
+            Some("all")
+        );
+        assert_eq!(
+            room.walk
+                .pending()
+                .app_walk
+                .and_then(|walk| walk.asked)
+                .map(|asked| asked.redo),
+            Some("all".to_owned())
+        );
+        assert_eq!(
+            room.outcome(Step::WhereYouSit),
+            Some(Outcome::Skipped),
+            "nothing redone"
+        );
+        report(&room.walk, "who_you_are", "skipped");
+        room.wait(10 * S, Some(SIDE));
+        assert_eq!(
+            room.outcome(Step::Preferences),
+            None,
+            "never moved on by itself"
+        );
+        // A step again after its end: redone.
+        room.walk.app_command(
+            Command::Go {
+                step: Step::WhereYouSit,
+            },
+            room.at,
+        );
+        assert_eq!(room.wait(4 * S, Some(SIDE)), [SIT_NOTE]);
+        report(&room.walk, "where_you_sit", "skipped");
+        // No word from the app for 30 s: never on by itself (the owner, 10
+        // Dec): the walk paused, one short line, then nothing.
+        let notes = room.wait(app_leads::WAIT_US + 5 * S, Some(SIDE));
+        assert_eq!(
+            notes.last().map(String::as_str),
+            Some(app_leads::STOPPED_CLOSED),
+            "{notes:?}"
+        );
+        assert!(!notes.iter().any(|note| note == PREFERENCES_NOTE));
+        assert!(room.walk.pending().app_walk.is_some_and(|walk| walk.paused));
+        assert_eq!(room.wait(60 * S, Some(SIDE)), NONE, "never on by itself");
+        assert_eq!(room.outcome(Step::Preferences), None);
+        // The app back: its start leads on, its go runs the next step, and
+        // the closing waits for its finish.
+        room.walk
+            .app_command(Command::Lead { walk_id: 42 }, room.at);
+        assert_eq!(controlled_by(&room), "app");
+        assert!(!room.walk.pending().app_walk.is_some_and(|walk| walk.paused));
+        room.walk.app_command(
+            Command::Go {
+                step: Step::Preferences,
+            },
+            room.at,
+        );
+        assert_eq!(room.wait(4 * S, Some(SIDE)), [PREFERENCES_NOTE]);
+        report(&room.walk, "preferences", "skipped");
+        assert_eq!(room.wait(10 * S, Some(SIDE)), NONE, "the closing waits");
+        room.walk.app_command(Command::Finish, room.at);
+        assert_eq!(room.wait(4 * S, Some(SIDE)).len(), 1, "the closing");
+        assert_eq!(controlled_by(&room), "lamp");
+    }
+
+    /// The owner, 11 Dec: the app's `stop` `closed` ends onboarding for
+    /// good, as `skipped` does: the step running cut and told `stopped`,
+    /// the skip's own line and nothing after it, `onboarding.done` with
+    /// `skipped`, nothing offered again by voice.
+    #[test]
+    fn the_apps_stop_closed_ends_the_walk_as_skipped() {
+        use app_leads::Command;
+        let mut room = Room::new("app-stop-closed");
+        room.walk.app.on = true;
+        room.walk
+            .app_command(Command::Lead { walk_id: 50 }, room.at);
+        room.walk.app_command(
+            Command::Go {
+                step: Step::WhoYouAre,
+            },
+            room.at,
+        );
+        assert_eq!(room.wait(4 * S, Some(SIDE)), [WHO_NOTE]);
+        room.walk
+            .app_command(Command::Stop { skipped: false }, room.at);
+        let line = room.walk.with_call_guide(app_leads::STOPPED_SKIPPED);
+        assert_eq!(room.wait(6 * S, Some(SIDE)), [line]);
+        let pending = room.walk.pending();
+        let walk = pending.app_walk.as_ref().expect("the app's walk");
+        assert!(walk.skipped && !walk.paused, "{walk:?}");
+        assert_eq!(walk.controlled_by, "lamp");
+        assert!(pending.done_at_unix_ms.is_some(), "onboarding.done");
+        assert!(
+            pending
+                .steps_ended
+                .iter()
+                .any(|end| end.step == "who_you_are" && end.outcome == app_leads::STOPPED),
+            "{:?}",
+            pending.steps_ended
+        );
+        for step in room.walk.definition.order.clone() {
+            assert_eq!(room.outcome(step), Some(Outcome::Later), "{step:?}");
+        }
+        assert_eq!(room.walk.under_way(), Some(false));
+        assert_eq!(room.wait(90 * S, Some(SIDE)), NONE, "nothing after it");
+        room.walk.app_command(Command::Seen, room.at);
+        assert_eq!(room.wait(10 * S, Some(SIDE)), NONE, "never resumed");
+    }
+
+    /// Before 11 Dec a `stop closed` paused the walk; now only the app's
+    /// silence does ([`Onboarding::app_stop`] with `closed`): one short
+    /// line, the step `stopped`, and the app's `start` and `go` lead on.
+    #[test]
+    fn the_apps_silence_pauses_the_walk_until_it_leads_on() {
+        use app_leads::Command;
+        let mut room = Room::new("app-quiet-paused");
+        room.walk.app.on = true;
+        room.walk
+            .app_command(Command::Lead { walk_id: 50 }, room.at);
+        room.walk.app_command(
+            Command::Go {
+                step: Step::WhoYouAre,
+            },
+            room.at,
+        );
+        assert_eq!(room.wait(4 * S, Some(SIDE)), [WHO_NOTE]);
+        room.walk.app_stop(false, room.at);
+        assert_eq!(room.wait(4 * S, Some(SIDE)), [app_leads::STOPPED_CLOSED]);
+        let pending = room.walk.pending();
+        assert!(pending.app_walk.as_ref().is_some_and(|walk| walk.paused));
+        assert!(
+            pending
+                .steps_ended
+                .iter()
+                .any(|end| end.step == "who_you_are" && end.outcome == app_leads::STOPPED),
+            "{:?}",
+            pending.steps_ended
+        );
+        assert_eq!(room.outcome(Step::WhoYouAre), None, "not ended");
+        assert_eq!(room.wait(90 * S, Some(SIDE)), NONE, "paused, no fallback");
+        // The app's `get`s keep nothing going: still paused.
+        room.walk.app_command(Command::Seen, room.at);
+        assert_eq!(room.wait(10 * S, Some(SIDE)), NONE);
+        room.walk
+            .app_command(Command::Lead { walk_id: 50 }, room.at);
+        let pending = room.walk.pending();
+        assert!(!pending.app_walk.as_ref().is_some_and(|walk| walk.paused));
+        assert!(!pending.steps_ended.iter().any(|end| end.outcome == app_leads::STOPPED));
+        room.walk.app_command(
+            Command::Go {
+                step: Step::WhoYouAre,
+            },
+            room.at,
+        );
+        assert_eq!(room.wait(4 * S, Some(SIDE)), [WHO_NOTE]);
+    }
+
+    /// Mobile on #9839, 10 Dec: the app's `stop` `skipped` ends the walk:
+    /// the steps not ended left for later, its own line instead of the
+    /// closing, the walk dated, and `skipped` for `onboarding.done`.
+    #[test]
+    fn the_apps_stop_skipped_ends_the_walk_with_its_own_line() {
+        use app_leads::Command;
+        let mut room = Room::new("app-stop-skipped");
+        room.walk.app.on = true;
+        room.walk
+            .app_command(Command::Lead { walk_id: 51 }, room.at);
+        room.walk.app_command(
+            Command::Go {
+                step: Step::WhereYouSit,
+            },
+            room.at,
+        );
+        assert_eq!(room.wait(4 * S, Some(SIDE)), [SIT_NOTE]);
+        room.walk
+            .app_command(Command::Stop { skipped: true }, room.at);
+        let notes = room.wait(6 * S, Some(SIDE));
+        let line = room.walk.with_call_guide(app_leads::STOPPED_SKIPPED);
+        assert_eq!(notes, [line], "{notes:?}");
+        for step in room.walk.definition.order.clone() {
+            assert_eq!(room.outcome(step), Some(Outcome::Later), "{step:?}");
+        }
+        let pending = room.walk.pending();
+        assert!(pending.app_walk.as_ref().is_some_and(|walk| walk.skipped));
+        assert!(
+            pending
+                .steps_ended
+                .iter()
+                .any(|end| end.step == "where_you_sit" && end.outcome == app_leads::STOPPED),
+            "{:?}",
+            pending.steps_ended
+        );
+        assert_eq!(controlled_by(&room), "lamp");
+    }
+
+    /// Mobile's question on #9839, 10 Dec: `stop closed` while the photos
+    /// run, then the app's `go` of "where you sit": with all four kept this
+    /// walk the step is done at once with one line, never taken again, and
+    /// the photos are kept under the name; with some missing it is asked
+    /// again and they begin (the missing angles only, `face_angles`).
+    #[test]
+    fn where_you_sit_again_after_a_pause_reuses_the_photos_kept() {
+        use app_leads::Command;
+        set_face_photos_for_test(Some(true));
+        for complete in [true, false] {
+            SIT_PHOTOS_FOR_TEST.set(Some(true));
+            SIT_PHOTOS_SETTLED.with(|settled| settled.borrow_mut().clear());
+            let mut room = Room::new(if complete { "sit-again-all" } else { "sit-again-some" });
+            room.walk.app.on = true;
+            room.walk
+                .app_command(Command::Lead { walk_id: 60 }, room.at);
+            room.walk.app_command(
+                Command::Go {
+                    step: Step::WhereYouSit,
+                },
+                room.at,
+            );
+            assert_eq!(room.wait(4 * S, Some(SIDE)), [SIT_NOTE]);
+            room.wait(8 * S, Some(NEAR_MIDDLE));
+            assert_eq!(room.walk.sit_photos, SitPhotos::Running);
+            room.walk
+                .app_stop(false, room.at);
+            assert_eq!(room.wait(4 * S, Some(SIDE)), [app_leads::STOPPED_CLOSED]);
+            assert_eq!(room.walk.sit_photos, SitPhotos::Idle);
+            assert_eq!(room.outcome(Step::WhereYouSit), None);
+            SIT_PHOTOS_COMPLETE_FOR_TEST.set(Some(complete));
+            room.walk
+                .app_command(Command::Lead { walk_id: 60 }, room.at);
+            room.walk.app_command(
+                Command::Go {
+                    step: Step::WhereYouSit,
+                },
+                room.at,
+            );
+            if complete {
+                assert_eq!(room.walk.sit_photos, SitPhotos::Taken);
+                let notes = room.wait(4 * S, Some(NEAR_MIDDLE));
+                assert_eq!(notes, [app_leads::PHOTOS_ALREADY], "{notes:?}");
+                assert_eq!(room.outcome(Step::WhereYouSit), Some(Outcome::Done));
+                room.walk.app_command(
+                    Command::Go {
+                        step: Step::WhoYouAre,
+                    },
+                    room.at,
+                );
+                room.wait(4 * S, Some(NEAR_MIDDLE));
+                name_confirmed(&room.walk.file, "Minh");
+                room.wait(2 * S, Some(NEAR_MIDDLE));
+                assert_eq!(
+                    SIT_PHOTOS_SETTLED.with(|settled| settled.borrow().clone()),
+                    [Some("Minh".to_owned())]
+                );
+            } else {
+                assert_eq!(room.outcome(Step::WhereYouSit), None);
+                let notes = room.wait(8 * S, Some(NEAR_MIDDLE));
+                assert_eq!(notes.first().map(String::as_str), Some(SIT_NOTE), "{notes:?}");
+                assert_eq!(room.walk.sit_photos, SitPhotos::Running, "they begin again");
+            }
+            SIT_PHOTOS_COMPLETE_FOR_TEST.set(None);
+            SIT_PHOTOS_FOR_TEST.set(None);
+        }
+        set_face_photos_for_test(None);
+    }
+
+    /// The owner, 9 Dec: the face photos are taken in "where you sit", the
+    /// person sat facing the lamp; the step ends once they end. They wait
+    /// for the name "who you are" confirms and are kept under it; with no
+    /// name they are let go. The order stays four steps.
+    #[test]
+    fn the_face_photos_are_taken_in_where_you_sit_and_kept_under_the_name() {
+        set_face_photos_for_test(Some(true));
+        for (name, settled) in [(Some("Minh"), Some("Minh".to_owned())), (None, None)] {
+            SIT_PHOTOS_FOR_TEST.set(Some(true));
+            SIT_PHOTOS_SETTLED.with(|settled| settled.borrow_mut().clear());
+            let mut room = Room::new(if name.is_some() {
+                "sit-photos-named"
+            } else {
+                "sit-photos-none"
+            });
+            assert!(
+                !room
+                    .walk
+                    .definition
+                    .order
+                    .iter()
+                    .any(|step| step.name() == "face_photos")
+            );
+            assert_eq!(room.wait(4 * S, Some(SIDE)), [SIT_NOTE]);
+            let seen = room.wait(8 * S, Some(NEAR_MIDDLE));
+            assert_eq!(
+                room.walk.sit_photos,
+                SitPhotos::Running,
+                "seen: the photos begin"
+            );
+            // lamp-0c89, 9 Dec 16:38: the seen line was said again every
+            // hold while the photos ran. Said once; then the photos' own
+            // cues alone, however long they take.
+            let during = room.wait(60 * S, Some(NEAR_MIDDLE));
+            assert_eq!(
+                seen.iter()
+                    .chain(&during)
+                    .filter(|note| *note == SIT_DONE)
+                    .count(),
+                1,
+                "{seen:?} {during:?}"
+            );
+            assert!(during.is_empty(), "{during:?}");
+            assert_eq!(room.outcome(Step::WhereYouSit), None);
+            assert_eq!(
+                room.outcome(Step::WhereYouSit),
+                None,
+                "the step waits for them"
+            );
+            photos_ended(&room.walk.file, true);
+            let notes = room.wait(4 * S, Some(NEAR_MIDDLE));
+            assert_eq!(room.outcome(Step::WhereYouSit), Some(Outcome::Done));
+            assert_eq!(
+                notes.last().map(String::as_str),
+                Some(WHO_NOTE),
+                "{notes:?}"
+            );
+            match name {
+                Some(name) => name_confirmed(&room.walk.file, name),
+                None => report(&room.walk, "who_you_are", "skipped"),
+            }
+            room.wait(2 * S, Some(NEAR_MIDDLE));
+            assert!(room.outcome(Step::WhoYouAre).is_some());
+            assert_eq!(
+                SIT_PHOTOS_SETTLED.with(|settled| settled.borrow().clone()),
+                [settled],
+                "{name:?}"
+            );
+            SIT_PHOTOS_FOR_TEST.set(None);
+        }
+        set_face_photos_for_test(None);
+    }
+
+    /// A walk keeps the order it began with: a step of today's order it
+    /// never had is not owed, so a restart on another build says nothing
+    /// new to a walk over (lamp-0c89, 9 Dec 15:44: a finished walk took a
+    /// new step and said its closing again).
+    #[test]
+    fn a_walk_keeps_the_order_it_began_with_across_a_restart() {
+        let mut room = Room::new("order-as-begun");
+        assert_eq!(room.wait(4 * S, Some(SIDE)), [SIT_NOTE]);
+        let begun = room.walk.desired.order.clone();
+        assert!(!begun.is_empty(), "kept as it began");
+        report(&room.walk, "where_you_sit", "skipped");
+        room.wait(4 * S, Some(SIDE));
+        report(&room.walk, "who_you_are", "skipped");
+        room.wait(4 * S, Some(SIDE));
+        report(&room.walk, "preferences", "skipped");
+        room.wait(8 * S, Some(SIDE));
+        assert_eq!(room.walk.under_way(), Some(false));
+        // Restarted on a build whose order has one more step (parked out of
+        // the order before: it keeps that, never led nor told).
+        let touch_before = room.outcome(Step::Touch);
+        let ended_before = room.walk.pending().steps_ended;
+        let mut again = Onboarding::at(room.walk.file.clone());
+        let mut definition = (*room.walk.definition).clone();
+        definition.order.insert(2, Step::Touch);
+        again.definition = Arc::new(definition);
+        room.walk = again;
+        assert_eq!(room.wait(30 * S, Some(SIDE)), NONE, "nothing said");
+        assert_eq!(
+            room.outcome(Step::Touch),
+            touch_before.or(Some(Outcome::Skipped))
+        );
+        assert_eq!(room.walk.under_way(), Some(false), "still over");
+        assert_eq!(
+            room.walk.pending().steps_ended,
+            ended_before,
+            "nothing new told"
+        );
+    }
+
+    /// lamp-0c89, 9 Dec 14:18: with the four-angle photos, the name's yes
+    /// then "May I remember your face?" and its yes looped. The shipped
+    /// skill's "who you are" note holds the face question exactly, so the
+    /// photos' note takes it out whole, and the one yes is the name's.
+    #[test]
+    fn with_the_photos_who_you_are_asks_no_face_question() {
+        let definition =
+            skill::parse(include_str!("../../../../skills/onboarding/skill.toml")).unwrap();
+        for again in [false, true] {
+            let note = definition.note(Step::WhoYouAre, again);
+            assert!(note.contains(FACE_QUESTION_ASKED), "{note}");
+            let photos = note.replace(FACE_QUESTION_ASKED, PHOTOS_ON_THE_NAMES_YES);
+            assert!(!photos.contains("May I remember your face"), "{photos}");
+            assert!(photos.contains("call setup_step with step"), "{photos}");
+            assert!(!photos.contains("remember_my_face"), "{photos}");
+            assert!(photos.contains("What should I call you?"));
+        }
+        assert!(FOCUS_NOTE.contains("Never begin a setup question you were not given"));
+    }
+
+    /// lamp-0c89, 9 Dec 12:06: "Hey Lamp" said three times during "how you
+    /// sound" was answered as a chat's call. In walk v1 the whole of the
+    /// step's name part takes a line that is only the name as the step's,
+    /// not a prompt's window alone; the sentence part and other steps do
+    /// not, nor walk v2's rule.
+    #[test]
+    fn during_how_you_sound_a_call_is_the_steps_not_a_chat() {
+        let mut room = Room::new("call-is-the-steps");
+        room.walk.definition =
+            Arc::new(skill::parse(include_str!("../../../../skills/onboarding/skill.toml")).unwrap());
+        room.walk.set_near_available(true);
+        assert!(!room.walk.near_waits_for_call(), "not led yet");
+        for step in [Step::WhereYouSit, Step::WhoYouAre, Step::Touch] {
+            room.walk.finish(step, Outcome::Skipped, None, room.at);
+        }
+        room.walk.drain_storage_for_test(room.at);
+        room.walk.led = Some(Led {
+            step: Step::HowYouSound,
+            ..Led::default()
+        });
+        assert_eq!(room.walk.under_way(), Some(true));
+        assert!(
+            room.walk.near_waits_for_call(),
+            "led, no prompt's window open"
+        );
+        room.walk.led = None;
+        assert!(!room.walk.near_waits_for_call());
+        assert!(near::STEP_CALL_SCORE < pai_near_call::SCORE);
+        assert!(near::STEP_CALL_SCORE >= 0.8);
+    }
+
+    /// Ticks for `for_us` with the lamp able to speak or not (`quiet`):
+    /// the notes handed out.
+    fn ticks(room: &mut Room, for_us: u64, quiet: bool) -> Vec<String> {
+        let mut notes = Vec::new();
+        let until = room.at + for_us;
+        while room.at < until {
+            room.walk.drain_storage_for_test(room.at);
+            if let Some(note) = room.walk.tick(
+                room.at,
+                if quiet { room.at - room.said } else { 0 },
+                quiet,
+                false,
+                Some(SIDE),
+                room.still,
+            ) {
+                notes.push(note);
+                room.said = room.at;
+            }
+            room.at += S / 4;
+        }
+        notes
+    }
+
+    /// The app's Retry (Mobile on #9839, 14 Dec): a `go` on the step
+    /// running cuts it and runs it again from its first line; the walk and
+    /// the other steps' ends stay.
+    #[test]
+    fn a_go_on_the_step_running_runs_it_again() {
+        use app_leads::Command;
+        let mut room = Room::new("app-again");
+        room.walk.app.on = true;
+        room.walk
+            .app_command(Command::Lead { walk_id: 42 }, room.at);
+        room.walk.app_command(
+            Command::Go {
+                step: Step::WhereYouSit,
+            },
+            room.at,
+        );
+        assert_eq!(room.wait(4 * S, Some(SIDE)), [SIT_NOTE]);
+        report(&room.walk, "where_you_sit", "skipped");
+        room.wait(10 * S, Some(SIDE));
+        room.walk.app_command(
+            Command::Go {
+                step: Step::WhoYouAre,
+            },
+            room.at,
+        );
+        assert_eq!(room.wait(4 * S, Some(SIDE)), [WHO_NOTE]);
+        room.wait(5 * S, Some(SIDE));
+        room.walk.app_command(
+            Command::Go {
+                step: Step::WhoYouAre,
+            },
+            room.at,
+        );
+        assert_eq!(room.wait(4 * S, Some(SIDE)), [WHO_NOTE], "asked again");
+        assert_eq!(room.outcome(Step::WhoYouAre), None);
+        assert_eq!(room.outcome(Step::WhereYouSit), Some(Outcome::Skipped));
+        assert_eq!(room.walk.desired.walk_id, Some(42));
+        assert_eq!(room.walk.app.permitted, Some(Step::WhoYouAre));
+    }
+
+    /// The owner, 10 Dec: once an app led, the lamp never goes on by itself.
+    /// The app's `get` every 10 s (`seen`) keeps it the app's, however long
+    /// between its `go`s (the face photos' results screen); 30 s with no
+    /// word from it pauses the walk as `stop closed` would, one short line,
+    /// and a redo asked by voice meanwhile stays the app's.
+    #[test]
+    fn the_app_gone_quiet_pauses_the_walk_and_its_gets_keep_it_led() {
+        use app_leads::Command;
+        let mut room = Room::new("app-quiet");
+        room.walk.app.on = true;
+        room.walk.app_command(Command::Lead { walk_id: 3 }, room.at);
+        room.walk.app_command(
+            Command::Go {
+                step: Step::WhereYouSit,
+            },
+            room.at,
+        );
+        assert_eq!(room.wait(4 * S, Some(SIDE)), [SIT_NOTE]);
+        post(&room.walk.file, &json!({"redo": true})).unwrap();
+        report(&room.walk, "where_you_sit", "skipped");
+        let mut notes = Vec::new();
+        for _ in 0..6 {
+            room.walk.app_command(Command::Seen, room.at);
+            notes.extend(ticks(&mut room, 10 * S, true));
+        }
+        assert_eq!(
+            notes,
+            [WHERE_YOU_SIT_SKIPPED, app_leads::REDO_IN_THE_APP],
+            "no next step, no pause, while the app is there"
+        );
+        assert_eq!(controlled_by(&room), "app");
+        // Then nothing from it: 29 s still the app's, at 30 s paused.
+        assert_eq!(ticks(&mut room, 19 * S, true), NONE);
+        assert_eq!(ticks(&mut room, 3 * S, true), [app_leads::STOPPED_CLOSED]);
+        assert!(room.walk.pending().app_walk.is_some_and(|walk| walk.paused));
+        assert_eq!(room.outcome(Step::WhoYouAre), None, "never on by itself");
+        assert_eq!(room.outcome(Step::WhereYouSit), Some(Outcome::Skipped));
+        assert_eq!(ticks(&mut room, 60 * S, true), NONE);
+    }
+
+    /// The owner, 9 Dec: re-onboarding starts from the app. With the switch
+    /// on, a redo asked by voice after setup is done redoes nothing: the
+    /// lamp says its own fixed line (where in the app to go) and the app is
+    /// asked (`app_walk.asked`, pushed as `onboarding.asked`) under the last
+    /// walk's id. Off, the voice's redo is as before.
+    #[test]
+    fn after_setup_a_redo_by_voice_points_to_the_app() {
+        let walked = |on: bool| {
+            let mut room = Room::new(if on { "redo-app-on" } else { "redo-app-off" });
+            room.walk.app.on = on;
+            // As the voice starts with the switch on: no "how you sound".
+            room.walk.set_app_leads_order();
+            room.walk.app.lamp = true;
+            assert_eq!(room.wait(4 * S, Some(SIDE)), [SIT_NOTE]);
+            report(&room.walk, "where_you_sit", "skipped");
+            room.wait(4 * S, Some(SIDE));
+            report(&room.walk, "who_you_are", "skipped");
+            room.wait(4 * S, Some(SIDE));
+            report(&room.walk, "preferences", "skipped");
+            room.wait(6 * S, Some(SIDE));
+            assert_eq!(room.walk.under_way(), Some(false), "setup done");
+            post(&room.walk.file, &json!({"redo": true})).unwrap();
+            room
+        };
+        let mut room = walked(true);
+        assert_eq!(room.wait(4 * S, Some(SIDE)), [app_leads::REDO_IN_THE_APP]);
+        assert_eq!(
+            room.outcome(Step::WhereYouSit),
+            Some(Outcome::Skipped),
+            "nothing redone"
+        );
+        let walk = room.walk.pending().app_walk.expect("the app's walk");
+        assert_eq!(walk.asked.map(|asked| asked.redo), Some("all".to_owned()));
+        assert!(room.walk.pending().walk_id.is_some(), "the last walk's id");
+        let mut off = walked(false);
+        assert_eq!(off.wait(4 * S, Some(SIDE)), [SIT_NOTE], "redone as before");
+        // The line is said in each of the lamp's languages, the menu names
+        // as the app has them.
+        for language in [
+            crate::language::Language::Vietnamese,
+            crate::language::Language::Japanese,
+            crate::language::Language::Chinese,
+            crate::language::Language::Korean,
+            crate::language::Language::French,
+            crate::language::Language::Danish,
+        ] {
+            let said = in_language::said(app_leads::REDO_IN_THE_APP.to_owned(), Some(language));
+            assert_ne!(said, app_leads::REDO_IN_THE_APP, "{language:?}");
+            assert!(said.contains("Re-onboarding"), "{said}");
+        }
+    }
+
+    /// The app's start that never comes: after 30 s the lamp leads the walk
+    /// itself, as with the switch off; with it off, nothing waits.
+    #[test]
+    fn with_no_app_the_lamp_leads_after_its_wait_and_without_the_switch_at_once() {
+        let mut room = Room::new("app-never");
+        room.walk.app.on = true;
+        assert_eq!(room.wait(app_leads::WAIT_US - S, Some(SIDE)), NONE);
+        assert_eq!(room.wait(5 * S, Some(SIDE)), [SIT_NOTE]);
+        assert_eq!(controlled_by(&room), "lamp");
+        let mut off = Room::new("app-off");
+        assert_eq!(off.wait(4 * S, Some(SIDE)), [SIT_NOTE]);
+        assert!(off.walk.pending().app_walk.is_none());
+    }
+
+    /// The app's start over: the whole walk again with the app's new id,
+    /// led by the app from its first go.
+    #[test]
+    fn the_apps_start_over_redoes_the_walk_under_its_id() {
+        use app_leads::Command;
+        let mut room = Room::new("app-over");
+        room.walk.app.on = true;
+        room.walk.app_command(Command::Lead { walk_id: 5 }, room.at);
+        room.walk.app_command(
+            Command::Go {
+                step: Step::WhereYouSit,
+            },
+            room.at,
+        );
+        assert_eq!(room.wait(4 * S, Some(SIDE)), [SIT_NOTE]);
+        report(&room.walk, "where_you_sit", "skipped");
+        room.wait(4 * S, Some(SIDE));
+        room.walk
+            .app_command(Command::Over { walk_id: 77 }, room.at);
+        assert_eq!(room.wait(4 * S, Some(SIDE)), NONE, "waits for a go");
+        assert_eq!(room.outcome(Step::WhereYouSit), None, "redone");
+        assert_eq!(room.walk.desired.walk_id, Some(77));
+        room.walk.app_command(
+            Command::Go {
+                step: Step::WhereYouSit,
+            },
+            room.at,
+        );
+        assert_eq!(room.wait(4 * S, Some(SIDE)), [SIT_NOTE]);
     }
 
     /// A model turn asks a step: told when that turn plays with the step's

@@ -88,6 +88,9 @@ pub struct Real {
     /// The eyes asked for the faces they know and to forget one, where
     /// their request socket is (#2192, `crate::faces`).
     pub faces: Option<crate::faces::Eyes>,
+    /// The face photos from four angles at setup, chosen in the app, with
+    /// `PAI_FACE_ANGLES=on` (`crate::face_capture`).
+    pub face_photos: Option<std::sync::Arc<crate::face_capture::Photos>>,
     /// The lamp's timers and reminders for the app (#2195,
     /// `crate::schedule`).
     pub schedule: Option<pai_actions::schedule::Adapter>,
@@ -435,6 +438,7 @@ pub(crate) fn bare(places: Places, bus: Option<Bus>, build: &str) -> Real {
         changes: None,
         photos: None,
         faces: None,
+        face_photos: None,
         schedule: None,
         update_page: false,
         update_checks: Default::default(),
@@ -969,6 +973,45 @@ impl Lamp for Real {
         self.faces.clone()
     }
 
+    fn face_photos(&self) -> Option<std::sync::Arc<crate::face_capture::Photos>> {
+        self.face_photos.clone()
+    }
+
+    fn face_capture_now(&self) -> Option<pai_msgs::face_angles::FaceCapture> {
+        self.latest(pai_msgs::OnboardingPending::TOPIC)
+            .filter(|message| !message.expired)
+            .and_then(|message| message.parse::<pai_msgs::OnboardingPending>().ok())
+            .and_then(|pending| pending.face_capture)
+    }
+
+    fn name_offers_now(&self) -> (Option<u64>, Vec<pai_msgs::NameOffered>) {
+        self.latest(pai_msgs::OnboardingPending::TOPIC)
+            .filter(|message| !message.expired)
+            .and_then(|message| message.parse::<pai_msgs::OnboardingPending>().ok())
+            .map_or((None, Vec::new()), |pending| (pending.walk_id, pending.name_offers))
+    }
+
+    fn face_app_said(&mut self, said: &pai_msgs::face_angles::FaceApp) -> Result<(), String> {
+        crate::face_capture::tell_voice(&crate::face_capture::voice_socket(), said)
+    }
+
+    fn onboarding_app_leads(&self) -> bool {
+        std::env::var(crate::onboarding_step::APP_LEADS_ENVIRONMENT)
+            .ok()
+            .as_deref()
+            == Some("on")
+    }
+
+    fn onboarding_app_ask(&mut self, walk: &Value) -> Result<Value, String> {
+        crate::face_capture::ask_voice(&crate::face_capture::voice_socket(), walk)
+    }
+
+    fn onboarding_app_walk(&self) -> Option<pai_msgs::AppWalk> {
+        self.latest(pai_msgs::OnboardingPending::TOPIC)
+            .and_then(|message| message.parse::<pai_msgs::OnboardingPending>().ok())
+            .and_then(|pending| pending.app_walk)
+    }
+
     fn schedule(&self) -> Option<&pai_actions::schedule::Adapter> {
         self.schedule.as_ref()
     }
@@ -1011,7 +1054,6 @@ impl Lamp for Real {
     fn onboarding_asking(&self) -> Option<pai_msgs::OnboardingStepAsked> {
         self.latest(pai_msgs::OnboardingPending::TOPIC)
             .and_then(|message| message.parse::<pai_msgs::OnboardingPending>().ok())
-            .filter(|pending| !pending.walk_steps.is_empty())
             .and_then(|pending| pending.asking)
     }
 
@@ -1058,7 +1100,18 @@ impl Lamp for Real {
             turn: turn.as_ref(),
         };
         let (data, line) = crate::onboarding_page::PAGES.lock().ok()?.done(seen)?;
-        if !line.is_empty() {
+        // A walk the app skipped (`onboarding.stop` `skipped`) ends on its
+        // skip line alone: the done page's closing is not said after it
+        // (lamp-0c89, 10 Dec 14:45: "You're a skill master now!" in English
+        // right after the Vietnamese skip line).
+        let skipped = line == crate::onboarding_page::DONE
+            && self.onboarding_app_walk().is_some_and(|walk| walk.skipped);
+        if skipped {
+            eprintln!(
+                "pai-cloud: onboarding.page: done after a skipped walk: its line not said"
+            );
+        }
+        if !line.is_empty() && !skipped {
             crate::onboarding_page::say(&line, self.language() == "en");
         }
         data
@@ -1393,6 +1446,7 @@ mod tests {
             changes: None,
             photos: None,
             faces: None,
+            face_photos: None,
             schedule: None,
             update_page: false,
             update_checks: Default::default(),
@@ -1482,6 +1536,7 @@ mod tests {
             changes: None,
             photos: None,
             faces: None,
+            face_photos: None,
             schedule: None,
             update_page: false,
             update_checks: Default::default(),
@@ -1580,6 +1635,7 @@ mod tests {
             changes: None,
             photos: None,
             faces: None,
+            face_photos: None,
             schedule: None,
             update_page: false,
             update_checks: Default::default(),
@@ -1710,6 +1766,7 @@ mod tests {
             changes: None,
             photos: None,
             faces: None,
+            face_photos: None,
             schedule: None,
             update_page: false,
             update_checks: Default::default(),

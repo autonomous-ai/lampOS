@@ -641,9 +641,12 @@ pub const RESET_PLAN: &str = include_str!("../../setup/fixtures/reset-plan-produ
 /// build's is written over it. Add the new one first whenever the fixture
 /// changes; never remove one.
 pub const RESET_PLAN_SHIPPED: &[&str] = &[
+    "4e46fbc320567a6da20c7dbfccc56b7543d3ee1fe4901aa642086e07054e0855", // PAI_FACE_ANGLES: faces/ on the renamed product
     "709ce2c6200ed65c16f4d76355aa00d2a6be81991de0a0535c095d7a40b9c578",
     "c601cfee399fdb338d145cea3d296cb2cbdfa56c367fee6ca74dcf951e72e333", // #10966 renamed product
+    "5d2e9a61a54830ce3bf8e19a6e1ff9e4c8d12c2ce55d10a169257e61bf1b34c4", // PAI_FACE_ANGLES's faces/ with the quiet hours from the app
     "6cc18ba4887a3023b061c141ea3e4babf884f61dfd315a9290ab4812b275505b", // the owner's quiet hours from the app
+    "358478f6c3733c390796d354268ef5048db3187dcca214e2a3a311341e6aa5de", // PAI_FACE_ANGLES: the eyes' face pictures by angle (faces/)
     "2b382e6b888588b247af9328cbee311a5cbbcc3b031a48c091d2da9bedb88211", // Queue #9075 (7 Dec): the speaker boost's drop-in removed by a reset
     "3c93aa371da076a322befd02c9fc513dc7323137c102debce1c739bfe4d2d7a9", // #9325: a vision evaluation's recordings and its own people file
     "98cca37832887e063da6d23e7d5eb13fb761c22296759084f6f3dcb16fa5f96c", // #9438 + #9332: kit cleanup with the whole-person and voice-mark reset

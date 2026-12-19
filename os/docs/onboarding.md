@@ -1178,6 +1178,245 @@ The first spoken prompt waits for the local durable asked mark and its existing
 1.5-second app lead; a storage failure cannot claim the step is ready. No face,
 name, embedding or individual recognition score is sent in these app events.
 
+## The face photos in "where you sit" (`PAI_FACE_ANGLES`)
+
+With the photos on (walk v1, the owner, 9 Dec) the walk stays four steps
+and setup asks nothing about a face:
+
+- **`where_you_sit`** seen done (the person sat facing the lamp) begins the
+  four angles there (`Onboarding::begin_sit_photos`, `face_angles::begin`
+  with `pending`), in the voice's own process, so their heartbeat and the
+  app's choices reach them. The step ends once they end
+  (`onboarding::photos_ended`, `face_angles::BY_PHOTOS`). Nothing is saved
+  then: the captures wait in the eyes' memory (`HELD_FOR_US`, 10 minutes)
+  under no name.
+- **`who_you_are` is the name only.** No face question (the walk's own and
+  the note's, `PHOTOS_ON_THE_NAMES_YES`), no held save; a
+  `remember_my_face` or `forget_my_face` called during the walk does nothing
+  (`known_faces::PHOTOS_NOT_BY_A_CALL`, refused at execution). It ends only
+  on the name confirmed: the read-back's plain yes (the second route posts
+  `onboarding::name_confirmed`) or `setup_step` `done` with `name`; a `done`
+  with no name is refused and not taken. The walk's own reading and its
+  face waits never end it.
+- When it ends, the photos are settled (`settle_sit_photos`): done with a
+  name, kept under it with `fresh` (the eyes forget whoever was kept under
+  that name or with that face first, `People::forget_for_fresh`: re-onboarding
+  replaces them, no rename question); any other end lets them go
+  (`face_angles::discard_pending`). The heartbeat's `face_capture.pending`
+  and `saved` say which; pai-cloud tells the app `face.capture.saved`.
+- **A walk keeps its order** (`Progress::order`, written as it begins): a
+  step of today's order it never had is kept skipped, silently
+  (`order_as_begun`), so a restart on another build never adds a step to a
+  walk under way or over.
+
+## The walk led from the app (`PAI_ONBOARDING_APP_LEADS`)
+
+With the switch on (walk v1), the phone leads the walk and the lamp only
+runs the step it is told (`onboarding::app_leads`, [cloud.md](cloud.md)):
+
+- The app's `start`, `go` and `finish` reach the voice on its app socket
+  (pai-cloud only), answered at once from the walk's last view
+  (`app_leads::View`, set on each heartbeat) and taken by the runner on its
+  next tick (`Onboarding::app_command`).
+- The runner's gate (`Onboarding::app_gate`): while the app leads, the walk
+  leads only the step running or the one the app's `go` let run, then
+  holds; a `go` for a step already ended redoes it (`redo_step`). The
+  closing (`preferences_done`) is said on `finish` alone; `finish` leaves
+  the steps not ended `later`.
+- A redo by voice with the switch on (`redo_setup`, or a mailbox redo),
+  during a walk or after setup is done, whoever leads, is never done: it is
+  kept as `app_walk.asked` on the heartbeat and pushed as
+  `onboarding.asked`, and the lamp says its own fixed line
+  (`app_leads::REDO_IN_THE_APP`, in all seven languages,
+  `in_language::LINES`): "To set me up again, open the app and choose
+  Onboarding, then Re-onboarding." The model is told
+  `onboarding::APP_REDO_NOTE` (say nothing about it). Re-onboarding starts
+  from the app (`onboarding.start {"over": true}`). Off, a voice redo is as
+  before.
+- Never stranded: the app's `start` is waited for 30 s once the walk could
+  begin (`app_leads::WAIT_US`), and, while the app leads, its next `go`
+  for 30 s of quiet, counted only while the lamp may speak (the
+  coordinator's `can_speak`), so from the end of the step's last line,
+  never past 90 s in all (`app_leads::MOST_WAIT_US`); then the lamp leads
+  itself as before, to the next step, never a redo asked by voice. A later
+  ask from the app takes the lead back from the next step.
+- The heartbeat's `app_walk` (`pai_msgs::AppWalk`): `{order,
+  controlled_by: "app"|"lamp", running?, asked?: {redo, at}}`.
+
+## The walk's focus: no chat during setup (`PAI_ONBOARDING_FOCUS`)
+
+While the setup walk is under way (walk v1), the lamp does not chat; it
+stays on the walk until it is done (the owner, 9 Dec). On unless
+`PAI_ONBOARDING_FOCUS=off` in the voice's unit; walk v2 keeps its own
+runtime and steer note.
+
+- **Functions.** A spoken or typed turn on the second route is offered only
+  the walk's own (`onboarding::walk_tool`): `setup_step`, `redo_setup`,
+  `remember_my_face`, `forget_my_face`, `not_telling_their_name`,
+  `not_for_me`, `heard_my_name`, the `volume_*` functions, and
+  `more_functions` when the few-tools door is on. No search, weather,
+  skills, tasks, memory, timers, made skills, lights, desk offer or apps'
+  tools: the filter is the outermost on the declared list
+  (`worker::without_desk_offer_in_walk`), so a forced first-round call to a
+  function left out is never sent. A skill is not run by its name from the
+  heard words, and no running app takes a line meanwhile.
+- **The note** every turn gets meanwhile (`onboarding::FOCUS_NOTE`): "(Setup
+  is under way, and nothing else is done until it is finished. If their
+  words answer what you last asked for setup, such as their name, a yes or
+  a no, or that they touched you or called you, go on with setup as told.
+  If they ask for anything else, do not do it and call no function for it:
+  say in one short sentence, in their language, that you will get to it
+  once setup is done, then ask your last setup question again, in the same
+  words.)"
+- **Memory.** A turn begun while the walk is under way is kept out of the
+  journal (`remember::keep_out`), so memory's observation pass and the
+  day's summary keep nothing from it. The name kept with the face at setup
+  is kept as before.
+- **Still works:** a spoken stop (answered in code, `spoken_stop`), the
+  volume, `redo_setup` (one step or all), and the walk's own questions
+  (the name and its yes, the face, touch, how they call the lamp).
+- **Every line is the walk's answer.** While the walk is under way, a line
+  with words is let out with no "Hey Lamp" and no 20 s window
+  (`PAI_SIMPLE_CALL`'s one rule, `worker::SIMPLE_IN_THE_WALK`; lamp-0c89,
+  9 Dec: two answers said over 20 s after the lamp's words were held).
+- **The face photos start on the name's yes.** With `PAI_FACE_ANGLES` (walk
+  v1), a plain yes to the name said back runs the setup face save itself
+  (`second_provider::yes_save`), which starts the four angles as the
+  model's `remember_my_face` would; never twice. Before, a yes to the name
+  alone waited for the model to ask the face question and call the save.
+  A no read after the name is journalled as counts only (`who_you_are
+  read: N words, agrees, refuses, asks…`).
+- **"How you sound" takes its call.** In walk v1 the detector's hearing of
+  the name at `near::STEP_CALL_SCORE` (0.8) or more is the step's call,
+  though under the busy-near rule's 0.95; and the whole of the step's name
+  part takes a line that is only the name (in any of the lamp's languages,
+  `attention::written`) as the step's, never as a chat's call.
+- Once the walk ends (`onboarding.done`), every function and the usual chat
+  are back.
+
+## The step begun, told to the app (both walks)
+
+The heartbeat's `asking` (`{step, at}`) is set in walk v1 too, not only in
+walk v2: once the step led's own first line (its first note, or "how you
+sound"'s call prompt) reaches accepted speaker playback
+(`Onboarding::turn_sounded`, `ask_playing`), `at` being that moment in Unix
+ms. It stays while the step is led and has no outcome. A redo of one step
+or of the whole walk clears it, so the step redone is told again. pai-cloud
+pushes it as `onboarding.step` with `outcome` `asked` and answers
+`onboarding.get` from it ([cloud.md](cloud.md)).
+
+## Face photos from four angles (`PAI_FACE_ANGLES`)
+
+Off unless `PAI_FACE_ANGLES=on` in the voice's, the eyes' and pai-cloud's
+units; in no product unit yet. With it on, `who_you_are`'s face learning is
+to take the person's face from four angles, in order front, left, right and
+down (as over a laptop), each kept as prints and the 112 by 112 faces they
+came from ([eyes.md](eyes.md#four-angles-at-setup-pai_face_angles)), and
+the owner keeps or retakes each photo in the app
+([cloud.md](cloud.md#face-photos-chosen-in-the-app-pai_face_angles)).
+
+**How the walk runs it.** The setup walk's first save of a new face in
+`who_you_are` (`known_faces`' `at_setup` save, once every name check has
+passed, never a rename) starts the phase in place of the eyes' `remember`
+(`face_angles::begin`), and the model is told only that the lamp takes the
+photos itself and to say nothing (`face_angles::TAKING`). The phase runs on
+a thread of its own, off the interaction loop (`face_angles::run`):
+
+- **Its lines** go through the say service as the lamp's own exact lines
+  (skill `face-photos`), each waited for until it has played whole
+  (`spoken`), so a capture never starts before its countdown ends. They
+  answer the conversation the walk is in (`Says::exact_answers`): they wait
+  for anyone heard and an answer owed, never for the walk's talk itself.
+  With the switch on they are fixed lines (`language::Language::fixed`,
+  from `face_angles::FIXED`): said in the owner's language and kept in the
+  speech cache, warmed at start (`TtsCache::warm_lines`). Off, the lamp's
+  fixed lines are as before and nothing more is rendered.
+- **The shutter** is a short synthesized click, about 220 ms
+  (`face_angles::shutter`: two bursts of noise, the mirror's slap and the
+  shutter's close, with a low knock), played at the end of "Three, two,
+  one." as one sound (`Says::played`), so its `spoken` is the shutter's end
+  and frames count only after it.
+- **The eyes' asks** (`angle_capture`, `angle_drop`, `remember_angles`) go
+  on their socket from that thread, each with its own deadline.
+- **The app's choice and reach** come from pai-cloud alone, on the voice's
+  socket beside the say service's (`/run/pai-say/face.sock`,
+  `face_angles::start_app_socket`, bound at start with the switch on): a
+  line is taken only from a peer in `pai-cloud.service`, by its cgroup,
+  as the app's `mic.set` is (`say::Caller::Cloud`); any other is
+  `authority`. No bus topic carries them.
+- **The heartbeat:** `onboarding/pending`'s `face_capture` is the phase's
+  state (`face_angles::heartbeat_now`), while it runs and a minute after,
+  so pai-cloud pushes `start`, `ready`, `ended` and `done`. `done` is there
+  only once the phase is over, with `saved` (whether the face was kept); a
+  phase that runs past its 6 minutes is given up (`Flow::give_up`) and is
+  over too, `saved` false, so the app is never left waiting. A redo of "who
+  you are" begins a new phase with the walk's id and a new `started_at`,
+  which pai-cloud tells from its start again.
+- **"Who you are" is held open** while it runs, as a held save is
+  (`face_save_held`, renewed every 15 s), so neither the face wait nor the
+  give-up ends the step meanwhile. A face kept ends it as any save at setup
+  does (`face_saved`, the name kept in their memory); no face kept
+  (front not seen, the eyes refusing, the phase past its 6 minutes) lets
+  the hold go (`face_save_let_go`), and the step ends as after a refused
+  save, the face asked for once more after the walk.
+
+Walk v2's face phase (`PAI_ONBOARDING_WALK_V2`) does not run it: its
+required-face runtime refuses these asks, and the four angles are not part
+of that walk.
+
+**The privacy line.** The phase opens with "I'll take a few photos of your
+face. They stay only on this lamp, and a factory reset erases them."
+(`face_angles::INTRO`): with the switch on, the walk says the photos stay
+only on this lamp and a reset erases them, never that no picture is kept.
+The face expressions question ("…keep no pictures") is another feature and
+is unchanged.
+
+**One angle** (`Flow::step`, each line said whole before the next action):
+
+1. The cue: "Look straight at me." (front), "Now turn your head a little
+   to the left.", "Now turn your head a little to the right.", "Now look
+   down, like you're working on your laptop." (`face_angles::cue`).
+2. "Three, two, one." (`COUNTDOWN`) with the shutter's click at its end;
+   frames count only after it.
+3. The eyes' capture (`angle_capture`): up to three frames at the pose
+   within 8 s; none is `not_seen`. Front is required: front not seen ends
+   the phase with nothing kept (`Action::Failed`), as a refused save; the
+   other three may end `not_seen`.
+4. With the app able to see the photos, the capture is offered (the
+   heartbeat's `offered`, pushed as `face.capture.ready`) and the lamp says
+   "Look at the photo in the app: keep it, or take it again." (`CHOOSE`).
+   The decide time is first set 4 s for the line plus 10 s, then set again
+   to 10 s after the line's real end (`DECIDE_MS`).
+   - `keep`: kept, the next angle.
+   - `retake`: the capture is dropped and the countdown said again, at most
+     two retakes for an angle (`MOST_RETAKES`); a third retake keeps the
+     last capture (`kept`).
+   - No answer by the decide time: kept, `kept_no_answer`, the next angle.
+5. **When the app can't see the photos,** nothing is said of the app and
+   nothing waits: the capture is kept at once, `kept_no_app`, and the next
+   angle's cue follows. The app says whether it can with
+   `face.capture.reach` after trying the lamp's probe; no reach within 5 s
+   of the phase's start (`REACH_WAIT_MS`, `face.capture.start`) counts as
+   not reachable, so a capture taken sooner is held until the 5 s are up
+   or the app answers. A reach may come again at any time: `true` turns the
+   app step on from the next capture, `false` turns it off at once and ends
+   a wait under way as `kept_no_app`. An app that knows none of these kinds
+   sends no reach, and the walk still finishes.
+6. After the four, the eyes remember the person from the kept captures
+   (`remember_angles`), and the heartbeat's `done` (each angle's last
+   outcome) is pushed as `face.capture.done`.
+
+The lines are in all seven languages (`in_language::LINES`), and their
+note test checks each.
+
+Tests: `onboarding::face_angles::tests` (cue, then the countdown with its
+shutter, before the capture; the shutter's length; the fixed lines in six
+languages, and none added with the switch off; only pai-cloud's process
+handing over what the app said; no reach is the skip path with no line and no wait; the decide
+time running out keeps `kept_no_answer`; two retakes at most; reach false
+ending a wait and true turning the app step back on; front not seen; the
+eyes' asks), `in_language::tests::every_fixed_line_is_said_in_each_language`.
+
 ## A step that was not ready, offered later
 
 A step recorded `not_available` stays so in the file. When a later voice

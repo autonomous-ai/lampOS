@@ -787,6 +787,9 @@ async fn session(
     let mut onboarding_step = lamp
         .onboarding_done()
         .map(crate::onboarding_step::Steps::new);
+    // A redo asked by voice while the app leads the walk, told once
+    // (`onboarding.asked`): the last one's moment.
+    let mut asked_told: Option<u64> = None;
     // An update's start and end told to the app (#6284), with their switch.
     let mut update_events = lamp.update_events().map(crate::update_events::Events::new);
     // A skill that needs a connector not linked, told to the app
@@ -888,6 +891,38 @@ async fn session(
                                 say.line(&steps.tried(&ended, took));
                             }
                         }
+                        // A redo by voice the app leads (`PAI_ONBOARDING_APP_LEADS`):
+                        // asked of the app, once, best effort.
+                        if connected
+                            && lamp.onboarding_app_leads()
+                            && let Some(asked) = lamp.onboarding_app_walk().and_then(|walk| walk.asked)
+                            && asked_told != Some(asked.at)
+                            && let Some((walk_id, _)) = lamp.onboarding_steps()
+                        {
+                            asked_told = Some(asked.at);
+                            let event = me
+                                .data(&now(), crate::onboarding_step::ASKED_KIND, &Ok(Some(crate::onboarding_step::asked_data(walk_id, &asked))))
+                                .to_string();
+                            let took = handed.publish(&client, account.fd_channel.as_str(), event, None);
+                            say.line(&format!("{}: {}", crate::onboarding_step::ASKED_KIND, if took { "handed to the client" } else { "not handed to the client, not tried again" }));
+                        }
+                        // The face photos at setup (`PAI_FACE_ANGLES`):
+                        // looked at connected or not, so the local listener
+                        // closes and the previews go with the phase; pushed
+                        // only while connected, best effort, tried once. No
+                        // push carries a picture.
+                        if let Some(photos) = lamp.face_photos() {
+                            let mut pushes = photos.look(lamp.face_capture_now().as_ref(), crate::chat::now_ms(), |id| photos.ask_preview(id));
+                            // "Who you are"'s name offered to the app
+                            // (`onboarding.name`): ids and states, never the name.
+                            let (walk_id, offers) = lamp.name_offers_now();
+                            pushes.extend(photos.look_name(walk_id, &offers));
+                            for (kind, data) in pushes.into_iter().filter(|_| connected) {
+                                let event = me.data(&now(), kind, &Ok(Some(data))).to_string();
+                                let took = handed.publish(&client, account.fd_channel.as_str(), event, None);
+                                say.line(&format!("{kind}: {}", if took { "handed to the client" } else { "not handed to the client, not tried again" }));
+                            }
+                        }
                         // The app's onboarding page done (#6076): only while
                         // connected, with the same switch, once a page.
                         if connected
@@ -906,8 +941,13 @@ async fn session(
                             && let Some(done) = onboarding_done.as_mut()
                             && let Some(at) = done.due(looked, || lamp.onboarding())
                         {
+                            let mut told = crate::onboarding_done::data_with_steps(at, &lamp.onboarding_walk_steps(), &lamp.onboarding_steps().map(|(_, ended)| ended).unwrap_or_default());
+                            // Ended by the app's `stop` `skipped` (Mobile on #9839).
+                            if lamp.onboarding_app_walk().is_some_and(|walk| walk.skipped) {
+                                told["skipped"] = serde_json::json!(true);
+                            }
                             let event = me
-                                .data(&now(), crate::onboarding_done::KIND, &Ok(Some(crate::onboarding_done::data_with_steps(at, &lamp.onboarding_walk_steps(), &lamp.onboarding_steps().map(|(_, ended)| ended).unwrap_or_default()))))
+                                .data(&now(), crate::onboarding_done::KIND, &Ok(Some(told)))
                                 .to_string();
                             let tag = Tagged::OnboardingDone(at);
                             if handed.publish_tagged(&client, account.fd_channel.as_str(), event, tag) {
@@ -3384,6 +3424,7 @@ mod tests {
             outcome: outcome.into(),
             at,
             tries: None,
+            why: None,
         };
         Fake {
             onboarding_steps: Some((
@@ -3437,7 +3478,7 @@ mod tests {
             );
             let mut keys: Vec<_> = reply["data"].as_object().unwrap().keys().collect();
             keys.sort();
-            assert_eq!(keys, ["at", "outcome", "step", "walk_id"]);
+            assert_eq!(keys, ["at", "outcome", "state", "step", "walk_id"]);
         }
         assert_eq!(told[1]["data"]["outcome"], "not_available");
         assert_eq!(dones(&seen).len(), 1, "{seen:?}");

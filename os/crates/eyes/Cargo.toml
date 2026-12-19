@@ -67,6 +67,9 @@ pai-turn-owner = { path = "../turn-owner" }
 # The effective user a private folder is checked against (`process`), and
 # pai-npu's faces socket (`net`).
 rustix = { version = "=1.1.5", features = ["process", "net"] }
+# A face capture's preview for pai-cloud, base64 in the who-socket's JSON
+# line (`PAI_FACE_ANGLES`), as pai-cloud's photos come in.
+base64 = "=0.22.1"
 
 [dev-dependencies]
 # The permit's tests name the voice's service as the sender in the kernel's

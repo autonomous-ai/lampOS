@@ -187,6 +187,15 @@ pub fn may(asker: Asker, ask: &Ask) -> bool {
         Ask::ListWaiting => &[Cloud],
         // Who is here: what the voice's known file says; the kit's who.
         Ask::Who => &[Voice, Kit],
+        // The face photos at setup (PAI_FACE_ANGLES): taken, dropped and
+        // kept by the voice's walk alone.
+        Ask::AngleCapture { .. }
+        | Ask::AngleDrop(_)
+        | Ask::AngleFacing
+        | Ask::RememberAngles { .. } => &[Voice],
+        // A photo's preview, for pai-cloud to serve to the owner's phone on
+        // the local network alone.
+        Ask::AnglePreview(_) => &[Cloud],
     };
     asker == Asker::ByHand || askers.contains(&asker)
 }
@@ -216,6 +225,11 @@ pub fn kind(ask: Option<&Ask>) -> &'static str {
         Some(Ask::List) => "list",
         Some(Ask::ListWaiting) => "list with the waiting",
         Some(Ask::Who) => "who",
+        Some(Ask::AngleCapture { .. }) => "angle capture",
+        Some(Ask::AnglePreview(_)) => "angle preview",
+        Some(Ask::AngleDrop(_)) => "angle drop",
+        Some(Ask::AngleFacing) => "angle facing",
+        Some(Ask::RememberAngles { .. }) => "remember angles",
     }
 }
 

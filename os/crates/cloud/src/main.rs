@@ -291,6 +291,8 @@ fn main() -> ExitCode {
         photos: pai_cloud::photos::Place::from_environment(),
         // The faces it knows, and removing one (#2192): where the eyes' request socket is.
         faces: pai_cloud::faces::Eyes::from_environment(),
+        // The face photos at setup, chosen in the app: only with PAI_FACE_ANGLES=on.
+        face_photos: pai_cloud::face_capture::Photos::from_environment(),
         // The lamp's timers and reminders for the app (#2195).
         schedule: pai_cloud::schedule::from_environment(),
         // The lamp's software update for the app (#2194).
@@ -388,6 +390,7 @@ fn main() -> ExitCode {
         changes: None,
         photos: None,
         faces: None,
+        face_photos: None,
         schedule: None,
         update_page: false,
         update_checks: Default::default(),

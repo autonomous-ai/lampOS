@@ -9093,6 +9093,11 @@ impl Engine {
             // in it is not now.
             ProviderInput::Onboarding { request, .. } => {
                 crate::sleep_asked::mark_onboarding(request);
+                // The walk's focus: nothing of a walk turn is journalled, so
+                // memory's observation pass keeps nothing from it.
+                if crate::onboarding::focus_on() {
+                    crate::remember::keep_out(request);
+                }
             }
             // The look the coordinator still holds as this line begins
             // (`PAI_LOOK_CARRIES_STILL`): only it, with its still, may go
@@ -9143,9 +9148,12 @@ impl Engine {
                 on,
                 updating,
                 state,
+                app_leads,
                 ..
             } => {
                 crate::onboarding::set_under_way(on);
+                // The app leads the walk: `redo_setup` asks it (its process).
+                crate::onboarding::app_leads::set_leads_now(on && app_leads);
                 // The first update's waiting line (#6284): this process's own.
                 crate::onboarding::set_updating(updating);
                 // Where the walk stands (#8871): this process's own.
@@ -14090,6 +14098,10 @@ async fn spoken(
             crate::onboarding::walk_v2::steer_note()
                 .map(crate::onboarding::walk_v2::make_refused_note),
         )
+        // Walk v1's focus (the owner, 9 Dec): while setup is under way the
+        // lamp does not chat; anything else waits, and the step is asked
+        // again ([`crate::onboarding::FOCUS_NOTE`]).
+        .chain(crate::onboarding::focus_note())
         // An app's live context lines (`PAI_APP_MEMORY`, #7415), each a
         // quoted note with its source, by #7900's short-lived note: told
         // for this turn only, never kept; nothing while Lamp is private.
@@ -19555,8 +19567,13 @@ fn take_held_save(
         // lead, 9 Nov: the owner may not face the lamp); the eyes then
         // keep nothing and the model is told why.
         match verdict {
+            // With the four-angle photos the yes to the name said back is
+            // the one yes: the photos start on it, no face question first
+            // (lamp-0c89, 9 Dec 14:18, the read-back and face question loop).
             crate::known_faces::HeldSaveVerdict::Runs
-                if !called || crate::known_faces::face_agreed(&name, &said) =>
+                if !called
+                    || crate::known_faces::face_agreed(&name, &said)
+                    || setup_save_runs(false, angles_walk()) =>
             {
                 if save_by_face {
                     let how = if seen_speaking
@@ -19664,6 +19681,103 @@ fn note_face_kept(shared: &Shared, now: Instant) {
     }
 }
 
+/// With the face photos at setup: a plain yes to the name the lamp said
+/// back ends "who you are" with it (`onboarding::name_confirmed`), the
+/// model's call or not. Each spoken turn while the step is open is judged
+/// and the judgement logged, counts only: the exchanges in the window, the
+/// name read back (its words' count), whether this turn is a plain yes.
+fn photos_name_yes(shared: &Shared, request: u64) {
+    let open = match &shared.setup_open {
+        Some(open) => open(),
+        None => crate::onboarding::file_from_environment()
+            .is_some_and(|file| crate::onboarding::who_you_are_open(&file)),
+    };
+    if !open {
+        return;
+    }
+    let said = said_window(shared);
+    let confirmed = crate::known_faces::face_agreed_name(&said)
+        .or_else(|| crate::known_faces::read_back_name(&said))
+        .or_else(|| crate::known_faces::read_back_common_name(&said));
+    let candidate = crate::known_faces::read_back_common_candidate(&said);
+    eprintln!(
+        "pai-voice second: request {request}: who you are: {} exchanges before this turn, the name said back {}, this turn a plain yes to it: {}",
+        said.before.len(),
+        candidate
+            .as_deref()
+            .map_or("none".to_owned(), |name| format!(
+                "of {} words",
+                name.split_whitespace().count()
+            )),
+        confirmed.is_some()
+    );
+    let Some(name) = confirmed else {
+        return;
+    };
+    if let Some(file) = crate::onboarding::file_from_environment() {
+        eprintln!(
+            "pai-voice second: request {request}: their yes to the read-back confirms the name for the face photos"
+        );
+        crate::onboarding::name_confirmed(&file, &name);
+    }
+}
+
+/// With the face photos at setup, "who you are" answered by the walk's own
+/// fixed lines ([`crate::onboarding::who_words`]), no chat: the name heard
+/// said back, one yes ending the step with it, a no or no name asked again,
+/// and `later` after its tries. Each line is logged by counts only.
+fn photos_who_words(shared: &Shared, request: u64, said: &str) -> Option<String> {
+    use crate::onboarding::who_words::{self, Answer};
+    if !(crate::onboarding::face_angles::on() && !crate::onboarding::walk_v2::on()) {
+        return None;
+    }
+    let file = crate::onboarding::file_from_environment();
+    // "Who you are" led now (not merely open, as it is through "where you
+    // sit" and its photos), with the walk under way.
+    let open = match &shared.setup_open {
+        Some(open) => open(),
+        None => file.as_deref().is_some_and(|file| {
+            crate::onboarding::who_you_are_asked(file, crate::onboarding::installed_order())
+        }),
+    } && crate::onboarding::under_way_now();
+    let language = crate::language::at_start();
+    let (yes, no) = crate::onboarding::yes_and_no(language, said);
+    // With the app leading and able to reach the lamp, a name said back is
+    // offered to it to confirm on the phone (`onboarding::name_offer`); a
+    // spoken yes or no settles it, whichever answers first.
+    let answer = crate::onboarding::name_offer::spoken(open, said, language, (yes, no), file.as_deref())?;
+    let words = said.split_whitespace().count();
+    let (what, line) = match &answer {
+        Answer::ReadBack(name) => (
+            "a name heard: said back",
+            who_words::line(language, who_words::READ_BACK, name),
+        ),
+        Answer::Confirmed(name) => {
+            if let Some(file) = &file {
+                crate::onboarding::name_confirmed(file, name);
+            }
+            (
+                "a yes to the name said back: the step ends with it",
+                who_words::line(language, who_words::NICE, name),
+            )
+        }
+        Answer::Again => ("no name: asked again", who_words::line(language, who_words::AGAIN, "")),
+        Answer::Later => {
+            if let Some(file) = &file {
+                crate::onboarding::name_not_given(file);
+            }
+            (
+                "no name in its tries: the step ends later",
+                who_words::line(language, who_words::LATER, ""),
+            )
+        }
+    };
+    eprintln!(
+        "pai-voice second: request {request}: who you are, the walk's own answer: {words} words heard, yes {yes}, no {no}: {what}"
+    );
+    Some(line)
+}
+
 /// The setup face save a plain yes to their face runs when no save was
 /// called for it, so the face no longer waits on the model (#5684, the
 /// Walter trace: the model said "Now I'll take a quick look" with no call,
@@ -19690,6 +19804,14 @@ fn yes_save(
     if !heard {
         return None;
     }
+    // With the face photos at setup the yes to the name said back keeps no
+    // face: it confirms the name, whatever `PAI_FACE_NO_ASK` says
+    // (lamp-0c89, 9 Dec 17:23: on with it, no yes was ever read, and "who
+    // you are" ran 3 min 51 s until the model called setup_step).
+    if crate::onboarding::face_angles::on() && !crate::onboarding::walk_v2::on() {
+        photos_name_yes(shared, request);
+        return None;
+    }
     // With `PAI_FACE_NO_ASK` (the product owner's no-asks rule; the first
     // builder's ruling on #7810): a yes is no proof that the face in view
     // said the name, so it runs no save, and no face question is asked;
@@ -19699,9 +19821,16 @@ fn yes_save(
         return None;
     }
     let said = said_window(shared);
+    let photos = crate::onboarding::face_angles::on() && !crate::onboarding::walk_v2::on();
     let (name, face) = match crate::known_faces::face_agreed_name(&said) {
         Some(name) => (name, true),
-        None => (crate::known_faces::read_back_name(&said)?, false),
+        None => match crate::known_faces::read_back_name(&said) {
+            Some(name) => (name, false),
+            // With the face photos, the name the lamp said back from the
+            // person's own words, in any language (lamp-0c89, 9 Dec 16:39).
+            None if photos => (crate::known_faces::read_back_common_name(&said)?, false),
+            None => return None,
+        },
     };
     let kept_lately = shared
         .face_kept_at
@@ -19720,7 +19849,25 @@ fn yes_save(
     if !open {
         return None;
     }
-    if !face {
+    // With the four-angle face photos (`PAI_FACE_ANGLES`, walk v1): the
+    // yes to the name said back starts the photos itself, as the model's
+    // save would, with their privacy line; the walk never waits on the
+    // model's call (lamp-0c89, 9 Dec 12:04: no save called, the photos
+    // never began). The same save, gates and runner; never twice.
+    let angles = crate::onboarding::face_angles::on() && !crate::onboarding::walk_v2::on();
+    // The face photos as their own step (the owner, 9 Dec): the yes to the
+    // name said back ends "who you are" with that name, and the walk takes
+    // the photos next; no save and no face question here.
+    if angles {
+        if let Some(file) = crate::onboarding::file_from_environment() {
+            eprintln!(
+                "pai-voice second: request {request}: their yes to the read-back confirms the name for the face photos"
+            );
+            crate::onboarding::name_confirmed(&file, &name);
+        }
+        return None;
+    }
+    if !setup_save_runs(face, angles) {
         return Some(Err(name));
     }
     Some(Ok(HeldSave {
@@ -19734,6 +19881,30 @@ fn yes_save(
         session: scope.map(|scope| scope.key().session),
         at: now,
     }))
+}
+
+/// Whether a setup yes runs the face save itself ([`yes_save`]): a yes to
+/// the face kept (`face`), or, with the four-angle photos in walk v1
+/// (`angles`), the yes to the name said back, whose photos open with their
+/// own privacy line. Otherwise the model asks the face question first.
+fn setup_save_runs(face: bool, angles: bool) -> bool {
+    face || angles
+}
+
+/// The four-angle face photos in walk v1 (`PAI_FACE_ANGLES`).
+fn angles_walk() -> bool {
+    crate::onboarding::face_angles::on() && !crate::onboarding::walk_v2::on()
+}
+
+#[cfg(test)]
+#[test]
+fn with_the_face_photos_the_names_yes_runs_the_save() {
+    assert!(setup_save_runs(true, false));
+    assert!(
+        setup_save_runs(false, true),
+        "the photos start on the name's yes"
+    );
+    assert!(!setup_save_runs(false, false), "the face question first");
 }
 
 /// The answer of a save a held one already ran for `name` in `request`,
@@ -21835,7 +22006,8 @@ async fn answer(
         || held_rename_runs.is_some()
         || held_rename_dropped.is_some()
         || rename_note.is_some();
-    let skill_named = heard
+    // Setup's walk keeps its focus: no skill is run by its name meanwhile.
+    let skill_named = (heard && !crate::onboarding::focused_now())
         .then(|| {
             shared
                 .skill_named
@@ -22007,6 +22179,13 @@ async fn answer(
                 }))
             .then(|| crate::onboarding::walk_v2::talk_words_posted(&said))
             .flatten()
+        })
+        // "Who you are" with the face photos: the walk's own fixed answer
+        // to the person's line, no chat (`onboarding::who_words`).
+        .or_else(|| {
+            (heard && said.chars().any(char::is_alphanumeric))
+                .then(|| photos_who_words(shared, request, &said))
+                .flatten()
         });
     // A chat begun on the early words was asked without the held forget's
     // result, or that its yes did not count, so it does not stand for

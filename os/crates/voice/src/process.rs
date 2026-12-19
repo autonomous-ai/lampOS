@@ -3113,6 +3113,12 @@ fn second_route_worker_environment(
         crate::known_faces::FACE_SAVE_KNOWN_ONLY_ENVIRONMENT,
         // A question whether the lamp knows them is no face save (lamp-74ff, 19 Nov).
         crate::known_faces::FACE_QUESTION_NOT_ASK_ENVIRONMENT,
+        // The face photos at setup, the walk led from the app and the
+        // walk's focus (lamp-0c89, 9 Dec 16:17: without them in the worker
+        // the setup face question and save ran on).
+        pai_msgs::face_angles::ENVIRONMENT,
+        crate::onboarding::app_leads::ENVIRONMENT,
+        crate::onboarding::FOCUS_ENVIRONMENT,
         // Whether the eyes mark a name held, not matched (#7933's mark).
         crate::known_faces::FACE_STICKY_ENVIRONMENT,
         // The model's decline of the walk's name ask (#7876).
@@ -3436,6 +3442,9 @@ mod tests {
             crate::known_faces::NAME_LEARN_FIX_ENVIRONMENT,
             crate::known_faces::FACE_SAVE_KNOWN_ONLY_ENVIRONMENT,
             crate::known_faces::FACE_QUESTION_NOT_ASK_ENVIRONMENT,
+            pai_msgs::face_angles::ENVIRONMENT,
+            crate::onboarding::app_leads::ENVIRONMENT,
+            crate::onboarding::FOCUS_ENVIRONMENT,
             crate::known_faces::FACE_STICKY_ENVIRONMENT,
             crate::light_told::ENVIRONMENT,
             crate::attachments::ENVIRONMENT,
@@ -4452,6 +4461,9 @@ mod tests {
                     || name == crate::known_faces::NAME_LEARN_FIX_ENVIRONMENT
                     || name == crate::known_faces::FACE_SAVE_KNOWN_ONLY_ENVIRONMENT
                     || name == crate::known_faces::FACE_QUESTION_NOT_ASK_ENVIRONMENT
+                    || name == pai_msgs::face_angles::ENVIRONMENT
+                    || name == crate::onboarding::app_leads::ENVIRONMENT
+                    || name == crate::onboarding::FOCUS_ENVIRONMENT
                     || name == crate::known_faces::FACE_STICKY_ENVIRONMENT
                     || name == crate::second_config::OWN_KEYS_ENV
                     || name == crate::owner_place::ENVIRONMENT
@@ -4554,6 +4566,7 @@ mod tests {
                     "PAI_DESK_OWNER_HOLD=on",
                     "PAI_EYES_SPEAKING=on",
                     "PAI_FACES_AT_DESK_ONLY=on",
+                    "PAI_FACE_ANGLES=on",
                     "PAI_FACE_NO_FACE_HOLD=on",
                     "PAI_FACE_QUESTION_NOT_ASK=on",
                     "PAI_FACE_SAVE_KNOWN_ONLY=on",
@@ -4652,6 +4665,8 @@ mod tests {
                     "PAI_NEXT_WEEKDAY_NEXT_WEEK=on",
                     "PAI_NOT_FOR_ME_WORDS=on",
                     "PAI_NUDGE_CLAIM_CHECKED=on",
+                    "PAI_ONBOARDING_APP_LEADS=on",
+                    "PAI_ONBOARDING_FOCUS=on",
                     "PAI_ONE_AS_LAMP=on",
                     "PAI_ONE_FACE_REMINDERS=on",
                     "PAI_OWNER_PLACE=on",

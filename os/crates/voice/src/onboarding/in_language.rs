@@ -1583,6 +1583,47 @@ type Line = (&'static str, [&'static str; 7]);
 /// skill.toml`) and the code's (`skill.rs`).
 #[rustfmt::skip]
 pub(super) const LINES: &[Line] = &[
+    // The app stopped the walk (`onboarding.stop`, Mobile on #9839, 10 Dec):
+    // `closed` pauses it (`app_leads::STOPPED_CLOSED`), `skipped` ends it
+    // (`app_leads::STOPPED_SKIPPED`).
+    ("Okay, let's finish later. Open the app when you're ready.", [
+        "Được rồi, mình làm tiếp sau nhé. Khi nào sẵn sàng thì bạn mở ứng dụng.",
+        "わかりました、続きはまた後で。準備ができたらアプリを開いてください。",
+        "好的，我们稍后再继续。准备好了就打开应用吧。",
+        "알겠어요, 나중에 마저 해요. 준비되면 앱을 열어 주세요.",
+        "D'accord, on terminera plus tard. Ouvrez l'application quand vous serez prêt.",
+        "Okay, vi gør det færdigt senere. Åbn appen, når du er klar.",
+        "De acuerdo, terminamos más tarde. Abre la app cuando estés listo.",
+    ]),
+    ("Your photos are already taken, so let's go on.", [
+        "Ảnh của bạn đã chụp xong rồi, mình làm tiếp nhé.",
+        "写真はもう撮ってあるので、先に進みましょう。",
+        "你的照片已经拍好了，我们继续吧。",
+        "사진은 이미 찍었으니 계속할게요.",
+        "Vos photos sont déjà prises, alors continuons.",
+        "Dine billeder er allerede taget, så lad os fortsætte.",
+        "Tus fotos ya están tomadas, así que sigamos.",
+    ]),
+    ("No problem, you can set me up again in the app any time.", [
+        "Không sao, bạn có thể làm lại phần cài đặt trong app bất cứ lúc nào.",
+        "大丈夫です。アプリからいつでも設定し直せます。",
+        "没关系，你可以随时在 App 里重新设置我。",
+        "괜찮아요. 앱에서 언제든 다시 설정할 수 있어요.",
+        "Pas de souci, vous pourrez me configurer à nouveau dans l'app quand vous voulez.",
+        "Det gør ikke noget, du kan sætte mig op igen i appen når som helst.",
+        "No pasa nada, puedes configurarme de nuevo en la app cuando quieras.",
+    ]),
+    // A redo asked by voice with the walk led from the app
+    // (`app_leads::REDO_IN_THE_APP`): the menu names stay as the app has them.
+    ("To set me up again, open the app and choose Onboarding, then Re-onboarding.", [
+        "Để cài đặt lại, bạn mở ứng dụng, vào Onboarding rồi chọn Re-onboarding nhé.",
+        "もう一度設定するには、アプリを開いて Onboarding から Re-onboarding を選んでください。",
+        "重新设置的话，请打开应用，进入 Onboarding，然后选择 Re-onboarding。",
+        "다시 설정하려면 앱을 열고 Onboarding에서 Re-onboarding을 선택해 주세요.",
+        "Pour me configurer à nouveau, ouvrez l'application et choisissez Onboarding, puis Re-onboarding.",
+        "For at sætte mig op igen skal du åbne appen og vælge Onboarding og derefter Re-onboarding.",
+        "Para configurarme de nuevo, abre la app y elige Onboarding y luego Re-onboarding.",
+    ]),
     ("Let's try another one, like: tell me to stand up every hour.", [
         "Mình thử việc khác nhé, chẳng hạn: nhắc mình đứng dậy mỗi giờ.",
         "別のことを試しましょう。たとえば、1時間ごとに立ち上がるように教えて、と言ってください。",
@@ -1719,6 +1760,18 @@ pub(super) const LINES: &[Line] = &[
         "Pas de souci. Dites simplement « Hey Lamp » quand vous avez besoin de moi.",
         "Det gør ikke noget. Sig bare »Hey Lamp«, når du har brug for mig.",
         "No te preocupes. Solo di 'Hey Lamp' cuando me necesites.",
+    ]),
+    // How to call the lamp, ending the closing of the walk led from the app
+    // (`app_leads::CALL_GUIDE`, the owner, 11 Dec): the call and the
+    // question in one breath, "Hey Lamp" never translated.
+    ("Whenever you need me, just say 'Hey Lamp' and then your question, like 'Hey Lamp, what time is it?'", [
+        "Khi cần mình, bạn chỉ cần nói 'Hey Lamp' rồi hỏi luôn điều bạn muốn, ví dụ 'Hey Lamp, mấy giờ rồi?'",
+        "私に用があるときは、「Hey Lamp」に続けてそのまま質問してください。たとえば「Hey Lamp、今何時？」のように。",
+        "需要我的时候，说“Hey Lamp”，接着直接说你的问题，比如“Hey Lamp，现在几点了？”",
+        "제가 필요할 때는 'Hey Lamp'라고 하고 바로 질문해 주세요. 예를 들면 'Hey Lamp, 지금 몇 시야?'처럼요.",
+        "Quand vous avez besoin de moi, dites simplement « Hey Lamp » suivi de votre question, par exemple « Hey Lamp, quelle heure est-il ? »",
+        "Når du har brug for mig, så sig bare »Hey Lamp« og derefter dit spørgsmål, for eksempel »Hey Lamp, hvad er klokken?«",
+        "Cuando me necesites, solo di 'Hey Lamp' y luego tu pregunta, por ejemplo 'Hey Lamp, ¿qué hora es?'",
     ]),
     ("Want to see something fun? Say 'Hey Lamp, turn blue.'", [
         "Muốn xem điều thú vị không? Nói 'Hey Lamp, chuyển sang màu xanh dương.' nhé.",
@@ -2952,18 +3005,23 @@ fn column(language: Language) -> usize {
 /// One quoted line in `language`: a line of [`LINES`], its one slot filled
 /// as it was; anything else as it is.
 fn line_in(quoted: &str, language: Language) -> Option<String> {
-    LINES.iter().find_map(|(english, said)| {
-        let said = said[column(language)];
-        let Some((before, rest)) = english.split_once('{') else {
-            return (quoted == *english).then(|| said.to_owned());
-        };
-        let (slot, after) = rest.split_once('}')?;
-        let filled = quoted
-            .strip_prefix(before)?
-            .strip_suffix(after)
-            .filter(|_| quoted.len() >= before.len() + after.len())?;
-        Some(said.replace(&format!("{{{slot}}}"), filled))
-    })
+    // The face photos' lines are kept with their phase
+    // (`face_angles::FIXED`), each said in the language too.
+    LINES
+        .iter()
+        .chain(&super::face_angles::FIXED)
+        .find_map(|(english, said)| {
+            let said = said[column(language)];
+            let Some((before, rest)) = english.split_once('{') else {
+                return (quoted == *english).then(|| said.to_owned());
+            };
+            let (slot, after) = rest.split_once('}')?;
+            let filled = quoted
+                .strip_prefix(before)?
+                .strip_suffix(after)
+                .filter(|_| quoted.len() >= before.len() + after.len())?;
+            Some(said.replace(&format!("{{{slot}}}"), filled))
+        })
 }
 
 /// A note of the walk as said in `language`: its instruction as it is,
@@ -2989,39 +3047,59 @@ fn translated(note: String, language: Option<Language>) -> String {
             if at % 2 == 0 {
                 return part.to_owned();
             }
-            if let Some((counter, line)) = Counter::find(part) {
-                return line_in(&line, language).map_or_else(
-                    || part.to_owned(),
-                    |said| {
-                        let said = match language {
-                            Language::Vietnamese
-                            | Language::French
-                            | Language::Danish
-                            | Language::Spanish => first_letter(&said, false),
-                            _ => said,
-                        };
-                        format!("{}{said}", counter.said(Some(language)))
-                    },
-                );
+            // The closing ending with how to call the lamp (the walk led
+            // from the app, `app_leads::CALL_GUIDE`): each part in the
+            // language.
+            if let Some(head) = part
+                .strip_suffix(super::app_leads::CALL_GUIDE)
+                .and_then(|head| head.strip_suffix(' '))
+                .filter(|head| !head.trim().is_empty())
+                && let Some(guide) = line_in(super::app_leads::CALL_GUIDE, language)
+            {
+                let gap = match language {
+                    Language::Japanese | Language::Chinese => "",
+                    _ => " ",
+                };
+                return format!("{}{gap}{guide}", quoted_in(head, language));
             }
-            // The walk Lamp leads by voice (#8871): "All set!" and what it
-            // learned, said as its parts are.
-            if let Some((name, rest)) = find_all_set(part) {
-                return super::walk_v2::done_rest_in(rest, language).map_or_else(
-                    || part.to_owned(),
-                    |said| format!("{}{said}", super::walk_v2::all_set(language, name)),
-                );
-            }
-            if let Some((name, rest)) = find_all_done(part) {
-                return line_in(rest, language).map_or_else(
-                    || part.to_owned(),
-                    |said| format!("{}{said}", all_done(language, name)),
-                );
-            }
-            line_in(part, language).unwrap_or_else(|| part.to_owned())
+            quoted_in(part, language)
         })
         .collect::<Vec<_>>()
         .join("\"")
+}
+
+/// One quoted line of a note in `language` ([`said`]).
+fn quoted_in(part: &str, language: Language) -> String {
+    if let Some((counter, line)) = Counter::find(part) {
+        return line_in(&line, language).map_or_else(
+            || part.to_owned(),
+            |said| {
+                let said = match language {
+                    Language::Vietnamese
+                    | Language::French
+                    | Language::Danish
+                    | Language::Spanish => first_letter(&said, false),
+                    _ => said,
+                };
+                format!("{}{said}", counter.said(Some(language)))
+            },
+        );
+    }
+    // The walk Lamp leads by voice (#8871): "All set!" and what it
+    // learned, said as its parts are.
+    if let Some((name, rest)) = find_all_set(part) {
+        return super::walk_v2::done_rest_in(rest, language).map_or_else(
+            || part.to_owned(),
+            |said| format!("{}{said}", super::walk_v2::all_set(language, name)),
+        );
+    }
+    if let Some((name, rest)) = find_all_done(part) {
+        return line_in(rest, language).map_or_else(
+            || part.to_owned(),
+            |said| format!("{}{said}", all_done(language, name)),
+        );
+    }
+    line_in(part, language).unwrap_or_else(|| part.to_owned())
 }
 
 /// The walk's step words (#4080, the lead, 9 Nov): "Step one: " ...
@@ -3618,6 +3696,12 @@ mod tests {
             "Got it! I'll know you from now on.",
         ] {
             assert!(face_source.contains(line), "face script changed: {line}");
+            notes.push(format!(
+                "(Say only this, nothing before or after it: \"{line}\")"
+            ));
+        }
+        // The four-angle face photos' fixed lines (`PAI_FACE_ANGLES`).
+        for line in super::super::face_angles::LINES {
             notes.push(format!(
                 "(Say only this, nothing before or after it: \"{line}\")"
             ));

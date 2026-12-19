@@ -1555,7 +1555,8 @@ this room" until someone asks to be recognised.
   rename, `person_id` of the name for anyone remembered before it, never
   two people's (ids already held are kept first, then the rest given one;
   the voice follows the eyes' switch) ([memory.md](memory.md#each-persons-own-764)). At most 20 people. No
-  picture is kept, and no print leaves the lamp. With `PAI_ACTIVITY=on`
+  picture is kept, except a setup's four angles with `PAI_FACE_ANGLES=on`
+  ([below](#four-angles-at-setup-pai_face_angles)), and no print leaves the lamp. With `PAI_ACTIVITY=on`
   the sitter's prints (up to six, for telling the sitter from others) are
   held in memory for the sitting only, never in this file
   ([below](#what-the-person-at-the-desk-is-doing-pai_activityon-1678)). **Read one release
@@ -1861,6 +1862,102 @@ can you remember my face? I'm Sam." (played, nobody in view) was answered
 "I couldn't quite see you. Would you mind looking right at me and asking
 again?", the eyes having looked for 4.2 s. Since 08:39 the eyes say no face
 after 1.5 s: the same request was answered 3.5 s after the end of speech.
+
+### Four angles at setup (`PAI_FACE_ANGLES`)
+
+Off unless `PAI_FACE_ANGLES=on` in the eyes' unit (in no product unit yet);
+off, every ask below answers `not_understood`, as before this build, and
+nothing else changes. The voice takes a person's face at setup from four
+angles, in order front, left, right and down (as over a laptop), and the
+owner keeps or retakes each in the app ([onboarding.md](onboarding.md#face-photos-from-four-angles-pai_face_angles),
+[cloud.md](cloud.md#face-photos-chosen-in-the-app-pai_face_angles)). The
+eyes take the frames, hold them for the choice and keep them
+(`src/angles.rs`).
+
+- **The poses** (`angles::pose`; left and right decided in one place,
+  `angles::PICTURE_MIRRORED`, to be checked on a lamp), from YuNet's five marks, reusing the
+  required-face trial's signed yaw and its bins (`required_face::trial`)
+  and the head's pitch (`facing::pitch_deg`, #7442): front at most 15
+  degrees of yaw; left and right 15 to 40 degrees, the person's own side
+  (the picture is not mirrored: a head turned to its own left shows its
+  nose toward the picture's right); down a bow of at least
+  `DOWN_PITCH_MIN_DEG` (20 degrees, authored, **to be set on a lamp**) with
+  the yaw within 40, and a bowed face is never front or a side. Turned past
+  40, or marks no head could make, is no angle. These are landmark proxies,
+  not measured head angles.
+- **One angle's capture.** `{"angle_capture": {"capture_id": "<16 hex>",
+  "angle": "left"}}`, asked by the voice after its shutter clip has played.
+  While exactly one face is near, at that pose, each look's print and the
+  112 by 112 face it was read from (`who::align` or `align_full`) are kept,
+  at least 0.3 s apart, up to three (`face_angles::MOST_FRAMES`). Every
+  look is printed while it runs, as while remembering. The answer is
+  `{"captured": {"capture_id", "angle", "frames", "preview"}}` at three
+  frames, or at 8 s with fewer (`SEEK_MS`); none by then is
+  `{"error": "not_seen"}`. `busy` while a remembering or another capture
+  runs, `eyes_shut` with the camera closed.
+- **Held for the choice, in memory only** (`angles::Held`): at most eight
+  captures, each let go after 10 minutes. `{"angle_drop": ID}` lets one go
+  (a retake, a walk stopped). A forget lets them all go, and a capture
+  under way answers `forgotten`; the camera shut lets them all go.
+- **The preview** (`angles::preview`): a square head crop 1.8 times the
+  face's box, cut from the camera's frame at its own size (else the
+  picture), at most 320 a side, JPEG quality 80 (about 40 KB), made once at
+  the capture's first frame. `{"angle_preview": ID}` answers `{"capture_id",
+  "image": "<base64 JPEG>", "width", "height"}`, or `not_offered`, and only
+  to `pai-cloud.service` as the `lampos` user (`authority` to any other
+  peer): pai-cloud alone serves it to the owner's phone on the local
+  network. It never goes off the lamp through a server.
+- **Kept.** `{"remember_angles": {"name", "captures": {"front": ID, "left":
+  ID, …}, "one_face"?, "replace"?, "apart"?, "known_only"?}}`: the front
+  capture's prints go through the same checks as `remember` (with
+  `one_face`, those of `remember` with `one_face` and its `replace`, `apart`
+  and `known_only`), and are the person's `prints`
+  (`People::remember_angles`). Then each angle keeps its frames still
+  theirs: the front's whose prints were kept, and of the others those not
+  at 0.363 to anyone else's prints. The pictures are PNG files
+  (`angles::png`, lossless, no library) in
+  `/var/lib/pai-eyes/faces/<person id>/<angle>-<n>.png`, and their
+  prints beside them in `prints.json` (`{"version": 1, "angles":
+  {front|left|right|down: {prints, images}}}`, `angles::write_prints`,
+  written whole and renamed into place): the folders 0700, the files
+  0600, owned by the eyes' user, never written or read through a link.
+  The person's entry in people.json gains only a summary, `angles`, the
+  frames kept by angle (`{"front": 3, "left": 3, …}`), so the file keeps
+  its size (twenty people by angle stay far within the 256 KiB an older
+  build and the required-face trial's import read). The person id is their memory id, else the id of their name
+  (`pai_msgs::known::person_id`). A people file of another name keeps its
+  pictures in `<file>.faces` beside it. The answer is the remembering's,
+  with `angles`, frames kept by angle (`{"front": 3, "left": 3, …}`).
+  Without a front capture it is `no_front`; a capture no longer held,
+  `not_offered`. The captures named are let go either way.
+- **Recognition** compares against every kept print of every angle
+  (`Person::all_prints`: `prints`, then the angle prints read from
+  `prints.json` at each start and kept as written; one that can't be read
+  leaves the person known by their front prints alone, said in one line): the best likeness, the second, a person's own and
+  `who`, as the remembering's own checks do. Nothing else in recognition
+  changes.
+- **Removed with their prints.** Every save of the file removes the
+  pictures and `prints.json` no person names (`angles::sweep`): a forget, a face remembered
+  again (a plain remembering keeps no angles, so theirs go), a rename, a
+  face repaired (its angles go with its prints) and a person set aside.
+  At each start, pictures no person names (a save cut before naming them,
+  or an older build's save that dropped `angles`) go too. A factory reset
+  wipes `/var/lib/pai-eyes/faces` whole ([setup.md](setup.md)).
+- **Read forward.** `angles` is an optional field that only adds: a file
+  without it loads and recognises as before, and an older build reads past
+  it. A later build's angle name is read past; an angle's name that is not
+  lower-case letters sets the person aside. A `prints.json` with a picture
+  name that is not a plain `.png` file name, or a print that is not one,
+  is not read.
+- **Not with the required-face trial** (`PAI_ONBOARDING_WALK_V2`): its
+  runtime refuses every legacy mutation, these asks among them.
+
+Tests: `angles::tests`, `who::tests::a_face_by_angle_keeps_prints_and_pictures_and_is_known_by_each`,
+`a_forget_and_a_remembering_again_remove_the_pictures`,
+`a_people_file_without_angles_still_loads_and_works`,
+`an_angle_like_another_person_is_left_out_and_front_is_required`,
+`twenty_people_by_angle_keep_the_people_file_small`,
+`the_angle_asks_are_read_alone_and_strictly`, and setup's reset census.
 
 ### Held through a miss
 

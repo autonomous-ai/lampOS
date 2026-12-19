@@ -1934,6 +1934,12 @@ pub(crate) const SIMPLE_CALLED: &str =
 pub(crate) const SIMPLE_GOING_ON: &str =
     "begun within 20 s of the end of the lamp's last words (PAI_SIMPLE_CALL)";
 
+/// Why a line is let out with `PAI_SIMPLE_CALL`: setup's walk is under way,
+/// and every line said meanwhile is its answer, with no "Hey Lamp" and no
+/// window.
+pub(crate) const SIMPLE_IN_THE_WALK: &str =
+    "setup's walk is under way: every line is its answer (PAI_SIMPLE_CALL)";
+
 /// Why a line is let out with `PAI_SIMPLE_CALL`: begun within 15 s of a
 /// call, before the lamp said anything back ([`CALL_CARRIES_FOR`]).
 pub(crate) const SIMPLE_AFTER_THE_CALL: &str =
@@ -3143,13 +3149,16 @@ pub fn serve(
         Some(book) => with_app_help(spoken_declare, book.clone()),
         None => spoken_declare,
     };
-    let spoken_declare = without_desk_offer_in_walk(spoken_declare);
-    // An installed app's tools (#8406), outermost: on the
+    // An installed app's tools (#8406): on the
     // turn after an app's result only that app's are declared.
     let spoken_declare = match files.bus_root.as_deref().and_then(crate::app_tools::start) {
         Some(_) => with_app_tools(spoken_declare),
         None => spoken_declare,
     };
+    // Seen activity's offer is never made during setup's walk (#6543), and
+    // while the walk's focus holds only its own functions are: outermost,
+    // so an app's tools are left out too.
+    let spoken_declare = without_desk_offer_in_walk(spoken_declare);
     // A few emotion tags, given to the voice only when it reads them
     // (ElevenLabs, with a model that reads them, the speech socket's too)
     // (#2901).
@@ -6614,12 +6623,14 @@ fn without_desk_offer_in_walk(
     Arc::new(move || no_desk_offer_in_walk(declare(), crate::onboarding::under_way_now()))
 }
 
-/// `tools` without `seen_yes::OFFER` while `walk`.
+/// `tools` without `seen_yes::OFFER` while `walk`, and with only the
+/// walk's own functions while its focus holds (the owner, 9 Dec: the lamp
+/// does not chat during setup, [`crate::onboarding::focused`]).
 fn no_desk_offer_in_walk(mut tools: Vec<pai_gemini::Tool>, walk: bool) -> Vec<pai_gemini::Tool> {
     if walk {
         tools.retain(|tool| tool.name != crate::seen_yes::OFFER);
     }
-    tools
+    crate::onboarding::focused(tools, walk)
 }
 
 #[cfg(test)]
@@ -6630,6 +6641,86 @@ mod desk_offer_tests {
         tools.iter().map(|tool| tool.name.clone()).collect()
     }
 
+    /// The owner, 9 Dec: while setup's walk is under way the lamp does not
+    /// chat. Only the walk's own functions are offered (its two, the face,
+    /// the name declined, a line not for it, the volume); after the walk,
+    /// everything is again. `PAI_ONBOARDING_FOCUS=off` keeps the old way.
+    #[test]
+    fn during_the_walk_only_its_own_functions_are_offered() {
+        let tool = |name: &str| pai_gemini::Tool {
+            name: name.into(),
+            description: String::new(),
+            parameters: None,
+            silent: false,
+        };
+        let mut declared: Vec<pai_gemini::Tool> = [
+            "light_on",
+            "volume_up",
+            "volume_down",
+            "web_search",
+            "weather",
+            "use_skill",
+            "remember",
+            "recall",
+            "set_timer",
+            "make_skill",
+            "start_agent_task",
+            crate::known_faces::REMEMBER,
+            crate::known_faces::FORGET,
+            crate::onboarding::learn_later::DECLINED,
+            crate::tools::NOT_FOR_ME,
+            crate::attention::HEARD_MY_NAME,
+        ]
+        .into_iter()
+        .map(tool)
+        .collect();
+        declared.extend(crate::onboarding::tools());
+        declared.extend(crate::seen_yes::tools());
+        let source = declared.clone();
+        let declare = without_desk_offer_in_walk(Arc::new(move || source.clone()));
+        crate::onboarding::set_focus_for_test(true);
+        crate::onboarding::set_under_way(true);
+        assert_eq!(
+            names(&declare()),
+            [
+                "volume_up",
+                "volume_down",
+                crate::known_faces::REMEMBER,
+                crate::known_faces::FORGET,
+                crate::onboarding::learn_later::DECLINED,
+                crate::tools::NOT_FOR_ME,
+                crate::attention::HEARD_MY_NAME,
+                crate::onboarding::STEP,
+                crate::onboarding::REDO,
+            ],
+            "during the walk"
+        );
+        // A stop said over the lamp is answered in code before any model
+        // (`spoken_stop`), so it needs no function and still works.
+        assert!(crate::spoken_stop::is_stop_request("Stop."));
+        let note = crate::onboarding::focus_note().expect("told");
+        assert!(
+            note.contains("ask your last setup question again"),
+            "{note}"
+        );
+        assert!(note.contains("call no function"), "{note}");
+        // After the walk: every function again, and no note.
+        crate::onboarding::set_under_way(false);
+        let after = names(&declare());
+        assert!(after.iter().any(|name| name == "web_search"), "{after:?}");
+        assert!(after.iter().any(|name| name == "make_skill"), "{after:?}");
+        assert_eq!(crate::onboarding::focus_note(), None);
+        // The switch off: as before.
+        crate::onboarding::set_focus_for_test(false);
+        crate::onboarding::set_under_way(true);
+        let off = names(&declare());
+        crate::onboarding::set_under_way(false);
+        assert!(off.iter().any(|name| name == "web_search"), "{off:?}");
+        assert!(
+            !off.iter().any(|name| name == crate::seen_yes::OFFER),
+            "{off:?}"
+        );
+    }
     /// Seen activity's offer is left out of every request while setup's
     /// walk is under way,
     /// and given again once it ends (#6543, the first builder's condition
@@ -8792,6 +8883,11 @@ impl Heeding {
             Verdict::Play(SIMPLE_CALLED)
         } else if !heard.chars().any(char::is_alphanumeric) {
             Verdict::Hold(crate::second_provider::SIMPLE_NO_WORDS)
+        } else if crate::onboarding::under_way_now() {
+            // Setup's walk under way (lamp-0c89, 9 Dec 12:04: two answers
+            // more than 20 s after the lamp's words were held): every line
+            // with words is the person's answer to the walk.
+            Verdict::Play(SIMPLE_IN_THE_WALK)
         } else if crate::follows_on::due(true, false, said_until_us, began_us) {
             Verdict::Play(SIMPLE_GOING_ON)
         } else if after_the_call {

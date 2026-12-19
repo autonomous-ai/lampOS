@@ -504,6 +504,20 @@ impl TtsCache {
             .into_iter()
             .flat_map(Language::fixed_lines)
             .chain(WARM.iter().copied())
+            // The face photos' lines in English on an English lamp
+            // (`PAI_FACE_ANGLES` only; another language's are its fixed
+            // lines above).
+            .chain(
+                self.owners
+                    .is_none()
+                    .then(|| {
+                        crate::onboarding::face_angles::fixed_rows()
+                            .iter()
+                            .map(|(english, _)| *english)
+                    })
+                    .into_iter()
+                    .flatten(),
+            )
             .chain(
                 (self.outage_lines && self.owners.is_none())
                     .then_some([

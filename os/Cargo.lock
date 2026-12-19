@@ -3082,6 +3082,7 @@ dependencies = [
  "pai-skills",
  "pai-update",
  "pai-voice",
+ "rcgen",
  "reqwest",
  "ring",
  "rumqttc",

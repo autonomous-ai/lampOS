@@ -7,6 +7,7 @@
     "/var/lib/pai-eyes/people.json.new",
     "/var/lib/pai-eyes/people.json.repair.new",
     "/var/lib/pai-eyes/set-aside",
+    "/var/lib/pai-eyes/faces",
     "/var/lib/pai-eyes/people.json.from-photos",
     "/var/lib/pai-eyes/people.json.from-photos.new",
     "/var/lib/pai-eyes/seems.log",

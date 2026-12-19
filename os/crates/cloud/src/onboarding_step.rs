@@ -53,12 +53,21 @@ pub fn data(walk_id: u64, ended: &OnboardingStepEnded, walk: &[String]) -> Value
         "outcome": ended.outcome,
         "at": ended.at,
         "walk_id": walk_id,
+        // One word for both walks and both halves: a step begun is
+        // `started`, its end `done` with its `outcome` (Mobile, 9 Dec).
+        "state": if ended.outcome == ASKED { "started" } else { "done" },
     });
     // "How you sound"'s calls counted (#8871 phase 2): added fields, so an
     // older app reads the rest as before.
     if let Some(tries) = ended.tries {
         data["tries_ok"] = json!(tries.ok);
         data["tries_need"] = json!(tries.need);
+    }
+    // Why a step failed (`how_you_sound`: its last call's refusal, as
+    // `not_heard` or `room_level_unknown`): an added field, only on
+    // `failed`.
+    if let Some(why) = ended.why.as_ref().filter(|_| ended.outcome == "failed") {
+        data["why"] = json!(why);
     }
     if !walk.is_empty() {
         data["onboarding_walk_version"] = json!(crate::onboarding_done::WALK_VERSION);
@@ -82,6 +91,7 @@ pub fn with_asked(
             outcome: ASKED.into(),
             at: asked.at,
             tries: asked.tries,
+            why: None,
         });
     }
     Some((walk_id, ended))
@@ -89,6 +99,75 @@ pub fn with_asked(
 
 /// The outcome a step asked is told with (#8871).
 pub const ASKED: &str = "asked";
+
+/// The app's ask for where the walk is now (Mobile, 9 Dec): `{}`.
+pub const GET_KIND: &str = "onboarding.get";
+/// The walk led from the app (`PAI_ONBOARDING_APP_LEADS`): `start`, `go`,
+/// `finish` and `stop` (Mobile on #9839, 10 Dec), handed to the voice.
+pub const APP_KINDS: [&str; 4] = [
+    START_KIND,
+    "onboarding.go",
+    "onboarding.finish",
+    "onboarding.stop",
+];
+pub const START_KIND: &str = "onboarding.start";
+/// A redo asked by voice while the app leads, pushed to it.
+pub const ASKED_KIND: &str = "onboarding.asked";
+/// The switch, in pai-cloud's unit as in the voice's.
+pub const APP_LEADS_ENVIRONMENT: &str = "PAI_ONBOARDING_APP_LEADS";
+
+/// `onboarding.asked`'s `data`: the walk, what was asked (`all` or a
+/// step's id) and when.
+pub fn asked_data(walk_id: u64, asked: &pai_msgs::RedoAsked) -> Value {
+    json!({"walk_id": walk_id, "redo": asked.redo, "at": asked.at})
+}
+/// No walk is on the voice's heartbeat (no voice, or a walk not dated).
+pub const NO_WALK: &str = "no setup walk is known now";
+
+/// `onboarding.get`'s answer: the walk's latest step event, as
+/// `onboarding.step`'s `data` ([`data`]): the step asked now if any, else
+/// the last step ended; and every step ended this walk, in end order, as
+/// `ended`. A walk with nothing asked or ended yet has no `step`.
+pub fn current(
+    walk: Option<(u64, Vec<OnboardingStepEnded>)>,
+    asking: Option<pai_msgs::OnboardingStepAsked>,
+    walk_steps: &[String],
+    app_walk: Option<&pai_msgs::AppWalk>,
+) -> Result<Value, String> {
+    let (walk_id, ended) = walk.ok_or(NO_WALK)?;
+    let ends: Vec<Value> = ended
+        .iter()
+        .map(|end| {
+            let mut value =
+                json!({"step": end.step, "outcome": end.outcome, "state": "done", "at": end.at});
+            if let Some(why) = end.why.as_ref().filter(|_| end.outcome == "failed") {
+                value["why"] = json!(why);
+            }
+            value
+        })
+        .collect();
+    let (_, events) = with_asked(Some((walk_id, ended)), asking).ok_or(NO_WALK)?;
+    // The step asked is pushed last by [`with_asked`]; otherwise the
+    // latest end.
+    let latest = events
+        .iter()
+        .find(|event| event.outcome == ASKED)
+        .or_else(|| events.iter().max_by_key(|event| event.at));
+    let mut answer = match latest {
+        Some(event) => data(walk_id, event, walk_steps),
+        None => json!({ "walk_id": walk_id }),
+    };
+    answer["ended"] = json!(ends);
+    // The walk led from the app: its order and who leads it now.
+    if let Some(app) = app_walk {
+        answer["order"] = json!(app.order);
+        answer["controlled_by"] = json!(app.controlled_by);
+        if app.paused {
+            answer["paused"] = json!(true);
+        }
+    }
+    Ok(answer)
+}
 
 /// What [`FILE`] keeps: the walk, and its steps' ends tried.
 #[derive(Default, Serialize, Deserialize)]
@@ -232,7 +311,7 @@ mod tests {
         assert_eq!(due, [ended("where_you_sit", ASKED, WALK + 10)]);
         assert_eq!(
             data(WALK, &due[0], &[]),
-            json!({"step": "where_you_sit", "outcome": "asked", "at": WALK + 10, "walk_id": WALK})
+            json!({"step": "where_you_sit", "outcome": "asked", "state": "started", "at": WALK + 10, "walk_id": WALK})
         );
         steps.tried(&due[0], true);
         assert_eq!(steps.due(now + EVERY, WALK + 30, walk), None);
@@ -274,7 +353,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             data(WALK, &due[0], &[]),
-            json!({"step": "how_you_sound", "outcome": "asked", "at": WALK + 10, "walk_id": WALK,
+            json!({"step": "how_you_sound", "outcome": "asked", "state": "started", "at": WALK + 10, "walk_id": WALK,
                 "tries_ok": 0, "tries_need": 3})
         );
         steps.tried(&due[0], true);
@@ -287,6 +366,121 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// Walk v1 (Mobile, 9 Dec): each step asked as the lamp begins it, then
+    /// its end; a redo of one step asks it again with a new `at`; a redo
+    /// of the whole walk asks its first step with the new walk's id.
+    #[test]
+    fn walk_v1_tells_each_step_asked_then_ended_and_redone() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut steps = Steps::new(dir.path().join(crate::onboarding_done::FILE));
+        let asked = |step: &str, at: u64| pai_msgs::OnboardingStepAsked {
+            step: step.into(),
+            at,
+            tries: None,
+        };
+        let t = Instant::now();
+        let mut look = |n: u32, now: u64, ended: Vec<OnboardingStepEnded>, asking| {
+            let due = steps.due(t + EVERY * n, now, || {
+                with_asked(Some((WALK, ended.clone())), asking)
+            });
+            let due = due.map(|(_, due)| due).unwrap_or_default();
+            for event in &due {
+                steps.tried(event, true);
+            }
+            due.into_iter()
+                .map(|event| data(WALK, &event, &[]))
+                .collect::<Vec<_>>()
+        };
+        let sit = ended("where_you_sit", "done", WALK + 20);
+        assert_eq!(
+            look(
+                0,
+                WALK + 11,
+                vec![],
+                Some(asked("where_you_sit", WALK + 10))
+            ),
+            [
+                json!({"step": "where_you_sit", "outcome": "asked", "state": "started", "at": WALK + 10, "walk_id": WALK})
+            ]
+        );
+        // Its end: the end alone; the next step not yet begun, nothing of it.
+        assert_eq!(
+            look(1, WALK + 21, vec![sit.clone()], None),
+            [
+                json!({"step": "where_you_sit", "outcome": "done", "state": "done", "at": WALK + 20, "walk_id": WALK})
+            ]
+        );
+        assert_eq!(
+            look(
+                2,
+                WALK + 31,
+                vec![sit.clone()],
+                Some(asked("who_you_are", WALK + 30))
+            ),
+            [
+                json!({"step": "who_you_are", "outcome": "asked", "state": "started", "at": WALK + 30, "walk_id": WALK})
+            ]
+        );
+        let who = ended("who_you_are", "done", WALK + 40);
+        assert_eq!(
+            look(3, WALK + 41, vec![sit.clone(), who.clone()], None).len(),
+            1
+        );
+        // A redo of "who you are": its end gone from the heartbeat, asked
+        // again with a new `at`.
+        assert_eq!(
+            look(
+                4,
+                WALK + 51,
+                vec![sit.clone()],
+                Some(asked("who_you_are", WALK + 50))
+            ),
+            [
+                json!({"step": "who_you_are", "outcome": "asked", "state": "started", "at": WALK + 50, "walk_id": WALK})
+            ]
+        );
+        // A redo of the whole walk: a new id, its first step asked.
+        let (walk_id, due) = steps
+            .due(t + EVERY * 5, WALK + 61, || {
+                with_asked(
+                    Some((WALK + 60, Vec::new())),
+                    Some(asked("where_you_sit", WALK + 60)),
+                )
+            })
+            .unwrap();
+        assert_eq!(
+            data(walk_id, &due[0], &[]),
+            json!({"step": "where_you_sit", "outcome": "asked", "state": "started", "at": WALK + 60, "walk_id": WALK + 60})
+        );
+    }
+
+    /// `onboarding.get`: the step asked now, else the last ended, with
+    /// every end; nothing known is an error.
+    #[test]
+    fn get_tells_where_the_walk_is_now() {
+        assert_eq!(current(None, None, &[], None), Err(NO_WALK.into()));
+        assert_eq!(
+            current(Some((WALK, vec![])), None, &[], None).unwrap(),
+            json!({"walk_id": WALK, "ended": []})
+        );
+        let sit = ended("where_you_sit", "done", WALK + 20);
+        let asked = pai_msgs::OnboardingStepAsked {
+            step: "who_you_are".into(),
+            at: WALK + 30,
+            tries: None,
+        };
+        assert_eq!(
+            current(Some((WALK, vec![sit.clone()])), Some(asked), &[], None).unwrap(),
+            json!({"walk_id": WALK, "step": "who_you_are", "outcome": "asked", "state": "started", "at": WALK + 30,
+                "ended": [{"step": "where_you_sit", "outcome": "done", "state": "done", "at": WALK + 20}]})
+        );
+        assert_eq!(
+            current(Some((WALK, vec![sit])), None, &[], None).unwrap(),
+            json!({"walk_id": WALK, "step": "where_you_sit", "outcome": "done", "state": "done", "at": WALK + 20,
+                "ended": [{"step": "where_you_sit", "outcome": "done", "state": "done", "at": WALK + 20}]})
+        );
+    }
+
     const WALK: u64 = 1_762_675_100_000;
 
     fn ended(step: &str, outcome: &str, at: u64) -> OnboardingStepEnded {
@@ -295,6 +489,7 @@ mod tests {
             outcome: outcome.into(),
             at,
             tries: None,
+            why: None,
         }
     }
 
@@ -376,11 +571,32 @@ mod tests {
         let value = data(WALK, &ended("who_you_are", "done", WALK + 1), &[]);
         let mut keys: Vec<_> = value.as_object().unwrap().keys().cloned().collect();
         keys.sort();
-        assert_eq!(keys, ["at", "outcome", "step", "walk_id"]);
+        assert_eq!(keys, ["at", "outcome", "state", "step", "walk_id"]);
         assert_eq!(
             value,
-            json!({"step": "who_you_are", "outcome": "done", "at": WALK + 1, "walk_id": WALK})
+            json!({"step": "who_you_are", "outcome": "done", "state": "done", "at": WALK + 1, "walk_id": WALK})
         );
+    }
+
+    /// A failed step says why, one short word (`how_you_sound`'s last
+    /// call's refusal); any other outcome never carries it.
+    #[test]
+    fn a_failed_step_says_why_and_only_a_failed_one() {
+        let mut event = ended("how_you_sound", "failed", WALK + 1);
+        event.why = Some("room_level_unknown".into());
+        assert_eq!(
+            data(WALK, &event, &[]),
+            json!({"step": "how_you_sound", "outcome": "failed", "state": "done", "at": WALK + 1,
+                "walk_id": WALK, "why": "room_level_unknown"})
+        );
+        let answer = current(Some((WALK, vec![event.clone()])), None, &[], None).unwrap();
+        assert_eq!(answer["why"], "room_level_unknown");
+        assert_eq!(answer["ended"][0]["why"], "room_level_unknown");
+        event.outcome = "done".into();
+        assert!(data(WALK, &event, &[]).get("why").is_none());
+        event.outcome = "failed".into();
+        event.why = None;
+        assert!(data(WALK, &event, &[]).get("why").is_none());
     }
 
     #[test]
@@ -391,7 +607,7 @@ mod tests {
         let value = data(WALK, &ended("where_you_sit", ASKED, WALK + 1), &walk);
         assert_eq!(
             value,
-            json!({"step": "where_you_sit", "outcome": "asked", "at": WALK + 1, "walk_id": WALK,
+            json!({"step": "where_you_sit", "outcome": "asked", "state": "started", "at": WALK + 1, "walk_id": WALK,
                 "onboarding_walk_version": crate::onboarding_done::WALK_VERSION,
                 "onboarding_walk_steps": walk})
         );
@@ -406,8 +622,11 @@ mod tests {
             for tries in [None, Some(pai_msgs::OnboardingTries { ok: 1, need: 1 })] {
                 let mut event = ended("how_you_sound", outcome, WALK + 1);
                 event.tries = tries;
+                // The old shape and `state` (Mobile, 9 Dec, additive):
+                // `started` for a step asked, `done` for any end.
+                let state = if outcome == ASKED { "started" } else { "done" };
                 let mut old = json!({"step": "how_you_sound", "outcome": outcome,
-                    "at": WALK + 1, "walk_id": WALK});
+                    "state": state, "at": WALK + 1, "walk_id": WALK});
                 if tries.is_some() {
                     old["tries_ok"] = json!(1);
                     old["tries_need"] = json!(1);

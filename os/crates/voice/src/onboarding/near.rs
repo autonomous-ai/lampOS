@@ -68,6 +68,14 @@ use pai_turn_owner::BootId;
 use serde_json::json;
 use std::time::Duration;
 
+/// A hearing of the name this sure or more is the step's call in walk v1,
+/// though under the busy-near rule's bar (`pai_near_call::SCORE`): the
+/// detector heard "Hey Lamp", and the step only needs that it was called.
+pub(crate) const STEP_CALL_SCORE: f32 = 0.8;
+/// How much longer a try with no hearing yet waits for the detector's word,
+/// which may reach the bus after the person's line.
+pub(crate) const HIT_LATE_MS: u64 = 2_000;
+
 /// Evidence is gathered to the end of the rise window of a hearing that
 /// began at the window's very end.
 const COLLECT_MS: u64 = WINDOW_MS + RISE_MS;
@@ -132,6 +140,10 @@ const TEACH_PROMPTS: u8 = 2;
 /// reset the budget. One never-heard reservation may be returned by Progress.
 const V2_PROMPTS: u8 = 3;
 const V2_LET_THROUGH_US: u64 = 180_000_000;
+/// With the walk led from the app, how long "how you sound" stays told as
+/// asked before it ends done: the app's `onboarding.step` sees `asked`,
+/// then `done` (pai-cloud reads the walk's latest state on its own beat).
+const TOLD_ASKED_US: u64 = 3_000_000;
 
 /// Why a gapped prompt with nothing said after it is given back.
 const GAPPED: &str = "the prompt was played with a gap";
@@ -339,9 +351,31 @@ pub(crate) struct NearFlow {
     pub(super) missed: u8,
     /// Why the last call try was missed.
     pub(super) miss: Option<super::walk_v2::Miss>,
+    /// The newest level not the lamp's own with the room's quiet known,
+    /// kept past the evidence's history: a try whose levels have none (the
+    /// ears reopened, lamp-0c89, 11 Dec) takes its quiet
+    /// (`pai_near_call::FLOOR_HELD_MS`).
+    floor: Option<Level>,
+    /// The last call try refused, as one short word for the app
+    /// (`onboarding.step`'s `why` on a failed step). Memory only.
+    pub(super) why: Option<&'static str>,
+    /// With the walk led from the app (`PAI_ONBOARDING_APP_LEADS`), when
+    /// the step was told the app as asked: it ends done [`TOLD_ASKED_US`]
+    /// later, nothing said or listened for. Memory only.
+    told_asked_us: Option<u64>,
 }
 
 impl NearFlow {
+    /// Whether the sentence part is under way: its prompt offered or its
+    /// line listened for.
+    fn sentence_part(&self) -> bool {
+        self.offer.as_ref().is_some_and(|offer| offer.sentence)
+            || self
+                .listening
+                .as_ref()
+                .is_some_and(|listening| listening.sentence)
+    }
+
     /// Whether the name part waits for a call (#3504): from its prompt
     /// handed to the model, through its playing, to its try's judgement. A
     /// line containing only the name counts as evidence (`ProviderInput::StepCall`).
@@ -589,6 +623,13 @@ impl NearFlow {
                 ended_ms: None,
             });
         }
+        // The room's quiet last known, when the history kept no longer
+        // holds it: a level with none takes it (`near_try_with_said`).
+        if let Some(floor) = self.floor
+            && !levels.iter().any(|level| level.at_ms == floor.at_ms)
+        {
+            levels.insert(0, floor);
+        }
         (hearings, said, levels, spoke, self.spoiled.take())
     }
 }
@@ -710,6 +751,13 @@ impl Onboarding {
     /// led, or a prompt of its own claimed or its try open). Restart and
     /// invalid evidence spoil a try being listened for.
     pub(crate) fn near_seen(&mut self, seen: Seen) {
+        if let Seen::Level(level) = &seen
+            && !level.own_voice
+            && level.floor_db.is_some_and(f32::is_finite)
+            && self.near.floor.is_none_or(|kept| kept.at_ms <= level.at_ms)
+        {
+            self.near.floor = Some(*level);
+        }
         if !self.collecting() {
             return;
         }
@@ -847,6 +895,7 @@ impl Onboarding {
         self.near.answers = false;
         self.near.slow = false;
         self.near.heard_refused = 0;
+        self.near.told_asked_us = None;
     }
 
     pub(super) fn near_pending(&self) -> Option<pai_msgs::OnboardingInvitation> {
@@ -1098,6 +1147,9 @@ impl Onboarding {
         if !self.collecting() {
             return Err("the step is not led");
         }
+        if self.app.on {
+            return Err("led from the app, the step takes no call");
+        }
         if self.near.v2 {
             if self.desired.walk_v2_call_accepted
                 || self.desired.walk_v2_paused
@@ -1155,8 +1207,26 @@ impl Onboarding {
     }
 
     /// [`NearFlow::waits_for_call`], while this step collects (`collecting`).
+    /// In walk v1, the whole of the step's name part, not only a prompt's
+    /// window (lamp-0c89, 9 Dec 12:06: "Hey Lamp" said three times was
+    /// answered as a chat's call, "what do you need"): a line that is only
+    /// the lamp's name is the step's, never a turn.
     pub(crate) fn near_waits_for_call(&self) -> bool {
-        self.collecting() && self.near.waits_for_call()
+        // Led from the app, the step waits for nothing: "Hey Lamp, what time
+        // is it?" is a request, answered as any other.
+        !self.app.on
+            && self.collecting()
+            && (self.near.waits_for_call()
+                || (!self.near.v2 && !self.near.sentence_part() && self.walk_led_now()))
+    }
+
+    /// Whether "how you sound" is led now, in a walk under way.
+    fn walk_led_now(&self) -> bool {
+        self.under_way() == Some(true)
+            && self
+                .led
+                .as_ref()
+                .is_some_and(|led| led.step == Step::HowYouSound)
     }
 
     /// Whether the sentence part's window is open at `at_us`, from the
@@ -1372,7 +1442,23 @@ impl Onboarding {
                 .filter(|began| *began <= listening.ended_ms + WINDOW_MS)
                 .max()
                 .map_or(COLLECT_MS, |began| began - listening.ended_ms + RISE_MS);
-            now_us >= listening.ended_us + after_ms * 1_000 + DELIVERY_GRACE_US
+            // Nothing heard yet, by the detector or in words: its word may
+            // come late (lamp-0c89, 9 Dec 14:20: "heard at 0.91" in the very
+            // second the try was judged unheard), so it is waited for
+            // [`HIT_LATE_MS`] more.
+            let nothing_yet = !self.near.seen.iter().any(|seen| match seen {
+                Seen::Hearing(hearing) => !own_hearing(hearing, listening.ended_ms),
+                Seen::Said(_) => true,
+                _ => false,
+            });
+            // Not for a prompt said with a gap (given back with nothing
+            // heard) nor a line the slow provider answered.
+            let late = if nothing_yet && !listening.gapped && !self.near.slow {
+                HIT_LATE_MS
+            } else {
+                0
+            };
+            now_us >= listening.ended_us + (after_ms + late) * 1_000 + DELIVERY_GRACE_US
         });
         if !due {
             return;
@@ -1428,6 +1514,17 @@ impl Onboarding {
         }
         let (mut hearings, said_lines, levels, mut spoke, spoiled) = self.near.take_evidence();
         hearings.retain(|hearing| !own_hearing(hearing, listening.ended_ms));
+        // Walk v1 (lamp-0c89, 9 Dec 12:06: "Hey Lamp" heard at 0.925, under
+        // the busy-near rule's 0.95, with no words from speech to text,
+        // three times refused): the detector's own hearing of the call is
+        // the step's call, at [`STEP_CALL_SCORE`] or more.
+        if !self.near.v2 {
+            for hearing in &mut hearings {
+                if (STEP_CALL_SCORE..SCORE).contains(&hearing.score) {
+                    hearing.score = SCORE;
+                }
+            }
+        }
         if listening.gapped && !own_heard && !calls_heard && said.is_empty() {
             self.give_prompt_back(false, listening.prompt, GAPPED, now_us);
             return;
@@ -1443,15 +1540,21 @@ impl Onboarding {
         // person can't help (#5563, `MOST_HEARD_ASKS`).
         let mut heard_refused = false;
         let mut miss = super::walk_v2::Miss::Other;
+        // The refusal's word for the app, and a missing level's counts.
+        let mut slug = "";
+        let mut levels_seen = None;
         let judged = if (self.unix_clock)().abs_diff(expected_ms) > CLOCK_SLACK_MS {
+            slug = "clock_jumped";
             Err("the clock jumped".to_owned())
         } else if let Some(why) = spoiled {
+            slug = "evidence_spoiled";
             Err(why.to_owned())
         } else if early && !slow {
             self.near.heard_refused = self.near.heard_refused.saturating_add(1);
             self.near.last = Some(false);
             self.near.miss = Some(super::walk_v2::Miss::Over);
             self.near.missed = self.near.missed.saturating_add(1);
+            self.near.why = Some("answered_early");
             let again = self.offer_again(false, listening.prompt);
             self.note_try(json!({"kind":"onboarding_near_try",
                 "prompt":listening.prompt,"accepted":false,"why":"answered_early",
@@ -1462,9 +1565,13 @@ impl Onboarding {
                 |why| {
                     heard_refused = matches!(
                         why,
-                        Rejected::TwoHearings | Rejected::LampSpoke | Rejected::NoLevel
+                        Rejected::TwoHearings | Rejected::LampSpoke | Rejected::NoLevel(_)
                     );
                     miss = super::walk_v2::Miss::of(&why);
+                    slug = why.slug();
+                    if let Rejected::NoLevel(seen) = why {
+                        levels_seen = Some(seen);
+                    }
                     why.to_string()
                 },
             )
@@ -1488,6 +1595,7 @@ impl Onboarding {
         if judged.is_err() {
             self.near.miss = Some(miss);
             self.near.missed = self.near.missed.saturating_add(1);
+            self.near.why = Some(slug).filter(|slug| !slug.is_empty());
         }
         match judged {
             Ok(done) => {
@@ -1504,9 +1612,21 @@ impl Onboarding {
                     "heard_by":done.heard_by.name(),"heard":heard,"said":said,"at_us":now_us}),
                 );
             }
-            Err(why) => self.note_try(json!({"kind":"onboarding_near_try",
+            Err(why) => {
+                let mut record = json!({"kind":"onboarding_near_try",
                 "prompt":listening.prompt,"accepted":false,"why":why,"heard":heard,
-                "said":said,"spoke":spoke,"at_us":now_us})),
+                "said":said,"spoke":spoke,"at_us":now_us});
+                // Which level was missing (lamp-0c89, 11 Dec): those in the
+                // rise window, the lamp's own among them, those with no
+                // quiet known, and all held.
+                if let Some(seen) = levels_seen {
+                    record["levels_in_window"] = json!(seen.in_window);
+                    record["levels_own_voice"] = json!(seen.own_voice);
+                    record["levels_no_floor"] = json!(seen.no_floor);
+                    record["levels_held"] = json!(seen.held);
+                }
+                self.note_try(record);
+            }
         }
     }
 
@@ -1617,8 +1737,38 @@ impl Onboarding {
                     || wall_ms.saturating_sub(started_ms) >= V2_LET_THROUGH_US / 1_000))
     }
 
+    /// The walk led from the app (`PAI_ONBOARDING_APP_LEADS`, the owner,
+    /// 11 Dec): "how you sound" says nothing and listens for nothing. Told
+    /// the app as asked, it ends done [`TOLD_ASKED_US`] later, so the app
+    /// sees `asked` then `done`. No near-call bar is written: the call's
+    /// bar stays what it was. How to call the lamp is said once, at the end
+    /// of the walk's closing (`app_leads::CALL_GUIDE`).
+    fn near_told_only(&mut self, now_us: u64) {
+        self.near.offer = None;
+        self.near.listening = None;
+        self.near.awaited = None;
+        self.near.seen.clear();
+        let Some(told_us) = self.near.told_asked_us else {
+            self.near.told_asked_us = Some(now_us);
+            self.asked_told = Some((Step::HowYouSound, (self.unix_clock)()));
+            self.records.push(json!({"kind":"onboarding_step",
+                "step":Step::HowYouSound.name(),"state":"told_only","at_us":now_us}));
+            return;
+        };
+        if now_us.saturating_sub(told_us) >= TOLD_ASKED_US {
+            self.near.told_asked_us = None;
+            self.desired.call_told_only = true;
+            self.finish(Step::HowYouSound, Outcome::Done, None, now_us);
+        }
+    }
+
     /// The step being led, with storage idle.
     pub(super) fn near_tick(&mut self, now_us: u64, quiet_us: u64, can_speak: bool, present: bool) {
+        // Led from the app, nobody needs to be there: nothing is said.
+        if self.app.on {
+            self.near_told_only(now_us);
+            return;
+        }
         if self
             .seen_us
             .is_some_and(|seen| now_us.saturating_sub(seen) >= GONE_US)

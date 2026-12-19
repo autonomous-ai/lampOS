@@ -3221,6 +3221,8 @@ fn run_source(
     // not only once a run has opened the microphones (#3697).
     if lifetime.continuous() {
         crate::say::Says::start(notices.recordings());
+        // The face photos' socket for pai-cloud (`PAI_FACE_ANGLES` only).
+        crate::onboarding::face_angles::start_app_socket();
     }
     // A skill typed in the app, handed over and told aloud as the voice's
     // own (#2813): a socket for pai-cloud, made
@@ -7494,7 +7496,11 @@ fn conversation_with_gate_inner(
         // where there is no walk to ask.
         let under_way = onboarding
             .as_ref()
-            .map_or(Some(false), crate::onboarding::Onboarding::under_way);
+            .map_or(Some(false), crate::onboarding::Onboarding::under_way)
+            // Paused by the app (`onboarding.stop` `closed`): the lamp is
+            // itself again, no focus and no walk lines, until the app
+            // leads on.
+            .map(|on| on && !crate::onboarding::app_leads::paused_now());
         if let Some(controls) = controls.as_mut()
             && let Some(under_way) = under_way
         {
@@ -10534,7 +10540,11 @@ fn conversation_with_gate_inner(
                     );
                     // A line begun in onboarding's sentence window is the
                     // sentence (#1803): count-only from its Start.
-                    let count_only = sentence_window(onboarding.as_ref(), monotonic_us());
+                    // While the face photos are taken at setup, nothing said
+                    // is a request: no chat, no tool, no answer (the owner,
+                    // 9 Dec); counted only, as the sentence's words are.
+                    let count_only = sentence_window(onboarding.as_ref(), monotonic_us())
+                        || crate::onboarding::face_angles::running();
                     // Begun while the walk is under way (#3748): a
                     // `go_to_sleep` it calls is answered not now.
                     let not_now = sleep_not_now(
@@ -15389,7 +15399,12 @@ fn play_exact_line(
         conversing: now_is.conversing && !answers,
         ..*now_is
     };
-    let quiet = says.exact_quiet_us().or(answers.then_some(0));
+    // The face photos' lines wait for no one heard (the owner, 10 Dec).
+    let quiet = if says.exact_face_photos() {
+        None
+    } else {
+        says.exact_quiet_us().or(answers.then_some(0))
+    };
     let decided = crate::say::may_play_exact_after(&gate, quiet);
     match decided {
         crate::say::ExactNow::Wait(_) => return Ok(None),
@@ -18144,6 +18159,7 @@ fn tell_walk(
             updating,
             // The walk Lamp leads by voice's state lines (#8871).
             state: state.map(Box::new),
+            app_leads: crate::onboarding::app_leads::leads_now(),
         });
     }
 }

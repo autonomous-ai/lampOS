@@ -122,7 +122,8 @@ From the units (lamp-4ace's and the product's) and the reset plans: memory `/var
 `people.json.new` and `people.json.repair.new` in the same directory, the
 faces from photos not yet confirmed (`people.json.from-photos`, and
 `people.json.from-photos.new` a cut save left, only with `--photo-dir`), what the eyes set aside beside it
-(`/var/lib/pai-eyes/set-aside`, #1505), a labelled session's face reads
+(`/var/lib/pai-eyes/set-aside`, #1505), the pictures of a face by angle
+(`/var/lib/pai-eyes/faces`, only with `PAI_FACE_ANGLES`), a labelled session's face reads
 (`seems.log`), the glance log (`glance.log`) and the owner's voice print for
 the linked services' sends (`owner-voice.json`, and `owner-voice.json.new`
 half written) in the same folder, a vision evaluation's recordings

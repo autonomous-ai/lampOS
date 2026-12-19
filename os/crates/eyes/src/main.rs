@@ -911,6 +911,18 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         /// `PAI_FACE_REFOUND=on`: a new near id is recognised at once.
         refound: bool,
         taking: Option<(Taking, UnixStream)>,
+        /// `PAI_FACE_ANGLES=on`: the four-angle asks are taken.
+        angles_on: bool,
+        /// One angle's capture under way, and its caller.
+        angle_taking: Option<(pai_eyes::angles::Capture, UnixStream)>,
+        /// The captures waiting for the owner's choice, in memory only.
+        angle_held: pai_eyes::angles::Held,
+        /// Whether the near face looked at the lamp at the last look, and
+        /// when (`angle_facing`): `None` before any look with one.
+        angle_facing: Option<(bool, u64)>,
+        /// How many faces were near at the last look while the face photos
+        /// are on, and when: two or more and no frame is ever taken.
+        angle_near: Option<(usize, u64)>,
         /// How often each remembered person comes by is counted
         /// (`--visits on`, #1670).
         visits: bool,
@@ -1469,6 +1481,11 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 new_face: pai_eyes::who::NewFace::default(),
                 refound: pai_eyes::who::refound_on(),
                 taking: None,
+                angles_on: pai_msgs::face_angles::on(),
+                angle_taking: None,
+                angle_held: pai_eyes::angles::Held::default(),
+                angle_facing: None,
+                angle_near: None,
                 visits: arguments.visits,
                 scored_looked: None,
                 zone: arguments
@@ -1945,6 +1962,13 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             .unwrap_or_default(),
                     }),
                     Some(Ask::Forget(name)) => {
+                        // Whatever is in flight goes with a forget: a
+                        // capture under way and those waiting for a choice
+                        // hold a face, whoever's (PAI_FACE_ANGLES).
+                        if let Some((_, mut caller)) = who.angle_taking.take() {
+                            answer(&mut caller, serde_json::json!({"error": "forgotten"}));
+                        }
+                        who.angle_held.clear();
                         // "Forget my face" takes a face from a photo too, and
                         // one let go is a face forgotten.
                         // A let-go its store couldn't write is an error, not
@@ -2172,6 +2196,185 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         }
                         None => serde_json::json!({"error": "not_a_name"}),
                     },
+                    // Four angles at setup (PAI_FACE_ANGLES): off, as any ask
+                    // this build did not know.
+                    Some(
+                        Ask::AngleCapture { .. }
+                        | Ask::AnglePreview(_)
+                        | Ask::AngleDrop(_)
+                        | Ask::AngleFacing
+                        | Ask::RememberAngles { .. },
+                    ) if !who.angles_on => serde_json::json!({"error": "not_understood"}),
+                    Some(Ask::AngleCapture { .. })
+                        if who.taking.is_some() || who.angle_taking.is_some() =>
+                    {
+                        serde_json::json!({"error": "busy"})
+                    }
+                    Some(Ask::AngleCapture { .. }) if port.is_none() => {
+                        serde_json::json!({"error": "eyes_shut"})
+                    }
+                    Some(Ask::AngleCapture { capture_id, angle, also }) => {
+                        match pai_eyes::angles::Capture::new(
+                            &capture_id,
+                            angle,
+                            pai_ipc::monotonic_us(),
+                        ) {
+                            Some(capture) => {
+                                let capture = capture.also(also);
+                                eprintln!(
+                                    "pai-eyes: asked to capture a face's {} angle",
+                                    angle.name()
+                                );
+                                who.angle_taking = Some((capture, stream));
+                                continue;
+                            }
+                            None => serde_json::json!({"error": "not_understood"}),
+                        }
+                    }
+                    // The preview goes to pai-cloud alone, which serves it to
+                    // the owner's phone on the local network, never through a
+                    // server.
+                    Some(Ask::AnglePreview(_))
+                        if !pai_ipc::caller::is_unit_as(
+                            pai_ipc::caller::of_stream(&stream).as_ref(),
+                            pai_uid,
+                            "pai-cloud.service",
+                        ) =>
+                    {
+                        serde_json::json!({"error": "authority"})
+                    }
+                    Some(Ask::AnglePreview(id)) => {
+                        who.angle_held.expire(pai_ipc::monotonic_us());
+                        match who
+                            .angle_held
+                            .get(&id)
+                            .and_then(|captured| captured.preview.as_ref())
+                        {
+                            Some(preview) => {
+                                use base64::Engine as _;
+                                serde_json::json!({
+                                    "capture_id": id,
+                                    "image": base64::engine::general_purpose::STANDARD.encode(&preview.jpeg),
+                                    "width": preview.width,
+                                    "height": preview.height,
+                                })
+                            }
+                            None => serde_json::json!({"error": "not_offered"}),
+                        }
+                    }
+                    Some(Ask::AngleDrop(id)) => {
+                        serde_json::json!({"dropped": who.angle_held.drop_one(&id)})
+                    }
+                    // Fresh within a second, or no face looking.
+                    Some(Ask::AngleFacing) => {
+                        let now_us = pai_ipc::monotonic_us();
+                        let facing = who.angle_facing.is_some_and(|(facing, at)| {
+                            facing && now_us.saturating_sub(at) <= 1_000_000
+                        });
+                        let faces = who
+                            .angle_near
+                            .filter(|(_, at)| now_us.saturating_sub(*at) <= 1_000_000)
+                            .map_or(0, |(near, _)| near);
+                        serde_json::json!({"facing": facing, "faces": faces})
+                    }
+                    Some(Ask::RememberAngles { .. })
+                        if who.taking.is_some() || who.angle_taking.is_some() =>
+                    {
+                        serde_json::json!({"error": "busy"})
+                    }
+                    Some(Ask::RememberAngles {
+                        name,
+                        captures,
+                        one_face,
+                        fresh,
+                    }) => {
+                        who.angle_held.expire(pai_ipc::monotonic_us());
+                        let held: Vec<_> = captures
+                            .iter()
+                            .map(|(angle, id)| {
+                                who.angle_held
+                                    .get(id)
+                                    .filter(|captured| {
+                                        captured.angle == *angle && !captured.shots.is_empty()
+                                    })
+                                    .map(|captured| (*angle, captured.shots.clone()))
+                            })
+                            .collect();
+                        match (
+                            plain_name(&name),
+                            held.into_iter().collect::<Option<Vec<_>>>(),
+                        ) {
+                            (None, _) => serde_json::json!({"error": "not_a_name"}),
+                            (_, None) => serde_json::json!({"error": "not_offered"}),
+                            (Some(_), Some(held))
+                                if !held.iter().any(|(angle, _)| {
+                                    *angle == pai_msgs::face_angles::Angle::Front
+                                }) =>
+                            {
+                                serde_json::json!({"error": "no_front"})
+                            }
+                            (Some(name), Some(held)) => {
+                                // The setup walk's "face photos": whoever
+                                // was kept under this name or with this
+                                // face goes first, and the photos replace
+                                // them.
+                                if fresh {
+                                    let front: Vec<Vec<f32>> = held
+                                        .iter()
+                                        .filter(|(angle, _)| {
+                                            *angle == pai_msgs::face_angles::Angle::Front
+                                        })
+                                        .flat_map(|(_, shots)| {
+                                            shots.iter().map(|shot| shot.print.clone())
+                                        })
+                                        .collect();
+                                    let forgotten = who.people.forget_for_fresh(&name, &front);
+                                    eprintln!(
+                                        "pai-eyes: face photos at setup: {} kept before forgotten, replaced by these photos",
+                                        forgotten.len()
+                                    );
+                                }
+                                let now_unix_s = std::time::SystemTime::now()
+                                    .duration_since(std::time::UNIX_EPOCH)
+                                    .map_or(0, |since| since.as_secs());
+                                let kept = who
+                                    .people
+                                    .remember_angles(&name, held, now_unix_s, one_face);
+                                // Used or refused, the captures are let go.
+                                for (_, id) in &captures {
+                                    who.angle_held.drop_one(id);
+                                }
+                                let counts = kept
+                                    .as_ref()
+                                    .map(|(_, counts)| counts.clone())
+                                    .unwrap_or_default();
+                                pai_eyes::who::after_remembering(
+                                    &mut who.looked_for,
+                                    kept.is_ok(),
+                                );
+                                let mut reply = kept_reply(
+                                    kept.map(|(remembered, _)| remembered),
+                                    who.visits,
+                                    who.people.names().len(),
+                                );
+                                if reply.get("remembered").is_some() {
+                                    reply["angles"] = counts
+                                        .iter()
+                                        .map(|(angle, count)| {
+                                            (angle.name().to_owned(), serde_json::json!(count))
+                                        })
+                                        .collect::<serde_json::Map<_, _>>()
+                                        .into();
+                                }
+                                eprintln!(
+                                    "pai-eyes: asked to remember a face from {} angles; kept {}",
+                                    captures.len(),
+                                    counts.len()
+                                );
+                                reply
+                            }
+                        }
+                    }
                     // Visitor naming permission (#1997): a yes only from the known
                     // face at the lamp now, so nothing elsewhere can say yes for
                     // someone; a no at any time, since it only narrows.
@@ -2254,6 +2457,99 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     answer(&mut stream, serde_json::json!({"error": "eyes_shut"}));
                 } else {
                     who.taking = Some((taking, stream));
+                }
+            }
+            // The camera shut (privacy, or no camera): the captures waiting
+            // for a choice go, as a closed camera keeps no face.
+            if port.is_none() && !who.angle_held.is_empty() {
+                eprintln!(
+                    "pai-eyes: the camera shut; {} face captures waiting for a choice let go",
+                    who.angle_held.clear()
+                );
+            }
+            // One angle's capture ends with its frames, or not seen in 8 s
+            // (PAI_FACE_ANGLES); the frames are held for the owner's choice.
+            if let Some((mut capture, mut stream)) = who.angle_taking.take() {
+                let now_us = pai_ipc::monotonic_us();
+                match capture.ended(now_us) {
+                    Some(Ok(captured)) => {
+                        let frames = captured.shots.len();
+                        let preview = captured.preview.is_some();
+                        let id = capture.capture_id.clone();
+                        eprintln!(
+                            "pai-eyes: a face's {} angle captured, {frames} frames; {}",
+                            capture.angle.name(),
+                            capture.seen_line()
+                        );
+                        if capture.angle == pai_msgs::face_angles::Angle::Front {
+                            pai_eyes::angles::set_front(capture.kept_mean());
+                        }
+                        who.angle_held.hold(id.clone(), captured, now_us);
+                        answer(
+                            &mut stream,
+                            serde_json::json!({"captured": {"capture_id": id, "angle": capture.angle.name(), "frames": frames, "preview": preview}}),
+                        );
+                    }
+                    Some(Err(())) => {
+                        eprintln!(
+                            "pai-eyes: a face's {} angle not seen; {}",
+                            capture.angle.name(),
+                            capture.seen_line()
+                        );
+                        // No frame at all in its window is the camera's
+                        // fault, told as such, never "not seen".
+                        let error = if capture.no_frames() {
+                            "no_frames"
+                        } else {
+                            "not_seen"
+                        };
+                        // The head crop nearest the angle, held under the
+                        // capture's id with no frames: shown to the app,
+                        // never remembered.
+                        // A missing angle seen instead of the one asked:
+                        // held as that angle's capture, offered as it.
+                        let other = (error == "not_seen")
+                            .then(|| capture.take_other(now_us))
+                            .flatten();
+                        let hint = capture.hint();
+                        let closest = (error == "not_seen" && other.is_none())
+                            .then(|| capture.take_closest())
+                            .flatten();
+                        if let Some(other) = other {
+                            eprintln!(
+                                "pai-eyes: the {} angle seen instead, {} frames",
+                                other.angle.name(),
+                                other.shots.len()
+                            );
+                            let told = serde_json::json!({"error": error, "other": {
+                                "angle": other.angle.name(),
+                                "frames": other.shots.len(),
+                                "preview": other.preview.is_some(),
+                            }});
+                            who.angle_held.hold(capture.capture_id.clone(), other, now_us);
+                            answer(&mut stream, told);
+                        } else if let Some(preview) = closest {
+                            who.angle_held.hold(
+                                capture.capture_id.clone(),
+                                pai_eyes::angles::Captured {
+                                    angle: capture.angle,
+                                    shots: Vec::new(),
+                                    preview: Some(preview),
+                                    taken_us: now_us,
+                                },
+                                now_us,
+                            );
+                            answer(&mut stream, serde_json::json!({"error": error, "closest": true, "hint": hint}));
+                        } else if error == "not_seen" {
+                            answer(&mut stream, serde_json::json!({"error": error, "hint": hint}));
+                        } else {
+                            answer(&mut stream, serde_json::json!({"error": error}));
+                        }
+                    }
+                    None if port.is_none() => {
+                        answer(&mut stream, serde_json::json!({"error": "eyes_shut"}));
+                    }
+                    None => who.angle_taking = Some((capture, stream)),
                 }
             }
         }
@@ -2791,7 +3087,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             // size, which the picture is shrunk from: keeping it costs no
             // second decode.
             let gaze_on = gaze_worker.is_some();
-            let (decoded, full_frame) = if gaze_on || hands_look.is_some() {
+            // A face photo at setup (PAI_FACE_ANGLES) is cut from the frame at its own
+            // size too, for the phone.
+            let (decoded, full_frame) = if gaze_on || hands_look.is_some() || who.as_ref().is_some_and(|who| who.angle_taking.is_some()) {
                 match Picture::from_jpeg_full(&frame[..used]) {
                     // Shared with the gaze's thread, never copied.
                     Ok((picture, full)) => (Ok(picture), Some(std::sync::Arc::new(full))),
@@ -3128,7 +3426,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             && (who.new_face.due(who.looked_for, Instant::now())
                                 || pai_eyes::who::recognise_due_near(
                                 who.looked_for,
-                                who.taking.is_some(),
+                                who.taking.is_some() || who.angle_taking.is_some(),
                                 Instant::now(),
                                 who.refound,
                                 near_id.as_deref(),
@@ -3187,16 +3485,17 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 .and_then(|npu| npu.print.as_mut())
                                 .filter(|_| {
                                     pai_eyes::npu::print::may_ask(
-                                        who.taking.is_some(),
+                                        who.taking.is_some() || who.angle_taking.is_some(),
                                         who.unconfirmed
                                             .as_ref()
                                             .is_some_and(|unconfirmed| !unconfirmed.is_empty()),
                                     )
                                 });
-                            let print = near
-                                .and_then(|(_, (face, _))| {
-                                    pixels.align(picture.filled, &face.marks, full_crop)
-                                })
+                            let aligned = near.and_then(|(_, (face, _))| {
+                                pixels.align(picture.filled, &face.marks, full_crop)
+                            });
+                            let print = aligned
+                                .as_ref()
                                 .and_then(|aligned| match npu_prints {
                                     // With PAI_EYES_NPU's `,print` (#8964): the
                                     // NPU's print for a recognition check, the
@@ -3204,7 +3503,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                     // at a bar, or when it fails.
                                     Some(prints) => prints
                                         .print(
-                                            &aligned,
+                                            aligned,
                                             |print| {
                                                 pai_eyes::who::decision_likenesses(
                                                     &who.people,
@@ -3212,10 +3511,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                                     print,
                                                 )
                                             },
-                                            || who.recogniser.print(&aligned),
+                                            || who.recogniser.print(aligned),
                                         )
                                         .ok(),
-                                    None => who.recogniser.print(&aligned).ok(),
+                                    None => who.recogniser.print(aligned).ok(),
                                 });
                             let print_ms = print.as_ref().map(|_| print_began.elapsed().as_millis());
                             // With --record on: the print's likeness to each
@@ -3288,7 +3587,63 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 // Said once the check has decided, with its path.
                                 told = Some(measures);
                             }
-                            if let Some((taking, _)) = who.taking.as_mut() {
+                            if who.angles_on {
+                                let near_face = near.map(|(_, (face, _))| face);
+                                who.angle_near = Some((
+                                    heights.iter().filter(|h| **h >= NEAR_ENOUGH).count(),
+                                    pai_ipc::monotonic_us(),
+                                ));
+                                who.angle_facing = near_face.map(|face| {
+                                    (
+                                        pai_eyes::angles::facing(&face.marks, pai_eyes::angles::front()),
+                                        pai_ipc::monotonic_us(),
+                                    )
+                                });
+                            }
+                            if let Some((capture, _)) = who.angle_taking.as_mut() {
+                                // One angle's frame (PAI_FACE_ANGLES): the
+                                // near face at the asked pose, its print and
+                                // the face it was read from; the head crop
+                                // for the owner's phone once, at the first.
+                                let near_count = heights.iter().filter(|h| **h >= NEAR_ENOUGH).count();
+                                let near_face = near.map(|(_, (face, _))| face);
+                                let shot = print.clone().zip(
+                                    aligned.as_deref().and_then(pai_eyes::angles::face_bytes),
+                                )
+                                .map(|(print, face)| pai_eyes::angles::Shot { print, face });
+                                // The front's own pose is the person's front;
+                                // the other angles are read from it.
+                                let front = (capture.angle != pai_msgs::face_angles::Angle::Front)
+                                    .then(pai_eyes::angles::front)
+                                    .flatten();
+                                if let Some((yaw, pitch)) =
+                                    near_face.and_then(|face| pai_eyes::angles::yaw_pitch(&face.marks))
+                                {
+                                    capture.saw(yaw, pitch);
+                                    // The nearest crop so far, for an angle
+                                    // not seen.
+                                    let (front_yaw, front_pitch) = front.unwrap_or((0.0, 0.0));
+                                    capture.nearest(
+                                        near_count,
+                                        pai_eyes::angles::distance(capture.angle, yaw, pitch, front),
+                                        (yaw - front_yaw, pitch - front_pitch),
+                                        || near_face.and_then(|face| {
+                                            pai_eyes::angles::preview(face, full_frame.as_deref(), &picture)
+                                        }),
+                                    );
+                                }
+                                capture.look(
+                                    near_count,
+                                    near_face.and_then(|face| {
+                                        pai_eyes::angles::pose_from(&face.marks, front)
+                                    }),
+                                    shot,
+                                    pai_ipc::monotonic_us(),
+                                    || near_face.and_then(|face| {
+                                        pai_eyes::angles::preview(face, full_frame.as_deref(), &picture)
+                                    }),
+                                );
+                            } else if let Some((taking, _)) = who.taking.as_mut() {
                                 pai_eyes::record::took(&mut look_record, "taking");
                                 taking.look(&heights, print);
                             } else {

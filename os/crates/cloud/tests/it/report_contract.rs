@@ -180,6 +180,7 @@ fn the_apps_switch_reads_the_agreed_reply_and_its_refusal() {
         changes: None,
         photos: None,
         faces: None,
+        face_photos: None,
         schedule: None,
         update_page: false,
         update_checks: Default::default(),

@@ -145,7 +145,7 @@ fn native_matches(frame: &Frame, picture: &Picture) -> bool {
             )
 }
 
-fn signed_yaw(marks: &[(f32, f32); 5]) -> Option<f32> {
+pub(crate) fn signed_yaw(marks: &[(f32, f32); 5]) -> Option<f32> {
     let magnitude = facing::yaw_deg(marks)?;
     let (first, second, nose) = (marks[0], marks[1], marks[2]);
     let (across, down) = (second.0 - first.0, second.1 - first.1);

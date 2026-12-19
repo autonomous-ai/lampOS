@@ -73,6 +73,7 @@ fn real(skills: Option<skills::Places>) -> Real {
         changes: None,
         photos: None,
         faces: None,
+        face_photos: None,
         schedule: None,
         update_page: false,
         update_checks: Default::default(),

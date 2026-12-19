@@ -203,13 +203,13 @@ lamp says so.
 |---|---|
 | `info` | the identity fields above |
 | `system.info`, `system.version`, `system.network` | V1's shapes: the versions (`firmware`, which the app's About reads, and `build`, both the build the lamp runs now, as `version` says it; `pai-cloud`); the default route's interface, its address, MAC, Wi-Fi name (asked of `iw` within 0.5 s and kept a minute, so a hung `iw` never holds the keepalive; one that outlives its kill, asleep in the Wi-Fi driver, is never waited for: it is reaped at a later ask, and no other `iw` starts while it is there) and gateway; the host's name, device id, uptime, zone and the owner's language (`host.language`, #4473: `en`, `vi`, `ja`, `zh` or `ko` from `/etc/pai/setup/language`, always said, `en` with no file or one it doesn't know, so the app tells English from a lamp too old to say). None of it asks the voice: it is answered while `pai-voice` restarts after a new language, and `mic.get` too, from what the bus kept (`available: false` while the voice is down) |
-| `system.info`'s `can` | the kinds in this table the lamp answers now (#2864): those with no switch always, each switched kind only while its switch is on (`chat.send`, `reports.*`, `skills.list`/`skills.remove`/`skills.off`/`skills.on`/`skills.camera`/`skills.files` with the page (#4099, #8629), `skills.seen_more` with the page and `PAI_SEEN_MORE_DOINGS=on` in pai-cloud's own unit (#6543), `skills.install`, `skills.make`/`skills.made`, `skills.share`/`skills.shared`/`skills.unshare`/`skills.visibility`, `skills.upload`, `attach` with `PAI_ATTACHMENTS=on` (#7659), `skills.secrets`/`skills.secret_set`/`skills.secret_unset` with `PAI_SKILL_SECRETS=on` while `pai-services`' admin socket is there, `wifi.set`/`wifi.confirm`, `keys.*`, the settings changes, `faces.add_photo`, `face.*`, `schedule.*`, `guard.*`, `update.status`/`update.check`, `engines.install` and `engines.default` too (#6240, #6492), `system.reboot`, `system.shutdown`, `consent.get`/`consent.set`, `led.privacy.get`/`led.privacy.set` with `PAI_PRIVACY_LIGHT=on` and `PAI_SETTINGS_CHANGE=on` on a lamp with a slide (#8696), `desk_noticing.get`/`desk_noticing.set` (#6543), `services`/`services.list` while `pai-services`' admin socket is there too, `harness.sign_in` and `harness.sign_in.*` with `PAI_TASKS_SIGN_IN_APP=on`, #5198, `control.code`/`control.clients`/`control.revoke` with `--control-admin-socket` while pai-control's admin socket is there, `monitor.set`/`monitor.get`/`monitor.link` with `PAI_SETTINGS_CHANGE=on`, #5883), read without asking any part of the lamp. The same rule as the answers' own (`answer::on`), so the app shows only rows the lamp takes; an app that reads no `can` (or a lamp that sends none) keeps today's behaviour |
+| `system.info`'s `can` | the kinds in this table the lamp answers now (#2864): those with no switch always, each switched kind only while its switch is on (`chat.send`, `reports.*`, `skills.list`/`skills.remove`/`skills.off`/`skills.on`/`skills.camera`/`skills.files` with the page (#4099, #8629), `skills.seen_more` with the page and `PAI_SEEN_MORE_DOINGS=on` in pai-cloud's own unit (#6543), `skills.install`, `skills.make`/`skills.made`, `skills.share`/`skills.shared`/`skills.unshare`/`skills.visibility`, `skills.upload`, `attach` with `PAI_ATTACHMENTS=on` (#7659), `skills.secrets`/`skills.secret_set`/`skills.secret_unset` with `PAI_SKILL_SECRETS=on` while `pai-services`' admin socket is there, `wifi.set`/`wifi.confirm`, `keys.*`, the settings changes, `faces.add_photo`, `face.*`, `face.capture.get`/`face.capture.choose`/`face.capture.reach` with `PAI_FACE_ANGLES=on`, `schedule.*`, `guard.*`, `update.status`/`update.check`, `engines.install` and `engines.default` too (#6240, #6492), `system.reboot`, `system.shutdown`, `consent.get`/`consent.set`, `led.privacy.get`/`led.privacy.set` with `PAI_PRIVACY_LIGHT=on` and `PAI_SETTINGS_CHANGE=on` on a lamp with a slide (#8696), `desk_noticing.get`/`desk_noticing.set` (#6543), `services`/`services.list` while `pai-services`' admin socket is there too, `harness.sign_in` and `harness.sign_in.*` with `PAI_TASKS_SIGN_IN_APP=on`, #5198, `control.code`/`control.clients`/`control.revoke` with `--control-admin-socket` while pai-control's admin socket is there, `monitor.set`/`monitor.get`/`monitor.link` with `PAI_SETTINGS_CHANGE=on`, #5883), read without asking any part of the lamp. The same rule as the answers' own (`answer::on`), so the app shows only rows the lamp takes; an app that reads no `can` (or a lamp that sends none) keeps today's behaviour |
 | `system.info`'s `developer` | `{"camera": bool, "microphone": bool, "speaker": bool}` while pai-control's admin socket is there (check `control.clients` → `listening` for network access), else no field: whether a camera, microphone or speaker stream is usable on this lamp (wired, and for the microphone and the speaker the owner's `--microphone on` and `--speaker on`), asked of pai-control (`{"features": true}`, "The developer door"). `true` means a stream is allowed, not that one starts now (the ears share their sound on demand). The app offers its grants screen only when the field is there and shows the `microphone` tick disabled while it is `false` (and, once it offers the `speaker` tick, that one while `speaker` is `false`); a pai-control too old to say reads as all `false`, and one from before the speaker reads `speaker` as `false` (App Only's C, 11 Nov 2026) |
 | `system.info`'s `recovery` | `true` while a `pai-setup recover` that opens the hotspot on a loss runs (#3020; none does now; its file `/run/pai-setup-recover/on`): a lamp whose saved network is gone opens setup's hotspot after 90 s, so the app may name that step. No field otherwise, read as before. The app keeps the last one it heard, for a lamp it can't ask |
 | `system.info`'s `character` | `{"energy_alone": true}` whenever `character.set` is taken (with `character_energy_supported`, #7566): the lamp takes the movement level alone, `{"energy": N}` with no `text`, and keeps the kept words ([chosen-voice.md](chosen-voice.md)). Missing on an older build, so the app keeps its "save the words first" path there |
 | `system.info`'s `onboarding_done_at` | when the lamp's setup walk ended, in Unix ms (#5812): the voice's `onboarding/pending` heartbeat's `done_at_unix_ms`, said whenever it is known, so an app that missed `onboarding.done` opens Skills on its page's open if it hasn't for that `at`. No field while unknown: a walk not ended, a lamp set up before it was dated, or the voice not running ("Setup done, told to the app" below) |
 | `system.info`'s `onboarding_done_supported` | `true` with a state folder: this lamp will send `onboarding.done`, so the app may wait for it (Mobile's ask on #5824). No field otherwise: an older lamp, or the switch off, never sends it, so the app doesn't wait ("Setup done, told to the app" below) |
-| `system.info`'s `onboarding_step_supported` | `true` with the same switch: this lamp sends `onboarding.step` as each walk step ends (#5979). No field otherwise ("Each setup step, told to the app" below) |
+| `system.info`'s `onboarding_step_supported` | `true` with the same switch: this lamp sends `onboarding.step` as each walk step ends (#5979), and, from a voice that says it, as each step begins (`outcome` `asked`, both walks). No field otherwise ("Each setup step, told to the app" below) |
 | `system.info`'s `make_skill_most_chars` and `make_skill_most_bytes` | `7500` and `30000` while `can` names `skills.make`: the most characters of words it takes (#8630, 25 Nov: the lamp's one large safety bound, which the app follows with no counter and no cap of its own; 2,000 from #7245, 19 Nov; bytes, 2,000, from 18 Nov), and those in bytes at most, four a letter, for an app that still counts bytes. No fields otherwise, so the app holds a lamp that says nothing, an older one, to 480 bytes; past the bound the lamp says plainly, with no number, "what the skill should do is too long for the lamp to make as one skill: shorten it", a fallback the app normally never shows: it tells the person in their own language before it sends anything past the bound it read (Mobile, 17:00 on #8630) |
 | `system.info`'s `update_events_supported` | `true` with a state folder: this lamp sends `update.started` and `update.ended` (#6284). No field otherwise ("An update, told to the app" below) |
 | `system.info`'s `onboarding_page_supported` | `true` with the same switch: this lamp takes `onboarding.page` and sends `onboarding.page_done` (#6076). No field otherwise, so the app keeps its Next ("The app's onboarding pages, done on the lamp" below) |
@@ -246,6 +246,9 @@ lamp says so.
 | `attach.<id>` (`id` the first 16 lowercase hex of the attachment's SHA-256; nothing inline) | with `PAI_ATTACHMENTS=on` (#7659, off unless set), in `pai-cloud`'s and `pai-voice`'s units; `can` names it `attach` ("A photo or a text from the app" below): answered `starting` at once; the attachment is taken from the backend's `get-message` for that kind, checked, written to `/run/pai-attachments/<id>` and told on `attachments/arrived`; a second reply of the same kind follows, `success` with `{"id", "kind", "bytes"}` or `failure` with why, so the backend deletes its copy. Off, refused as any kind this lamp doesn't take |
 | `faces.add_photo` (`{"name", "photo"}`, the photo a JPEG in base64, at most 8 MiB) | with `PAI_PHOTO_FACES=on` (#1968, "A face from the app's photo" below): the photo is handed to the eyes, which keep its face **unconfirmed** until its person says yes at the lamp. `{"added": NAME, "unconfirmed": true}`, or `{"remembered": NAME}` for a face already theirs; else the eyes' reason in plain words. Without the switch, V1's "not on this lamp" |
 | `face.list` | (#2192, "The faces it knows" below): `{"faces": [{"name": NAME, "waiting": BOOL}, …]}`, the names the eyes keep and, `waiting`, a face from a photo still to be confirmed at the lamp. Names only. Without the switch, V1's "not on this lamp" |
+| `onboarding.start` (`{}` or `{"over": true}`), `onboarding.go` (`{"walk_id","step"}`), `onboarding.finish` (`{"walk_id"}`) | with `PAI_ONBOARDING_APP_LEADS=on`: the walk led from the app ("The walk led from the app" below) |
+| `onboarding.get` (`{}`) | with a state folder (as `onboarding.step`): where the setup walk is now, the latest `onboarding.step` event (the step asked, else the last ended) and `ended`, every end this walk ("Each setup step, told to the app" below); "no setup walk is known now" when the voice says no walk |
+| `face.capture.get` (`{}` or `{"capture_id"}`), `face.capture.choose` (`{"capture_id", "choice": "keep" \| "retake"}`), `face.capture.reach` (`{"walk_id", "reachable", "why"?}`) | with `PAI_FACE_ANGLES=on` ("Face photos chosen in the app" below): the capture awaiting the owner's choice, its `ready` fields with `local` (the URL, token and certificate pin to fetch the photo from the lamp over the local network), never the picture; the choice and whether the app can see the photos, each `{"taken": true}` and handed to the voice. Pushes `face.capture.start`, `ready`, `ended` and `done`. Without the switch, V1's "not on this lamp" |
 | `face.remove` (`{"name", "entirely"}`) | the person off all of the lamp, the eyes' own forget and then everything memory keeps for them and their rules (`entirely` true or left out), or the face only (`"entirely": false`, `"memory": "not asked"`). `{"removed": NAME, "memory": "forgotten"}`, or `"memory": "kept"` with its `reason`; for a face already gone (a remove `entirely` after a face-only one, or a retry after `kept`), `"face": "already gone"` with `"memory": "by name only"` (memory was asked by the name's id only), or `kept`; with `"finishing": true` while set-aside records it waits for aren't searched yet. `the lamp doesn't know that face` for a name it doesn't keep. Without the switch, V1's "not on this lamp" |
 | `schedule.list` (`{"after_id"?: n}`), `schedule.cancel` (`{"id": n}`) | always (#2195, "The lamp's timers and reminders" below): the list is a page of at most eight, `{"items": [{"id", "kind": "timer"\|"reminder", "text", "state", "local", "due_unix_ms", "repeat", "snoozed", "late"}], "next_after_id", "complete"}`, each as pai-schedule keeps it; a cancel is `{"cancelled": true, "id": n}`, the timer or the whole reminder series. A refusal is the reminder client's fixed sentence: no longer active, changed meanwhile (list again), or not confirmed (it may have happened). A bad `after_id` or an `id` that isn't a whole number above 0 is refused before pai-schedule is asked. Without the switch, V1's "not on this lamp" |
 | `update.status` | always (#2194, "The lamp's software update" below): `{"running": {"sequence", "commit"} \| null, "now": "idle"\|"checking"\|"fetching"\|"switching"\|"watching"\|"restoring"\|"unknown", "last": {"outcome", "sequence", "at_unix_ms", "reason"?, "started_at_unix_ms"?} \| null, "stale", "round"?: {"started_at_unix_ms", "step_started_at_unix_ms", "target"?: {"sequence", "commit"}}, "auto": BOOL, "available"?: {"sequence"}}`, from lamp-update's kept `update/status`; `auto` the owner's Auto update and `available` the build waiting for Update now while it is off (#8769, `update.auto` below); `round` only while a round runs (#5473, "The round under way" below); `unknown` and nulls before lamp-update has said anything; with lamp-update's `LAMP_HARNESS_AT_ONBOARDING=on`, also `"harness"` ("Harness's install" below); with lamp-update's agents, also `"engines": {"hermes": {"state", "version"?, "reason"?, "at_unix_ms"?}, "openclaw": {…}, ENGINE: {…}…, "default"?: ENGINE, "default_chosen_in_app"?: BOOL, "gateway"?: "switching"\|"ready"\|"failed", "gateway_reason"?: "not_installed"\|"gateway_failed", "gateway_at_unix_ms"?}`, every other engine the lamp's Harness has too ("The lamp's agents" below; `default` from pai-tasks, left out when it is not reached, "The lamp's default agent" below; `gateway` and its fields, "The default agent's gateway" below). Without the switch, V1's "not on this lamp" |
@@ -3158,7 +3161,33 @@ As each step of the setup walk ends, the app is told, once. Sent with a state fo
   kept-until-acked rule; the app never waits on a step event. The journal
   says `onboarding.step: <step> handed to the client, walk <walk_id>`, or
   `not handed to the client, not tried again`.
-- **The step asked** (#8871, only with the voice's
+- **The step asked, in walk v1 too** (Mobile, 9 Dec: the app moved to step
+  N on N-1's end, while the lamp had not begun N). With
+  `PAI_ONBOARDING_WALK_V2` off, each step in the installed order is told
+  once as the lamp **begins saying it**: its own first line (for
+  `how_you_sound`, its call prompt) reaching accepted speaker playback, never
+  when queued, never on the step before's end:
+  `{"step":"who_you_are","outcome":"asked","at":<unix ms the line began playing>,"walk_id":<unix ms>}`.
+  The same shape and value as walk v2's (below), so the app reads one
+  contract: `outcome` `asked` is a step begun, any other `outcome` its end.
+  No `onboarding_walk_*` fields and no `tries` in v1. A redo of one step
+  tells it `asked` again with a new `at` (same `walk_id`) as its first line
+  plays again; a redo of the whole walk has a new `walk_id`, and its first
+  step's `asked` is the app's sign the walk restarted. `face.capture.start`
+  comes only after `who_you_are`'s `asked`: the face phase begins after the
+  name and its yes, inside the step.
+  A full v1 walk, in order: `where_you_sit` asked, `where_you_sit` done,
+  `who_you_are` asked, `face.capture.start`, `ready`/`ended` per photo,
+  `face.capture.done`, `who_you_are` done, `touch` asked, `touch` done,
+  `how_you_sound` asked, `how_you_sound` done, `onboarding.done`.
+- **Where the walk is now** (`onboarding.get`, `{}`, on `fa_channel`, listed
+  in `can` with this switch): for an app that opens or reconnects mid-walk.
+  The latest step event as `onboarding.step`'s `data` (the step asked now,
+  else the last step ended) and every end this walk as `ended`:
+  `{"walk_id":<ms>,"step":"who_you_are","outcome":"asked","at":<ms>,"ended":[{"step":"where_you_sit","outcome":"done","at":<ms>}]}`.
+  Before any step is asked, `{"walk_id":<ms>,"ended":[]}`; with no walk on
+  the voice's heartbeat, "no setup walk is known now".
+- **The step asked** (#8871, with the voice's
   `PAI_ONBOARDING_WALK_V2` on). The owner publishes `asking` only when the
   current ask first reaches accepted speaker playback, never when queued or
   merely bound. Cloud forwards it on the existing heartbeat look (at most
@@ -3183,6 +3212,242 @@ Tests: `online::tests::each_walk_step_is_told_once_beside_the_walks_end`,
 `without_the_switch_no_walk_step_is_told`, `onboarding_step::tests`,
 `answer::tests::the_kinds_this_lamp_has_are_answered_by_its_parts`, and
 `app_contract.rs`'s `system.info` row.
+
+## The walk led from the app (`PAI_ONBOARDING_APP_LEADS`)
+
+The phone leads the setup walk step by step and the lamp only runs the step
+it is told, then waits (the owner, 9 Dec). Behind `PAI_ONBOARDING_APP_LEADS=on`
+exactly, in pai-cloud's unit (the kinds below, listed in `can`) and in the
+voice's (the walk itself); off, nothing changes. Walk v1 only. The app's
+asks go to the voice on its own socket beside the say service's
+(`/run/pai-say/face.sock`, `face_capture::ask_voice`, taken from
+pai-cloud's process alone), as `{"walk": {"start"|"go"|"finish": <data>}}`,
+and the voice answers from the walk's own state, from the voice's start
+on (read from the walk's file before its runner first ticks: it waits while
+the privacy slide is closed).
+
+**The order** stays four steps, these ids exactly: `where_you_sit`,
+`who_you_are`, `touch`, `how_you_sound`. With `PAI_FACE_ANGLES` on (walk
+v1) the four-angle photos are taken **inside `where_you_sit`**, once the
+lamp sees the person sat facing it: `face.capture.start`, `ready`,
+`ended` and `done` come between `where_you_sit`'s `started` and its `done`,
+and `go where_you_sit` runs the sitting and the photos again. There is no
+`face_photos` step id, and no face question anywhere: `who_you_are` is the
+name only (asked, read back, one yes). The photos wait in the eyes' memory,
+under no name, for that yes: `face.capture.done` then says `"saved":
+false, "pending": true`, and once the name is confirmed the photos are kept
+under it (replacing any face kept before for that name or face) and the app
+is told **`face.capture.saved`** `{"walk_id", "saved": true}`; if
+`who_you_are` ends with no name (skipped, failed, later, a redo, or more
+than the eyes' 10 minutes), they are let go and it is `{"walk_id",
+"saved": false}`. Nothing unnamed is kept. A walk keeps the order it began
+with (in its own file): a restart never adds or removes a step.
+
+- **`onboarding.start`** `{}` or `{"over": true}`: the app takes the lead.
+  A walk under way keeps its id; one not begun is given a new one; a walk
+  over, or `over: true`, is redone whole under a new id. The lamp says
+  nothing until a `go`. Answer: `{"walk_id": <ms>, "order":
+  ["where_you_sit", "who_you_are", "touch", "how_you_sound"]}`.
+- **`onboarding.go`** `{"walk_id", "step"}`: the lamp runs exactly that step
+  (its lines, its listening, the face phase inside `who_you_are`), then
+  stops and waits. The same step after its end is a redo of it. Answer
+  `{"taken": true, "walk_id", "step"}`, or, taken not, why:
+  `{"taken": false, "busy": true, "step": <the step running>}`,
+  `{"taken": false, "walk_id": <the current walk>}` for another walk's id,
+  `{"taken": false, "order": [...]}` for a step not in the order.
+- **`onboarding.finish`** `{"walk_id"}`: the steps not ended are left for
+  later (`later`, offered again after the walk), the lamp says its closing
+  line, and `onboarding.done` follows as today. Answer `{"taken": true,
+  "walk_id"}`. While the app leads, the closing is said only on `finish`.
+- **`onboarding.get`** `{}`: as above, with `order` and `controlled_by`
+  (`app` or `lamp`) while the switch is on.
+- **Pushes** (`fd_channel`): `onboarding.step` `{"walk_id","step",
+  "outcome":"asked","state":"started","at"}` as the lamp begins the step's
+  first line, and `{"walk_id","step","outcome":"done"|"skipped"|...,
+  "state":"done","at"}` at its end; `face.capture.*` between
+  `who_you_are`'s two; and **`onboarding.asked`** `{"walk_id", "redo":
+  "all" | <step>, "at"}` when the person asks the lamp by voice to redo
+  setup or a step, during a walk or after setup is done (then under the
+  last walk's id): the lamp redoes nothing and says its own fixed line,
+  in the owner's language, "To set me up again, open the app and choose
+  Onboarding, then Re-onboarding." (vi "Để cài đặt lại, bạn mở ứng dụng,
+  vào Onboarding rồi chọn Re-onboarding nhé."), and the app opens that
+  screen. **Re-onboarding starts from the app** (the owner, 9 Dec): its
+  Onboarding → Re-onboarding sends `onboarding.start {"over": true}` and
+  drives the walk with `go`. A voice redo never falls back to a lamp-led
+  redo; the 30 s fallback is only for the first walk after setup's Wi-Fi
+  join and for the next step mid-walk.
+- **Never stranded.** The app leads only while it is there: a walk not yet
+  begun waits 30 s (`app_leads::WAIT_US`) for `start`, then the lamp leads
+  itself; while the app leads, no `go` within 30 s of quiet after the
+  lamp's last line of the step (or after `start`'s answer), at most 90 s
+  in all (`app_leads::MOST_WAIT_US`), and the lamp goes on by itself to the
+  next step (`controlled_by` `lamp`), its closing too once every step
+  ended. An `onboarding.asked` left unanswered is never done by the lamp:
+  its own lead goes on to the next step. A later `start` or `go` takes the lead
+  back from the next step's start; the step running goes on.
+
+A full walk led from the app:
+
+```
+app                               lamp
+onboarding.start {}          ->   {"walk_id":W,"order":[...]}       (silent)
+onboarding.go {W,where_you_sit} -> {"taken":true}
+                             <-   onboarding.step where_you_sit started
+                             <-   onboarding.step where_you_sit done
+                                  (waits)
+onboarding.go {W,who_you_are} ->  {"taken":true}
+                             <-   onboarding.step who_you_are started
+                             <-   face.capture.start / ready / ended ... / done
+                             <-   onboarding.step who_you_are done
+onboarding.go {W,touch}      ->   ... started, done
+onboarding.go {W,how_you_sound} -> ... started, done
+onboarding.finish {W}        ->   {"taken":true}
+                             <-   onboarding.done {"at"}             (closing said)
+```
+
+## Face photos chosen in the app (`PAI_FACE_ANGLES`)
+
+At setup the voice takes the owner's face from four angles, front, left,
+right and down, and the owner keeps or retakes each photo in the app
+([onboarding.md](onboarding.md#face-photos-from-four-angles-pai_face_angles),
+[eyes.md](eyes.md#four-angles-at-setup-pai_face_angles)). Off unless
+`PAI_FACE_ANGLES=on` in pai-cloud's unit, with the eyes' socket
+(`PAI_EYES_WHO_SOCKET`) and a state folder; in no product unit yet
+(`crate::face_capture`).
+
+**The picture goes only from the lamp to the phone, over the local
+network, never through the cloud.** MQTT carries control messages alone:
+no MQTT message, push or answer, ever holds a picture. The phone fetches
+the photo from the lamp itself over HTTPS.
+
+- **The pushes,** unasked `data` replies on `fd_channel` in the
+  `onboarding.step` envelope, read from the voice's `onboarding/pending`
+  heartbeat (`face_capture`, [msgs.md](msgs.md)) on the tick, best effort,
+  tried once, only while connected:
+  - `face.capture.start` once a walk's face phase begins: `{"walk_id",
+    "started_at", "angles_total": 4, "local": {"probe_url":
+    "https://<Wi-Fi IPv4>:8443/face/probe", "token", "cert_sha256"}}`.
+    `started_at` is the phase's start in the lamp's Unix ms. A redo of
+    "who you are" (one step, the same `walk_id`) begins a new phase with a
+    new `started_at`: it is told again from its `start`, with a new probe
+    token, and the app drops what it showed of the phase before. A redo of
+    the whole walk has a new `walk_id`.
+  - `face.capture.ready` for each capture awaiting the owner's choice:
+    `{"walk_id", "capture_id", "angle", "attempt", "angles_total",
+    "angle_index", "decide_in_ms", "decide_by", "local": {"url":
+    "https://<Wi-Fi IPv4>:8443/face/<capture_id>.jpg", "token",
+    "cert_sha256"}}`. `decide_in_ms` is the time left as it is pushed;
+    `decide_by` the lamp's Unix ms for the same end, for logs. **For
+    Mobile:** `ready` is pushed as the lamp begins "Look at the photo in the
+    app…", so its decide time is first an estimate, 4 s for the line plus
+    10 s; once the line has played the lamp sets it to 10 s after the line's
+    real end, and `face.capture.get` then answers the corrected
+    `decide_in_ms`. The app may refresh its bar with a `get` after the
+    push. `local` is
+    left out when the listener could not open (no Wi-Fi address, no
+    certificate, the port taken): the app then can't show the photo, and
+    the lamp's 10 s default keeps it.
+  - `face.capture.ended`: `{"walk_id", "capture_id", "angle", "outcome"}`,
+    `outcome` one of `kept`, `kept_no_answer`, `kept_no_app`, `retake` or
+    `not_seen`.
+  - `face.capture.done`: `{"walk_id", "angles": {"front": "kept", "left":
+    "kept", "right": "kept_no_answer", "down": "not_seen"}, "saved": true}`
+    (at setup, `"saved": false, "pending": true` until the name, then
+    `face.capture.saved` `{"walk_id", "saved"}`),
+    once the phase is over and the eyes have answered. `saved` is whether
+    the face was kept: false when the front was not seen (`angles` then
+    holds only `"front": "not_seen"`), when the eyes refused the captures,
+    or when the phase ran out of time (6 minutes; `angles` then holds only
+    the angles that ended). With `saved` false the walk asks for the face
+    again later, as after a refused save. Absent from an older lamp.
+  - **No face phase at all.** The phase begins only when the walk's first
+    face save is called, after a clear yes to the name said back. When no
+    save comes (the yes never heard, the step skipped or failed), no
+    `face.capture.*` is pushed for that walk: the app learns the step's end
+    from `onboarding.step` `who_you_are` alone, with no `face.capture.start`
+    before it.
+- **The kinds** on `fa_channel`, listed in `system.info`'s `can` only with
+  the switch:
+  - `face.capture.get`, `{}` or `{"capture_id"}`: the awaiting capture's
+    `ready` fields, `local` among them, never the picture. `{}` is the
+    catch-up the app asks as the walk's screen opens and after each
+    reconnect. With none awaiting while a face phase is known, what the app
+    missed, told apart by its keys: mid-phase, the `start` fields (with the
+    probe's `local` while the listener is open, so a late app can still
+    probe and answer `reach`) and `"ended": [<each ended push's data>]`,
+    with no `capture_id`; once over, the `done` fields (`angles`, `saved`).
+    With no phase at all, "no photo is offered now"; for a capture no
+    longer awaiting (another, ended, or past its time), "this photo is no
+    longer offered".
+  - `face.capture.choose`, `{"capture_id", "choice": "keep" | "retake"}`:
+    `{"taken": true}`, once the voice took it (handed over on its own
+    socket, below); at or after `decide_by`, or once the lamp has
+    moved on from that capture, "too late: the lamp already moved on".
+  - `face.capture.reach`, `{"walk_id", "reachable": true}` or `{"walk_id",
+    "reachable": false, "why": "no_permission" | "not_same_network" |
+    "other"}`: whether the app can see the photos, `{"taken": true}`,
+    handed to the voice; for a walk whose face phase is not under way, "no
+    face photos are being taken now". It may come again at any time.
+- **To the voice, from pai-cloud alone.** The choice and the reach are
+  handed to the voice as one JSON line, `{"choose": {"capture_id",
+  "choice"}}` or `{"reach": {"walk_id", "reachable"}}`, on its socket beside
+  the say service's (`/run/pai-say/face.sock`,
+  `face_capture::tell_voice`), answered `{"ok": true}`. The voice takes it
+  only from a peer in `pai-cloud.service`, by its cgroup, as it takes the
+  app's `mic.set`; no bus topic carries it, so no other part can keep or
+  retake a photo. A voice that doesn't take it is "the lamp could not be
+  told just now".
+- **The local listener** (`face_capture::TlsDoor`): HTTPS on port 8443
+  (`face_capture::PORT`), bound to the lamp's Wi-Fi address alone (the
+  default route's `wl…` interface, a private address: never `0.0.0.0` and
+  never the setup hotspot, which has no default route), open from the face
+  phase's start until `face.capture.done` or the phase gone from the
+  heartbeat, then closed. One connection at a time, 3 s to say its request,
+  a head of at most 4 KB.
+  - `GET /face/<capture_id>.jpg` with `Authorization: Bearer <token>`: 200
+    `image/jpeg`, the head crop of at most 320 by 320, about 40 KB
+    (quality 80), made by the eyes; 401 for a missing or wrong token; 404
+    when that capture is not the one awaiting its choice or its decide time
+    is over.
+  - `GET /face/probe` with the phase's token: 204, no body; 401 otherwise.
+  - Every other path and method: 404. Nothing is ever listed.
+  - Each capture has its own token (32 hex, random), good only for it and
+    only until its decide time; the probe's is the phase's. Tokens are
+    compared in constant time (`same_token`).
+  - The certificate is self-signed, P-256, made once and kept in
+    pai-cloud's own state folder, `face-photos/` (0700, the key 0600), as
+    pai-control keeps its own; the app pins it by `cert_sha256`, the
+    SHA-256 of its DER. A factory reset wipes it with the folder.
+  - The preview is asked of the eyes over their socket, which answers only
+    pai-cloud, once per capture, and held in memory only: let go when its
+    capture ends, its time is over, or the phase ends.
+  - The product has no firewall rules in `deploy/` (no nftables or
+    iptables unit), so nothing is added for the port.
+- **For the app.** On iOS the app needs the Local Network permission to
+  reach the lamp. A phone on another network can't fetch the photo: the
+  app says "connect to the lamp's Wi-Fi to see the photo", answers `reach`
+  false, and the lamp goes on without the app step.
+- **The name confirmed on the phone** (with the voice's
+  `PAI_ONBOARDING_APP_LEADS` on too, walk v1). As "who you are" says the
+  heard name back, and only when this walk's `face.capture.reach` was true,
+  pai-cloud pushes **`onboarding.name`** `{"state": "ready", "url":
+  "https://<Wi-Fi IPv4>:8443/name/<offer_id>", "token", "at"}` (the
+  listener opens for it if no face phase holds it). `GET /name/<offer_id>`
+  with that token answers 200 `{"name"}`; `POST` the same with
+  `{"answer": "correct" | "wrong"}` or `{"answer": "typed", "name"}` (1–64
+  characters, trimmed) answers 200 `{"state"}`; 401 wrong token, 404 id
+  never offered, 409 settled, voided or already answered, 400 bad body. The
+  first of the app's answer, a spoken yes or no, or 10 s with neither (the
+  name kept) wins, pushed as `onboarding.name` `{"state": "confirmed" |
+  "asking_again", "by": "app" | "voice" | "timeout", "at"}`. No MQTT
+  message carries the name; unreachable or unknown, the step is voice-only.
+
+Tests: `face_capture::tests` (the pushes field for field and no picture in
+any, the catch-up `get`, `choose` before and after `decide_by`, `reach`,
+the listener's 200/401/404 by token and time, the probe's 204 and 401, the
+listener closed at done and with the phase gone, the certificate),
+`answer::tests::the_kinds_this_lamp_has_are_answered_by_its_parts`.
 
 ## An update, told to the app (#6284, `update.started`, `update.ended`)
 
@@ -3279,8 +3544,7 @@ says `onboarding_page_supported: true` then, and `onboarding_page_version:
   installed. One id reads as a tap; no `added` opens the page.
 - **create.** Nothing here: pai-voice says the made skill's own line as
   it puts it on ("I made <Name>, and it's on.", `made_skill::on_line`).
-- **done.** `{"page": "done"}`: "You're a skill master now! Keep exploring,
-  just say Hey Lamp anytime. Have fun!", once.
+- **done.** `{"page": "done"}`: "You're a skill master now!", once (the walk's own closing already taught "Hey Lamp" and then the question).
 - **The line.** Every line is in `crate::onboarding_page`, one constant
   each. Handed to the voice's say socket (`PAI_SAY_SOCKET`, else
   `/run/pai-say/say.sock`), skill `onboarding-app`, let go after 30 s:

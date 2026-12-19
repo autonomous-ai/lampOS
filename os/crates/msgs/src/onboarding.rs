@@ -73,6 +73,26 @@ pub struct OnboardingPending {
     /// the phone moves on before Lamp's first line. Absent otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asking: Option<OnboardingStepAsked>,
+    /// The four-angle face photos of this walk (`PAI_FACE_ANGLES` on in
+    /// the voice): the capture awaiting the app's choice, each capture's
+    /// end and the four outcomes once done. pai-cloud pushes them to the
+    /// app. Absent otherwise and from an older voice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face_capture: Option<crate::face_angles::FaceCapture>,
+    /// The walk led from the app (`PAI_ONBOARDING_APP_LEADS` on in the
+    /// voice, [`AppWalk`]): its order, who leads it now, the step running
+    /// and a voice redo asked of the app. Absent otherwise and from an older
+    /// voice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app_walk: Option<AppWalk>,
+    /// The owner's name said back, offered to the app to confirm on the
+    /// phone (`PAI_FACE_ANGLES` and `PAI_ONBOARDING_APP_LEADS` on in the
+    /// voice, walk v1, [`NameOffered`]): each offer and how it settled, at
+    /// most [`MOST_NAME_TOLD`], oldest first. pai-cloud pushes each as
+    /// `onboarding.name`. No name: only ids, states and times. Empty
+    /// otherwise and from an older voice.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub name_offers: Vec<NameOffered>,
 }
 
 /// The walk step asked (#8871): its name and when, in Unix ms; for "how
@@ -107,6 +127,12 @@ pub struct OnboardingStepEnded {
     /// only, never on the heartbeat's ends.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tries: Option<OnboardingTries>,
+    /// Why a `failed` step failed, one short snake_case word (for "how you
+    /// sound", its last call's refusal: `not_heard`, `room_level_unknown`,
+    /// …). Absent otherwise, and from an older voice; an older app reads
+    /// past it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
 }
 
 impl OnboardingPending {
@@ -349,6 +375,7 @@ mod tests {
                 outcome: "done".into(),
                 at: 1_762_675_160_000,
                 tries: None,
+                why: None,
             }],
             ..OnboardingPending::default()
         };
@@ -386,9 +413,13 @@ mod tests {
                 outcome: "done".into(),
                 at: 6,
                 tries: None,
+                why: None,
             }],
             walk_steps: Vec::new(),
             asking: None,
+            face_capture: None,
+            app_walk: None,
+            name_offers: Vec::new(),
         };
         assert_eq!(
             serde_json::to_string(&old).unwrap(),
@@ -448,5 +479,165 @@ mod tests {
             serde_json::from_str::<OnboardingPending>(&text).unwrap(),
             new
         );
+    }
+}
+
+/// The setup walk led from the app (`PAI_ONBOARDING_APP_LEADS`): the phone
+/// says which step runs, the lamp runs it and waits. pai-cloud answers
+/// `onboarding.get` from it and pushes `onboarding.asked`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AppWalk {
+    /// The walk's steps in their order, the ones an app may run.
+    pub order: Vec<String>,
+    /// `app` while the app leads, `lamp` while the lamp leads itself (no
+    /// app yet, or it went quiet).
+    pub controlled_by: String,
+    /// The step running now, begun and not ended.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub running: Option<String>,
+    /// A redo asked by voice while the app leads, left to the app.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked: Option<RedoAsked>,
+    /// Paused by the app's `onboarding.stop` `closed` (or its silence):
+    /// under way, waiting for its `start`. Absent from an older voice.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub paused: bool,
+    /// Ended by the app's `onboarding.stop` `skipped`: `onboarding.done`
+    /// says so.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub skipped: bool,
+}
+
+/// A redo asked by voice while the app leads (`onboarding.asked`): `all`
+/// or a step's id, and when, in Unix ms.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RedoAsked {
+    pub redo: String,
+    pub at: u64,
+}
+
+/// How long the lamp waits for the owner's answer to the name it offered
+/// the app, from the offer on: the face photos' wait. With no answer from
+/// the app or by voice within it, the name is kept (`by` `timeout`).
+pub const NAME_DECIDE_MS: u64 = crate::face_angles::DECIDE_MS;
+/// How long the lamp waits while the owner edits the name on the phone
+/// (`answer` `editing`, Mobile on #9839, 14 Dec): the 10 s stops, and with
+/// no answer within it the heard name is kept (`by` `timeout`).
+pub const NAME_EDIT_MS: u64 = 60_000;
+/// The most offers' events a heartbeat carries.
+pub const MOST_NAME_TOLD: usize = 8;
+/// The longest name the app may type, in characters, once trimmed.
+pub const MOST_TYPED_NAME_CHARS: usize = 64;
+
+/// Where an offer of the heard name stands (`onboarding.name`'s `state`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NameState {
+    /// Offered: the app may fetch the name and answer.
+    Ready,
+    /// The name is kept: by the app, a spoken yes, or the wait run out.
+    Confirmed,
+    /// The name was wrong: the lamp asks again.
+    AskingAgain,
+}
+
+/// One offer's event on the voice's heartbeat: its id, its state, who
+/// settled it (`app`, `voice` or `timeout`, absent for `ready`) and when,
+/// in the lamp's Unix ms. Never the name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NameOffered {
+    pub offer_id: String,
+    pub state: NameState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+    pub at: u64,
+}
+
+/// The app's answer to an offered name (`POST /name/<id>`'s `answer`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NameAnswer {
+    Correct,
+    Wrong,
+    /// The owner typed the name: `name` holds it.
+    Typed,
+    /// The owner began editing the name: the wait is [`NAME_EDIT_MS`] from
+    /// now, nothing settled.
+    Editing,
+    /// The owner left the edit: the 10 s begin again from now.
+    EditingCancelled,
+}
+
+/// What pai-cloud hands the voice of an offered name, one JSON line on
+/// the voice's [`crate::face_angles::APP_SOCKET_NAME`] socket, never a bus
+/// topic: the name of the open offer, for the app's local fetch, or the
+/// app's answer to it. The voice answers `{"name"}` or `{"state"}`, or
+/// `{"error"}` for an offer no longer open.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NameApp {
+    NameGet {
+        offer_id: String,
+    },
+    NameAnswer {
+        offer_id: String,
+        answer: NameAnswer,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+    },
+}
+
+/// A typed name as kept: trimmed, 1 to [`MOST_TYPED_NAME_CHARS`]
+/// characters, no control characters; `None` otherwise.
+pub fn typed_name(name: &str) -> Option<String> {
+    let name = name.trim();
+    let count = name.chars().count();
+    ((1..=MOST_TYPED_NAME_CHARS).contains(&count) && !name.chars().any(char::is_control))
+        .then(|| name.to_owned())
+}
+
+#[cfg(test)]
+mod name_tests {
+    use super::*;
+
+    #[test]
+    fn the_name_offers_are_the_contracts_and_carry_no_name() {
+        let ready = NameOffered {
+            offer_id: "f3a9c2d4e5b60718".into(),
+            state: NameState::Ready,
+            by: None,
+            at: 7,
+        };
+        assert_eq!(
+            serde_json::to_string(&ready).unwrap(),
+            r#"{"offer_id":"f3a9c2d4e5b60718","state":"ready","at":7}"#
+        );
+        assert_eq!(
+            serde_json::to_value(NameState::AskingAgain).unwrap(),
+            "asking_again"
+        );
+        let said: NameApp = serde_json::from_str(
+            r#"{"name_answer":{"offer_id":"f3a9c2d4e5b60718","answer":"typed","name":"Lan"}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            said,
+            NameApp::NameAnswer {
+                offer_id: "f3a9c2d4e5b60718".into(),
+                answer: NameAnswer::Typed,
+                name: Some("Lan".into()),
+            }
+        );
+        assert_eq!(typed_name("  Lan  ").as_deref(), Some("Lan"));
+        assert_eq!(typed_name("   "), None);
+        assert_eq!(typed_name(&"a".repeat(65)), None);
+        assert_eq!(typed_name(&"a".repeat(64)).map(|n| n.len()), Some(64));
+        assert_eq!(typed_name("La\nn"), None);
+        assert_eq!(NAME_DECIDE_MS, 10_000);
+        assert_eq!(
+            serde_json::from_str::<NameAnswer>(r#""editing_cancelled""#).unwrap(),
+            NameAnswer::EditingCancelled
+        );
+        assert_eq!(serde_json::to_value(NameAnswer::Editing).unwrap(), "editing");
     }
 }
