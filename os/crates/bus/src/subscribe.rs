@@ -1329,17 +1329,24 @@ impl Drop for Subscriber {
     }
 }
 
-type Datagram<'a> = (wire::Header, &'a [u8], Option<crate::caller::Caller>);
+type Datagram<'a> = (
+    wire::Header,
+    &'a [u8],
+    Option<crate::caller::Caller>,
+    Option<std::os::fd::OwnedFd>,
+);
 
 impl Subscriber {
     // A service judges duplicates by call_id itself and uses a strict deadline.
     pub(crate) fn request(&mut self, wait: Duration) -> io::Result<Option<Datagram<'_>>> {
         self.wait(wait)?;
-        let (n, caller) = match take(&self.socket, &mut self.buffer, true) {
+        let (n, caller, attached) = match crate::attach::recv(&self.socket, &mut self.buffer) {
             Err(e)
                 if matches!(
                     e.kind(),
-                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                    io::ErrorKind::WouldBlock
+                        | io::ErrorKind::TimedOut
+                        | io::ErrorKind::InvalidData
                 ) =>
             {
                 return Ok(None);
@@ -1355,7 +1362,58 @@ impl Subscriber {
         {
             return Ok(None);
         }
-        Ok(Some((header, payload, caller)))
+        Ok(Some((header, payload, caller, attached)))
+    }
+
+    /// The next datagram on a call's reply socket, by `deadline`: its
+    /// header, payload, sender and attachment, with none of a topic's
+    /// bookkeeping (a reply is addressed to one caller: no gap or kept value
+    /// means anything). A writer-checked socket passes over anyone else's
+    /// datagram before a byte of it is parsed, as `recv` does.
+    pub(crate) fn reply(&mut self, deadline: Instant) -> io::Result<Option<Datagram<'_>>> {
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Ok(None);
+            }
+            self.wait(left)?;
+            let (n, caller, attached) = match crate::attach::recv(&self.socket, &mut self.buffer) {
+                Ok(read) => read,
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                Err(e) if e.kind() == io::ErrorKind::InvalidData => {
+                    self.malformed += 1;
+                    continue;
+                }
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                    ) =>
+                {
+                    return Ok(None);
+                }
+                Err(e) => return Err(e),
+            };
+            if let Some(writers) = self.writers.as_mut()
+                && !writers.admit(&self.topic, caller.as_ref())
+            {
+                continue;
+            }
+            // The payload is the datagram's tail: kept by its length, so the
+            // buffer is borrowed only for what is returned.
+            let Ok((header, length)) = wire::split(&self.topic, &self.buffer[..n])
+                .map(|(header, payload)| (header, payload.len()))
+            else {
+                self.malformed += 1;
+                continue;
+            };
+            return Ok(Some((
+                header,
+                &self.buffer[n - length..n],
+                caller,
+                attached,
+            )));
+        }
     }
 }
 

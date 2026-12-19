@@ -330,7 +330,7 @@ pub struct Publisher {
 
 /// Sixteen hex characters no other publisher instance is likely to have:
 /// the process, the time and a count, stirred. Not a secret.
-fn boot() -> String {
+pub(crate) fn boot() -> String {
     static MADE: AtomicU64 = AtomicU64::new(0);
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)

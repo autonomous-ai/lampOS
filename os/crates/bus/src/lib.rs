@@ -76,6 +76,7 @@
 //! # Ok::<(), std::io::Error>(())
 //! ```
 pub mod action;
+pub mod attach;
 pub mod caller;
 mod clock;
 pub mod compat;
