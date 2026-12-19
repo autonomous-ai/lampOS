@@ -1004,6 +1004,46 @@ never land on the fast brain's.
   (`the_agents_own_model_is_kept_apart_and_never_said`,
   `a_model_with_no_tool_calls_is_refused_for_the_agents`).
 
+### One engine's own model (#10758 part 2, built, under `PAI_OWN_KEYS`)
+
+`for` may name one task engine instead of `agents`: `codex`, `claude`,
+`openclaw`, `gemini`, `opencode` or `grok` (`pai_msgs::own_model::ENGINES`,
+read by the helper and pai-cloud alike through `own_model::level`). The
+lines are the agents' (`set`, `remove`, `which`), answered by the same code
+in its own folder.
+
+- **Where:** `/etc/pai/voice/agents/<engine>/` (`Store::level`), inside the
+  agents' folder, never in the voice's `own/`. Root's, 0700 (made by the
+  helper as it keeps the first key), the same file names, each file 0600,
+  written whole and renamed; setup sweeps its `*.lamp-setup-tmp` files at
+  start; the 5 s reset wipes it with `/etc/pai/voice/agents`.
+- **Installed only:** a set for an engine whose install record
+  `/var/lib/lampos-update/<engine>-install.json` does not say
+  `"install": "installed"` is refused `engine_not_installed` before its key
+  is checked; nothing is kept or restarted. Only read: the helper never
+  writes lamp-update's records. Remove is always taken.
+  On this build only codex, claude and openclaw have an install record;
+  gemini, opencode and grok have none yet, so their rows say
+  `installed: false` and a set is refused until an installer writes one.
+- **Restart:** as the agents' model's: pai-cloud alone, only when a file
+  changed. Its forwarder reads the folder as `own_engine_<engine>_<file>`
+  credentials and routes a chat on that engine's token
+  (`engine-token-<engine>`, docs/cloud.md) to it, else to the agents' model,
+  else the fast brain's, else the relay.
+- **`agents.model.get`:** an `engines` list, one row per engine, with
+  `installed` from the same record and its own model when kept, else the
+  agents' route as `mode: shared`. Never a key.
+- **Nothing set** (the default): every chat, on every token, routes exactly
+  as before.
+- **Tests:** `tests/it/keys.rs`
+  (`an_engines_own_model_is_kept_in_its_folder_and_never_said`,
+  `an_engine_not_installed_is_refused_before_its_key_is_checked`,
+  `the_agents_models_list_each_engine_installed_and_its_model`);
+  pai-cloud's `hermes_llm/tests.rs`
+  (`an_engines_token_takes_its_own_model_else_the_agents_then_the_fast_brains`,
+  `each_engines_token_is_made_private_distinct_and_kept`,
+  `with_no_agents_model_every_chat_routes_as_before`).
+
 ## Phonon on the lamp (#8754, built, off until a person chooses it)
 
 A voice with no key: `{"service":"phonon","voice_id":"<name>"}` keeps only
