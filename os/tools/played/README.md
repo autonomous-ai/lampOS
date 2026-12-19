@@ -213,7 +213,7 @@ the lamp's OpenClaw does it, and does the voice say how far it is (`docs/tasks.m
   expired, or not readable), it stops at once, logs `lock not held: <holder>`, and does nothing more on
   the lamp: no put-back either (`putback NOT RUN`; the state stays for `--put-back` under the lock).
   The holder and session have no default: `--lock-holder builder --lock-session session`, or
-  `LAMP_LOCK_HOLDER` and `LAMP_LOCK_SESSION`; with either unset the kit refuses to start and says which.
+  `PAI_LOCK_HOLDER` and `PAI_LOCK_SESSION` (or their older `LAMP_` names); with either unset the kit refuses to start and says which.
   While it runs it renews the lock (`renew <holder> <session>`) every 3 min (`--lock-renew`); a failed
   renewal stops it the same way.
 - **Stopping it.** `--deadline HH:MM` or `HH:MM:SS` (local time) stops the legs there and begins the put-back;

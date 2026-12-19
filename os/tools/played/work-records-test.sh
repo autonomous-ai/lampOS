@@ -22,7 +22,7 @@ case $2 in
 esac
 LOCK
 chmod +x "$T/ssh" "$T/play" "$T/lock"
-export WORK_LOCK_SCRIPT=$T/lock LAMP_LOCK_HOLDER=builder LAMP_LOCK_SESSION=session
+export WORK_LOCK_SCRIPT=$T/lock PAI_LOCK_HOLDER=builder PAI_LOCK_SESSION=session
 mkdir -p "$T/clips" "$T/out"
 for c in en-ask en-yes en-how vi-ask vi-yes vi-how en-long-do; do : >"$T/clips/$c.wav"; done
 printf '#!/bin/sh\necho "pai-tasks ours"\n' >"$T/pai-tasks"
@@ -246,8 +246,9 @@ V=$T/out/scenarios/work-records-dry-w
 for leg in L4 L4s; do check "--langs vi: $leg PASS, vi alone" python3 -c "import json,sys; d=json.load(open('$V/$leg.json')); sys.exit(not (d['verdict']=='PASS' and list(d['legs'])==['vi']))"; done
 check "--langs vi: vi clips played, no en" sh -c 'grep -q "^vi-how" "$0" && ! grep -q "^en-" "$0"' "$T/w.played"
 check "--langs fr: refused" sh -c '! python3 "$0/work-records-row.py" dry-f --langs fr >/dev/null 2>&1' "$HERE"
-check "no lock holder: refused, said why" sh -c 'env -u LAMP_LOCK_HOLDER python3 "$0/work-records-row.py" dry-f --put-back 2>&1 | grep -q -- "--lock-holder (or LAMP_LOCK_HOLDER) is required"' "$HERE"
-check "no lock session: refused, said why" sh -c 'env -u LAMP_LOCK_SESSION python3 "$0/work-records-row.py" dry-f --lock-holder builder --put-back 2>&1 | grep -q -- "--lock-session (or LAMP_LOCK_SESSION) is required"' "$HERE"
+check "no lock holder: refused, said why" sh -c 'env -u PAI_LOCK_HOLDER python3 "$0/work-records-row.py" dry-f --put-back 2>&1 | grep -q -- "--lock-holder (or PAI_LOCK_HOLDER) is required"' "$HERE"
+check "no lock session: refused, said why" sh -c 'env -u PAI_LOCK_SESSION python3 "$0/work-records-row.py" dry-f --lock-holder builder --put-back 2>&1 | grep -q -- "--lock-session (or PAI_LOCK_SESSION) is required"' "$HERE"
+check "old lock names still read: no refusal for holder or session" sh -c 'env -u PAI_LOCK_HOLDER -u PAI_LOCK_SESSION LAMP_LOCK_HOLDER=builder LAMP_LOCK_SESSION=session python3 "$0/work-records-row.py" dry-f --langs fr 2>&1 | grep -q -- "--langs" && ! env -u PAI_LOCK_HOLDER -u PAI_LOCK_SESSION LAMP_LOCK_HOLDER=builder LAMP_LOCK_SESSION=session python3 "$0/work-records-row.py" dry-f --langs fr 2>&1 | grep -q -- "is required"' "$HERE"
 
 # 16. A skipped leg costs nothing: --only L4 looks at the lock before L0, before L4 and before the put-back
 # alone (c0a4-12: each skipped leg took ~35 s of lock and round checks).
