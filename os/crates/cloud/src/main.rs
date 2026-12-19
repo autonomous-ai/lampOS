@@ -144,8 +144,18 @@ fn main() -> ExitCode {
     let rotated =
         std::env::var_os("STATE_DIRECTORY").map(|dir| PathBuf::from(dir).join("rotated.json"));
     let Some(setup) = account::kept(&credentials.join("account")) else {
-        say("setup's account cannot be read");
-        return ExitCode::from(2);
+        // An account that is there but doesn't read is a fault, shown as
+        // one (hear-m2 on #11536): only the unit's empty fallback is none.
+        if !no_account(&credentials.join("account")) {
+            say("setup's account cannot be read");
+            return ExitCode::from(2);
+        }
+        // A robot set up on the network it is already on has no Backend
+        // account (#10751): its agents still reach the model as the lamp's
+        // do, through the forwarder with the voice's own key. Nothing that
+        // needs the account runs.
+        say("no setup account: only the agents' forwarder, with the voice's key");
+        return forwarder_only(&credentials);
     };
     let account = rotated
         .as_deref()
@@ -561,6 +571,63 @@ fn main() -> ExitCode {
     } else {
         ExitCode::from(1)
     }
+}
+
+/// Whether setup's account is none: the unit's empty fallback
+/// (`SetCredential=account:\n`, a robot with no Backend account), or no
+/// file at all. One with anything in it that doesn't read is not.
+fn no_account(path: &Path) -> bool {
+    match std::fs::read(path) {
+        Ok(bytes) => bytes.trim_ascii().is_empty(),
+        Err(error) => error.kind() == std::io::ErrorKind::NotFound,
+    }
+}
+
+/// pai-cloud with no setup account: the agents' forwarder alone, with the
+/// voice's key and its relay as in the whole service, until SIGTERM.
+fn forwarder_only(credentials: &Path) -> ExitCode {
+    let key = std::fs::read_to_string(credentials.join("key"))
+        .map(|key| key.trim().to_owned())
+        .unwrap_or_default();
+    if key.is_empty() {
+        say("no voice key either: nothing to forward with");
+        return ExitCode::from(2);
+    }
+    let second = std::fs::read_to_string(credentials.join("second")).ok();
+    let own = (pai_env::var(pai_cloud::settings::KEYS_ENVIRONMENT).as_deref() == Ok("on"))
+        .then(|| pai_cloud::hermes_llm::OwnKeys::credentials(credentials));
+    let state = std::env::var_os("STATE_DIRECTORY").map(PathBuf::from);
+    let runtime = match tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(_) => {
+            say("no runtime");
+            return ExitCode::from(2);
+        }
+    };
+    runtime.block_on(async move {
+        let stop = async {
+            match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+                Ok(mut terminate) => {
+                    terminate.recv().await;
+                }
+                Err(_) => std::future::pending().await,
+            }
+        };
+        let mut said = |line: &str| say(line);
+        pai_cloud::hermes_llm::run(
+            state.as_deref(),
+            second.as_deref(),
+            &key,
+            own,
+            stop,
+            &mut said,
+        )
+        .await
+    });
+    ExitCode::SUCCESS
 }
 
 #[cfg(test)]

@@ -109,6 +109,36 @@ const CHANGED: &[(&str, &str, &str)] = &[
         "# `pose` (#7415, docs/npu.md): asked of pai-npu on the bus's private call npu/app (#10152), the app's JPEG\n\
          # attached as a sealed memory file; the bus root is already writable here (--bus-root).\n",
     ),
+    // #11536 (#10751): with no setup account (a robot set up on the network it
+    // is already on), pai-cloud runs the agents' forwarder alone with the
+    // voice's key: no account condition, an empty account credential, and
+    // os-server stopped only when setup's account is there.
+    (
+        "product/pai-cloud.service",
+        "# Not before setup has finished (#806), and only with setup's account, the voice's key and\n\
+         # lamp-update's state to hand in: without them it has nothing to say who the lamp is.\n\
+         ConditionPathExists=/var/lib/pai-setup/done\n\
+         ConditionPathExists=/etc/pai/setup/backend.json\n",
+        "# Not before setup has finished (#806), and only with the voice's key and lamp-update's state\n\
+         # to hand in. Without setup's account (a robot set up on the network it is already on, #10751)\n\
+         # it runs the agents' forwarder alone, with the voice's key, so Hermes and OpenClaw reach the\n\
+         # model as on a lamp, with no Backend pairing; nothing that needs the account runs.\n\
+         ConditionPathExists=/var/lib/pai-setup/done\n",
+    ),
+    (
+        "product/pai-cloud.service",
+        "ExecStartPre=-+/usr/bin/systemctl stop os-server.service\n",
+        "# Only with setup's account: without it pai-cloud is the forwarder alone and never on the broker,\n\
+         # so it must not stop os-server (#1418).\n\
+         ExecStartPre=-+/bin/sh -c 'test -e /etc/pai/setup/backend.json || exit 0; exec /usr/bin/systemctl stop os-server.service'\n",
+    ),
+    (
+        "product/pai-cloud.service",
+        "# the voice's key (the ping's bearer) and lamp-update's state (the build, for `version`).\n",
+        "# the voice's key (the ping's bearer) and lamp-update's state (the build, for `version`).\n\
+         # No account (#10751): an empty one, which pai-cloud reads as none.\n\
+         SetCredential=account:\\n\n",
+    ),
 ];
 
 // Replay the reviewed name map on the historical inputs only. The updater
