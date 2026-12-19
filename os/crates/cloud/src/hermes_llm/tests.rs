@@ -1021,7 +1021,7 @@ fn the_unit_hands_in_only_the_model_keys_each_with_a_blank_fallback() {
         };
         let (name, from) = load.split_once(':').unwrap();
         // The reasoning agents' own model (#10758): the same files from
-        // the keys helper's subfolder, as `own_agents_<file>`.
+        // the keys helper's agents folder beside `own/`, as `own_agents_<file>`.
         if let Some(file) = name.strip_prefix(&AGENTS_PREFIX[3..]) {
             assert_eq!(from, format!("{AGENTS_FOLDER}/{file}"));
             assert!(

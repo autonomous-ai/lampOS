@@ -705,10 +705,9 @@ pub fn agent_model_line(kind: &str, data: &Value) -> Result<String, (String, &'s
         .get("service")
         .and_then(Value::as_str)
         .is_some_and(|s| {
-            matches!(
-                s,
-                "openai_compatible" | "openrouter" | "gemini" | "anthropic" | "deepseek"
-            )
+            pai_msgs::own_model::PRECEDENCE
+                .iter()
+                .any(|model| model.id() == s)
         });
     if !model_service {
         return Err(bad(
