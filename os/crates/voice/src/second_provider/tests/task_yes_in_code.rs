@@ -285,6 +285,11 @@ fn a_yes_taken_in_code_is_kept_as_a_handed_over_confirm_for_the_next_turn() {
     // A repeated ask in the same words starts a new task (#10207).
     assert!(crate::second_provider::TASK_HANDED_OVER.contains(tasks::START));
     assert!(crate::second_provider::TASK_HANDED_OVER.contains("same words"));
+    // #10672: earlier work check_agent_task does not list is recall's.
+    assert!(
+        crate::second_provider::TASK_HANDED_OVER
+            .contains("call check_agent_task, or recall for earlier work it does not list.")
+    );
     assert!(crate::second_provider::TASK_HANDED_OVER.len() < 256);
     drop(ready);
 

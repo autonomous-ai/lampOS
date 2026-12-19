@@ -6769,10 +6769,10 @@ fn check(
     }
     let Some((id, task)) = newest else {
         let next = only.map_or_else(
-            || "Tell them there is no work handed over just now.".to_owned(),
+            || format!("Tell them there is no work handed over just now.{EARLIER_WORK_RECALL}"),
             |member| {
                 format!(
-                    "Tell them there is no work handed over to {} just now.",
+                    "Tell them there is no work handed over to {} just now.{EARLIER_WORK_RECALL}",
                     member.kind.name
                 )
             },
@@ -7064,6 +7064,13 @@ fn lost_after_restart(id: &str) -> Option<Value> {
 /// of work (#7930).
 const WORKS_NEXT: &str = " works lists the work you handed over lately, newest first, this one among them: speak of another only if they asked about it, by its label, and call this again with its id as task to hear more of it.";
 
+/// What [`CHECK`]'s list and its "none" gain (#10672): only recent work is
+/// listed, and earlier work is recall's. On Alex on 19 Dec (#10703's ROW)
+/// two asks after an earlier task that called only this said there was
+/// nothing. The model judges which work was asked about; no word is
+/// matched.
+pub(crate) const EARLIER_WORK_RECALL: &str = " Only recent work is listed here: for earlier work they asked about, call recall before saying there is none.";
+
 /// [`CHECK`] (#7930): with `task`, how that one piece of work is going, from
 /// the tasks part's record of it (`work`); without, a short list of the
 /// recent ones (`work_list`), with the newest told as [`check`] tells it. Someone named (`only`) is answered as
@@ -7119,7 +7126,7 @@ fn check_work(
             return (lost, true);
         }
         return (
-            json!({"none": true, "next": "Tell them there is no work handed over just now."}),
+            json!({"none": true, "next": format!("Tell them there is no work handed over just now.{EARLIER_WORK_RECALL}")}),
             true,
         );
     };
@@ -7127,10 +7134,9 @@ fn check_work(
     if !ok {
         return (answered, ok);
     }
-    if listed.len() > 1 {
-        let next = answered["next"].as_str().unwrap_or_default().to_owned();
-        answered["next"] = json!(format!("{next}{WORKS_NEXT}"));
-    }
+    let next = answered["next"].as_str().unwrap_or_default().to_owned();
+    let works_next = if listed.len() > 1 { WORKS_NEXT } else { "" };
+    answered["next"] = json!(format!("{next}{works_next}{EARLIER_WORK_RECALL}"));
     answered["works"] = json!(listed);
     (answered, true)
 }
@@ -11712,7 +11718,35 @@ pub(crate) mod tests {
         assert_eq!(told["answer"], "The plants are watered.", "{told}");
         let next = told["next"].as_str().unwrap();
         assert!(next.starts_with("Give them the gist"), "{next}");
-        assert!(next.ends_with(WORKS_NEXT), "{next}");
+        assert!(
+            next.ends_with(&format!("{WORKS_NEXT}{EARLIER_WORK_RECALL}")),
+            "{next}"
+        );
+        // #10672: earlier work than the list is recall's, and the answer
+        // still goes to the model.
+        assert!(EARLIER_WORK_RECALL.contains(crate::remember::RECALL));
+        assert!(EARLIER_WORK_RECALL.contains("before saying there is none"));
+        assert!(crate::tools::sendable(&told), "{told}");
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    /// #10672: an empty list is "nothing just now", with earlier work
+    /// left to recall, never "nothing" alone.
+    #[test]
+    fn an_empty_list_leaves_earlier_work_to_recall() {
+        let directory = work_directory("empty");
+        let _seen = tasks_part_with(
+            &directory,
+            vec![("request.sock", json!({"ok":true,"works":[]}))],
+            true,
+        );
+        let (told, answered) = checking(&serving_place(&directory), json!({}));
+        assert!(answered, "{told}");
+        assert_eq!(told["none"], true, "{told}");
+        assert_eq!(
+            told["next"],
+            format!("Tell them there is no work handed over just now.{EARLIER_WORK_RECALL}")
+        );
         let _ = std::fs::remove_dir_all(&directory);
     }
 
@@ -14420,7 +14454,9 @@ pub(crate) mod tests {
         let (told, _) = run_for(&on, &two(), &call("Codex"), 6, true, deadline);
         assert_eq!(
             told["next"],
-            "Tell them there is no work handed over to Codex just now."
+            format!(
+                "Tell them there is no work handed over to Codex just now.{EARLIER_WORK_RECALL}"
+            )
         );
         // Nobody by that name: nothing is asked.
         let (told, answered) = run_for(&on, &two(), &call("Cursor"), 7, true, deadline);

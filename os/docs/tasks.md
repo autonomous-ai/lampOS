@@ -9464,8 +9464,9 @@ nothing is added to a turn's prompt but the one open-work line below.
   (`PAI_HISTORY_KEEPS_CALLS`): a bare `confirm_agent_task` call, its
   result told as `TASK_HANDED_OVER` ("handed over then, runs on its
   own; a bare \"how far is it\", \"is it done\" or \"how's it going\" is
-  about it: call check_agent_task. A new ask, even in the same words,
-  needs its own start_agent_task"). A model's own confirm that handed
+  about it: call check_agent_task, or recall for earlier work it does not
+  list. A new ask, even in the same words, needs its own
+  start_agent_task"). A model's own confirm that handed
   the task over is kept with the same result. On c0a4 (ROW c0a4-5, L4s en), a yes taken in code
   kept nothing, and the next turn's "how far is it?" got `calls=none` and
   "How far is what?"
@@ -9557,10 +9558,21 @@ nothing is added to a turn's prompt but the one open-work line below.
   more than one listed, `next` gains: " works lists the work you handed
   over lately, newest first, this one among them: speak of another only if
   they asked about it, by its label, and call this again with its id as
-  task to hear more of it." An empty list: "Tell them there is no work
-  handed over just now.", except while the work the voice handed over last
-  is within 30 minutes of its hand-over: then it is the lost answer above,
-  never "nothing running".
+  task to hear more of it." Then, listed, or empty and not lost, `next` ends with
+  `agent_tasks::EARLIER_WORK_RECALL`: " Only recent work is listed here:
+  for earlier work they asked about, call recall before saying there is
+  none." (#10672: on Alex on 19 Dec, #10703's ROW, two asks that called
+  only `check_agent_task` said there was nothing.) An empty list: "Tell
+  them there is no work handed over just now." with that sentence, except
+  while the work the voice handed over last is within 30 minutes of its
+  hand-over: then it is the lost answer above, never "nothing running".
+  The older answer's "no work handed over (to Codex) just now" gains the
+  same sentence. Only these do: an answer about one piece of work (by id,
+  or someone's newest when named), a lost, unreached or unknown one is as
+  before. The sentence names `recall`, which the product's route always
+  declares. `recall` itself is told what became of earlier work is
+  its own while work can be handed over
+  ([memory.md](memory.md), `remember::RECALL_TASKS_TOLD`).
 - **One piece of work told whole.** A task the tasks part still keeps is
   told as today's answer is, from `get_task` and its last
   `get_observation` (`who`, `task`, `state`, `answer` at most 1,200

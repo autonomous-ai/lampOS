@@ -4196,7 +4196,8 @@ không thêm gì vào prompt của lượt ngoài một dòng việc-còn-mở b
   (`PAI_HISTORY_KEEPS_CALLS`): một lệnh gọi `confirm_agent_task` không đối
   số, kết quả được kể là `TASK_HANDED_OVER` (việc đã được giao lúc đó và tự
   chạy; một câu trống như "how far is it", "is it done" hay "how's it going"
-  là hỏi về việc này: gọi check_agent_task. Một yêu cầu mới, kể cả nói
+  là hỏi về việc này: gọi check_agent_task, hoặc recall cho việc trước đó mà
+  nó không liệt kê. Một yêu cầu mới, kể cả nói
   đúng những chữ cũ, cần start_agent_task riêng). Lệnh confirm của chính
   mô hình đã giao việc cũng được giữ với kết quả đó. Trên c0a4 (ROW c0a4-5, L4s en), tiếng "có" được code
   nhận không giữ lại gì, và câu "how far is it?" ở lượt sau ra
@@ -4311,10 +4312,22 @@ không thêm gì vào prompt của lượt ngoài một dòng việc-còn-mở b
   `next` thêm: " works lists the work you handed over lately, newest first,
   this one among them: speak of another only if they asked about it, by
   its label, and call this again with its id as task to hear more of it."
-  Danh sách rỗng: "Tell them there is no work handed over just now.", trừ
-  khi việc mà giọng nói giao gần nhất còn trong 30 phút sau khi giao: khi
-  đó là câu trả lời "mất dấu" ở trên, không bao giờ là "không có gì đang
-  chạy".
+  Sau đó, khi có việc, hoặc rỗng mà không bị mất dấu, `next` kết thúc bằng
+  `agent_tasks::EARLIER_WORK_RECALL`: " Only recent work is listed here:
+  for earlier work they asked about, call recall before saying there is
+  none." (#10672: trên Alex ngày 19/12, ROW của #10703, hai câu hỏi chỉ gọi
+  `check_agent_task` đã nói là không có gì.) Danh sách rỗng: "Tell them
+  there is no work handed over just now." kèm câu đó, trừ khi việc mà giọng
+  nói giao gần nhất còn trong 30 phút sau khi giao: khi đó là câu trả lời
+  "mất dấu" ở trên, không bao giờ là "không có gì đang chạy". Câu "no work
+  handed over (to Codex) just now" của câu trả lời cũ cũng có thêm câu đó.
+  Chỉ những câu này có: câu trả lời về một việc (theo id, hay việc mới nhất
+  của người được nêu tên), một việc mất dấu, không liên lạc được hay không
+  rõ thì như trước. Câu đó nêu tên `recall`, hàm mà tuyến của sản phẩm luôn
+  khai báo.
+  Bản thân `recall` được dặn rằng chuyện gì đã xảy ra với việc giao trước
+  đó là việc của nó, khi có thể giao việc
+  ([memory-days_vi.md](memory-days_vi.md), `remember::RECALL_TASKS_TOLD`).
 - **Kể đầy đủ một việc.** Một tác vụ mà tasks part còn giữ được kể như câu
   trả lời hiện nay, từ `get_task` và `get_observation` cuối của nó (`who`,
   `task`, `state`, `answer` nhiều nhất 1.200 ký tự, `more`, `next`,
