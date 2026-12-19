@@ -210,9 +210,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
+        // #11606: comments only; the gone app-tools switch is no longer named.
         "sdk-python/lampos/client.py" => Some((
             "f446ebd9ad0dbe0bf970d17ee3c677d444e576eddf3ce378bc8ea9c515e447f7",
-            "632d61e50aa2abab75faa5102da40363edbdfdb6bb943efc8a7922eef0f358ff",
+            "cde7e851158f6bfe337dd658ee8fa3abcf27035e3fd93af28f013d2045e6ed74",
         )),
         // Prefer PAI_LOG.
         "sdk-python/lampos/debug.py" => Some((
@@ -231,9 +232,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).
+        // #11606: comments only; pai-control and pai_msgs named, the gone app-tools switch not.
         "sdk-python/lampos/testing.py" => Some((
             "d31cc3e84643974a284de97934d808750bb3f50ac0fd1709f894cddc23b4d04f",
-            "e57e9b9a089624c8d57bc1eb5876257617ef8a62e40bba5d4fc3c737ae6d49a7",
+            "d5bdc9138616053fd1a1bc07b2ed7e270c78c6b52dee14f46295555ba1048a3a",
         )),
         // Prefer PAI account, store and token settings.
         "sdk-python/lampos/store.py" => Some((
