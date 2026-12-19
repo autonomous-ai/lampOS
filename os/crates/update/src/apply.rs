@@ -735,7 +735,19 @@ pub fn run(
         return Ok(());
     };
     match request.op {
-        Op::Apply => apply(root, &folder, records, key, &request, &mut guarded, say),
+        Op::Apply => {
+            apply(root, &folder, records, key, &request, &mut guarded, say)?;
+            // Once no return can run, the old settings names lead to the
+            // new ones (Names goal 3, the PM's ruling, #9961 c7860464150):
+            // here, as only this writer may write /etc; the round's
+            // sandbox can't (tests-9674 on lamp-dbda, c7861888364).
+            if crate::migration::job::return_gone_at(records, key) {
+                for line in crate::migration::settings_links::forward(root) {
+                    say(&line);
+                }
+            }
+            Ok(())
+        }
         Op::Back => back(root, &folder, request.sequence, &mut guarded, say),
     }
 }
