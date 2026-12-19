@@ -1129,10 +1129,11 @@ kept with a reader that returns true, and nothing reads the variable.
   `start_agent_task` is called before the read-back, said only from its
   answer, and its `task` asks for every part of the ask (tasks.md).
 - **A make held to what was heard** (was `PAI_MADE_UNRELATED_REFUSED`,
-  #7621): with the lamp in English, a voice make whose skill shares no
-  content word with the person's own line and the request is judged in one
-  short call; a clear no refuses it and the person is asked again
-  (skills.md).
+  #7621): with the lamp in English, every voice make is judged in one
+  short call from its name and whole skill.toml (no word-overlap pass since
+  #10680); a clear no refuses it and the person is asked again; a
+  timeout or an error keeps it and its say-back tells when it runs and what
+  it moves (Leo's ruling (b), 17 Dec, #10680) (skills.md).
 - **The day's tally** (was `PAI_VOICE_DAY_TALLY`, #7347): the voice and its
   second worker count, numbers only, what the day's thinking, listening and
   speaking cost, in `/var/lib/pai/voice/day-tally/tally.json`

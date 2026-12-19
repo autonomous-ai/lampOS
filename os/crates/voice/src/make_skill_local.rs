@@ -2217,8 +2217,8 @@ fn make_in_heard(
             })
             .unwrap_or_default()
     });
-    // The person's own line alone, for the judge of a made skill with no
-    // word of the ask (#7621): never the newest words heard, another
+    // The person's own line alone, for the judge of a voice make
+    // (#7621): never the newest words heard, another
     // utterance's, since a false refusal is worse than no check (#6537).
     let _own = (made_in != 0).then(|| {
         OwnLine::set(heard_lines.or_else(|| {
@@ -2463,8 +2463,8 @@ fn make_with_by(
                     "pai-voice: a skill made here was changed while it was made: not put on, made again with the change (#7912)"
                 );
                 CHANGED_HERE.set(true);
-                // The judge of a made skill with no word of the ask
-                // (#7621) reads the change's line too.
+                // The judge of a voice make (#7621) reads the change's
+                // line too.
                 OWN_LINE.with(|own| {
                     if let Some(Some(line)) = own.borrow_mut().as_mut() {
                         line.clone_from(&again.heard);
@@ -5080,7 +5080,7 @@ fn made_and_journaled_by(
     // within one runs at night without quiet hours (Thirteen's HOLD on
     // #6103); and a write's words and recipients (#6066), with what is
     // linked now for their own address.
-    // The judge of a made skill with no word of the ask (#7621): the
+    // The judge of a voice make (#7621): the
     // person's own line ([`OwnLine`], or the line given for a make called
     // here directly), asked of the make's own chat in one short call.
     let own_line = OWN_LINE
@@ -6479,16 +6479,24 @@ fn kept_line(made: &Result<Made, Refused>, models_cannot: bool, ms: u128) -> Str
     }
 }
 
-/// The longest the judge of a made skill with no word of the ask is waited
-/// for (#7621): only on that path, the overlap's fast pass never waits.
-pub const JUDGE_WITHIN: Duration = Duration::from_millis(1_500);
+/// The longest the judge of a voice make is waited for (#7621): every
+/// voice make in English waits on it since #10680 removed the word-overlap
+/// pass that spared most makes the call. The 1.5 s it was copied the
+/// voice's Live-era tool deadline and cut the very times the judge is to
+/// be measured by; [`crate::make_core_offer::JUDGE_WITHIN`] already allows
+/// 2 s, and a make already says it is making, so the person waits.
+/// Measuring bound for #10680's ROW; set to p90 + room from the judge
+/// journal line's ms (kit-10046j ARM=art).
+pub const JUDGE_WITHIN: Duration = Duration::from_millis(6_000);
 
 /// The most bytes of the judge's answer read, about 300 tokens.
 const JUDGE_MOST_BYTES: usize = 1_200;
 
 /// The judge's system prompt.
 const JUDGE_SYSTEM: &str = "You check whether a voice assistant made the skill a person asked \
-                            for. Answer yes or no, one word.";
+                            for. The made skill is its name and its skill.toml: judge what it \
+                            does and when it runs, however its words differ from the ask (a \
+                            colour as a code, a time as a trigger). Answer yes or no, one word.";
 
 /// The judge's answer to `question` ([`made_skill::judge_ask`]) from the
 /// make's own chat, on a thread of its own, within [`JUDGE_WITHIN`]: yes,
@@ -8171,7 +8179,7 @@ light = { dim = 1 }
     pub(crate) const FOURTEEN_ASK: &str = "every day at 4:15 in the morning, look up the title of the \
                                 example.com web page and tell me what it says";
 
-    /// #7621: moon-time, with no word of Fourteen's line, is
+    /// #7621: moon-time, made of Fourteen's line, is
     /// judged in one more call of the make's chat; its no refuses it with
     /// no repair and no agent, nothing kept or put on, and the voice model
     /// is told to say exactly the ask-again line, never the skill's name.
@@ -8216,8 +8224,8 @@ light = { dim = 1 }
 
     /// #7621: what the judge adds to a make, printed: an answer at once
     /// costs one short call; one that never comes is cut at
-    /// [`JUDGE_WITHIN`] and read as a timeout. (The overlap's fast pass,
-    /// which never calls it, is timed in `made_skill`'s tests.)
+    /// [`JUDGE_WITHIN`] and read as a timeout. Every English voice make
+    /// waits on it since #10680.
     #[test]
     fn the_judges_added_latency_is_bounded() {
         let question = made_skill::judge_ask("look up the example page's title", "moon-time");
@@ -8230,14 +8238,17 @@ light = { dim = 1 }
         // A chat that takes the call and never answers.
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/v1/", listener.local_addr().unwrap());
+        // Held until the judge has given up, never a fixed sleep past it.
+        let (done, given_up) = std::sync::mpsc::channel::<()>();
         let held = std::thread::spawn(move || {
             let socket = accept_within_tcp(&listener);
-            std::thread::sleep(JUDGE_WITHIN + Duration::from_secs(1));
+            let _ = given_up.recv_timeout(JUDGE_WITHIN + Duration::from_secs(1));
             drop(socket);
         });
         let began = std::time::Instant::now();
         let judged_late = judged(Arc::new(chat_at(url)), question);
         let at_bound = began.elapsed();
+        let _ = done.send(());
         held.join().unwrap();
         assert_eq!(judged_late, made_skill::Judged::Timeout);
         println!(
@@ -8428,9 +8439,10 @@ light = { dim = 1 }
     /// helper again.
     #[test]
     fn a_cut_ask_carried_into_the_next_line_makes_one_skill() {
+        // This test's scripted replies include the judge's (#7621).
+        made_skill::set_english_here(Some(true));
         let (root, keeping) = keeping("one-ask");
-        // The fixture's evening-dim shares no word with the blink ask, so
-        // the make's judge is asked too (#7621, always on): its yes keeps it.
+        // Every voice make's judge is asked (#7621, #10680): its yes keeps it.
         let (url, served) = service(vec![(200, good()), (200, "Yes.".to_owned())]);
         let url_gone = url.clone();
         let asked = manage_helper(&keeping.manage);
@@ -9082,6 +9094,8 @@ light = { dim = 1 }
     /// said: the model's words of it.
     #[test]
     fn a_change_only_request_keeps_the_first_ask_the_latest_word_winning() {
+        // This test's scripted replies include the judge's (#7621).
+        made_skill::set_english_here(Some(true));
         const FIRST: &str =
             "every thirty minutes while I sit at the desk, remind me to roll my shoulders";
         for (name, line, made_in) in [
@@ -9094,7 +9108,7 @@ light = { dim = 1 }
         ] {
             let (root, keeping) = keeping(name);
             // Each make's judge (#7621, always on) is asked after it, and
-            // says yes: the fixture's evening-dim shares no word with the ask.
+            // says yes.
             let (url, served) = service_sent(vec![
                 (200, good()),
                 (200, "Yes.".to_owned()),
@@ -9170,6 +9184,8 @@ light = { dim = 1 }
     /// wording, and says the person's latest word, their line, wins.
     #[test]
     fn a_change_while_made_is_remade_from_the_whole_ask_the_latest_word_winning() {
+        // This test's scripted replies include the judge's (#7621).
+        made_skill::set_english_here(Some(true));
         const FIRST: &str =
             "every thirty minutes while I sit at the desk, remind me to roll my shoulders";
         const NOW_ASKED: &str =
@@ -12240,8 +12256,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
     #[test]
     fn a_make_asking_for_a_linked_service_goes_straight_to_the_agent() {
         services_through_agent(Some(true));
-        // The agent's fixture skill, evening-dim, shares no word with these
-        // asks, and the chat here is never to be asked: the make's judge
+        // The chat here is never to be asked: the make's judge
         // (#7621, its own tests above) is left out of this routing test by
         // its one bound, the lamp's language.
         made_skill::set_english_here(Some(false));

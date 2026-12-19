@@ -1572,10 +1572,12 @@ về true, và không gì đọc biến đó nữa.
   có phần tasks, giọng nói luôn truyền `--tasks-one-yes` cho worker:
   `start_agent_task` được gọi trước khi đọc lại việc.
 - **Kỹ năng tạo ra phải khớp lời đã nghe** (trước là
-  `PAI_MADE_UNRELATED_REFUSED`, #7621): khi đèn dùng tiếng Anh, kỹ năng tạo
-  bằng giọng nói không có từ nội dung nào chung với câu của người dùng và yêu
-  cầu thì được xét bằng một lời gọi ngắn; câu trả lời "không" rõ ràng sẽ từ
-  chối nó và hỏi lại người dùng.
+  `PAI_MADE_UNRELATED_REFUSED`, #7621): khi đèn dùng tiếng Anh, mọi kỹ năng
+  tạo bằng giọng nói được xét bằng một lời gọi ngắn từ tên và toàn bộ
+  skill.toml (không còn bước đối chiếu từ từ #10680); câu trả lời "không" rõ
+  ràng sẽ từ chối nó và hỏi lại người dùng; hết giờ hay lỗi thì giữ nó và câu
+  nói lại cho biết nó chạy khi nào và cử động gì (phán quyết (b) của Leo,
+  17/12, #10680).
 - **Sổ đếm trong ngày** (trước là `PAI_VOICE_DAY_TALLY`, #7347): giọng nói và
   worker thứ hai đếm, chỉ bằng con số, chi phí suy nghĩ, nghe và nói trong
   ngày, ở `/var/lib/pai/voice/day-tally/tally.json`. Bản build để chạy

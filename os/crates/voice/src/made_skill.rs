@@ -405,13 +405,12 @@ pub fn set_off_said_here(on: Option<bool>) {
 /// as `moon-time`, a say on "moon time", from an old ask the voice model
 /// wrote into `make_skill`'s `request`, and as `morning-skip`, a dance at
 /// 04:15). Always on since 11 Dec 2026 (the owner: features ship on): with
-/// the lamp in English, a voice make whose made skill shares no content
-/// word with the person's own line and the request ([`unrelated_words`], a
-/// fast pass of no cost) is judged in one short call ([`Judge`],
-/// [`judge_ask`]); a clear no refuses it, before anything is kept, and the
-/// person is asked again ([`UNRELATED`]). Yes or an unclear answer keeps
-/// it; a timeout or an error does as [`on_judge_lost`] says: kept when it
-/// runs only when asked and never moves the body, asked again otherwise.
+/// the lamp in English, every voice make's skill is judged in one
+/// short call ([`made_for_judge`], [`Judge`], [`judge_ask`]); a clear no
+/// refuses it, before anything is kept, and the person is asked again ([`UNRELATED`]). Yes, an unclear answer, a
+/// timeout or an error keeps it (Leo's ruling (b), 17 Dec, #10680), and its
+/// say-back ([`on_line`]) tells what was made: when it runs and what it
+/// moves, so the person can remove it with one plain ask.
 /// Kept only as the name `process`'s pass list still gives the workers;
 /// nothing reads it.
 pub const UNRELATED_ENVIRONMENT: &str = "PAI_MADE_UNRELATED_REFUSED";
@@ -501,13 +500,15 @@ impl MadeWith {
 }
 
 /// Whether a make is held to what was heard (#7621): with the lamp's
-/// language English ([`crate::language::at_start`]), the only one whose
-/// words [`content_words`] reads. In another language the check is skipped,
-/// journaled with no one's words, and nothing is refused.
+/// language English ([`crate::language::at_start`]). In another language
+/// the check is skipped, journaled with no one's words, and nothing is
+/// refused.
 fn unrelated_held() -> bool {
     let english = ENGLISH_HERE
         .with(std::cell::Cell::get)
-        .unwrap_or_else(|| crate::language::at_start().is_none());
+        // Tests judge only when they say so ([`set_english_here`]): a stub
+        // chat has no answer to spare for the judge's call.
+        .unwrap_or_else(|| !cfg!(test) && crate::language::at_start().is_none());
     if !english {
         eprintln!(
             "pai-voice: a made skill's words were not held to the heard line: the lamp's \
@@ -523,246 +524,27 @@ fn unrelated_held() -> bool {
 /// told what was nearly made: no skill's name, none of its words.
 pub const UNRELATED: &str = "I didn't catch which skill to make. Could you say it again?";
 
-/// The fewest distinct content words the person's line and the request
-/// have for [`unrelated_words`] to hold a made skill to them: fewer ("make
-/// that one") say too little to tell.
-pub const FEWEST_ASKED_WORDS: usize = 3;
-
-/// Small words that say nothing of what a skill is about, beside any word
-/// of fewer than three letters and any digit (#7621); and words of when it
-/// runs, never what it does: on c0a4 a heard "every day at four fifteen
-/// ..." ask was made as `morning-skip`, a dance at 04:15, the time kept and
-/// the doing swapped.
-// And verbs any ask may hold of any skill (the second adversarial read's
-// P2: a moon say "Look up at the moon" kept for a web-title ask by "look").
-const UNRELATED_STOP: [&str; 91] = [
-    "look",
-    "find",
-    "get",
-    "give",
-    "let",
-    "show",
-    "see",
-    "keep",
-    "want",
-    "need",
-    "can",
-    "the",
-    "and",
-    "you",
-    "your",
-    "say",
-    "tell",
-    "make",
-    "skill",
-    "lamp",
-    "when",
-    "every",
-    "what",
-    "that",
-    "this",
-    "with",
-    "for",
-    "its",
-    "are",
-    "was",
-    "has",
-    "have",
-    "from",
-    "then",
-    "please",
-    "can",
-    "will",
-    "want",
-    "just",
-    "also",
-    "but",
-    "they",
-    "them",
-    "there",
-    "about",
-    "how",
-    "who",
-    "day",
-    "daily",
-    "morning",
-    "evening",
-    "night",
-    "afternoon",
-    "today",
-    "tomorrow",
-    "hour",
-    "minute",
-    "second",
-    "week",
-    "weekday",
-    "weekend",
-    "clock",
-    "time",
-    "one",
-    "two",
-    "three",
-    "four",
-    "five",
-    "six",
-    "seven",
-    "eight",
-    "nine",
-    "ten",
-    "eleven",
-    "twelve",
-    "thirteen",
-    "fourteen",
-    "fifteen",
-    "sixteen",
-    "seventeen",
-    "eighteen",
-    "nineteen",
-    "twenty",
-    "thirty",
-    "forty",
-    "fifty",
-    "hundred",
-    "am",
-    "pm",
-    "noon",
-    "midnight",
-];
-
-/// The content words of `text` (#7621): lowercase alphabetic words of at
-/// least three letters, not in [`UNRELATED_STOP`], each without a trailing
-/// `s`.
-pub fn content_words(text: &str) -> Vec<String> {
-    text.split(|c: char| !c.is_alphabetic())
-        .map(str::to_lowercase)
-        .filter(|word| word.chars().count() >= 3)
-        .filter(|word| !UNRELATED_STOP.contains(&word.as_str()))
-        .map(|word| match word.strip_suffix('s') {
-            Some(stem) if stem.chars().count() >= 3 && !stem.ends_with('s') => stem.to_owned(),
-            _ => word,
-        })
-        .filter(|word| !UNRELATED_STOP.contains(&word.as_str()))
-        .collect()
-}
-
-/// The fewest letters two words share at their start to be one word
-/// ([`same_word`]).
-const SAME_START_CHARS: usize = 4;
-
-/// The fewest letters of the shorter word for a shared start to make two
-/// words one ([`same_word`]): "good" is never "goodnight".
-const SAME_SHORTER_CHARS: usize = 5;
-
-/// Whether two content words are one word, as said and paraphrased: the
-/// same, or, the shorter of at least [`SAME_SHORTER_CHARS`] letters,
-/// sharing their first letters, at least [`SAME_START_CHARS`] and all of
-/// the shorter but its last ("stretch" and "stretching", "dance" and
-/// "dancing").
-fn same_word(one: &str, other: &str) -> bool {
-    if one == other {
-        return true;
-    }
-    let shared = one
-        .chars()
-        .zip(other.chars())
-        .take_while(|(one, other)| one == other)
-        .count();
-    let shorter = one.chars().count().min(other.chars().count());
-    shorter >= SAME_SHORTER_CHARS && shared >= SAME_START_CHARS && shared + 1 >= shorter
-}
-
-/// Whether `one` and `other` share no content word ([`content_words`],
-/// [`same_word`]).
-fn share_none(one: &[String], other: &[String]) -> bool {
-    !one.iter()
-        .any(|word| other.iter().any(|their| same_word(word, their)))
-}
-
-/// Every string of `value`, its keys left out.
-fn toml_strings(value: &toml::Value, out: &mut String) {
-    match value {
-        toml::Value::String(text) => {
-            out.push_str(text);
-            out.push(' ');
-        }
-        toml::Value::Array(values) => values.iter().for_each(|value| toml_strings(value, out)),
-        toml::Value::Table(table) => table.values().for_each(|value| toml_strings(value, out)),
-        _ => {}
-    }
-}
-
-/// What a made skill does, in words: its `asks`, and each `[[do]]` step's
-/// strings (its say text, its gesture, its task's words), never the step's
-/// kind (`light`, `task`), its guards, its trigger, its times or its
-/// permissions.
-fn doing_words(table: &toml::Table, out: &mut String) {
-    if let Some(asks) = table.get("asks") {
-        toml_strings(asks, out);
-    }
-    let steps = table.get("do").and_then(toml::Value::as_array);
-    for step in steps
-        .into_iter()
-        .flatten()
-        .filter_map(toml::Value::as_table)
-    {
-        for (kind, value) in step {
-            if GUARD_KEYS.contains(&kind.as_str()) {
-                continue;
-            }
-            toml_strings(value, out);
-        }
-    }
-}
-
-/// What a made skill does, in words, when none of its content words is
-/// one of the person's own `line` or the `request` (#7621, with the lamp
-/// in English): its name
-/// ([`card_name`]) and [`doing_words`], for the judge. None when one is
-/// shared (the fast pass: kept as it is, no call), when the line and the
-/// request have fewer than [`FEWEST_ASKED_WORDS`] distinct content words,
-/// or when its `skill.toml` doesn't read.
-fn unrelated_words(files: &Files, line: &str, request: &str) -> Option<String> {
+/// What a voice make made, for the judge (#7621): its name ([`card_name`])
+/// and its whole `skill.toml`, its trigger, times and steps as written, so
+/// the judge sees what the person will get. None when the lamp's language
+/// isn't English ([`unrelated_held`]).
+///
+/// The word-overlap fast pass that once sent only a skill sharing no
+/// content word with the ask to the judge, and skipped asks of fewer than
+/// three content words, was removed (#10680, the team's rule against
+/// in-code word and count rules): on 21434 OpenClaw's warm-white morning
+/// light shared none of its ask's words, went to the judge with its name
+/// and say words alone, and was refused. The judge now decides every voice
+/// make from the whole skill.
+fn made_for_judge(files: &Files) -> Option<String> {
     if !unrelated_held() {
         return None;
     }
-    // The person's own line alone when it holds enough: a `request` the
-    // voice model filled from history (an earlier moon ask, #7621) would
-    // otherwise share its words with the skill made of it and pass (the
-    // second adversarial read's P1). The request only when no line is
-    // known or the line says too little.
-    let distinct = |text: &str| {
-        let mut words = content_words(text);
-        words.sort();
-        words.dedup();
-        words
-    };
-    let mut asked = distinct(line);
-    if asked.len() < FEWEST_ASKED_WORDS {
-        asked = distinct(&format!("{line} {request}"));
-    }
-    if asked.len() < FEWEST_ASKED_WORDS {
-        return None;
-    }
-    let table = files.toml.parse::<toml::Table>().ok()?;
-    let mut made = card_name(&files.card).unwrap_or_default();
-    made.push_str(": ");
-    doing_words(&table, &mut made);
-    let mut words = content_words(&made);
-    words.sort();
-    words.dedup();
-    if !share_none(&asked, &words) {
-        return None;
-    }
-    eprintln!(
-        "pai-voice: a made skill's {} content words share none of the ask's {}: judged",
-        words.len(),
-        asked.len()
-    );
-    Some(made.trim().to_owned())
+    let name = card_name(&files.card).unwrap_or_default();
+    Some(format!("{name}: {}", files.toml.trim()))
 }
 
-/// What the judge answered of a made skill with no word of the ask
-/// ([`Judge`]).
+/// What the judge answered of a voice make ([`Judge`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Judged {
     /// It does what was asked: kept.
@@ -806,65 +588,19 @@ impl Judged {
     }
 }
 
-/// What a judge that gave no answer does to a made skill with no word of
-/// the ask ([`Judged::Timeout`], [`Judged::Failed`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum OnJudgeLost {
-    /// Kept, as if the judge said yes (fail open).
-    Keep,
-    /// Refused, the person asked again (fail safe).
-    AskAgain,
-}
-
-/// What a judge's timeout or error does to a made skill (#7621, the first
-/// builder's ruling, 18 Nov 05:34): kept when it runs only when the person
-/// asks for it and never moves the body (wrong, it does nothing until
-/// asked, and its say-back is heard); asked again when it runs on its own
-/// (a trigger or a time) or moves the body (wrong, it is the 04:15 dance:
-/// unasked, at night, with nobody to stop it).
-pub fn on_judge_lost(toml: &str) -> OnJudgeLost {
-    let Ok(table) = toml.parse::<toml::Table>() else {
-        return OnJudgeLost::AskAgain;
-    };
-    let on_its_own = ["trigger", "triggers", "schedule", "at", "every"]
-        .iter()
-        .any(|key| table.contains_key(*key));
-    let body_granted = table
-        .get("permissions")
-        .and_then(|permissions| permissions.get("body"))
-        .and_then(toml::Value::as_bool)
-        .unwrap_or(false);
-    let body_step = table
-        .get("do")
-        .and_then(toml::Value::as_array)
-        .is_some_and(|steps| {
-            steps.iter().any(|step| {
-                ["body", "gesture", "move"]
-                    .iter()
-                    .any(|key| step.get(*key).is_some())
-            })
-        });
-    if on_its_own || body_granted || body_step {
-        OnJudgeLost::AskAgain
-    } else {
-        OnJudgeLost::Keep
-    }
-}
-
 impl Judged {
-    /// Whether this answer refuses the skill, a lost judge's as `lost`
-    /// says: a clear no always; an unclear answer never.
-    pub fn refuses(self, lost: OnJudgeLost) -> bool {
-        match self {
-            Self::No => true,
-            Self::Timeout | Self::Failed => lost == OnJudgeLost::AskAgain,
-            Self::Yes | Self::Unclear => false,
-        }
+    /// Whether this answer refuses the skill: a clear no alone. A lost
+    /// judge (a timeout or an error) keeps it and its say-back tells what
+    /// was made (Leo's ruling (b), 17 Dec, #10680, replacing the 18 Nov
+    /// rule that asked again of a skill that runs on its own or moves the
+    /// body).
+    pub fn refuses(self) -> bool {
+        self == Self::No
     }
 }
 
-/// The judge's question of a made skill with no word of the ask
-/// ([`unrelated_words`]): the person's own `line`, and what was `made`.
+/// The judge's question of a voice make ([`made_for_judge`]): the
+/// person's own `line`, and what was `made`.
 pub fn judge_ask(line: &str, made: &str) -> String {
     format!("Asked: {line}. Made: {made}. Does the made skill do what was asked? Answer yes or no.")
 }
@@ -886,27 +622,34 @@ impl std::fmt::Debug for Judge<'_> {
 }
 
 /// Whether a made skill is refused as unrelated to what was asked (#7621):
-/// a clear no of `judge` for one with no word of the ask
-/// ([`unrelated_words`]), or its timeout or error as [`on_judge_lost`]
-/// says; none without a judge.
+/// a clear no of `judge` ([`made_for_judge`]) alone; none without a judge.
 fn judged_unrelated(files: &Files, request: &Asked<'_>) -> bool {
     let Some(judge) = request.judge else {
         return false;
     };
-    let Some(made) = unrelated_words(files, judge.line, request.request) else {
+    let Some(made) = made_for_judge(files) else {
         return false;
     };
+    let began = std::time::Instant::now();
     let judged = (judge.ask)(&judge_ask(judge.line, &made));
-    let refused = judged.refuses(on_judge_lost(&files.toml));
-    eprintln!(
-        "pai-voice: a made skill with no word of the ask: judge={}{}",
+    let ms = began.elapsed().as_millis();
+    let refused = judged.refuses();
+    eprintln!("{}", judged_line(judged, ms, refused));
+    refused
+}
+
+/// The journal line of a judged voice make ([`judged_unrelated`]): what the
+/// judge answered, `judge=timeout` and `judge=error` for a lost one, and the
+/// call's time in ms, answered or lost; counts only, never words.
+fn judged_line(judged: Judged, ms: u128, refused: bool) -> String {
+    format!(
+        "pai-voice: a made skill judged in {ms} ms: judge={}{}",
         judged.journaled(),
         match refused {
             true => ": asked again, nothing kept or put on",
             false => ": kept",
         }
-    );
-    refused
+    )
 }
 
 /// The most phrases a made skill's `asks` lists ([`made_asks`]): fewer than
@@ -10551,7 +10294,7 @@ pub struct Asked<'a> {
     /// `request` argument, which may carry a read's (App Only's P1 on
     /// #6142). `None` for the app's typed ask, held to `request`.
     pub heard: Option<&'a str>,
-    /// The judge of a voice make with no word of the ask (#7621): none for
+    /// The judge of a voice make (#7621): none for
     /// the app's.
     pub judge: Option<Judge<'a>>,
     /// The engine whose answer this is ([`MadeWith`]), written on the card
@@ -22484,13 +22227,13 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
         }
     }
 
-    /// A judge that is never to be called: the overlap's fast pass.
+    /// A judge that is never to be called: another language.
     fn never_judged(question: &str) -> Judged {
         panic!("judged: {question}")
     }
 
-    /// #7621, its switch on: moon-time and morning-skip, with no word of
-    /// Fourteen's line, go to the judge; its clear no refuses them before
+    /// #7621, its switch on: moon-time and morning-skip, made of Fourteen's
+    /// line, go to the judge; its clear no refuses them before
     /// anything is kept, with no repair, and the person is asked again with
     /// no word of what was nearly made.
     #[test]
@@ -22536,7 +22279,7 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
         assert_eq!(questions.len(), 3, "{questions:?}");
         assert!(questions[0].starts_with(&format!("Asked: {FOURTEEN}. Made: moon-time:")));
         assert!(
-            questions[1].contains("morning-skip: dance_hype"),
+            questions[1].contains("morning-skip: ") && questions[1].contains("dance_hype"),
             "{}",
             questions[1]
         );
@@ -22547,10 +22290,10 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
     }
 
     /// #7621: the judge fails open. A yes, an unclear answer, a timeout or
-    /// an error keeps the skill; a moon ask's moon-time shares a word and
-    /// is kept with no call; in another language even Fourteen's line keeps
-    /// it with no call, exactly as before; and with no judge (the app's
-    /// make) nothing is refused.
+    /// an error keeps the skill; a moon ask's moon-time is judged too (no
+    /// word-overlap pass since #10680) and kept by a yes; in another
+    /// language even Fourteen's line keeps it with no call, exactly as
+    /// before; and with no judge (the app's make) nothing is refused.
     #[test]
     fn the_judge_fails_open_and_not_english_nothing_is_judged() {
         set_asks_here(Some(true));
@@ -22562,7 +22305,7 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
         let failed = |_: &str| Judged::Failed;
         type Case<'a> = (bool, &'a str, &'a str, &'a dyn Fn(&str) -> Judged);
         let cases: [Case<'_>; 6] = [
-            (true, moon, moon, &never_judged),
+            (true, moon, moon, &yes),
             (true, FOURTEEN_ASK, FOURTEEN, &yes),
             (true, FOURTEEN_ASK, FOURTEEN, &unclear),
             (true, FOURTEEN_ASK, FOURTEEN, &timeout),
@@ -22598,22 +22341,24 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
             &unjudged,
         );
         assert!(made.is_ok(), "{made:?}");
-        // A lost judge asks again of a skill that runs on its own and moves
-        // the body (the first builder's ruling, 05:34): the 04:15 dance.
+        // A lost judge keeps even a skill that runs on its own and moves
+        // the body, the 04:15 dance (Leo's ruling (b), 17 Dec, #10680,
+        // replacing the 18 Nov ask-again): its say-back tells when it runs
+        // and what it moves, so the person can remove it with one ask.
         for (index, lost) in [Judged::Timeout, Judged::Failed].into_iter().enumerate() {
             let judge = move |_: &str| lost;
-            let refused = keep_asked(
+            let made = keep_asked(
                 &answer(MORNING_SKIP, MORNING_SKIP_CARD),
                 false,
                 &format!("local:s1:{}:1", 20 + index),
                 &keeping,
                 &judged_by(FOURTEEN_ASK, FOURTEEN, &judge),
-            );
-            assert_eq!(
-                refused.unwrap_err(),
-                Refused(UNRELATED.into(), None),
-                "{lost:?}"
-            );
+            )
+            .unwrap_or_else(|refused| panic!("{lost:?}: {refused:?}"));
+            let said = on_line(&made);
+            for told in ["04:15", "head and arm", "starts on its own"] {
+                assert!(said.contains(told), "{lost:?} {told}: {said}");
+            }
         }
         set_asks_here(None);
         set_english_here(None);
@@ -22638,12 +22383,11 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
         format!("[[do]]\ntask = {{ task = \"{text}\" }}\n")
     }
 
-    /// #7621, the first builder's condition 3: ordinary makes that share a
-    /// word with their ask are kept by the fast pass, the judge never
-    /// called; a step's kind is no word of it, and "good" is not
-    /// "goodnight".
+    /// #7621, the first builder's condition 3: ordinary makes are kept by
+    /// the judge's yes. Since #10680 no word overlap spares the call: every
+    /// voice make is judged, each once, from its name and whole skill.toml.
     #[test]
-    fn makes_sharing_a_word_are_kept_with_no_judge() {
+    fn every_make_is_judged_and_a_yes_keeps_it() {
         set_english_here(Some(true));
         let makes: [(&str, &str, &str, String); 10] = [
             (
@@ -22708,19 +22452,45 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
                 "[[do]]\nlight = { level = 1, for = \"30s\" }\n".to_owned(),
             ),
         ];
+        let questions = std::cell::RefCell::new(Vec::new());
+        let yes = |question: &str| {
+            questions.borrow_mut().push(question.to_owned());
+            Judged::Yes
+        };
         for (line, request, name, toml) in &makes {
-            let asked = judged_by(request, line, &never_judged);
+            let asked = judged_by(request, line, &yes);
             assert!(!judged_unrelated(&made_files(name, toml), &asked), "{name}");
         }
-        // Words counted once: "party" and "dance" twice are two, too few
-        // to hold anything to.
-        let unrelated = made_files("moon-time", &say_step("The moon drifts away."));
-        assert_eq!(
-            unrelated_words(&unrelated, "dance when I say party", "dance at my party"),
-            None
+        let questions = questions.into_inner();
+        assert_eq!(questions.len(), makes.len(), "{questions:?}");
+        // The judge sees the whole skill: its light, its colour and its
+        // time, never only its name and say words (#10680, OpenClaw's
+        // warm-white morning light refused on 21434).
+        assert!(
+            questions[3].contains("light = { colour = \"warm\", level = 3 }"),
+            "{}",
+            questions[3]
         );
-        // A light step's kind, or "good" in "goodnight", is no shared word:
-        // these go to the judge.
+        let line = "Every morning at seven, turn the light warm white.";
+        let morning = made_files(
+            "sunrise-glow",
+            "at = \"07:00\"\n[[do]]\nlight = { colour = \"#FFF1E0\" }\n",
+        );
+        let seen = std::cell::RefCell::new(String::new());
+        let ask = |question: &str| {
+            seen.replace(question.to_owned());
+            Judged::Yes
+        };
+        assert!(!judged_unrelated(&morning, &judged_by(line, line, &ask)));
+        let seen = seen.into_inner();
+        assert!(
+            seen.starts_with(&format!("Asked: {line}. Made: sunrise-glow: ")),
+            "{seen}"
+        );
+        for written in ["at = \"07:00\"", "#FFF1E0", "light"] {
+            assert!(seen.contains(written), "{written}: {seen}");
+        }
+        // The judge's no refuses, whatever words are shared or not.
         let no = |_: &str| Judged::No;
         for (line, name, toml) in [
             (
@@ -22736,42 +22506,13 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
         ] {
             let files = made_files(name, toml);
             let asked = judged_by(line, line, &no);
-            assert!(
-                unrelated_words(&files, line, line).is_some(),
-                "{name}: {line}"
-            );
             assert!(judged_unrelated(&files, &asked), "{name}");
         }
         set_english_here(None);
     }
 
-    /// #7621: the overlap's fast pass adds no call and next to no time,
-    /// printed for the report.
-    #[test]
-    fn the_fast_pass_adds_next_to_no_time() {
-        set_english_here(Some(true));
-        let files = made_files(
-            "water-reminder",
-            &say_step("Have a glass of water, and stretch a little."),
-        );
-        let asked = judged_by(
-            "every two hours remind me to drink water",
-            "remind me to drink some water every two hours",
-            &never_judged,
-        );
-        let rounds: u32 = 100;
-        let began = std::time::Instant::now();
-        for _ in 0..rounds {
-            assert!(!judged_unrelated(&files, &asked));
-        }
-        let each = began.elapsed() / rounds;
-        println!("#7621 fast pass: {} us a make", each.as_micros());
-        assert!(each < Duration::from_millis(5), "{each:?}");
-        set_english_here(None);
-    }
-
-    /// #7621, the adversarial read's P1s: eleven paraphrased makes with no
-    /// word of their ask are judged, and a yes keeps each; the same moon
+    /// #7621, the adversarial read's P1s: eleven paraphrased makes are
+    /// each judged, and a yes keeps each; the same moon
     /// and morning-skip makes of Fourteen's line are refused by a no.
     #[test]
     fn paraphrased_makes_judged_yes_are_kept() {
@@ -22853,41 +22594,46 @@ task = { task = "take a photo and send it to the app", run = "scripts/main.py" }
             let asked = judged_by(request, line, &yes);
             assert!(!judged_unrelated(&made_files(name, toml), &asked), "{name}");
         }
-        assert!(judged.get() >= 7, "judged {}", judged.get());
+        assert_eq!(judged.get(), makes.len(), "judged {}", judged.get());
         let no = |_: &str| Judged::No;
         for (toml, card) in [(MOON_TIME, MOON_CARD), (MORNING_SKIP, MORNING_SKIP_CARD)] {
             let files = files(&answer(toml, card)).unwrap();
             let asked = judged_by(FOURTEEN_ASK, FOURTEEN, &no);
             assert!(judged_unrelated(&files, &asked), "{card}");
         }
-        // A lost judge, both ways [`on_judge_lost`] may give.
-        for lost in [Judged::Timeout, Judged::Failed] {
-            assert!(!lost.refuses(OnJudgeLost::Keep), "{lost:?}");
-            assert!(lost.refuses(OnJudgeLost::AskAgain), "{lost:?}");
-        }
+        // A clear no alone refuses; a lost judge keeps (Leo's (b), #10680).
         for (judged, refuses) in [
             (Judged::No, true),
             (Judged::Yes, false),
             (Judged::Unclear, false),
+            (Judged::Timeout, false),
+            (Judged::Failed, false),
         ] {
-            for lost in [OnJudgeLost::Keep, OnJudgeLost::AskAgain] {
-                assert_eq!(judged.refuses(lost), refuses, "{judged:?} {lost:?}");
-            }
+            assert_eq!(judged.refuses(), refuses, "{judged:?}");
         }
-        // The first builder's ruling (05:34): a lost judge keeps a say-only
-        // skill the person starts, and asks again of one that runs on its
-        // own or moves the body.
-        assert_eq!(on_judge_lost(MOON_TIME), OnJudgeLost::Keep);
-        assert_eq!(on_judge_lost(MORNING_SKIP), OnJudgeLost::AskAgain);
-        let timed = "asks = [\"moon time\"]\n[[do]]\nsay = { text = \"Hi.\" }\n[[do]]\nbody = { gesture = \"nod\" }\n";
-        assert_eq!(on_judge_lost(timed), OnJudgeLost::AskAgain, "a body step");
-        assert_eq!(on_judge_lost("every = \"1h\"\n"), OnJudgeLost::AskAgain);
-        assert_eq!(on_judge_lost("not toml ["), OnJudgeLost::AskAgain);
         assert_eq!(Judged::read(" No, it doesn't."), Judged::No);
         assert_eq!(Judged::read("Yes."), Judged::Yes);
         assert_eq!(Judged::read("Nope"), Judged::Unclear);
         assert_eq!(Judged::read(""), Judged::Unclear);
         set_english_here(None);
+    }
+
+    /// #10680: a judged make's one journal line carries the judge's time
+    /// in ms, answered or lost, and which loss: a timeout or an error.
+    #[test]
+    fn judged_line_carries_the_judge_time() {
+        assert_eq!(
+            judged_line(Judged::Yes, 412, false),
+            "pai-voice: a made skill judged in 412 ms: judge=yes: kept"
+        );
+        assert_eq!(
+            judged_line(Judged::Timeout, 6100, false),
+            "pai-voice: a made skill judged in 6100 ms: judge=timeout: kept"
+        );
+        assert_eq!(
+            judged_line(Judged::Failed, 37, false),
+            "pai-voice: a made skill judged in 37 ms: judge=error: kept"
+        );
     }
 
     /// #7245: a made skill started by its asks alone that plays a light
