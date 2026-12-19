@@ -200,7 +200,8 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
             "dd0f0154a30e4dfe5fedb498f49692466482341ab356aa787fe38f661492247e",
         )),
         // #11137 and the FAQ rename change 46 of 84 bundled skill files.
-        // #10682 changes only the FAQ when line in that installed bundle.
+        // #10682 changes only the FAQ when line in that installed bundle, and
+        // #11298 the when line of ten wellbeing skills (snooze vs off).
         // #10683 adds welcome-back's moment sentence (the model may call
         // `stay_quiet`) to its SKILL.md and nothing else.
         // #11135 changes only light-out's skill.toml comment: Messages reads
@@ -208,7 +209,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // Pin both bundles so another edit, even in a comment, still fails.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "8b468b515acd51490902bceecb0ffaf9867c8f4cc4c133f992512c6b4c67cb77",
+            "beb8c9f1d9ae0d6e6ac3bb6a47f932d884a7e4641874420fd0a4398d482785df",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
